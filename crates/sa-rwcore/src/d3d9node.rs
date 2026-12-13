@@ -16,12 +16,13 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::view::View;
 use sa_core::{hook, orig};
 
+use crate::memory::use_res_entry;
+use crate::views::RwResEntry;
+
 use crate::common::{g, p8, rd, rw_globals, wr, x};
 use crate::d3d9dev::{LAST_PIXEL_SHADER, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
-/// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
-const RES_MODULE_OFFSET: usize = 0xC9BC58;
 const VS_TABLE: u32 = 0xC926F8;
 const VS_COUNT: usize = 0xC94BF8;
 const VS_LAST: usize = 0xC94BFC;
@@ -102,16 +103,7 @@ pub fn world_sector_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
         if !e.is_null() {
             if rd::<u32>(e, 0x18) == rd::<u16>(mesh, 6) as u32 {
                 instance = false;
-                if rd::<u32>(e, 0) != 0 {
-                    // _rwResourcesUseResEntry: move the entry to the head of the used list.
-                    wr::<u32>(p8(rd::<u32>(e, 4)), 0, rd::<u32>(e, 0));
-                    wr::<u32>(p8(rd::<u32>(e, 0)), 4, rd::<u32>(e, 4));
-                    let head = || p8(rd::<u32>(rw_globals().ptr().byte_add(gu(RES_MODULE_OFFSET) as i32 as isize), 0x24));
-                    wr::<u32>(e, 0, rd::<u32>(head(), 0));
-                    wr::<u32>(e, 4, head().addr() as u32);
-                    wr::<u32>(p8(rd::<u32>(head(), 0)), 4, e.addr() as u32);
-                    wr::<u32>(head(), 0, e.addr() as u32);
-                }
+                use_res_entry(RwResEntry::from(e));
             } else {
                 res_free(e);
             }

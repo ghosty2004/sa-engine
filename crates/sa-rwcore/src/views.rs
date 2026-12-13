@@ -1993,6 +1993,11 @@ impl D3dCaps9 {
     }
 
     #[inline(always)]
+    pub fn pixel_shader_version(self) -> Field<u32> {
+        self.field(0xcc)
+    }
+
+    #[inline(always)]
     pub fn dev_caps2(self) -> Field<u32> {
         self.field(0xd4)
     }
@@ -2714,5 +2719,622 @@ impl RwIm2DVertex {
     #[inline(always)]
     pub fn v(self) -> Field<f32> {
         self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RwResEntry, size 0x18);
+
+impl RwResEntry {
+    #[inline(always)]
+    pub fn link(self) -> RwLlLink {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn owner(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn owner_ref(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn destroy_notify(self) -> Field<u32> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct RxD3D9InstanceData, size 0x24);
+
+impl RxD3D9InstanceData {
+    #[inline(always)]
+    pub fn num_index(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn min_vert(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn vertex_alpha(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn vertex_shader(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn base_index(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn num_vertices(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn start_index(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn num_primitives(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct RpSkin, size 0x40);
+
+impl RpSkin {
+    #[inline(always)]
+    pub fn num_bones(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_bone_ids(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn bone_ids(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn skin_to_bone_matrices(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn max_num_weights_for_vertex(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn vertex_bone_indices(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn vertex_bone_weights(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn max_num_bones(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn use_vertex_shader(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn bone_limit(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn num_meshes(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn num_rle(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn matrix_remap_indices(self) -> Field<GPtr<u8>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn mesh_bone_rle_count(self) -> Field<u32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn mesh_bone_rle(self) -> Field<u32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn unaligned(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+}
+
+sa_core::view!(pub struct RpHAnimHierarchy, size 0x24);
+
+impl RpHAnimHierarchy {
+    #[inline(always)]
+    pub fn flags(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_nodes(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn matrix_array(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn matrix_array_unaligned(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn node_info(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn parent_frame(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn parent_hierarchy(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn root_parent_offset(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn current_anim(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct RxPipelineNode, size 0x28);
+
+impl RxPipelineNode {
+    #[inline(always)]
+    pub fn node_def(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_outputs(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn outputs(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn slot_cluster_refs(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn slots_continue(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn private_data(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn input_to_cluster_slot(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn top_sort_data(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn initialization_data(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn initialization_data_size(self) -> Field<u32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct RxPipelineNodeParam, size 0x8);
+
+impl RxPipelineNodeParam {
+    #[inline(always)]
+    pub fn data_param(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn heap(self) -> Field<u32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RxD3D9VertexShaderCallbacks, size 0x14);
+
+impl RxD3D9VertexShaderCallbacks {
+    #[inline(always)]
+    pub fn begin_callback(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn lighting_callback(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn get_material_shader_callback(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn mesh_render_callback(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn end_callback(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RxD3D9SkinInstanceNodeData, size 0x1c);
+
+impl RxD3D9SkinInstanceNodeData {
+    #[inline(always)]
+    pub fn render_callback(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn lighting_callback(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn vertex_shader_callbacks(self) -> RxD3D9VertexShaderCallbacks {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct D3dVertexElement9, size 0x8);
+
+impl D3dVertexElement9 {
+    #[inline(always)]
+    pub fn stream(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn offset(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn type_(self) -> Field<u8> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn method(self) -> Field<u8> {
+        self.field(0x5)
+    }
+
+    #[inline(always)]
+    pub fn usage(self) -> Field<u8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn usage_index(self) -> Field<u8> {
+        self.field(0x7)
+    }
+}
+
+sa_core::view!(pub struct RwResourcesGlobals, size 0x28);
+
+impl RwResourcesGlobals {
+    #[inline(always)]
+    pub fn max_size(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn current_size(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn reusage_size(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn mem_heap(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn entries_a(self) -> RwLinkList {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn entries_b(self) -> RwLinkList {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn free_entries(self) -> Field<Option<RwLinkList>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn used_entries(self) -> Field<Option<RwLinkList>> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct RpMeshGlobals, size 0x30);
+
+impl RpMeshGlobals {
+    #[inline(always)]
+    pub fn next_serial_num(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn tri_strip_list_entry_free_list(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn mesh_flag_to_prim_type(self) -> Array<Field<u8>, 32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn prim_type_to_mesh_flag(self) -> Array<Field<u8>, 8> {
+        self.field(0x28)
+    }
+}
+
+sa_core::view!(pub struct RwFreeListBlock, size 0x9);
+
+impl RwFreeListBlock {
+    #[inline(always)]
+    pub fn link(self) -> RwLlLink {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bitmap(self) -> Array<Field<u8>, 1> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RwResourcesArena, size 0x8);
+
+impl RwResourcesArena {
+    #[inline(always)]
+    pub fn first_block(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn free_hint(self) -> Field<u32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RwResourcesArenaBlock, size 0x20);
+
+impl RwResourcesArenaBlock {
+    #[inline(always)]
+    pub fn arena(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn prev(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn used(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RpHAnimNodeInfo, size 0x10);
+
+impl RpHAnimNodeInfo {
+    #[inline(always)]
+    pub fn node_id(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn node_index(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn frame(self) -> Field<u32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RxPipeline, size 0x34);
+
+impl RxPipeline {
+    #[inline(always)]
+    pub fn locked(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_nodes(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn nodes(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn packet_num_cluster_slots(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn embedded_packet_state(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn embedded_packet(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn num_input_requirements(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn input_requirements(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn super_block(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn super_block_size(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn entry_point(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn plugin_id(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn plugin_data(self) -> Field<u32> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct RpSkinBoneRLE, size 0x2);
+
+impl RpSkinBoneRLE {
+    #[inline(always)]
+    pub fn first(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn count(self) -> Field<u8> {
+        self.field(0x1)
+    }
+}
+
+sa_core::view!(pub struct RwMatrixWeights, size 0x10);
+
+impl RwMatrixWeights {
+    #[inline(always)]
+    pub fn w0(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn w1(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn w2(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn w3(self) -> Field<f32> {
+        self.field(0xc)
     }
 }

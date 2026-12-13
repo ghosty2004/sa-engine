@@ -24,12 +24,17 @@ const DEFAULT_COPY: u32 = 0x8086D0;
 
 sa_core::globals! {
     list PLUGIN_GLOBALS;
+    /// The in-place `RwFreeList` of the registry entries
+    pub static REG_ENTRY_FREELIST_SPACE @ 0xC9A6C0: [u32; 9] = [0; 9];
     /// Registry-entry freelist (`RwFreeList*`, created by the memory module)
     pub static REG_ENTRY_FREELIST @ 0xC9A6E4: u32 = 0;
     /// `RwPluginRegistry**` array of registries (kept only without the default freelist allocator)
     pub static REGISTRY_ARRAY @ 0xC9A6E8: u32 = 0;
     /// Number of registries in [`REGISTRY_ARRAY`]
     pub static REGISTRY_COUNT @ 0xC9A6EC: u32 = 0;
+    /// The registry-entry freelist's entries per block and preallocated blocks
+    pub static REG_ENTRY_BLOCK_SIZE @ 0x8E26AC: u32 = 0x40;
+    pub static REG_ENTRY_PREALLOC_BLOCKS @ 0x8E26B0: u32 = 1;
     /// Engine `RwPluginRegistry`
     pub static ENGINE_REGISTRY @ 0x8E2298: [u32; 6] = [0x158, 0x158, 0, 0, 0, 0];
 }

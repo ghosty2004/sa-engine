@@ -21,10 +21,10 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{copy_bytes, module, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, wr};
+use crate::mesh::mesh_module;
 
-/// MESHMODULE offset global (+0 u16 next serial number, +4 the temporary strip freelist).
-const MESH_MODULE: usize = 0xC9B8C0;
+use crate::common::{copy_bytes, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, wr};
+
 /// Memory hints.
 const HINT_MESH: u32 = 0x10502;
 const HINT_MESH_ARRAY: u32 = 0x0101_0502;
@@ -62,7 +62,7 @@ use sa_core::field::addr32 as addr;
 
 /// The temporary strip freelist (MESHMODULE +4), re-read at every use as the original does.
 fn strip_free_list() -> GPtr<u8> {
-    ptr(module(MESH_MODULE), 4)
+    mesh_module().tri_strip_list_entry_free_list().read()
 }
 
 /// `t != NULL && t->flag == 0` as 0/1 (the original's per-neighbour test).
@@ -166,7 +166,7 @@ fn generate_strips(bm: GPtr<u8>, hint: u32, join_parity: u32, strip_group: &dyn 
     let last = groups.byte_add(ng as isize * 12 - 8);
     wr::<u32>(last, 0, rd::<u32>(bm, 4).wrapping_sub(rd::<u32>(last, 0)));
     let fl = free_list_create(0x10, rd::<u32>(bm, 4) / 10 + 5, 4, HINT_MESH);
-    wr::<u32>(module(MESH_MODULE), 4, addr(fl));
+    mesh_module().tri_strip_list_entry_free_list().write(fl);
 
     let mut list = 0u32;
     let list_p: GPtr<u8> = GPtr::from_raw(&mut list as *mut u32).cast();
@@ -212,7 +212,7 @@ fn generate_strips(bm: GPtr<u8>, hint: u32, join_parity: u32, strip_group: &dyn 
     }
     free_list_destroy(strip_free_list());
     let count = nout & 0xFFFF;
-    wr::<u32>(module(MESH_MODULE), 4, 0);
+    mesh_module().tri_strip_list_entry_free_list().write(GPtr::NULL);
     let mut total = 0u32;
     let mut size = 0x10u32;
     for i in 0..count {
@@ -223,12 +223,11 @@ fn generate_strips(bm: GPtr<u8>, hint: u32, join_parity: u32, strip_group: &dyn 
     let h = mesh_header_alloc(size);
     wr::<u32>(h, 0, 1);
     wr::<u16>(h, 4, nout as u16);
-    let serial = rd::<u16>(module(MESH_MODULE), 0);
+    let serial = mesh_module().next_serial_num().read();
     wr::<u32>(h, 0xC, 0);
     wr::<u16>(h, 6, serial);
     wr::<u32>(h, 8, total);
-    let mm = module(MESH_MODULE);
-    wr::<u16>(mm, 0, rd::<u16>(mm, 0).wrapping_add(1));
+    mesh_module().next_serial_num().update(|n| n.wrapping_add(1));
     let mut mesh = h.byte_add(0x10);
     let mut idx = addr(h) + 0x10 + 12 * count;
     for i in 0..count {

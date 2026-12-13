@@ -13,17 +13,18 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::view::View;
 use sa_core::{hook, orig};
 
+use crate::d3d9_skin_node::row_normalised;
+use crate::memory::use_res_entry;
+
 use sa_core::view::Field;
 use sa_core::views::{RpAtomic, RpGeometry, RwLlLink, RwMatrix, RwSphere};
 
 use crate::common::{element, p8, rd, rw_globals, wr, x};
 use crate::d3d9light::ambient_saturated;
-use crate::views::{RpLight, RpLightTie, RpTie, RpWorld, RpWorldSector};
+use crate::views::{RpLight, RpLightTie, RpTie, RpWorld, RpWorldSector, RwResEntry};
 use crate::d3d9dev::{LAST_FVF, LAST_INDEX_BUFFER, LAST_PIXEL_SHADER, LAST_VERTEX_DECLARATION, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
-/// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
-const RES_MODULE_OFFSET: usize = 0xC9BC58;
 
 pub use crate::bindings::d3d9_instance;
 pub use crate::bindings::flush_cache;
@@ -71,7 +72,6 @@ orig! {
     pub fn call_render_cb(f: u32, e: u32, obj: u32, ty: u32, flags: u32) = cdecl dyn => unported;
 }
 
-use sa_core::field::gr32 as gu;
 
 /// The current camera (`RwGlobals` +0).
 fn current_camera() -> GPtr<u8> {
@@ -409,14 +409,6 @@ pub(crate) fn squared_distance(sphere: GPtr<u8>, pos: GPtr<u8>) -> sa_math::x87:
     dy.fmul(dy).fadd(dx.fmul(dx)).fadd(dz.fmul(dz))
 }
 
-/// The squared length `(x*x + y*y) + z*z` of a matrix row (x87, stored as f32) within [0.9, 1.1] by the
-/// signed integer compare of its bits.
-fn row_normalised(m: GPtr<u8>, off: isize) -> bool {
-    let (vx, vy, vz) = (x(rd::<f32>(m, off)), x(rd::<f32>(m, off + 4)), x(rd::<f32>(m, off + 8)));
-    let l = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).to_f32().to_bits() as i32;
-    (0x3F66_6666..=0x3F8C_CCCD).contains(&l)
-}
-
 /// `_rwD3D9AtomicAllInOneNode` (0x7575F0): instances (or reuses, re-instancing a locked geometry) the
 /// atomic's resource entry, then unless rpGEOMETRYNATIVEINSTANCE: lighting callback, world transform,
 /// NORMALIZENORMALS when lit and a row of the non-orthonormal LTM is not unit length, render callback.
@@ -459,16 +451,7 @@ pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
             }
         }
         if reuse {
-            if rd::<u32>(e, 0) != 0 {
-                // _rwResourcesUseResEntry: move the entry to the head of the used list.
-                wr::<u32>(p8(rd::<u32>(e, 4)), 0, rd::<u32>(e, 0));
-                wr::<u32>(p8(rd::<u32>(e, 0)), 4, rd::<u32>(e, 4));
-                let head = || p8(rd::<u32>(rw_globals().ptr().byte_add(gu(RES_MODULE_OFFSET) as i32 as isize), 0x24));
-                wr::<u32>(e, 0, rd::<u32>(head(), 0));
-                wr::<u32>(e, 4, head().addr() as u32);
-                wr::<u32>(p8(rd::<u32>(head(), 0)), 4, e.addr() as u32);
-                wr::<u32>(head(), 0, e.addr() as u32);
-            }
+            use_res_entry(RwResEntry::from(e));
         } else {
             let mesh = p8(rd::<u32>(geo, 0x54));
             let (owner, slot) = if rd::<u32>(geo, 0x18) == 1 {
@@ -491,13 +474,13 @@ pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
     if light_cb != 0 {
         call_lighting_cb(light_cb, atomic.addr() as u32);
     }
-    let ltm = frame_get_ltm(p8(rd::<u32>(atomic, 4)));
-    set_transform_world(ltm);
+    let ltm = RwMatrix::from(frame_get_ltm(p8(rd::<u32>(atomic, 4))));
+    set_transform_world(ltm.ptr());
     let mut lighting: u32 = 0;
     get_render_state(0x89, GPtr::from_raw(&mut lighting));
     let normalize = lighting != 0
-        && rd::<u32>(ltm, 0xC) & 0x2_0001 == 0
-        && !(row_normalised(ltm, 0) && row_normalised(ltm, 0x10) && row_normalised(ltm, 0x20));
+        && ltm.flags().read() & 0x2_0001 == 0
+        && !(row_normalised(ltm.right()) && row_normalised(ltm.up()) && row_normalised(ltm.forward()));
     set_render_state(0x8F, normalize as u32);
     let render_cb = rd::<u32>(cbs, 0xC);
     if render_cb != 0 {

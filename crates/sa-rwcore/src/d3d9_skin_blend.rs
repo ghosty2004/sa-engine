@@ -12,19 +12,22 @@ use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use crate::skin::MATRIX_CACHE_HIERARCHY;
+use crate::skin::MATRIX_CACHE_FRAME;
+use crate::skin::MATRIX_CACHE_ATOMIC_FRAME;
+use crate::skin::MATRIX_BUFFER;
 
-use crate::common::{g, p8, rd, rw_globals, wr};
+use crate::common::{p8, rd, rw_globals, wr};
+use sa_core::mem::GlobalDesc;
+use sa_core::views::{RpAtomic, RwV3d};
+use crate::views::{RpHAnimHierarchy, RpHAnimNodeInfo, RwMatrixWeights};
 
-/// The skin matrix buffer (`RwMatrix[]`, 16-aligned).
-pub(crate) const MATRIX_BUFFER: usize = 0xC978AC;
-/// Last hierarchy / render frame / atomic frame of the matrix cache (shared with
-/// `_rpD3D9SkinVertexShaderMatrixUpdate`).
-const CACHE_HIER: usize = 0xC978D4;
-const CACHE_FRAME: usize = 0xC978D8;
-const CACHE_ATOMIC_FRAME: usize = 0xC978DC;
-/// The f32 1.0 whose bits the first weight is compared with (unsigned), and the f32 0.0 of the extra weights.
-const ONE_BITS: usize = 0x882DE4;
-const ZERO: usize = 0x882DE8;
+sa_core::globals! {
+    list SKIN_BLEND_GLOBALS;
+    /// The f32 1.0 whose bits the first weight is compared with (unsigned), and the f32 0.0 of the extra weights
+    static WEIGHT_ONE_BITS @ 0x882DE4: u32 = 0x3F80_0000;
+    static WEIGHT_ZERO @ 0x882DE8: f32 = 0.0;
+}
 
 use crate::bindings::frame_get_ltm;
 use crate::bindings::rp_skin_get_skin_to_bone_matrices as skin_to_bone;
@@ -55,19 +58,19 @@ pub fn skin_prepare_matrices_internal(atomic: GPtr<u8>, skin: GPtr<u8>, hierarch
     if hierarchy.is_null() {
         return GPtr::NULL;
     }
-    let buf = p8(g::<u32>(MATRIX_BUFFER).read());
+    let buf = p8(MATRIX_BUFFER.get());
     let mut bone = p8(GPtr::<u8>::addr(GPtr::from_addr(skin_to_bone(skin) as usize)) as u32);
     let mut out = buf;
     let (mut inv, mut tmp) = (Mat([0; 16]), Mat([0; 16]));
-    let flags = rd::<u32>(hierarchy, 0);
-    let nodes = || rd::<i32>(hierarchy, 4);
+    let flags = RpHAnimHierarchy::from(hierarchy).flags().read() as u32;
+    let nodes = || RpHAnimHierarchy::from(hierarchy).num_nodes().read();
     if flags & 2 != 0 {
-        let ltm = frame_get_ltm(p8(rd::<u32>(atomic, 4)));
+        let ltm = frame_get_ltm(RpAtomic::from(atomic).object().object().parent().read());
         matrix_invert(inv.p(), ltm);
         let mut i = 0;
         while i < nodes() {
-            let info = p8(rd::<u32>(hierarchy, 0x10)).byte_add(0x10 * i as isize);
-            let node_ltm = frame_get_ltm(p8(rd::<u32>(info, 0xC)));
+            let info = RpHAnimNodeInfo::from(p8(RpHAnimHierarchy::from(hierarchy).node_info().read())).offset(i as isize);
+            let node_ltm = frame_get_ltm(p8(info.frame().read()));
             matrix_multiply(tmp.p(), bone, node_ltm);
             matrix_multiply(out, tmp.p(), inv.p());
             i += 1;
@@ -79,7 +82,7 @@ pub fn skin_prepare_matrices_internal(atomic: GPtr<u8>, skin: GPtr<u8>, hierarch
     if flags & 0x4000 != 0 {
         let mut i = 0;
         while i < nodes() {
-            let m = p8(rd::<u32>(hierarchy, 8)).byte_add(0x40 * i as isize);
+            let m = p8(RpHAnimHierarchy::from(hierarchy).matrix_array().read()).byte_add(0x40 * i as isize);
             matrix_multiply(out, bone, m);
             i += 1;
             bone = bone.byte_add(0x40);
@@ -87,11 +90,11 @@ pub fn skin_prepare_matrices_internal(atomic: GPtr<u8>, skin: GPtr<u8>, hierarch
         }
         return buf;
     }
-    let ltm = frame_get_ltm(p8(rd::<u32>(atomic, 4)));
+    let ltm = frame_get_ltm(RpAtomic::from(atomic).object().object().parent().read());
     matrix_invert(inv.p(), ltm);
     let mut i = 0;
     while i < nodes() {
-        let m = p8(rd::<u32>(hierarchy, 8)).byte_add(0x40 * i as isize);
+        let m = p8(RpHAnimHierarchy::from(hierarchy).matrix_array().read()).byte_add(0x40 * i as isize);
         matrix_multiply(tmp.p(), bone, m);
         matrix_multiply(out, tmp.p(), inv.p());
         i += 1;
@@ -109,9 +112,9 @@ pub fn skin_prepare_matrices_internal(atomic: GPtr<u8>, skin: GPtr<u8>, hierarch
 pub fn skin_prepare_matrices_sse(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GPtr<u8>) -> GPtr<u8> {
     if !matrix_cache_hit(atomic, hierarchy) {
         prepare_internal_call(atomic, skin, hierarchy);
-        let buf = p8(g::<u32>(MATRIX_BUFFER).read());
+        let buf = p8(MATRIX_BUFFER.get());
         let mut i = 0;
-        while i < rd::<i32>(hierarchy, 4) {
+        while i < RpHAnimHierarchy::from(hierarchy).num_nodes().read() {
             let m = buf.byte_add(0x40 * i as isize);
             for off in [0xC, 0x1C, 0x2C, 0x3C] {
                 wr::<u32>(m, off, 0);
@@ -120,21 +123,21 @@ pub fn skin_prepare_matrices_sse(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GP
         }
         matrix_cache_store(atomic, hierarchy);
     }
-    p8(g::<u32>(MATRIX_BUFFER).read())
+    p8(MATRIX_BUFFER.get())
 }
 
 /// Whether hierarchy, render frame (`RwGlobals` +8, u16) and atomic frame equal the cached ones.
 pub(crate) fn matrix_cache_hit(atomic: GPtr<u8>, hierarchy: GPtr<u8>) -> bool {
-    g::<u32>(CACHE_HIER).read() == hierarchy.addr() as u32
-        && g::<u32>(CACHE_FRAME).read() == u32::from(rd::<u16>(rw_globals().ptr(), 8))
-        && g::<u32>(CACHE_ATOMIC_FRAME).read() == rd::<u32>(atomic, 4)
+    MATRIX_CACHE_HIERARCHY.get() == hierarchy.addr() as u32
+        && MATRIX_CACHE_FRAME.get() == u32::from(rw_globals().render_frame().read())
+        && MATRIX_CACHE_ATOMIC_FRAME.get() == RpAtomic::from(atomic).object().object().parent().bits().read()
 }
 
 /// Records hierarchy, render frame and atomic frame as the cached ones.
 pub(crate) fn matrix_cache_store(atomic: GPtr<u8>, hierarchy: GPtr<u8>) {
-    g::<u32>(CACHE_HIER).write(hierarchy.addr() as u32);
-    g::<u32>(CACHE_FRAME).write(u32::from(rd::<u16>(rw_globals().ptr(), 8)));
-    g::<u32>(CACHE_ATOMIC_FRAME).write(rd::<u32>(atomic, 4));
+    MATRIX_CACHE_HIERARCHY.set(hierarchy.addr() as u32);
+    MATRIX_CACHE_FRAME.set(u32::from(rw_globals().render_frame().read()));
+    MATRIX_CACHE_ATOMIC_FRAME.set(RpAtomic::from(atomic).object().object().parent().bits().read());
 }
 
 /// Three rows (right, up, at) and the position row of a matrix, xyz lanes.
@@ -176,7 +179,8 @@ impl Rows {
 
     /// Transforms the point at `src` into `dst` (xyz).
     fn point(&self, src: GPtr<u8>, dst: GPtr<u8>) {
-        let (px, py, pz) = (rd::<f32>(src, 0), rd::<f32>(src, 4), rd::<f32>(src, 8));
+        let v = RwV3d::from(src);
+        let (px, py, pz) = (v.x().read(), v.y().read(), v.z().read());
         for l in 0..3 {
             let a = py * self.0[1][l] + px * self.0[0][l];
             let b = pz * self.0[2][l] + self.0[3][l];
@@ -186,7 +190,8 @@ impl Rows {
 
     /// Transforms the normal at `src` into `dst` (xyz, no translation).
     fn normal(&self, src: GPtr<u8>, dst: GPtr<u8>) {
-        let (px, py, pz) = (rd::<f32>(src, 0), rd::<f32>(src, 4), rd::<f32>(src, 8));
+        let v = RwV3d::from(src);
+        let (px, py, pz) = (v.x().read(), v.y().read(), v.z().read());
         for l in 0..3 {
             let a = py * self.0[1][l] + px * self.0[0][l];
             wr::<f32>(dst, 4 * l as isize, pz * self.0[2][l] + a);
@@ -212,15 +217,15 @@ fn blend_weighted(
     let mut k = n;
     let bone = |ix: GPtr<u8>, b: isize| mats.byte_add((u32::from(rd::<u8>(ix, b)) << 6) as isize);
     loop {
-        let m = if rd::<u32>(w, 0) >= g::<u32>(ONE_BITS).read() {
+        let m = if RwMatrixWeights::from(w).w0().bits().read() >= WEIGHT_ONE_BITS.get() {
             Rows::load(bone(ix, 0))
         } else {
-            let mut m = Rows::scaled(bone(ix, 1), rd::<f32>(w, 4)).add(Rows::scaled(bone(ix, 0), rd::<f32>(w, 0)));
-            let zero = g::<f32>(ZERO).read();
-            if extra && rd::<f32>(w, 8) > zero {
-                m = m.add(Rows::scaled(bone(ix, 2), rd::<f32>(w, 8)));
-                if rd::<f32>(w, 0xC) > zero {
-                    m = m.add(Rows::scaled(bone(ix, 3), rd::<f32>(w, 0xC)));
+            let mut m = Rows::scaled(bone(ix, 1), RwMatrixWeights::from(w).w1().read()).add(Rows::scaled(bone(ix, 0), RwMatrixWeights::from(w).w0().read()));
+            let zero = WEIGHT_ZERO.get();
+            if extra && RwMatrixWeights::from(w).w2().read() > zero {
+                m = m.add(Rows::scaled(bone(ix, 2), RwMatrixWeights::from(w).w2().read()));
+                if RwMatrixWeights::from(w).w3().read() > zero {
+                    m = m.add(Rows::scaled(bone(ix, 3), RwMatrixWeights::from(w).w3().read()));
                 }
             }
             m
@@ -320,7 +325,7 @@ pub fn skin_blend_sse_rigid(
     let (mut ix, mut d, mut s, mut dn, mut sn) = (indices, dst, src, dst_n, src_n);
     let mut k = n;
     loop {
-        let m = Rows::load(mats.byte_add((u32::from(rd::<u8>(ix, 0)) << 6) as isize));
+        let m = Rows::load(mats.byte_add((u32::from(ix.read()) << 6) as isize));
         ix = ix.byte_add(4);
         m.point(s, d);
         s = s.byte_add(0xC);
@@ -346,3 +351,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_SKIN_BLEND_SSE_ONE_MATRIX,
     HOOK_SKIN_BLEND_SSE_RIGID,
 ];
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = SKIN_BLEND_GLOBALS;

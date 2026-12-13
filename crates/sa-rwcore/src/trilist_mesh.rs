@@ -10,14 +10,14 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use crate::common::{error2_plugin, module, p8, rd, rw_free, rw_malloc, wr};
+use crate::mesh::mesh_module;
+
+use crate::common::{error2_plugin, p8, rd, rw_free, rw_malloc, wr};
 
 use crate::bindings::crt_qsort;
 use crate::bindings::mesh_header_for_all_meshes;
 use crate::bindings::mesh_header_alloc as mesh_header_create;
 
-/// MESHMODULE offset global (+0 u16: the next mesh header serial number).
-const MESH_MODULE: usize = 0xC9B8C0;
 /// Memory hint of both arrays.
 const HINT: u32 = 0x10502;
 /// The triangle comparator (`qsort` callback: by material).
@@ -76,12 +76,11 @@ pub fn trilist_mesh_generate(bm: GPtr<u8>, _data: u32) -> GPtr<u8> {
     }
     wr::<u32>(h, 0, 0);
     wr::<u16>(h, 4, 1);
-    let serial = module(MESH_MODULE);
+    let serial = mesh_module().next_serial_num();
     wr::<u32>(h, 0xC, 0);
-    wr::<u16>(h, 6, rd::<u16>(serial, 0));
+    wr::<u16>(h, 6, serial.read());
     wr::<u32>(h, 8, rd::<u32>(bm, 4).wrapping_mul(3));
-    let serial = module(MESH_MODULE);
-    wr::<u16>(serial, 0, rd::<u16>(serial, 0).wrapping_add(1));
+    mesh_module().next_serial_num().update(|n| n.wrapping_add(1));
     let mut mesh = h.byte_add(0x10);
     let mut idx = mesh.byte_add(runs as isize * 12);
     wr::<u32>(mesh, 4, 0);

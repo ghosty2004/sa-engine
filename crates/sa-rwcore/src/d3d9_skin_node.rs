@@ -14,33 +14,34 @@
 //! `_rpD3D9SkinGeometryInstance`'s two-stream layout, the SSE blenders of `d3d9_skin_blend.rs`.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
-use sa_core::view::View;
+use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::rdata::ONE;
+use sa_core::view::{Array, Field, Place, View};
+use sa_core::views::{RpAtomic, RpMesh, RpMeshHeader, RwMatrix, RwV3d};
 use sa_core::{hook, orig};
+use crate::skin::D3D9_SKIN_MAX_BONES;
+use crate::skin::D3D9_SKIN_HWTL;
+use crate::skin::{hierarchy_of, skin_of};
 
-use crate::common::{g, p8, rd, rw_globals, wr, x};
+use crate::common::{low_byte, p8, rd, wr, x};
 use crate::d3d9sys::CPU_SSE;
+use crate::memory::use_res_entry;
+use crate::mesh::mesh_module;
+use crate::views::{
+    D3dCaps9, D3dVertexElement9, RpHAnimHierarchy, RwResEntry, RxD3D9InstanceData, RxD3D9ResEntryHeader,
+    RxD3D9SkinInstanceNodeData, RxD3D9VertexStream, RxPipelineNode, RxPipelineNodeParam,
+};
 
-/// Geometry plugin offset of the skin (`RpSkin*`).
-const SKIN_GEOMETRY_OFFSET: usize = 0xC978A8;
-/// Atomic plugin offset of the skin (`RpHAnimHierarchy*`).
-const SKIN_ATOMIC_OFFSET: usize = 0xC978A4;
-/// The skin's hardware T&L flag.
-const D3D9_SKIN_HWTL: usize = 0xC978E0;
-/// The skin's maximum bone count for vertex shaders.
-const D3D9_SKIN_MAX_BONES: usize = 0xC978E8;
-/// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
-const RES_MODULE_OFFSET: usize = 0xC9BC58;
-/// MESHMODULE offset global (`G + [0xC9B8C0] + 8`: the RW primitive type -> D3D type index bytes).
-const MESH_MODULE: usize = 0xC9B8C0;
-/// RW primitive type index -> `D3DPRIMITIVETYPE` (dwords).
-const PRIM_TYPE_TABLE: usize = 0x882D74;
+sa_core::globals! {
+    list SKIN_NODE_GLOBALS;
+    /// The skin node's copy of the RW primitive type -> `D3DPRIMITIVETYPE` table
+    static PRIM_TYPES @ 0x882D74: [u32; 7] = [0, 2, 3, 4, 5, 6, 1];
+}
+
 /// The resource entry's destroy notification.
 const DESTROY_NOTIFY: u32 = 0x4C9990;
 /// The triangle comparator handed to `qsort`.
 const TRIANGLE_COMPARE: u32 = 0x7567A0;
-/// The f32 1.0 the weight clamp compares against.
-const ONE_ADDR: usize = 0x858624;
 /// `D3DDECLTYPE_UNUSED`: the type of the `D3DDECL_END` element.
 pub(crate) const DECL_END_TYPE: u8 = 0x11;
 
@@ -114,18 +115,34 @@ fn ptr_of<T>(v: &mut T) -> GPtr<u32> {
 
 use sa_core::field::addr32 as addr;
 
-/// `_rwResourcesUseResEntry` inlined: a linked entry moves to the head of the used-resources list.
-fn use_res_entry(e: GPtr<u8>) {
-    if rd::<u32>(e, 0) == 0 {
-        return;
+/// The D3D9 header that follows a resource entry.
+pub(crate) fn header_of(entry: GPtr<u8>) -> RxD3D9ResEntryHeader {
+    RwResEntry::from(entry).offset(1).downcast()
+}
+
+/// The first per-mesh instance data, after the header.
+pub(crate) fn instances(h: RxD3D9ResEntryHeader) -> RxD3D9InstanceData {
+    h.offset(1).downcast()
+}
+
+/// Vertex stream `s` of a header.
+fn stream(h: RxD3D9ResEntryHeader, s: u32) -> RxD3D9VertexStream {
+    h.vertex_stream().at(s as usize)
+}
+
+/// Sets every instance's base index to `base(instance)`, for the `num_meshes` instances (at least one, as the
+/// original's do-while loop).
+fn set_base_indices(h: RxD3D9ResEntryHeader, base: impl Fn(RxD3D9InstanceData) -> u32) {
+    let mut inst = instances(h);
+    let mut k = h.num_meshes().read();
+    loop {
+        inst.base_index().write(base(inst));
+        inst = inst.offset(1);
+        k = k.wrapping_sub(1);
+        if k == 0 {
+            break;
+        }
     }
-    wr::<u32>(p8(rd::<u32>(e, 4)), 0, rd::<u32>(e, 0));
-    wr::<u32>(p8(rd::<u32>(e, 0)), 4, rd::<u32>(e, 4));
-    let head = || p8(rd::<u32>(rw_globals().ptr().byte_add(g::<u32>(RES_MODULE_OFFSET).read() as i32 as isize), 0x24));
-    wr::<u32>(e, 0, rd::<u32>(head(), 0));
-    wr::<u32>(e, 4, addr(head()));
-    wr::<u32>(p8(rd::<u32>(head(), 0)), 4, addr(e));
-    wr::<u32>(head(), 0, addr(e));
 }
 
 /// `_rpD3D9IndexRangeMinMax(indices, count, &numVertices, &minVertex)` (0x756710, cdecl): over `count` u16 indices
@@ -188,56 +205,58 @@ fn primitive_count(prim: u32, n: u32) -> u32 {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the original does not check the entry allocation; the port returns NULL like _rxD3D9Instance")]
 pub fn skin_instance_meshes(atomic: GPtr<u8>, owner: GPtr<u8>, entry_ref: GPtr<u32>, mesh: GPtr<u8>) -> GPtr<u8> {
-    let num_meshes = u32::from(rd::<u16>(mesh, 4));
-    let size = num_meshes * 0x24 + 0x40;
+    let mesh = RpMeshHeader::from(mesh);
+    let num_meshes = u32::from(mesh.num_meshes().read());
+    let size = num_meshes * <RxD3D9InstanceData as View>::SIZE as u32 + <RxD3D9ResEntryHeader as View>::SIZE as u32;
     let e = allocate_res_entry(addr(owner), entry_ref, size, DESTROY_NOTIFY);
     if e.is_null() {
         return GPtr::NULL;
     }
-    let h = e.byte_add(0x18);
+    let h = header_of(e);
     for k in 0..size as isize {
-        wr::<u8>(h, k, 0);
+        Field::<u8>::at(h.ptr().byte_add(k)).write(0);
     }
-    wr::<u32>(h, 0, u32::from(rd::<u16>(mesh, 6)));
-    wr::<u32>(h, 4, u32::from(rd::<u16>(mesh, 4)));
+    h.serial_number().write(u32::from(mesh.serial_num().read()));
+    h.num_meshes().write(u32::from(mesh.num_meshes().read()));
     let mut locked: u32 = 0;
-    wr::<u32>(h, 8, 0);
-    wr::<u32>(h, 0x38, 0);
-    for k in 0..u32::from(rd::<u16>(mesh, 4)) as isize {
-        wr::<u32>(h, 0x38, rd::<u32>(h, 0x38).wrapping_add(rd::<u32>(mesh, 0x14 + 0xC * k)));
+    h.index_buffer().write(0);
+    h.total_num_index().write(0);
+    let meshes: RpMesh = mesh.offset(1).downcast();
+    for k in 0..u32::from(mesh.num_meshes().read()) as isize {
+        h.total_num_index().write(h.total_num_index().read().wrapping_add(meshes.offset(k).num_indices().read()));
     }
-    let total = rd::<u32>(h, 0x38);
-    if total != 0 && index_buffer_create(total, addr(h.byte_add(8))) != 0 {
-        ib_lock(p8(rd::<u32>(h, 8)), 0, 0, ptr_of(&mut locked), 0);
+    let total = h.total_num_index().read();
+    if total != 0 && index_buffer_create(total, addr(h.index_buffer().ptr())) != 0 {
+        ib_lock(p8(h.index_buffer().read()), 0, 0, ptr_of(&mut locked), 0);
     }
-    let pidx = rd::<u8>(rw_globals().ptr(), (rd::<u32>(mesh, 0) & 0xFF).wrapping_add(g::<u32>(MESH_MODULE).read()) as isize + 8);
-    wr::<u32>(h, 0xC, g::<u32>(PRIM_TYPE_TABLE + 4 * pidx as usize).read());
-    for s in 0..2isize {
-        let st = h.byte_add(0x10 + 0x10 * s);
-        wr::<u32>(st, 0, 0);
-        wr::<u32>(st, 4, 0);
-        wr::<u32>(st, 8, 0);
-        wr::<u8>(st, 0xE, 0);
-        wr::<u16>(st, 0xC, 0);
+    let pidx = mesh_module().mesh_flag_to_prim_type().at((mesh.flags().read() & 0xFF) as usize).read();
+    h.prim_type().write(PRIM_TYPES.place::<Array<Field<u32>, 7>>().at(pidx as usize).read());
+    for s in 0..2 {
+        let st = stream(h, s);
+        st.vertex_buffer().write(0);
+        st.offset().write(0);
+        st.stride().write(0);
+        st.managed().write(0);
+        st.geometry_flags().write(0);
     }
-    wr::<u32>(h, 0x34, 0);
+    h.vertex_declaration().write(0);
     let mut start: u32 = 0;
-    let mut m = mesh.byte_add(0x10);
-    let mut inst = h.byte_add(0x40);
-    for _ in 0..u32::from(rd::<u16>(mesh, 4)) {
-        let n = rd::<u32>(m, 4);
-        let src = p8(rd::<u32>(m, 0));
-        index_range_call(src, n, inst.byte_add(0x18).cast(), inst.byte_add(4).cast());
-        wr::<u32>(inst, 0x20, primitive_count(rd::<u32>(h, 0xC), n));
-        wr::<u32>(inst, 8, rd::<u32>(m, 8));
-        wr::<u32>(inst, 0x10, 0);
-        wr::<u32>(inst, 0x14, 0);
-        wr::<u32>(inst, 0xC, 0);
+    let mut m = meshes;
+    let mut inst = instances(h);
+    for _ in 0..u32::from(mesh.num_meshes().read()) {
+        let n = m.num_indices().read();
+        let src = p8(m.indices().bits().read());
+        index_range_call(src, n, inst.num_vertices().ptr().cast(), inst.min_vert().ptr().cast());
+        inst.num_primitives().write(primitive_count(h.prim_type().read(), n));
+        inst.material().write(m.material().bits().read());
+        inst.vertex_shader().write(0);
+        inst.base_index().write(0);
+        inst.vertex_alpha().write(0);
         if locked != 0 {
-            wr::<u32>(inst, 0, n);
-            wr::<u32>(inst, 0x1C, start);
+            inst.num_index().write(n);
+            inst.start_index().write(start);
             let dst = p8(locked);
-            let min = rd::<u32>(inst, 4);
+            let min = inst.min_vert().read();
             if min != 0 {
                 for k in 0..n as isize {
                     wr::<u16>(dst, 2 * k, rd::<u16>(src, 2 * k).wrapping_sub(min as u16));
@@ -247,61 +266,63 @@ pub fn skin_instance_meshes(atomic: GPtr<u8>, owner: GPtr<u8>, entry_ref: GPtr<u
                     wr::<u8>(dst, k, rd::<u8>(src, k));
                 }
             }
-            if rd::<u32>(e, 0x18 + 0xC) == 4 {
+            if header_of(e).prim_type().read() == 4 {
                 sort_triangles_call(dst, n);
             }
             locked = locked.wrapping_add(2 * n);
             start = start.wrapping_add(n);
         } else {
-            wr::<u32>(inst, 0, 0);
-            wr::<u32>(inst, 0x1C, 0);
+            inst.num_index().write(0);
+            inst.start_index().write(0);
         }
-        inst = inst.byte_add(0x24);
-        m = m.byte_add(0xC);
+        inst = inst.offset(1);
+        m = m.offset(1);
     }
     if locked != 0 {
-        ib_unlock(p8(rd::<u32>(h, 8)));
+        ib_unlock(p8(h.index_buffer().read()));
     }
-    let geo = p8(rd::<u32>(atomic, 0x18));
-    let hier = rd::<u32>(atomic, g::<i32>(SKIN_ATOMIC_OFFSET).read() as isize);
-    let skin = p8(rd::<u32>(geo, g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize));
+    let atomic = RpAtomic::from(atomic);
+    let geo = atomic.geometry().get();
+    let hier = hierarchy_of(atomic);
+    let skin = skin_of(geo);
     if !skin.is_null() {
-        let bones = if rd::<u32>(skin, 0x34) != 0 { rd::<u32>(skin, 0x24) } else { rd::<u32>(skin, 4) };
-        wr::<u32>(skin, 0x1C, bones);
-        let hw = if hier != 0 { skin_use_hardware(addr(atomic)) } else { 0 };
-        wr::<u32>(skin, 0x20, hw);
+        let bones = if skin.mesh_bone_rle_count().read() != 0 { skin.bone_limit().read() } else { skin.num_bone_ids().read() };
+        skin.max_num_bones().write(bones);
+        let hw = if hier != 0 { skin_use_hardware(addr(atomic.ptr())) } else { 0 };
+        skin.use_vertex_shader().write(hw);
     }
-    wr::<u32>(h, 0x3C, rd::<u32>(geo, 0x14));
-    geometry_instance_call(atomic, h, (hier != 0) as u32);
-    let flags = if rd::<u32>(skin, 0x20) != 0 {
+    h.total_num_vertex().write(geo.num_vertices().read() as u32);
+    geometry_instance_call(atomic.ptr(), h.ptr(), (hier != 0) as u32);
+    let flags = if skin.use_vertex_shader().read() != 0 {
         0xFFF
     } else {
-        let gf = rd::<u32>(geo, 8);
+        let gf = geo.flags().read();
         let mut f: u32 = if gf & 0x10 != 0 { 6 } else { 2 };
         if gf & 8 != 0 {
             f |= 8;
         }
-        for i in 0..rd::<i32>(geo, 0x1C).max(0) as u32 {
+        for i in 0..geo.num_tex_coord_sets().read().max(0) as u32 {
             f |= 0x10 << i;
         }
-        if rd::<u8>(h, 0x1E) == 0 {
-            f &= !u32::from(rd::<u16>(h, 0x1C));
+        let s0 = stream(h, 0);
+        if s0.managed().read() == 0 {
+            f &= !u32::from(s0.geometry_flags().read());
         }
         f
     };
-    reinstance_call(atomic, h, p8(hier), flags);
+    reinstance_call(atomic.ptr(), h.ptr(), p8(hier), flags);
     e
 }
 
 /// One `D3DVERTEXELEMENT9` at `els[i]`.
 fn element(els: GPtr<u8>, i: u32, stream: u16, offset: u16, ty: u8, usage: u8, index: u8) {
-    let el = els.byte_add(8 * i as isize);
-    wr::<u16>(el, 0, stream);
-    wr::<u16>(el, 2, offset);
-    wr::<u8>(el, 4, ty);
-    wr::<u8>(el, 5, 0);
-    wr::<u8>(el, 6, usage);
-    wr::<u8>(el, 7, index);
+    let el = View::offset(D3dVertexElement9::from(els), i as isize);
+    el.stream().write(stream);
+    el.offset().write(offset);
+    el.type_().write(ty);
+    el.method().write(0);
+    el.usage().write(usage);
+    el.usage_index().write(index);
 }
 
 /// The stream (0 or the last) of a vertex component: 0 when the usage flags ask for it in the static stream.
@@ -323,56 +344,56 @@ fn stream_for(usage: u32, bit: u32, last: u32) -> u32 {
 #[hook(addr = 0x7C9680, conv = cdecl, name = "FUN_007c9680", expect = "81 EC AC 00 00 00 53 55 56 57",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy: u32) -> u32 {
-    let caps = p8(GPtr::<u8>::addr(GPtr::from_addr(get_caps() as usize)) as u32);
-    let geo = p8(rd::<u32>(atomic, 0x18));
-    let skin = p8(rd::<u32>(geo, g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize));
-    let gflags = rd::<u32>(geo, 8);
-    let usage = geometry_get_usage_flags(geo);
-    let num_tex = rd::<u32>(geo, 0x1C);
-    let h = header;
-    for s in 0..2isize {
-        let st = h.byte_add(0x10 + 0x10 * s);
-        let vb = rd::<u32>(st, 0);
+    let caps = D3dCaps9::from(p8(GPtr::<u8>::addr(GPtr::from_addr(get_caps() as usize)) as u32));
+    let geo = RpAtomic::from(atomic).geometry().get();
+    let skin = skin_of(geo);
+    let gflags = geo.flags().read();
+    let usage = geometry_get_usage_flags(geo.ptr());
+    let num_tex = geo.num_tex_coord_sets().read() as u32;
+    let h = RxD3D9ResEntryHeader::from(header);
+    for s in 0..2 {
+        let st = stream(h, s);
+        let vb = st.vertex_buffer().read();
         if vb != 0 {
-            if rd::<u8>(st, 0xE) != 0 {
-                let stride = rd::<u32>(st, 8);
-                destroy_vertex_buffer(stride, rd::<u32>(h, 0x3C).wrapping_mul(stride), vb, rd::<u32>(st, 4));
-            } else if rd::<u32>(st, 4) == 0 && rd::<u8>(st, 0xF) == 0 {
+            if st.managed().read() != 0 {
+                let stride = st.stride().read();
+                destroy_vertex_buffer(stride, h.total_num_vertex().read().wrapping_mul(stride), vb, st.offset().read());
+            } else if st.offset().read() == 0 && st.dynamic_lock().read() == 0 {
                 dynamic_vertex_buffer_destroy(vb);
             }
-            wr::<u32>(st, 0, 0);
+            st.vertex_buffer().write(0);
         }
-        wr::<u32>(st, 4, 0);
-        wr::<u32>(st, 8, 0);
-        wr::<u16>(st, 0xC, 0);
-        wr::<u8>(st, 0xE, 0);
-        wr::<u8>(st, 0xF, 0);
+        st.offset().write(0);
+        st.stride().write(0);
+        st.geometry_flags().write(0);
+        st.managed().write(0);
+        st.dynamic_lock().write(0);
     }
-    let streams = h.byte_add(0x10);
-    let st = |s: u32| streams.byte_add(0x10 * s as isize);
+    let st = |s: u32| stream(h, s);
     let one = usage & 0xFFF == 0
-        && (skin.is_null() || rd::<u32>(skin, 0x20) != 0 || has_hierarchy == 0 || skin_use_software(addr(atomic)) != 0);
+        && (skin.is_null() || skin.use_vertex_shader().read() != 0 || has_hierarchy == 0 || skin_use_software(addr(atomic)) != 0);
     let num_streams: u32 = if one {
-        wr::<u8>(streams, 0xE, 1);
+        st(0).managed().write(1);
         1
     } else {
-        wr::<u8>(streams, 0xE, 0);
-        wr::<u8>(streams, 0x1E, 1);
-        add_dynamic_geometry(addr(geo));
+        st(0).managed().write(0);
+        st(1).managed().write(1);
+        add_dynamic_geometry(addr(geo.ptr()));
         2
     };
     let last = num_streams.wrapping_sub(1);
     let mut els = [0u8; 0x90];
     let e = GPtr::from_raw(els.as_mut_ptr());
     let mut n: u32;
-    let decl_types = || rd::<u32>(caps, 0xEC);
-    let add_stride = |s: u32, v: u32| wr::<u32>(st(s), 8, rd::<u32>(st(s), 8).wrapping_add(v));
-    let stride_of = |s: u32| rd::<u32>(st(s), 8) as u16;
-    if !skin.is_null() && rd::<u32>(skin, 0x20) != 0 {
+    let decl_types = || caps.decl_types().read();
+    let add_stride = |s: u32, v: u32| st(s).stride().write(st(s).stride().read().wrapping_add(v));
+    let stride_of = |s: u32| st(s).stride().read() as u16;
+    let add_flags = |s: u32, f: u16| st(s).geometry_flags().write(st(s).geometry_flags().read() | f);
+    if !skin.is_null() && skin.use_vertex_shader().read() != 0 {
         let s = stream_for(usage, 2, last);
         element(e, 0, s as u16, stride_of(s), 2, 0, 0);
-        wr::<u32>(st(s), 8, 0xC);
-        wr::<u16>(st(s), 0xC, 2);
+        st(s).stride().write(0xC);
+        st(s).geometry_flags().write(2);
         n = 1;
         if gflags & 0x10 != 0 {
             let s = stream_for(usage, 4, last);
@@ -383,7 +404,7 @@ pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy:
                 element(e, 1, s as u16, stride_of(s), 2, 3, 0);
                 add_stride(s, 0xC);
             }
-            wr::<u16>(st(s), 0xC, rd::<u16>(st(s), 0xC) | 4);
+            add_flags(s, 4);
             n = 2;
         }
         if usage & 0x1_0000 != 0 {
@@ -401,19 +422,19 @@ pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy:
             let s = stream_for(usage, 8, last);
             element(e, n, s as u16, stride_of(s), 4, 0xA, 0);
             add_stride(s, 4);
-            wr::<u8>(st(s), 0xC, rd::<u8>(st(s), 0xC) | 8);
+            low_byte(st(s).geometry_flags()).update(|f| f | 8);
             n += 1;
         }
         for i in 0..num_tex {
             let s = stream_for(usage, 0x10 << i, last);
-            let uv = p8(rd::<u32>(geo, 0x34 + 4 * i as isize));
-            let ty = find_format_v2d(uv, rd::<i32>(h, 0x3C)) as u8;
+            let uv = geo.tex_coords().at(i as usize).bits().read();
+            let ty = find_format_v2d(p8(uv), h.total_num_vertex().read() as i32) as u8;
             element(e, n, s as u16, stride_of(s), ty, 5, i as u8);
             add_stride(s, decl_size(ty));
-            wr::<u16>(st(s), 0xC, rd::<u16>(st(s), 0xC) | (0x10u32 << i) as u16);
+            add_flags(s, (0x10u32 << i) as u16);
             n += 1;
         }
-        let max_w = rd::<u32>(skin, 0x10);
+        let max_w = skin.max_num_weights_for_vertex().read();
         if max_w > 1 {
             let dt = decl_types();
             let (ty, size): (u8, u32) = if max_w >= 4 || (max_w >= 3 && dt & 0x80 == 0) {
@@ -443,8 +464,8 @@ pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy:
             add_stride(last, size);
             n += 1;
         }
-        let (ty, size): (u8, u32) = if rd::<u32>(skin, 0x10) >= 3 {
-            if rd::<u8>(caps, 0xEC) & 1 != 0 { (5, 4) } else { (7, 8) }
+        let (ty, size): (u8, u32) = if skin.max_num_weights_for_vertex().read() >= 3 {
+            if low_byte(caps.decl_types()).read() & 1 != 0 { (5, 4) } else { (7, 8) }
         } else {
             (6, 4)
         };
@@ -453,12 +474,12 @@ pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy:
         n += 1;
     } else {
         element(e, 0, 0, stride_of(0), 2, 0, 0);
-        wr::<u32>(streams, 8, 0xC);
-        wr::<u16>(streams, 0xC, 2);
+        st(0).stride().write(0xC);
+        st(0).geometry_flags().write(2);
         n = 1;
         if gflags & 0x10 != 0 {
             add_stride(0, 0xC);
-            wr::<u16>(streams, 0xC, rd::<u16>(streams, 0xC) | 4);
+            add_flags(0, 4);
             element(e, 1, 0, 0xC, 2, 3, 0);
             n = 2;
         }
@@ -466,79 +487,60 @@ pub fn skin_geometry_instance(atomic: GPtr<u8>, header: GPtr<u8>, has_hierarchy:
             let s = stream_for(usage, 8, last);
             element(e, n, s as u16, stride_of(s), 4, 0xA, 0);
             add_stride(s, 4);
-            wr::<u8>(st(s), 0xC, rd::<u8>(st(s), 0xC) | 8);
+            low_byte(st(s).geometry_flags()).update(|f| f | 8);
             n += 1;
         }
         for i in 0..num_tex {
             let s = stream_for(usage, 0x10 << i, last);
             element(e, n, s as u16, stride_of(s), 1, 5, i as u8);
             add_stride(s, 8);
-            wr::<u16>(st(s), 0xC, rd::<u16>(st(s), 0xC) | (0x10u32 << i) as u16);
+            add_flags(s, (0x10u32 << i) as u16);
             n += 1;
         }
     }
     element(e, n, 0xFF, 0, DECL_END_TYPE, 0, 0);
-    create_vertex_declaration(e, h.byte_add(0x34).cast());
+    create_vertex_declaration(e, h.vertex_declaration().ptr().cast());
     let mut used = num_streams;
-    while used > 1 && rd::<u32>(st(used - 1), 8) == 0 {
+    while used > 1 && st(used - 1).stride().read() == 0 {
         used -= 1;
     }
-    let num_verts = || rd::<u32>(h, 0x3C);
-    let offsets_cap = || rd::<u8>(caps, 0xD4) & 1 != 0;
-    let single_managed = used == 1 && rd::<u8>(streams, 0xE) != 0;
+    let num_verts = || h.total_num_vertex().read();
+    let offsets_cap = || low_byte(caps.dev_caps2()).read() & 1 != 0;
+    let single_managed = used == 1 && st(0).managed().read() != 0;
     if single_managed {
-        let stride = rd::<u32>(streams, 8);
-        if create_vertex_buffer(stride, num_verts().wrapping_mul(stride), streams.cast(), streams.byte_add(4).cast()) == 0 {
+        let stride = st(0).stride().read();
+        if create_vertex_buffer(stride, num_verts().wrapping_mul(stride), st(0).vertex_buffer().ptr().cast(), st(0).offset().ptr().cast()) == 0 {
             return 0;
         }
     } else {
         for s in 0..used {
             let sp = st(s);
-            let stride = rd::<u32>(sp, 8);
+            let stride = sp.stride().read();
             let size = num_verts().wrapping_mul(stride);
-            if rd::<u8>(sp, 0xE) != 0 && offsets_cap() {
-                if create_vertex_buffer(stride, size, sp.cast(), sp.byte_add(4).cast()) == 0 {
+            if sp.managed().read() != 0 && offsets_cap() {
+                if create_vertex_buffer(stride, size, sp.vertex_buffer().ptr().cast(), sp.offset().ptr().cast()) == 0 {
                     return 0;
                 }
                 continue;
             }
-            if rd::<u32>(skin, 0x20) == 0 && (offsets_cap() || used == 1) {
-                wr::<u8>(sp, 0xF, 1);
-            } else if dynamic_vertex_buffer_create(size, sp.cast()) == 0 {
+            if skin.use_vertex_shader().read() == 0 && (offsets_cap() || used == 1) {
+                sp.dynamic_lock().write(1);
+            } else if dynamic_vertex_buffer_create(size, sp.vertex_buffer().ptr().cast()) == 0 {
                 return 0;
             }
-            wr::<u8>(sp, 0xE, 0);
-            wr::<u32>(sp, 4, 0);
+            sp.managed().write(0);
+            sp.offset().write(0);
         }
         if used > 1 {
             if offsets_cap() {
-                wr::<u32>(h, 0x30, 1);
+                h.use_offsets().write(1);
             }
-            let mut inst = h.byte_add(0x40);
-            let mut k = rd::<u32>(h, 4);
-            loop {
-                wr::<u32>(inst, 0x14, rd::<u32>(inst, 4));
-                inst = inst.byte_add(0x24);
-                k = k.wrapping_sub(1);
-                if k == 0 {
-                    break;
-                }
-            }
+            set_base_indices(h, |inst| inst.min_vert().read());
             return 1;
         }
     }
-    wr::<u32>(h, 0x30, 0);
-    let mut inst = h.byte_add(0x40);
-    let mut k = rd::<u32>(h, 4);
-    loop {
-        let base = rd::<u32>(h, 0x14) / rd::<u32>(h, 0x18);
-        wr::<u32>(inst, 0x14, base.wrapping_add(rd::<u32>(inst, 4)));
-        inst = inst.byte_add(0x24);
-        k = k.wrapping_sub(1);
-        if k == 0 {
-            break;
-        }
-    }
+    h.use_offsets().write(0);
+    set_base_indices(h, |inst| (st(0).offset().read() / st(0).stride().read()).wrapping_add(inst.min_vert().read()));
     1
 }
 
@@ -548,11 +550,11 @@ fn decl_size(ty: u8) -> u32 {
 
 /// The first element with `usage` and `index` (the original scans without a bound).
 pub(crate) fn find_element(els: GPtr<u8>, usage: u8, index: u8) -> GPtr<u8> {
-    let mut el = els;
-    while !(rd::<u8>(el, 6) == usage && rd::<u8>(el, 7) == index) {
-        el = el.byte_add(8);
+    let mut el = D3dVertexElement9::from(els);
+    while !(el.usage().read() == usage && el.usage_index().read() == index) {
+        el = View::offset(el, 1);
     }
-    el
+    el.ptr()
 }
 
 /// The re-instancing of a skinned geometry's vertex data (0x7C90D0, cdecl; `_rpD3D9SkinGeometryReinstance`-like):
@@ -568,76 +570,79 @@ pub(crate) fn find_element(els: GPtr<u8>, usage: u8, index: u8) -> GPtr<u8> {
        note = "the element buffer is larger than the original's 18 entries (GetDeclaration never writes more here)")]
 pub fn skin_reinstance(atomic: GPtr<u8>, header: GPtr<u8>, hierarchy: GPtr<u8>, flags_in: u32) {
     let mut flags = flags_in;
-    let geo = p8(rd::<u32>(atomic, 0x18));
-    let usage = geometry_get_usage_flags(geo);
-    let skin = p8(rd::<u32>(geo, g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize));
-    let num_tex = rd::<u32>(geo, 0x1C);
-    let h = header;
+    let geo = RpAtomic::from(atomic).geometry().get();
+    let usage = geometry_get_usage_flags(geo.ptr());
+    let skin = skin_of(geo);
+    let num_tex = geo.num_tex_coord_sets().read() as u32;
+    let h = RxD3D9ResEntryHeader::from(header);
     let mut els = [0u8; 65 * 8];
     let e = GPtr::from_raw(els.as_mut_ptr());
     let mut count: u32 = 0;
-    decl_get_declaration(p8(rd::<u32>(h, 0x34)), e, ptr_of(&mut count));
+    decl_get_declaration(p8(h.vertex_declaration().read()), e, ptr_of(&mut count));
     let mut num_streams: u32 = 0;
-    let mut el = e;
-    while rd::<u8>(el, 4) != DECL_END_TYPE {
-        let s = u32::from(rd::<u16>(el, 0));
+    let mut el = D3dVertexElement9::from(e);
+    while el.type_().read() != DECL_END_TYPE {
+        let s = u32::from(el.stream().read());
         if s >= num_streams {
             num_streams = s + 1;
         }
-        el = el.byte_add(8);
+        el = View::offset(el, 1);
     }
     let mut locked = [0u32; 2];
-    let st = |s: u32| h.byte_add(0x10 + 0x10 * s as isize);
+    let st = |s: u32| stream(h, s);
     for i in 0..num_streams {
         let sp = st(i);
-        if flags != 0xFFF && flags & u32::from(rd::<u16>(sp, 0xC)) == 0 {
+        if flags != 0xFFF && flags & u32::from(sp.geometry_flags().read()) == 0 {
             continue;
         }
-        let size = rd::<u32>(sp, 8).wrapping_mul(rd::<u32>(h, 0x3C));
+        let size = sp.stride().read().wrapping_mul(h.total_num_vertex().read());
         let slot: GPtr<u32> = GPtr::from_raw(locked.as_mut_ptr()).wrapping_index(i as i32);
-        if rd::<u8>(sp, 0xE) == 0 && rd::<u32>(sp, 4) == 0 {
-            flags |= u32::from(rd::<u16>(sp, 0xC));
-            vb_lock(p8(rd::<u32>(sp, 0)), 0, 0, slot, 0x2800);
+        if sp.managed().read() == 0 && sp.offset().read() == 0 {
+            flags |= u32::from(sp.geometry_flags().read());
+            vb_lock(p8(sp.vertex_buffer().read()), 0, 0, slot, 0x2800);
         } else {
-            vb_lock(p8(rd::<u32>(sp, 0)), rd::<u32>(sp, 4), size, slot, 0x800);
+            vb_lock(p8(sp.vertex_buffer().read()), sp.offset().read(), size, slot, 0x800);
         }
     }
-    let dst_of = |el: GPtr<u8>, locked: &[u32; 2]| {
-        let s = u32::from(rd::<u16>(el, 0));
-        (locked[s as usize].wrapping_add(u32::from(rd::<u16>(el, 2))), rd::<u32>(st(s), 8))
+    let dst_of = |el: D3dVertexElement9, locked: &[u32; 2]| {
+        let s = u32::from(el.stream().read());
+        (locked[s as usize].wrapping_add(u32::from(el.offset().read())), st(s).stride().read())
     };
-    let mt = p8(rd::<u32>(geo, 0x5C));
-    let nv = || rd::<i32>(h, 0x3C);
+    let elem = |usage: u8, index: u8| D3dVertexElement9::from(find_element(e, usage, index));
+    let ty = |el: D3dVertexElement9| u32::from(el.type_().read());
+    let mt = geo.morph_target().get();
+    let nv = || h.total_num_vertex().read() as i32;
     if flags & 2 != 0 {
-        let el = find_element(e, 0, 0);
+        let el = elem(0, 0);
         let (dst, stride) = dst_of(el, &locked);
-        inst_v3d(u32::from(rd::<u8>(el, 4)), dst, rd::<u32>(mt, 0x14), nv(), stride);
+        inst_v3d(ty(el), dst, mt.verts().bits().read(), nv(), stride);
     }
-    if !skin.is_null() && rd::<u32>(skin, 0x20) != 0 && flags == 0xFFF {
-        let used_bones = rd::<u32>(skin, 4);
-        if rd::<u32>(skin, 0x10) > 1 {
-            let el = find_element(e, 1, 0);
-            let w = p8(rd::<u32>(skin, 0x18));
-            for k in 0..rd::<u32>(h, 0x3C) as isize {
-                let v = w.byte_add(0x10 * k);
-                if rd::<f32>(v, 0) > g::<f32>(ONE_ADDR).read() {
-                    wr::<u32>(v, 0, 0x3F80_0000);
-                    wr::<u32>(v, 4, 0);
-                    wr::<u32>(v, 8, 0);
-                    wr::<u32>(v, 0xC, 0);
+    if !skin.is_null() && skin.use_vertex_shader().read() != 0 && flags == 0xFFF {
+        let used_bones = skin.num_bone_ids().read();
+        if skin.max_num_weights_for_vertex().read() > 1 {
+            let el = elem(1, 0);
+            let w = p8(skin.vertex_bone_weights().read());
+            for k in 0..h.total_num_vertex().read() as isize {
+                let v = <Array<Field<f32>, 4> as Place>::at(w.byte_add(0x10 * k));
+                if v.at(0).read() > ONE.get() {
+                    v.at(0).bits().write(0x3F80_0000);
+                    v.at(1).bits().write(0);
+                    v.at(2).bits().write(0);
+                    v.at(3).bits().write(0);
                 }
             }
             let (dst, stride) = dst_of(el, &locked);
-            inst_weights(u32::from(rd::<u8>(el, 4)), dst, addr(w), nv(), stride);
+            inst_weights(ty(el), dst, addr(w), nv(), stride);
         }
-        let el = find_element(e, 2, 0);
+        let el = elem(2, 0);
+        let hierarchy = RpHAnimHierarchy::from(hierarchy);
         let mut remap = [0u8; 0x100];
-        if rd::<u32>(skin, 0x34) != 0 {
-            let r = p8(rd::<u32>(skin, 0x30));
-            if i32::from(rd::<u8>(r, 0)) >= rd::<i32>(hierarchy, 4) {
-                wr::<u8>(r, 0, 0);
+        if skin.mesh_bone_rle_count().read() != 0 {
+            let r = skin.matrix_remap_indices().read();
+            if i32::from(r.read()) >= hierarchy.num_nodes().read() {
+                r.write(0);
             }
-            let nodes = rd::<u32>(hierarchy, 4);
+            let nodes = hierarchy.num_nodes().read() as u32;
             for k in 0..nodes {
                 let b = rd::<u8>(r, k as isize);
                 if b < 0xFF {
@@ -645,57 +650,57 @@ pub fn skin_reinstance(atomic: GPtr<u8>, header: GPtr<u8>, hierarchy: GPtr<u8>, 
                 }
             }
         } else {
-            let nodes = rd::<u32>(hierarchy, 4);
-            if nodes <= g::<u32>(D3D9_SKIN_MAX_BONES).read() {
+            let nodes = hierarchy.num_nodes().read() as u32;
+            if nodes <= D3D9_SKIN_MAX_BONES.get() {
                 for k in 0..nodes {
                     remap[k as usize & 0xFF] = (k as u8).wrapping_mul(3);
                 }
             } else {
                 remap[0] = 0;
-                let list = p8(rd::<u32>(skin, 8));
+                let list = skin.bone_ids().read();
                 for k in 0..used_bones {
                     remap[rd::<u8>(list, k as isize) as usize] = (k as u8).wrapping_mul(3);
                 }
             }
         }
         let (dst, stride) = dst_of(el, &locked);
-        inst_indices_remap(u32::from(rd::<u8>(el, 4)), dst, rd::<u32>(skin, 0x14), remap.as_ptr() as u32, nv(), stride);
+        inst_indices_remap(ty(el), dst, skin.vertex_bone_indices().read(), remap.as_ptr() as u32, nv(), stride);
     }
-    if rd::<u8>(geo, 8) & 0x10 != 0 && flags & 4 != 0 {
-        let el = find_element(e, 3, 0);
+    if low_byte(geo.flags()).read() & 0x10 != 0 && flags & 4 != 0 {
+        let el = elem(3, 0);
         let (dst, stride) = dst_of(el, &locked);
-        inst_v3d(u32::from(rd::<u8>(el, 4)), dst, rd::<u32>(mt, 0x18), nv(), stride);
+        inst_v3d(ty(el), dst, mt.normals().bits().read(), nv(), stride);
     }
     if usage & 0x1_0000 != 0 && flags & 0xFF2 != 0 {
-        let el = find_element(e, 6, 0);
+        let el = elem(6, 0);
         let (dst, stride) = dst_of(el, &locked);
-        let uv = rd::<u32>(geo, 0x30 + 4 * num_tex as isize);
-        inst_tangent(u32::from(rd::<u8>(el, 4)), dst, rd::<u32>(mt, 0x14), uv, addr(h), stride);
+        let uv = geo.tex_coords().at(num_tex.wrapping_sub(1) as usize).bits().read();
+        inst_tangent(ty(el), dst, mt.verts().bits().read(), uv, addr(h.ptr()), stride);
     }
     if num_tex != 0 && flags & 0xFF0 != 0 {
         for i in 0..num_tex {
             if flags & (0x10 << i) == 0 {
                 continue;
             }
-            let el = find_element(e, 5, i as u8);
+            let el = elem(5, i as u8);
             let (dst, stride) = dst_of(el, &locked);
-            inst_v2d(u32::from(rd::<u8>(el, 4)), dst, rd::<u32>(geo, 0x34 + 4 * i as isize), nv(), stride);
+            inst_v2d(ty(el), dst, geo.tex_coords().at(i as usize).bits().read(), nv(), stride);
         }
     }
-    if rd::<u8>(geo, 8) & 8 != 0 && flags & 8 != 0 {
-        let el = find_element(e, 0xA, 0);
-        let s = u32::from(rd::<u16>(el, 0));
-        let off = u32::from(rd::<u16>(el, 2));
-        let stride = rd::<u32>(st(s), 8);
-        let mut inst = h.byte_add(0x40);
-        let mut k = rd::<u32>(h, 4);
+    if low_byte(geo.flags()).read() & 8 != 0 && flags & 8 != 0 {
+        let el = elem(0xA, 0);
+        let s = u32::from(el.stream().read());
+        let off = u32::from(el.offset().read());
+        let stride = st(s).stride().read();
+        let mut inst = instances(h);
+        let mut k = h.num_meshes().read();
         loop {
-            let min = rd::<u32>(inst, 4);
+            let min = inst.min_vert().read();
             let dst = min.wrapping_mul(stride).wrapping_add(locked[s as usize]).wrapping_add(off);
-            let src = rd::<u32>(geo, 0x30).wrapping_add(4 * min);
-            let a = inst_color(dst, src, rd::<i32>(inst, 0x18), stride);
-            wr::<u32>(inst, 0xC, a);
-            inst = inst.byte_add(0x24);
+            let src = geo.pre_lit_lum().bits().read().wrapping_add(4 * min);
+            let a = inst_color(dst, src, inst.num_vertices().read(), stride);
+            inst.vertex_alpha().write(a);
+            inst = inst.offset(1);
             k = k.wrapping_sub(1);
             if k == 0 {
                 break;
@@ -704,15 +709,15 @@ pub fn skin_reinstance(atomic: GPtr<u8>, header: GPtr<u8>, hierarchy: GPtr<u8>, 
     }
     for i in 0..num_streams {
         if locked[i as usize] != 0 {
-            vb_unlock(p8(rd::<u32>(st(i), 0)));
+            vb_unlock(p8(st(i).vertex_buffer().read()));
         }
     }
 }
 
 /// The squared length `(x*x + y*y) + z*z` of a matrix row (x87, stored as f32) within [0.9, 1.1] by the signed
 /// integer compare of its bits.
-fn row_normalised(m: GPtr<u8>, off: isize) -> bool {
-    let (vx, vy, vz) = (x(rd::<f32>(m, off)), x(rd::<f32>(m, off + 4)), x(rd::<f32>(m, off + 8)));
+pub(crate) fn row_normalised(row: RwV3d) -> bool {
+    let (vx, vy, vz) = (x(row.x().read()), x(row.y().read()), x(row.z().read()));
     let l = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).to_f32().to_bits() as i32;
     (0x3F66_6666..=0x3F8C_CCCD).contains(&l)
 }
@@ -724,20 +729,21 @@ fn row_normalised(m: GPtr<u8>, off: isize) -> bool {
 #[hook(addr = 0x7C85B0, conv = cdecl, name = "(missed by ghidra: cat7-call)", expect = "83 EC 08 53 8B 5C 24 10 56 57",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn skin_render_software(cbs: GPtr<u8>, entry: GPtr<u8>, atomic: GPtr<u8>, flags: u32) {
-    let light_cb = rd::<u32>(cbs, 4);
+    let cbs = RxD3D9SkinInstanceNodeData::from(cbs);
+    let light_cb = cbs.lighting_callback().read();
     if light_cb != 0 {
         call_lighting_cb(light_cb, addr(atomic));
     }
-    let ltm = frame_get_ltm(p8(rd::<u32>(atomic, 4)));
-    set_transform_world(ltm);
+    let ltm = RwMatrix::from(frame_get_ltm(RpAtomic::from(atomic).object().object().parent().read()));
+    set_transform_world(ltm.ptr());
     let mut lighting: u32 = 0;
     get_render_state(0x89, ptr_of(&mut lighting));
     let normalize = lighting != 0
-        && (g::<u32>(D3D9_SKIN_HWTL).read() != 0
-            || (rd::<u32>(ltm, 0xC) & 0x2_0001 == 0
-                && !(row_normalised(ltm, 0) && row_normalised(ltm, 0x10) && row_normalised(ltm, 0x20))));
+        && (D3D9_SKIN_HWTL.get() != 0
+            || (ltm.flags().read() & 0x2_0001 == 0
+                && !(row_normalised(ltm.right()) && row_normalised(ltm.up()) && row_normalised(ltm.forward()))));
     set_render_state(0x8F, normalize as u32);
-    let render_cb = rd::<u32>(cbs, 0);
+    let render_cb = cbs.render_callback().read();
     if render_cb != 0 {
         call_render_cb(render_cb, addr(entry), addr(atomic), 1, flags);
     }
@@ -758,95 +764,87 @@ pub fn skin_render_software(cbs: GPtr<u8>, entry: GPtr<u8>, atomic: GPtr<u8>, fl
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "the original keeps the morph target's vertex / normal pointers in its argument slots (locals here)")]
 pub fn skin_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
-    let cbs = p8(rd::<u32>(node, 0x14));
-    let atomic = p8(rd::<u32>(params, 0));
-    let geo = p8(rd::<u32>(atomic, 0x18));
-    if rd::<i32>(geo, 0x14) <= 0 {
+    let cbs = RxPipelineNode::from(node).private_data().read();
+    let atomic = RpAtomic::from(RxPipelineNodeParam::from(params).data_param().read());
+    let geo = atomic.geometry().get();
+    if geo.num_vertices().read() <= 0 {
         return 1;
     }
-    let mesh = p8(rd::<u32>(geo, 0x54));
-    if rd::<u16>(mesh, 4) == 0 {
+    let mesh = geo.mesh().get();
+    if mesh.num_meshes().read() == 0 {
         return 1;
     }
-    let single = rd::<u32>(geo, 0x18) == 1;
-    let mut entry = if single { p8(rd::<u32>(geo, 0x58)) } else { p8(rd::<u32>(atomic, 0x14)) };
-    if !entry.is_null() && rd::<u32>(entry, 0x18) != u32::from(rd::<u16>(mesh, 6)) {
+    let single = geo.num_morph_targets().read() == 1;
+    let mut entry = if single { p8(geo.rep_entry().bits().read()) } else { p8(atomic.rep_entry().bits().read()) };
+    if !entry.is_null() && header_of(entry).serial_number().read() != u32::from(mesh.serial_num().read()) {
         free_res_entry(entry);
         entry = GPtr::NULL;
     }
-    let flags = rd::<u32>(geo, 8);
+    let flags = geo.flags().read();
     if entry.is_null() {
-        let (owner, slot) = if rd::<u32>(geo, 0x18) == 1 {
-            (geo, geo.byte_add(0x58))
+        let (owner, slot) = if geo.num_morph_targets().read() == 1 {
+            (geo.ptr(), geo.rep_entry().ptr())
         } else {
-            (atomic, atomic.byte_add(0x14))
+            (atomic.ptr(), atomic.rep_entry().ptr())
         };
-        entry = instance_meshes_call(atomic, owner, slot.cast(), p8(rd::<u32>(geo, 0x54)));
+        entry = instance_meshes_call(atomic.ptr(), owner, slot.cast(), p8(geo.mesh().bits().read()));
         if entry.is_null() {
             return 0;
         }
-        wr::<u16>(geo, 0xC, 0);
+        geo.locked_since_last_inst().write(0);
     } else {
-        use_res_entry(entry);
+        use_res_entry(RwResEntry::from(entry));
     }
-    let skin = p8(rd::<u32>(geo, g::<i32>(SKIN_GEOMETRY_OFFSET).read() as isize));
-    let hier = p8(rd::<u32>(atomic, g::<i32>(SKIN_ATOMIC_OFFSET).read() as isize));
-    if !skin.is_null() && rd::<u32>(skin, 0x20) == 0 && !hier.is_null() {
-        let h = entry.byte_add(0x18);
-        let mt = p8(rd::<u32>(geo, 0x5C));
-        let src_pos = p8(rd::<u32>(mt, 0x14));
-        let src_nrm = if rd::<u8>(geo, 8) & 0x10 != 0 { p8(rd::<u32>(mt, 0x18)) } else { GPtr::NULL };
+    let skin = skin_of(geo);
+    let hier = p8(hierarchy_of(atomic));
+    if !skin.is_null() && skin.use_vertex_shader().read() == 0 && !hier.is_null() {
+        let h = header_of(entry);
+        let s0 = stream(h, 0);
+        let mt = geo.morph_target().get();
+        let src_pos = p8(mt.verts().bits().read());
+        let src_nrm = if low_byte(geo.flags()).read() & 0x10 != 0 { p8(mt.normals().bits().read()) } else { GPtr::NULL };
         let mut data: u32 = 0;
         let mut vb: u32;
         let stride: u32;
-        if skin_use_software(addr(atomic)) != 0 {
-            if rd::<u8>(h, 0x1E) == 0 {
-                geometry_instance_call(atomic, h, 1);
-                wr::<u16>(geo, 0xC, 0xFFF);
+        if skin_use_software(addr(atomic.ptr())) != 0 {
+            if s0.managed().read() == 0 {
+                geometry_instance_call(atomic.ptr(), h.ptr(), 1);
+                geo.locked_since_last_inst().write(0xFFF);
             }
-            vb = rd::<u32>(h, 0x10);
-            stride = rd::<u32>(h, 0x18);
-            vb_lock(p8(vb), rd::<u32>(h, 0x14), rd::<u32>(geo, 0x14).wrapping_mul(stride), ptr_of(&mut data), 0x800);
+            vb = s0.vertex_buffer().read();
+            stride = s0.stride().read();
+            vb_lock(p8(vb), s0.offset().read(), (geo.num_vertices().read() as u32).wrapping_mul(stride), ptr_of(&mut data), 0x800);
         } else {
-            if rd::<u8>(h, 0x1E) != 0 {
-                geometry_instance_call(atomic, h, 1);
-                wr::<u16>(geo, 0xC, 0xFFF);
+            if s0.managed().read() != 0 {
+                geometry_instance_call(atomic.ptr(), h.ptr(), 1);
+                geo.locked_since_last_inst().write(0xFFF);
             }
-            vb = rd::<u32>(h, 0x10);
-            stride = rd::<u32>(h, 0x18);
-            if vb != 0 && rd::<u32>(h, 0x14) == 0 && rd::<u8>(h, 0x1F) == 0 {
+            vb = s0.vertex_buffer().read();
+            stride = s0.stride().read();
+            if vb != 0 && s0.offset().read() == 0 && s0.dynamic_lock().read() == 0 {
                 vb_lock(p8(vb), 0, 0, ptr_of(&mut data), 0x2800);
             } else {
                 let mut base: u32 = 0;
-                dynamic_vertex_buffer_lock(stride, rd::<u32>(geo, 0x14), ptr_of(&mut vb), ptr_of(&mut data).addr() as u32, ptr_of(&mut base));
-                wr::<u32>(h, 0x10, vb);
+                dynamic_vertex_buffer_lock(stride, geo.num_vertices().read() as u32, ptr_of(&mut vb), ptr_of(&mut data).addr() as u32, ptr_of(&mut base));
+                s0.vertex_buffer().write(vb);
                 let offset = base.wrapping_mul(stride);
-                wr::<u32>(h, 0x14, offset);
-                if rd::<u32>(h, 0x30) == 0 {
+                s0.offset().write(offset);
+                if h.use_offsets().read() == 0 {
                     let b = offset / stride;
-                    let mut inst = h.byte_add(0x40);
-                    let mut k = rd::<u32>(h, 4);
-                    loop {
-                        wr::<u32>(inst, 0x14, rd::<u32>(inst, 4).wrapping_add(b));
-                        inst = inst.byte_add(0x24);
-                        k = k.wrapping_sub(1);
-                        if k == 0 {
-                            break;
-                        }
-                    }
+                    set_base_indices(h, |inst| inst.min_vert().read().wrapping_add(b));
                 }
             }
-            wr::<u16>(geo, 0xC, rd::<u16>(geo, 0xC) | rd::<u16>(h, 0x1C));
+            geo.locked_since_last_inst().write(geo.locked_since_last_inst().read() | s0.geometry_flags().read());
         }
         if data != 0 {
             let dst = p8(data);
             let dst_nrm = if src_nrm.is_null() { GPtr::NULL } else { dst.byte_add(0xC) };
-            let n = rd::<u32>(geo, 0x14);
-            let w = p8(rd::<u32>(skin, 0x18));
-            let idx = p8(rd::<u32>(skin, 0x14));
+            let n = geo.num_vertices().read() as u32;
+            let w = p8(skin.vertex_bone_weights().read());
+            let idx = p8(skin.vertex_bone_indices().read());
             let sse = CPU_SSE.get() != 0;
-            let m = if sse { prepare_matrices_sse(atomic, skin, hier) } else { prepare_matrices(atomic, skin, hier) };
-            let max_w = rd::<u32>(skin, 0x10);
+            let m = if sse { prepare_matrices_sse(atomic.ptr(), skin.ptr(), hier) } else { prepare_matrices(atomic.ptr(), skin.ptr(), hier) };
+            let max_w = skin.max_num_weights_for_vertex().read();
             if max_w > 2 {
                 if sse {
                     blend_sse4(n, w, idx, m, dst, src_pos, dst_nrm, src_nrm, stride);
@@ -859,8 +857,8 @@ pub fn skin_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
                 } else {
                     blend_x87_2(n, w, idx, m, dst, src_pos, dst_nrm, src_nrm, stride);
                 }
-            } else if rd::<u32>(skin, 4) == 1 {
-                let one = m.byte_add((u32::from(rd::<u8>(p8(rd::<u32>(skin, 8)), 0)) << 6) as isize);
+            } else if skin.num_bone_ids().read() == 1 {
+                let one = RwMatrix::from(m).offset(isize::from(skin.bone_ids().read().read())).ptr();
                 if sse {
                     blend_sse_one(n, one, dst, src_pos, dst_nrm, src_nrm, stride);
                 } else {
@@ -873,19 +871,20 @@ pub fn skin_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
             }
             vb_unlock(p8(vb));
         }
-        wr::<u8>(geo, 0xC, rd::<u8>(geo, 0xC) & 0xF9);
+        low_byte(geo.locked_since_last_inst()).update(|f| f & 0xF9);
     }
-    let lock = rd::<u16>(geo, 0xC);
+    let lock = geo.locked_since_last_inst().read();
     if lock != 0 {
-        reinstance_call(atomic, entry.byte_add(0x18), hier, u32::from(lock));
-        wr::<u16>(geo, 0xC, 0);
+        reinstance_call(atomic.ptr(), header_of(entry).ptr(), hier, u32::from(lock));
+        geo.locked_since_last_inst().write(0);
     }
-    wr::<u32>(atomic, 0x4C, rd::<u32>(atomic, 0x4C) & !1);
-    if !skin.is_null() && rd::<u32>(skin, 0x20) != 0 && !hier.is_null() {
-        render_vs(cbs.byte_add(8), atomic, geo, skin, hier);
+    atomic.interpolator().flags().update(|f| f & !1);
+    let cbs = RxD3D9SkinInstanceNodeData::from(cbs);
+    if !skin.is_null() && skin.use_vertex_shader().read() != 0 && !hier.is_null() {
+        render_vs(cbs.vertex_shader_callbacks().ptr(), atomic.ptr(), geo.ptr(), skin.ptr(), hier);
         return 1;
     }
-    render_sw_call(cbs, entry, atomic, flags);
+    render_sw_call(cbs.ptr(), entry, atomic.ptr(), flags);
     1
 }
 
@@ -899,3 +898,6 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_SKIN_RENDER_SOFTWARE,
     HOOK_SKIN_ALL_IN_ONE_NODE,
 ];
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = SKIN_NODE_GLOBALS;

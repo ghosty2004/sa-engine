@@ -85,6 +85,12 @@ pub fn word<T>(field: Field<T>) -> Field<u32> {
     Field::at(field.ptr())
 }
 
+/// A field's low byte, for the original's byte loads and stores of a wider field.
+#[inline(always)]
+pub fn low_byte<T>(field: Field<T>) -> Field<u8> {
+    Field::at(field.ptr())
+}
+
 /// An object's frame-sync callback.
 #[inline(always)]
 pub fn sync_callback(object: RwObjectHasFrame) -> Field<u32> {

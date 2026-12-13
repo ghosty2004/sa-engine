@@ -16,14 +16,24 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{g, module, p8, rd, rw_error2, rw_error_set, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr, RwError};
+use crate::views::RpMeshGlobals;
 
-/// MESHMODULE offset global.
-pub const MESH_MODULE: usize = 0xC9B8C0;
-/// MESHMODULE open count.
-const MESH_INSTANCES: usize = 0xC9B8C4;
-/// The build-mesh freelist (shared by all engine instances).
-const BUILD_MESH_FREE_LIST: usize = 0xC926F0;
+use crate::common::{module, p8, rd, rw_error2, rw_error_set, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr, RwError};
+
+sa_core::globals! {
+    list MESH_GLOBALS;
+    /// MESHMODULE's offset in `RwGlobals` and its open count
+    static MESH_MODULE_OFFSET @ 0xC9B8C0: u32 = 0;
+    static MESH_INSTANCES @ 0xC9B8C4: u32 = 0;
+    /// The build-mesh freelist, shared by every engine instance
+    static BUILD_MESH_FREE_LIST @ 0xC926F0: u32 = 0;
+}
+
+/// MESHMODULE.
+#[inline(always)]
+pub(crate) fn mesh_module() -> RpMeshGlobals {
+    RpMeshGlobals::from(module(&MESH_MODULE_OFFSET))
+}
 
 const E_RW_NOMEM: u32 = 0x8000_0013;
 const FLAG_NATIVE: u32 = 0x0100_0000;
@@ -49,7 +59,7 @@ fn error2_p2(code: u32, a: u32) {
 }
 
 fn build_mesh_free_list() -> GPtr<u8> {
-    p8(g::<u32>(BUILD_MESH_FREE_LIST).read())
+    p8(BUILD_MESH_FREE_LIST.get())
 }
 
 /// `cb_BINMESHPLUGIN_RpGeometry_StreamRead(stream, len, geometry, offset, size)` (0x750DB0):
@@ -76,14 +86,13 @@ pub fn rp_mesh_header_create(size: u32) -> GPtr<u8> {
 /// freelist. Returns instance.
 #[hook(addr = 0x758940, conv = cdecl, name = "_rpMeshClose", expect = "A1 C4 B8 C9 00")]
 pub fn rp_mesh_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    let c = g::<u32>(MESH_INSTANCES);
-    let n = c.read().wrapping_sub(1);
-    c.write(n);
+    let n = MESH_INSTANCES.get().wrapping_sub(1);
+    MESH_INSTANCES.set(n);
     if n == 0 {
         let fl = build_mesh_free_list();
         if !fl.is_null() {
             rw_free_list_destroy(fl);
-            g::<u32>(BUILD_MESH_FREE_LIST).write(0);
+            BUILD_MESH_FREE_LIST.set(0);
         }
     }
     instance
@@ -94,32 +103,21 @@ pub fn rp_mesh_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
 /// count, and the flag/primitive tables (only the listed bytes are written).
 #[hook(addr = 0x758970, conv = cdecl, name = "_rpMeshOpen", expect = "8B 44 24 08 A3 C0 B8 C9 00")]
 pub fn rp_mesh_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    g::<u32>(MESH_MODULE).write(offset);
-    if g::<u32>(MESH_INSTANCES).read() == 0 {
+    MESH_MODULE_OFFSET.set(offset);
+    if MESH_INSTANCES.get() == 0 {
         let fl = rw_free_list_create(0xC, 0x32, 4, 0x40502);
-        g::<u32>(BUILD_MESH_FREE_LIST).write(fl.addr() as u32);
+        BUILD_MESH_FREE_LIST.set(fl.addr() as u32);
         if fl.is_null() {
             return GPtr::NULL;
         }
     }
-    wr::<u16>(module(MESH_MODULE), 0, 1);
-    let c = g::<u32>(MESH_INSTANCES);
-    c.write(c.read().wrapping_add(1));
-    for (off, v) in [
-        (0x8, 3u8),
-        (0x9, 4),
-        (0xA, 5),
-        (0xC, 1),
-        (0x10, 2),
-        (0x18, 6),
-        (0x28, 4),
-        (0x29, 8),
-        (0x2A, 0),
-        (0x2B, 1),
-        (0x2C, 2),
-        (0x2D, 0x10),
-    ] {
-        wr::<u8>(module(MESH_MODULE), off, v);
+    mesh_module().next_serial_num().write(1);
+    MESH_INSTANCES.set(MESH_INSTANCES.get().wrapping_add(1));
+    for (flags, prim) in [(0, 3u8), (1, 4), (2, 5), (4, 1), (8, 2), (0x10, 6)] {
+        mesh_module().mesh_flag_to_prim_type().at(flags).write(prim);
+    }
+    for (prim, flags) in [(0, 4u8), (1, 8), (2, 0), (3, 1), (4, 2), (5, 0x10)] {
+        mesh_module().prim_type_to_mesh_flag().at(prim).write(flags);
     }
     instance
 }
@@ -234,9 +232,9 @@ pub fn rp_mesh_header_for_all_meshes(h: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8
        route = "L2", hazards = "ax-al-return", recs = "boot",
        note = "16-bit result with the caller's upper EAX (HARNESS-5 ax:entry)")]
 pub fn rp_mesh_get_next_serial_number() -> u16 {
-    let m = module(MESH_MODULE);
-    let n = rd::<u16>(m, 0);
-    wr::<u16>(m, 0, n.wrapping_add(1));
+    let serial = mesh_module().next_serial_num();
+    let n = serial.read();
+    serial.write(n.wrapping_add(1));
     n
 }
 
@@ -312,11 +310,10 @@ pub fn rp_mesh_read(s: GPtr<u8>, obj: GPtr<u8>, ml: GPtr<u8>) -> GPtr<u8> {
     wr::<u16>(h, 4, hdr[1] as u16);
     let mut mesh = h.byte_add(0x10);
     let mut idx = mesh.byte_add(hdr[1].wrapping_mul(12) as i32 as isize);
-    wr::<u16>(h, 6, rd::<u16>(module(MESH_MODULE), 0));
+    wr::<u16>(h, 6, mesh_module().next_serial_num().read());
     wr::<u32>(h, 8, hdr[2]);
     wr::<u32>(h, 0xC, 0);
-    let m = module(MESH_MODULE);
-    wr::<u16>(m, 0, rd::<u16>(m, 0).wrapping_add(1));
+    mesh_module().next_serial_num().update(|n| n.wrapping_add(1));
     let mut count = rd::<u16>(h, 4) as u32;
     let mut mh = [0u32; 2];
     let mut buf = [0u32; 0x100];
@@ -366,4 +363,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = MESH_GLOBALS;

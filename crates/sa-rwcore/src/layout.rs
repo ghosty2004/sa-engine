@@ -20,8 +20,6 @@ pub mod matrix {
 pub mod modules {
     /// VECTORMODULE (0x18): +0 sqrt table, +4 inverse sqrt table, +8..+0x14 transform functions.
     pub const VECTOR: usize = 0xC97934;
-    /// RESOURCESMODULE (0x28).
-    pub const RESOURCES: usize = 0xC9BC58;
 }
 
 /// `RwFreeList` (0x24).

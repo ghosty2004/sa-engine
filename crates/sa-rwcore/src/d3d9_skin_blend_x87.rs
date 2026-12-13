@@ -10,9 +10,13 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use crate::skin::MATRIX_BUFFER;
 
-use crate::common::{f32_of, g, p8, rd, wr, x};
-use crate::d3d9_skin_blend::{MATRIX_BUFFER, Mat, matrix_cache_hit, matrix_cache_store};
+use crate::common::{f32_of, p8, rd, wr, x};
+use sa_core::view::View;
+use sa_core::views::RpAtomic;
+use crate::views::{RpHAnimHierarchy, RpHAnimNodeInfo, RwMatrixWeights};
+use crate::d3d9_skin_blend::{Mat, matrix_cache_hit, matrix_cache_store};
 
 use crate::bindings::frame_get_ltm;
 use crate::bindings::rp_skin_get_skin_to_bone_matrices as skin_to_bone;
@@ -33,26 +37,26 @@ orig! {
 pub fn skin_prepare_matrices_x87(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GPtr<u8>) -> GPtr<u8> {
     if !matrix_cache_hit(atomic, hierarchy) {
         if !hierarchy.is_null() {
-            let mut out = p8(g::<u32>(MATRIX_BUFFER).read());
+            let mut out = p8(MATRIX_BUFFER.get());
             let mut bone = p8(skin_to_bone(skin));
             let (mut inv, mut tmp) = (Mat([0; 16]), Mat([0; 16]));
-            let flags = rd::<u32>(hierarchy, 0);
-            let nodes = || rd::<i32>(hierarchy, 4);
+            let flags = RpHAnimHierarchy::from(hierarchy).flags().read() as u32;
+            let nodes = || RpHAnimHierarchy::from(hierarchy).num_nodes().read();
             let a = |p: GPtr<u8>| p.addr() as u32;
             let local_space = flags & 2 == 0 && flags & 0x4000 != 0;
             if !local_space {
-                matrix_invert(inv.p(), frame_get_ltm(p8(rd::<u32>(atomic, 4))));
+                matrix_invert(inv.p(), frame_get_ltm(RpAtomic::from(atomic).object().object().parent().read()));
             }
             let mut i = 0;
             while i < nodes() {
                 if flags & 2 != 0 {
-                    let info = p8(rd::<u32>(hierarchy, 0x10)).byte_add(0x10 * i as isize);
-                    matrix_multiply(tmp.p(), bone, frame_get_ltm(p8(rd::<u32>(info, 0xC))));
+                    let info = RpHAnimNodeInfo::from(p8(RpHAnimHierarchy::from(hierarchy).node_info().read())).offset(i as isize);
+                    matrix_multiply(tmp.p(), bone, frame_get_ltm(p8(info.frame().read())));
                     matrix_multiply_x87(a(out), a(tmp.p()), a(inv.p()));
                 } else if local_space {
-                    matrix_multiply_x87(a(out), a(bone), rd::<u32>(hierarchy, 8).wrapping_add(0x40 * i as u32));
+                    matrix_multiply_x87(a(out), a(bone), RpHAnimHierarchy::from(hierarchy).matrix_array().read().wrapping_add(0x40 * i as u32));
                 } else {
-                    matrix_multiply(tmp.p(), bone, p8(rd::<u32>(hierarchy, 8)).byte_add(0x40 * i as isize));
+                    matrix_multiply(tmp.p(), bone, p8(RpHAnimHierarchy::from(hierarchy).matrix_array().read()).byte_add(0x40 * i as isize));
                     matrix_multiply_x87(a(out), a(tmp.p()), a(inv.p()));
                 }
                 i += 1;
@@ -62,7 +66,7 @@ pub fn skin_prepare_matrices_x87(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GP
         }
         matrix_cache_store(atomic, hierarchy);
     }
-    p8(g::<u32>(MATRIX_BUFFER).read())
+    p8(MATRIX_BUFFER.get())
 }
 
 /// Row `row` of matrix `m` times the vector at `v`, the products `m[row][k] * v[k]` added in the order `ord`.
@@ -112,7 +116,7 @@ pub fn skin_blend_x87_weights4(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
         let ix = rd::<u32>(idx, 4 * i as isize);
         let m0 = bone(mats, ix);
         let x0 = point(m0, 0, v, P[0]);
-        if rd::<i32>(w, 0) >= 0x3F80_0000 {
+        if (RwMatrixWeights::from(w).w0().bits().read() as i32) >= 0x3F80_0000 {
             put3(o, [f32_of(x0), f32_of(point(m0, 1, v, P[1])), f32_of(point(m0, 2, v, P[2]))]);
             v = v.byte_add(0xC);
             o = o.byte_add(stride as isize);
@@ -122,7 +126,7 @@ pub fn skin_blend_x87_weights4(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
                 n = n.byte_add(0xC);
             }
         } else {
-            let w0 = rd::<f32>(w, 0);
+            let w0 = RwMatrixWeights::from(w).w0().read();
             let x0w = x0.fmul_m(w0);
             let y0w = point(m0, 1, v, P[1]).fmul_m(w0);
             let z0w = f32_of(point(m0, 2, v, P[2]).fmul_m(w0));
@@ -130,7 +134,7 @@ pub fn skin_blend_x87_weights4(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
                 nacc = [0, 1, 2].map(|r| f32_of(row(m0, r, n, N[r as usize]).fmul_m(w0)));
             }
             let m1 = bone(mats, ix >> 8);
-            let w1 = rd::<f32>(w, 4);
+            let w1 = RwMatrixWeights::from(w).w1().read();
             let mut acc = [
                 f32_of(point(m1, 0, v, P[0]).fmul_m(w1).fadd(x0w)),
                 f32_of(point(m1, 1, v, P[1]).fmul_m(w1).fadd(y0w)),
@@ -149,10 +153,10 @@ pub fn skin_blend_x87_weights4(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
                 }
             };
             add_bone(m1, w1, &mut acc, false);
-            if rd::<i32>(w, 8) > 0 {
-                add_bone(bone(mats, ix >> 16), rd::<f32>(w, 8), &mut acc, true);
-                if rd::<i32>(w, 0xC) > 0 {
-                    add_bone(bone(mats, ix >> 24), rd::<f32>(w, 0xC), &mut acc, true);
+            if (RwMatrixWeights::from(w).w2().bits().read() as i32) > 0 {
+                add_bone(bone(mats, ix >> 16), RwMatrixWeights::from(w).w2().read(), &mut acc, true);
+                if (RwMatrixWeights::from(w).w3().bits().read() as i32) > 0 {
+                    add_bone(bone(mats, ix >> 24), RwMatrixWeights::from(w).w3().read(), &mut acc, true);
                 }
             }
             put3(o, acc);
@@ -190,7 +194,7 @@ pub fn skin_blend_x87_weights2(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
         let ix = rd::<u32>(idx, 4 * i as isize);
         let (m0, m1) = (bone(mats, ix), bone(mats, ix >> 8));
         let x0 = point(m0, 0, v, P0[0]);
-        if rd::<i32>(w, 0) >= 0x3F80_0000 {
+        if (RwMatrixWeights::from(w).w0().bits().read() as i32) >= 0x3F80_0000 {
             put3(o, [f32_of(x0), f32_of(point(m0, 1, v, P0[1])), f32_of(point(m0, 2, v, P0[2]))]);
             v = v.byte_add(0xC);
             o = o.byte_add(stride as isize);
@@ -200,7 +204,7 @@ pub fn skin_blend_x87_weights2(count: u32, weights: GPtr<u8>, idx: GPtr<u8>, mat
                 n = n.byte_add(0xC);
             }
         } else {
-            let (w0, w1) = (rd::<f32>(w, 0), rd::<f32>(w, 4));
+            let (w0, w1) = (RwMatrixWeights::from(w).w0().read(), RwMatrixWeights::from(w).w1().read());
             let x0w = x0.fmul_m(w0);
             let y0w = point(m0, 1, v, P0[1]).fmul_m(w0);
             let z0w = f32_of(point(m0, 2, v, P0[2]).fmul_m(w0));
