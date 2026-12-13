@@ -92,9 +92,10 @@ def segments(sym):
     s = DISAMBIGUATOR.sub('C', sym)
     # an inherent impl's disambiguator (`Ms7_N...`, the module's eighth impl block) is no identifier
     s = re.sub(r'(?<=M)s[0-9A-Za-z]*_(?=N)', '', s)
-    out, i = [], 0
+    out, i, end = [], 0, 0
     while i < len(s):
-        if s[i].isdigit() and (i == 0 or not s[i - 1].isdigit()):
+        # a length prefix starts after a non-digit or right after an identifier (`6image212convert_rows`)
+        if s[i].isdigit() and (i == 0 or i == end or not s[i - 1].isdigit()):
             j = i
             while j < len(s) and s[j].isdigit():
                 j += 1
@@ -103,7 +104,7 @@ def segments(sym):
                 j += 1
             if n and j + n <= len(s) and (s[j].isalpha() or s[j] == '_'):
                 out.append(s[j:j + n])
-                i = j + n
+                i = end = j + n
                 continue
         i += 1
     return [x for x in out if not re.fullmatch(r'h[0-9a-f]{16}', x)]
