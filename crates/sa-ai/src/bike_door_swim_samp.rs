@@ -11,6 +11,7 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::rdata;
 use sa_core::timer::TIME_MS;
+use crate::views::Task;
 
 /// `CVehicleAnimGroupData::m_vehicleAnimGroups` (0x94 bytes each)
 const VEH_ANIM_GROUPS: u32 = 0xC1CDC0;
@@ -159,8 +160,9 @@ impl TaskComplexGotoDoorAndOpen {
 #[hook(addr = 0x688A00, conv = thiscall, name = "CTaskSimpleSwim::~CTaskSimpleSwim", expect = "6A FF 68 28 6C 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn swim_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870920);
-    if rd::<u8>(this, 9) != 0 {
+    let task_simple_swim = TaskSimpleSwim::from(this);
+    task_simple_swim.vtable().write(0x870920);
+    if task_simple_swim.anim_block_ref_added().read_raw() != 0 {
         let p = ANIM_ASSOC_GROUPS.get();
         let idx = (rd::<u32>(p, 0x58C).wrapping_sub(0xB5D4A0) as i32) >> 5;
         anim_remove_anim_block_ref(idx as u32);
@@ -415,7 +417,7 @@ impl TaskComplexInWater {
         }
         if ped.created_by().read() == 2 && !intel_find_task_by_type(ped.intelligence().read(), 0x384).is_null() {
             let src = intel_find_task_by_type(ped.intelligence().read(), 0x384).byte_add(0xC);
-            let mut v = [rd::<u32>(src, 0), rd::<u32>(src, 4), rd::<u32>(src, 8)];
+            let mut v = [Task::from(src).vtable().read(), rd::<u32>(src, 4), rd::<u32>(src, 8)];
             let t = task_new(0x64);
             if t.is_null() {
                 return t;

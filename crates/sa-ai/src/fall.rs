@@ -8,6 +8,10 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::bindings::in_air_ctor;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
@@ -141,12 +145,13 @@ impl TaskSimpleInAir {
 /// (finished) and its anim pointer +8 cleared; an association with anim id 0x77 or 0xA gets blend delta -100.
 #[hook(addr = 0x678FA0, conv = cdecl, name = "CTaskSimpleLand::FinishAnimCB", expect = "8B 44 24 08 85 C0")]
 pub fn land_finish_anim_cb(assoc: GPtr<u8>, task: GPtr<u8>) {
+    let anim_blend_association = AnimBlendAssociation::from(assoc);
     if !task.is_null() {
         wr::<u8>(task, 0x10, rd::<u8>(task, 0x10) | 1);
         wr::<u32>(task, 8, 0);
     }
     if !assoc.is_null() {
-        let id = rd::<u16>(assoc, 0x2C);
+        let id = anim_blend_association.anim_id().read() as u16;
         if id == 0x77 || id == 0xA {
             wr::<u32>(assoc, 0x1C, 0xC2C8_0000);
         }
@@ -602,7 +607,8 @@ impl TaskSimpleGetUp {
     /// (or without an anim) ped +0x474 |= 0x100000. False.
     #[hook(addr = 0x67FA80, conv = thiscall, name = "CTaskSimpleGetUp::ProcessPed", expect = "56 57 8B 7C 24 0C")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
-        wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
+        let ped_view = Ped::from(ped);
+        ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
         if self.is_finished().read() {
             return 1;
         }
@@ -620,7 +626,7 @@ impl TaskSimpleGetUp {
             !part.fcom(cur).test_any(0x41)
         };
         if early {
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x10_0000);
+            ped_view.ped_flags3().update(|f| f | PedFlags3::FALLEN_DOWN);
         }
         0
     }
@@ -646,11 +652,12 @@ impl TaskSimpleFall {
     /// started when there is none (+0x14) and not landed, and `ProcessFall` runs. False unless done.
     #[hook(addr = 0x67FAF0, conv = thiscall, name = "CTaskSimpleFall::ProcessPed", expect = "56 8B 74 24 08")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
-        wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
-        wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x10_0000);
+        let ped_view = Ped::from(ped);
+        ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
+        ped_view.ped_flags3().update(|f| f | PedFlags3::FALLEN_DOWN);
         let landed = self.is_finished().read_raw();
         let step = || ftol32(gf(TIME_STEP).fmul_m(gm(0x858B38)).fmul_m(gm(0x858C4C))) as u32;
-        if landed != 0 && (rd::<u8>(ped, 0x46C) & 1 != 0 || rd::<u32>(ped, 0x470) & 0x8_0000 != 0) {
+        if landed != 0 && (rd::<u8>(ped, 0x46C) & 1 != 0 || ped_view.ped_flags2().read().contains(PedFlags2::IS_DROWNING)) {
             let n = step();
             let t = self.current_down_time().read();
             if t <= n {
@@ -661,8 +668,8 @@ impl TaskSimpleFall {
             self.current_down_time().write(t);
             if t > g::<u32>(0x8D2EF4).read()
                 && ped_is_player(ped) != 0
-                && rd::<u8>(ped, 0x474) & 0x40 == 0
-                && rd::<u32>(ped, 0x530) != 0x3F
+                && !ped_view.ped_flags3().byte_intersects(PedFlags3::IS_BEING_ARRESTED)
+                && ped_view.ped_state().read() as u32 != 0x3F
                 && !player_get_pad(ped).is_null()
                 && rd::<u16>(player_get_pad(ped), 0x10E) == 0
             {
@@ -930,11 +937,12 @@ impl TaskSimpleFall {
     /// has flags bit 0 clear.
     #[hook(addr = 0x6784C0, conv = thiscall, name = "CTaskSimpleFall::ProcessFall", expect = "53 55 56 8B 74 24 10")]
     pub fn process_fall(self, ped: GPtr<u8>) {
+        let ped_view = Ped::from(ped);
         let falling = |ped: GPtr<u8>| {
             let fl = rd::<u32>(ped, 0x470);
             fl & 0x10 != 0 || (fl as i32) < 0
         };
-        if ped_is_player(ped) != 0 && falling(ped) && rd::<u8>(ped, 0x46C) & 1 == 0 {
+        if ped_is_player(ped) != 0 && falling(ped) && !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             let first = clump_get_first_association_flags(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x10);
             let mut up = if !first.is_null() && matches!(rd::<u16>(first, 0x2C), 0x7C | 0x7D) {
                 first
@@ -969,7 +977,7 @@ impl TaskSimpleFall {
             wr::<u16>(up, 0x2E, rd::<u16>(up, 0x2E) | 1);
             return;
         }
-        if !falling(ped) || rd::<u8>(ped, 0x46C) & 1 == 0 || (rd::<u32>(ped, 0x46C) >> 1) & 1 != 0 {
+        if !falling(ped) || !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) || ped_view.ped_flags().read().contains(PedFlags::WAS_STANDING) {
             return;
         }
         let mut a = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x7C);
@@ -977,7 +985,7 @@ impl TaskSimpleFall {
             a = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x7D);
         }
         if !a.is_null() {
-            wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) & 0xFFFF_FFEF);
+            ped_view.ped_flags2().update(|f| f - PedFlags2::KNOCKED_UP_INTO_AIR);
             wr::<u32>(a, 0x24, 0x4040_0000);
             return;
         }
@@ -985,7 +993,7 @@ impl TaskSimpleFall {
         if f.is_null() || rd::<u8>(f, 0x2E) & 1 != 0 {
             return;
         }
-        wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) & 0xFFFF_FFEF);
+        ped_view.ped_flags2().update(|f| f - PedFlags2::KNOCKED_UP_INTO_AIR);
     }
 }
 

@@ -837,7 +837,8 @@ impl EventDamage {
     /// 4 one at a time around the copies of `+0x38..+0x43` and `+0x28..+0x34` (the original's order).
     #[hook(addr = 0x4AD9C0, conv = thiscall, name = "CEventDamage::From", expect = "56 57 8B 7C 24 0C")]
     pub fn from_4ad9c0(self, other: GPtr<u8>) {
-        let s = rd::<GPtr<u8>>(other, 0x14);
+        let event_damage = EventDamage::from(other);
+        let s = GPtr::<u8>::from(event_damage.source_entity().read());
         wr::<u32>(self.ptr(), 0x14, s.addr() as u32);
         if !s.is_null() {
             entity_register_reference(s.into(), self.source_entity().ptr());
@@ -845,7 +846,7 @@ impl EventDamage {
         for o in [0x18, 0x1C, 0x20] {
             wr::<u32>(self.ptr(), o, rd::<u32>(other, o));
         }
-        self.direction().write(rd::<u8>(other, 0x24));
+        self.direction().write(event_damage.direction().read());
         self.merge_bit(other, 1);
         copy_vec(self.damage_response().ptr(), other.byte_add(0x38));
         for o in [0x28, 0x2C, 0x30, 0x34] {

@@ -9,6 +9,7 @@ use crate::common::*;
 
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
+use crate::views::EventVehicleCollision;
 
 /// `CEventVehicleCollision::CEventVehicleCollision(int16 pieceType, float damageIntensity, CVehicle* vehicle, const
 /// CVector& collisionImpactVelocity, const CVector& collisionPos, int8 moveState, int16 evadeType)` (0x4AC840,
@@ -30,21 +31,22 @@ pub fn event_vehicle_collision_ctor(
     move_state: u32,
     evade: u32,
 ) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
-    wr::<u16>(this, 0xC, piece as u16);
-    wr::<u16>(this, 0xE, evade as u16);
+    let event_vehicle_collision = EventVehicleCollision::from(this);
+    event_vehicle_collision.time_active().write(0);
+    event_vehicle_collision.valid().write_raw(0);
+    event_vehicle_collision.piece_type().write((piece as u16) as i16);
+    event_vehicle_collision.evade_type().write((evade as u16) as i16);
     wr::<u32>(this, 0x10, damage);
-    wr::<u32>(this, 0, 0x85_AC28);
-    wr::<GPtr<u8>>(this, 0x14, veh);
+    event_vehicle_collision.vtable().write(0x85_AC28);
+    event_vehicle_collision.vehicle().set_raw(veh);
     for o in [0, 4, 8] {
         wr::<u32>(this, 0x18 + o, rd::<u32>(velocity, o));
     }
     for o in [0, 4, 8] {
         wr::<u32>(this, 0x24 + o, rd::<u32>(position, o));
     }
-    wr::<u8>(this, 0x30, move_state as u8);
-    wr::<u8>(this, 0x31, 0);
+    event_vehicle_collision.move_state().write((move_state as u8) as i8);
+    event_vehicle_collision.direction_to_walk_round_car().write(0);
     if !veh.is_null() {
         entity_register_reference(veh.into(), this.byte_add(0x14));
     }
@@ -58,12 +60,13 @@ pub fn event_vehicle_collision_ctor(
        expect = "6A FF 68 A8 9B 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_vehicle_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_AE88);
-    let v = rd::<GPtr<u8>>(this, 0x14);
+    let event_vehicle_collision = EventVehicleCollision::from(this);
+    event_vehicle_collision.vtable().write(0x85_AE88);
+    let v = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
     if !v.is_null() {
         entity_clean_up_old_reference(v.into(), this.byte_add(0x14));
     }
-    wr::<u32>(this, 0, 0x85_AB38);
+    event_vehicle_collision.vtable().write(0x85_AB38);
 }
 
 /// This module's registrations.

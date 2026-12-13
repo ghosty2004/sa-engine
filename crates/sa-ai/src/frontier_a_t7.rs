@@ -27,6 +27,8 @@ use sa_world::bindings::{achieve_heading_ctor, camera_get_look_direction, car_en
 use sa_stream::bindings::find_player_wanted;
 use sa_world::physical::shared::ci_pow;
 use sa_world::world::common::entity_pos;
+use crate::views::TaskSimpleThrowProjectile;
+use sa_anim::views::PedIkFlags;
 
 orig! {
     /// `CAEPedAudioEntity::TurnOnJetPack()` (0x4E28A0)
@@ -553,6 +555,7 @@ impl TaskSimpleStealthKill {
            this = "CTaskSimpleStealthKill",
            unverified = "frontier2-a10", route = "L2", hazards = "x87-transcendental,ax-al-return,heap-writes")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
+        let ped_view = Ped::from(ped);
         if self.is_aborting().read() || !self.target().is_some() {
             return 1;
         }
@@ -565,7 +568,7 @@ impl TaskSimpleStealthKill {
                 return 0;
             }
         }
-        wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
+        ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
         let pp = entity_pos(ped);
         let tp = entity_pos(self.target().get().ptr());
         let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0));
@@ -577,17 +580,17 @@ impl TaskSimpleStealthKill {
             if gt(e.fabs(), x(gf(0x86D634))) {
                 let m = x(ts()).fmul_m(gf(0x86D638)).to_f32();
                 let v = if le_or_nan(e, x(m)) { e } else { x(m) };
-                wr::<f32>(ped, 0x4DC, v.to_f32());
+                ped_view.anim_moving_shift_local().y().write(v.to_f32());
                 wr::<u32>(ped, 0x4D8, 0);
             }
-            wr::<f32>(ped, 0x55C, dx.fchs().fpatan(x(dy)).to_f32());
+            ped_view.aiming_rotation().write(dx.fchs().fpatan(x(dy)).to_f32());
             return 0;
         }
         let anim = self.anim().get().ptr();
         if anim.is_null() || rd::<u16>(anim, 0x2C) == 0x15D {
             let neg = gf(0x858C1C);
             let (nx, ny) = (dx.fmul_m(neg), x(dy).fmul_m(neg));
-            wr::<f32>(ped, 0x55C, nx.fchs().fpatan(ny).to_f32());
+            ped_view.aiming_rotation().write(nx.fchs().fpatan(ny).to_f32());
         }
         0
     }
@@ -1411,7 +1414,7 @@ impl TaskSimpleThrowControl {
         if self.is_attacking().read() == 0 {
             return 0;
         }
-        if rd::<u8>(throw, 8) != 0 {
+        if TaskSimpleThrowProjectile::from(throw).is_finished().read_raw() != 0 {
             return 1;
         }
         if has_pos {

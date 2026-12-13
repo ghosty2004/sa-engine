@@ -70,8 +70,9 @@ fn forward_dot(d: GPtr<u8>, m: GPtr<u8>) -> X87 {
        route = "L2", hazards = "ax-al-return,stack-residue", recs = "grove-walk",
        note = "AL result (upper EAX bytes from the last callee); the events live on the Rust stack; the ped argument slot holds its position pointer")]
 pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
+    let task_complex_wander_standard = TaskComplexWanderStandard::from(this);
     let si: GPtr<u8> = GPtr::from_addr(SURFACE_INFOS);
-    if surface_is_pavement(si, u32::from(ped.contact_surface().read())) == 0 || rd::<i32>(this, 0xC) > 4 {
+    if surface_is_pavement(si, u32::from(ped.contact_surface().read())) == 0 || task_complex_wander_standard.move_state().read() > 4 {
         return 0;
     }
     let focus = u32::from(g::<u8>(PLAYER_IN_FOCUS).read());

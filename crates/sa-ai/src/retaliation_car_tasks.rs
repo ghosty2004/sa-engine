@@ -33,6 +33,7 @@ use crate::views::{PedIntelligence, TaskComplexDestroyCar, TaskComplexDestroyCar
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
+use crate::views::TaskComplexScreamInCarThenLeave;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -196,6 +197,7 @@ impl TaskComplexDestroyCarArmed {
 #[hook(addr = 0x642510, conv = thiscall, name = "CTaskComplexScreamInCarThenLeave::CreateSubTask", expect = "90 E9 76 FD DB FF",
        route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn scream_in_car_then_leave_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
+    let task_complex_scream_in_car_then_leave = TaskComplexScreamInCarThenLeave::from(this);
     let flee = |this: GPtr<u8>, wait: u32| {
         let t = task_new(0x28);
         if t.is_null() {
@@ -215,9 +217,9 @@ pub fn scream_in_car_then_leave_create_sub_task(this: GPtr<u8>, ty: u32, ped: Pe
             flee(this, u32::from(r <= 0x200))
         }
         0x2C5 => {
-            wr::<u32>(this, 0x14, g::<u32>(0xB7CB84).read());
-            wr::<u32>(this, 0x18, 5000);
-            wr::<u8>(this, 0x1C, 1);
+            task_complex_scream_in_car_then_leave.timer().start_time().write(g::<u32>(0xB7CB84).read());
+            task_complex_scream_in_car_then_leave.timer().interval().write(0x1388);
+            task_complex_scream_in_car_then_leave.timer().started().write_raw(1);
             let t = task_new(0x60);
             if t.is_null() { t } else { car_drive_ctor(t, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), GPtr::NULL, 0) }
         }

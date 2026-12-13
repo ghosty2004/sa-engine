@@ -44,6 +44,8 @@ use sa_core::bindings::get_animation_block_index as anim_block_index_by_name;
 use sa_world::bindings::achieve_heading_ctor;
 use sa_core::bindings::crt_new as operator_new;
 use sa_world::bindings::follow_point_route_ctor;
+use crate::views::TaskComplexWalkRoundBuildingAttempt;
+use crate::views::EventHandlerHistory;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -129,7 +131,8 @@ pub fn task_complex_wander_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x654C80, conv = thiscall, name = "CTaskComplexWalkRoundBuildingAttempt::CreateSubTask", expect = "90 E9 02 EB DA FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn walk_round_building_attempt_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
-    let ms = rd::<i8>(this, 0x48) as i32;
+    let task_complex_walk_round_building_attempt = TaskComplexWalkRoundBuildingAttempt::from(this);
+    let ms = task_complex_walk_round_building_attempt.move_state().read() as i32;
     match ty {
         203 => {
             let t = task_new_o(0x20);
@@ -168,7 +171,7 @@ pub fn walk_round_building_attempt_create_sub_task(this: GPtr<u8>, ty: i32, ped:
         }
         902 => {
             let p = pos(ped.into());
-            let r = rd::<GPtr<u8>>(this, 0xC).byte_add(4);
+            let r = task_complex_walk_round_building_attempt.route().read().byte_add(4);
             let mut v = [0u32; 3];
             let vp = local(&mut v);
             wr::<f32>(vp, 0, f32_of(x(rd::<f32>(r, 0)).fsub_m(rd::<f32>(p, 0))));
@@ -219,15 +222,16 @@ impl EventHandler {
 #[hook(addr = 0x4B8B90, conv = thiscall, name = "CEventHandlerHistory::IsRespondingToEvent", expect = "56 57 8B 7C 24 0C",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn event_handler_history_is_responding_to_event(this: GPtr<u8>, ty: i32) -> u8 {
+    let event_handler_history = EventHandlerHistory::from(this);
     if ty == -1 {
         return (rd::<u32>(this, 4) != 0 || rd::<u32>(this, 0xC) != 0) as u8;
     }
     let mut r = 0u8;
-    let cur = rd::<GPtr<u8>>(this, 4);
+    let cur = GPtr::<u8>::from(event_handler_history.current_non_temp_event().read());
     if !cur.is_null() && v_get_event_type(cur) == ty {
         r = 1;
     }
-    let st = rd::<GPtr<u8>>(this, 0xC);
+    let st = GPtr::<u8>::from(event_handler_history.stored_event_active().read());
     if !st.is_null() && v_get_event_type(st) == ty {
         return 1;
     }

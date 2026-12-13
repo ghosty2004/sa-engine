@@ -24,6 +24,7 @@ use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::ped_say;
 use sa_world::bindings::vector_sub;
+use crate::views::EventHandler;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -48,7 +49,8 @@ const K_ROUTE_SLOW: usize = 0x86FC9C;
 use sa_core::field::gf;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 fn intel(p: GPtr<u8>) -> GPtr<u8> {
@@ -64,7 +66,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn say(this: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x2C, new_task(0x1C, |t| say_ctor(t, 0x1C, -1i32 as u32)));
+    let event_handler = EventHandler::from(this);
+    event_handler.say_task().set_raw(new_task(0x1C, |t| say_ctor(t, 0x1C, -1i32 as u32)));
 }
 
 fn look_at(this: GPtr<u8>, player: GPtr<u8>) {
@@ -153,6 +156,7 @@ fn follow(this: GPtr<u8>, t: &Tasks) -> Follow {
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
+    let event_handler = EventHandler::from(this);
     let player = rd::<GPtr<u8>>(e, 0x14);
     if player.is_null() {
         return;
@@ -224,7 +228,7 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
             if big_group {
                 break 'body true;
             }
-            wr::<GPtr<u8>>(this, 0x24, evasive_step(player));
+            event_handler.event_response_task().set_raw(evasive_step(player));
             return;
         }
         if !(my_ms == 4 || my_ms == 6 || my_ms == 7) {
@@ -233,7 +237,7 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
             if big_group {
                 break 'body true;
             }
-            wr::<GPtr<u8>>(this, 0x24, evasive_step(player));
+            event_handler.event_response_task().set_raw(evasive_step(player));
             return;
         }
         if let Follow::Fallback = follow(this, &tasks)
@@ -255,12 +259,12 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
         false
     };
     if !to_b && !big_group {
-        wr::<GPtr<u8>>(this, 0x24, result);
+        event_handler.event_response_task().set_raw(result);
         return;
     }
     match follow(this, &tasks) {
-        Follow::Updated | Follow::Skip => wr::<GPtr<u8>>(this, 0x24, result),
-        Follow::Fallback => wr::<GPtr<u8>>(this, 0x24, evasive_step(player)),
+        Follow::Updated | Follow::Skip => event_handler.event_response_task().set_raw(result),
+        Follow::Fallback => event_handler.event_response_task().set_raw(evasive_step(player)),
     }
 }
 

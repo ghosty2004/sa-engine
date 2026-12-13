@@ -31,6 +31,8 @@ use sa_world::world::common::entity_pos as pos_ptr;
 use sa_core::rdata;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_world::views::Vehicle;
+use crate::views::EventVehicleCollision;
 
 /// `DotProduct(a, b) + d < 0.0` (x87: the ST0 dot plus the float, `fcomp` C0 alone).
 fn behind(a: GPtr<u8>, b: GPtr<u8>, d: u32) -> bool {
@@ -49,13 +51,14 @@ fn behind(a: GPtr<u8>, b: GPtr<u8>, d: u32) -> bool {
 #[hook(addr = 0x4B2EE0, conv = thiscall, name = "CEventVehicleCollision::AffectsPed", expect = "83 EC 48 53 8B 5C 24 50",
        route = "L2", hazards = "ax-al-return,uninit-locals", recs = "carjack")]
 pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
+    let event_vehicle_collision = EventVehicleCollision::from(this);
     if ped_is_alive(ped.ptr()) as u8 == 0 {
         return 0;
     }
-    if rd::<u16>(this, 0xE) != 0 {
+    if event_vehicle_collision.evade_type().read() as u16 != 0 {
         return 1;
     }
-    let veh = rd::<GPtr<u8>>(this, 0x14);
+    let veh = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
     if veh.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 || rd::<u32>(veh, 0x590) == 5 {
         return 0;
     }
@@ -67,9 +70,9 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     let simplest = get_simplest_active_task(ped.intelligence().read().byte_add(4));
     if !simplest.is_null() && task_is_go_to_task(simplest) != 0 {
         let target = simplest.byte_add(0xC);
-        let side = compute_entity_hit_side_ped(ped.ptr(), rd::<GPtr<u8>>(this, 0x14));
-        if side == compute_entity_hit_side_pos(target, rd::<GPtr<u8>>(this, 0x14)) as i32 {
-            let v = rd::<GPtr<u8>>(this, 0x14);
+        let side = compute_entity_hit_side_ped(ped.ptr(), GPtr::<u8>::from(event_vehicle_collision.vehicle().read()));
+        if side == compute_entity_hit_side_pos(target, GPtr::<u8>::from(event_vehicle_collision.vehicle().read())) as i32 {
+            let v = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
             if rd::<u32>(v, 0x4C4) == 0 && rd::<u32>(v, 0x4C8) == 0 {
                 return 0;
             }
@@ -77,7 +80,7 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             let mut dots = [0u32; 4];
             vector_ctor_iterator(buf(&mut planes), 0xC, 4, 0x404350);
             let z = rd::<u32>(pos_ptr(ped.ptr()), 8);
-            compute_entity_bbox_planes(z, rd::<GPtr<u8>>(this, 0x14), buf(&mut planes), buf(&mut dots));
+            compute_entity_bbox_planes(z, GPtr::<u8>::from(event_vehicle_collision.vehicle().read()), buf(&mut planes), buf(&mut dots));
             let (mut n_target, mut n_ped) = (0, 0);
             for i in 0..4usize {
                 let plane = buf(&mut planes).byte_add(i as isize * 0xC);
@@ -99,19 +102,19 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     }
     if v_get_task_type(active) == 0x1FC {
         let round = rd::<GPtr<u8>>(active, 0x1C);
-        let v = rd::<GPtr<u8>>(this, 0x14);
+        let v = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
         if round == v {
             return 0;
         }
-        let towed = rd::<GPtr<u8>>(v, 0x4C8);
-        let tower = rd::<GPtr<u8>>(v, 0x4C4);
+        let towed = GPtr::<u8>::from(Vehicle::from(v).vehicle_being_towed().read());
+        let tower = GPtr::<u8>::from(Vehicle::from(v).towing_vehicle().read());
         if !towed.is_null() && towed == round || !tower.is_null() && tower == round {
             let f = i32::from(((rd::<u8>(active, 0xD) << 2) as i8) >> 4);
             walk_round_car_set_new_vehicle(active, v, f);
         }
         return 1;
     }
-    if v_get_task_type(active) == 0x1F9 && rd::<GPtr<u8>>(active, 0xC) == rd::<GPtr<u8>>(this, 0x14) {
+    if v_get_task_type(active) == 0x1F9 && rd::<GPtr<u8>>(active, 0xC) == GPtr::<u8>::from(event_vehicle_collision.vehicle().read()) {
         return 0;
     }
     1

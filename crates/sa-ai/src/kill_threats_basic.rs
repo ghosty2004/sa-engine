@@ -25,6 +25,7 @@ use crate::views::{TaskAllocatorKillThreatsBasic, TaskSimpleFight};
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
+use crate::views::PedGroupIntelligence;
 orig! {
     /// virtual `CEvent::GetEventPriority()` (vtable +8)
     fn v_event_priority(e: GPtr<u8>) -> i32 = thiscall vslot 0x8 => unported;
@@ -171,9 +172,10 @@ impl TaskAllocatorKillThreatsBasic {
            route = "L2", hazards = "heap-writes,stack-residue",
            note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
     pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let ped_group_intelligence = PedGroupIntelligence::from(intel);
         group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
         group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
-        let ours = rd::<GPtr<u8>>(intel, 0);
+        let ours = GPtr::<u8>::from(ped_group_intelligence.ped_group().read());
         let members = ours.byte_add(8);
         let threat = rd::<u32>(self.ptr(), 4);
         if threat == 0 {

@@ -23,6 +23,8 @@ use sa_world::bindings::ik_look_at;
 use sa_anim::ik::G_IK_CHAIN_MAN;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use crate::views::EventAttractor;
+use sa_core::views::Entity;
 orig! {
     /// `CEvent::GetEventType()` (vtable slot 4)
     fn event_get_type(e: GPtr<u8>) -> u32 = thiscall vslot 0x4 => unported;
@@ -45,13 +47,14 @@ orig! {
 #[hook(addr = 0x4AF4B0, conv = thiscall, name = "CEventAttractor::AffectsPed", expect = "83 EC 0C 53 8B 5C 24 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
+    let event_attractor = EventAttractor::from(this);
     if ped_is_alive(ped.ptr()) as u8 == 0 {
         return 0;
     }
     if event_get_type(this) == 0x1B && rd::<u32>(this, 0x18) == 0 {
         return 0;
     }
-    if event_get_type(this) == 0x1B && is_effect_active(rd::<GPtr<u8>>(this, 0x18), rd::<GPtr<u8>>(this, 0x14)) == 0 {
+    if event_get_type(this) == 0x1B && is_effect_active(GPtr::<u8>::from(event_attractor.entity().read()), event_attractor.f2d_effect().read()) == 0 {
         return 0;
     }
     if !intel_find_task_by_type(ped.intelligence().read(), 0x4BF).is_null() {
@@ -61,7 +64,7 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         if rd::<u32>(find_player_wanted(-1), 0x2C) != 0 {
             return 0;
         }
-        let fx = rd::<GPtr<u8>>(this, 0x14);
+        let fx = event_attractor.f2d_effect().read();
         if rd::<u8>(fx, 0x34) != 5 {
             return 0;
         }
@@ -70,19 +73,19 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         }
     }
     let active = tm_get_active_task(ped.intelligence().read().byte_add(4));
-    if !active.is_null() && rd::<u8>(this, 0x1C) == 0 && task_get_type(active) == 0xE9 {
+    if !active.is_null() && event_attractor.avoid_looking_at_attractor().read_raw() == 0 && task_get_type(active) == 0xE9 {
         return 0;
     }
-    if rd::<u8>(rd::<GPtr<u8>>(this, 0x14), 0x34) == 4 && weather_is_rainy() == 0 {
+    if rd::<u8>(event_attractor.f2d_effect().read(), 0x34) == 4 && weather_is_rainy() == 0 {
         return 0;
     }
-    if rd::<u8>(this, 0x1C) != 0 {
+    if event_attractor.avoid_looking_at_attractor().read_raw() != 0 {
         return 1;
     }
-    if random_in_range(0, 100) >= i32::from(rd::<u8>(rd::<GPtr<u8>>(this, 0x14), 0x35)) {
+    if random_in_range(0, 100) >= i32::from(rd::<u8>(event_attractor.f2d_effect().read(), 0x35)) {
         return 0;
     }
-    if random_in_range(0, 100) >= i32::from(rd::<u8>(rd::<GPtr<u8>>(this, 0x14), 0x36)) {
+    if random_in_range(0, 100) >= i32::from(rd::<u8>(event_attractor.f2d_effect().read(), 0x36)) {
         return 1;
     }
     let ik = G_IK_CHAIN_MAN.ptr().cast();
@@ -90,8 +93,8 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         return 0;
     }
     let time = random_in_range(2000, 4000);
-    let fx = rd::<GPtr<u8>>(this, 0x14);
-    let m = placeable_get_matrix(rd::<GPtr<u8>>(this, 0x18));
+    let fx = event_attractor.f2d_effect().read();
+    let m = placeable_get_matrix(GPtr::<u8>::from(event_attractor.entity().read()));
     let mut point = [0f32; 3];
     let pp: GPtr<u8> = GPtr::from_raw(point.as_mut_ptr()).cast();
     matrix_mul_vector(pp.cast::<u8>(), m, fx);
@@ -105,7 +108,8 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
 #[hook(addr = 0x4AF460, conv = cdecl, name = "CEventAttractor::IsEffectActive", expect = "8B 4C 24 04 0F BF 51 22",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn is_effect_active(entity: GPtr<u8>, fx: GPtr<u8>) -> u8 {
-    let mi = g::<GPtr<u8>>(0xA9B0C8 + (i32::from(rd::<i16>(entity, 0x22)) as isize * 4) as usize).read();
+    let entity_view = Entity::from(entity);
+    let mi = g::<GPtr<u8>>(0xA9B0C8 + (i32::from(entity_view.model_index().read() as i16) as isize * 4) as usize).read();
     let mut i = 0;
     while i < i32::from(rd::<u8>(mi, 0xD)) {
         let e = get_2d_effect(mi, i);

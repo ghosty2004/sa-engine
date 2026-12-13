@@ -10,6 +10,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_stream::views::C2dEffect;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -125,10 +126,10 @@ pub fn cover_find_points_for_building(b: GPtr<u8>) {
     let mut slot = b.addr() as u32;
     for i in 0..n {
         let eff = get_2d_effect(mi, i);
-        if rd::<u8>(eff, 0xC) != 9 {
+        if C2dEffect::from(eff).type_().read() != 9 {
             continue;
         }
-        let vy = f32_of(x(rd::<f32>(eff, 0x14)));
+        let vy = f32_of(x(C2dEffect::from(eff).light().corona_far_clip().read()));
         let mut v = [rd::<f32>(eff, 0x10), vy, 0.0f32];
         if rd::<u32>(b, 0x14) == 0 {
             allocate_matrix(b.into());

@@ -47,7 +47,8 @@ impl PedAttractor {
 #[hook(addr = 0x5EE530, conv = thiscall, name = "FUN_005ee530", expect = "C7 01 50 C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn atm_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C550);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C550);
     PedAttractor::from(this).destructor();
 }
 
@@ -56,7 +57,8 @@ pub fn atm_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EE600, conv = thiscall, name = "FUN_005ee600", expect = "C7 01 68 C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn seat_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C568);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C568);
     PedAttractor::from(this).destructor();
 }
 
@@ -65,7 +67,8 @@ pub fn seat_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EE6D0, conv = thiscall, name = "FUN_005ee6d0", expect = "C7 01 80 C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn stop_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C580);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C580);
     PedAttractor::from(this).destructor();
 }
 
@@ -74,7 +77,8 @@ pub fn stop_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EE7B0, conv = thiscall, name = "FUN_005ee7b0", expect = "C7 01 98 C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn pizza_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C598);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C598);
     PedAttractor::from(this).destructor();
 }
 
@@ -83,7 +87,8 @@ pub fn pizza_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EE950, conv = thiscall, name = "FUN_005ee950", expect = "C7 01 CC C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn shelter_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C5CC);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C5CC);
     PedAttractor::from(this).destructor();
 }
 
@@ -92,7 +97,8 @@ pub fn shelter_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EEA20, conv = thiscall, name = "FUN_005eea20", expect = "C7 01 E4 C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn look_at_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C5E4);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C5E4);
     PedAttractor::from(this).destructor();
 }
 
@@ -101,7 +107,8 @@ pub fn look_at_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EEAF0, conv = thiscall, name = "FUN_005eeaf0", expect = "C7 01 FC C5 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn scripted_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C5FC);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C5FC);
     PedAttractor::from(this).destructor();
 }
 
@@ -110,7 +117,8 @@ pub fn scripted_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EEBC0, conv = thiscall, name = "FUN_005eebc0", expect = "C7 01 14 C6 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn park_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C614);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C614);
     PedAttractor::from(this).destructor();
 }
 
@@ -119,7 +127,8 @@ pub fn park_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5EEC90, conv = thiscall, name = "FUN_005eec90", expect = "C7 01 2C C6 86 00", route = "L2",
        hazards = "heap-writes", recs = "grove-walk")]
 pub fn step_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C62C);
+    let ped_attractor = PedAttractor::from(this);
+    ped_attractor.vtable().write(0x86C62C);
     PedAttractor::from(this).destructor();
 }
 

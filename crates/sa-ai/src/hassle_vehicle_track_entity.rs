@@ -15,6 +15,7 @@ use sa_stream::bindings::anim_remove_block_ref;
 use sa_core::bindings::get_animation_block_index as anim_get_block_index;
 use crate::views::TaskComplexTrackEntity;
 use sa_world::views::Ped;
+use crate::views::TaskGangHassleVehicle;
 orig! {
     /// `CTaskComplex::CreateNextSubTask`-slot +0x20 of the task's vtable (the tail jump of 0x65F700)
     fn v_slot_20(t: GPtr<u8>, ped: Ped) -> GPtr<u8> = thiscall vslot 0x20 => unported;
@@ -31,25 +32,26 @@ orig! {
 /// at 0x401A26). The SEH frame is not reproduced.
 #[native(addr = 0x65FB60, conv = thiscall, name = "CTaskGangHassleVehicle::Destructor")]
 pub fn gang_hassle_vehicle_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x0086_F9D4);
-    let veh = rd::<GPtr<u8>>(this, 0x10);
+    let task_gang_hassle_vehicle = TaskGangHassleVehicle::from(this);
+    task_gang_hassle_vehicle.vtable().write(0x0086_F9D4);
+    let veh = GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().read());
     if !veh.is_null() {
-        let id = rd::<i32>(this, 0x14);
+        let id = task_gang_hassle_vehicle.hassle_pos_id().read();
         if id > -1 {
             vehicle_set_hassle_pos_id(veh, id, 0);
         }
-        let veh = rd::<GPtr<u8>>(this, 0x10);
+        let veh = GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().read());
         if !veh.is_null() {
             entity_clean_up_old_reference(veh.into(), this.byte_add(0x10));
         }
     }
-    let e = rd::<GPtr<u8>>(this, 0x34);
+    let e = GPtr::<u8>::from(task_gang_hassle_vehicle.entity().read());
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), this.byte_add(0x34));
     }
-    if rd::<u8>(this, 0x30) != 0 {
+    if task_gang_hassle_vehicle.remove_anim().read_raw() != 0 {
         anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(0x86F92C)) as u32);
-        wr::<u8>(this, 0x30, 0);
+        task_gang_hassle_vehicle.remove_anim().write_raw(0);
     }
     task_complex_dtor(this);
 }

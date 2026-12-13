@@ -37,6 +37,7 @@ use crate::bindings::insert_n_t_o as tasks_insert_n;
 use crate::bindings::set_task_for_ped as set_task_for_ped_o;
 use sa_core::bindings::matrix_assign;
 use sa_world::bindings::stand_still_ctor;
+use crate::views::PedShelterAttractor;
 orig! {
     /// CRT `sprintf(buf, fmt)` (0x821BB5; the script name is the format)
     fn crt_sprintf(buf: GPtr<u8>, fmt: GPtr<u8>) -> i32 = cdecl 0x821BB5 => unported;
@@ -114,8 +115,9 @@ fn find4(a: GPtr<u8>, first: isize, ped: Ped) -> Option<u32> {
        note = "entry `push -1; jmp` into the protection fragment 0x404CB7; its rel32 is read as a key at 0x40206A (keycells); the original keeps `this` in a local")]
 #[allow(clippy::too_many_arguments)]
 pub fn ped_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_state: u32, max_peds: u32, spacing: u32, achieve_time: u32, shuffle_time: u32, arrive_range: u32, heading_range: u32, delta_pos: u32, delta_heading: u32) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C538);
-    wr::<GPtr<u8>>(this, 4, fx);
+    let ped_shelter_attractor = PedShelterAttractor::from(this);
+    ped_shelter_attractor.vtable().write(0x86C538);
+    ped_shelter_attractor.fx().write(fx);
     wr::<GPtr<u8>>(this, 8, entity);
     for off in [0x10, 0x14, 0x18, 0x20, 0x24, 0x28, 0x30, 0x34, 0x38] {
         wr::<u32>(this, off, 0);
@@ -128,7 +130,7 @@ pub fn ped_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_s
     wr::<u32>(this, 0x4C, arrive_range);
     wr::<u32>(this, 0x50, heading_range);
     wr::<u32>(this, 0x58, delta_heading);
-    wr::<u32>(this, 0x80, move_state);
+    ped_shelter_attractor.move_state().write(move_state as i32);
     if !entity.is_null() {
         entity_register_reference(entity.into(), this.byte_add(8));
     }

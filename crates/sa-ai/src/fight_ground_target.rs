@@ -17,6 +17,7 @@ use sa_core::bindings::ped_get_bone_position;
 use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::vector_sub;
 use crate::bindings::localisation_kicking_when_down;
+use sa_core::views::Matrix;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -116,9 +117,9 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: Ped) -> u8 {
         let dy = x(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(pp, 4));
         let dz = x(rd::<f32>(tp, 8)).fsub_m(rd::<f32>(pp, 8));
         let f = dz
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(dy.fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(dx.fmul_m(rd::<f32>(m, 0x10)));
+            .fmul_m(Matrix::from(m).forward().z().read())
+            .fadd(dy.fmul_m(Matrix::from(m).forward().y().read()))
+            .fadd(dx.fmul_m(Matrix::from(m).forward().x().read()));
         if f.fabs().fcom(x(r2)).test_parity(0x05) {
             return 0;
         }

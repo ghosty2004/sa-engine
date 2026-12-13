@@ -27,6 +27,9 @@ use sa_world::bindings::{
 use crate::bindings::clean_up_this_vehicle;
 use crate::bindings::cleanup_remove_entity_from_list;
 use crate::bindings::drive_by_start_anim;
+use crate::views::TaskInteriorBeInOffice;
+use crate::views::TaskComplexWanderMedic;
+use crate::views::TaskAllocatorAttack;
 orig! {
     /// virtual `CEvent::GetEventType()` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -209,8 +212,9 @@ impl TaskComplexSunbathe {
 /// Not hookable (the entry is a bare `jmp` into the island): phase B only.
 #[sa_core::native(addr = 0x658770, conv = thiscall, name = "CTaskComplexWanderMedic::CTaskComplexWanderMedic")]
 pub fn wander_medic_ctor(this: GPtr<u8>, move_state: u32, dir: u32, sensibly: u32) -> GPtr<u8> {
+    let task_complex_wander_medic = TaskComplexWanderMedic::from(this);
     wander_ctor(this, move_state, dir, sensibly, g::<u32>(0x86FCB0).read());
-    wr::<u32>(this, 0, 0x86F48C);
+    task_complex_wander_medic.vtable().write(0x86F48C);
     this
 }
 
@@ -237,12 +241,13 @@ pub fn sunbathe_can_sunbathe() -> u32 {
 #[hook(addr = 0x69C3F0, conv = thiscall, name = "CTaskAllocatorAttack::AllocateTasks", expect = "6A FF E9 61 4E D6 FF",
        route = "L2", hazards = "heap-writes")]
 pub fn allocator_attack_allocate_tasks(this: GPtr<u8>, group: GPtr<u8>) {
-    wr::<u32>(this, 0x10, TIME_MS.get());
-    wr::<u32>(this, 0x14, 0xBB8);
-    wr::<u8>(this, 0x18, 1);
+    let task_allocator_attack = TaskAllocatorAttack::from(this);
+    task_allocator_attack.next_update_timer().start_time().write(TIME_MS.get());
+    task_allocator_attack.next_update_timer().interval().write(0xbb8);
+    task_allocator_attack.next_update_timer().started().write_raw(1);
     let mut a = [0u32; 3];
     let ap: GPtr<u8> = GPtr::from_raw(a.as_mut_ptr()).cast();
-    kill_on_foot_allocator_ctor(ap, rd::<u32>(this, 4), rd::<u32>(this, 8));
+    kill_on_foot_allocator_ctor(ap, rd::<u32>(this, 4), task_allocator_attack.group_target_id().read() as u32);
     kill_on_foot_allocator_allocate_tasks(ap, group);
     kill_on_foot_allocator_dtor(ap);
 }
@@ -278,13 +283,14 @@ impl TaskComplexTreatAccident {
     #[hook(addr = 0x658AF0, conv = thiscall, name = "CTaskComplexTreatAccident::ComputeHeading", expect = "83 EC 24 56 8B F1",
            route = "L2", hazards = "none")]
     pub fn compute_heading(self, medic: GPtr<u8>) -> X87 {
+        let ped = Ped::from(medic);
         let (mut a, mut b) = ([0f32; 3], [0f32; 3]);
         let injured = || rd::<GPtr<u8>>(self.accident().read(), 0);
         ped_get_bone_position(injured(), GPtr::from_raw(a.as_mut_ptr()).cast(), 5, 0);
         ped_get_bone_position(injured(), GPtr::from_raw(b.as_mut_ptr()).cast(), 1, 0);
         let mx = x(b[0]).fadd_m(a[0]).fmul_m(0.5).to_f32();
         let my = x(b[1]).fadd_m(a[1]).fmul_m(0.5).to_f32();
-        let m = rd::<GPtr<u8>>(medic, 0x14);
+        let m = GPtr::<u8>::from(ped.matrix().read());
         let pos = if m.is_null() { medic.byte_add(4) } else { m.byte_add(0x30) };
         let ang = general_get_radian_angle_between_points(mx, my, rd::<f32>(pos, 0), rd::<f32>(pos, 4));
         st0(general_limit_radian_angle(ang.to_f32()))
@@ -499,10 +505,11 @@ pub(crate) fn rand_scaled(site: u32, k: usize) -> i32 {
 #[hook(addr = 0x675300, conv = thiscall, name = "CTaskInteriorBeInOffice::GetInfoForPedToUse", expect = "53 8B 5C 24 08 55",
        route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_office_get_info_for_ped_to_use(this: GPtr<u8>, time: GPtr<i32>) {
+    let task_interior_be_in_office = TaskInteriorBeInOffice::from(this);
     loop {
-        let cur = rd::<GPtr<u8>>(this, 0x14);
+        let cur = task_interior_be_in_office.curr_int_info().read();
         let ty = if !cur.is_null() && cur.read() == 6 { 7 } else { 6 };
-        find_interior_info(rd::<GPtr<u8>>(this, 0xC), ty, this.byte_add(0x14), this.byte_add(0x10));
+        find_interior_info(task_interior_be_in_office.int_grp().read(), ty, this.byte_add(0x14), this.byte_add(0x10));
         if ty == 6 {
             if rand_scaled(0x67533D, 0x858628) > 0x14 {
                 time.write(-1);

@@ -18,6 +18,8 @@ use sa_core::{hook, orig};
 use sa_math::x87::Cmp;
 
 use crate::common::*;
+use sa_core::views::Vector;
+use sa_core::views::Entity;
 
 /// `CLoadMonitor` instance the AI process functions time themselves with.
 const LOAD_MONITOR: usize = 0xB72978;
@@ -174,6 +176,7 @@ impl PedIntelligence {
     /// the two entity scanners (vtables 0x86CD84 / 0x86CD88, 16 zeroed slots each), the event scanner. Returns this.
     #[hook(addr = 0x607140, conv = thiscall, name = "CPedIntelligence::Constructor", expect = "6A FF 68 76 EA 83 00")]
     pub fn constructor(self, p: GPtr<u8>) -> GPtr<u8> {
+        let ped = Ped::from(p);
         wr(self.into(), 0, p);
         tm_ctor(self.tm(), Ped::from(p));
         EventHandler::from(self.ptr().byte_add(0x34)).constructor(Ped::from(p));
@@ -214,12 +217,12 @@ impl PedIntelligence {
         self.mental_state().anger_timer().interval().write(0);
         self.mental_state().anger_timer().started().write_raw(1);
         EventScanner::from(self.ptr().byte_add(0x18C)).constructor();
-        wr::<u8>(self.ptr(), 0x260, 0);
+        self.collision_scanner().already_hit_by_car().write_raw(0);
         self.ped_stuck_checker().radius().write(0);
         self.ped_stuck_checker().state().write(0);
         self.another_static_counter().write(0);
         self.static_counter().write(0);
-        let ty = rd::<i32>(p, 0x598);
+        let ty = ped.ped_type().read();
         if (7..=0x10).contains(&ty) {
             self.seeing_range().write(f32::from_bits(g::<u32>(0x86C930).read()));
             self.hearing_range().write(f32::from_bits(g::<u32>(0x86C930).read()));
@@ -713,11 +716,12 @@ impl PedIntelligence {
     /// read without a null check), else 0 (EAX).
     #[hook(addr = 0x600C60, conv = thiscall, name = "CPedIntelligence::IsInSeeingRange", expect = "8B 11 8B 42 14")]
     pub fn is_in_seeing_range(self, v: GPtr<u8>) -> u32 {
+        let vector = Vector::from(v);
         let p = ped(self.into());
         let pos = entity_pos(p);
-        let dx = x(rd::<f32>(v, 0)).fsub_m(rd::<f32>(pos, 0));
-        let dy = x(rd::<f32>(v, 4)).fsub_m(rd::<f32>(pos, 4));
-        let dz = x(rd::<f32>(v, 8)).fsub_m(rd::<f32>(pos, 8));
+        let dx = x(vector.x().read()).fsub_m(rd::<f32>(pos, 0));
+        let dy = x(vector.y().read()).fsub_m(rd::<f32>(pos, 4));
+        let dz = x(vector.z().read()).fsub_m(rd::<f32>(pos, 8));
         let r = x(self.seeing_range().read());
         let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
         if r.fmul(r).fcom(d2).test_any(0x41) {
@@ -807,10 +811,12 @@ impl PedIntelligence {
 /// friendly with the other (first ped's first), else 0 (EAX).
 #[hook(addr = 0x601D10, conv = cdecl, name = "CPedIntelligence::AreFriends", expect = "56 8B 74 24 08")]
 pub fn intel_are_friends(a: GPtr<u8>, b: GPtr<u8>) -> u32 {
-    if intel_is_friendly_with(rd::<GPtr<u8>>(a, 0x47C), b) != 0 {
+    let a_ped = Ped::from(a);
+    let b_ped = Ped::from(b);
+    if intel_is_friendly_with(a_ped.intelligence().read(), b) != 0 {
         return 1;
     }
-    (intel_is_friendly_with(rd::<GPtr<u8>>(b, 0x47C), a) != 0) as u32
+    (intel_is_friendly_with(b_ped.intelligence().read(), a) != 0) as u32
 }
 
 #[hook]
@@ -841,8 +847,9 @@ impl PedIntelligence {
     /// own argument slot. Result in ST0.
     #[hook(addr = 0x605550, conv = thiscall, name = "CPedIntelligence::CanSeeEntityWithLights", expect = "56 57 8B 7C 24 0C")]
     pub fn can_see_entity_with_lights(self, e: GPtr<u8>, _b: u32) -> X87 {
+        let entity = Entity::from(e);
         let c = || x(g::<f32>(0x8D2380).read());
-        if rd::<u8>(e, 0x36) & 7 != 3 || ped_is_player(e) == 0 {
+        if entity.info().kind().get() != 3 || ped_is_player(e) == 0 {
             return c();
         }
         let v = X87::from_f64_exact(physical_get_lighting_total(e));

@@ -9,6 +9,7 @@ use crate::common::*;
 
 use crate::bindings::task_complex_ctor;
 use crate::bindings::task_new as task_new_c;
+use crate::views::TaskComplexBeInGroup;
 
 /// `CTaskComplexBeInGroup::Clone` (0x636BE0, SEH frame): `operator new(0x28)`, the inlined constructor
 /// (`CTaskComplex` base, +0x10 = this +0x10 byte, +0xC = this +0xC, +0x14 / +0x18 / +0x20 = 0, vtable
@@ -16,12 +17,13 @@ use crate::bindings::task_new as task_new_c;
 #[hook(addr = 0x636BE0, conv = thiscall, name = "CTaskComplexBeInGroup::Clone", expect = "6A FF 68 7B 0E 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn be_in_group_clone(this: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_be_in_group = TaskComplexBeInGroup::from(this);
     let t = task_new_c(0x28);
     if t.is_null() {
         return t;
     }
-    let b = rd::<u8>(this, 0x10);
-    let group = rd::<u32>(this, 0xC);
+    let b = task_complex_be_in_group.is_leader().read_raw();
+    let group = task_complex_be_in_group.group_id().read() as u32;
     task_complex_ctor(t.addr() as u32);
     wr::<u8>(t, 0x10, b);
     wr::<u32>(t, 0xC, group);

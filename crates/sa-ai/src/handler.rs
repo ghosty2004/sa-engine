@@ -62,6 +62,8 @@ use crate::bindings::interesting_events_add;
 use sa_world::bindings::ped_set_ped_state;
 use sa_world::bindings::vector_scale;
 use sa_core::bindings::random_float_in_range as general_random_float_in_range;
+use crate::views::EventDamageFlags;
+use crate::views::Event;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -165,12 +167,13 @@ impl EventHandler {
     /// dword at 0x4B9379 and passes it on).
     #[hook(addr = 0x4C0170, conv = thiscall, name = "CEventHandler::ComputeDamageResponse", expect = "64 A1 00 00 00 00")]
     pub fn compute_damage_response(self, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>, _unused: GPtr<u8>) {
+        let event_damage = EventDamage::from(ev);
         let ped = self.ped().get();
         if ped_is_alive(ped.into()) as u8 == 0 {
             return;
         }
-        let src = rd::<GPtr<u8>>(ev, 0x14);
-        let wt = rd::<i32>(ev, 0x1C);
+        let src = GPtr::<u8>::from(event_damage.source_entity().read());
+        let wt = event_damage.weapon_type().read();
         let intel = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C);
         // 0x4C0236: the personality response through the +0x14 source
         let personality_a = || {
@@ -178,7 +181,7 @@ impl EventHandler {
                 self.compute_personality_response_to_damage(ev, src);
             }
         };
-        if rd::<u8>(ev, 0xC) == 0 {
+        if event_damage.add_to_event_group().read_raw() == 0 {
             let same = self.same_as_current(ev);
             if TaskManager::from(intel(ped.into()).byte_add(4)).find_active_task_by_type(0x3EE).is_none()
                 && ped_is_player(ped.into()) == 0
@@ -204,32 +207,32 @@ impl EventHandler {
         };
         let in_veh = (ped.ped_flags().read().bits() >> 8) & 1 != 0;
         if on_bike(ped.into()) {
-            if rd::<u8>(ev, 0x25) & 2 == 0 && damage_4abca0(ev) == 0 {
+            if !event_damage.flags().read().contains(EventDamageFlags::FALL_DOWN) && damage_4abca0(ev) == 0 {
                 personality_a();
                 return;
             }
             compute_knock_off_bike_response(self.into(), ev, active, simplest);
             return;
         }
-        let dead = (rd::<u8>(ev, 0x40) != 0 && rd::<u8>(ev, 0xC) != 0)
+        let dead = (event_damage.damage_response().health_zero().read_raw() != 0 && event_damage.add_to_event_group().read_raw() != 0)
             || !x(ped.health().read())
                 .fcom(x(rdata::ONE.get()))
                 .test_parity(5)
-            || (in_veh && rd::<u8>(ev, 0x25) & 2 != 0);
+            || (in_veh && event_damage.flags().read().contains(EventDamageFlags::FALL_DOWN));
         if dead {
             // 0x4C07D0
             if on_bike(ped.into()) {
                 compute_knock_off_bike_response(self.into(), ev, active, simplest);
                 return;
             }
-            let aid = rd::<i32>(ev, 0x2C);
+            let aid = event_damage.anim_id().read() as i32;
             if aid == 0xBF || aid == 0xC0 {
                 death_anim_from_simplest(ped, ev, simplest);
-                let aid = rd::<i32>(ev, 0x2C);
+                let aid = event_damage.anim_id().read() as i32;
                 if aid == 0xBF || aid == 0xC0 {
                     damage_compute_death_anim(ev, ped.into(), 0);
                 }
-                let w = rd::<i32>(ev, 0x1C);
+                let w = event_damage.weapon_type().read();
                 let fall_weapon = (0x16..=0x21).contains(&w) || w == 0x26;
                 if ped_is_player(ped.into()) == 0
                     && !src.is_null()
@@ -257,8 +260,8 @@ impl EventHandler {
                 die_ctor(
                     t,
                     wt as u32,
-                    rd::<u32>(ev, 0x28),
-                    rd::<u32>(ev, 0x2C),
+                    event_damage.anim_group().read(),
+                    event_damage.anim_id().read(),
                     f32::from_bits(rd::<u32>(ev, 0x30)),
                     f32::from_bits(rd::<u32>(ev, 0x34)),
                     stealth as u8,
@@ -288,7 +291,7 @@ impl EventHandler {
             if in_veh {
                 return;
             }
-            let aid = rd::<i32>(ev, 0x2C);
+            let aid = event_damage.anim_id().read() as i32;
             if aid == 0xBF || aid == 0xC0 || !(wt == 0x31 || wt == 0x32 || wt == 0x36) {
                 return;
             }
@@ -297,7 +300,7 @@ impl EventHandler {
                 t
             } else {
                 let time = if rd::<u32>(ped.ptr(), 0x480) != 0 { 500 } else { 1000 };
-                fall_and_get_up_ctor(t, rd::<u32>(ev, 0x2C), rd::<u32>(ev, 0x28), time as u32)
+                fall_and_get_up_ctor(t, event_damage.anim_id().read(), event_damage.anim_group().read(), time as u32)
             };
             self.physical_response_task().write(t.into());
             let veh = match ped_type(src) {
@@ -780,8 +783,8 @@ impl EventHandler {
                 if membership_is_leader(ms, self.ped().read().into()) == 0 && rd::<u8>(kob, 0x35) & 1 == 0 {
                     let leader = membership_get_leader(ms);
                     if !leader.is_null()
-                        && rd::<u32>(leader, 0x46C) & 0x100 != 0
-                        && event_group_get_event_of_type(rd::<GPtr<u8>>(leader, 0x47C).byte_add(0x68), 8)
+                        && Ped::from(leader).ped_flags().read().bits() & 0x100 != 0
+                        && event_group_get_event_of_type(Ped::from(leader).intelligence().read().byte_add(0x68), 8)
                             .is_null()
                     {
                         let s = task_new(0x40);
@@ -1115,7 +1118,7 @@ impl EventHandler {
                 if abortable {
                     respond(aborted, true);
                 } else {
-                    wr::<i32>(ev, 4, rd::<i32>(ev, 4).wrapping_sub(1));
+                    Event::from(ev).time_active().write(Event::from(ev).time_active().read().wrapping_sub(1));
                     v_task_make_abortable(active, self.ped().get(), 0, ev);
                     wr::<GPtr<u8>>(h, 0, primary.into());
                 }
@@ -1124,7 +1127,7 @@ impl EventHandler {
             } else if abortable {
                 respond(GPtr::NULL, false);
             } else {
-                wr::<i32>(ev, 4, rd::<i32>(ev, 4).wrapping_sub(1));
+                Event::from(ev).time_active().write(Event::from(ev).time_active().read().wrapping_sub(1));
             }
         }
         he_group_remove_invalid_events(eg, 0);
@@ -1225,16 +1228,17 @@ impl EventHandler {
            this = "CEventHandler", route = "L2", hazards = "stack-residue,uninit-locals",
            recs = "grove-walk", note = "the headOn dword pushed to the WalkRoundBuildingAttempt constructors has uninitialised upper bytes (see doc)")]
     pub fn compute_building_collision_response(self, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
+        let event_building_collision = EventBuildingCollision::from(e);
         if active.is_null() {
             return;
         }
-        let building = rd::<GPtr<u8>>(e, 0x14);
+        let building = event_building_collision.building().read();
         if building.is_null() {
             return;
         }
         let ped = self.ped().get();
         let head_on = EventBuildingCollision::from(e).is_head_on_collision(ped);
-        let ms = i32::from(rd::<i16>(e, 0xE));
+        let ms = i32::from(event_building_collision.move_state().read());
         if ms == 1 {
             return;
         }
@@ -1258,7 +1262,7 @@ impl EventHandler {
         let rare = (general_random_int_in_range(0, 0x400) & 0xF) == 0xF;
         let goto = if task_is_go_to_task(simplest) != 0 { simplest } else { GPtr::NULL };
         let ped = self.ped().get();
-        if rd::<u8>(ped.ptr(), 0x46C) & 1 != 0 && !x(rd::<f32>(e, 0x20)).fcom(x(g::<f32>(K_BUILDING_COLLISION_FLOOR).read())).test_any(0x41) {
+        if rd::<u8>(ped.ptr(), 0x46C) & 1 != 0 && !x(event_building_collision.impact_normal().z().read()).fcom(x(g::<f32>(K_BUILDING_COLLISION_FLOOR).read())).test_any(0x41) {
             set(GPtr::NULL);
             return;
         }

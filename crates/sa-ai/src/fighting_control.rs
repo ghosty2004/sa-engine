@@ -19,6 +19,7 @@ use crate::views::TaskManager;
 use crate::views::TaskSimpleFightingControl;
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::views::Entity;
 
 const TIME_STEP: usize = 0xB7_CB5C;
 
@@ -62,7 +63,8 @@ impl TaskSimpleFightingControl {
 }
 
 fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
-    let target = rd::<GPtr<u8>>(this, 0xC);
+    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
+    let target = GPtr::<u8>::from(task_simple_fighting_control.target().read());
     if target.is_null() {
         return -1;
     }
@@ -79,13 +81,13 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
         a = a.fadd_m(gf(0x85_8CBC));
     }
     if gt(fabs(a), x(gf(0x8D_2E60))) {
-        wr(this, 0x1C, rd::<i32>(this, 0x1C).wrapping_add(step_ms()));
+        wr(this, 0x1C, (task_simple_fighting_control.next_attack_time().read() as i32).wrapping_add(step_ms()));
         return 0;
     }
-    match rd::<u8>(target, 0x36) & 7 {
+    match Entity::from(target).info().kind().get() {
         3 => {
             let rare = rand_at(0x62_4C30) & 0xF == 0;
-            let d = x(dist).fsub_m(rd::<f32>(this, 0x14));
+            let d = x(dist).fsub_m(task_simple_fighting_control.max_attack_range().read());
             if gt(d, x(gf(0x85_8B1C))) {
                 return 3;
             }
@@ -108,10 +110,10 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
             let mut dists = [0f32; 4];
             let np: GPtr<u8> = GPtr::from_raw(normals.as_mut_ptr()).cast();
             vector_ctor_iterator(np, 0xC, 4, 0x40_4350);
-            let t = rd::<GPtr<u8>>(this, 0xC);
+            let t = GPtr::<u8>::from(task_simple_fighting_control.target().read());
             let tz = rd::<u32>(entity_pos(t), 8);
             bbox_planes(tz, t, np, GPtr::from_raw(dists.as_mut_ptr()).cast());
-            let side = compute_entity_hit_side(entity_pos(ped.ptr()), rd::<GPtr<u8>>(this, 0xC)) as usize;
+            let side = compute_entity_hit_side(entity_pos(ped.ptr()), GPtr::<u8>::from(task_simple_fighting_control.target().read())) as usize;
             let p = entity_pos(ped.ptr());
             let n = &normals[3 * side..3 * side + 3];
             let dot = x(n[2])
@@ -122,7 +124,7 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
             if le_or_nan(dot, x(gf(0x85_8CB0))) { -1 } else { 3 }
         }
         _ => {
-            if gt(x(dist).fsub_m(rd::<f32>(this, 0x14)), x(gf(0x85_8C24))) { 3 } else { -1 }
+            if gt(x(dist).fsub_m(task_simple_fighting_control.max_attack_range().read()), x(gf(0x85_8C24))) { 3 } else { -1 }
         }
     }
 }

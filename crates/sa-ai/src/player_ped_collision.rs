@@ -15,6 +15,9 @@ use sa_world::bindings::say_ctor;
 use sa_core::bindings::tm_get_active_task;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::player_ped_annoy_player_ped;
+use sa_world::views::Ped;
+use crate::views::EventPlayerCollisionWithPed;
+use crate::views::EventHandler;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -32,7 +35,8 @@ const K_SHOVE_STAT: usize = 0x85AAE0;
 use sa_core::field::gf;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
@@ -48,7 +52,8 @@ fn look_at(p: GPtr<u8>, other: GPtr<u8>, time: i32) {
 
 /// The say task (`CTaskSimpleSay(0x1C, -1)`) stored in +0x2C.
 fn say(this: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x2C, new_task(0x1C, |t| say_ctor(t, 0x1C, -1i32 as u32)));
+    let event_handler = EventHandler::from(this);
+    event_handler.say_task().set_raw(new_task(0x1C, |t| say_ctor(t, 0x1C, -1i32 as u32)));
 }
 
 /// Both stats (+0x59C, `CPedStat` +0x2C) above 1.5 → the higher one knocks over; else the player's above 1.5 (x87,
@@ -84,7 +89,9 @@ fn knocks_over(p: GPtr<u8>, other: GPtr<u8>) -> bool {
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_player_collision_with_ped_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-    let other = rd::<GPtr<u8>>(e, 0x14);
+    let event_handler = EventHandler::from(this);
+    let event_player_collision_with_ped = EventPlayerCollisionWithPed::from(e);
+    let other = GPtr::<u8>::from(event_player_collision_with_ped.victim().read());
     if other.is_null() {
         return;
     }
@@ -100,12 +107,12 @@ pub fn handler_compute_player_collision_with_ped_response(this: GPtr<u8>, e: GPt
         s.fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
     };
     let in_front = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(gf(K_ZERO))).c0();
-    let facing = !dot(rd::<GPtr<u8>>(other, 0x14)).fcom(x(gf(K_ZERO))).test_parity(0x41);
-    let mine = i32::from(rd::<i16>(e, 0x30));
-    let theirs = i32::from(rd::<i16>(e, 0x32));
+    let facing = !dot(GPtr::<u8>::from(Ped::from(other).matrix().read())).fcom(x(gf(K_ZERO))).test_parity(0x41);
+    let mine = i32::from(event_player_collision_with_ped.movestate().read() as i16);
+    let theirs = i32::from(event_player_collision_with_ped.victim_move_state().read() as i16);
     let player = p;
     let mut result = GPtr::<u8>::NULL;
-    let tm = rd::<GPtr<u8>>(other, 0x47C).byte_add(4);
+    let tm = Ped::from(other).intelligence().read().byte_add(4);
     let fast = |ms: i32| ms == 6 || ms == 7;
     let slow = |ms: i32| ms == 0 || ms == 1;
     let annoy = 'body: {
@@ -173,7 +180,7 @@ pub fn handler_compute_player_collision_with_ped_response(this: GPtr<u8>, e: GPt
     if annoy {
         player_ped_annoy_player_ped(player, 0);
     }
-    wr::<GPtr<u8>>(this, 0x24, result);
+    event_handler.event_response_task().set_raw(result);
 }
 
 /// Every registration of this module.

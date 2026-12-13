@@ -5,9 +5,9 @@ use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::hook;
 
-use crate::common::*;
 
 use sa_world::bindings::entity_clean_up_old_reference;
+use crate::views::EventPedToFlee;
 
 /// `CEventPedToFlee::~CEventPedToFlee()` (0x4AF2D0, thiscall; entry `push -1; jmp 0x402297`, the protection chunk
 /// that pushes the SEH handler): vtable 0x85B178, `CleanUpOldReference(&+0xC)` when the ped (+0xC) is set, then
@@ -16,12 +16,13 @@ use sa_world::bindings::entity_clean_up_old_reference;
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "SEH frame (pushed by the protection chunk 0x402297) not reproduced")]
 pub fn event_ped_to_flee_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x0085_B178);
-    let p = rd::<GPtr<u8>>(this, 0xC);
+    let event_ped_to_flee = EventPedToFlee::from(this);
+    event_ped_to_flee.vtable().write(0x0085_B178);
+    let p = GPtr::<u8>::from(event_ped_to_flee.ped().read());
     if !p.is_null() {
         entity_clean_up_old_reference(p.into(), this.byte_add(0xC));
     }
-    wr::<u32>(this, 0, 0x0085_AB38);
+    event_ped_to_flee.vtable().write(0x0085_AB38);
 }
 
 /// This module's registrations.

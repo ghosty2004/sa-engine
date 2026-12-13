@@ -35,6 +35,7 @@ use crate::common::*;
 use crate::views::{PedIntelligence, TaskSimpleClimb};
 use sa_world::world::cworld::CURRENT_SCAN_CODE;
 pub use sa_core::shared_globals::EDGE_MATRIX;
+use sa_stream::views::ColModel;
 
 orig! {
     /// `CTaskSimpleClimb::CreateColModel()` (0x67A890)
@@ -113,7 +114,7 @@ fn edge_matrix() -> Matrix {
 fn restore_spheres(entity: Entity, saved: i16) {
     if entity.info().kind().get() == ENTITY_TYPE_VEHICLE && saved > -1 {
         let col = entity_get_col_model(entity.ptr());
-        wr::<i16>(rd::<GPtr<u8>>(col, 0x2C), 0, saved);
+        wr::<i16>(GPtr::<u8>::from(ColModel::from(col).col_data().read()), 0, saved);
     }
 }
 

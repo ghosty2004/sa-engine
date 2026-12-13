@@ -59,6 +59,24 @@ use sa_world::bindings::physical_apply_move_force_5429f0 as physical_apply_move_
 use sa_world::bindings::stand_still_ctor;
 use sa_world::bindings::task_use_effect_ctor as use_effect_ctor;
 use sa_world::bindings::wanted_set_wanted_level_no_drop;
+use sa_world::views::Ped;
+use crate::views::EventVehicleDied;
+use crate::views::EventSexyVehicle;
+use crate::views::EventSeenCop;
+use crate::views::EventPotentialWalkIntoObject;
+use crate::views::EventPotentialWalkIntoFire;
+use crate::views::EventPedToFlee;
+use crate::views::EventPassObject;
+use crate::views::EventObjectCollision;
+use crate::views::EventInteriorUseInfo;
+use crate::views::EventDeath;
+use crate::views::EventDanger;
+use crate::views::EventCopCarBeingStolen;
+use crate::views::EventAttractor;
+use crate::views::EventAreaCodes;
+use crate::views::EventAcquaintancePedHateBadlyLit;
+use crate::views::EventAcquaintancePed;
+use sa_core::views::Entity;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -111,7 +129,8 @@ const S_SEXY_VEHICLE: u32 = 0x85BA14;
 use sa_core::field::gr32 as gu;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 fn intel(p: GPtr<u8>) -> GPtr<u8> {
@@ -134,7 +153,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn set(this: GPtr<u8>, t: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x24, t);
+    let event_handler = EventHandler::from(this);
+    event_handler.event_response_task().set_raw(t);
 }
 
 fn smart_flee_default(other: GPtr<u8>) -> GPtr<u8> {
@@ -153,14 +173,15 @@ impl EventHandler {
     #[hook(addr = 0x4b92b0, conv = thiscall, name = "CEventHandler::ComputeObjectCollisionResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_object_collision_response(self, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
+        let event_object_collision = EventObjectCollision::from(e);
         if simplest.is_null() || task_is_go_to_task(simplest) == 0 {
             return;
         }
-        let ms = i32::from(rd::<i16>(e, 0xE));
+        let ms = i32::from(event_object_collision.move_state().read());
         if ms == 1 {
             return;
         }
-        let obj = rd::<GPtr<u8>>(e, 0x14);
+        let obj = GPtr::<u8>::from(event_object_collision.object().read());
         object_collision_4ace80(e, ped(self.ptr()));
         if obj.is_null() {
             return;
@@ -178,11 +199,12 @@ impl EventHandler {
 #[hook(addr = 0x4b9340, conv = cdecl, name = "CEventHandler::RegisterKill", expect = "57 8B 7C 24 08",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_register_kill(p: GPtr<u8>, killer: GPtr<u8>, weapon: u32, head_shot: u32) {
+    let entity = Entity::from(killer);
     if p.is_null() {
         return;
     }
     if !killer.is_null() {
-        if rd::<u8>(killer, 0x36) & 7 == 3 && ped_is_player(killer) != 0 && killer != p {
+        if entity.info().kind().get() == 3 && ped_is_player(killer) != 0 && killer != p {
             let pl = GPtr::<u8>::from_addr(PLAYERS + 0x190 * usize::from(sa_world::world::cworld::PLAYER_IN_FOCUS.get()));
             wr::<u32>(pl, 0x140, rd::<u32>(pl, 0x140).wrapping_add(10));
             wr::<f32>(pl, 0x148, f32_of(x(rd::<f32>(pl, 0x148)).fadd_m(rdata::FIVE.get())));
@@ -190,7 +212,7 @@ pub fn handler_register_kill(p: GPtr<u8>, killer: GPtr<u8>, weapon: u32, head_sh
             ped_groups_register_kill_by_player(p, killer, weapon, head_shot);
             return;
         }
-        if rd::<u8>(killer, 0x36) & 7 == 2 && killer == find_player_vehicle(-1, 0) {
+        if entity.info().kind().get() == 2 && killer == find_player_vehicle(-1, 0) {
             stats_increment_stat(0x79, 1.0);
             return;
         }
@@ -206,8 +228,9 @@ impl EventHandler {
     #[hook(addr = 0x4b9400, conv = thiscall, name = "CEventHandler::ComputeDeathResponse", expect = "6A FF 68 4B A9 83 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_death_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let time = rd::<u32>(e, 0x10);
-        let b = (e.addr() as u32 & 0xFFFF_FF00) | u32::from(rd::<u8>(e, 0xC));
+        let event_death = EventDeath::from(e);
+        let time = event_death.death_time_in_ms().read();
+        let b = (e.addr() as u32 & 0xFFFF_FF00) | u32::from(event_death.drowning().read_raw());
         set(self.ptr(), new_task(0x10, |t| simple_dead_ctor(t, time, b)));
     }
 
@@ -255,7 +278,8 @@ impl EventHandler {
     #[hook(addr = 0x4b9aa0, conv = thiscall, name = "CEventHandler::ComputeSexyVehicleResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_sexy_vehicle_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let veh = rd::<GPtr<u8>>(e, 0xC);
+        let event_sexy_vehicle = EventSexyVehicle::from(e);
+        let veh = GPtr::<u8>::from(event_sexy_vehicle.vehicle().read());
         if veh.is_null() {
             return;
         }
@@ -269,7 +293,8 @@ impl EventHandler {
     #[hook(addr = 0x4b9b50, conv = thiscall, name = "CEventHandler::ComputePedToFleeResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_ped_to_flee_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let other = rd::<GPtr<u8>>(e, 0xC);
+        let event_ped_to_flee = EventPedToFlee::from(e);
+        let other = GPtr::<u8>::from(event_ped_to_flee.ped().read());
         if other.is_null() {
             return;
         }
@@ -283,8 +308,9 @@ impl EventHandler {
     #[hook(addr = 0x4b9be0, conv = thiscall, name = "CEventHandler::ComputeAttractorResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_attractor_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let effect = rd::<GPtr<u8>>(e, 0x14);
-        let entity = rd::<GPtr<u8>>(e, 0x18);
+        let event_attractor = EventAttractor::from(e);
+        let effect = event_attractor.f2d_effect().read();
+        let entity = GPtr::<u8>::from(event_attractor.entity().read());
         if v_event_type(e) == 0x1B && entity.is_null() {
             return;
         }
@@ -307,7 +333,8 @@ impl EventHandler {
     #[hook(addr = 0x4b9c90, conv = thiscall, name = "CEventHandler::ComputePedThreatBadlyLitResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_ped_threat_badly_lit_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let other = rd::<GPtr<u8>>(e, 0x14);
+        let event_acquaintance_ped_hate_badly_lit = EventAcquaintancePedHateBadlyLit::from(e);
+        let other = GPtr::<u8>::from(event_acquaintance_ped_hate_badly_lit.acquaintance_ped().read());
         if other.is_null() {
             return;
         }
@@ -357,6 +384,7 @@ impl EventHandler {
     #[hook(addr = 0x4b9dd0, conv = thiscall, name = "CEventHandler::ComputePedFriendResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_ped_friend_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+        let event_acquaintance_ped = EventAcquaintancePed::from(e);
         match task_type(e) {
             200 => set(self.ptr(), GPtr::NULL),
             0x102 => set(self.ptr(), use_attractor(None)),
@@ -366,7 +394,7 @@ impl EventHandler {
                 if !intel_find_task_by_type(intel(ped(self.ptr())), 0x51D).is_null() || in_vehicle(ped(self.ptr())) {
                     return;
                 }
-                let other = rd::<GPtr<u8>>(e, 0x14);
+                let other = GPtr::<u8>::from(event_acquaintance_ped.acquaintance_ped().read());
                 set(self.ptr(), new_task(0x30, |t| prostitute_solicit_ctor(t, other)));
             }
             _ => {}
@@ -394,7 +422,8 @@ impl EventHandler {
     #[hook(addr = 0x4ba8b0, conv = thiscall, name = "CEventHandler::ComputeVehicleDiedResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_vehicle_died_response(self, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
-        if rd::<GPtr<u8>>(e, 0xC).is_null() {
+        let event_vehicle_died = EventVehicleDied::from(e);
+        if GPtr::<u8>::from(event_vehicle_died.vehicle().read()).is_null() {
             return;
         }
         wr::<u32>(ped(self.ptr()), 0x40, rd::<u32>(ped(self.ptr()), 0x40) | 0x2000_0000);
@@ -536,8 +565,9 @@ impl EventHandler {
     #[hook(addr = 0x4bafe0, conv = thiscall, name = "CEventHandler::ComputeInteriorUseInfoResponse", expect = "6A FF 68 EB AC 83 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_interior_use_info_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+        let event_interior_use_info = EventInteriorUseInfo::from(e);
         set(self.ptr(), new_task(0x1C, |t| {
-            interior_use_info_ctor(t, rd::<u32>(e, 0xC), rd::<u32>(e, 0x10), rd::<u32>(e, 0x14), u32::from(rd::<u8>(e, 0x18)))
+            interior_use_info_ctor(t, rd::<u32>(e, 0xC), rd::<u32>(e, 0x10), event_interior_use_info.action_anim_time().read(), u32::from(event_interior_use_info.loop_action().read() as u8))
         }));
     }
 
@@ -545,7 +575,8 @@ impl EventHandler {
     #[hook(addr = 0x4bb0c0, conv = thiscall, name = "CEventHandler::ComputePassObjectResponse", expect = "6A FF 68 2B AD 83 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_pass_object_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        set(self.ptr(), new_task(0x30, |t| pass_object_ctor(t, GPtr::from_addr(rd::<u32>(e, 0xC) as usize), u32::from(rd::<u8>(e, 0x10)))));
+        let event_pass_object = EventPassObject::from(e);
+        set(self.ptr(), new_task(0x30, |t| pass_object_ctor(t, GPtr::from_addr(rd::<u32>(e, 0xC) as usize), u32::from(event_pass_object.dont_pass_object().read_raw()))));
     }
 
     /// `CEventHandler::ComputePlayerWantedLevelResponse` (0x4BB280): +0x24 = `CTaskComplexPolicePursuit`.
@@ -561,8 +592,9 @@ impl EventHandler {
     #[hook(addr = 0x4bb740, conv = thiscall, name = "CEventHandler::ComputeCopCarBeingStolenResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_cop_car_being_stolen_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let veh = rd::<GPtr<u8>>(e, 0x10);
-        let thief = rd::<GPtr<u8>>(e, 0xC);
+        let event_cop_car_being_stolen = EventCopCarBeingStolen::from(e);
+        let veh = GPtr::<u8>::from(event_cop_car_being_stolen.vehicle().read());
+        let thief = GPtr::<u8>::from(event_cop_car_being_stolen.hijacker().read());
         if thief.is_null() || veh.is_null() {
             return;
         }
@@ -572,7 +604,7 @@ impl EventHandler {
         }
         set(self.ptr(), new_task(0x34, |t| leave_car_ctor(t, veh, 0, 0, 1, 0)));
         if ped_is_player(thief) != 0 {
-            let pd = rd::<GPtr<u8>>(thief, 0x480);
+            let pd = Ped::from(thief).player_data().read();
             let wanted = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
             wanted_set_wanted_level_no_drop(wanted, 1);
         }
@@ -583,11 +615,12 @@ impl EventHandler {
     #[hook(addr = 0x4bbb90, conv = thiscall, name = "CEventHandler::ComputeObjectCollisionPassiveResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_object_collision_passive_response(self, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
-        let obj = rd::<GPtr<u8>>(e, 0x14);
+        let event_potential_walk_into_object = EventPotentialWalkIntoObject::from(e);
+        let obj = GPtr::<u8>::from(event_potential_walk_into_object.object().read());
         if obj.is_null() || in_vehicle(ped(self.ptr())) {
             return;
         }
-        let ms = rd::<i32>(e, 0x18);
+        let ms = event_potential_walk_into_object.move_state().read();
         if ms == 1 || simplest.is_null() || task_is_go_to_task(simplest) == 0 {
             return;
         }
@@ -622,13 +655,14 @@ impl EventHandler {
     #[hook(addr = 0x4bbcd0, conv = thiscall, name = "CEventHandler::ComputePotentialWalkIntoFireResponse", expect = "6A FF 68 21 AF 83 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_potential_walk_into_fire_response(self, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
+        let event_potential_walk_into_fire = EventPotentialWalkIntoFire::from(e);
         let radius = rd::<u32>(e, 0x24);
         let pos = e.byte_add(0x14);
         if simplest.is_null() || task_is_go_to_task(simplest) == 0 {
             return;
         }
         let target = simplest.byte_add(0xC);
-        let ms = rd::<i32>(e, 0x28);
+        let ms = event_potential_walk_into_fire.move_state().read();
         match task_type(e) {
             200 => set(self.ptr(), GPtr::NULL),
             0x202 => set(self.ptr(), new_task(0x38, |t| walk_round_fire_ctor(t, ms, pos, radius, target))),
@@ -680,7 +714,8 @@ impl EventHandler {
     #[hook(addr = 0x4bbf50, conv = thiscall, name = "CEventHandler::ComputeAreaCodesResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_area_codes_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let other = rd::<GPtr<u8>>(e, 0xC);
+        let event_area_codes = EventAreaCodes::from(e);
+        let other = GPtr::<u8>::from(event_area_codes.ped().read());
         if other.is_null() {
             return;
         }
@@ -704,7 +739,8 @@ impl EventHandler {
     #[hook(addr = 0x4bc050, conv = thiscall, name = "CEventHandler::ComputeSeenCopResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_seen_cop_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let cop = rd::<GPtr<u8>>(e, 0x14);
+        let event_seen_cop = EventSeenCop::from(e);
+        let cop = GPtr::<u8>::from(event_seen_cop.acquaintance_ped().read());
         if cop.is_null() {
             return;
         }
@@ -742,7 +778,8 @@ impl EventHandler {
     #[hook(addr = 0x4bc230, conv = thiscall, name = "CEventHandler::ComputeDangerResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_danger_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let src = rd::<GPtr<u8>>(e, 0x14);
+        let event_danger = EventDanger::from(e);
+        let src = GPtr::<u8>::from(event_danger.danger_from().read());
         if src.is_null() {
             return;
         }
@@ -772,7 +809,8 @@ impl EventHandler {
 #[hook(addr = 0x4bc3e0, conv = cdecl, name = "CEventHandler::IsKillTaskAppropriate", expect = "8B 44 24 04 90 90",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_is_kill_task_appropriate(p: GPtr<u8>, other: GPtr<u8>, _e: GPtr<u8>) -> u8 {
-    if rd::<u8>(p, 0x484) == 2 {
+    let p_ped = Ped::from(p);
+    if p_ped.created_by().read() == 2 {
         return 1;
     }
     let weapon = |q: GPtr<u8>| q.byte_add(0x5A0 + 0x1C * isize::from(rd::<i8>(q, 0x718)));

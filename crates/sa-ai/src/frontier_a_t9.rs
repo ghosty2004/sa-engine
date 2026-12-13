@@ -46,6 +46,10 @@ use sa_core::rdata;
 use sa_core::timer::TIME_STEP;
 use sa_world::views::Ped;
 use crate::views::{TaskInteriorLieInBed, TaskSimpleKillPedWithCar};
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Object;
+use sa_core::views::EntityFlags;
 
 
 orig! {
@@ -102,9 +106,9 @@ impl TaskSimpleKillPedWithCar {
         } else {
             (x(psx).fsub(rx).to_f32(), x(psy).fsub(ry), x(psz).fsub_m(rz).to_f32())
         };
-        wr::<f32>(obj, 0x44, x(sx).fadd(ux).to_f32());
-        wr::<f32>(obj, 0x48, sy.fadd(uy).to_f32());
-        wr::<f32>(obj, 0x4C, x(sz).fadd_m(uz).to_f32());
+        Object::from(obj).move_speed().x().write(x(sx).fadd(ux).to_f32());
+        Object::from(obj).move_speed().y().write(sy.fadd(uy).to_f32());
+        Object::from(obj).move_speed().z().write(x(sz).fadd_m(uz).to_f32());
         let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(self.ptr(), 8), 0x14);
         let ten = rdata::TEN.get();
         let up = |o| x(rd::<f32>(m, o)).fmul_m(ten).to_f32();
@@ -158,6 +162,7 @@ impl TaskSimpleKillPedWithCar {
            route = "L2", hazards = "heap-writes,ax-al-return",
            note = "the three events live on the Rust stack; SEH frame not modelled; EAX's upper bytes come from the last dtor")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
+        let ped_view = Ped::from(ped);
         let car = rd::<GPtr<u8>>(self.ptr(), 8);
         let pp = entity_pos(ped);
         let cp = entity_pos(car);
@@ -239,7 +244,7 @@ impl TaskSimpleKillPedWithCar {
         damage_calc_ctor(cp_, rd::<u32>(self.ptr(), 8), g::<u32>(0x86F130).read(), weapon, 9, 0);
         let mut ev = [0u32; 0x11];
         let ep: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
-        let in_veh = (rd::<u32>(ped, 0x46C) >> 8) & 0xFFFF_FF01;
+        let in_veh = (ped_view.ped_flags().read().bits() >> 8) & 0xFFFF_FF01;
         event_damage_ctor(ep, rd::<GPtr<u8>>(self.ptr(), 8), sa_core::timer::TIME_MS.get(), weapon, 9, hit, 0, in_veh);
         match dir {
             1 => wr::<u32>(ep, 0x20, 5),
@@ -253,11 +258,11 @@ impl TaskSimpleKillPedWithCar {
         } else {
             wr::<u8>(ep, 0x42, 1);
         }
-        EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(ep.into(), 0);
+        EventGroup::from(ped_view.intelligence().read().byte_add(0x68)).add(ep.into(), 0);
         kill_ped_with_car_shake_pad(self.ptr());
-        let f470 = rd::<u32>(ped, 0x470);
-        wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & !1);
-        wr::<u32>(ped, 0x470, if dir == 4 { f470 | 0x10 } else { f470 & !0x10 });
+        let f470 = ped_view.ped_flags2().read().bits();
+        ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & !1));
+        ped_view.ped_flags2().write(PedFlags2::from_bits_retain(if dir == 4 { f470 | 0x10 } else { f470 & !0x10 }));
         let mut v = d;
         vector_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
         let car = rd::<GPtr<u8>>(self.ptr(), 8);
@@ -288,6 +293,7 @@ impl TaskComplexUseSwatRope {
     #[hook(addr = 0x65A460, conv = thiscall, name = "CTaskComplexUseSwatRope::ControlSubTask", expect = "83 EC 18 56 8B 74 24 20 57 8B",
            route = "L2", hazards = "heap-writes")]
     pub fn control_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let ped_view = Ped::from(ped);
         let sub = || self.sub_task().get().ptr();
         if self.is_on_heli().read() & 1 != 0 {
             let heli = self.heli().read();
@@ -295,8 +301,8 @@ impl TaskComplexUseSwatRope {
                 || rd::<u8>(heli, 0x3BA) == 0x3A
                 || !x(rd::<f32>(heli, 0x4C0)).fcom(x(rdata::ZERO.get())).test_parity(0x41);
             if gone && task_make_abortable(sub(), ped, 1, GPtr::NULL) != 0 {
-                wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
-                wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & !1);
+                ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
+                ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & !1));
                 for o in [0x44, 0x48, 0x4C] {
                     wr::<u32>(ped, o, 0);
                 }
@@ -319,7 +325,7 @@ impl TaskComplexUseSwatRope {
             if ropes_find_coors_along_rope(self.rope_id().read(), t, GPtr::from_raw(p.as_mut_ptr()), GPtr::NULL) != 0 {
                 placeable_set_posn(ped, GPtr::from_raw(p.as_mut_ptr()));
                 let ts = TIME_STEP.get();
-                wr::<f32>(ped, 0x55C, x(ts).fmul_m(g::<f32>(0x86F458).read()).fadd_m(rd::<f32>(ped, 0x558)).to_f32());
+                ped_view.aiming_rotation().write(x(ts).fmul_m(g::<f32>(0x86F458).read()).fadd_m(ped_view.current_rotation().read()).to_f32());
                 wr::<u32>(ped, 0x4C, g::<u32>(0x86F454).read());
                 ped_say(ped, 0xB1, 0, 1.0, 0, 0, 0);
                 return s;

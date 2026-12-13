@@ -28,6 +28,7 @@ use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::sequence_ctor;
 use sa_world::bindings::shake_fist_ctor;
 use sa_world::bindings::dive_and_get_up_ctor as evasive_dive_and_get_up_ctor;
+use crate::views::EventHandler;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -62,7 +63,8 @@ use sa_core::field::gf;
 use sa_core::field::gr32 as gu;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
@@ -74,7 +76,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn set(this: GPtr<u8>, t: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x24, t);
+    let event_handler = EventHandler::from(this);
+    event_handler.event_response_task().set_raw(t);
 }
 
 /// `LimitRadianAngle(GetRadianAngleBetweenPoints(vehicle.xy, ped.xy))`, stored as f32 (the original's `fstp`).
@@ -120,6 +123,7 @@ fn x87_abs(v: X87) -> X87 {
        note = "the two no-op eh vector constructor calls over stack arrays are not reproduced")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+    let event_handler = EventHandler::from(this);
     let veh = rd::<GPtr<u8>>(e, 0x14);
     if veh.is_null() || rd::<u32>(ped(this), 0x46C) & 0x100 != 0 {
         return;
@@ -187,7 +191,7 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
         let pd = ped(this);
         let w = rd::<u32>(pd, 0x5A0 + 0x1C * isize::from(rd::<i8>(pd, 0x718)));
         if [0, 5, 0x16, 0x17, 0x1C].contains(&w) {
-            wr::<GPtr<u8>>(this, 0x30, new_task(0x10, shake_fist_ctor));
+            event_handler.partial_anim_task().set_raw(new_task(0x10, shake_fist_ctor));
         }
         return;
     }

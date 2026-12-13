@@ -21,6 +21,7 @@ use sa_world::world::common::entity_pos;
 use crate::views::EventDamage;
 use sa_core::view::View;
 use sa_core::rdata;
+use sa_world::views::Ped;
 
 #[hook]
 impl EventDamage {
@@ -64,11 +65,11 @@ impl EventDamage {
             }
             let dp = GPtr::from_raw(d.as_mut_ptr()).cast::<u8>();
             vector_normalise(dp.cast::<[f32;3]>());
-            let seen = intel_can_see_entity_with_lights(rd::<GPtr<u8>>(m, 0x47C), self.source_entity().get().ptr(), 0);
+            let seen = intel_can_see_entity_with_lights(Ped::from(m).intelligence().read(), self.source_entity().get().ptr(), 0);
             if X87::from_f64_exact(seen).fcom(x(rdata::ZERO.get())).test_any(0x41) {
                 continue;
             }
-            let f = rd::<GPtr<u8>>(m, 0x14).byte_add(0x10);
+            let f = GPtr::<u8>::from(Ped::from(m).matrix().read()).byte_add(0x10);
             let dot = x(d[2])
                 .fmul_m(rd::<f32>(f, 8))
                 .fadd(x(d[1]).fmul_m(rd::<f32>(f, 4)))

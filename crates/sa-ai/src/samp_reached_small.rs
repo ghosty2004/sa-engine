@@ -11,6 +11,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::TaskSimpleThrowProjectile;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -134,12 +135,13 @@ pub fn throw_projectile_finish_anim_cb(_assoc: GPtr<u8>, task: GPtr<u8>) {
 #[hook(addr = 0x61F810, conv = thiscall, name = "CTaskSimpleThrowProjectile::ControlThrow", expect = "57 8B F9 8A 47 08",
        route = "L2", hazards = "ax-al-return,heap-writes")]
 pub fn throw_projectile_control_throw(this: GPtr<u8>, release: u32, target: GPtr<u8>, point: GPtr<u8>) -> u8 {
-    if rd::<u8>(this, 8) != 0 {
+    let task_simple_throw_projectile = TaskSimpleThrowProjectile::from(this);
+    if task_simple_throw_projectile.is_finished().read_raw() != 0 {
         return 1;
     }
-    if release as u8 != 0 && rd::<u8>(this, 0xA) == 0 {
-        wr::<u32>(this, 0x20, g::<u32>(TIME_MS).read().wrapping_sub(rd::<u32>(this, 0x20)));
-        wr::<u8>(this, 0xA, 1);
+    if release as u8 != 0 && task_simple_throw_projectile.button_released().read_raw() == 0 {
+        task_simple_throw_projectile.button_counter().write(g::<u32>(TIME_MS).read().wrapping_sub(task_simple_throw_projectile.button_counter().read()));
+        task_simple_throw_projectile.button_released().write_raw(1);
     }
     if !target.is_null() {
         let slot = this.byte_add(0x10);

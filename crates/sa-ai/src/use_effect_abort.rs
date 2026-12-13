@@ -12,6 +12,7 @@ use crate::bindings::attractor_manager_deregister_ped;
 use sa_world::bindings::get_ped_attractor_manager;
 use sa_world::bindings::vector_magnitude_sqr as vector_magnitude;
 use sa_core::bindings::vector_difference as vector_sub;
+use crate::views::TaskComplexUseEffect;
 orig! {
     /// `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable +0x18), AL
     fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: u32, event: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -35,7 +36,8 @@ use crate::bindings::car_drive_dtor_63ca40 as car_drive_dtor;
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "reached when the intro's police car drive task ends")]
 pub fn car_drive_subclass_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x0086_E9DC);
+    let task_complex_use_effect = TaskComplexUseEffect::from(this);
+    task_complex_use_effect.vtable().write(0x0086_E9DC);
     task_car_drive_dtor(this);
 }
 
@@ -54,21 +56,22 @@ use sa_world::views::Ped;
 #[hook(addr = 0x6322F0, conv = thiscall, name = "CTaskComplexUseEffect::MakeAbortable", expect = "8B 54 24 08 83 EC 0C",
        route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn use_effect_make_abortable(this: GPtr<u8>, ped: Ped, prio: u32, event: GPtr<u8>) -> u8 {
-    if v_make_abortable(rd::<GPtr<u8>>(this, 8), ped, prio, event) == 0 {
+    let task_complex_use_effect = TaskComplexUseEffect::from(this);
+    if v_make_abortable(GPtr::<u8>::from(task_complex_use_effect.sub_task().read()), ped, prio, event) == 0 {
         return 0;
     }
-    let a = rd::<GPtr<u8>>(this, 0x14);
+    let a = GPtr::<u8>::from(task_complex_use_effect.ped_attractor().read());
     attractor_manager_deregister_ped(get_ped_attractor_manager(), ped.into(), a);
     wr::<u32>(this, 0x14, 0);
     wr::<u32>(this, 0x18, 0);
-    if event.is_null() || v_task_type(rd::<GPtr<u8>>(this, 8)) != 0x393 {
+    if event.is_null() || v_task_type(GPtr::<u8>::from(task_complex_use_effect.sub_task().read())) != 0x393 {
         return 1;
     }
     let ty = v_event_type(event);
     if ty != 2 && ty != 3 {
         return 1;
     }
-    let target = rd::<GPtr<u8>>(this, 8).byte_add(0x10);
+    let target = GPtr::<u8>::from(task_complex_use_effect.sub_task().read()).byte_add(0x10);
     let pos = entity_pos(ped.into());
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(target, 0)).to_f32();
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(target, 4)).to_f32();
@@ -87,7 +90,7 @@ pub fn use_effect_make_abortable(this: GPtr<u8>, ped: Ped, prio: u32, event: GPt
     wr::<f32>(vp, 8, 0.0);
     let m = sa_math::x87::X87::from_f64_exact(vector_magnitude(vp.cast::<u8>()).to_f64());
     if !m.fcom(x(k)).test_parity(5) && rd::<u32>(victim, 0x534) == 1 {
-        wr::<u8>(this, 0x20, 1);
+        task_complex_use_effect.abort().write_raw(1);
     }
     1
 }

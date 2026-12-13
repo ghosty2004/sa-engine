@@ -24,6 +24,7 @@ use sa_core::bindings::vector_from_multiply;
 use sa_core::field::ptr_of as pa;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::views::Entity;
 
 /// `LimitRadianAngle(f32(GetRadianAngleBetweenPoints(x, y, 0, 0)))` stored as f32.
 fn use_angle(dx: u32, dy: u32) -> f32 {
@@ -44,15 +45,16 @@ fn use_angle(dx: u32, dy: u32) -> f32 {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the ped's matrix (heap) and its position / rotation fields")]
 pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: Ped, forward: f32) {
+    let entity_view = Entity::from(entity);
     let mut mat = [0u32; 0x48 / 4];
     if entity.is_null() {
         matrix_set_unity(pa(&mut mat));
     } else {
         if rd::<u32>(entity, 0x14) == 0 {
             placeable_allocate_matrix(entity.into());
-            simple_transform_update_matrix(entity.byte_add(4), rd::<GPtr<u8>>(entity, 0x14));
+            simple_transform_update_matrix(entity.byte_add(4), GPtr::<u8>::from(entity_view.matrix().read()));
         }
-        matrix_assign(pa(&mut mat), rd::<GPtr<u8>>(entity, 0x14));
+        matrix_assign(pa(&mut mat), GPtr::<u8>::from(entity_view.matrix().read()));
     }
     let mut pos = [0u32; 3];
     vector_from_multiply(pa(&mut pos), pa(&mut mat), fx);

@@ -21,6 +21,10 @@ use sa_world::bindings::{
 use sa_world::world::cworld::in_vehicle;
 
 use crate::bindings::drive_to_point_ctor;
+use crate::views::TaskComplexMedicTreatInjuredPed;
+use crate::views::TaskComplexKillPedGroupOnFoot;
+use crate::views::TaskComplexArrestPed;
+use sa_core::views::EntityFlags;
 orig! {
     /// `CTaskComplexTreatAccident::Constructor(CAccident*)` (0x658AB0, `ret 4`)
     fn treat_accident_ctor(t: GPtr<u8>, accident: u32) -> GPtr<u8> = thiscall 0x658AB0 => unported;
@@ -40,7 +44,8 @@ orig! {
 #[hook(addr = 0x68C9E0, conv = thiscall, name = "CTaskComplexCopInCar::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn cop_in_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
-    let veh = || rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_cop_in_car = TaskComplexCopInCar::from(this);
+    let veh = || GPtr::<u8>::from(task_complex_cop_in_car.vehicle().read());
     let dm = |t: i32| set_ped_decision_maker_type(ped.intelligence().read(), t);
     match ty {
         0x2BC => {
@@ -63,7 +68,7 @@ pub fn cop_in_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8>
         }),
         0x44F => new_task(0x18, police_pursuit_ctor),
         0x2D4 => {
-            let target = || rd::<GPtr<u8>>(this, 0x14);
+            let target = || GPtr::<u8>::from(task_complex_cop_in_car.suspect().read());
             let (mission, speed): (i32, f32) = if ped_is_player(target()) != 0 {
                 if in_vehicle(target()) {
                     let m = i32::from(find_police_car_mission() as i8);
@@ -101,14 +106,15 @@ pub fn cop_in_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8>
 #[hook(addr = 0x658DB0, conv = thiscall, name = "CTaskComplexMedicTreatInjuredPed::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn medic_treat_injured_ped_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
-    let veh = || rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_medic_treat_injured_ped = TaskComplexMedicTreatInjuredPed::from(this);
+    let veh = || GPtr::<u8>::from(task_complex_medic_treat_injured_ped.vehicle().read());
     match ty {
         0xCB => new_task(0x20, |m| stand_still_ctor(m, 0x2710, 0, 0, 8.0)),
         0x65 => new_task(0x10, |m| treat_accident_ctor(m, rd::<u32>(this, 0x18))),
         0x2BC => new_task(0x50, |m| enter_car_as_passenger_ctor(m, veh(), 0xB, 0)),
         0x2BD => new_task(0x50, |m| enter_car_as_driver_ctor(m, veh())),
         0x2C0 => {
-            wr::<u8>(this, 0x28, 1);
+            task_complex_medic_treat_injured_ped.left_car_once().write(1);
             new_task(0x34, |m| leave_car_ctor(m, veh(), 0, 0, 1, 0))
         }
         0x2C5 => new_task(0x60, |m| simple_car_drive_ctor(m, veh(), GPtr::NULL, 0)),
@@ -142,6 +148,7 @@ pub fn swat_rope_anim_task_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// Not hookable (the no-CD protection reads the entry bytes at 0x15694D9): phase B only.
 #[sa_core::native(addr = 0x659620, conv = thiscall, name = "CTaskComplexUseSwatRope::CreateSubTask")]
 pub fn use_swat_rope_create_sub_task(_this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+    let ped_view = Ped::from(ped);
     match ty {
         0x1A7 => new_task(0x20, swat_rope_anim_ctor),
         0xC8 => new_task(8, |m| {
@@ -151,7 +158,7 @@ pub fn use_swat_rope_create_sub_task(_this: GPtr<u8>, ty: i32, ped: GPtr<u8>) ->
         }),
         0xCA => new_task(0x18, |m| pause_ctor(m, 0x186A0)),
         0x516 => {
-            wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
+            ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
             wr::<u32>(ped, 0x44, 0);
             wr::<u32>(ped, 0x48, 0);
             wr::<u32>(ped, 0x4C, 0);
@@ -211,7 +218,8 @@ use sa_world::world::common::entity_pos;
 #[hook(addr = 0x68CF80, conv = thiscall, name = "CTaskComplexArrestPed::CreateSubTask", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn arrest_ped_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
-    let suspect = || rd::<GPtr<u8>>(this, 0x10);
+    let task_complex_arrest_ped = TaskComplexArrestPed::from(this);
+    let suspect = || GPtr::<u8>::from(task_complex_arrest_ped.ped_to_arrest().read());
     let sveh = || rd::<GPtr<u8>>(suspect(), 0x58C);
     match ty {
         0x2BF => new_task(0x54, |m| drag_ped_from_car_ctor(m, suspect(), 0x186A0)),
@@ -302,6 +310,7 @@ impl TaskComplexShuffleSeats {
     #[hook(addr = 0x63D240, conv = thiscall, name = "CTaskComplexShuffleSeats::CreateSubTask", expect = "90 E9 6A 4E DC FF",
            route = "L2", hazards = "heap-writes")]
     pub fn create_sub_task(self, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
+        let ped_view = Ped::from(ped);
         let veh = || rd::<GPtr<u8>>(self.ptr(), 0xC);
         match ty {
             0x32B => {
@@ -318,12 +327,12 @@ impl TaskComplexShuffleSeats {
                 new_task(0x1C, |m| set_ped_in_as_driver_ctor(m, veh(), self.task_utility_line_up_ped_with_car().read().into()))
             }
             0x330 => {
-                let door = compute_target_door_to_exit(rd::<GPtr<u8>>(ped, 0x58C), ped);
-                new_task(0x18, |m| car_set_ped_out_ctor(m, rd::<GPtr<u8>>(ped, 0x58C), door as u32, 1))
+                let door = compute_target_door_to_exit(GPtr::<u8>::from(ped_view.vehicle().read()), ped);
+                new_task(0x18, |m| car_set_ped_out_ctor(m, GPtr::<u8>::from(ped_view.vehicle().read()), door as u32, 1))
             }
             0x516 => {
                 if !ped.is_null() && !in_vehicle(ped) {
-                    wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
+                    ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
                 }
                 GPtr::NULL
             }
@@ -512,14 +521,15 @@ orig! {
 #[hook(addr = 0x622450, conv = thiscall, name = "CTaskComplexKillPedGroupOnFoot::ComputeNearestLivingGroupPed", expect = "83 EC 08 8A 44 24 10",
        route = "L2", hazards = "none")]
 pub fn kill_ped_group_on_foot_compute_nearest_living_group_ped(this: GPtr<u8>, ped: Ped, recursed: u8) -> GPtr<u8> {
-    let group = GPtr::<u8>::from_addr(0xC09928 + rd::<u32>(this, 0xC).wrapping_mul(0x2D4) as usize);
+    let task_complex_kill_ped_group_on_foot = TaskComplexKillPedGroupOnFoot::from(this);
+    let group = GPtr::<u8>::from_addr(0xC09928 + (task_complex_kill_ped_group_on_foot.grp_id().read() as u32).wrapping_mul(0x2D4) as usize);
     let mut excluded = GPtr::NULL;
     if recursed == 0 {
         let g = ped_groups_get_peds_group(ped.ptr().addr() as u32);
         if g != 0 {
             let leader = membership_get_leader(GPtr::from_addr(g as usize + 8));
             if !leader.is_null() && leader != ped.ptr() {
-                excluded = rd::<GPtr<u8>>(leader, 0x71C);
+                excluded = GPtr::<u8>::from(Ped::from(leader).targeted_object().read());
                 if excluded.is_null() || rd::<u8>(excluded, 0x36) & 7 != 3 {
                     excluded = nearest_living_group_ped(this, leader, 1);
                 }
@@ -533,7 +543,7 @@ pub fn kill_ped_group_on_foot_compute_nearest_living_group_ped(this: GPtr<u8>, p
         if m.is_null() || m == excluded || ped_is_alive(m) as u8 == 0 {
             continue;
         }
-        if le_or_nan(x(rd::<f32>(m, 0x540)), x(0.0)) || m == ped.ptr() || ped_groups_are_in_same_group(m, ped.ptr()) != 0 {
+        if le_or_nan(x(Ped::from(m).health().read()), x(0.0)) || m == ped.ptr() || ped_groups_are_in_same_group(m, ped.ptr()) != 0 {
             continue;
         }
         let (a, b) = (entity_pos(m).cast::<f32>(), entity_pos(ped.ptr()).cast::<f32>());
@@ -544,7 +554,7 @@ pub fn kill_ped_group_on_foot_compute_nearest_living_group_ped(this: GPtr<u8>, p
             continue;
         }
         if ped_is_player(m) != 0 {
-            let pd = rd::<GPtr<u8>>(m, 0x480);
+            let pd = Ped::from(m).player_data().read();
             let wanted = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
             if rd::<u8>(wanted, 0x18) != 0 && ped.ped_type().read() != 6 && ped.created_by().read() == 1 {
                 continue;

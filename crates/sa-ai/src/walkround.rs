@@ -43,6 +43,7 @@ orig! {
 use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as ent_pos;
+use sa_core::views::Vector;
 
 /// The shared body of the two `CreateRouteTask`s: null for an empty route (+0x20), else a
 /// `CTaskComplexFollowPointRoute(ms, route, 0, [0x86FC98], 0, true, false, false)`.
@@ -155,6 +156,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
     /// argument slot for the length (a local here).
     #[hook(addr = 0x654B80, conv = thiscall, name = "CTaskComplexWalkRoundBuildingAttempt::ComputeMoveDir", expect = "8B 54 24 04 8B 42 14")]
     pub fn compute_move_dir(self, ped: Ped, out: GPtr<u8>) {
+        let vector = Vector::from(out);
         let p = ent_pos(ped.into());
         let a = x(self.target_pos().x().read()).fsub_m(rd::<f32>(p, 0));
         let b = x(self.target_pos().y().read()).fsub_m(rd::<f32>(p, 4));
@@ -165,10 +167,10 @@ impl TaskComplexWalkRoundBuildingAttempt {
         let dz = self.normal().z().read();
         wr::<u32>(out, 8, 0);
         let t = t0.fadd(x(dz).fmul_m(rdata::ZERO.get()));
-        let ex = f32_of(a.fsub(t.fmul_m(rd::<f32>(out, 0))));
-        wr::<f32>(out, 0, ex);
-        let ey = b.fsub(t.fmul_m(rd::<f32>(out, 4)));
-        wr::<f32>(out, 4, f32_of(ey));
+        let ex = f32_of(a.fsub(t.fmul_m(vector.x().read())));
+        vector.x().write(ex);
+        let ey = b.fsub(t.fmul_m(vector.y().read()));
+        vector.y().write(f32_of(ey));
         let l2 = ey.fmul(ey).fadd(x(ex).fmul_m(ex));
         if l2.fcom(x(g::<f32>(0x86F360).read())) == Cmp::Less {
             let m = ped.matrix().get();

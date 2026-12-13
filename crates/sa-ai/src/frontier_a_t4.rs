@@ -39,6 +39,10 @@ use sa_core::view::View;
 use sa_core::timer::TIME_MS;
 use sa_world::views::Ped;
 use crate::views::{TaskAllocatorKillOnFoot, TaskAllocatorPlayerCommandAttack};
+use crate::views::PedList;
+use crate::views::PedIntelligence;
+use crate::views::PedGroupIntelligence;
+use sa_world::views::PedFlags;
 
 orig! {
     /// `CPedList::Empty()` (0x699DB0)
@@ -79,7 +83,8 @@ const INTERESTING_EVENTS: usize = 0xC0B058;
 #[hook(addr = 0x699DB0, conv = thiscall, name = "CPedList::Empty", expect = "57 90 E9 A9 E0 D6 FF", this = "CPedList",
        route = "L2", hazards = "none")]
 pub fn ped_list_empty(this: GPtr<u8>) -> u32 {
-    wr::<u32>(this, 0, 0);
+    let ped_list = PedList::from(this);
+    ped_list.count().write(0);
     for i in 0..30 {
         wr::<u32>(this, 4 + i * 4, 0);
     }
@@ -92,7 +97,8 @@ pub fn ped_list_empty(this: GPtr<u8>) -> u32 {
 #[hook(addr = 0x69A3B0, conv = thiscall, name = "CPedList::BuildListOfPedsOfPedType", expect = "C7 01 00 00 00 00 57",
        this = "CPedList", route = "L2", hazards = "none")]
 pub fn ped_list_build_list_of_peds_of_ped_type(this: GPtr<u8>, ty: i32) -> u32 {
-    wr::<u32>(this, 0, 0);
+    let ped_list = PedList::from(this);
+    ped_list.count().write(0);
     let pool = g::<GPtr<u8>>(0xB74490).read();
     let mut i = rd::<u32>(pool, 8);
     while i != 0 {
@@ -104,13 +110,13 @@ pub fn ped_list_build_list_of_peds_of_ped_type(this: GPtr<u8>, ty: i32) -> u32 {
         if p == 0 || rd::<i32>(GPtr::from_addr(p as usize), 0x598) != ty {
             continue;
         }
-        let n = rd::<i32>(this, 0);
+        let n = ped_list.count().read() as i32;
         if n < 0x1E {
             wr::<u32>(this, 4 + n as isize * 4, p);
-            wr::<i32>(this, 0, n + 1);
+            ped_list.count().write((n + 1) as u32);
         }
     }
-    let n = rd::<i32>(this, 0);
+    let n = ped_list.count().read() as i32;
     if n >= 0x1E {
         return n as u32;
     }
@@ -175,6 +181,7 @@ impl TaskAllocatorKillOnFoot {
            route = "L2", hazards = "heap-writes", recs = "police-gang",
            note = "the stack lists and tasks are Rust buffers; the SEH frame is not reproduced")]
     pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let ped_group_intelligence = PedGroupIntelligence::from(intel);
         let mut guns = [0u32; 0x1F];
         let mut members = [0u32; 0x1F];
         let mut points = [0u32; 0x49];
@@ -183,7 +190,7 @@ impl TaskAllocatorKillOnFoot {
         ped_list_empty_o(gp);
         ped_list_empty_o(mp);
         point_list_empty_b(GPtr::from_raw(points.as_mut_ptr()).cast());
-        let membership = || rd::<GPtr<u8>>(intel, 0).byte_add(8);
+        let membership = || GPtr::<u8>::from(ped_group_intelligence.ped_group().read()).byte_add(8);
         ped_list_build_from_group_no_leader(mp, membership());
         if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
             ped_list_remove_peds_that_dont_listen(mp);
@@ -263,6 +270,7 @@ impl TaskAllocatorPlayerCommandAttack {
            expect = "6A FF 64 A1 00 00 00 00", route = "L2", hazards = "heap-writes,uninit-locals",
            note = "ReturnTargetPedForPed leaves the stack target unwritten when the ped has no slot (zero here)")]
     pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let ped_group_intelligence = PedGroupIntelligence::from(intel);
         let mut list = [0u32; 0x1F];
         let lp: GPtr<u8> = GPtr::from_raw(list.as_mut_ptr()).cast();
         ped_list_empty_o(lp);
@@ -275,7 +283,7 @@ impl TaskAllocatorPlayerCommandAttack {
         self.next_update_timer().start_time().write(TIME_MS.get());
         self.next_update_timer().interval().write(0xBB8);
         self.next_update_timer().started().write(true);
-        let membership = || rd::<GPtr<u8>>(intel, 0).byte_add(8);
+        let membership = || GPtr::<u8>::from(ped_group_intelligence.ped_group().read()).byte_add(8);
         ped_list_build_from_group_no_leader(lp, membership());
         if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
             ped_list_remove_peds_that_dont_listen(lp);
@@ -331,9 +339,10 @@ impl TaskAllocatorKillThreatsDriveby {
            expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes",
            note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
     pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let ped_group_intelligence = PedGroupIntelligence::from(intel);
         group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
         group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
-        let ours = rd::<GPtr<u8>>(intel, 0);
+        let ours = GPtr::<u8>::from(ped_group_intelligence.ped_group().read());
         let members = ours.byte_add(8);
         let threat = rd::<GPtr<u8>>(self.ptr(), 4);
         if threat.is_null() {
@@ -346,7 +355,7 @@ impl TaskAllocatorKillThreatsDriveby {
                 if driveby_skips(m) {
                     continue;
                 }
-                if rd::<u32>(m, 0x46C) & 0x100 != 0 {
+                if Ped::from(m).ped_flags().read().bits() & 0x100 != 0 {
                     driveby_response(intel, m, rd::<GPtr<u8>>(self.ptr(), 4));
                 } else {
                     kill_then_look_about(intel, m, self.ptr());
@@ -369,7 +378,7 @@ impl TaskAllocatorKillThreatsDriveby {
                 continue;
             }
             let target = GPtr::<u8>::from_addr(closest[i as usize] as usize);
-            if rd::<u32>(m, 0x46C) & 0x100 != 0 {
+            if Ped::from(m).ped_flags().read().bits() & 0x100 != 0 {
                 driveby_response(intel, m, target);
             } else {
                 let mut task = [0u32; 8];
@@ -546,11 +555,12 @@ pub fn formation_distribute_destinations_cover_points(list: GPtr<u8>, px: u32, p
        route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
        note = "FSQRT only; the first round's best pair is an uninitialised stack slot")]
 pub fn formation_distribute_destinations_peds_to_attack(list: GPtr<u8>) {
+    let ped_list = PedList::from(list);
     if !formation_take_peds(list) {
         return;
     }
     let n_t = g::<i32>(DESTINATION_PEDS).read();
-    let q = xi(rd::<i32>(list, 0)).fdiv(xi(n_t)).to_f64();
+    let q = xi(ped_list.count().read() as i32).fdiv(xi(n_t)).to_f64();
     let mut per = ftol32(sa_math::x87::X87::from_f64_exact(sa_world::bindings::crt_ceil(q)));
     if per < 2 {
         per = 2;
@@ -562,10 +572,10 @@ pub fn formation_distribute_destinations_peds_to_attack(list: GPtr<u8>) {
     let mut best_i = 0i32;
     let mut best_t = best_i;
     let mut j = 0;
-    while j < rd::<i32>(list, 0) {
+    while j < ped_list.count().read() as i32 {
         let mut best = fbits(0x497423FE);
         let mut i = 0;
-        while i < rd::<i32>(list, 0) {
+        while i < ped_list.count().read() as i32 {
             if g::<i32>(FORMATION_LINKS + i as usize * 4).read() < 0 {
                 let mut t = 0;
                 while t < g::<i32>(DESTINATION_PEDS).read() {
@@ -815,28 +825,30 @@ fn stealth_hates_owner(target: GPtr<u8>, owner: GPtr<u8>) -> bool {
 #[hook(addr = 0x601E00, conv = thiscall, name = "CPedIntelligence::TestForStealthKill", expect = "83 EC 18 53 56",
        this = "CPedIntelligence", route = "L2", hazards = "ax-al-return")]
 pub fn test_for_stealth_kill(this: GPtr<u8>, target: GPtr<u8>, quick: u32) -> u8 {
-    if rd::<u32>(target, 0x46C) & 0x100 != 0 {
+    let ped_intelligence = PedIntelligence::from(this);
+    let ped = Ped::from(target);
+    if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return 0;
     }
     let mut bone = [0f32; 3];
     ped_get_bone_position(target, GPtr::from_raw(bone.as_mut_ptr()).cast(), 5, 0);
-    if rd::<u32>(target, 0x46C) & 0x400_0000 != 0 {
+    if ped.ped_flags().read().contains(PedFlags::IS_DUCKING) {
         return 0;
     }
-    if !x(rd::<f32>(target, 0x540)).fcom(x(1.0)).test_parity(5) {
+    if !x(ped.health().read()).fcom(x(1.0)).test_parity(5) {
         return 0;
     }
-    let tm = rd::<GPtr<u8>>(target, 0x14);
+    let tm = ped.matrix().get();
     if !x(bone[2]).fcom(x(rd::<f32>(entity_pos(target), 8))).test_parity(5) {
         return 0;
     }
     if quick as u8 != 0 {
         return 1;
     }
-    if rd::<i32>(target, 0x534) >= 6 {
+    if ped.move_state().read() >= 6 {
         return 0;
     }
-    let owner = rd::<GPtr<u8>>(this, 0);
+    let owner = GPtr::<u8>::from(ped_intelligence.ped().read());
     let mut d = [0f32; 3];
     vector_sub(GPtr::from_raw(d.as_mut_ptr()).cast(), entity_pos(target), entity_pos(owner));
     let msq = vector_magnitude_sqr(GPtr::from_raw(d.as_mut_ptr()).cast());
@@ -844,15 +856,15 @@ pub fn test_for_stealth_kill(this: GPtr<u8>, target: GPtr<u8>, quick: u32) -> u8
     if !c.fmul(c).fcom(msq).test_parity(5) {
         return 0;
     }
-    let dot = x(d[1]).fmul_m(rd::<f32>(tm, 0x14)).fadd(x(d[2]).fmul_m(rd::<f32>(tm, 0x18))).fadd(x(d[0]).fmul_m(rd::<f32>(tm, 0x10)));
+    let dot = x(d[1]).fmul_m(tm.forward().y().read()).fadd(x(d[2]).fmul_m(tm.forward().z().read())).fadd(x(d[0]).fmul_m(tm.forward().x().read()));
     if !dot.fcom(x(0.0)).test_parity(0x41) {
         return 0;
     }
-    let active = tm_get_active_task(rd::<GPtr<u8>>(target, 0x47C).byte_add(4));
+    let active = tm_get_active_task(ped.intelligence().read().byte_add(4));
     if !active.is_null() && v_task_type(active) == 0x3E8 && rd::<GPtr<u8>>(active, 0x10) == owner {
         return 0;
     }
-    let hist = || rd::<GPtr<u8>>(target, 0x47C).byte_add(0x38);
+    let hist = || ped.intelligence().read().byte_add(0x38);
     if !history_get_current_event(hist()).is_null()
         && v_event_source(history_get_current_event(hist())) == owner.addr() as u32
         && stealth_hates_owner(target, owner)

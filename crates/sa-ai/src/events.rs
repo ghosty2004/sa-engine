@@ -13,6 +13,7 @@ use crate::common::*;
 use crate::bindings::event_pool_new;
 use sa_core::bindings::ped_is_alive;
 use crate::bindings::membership_is_member;
+use crate::views::EventEditableResponse;
 orig! {
     /// `CEventAcquaintancePed::AffectsPed(CPed*)` (0x4AFA30)
     fn acquaintance_ped_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x4AFA30 => unported;
@@ -70,7 +71,8 @@ pub fn event_operator_delete_4b5630(p: GPtr<u8>) {
 /// caller (0x4B5671) reads ECX afterwards.
 #[sa_core::native(addr = 0x4AC480, conv = thiscall, name = "CEventEditableResponse::~CEventEditableResponse")]
 pub fn event_editable_response_dtor_4ac480(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85AB38);
+    let event_editable_response = EventEditableResponse::from(this);
+    event_editable_response.vtable().write(0x85AB38);
 }
 
 /// `vt_85ae88::GetSourceEntity` (0x4AE230): the ped at +0x14 → its +0x460 pointer, or null.
@@ -674,16 +676,17 @@ impl EventGroupEvent {
 /// (vtable +0, flag 1) when set, then `vtbl = 0x85AB38` (the inlined `CEvent` dtor).
 #[hook(addr = 0x4AE070, conv = thiscall, name = "CEventGroupEvent::~CEventGroupEvent", expect = "6A FF E9 2D BB F5 FF")]
 pub fn event_group_event_dtor_4ae070(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85AE48);
-    let p = rd::<GPtr<u8>>(this, 0xC);
+    let event_group_event = EventGroupEvent::from(this);
+    event_group_event.vtable().write(0x85AE48);
+    let p = GPtr::<u8>::from(event_group_event.ped().read());
     if !p.is_null() {
         entity_clean_up_old_reference(p.into(), this.byte_add(0xC));
     }
-    let e = rd::<GPtr<u8>>(this, 0x10);
+    let e = GPtr::<u8>::from(event_group_event.event().read());
     if !e.is_null() {
         ev_delete(e, 1);
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event_group_event.vtable().write(0x85AB38);
 }
 
 // ---- batch 3 -------------------------------------------------------------------------------------

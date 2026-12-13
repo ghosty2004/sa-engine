@@ -13,6 +13,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::PedIntelligence;
 
 /// `sizeof(CPedTaskPair)`
 const PAIR: isize = 0x14;
@@ -186,9 +187,10 @@ impl PedGroupIntelligence {
        expect = "56 57 8B 7C 24 0C", route = "L2", hazards = "heap-writes",
        note = "frees and allocates tasks (task pool)")]
 pub fn pgi_compute_default_tasks(this: GPtr<u8>, ped: Ped) {
+    let ped_group_intelligence = PedGroupIntelligence::from(this);
     crate::bindings::group_intel_flush_tasks(this, this.byte_add(0x1EC), ped.into());
-    let alloc = rd::<GPtr<u8>>(this, 0x28C);
-    v_allocate_default_tasks(alloc, rd::<GPtr<u8>>(this, 0), ped);
+    let alloc = ped_group_intelligence.default_task_allocator().read();
+    v_allocate_default_tasks(alloc, GPtr::<u8>::from(ped_group_intelligence.ped_group().read()), ped);
 }
 
 /// `CPedIntelligence::GetActivePrimaryTask` (0x4B85B0): the first non-null of the task manager's primary tasks
@@ -196,13 +198,14 @@ pub fn pgi_compute_default_tasks(this: GPtr<u8>, ped: Ped) {
 #[hook(addr = 0x4B85B0, conv = thiscall, name = "CPedIntelligence::GetActivePrimaryTask", expect = "8B 41 04 85 C0",
        route = "L2", hazards = "none")]
 pub fn intel_get_active_primary_task(this: GPtr<u8>) -> GPtr<u8> {
+    let ped_intelligence = PedIntelligence::from(this);
     for off in [4, 8] {
         let t = rd::<GPtr<u8>>(this, off);
         if !t.is_null() {
             return t;
         }
     }
-    rd::<GPtr<u8>>(this, 0xC)
+    GPtr::<u8>::from(ped_intelligence.task_manager().primary_tasks().at(2).read())
 }
 
 #[hook]

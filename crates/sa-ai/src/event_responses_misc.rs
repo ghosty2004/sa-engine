@@ -27,6 +27,9 @@ use sa_world::bindings::sequence_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
 use sa_world::bindings::leave_any_car_ctor;
 use sa_world::bindings::leave_car_ctor;
+use sa_world::views::Vehicle;
+use crate::views::EventVehicleOnFire;
+use crate::views::EventSpecial;
 
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
 const FLEE_TIME: usize = 0x86F674;
@@ -39,7 +42,8 @@ const FLEE_ENT_C: usize = 0x86F668;
 use sa_core::field::gr32 as gu;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
@@ -53,7 +57,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn set(this: GPtr<u8>, t: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x24, t);
+    let event_handler = EventHandler::from(this);
+    event_handler.event_response_task().set_raw(t);
 }
 
 #[hook]
@@ -70,12 +75,13 @@ impl EventHandler {
     #[hook(addr = 0x4bb2e0, conv = thiscall, name = "CEventHandler::ComputeVehicleOnFireResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_vehicle_on_fire_response(self, e: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>) {
-        let veh = rd::<GPtr<u8>>(e, 0x14);
+        let event_vehicle_on_fire = EventVehicleOnFire::from(e);
+        let veh = GPtr::<u8>::from(event_vehicle_on_fire.vehicle().read());
         if veh.is_null() {
             return;
         }
-        let dead = rd::<u8>(veh, 0x36) & 0xF8 == 0x28
-            || !x(rd::<f32>(veh, 0x4C0)).fcom(x(rdata::ZERO.get())).test_parity(0x41);
+        let dead = Vehicle::from(veh).info().status().get() == 5
+            || !x(Vehicle::from(veh).health().read()).fcom(x(rdata::ZERO.get())).test_parity(0x41);
         if dead {
             let p = ped(self.ptr());
             if rd::<u32>(p, 0x46C) & 0x100 != 0 && rd::<GPtr<u8>>(p, 0x58C) == veh {
@@ -88,7 +94,7 @@ impl EventHandler {
             }
         }
         let leave_any_car = || new_task(0x14, |t| leave_any_car_ctor(t, 0, 0, 1));
-        match i32::from(rd::<i16>(e, 0xE)) {
+        match i32::from(event_vehicle_on_fire.task_id().read() as i16) {
             0x2C0 => set(self.ptr(), leave_any_car()),
             ty @ (0x2C2 | 0x2C3) => {
                 let seq = new_task(0x40, sequence_ctor);
@@ -143,8 +149,9 @@ impl EventHandler {
     #[hook(addr = 0x4bb800, conv = thiscall, name = "CEventHandler::ComputeSpecialResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_special_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+        let event_special = EventSpecial::from(e);
         let veh = || rd::<GPtr<u8>>(ped(self.ptr()), 0x58C);
-        match i32::from(rd::<i16>(e, 0xE)) {
+        match i32::from(event_special.task_id().read() as i16) {
             200 | 0x451 => set(self.ptr(), GPtr::NULL),
             0x102 => set(self.ptr(), new_task(0x10, |t| use_attractor_ctor(t, 0))),
             0x105 => set(self.ptr(), new_task(0x10, use_attractor_run_ctor)),

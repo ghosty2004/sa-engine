@@ -17,6 +17,8 @@ use sa_core::{hook, orig};
 use crate::be_hit::melee_hit_offsets;
 use crate::common::*;
 use sa_core::view::View;
+use sa_core::views::Entity;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `g_ikChainMan` (IKChainManager_c)
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -287,15 +289,16 @@ impl TaskSimpleUseGun {
 /// slot (the original reuses it as a temporary).
 #[hook(addr = 0x61E200, conv = cdecl, name = "CTaskSimpleUseGun::RequirePistolWhip", expect = "83 EC 10 8B 44 24 18")]
 pub fn use_gun_require_pistol_whip(ped: Ped, target: GPtr<u8>) -> u8 {
+    let entity = Entity::from(target);
     let intel = PedIntelligence::from(ped.intelligence().read());
     let mut cand = GPtr::<u8>::NULL;
     let mut i: i32 = 0;
-    if !target.is_null() && rd::<u8>(target, 0x36) & 7 == 3 {
+    if !target.is_null() && entity.info().kind().get() == 3 {
         cand = target;
         i = 0xF;
     }
     let task = ug_get_task_use_gun(intel.into());
-    if !task.is_null() && rd::<u8>(task, 0x10) == 5 {
+    if !task.is_null() && TaskSimpleUseGun::from(task).last_cmd().read() == 5 {
         return 0;
     }
     if i >= 0x10 {
@@ -986,8 +989,9 @@ impl TaskSimpleUseGun {
 /// END_LEISURE becomes RELOAD; the task's anim pointer is cleared when it is this anim.
 #[hook(addr = 0x61F3A0, conv = cdecl, name = "CTaskSimpleUseGun::FinishGunAnimCB", expect = "8B 44 24 08 66 83 78 36 00")]
 pub fn use_gun_finish_gun_anim_cb(anim: GPtr<u8>, task: GPtr<u8>) {
+    let anim_blend_association = AnimBlendAssociation::from(anim);
     if rd::<i16>(task, 0x36) > 0 {
-        let id = rd::<u16>(anim, 0x2C);
+        let id = anim_blend_association.anim_id().read() as u16;
         if (id == 0xE2 || id == 0xE3) && rd::<u8>(task, 0x10) == 4 && rd::<i8>(task, 0xF) < 6 {
             wr::<u8>(task, 0xF, 4);
         }

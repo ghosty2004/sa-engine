@@ -108,6 +108,12 @@ use sa_world::views::{Ped, PedFlags, PedFlags3};
 use sa_core::view::View;
 use crate::views::PedGroupIntelligence;
 use sa_core::rdata;
+use sa_world::views::Vehicle;
+use crate::views::TaskSimpleCarGetOut;
+use crate::views::TaskSimpleCarCloseDoorFromOutside;
+use crate::views::TaskComplexWanderCriminal;
+use crate::views::TaskComplexObserveTrafficLightsAndAchieveHeading;
+use crate::views::TaskComplexCarDriveWander;
 orig! {
     // ---- virtual slots (CTask / CTaskComplex vtable layout) ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -276,9 +282,10 @@ impl TaskComplexSequence {
 /// (0x631910): `CTaskComplex` base, +0xC = a0, vtable 0x86DFC4, +0x10 = a1.
 #[hook(addr = 0x631910, conv = thiscall, name = "CTaskComplexObserveTrafficLightsAndAchieveHeading::CTaskComplexObserveTrafficLightsAndAchieveHeading", expect = "56 8B F1 E8 98 8A FE FF")]
 pub fn observe_traffic_lights_and_achieve_heading_ctor(this: GPtr<u8>, a0: u32, a1: u32) -> GPtr<u8> {
+    let task_complex_observe_traffic_lights_and_achieve_heading = TaskComplexObserveTrafficLightsAndAchieveHeading::from(this);
     task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0xC, a0);
-    wr::<u32>(this, 0, 0x86DFC4);
+    task_complex_observe_traffic_lights_and_achieve_heading.duration_in_ms().write(a0 as i32);
+    task_complex_observe_traffic_lights_and_achieve_heading.vtable().write(0x86DFC4);
     wr::<u32>(this, 0x10, a1);
     this
 }
@@ -305,8 +312,9 @@ pub fn evasive_step_finish_anim_cb(_anim: GPtr<u8>, task: GPtr<u8>) {
 /// `CTaskComplexCarDrive::Constructor_1(veh, a2, -1, a1)`, then vtable 0x86E96C.
 #[hook(addr = 0x63CB10, conv = thiscall, name = "CTaskComplexCarDriveWander::CTaskComplexCarDriveWander", expect = "8B 44 24 08 8B 54 24 04")]
 pub fn car_drive_wander_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
+    let task_complex_car_drive_wander = TaskComplexCarDriveWander::from(this);
     TaskComplexCarDrive::from(this).constructor_1(a0, a2, -1, a1);
-    wr::<u32>(this, 0, 0x86E96C);
+    task_complex_car_drive_wander.vtable().write(0x86E96C);
     this
 }
 
@@ -406,14 +414,15 @@ pub fn default_task_allocators_get(i: u32) -> u32 {
 /// virtual destructor (flag 1), stores the new one at +8 and sets its parent (+4) to `this` when non-null.
 #[hook(addr = 0x61A430, conv = thiscall, name = "CTaskComplex::SetSubTask", expect = "56 8B F1 8B 4E 08")]
 pub fn task_complex_set_sub_task(this: GPtr<u8>, sub: GPtr<u8>) {
-    let old = rd::<GPtr<u8>>(this, 8);
+    let task_complex = TaskComplex::from(this);
+    let old = GPtr::<u8>::from(task_complex.sub_task().read());
     if old == sub {
         return;
     }
     if !old.is_null() {
         v_delete(old, 1);
     }
-    wr::<GPtr<u8>>(this, 8, sub);
+    task_complex.sub_task().set_raw(sub);
     if !sub.is_null() {
         wr::<GPtr<u8>>(sub, 4, this);
     }
@@ -476,14 +485,15 @@ impl TaskComplexGoToAttractor {
 /// bytes +0x30/+0x31 = 0, +0x34 = 0.
 #[hook(addr = 0x48E610, conv = thiscall, name = "CTaskComplexWanderCriminal::CTaskComplexWanderCriminal", expect = "E9 EB 0C 0E 01")]
 pub fn wander_criminal_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
+    let task_complex_wander_criminal = TaskComplexWanderCriminal::from(this);
     let k = g::<u32>(0x86FCB0).read();
     wander_ctor_66f450(this, a0, a1, a2, k);
-    wr::<u32>(this, 0, 0x85A23C);
-    wr::<u32>(this, 0x28, 0);
-    wr::<u32>(this, 0x2C, 0);
-    wr::<u8>(this, 0x30, 0);
-    wr::<u8>(this, 0x31, 0);
-    wr::<u32>(this, 0x34, 0);
+    task_complex_wander_criminal.vtable().write(0x85A23C);
+    task_complex_wander_criminal.task_timer().start_time().write(0);
+    task_complex_wander_criminal.task_timer().interval().write(0);
+    task_complex_wander_criminal.task_timer().started().write_raw(0);
+    task_complex_wander_criminal.task_timer().stopped().write_raw(0);
+    task_complex_wander_criminal.min_next_scan_time().write(0);
     this
 }
 
@@ -493,16 +503,17 @@ pub fn wander_criminal_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u
 /// vehicle at +0x10.
 #[hook(addr = 0x646600, conv = thiscall, name = "CTaskSimpleCarCloseDoorFromOutside::ComputeAnimID", expect = "8B 41 14 8B 54 24 08")]
 pub fn car_close_door_from_outside_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u8>) {
-    match rd::<i32>(this, 0x14).wrapping_sub(8) {
+    let task_simple_car_close_door_from_outside = TaskSimpleCarCloseDoorFromOutside::from(this);
+    match (task_simple_car_close_door_from_outside.door().read() as i32).wrapping_sub(8) {
         0 => wr::<u32>(anim, 0, 0x17D),
         1 => wr::<u32>(anim, 0, 0x17F),
         2 => wr::<u32>(anim, 0, 0x17C),
         3 => wr::<u32>(anim, 0, 0x17E),
         _ => {}
     }
-    let veh = rd::<GPtr<u8>>(this, 0x10);
+    let veh = task_simple_car_close_door_from_outside.veh().get();
     let a = rd::<u32>(anim, 0);
-    let grp = u32::from(rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE));
+    let grp = u32::from(rd::<u8>(veh.handling_data().read(), 0xDE));
     let r = vehicle_anim_group_get_group(GPtr::from_addr((grp * 0x94).wrapping_add(0xC1CDC0) as usize), a as i32) as u32;
     wr::<u32>(group, 0, r);
 }
@@ -886,12 +897,13 @@ pub fn task_categories_compute_task_category(task: GPtr<u8>) -> u8 {
 /// +0xC, (float)+0x10, -1, +0x18)`, vtable 0x86E96C; null when the pool is full.
 #[hook(addr = 0x63DD00, conv = thiscall, name = "CTaskComplexCarDriveWander::Clone", expect = "6A FF 68 BB 1B 84 00")]
 pub fn car_drive_wander_clone(this: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_car_drive_wander = TaskComplexCarDriveWander::from(this);
     let t = task_new(0x24);
     if t.is_null() {
         return t;
     }
-    let a3 = rd::<u32>(this, 0x18);
-    let f = f32_of(x(rd::<f32>(this, 0x10))).to_bits();
+    let a3 = task_complex_car_drive_wander.car_driving_style().read() as u32;
+    let f = f32_of(x(task_complex_car_drive_wander.cruise_speed().read())).to_bits();
     TaskComplexCarDrive::from(t).constructor_1(rd::<u32>(this, 0xC), f, -1, a3);
     wr::<u32>(t, 0, 0x86E96C);
     t
@@ -1972,27 +1984,28 @@ impl TaskSimpleCarDrive {
 /// `*group = vehicle anim group.GetGroup(*anim)`.
 #[hook(addr = 0x647330, conv = thiscall, name = "CTaskSimpleCarGetOut::ComputeAnimID_ToHook", expect = "83 EC 30 56 8B F1")]
 pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u8>) {
-    let veh = rd::<GPtr<u8>>(this, 0x14);
+    let task_simple_car_get_out = TaskSimpleCarGetOut::from(this);
+    let veh = GPtr::<u8>::from(task_simple_car_get_out.veh().read());
     if rd::<u32>(veh, 0x590) == 0 {
         let mut chk = [0u32; 0xC];
         let cp: GPtr<u8> = GPtr::from_raw(&mut chk as *mut [u32; 0xC]).cast();
         let r = upside_down_car_check_is_car_upside_down(cp, veh);
-        wr::<u8>(this, 0x10, u8::from(r != 0));
+        task_simple_car_get_out.is_upside_down().write_raw(u8::from(r != 0));
     }
-    if rd::<u8>(this, 0x10) != 0 {
-        let door = rd::<i32>(this, 0x18);
-        let rz = x(rd::<f32>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x14), 0x14), 8));
+    if task_simple_car_get_out.is_upside_down().read_raw() != 0 {
+        let door = task_simple_car_get_out.door().read() as i32;
+        let rz = x(rd::<f32>(GPtr::<u8>::from(task_simple_car_get_out.veh().get().matrix().read()), 8));
         let cancel = if door == 0xA || door == 0xB {
             rz.fcom(x(rdata::MINUS_HALF.get())) == sa_math::x87::Cmp::Less
         } else {
             !rz.fcom(x(rdata::HALF.get())).test_any(0x41)
         };
         if cancel {
-            wr::<u8>(this, 0x10, 0);
+            task_simple_car_get_out.is_upside_down().write_raw(0);
         }
     }
-    if rd::<u8>(this, 0x10) != 0 {
-        match rd::<i32>(this, 0x18).wrapping_sub(8) {
+    if task_simple_car_get_out.is_upside_down().read_raw() != 0 {
+        match (task_simple_car_get_out.door().read() as i32).wrapping_sub(8) {
             0 | 1 => wr::<u32>(anim, 0, 0x6D),
             2 | 3 => wr::<u32>(anim, 0, 0x6C),
             _ => {}
@@ -2000,7 +2013,7 @@ pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u
         wr::<u32>(group, 0, 0);
         return;
     }
-    match rd::<i32>(this, 0x18).wrapping_sub(8) {
+    match (task_simple_car_get_out.door().read() as i32).wrapping_sub(8) {
         0 => wr::<u32>(anim, 0, 0x176),
         1 => wr::<u32>(anim, 0, 0x178),
         2 => wr::<u32>(anim, 0, 0x175),
@@ -2008,8 +2021,8 @@ pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u
         _ => {}
     }
     let a = rd::<u32>(anim, 0);
-    let v = rd::<GPtr<u8>>(this, 0x14);
-    let grp = u32::from(rd::<u8>(rd::<GPtr<u8>>(v, 0x384), 0xDE));
+    let v = task_simple_car_get_out.veh().get();
+    let grp = u32::from(rd::<u8>(v.handling_data().read(), 0xDE));
     let r = vehicle_anim_group_get_group(GPtr::from_addr((grp * 0x94).wrapping_add(0xC1CDC0) as usize), a as i32) as u32;
     wr::<u32>(group, 0, r);
 }
@@ -2022,6 +2035,7 @@ impl TaskUtilityLineUpPedWithCar {
     /// matrix is destroyed; returns `out`. Locals live in a Rust buffer.
     #[hook(addr = 0x650A80, conv = thiscall, name = "CTaskUtilityLineUpPedWithCar::GetPositionToOpenCarDoor", expect = "6A FF 68 68 32 84 00")]
     pub fn get_position_to_open_car_door(self, out: GPtr<u8>, veh: GPtr<u8>, t: u32, a: u32) -> GPtr<u8> {
+        let vehicle = Vehicle::from(veh);
         let mut mbuf = [0u32; 0x12];
         let mp: GPtr<u8> = GPtr::from_raw(&mut mbuf as *mut [u32; 0x12]).cast();
         let mut tmp = [0u32; 3];
@@ -2030,7 +2044,7 @@ impl TaskUtilityLineUpPedWithCar {
         let lp: GPtr<u8> = GPtr::from_raw(&mut l as *mut [u32; 3]).cast();
         let mut w = [0u32; 3];
         let wp: GPtr<u8> = GPtr::from_raw(&mut w as *mut [u32; 3]).cast();
-        matrix_copy_ctor(mp, rd::<GPtr<u8>>(veh, 0x14));
+        matrix_copy_ctor(mp, GPtr::<u8>::from(vehicle.matrix().read()));
         let r = self.get_local_position_to_open_car_door(tp, veh, t, a);
         for i in 0..3 {
             wr::<u32>(lp, i * 4, rd::<u32>(r, i * 4));
@@ -2039,7 +2053,7 @@ impl TaskUtilityLineUpPedWithCar {
         for i in 0..3 {
             wr::<u32>(lp, i * 4, rd::<u32>(r, i * 4));
         }
-        let m = rd::<GPtr<u8>>(veh, 0x14);
+        let m = GPtr::<u8>::from(vehicle.matrix().read());
         let pos = if m.is_null() {
             veh.byte_add(4)
         } else {

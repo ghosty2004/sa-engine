@@ -60,9 +60,9 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u8>(this, 8) != 0 {
         let ug = intel_get_task_use_gun(intel());
         if !ug.is_null() {
-            let c = rd::<u8>(ug, 0x38);
-            wr::<u8>(ug, 0x38, if c < 4 { c } else { 4 });
-            wr::<u8>(ug, 0xB, 0);
+            let c = TaskSimpleUseGun::from(ug).count_down_frames().read();
+            TaskSimpleUseGun::from(ug).count_down_frames().write(if c < 4 { c } else { 4 });
+            TaskSimpleUseGun::from(ug).has_fired_gun().write_raw(0);
         }
         force_stop_ducking_move(ped);
         return 1;
@@ -101,7 +101,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     let gunstand = if (7..=15).contains(&ty) {
         true
     } else if ty == 6 && (ped.move_state().read() as u32) == 1 && (ped.swimming_move_state().read() as u32) == 1 && !ug.is_null() {
-        let wi = rd::<GPtr<u8>>(ug, 0x30);
+        let wi = GPtr::<u8>::from(TaskSimpleUseGun::from(ug).weapon_info().read());
         !wi.is_null() && (rd::<u32>(wi, 0x18) >> 1) & 1 != 0
     } else {
         false
@@ -117,8 +117,8 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     }
     let mut winfo = GPtr::<u8>::NULL;
     if !ug.is_null() {
-        wr::<u8>(this, 0x39, u8::from(rd::<u8>(ug, 0xC) != 0));
-        winfo = rd::<GPtr<u8>>(ug, 0x30);
+        wr::<u8>(this, 0x39, u8::from(TaskSimpleUseGun::from(ug).is_los_blocked().read_raw() != 0));
+        winfo = GPtr::<u8>::from(TaskSimpleUseGun::from(ug).weapon_info().read());
     }
     if winfo.is_null() {
         let slot = isize::from(ped.active_weapon_slot().read());
@@ -145,7 +145,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             3 => {
                 let next = rd::<u32>(this, 0x34);
                 if g::<u32>(TIME_MS).read() < next {
-                    if next == u32::MAX && !ug.is_null() && rd::<u8>(ug, 0x10) != 3 {
+                    if next == u32::MAX && !ug.is_null() && TaskSimpleUseGun::from(ug).last_cmd().read() != 3 {
                         wr::<u32>(this, 0x34, 0);
                     }
                     cmd = 1;
@@ -174,7 +174,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
                 }
             }
             4 => {
-                if !ug.is_null() && rd::<u8>(ug, 0x10) == 4 {
+                if !ug.is_null() && TaskSimpleUseGun::from(ug).last_cmd().read() == 4 {
                     cmd = 6;
                     wr::<i8>(this, 0x2E, 6);
                 } else {
@@ -196,11 +196,11 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         wr(this, 0x28, if c < 0 { 0 } else { c });
     }
     if dont_check || rd::<i32>(this, 0x28) == 0 {
-        let finish = if ug.is_null() || (rd::<i8>(this, 0x2E) == 6 && rd::<u8>(ug, 8) != 0) {
+        let finish = if ug.is_null() || (rd::<i8>(this, 0x2E) == 6 && TaskSimpleUseGun::from(ug).is_finished().read_raw() != 0) {
             true
-        } else if rd::<u8>(ug, 0xB) != 0 && !matches!(rd::<u8>(ug, 0x10), 2 | 3) {
-            wr::<u8>(ug, 0x38, 2);
-            wr::<u8>(ug, 0xB, 0);
+        } else if TaskSimpleUseGun::from(ug).has_fired_gun().read_raw() != 0 && !matches!(TaskSimpleUseGun::from(ug).last_cmd().read(), 2 | 3) {
+            TaskSimpleUseGun::from(ug).count_down_frames().write(2);
+            TaskSimpleUseGun::from(ug).has_fired_gun().write_raw(0);
             true
         } else {
             false
@@ -275,7 +275,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     let sq = x(d[2]).fmul_m(d[2]).fadd(x(d[0]).fmul_m(d[0])).fadd(x(d[1]).fmul_m(d[1])).to_f32();
     if !ug.is_null() {
         let near = !ge_or_nan(x(sq), x(gf(0x85_8B44)));
-        let fire_still = rd::<u8>(ug, 0x10) == 3 && (rd::<u32>(winfo, 0x18) >> 5) & 1 == 0;
+        let fire_still = TaskSimpleUseGun::from(ug).last_cmd().read() == 3 && (rd::<u32>(winfo, 0x18) >> 5) & 1 == 0;
         let moves = (near && !fire_still) || blocked;
         if moves && ped.ped_flags().read().bits() & 0x20_0000 == 0 {
             let mut v = [0f32, 1.0];

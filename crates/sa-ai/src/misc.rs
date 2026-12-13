@@ -10,6 +10,9 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::InterestingEventsFlags;
+use crate::views::InterestingEvents;
+use crate::views::EventScanner;
 
 sa_core::globals! {
     list GLOBALS;
@@ -516,14 +519,15 @@ pub fn fun_00673ba0(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
 /// `ScanForVehiclePotentialCollisionEvents(this + 4, ped, intel + 0xE0, 16)`.
 #[hook(addr = 0x6053D0, conv = thiscall, name = "CEventScanner::ScanForEventsNow", expect = "8B 44 24 04 8B 90 7C 04 00 00")]
 pub fn event_scanner_scan_for_events_now_6053d0(this: GPtr<u8>, ped: Ped, dont_scan: u32) {
+    let event_scanner = EventScanner::from(this);
     let intel = PedIntelligence::from(ped.intelligence().read());
     if dont_scan != 0 {
         return;
     }
-    if rd::<u8>(this, 0xC) != 0 {
-        wr::<u32>(this, 4, g::<u32>(TIME_MS).read());
-        wr::<i32>(this, 8, -1);
-        wr::<u8>(this, 0xC, 1);
+    if event_scanner.vehicle_potential_collision_scanner().timer().started().read_raw() != 0 {
+        event_scanner.vehicle_potential_collision_scanner().timer().start_time().write(g::<u32>(TIME_MS).read());
+        event_scanner.vehicle_potential_collision_scanner().timer().interval().write(-1);
+        event_scanner.vehicle_potential_collision_scanner().timer().started().write_raw(1);
     }
     scan_vehicle_potential_collision(this.byte_add(4), ped.into(), intel.ptr().byte_add(0xE0), 0x10);
 }
@@ -915,10 +919,11 @@ pub fn active_task_byte_59_6822b0(this: GPtr<u8>) -> i32 {
 /// (the time is read before the draw; rand site 0x6053A3); returns `this`.
 #[hook(addr = 0x605300, conv = thiscall, name = "CEventScanner::CEventScanner", expect = "51 53 33 DB 56")]
 pub fn event_scanner_ctor_605300(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 8, 0);
-    wr::<u8>(this, 0xC, 0);
-    wr::<u8>(this, 0xD, 0);
+    let event_scanner = EventScanner::from(this);
+    event_scanner.vehicle_potential_collision_scanner().timer().start_time().write(0);
+    event_scanner.vehicle_potential_collision_scanner().timer().interval().write(0);
+    event_scanner.vehicle_potential_collision_scanner().timer().started().write_raw(0);
+    event_scanner.vehicle_potential_collision_scanner().timer().stopped().write_raw(0);
     wr::<u32>(this, 0x10, 0);
     wr::<u32>(this, 0x14, 0);
     wr::<u8>(this, 0x18, 0);
@@ -950,7 +955,7 @@ pub fn event_scanner_ctor_605300(this: GPtr<u8>) -> GPtr<u8> {
     let now = g::<u32>(TIME_MS).read();
     let r = at_site(0x6053A3, rand) & 0xFFFF;
     let d = ftol32(xi(r).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(-3000.0));
-    wr::<u32>(this, 0, now.wrapping_sub(d as u32));
+    event_scanner.next_scan_time().write(now.wrapping_sub(d as u32));
     this
 }
 
@@ -1296,11 +1301,12 @@ impl Decision {
 /// priorities 5; then the per-type priority bytes and delay words of the bytes; returns `this`.
 #[hook(addr = 0x6023A0, conv = thiscall, name = "CInterestingEvents::Constructor", expect = "8B C1 8A 88 2C 01 00 00")]
 pub fn interesting_events_ctor_6023a0(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u8>(this, 0x12C, (rd::<u8>(this, 0x12C) & 0xFE) | 0xE);
-    wr::<u8>(this, 0x154, 0xFF);
-    wr::<u32>(this, 0x134, 0);
+    let interesting_events = InterestingEvents::from(this);
+    interesting_events.flags().write(InterestingEventsFlags::from_bits_retain((interesting_events.flags().read().bits() & 0xFE) | 0xE));
+    interesting_events.interesting_event().write(-1);
+    interesting_events.last_scan_time_update().write(0);
     wr::<u32>(this, 0x138, 0x41F0_0000);
-    wr::<u32>(this, 0x130, g::<u32>(0xB7CB4C).read().wrapping_sub(1));
+    interesting_events.current_frame_counter().write(g::<u32>(0xB7CB4C).read().wrapping_sub(1));
     for i in 0..8 {
         for k in 0..3 {
             wr::<u32>(this, 0xC * i + 4 * k, 0);

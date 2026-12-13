@@ -8,6 +8,7 @@ use crate::common::*;
 
 use crate::bindings::event_ctor;
 use sa_world::bindings::entity_register_reference;
+use crate::views::EventPassObject;
 
 /// `CEventPassObject::CEventPassObject(CEntity* giver, bool dontPassObject)` (0x65DC70, `ret 8`; the entry `push
 /// -1; jmp 0x4011D8` pushes the SEH handler from a protection chunk): `CEvent` base, vtable 0x86F8B8, +0xC = giver
@@ -17,13 +18,14 @@ use sa_world::bindings::entity_register_reference;
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry jmp to the protection chunk 0x4011D8 (SEH handler push)")]
 pub fn event_pass_object_ctor(this: GPtr<u8>, giver: GPtr<u8>, dont_pass: u32) -> GPtr<u8> {
+    let event_pass_object = EventPassObject::from(this);
     event_ctor(this);
-    wr::<u32>(this, 0, 0x86_F8B8);
-    wr::<GPtr<u8>>(this, 0xC, giver);
+    event_pass_object.vtable().write(0x86_F8B8);
+    event_pass_object.giver().set_raw(giver);
     if !giver.is_null() {
         entity_register_reference(giver.into(), this.byte_add(0xC));
     }
-    wr::<u8>(this, 0x10, dont_pass as u8);
+    event_pass_object.dont_pass_object().write_raw(dont_pass as u8);
     this
 }
 

@@ -9,6 +9,9 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_stream::views::ColModel;
+use sa_anim::views::AnimFlags;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -405,7 +408,7 @@ impl TaskSimpleHoldEntity {
                 let p = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
                 let mut v = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
                 let cm = entity_get_col_model(ent.into());
-                v[2] = f32_of(x(v[2]).fsub_m(1.0).fsub_m(rd::<f32>(cm, 8)));
+                v[2] = f32_of(x(v[2]).fsub_m(1.0).fsub_m(ColModel::from(cm).bound_box().min().z().read()));
                 placeable_set_posn(ent.into(), GPtr::from_raw(v.as_mut_ptr()));
                 let rw = ent.rw_object().read();
                 if !rw.is_null() {
@@ -434,10 +437,11 @@ impl TaskSimpleHoldEntity {
 #[hook(addr = 0x692FF0, conv = thiscall, name = "CTaskSimpleHoldEntity::StartAnim", this = "CTaskSimpleHoldEntity",
        expect = "56 8B F1 8B 46 30", route = "L2", hazards = "heap-writes")]
 pub fn hold_entity_start_anim(this: GPtr<u8>, ped: Ped) {
-    let hier = rd::<GPtr<u8>>(this, 0x30);
+    let task_simple_hold_entity = TaskSimpleHoldEntity::from(this);
+    let hier = GPtr::<u8>::from(task_simple_hold_entity.anim_blend_hierarchy().read());
     if !hier.is_null() {
-        let f = rd::<u32>(this, 0x28) | 0x414;
-        wr::<u32>(this, 0x28, f);
+        let f = task_simple_hold_entity.flags().read() as u32 | 0x414;
+        task_simple_hold_entity.flags().write(f as i32);
         let a = blend_animation_hier(ped.rw_object().read(), hier, f, 4.0);
         wr(this, 0x38, a);
     } else {
@@ -458,14 +462,14 @@ pub fn hold_entity_start_anim(this: GPtr<u8>, ped: Ped) {
         }
         let a = blend_animation(ped.rw_object().read(), rd::<u32>(this, 0x24), rd::<u32>(this, 0x20), 4.0);
         wr(this, 0x38, a);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
+        AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
         if v_get_task_type(this) == 0x133 {
-            let a = rd::<GPtr<u8>>(this, 0x38);
-            wr::<u8>(a, 0x2F, rd::<u8>(a, 0x2F) | 4);
+            let a = task_simple_hold_entity.anim_blend_association().get();
+            a.flags().byte_insert(AnimFlags::DONT_ADD_TO_PARTIAL_BLEND);
         }
     }
     let t = v_get_task_type(this);
-    let a = rd::<GPtr<u8>>(this, 0x38);
+    let a = GPtr::<u8>::from(task_simple_hold_entity.anim_blend_association().read());
     if t == 0x134 {
         assoc_set_finish_callback(a, 0x691740, this.addr() as u32);
     } else {
@@ -479,13 +483,14 @@ pub fn hold_entity_start_anim(this: GPtr<u8>, ped: Ped) {
 #[hook(addr = 0x691740, conv = cdecl, name = "CTaskSimpleHoldEntity::FinishAnimHoldEntityCB",
        expect = "56 8B 74 24 0C", route = "L2", hazards = "heap-writes")]
 pub fn hold_entity_finish_anim_cb(assoc: GPtr<u8>, t: GPtr<u8>) {
+    let anim_blend_association = AnimBlendAssociation::from(assoc);
     if rd::<u8>(t, 0x36) != 0 {
         wr::<u32>(t, 0x20, 0xBF);
         wr::<u32>(t, 0x24, 0);
         wr::<u32>(t, 0x38, 0);
         return;
     }
-    if v_get_task_type(t) == 0x134 && x(rd::<f32>(assoc, 0x18)).fcom(X87::zero()) == sa_math::x87::Cmp::Greater {
+    if v_get_task_type(t) == 0x134 && x(anim_blend_association.blend_amount().read()).fcom(X87::zero()) == sa_math::x87::Cmp::Greater {
         let e = rd::<GPtr<u8>>(t, 8);
         if !e.is_null() {
             clean_up_old_reference(e.into(), t.byte_add(8));

@@ -12,6 +12,7 @@ use sa_core::bindings::vector_normalise_and_mag;
 use sa_world::bindings::world_clear_scan_codes;
 use sa_world::bindings::crt_floor as floor;
 use crate::bindings::interesting_events_add;
+use crate::views::InterestingEvents;
 
 /// `CWorld::ms_aRepeatSectors` (0xB992B8, 16 x 16 x 3 lists)
 const REPEAT_SECTORS: usize = 0xB9_92B8;
@@ -55,18 +56,19 @@ fn next_scan_code() -> u16 {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "CRT floor; scan codes; adds interesting events")]
 pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
+    let interesting_events = InterestingEvents::from(this);
     if g::<u8>(0xC0_B184).read() & 1 == 0 {
         return;
     }
     let now = g::<u32>(0xB7_CB84).read();
-    if now.wrapping_sub(rd::<u32>(this, 0x134)) < 0x1F4 {
+    if now.wrapping_sub(interesting_events.last_scan_time_update().read()) < 0x1F4 {
         return;
     }
-    wr::<u32>(this, 0x134, now);
+    interesting_events.last_scan_time_update().write(now);
     let player = find_player_ped(-1);
     let frame = g::<u32>(0xB7_CB4C).read();
-    if rd::<u32>(this, 0x130) != frame {
-        wr::<u32>(this, 0x130, frame);
+    if interesting_events.current_frame_counter().read() != frame {
+        interesting_events.current_frame_counter().write(frame);
         let active = u32::from(g::<u8>(0xB6_F081).read());
         let src = GPtr::<f32>::from_addr((0xB6_F338 + active * 0x238) as usize);
         let s = [src.read(), src.wrapping_index(1).read(), src.wrapping_index(2).read()];
@@ -83,17 +85,17 @@ pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
                 wr::<u32>(dir, o, rd::<u32>(fwd, o));
             }
         }
-        let r = x(rd::<f32>(this, 0x138));
+        let r = x(interesting_events.radius().read());
         let tx = r.fmul_m(rd::<f32>(dir, 0)).to_f32();
         let ty = r.fmul_m(rd::<f32>(dir, 4)).to_f32();
         let tz = r.fmul_m(rd::<f32>(dir, 8));
         let pp = pos(player);
-        wr::<f32>(this, 0x13C, x(tx).fadd_m(rd::<f32>(pp, 0)).to_f32());
-        wr::<f32>(this, 0x140, x(ty).fadd_m(rd::<f32>(pp, 4)).to_f32());
-        wr::<f32>(this, 0x144, tz.fadd_m(rd::<f32>(pp, 8)).to_f32());
+        interesting_events.center().x().write(x(tx).fadd_m(rd::<f32>(pp, 0)).to_f32());
+        interesting_events.center().y().write(x(ty).fadd_m(rd::<f32>(pp, 4)).to_f32());
+        interesting_events.center().z().write(tz.fadd_m(rd::<f32>(pp, 8)).to_f32());
     }
-    let r = rd::<f32>(this, 0x138);
-    let (cx, cy) = (rd::<f32>(this, 0x13C), rd::<f32>(this, 0x140));
+    let r = interesting_events.radius().read();
+    let (cx, cy) = (interesting_events.center().x().read(), interesting_events.center().y().read());
     let x0 = sector_of(x(cx).fsub_m(r)).max(0);
     let y0 = sector_of(x(cy).fsub_m(r)).max(0);
     let x1 = sector_of(x(r).fadd_m(cx)).min(0x77);

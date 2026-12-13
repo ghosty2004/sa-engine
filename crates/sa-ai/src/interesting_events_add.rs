@@ -14,6 +14,8 @@ use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::vector_normalise_and_mag;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
+use crate::views::InterestingEventsFlags;
+use crate::views::InterestingEvents;
 
 /// `TheCamera.ActiveCam` (byte)
 const ACTIVE_CAM: usize = 0xB6F081;
@@ -43,14 +45,15 @@ use sa_world::world::common::entity_pos as pos_of;
        route = "L2", hazards = "none",
        recs = "grove-walk", note = "the first test (+0x12C bit 0) is in the protection fragment 0x401F31")]
 pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
-    if rd::<u8>(this, 0x12C) & 1 == 0 || entity.is_null() {
+    let interesting_events = InterestingEvents::from(this);
+    if !interesting_events.flags().read().contains(InterestingEventsFlags::B1) || entity.is_null() {
         return;
     }
     let cam = GPtr::<u8>::from_addr(CAMS + usize::from(g::<u8>(ACTIVE_CAM).read()) * 0x238);
     let mut c = [rd::<f32>(cam, 0), rd::<f32>(cam, 4), rd::<f32>(cam, 8)];
     let frame = g::<u32>(FRAME_COUNTER).read();
-    if rd::<u32>(this, 0x130) != frame {
-        wr::<u32>(this, 0x130, frame);
+    if interesting_events.current_frame_counter().read() != frame {
+        interesting_events.current_frame_counter().write(frame);
         let player = find_player_ped(-1);
         let pp = pos_of(player);
         let dir = this.byte_add(0x148);
@@ -64,24 +67,24 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
                 wr::<u32>(dir, 4 * k, rd::<u32>(f, 4 * k));
             }
         }
-        let r = x(rd::<f32>(this, 0x138));
+        let r = x(interesting_events.radius().read());
         let rx = r.fmul_m(rd::<f32>(dir, 0)).to_f32();
         let ry = r.fmul_m(rd::<f32>(dir, 4)).to_f32();
         let rz = r.fmul_m(rd::<f32>(dir, 8));
         let pp = pos_of(player);
-        wr::<f32>(this, 0x13C, x(rx).fadd_m(rd::<f32>(pp, 0)).to_f32());
-        wr::<f32>(this, 0x140, x(ry).fadd_m(rd::<f32>(pp, 4)).to_f32());
-        wr::<f32>(this, 0x144, rz.fadd_m(rd::<f32>(pp, 8)).to_f32());
+        interesting_events.center().x().write(x(rx).fadd_m(rd::<f32>(pp, 0)).to_f32());
+        interesting_events.center().y().write(x(ry).fadd_m(rd::<f32>(pp, 4)).to_f32());
+        interesting_events.center().z().write(rz.fadd_m(rd::<f32>(pp, 8)).to_f32());
     }
-    let r = x(rd::<f32>(this, 0x138));
+    let r = x(interesting_events.radius().read());
     let r2 = r.fmul(r);
     let ep = pos_of(entity);
-    let a = x(rd::<f32>(this, 0x13C)).fsub_m(rd::<f32>(ep, 0));
-    let b = x(rd::<f32>(this, 0x140)).fsub_m(rd::<f32>(ep, 4));
+    let a = x(interesting_events.center().x().read()).fsub_m(rd::<f32>(ep, 0));
+    let b = x(interesting_events.center().y().read()).fsub_m(rd::<f32>(ep, 4));
     if !b.fmul(b).fadd(a.fmul(a)).fcom(r2).test_any(0x41) {
         return;
     }
-    if rd::<u8>(this, 0x12C) & 2 != 0 {
+    if interesting_events.flags().read().contains(InterestingEventsFlags::B2) {
         let d = |o: isize| rd::<f32>(this, 0x148 + o);
         let dd = x(c[1])
             .fmul_m(d(4))
@@ -114,7 +117,7 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
     let prio = i32::from(rd::<u8>(this, ty as isize + 0x60));
     let now = g::<u32>(TIME_MS).read();
     let type_ready = now > rd::<u32>(this, 0xB8 + 4 * ty as isize);
-    let watched = i32::from(rd::<i8>(this, 0x154));
+    let watched = i32::from(interesting_events.interesting_event().read());
     for i in 0..8 {
         let slot = this.byte_add(0xC * i as isize);
         let st = rd::<i32>(slot, 0);
@@ -140,7 +143,7 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
         wr::<GPtr<u8>>(slot, 8, entity);
         wr::<u32>(slot, 4, now);
         entity_register_reference(entity.into(), slot.byte_add(8));
-        let next = if rd::<u8>(this, 0x12C) & 8 != 0 {
+        let next = if interesting_events.flags().read().contains(InterestingEventsFlags::B8) {
             (u32::from(rd::<u16>(this, 0x7E + 2 * ty as isize)) >> 1).wrapping_add(now)
         } else {
             now

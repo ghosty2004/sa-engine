@@ -21,6 +21,8 @@ use sa_world::world::common::entity_pos as pos_of;
 use crate::bindings::{find_cover_points_behind_box_b, point_list_empty_b};
 use crate::views::PointList;
 use sa_core::view::View;
+use sa_core::views::Vector;
+use crate::views::CoverPoint;
 
 orig! {
     /// `CCover::FindVectorFromDir(uint8)` (0x698D60, cdecl, the vector returned through a hidden pointer)
@@ -98,10 +100,11 @@ pub fn does_cover_point_still_provide_cover(cp: GPtr<u8>, x: f32, y: f32, z: f32
        route = "L2", hazards = "heap-writes,uninit-locals,x87-transcendental",
        note = "the position local of a point of type > 3 / < 0 is the previous point's (uninitialised for the first)")]
 pub fn find_and_reserve_cover_point(ped: GPtr<u8>, target: GPtr<u8>, closer: u32) -> GPtr<u8> {
+    let vector = Vector::from(target);
     let mut best = X87::from_f32(gf(0x85_999C));
     let mut best_i: i32 = -1;
     let mut p = [0f32; 3];
-    let (tx, ty, tz) = (rd::<f32>(target, 0), rd::<f32>(target, 4), rd::<f32>(target, 8));
+    let (tx, ty, tz) = (vector.x().read(), vector.y().read(), vector.z().read());
     for i in 0..100 {
         let cp = point(i);
         remove_if_entity_lost(cp);
@@ -190,6 +193,9 @@ pub fn find_and_reserve_cover_point(ped: GPtr<u8>, target: GPtr<u8>, closer: u32
 #[hook(addr = 0x699570, conv = cdecl, name = "CCover::FindCoordinatesCoverPoint", expect = "8B 44 24 04 8B 50 14",
        unverified = "frontier2-8-r", route = "L2", hazards = "heap-writes,uninit-locals")]
 pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8>, out: GPtr<u8>) -> u8 {
+    let cover_point = CoverPoint::from(cp);
+    let threat_vector = Vector::from(threat);
+    let out_vector = Vector::from(out);
     if rd::<GPtr<u8>>(cp, 0x18) != ped && rd::<GPtr<u8>>(cp, 0x14) != ped {
         return 0;
     }
@@ -198,7 +204,7 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             wr::<u32>(out, 4 * i, rd::<u32>(src, 4 * i));
         }
     };
-    match rd::<i8>(cp, 0) {
+    match cover_point.type_().read() as i8 {
         3 => {
             copy(cp.byte_add(4));
             1
@@ -240,8 +246,8 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             let r = f32_of(X87::from_f32(if gt(X87::from_f32(mx), X87::from_f32(my)) { mx } else { my }).fadd_m(gf(0x85_8EE8)));
             let ep = pos_of(e);
             let mut v = [0f32; 3];
-            v[1] = f32_of(X87::from_f32(rd::<f32>(threat, 4)).fsub_m(rd::<f32>(ep, 4)));
-            v[0] = f32_of(X87::from_f32(rd::<f32>(threat, 0)).fsub_m(rd::<f32>(ep, 0)));
+            v[1] = f32_of(X87::from_f32(threat_vector.y().read()).fsub_m(rd::<f32>(ep, 4)));
+            v[0] = f32_of(X87::from_f32(threat_vector.x().read()).fsub_m(rd::<f32>(ep, 0)));
             vector_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
             let a = X87::from_f32(v[0]).fmul_m(r);
             let b = X87::from_f32(v[1]).fmul_m(r);
@@ -250,9 +256,9 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             let ox = f32_of(X87::from_f32(rd::<f32>(ep, 0)).fsub(a));
             let oy = f32_of(X87::from_f32(rd::<f32>(ep, 4)).fsub(b));
             let oz = f32_of(X87::from_f32(rd::<f32>(ep, 8)).fsub_m(cz));
-            wr::<f32>(out, 0, ox);
-            wr::<f32>(out, 4, oy);
-            wr::<f32>(out, 8, oz);
+            out_vector.x().write(ox);
+            out_vector.y().write(oy);
+            out_vector.z().write(oz);
             1
         }
         _ => 0,

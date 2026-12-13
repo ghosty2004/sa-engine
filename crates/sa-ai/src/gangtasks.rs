@@ -12,6 +12,7 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::views::Entity;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -163,8 +164,9 @@ impl TaskComplexGangLeader {
 /// 3.0517578e-05f * -8.0f)` (`rand()` 0x65E7C2; the original stores the masked value in its dead `held` slot).
 #[hook(addr = 0x65E730, conv = cdecl, name = "CTaskComplexGangLeader::GetRandomGangAmbientAnim", expect = "8B 44 24 08 85 C0")]
 pub fn gang_leader_get_random_gang_ambient_anim(ped: Ped, held: GPtr<u8>) -> i32 {
+    let entity = Entity::from(held);
     if !held.is_null() {
-        let mi = i32::from(rd::<i16>(held, 0x22));
+        let mi = i32::from(entity.model_index().read() as i16);
         if mi == i32::from(g::<u16>(0x8CD728).read()) {
             if at_site(0x65E750, rand) < 0x3FFF {
                 let pm = i32::from(ped.model_index().read() as i16);
@@ -210,18 +212,20 @@ pub fn gang_leader_should_load_gang_anims() -> u8 {
 /// re-read before each compare.
 #[hook(addr = 0x65E860, conv = cdecl, name = "CTaskComplexGangLeader::DoGangAbuseSpeech", expect = "56 8B 74 24 08")]
 pub fn gang_leader_do_gang_abuse_speech(talker: GPtr<u8>, target: GPtr<u8>) {
-    let tt = rd::<i32>(talker, 0x598);
+    let talker_ped = Ped::from(talker);
+    let target_ped = Ped::from(target);
+    let tt = talker_ped.ped_type().read();
     if !(7..=0x10).contains(&tt) {
         return;
     }
-    let t = rd::<i32>(target, 0x598);
+    let t = target_ped.ped_type().read();
     if !(7..=0x10).contains(&t) && ped_is_player(target) == 0 {
         return;
     }
     let say = |id: u32| {
         ped_say(talker, id, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     };
-    let t = rd::<i32>(target, 0x598);
+    let t = target_ped.ped_type().read();
     if t == 7 {
         say(1);
         return;
@@ -230,7 +234,7 @@ pub fn gang_leader_do_gang_abuse_speech(talker: GPtr<u8>, target: GPtr<u8>) {
         say(4);
         return;
     }
-    let id = match rd::<i32>(target, 0x598) {
+    let id = match target_ped.ped_type().read() {
         0xA => 7,
         0xB => 8,
         0xC => 6,
@@ -560,6 +564,7 @@ impl TaskComplexGangFollower {
     /// original's stack (a Rust local).
     #[hook(addr = 0x65ED40, conv = thiscall, name = "CTaskComplexGangFollower::CalculateOffsetPosition", expect = "83 EC 14 56 8B F1")]
     pub fn calculate_offset_position(self, out: GPtr<u8>) {
+        let task_complex_gang_follower = TaskComplexGangFollower::from(out);
         let leader = self.leader().get().ptr();
         let ms = rd::<i32>(leader, 0x534);
         let running = ms == 4 || ms == 6 || ms == 7;
@@ -593,7 +598,7 @@ impl TaskComplexGangFollower {
                 self.flags().write(self.flags().read() | 0x10);
             }
         }
-        wr::<u32>(out, 0, rd::<u32>(self.ptr(), 0x20));
+        task_complex_gang_follower.vtable().write(rd::<u32>(self.ptr(), 0x20));
         wr::<u32>(out, 4, rd::<u32>(self.ptr(), 0x24));
         wr::<u32>(out, 8, rd::<u32>(self.ptr(), 0x28));
     }
@@ -765,19 +770,20 @@ impl TaskComplexPartnerChat {
 /// ms) when looking, and the sub-task is returned.
 #[hook(addr = 0x6840D0, conv = thiscall, name = "CTaskComplexPartner::ControlSubTask", expect = "56 8B F1 80 7E 59 01")]
 pub fn partner_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let sub = || rd::<GPtr<u8>>(this, 8);
+    let task_complex_partner = TaskComplexPartner::from(this);
+    let sub = || GPtr::<u8>::from(task_complex_partner.sub_task().read());
     let skip_abort =
-        rd::<i8>(this, 0x59) <= 1 && !rd::<GPtr<u8>>(this, 0x38).is_null() && rd::<u8>(this, 0x5C) == 0;
+        task_complex_partner.partner_state().read() as i8 <= 1 && !GPtr::<u8>::from(task_complex_partner.partner().read()).is_null() && task_complex_partner.task_completed().read_raw() == 0;
     let try_abort = if skip_abort {
         false
     } else {
-        let partner = rd::<GPtr<u8>>(this, 0x38);
+        let partner = GPtr::<u8>::from(task_complex_partner.partner().read());
         if partner.is_null() {
             true
         } else {
             let tm = rd::<GPtr<u8>>(partner, 0x47C).byte_add(4);
-            let t = GPtr::<u8>::from(TaskManager::from(tm).find_active_task_by_type((rd::<i32>(this, 0x34) as u32) as i32));
-            t.is_null() || rd::<GPtr<u8>>(t, 0x38) != ped || rd::<u8>(this, 0x5C) != 0
+            let t = GPtr::<u8>::from(TaskManager::from(tm).find_active_task_by_type((task_complex_partner.task_id().read() as u32) as i32));
+            t.is_null() || rd::<GPtr<u8>>(t, 0x38) != ped || task_complex_partner.task_completed().read_raw() != 0
         }
     };
     if try_abort && v_make_abortable(sub(), ped, 1, GPtr::NULL) != 0 {
@@ -795,7 +801,7 @@ pub fn partner_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     if ik_is_looking(g(IK_CHAIN_MAN), ped) != 0 {
         ik_abort_look_at(g(IK_CHAIN_MAN), ped, 0x1F4);
     }
-    rd::<GPtr<u8>>(this, 8)
+    GPtr::<u8>::from(task_complex_partner.sub_task().read())
 }
 
 #[hook]

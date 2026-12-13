@@ -48,7 +48,8 @@ impl TaskSimpleCarWaitToSlowDown {
        expect = "C7 01 50 9E 85 00 E9",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
 pub fn car_drive_derived_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_9E50);
+    let task_simple_car_wait_to_slow_down = TaskSimpleCarWaitToSlowDown::from(this);
+    task_simple_car_wait_to_slow_down.vtable().write(0x85_9E50);
     car_drive_dtor(this);
 }
 

@@ -8,6 +8,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::views::Vector;
+use crate::views::TaskSimpleHoldEntity;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -433,7 +435,7 @@ impl TaskSimpleGoToPoint {
         let mut check = (rd::<u32>(wi, 0x18) >> 9) & 1 == 0;
         if check && !intel_get_task_hold(ped_intel(ped), 0).is_null() {
             let h = intel_get_task_hold(ped_intel(ped), 0);
-            if !rd::<GPtr<u8>>(h, 0x38).is_null() {
+            if !GPtr::<u8>::from(TaskSimpleHoldEntity::from(h).anim_blend_association().read()).is_null() {
                 check = false;
             }
         }
@@ -673,11 +675,12 @@ impl TaskComplexGoToPointAndStandStill {
     /// them and sets +0x24 bit 2 (new target).
     #[hook(addr = 0x46FE60, conv = thiscall, name = "CTaskComplexGoToPointAndStandStill::GoToPoint", expect = "8A 44 24 10 84 C0")]
     pub fn go_to_point(self, target: GPtr<u8>, radius: u32, ms_radius: u32, force: u8) {
+        let vector = Vector::from(target);
         if force == 0 {
             let ne = |a: X87, b: X87| a.fcom(b).test_parity(0x44);
-            let same = !ne(x(self.target_point().x().read()), x(rd::<f32>(target, 0)))
-                && !ne(x(self.target_point().y().read()), x(rd::<f32>(target, 4)))
-                && !ne(x(self.target_point().z().read()), x(rd::<f32>(target, 8)))
+            let same = !ne(x(self.target_point().x().read()), x(vector.x().read()))
+                && !ne(x(self.target_point().y().read()), x(vector.y().read()))
+                && !ne(x(self.target_point().z().read()), x(vector.z().read()))
                 && !ne(x(self.radius().read()), x(self.radius().read()))
                 && !ne(x(self.move_state_radius().read()), x(f32::from_bits(ms_radius)));
             if same {
@@ -992,6 +995,7 @@ impl TaskComplexTurnToFaceEntityOrCoord {
 /// keycells and patch_refs tests).
 #[sa_core::native(addr = 0x64A5F0, conv = thiscall, name = "CTaskComplexGoToCarDoorAndStandStill::CreateSubTask")]
 pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
+    let task_complex_go_to_car_door_and_stand_still = TaskComplexGoToCarDoorAndStandStill::from(this);
     let alloc = |n: u32| task_new(n);
     match ty {
         0xCA => {
@@ -1004,7 +1008,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
         }
         0x32A => {
             let t = alloc(0x14);
-            if t.is_null() { GPtr::NULL } else { car_wait_for_door_ctor(t, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), rd::<u32>(this, 0x34), 0) }
+            if t.is_null() { GPtr::NULL } else { car_wait_for_door_ctor(t, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), task_complex_go_to_car_door_and_stand_still.target_door().read() as u32, 0) }
         }
         0x33C => {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 8));
@@ -1012,8 +1016,8 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let ms = rd::<u32>(this, 0x10);
-            car_go_near_door_ctor(t, rd::<u32>(this, 0xC), rd::<u32>(this, 0x34), this.byte_add(0x38), ms)
+            let ms = task_complex_go_to_car_door_and_stand_still.move_state().read() as u32;
+            car_go_near_door_ctor(t, rd::<u32>(this, 0xC), task_complex_go_to_car_door_and_stand_still.target_door().read() as u32, this.byte_add(0x38), ms)
         }
         0x384 => {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 8));
@@ -1022,7 +1026,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
                 return GPtr::NULL;
             }
             let r = rd::<u32>(this, 0x18);
-            goto_point_ctor_call(t, rd::<u32>(this, 0x10), this.byte_add(0x38), r, 1, 0)
+            goto_point_ctor_call(t, task_complex_go_to_car_door_and_stand_still.move_state().read() as u32, this.byte_add(0x38), r, 1, 0)
         }
         0x389 => {
             let t = alloc(0x3C);
@@ -1031,7 +1035,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
             }
             let (k2, k1) = (g::<u32>(0x86FC9C).read(), g::<u32>(0x86FC98).read());
             let route = rd::<u32>(this, 0x4C);
-            follow_point_route_ctor(t, rd::<u32>(this, 0x10), GPtr::from_addr(route as usize), 0, k1, k2, 0, 0, 0)
+            follow_point_route_ctor(t, task_complex_go_to_car_door_and_stand_still.move_state().read() as u32, GPtr::from_addr(route as usize), 0, k1, k2, 0, 0, 0)
         }
         _ => GPtr::NULL,
     }

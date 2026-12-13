@@ -26,6 +26,7 @@ use sa_world::bindings::get_ped_flag as ped_type_get_ped_flag;
 use crate::bindings::group_intelligence_add_event as pgi_add_event;
 use sa_world::bindings::la_riots_active_here;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
+use sa_stream::views::C2dEffect;
 orig! {
     /// `FUN_00603af0` (0x603AF0, cdecl, AL): the riot gang-member test of two peds
     fn riot_peds_test(ped: Ped, other: GPtr<u8>) -> u8 = cdecl 0x603AF0 => unported;
@@ -315,7 +316,7 @@ pub fn attractor_scanner_scan_list(this: GPtr<u8>, list: GPtr<u8>, ped: Ped) {
         let mut j = 0i32;
         while j < rd::<u8>(mi, 0xD) as i32 {
             let fx = model_get_2d_effect(mi, j);
-            if rd::<u8>(fx, 0xC) == 3 && (rd::<u8>(fx, 0x37) & 1 == 0 || scripted) {
+            if C2dEffect::from(fx).type_().read() == 3 && (C2dEffect::from(fx).ped_attractor().flags().read() & 1 == 0 || scripted) {
                 attractor_scanner_offer(this, fx, e, ped.into());
             }
             j += 1;

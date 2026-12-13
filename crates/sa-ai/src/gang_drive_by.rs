@@ -41,6 +41,8 @@ use crate::views::TaskSimpleGangDriveBy;
 use sa_core::view::View;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_world::views::Ped;
+use sa_core::views::Entity;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     /// the player's anim choice (0x621960, `ret 4`)
     fn drive_by_player_choose(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x621960 => gang_drive_by_player_choose_anim;
@@ -95,7 +97,8 @@ fn is_zero(v: f32) -> bool {
 
 /// The first drive-by anim (+0x24) of a quadrant (0 front, 1 left, 2 back, 3 right), by the seat side (+0xA).
 fn quadrant_anim(this: GPtr<u8>, q: i8) -> Option<u32> {
-    let rhs = rd::<u8>(this, 0xA) != 0;
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
+    let rhs = task_simple_gang_drive_by.seat_rhs().read_raw() != 0;
     match q {
         0 => Some(if rhs { 0xED } else { 0xE9 }),
         1 => Some(if rhs { 0xEC } else { 0xE7 }),
@@ -368,14 +371,15 @@ impl TaskSimpleGangDriveBy {
        route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN of the camera front and the vehicle heading")]
 pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: Ped) {
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
     let cam = active_cam();
     let mode = rd::<u16>(cam, 0xC);
     if mode != 0x37 && mode != 0x31 {
-        wr::<u8>(this, 0xB, 0);
-        wr::<u8>(this, 0xC, 1);
+        task_simple_gang_drive_by.in_range_to_shoot().write_raw(0);
+        task_simple_gang_drive_by.in_weapon_range().write_raw(1);
     } else {
-        wr::<u8>(this, 0xB, 1);
-        wr::<u8>(this, 0xC, 1);
+        task_simple_gang_drive_by.in_range_to_shoot().write_raw(1);
+        task_simple_gang_drive_by.in_weapon_range().write_raw(1);
         let cam = active_cam();
         let mut front = [rd::<f32>(cam, 0x190), rd::<f32>(cam, 0x194), rd::<f32>(cam, 0x198)];
         if rd::<u16>(cam, 0xC) == 0x31 {
@@ -395,7 +399,7 @@ pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: Ped) {
         }
         let q = ftol32(d.fmul_m(TWO_OVER_PI)) as i8;
         if let Some(id) = quadrant_anim(this, q) {
-            wr::<u32>(this, 0x24, id);
+            task_simple_gang_drive_by.required_anim_id().write(id as i32);
         }
     }
     if is_coop_game_going_on() == 0 {
@@ -421,8 +425,9 @@ pub fn gang_drive_by_player_choose_anim(this: GPtr<u8>, ped: Ped) {
        route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FPATAN / FSQRT of the target offset; the original keeps its side flag in its ped argument slot")]
 pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
-    let range = rd::<f32>(rd::<GPtr<u8>>(this, 0x30), 8);
-    let target = rd::<GPtr<u8>>(this, 0x34);
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
+    let range = task_simple_gang_drive_by.weapon_info().get().weapon_range().read();
+    let target = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
     let pp = entity_pos(ped.ptr());
     let (dx, dy, dz) = if !target.is_null() {
         let mut w = [0f32; 3];
@@ -434,9 +439,9 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
         )
     } else {
         (
-            x(rd::<f32>(this, 0x38)).fsub_m(rd::<f32>(pp, 0)).to_f32(),
-            x(rd::<f32>(this, 0x3C)).fsub_m(rd::<f32>(pp, 4)).to_f32(),
-            x(rd::<f32>(this, 0x40)).fsub_m(rd::<f32>(pp, 8)).to_f32(),
+            x(task_simple_gang_drive_by.coords().x().read()).fsub_m(rd::<f32>(pp, 0)).to_f32(),
+            x(task_simple_gang_drive_by.coords().y().read()).fsub_m(rd::<f32>(pp, 4)).to_f32(),
+            x(task_simple_gang_drive_by.coords().z().read()).fsub_m(rd::<f32>(pp, 8)).to_f32(),
         )
     };
     let veh = ped.vehicle().get().ptr();
@@ -448,30 +453,30 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
     } else if lt(x(rel), x(MINUS_PI)) {
         rel = x(rel).fadd_m(TWO_PI).to_f32();
     }
-    wr::<u8>(this, 0xB, 0);
+    task_simple_gang_drive_by.in_range_to_shoot().write_raw(0);
     let in_range = lt(x(dist), x(range));
-    wr::<u8>(this, 0xC, u8::from(in_range));
-    let reached = rd::<u8>(this, 0xD);
-    let abort = rd::<f32>(this, 0x20);
+    task_simple_gang_drive_by.in_weapon_range().write_raw(u8::from(in_range));
+    let reached = task_simple_gang_drive_by.reached_abort_range().read_raw();
+    let abort = task_simple_gang_drive_by.abort_range().read();
     let mut give_up = false;
     if reached == 0 {
         if lt(x(dist), x(abort)) {
-            wr::<u8>(this, 0xD, 1);
+            task_simple_gang_drive_by.reached_abort_range().write_raw(1);
         }
     } else if gt(x(dist), x(abort)) {
         give_up = true;
     }
     if !give_up {
-        let t = rd::<GPtr<u8>>(this, 0x34);
+        let t = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
         if !t.is_null() {
-            let ty = rd::<u8>(t, 0x36) & 7;
+            let ty = Entity::from(t).info().kind().get();
             // a dead target ped (health +0x540) or vehicle (health +0x4C0)
             give_up = (ty == 3 && le_ordered(x(rd::<f32>(t, 0x540)), x(0.0)))
                 || (ty == 2 && le_ordered(x(rd::<f32>(t, 0x4C0)), x(0.0)));
         }
     }
     if give_up {
-        wr::<u8>(this, 0xF, 7);
+        task_simple_gang_drive_by.next_command().write(7);
         return;
     }
     let pp = entity_pos(ped.ptr());
@@ -481,10 +486,10 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
         x(dz).fadd_m(rd::<f32>(pp, 8)).to_f32(),
     ];
     if drive_by_los_clear(this, ped.ptr(), vec3f_ptr(&mut pt)) as u8 == 0 {
-        wr::<u8>(this, 0xB, 0);
+        task_simple_gang_drive_by.in_range_to_shoot().write_raw(0);
         return;
     }
-    let style = rd::<i8>(this, 0x12);
+    let style = task_simple_gang_drive_by.driveby_style().read() as i8;
     let mut quad: i8 = -1;
     let mut side: i8 = 0;
     let mut fwd: i8 = 0;
@@ -506,7 +511,7 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
             fwd = 1;
         }
     }
-    let none = rd::<u32>(this, 0x24) == 0xBF;
+    let none = task_simple_gang_drive_by.required_anim_id().read() as u32 == 0xBF;
     let by_quad = |keep: &[i8]| if keep.contains(&quad) { quad } else { -1 };
     let pick: i8 = match style {
         0 => 1,
@@ -533,7 +538,7 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
     let Some(id) = quadrant_anim(this, pick) else {
         return;
     };
-    wr::<u32>(this, 0x24, id);
+    task_simple_gang_drive_by.required_anim_id().write(id as i32);
     if ge_or_nan(x(dist), x(range)) {
         return;
     }
@@ -545,7 +550,7 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
         _ => !r.fcom(x(MINUS_PI_3_4)).test_any(1) && le_ordered(r, x(MINUS_PI_4)),
     };
     if hit {
-        wr::<u8>(this, 0xB, 1);
+        task_simple_gang_drive_by.in_range_to_shoot().write_raw(1);
     }
 }
 
@@ -556,24 +561,25 @@ pub fn gang_drive_by_ai_choose_anim(this: GPtr<u8>, ped: Ped) {
 #[hook(addr = 0x621B10, conv = thiscall, name = "FUN_00621b10", expect = "A1 84 CB B7 00 83 EC 0C",
        route = "L2", hazards = "heap-writes")]
 pub fn gang_drive_by_los_clear(this: GPtr<u8>, ped: GPtr<u8>, pos: GPtr<u8>) -> u32 {
-    if sa_core::timer::TIME_MS.get() > rd::<u32>(this, 0x18) {
-        let t = rd::<GPtr<u8>>(this, 0x34);
-        wr::<u8>(this, 0x1C, 0);
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
+    if sa_core::timer::TIME_MS.get() > task_simple_gang_drive_by.los_check_time().read() {
+        let t = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
+        task_simple_gang_drive_by.los_blocked().write_raw(0);
         if !t.is_null() {
             let p = entity_pos(ped);
             let mut from = [rd::<f32>(p, 0), x(rd::<f32>(p, 4)).to_f32(), x(rd::<f32>(p, 8)).fadd_m(0.5).to_f32()];
             sa_world::world::cworld::IGNORE_ENTITY.set(t);
             if world_get_is_line_of_sight_clear(vec3f_ptr(&mut from), pos, 1, 0, 0, 0, 0, 1, 0) == 0 {
-                wr::<u8>(this, 0x1C, 1);
+                task_simple_gang_drive_by.los_blocked().write_raw(1);
             }
             g::<u32>(IGNORE_ENTITY).write(0);
         }
         let r = sa_core::orig::at_site(0x621B99, rand) as u32 & 0xFFFF;
         let d = ftol32(xi(r as i32).fmul_m(fbits(0x38000000)).fmul_m(-500.0));
         let now = sa_core::timer::TIME_MS.get();
-        wr::<u32>(this, 0x18, now.wrapping_sub(d as u32).wrapping_add(1750));
+        task_simple_gang_drive_by.los_check_time().write(now.wrapping_sub(d as u32).wrapping_add(1750));
     }
-    u32::from(rd::<u8>(this, 0x1C) == 0)
+    u32::from(task_simple_gang_drive_by.los_blocked().read_raw() == 0)
 }
 
 /// `r · axis` as the shot's plane tests compute it: `(a.y*m[1] + a.z*m[2]) + a.x*m[0]` or, with `zfirst`,
@@ -600,8 +606,9 @@ fn dot_axis(a: [f32; 3], m: GPtr<u8>, off: isize, zfirst: bool) -> X87 {
        route = "L2", hazards = "heap-writes",
        note = "the original keeps the aim range in its ped argument slot; a no-CD island at 0x628234 reads +0x528")]
 pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
-    let wi = rd::<GPtr<u8>>(this, 0x30);
-    let mut m = [rd::<f32>(wi, 0x24), rd::<f32>(wi, 0x28), rd::<f32>(wi, 0x2C)];
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
+    let wi = task_simple_gang_drive_by.weapon_info().get();
+    let mut m = [wi.fire_offset().x().read(), wi.fire_offset().y().read(), wi.fire_offset().z().read()];
     let hier = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(ped, 0x18));
     let idx = rp_hanim_id_get_index(hier, rd::<u32>(rd::<GPtr<u8>>(ped, 0x4A0), 0x14));
     let mats = rp_hanim_hierarchy_get_matrix_array(hier);
@@ -638,13 +645,13 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
         ];
         wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x2C, 0);
     } else {
-        let target = rd::<GPtr<u8>>(this, 0x34);
+        let target = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
         let w = if !target.is_null() {
             let mut w = [0f32; 3];
             target_world_coords(this, target, &mut w);
             w
         } else {
-            [rd::<f32>(this, 0x38), rd::<f32>(this, 0x3C), rd::<f32>(this, 0x40)]
+            [task_simple_gang_drive_by.coords().x().read(), task_simple_gang_drive_by.coords().y().read(), task_simple_gang_drive_by.coords().z().read()]
         };
         t = [
             x(w[0]).fsub_m(m[0]).to_f32(),
@@ -653,9 +660,9 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
         ];
     }
     vector_normalise(vec3f_ptr(&mut t).cast());
-    let anim = rd::<GPtr<u8>>(this, 0x2C);
-    let id = if anim.is_null() { None } else { Some(rd::<u16>(anim, 0x2C)) };
-    let fake = rd::<i8>(this, 0x14);
+    let anim = GPtr::<u8>::from(task_simple_gang_drive_by.anim_assoc().read());
+    let id = if anim.is_null() { None } else { Some(AnimBlendAssociation::from(anim).anim_id().read() as u16) };
+    let fake = task_simple_gang_drive_by.fake_shoot_dirn().read();
     let vm = rd::<GPtr<u8>>(veh, 0x14);
     let mut start = m;
     // the side planes: the plane offset k stays on the x87 stack, the point is t*k + muzzle
@@ -710,13 +717,13 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
         start = p;
     }
     wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 1);
-    let target = rd::<GPtr<u8>>(this, 0x34);
+    let target = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
     let weapon = current_weapon(ped);
     let mp = vec3f_ptr(&mut m);
-    if is_zero(rd::<f32>(this, 0x38)) && is_zero(rd::<f32>(this, 0x3C)) && is_zero(rd::<f32>(this, 0x40)) {
+    if is_zero(task_simple_gang_drive_by.coords().x().read()) && is_zero(task_simple_gang_drive_by.coords().y().read()) && is_zero(task_simple_gang_drive_by.coords().z().read()) {
         weapon_fire(weapon, ped, mp, mp, target, GPtr::NULL, vec3f_ptr(&mut start));
     } else {
-        let mut v = [rd::<f32>(this, 0x38), rd::<f32>(this, 0x3C), rd::<f32>(this, 0x40)];
+        let mut v = [task_simple_gang_drive_by.coords().x().read(), task_simple_gang_drive_by.coords().y().read(), task_simple_gang_drive_by.coords().z().read()];
         if !target.is_null() {
             target_world_coords(this, target, &mut v);
         }
@@ -735,6 +742,7 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
        note = "FPATAN / FSIN / FCOS, _CIasin; the flag argument's upper bytes are an uninitialised local in the original")]
 pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
     wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) & 0xFFFF_FFFB);
     let mut v = [0f32; 3];
     if ped_is_player(ped) != 0 {
@@ -758,11 +766,11 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
             vec3f_ptr(&mut v),
         );
     } else {
-        let t = rd::<GPtr<u8>>(this, 0x34);
-        let zero = is_zero(rd::<f32>(this, 0x38)) && is_zero(rd::<f32>(this, 0x3C)) && is_zero(rd::<f32>(this, 0x40));
+        let t = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
+        let zero = is_zero(task_simple_gang_drive_by.coords().x().read()) && is_zero(task_simple_gang_drive_by.coords().y().read()) && is_zero(task_simple_gang_drive_by.coords().z().read());
         if !t.is_null() {
             if zero {
-                if rd::<u8>(t, 0x36) & 7 == 3 {
+                if Entity::from(t).info().kind().get() == 3 {
                     ped_get_bone_position(t, vec3f_ptr(&mut v), 3, 0);
                 } else {
                     let p = entity_pos(t);
@@ -772,7 +780,7 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
                 target_world_coords(this, t, &mut v);
             }
         } else if !zero {
-            v = [rd::<f32>(this, 0x38), rd::<f32>(this, 0x3C), rd::<f32>(this, 0x40)];
+            v = [task_simple_gang_drive_by.coords().x().read(), task_simple_gang_drive_by.coords().y().read(), task_simple_gang_drive_by.coords().z().read()];
         }
     }
     let mut bp = [0f32; 3];
@@ -806,7 +814,7 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
         let asin = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, x(clamped).to_f64()));
         pitch = asin.fmul_m(c).fadd_m(pitch).to_f32();
     }
-    let id = rd::<u16>(rd::<GPtr<u8>>(this, 0x2C), 0x2C);
+    let id = task_simple_gang_drive_by.anim_assoc().get().anim_id().read() as u16;
     let mut flag = 0u32;
     match id {
         0xE7 | 0xEC => {

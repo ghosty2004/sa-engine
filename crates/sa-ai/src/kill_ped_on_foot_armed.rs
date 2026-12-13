@@ -41,6 +41,7 @@ use crate::views::TaskManager;
 use crate::views::TaskComplexKillPedOnFootArmed;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_world::views::PedFlags;
 
 orig! {
     /// `CPed::ReleaseCoverPoint()` (0x5E0270)
@@ -62,7 +63,8 @@ orig! {
 
 
 fn target(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0xC)
+    let task_complex_kill_ped_on_foot_armed = TaskComplexKillPedOnFootArmed::from(this);
+    GPtr::<u8>::from(task_complex_kill_ped_on_foot_armed.target().read())
 }
 
 
@@ -558,12 +560,12 @@ impl TaskComplexKillPedOnFootArmed {
         if leader.is_null() || ped_is_player(leader) == 0 || rd::<u32>(leader, 0x71C) == 0 {
             return 0;
         }
-        let slot = isize::from(rd::<i8>(leader, 0x718));
+        let slot = isize::from(Ped::from(leader).active_weapon_slot().read());
         if weapon_is_type_melee(leader.byte_add(0x5A0 + slot * 0x1C)) != 0 {
             return 0;
         }
         let lp = entity_pos(leader);
-        let tpos = || entity_pos(rd::<GPtr<u8>>(leader, 0x71C));
+        let tpos = || entity_pos(GPtr::<u8>::from(Ped::from(leader).targeted_object().read()));
         let mut a = [0f32; 3];
         let mut b = [0f32; 3];
         let mut c = [0f32; 3];
@@ -629,6 +631,7 @@ impl TaskComplexKillPedOnFootArmed {
            route = "L2", hazards = "heap-writes",
            note = "rand sites 0x62C6F6, 0x62C777, 0x62C876, 0x62C9FF, 0x62CAE4, 0x62CAF5, 0x62CC19, 0x62CC22, 0x62CC71; crossing 4000")]
     pub fn create_next_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let ped_view = Ped::from(ped);
         let tg = target(self.into());
         if tg.is_null() {
             return GPtr::NULL;
@@ -650,11 +653,11 @@ impl TaskComplexKillPedOnFootArmed {
             0x19F => {
                 let ty = if self.line_of_sight_clear_for_attack(Ped::from(ped)) != 0 { 0x3FC } else { 0xCA };
                 let r = self.create_sub_task(ty, Ped::from(ped));
-                wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFBFF_FFFF);
+                ped_view.ped_flags().update(|f| f - PedFlags::IS_DUCKING);
                 clear_58(r)
             }
             0xCA | 0xCB => {
-                if rd::<u32>(ped, 0x46C) & 0x600000 != 0 {
+                if ped_view.ped_flags().read().bits() & 0x600000 != 0 {
                     let wi2 = current_weapon_info(Ped::from(ped));
                     let mut d = [0f32; 3];
                     let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
@@ -698,14 +701,16 @@ impl TaskComplexKillPedOnFootArmed {
 
 /// The strafe timer: +0x2C = now + 2000, +0x32 = 0.
 fn strafe_timer(this: GPtr<u8>) {
-    wr::<u32>(this, 0x2C, now().wrapping_add(2000));
-    wr::<u8>(this, 0x32, 0);
+    let task_complex_kill_ped_on_foot_armed = TaskComplexKillPedOnFootArmed::from(this);
+    task_complex_kill_ped_on_foot_armed.last_strafe_time().write(now().wrapping_add(2000));
+    task_complex_kill_ped_on_foot_armed.strafe_back().write_raw(0);
 }
 
 /// 0x62CC55: pause (0xCA), +0x14 = now.
 fn pause_now(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_complex_kill_ped_on_foot_armed = TaskComplexKillPedOnFootArmed::from(this);
     let r = TaskComplexKillPedOnFootArmed::from(this).create_sub_task(0xCA, ped);
-    wr::<u32>(this, 0x14, now());
+    task_complex_kill_ped_on_foot_armed.last_attack_time().write(now());
     r
 }
 

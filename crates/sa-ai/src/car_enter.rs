@@ -65,6 +65,7 @@ use sa_world::bindings::ped_remove_weapon_when_entering_vehicle;
 use sa_world::bindings::ped_set_move_state;
 use sa_world::bindings::ped_set_ped_state;
 use sa_core::bindings::crt_new as operator_new;
+use sa_core::views::EntityFlags;
 orig! {
     // ---- CVehicle virtual slots ----
     /// `CVehicle::OpenDoor(CPed*, int32 component, eDoors door, float ratio, bool playSound)` (vtable +0x6C)
@@ -1174,11 +1175,12 @@ impl TaskComplexEnterCar {
     /// abort (`MakeAbortable(ped, 1, null)`).
     #[hook(addr = 0x63AC80, conv = thiscall, name = "CTaskComplexEnterCar::PreparePedForVehicleEnter", expect = "56 8B 74 24 08")]
     pub fn prepare_ped_for_vehicle_enter(self, ped: GPtr<u8>) {
-        wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) & 0xFFFF_FFFE);
-        if intelligence_get_task_duck(rd::<GPtr<u8>>(ped, 0x47C), 1).is_null() {
+        let ped_view = Ped::from(ped);
+        ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
+        if intelligence_get_task_duck(ped_view.intelligence().read(), 1).is_null() {
             return;
         }
-        let d = intelligence_get_task_duck(rd::<GPtr<u8>>(ped, 0x47C), 1);
+        let d = intelligence_get_task_duck(ped_view.intelligence().read(), 1);
         v_make_abortable(d, ped, 1, GPtr::NULL);
     }
 

@@ -29,6 +29,8 @@ use sa_core::rdata;
 use sa_core::timer::TIME_MS;
 use sa_world::views::Ped;
 use crate::views::{EventGlobalGroup, InterestingEvents, TaskComplexUseScriptedBrain, TaskSimpleCarCloseDoorFromInside, TaskSimpleCarCloseDoorFromOutside, TaskSimpleCarSlowBeDraggedOut, TaskSimpleWaitForBus};
+use sa_core::views::Vector;
+use crate::views::TaskComplexSeekCoverUntilTargetDead;
 orig! {
     /// the scalar deleting destructor (vtable +0, `ret 4`)
     fn v_delete(t: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -57,7 +59,8 @@ impl EventLeaderEnteredCarAsDriver {
     #[hook(addr = 0x4B0EF0, conv = thiscall, name = "CEventLeaderEnteredCarAsDriver::AffectsPedGroup", expect = "53 8B D9 8B 43 14",
            route = "L2", hazards = "ax-al-return")]
     pub fn affects_ped_group(self, group: GPtr<u8>) -> u8 {
-        if !self.vehicle().is_some() || rd::<u8>(group, 4) == 0 {
+        let ped_group = PedGroup::from(group);
+        if !self.vehicle().is_some() || ped_group.members_enter_leaders_vehicle().read_raw() == 0 {
             return 0;
         }
         let m = group.byte_add(8);
@@ -66,10 +69,10 @@ impl EventLeaderEnteredCarAsDriver {
             if p.is_null() {
                 continue;
             }
-            if rd::<u32>(p, 0x46C) & 0x100 == 0 || rd::<u32>(p, 0x58C) != rd::<u32>(self.ptr(), 0x14) {
+            if Ped::from(p).ped_flags().read().bits() & 0x100 == 0 || rd::<u32>(p, 0x58C) != rd::<u32>(self.ptr(), 0x14) {
                 return 1;
             }
-            if GPtr::<u8>::addr(GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(p, 0x47C).byte_add(4)).find_active_task_by_type(0x2C0))) as u32 != 0 {
+            if GPtr::<u8>::addr(GPtr::<u8>::from(TaskManager::from(Ped::from(p).intelligence().read().byte_add(4)).find_active_task_by_type(0x2C0))) as u32 != 0 {
                 return 1;
             }
         }
@@ -167,11 +170,12 @@ impl TaskComplexSequence {
 #[hook(addr = 0x622CC0, conv = thiscall, name = "CTaskComplexSeekCoverUntilTargetDead::GetTargetPed", expect = "53 55 8B D9 8B 4B 0C",
        route = "L2", hazards = "none")]
 pub fn seek_cover_until_target_dead_get_target_ped(this: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_seek_cover_until_target_dead = TaskComplexSeekCoverUntilTargetDead::from(this);
     let idx = rd::<i32>(this, 0xC);
     if idx < 0 {
-        let p = rd::<GPtr<u8>>(this, 0x10);
+        let p = GPtr::<u8>::from(task_complex_seek_cover_until_target_dead.target_ped().read());
         if !p.is_null() && ped_is_alive(p) as u8 != 0 {
-            return rd::<GPtr<u8>>(this, 0x10);
+            return GPtr::<u8>::from(task_complex_seek_cover_until_target_dead.target_ped().read());
         }
         return GPtr::NULL;
     }
@@ -412,6 +416,7 @@ impl EventGlobalGroup {
 #[hook(addr = 0x5F3590, conv = cdecl, name = "CPedGeometryAnalyser::GetNearestPed", expect = "83 EC 08 57 8B 3D 90 44 B7 00",
        route = "L2", hazards = "none")]
 pub fn geom_get_nearest_ped(pos: GPtr<u8>) -> u32 {
+    let vector = Vector::from(pos);
     let pool = g::<GPtr<u8>>(0xB74490).read();
     let mut best = f32::from_bits(0x7F7F_FFFF);
     let mut res = 0u32;
@@ -428,9 +433,9 @@ pub fn geom_get_nearest_ped(pos: GPtr<u8>) -> u32 {
         let pp = GPtr::<u8>::from_addr(ped as usize);
         let m = rd::<GPtr<u8>>(pp, 0x14);
         let q = if m.is_null() { pp.byte_add(4) } else { m.byte_add(0x30) };
-        let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(q, 0));
-        let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(q, 4));
-        let dz = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(q, 8));
+        let dx = x(vector.x().read()).fsub_m(rd::<f32>(q, 0));
+        let dy = x(vector.y().read()).fsub_m(rd::<f32>(q, 4));
+        let dz = x(vector.z().read()).fsub_m(rd::<f32>(q, 8));
         let d = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
         if !d.fcom(x(best)).test_parity(0x05) {
             best = f32_of(d);

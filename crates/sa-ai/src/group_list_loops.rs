@@ -24,6 +24,7 @@ use sa_world::bindings::membership_get_member;
 use crate::views::{CoverPoint, EventPlayerCommandToGroup, PedGroupMembership, PedList};
 use sa_core::view::View;
 use crate::views::{TaskComplexLeaveCarAsPassengerWait, TaskComplexUseScriptedBrain};
+use sa_world::views::Ped;
 orig! {
     /// `CPedList::FillUpHoles` (0x699E20)
     fn ped_list_fill_up_holes(l: GPtr<u8>) -> u32 = thiscall 0x699E20 => unported;
@@ -146,12 +147,13 @@ impl PedGroupMembership {
 #[hook(addr = 0x69A420, conv = thiscall, name = "CPedList::RemovePedsThatDontListenToPlayer", expect = "8B 11 85 D2 7E 24",
        route = "L2", hazards = "heap-writes")]
 pub fn ped_list_remove_peds_that_dont_listen_to_player(this: GPtr<u8>) -> u32 {
-    let n = rd::<i32>(this, 0);
+    let ped_list = PedList::from(this);
+    let n = ped_list.count().read() as i32;
     for i in 0..n.max(0) as isize {
         let ped = rd::<GPtr<u8>>(this, 4 + 4 * i);
         if rd::<u8>(ped, 0x474) & 0x20 != 0 {
             wr::<u32>(this, 4 + 4 * i, 0);
-            wr::<i32>(this, 0, rd::<i32>(this, 0).wrapping_sub(1));
+            ped_list.count().write(((ped_list.count().read() as i32).wrapping_sub(1)) as u32);
         }
     }
     ped_list_fill_up_holes(this)
@@ -163,7 +165,8 @@ pub fn ped_list_remove_peds_that_dont_listen_to_player(this: GPtr<u8>) -> u32 {
 #[hook(addr = 0x69A450, conv = thiscall, name = "CPedList::RemovePedsAttackingPedType", expect = "57 8B F9 8B 07 85 C0",
        route = "L2", hazards = "heap-writes")]
 pub fn ped_list_remove_peds_attacking_ped_type(this: GPtr<u8>, ty: u32) -> u32 {
-    let n = rd::<i32>(this, 0);
+    let ped_list = PedList::from(this);
+    let n = ped_list.count().read() as i32;
     for i in 0..n.max(0) as isize {
         let ped = rd::<GPtr<u8>>(this, 4 + 4 * i);
         let t = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 1000);
@@ -173,7 +176,7 @@ pub fn ped_list_remove_peds_attacking_ped_type(this: GPtr<u8>, ty: u32) -> u32 {
         };
         if !keep {
             wr::<u32>(this, 4 + 4 * i, 0);
-            wr::<i32>(this, 0, rd::<i32>(this, 0).wrapping_sub(1));
+            ped_list.count().write(((ped_list.count().read() as i32).wrapping_sub(1)) as u32);
         }
     }
     ped_list_fill_up_holes(this)
@@ -186,19 +189,21 @@ pub fn ped_list_remove_peds_attacking_ped_type(this: GPtr<u8>, ty: u32) -> u32 {
 #[hook(addr = 0x69A4C0, conv = thiscall, name = "CPedList::ExtractPedsWithGuns", expect = "53 55 57 8B 7C 24 10",
        route = "L2", hazards = "heap-writes")]
 pub fn ped_list_extract_peds_with_guns(this: GPtr<u8>, from: GPtr<u8>) -> u32 {
+    let this_ped_list = PedList::from(this);
+    let from_ped_list = PedList::from(from);
     let mut i = 0i32;
-    while i < rd::<i32>(from, 0) {
+    while i < from_ped_list.count().read() as i32 {
         let slot = from.byte_add(4 + 4 * i as isize);
         let ped = rd::<GPtr<u8>>(slot, 0);
         let w = ped.byte_add(i32::from(rd::<i8>(ped, 0x718)) as isize * 0x1C + 0x5A0);
         if weapon_is_type_melee(w) == 0 {
-            let n = rd::<i32>(this, 0);
+            let n = this_ped_list.count().read() as i32;
             if n < 0x1E {
                 wr::<u32>(this, 4 + 4 * n as isize, rd::<u32>(slot, 0));
-                wr::<i32>(this, 0, n + 1);
+                this_ped_list.count().write((n + 1) as u32);
             }
             wr::<u32>(slot, 0, 0);
-            wr::<i32>(from, 0, rd::<i32>(from, 0).wrapping_sub(1));
+            from_ped_list.count().write(((from_ped_list.count().read() as i32).wrapping_sub(1)) as u32);
         }
         i += 1;
     }
@@ -211,16 +216,17 @@ pub fn ped_list_extract_peds_with_guns(this: GPtr<u8>, from: GPtr<u8>) -> u32 {
 #[hook(addr = 0x699DD0, conv = thiscall, name = "CPedList::BuildListFromGroup_NoLeader", expect = "53 8B 5C 24 08 56",
        route = "L2", hazards = "heap-writes")]
 pub fn ped_list_build_list_from_group_no_leader(this: GPtr<u8>, m: GPtr<u8>) -> u32 {
-    wr::<u32>(this, 0, 0);
+    let ped_list = PedList::from(this);
+    ped_list.count().write(0);
     for i in 0..7 {
         if GPtr::<u8>::addr(membership_get_member(m, i)) as u32 != 0 {
             let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
-            let n = rd::<i32>(this, 0);
+            let n = ped_list.count().read() as i32;
             wr::<u32>(this, 4 + 4 * n as isize, p);
-            wr::<i32>(this, 0, n.wrapping_add(1));
+            ped_list.count().write((n.wrapping_add(1)) as u32);
         }
     }
-    let n = rd::<i32>(this, 0);
+    let n = ped_list.count().read() as i32;
     if n >= 0x1E {
         return n as u32;
     }
@@ -394,7 +400,7 @@ impl EventPlayerCommandToGroup {
         }
         for i in 0..7 {
             let p = GPtr::<u8>::addr(membership_get_member(m, i)) as u32;
-            if p != 0 && rd::<u8>(GPtr::from_addr(p as usize), 0x2F) != rd::<u8>(leader, 0x2F) {
+            if p != 0 && rd::<u8>(GPtr::from_addr(p as usize), 0x2F) != Ped::from(leader).area_code().read() {
                 return 0;
             }
         }

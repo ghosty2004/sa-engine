@@ -23,6 +23,8 @@ use sa_world::bindings::stand_still_ctor;
 use crate::bindings::task_new;
 use crate::views::TaskGoToVehicleAndLean;
 use sa_core::view::View;
+use crate::views::TaskLeanOnVehicle;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -122,22 +124,23 @@ impl TaskGoToVehicleAndLean {
        expect = "55 56 8B F1 8B 46 08",
        route = "L2", hazards = "heap-writes")]
 pub fn lean_on_vehicle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+    let task_lean_on_vehicle = TaskLeanOnVehicle::from(this);
     let veh = rd::<u32>(this, 8);
     if veh == 0 {
-        wr::<u8>(this, 0x2A, 1);
+        task_lean_on_vehicle.stop_leaning().write_raw(1);
     }
     wr::<u32>(ped, 0x128, veh);
-    let anim = rd::<GPtr<u8>>(this, 0x14);
-    let id = if anim.is_null() { -1 } else { i32::from(rd::<i16>(anim, 0x2C)) };
+    let anim = GPtr::<u8>::from(task_lean_on_vehicle.lean_anim().read());
+    let id = if anim.is_null() { -1 } else { i32::from(AnimBlendAssociation::from(anim).anim_id().read()) };
     let finish = |ped: GPtr<u8>| {
         wr::<u32>(ped, 0x128, 0);
         1
     };
-    if rd::<u8>(this, 0x2A) != 0 {
+    if task_lean_on_vehicle.stop_leaning().read_raw() != 0 {
         return finish(ped);
     }
     ped_set_move_state(ped, 1);
-    if rd::<u8>(this, 0x28) != 0 && clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), ANIM_LEAN_OUT as u32).is_null() {
+    if task_lean_on_vehicle.finished().read_raw() != 0 && clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), ANIM_LEAN_OUT as u32).is_null() {
         return finish(ped);
     }
     let blend = |this: GPtr<u8>, ped: GPtr<u8>, anim: i32, delta: u32| {
@@ -146,38 +149,38 @@ pub fn lean_on_vehicle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         assoc_set_finish_callback(a, LEAN_FINISH_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
         0
     };
-    if rd::<u8>(this, 0x29) != 0 {
+    if task_lean_on_vehicle.lean_anim_id().read() as u8 != 0 {
         if id == ANIM_LEAN_IN {
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x1C, F_MINUS_8);
+            wr::<u32>(GPtr::<u8>::from(task_lean_on_vehicle.lean_anim().read()), 0x1C, F_MINUS_8);
         } else if id == ANIM_LEAN_LOOP {
-            assoc_set_delete_callback(rd::<GPtr<u8>>(this, 0x14), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            assoc_set_delete_callback(GPtr::<u8>::from(task_lean_on_vehicle.lean_anim().read()), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
             return blend(this, ped, ANIM_LEAN_OUT, F_1000);
         } else if id == ANIM_LEAN_OUT {
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x24, F_3);
+            wr::<u32>(GPtr::<u8>::from(task_lean_on_vehicle.lean_anim().read()), 0x24, F_3);
         }
     }
-    let anim = rd::<GPtr<u8>>(this, 0x14);
+    let anim = GPtr::<u8>::from(task_lean_on_vehicle.lean_anim().read());
     if anim.is_null() {
-        let req = rd::<i32>(this, 0x18);
-        if req == -1 && rd::<u8>(this, 0x10) == 0 {
+        let req = task_lean_on_vehicle.last_anim_id().read();
+        if req == -1 && task_lean_on_vehicle.field_10().read() as u8 == 0 {
             return blend(this, ped, ANIM_LEAN_IN, F_4);
         }
         if req != -1 && req != ANIM_LEAN_IN {
             return 0;
         }
-        let d = rd::<i32>(this, 0xC);
+        let d = task_lean_on_vehicle.lean_anim_duration_in_ms().read();
         if d >= 0 {
-            wr::<u32>(this, 0x1C, sa_core::timer::TIME_MS.get());
-            wr::<i32>(this, 0x20, d);
-            wr::<u8>(this, 0x24, 1);
+            task_lean_on_vehicle.lean_timer().start_time().write(sa_core::timer::TIME_MS.get());
+            task_lean_on_vehicle.lean_timer().interval().write(d);
+            task_lean_on_vehicle.lean_timer().started().write_raw(1);
         }
         return blend(this, ped, ANIM_LEAN_LOOP, F_1000);
     }
-    if rd::<u8>(this, 0x24) != 0
+    if task_lean_on_vehicle.lean_timer().started().read_raw() != 0
         && task_timer_is_out_of_time(this.byte_add(0x1C)) != 0
-        && rd::<i16>(rd::<GPtr<u8>>(this, 0x14), 0x2C) != ANIM_LEAN_OUT as i16
+        && task_lean_on_vehicle.lean_anim().get().anim_id().read() != ANIM_LEAN_OUT as i16
     {
-        assoc_set_delete_callback(rd::<GPtr<u8>>(this, 0x14), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+        assoc_set_delete_callback(GPtr::<u8>::from(task_lean_on_vehicle.lean_anim().read()), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
         return blend(this, ped, ANIM_LEAN_OUT, F_1000);
     }
     0

@@ -71,6 +71,7 @@ use sa_world::bindings::set_ped_in_as_driver_ctor as t_set_in_driver;
 use sa_world::bindings::set_ped_in_as_passenger_ctor as t_set_in_passenger;
 use crate::bindings::car_shuffle_ctor as t_shuffle;
 use crate::bindings::t_wait_until_ped_out;
+use sa_core::views::EntityFlags;
 orig! {
     /// `CTaskComplex::CreateFirstSubTask` (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -207,7 +208,8 @@ fn set_cruise_speed(t: GPtr<u8>, v: GPtr<u8>) {
 #[hook(addr = 0x640330, conv = thiscall, name = "FUN_00640330", expect = "C7 01 AC EA 86 00 E9",
        route = "L2", hazards = "heap-writes", recs = "enter-car")]
 pub fn enter_car_as_driver_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86EAAC);
+    let task_complex_enter_car = TaskComplexEnterCar::from(this);
+    task_complex_enter_car.vtable().write(0x86EAAC);
     enter_car_dtor(this);
 }
 
@@ -351,6 +353,7 @@ impl TaskComplexEnterCar {
     #[hook(addr = 0x63E040, conv = thiscall, name = "CTaskComplexEnterCar::CreateSubTask", expect = "6A FF 68 9D 1D 84 00 64",
            route = "L2", hazards = "heap-writes", recs = "enter-car")]
     pub fn create_sub_task(self, ty: u32, ped: GPtr<u8>) -> GPtr<u8> {
+        let ped_view = Ped::from(ped);
         let v = veh(self.ptr());
         let d = door(self.ptr()) as u32;
         match ty {
@@ -371,7 +374,7 @@ impl TaskComplexEnterCar {
                     );
                 }
                 if !ped.is_null() && !in_vehicle(ped) {
-                    wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
+                    ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
                 }
                 if !veh(self.ptr()).is_null() {
                     position_ped_out_of_collision(ped, veh(self.ptr()), door(self.ptr()) as u32);
@@ -389,7 +392,7 @@ impl TaskComplexEnterCar {
                 }
                 t
             }
-            0x2C0 => new_task(0x34, |t| t_leave_car_5(t, rd::<GPtr<u8>>(ped, 0x58C), 0, 0, 1, 0)),
+            0x2C0 => new_task(0x34, |t| t_leave_car_5(t, GPtr::<u8>::from(ped_view.vehicle().read()), 0, 0, 1, 0)),
             0x2CB => new_task(0x10, |t| t_enter_boat_as_driver(t, v)),
             0x2CF => new_task(0x70, |t| t_drive_timed(t, v, -1i32 as u32)),
             0x320 => new_task(0x50, |t| {
@@ -546,8 +549,9 @@ impl TaskComplexEnterCar {
 /// door status). Otherwise a victim that is the driver (driver entry) or the door's passenger (passenger entry)
 /// leads to closing the door from outside (or finished), anything else to getting in.
 fn slow_jack(this: GPtr<u8>, ped: GPtr<u8>, align: bool) -> GPtr<u8> {
+    let task_complex_enter_car = TaskComplexEnterCar::from(this);
     let j = compute_slow_jacked_ped(veh(this), door(this));
-    wr::<GPtr<u8>>(this, 0x40, j);
+    task_complex_enter_car.dragged_ped().set_raw(j);
     if !j.is_null() {
         entity_register_reference(j.into(), this.byte_add(0x40));
     }
@@ -568,13 +572,13 @@ fn slow_jack(this: GPtr<u8>, ped: GPtr<u8>, align: bool) -> GPtr<u8> {
     if align && let Some(r) = skip(this) {
         return r;
     }
-    let j = rd::<GPtr<u8>>(this, 0x40);
+    let j = GPtr::<u8>::from(task_complex_enter_car.dragged_ped().read());
     let drag = flags(this) & 4 != 0
         || (!j.is_null()
             && ped_groups_are_in_same_group(j, ped) == 0
-            && rd::<u32>(j, 0x46C) & 0x2000_0000 == 0);
+            && Ped::from(j).ped_flags().read().bits() & 0x2000_0000 == 0);
     if !drag {
-        let j = rd::<GPtr<u8>>(this, 0x40);
+        let j = GPtr::<u8>::from(task_complex_enter_car.dragged_ped().read());
         let keep = if !j.is_null() && flags(this) & 1 != 0 && vehicle_is_driver(veh(this), j) != 0 {
             true
         } else if j.is_null() || flags(this) & 1 != 0 {
@@ -582,7 +586,7 @@ fn slow_jack(this: GPtr<u8>, ped: GPtr<u8>, align: bool) -> GPtr<u8> {
         } else {
             let v = veh(this);
             let idx = compute_passenger_index_from_car_door(v, (door(this) as u32) as i32);
-            rd::<GPtr<u8>>(this, 0x40) == rd::<GPtr<u8>>(v, 0x464 + 4 * idx as isize)
+            GPtr::<u8>::from(task_complex_enter_car.dragged_ped().read()) == rd::<GPtr<u8>>(v, 0x464 + 4 * idx as isize)
         };
         if !keep {
             return sub(this, 0x327, ped);
@@ -596,11 +600,11 @@ fn slow_jack(this: GPtr<u8>, ped: GPtr<u8>, align: bool) -> GPtr<u8> {
     if !align && let Some(r) = skip(this) {
         return r;
     }
-    if !rd::<GPtr<u8>>(this, 0x40).is_null() {
+    if !GPtr::<u8>::from(task_complex_enter_car.dragged_ped().read()).is_null() {
         let r = sub(this, 0x334, ped);
         let t = new_task(0x14, |t| t_slow_be_dragged_out(t, veh(this), door(this) as u32));
-        let j = rd::<GPtr<u8>>(this, 0x40);
-        intelligence_add_task_primary_maybe_in_group(rd::<GPtr<u8>>(j, 0x47C), t, 1);
+        let j = task_complex_enter_car.dragged_ped().get();
+        intelligence_add_task_primary_maybe_in_group(j.intelligence().read(), t, 1);
         TaskComplexEnterCar::from(this).drag_event(ped);
         return r;
     }
@@ -647,6 +651,7 @@ impl TaskComplexEnterCar {
            route = "L2", hazards = "heap-writes", recs = "enter-car",
            note = "0x2C0 (leave car) and the fall-and-get-up order follow the bytes, unlike gta-reversed")]
     pub fn create_next_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let ped_view = Ped::from(ped);
         let st = || self.sub_task().get().ptr();
         if self.aborting().read() {
             let ty = v_task_type(st());
@@ -709,7 +714,7 @@ impl TaskComplexEnterCar {
                 self.target_door_opposite_to_flag().write(opp);
                 if is_car_door_in_use(veh(self.ptr()), door(self.ptr()), opp) != 0 {
                     if ped_is_player(ped) != 0 {
-                        wr::<f32>(rd::<GPtr<u8>>(ped, 0x480), 0x14, 0.0);
+                        wr::<f32>(ped_view.player_data().read(), 0x14, 0.0);
                         ped_set_move_state(ped, 1);
                         player_ped_set_real_move_anim(ped);
                     } else {
@@ -735,7 +740,7 @@ impl TaskComplexEnterCar {
             }
             0x322 | 0x324 => {
                 if too_fast(ped, veh(self.ptr())) {
-                    wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
+                    ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
                     return if ped_is_player(ped) != 0 {
                         sub(self.ptr(), FINISHED, ped)
                     } else {

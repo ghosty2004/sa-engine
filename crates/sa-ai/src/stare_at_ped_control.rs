@@ -122,7 +122,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         return fail();
     }
     let leader = membership_get_leader(rd::<GPtr<u8>>(this, 0xC).byte_add(8));
-    let lm = rd::<GPtr<u8>>(leader, 0x14);
+    let lm = GPtr::<u8>::from(Ped::from(leader).matrix().read());
     let lp = if lm.is_null() { leader.byte_add(4) } else { lm.byte_add(0x30) };
     let t = rd::<GPtr<u8>>(this, 0x10);
     let tm = rd::<GPtr<u8>>(t, 0x14);

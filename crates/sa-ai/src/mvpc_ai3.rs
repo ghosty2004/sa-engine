@@ -33,6 +33,9 @@ use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
 use sa_core::bindings::world_get_is_line_of_sight_clear as world_los_clear;
 use sa_core::bindings::random_float_in_range;
+use crate::views::TaskSimpleCarDriveFlags;
+use crate::views::TaskComplexSequence;
+use crate::views::TaskComplexCarDrive;
 orig! {
     /// `CTask::Clone` (vtable +4)
     fn v_clone(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x4 => unported;
@@ -87,14 +90,15 @@ impl TaskComplexWalkRoundCar {
 #[hook(addr = 0x63C940, conv = thiscall, name = "CTaskComplexCarDrive::Constructor_1", expect = "6A FF E9 BE 74 DC FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn car_drive_ctor(this: GPtr<u8>, veh: GPtr<u8>, speed: u32, model: u32, style: u32) -> GPtr<u8> {
+    let task_complex_car_drive = TaskComplexCarDrive::from(this);
     task_complex_ctor(GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     wr::<u32>(this, 0x10, speed);
-    wr::<u32>(this, 0x14, model);
-    wr::<u32>(this, 0, 0x86E934);
-    wr::<GPtr<u8>>(this, 0xC, veh);
-    wr::<u32>(this, 0x18, style);
-    wr::<u8>(this, 0x1C, 1);
-    wr::<u8>(this, 0x20, 0);
+    task_complex_car_drive.desired_car_model().write(model as i32);
+    task_complex_car_drive.vtable().write(0x86E934);
+    task_complex_car_drive.veh().set_raw(veh);
+    task_complex_car_drive.car_driving_style().write(style as i32);
+    task_complex_car_drive.as_driver().write_raw(1);
+    task_complex_car_drive.is_car_set_up().write_raw(0);
     if !veh.is_null() {
         entity_register_reference(veh.into(), this.byte_add(0xC));
     }
@@ -179,9 +183,10 @@ pub fn say_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
 #[hook(addr = 0x632C70, conv = thiscall, name = "CTaskComplexSequence::CreateNextSubTask-Internal", expect = "8B 44 24 08 8B 10 42",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn sequence_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>, idx: GPtr<u8>, rep: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_sequence = TaskComplexSequence::from(this);
     let i = rd::<i32>(idx, 0).wrapping_add(1);
     wr::<i32>(idx, 0, i);
-    if rd::<i32>(this, 0x30) == 0 {
+    if task_complex_sequence.repeat_mode().read() == 0 {
         if i == 8 {
             return GPtr::NULL;
         }
@@ -195,7 +200,7 @@ pub fn sequence_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>, idx: GPtr<u
         wr::<i32>(idx, 0, 0);
         wr::<i32>(rep, 0, rd::<i32>(rep, 0).wrapping_add(1));
     }
-    let mode = rd::<i32>(this, 0x30);
+    let mode = task_complex_sequence.repeat_mode().read();
     if mode != 1 && rd::<i32>(rep, 0) == mode {
         return GPtr::NULL;
     }
@@ -328,71 +333,72 @@ pub fn compute_entity_bounding_sphere(ped: Ped, e: GPtr<u8>, sphere: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental,stack-residue,heap-writes", recs = "driving",
        note = "FSIN of the beat phase; writes the angle into its own second argument slot")]
 pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: Ped, bop: u32, dist: f32) {
+    let task_simple_car_drive = TaskSimpleCarDrive::from(this);
     let mut b = bop as u8;
     let mut s = 0f32;
     if b != 0 {
-        if rd::<u8>(this, 0x5C) & 1 == 0 {
-            let c = x(rd::<f32>(this, 0x44)).fcom(x(rdata::ZERO.get()));
+        if !task_simple_car_drive.flags_5c().read().contains(TaskSimpleCarDriveFlags::B01) {
+            let c = x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(rdata::ZERO.get()));
             if c.test_parity(0x44) || random_int_in_range(0, 1000) <= 0x3E3 {
                 b = 0;
             } else {
-                if rd::<i32>(this, 0x20) == -1 {
+                if task_simple_car_drive.bopping_start_time().read() == -1 {
                     start_bopping_o(this, ped.into());
-                    wr::<u32>(this, 0x34, rd::<u32>(this, 0x20));
+                    task_simple_car_drive.head_bopping_start_time().write((task_simple_car_drive.bopping_start_time().read() as u32) as i32);
                 } else {
-                    wr::<u32>(this, 0x34, g::<u32>(TIME_MS).read());
+                    task_simple_car_drive.head_bopping_start_time().write((g::<u32>(TIME_MS).read()) as i32);
                 }
                 let axes = random_int_in_range(1, 3);
-                wr::<i32>(this, 0x38, axes);
+                task_simple_car_drive.head_bopping_direction().write(axes);
                 let amp = random_float_in_range(f32::from_bits(0x4040_0000), f32::from_bits(0x4100_0000)).to_f64();
-                wr::<f32>(this, 0x40, f32_of(X87::from_f64_exact(amp)));
+                task_simple_car_drive.random_head_bopping_multiplier().write(f32_of(X87::from_f64_exact(amp)));
                 wr::<u32>(this, 0x44, 0);
                 wr::<u32>(this, 0x3C, 0);
             }
         } else {
-            s = f32_of(x(rd::<f32>(this, 0x2C)).fmul_m(rdata::PI.get()).fsin());
-            let el = g::<u32>(TIME_MS).read().wrapping_sub(rd::<u32>(this, 0x34));
+            s = f32_of(x(task_simple_car_drive.bopping_progress().read()).fmul_m(rdata::PI.get()).fsin());
+            let el = g::<u32>(TIME_MS).read().wrapping_sub(task_simple_car_drive.head_bopping_start_time().read() as u32);
             if el > 5000 && random_int_in_range(0, 1000) > 0x3E3 {
                 b = 0;
             }
         }
     }
-    let f = rd::<u8>(this, 0x5C);
-    wr::<u8>(this, 0x5C, (f & !1) | (b & 1));
+    let f = task_simple_car_drive.flags_5c().read().bits();
+    task_simple_car_drive.flags_5c().write(TaskSimpleCarDriveFlags::from_bits_retain((f & !1) | (b & 1)));
     let one = rdata::ONE.get();
     let zero = rdata::ZERO.get();
     let step = rdata::ONE_TWENTIETH.get();
     let v = if b & 1 != 0 {
-        if !x(rd::<f32>(this, 0x44)).fcom(x(one)).test_parity(5) {
-            wr::<f32>(this, 0x44, f32_of(x(rd::<f32>(this, 0x44)).fadd_m(step)));
+        if !x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(one)).test_parity(5) {
+            task_simple_car_drive.head_bopping_factor().write(f32_of(x(task_simple_car_drive.head_bopping_factor().read()).fadd_m(step)));
         }
-        if !x(rd::<f32>(this, 0x44)).fcom(x(one)).test_any(0x41) {
+        if !x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(one)).test_any(0x41) {
             wr::<u32>(this, 0x44, 0x3F80_0000);
         }
-        x(s).fsub_m(rd::<f32>(this, 0x3C)).fmul_m(rd::<f32>(this, 0x44))
+        x(s).fsub_m(task_simple_car_drive.head_bopping_orientation().read()).fmul_m(task_simple_car_drive.head_bopping_factor().read())
     } else {
-        if !x(rd::<f32>(this, 0x44)).fcom(x(zero)).test_any(0x41) {
-            wr::<f32>(this, 0x44, f32_of(x(rd::<f32>(this, 0x44)).fsub_m(step)));
+        if !x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(zero)).test_any(0x41) {
+            task_simple_car_drive.head_bopping_factor().write(f32_of(x(task_simple_car_drive.head_bopping_factor().read()).fsub_m(step)));
         }
-        if !x(rd::<f32>(this, 0x44)).fcom(x(zero)).test_parity(5) {
+        if !x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(zero)).test_parity(5) {
             wr::<u32>(this, 0x44, 0);
         }
-        x(s).fsub_m(rd::<f32>(this, 0x3C)).fmul(x(one).fsub_m(rd::<f32>(this, 0x44)))
+        x(s).fsub_m(task_simple_car_drive.head_bopping_orientation().read()).fmul(x(one).fsub_m(task_simple_car_drive.head_bopping_factor().read()))
     };
-    wr::<f32>(this, 0x3C, f32_of(v.fadd_m(rd::<f32>(this, 0x3C))));
+    task_simple_car_drive.head_bopping_orientation().write(f32_of(v.fadd_m(task_simple_car_drive.head_bopping_orientation().read())));
     if x(dist).fcom(x(rdata::SIXTY_FOUR.get())).test_parity(5) {
         return;
     }
-    if x(rd::<f32>(this, 0x3C)).fcom(x(zero)).test_any(0x41) {
+    if x(task_simple_car_drive.head_bopping_orientation().read()).fcom(x(zero)).test_any(0x41) {
         return;
     }
-    let a = f32_of(x(rd::<f32>(this, 0x40)).fmul_m(rd::<f32>(this, 0x3C)));
+    let a = f32_of(x(task_simple_car_drive.random_head_bopping_multiplier().read()).fmul_m(task_simple_car_drive.head_bopping_orientation().read()));
     let q = rd::<GPtr<u8>>(ped.bones().at(2).read().into(), 0x10);
-    if rd::<i32>(this, 0x38) >= 1 {
-        let ang = if rd::<u32>(this, 0x30) == 0 { a } else { f32_of(x(a).fchs()) };
+    if task_simple_car_drive.head_bopping_direction().read() >= 1 {
+        let ang = if task_simple_car_drive.bopping_completed_times().read() as u32 == 0 { a } else { f32_of(x(a).fchs()) };
         rt_quat_rotate(q, GPtr::from_addr(0x86EBD4), ang, 1);
     }
-    let ang = if rd::<i32>(this, 0x38) == 2 { a } else { f32_of(x(a).fchs()) };
+    let ang = if task_simple_car_drive.head_bopping_direction().read() == 2 { a } else { f32_of(x(a).fchs()) };
     rt_quat_rotate(q, GPtr::from_addr(0x86EBC8), ang, 1);
     ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x4000));
 }

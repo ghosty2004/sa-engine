@@ -26,6 +26,7 @@ use sa_core::bindings::get_animation_block_index;
 use sa_world::bindings::go_to_point_and_stand_still_ctor;
 use sa_world::bindings::physical_get_speed;
 use sa_world::bindings::stand_still_ctor;
+use sa_core::views::Vector;
 orig! {
     /// `FUN_00664770(CVector* out, CPed*)` (0x664770, `ret 8`): the lean target position
     fn go_to_vehicle_and_lean_target(t: GPtr<u8>, out: GPtr<f32>, ped: Ped) -> GPtr<f32> = thiscall 0x664770 => unported;
@@ -243,6 +244,7 @@ impl Event {
            route = "L2", hazards = "x87-transcendental",
            note = "FYL2X (log10) result; writes f32 temporaries into its own argument slots (not modelled)")]
     pub fn get_sound_level(self, ent: GPtr<u8>, pos: GPtr<u8>) -> X87 {
+        let vector = Vector::from(pos);
         if !ent.is_null() && v_get_source_entity(self.into()).addr() != ent.addr() {
             return X87::zero();
         }
@@ -260,9 +262,9 @@ impl Event {
             None
         };
         if let Some(p) = from {
-            let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(p, 0));
-            let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(p, 4));
-            let dz = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(p, 8));
+            let dx = x(vector.x().read()).fsub_m(rd::<f32>(p, 0));
+            let dy = x(vector.y().read()).fsub_m(rd::<f32>(p, 4));
+            let dz = x(vector.z().read()).fsub_m(rd::<f32>(p, 8));
             let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
             dist = f32_of(d);
             if !d.fcom(x(1.0)).test_parity(5) {

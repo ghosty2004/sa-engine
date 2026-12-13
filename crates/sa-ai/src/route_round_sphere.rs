@@ -27,6 +27,7 @@ use sa_core::field::rd3f as v3;
 use sa_core::field::write3 as put;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_stream::views::ColSphere;
 /// `CPedGeometryAnalyser::ComputeRouteRoundSphere(const CPed& ped, const CColSphere& sphere, const CVector& start,
 /// const CVector& target, CVector& newTarget, CVector& detour)` (0x5F1890, cdecl). x87. P = the ped's position.
 ///
@@ -43,6 +44,7 @@ use sa_core::view::View;
 #[hook(addr = 0x5F1890, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundSphere", expect = "8B 4C 24 04 8B 41 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn compute_route_round_sphere(ped: Ped, sphere: GPtr<u8>, start: GPtr<u8>, target: GPtr<u8>, new_target: GPtr<u8>, detour: GPtr<u8>) -> u8 {
+    let col_sphere = ColSphere::from(sphere);
     let m = ped.matrix().get();
     let pp = if m.is_null() {
         ped.ptr().byte_add(4)
@@ -110,7 +112,7 @@ pub fn compute_route_round_sphere(ped: Ped, sphere: GPtr<u8>, start: GPtr<u8>, t
         x(qz).fsub_m(c[2]).to_f32(),
     ];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(p3(&mut u)));
-    let r = x(rd::<f32>(sphere, 0xC));
+    let r = x(col_sphere.radius().read());
     let dy = x(u[1]).fmul(r).to_f32();
     let dz = x(u[2]).fmul(r).to_f32();
     put(

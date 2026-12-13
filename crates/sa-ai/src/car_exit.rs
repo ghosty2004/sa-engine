@@ -96,6 +96,9 @@ orig! {
 use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as ent_pos;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
 
 /// `CTaskSimpleCarGetOut::FinishAnimCarGetOutCB(assoc, data)` (0x647480, cdecl): `data->+0xC = 0` (the anim),
 /// `data->+8 = 1` (finished).
@@ -461,6 +464,7 @@ impl TaskSimpleCarJumpOut {
     /// other than 8..11) and `veh->ProcessOpenDoor(ped, door, group, anim, time)`; false.
     #[hook(addr = 0x64DD60, conv = thiscall, name = "CTaskSimpleCarJumpOut::ProcessPed", expect = "64 A1 00 00 00 00")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
+        let ped_view = Ped::from(ped);
         if self.finished_anim().read() {
             return 1;
         }
@@ -482,15 +486,15 @@ impl TaskSimpleCarJumpOut {
                 let p = sa_world::physical::shared::ci_pow(X87::from_f64_exact(g::<f64>(0x86F0E0).read()), x(ts));
                 let f = p.fmul_m(self.initial_veh_speed().read());
                 self.initial_veh_speed().write(f32_of(f));
-                let r = f.fmul_m(ts).fadd_m(rd::<f32>(ped, 0x4DC));
-                wr::<f32>(ped, 0x4DC, f32_of(r));
+                let r = f.fmul_m(ts).fadd_m(ped_view.anim_moving_shift_local().y().read());
+                ped_view.anim_moving_shift_local().y().write(f32_of(r));
             }
         }
-        if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
+        if !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
             let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
             if !v.is_null() && rd::<i32>(v, 0x590) == 0 {
-                wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
-                wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x10_0000);
+                ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
+                ped_view.ped_flags3().update(|f| f | PedFlags3::FALLEN_DOWN);
             }
             return u8::from(!self.anim().is_some());
         }
@@ -524,16 +528,16 @@ impl TaskSimpleCarJumpOut {
             } else {
                 X87::from_f64_exact(placeable_get_heading(v))
             };
-            wr::<f32>(ped, 0x55C, f32_of(h));
-            let h = rd::<f32>(ped, 0x55C);
-            wr::<f32>(ped, 0x558, h);
+            ped_view.aiming_rotation().write(f32_of(h));
+            let h = ped_view.aiming_rotation().read();
+            ped_view.current_rotation().write(h);
             placeable_set_heading(ped, f32::from_bits(h.to_bits()));
             let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
             for i in 0..3 {
                 wr::<u32>(ped, 0x44 + i * 4, rd::<u32>(v, 0x44 + i * 4));
             }
             wr::<u32>(ped, 0x128, rd::<u32>(self.ptr(), 0x10));
-            wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x8000_0000);
+            ped_view.ped_flags2().update(|f| f | PedFlags2::KNOCKED_OFF_BIKE);
             let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
             if rd::<i32>(v, 0x590) == 0 {
                 let dm = || rd::<GPtr<u8>>(self.ptr(), 0x10).byte_add(0x5A0);
@@ -959,10 +963,11 @@ orig! {
 /// +0x28 = 1000.0, +0x2C = 0.5, vehicle +0x4F8 5 -> 1, C(0xD4). Other types: null.
 #[hook(addr = 0x6419F0, conv = thiscall, name = "CTaskComplexLeaveCar::CreateNextSubTask", expect = "51 53 56 8B F1")]
 pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_complex_leave_car = TaskComplexLeaveCar::from(this);
     let c = |ty: i32| leave_car_create_sub_task_orig(this, ty, ped.ptr());
-    let veh = || rd::<GPtr<u8>>(this, 0xC);
+    let veh = || GPtr::<u8>::from(task_complex_leave_car.target_vehicle().read());
     let in_veh = || ped.ped_flags().read().bits() & 0x100 != 0;
-    let die = || rd::<u8>(this, 0x1A) != 0;
+    let die = || task_complex_leave_car.die().read_raw() != 0;
     let force = |this: GPtr<u8>| {
         leave_car_set_vehicle_flags(this, ped.ptr());
         ped_set_ped_state(ped.ptr(), 0);
@@ -978,12 +983,12 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             damage_manager_set_door_status(dm(), rd::<u32>(this, 0x10), s.wrapping_add(1));
         }
     };
-    match v_get_task_type(rd::<GPtr<u8>>(this, 8)) {
+    match v_get_task_type(GPtr::<u8>::from(task_complex_leave_car.sub_task().read())) {
         0xCA | 0xD4 => c(0x516),
         0xCE => c(if in_veh() { 0x330 } else { 0x516 }),
         0x2CC => c(if die() { 0xD4 } else { 0x516 }),
         0x326 => {
-            wr::<u32>(this, 0x24, 0xF);
+            task_complex_leave_car.die_anim_id().write(0xf);
             c(0x330)
         }
         0x2CF => {
@@ -1003,8 +1008,8 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                 (ped.ptr().addr() as u32) & 0xFFFF_FF00,
             ];
             let p = buf(&mut l);
-            car_door_in_use_646cf0(veh(), rd::<u32>(this, 0x10), p.byte_add(3), p.byte_add(4));
-            if rd::<u8>(this, 0x19) != 0 {
+            car_door_in_use_646cf0(veh(), task_complex_leave_car.target_door().read() as u32, p.byte_add(3), p.byte_add(4));
+            if task_complex_leave_car.force_get_out().read_raw() != 0 {
                 return c(0x329);
             }
             if rd::<u8>(p, 4) != 0 {
@@ -1018,12 +1023,12 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                 ped_set_ped_state(ped.ptr(), 0);
                 return c(0x32E);
             }
-            if car_enter_exit_is_room_for_ped_to_leave_car(veh(), rd::<u32>(this, 0x10) as i32, GPtr::NULL) == 0 {
+            if car_enter_exit_is_room_for_ped_to_leave_car(veh(), task_complex_leave_car.target_door().read() as u32 as i32, GPtr::NULL) == 0 {
                 let v = veh();
                 let bike_or_bit9 =
                     || rd::<i32>(v, 0x590) == 9 || (rd::<u32>(rd::<GPtr<u8>>(v, 0x384), 0xCC) >> 9) & 1 != 0;
                 let busy = |seat: isize, bit: u8| rd::<u32>(v, seat) != 0 || rd::<u8>(v, 0x486) & bit != 0;
-                let alt: u32 = match rd::<i32>(this, 0x10) {
+                let alt: u32 = match task_complex_leave_car.target_door().read() {
                     8 => {
                         if busy(0x460, 1) {
                             return force(this);
@@ -1060,7 +1065,7 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                 {
                     return force(this);
                 }
-                wr::<u32>(this, 0x10, alt);
+                task_complex_leave_car.target_door().write(alt as i32);
             }
             leave_car_set_vehicle_flags(this, ped.ptr());
             ped_set_ped_state(ped.ptr(), 0);
@@ -1072,14 +1077,14 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         }
         0x32A => c(0x329),
         0x32D => {
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x1C), 0x14, 2);
-            if (rd::<u8>(this, 0x19) == 0 || rd::<i32>(veh(), 0x4F8) != 1)
-                && car_enter_exit_car_has_door_to_close(veh(), rd::<u32>(this, 0x10)) != 0
+            wr::<u32>(GPtr::<u8>::from(task_complex_leave_car.task_utility_line_up_ped_with_car().read()), 0x14, 2);
+            if (task_complex_leave_car.force_get_out().read_raw() == 0 || rd::<i32>(veh(), 0x4F8) != 1)
+                && car_enter_exit_car_has_door_to_close(veh(), task_complex_leave_car.target_door().read() as u32) != 0
             {
                 return c(0x326);
             }
             if rd::<u32>(veh(), 0x590) == 0
-                && car_enter_exit_car_has_door_to_close(veh(), rd::<u32>(this, 0x10)) != 0
+                && car_enter_exit_car_has_door_to_close(veh(), task_complex_leave_car.target_door().read() as u32) != 0
             {
                 door_status_bump(this);
             }
@@ -1087,7 +1092,7 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         }
         0x32E => {
             if die() {
-                wr::<u32>(this, 0x24, 0xF);
+                task_complex_leave_car.die_anim_id().write(0xf);
                 wr::<u32>(this, 0x28, 0x447A_0000);
                 wr::<u32>(this, 0x2C, 0x3F00_0000);
                 return c(0xD4);
@@ -1096,7 +1101,7 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             if v.is_null() || rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2 {
                 return c(0x516);
             }
-            if rd::<u8>(this, 0x30) != 0 || ped.ped_flags2().read().bits() & 0x8_0000 != 0 {
+            if task_complex_leave_car.is_in_air().read_raw() != 0 || ped.ped_flags2().read().bits() & 0x8_0000 != 0 {
                 return c(0x330);
             }
             TaskComplexLeaveCar::from(this).clear_flags();
@@ -1105,7 +1110,7 @@ pub fn leave_car_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         0x32F => c(0x330),
         0x330 => c(if die() { 0xD4 } else { 0x516 }),
         0x337 => {
-            wr::<u32>(this, 0x24, 0x24);
+            task_complex_leave_car.die_anim_id().write(0x24);
             wr::<u32>(this, 0x28, 0x447A_0000);
             wr::<u32>(this, 0x2C, 0x3F00_0000);
             let v = veh();

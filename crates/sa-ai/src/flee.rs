@@ -83,6 +83,7 @@ use sa_core::rdata;
 use sa_core::timer::TIME_MS;
 use sa_world::views::Ped;
 use crate::views::{TaskComplexFleeAnyMeans, TaskComplexFleeShooting, TaskComplexSmartFleePoint};
+use sa_world::views::Vehicle;
 /// `(dz·dz + dy·dy) + dx·dx` of `a - p` as the original's x87 sequence computes it (unrounded differences).
 pub(crate) fn dist2(a: GPtr<u8>, p: GPtr<u8>) -> X87 {
     let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(p, 0));
@@ -293,46 +294,47 @@ impl TaskComplexSmartFleeEntity {
 /// `CEventSeenPanickedPed` in the global event group. Always the current sub-task.
 #[hook(addr = 0x65C780, conv = thiscall, name = "CTaskComplexSmartFleeEntity::ControlSubTask", expect = "64 A1 00 00 00 00")]
 pub fn flee_entity_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let sub = rd::<GPtr<u8>>(this, 8);
+    let task_complex_smart_flee_entity = TaskComplexSmartFleeEntity::from(this);
+    let sub = GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read());
     if rd::<u32>(this, 0xC) == 0 {
         v_make_abortable(sub, ped, 0, 0);
-        return rd::<GPtr<u8>>(this, 8);
+        return GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read());
     }
     if v_get_task_type(sub) != 0x38E {
-        return rd::<GPtr<u8>>(this, 8);
+        return GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read());
     }
-    wr::<u32>(rd::<GPtr<u8>>(this, 8), 0x30, rd::<u32>(this, 0x30));
-    if rd::<u8>(this, 0x3C) == 0 {
-        return rd::<GPtr<u8>>(this, 8);
+    wr::<u32>(GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read()), 0x30, task_complex_smart_flee_entity.move_state().read() as u32);
+    if task_complex_smart_flee_entity.pos_check_timer().started().read_raw() == 0 {
+        return GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read());
     }
-    if rd::<u8>(this, 0x3D) != 0 {
-        wr::<u32>(this, 0x34, time_ms());
-        wr::<u8>(this, 0x3D, 0);
+    if task_complex_smart_flee_entity.pos_check_timer().stopped().read_raw() != 0 {
+        task_complex_smart_flee_entity.pos_check_timer().start_time().write(time_ms());
+        task_complex_smart_flee_entity.pos_check_timer().stopped().write_raw(0);
     }
-    let end = rd::<u32>(this, 0x38).wrapping_add(rd::<u32>(this, 0x34));
+    let end = (task_complex_smart_flee_entity.pos_check_timer().interval().read() as u32).wrapping_add(task_complex_smart_flee_entity.pos_check_timer().start_time().read());
     let now = time_ms();
     if now < end {
-        return rd::<GPtr<u8>>(this, 8);
+        return GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read());
     }
-    let ep = ent_pos(rd::<GPtr<u8>>(this, 0xC));
-    let r = x(rd::<f32>(this, 0x2C));
+    let ep = ent_pos(GPtr::<u8>::from(task_complex_smart_flee_entity.flee_from().read()));
+    let r = x(task_complex_smart_flee_entity.pos_change_tolerance().read());
     if r.fmul(r).fcom(dist2(this.byte_add(0x10), ep)).test_parity(5) {
-        return rd::<GPtr<u8>>(this, 8);
+        return GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read());
     }
-    let t = rd::<u32>(this, 0x28);
-    wr::<u32>(this, 0x34, now);
-    wr::<u32>(this, 0x38, t);
-    wr::<u8>(this, 0x3C, 1);
-    let p = ent_pos(rd::<GPtr<u8>>(this, 0xC));
+    let t = task_complex_smart_flee_entity.pos_check_period().read() as u32;
+    task_complex_smart_flee_entity.pos_check_timer().start_time().write(now);
+    task_complex_smart_flee_entity.pos_check_timer().interval().write(t as i32);
+    task_complex_smart_flee_entity.pos_check_timer().started().write_raw(1);
+    let p = ent_pos(GPtr::<u8>::from(task_complex_smart_flee_entity.flee_from().read()));
     wr::<u32>(this, 0x10, rd::<u32>(p, 0));
     wr::<u32>(this, 0x14, rd::<u32>(p, 4));
     wr::<u32>(this, 0x18, rd::<u32>(p, 8));
-    let scream = rd::<u8>(this, 0x24) as u32;
+    let scream = task_complex_smart_flee_entity.ped_scream().read_raw() as u32;
     flee_point_set_flee_position(sub, this.byte_add(0x10), rd::<u32>(this, 0x20), scream);
-    if rd::<i32>(this, 0x30) > 4 {
+    if task_complex_smart_flee_entity.move_state().read() > 4 {
         broadcast_seen_panicked_ped(ped);
     }
-    rd::<GPtr<u8>>(this, 8)
+    GPtr::<u8>::from(task_complex_smart_flee_entity.sub_task().read())
 }
 
 /// A stack `CEventSeenPanickedPed(ped)` added to the global event group (`Add(ev, false)`), then destroyed.
@@ -357,6 +359,7 @@ pub(crate) fn broadcast_seen_panicked_ped(ped: GPtr<u8>) {
 #[hook(addr = 0x65D2E0, conv = thiscall, name = "CTaskComplexFleeAnyMeans::CreateSubTask", expect = "90 E9 4D 50 DA FF",
        route = "L2", hazards = "heap-writes")]
 pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
+    let task_complex_flee_any_means = TaskComplexFleeAnyMeans::from(this);
     let new_task = |size: u32| task_new(size);
     match ty {
         0x3A0 => {
@@ -364,8 +367,8 @@ pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
             if t.is_null() {
                 return GPtr::NULL;
             }
-            flee_shooting_ctor(t, rd::<u32>(this, 0xC), u32::from(rd::<u8>(this, 0x24)), rd::<u32>(this, 0x20),
-                rd::<u32>(this, 0x1C), rd::<u32>(this, 0x44), rd::<u32>(this, 0x48), rd::<u32>(this, 0x28), rd::<u32>(this, 0x2C))
+            flee_shooting_ctor(t, rd::<u32>(this, 0xC), u32::from(task_complex_flee_any_means.ped_scream().read_raw()), rd::<u32>(this, 0x20),
+                task_complex_flee_any_means.time().read() as u32, task_complex_flee_any_means.shoot_time().read() as u32, task_complex_flee_any_means.shoot_recover_time().read() as u32, task_complex_flee_any_means.pos_check_period().read() as u32, rd::<u32>(this, 0x2C))
         }
         0x390 => {
             let t = new_task(0x28);
@@ -380,7 +383,7 @@ pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
         }
         0x2BE => {
             let t = new_task(0x20);
-            if t.is_null() { GPtr::NULL } else { steal_car_ctor(t, rd::<GPtr<u8>>(this, 0x50)) }
+            if t.is_null() { GPtr::NULL } else { steal_car_ctor(t, GPtr::<u8>::from(task_complex_flee_any_means.steal_veh().read())) }
         }
         0x2D4 => {
             let t = new_task(0x2C);
@@ -391,8 +394,8 @@ pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let veh = rd::<GPtr<u8>>(this, 0x50);
-            let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(rd::<i16>(veh, 0x22))) as isize as usize)).read();
+            let veh = GPtr::<u8>::from(task_complex_flee_any_means.steal_veh().read());
+            let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(Vehicle::from(veh).model_index().read() as i16)) as isize as usize)).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
             let radius = x(rd::<f32>(col, 0x24)).fadd_m(sa_core::field::gf(0x85_8F9C)).to_f32();
             go_to_point_shooting_ctor(t, 6, ent_pos(veh).cast(), veh, 0, 0, 0, radius.to_bits(), g::<u32>(0x86_FC94).read())

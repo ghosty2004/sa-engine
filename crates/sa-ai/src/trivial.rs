@@ -10,6 +10,7 @@ use sa_core::hook;
 use crate::common::*;
 use crate::views::{Event, EventAcquaintancePedHate, EventAttractor, EventBuildingCollision, EventGroupEvent, EventInAir, EventLeanOnVehicle, EventObjectCollision, EventPedCollisionWithPed, EventPedCollisionWithPlayer, EventPlayerCommandToGroupAttack, EventPotentialWalkIntoPed, EventPotentialWalkIntoVehicle, EventSeenCop, EventVehicleDamage, TaskComplexBeInCouple, TaskComplexEnterCarAsDriver, TaskComplexEvasiveStep, TaskComplexGangFollower, TaskComplexGoToAttractor, TaskComplexInAirAndLand, TaskComplexLeaveCar, TaskComplexObserveTrafficLights, TaskComplexObserveTrafficLightsAndAchieveHeading, TaskComplexPartnerChat, TaskComplexPartnerDeal, TaskComplexPlayHandSignalAnim, TaskComplexSequence, TaskComplexWalkRoundObject, TaskComplexWander, TaskComplexWanderGang, TaskGangHasslePed, TaskGoToVehicleAndLean, TaskSimpleCarDriveTimed, TaskSimpleCarSetPedOut, TaskSimpleEvasiveStep, TaskSimpleHoldEntity, TaskSimpleInAir, TaskSimpleLand, TaskSimpleNone, TaskSimplePause, TaskSimplePlayHandSignalAnim, TaskSimpleRunAnim, TaskSimpleRunNamedAnim, TaskSimpleStandStill};
 use sa_core::view::View;
+use crate::views::EventSoundQuiet;
 
 #[hook]
 impl Event {
@@ -408,7 +409,8 @@ pub fn event_sound_quiet_get_source_entity_5dea80(this: GPtr<u8>) -> u32 {
 /// Not hookable: the body up to its `ret` is shorter than the 5-byte patch.
 #[sa_core::native(addr = 0x5DEA90, conv = thiscall, name = "CEventSoundQuiet::GetLocalSoundLevel")]
 pub fn event_sound_quiet_get_local_sound_level_5dea90(this: GPtr<u8>) -> X87 {
-    x(rd::<f32>(this, 0x18))
+    let event_sound_quiet = EventSoundQuiet::from(this);
+    x(event_sound_quiet.local_sound_level().read())
 }
 
 /// `CEventSoundQuiet::GetEventPriority` (0x5DEAD0): `mov eax, 0x8; ret` -> 8.

@@ -17,6 +17,7 @@ orig! {
 
 use sa_core::field::ptr_of as buf;
 use sa_world::views::Ped;
+use crate::views::TaskSimpleCarOpenDoorFromOutside;
 
 /// `CTaskSimpleCarOpenDoorFromOutside::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x64AD00, `ret 0xC`).
 /// Priority 2 only (else false): the assoc (+0xC), if any, gets blend delta -1000.0; with a vehicle (+0x10)
@@ -26,22 +27,23 @@ use sa_world::views::Ped;
 #[hook(addr = 0x64AD00, conv = thiscall, name = "CTaskSimpleCarOpenDoorFromOutside::MakeAbortable", expect = "51 83 7C 24 0C 02",
        route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
 pub fn open_door_from_outside_make_abortable(this: GPtr<u8>, ped: Ped, priority: i32, _event: GPtr<u8>) -> u8 {
+    let task_simple_car_open_door_from_outside = TaskSimpleCarOpenDoorFromOutside::from(this);
     if priority != 2 {
         return 0;
     }
-    let a = rd::<GPtr<u8>>(this, 0xC);
+    let a = GPtr::<u8>::from(task_simple_car_open_door_from_outside.anim().read());
     if !a.is_null() {
         wr::<u32>(a, 0x1C, 0xC47A_0000);
     }
-    if !rd::<GPtr<u8>>(this, 0x10).is_null() {
+    if !GPtr::<u8>::from(task_simple_car_open_door_from_outside.veh().read()).is_null() {
         let mut l = [this.addr() as u32, 2];
         let p = buf(&mut l);
         compute_anim_id(this, p, p.byte_add(4));
-        let v = rd::<GPtr<u8>>(this, 0x10);
-        v_vehicle_process_open_door(v, ped, rd::<u32>(this, 0x14), l[0], l[1], 0x3F80_0000);
+        let v = GPtr::<u8>::from(task_simple_car_open_door_from_outside.veh().read());
+        v_vehicle_process_open_door(v, ped, task_simple_car_open_door_from_outside.door().read() as u32, l[0], l[1], 0x3F80_0000);
     }
-    if rd::<u8>(this, 0x19) != 0 {
-        wr::<u8>(this, 0x19, 0);
+    if task_simple_car_open_door_from_outside.has_set_player_can_exit_car_flag().read_raw() != 0 {
+        task_simple_car_open_door_from_outside.has_set_player_can_exit_car_flag().write_raw(0);
         let p = find_player_ped(-1);
         wr::<u32>(p, 0x474, rd::<u32>(p, 0x474) | 0x400_0000);
     }

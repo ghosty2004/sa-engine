@@ -83,10 +83,11 @@ pub fn is_target_blocked_by(this: GPtr<u8>, ped: Ped, list: GPtr<u8>, n: i32) ->
        expect = "56 8B 74 24 08 8B 46 14",
        route = "L2", hazards = "none", recs = "intro")]
 pub fn is_target_blocked(this: GPtr<u8>, ped: Ped) -> u8 {
+    let task_complex_drive_to_point = TaskComplexDriveToPoint::from(this);
     let p = entity_pos(ped.ptr());
-    let dx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(this, 0x24));
-    let dy = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(this, 0x28));
-    let dz = x(rd::<f32>(p, 8)).fsub_m(rd::<f32>(this, 0x2C));
+    let dx = x(rd::<f32>(p, 0)).fsub_m(task_complex_drive_to_point.point().x().read());
+    let dy = x(rd::<f32>(p, 4)).fsub_m(task_complex_drive_to_point.point().y().read());
+    let dz = x(rd::<f32>(p, 8)).fsub_m(task_complex_drive_to_point.point().z().read());
     let d2 = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
     let lim = x(f32::from_bits(0x40C0_0000)).fmul_m(f32::from_bits(0x40C0_0000));
     if !lim.fcom(d2).test_parity(0x05) {

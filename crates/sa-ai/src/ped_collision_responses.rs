@@ -64,6 +64,9 @@ use crate::bindings::intel_get_move_state_from_go_to_task;
 use crate::bindings::partner_shove_ctor;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::task_gun_control_ctor as gun_control_ctor;
+use crate::views::EventPotentialWalkIntoPed;
+use crate::views::EventHandler;
+use crate::views::EventAcquaintancePedHate;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -117,7 +120,8 @@ use sa_world::world::common::entity_pos as pos_ptr;
 use crate::views::TaskManager;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 fn intel(p: GPtr<u8>) -> GPtr<u8> {
@@ -200,6 +204,7 @@ fn knocks_over(p: GPtr<u8>, other: GPtr<u8>) -> bool {
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk",
        note = "the evasive direction (forward.x, -forward.y, 0) is the original's")]
 pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
+    let event_handler = EventHandler::from(this);
     let other = rd::<GPtr<u8>>(e, 0x14);
     if other.is_null() {
         return;
@@ -221,7 +226,7 @@ pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: 
     let my_ms = i32::from(rd::<i16>(e, 0x30));
     let other_ms = i32::from(rd::<i16>(e, 0x32));
     let mut result = GPtr::<u8>::NULL;
-    let set_say = |t: GPtr<u8>| wr::<GPtr<u8>>(this, 0x2C, t);
+    let set_say = |t: GPtr<u8>| event_handler.say_task().set_raw(t);
 
     let group = GPtr::from_addr(ped_groups_get_peds_group(p.addr() as u32) as usize);
     if !group.is_null() {
@@ -301,7 +306,7 @@ pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: 
     } else {
         no_group_response(this, other, simplest, my_ms, other_ms, flag_a, facing, &mut result);
     }
-    wr::<GPtr<u8>>(this, 0x24, result);
+    event_handler.event_response_task().set_raw(result);
     if !result.is_null() && ped_is_player(other) != 0 {
         mental_state_increment_anger(intel(ped(this)), 1);
     }
@@ -320,7 +325,8 @@ fn route_round(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>) -> GPtr<u8> 
 /// response written to +0x24 afterwards.
 #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
 fn no_group_response(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>, my_ms: i32, other_ms: i32, in_front: bool, facing: bool, result: &mut GPtr<u8>) {
-    let set_say = |t: GPtr<u8>| wr::<GPtr<u8>>(this, 0x2C, t);
+    let event_handler = EventHandler::from(this);
+    let set_say = |t: GPtr<u8>| event_handler.say_task().set_raw(t);
     let fall = |result: &mut GPtr<u8>| {
         let side = geometry_compute_entity_hit_side(other, ped(this));
         *result = new_task(0x18, |t| fall_and_get_up_ctor2(t, side as u32, 0));
@@ -413,19 +419,21 @@ fn no_group_response(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>, my_ms:
 #[hook(addr = 0x4c2610, conv = thiscall, name = "CEventHandler::ComputePotentialPedCollideResponse", expect = "6A FF 68 A6 B9 83 00",
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn event_handler_compute_potential_ped_collide_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
-    let other = rd::<GPtr<u8>>(e, 0x20);
+    let event_handler = EventHandler::from(this);
+    let event_potential_walk_into_ped = EventPotentialWalkIntoPed::from(e);
+    let other = GPtr::<u8>::from(event_potential_walk_into_ped.ped().read());
     if other.is_null() {
         return;
     }
     let mut ms = 4;
     if task_is_go_to_task(simplest) != 0 {
-        ms = rd::<i32>(e, 0x24);
+        ms = event_potential_walk_into_ped.move_state().read();
     }
-    match i32::from(rd::<i16>(e, 0xE)) {
-        200 => wr::<GPtr<u8>>(this, 0x24, GPtr::NULL),
+    match i32::from(event_potential_walk_into_ped.task_id().read() as i16) {
+        200 => event_handler.event_response_task().set_raw(GPtr::NULL),
         0x4B9 => {
             let t = new_task(0x74, |t| partner_shove_ctor(t, GPtr::from_addr(S_COMP_POT_PED_COLL_RESP as usize), other, 1, 0x3F00_0000, 1, 0, 0, 0));
-            wr::<GPtr<u8>>(this, 0x24, t);
+            event_handler.event_response_task().set_raw(t);
         }
         0x395 => {
             let follower = GPtr::<u8>::from(TaskManager::from(intel(ped(this)).byte_add(4)).find_active_task_by_type(0x4B7));
@@ -453,7 +461,7 @@ pub fn event_handler_compute_potential_ped_collide_response(this: GPtr<u8>, e: G
                 }
             }
             let t = new_task(0x60, |t| avoid_other_ped_ctor(t, other, e.byte_add(0x14), ms as u32));
-            wr::<GPtr<u8>>(this, 0x24, t);
+            event_handler.event_response_task().set_raw(t);
             if !follower.is_null() {
                 wr::<u8>(t, 0x5C, rd::<u8>(t, 0x5C) | 4);
             }
@@ -528,13 +536,15 @@ fn kill_fallback(p: GPtr<u8>, other: GPtr<u8>, drive: bool) -> GPtr<u8> {
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn event_handler_compute_ped_threat_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-    let other = rd::<GPtr<u8>>(e, 0x14);
+    let event_handler = EventHandler::from(this);
+    let event_acquaintance_ped_hate = EventAcquaintancePedHate::from(e);
+    let other = GPtr::<u8>::from(event_acquaintance_ped_hate.acquaintance_ped().read());
     if other.is_null() {
         return;
     }
-    let set = |t: GPtr<u8>| wr::<GPtr<u8>>(this, 0x24, t);
+    let set = |t: GPtr<u8>| event_handler.event_response_task().set_raw(t);
     let p = || ped(this);
-    match i32::from(rd::<i16>(e, 0xE)) {
+    match i32::from(event_acquaintance_ped_hate.task_id().read() as i16) {
         200 => set(GPtr::NULL),
         0x19C => set(new_task(0x20, cower_ctor)),
         0x102 => set(new_task(0x10, |t| use_attractor_ctor(t, 0))),
@@ -571,7 +581,7 @@ pub fn event_handler_compute_ped_threat_response(this: GPtr<u8>, e: GPtr<u8>, _a
             }
             set(smart_flee(other));
             if v_event_type(e) == 0x25 {
-                let t = rd::<GPtr<u8>>(this, 0x24);
+                let t = GPtr::<u8>::from(event_handler.event_response_task().read());
                 wr::<u32>(t, 0x30, 4);
             }
         }

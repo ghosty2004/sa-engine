@@ -588,7 +588,7 @@ impl TaskSimpleSwim {
                     let leader = self.ped().get().ptr();
                     if !get_task_swim(rd::<GPtr<u8>>(leader, 0x47C)).is_null() {
                         let ts = get_task_swim(rd::<GPtr<u8>>(self.ped().get().ptr(), 0x47C));
-                        if rd::<u16>(ts, 0xA) == 2 {
+                        if TaskSimpleSwim::from(ts).swim_state().read() == 2 {
                             let mut out = [0f32; 3];
                             let o = vector_sub(GPtr::from_raw(out.as_mut_ptr()).cast(), self.pos().ptr(), entity_pos(ped.ptr())).cast::<f32>();
                             let (oy, ox) = (x(o.wrapping_index(1).read()), x(o.read()));
@@ -770,10 +770,11 @@ impl TaskSimpleIkChain {
 #[hook(addr = 0x6750A0, conv = thiscall, name = "CTaskInteriorBeInHouse::GetInfoForPedToUse", expect = "8B 44 24 04 8B 80 98 05 00 00",
        route = "L2", hazards = "heap-writes")]
 pub fn interior_be_in_house_get_info_for_ped_to_use(this: GPtr<u8>, ped: Ped, time: GPtr<i32>) {
+    let task_interior_be_in_house = TaskInteriorBeInHouse::from(this);
     let pt = ped.ped_type().read();
     let (a, b) = if (7..=0x10).contains(&pt) { (0, 0x64) } else { (0x5A, 0xA) };
     wr::<u32>(this, 0x14, 0);
-    let find = |ty: i32| find_interior_info(rd::<GPtr<u8>>(this, 0xC), ty, this.byte_add(0x14), this.byte_add(0x10));
+    let find = |ty: i32| find_interior_info(task_interior_be_in_house.int_grp().read(), ty, this.byte_add(0x14), this.byte_add(0x10));
     let none = || rd::<u32>(this, 0x14) == 0;
     let r = rand_scaled(0x6750ED, 0x858628);
     if r < a {

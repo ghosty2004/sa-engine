@@ -283,7 +283,7 @@ impl TaskComplexProstituteSolicit {
         );
         let pad = g::<u8>(PAD0);
 
-        if rd::<u8>(self.ptr(), 0x2C) & 4 != 0 {
+        if self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::TASK_CAN_BE_FINISHED) {
             let c = self.current_timer().read() as u16;
             if c != 0 {
                 let n = u32::from(c).wrapping_sub(dt as u32) as u16;
@@ -308,7 +308,7 @@ impl TaskComplexProstituteSolicit {
 
         if task_get_type(sub().into()) == 0xCB {
             if pad_conversation_yes_just_down(pad) != 0 {
-                wr::<u8>(self.ptr(), 0x2D, rd::<u8>(self.ptr(), 0x2D) | 4);
+                self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::PLAYER_HAS_ACCEPTED_SEX_PROPOSITION);
                 let c = client();
                 if !c.is_null() {
                     ped_say(c.into(), 0xC4, 0, 1.0, 0, 0, 0);
@@ -353,13 +353,13 @@ impl TaskComplexProstituteSolicit {
         let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
         vector_mul_scalar(vp, rd::<GPtr<u8>>(client().into(), 0x58C).byte_add(0x44), 50.0);
         let slow = below(vector_magnitude_sqr_x(vp), g::<f32>(0x86_F84C).read());
-        if !slow || rd::<u8>(self.ptr(), 0x2C) & 0x80 != 0 {
-            wr::<u8>(self.ptr(), 0x2C, rd::<u8>(self.ptr(), 0x2C) & 0x7F);
+        if !slow || self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::B08) {
+            self.flags_2c().byte_remove(TaskComplexProstituteSolicitFlags::B08);
             self.last_saved_time().write(now as i32);
         }
         let wanted = find_player_wanted(-1);
         if now > (self.next_time_to_check_for_secluded_place().read() as u32) {
-            wr::<u8>(self.ptr(), 0x2C, rd::<u8>(self.ptr(), 0x2C) & 0xC7);
+            self.flags_2c().byte_remove(TaskComplexProstituteSolicitFlags::PEDS_CAN_POTENTIALLY_SEE_THIS | TaskComplexProstituteSolicitFlags::PEDS_CAN_SEE_THIS | TaskComplexProstituteSolicitFlags::COPS_CAN_SEE_THIS);
             self.next_time_to_check_for_secluded_place().write(now.wrapping_add(1000) as i32);
             let list = intel_get_ped_entities(ped.intelligence().read());
             for i in 0..16isize {
@@ -373,13 +373,13 @@ impl TaskComplexProstituteSolicit {
                 vector_sub(dp, pos(e), pos(ped.into()));
                 let sq = vector_magnitude_sqr_x(dp);
                 if below(sq, g::<f32>(0x86_F854).read()) {
-                    wr::<u8>(self.ptr(), 0x2C, rd::<u8>(self.ptr(), 0x2C) | 0x10);
+                    self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::PEDS_CAN_SEE_THIS);
                 }
                 if below(sq, g::<f32>(0x86_F850).read()) {
-                    wr::<u8>(self.ptr(), 0x2C, rd::<u8>(self.ptr(), 0x2C) | 8);
+                    self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::PEDS_CAN_POTENTIALLY_SEE_THIS);
                 }
                 if rd::<u32>(e, 0x598) != 6
-                    || rd::<u8>(self.ptr(), 0x2C) & 2 == 0
+                    || !self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::SEX_PROCESS_STARTED)
                     || wanted.is_null()
                     || rd::<i32>(wanted, 0x2C) >= 1
                 {
@@ -393,7 +393,7 @@ impl TaskComplexProstituteSolicit {
                 let f = rd::<u32>(veh, 0x1C);
                 wr::<u32>(veh, 0x1C, f ^ ((saved ^ f) & 1));
                 if seen != 0 {
-                    wr::<u8>(self.ptr(), 0x2C, rd::<u8>(self.ptr(), 0x2C) | 0x20);
+                    self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::COPS_CAN_SEE_THIS);
                 }
             }
         }
@@ -408,7 +408,7 @@ impl TaskComplexProstituteSolicit {
                 } else if f & 0x1000 == 0 {
                     message(0x86_FC58, 3000);
                     let r = sub();
-                    wr::<u8>(self.ptr(), 0x2D, rd::<u8>(self.ptr(), 0x2D) | 0x10);
+                    self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::SECLUDED_PLACE_MESSAGE_SHOWN);
                     return r.into();
                 }
             }
@@ -425,12 +425,12 @@ impl TaskComplexProstituteSolicit {
         let stop = pad_get_accelerate(pad) as i16 != 0 || pad_get_brake(pad) as i16 != 0;
         let mut r = at_site(0x66_6EA5, rand) as u32;
         let mut cop = false;
-        if rd::<u8>(self.ptr(), 0x2C) & 0x20 != 0 && !wanted.is_null() && rd::<i32>(wanted, 0x2C) < 1 {
+        if self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::COPS_CAN_SEE_THIS) && !wanted.is_null() && rd::<i32>(wanted, 0x2C) < 1 {
             wanted_set_wanted_level(find_player_wanted(-1), 1);
             cop = true;
         }
 
-        if stop || rd::<u8>(self.ptr(), 0x2C) & 0x10 != 0 || cop {
+        if stop || self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::PEDS_CAN_SEE_THIS) || cop {
             self.last_saved_time().write(now as i32);
             let f = (fl() & 0xFFFD) | 0x801;
             set_fl(f);
@@ -490,7 +490,7 @@ impl TaskComplexProstituteSolicit {
             let fz = m.fmul_m(rf).to_f32();
             physical_apply_turn_force(veh, 0.0, 0.0, fz, dx, dy, 0.0);
             vehicle_audio_add_audio_event(rd::<GPtr<u8>>(client().into(), 0x58C).byte_add(0x138), 0x6C, 0.0);
-            if rd::<u8>(self.ptr(), 0x2D) & 2 != 0 && r > 0x0FFF_FFFF {
+            if self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::B10) && r > 0x0FFF_FFFF {
                 r &= 0xFFFF;
                 ped_say(ped.into(), if r < 0xFF { 0x70 } else { 0x74 }, 0, 0.5, 0, 0, 0);
             }
@@ -524,7 +524,7 @@ impl TaskComplexProstituteSolicit {
                 message(0x86_FC3C, 3000);
             }
         }
-        if rd::<u8>(self.ptr(), 0x2D) & 8 != 0 {
+        if self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::VEHICLE_SHIFTED) {
             return sub().into();
         }
         player_info_add_health(pi, 2);

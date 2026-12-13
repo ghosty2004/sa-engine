@@ -70,6 +70,7 @@ use sa_world::world::common::THE_CAMERA;
 use sa_world::views::{Ped, Vehicle};
 use sa_world::views::PedFlags;
 use crate::views::{TaskComplexFleeEntity, TaskComplexFleePoint, TaskComplexGoToPointAiming, TaskComplexKillPedOnFootStealth, TaskComplexSeekCoverUntilTargetDead};
+use sa_stream::views::ColModel;
 
 // ------------------------------------------------------------------------------------------- medic
 
@@ -314,7 +315,7 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
             if rd::<i32>(this, 0x2C) == 0x51 {
                 let ep = entity_pos(ent);
                 let col = entity_get_col_model(ent);
-                let top = x(rd::<f32>(col, 8)).fadd_m(rd::<f32>(ep, 8));
+                let top = x(ColModel::from(col).bound_box().min().z().read()).fadd_m(rd::<f32>(ep, 8));
                 let pz = rd::<f32>(entity_pos(ped.ptr()), 8);
                 if gt(top, x(pz)) {
                     wr::<u32>(this, 0x2C, 0x53);
@@ -837,11 +838,12 @@ pub fn task_timer_get_time_left(this: GPtr<u8>) -> i32 {
 // [0x638292]`); a phase B native.
 #[sa_core::native(addr = 0x638290, conv = thiscall, name = "CTaskComplexSunbathe::CreateSubTask")]
 pub fn sunbathe_create_sub_task(this: GPtr<u8>, ty: i32, _ped: GPtr<u8>) -> GPtr<u8> {
-    let sub = rd::<GPtr<u8>>(this, 8);
+    let task_complex_sunbathe = TaskComplexSunbathe::from(this);
+    let sub = GPtr::<u8>::from(task_complex_sunbathe.sub_task().read());
     if !sub.is_null() && task_get_type(sub) == ty {
-        return rd::<GPtr<u8>>(this, 8);
+        return GPtr::<u8>::from(task_complex_sunbathe.sub_task().read());
     }
-    let kind = rd::<i32>(this, 0x20);
+    let kind = task_complex_sunbathe.sunbather_type().read();
     let loaded = |off: isize| rd::<u8>(rd::<GPtr<u8>>(this, off), 0x10) != 0;
     let anim = |a: u32, ty: u32, name: u32, hold: u8| {
         crate::common::new_task(0x20, |m| run_anim_ctor2(m, 0x30, a, 0x4080_0000, ty, name, hold))
@@ -908,13 +910,14 @@ impl TaskComplexDieInCar {
            expect = "56 8B 74 24 08 8A 46 36", route = "L2", hazards = "heap-writes,ax-al-return",
            note = "AL is 0 from the cleared bytes; EAX's upper bytes come from the switch call or the status byte")]
     pub fn prepare_ped_vehicle_for_ped_death(self, veh: GPtr<u8>) -> u8 {
-        if rd::<u8>(veh, 0x36) & 0xF8 == 0x10 {
+        let vehicle = Vehicle::from(veh);
+        if vehicle.info().status().get() == 2 {
             switch_vehicle_to_real_physics(veh);
         }
-        wr::<u8>(veh, 0x3D0, 0);
-        wr::<u8>(veh, 0x3BA, 0);
-        wr::<u8>(veh, 0x3BB, 6);
-        wr::<u32>(veh, 0x3BC, sa_core::timer::TIME_MS.get().wrapping_add(2000));
+        vehicle.auto_pilot().cruise_speed().write(0);
+        vehicle.auto_pilot().car_mission().write(0);
+        vehicle.auto_pilot().temp_action().write(6);
+        vehicle.auto_pilot().temp_action_time().write(sa_core::timer::TIME_MS.get().wrapping_add(2000));
         0
     }
 }
@@ -1702,7 +1705,7 @@ impl TaskSimpleCreateCarAndGetIn {
             set_ped_in_as_driver_dtor(si);
         }
         let car = self.created_veh().get().ptr();
-        let f = rd::<u32>(car, 0x1C);
+        let f = Vehicle::from(car).flags().read().bits();
         if f & 4 != 0 || f & 0x4_0000 != 0 {
             stand_still_dtor(st);
             return 0;

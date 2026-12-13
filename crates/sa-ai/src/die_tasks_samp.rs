@@ -11,6 +11,10 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::TaskComplexDieFlags;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags;
+use sa_core::views::EntityFlags;
 
 /// `CTaskSimpleDie::FinishAnimDieCB`
 const DIE_CB: u32 = 0x62FC10;
@@ -90,7 +94,8 @@ impl TaskSimpleDie {
     #[hook(addr = 0x6397E0, conv = thiscall, name = "CTaskSimpleDie::ProcessPed", expect = "64 A1 00 00 00 00",
            route = "L2", hazards = "ax-al-return,heap-writes", recs = "weapon-combat")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
-        wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
+        let ped_view = Ped::from(ped);
+        ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
         if self.flags().read().bits() & 1 == 0 && rd::<u32>(self.ptr(), 0xC) != 0xBF {
             if !self.association().is_some() {
                 o_die_start_anim(self.ptr(), ped);
@@ -102,20 +107,20 @@ impl TaskSimpleDie {
         if self.flags().read().bits() & 2 != 0 {
             return 0;
         }
-        let pf = rd::<u32>(ped, 0x40);
-        let fire = if pf & 0x100 != 0 || rd::<u8>(ped, 0x1C) & 1 == 0 || pf & 0x2000 != 0 {
+        let pf = ped_view.physical_flags().read().bits();
+        let fire = if pf & 0x100 != 0 || !ped_view.flags().byte_intersects(EntityFlags::USES_COLLISION) || pf & 0x2000 != 0 {
             true
-        } else if rd::<u8>(ped, 0x46C) & 1 == 0 {
+        } else if !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             false
         } else {
-            let on = rd::<GPtr<u8>>(ped, 0x568);
-            on.is_null() || ped_is_player(ped) != 0 || rd::<u8>(rd::<GPtr<u8>>(ped, 0x568), 0x40) & 4 != 0
+            let on = GPtr::<u8>::from(ped_view.standing_on_entity().read());
+            on.is_null() || ped_is_player(ped) != 0 || rd::<u8>(GPtr::<u8>::from(ped_view.standing_on_entity().read()), 0x40) & 4 != 0
         };
         if fire {
             let mut ev = [0u32; 8];
             let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
             event_death_ctor(e, u32::from(rd::<u32>(self.ptr(), 0xC) == 0x8C));
-            EventGroup::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68)).add(e.into(), 0);
+            EventGroup::from(ped_view.intelligence().read().byte_add(0x68)).add(e.into(), 0);
             self.flags().write(TaskSimpleDieFlags::from_bits_retain(self.flags().read().bits() | 2));
             wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFF_FFDF);
             event_death_dtor(e);
@@ -186,7 +191,7 @@ impl TaskComplexDie {
             let t = task_new(0x2C);
             return if t.is_null() { t } else { drown_ctor(t) };
         }
-        if rd::<u8>(self.ptr(), 0x20) & 2 != 0 {
+        if self.flags().byte_intersects(TaskComplexDieFlags::FALLING_TO_DEATH) {
             let m = ped.matrix().get().ptr();
             let mut v = [0u32; 3];
             let copy = |src: GPtr<u8>, v: &mut [u32; 3]| {

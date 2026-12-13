@@ -20,6 +20,8 @@ use sa_core::view::View;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::rdata;
 use crate::views::InterestingEvents;
+use sa_world::views::PedFlags3;
+use sa_world::views::Ped;
 orig! {
     /// `CEventPlayerCommandToGroup::AffectsPedGroup(CPedGroup*)` (0x4B24D0, `ret 4`; AL)
     fn player_command_to_group_affects(e: GPtr<u8>, g: GPtr<u8>) -> u8 = thiscall 0x4B24D0 => unported;
@@ -69,7 +71,7 @@ impl EventPlayerCommandToGroupAttack {
         }
         for i in 0..7 {
             let m = membership_get_member(group.byte_add(8), i);
-            if !m.is_null() && rd::<u8>(m, 0x474) & 0x20 == 0 {
+            if !m.is_null() && !Ped::from(m).ped_flags3().byte_intersects(PedFlags3::DOESNT_LISTEN_TO_PLAYER_GROUP_COMMANDS) {
                 return 1;
             }
         }
@@ -91,14 +93,14 @@ impl EventLeaderExitedCarAsDriver {
             if p.is_null() {
                 continue;
             }
-            if rd::<u32>(p, 0x58C) != 0 && rd::<u32>(p, 0x46C) & 0x100 != 0 {
+            if rd::<u32>(p, 0x58C) != 0 && Ped::from(p).ped_flags().read().bits() & 0x100 != 0 {
                 let l = membership_get_leader(m);
                 if rd::<u32>(p, 0x58C) == rd::<u32>(l, 0x58C) {
                     return 1;
                 }
             }
-            if GPtr::<u8>::addr(intel_find_task_by_type(rd::<GPtr<u8>>(p, 0x47C), 0x2BC)) as u32 != 0
-                || GPtr::<u8>::addr(intel_find_task_by_type(rd::<GPtr<u8>>(p, 0x47C), 0x2CE)) as u32 != 0
+            if GPtr::<u8>::addr(intel_find_task_by_type(Ped::from(p).intelligence().read(), 0x2BC)) as u32 != 0
+                || GPtr::<u8>::addr(intel_find_task_by_type(Ped::from(p).intelligence().read(), 0x2CE)) as u32 != 0
             {
                 return 1;
             }

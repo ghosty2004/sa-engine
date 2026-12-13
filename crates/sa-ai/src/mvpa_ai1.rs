@@ -27,6 +27,7 @@ use crate::bindings::geom_compute_route_round_entity_bbox as route_round_entity_
 use sa_world::bindings::clear_blip_for_entity as radar_clear_blip_for_entity;
 use crate::bindings::sequence_flush;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
+use sa_core::views::Vector;
 orig! {
     /// `CPedIntelligence::RestorePedDecisionMakerType` (0x600BC0)
     fn intel_restore_ped_decision_maker_type(i: GPtr<u8>) -> u32 = thiscall 0x600BC0 => crate::views::PedIntelligence::restore_ped_decision_maker_type_port;
@@ -634,6 +635,7 @@ pub fn compute_route_round_entity_bounding_box_entity(ped: Ped, e: GPtr<u8>, tar
 #[hook(addr = 0x5F1C40, conv = cdecl, name = "CPedGeometryAnalyser::CanPedTargetPed", expect = "8B 4C 24 08 8B 41 14",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn can_ped_target_ped(ped: Ped, target: GPtr<u8>, check: u32) -> u8 {
+    let ped_view = Ped::from(target);
     let p = pos(target);
     let mut pt = [0u32; 3];
     let pp = local(&mut pt);
@@ -641,7 +643,7 @@ pub fn can_ped_target_ped(ped: Ped, target: GPtr<u8>, check: u32) -> u8 {
     wr::<u32>(pp, 0, rd::<u32>(p, 0));
     wr::<u32>(pp, 4, rd::<u32>(p, 4));
     wr::<f32>(pp, 8, z);
-    let tm = rd::<GPtr<u8>>(target, 0x47C).byte_add(4);
+    let tm = ped_view.intelligence().read().byte_add(4);
     if TaskManager::from(tm).get_task_secondary(1).is_some() {
         wr::<f32>(pp, 8, f32_of(x(rd::<f32>(pp, 8)).fsub(cf(0x858624))));
     }
@@ -657,11 +659,12 @@ pub fn can_ped_target_ped(ped: Ped, target: GPtr<u8>, check: u32) -> u8 {
 #[hook(addr = 0x5F1B70, conv = cdecl, name = "CPedGeometryAnalyser::CanPedTargetPoint", expect = "83 EC 0C 56 8B 74 24 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn can_ped_target_point(ped: Ped, point: GPtr<u8>, check: u32) -> u8 {
+    let vector = Vector::from(point);
     let m = ped.matrix().get();
     let p = pos(ped.into());
-    let dx = x(rd::<f32>(point, 0)).fsub_m(rd::<f32>(p, 0));
-    let dy = x(rd::<f32>(point, 4)).fsub_m(rd::<f32>(p, 4));
-    let dz = x(rd::<f32>(point, 8)).fsub_m(rd::<f32>(p, 8));
+    let dx = x(vector.x().read()).fsub_m(rd::<f32>(p, 0));
+    let dy = x(vector.y().read()).fsub_m(rd::<f32>(p, 4));
+    let dz = x(vector.z().read()).fsub_m(rd::<f32>(p, 8));
     if check as u8 != 0 {
         let dot = dz
             .fmul_m(m.forward().z().read())

@@ -41,7 +41,8 @@ const HEADING_B: usize = 0x86FC80;
 use sa_core::field::gr32 as gu;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
@@ -54,7 +55,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn set(this: GPtr<u8>, t: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x24, t);
+    let event_handler = EventHandler::from(this);
+    event_handler.event_response_task().set_raw(t);
 }
 
 impl EventHandler {
@@ -107,6 +109,7 @@ fn drag_back(seq: GPtr<u8>, dragger: GPtr<u8>, veh: GPtr<u8>) {
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 #[allow(clippy::too_many_lines)]
 pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
+    let event_handler = EventHandler::from(this);
     let own = rd::<u8>(e, 0x1C) != 0;
     let dragger = rd::<GPtr<u8>>(e, 0x14);
     let veh = rd::<GPtr<u8>>(e, 0x18);
@@ -205,7 +208,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
     if !leave.is_null() {
         let seq2 = new_task(0x40, sequence_ctor);
         sequence_add_task(seq2, leave);
-        sequence_add_task(seq2, rd::<GPtr<u8>>(this, 0x24));
+        sequence_add_task(seq2, GPtr::<u8>::from(event_handler.event_response_task().read()));
         set(this, seq2);
     }
 }

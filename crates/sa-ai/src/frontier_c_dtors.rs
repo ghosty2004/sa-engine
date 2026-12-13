@@ -23,6 +23,7 @@ use sa_world::bindings::{enter_car_dtor, entity_clean_up_old_reference};
 use crate::views::{TaskComplexGoPickUpEntity, TaskComplexUseMobilePhone, TaskSimpleBeHitWhileMoving, TaskSimpleDieInCar, TaskSimpleGangDriveBy, TaskSimpleTogglePedThreatScanner, TaskSimpleTriggerLookAt};
 use sa_core::view::View;
 use crate::views::{TaskComplexOpenDriverDoor, TaskComplexWanderMedic, TaskSimpleWaitUntilLeaderAreaCodesMatch};
+use crate::views::TaskComplexBeCop;
 
 orig! {
     /// `CTaskSimpleDie::~CTaskSimpleDie` (0x62FB40, the complete-object destructor)
@@ -71,7 +72,8 @@ impl TaskSimpleTogglePedThreatScanner {
 /// `CTaskComplexBeCop::Destructor` (0x4994E0): vtable 0x85A428, then the `CTaskComplexWanderCop` destructor 0x460D80.
 #[sa_core::native(addr = 0x4994E0, conv = thiscall, name = "CTaskComplexBeCop::Destructor")]
 pub fn be_cop_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85A428);
+    let task_complex_be_cop = TaskComplexBeCop::from(this);
+    task_complex_be_cop.vtable().write(0x85A428);
     dtor_460d80(this);
 }
 

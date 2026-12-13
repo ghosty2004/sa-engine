@@ -29,6 +29,11 @@ orig! {
 use crate::bindings::event_fire_nearby_dtor;
 use crate::views::{EventAcquaintancePedHateBadlyLit, EventHealthReallyLow, EventInteriorUseInfo, EventLowAngerAtPlayer, EventOnFire, EventPlayerCommandToGroupAttack, EventScriptedAttractor, EventSexyVehicle, EventVehicleDamageWeapon, EventVehicleDied, EventVehicleThreat};
 use sa_core::view::View;
+use crate::views::EventVehicleHitAndRun;
+use crate::views::EventSpecial;
+use crate::views::EventHitByWaterCannon;
+use crate::views::EventHealthLow;
+use crate::views::EventDontJoinPlayerGroup;
 
 #[hook]
 impl EventVehicleDamageWeapon {
@@ -88,14 +93,15 @@ impl EventVehicleThreat {
 #[hook(addr = 0x4AEA50, conv = thiscall, name = "CEventVehicleHitAndRun::Destructor", expect = "6A FF E9 35 37 F5 FF",
        route = "L2", hazards = "heap-writes")]
 pub fn event_vehicle_hit_and_run_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_AFA8);
+    let event_vehicle_hit_and_run = EventVehicleHitAndRun::from(this);
+    event_vehicle_hit_and_run.vtable().write(0x85_AFA8);
     for off in [0x10, 0xC] {
         let e = rd::<GPtr<u8>>(this, off);
         if !e.is_null() {
             entity_clean_up_old_reference(e.into(), this.byte_add(off));
         }
     }
-    wr::<u32>(this, 0, 0x85_AB38);
+    event_vehicle_hit_and_run.vtable().write(0x85_AB38);
 }
 
 /// `CEventDontJoinPlayerGroup::Destructor` (0x609140; `push -1; jmp 0x4021BC`): vtable 0x86D0E0, releases the
@@ -103,8 +109,9 @@ pub fn event_vehicle_hit_and_run_dtor(this: GPtr<u8>) {
 /// Phase B only: the no-CD protection reads its entry bytes (0x1569A80 reads 0x609143).
 #[sa_core::native(addr = 0x609140, conv = thiscall, name = "CEventDontJoinPlayerGroup::Destructor")]
 pub fn event_dont_join_player_group_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_D0E0);
-    let e = rd::<GPtr<u8>>(this, 0xC);
+    let event_dont_join_player_group = EventDontJoinPlayerGroup::from(this);
+    event_dont_join_player_group.vtable().write(0x86_D0E0);
+    let e = GPtr::<u8>::from(event_dont_join_player_group.player().read());
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), this.byte_add(0xC));
     }
@@ -163,7 +170,8 @@ impl EventLowAngerAtPlayer {
 /// Phase B only: the no-CD protection reads its entry bytes (0x401673 reads 0x5FF461).
 #[sa_core::native(addr = 0x5FF460, conv = thiscall, name = "CEventHealthLow::Destructor")]
 pub fn event_health_low_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_CBA0);
+    let event_health_low = EventHealthLow::from(this);
+    event_health_low.vtable().write(0x86_CBA0);
     editable_response_dtor(this);
 }
 
@@ -213,14 +221,16 @@ pub fn event_escalator_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x4B1320, conv = thiscall, name = "CEventHitByWaterCannon::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
        route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_hit_by_water_cannon_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_AB38);
+    let event_hit_by_water_cannon = EventHitByWaterCannon::from(this);
+    event_hit_by_water_cannon.vtable().write(0x85_AB38);
 }
 
 /// `CEventSpecial::Destructor` (0x4B1B50, folded): only the `CEvent` vtable; 0x4B6750 reads ECX after it.
 #[hook(addr = 0x4B1B50, conv = thiscall, name = "CEventSpecial::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
        route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_special_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_AB38);
+    let event_special = EventSpecial::from(this);
+    event_special.vtable().write(0x85_AB38);
 }
 
 /// `CEventEditableResponse::~CEventEditableResponse` (0x4B5670, scalar deleting): 0x4AC480, then the inlined event

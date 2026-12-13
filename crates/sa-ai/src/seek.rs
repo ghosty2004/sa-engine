@@ -41,6 +41,7 @@ use sa_world::bindings::follow_node_route_ctor;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_simple_ctor;
 use sa_world::bindings::turn_to_face_entity_ctor as turn_to_face_ctor;
+use sa_core::views::Entity;
 orig! {
     /// `FUN_0046fee0` (0x46FEE0, `ret 8`): the seek position into `out`; returns `out`
     fn std_seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x46FEE0 => unported;
@@ -76,24 +77,25 @@ use sa_core::field::gx as gf;
 /// b7`, move state 6 just before it, and the entity reference registered when set.
 #[allow(clippy::too_many_arguments)]
 fn seek_ctor(this: GPtr<u8>, vtbl: u32, calc_vtbl: u32, extra: isize, args: [u32; 6], b7: u32, b8: u32) -> GPtr<u8> {
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
     task_complex_ctor(this.addr() as u32);
     for (off, a) in [0xC, 0x10, 0x14, 0x18].into_iter().zip(&args[..4]) {
         wr::<u32>(this, off, *a);
     }
-    wr::<u32>(this, 0, vtbl);
+    task_complex_seek_entity_standard.vtable().write(vtbl);
     wr::<u32>(this, 0x1C, args[4]);
     wr::<u32>(this, 0x20, 0);
     wr::<u32>(this, 0x24, args[5]);
     for o in [0x28, 0x2C] {
         wr::<u32>(this, o, 0);
     }
-    wr::<u8>(this, 0x30, 0);
-    wr::<u8>(this, 0x31, 0);
-    wr::<u32>(this, 0x34, 0);
-    wr::<u32>(this, 0x38, 0);
-    wr::<u8>(this, 0x3C, 0);
-    wr::<u8>(this, 0x3D, 0);
-    wr::<u32>(this, 0x40, calc_vtbl);
+    task_complex_seek_entity_standard.scan_timer().started().write_raw(0);
+    task_complex_seek_entity_standard.scan_timer().stopped().write_raw(0);
+    task_complex_seek_entity_standard.seek_timer().start_time().write(0);
+    task_complex_seek_entity_standard.seek_timer().interval().write(0);
+    task_complex_seek_entity_standard.seek_timer().started().write_raw(0);
+    task_complex_seek_entity_standard.seek_timer().stopped().write_raw(0);
+    task_complex_seek_entity_standard.entity_seek_pos_calculator().vtable().write(calc_vtbl);
     let mut o = 0x44;
     while o < 0x44 + extra {
         wr::<u32>(this, o, 0);
@@ -103,7 +105,7 @@ fn seek_ctor(this: GPtr<u8>, vtbl: u32, calc_vtbl: u32, extra: isize, args: [u32
     let f = ((b8 as u8 & 1) << 1) | (rd::<u8>(this, fo) & 0xF0) | (b7 as u8 & 1);
     wr::<u8>(this, fo, f);
     wr::<u32>(this, fo - 4, 6);
-    let e = rd::<GPtr<u8>>(this, 0xC);
+    let e = GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read());
     if !e.is_null() {
         entity_register_reference(e.into(), this.byte_add(0xC));
     }
@@ -149,10 +151,11 @@ fn seek_dist2(this: GPtr<u8>, ped: Ped) -> X87 {
 /// Not arrived: with no "slow down" radius (+0x20 == 0, NaN not equal) → 0x38A (follow node route);
 /// else `d² > s²` → 0x38A, otherwise 0x387 (go to point).
 fn far_task_type(this: GPtr<u8>, d2: X87) -> i32 {
-    if !x(rd::<f32>(this, 0x20)).fcom(gf(0x858B50)).test_parity(0x44) {
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
+    if !x(task_complex_seek_entity_standard.min_entity_dist2_d().read()).fcom(gf(0x858B50)).test_parity(0x44) {
         return 0x38A;
     }
-    let s = x(rd::<f32>(this, 0x20));
+    let s = x(task_complex_seek_entity_standard.min_entity_dist2_d().read());
     if d2.fcom(s.fmul(s)).test_any(0x41) {
         0x387
     } else {
@@ -163,14 +166,15 @@ fn far_task_type(this: GPtr<u8>, d2: X87) -> i32 {
 /// The shared `CreateNextSubTask(CPed*)` body (`ret 4`); `fo` = flags offset, `create` = the
 /// instance's `CreateSubTask`.
 pub(crate) fn seek_create_next_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
     if rd::<u32>(this, 0xC) == 0 {
         return create(this, 0x516, ped.into());
     }
-    let t = task_get_task_type(rd::<GPtr<u8>>(this, 8));
+    let t = task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()));
     match t {
         0x387 | 0x38A => {
             let d2 = seek_dist2(this, ped);
-            let r = x(rd::<f32>(this, 0x18));
+            let r = x(task_complex_seek_entity_standard.max_entity_dist2_d().read());
             if !d2.fcom(r.fmul(r)).test_any(0x41) {
                 let ty = far_task_type(this, d2);
                 return create(this, ty, ped.into());
@@ -230,15 +234,16 @@ impl TaskComplexSeekEntityXyOffset {
 
 /// The shared `CreateFirstSubTask(CPed*)` body (`ret 4`).
 pub(crate) fn seek_create_first_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
-    let iv = rd::<u32>(this, 0x14);
-    wr::<u32>(this, 0x28, g::<u32>(TIME_MS).read());
-    wr::<u32>(this, 0x2C, iv);
-    wr::<u8>(this, 0x30, 1);
-    let iv = rd::<i32>(this, 0x10);
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
+    let iv = task_complex_seek_entity_standard.scan_interval().read() as u32;
+    task_complex_seek_entity_standard.scan_timer().start_time().write(g::<u32>(TIME_MS).read());
+    task_complex_seek_entity_standard.scan_timer().interval().write(iv as i32);
+    task_complex_seek_entity_standard.scan_timer().started().write_raw(1);
+    let iv = task_complex_seek_entity_standard.seek_interval().read();
     if iv != -1 {
-        wr::<u32>(this, 0x34, g::<u32>(TIME_MS).read());
-        wr::<i32>(this, 0x38, iv);
-        wr::<u8>(this, 0x3C, 1);
+        task_complex_seek_entity_standard.seek_timer().start_time().write(g::<u32>(TIME_MS).read());
+        task_complex_seek_entity_standard.seek_timer().interval().write(iv);
+        task_complex_seek_entity_standard.seek_timer().started().write_raw(1);
     }
     if rd::<u32>(this, 0xC) == 0 {
         return create(this, 0xDB, ped.into());
@@ -247,7 +252,7 @@ pub(crate) fn seek_create_first_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, cr
         return create(this, 0x2C0, ped.into());
     }
     let d2 = seek_dist2(this, ped);
-    let r = x(rd::<f32>(this, 0x18));
+    let r = x(task_complex_seek_entity_standard.max_entity_dist2_d().read());
     if !d2.fcom(r.fmul(r)).test_parity(5) {
         wr::<u8>(this, fo, rd::<u8>(this, fo) | 4);
         ped_set_move_state(ped.into(), 1);
@@ -557,9 +562,10 @@ pub(crate) fn seek_control_sub_task_at(
     create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>,
     seek_pos: fn(GPtr<u8>, GPtr<u8>, GPtr<u8>) -> GPtr<u8>,
 ) -> GPtr<u8> {
-    let mut r = rd::<GPtr<u8>>(this, 8);
-    let e = rd::<GPtr<u8>>(this, 0xC);
-    if !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3 && ped_groups_are_in_same_group(ped.into(), e) != 0 {
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
+    let mut r = GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read());
+    let e = GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read());
+    if !e.is_null() && Entity::from(e).info().kind().get() == 3 && ped_groups_are_in_same_group(ped.into(), e) != 0 {
         let mut boat = GPtr::NULL;
         if rd::<u32>(e, 0x40) & 0x100 == 0 {
             match boat_under(ped, rd::<GPtr<u8>>(e, 0x568)) {
@@ -577,30 +583,30 @@ pub(crate) fn seek_control_sub_task_at(
                 ped_dettach_from_entity(ped.into());
             }
         } else if !boat.is_null()
-            && task_get_task_type(rd::<GPtr<u8>>(this, 8)) != 0xCB
-            && task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0
+            && task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) != 0xCB
+            && task_make_abortable(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()), ped, 1, 0) != 0
         {
             return attach_to_boat(ped, boat, xy);
         }
     }
     'f: {
-        if task_get_task_type(rd::<GPtr<u8>>(this, 8)) != 0x38A && task_get_task_type(rd::<GPtr<u8>>(this, 8)) != 0x387 {
+        if task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) != 0x38A && task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) != 0x387 {
             break 'f;
         }
         if rd::<u32>(this, 0xC) == 0 {
-            if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0 {
+            if task_make_abortable(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()), ped, 1, 0) != 0 {
                 r = GPtr::NULL;
             }
             break 'f;
         }
-        if rd::<u8>(this, 0x3C) != 0 {
-            if rd::<u8>(this, 0x3D) != 0 {
-                wr::<u32>(this, 0x34, g::<u32>(TIME_MS).read());
-                wr::<u8>(this, 0x3D, 0);
+        if task_complex_seek_entity_standard.seek_timer().started().read_raw() != 0 {
+            if task_complex_seek_entity_standard.seek_timer().stopped().read_raw() != 0 {
+                task_complex_seek_entity_standard.seek_timer().start_time().write(g::<u32>(TIME_MS).read());
+                task_complex_seek_entity_standard.seek_timer().stopped().write_raw(0);
             }
-            let end = rd::<u32>(this, 0x38).wrapping_add(rd::<u32>(this, 0x34));
+            let end = (task_complex_seek_entity_standard.seek_timer().interval().read() as u32).wrapping_add(task_complex_seek_entity_standard.seek_timer().start_time().read());
             if g::<u32>(TIME_MS).read() >= end {
-                if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0 {
+                if task_make_abortable(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()), ped, 1, 0) != 0 {
                     r = if rd::<u8>(this, fo) & 1 != 0 {
                         let t = task_new(0x1C);
                         if t.is_null() { GPtr::NULL } else { tired_ctor(t, 0x3E8) }
@@ -612,14 +618,14 @@ pub(crate) fn seek_control_sub_task_at(
             }
         }
         if xy {
-            if rd::<u8>(this, 0x30) == 0 {
+            if task_complex_seek_entity_standard.scan_timer().started().read_raw() == 0 {
                 break 'f;
             }
-            if rd::<u8>(this, 0x31) != 0 {
-                wr::<u32>(this, 0x28, g::<u32>(TIME_MS).read());
-                wr::<u8>(this, 0x31, 0);
+            if task_complex_seek_entity_standard.scan_timer().stopped().read_raw() != 0 {
+                task_complex_seek_entity_standard.scan_timer().start_time().write(g::<u32>(TIME_MS).read());
+                task_complex_seek_entity_standard.scan_timer().stopped().write_raw(0);
             }
-            let end = rd::<u32>(this, 0x2C).wrapping_add(rd::<u32>(this, 0x28));
+            let end = (task_complex_seek_entity_standard.scan_timer().interval().read() as u32).wrapping_add(task_complex_seek_entity_standard.scan_timer().start_time().read());
             if g::<u32>(TIME_MS).read() < end {
                 break 'f;
             }
@@ -627,13 +633,13 @@ pub(crate) fn seek_control_sub_task_at(
             break 'f;
         }
         let now = g::<u32>(TIME_MS).read();
-        let iv = rd::<u32>(this, 0x14);
+        let iv = task_complex_seek_entity_standard.scan_interval().read() as u32;
         let mut l = [0u32; 40];
         let lp = buf(&mut l);
         let out = lp.byte_add(0x34);
-        wr::<u32>(this, 0x28, now);
-        wr::<u32>(this, 0x2C, iv);
-        wr::<u8>(this, 0x30, 1);
+        task_complex_seek_entity_standard.scan_timer().start_time().write(now);
+        task_complex_seek_entity_standard.scan_timer().interval().write(iv as i32);
+        task_complex_seek_entity_standard.scan_timer().started().write_raw(1);
         seek_pos(this, out, ped.into());
         let d2 = if xy {
             let pp = ent_pos(ped.into());
@@ -649,20 +655,20 @@ pub(crate) fn seek_control_sub_task_at(
             f32_of(dx.fadd(dy))
         };
         let near = rdata::ONE.get();
-        if task_get_task_type(rd::<GPtr<u8>>(this, 8)) == 0x38A {
-            let s = rd::<f32>(this, 0x20);
+        if task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) == 0x38A {
+            let s = task_complex_seek_entity_standard.min_entity_dist2_d().read();
             if x(s).fcom(gf(0x858B50)).test_parity(0x44) {
                 let q = x(s).fsub_m(near);
                 if !x(d2).fcom(q.fmul(q)).test_parity(5) {
-                    if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 1, 0) != 0 {
+                    if task_make_abortable(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()), ped, 1, 0) != 0 {
                         return create(this, 0x387, ped.into());
                     }
-                    r = rd::<GPtr<u8>>(this, 8);
+                    r = GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read());
                     break 'f;
                 }
             }
             follow_node_route_set_target(
-                rd::<GPtr<u8>>(this, 8),
+                GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()),
                 ped.into(),
                 out,
                 rd::<u32>(this, 0x18),
@@ -671,9 +677,9 @@ pub(crate) fn seek_control_sub_task_at(
                 0,
             );
         } else {
-            let sub = rd::<GPtr<u8>>(this, 8);
+            let sub = GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read());
             if rd::<u8>(sub, 0x24) & 0x10 == 0 {
-                let s = rd::<f32>(this, 0x20);
+                let s = task_complex_seek_entity_standard.min_entity_dist2_d().read();
                 let mut route = false;
                 if x(s).fcom(gf(0x858B50)).test_parity(0x44) {
                     let q = x(s).fadd_m(near);
@@ -694,10 +700,10 @@ pub(crate) fn seek_control_sub_task_at(
                 }
             }
         }
-        r = rd::<GPtr<u8>>(this, 8);
+        r = GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read());
     }
-    let e = rd::<GPtr<u8>>(this, 0xC);
-    if !e.is_null() && rd::<u8>(e, 0x36) & 7 == 3 && ped_is_player(e) != 0 {
+    let e = GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read());
+    if !e.is_null() && Entity::from(e).info().kind().get() == 3 && ped_is_player(e) != 0 {
         let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
         let id = rd::<i32>(pd, 0x38);
         let gm = GPtr::<u8>::from_addr(id.wrapping_mul(0x2D4).wrapping_add(0xC09928) as u32 as usize);

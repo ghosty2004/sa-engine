@@ -37,6 +37,8 @@ use crate::views::{TaskComplexArrestPed, TaskComplexGoToPointAndStandStillTimed,
 use sa_core::view::View;
 use sa_world::views::Ped;
 use crate::views::{TaskAllocatorKillThreatsBasicRandomGroup, TaskComplexFollowPointRoute};
+use crate::views::TaskComplexDestroyCarArmed;
+use crate::views::PedGroupIntelligence;
 orig! {
     /// virtual `CTask::CreateFirstSubTask(CPed*)` of a complex task (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -306,9 +308,10 @@ impl TaskAllocatorKillThreatsBasicRandomGroup {
            expect = "55 8B EC 83 E4 F8 6A FF", route = "L2", hazards = "heap-writes,stack-residue",
            recs = "police-gang", note = "the stack tasks are Rust buffers; the SEH frame is not reproduced")]
     pub fn allocate_tasks(self, intel: GPtr<u8>) {
+        let ped_group_intelligence = PedGroupIntelligence::from(intel);
         group_intel_flush_tasks(intel, intel.byte_add(0xC), GPtr::NULL);
         group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
-        let ours = rd::<GPtr<u8>>(intel, 0);
+        let ours = GPtr::<u8>::from(ped_group_intelligence.ped_group().read());
         let members = ours.byte_add(8);
         let threat = rd::<u32>(self.ptr(), 4);
         if threat == 0 {
@@ -432,10 +435,11 @@ fn suspect_within_reach(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 #[hook(addr = 0x62DF20, conv = thiscall, name = "CTaskComplexDestroyCarArmed::CreateNextSubTask", expect = "83 EC 0C 57 8B F9 8B 47",
        route = "L2", hazards = "heap-writes", recs = "police-gang")]
 pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_complex_destroy_car_armed = TaskComplexDestroyCarArmed::from(this);
     if rd::<u32>(this, 0x10) == 0 {
         return GPtr::NULL;
     }
-    let t = task_get_type(rd::<GPtr<u8>>(this, 8));
+    let t = task_get_type(GPtr::<u8>::from(task_complex_destroy_car_armed.sub_task().read()));
     let in_car = ped.ped_flags().read().bits() & 0x200000 != 0;
     let search = |this: GPtr<u8>| {
         destroy_car_armed_calc_search(this, ped.ptr());
@@ -450,7 +454,7 @@ pub fn destroy_car_armed_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
             let wt = rd::<i32>(ped_active_weapon(ped.ptr()), 0);
             let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()));
             let mut d = [0f32; 3];
-            vector_sub(vec3f_ptr(&mut d), entity_pos(rd::<GPtr<u8>>(this, 0x10)), entity_pos(ped.ptr()));
+            vector_sub(vec3f_ptr(&mut d), entity_pos(GPtr::<u8>::from(task_complex_destroy_car_armed.veh_to_destroy().read())), entity_pos(ped.ptr()));
             let range = x(rd::<f32>(wi, 4)).to_f32();
             let sq = vector_magnitude_sqr(vec3f_ptr(&mut d));
             if !x(range).fmul_m(range).fcom(sq).test_any(0x41) {

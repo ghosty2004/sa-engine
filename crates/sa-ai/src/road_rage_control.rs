@@ -33,8 +33,9 @@ use sa_core::view::View;
        expect = "53 56 8B F1 8B 46 0C",
        route = "L2", hazards = "none", recs = "grove-walk,car-ai")]
 pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let sub = rd::<GPtr<u8>>(this, 8);
-    if rd::<u32>(this, 0xC) == 0 {
+    let task_complex_leave_any_car = TaskComplexLeaveAnyCar::from(this);
+    let sub = GPtr::<u8>::from(task_complex_leave_any_car.sub_task().read());
+    if task_complex_leave_any_car.delay_time().read() as u32 == 0 {
         task_make_abortable(sub, ped, 0, GPtr::NULL);
         return sub;
     }

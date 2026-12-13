@@ -7,6 +7,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::views::Vector;
+use sa_core::views::Entity;
 
 /// `CCover::m_aPoints` (100 x 0x1C; +0 type (int8), +0x10 entity) and `CCover::m_NumPoints`
 const COVER_POINTS: usize = 0xC197C8;
@@ -281,6 +283,8 @@ pub fn cover_update() {
 #[hook(addr = 0x698F30, conv = cdecl, name = "CCover::AddCoverPoint", expect = "A1 A4 97 C1 00 83 EC 14",
        route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk")]
 pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, dir: u32) {
+    let entity_view = Entity::from(entity);
+    let vector = Vector::from(pos);
     if g::<i32>(COVER_NUM_POINTS).read() >= 100 {
         return;
     }
@@ -307,9 +311,9 @@ pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, d
         }
         if t != 0 {
             if !pos.is_null() {
-                v = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
+                v = [vector.x().read(), vector.y().read(), vector.z().read()];
             } else if !entity.is_null() {
-                let m = rd::<GPtr<u8>>(entity, 0x14);
+                let m = GPtr::<u8>::from(entity_view.matrix().read());
                 let e = if m.is_null() { entity.byte_add(4) } else { m.byte_add(0x30) };
                 v = [rd::<f32>(e, 0), rd::<f32>(e, 4), rd::<f32>(e, 8)];
             }
@@ -344,7 +348,7 @@ pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, d
     let n = g::<u32>(COVER_NUM_POINTS);
     n.write(n.read().wrapping_add(1));
     wr::<u32>(pt, 0x10, entity.addr() as u32);
-    if !entity.is_null() && !(rd::<u8>(entity, 0x36) & 7 == 1 && rd::<u8>(entity, 0x2E) == 0) {
+    if !entity.is_null() && !(entity_view.info().kind().get() == 1 && entity_view.ipl_index().read() == 0) {
         register_reference(entity.into(), pt.byte_add(0x10));
     }
     if !pos.is_null() {

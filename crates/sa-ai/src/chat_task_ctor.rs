@@ -7,6 +7,7 @@ use crate::common::*;
 
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_complex_ctor;
+use crate::views::TaskComplexChat;
 
 /// `CTaskComplexChat` vtable
 const VTABLE: u32 = 0x8706A0;
@@ -25,16 +26,17 @@ pub fn task_complex_chat_ctor(
     stage: i32,
     context: i16,
 ) -> GPtr<u8> {
+    let task_complex_chat = TaskComplexChat::from(this);
     task_complex_ctor(this.addr() as u32);
-    wr::<u8>(this, 0xC, is_chatter);
-    wr::<i32>(this, 0x14, stage);
-    wr::<u32>(this, 0, VTABLE);
-    wr::<GPtr<u8>>(this, 0x10, partner);
-    wr::<i16>(this, 0x18, context);
+    task_complex_chat.is_chatter().write_raw(is_chatter);
+    task_complex_chat.stage().write(stage);
+    task_complex_chat.vtable().write(VTABLE);
+    task_complex_chat.chat_partner().set_raw(partner);
+    task_complex_chat.global_speech_context().write(context as u16);
     if !partner.is_null() {
         entity_register_reference(partner.into(), this.byte_add(0x10));
     }
-    wr::<u8>(this, 0x1A, 0);
-    wr::<u32>(this, 0x1C, 0);
+    task_complex_chat.task_finished().write_raw(0);
+    task_complex_chat.no_chat_timeout().write(0);
     this
 }

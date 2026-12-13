@@ -17,6 +17,8 @@ use sa_world::bindings::audio_play_loaded_mission_audio;
 use sa_world::bindings::event_group_get_event_of_type;
 use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::intel_get_task_fighting;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
 orig! {
     /// `CConversationForPed::Update()` (0x43C190)
     fn conversation_for_ped_update(c: GPtr<u8>) = thiscall 0x43C190 => unported;
@@ -42,10 +44,11 @@ const CONVERSATIONS_END: usize = 0x969360;
        route = "L2", hazards = "ax-al-return", recs = "grove-walk",
        note = "AL result, upper EAX bytes from the last callee or the state; FindPlayerPed reached through a decoded return-address-obfuscated call (0x56E210)")]
 pub fn ped_is_ready_for_conversation(this: GPtr<u8>, check_wanted: u32) -> u8 {
-    if rd::<u32>(this, 0x46C) & 0x100 != 0 {
+    let ped = Ped::from(this);
+    if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return 0;
     }
-    if !intel_get_task_fighting(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+    if !intel_get_task_fighting(ped.intelligence().read()).is_null() {
         return 0;
     }
     if check_wanted as u8 != 0 {
@@ -56,17 +59,17 @@ pub fn ped_is_ready_for_conversation(this: GPtr<u8>, check_wanted: u32) -> u8 {
             return 0;
         }
     }
-    let state = rd::<u32>(this, 0x534);
+    let state = ped.move_state().read() as u32;
     if state == 5 || state == 6 || state == 7 {
         return 0;
     }
-    if rd::<u8>(this, 0x484) == 2 {
+    if ped.created_by().read() == 2 {
         return 1;
     }
-    if !intel_find_task_by_type(rd::<GPtr<u8>>(this, 0x47C), 0x4B4).is_null() {
+    if !intel_find_task_by_type(ped.intelligence().read(), 0x4B4).is_null() {
         return 0;
     }
-    let intel = rd::<GPtr<u8>>(this, 0x47C);
+    let intel = ped.intelligence().read();
     if !event_group_get_event_of_type(intel.byte_add(0x68), 0x13).is_null() {
         return 0;
     }

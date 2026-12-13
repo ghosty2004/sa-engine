@@ -14,6 +14,9 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::TaskComplexWanderFlee;
+use crate::views::TaskComplexWanderCriminal;
+use crate::views::TaskComplexUsePairedAttractor;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -873,9 +876,10 @@ impl TaskComplexPartnerShove {
 /// partner (registered without a null check), +0x14 = lead (byte), +0x18 = pair.
 #[hook(addr = 0x6331F0, conv = thiscall, name = "CTaskComplexUsePairedAttractor::SetPartnership", expect = "56 8B F1 8B 4C 24 08")]
 pub fn paired_attractor_set_partnership(this: GPtr<u8>, partner: GPtr<u8>, lead: u32, pair: u32) {
+    let task_complex_use_paired_attractor = TaskComplexUsePairedAttractor::from(this);
     wr::<GPtr<u8>>(this, 0x10, partner);
     entity_register_reference(partner.into(), this.byte_add(0x10));
-    wr::<u8>(this, 0x14, lead as u8);
+    task_complex_use_paired_attractor.is_leader().write_raw(lead as u8);
     wr::<u32>(this, 0x18, pair);
 }
 
@@ -883,12 +887,13 @@ pub fn paired_attractor_set_partnership(this: GPtr<u8>, partner: GPtr<u8>, lead:
 /// when set; +0x14 = 0, +0x18 = 0.
 #[hook(addr = 0x633220, conv = thiscall, name = "CTaskComplexUsePairedAttractor::ClearPartnership", expect = "53 56 8B F1 8B 4E 10")]
 pub fn paired_attractor_clear_partnership(this: GPtr<u8>) {
+    let task_complex_use_paired_attractor = TaskComplexUsePairedAttractor::from(this);
     let partner = rd::<GPtr<u8>>(this, 0x10);
     if !partner.is_null() {
         entity_clean_up_old_reference(partner.into(), this.byte_add(0x10));
         wr::<u32>(this, 0x10, 0);
     }
-    wr::<u8>(this, 0x14, 0);
+    task_complex_use_paired_attractor.is_leader().write_raw(0);
     wr::<u32>(this, 0x18, 0);
 }
 
@@ -899,12 +904,13 @@ pub fn paired_attractor_clear_partnership(this: GPtr<u8>) {
 /// the other one follows with `ped`).
 #[hook(addr = 0x638AE0, conv = thiscall, name = "CTaskComplexUsePairedAttractor::SeekPartnership", expect = "83 EC 0C 56 8B F1")]
 pub fn paired_attractor_seek_partnership(this: GPtr<u8>, ped: Ped) {
-    let pairs = scripted_2d_effects_get_effect_pairs(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 4));
+    let task_complex_use_paired_attractor = TaskComplexUsePairedAttractor::from(this);
+    let pairs = scripted_2d_effects_get_effect_pairs(rd::<GPtr<u8>>(GPtr::<u8>::from(task_complex_use_paired_attractor.attractor().read()), 4));
     if rd::<i32>(pairs, 0) <= 0 {
         return;
     }
     for i in 0..4i32 {
-        let idx = rd::<i32>(this, 0x1C).wrapping_add(i).wrapping_add(4).wrapping_rem(4);
+        let idx = task_complex_use_paired_attractor.partner_progress().read().wrapping_add(i).wrapping_add(4).wrapping_rem(4);
         let pair = pairs.byte_add(idx as isize * 0x24 + 4);
         if rd::<i32>(pair, 0) == -1 {
             continue;
@@ -922,7 +928,7 @@ pub fn paired_attractor_seek_partnership(this: GPtr<u8>, ped: Ped) {
         if t.is_null() || !rd::<GPtr<u8>>(t, 0x10).is_null() || !rd::<GPtr<u8>>(this, 0x10).is_null() {
             continue;
         }
-        wr::<i32>(this, 0x1C, idx);
+        task_complex_use_paired_attractor.partner_progress().write(idx);
         paired_set_partnership(this, other, 1, pair);
         paired_set_partnership(t, ped.into(), 0, pair);
     }
@@ -1006,7 +1012,8 @@ pub fn use_attractor_partner_create_first_sub_task(this: GPtr<u8>, _ped: GPtr<u8
 /// 0x669D20 (tail jump).
 #[hook(addr = 0x65B370, conv = thiscall, name = "CTaskComplexWanderFlee::Destructor", expect = "C7 01 90 F6 86 00")]
 pub fn wander_flee_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86F690);
+    let task_complex_wander_flee = TaskComplexWanderFlee::from(this);
+    task_complex_wander_flee.vtable().write(0x86F690);
     crate::dtors::dtor_669d20(this);
 }
 
@@ -1076,6 +1083,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
 /// * [0x858C7C] < [0x858CC4] adds a `CEventVehicleToSteal(vehicle)` (Rust local) to the ped's event group.
 #[hook(addr = 0x66B4F0, conv = thiscall, name = "CTaskComplexWanderCriminal::LookForCarsToSteal", expect = "6A FF 68 F8 50 84 00")]
 pub fn wander_criminal_look_for_cars_to_steal_port(this: GPtr<u8>, ped: Ped) {
+    let task_complex_wander_criminal = TaskComplexWanderCriminal::from(this);
     let intel = PedIntelligence::from(ped.intelligence().read());
     let mut best = GPtr::<u8>::NULL;
     let mut min_d = f32::MAX;
@@ -1098,7 +1106,7 @@ pub fn wander_criminal_look_for_cars_to_steal_port(this: GPtr<u8>, ped: Ped) {
     if best.is_null() {
         return;
     }
-    wr::<u32>(this, 0x34, now().wrapping_add(30000));
+    task_complex_wander_criminal.min_next_scan_time().write(now().wrapping_add(30000));
     let r = at_site(0x66B5C7, rand);
     if xi(r).fmul_m(c(0x858C7C)).fcom(x(c(0x858CC4))).test_parity(0x5) {
         return;
@@ -1116,30 +1124,31 @@ pub fn wander_criminal_look_for_cars_to_steal_port(this: GPtr<u8>, ped: Ped) {
 /// (50 ms) and, once now >= +0x34 (unsigned), `LookForCarsToSteal(ped)` runs.
 #[hook(addr = 0x670350, conv = thiscall, name = "CTaskComplexWanderCriminal::ScanForStuff", expect = "51 56 8B F1 8A 46 30")]
 pub fn wander_criminal_scan_for_stuff(this: GPtr<u8>, ped: Ped) {
-    if rd::<u8>(this, 0x30) == 0 {
-        wr::<u32>(this, 0x28, now());
-        wr::<u32>(this, 0x2C, 0x32);
-        wr::<u8>(this, 0x30, 1);
+    let task_complex_wander_criminal = TaskComplexWanderCriminal::from(this);
+    if task_complex_wander_criminal.task_timer().started().read_raw() == 0 {
+        task_complex_wander_criminal.task_timer().start_time().write(now());
+        task_complex_wander_criminal.task_timer().interval().write(0x32);
+        task_complex_wander_criminal.task_timer().started().write_raw(1);
         let t0 = now();
         let k = rand_scaled(0x67037A, 0x870110);
-        wr::<u32>(this, 0x34, t0.wrapping_sub(k as u32));
-        if rd::<u8>(this, 0x30) == 0 {
+        task_complex_wander_criminal.min_next_scan_time().write(t0.wrapping_sub(k as u32));
+        if task_complex_wander_criminal.task_timer().started().read_raw() == 0 {
             return;
         }
     }
-    if rd::<u8>(this, 0x31) != 0 {
-        wr::<u32>(this, 0x28, now());
-        wr::<u8>(this, 0x31, 0);
+    if task_complex_wander_criminal.task_timer().stopped().read_raw() != 0 {
+        task_complex_wander_criminal.task_timer().start_time().write(now());
+        task_complex_wander_criminal.task_timer().stopped().write_raw(0);
     }
-    let end = rd::<u32>(this, 0x2C).wrapping_add(rd::<u32>(this, 0x28));
+    let end = (task_complex_wander_criminal.task_timer().interval().read() as u32).wrapping_add(task_complex_wander_criminal.task_timer().start_time().read());
     let t = now();
     if t < end {
         return;
     }
-    wr::<u32>(this, 0x28, t);
-    wr::<u32>(this, 0x2C, 0x32);
-    wr::<u8>(this, 0x30, 1);
-    if now() < rd::<u32>(this, 0x34) {
+    task_complex_wander_criminal.task_timer().start_time().write(t);
+    task_complex_wander_criminal.task_timer().interval().write(0x32);
+    task_complex_wander_criminal.task_timer().started().write_raw(1);
+    if now() < task_complex_wander_criminal.min_next_scan_time().read() {
         return;
     }
     wander_criminal_look_for_cars_to_steal(this, ped);

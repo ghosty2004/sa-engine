@@ -9,6 +9,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_core::view::View;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `CAnimBlendAssociation` finish/delete callback that does nothing (`CDefaultAnimCallback::DefaultAnimCB`).
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
@@ -123,21 +124,22 @@ fn cmp_zero(v: f32, mask: u8) -> bool {
 /// 16-bit arguments.
 #[hook(addr = 0x691FC0, conv = thiscall, name = "CTaskSimpleDuck::Constructor", expect = "56 8B F1 E8 C8 83 F8 FF")]
 pub fn duck_ctor(this: GPtr<u8>, control: u32, length: u32, whizz: u32) -> GPtr<u8> {
+    let task_simple_duck = TaskSimpleDuck::from(this);
     task_simple_ctor(this);
-    wr::<u8>(this, 0x1A, 1);
-    wr::<u8>(this, 0x1B, 1);
-    wr::<u8>(this, 0x18, 0);
-    wr::<u8>(this, 0x19, 0);
-    wr::<u32>(this, 0, 0x870BC4);
+    task_simple_duck.need_to_set_duck_flag().write_raw(1);
+    task_simple_duck.is_in_control().write(1);
+    task_simple_duck.is_finished().write(0);
+    task_simple_duck.is_aborting().write(0);
+    task_simple_duck.vtable().write(0x870BC4);
     wr::<u32>(this, 0x1C, 0);
     wr::<u32>(this, 0x20, 0);
-    wr::<u8>(this, 0x24, control as u8);
-    wr::<u8>(this, 0x25, 0xFF);
-    wr::<u32>(this, 8, sa_core::timer::TIME_MS.get());
+    task_simple_duck.duck_control_type().write(control as u8);
+    task_simple_duck.count_down_frames().write(-1);
+    task_simple_duck.start_time().write(sa_core::timer::TIME_MS.get());
     wr::<u32>(this, 0x10, 0);
     wr::<u32>(this, 0x14, 0);
-    wr::<u16>(this, 0xC, length as u16);
-    wr::<u16>(this, 0xE, whizz as u16);
+    task_simple_duck.length_of_duck().write(length as u16);
+    task_simple_duck.shot_whizzing_counter().write((whizz as u16) as i16);
     this
 }
 
@@ -345,11 +347,12 @@ impl TaskSimpleDuck {
 /// 0x38 / 0x3A: +0x14 = 0 and +0x18 = 1 when +0x19 is set.
 #[hook(addr = 0x692550, conv = cdecl, name = "CTaskSimpleDuck::DeleteDuckAnimCB", expect = "8B 44 24 08 33 D2")]
 pub fn duck_delete_duck_anim_cb(assoc: GPtr<u8>, data: GPtr<u8>) {
+    let anim_blend_association = AnimBlendAssociation::from(assoc);
     if data.is_null() || assoc.is_null() {
         return;
     }
     // Jump table 0x6925A0 indexed through the byte table 0x6925B0 (id - 0x37, 0..=0x56).
-    match i32::from(rd::<i16>(assoc, 0x2C)).wrapping_sub(0x37) {
+    match i32::from(anim_blend_association.anim_id().read()).wrapping_sub(0x37) {
         0 | 0x56 => {
             let move_null = rd::<u32>(data, 0x14) == 0;
             wr::<u32>(data, 0x10, 0);
@@ -644,24 +647,25 @@ impl TaskSimpleFight {
 /// and clears +0xA; then `~CTaskSimple`.
 #[hook(addr = 0x61C530, conv = thiscall, name = "CTaskSimpleFight::~CTaskSimpleFight", expect = "6A FF 68 38 F3 83 00")]
 pub fn fight_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86D684);
-    let t = rd::<GPtr<u8>>(this, 0x18);
+    let task_simple_fight = TaskSimpleFight::from(this);
+    task_simple_fight.vtable().write(0x86D684);
+    let t = GPtr::<u8>::from(task_simple_fight.target_entity().read());
     if !t.is_null() {
         entity_clean_up_old_reference(t.into(), this.byte_add(0x18));
     }
-    if !rd::<GPtr<u8>>(this, 0x1C).is_null() {
-        anim_set_delete_callback(rd::<GPtr<u8>>(this, 0x1C), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+    if !GPtr::<u8>::from(task_simple_fight.anim().read()).is_null() {
+        anim_set_delete_callback(GPtr::<u8>::from(task_simple_fight.anim().read()), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
     }
-    if !rd::<GPtr<u8>>(this, 0x20).is_null() {
-        anim_set_delete_callback(rd::<GPtr<u8>>(this, 0x20), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+    if !GPtr::<u8>::from(task_simple_fight.idle_anim().read()).is_null() {
+        anim_set_delete_callback(GPtr::<u8>::from(task_simple_fight.idle_anim().read()), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
     }
-    if rd::<u8>(this, 0xA) != 0 {
-        let grp = rd::<u32>(this, 0xC);
+    if task_simple_fight.anims_referenced().read_raw() != 0 {
+        let grp = task_simple_fight.required_anim_group().read();
         if grp != 0x21 {
             let groups = ANIM_ASSOC_GROUPS.get();
             let block = rd::<u32>(groups, grp.wrapping_mul(0x14) as i32 as isize);
             anim_remove_block_ref(((block.wrapping_sub(0xB5D4A0) as i32) >> 5) as u32);
-            wr::<u8>(this, 0xA, 0);
+            task_simple_fight.anims_referenced().write_raw(0);
         }
     }
     task_simple_dtor(this);

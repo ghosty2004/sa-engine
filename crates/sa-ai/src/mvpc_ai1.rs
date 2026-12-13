@@ -43,6 +43,10 @@ use crate::bindings::facial_set_request;
 use crate::bindings::membership_is_member;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
 use sa_core::bindings::mem_free_align as free_align;
+use crate::views::EventScriptCommand;
+use crate::views::EventPotentialWalkIntoVehicle;
+use crate::views::EventEditableResponse;
+use crate::views::Event;
 orig! {
     /// `CEventHandler::ComputeDamageResponse(CEvent*, CTask* active, CTask* simplest, CTask*)` (0x4C0170, `ret 0x10`)
     fn r_damage(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>, extra: GPtr<u8>) = thiscall 0x4C0170 => crate::views::EventHandler::compute_damage_response_port;
@@ -233,41 +237,42 @@ impl EventHandler {
 #[hook(addr = 0x4BC600, conv = thiscall, name = "CEventHandler::SetEventResponseTask", expect = "53 55 56 8B F1 8B 06",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_handler_set_event_response_task(this: GPtr<u8>, ev: GPtr<u8>) {
-    let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C);
-    let phys = rd::<GPtr<u8>>(this, 0x20);
+    let event_handler = EventHandler::from(this);
+    let intel = event_handler.ped().get().intelligence().read();
+    let phys = GPtr::<u8>::from(event_handler.physical_response_task().read());
     if !phys.is_null() {
         intel_add_task_phys_response(intel, phys, 1);
     }
-    if !rd::<GPtr<u8>>(this, 0x24).is_null() {
+    if !GPtr::<u8>::from(event_handler.event_response_task().read()).is_null() {
         if is_temporary_event(ev) as u8 != 0 {
-            intel_add_task_event_response_temp(intel, rd::<GPtr<u8>>(this, 0x24), 0);
+            intel_add_task_event_response_temp(intel, GPtr::<u8>::from(event_handler.event_response_task().read()), 0);
         } else {
             intel_add_task_event_response_temp(intel, GPtr::NULL, 0);
-            intel_add_task_event_response_non_temp(intel, rd::<GPtr<u8>>(this, 0x24), 0);
+            intel_add_task_event_response_non_temp(intel, GPtr::<u8>::from(event_handler.event_response_task().read()), 0);
         }
     }
-    if !rd::<GPtr<u8>>(this, 0x28).is_null() {
+    if !GPtr::<u8>::from(event_handler.attack_task().read()).is_null() {
         let tm = intel.byte_add(4);
         if TaskManager::from(tm).get_task_secondary(0).is_some() {
             let t = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(0));
-            v_make_abortable(t, Ped::from(rd::<GPtr<u8>>(this, 0)), 1, GPtr::NULL);
+            v_make_abortable(t, Ped::from(GPtr::<u8>::from(event_handler.ped().read())), 1, GPtr::NULL);
         }
-        TaskManager::from(tm).set_task_secondary(rd::<GPtr<u8>>(this, 0x28).into(), 0);
+        TaskManager::from(tm).set_task_secondary(GPtr::<u8>::from(event_handler.attack_task().read()).into(), 0);
     }
-    let t = rd::<GPtr<u8>>(this, 0x2C);
+    let t = GPtr::<u8>::from(event_handler.say_task().read());
     if !t.is_null() {
         TaskManager::from(intel.byte_add(4)).set_task_secondary(t.into(), 2);
     }
-    let t = rd::<GPtr<u8>>(this, 0x30);
+    let t = GPtr::<u8>::from(event_handler.partial_anim_task().read());
     if !t.is_null() {
         TaskManager::from(intel.byte_add(4)).set_task_secondary(t.into(), 4);
     }
     if v_has_editable_response(ev) != 0 {
-        let tm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4);
+        let tm = event_handler.ped().get().intelligence().read().byte_add(4);
         if TaskManager::from(tm).get_task_secondary(3).is_some() {
             let expr = rd::<i16>(ev, 0x10) as i32;
             if expr != -1 {
-                let tm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4);
+                let tm = event_handler.ped().get().intelligence().read().byte_add(4);
                 let facial = GPtr::<u8>::from(TaskManager::from(tm).get_task_secondary(3));
                 facial_set_request(GPtr::<u8>::addr(GPtr::from_addr((facial.addr() as u32) as usize)) as u32, expr as u32, 10000, 0xFFFF_FFFF, 0);
             }
@@ -287,7 +292,8 @@ impl EventHandler {
            route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
            note = "writes into its own argument slots 1 (AL of IsPedGoingForCarDoor) and 2 (the new task)")]
     pub fn compute_vehicle_potential_passive_collision_response(self, ev: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
-        let veh = rd::<GPtr<u8>>(ev, 0x14);
+        let event_potential_walk_into_vehicle = EventPotentialWalkIntoVehicle::from(ev);
+        let veh = GPtr::<u8>::from(event_potential_walk_into_vehicle.vehicle().read());
         if veh.is_null() || self.ped().get().ped_flags().read().bits() & 0x100 != 0 {
             return;
         }
@@ -295,7 +301,7 @@ impl EventHandler {
             return;
         }
         let target = simplest.byte_add(0xC);
-        let mut ms = rd::<i32>(ev, 0x18);
+        let mut ms = event_potential_walk_into_vehicle.move_state().read();
         if ms == 1 {
             return;
         }
@@ -318,9 +324,10 @@ impl EventHandler {
     #[hook(addr = 0x4BA7C0, conv = thiscall, name = "CEventHandler::ComputeScriptCommandResponse", expect = "53 56 8B 74 24 0C",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn compute_script_command_response(self, ev: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) {
+        let event_script_command = EventScriptCommand::from(ev);
         let ped = self.ped().get();
         let intel = PedIntelligence::from(ped.intelligence().read());
-        let slot = if rd::<i32>(ev, 0xC) == 3 { 3 } else { 4 };
+        let slot = if event_script_command.primary_task_index().read() == 3 { 3 } else { 4 };
         let cur = rd::<GPtr<u8>>(intel.ptr(), if slot == 3 { 0x10 } else { 0x14 });
         if !cur.is_null() && v_make_abortable(cur, ped, 1, ev) == 0 {
             v_make_abortable(cur, self.ped().get(), 0, ev);
@@ -353,6 +360,8 @@ impl EventHandler {
 #[hook(addr = 0x4B7CD0, conv = cdecl, name = "CInformGroupEventQueue::Add", expect = "51 53 55 56 57 8B 7C 24",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>) -> u8 {
+    let ped = Ped::from(ent);
+    let event_editable_response = EventEditableResponse::from(ev);
     let mut free = -1i32;
     for i in 0..8i32 {
         let e = g::<u8>(0xA9B018 + 0x10 * i as usize);
@@ -374,9 +383,9 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
         let gid = rd::<i32>(rd::<GPtr<u8>>(find_player_ped(-1), 0x480), 0x38);
         let m = g::<u8>((0xC09928 + gid * 0x2D4) as u32 as usize);
         delay = if ((membership_is_member(PedGroupMembership::from(m), Ped::from(ent)) as u8) as u32) as u8 == 0
-            && rd::<u8>(ent, 0x484) != 2
+            && ped.created_by().read() != 2
             && rd::<u32>(rd::<GPtr<u8>>(ev, 0x14), 0x46C) & 0x100 != 0
-            && rd::<u16>(ev, 0xE) != 0xC8
+            && event_editable_response.task_id().read() != 0xC8
         {
             5000
         } else {
@@ -437,16 +446,17 @@ pub fn compute_entity_bounding_box_corners(z: u32, e: GPtr<u8>, corners: GPtr<u8
 #[hook(addr = 0x4CECF0, conv = thiscall, name = "CAnimBlendAssociation", expect = "56 8B F1 8B 46 10 85 C0",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn anim_blend_association_dtor(this: GPtr<u8>) {
-    let nodes = rd::<GPtr<u8>>(this, 0x10);
+    let event_handler = EventHandler::from(this);
+    let nodes = GPtr::<u8>::from(event_handler.history().stored_event_active().read());
     wr::<u32>(this, 0, 0x85C6D0);
     if !nodes.is_null() {
         free_align(nodes);
     }
-    let prev = rd::<GPtr<u8>>(this, 8);
+    let prev = GPtr::<u8>::from(event_handler.history().current_non_temp_event().read());
     if !prev.is_null() {
-        wr::<u32>(prev, 0, rd::<u32>(this, 4));
+        Event::from(prev).vtable().write(rd::<u32>(this, 4));
     }
-    let next = rd::<GPtr<u8>>(this, 4);
+    let next = GPtr::<u8>::from(event_handler.history().aborted_task().read());
     if !next.is_null() {
         wr::<u32>(next, 4, rd::<u32>(this, 8));
     }
@@ -513,6 +523,7 @@ pub fn vehicle_model_info_ctor(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x4C94C0, conv = thiscall, name = "FUN_004c94c0", expect = "8B 51 08 56 32 C0",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn vehicle_structure_pool_new(this: GPtr<u8>) -> GPtr<u8> {
+    let event_handler = EventHandler::from(this);
     let size = rd::<i32>(this, 8);
     let mut wrapped = false;
     loop {
@@ -525,21 +536,21 @@ pub fn vehicle_structure_pool_new(this: GPtr<u8>) -> GPtr<u8> {
             }
             wrapped = true;
         }
-        let flags = rd::<GPtr<u8>>(this, 4);
+        let flags = GPtr::<u8>::from(event_handler.history().aborted_task().read());
         let i = rd::<i32>(this, 0xC) as isize;
         if rd::<u8>(flags, i) & 0x80 != 0 {
             break;
         }
     }
     let i = rd::<i32>(this, 0xC) as isize;
-    let flags = rd::<GPtr<u8>>(this, 4);
+    let flags = GPtr::<u8>::from(event_handler.history().aborted_task().read());
     wr::<u8>(flags, i, rd::<u8>(flags, i) & 0x7F);
     let i = rd::<i32>(this, 0xC) as isize;
-    let flags = rd::<GPtr<u8>>(this, 4);
+    let flags = GPtr::<u8>::from(event_handler.history().aborted_task().read());
     let b = rd::<u8>(flags, i);
     wr::<u8>(flags, i, (b & 0x80) | (b.wrapping_add(1) & 0x7F));
     let i = rd::<i32>(this, 0xC);
-    rd::<GPtr<u8>>(this, 0).byte_add(i.wrapping_mul(0x314) as isize)
+    GPtr::<u8>::from(event_handler.ped().read()).byte_add(i.wrapping_mul(0x314) as isize)
 }
 
 /// `FUN_004c7410` (0x4C7410): the `CVehicleStructure` destructor: for each of the i8 count (+0x30C, re-read every

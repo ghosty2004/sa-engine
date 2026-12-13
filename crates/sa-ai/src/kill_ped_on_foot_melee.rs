@@ -79,7 +79,8 @@ impl TaskSimpleFightingControl {
        route = "L2", hazards = "heap-writes",
        note = "the stack CTaskSimpleStandStill is zero-initialised before its constructor; the SEH frame is not reproduced")]
 pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
-    let target = || rd::<GPtr<u8>>(this, 0xC);
+    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
+    let target = || GPtr::<u8>::from(task_simple_fighting_control.target().read());
     match ty {
         0xF4 => {
             wr::<i32>(this, 0x34, -1);
@@ -139,7 +140,7 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped)
             if t.is_null() {
                 t
             } else {
-                TaskSimpleFightingControl::from(t).constructor(target(), rd::<u32>(this, 0x24), rd::<u32>(this, 0x20))
+                TaskSimpleFightingControl::from(t).constructor(target(), rd::<u32>(this, 0x24), task_simple_fighting_control.some_time().read())
             }
         }
         0x516 => {
@@ -175,16 +176,17 @@ fn range_vs_distance(this: GPtr<u8>, ped: Ped, range_off: isize) -> sa_math::x87
        route = "L2", hazards = "heap-writes",
        note = "the range is stored into the ped argument slot by the original")]
 pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
     let sub = rd::<GPtr<u8>>(this, 8);
     ped_say(ped.into(), 0x59, 0, 1.0, 0, 0, 0);
     if rd::<u8>(this, 0x31) != 0 {
         return task_create_first_sub_task(this, ped);
     }
-    let target = rd::<GPtr<u8>>(this, 0xC);
+    let target = GPtr::<u8>::from(task_simple_fighting_control.target().read());
     if target.is_null() || !x(rd::<f32>(target, 0x540)).fcom(x(rdata::ZERO.get())).test_parity(0x41) {
         return GPtr::NULL;
     }
-    let in_water = || rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x40) & 0x100 != 0;
+    let in_water = || rd::<u32>(GPtr::<u8>::from(task_simple_fighting_control.target().read()), 0x40) & 0x100 != 0;
     let abort_and = |ty: u32| {
         if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.into(), 1, GPtr::NULL) != 0 {
             create_sub_task(this, ty, ped)
@@ -234,14 +236,15 @@ pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr
        route = "L2", hazards = "heap-writes",
        note = "the arrive range is stored into the ped argument slot by the original (pause case)")]
 pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    if rd::<GPtr<u8>>(this, 0xC).is_null() {
+    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
+    if GPtr::<u8>::from(task_simple_fighting_control.target().read()).is_null() {
         return GPtr::NULL;
     }
     let stay = || ped.ped_flags().read().bits() & 0x20_0000 != 0;
     match task_get_type(rd::<GPtr<u8>>(this, 8)) {
         0x38B => create_sub_task(this, 0x3FB, ped),
         0xCB | 0xF4 => {
-            if rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x40) & 0x100 != 0 {
+            if rd::<u32>(GPtr::<u8>::from(task_simple_fighting_control.target().read()), 0x40) & 0x100 != 0 {
                 create_sub_task(this, 0xCB, ped)
             } else {
                 task_create_first_sub_task(this, ped)
@@ -267,9 +270,9 @@ pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> 
             }
             calculate_search_position_and_ranges(this, ped);
             let p = entity_pos(ped.into());
-            let dx = x(rd::<f32>(this, 0x10)).fsub_m(rd::<f32>(p, 0));
-            let dy = x(rd::<f32>(this, 0x14)).fsub_m(rd::<f32>(p, 4));
-            let dz = x(rd::<f32>(this, 0x18)).fsub_m(rd::<f32>(p, 8));
+            let dx = x(task_simple_fighting_control.angle_rad().read()).fsub_m(rd::<f32>(p, 0));
+            let dy = x(task_simple_fighting_control.max_attack_range().read()).fsub_m(rd::<f32>(p, 4));
+            let dz = x(task_simple_fighting_control.unk3().read()).fsub_m(rd::<f32>(p, 8));
             let r = x(rd::<f32>(this, 0x1C));
             let sq = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
             if r.fmul(r).fcom(sq).test_parity(0x05) {

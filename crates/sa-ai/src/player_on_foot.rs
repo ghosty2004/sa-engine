@@ -17,6 +17,7 @@ use crate::common::*;
 use sa_anim::manager::{anim_blocks, assoc_group};
 use sa_core::view::View;
 use crate::bindings::intel_clear_task_duck_secondary;
+use sa_input::views::Pad;
 
 /// `CTimer::m_FrameCounter` (0xB7CB4C)
 const TIMER_FRAME_COUNTER: usize = 0xB7CB4C;
@@ -397,7 +398,7 @@ impl TaskSimplePlayerOnFoot {
             || ped.ped_flags().read().bits() & 0x0400_0000 != 0
             || ped.ped_flags4().read().bits() & 2 != 0
             || !intel_get_task_hold(intel(ped), 0).is_null()
-            || rd::<u16>(pad, 0x10E) != 0
+            || Pad::from(pad).disable_player_controls().read().bits() != 0
             || ped.move_state().read() > 1;
         if busy || !matches!(ped.anim_group().read(), 0x36..=0x38) {
             pad_set_touched(pad);
@@ -649,7 +650,7 @@ impl TaskSimplePlayerOnFoot {
         }
         let pad = player_get_pad(ped.into());
         let (lr, ud);
-        if (rd::<u32>(rd::<GPtr<u8>>(gun, 0x30), 0x18) >> 2) & 1 != 0 && game_logic_is_player_use_2player_controls(ped.into()) == 0 {
+        if (rd::<u32>(GPtr::<u8>::from(TaskSimpleUseGun::from(gun).weapon_info().read()), 0x18) >> 2) & 1 != 0 && game_logic_is_player_use_2player_controls(ped.into()) == 0 {
             if camera_using_1st_person_weapon_mode(GPtr::from_addr(THE_CAMERA)) != 0 {
                 ud = f32::from(pad_get_ped_walk_up_down_ped(pad, ped.into()) as i16);
                 lr = f32::from(pad_get_ped_walk_left_right_ped(pad, ped.into()) as i16);

@@ -21,6 +21,7 @@ use sa_world::bindings::ik_look_at;
 use sa_world::bindings::intel_get_task_fighting;
 use sa_world::bindings::kill_ped_on_foot_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
+use crate::views::EventDeadPed;
 orig! {
     /// `CEvent::GetSourceEntity` (vtable +0x28)
     fn v_event_source(e: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x28 => unported;
@@ -47,7 +48,8 @@ const FLEE_ENT_C: usize = 0x86F668;
 use sa_core::field::gr32 as gu;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 use sa_world::world::common::entity_pos as pos_ptr;
@@ -62,7 +64,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn set(this: GPtr<u8>, t: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x24, t);
+    let event_handler = EventHandler::from(this);
+    event_handler.event_response_task().set_raw(t);
 }
 
 fn smart_flee(other: GPtr<u8>, b: u32) -> GPtr<u8> {
@@ -81,7 +84,8 @@ impl EventHandler {
     #[hook(addr = 0x4b9470, conv = thiscall, name = "CEventHandler::ComputeDeadPedResponse", expect = "64 A1 00 00 00 00",
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_dead_ped_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let dead = rd::<GPtr<u8>>(e, 0x14);
+        let event_dead_ped = EventDeadPed::from(e);
+        let dead = GPtr::<u8>::from(event_dead_ped.ped().read());
         if dead.is_null() {
             return;
         }
@@ -109,7 +113,7 @@ impl EventHandler {
             ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_DEAD_PED as usize), ped(self.ptr()), dead, 500, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
             return;
         }
-        match i32::from(rd::<i16>(e, 0xE)) {
+        match i32::from(event_dead_ped.task_id().read() as i16) {
             200 => set(self.ptr(), GPtr::NULL),
             0x258 => set(self.ptr(), new_task(0x3C, |t| investigate_dead_ped_ctor(t, dead))),
             0x1AB => set(self.ptr(), new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
@@ -196,6 +200,7 @@ impl EventHandler {
 #[hook(addr = 0x4c3790, conv = thiscall, name = "CEventHandler::Flush", expect = "56 8B F1 8B 4E 20",
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_flush(this: GPtr<u8>) {
+    let event_handler = EventHandler::from(this);
     for o in [0x20isize, 0x24, 0x28, 0x2C, 0x30, 0xC, 8] {
         let t = rd::<GPtr<u8>>(this, o);
         if !t.is_null() {
@@ -203,10 +208,10 @@ pub fn handler_flush(this: GPtr<u8>) {
         }
         wr::<GPtr<u8>>(this, o, GPtr::NULL);
     }
-    let t = rd::<GPtr<u8>>(this, 0x10);
+    let t = GPtr::<u8>::from(event_handler.history().stored_event_active().read());
     if !t.is_null() {
         v_delete(t, 1);
-        wr::<GPtr<u8>>(this, 0x10, GPtr::NULL);
+        event_handler.history().stored_event_active().set_raw(GPtr::NULL);
     }
 }
 

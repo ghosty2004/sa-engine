@@ -55,6 +55,11 @@ use sa_world::bindings::leave_car_and_flee_ctor;
 use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::ped_get_weapon_slot;
 use sa_world::bindings::vector_scale;
+use crate::views::EventVehicleDamage;
+use crate::views::EventVehicleCollision;
+use crate::views::EventGunShot;
+use crate::views::EventGunAimedAt;
+use sa_core::views::Entity;
 orig! {
     fn scream_in_car_then_leave_ctor(t: GPtr<u8>, veh: GPtr<u8>, a: i32) -> GPtr<u8> = thiscall 0x63C240 => unported;
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -106,7 +111,8 @@ use sa_core::field::gr32 as gu;
 use sa_core::field::gf;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let event_handler = EventHandler::from(this);
+    GPtr::<u8>::from(event_handler.ped().read())
 }
 
 fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
@@ -115,7 +121,8 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn set(this: GPtr<u8>, t: GPtr<u8>) {
-    wr::<GPtr<u8>>(this, 0x24, t);
+    let event_handler = EventHandler::from(this);
+    event_handler.event_response_task().set_raw(t);
 }
 
 fn smart_flee(other: GPtr<u8>, b: u32) -> GPtr<u8> {
@@ -155,14 +162,15 @@ impl EventHandler {
 #[hook(addr = 0x4bc710, conv = thiscall, name = "CEventHandler::ComputeShotFiredResponse", expect = "64 A1 00 00 00 00",
        this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn handler_compute_shot_fired_response(this: GPtr<u8>, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-    let shooter = rd::<GPtr<u8>>(e, 0x14);
+    let event_gun_shot = EventGunShot::from(e);
+    let shooter = GPtr::<u8>::from(event_gun_shot.fired_by().read());
     if shooter.is_null() {
         return;
     }
     let other_kind = |this: GPtr<u8>| {
         rd::<u8>(shooter, 0x36) & 7 == 3 && rd::<u32>(shooter, 0x598) != rd::<u32>(ped(this), 0x598)
     };
-    match i32::from(rd::<i16>(e, 0xE)) {
+    match i32::from(event_gun_shot.task_id().read() as i16) {
         200 => set(this, GPtr::NULL),
         0x19F => {
             if !intel_get_task_duck(rd::<GPtr<u8>>(ped(this), 0x47C), 1).is_null() {
@@ -264,7 +272,8 @@ impl EventHandler {
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     #[allow(clippy::too_many_lines)]
     pub fn compute_gun_aimed_at_response(self, e: GPtr<u8>, active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let aimer = rd::<GPtr<u8>>(e, 0x14);
+        let event_gun_aimed_at = EventGunAimedAt::from(e);
+        let aimer = GPtr::<u8>::from(event_gun_aimed_at.aimed_by().read());
         if ped_is_player(ped(self.ptr())) != 0 {
             return;
         }
@@ -286,9 +295,9 @@ impl EventHandler {
             && ped_is_player(aimer) != 0
             && intel_is_friendly_with(rd::<GPtr<u8>>(ped(self.ptr()), 0x47C), aimer) == 0
         {
-            wr::<i16>(e, 0xE, 0x3E8);
+            event_gun_aimed_at.task_id().write(0x3e8);
         }
-        match i32::from(rd::<i16>(e, 0xE)) {
+        match i32::from(event_gun_aimed_at.task_id().read() as i16) {
             200 => set(self.ptr(), GPtr::NULL),
             0x19C => set(self.ptr(), new_task(0x20, cower_ctor)),
             0x19D => set(self.ptr(), new_task(0x34, |t| hands_up_ctor(t, 5000))),
@@ -536,18 +545,19 @@ impl EventHandler {
            note = "the WalkRoundCar bool dword carries the impulse's upper bytes (see doc)")]
     #[allow(clippy::too_many_lines)]
     pub fn compute_vehicle_collision_response(self, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
-        let veh = rd::<GPtr<u8>>(e, 0x14);
+        let event_vehicle_collision = EventVehicleCollision::from(e);
+        let veh = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
         if veh.is_null() {
             return;
         }
         let p = ped(self.ptr());
         wr::<u32>(p, 0x470, rd::<u32>(p, 0x470) & 0xF7FF_FFFF);
-        let vx = x(rd::<f32>(veh, 0x44));
-        let vy = x(rd::<f32>(veh, 0x48));
-        let vz = x(rd::<f32>(veh, 0x4C));
+        let vx = x(Vehicle::from(veh).move_speed().x().read());
+        let vy = x(Vehicle::from(veh).move_speed().y().read());
+        let vz = x(Vehicle::from(veh).move_speed().z().read());
         let speed = f32_of(vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt());
         let mut impulse = rd::<u32>(e, 0x10);
-        if rd::<i16>(e, 0xE) == 1 {
+        if event_vehicle_collision.evade_type().read() == 1 {
             let t = task_new(0x1C);
             if !t.is_null() {
                 let mut tmp = [0u32; 3];
@@ -604,7 +614,7 @@ impl EventHandler {
                 return;
             }
             let target = simplest.byte_add(0xC);
-            let mut ms = i32::from(rd::<i8>(e, 0x30));
+            let mut ms = i32::from(event_vehicle_collision.move_state().read());
             if ms == 1 {
                 return;
             }
@@ -613,7 +623,7 @@ impl EventHandler {
             }
             let door = intel_is_ped_going_for_car_door(rd::<GPtr<u8>>(ped(self.ptr()), 0x47C));
             let flag = (impulse & 0xFFFF_FF00) | u32::from(door);
-            set(self.ptr(), new_task(0x58, |t| walk_round_car_ctor(t, ms, target, veh, flag, i32::from(rd::<i8>(e, 0x31)) as u32)));
+            set(self.ptr(), new_task(0x58, |t| walk_round_car_ctor(t, ms, target, veh, flag, i32::from(event_vehicle_collision.direction_to_walk_round_car().read() as i8) as u32)));
             self.anger_check(veh.into());
             return;
         }
@@ -622,7 +632,7 @@ impl EventHandler {
             let p = ped(self.ptr());
             let pd = rd::<GPtr<u8>>(p, 0x480);
             let zero = !x(rd::<f32>(pd, 0x14)).fcom(x(gf(K_ZERO))).test_parity(0x44);
-            if zero && !rd::<GPtr<u8>>(veh, 0x460).is_null() {
+            if zero && !GPtr::<u8>::from(Vehicle::from(veh).driver().read()).is_null() {
                 player_ped_annoy_player_ped(p, 0);
                 ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_VEHICLE_COLLISION as usize), ped(self.ptr()), veh, 1300, (-1i32 as u32) as i32, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
                 let wtype = || rd::<u32>(p, 0x5A0 + 0x1C * isize::from(rd::<i8>(p, 0x718)));
@@ -682,18 +692,19 @@ impl EventHandler {
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     #[allow(clippy::too_many_lines)]
     pub fn compute_vehicle_damage_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
-        let damager = rd::<GPtr<u8>>(e, 0x18);
+        let event_vehicle_damage = EventVehicleDamage::from(e);
+        let damager = GPtr::<u8>::from(event_vehicle_damage.attacker().read());
         let own = rd::<GPtr<u8>>(ped(self.ptr()), 0x58C);
-        if own.is_null() || own != rd::<GPtr<u8>>(e, 0x14) {
+        if own.is_null() || own != GPtr::<u8>::from(event_vehicle_damage.vehicle().read()) {
             return;
         }
-        let kind = || rd::<u8>(damager, 0x36) & 7;
+        let kind = || Entity::from(damager).info().kind().get();
         let own_veh = || rd::<GPtr<u8>>(ped(self.ptr()), 0x58C);
         let flee_scene = || new_task(0x2C, |t| car_drive_mission_flee_scene_ctor(t, own_veh()));
         let flee_own = || new_task(0x40, |t| {
             smart_flee_entity_ctor(t, own_veh(), 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
         });
-        match i32::from(rd::<i16>(e, 0xE)) {
+        match i32::from(event_vehicle_damage.task_id().read() as i16) {
             0xF4 => {
                 let idx = i32::from(rd::<i8>(rd::<GPtr<u8>>(ped(self.ptr()), 0x47C), 0xD0));
                 if idx < 0 || g::<u32>(TASK_SEQUENCES + (idx as usize) * 0x40).read() == 0 {
@@ -722,7 +733,7 @@ impl EventHandler {
                 if find_player_ped(-1) == src
                     && scripts_is_player_on_a_mission() != 0
                     && rd::<u8>(ped(self.ptr()), 0x484) == 1
-                    && rd::<i32>(e, 0x1C) == 0x31
+                    && event_vehicle_damage.weapon_type().read() == 0x31
                 {
                     set(self.ptr(), flee_scene());
                     return;

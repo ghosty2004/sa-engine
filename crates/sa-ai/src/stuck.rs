@@ -12,6 +12,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::PedStuckChecker;
 
 /// `CTimer::ms_fTimeStep` (owned by CTimer).
 const TIME_STEP: usize = 0xB7CB5C;
@@ -101,11 +102,12 @@ enum Next {
 /// down to pos.z - 1 puts the ped on the ground (unless flagged +0x470 bit 0x200000 and the ground is not more
 /// than 1.0 below, or hit upwards by a ped), and the ped becomes standing; on the other frames the state is 1.
 fn stuck(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
+    let ped_stuck_checker = PedStuckChecker::from(this);
     let fc = g::<u32>(FRAME_COUNTER).read();
     let seed = rd::<u8>(ped, 0x20) as u32;
     if seed.wrapping_add(fc).wrapping_add(3) & 7 != 0 {
         let _ = rd::<u32>(ped, 0x480); // dead store into a local (0x602FC1)
-        wr::<u16>(this, 0xE, 1);
+        ped_stuck_checker.state().write(1);
         return Next::Tail;
     }
     let p = pos(ped);
@@ -153,6 +155,7 @@ fn probe(ped: GPtr<u8>, v: &mut [u32; 3], cp: &mut [u32; 11], ent: &mut [u32; 1]
 /// movement (`V = normalise(-D.y, D.x, 1)`), stand the ped on the better side, push it away from the higher side
 /// (`ApplyMoveForce(4 V.x, 4 V.y, 4)`), move it by `V / 4` (with V.z = 1) and turn it to the push direction.
 fn push_out(this: GPtr<u8>, ped: Ped, cnt: f32, d: &[u32; 3]) -> Next {
+    let ped_stuck_checker = PedStuckChecker::from(this);
     let e = ped.collided_entities().at(0).get();
     if e.is_null() || rd::<u8>(e.ptr(), 0x36) & 7 != 1 || !stuck_vertically(cnt, fv(d, 2)) {
         return Next::Tail;
@@ -208,12 +211,13 @@ fn push_out(this: GPtr<u8>, ped: Ped, cnt: f32, d: &[u32; 3]) -> Next {
         ped.aiming_rotation().write(h);
         placeable_set_orientation(ped.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(h.to_bits()));
     }
-    wr::<u16>(this, 0xE, 2);
+    ped_stuck_checker.state().write(2);
     Next::Tail
 }
 
 /// Steps 2..8 of the spec (0x602C59-0x60341E).
 fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
+    let ped_stuck_checker = PedStuckChecker::from(this);
     if rd::<u8>(ped, 0x46C) & 1 != 0 || (rd::<u32>(ped, 0x46C) >> 1) & 1 != 0 {
         return Next::Reset;
     }
@@ -228,10 +232,10 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
         return Next::Reset;
     }
     let mut d = [0u32; 3];
-    let n = rd::<u16>(this, 0xC);
+    let n = ped_stuck_checker.radius().read();
     if n > 10000 || n == 0 {
-        wr::<u16>(this, 0xC, 1);
-        wr::<u16>(this, 0xE, 0);
+        ped_stuck_checker.radius().write(1);
+        ped_stuck_checker.state().write(0);
         let p = pos(ped);
         for k in 0..3isize {
             wr::<u32>(this, 4 * k, rd::<u32>(p, 4 * k));
@@ -240,10 +244,10 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
         let mut tmp = [0u32; 3];
         let r = vector_sub(local(&mut tmp), pos(ped), this);
         d = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
-        wr::<u16>(this, 0xC, n.wrapping_add(1));
+        ped_stuck_checker.radius().write(n.wrapping_add(1));
     }
     let t = time_step();
-    let cnt = rd::<u16>(this, 0xC) as f32; // fild; fstp dword (exact)
+    let cnt = ped_stuck_checker.radius().read() as f32; // fild; fstp dword (exact)
     let q = cf(0x858B90).fmul(t).fdivr_m(rdata::FIFTY.get());
     if !x(cnt).fcom(q).test_any(0x41) {
         let m = X87::from_f64_exact(vector_squared_magnitude(local(&mut d)).to_f64());
@@ -276,17 +280,18 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
 /// (a stack object in the original, 0x10 bytes: a zeroed local here) and the result is true.
 #[hook(addr = 0x602C00, conv = thiscall, name = "CPedStuckChecker::TestPedStuck", expect = "6A FF 64 A1 00 00 00 00")]
 pub fn test_ped_stuck(this: GPtr<u8>, ped: Ped, events: GPtr<u8>) -> u8 {
+    let ped_stuck_checker = PedStuckChecker::from(this);
     let st = ped.ped_state().read();
     if rd::<u8>(ped.ptr(), 0x1C) & 1 == 0 || !ped.attached_to().get().is_null() || st == 0x36 || st == 0x37 {
-        wr::<u16>(this, 0xC, 0);
-        wr::<u16>(this, 0xE, 0);
+        ped_stuck_checker.radius().write(0);
+        ped_stuck_checker.state().write(0);
         return 0;
     }
     if let Next::Reset = body(this, ped.into()) {
-        wr::<u16>(this, 0xC, 0);
-        wr::<u16>(this, 0xE, 0);
+        ped_stuck_checker.radius().write(0);
+        ped_stuck_checker.state().write(0);
     }
-    if rd::<u16>(this, 0xE) == 0 {
+    if ped_stuck_checker.state().read() == 0 {
         return 0;
     }
     if !event_group_get_event_of_type(events, 0x42).is_null() {

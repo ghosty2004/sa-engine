@@ -79,11 +79,13 @@ use sa_core::field::ptr_of as buf;
 use sa_world::world::common::entity_pos as pos_ptr;
 
 fn target(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0x10)
+    let task_complex_kill_ped_on_foot = TaskComplexKillPedOnFoot::from(this);
+    GPtr::<u8>::from(task_complex_kill_ped_on_foot.target().read())
 }
 
 fn sub(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 8)
+    let task_complex_kill_ped_on_foot = TaskComplexKillPedOnFoot::from(this);
+    GPtr::<u8>::from(task_complex_kill_ped_on_foot.sub_task().read())
 }
 
 use sa_world::world::cworld::in_vehicle;
@@ -180,7 +182,8 @@ impl TaskComplexKillPedOnFoot {
 #[hook(addr = 0x620EF0, conv = thiscall, name = "FUN_00620ef0", expect = "6A FF 68 68 F6 83 00",
        unverified = "carjack-1-r", route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn kill_ped_on_foot_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86D894);
+    let task_complex_kill_ped_on_foot = TaskComplexKillPedOnFoot::from(this);
+    task_complex_kill_ped_on_foot.vtable().write(0x86D894);
     let t = target(this);
     if !t.is_null() {
         entity_clean_up_old_reference(t.into(), this.byte_add(0x10));

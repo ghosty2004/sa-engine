@@ -47,6 +47,9 @@ use sa_world::world::cworld::PLAYER_IN_FOCUS;
 use sa_world::views::Ped;
 use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags3;
+use sa_anim::views::PedIkFlags;
+use sa_core::views::MatrixLink;
+use sa_core::views::Entity;
 
 orig! {
     /// `CTaskComplexGoToPointAnyMeans::CreateSubTask(int32 type, CPed*)` (0x6705D0, `ret 8`)
@@ -459,6 +462,7 @@ impl TaskComplexSunbathe {
            this = "CTaskComplexSunbathe",
            route = "L2", hazards = "none")]
     pub fn control_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
+        let ped_view = Ped::from(ped);
         if self.aborted().read() {
             return GPtr::NULL;
         }
@@ -479,8 +483,8 @@ impl TaskComplexSunbathe {
             }
         }
         if self.bathing().read() {
-            wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 8);
-            wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x10_0000);
+            ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
+            ped_view.ped_flags3().update(|f| f | PedFlags3::FALLEN_DOWN);
         }
         if can_sunbathe() as u8 == 0 {
             if self.bathing_timer().started().read() {
@@ -657,11 +661,12 @@ impl EntitySeekPosCalculatorRadiusAngleOffset {
            expect = "83 EC 18 56 8B 74 24 24", this = "CEntitySeekPosCalculatorRadiusAngleOffset",
            route = "L2", hazards = "x87-transcendental")]
     pub fn compute_entity_seek_pos(self, ped: GPtr<u8>, entity: GPtr<u8>, out: GPtr<u8>) {
-        let m = rd::<GPtr<u8>>(entity, 0x14);
+        let entity_view = Entity::from(entity);
+        let m = GPtr::<u8>::from(entity_view.matrix().read());
         let (fx, fy) = if !m.is_null() {
-            (rd::<f32>(m, 0x10), rd::<f32>(m, 0x14))
+            (MatrixLink::from(m).forward().x().read(), MatrixLink::from(m).forward().y().read())
         } else {
-            let h = x(rd::<f32>(entity, 0x10));
+            let h = x(entity_view.placement().heading().read());
             (h.fsin().fchs().to_f32(), h.fcos().to_f32())
         };
         let a0 = general_get_radian_angle_between_points(fx, fy, 0.0, 0.0).to_f32();
@@ -673,7 +678,7 @@ impl EntitySeekPosCalculatorRadiusAngleOffset {
         let dx = s.fmul_m(r);
         let dy = x(r).fmul_m(c);
         let dz = x(r).fmul_m(rdata::ZERO.get()).to_f32();
-        let m = rd::<GPtr<u8>>(entity, 0x14);
+        let m = GPtr::<u8>::from(entity_view.matrix().read());
         let p = if m.is_null() { entity.byte_add(4) } else { m.byte_add(0x30) };
         let mut t = [
             dx.fadd_m(rd::<f32>(p, 0)).to_f32(),
@@ -960,6 +965,7 @@ impl TaskComplexFallToDeath {
        this = "CTaskSimpleJetPack",
        unverified = "frontier2-a9-r", route = "L2", hazards = "heap-writes")]
 pub fn jet_pack_do_effect(this: GPtr<u8>, ped: Ped) {
+    let task_simple_jet_pack = TaskSimpleJetPack::from(this);
     let clump = ped.rw_object().read();
     if !clump.is_null() {
         let mat = rd::<GPtr<u8>>(clump, 4).byte_add(0x10);
@@ -991,24 +997,24 @@ pub fn jet_pack_do_effect(this: GPtr<u8>, ped: Ped) {
         if rd::<u32>(this, o) == 0 {
             continue;
         }
-        let f = clump_get_frame_from_name(rd::<GPtr<u8>>(this, 0x40), GPtr::from_addr(name));
+        let f = clump_get_frame_from_name(GPtr::<u8>::from(task_simple_jet_pack.jet_pack_clump().read()), GPtr::from_addr(name));
         let ltm = frame_get_ltm(f);
         fx_system_set_matrix(rd::<GPtr<u8>>(this, o), ltm);
         fx_set_offset_pos(rd::<GPtr<u8>>(this, o), GPtr::from_addr(0xC195D8));
     }
-    let on = rd::<u8>(this, 0xE) != 0 || fcom_ne(x(rd::<f32>(this, 0x10)), x(rdata::ZERO.get()));
+    let on = task_simple_jet_pack.thrust_fwd().read() as u8 != 0 || fcom_ne(x(task_simple_jet_pack.thrust_strafe().read()), x(rdata::ZERO.get()));
     let v = xi(i32::from(on));
-    let key = rd::<f32>(this, 0x6C);
+    let key = task_simple_jet_pack.fx_key_time().read();
     let step = rdata::ONE_TENTH.get();
     if gt(v, x(key)) {
         let n = x(key).fadd_m(step);
-        wr::<f32>(this, 0x6C, n.to_f32());
+        task_simple_jet_pack.fx_key_time().write(n.to_f32());
         if gt(n, x(rdata::ONE.get())) {
             wr::<u32>(this, 0x6C, 0x3F80_0000);
         }
     } else if lt(v, x(key)) {
         let n = x(key).fsub_m(step);
-        wr::<f32>(this, 0x6C, n.to_f32());
+        task_simple_jet_pack.fx_key_time().write(n.to_f32());
         if lt(n, x(rdata::ZERO.get())) {
             wr::<u32>(this, 0x6C, 0);
         }
@@ -1016,7 +1022,7 @@ pub fn jet_pack_do_effect(this: GPtr<u8>, ped: Ped) {
     for o in [0x64, 0x68] {
         let fx = rd::<GPtr<u8>>(this, o);
         if !fx.is_null() {
-            fx_set_const_time(fx, 1, rd::<f32>(this, 0x6C));
+            fx_set_const_time(fx, 1, task_simple_jet_pack.fx_key_time().read());
         }
     }
 }

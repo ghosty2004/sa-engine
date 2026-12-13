@@ -11,6 +11,8 @@ use sa_math::x87::Cmp;
 
 use crate::common::*;
 use sa_world::world::common::entity_pos;
+use sa_core::views::Vector;
+use sa_core::views::Entity;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -105,10 +107,11 @@ use sa_world::world::common::entity_pos_f as ent_pos;
 #[hook(addr = 0x5f3880, conv = cdecl, name = "CPedGeometryAnalyser::LiesInsideBoundingBox", expect = "8B 4C 24 0C 8B 41 14",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk")]
 pub fn lies_inside_bounding_box(ped: Ped, pos: GPtr<f32>, e: GPtr<u8>) -> u8 {
+    let entity = Entity::from(e);
     let ep = ent_pos(e);
     let c = |i: i32| x(pos.wrapping_index(i).read()).fsub_m(ep.wrapping_index(i).read());
     let (dx, dy, dz) = (c(0), c(1), c(2));
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + (i32::from(rd::<i16>(e, 0x22)) as isize * 4) as usize).read();
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + (i32::from(entity.model_index().read() as i16) as isize * 4) as usize).read();
     let r = x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x24));
     let sum = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
     if !matches!(r.fmul(r).fcom(sum), Cmp::Greater) {
@@ -471,16 +474,18 @@ fn clear_target_pass(ped: GPtr<u8>, pp: GPtr<f32>, list: GPtr<GPtr<u8>>, out: GP
        route = "L2", hazards = "none",
        note = "entry jumps into the protection fragment 0x4096F8 (mov esi, [esp+0x80]; jmp back)")]
 pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32) -> u8 {
+    let entity_view = Entity::from(entity);
+    let vector = Vector::from(point);
     let p = entity_pos(entity);
     let d = [
-        x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(point, 0)).to_f32(),
-        x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(point, 4)).to_f32(),
+        x(rd::<f32>(p, 0)).fsub_m(vector.x().read()).to_f32(),
+        x(rd::<f32>(p, 4)).fsub_m(vector.y().read()).to_f32(),
     ];
-    let dz = x(rd::<f32>(p, 8)).fsub_m(rd::<f32>(point, 8)).fabs();
+    let dz = x(rd::<f32>(p, 8)).fsub_m(vector.z().read()).fabs();
     if !dz.fcom(x(rdata::THREE.get())).test_any(0x41) {
         return 0;
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(entity, 0x22) as isize as usize).read();
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * entity_view.model_index().read() as i16 as isize as usize).read();
     let r_bound = x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x24));
     let mag = x(d[1]).fmul_m(d[1]).fadd(x(d[0]).fmul_m(d[0])).fsqrt();
     let sum = r_bound.fmul(r_bound).fadd(x(radius).fmul_m(radius));
@@ -501,9 +506,9 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
     for i in 0..4isize {
         let n = np.byte_add(0xC * i);
         let v = x(rd::<f32>(n, 0))
-            .fmul_m(rd::<f32>(point, 0))
-            .fadd(x(rd::<f32>(n, 8)).fmul_m(rd::<f32>(point, 8)))
-            .fadd(x(rd::<f32>(point, 4)).fmul_m(rd::<f32>(n, 4)))
+            .fmul_m(vector.x().read())
+            .fadd(x(rd::<f32>(n, 8)).fmul_m(vector.z().read()))
+            .fadd(x(vector.y().read()).fmul_m(rd::<f32>(n, 4)))
             .fadd_m(rd::<f32>(dp, 4 * i))
             .fadd_m(k);
         if !v.fcom(x(rdata::ZERO.get())).test_any(0x41) {
@@ -572,9 +577,10 @@ pub fn compute_clear_target(ped: Ped, target: GPtr<f32>, out: GPtr<f32>) {
        route = "L2", hazards = "x87-transcendental",
        note = "FPATAN modelled (sa_math::x87)")]
 pub fn compute_ped_shot_side(ped: Ped, pos: GPtr<u8>) -> i32 {
+    let vector = Vector::from(pos);
     let p = entity_pos(ped.into());
-    let y = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(p, 0)).fchs();
-    let xx = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(p, 4));
+    let y = x(vector.x().read()).fsub_m(rd::<f32>(p, 0)).fchs();
+    let xx = x(vector.y().read()).fsub_m(rd::<f32>(p, 4));
     let mut a = y
         .fpatan(xx)
         .fsub_m(ped.current_rotation().read())

@@ -30,16 +30,17 @@ orig! {
 #[hook(addr = 0x4B1990, conv = thiscall, name = "FUN_004b1990", expect = "6A FF 68 58 A1 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_vehicle_damage_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85B588);
-    let v = rd::<GPtr<u8>>(this, 0x14);
+    let event_vehicle_damage = EventVehicleDamage::from(this);
+    event_vehicle_damage.vtable().write(0x85B588);
+    let v = GPtr::<u8>::from(event_vehicle_damage.vehicle().read());
     if !v.is_null() {
         entity_clean_up_old_reference(v.into(), this.byte_add(0x14));
     }
-    let a = rd::<GPtr<u8>>(this, 0x18);
+    let a = GPtr::<u8>::from(event_vehicle_damage.attacker().read());
     if !a.is_null() {
         entity_clean_up_old_reference(a.into(), this.byte_add(0x18));
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event_vehicle_damage.vtable().write(0x85AB38);
 }
 
 #[hook]

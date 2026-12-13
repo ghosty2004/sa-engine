@@ -102,6 +102,8 @@ use sa_world::world::garage_update::now;
 use sa_world::world::common::entity_pos as pos;
 
 use sa_core::field::ptr_of as local;
+use crate::views::CollisionEventScanner;
+use sa_stream::views::ColModel;
 
 fn fv(b: &[u32], i: usize) -> f32 {
     f32::from_bits(b[i])
@@ -161,9 +163,9 @@ fn vehicle_hits_player(v: GPtr<u8>, other: GPtr<u8>, sp: f32, d: f32) {
     }
     let h = f32_of(X87::from_f64_exact(placeable_get_heading(other)));
     let cm = entity_get_col_model(other);
-    let bmin = [rd::<f32>(cm, 0), rd::<f32>(cm, 4), rd::<f32>(cm, 8)];
+    let bmin = [ColModel::from(cm).bound_box().min().x().read(), ColModel::from(cm).bound_box().min().y().read(), ColModel::from(cm).bound_box().min().z().read()];
     let cm = entity_get_col_model(other);
-    let bmax = [rd::<f32>(cm, 0xC), rd::<f32>(cm, 0x10), rd::<f32>(cm, 0x14)];
+    let bmax = [ColModel::from(cm).bound_box().max().x().read(), ColModel::from(cm).bound_box().max().y().read(), ColModel::from(cm).bound_box().max().z().read()];
     let cz = f32_of(x(bmax[2]).fadd_m(bmin[2]));
     let cy = f32_of(x(bmin[1]).fadd_m(bmax[1]));
     let cx = f32_of(x(bmin[0]).fadd_m(bmax[0]));
@@ -218,7 +220,8 @@ fn vehicle_hits_player(v: GPtr<u8>, other: GPtr<u8>, sp: f32, d: f32) {
 
 /// Vehicle collision (0x60459D).
 fn vehicle_collision(this: GPtr<u8>, v: GPtr<u8>, other: GPtr<u8>, group: GPtr<u8>) {
-    if rd::<u8>(this, 0) != 0 {
+    let collision_event_scanner = CollisionEventScanner::from(this);
+    if collision_event_scanner.already_hit_by_car().read_raw() != 0 {
         return;
     }
     let sp = f32_of(X87::from_f64_exact(vector_squared_magnitude(other.byte_add(0x44)).to_f64()));
@@ -463,6 +466,7 @@ fn balaclava_sound(v: GPtr<u8>) {
 /// reference-pool order difference above is a known divergence of the native build (platform.md section 13).
 #[sa_core::native(addr = 0x604500, conv = thiscall, name = "CCollisionEventScanner::ScanForCollisionEvents")]
 pub fn scan_for_collision_events(this: GPtr<u8>, v: GPtr<u8>, group: GPtr<u8>) {
+    let collision_event_scanner = CollisionEventScanner::from(this);
     if !rd::<GPtr<u8>>(v, 0xDC).is_null() && x(rd::<f32>(v, 0xD8)).fcom(cf(0x858B50)).test_parity(0x44) {
         let task = tm_get_simplest_active_task(rd::<GPtr<u8>>(v, 0x47C).byte_add(4));
         let ms = if !task.is_null() && task_is_go_to_task(task) != 0 {
@@ -485,7 +489,7 @@ pub fn scan_for_collision_events(this: GPtr<u8>, v: GPtr<u8>, group: GPtr<u8>) {
         }
         balaclava_sound(v);
     }
-    wr::<u8>(this, 0, 0);
+    collision_event_scanner.already_hit_by_car().write_raw(0);
 }
 
 /// Every registration of this module.

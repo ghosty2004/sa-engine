@@ -24,6 +24,12 @@ pub use crate::bindings::dtor_660ab0;
 pub use crate::bindings::dtor_660ee0;
 pub use crate::bindings::dtor_6832c0;
 pub use crate::bindings::dtor_684200;
+use crate::views::TaskSimpleFacial;
+use crate::views::TaskSimpleAchieveHeading;
+use crate::views::TaskComplexWanderCriminal;
+use crate::views::TaskComplexObserveTrafficLightsAndAchieveHeading;
+use crate::views::TaskComplexObserveTrafficLights;
+use crate::views::TaskComplexFacial;
 orig! {
     /// `CTaskComplexWanderCop::CTaskComplexWanderCop` (0x460D80), called with `this` only (thiscall)
     pub fn dtor_460d80(this: GPtr<u8>) = thiscall 0x460D80 => unported;
@@ -154,7 +160,8 @@ orig! {
 /// `CTaskComplexWanderCriminal::~CTaskComplexWanderCriminal` (0x48E720): `vtbl = 0x85A23C`, then the base destructor `thunk_FUN_0040387c` (0x669D20, tail jump).
 #[hook(addr = 0x48E720, conv = thiscall, name = "CTaskComplexWanderCriminal::~CTaskComplexWanderCriminal", expect = "C7 01 3C A2 85 00")]
 pub fn task_complex_wander_criminal_ctask_complex_wander_criminal_48e720(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85a23c);
+    let task_complex_wander_criminal = TaskComplexWanderCriminal::from(this);
+    task_complex_wander_criminal.vtable().write(0x85a23c);
     dtor_669d20(this);
 }
 
@@ -168,7 +175,8 @@ pub fn fun_0048e8a0_48e8a0(this: GPtr<u8>) {
 /// `CTaskComplexObserveTrafficLights::~CTaskComplexObserveTrafficLights` (0x6317C0): `vtbl = 0x86DF98`, then the base destructor `FUN_0061a3d0` (0x61A3D0, tail jump).
 #[hook(addr = 0x6317C0, conv = thiscall, name = "CTaskComplexObserveTrafficLights::~CTaskComplexObserveTrafficLights", expect = "C7 01 98 DF 86 00")]
 pub fn task_complex_observe_traffic_lights_ctask_complex_observe_traffic_lights_6317c0(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86df98);
+    let task_complex_observe_traffic_lights = TaskComplexObserveTrafficLights::from(this);
+    task_complex_observe_traffic_lights.vtable().write(0x86df98);
     dtor_61a3d0(this);
 }
 
@@ -177,7 +185,8 @@ pub fn task_complex_observe_traffic_lights_ctask_complex_observe_traffic_lights_
 pub fn task_complex_observe_traffic_lights_and_achieve_heading_ctask_complex_observe_traffic_lights_and_achieve_heading_631980(
     this: GPtr<u8>,
 ) {
-    wr::<u32>(this, 0, 0x86dfc4);
+    let task_complex_observe_traffic_lights_and_achieve_heading = TaskComplexObserveTrafficLightsAndAchieveHeading::from(this);
+    task_complex_observe_traffic_lights_and_achieve_heading.vtable().write(0x86dfc4);
     dtor_61a3d0(this);
 }
 
@@ -191,7 +200,8 @@ pub fn fun_0063d100_63d100(this: GPtr<u8>) {
 /// `CTaskSimpleAchieveHeading::~CTaskSimpleAchieveHeading` (0x667E70): `vtbl = 0x86FD74`, then the base destructor `FUN_0061a3a0` (0x61A3A0, tail jump).
 #[hook(addr = 0x667E70, conv = thiscall, name = "CTaskSimpleAchieveHeading::~CTaskSimpleAchieveHeading", expect = "C7 01 74 FD 86 00")]
 pub fn task_simple_achieve_heading_ctask_simple_achieve_heading_667e70(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86fd74);
+    let task_simple_achieve_heading = TaskSimpleAchieveHeading::from(this);
+    task_simple_achieve_heading.vtable().write(0x86fd74);
     dtor_61a3a0(this);
 }
 
@@ -212,14 +222,16 @@ pub fn fun_00678cc0_678cc0(this: GPtr<u8>) {
 /// `CTaskSimpleFacial::~CTaskSimpleFacial` (0x690CB0): `vtbl = 0x870AB8`, then the base destructor `FUN_0061a3a0` (0x61A3A0, tail jump).
 #[hook(addr = 0x690CB0, conv = thiscall, name = "CTaskSimpleFacial::~CTaskSimpleFacial", expect = "C7 01 B8 0A 87 00")]
 pub fn task_simple_facial_ctask_simple_facial_690cb0(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870ab8);
+    let task_simple_facial = TaskSimpleFacial::from(this);
+    task_simple_facial.vtable().write(0x870ab8);
     dtor_61a3a0(this);
 }
 
 /// `CTaskComplexFacial::~CTaskComplexFacial` (0x690D90): `vtbl = 0x870ADC`, then the base destructor `FUN_0061a3d0` (0x61A3D0, tail jump).
 #[hook(addr = 0x690D90, conv = thiscall, name = "CTaskComplexFacial::~CTaskComplexFacial", expect = "C7 01 DC 0A 87 00")]
 pub fn task_complex_facial_ctask_complex_facial_690d90(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870adc);
+    let task_complex_facial = TaskComplexFacial::from(this);
+    task_complex_facial.vtable().write(0x870adc);
     dtor_61a3d0(this);
 }
 

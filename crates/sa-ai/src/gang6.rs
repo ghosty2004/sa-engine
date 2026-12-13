@@ -12,6 +12,7 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::views::Entity;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -559,7 +560,7 @@ impl TaskComplexGangLeader {
         if any {
             self.held_anims_playing(ped, &a, 0x28);
         }
-        let mi = i32::from(rd::<i16>(held, 0x22));
+        let mi = i32::from(Entity::from(held).model_index().read() as i16);
         if mi == i32::from(g::<u16>(MI_GANG_DRINK).read()) {
             ped_say(ped.ptr(), 0x17, 0, f32::from_bits(0x3E4C_CCCD), 0, 0, 0);
         } else if mi == i32::from(g::<u16>(MI_GANG_SMOKE).read()) {
@@ -579,7 +580,7 @@ impl TaskComplexGangLeader {
         if to.is_null() || !ped_get_held_entity(to).is_null() || current_weapon_type(to) != 0 {
             return sub();
         }
-        let mi = i32::from(rd::<i16>(held, 0x22));
+        let mi = i32::from(Entity::from(held).model_index().read() as i16);
         if mi == i32::from(g::<u16>(MI_GANG_DRINK).read()) {
             ped_say(to, 0x18, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
         } else if mi == i32::from(g::<u16>(MI_GANG_SMOKE).read()) {
@@ -827,7 +828,7 @@ impl TaskComplexGangFollower {
         if to.is_null() || !ped_get_held_entity(to).is_null() || current_weapon_type(to) != 0 {
             return sub();
         }
-        let mi = i32::from(rd::<i16>(held, 0x22));
+        let mi = i32::from(Entity::from(held).model_index().read() as i16);
         let ids = if mi == i32::from(g::<u16>(MI_GANG_DRINK).read()) {
             Some((0x18, 0x17))
         } else if mi == i32::from(g::<u16>(MI_GANG_SMOKE).read()) {
@@ -1068,11 +1069,12 @@ impl TaskGangHassleVehicle {
 /// `LimitRadianAngle((float)GetRadianAngleBetweenPoints(v.x, v.y, 0, 0))`.
 #[hook(addr = 0x65FDD0, conv = thiscall, name = "CTaskGangHassleVehicle::GetTargetHeading", expect = "83 EC 1C 8B 41 10")]
 pub fn gang_hassle_vehicle_get_target_heading(this: GPtr<u8>, _ped: GPtr<u8>) -> X87 {
-    let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x10), 0x14);
+    let task_gang_hassle_vehicle = TaskGangHassleVehicle::from(this);
+    let m = rd::<GPtr<u8>>(GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().read()), 0x14);
     let neg = |v: f32| f32_of(x(v).fchs());
     let (rx, ry) = (rd::<f32>(m, 0), rd::<f32>(m, 4));
     let (fx, fy) = (rd::<f32>(m, 0x10), rd::<f32>(m, 0x14));
-    let (vx, vy) = match rd::<i32>(this, 0x14) {
+    let (vx, vy) = match task_gang_hassle_vehicle.hassle_pos_id().read() {
         1 | 3 => (neg(rx), neg(ry)),
         4 => (fx, fy),
         5 => (neg(fx), neg(fy)),

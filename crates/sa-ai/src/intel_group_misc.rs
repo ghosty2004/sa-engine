@@ -14,6 +14,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Ped;
 
 /// `CPedGroups::ms_groups`
 const GROUPS: usize = 0xC09920;
@@ -64,8 +65,9 @@ impl PedIntelligence {
     #[hook(addr = 0x601C90, conv = thiscall, name = "CPedIntelligence::Respects", expect = "8B 09 56 6A 00",
            route = "L2", hazards = "none")]
     pub fn respects(self, other: GPtr<u8>) -> u32 {
+        let ped_view = Ped::from(other);
         let acq = acquaintance_get(GPtr::<u8>::addr(self.ped().get().ptr().byte_add(0x4E0)) as u32, 0);
-        let flag = ped_type_get_ped_flag(rd::<u32>(other, 0x598) as i32);
+        let flag = ped_type_get_ped_flag(ped_view.ped_type().read() as u32 as i32);
         (flag & 0xFFFF_FF00) | u32::from(acq & flag != 0)
     }
 

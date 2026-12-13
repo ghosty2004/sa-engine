@@ -13,6 +13,7 @@ use crate::bindings::event_base_dtor as event_dtor;
 use crate::bindings::event_ctor;
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
+use crate::views::EventVehicleDamage;
 
 /// `CEventVehicleDamage::CEventVehicleDamage(CVehicle*, CEntity* attacker, eWeaponType)` (0x4B18D0, thiscall, `ret
 /// 0xC`; entry `push -1; jmp 0x407A45`, the protection fragment pushes the SEH handler). The `CEventEditableResponse`
@@ -22,19 +23,20 @@ use sa_world::bindings::entity_register_reference;
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry `push -1; jmp` into the protection fragment 0x407A45")]
 pub fn event_vehicle_damage_ctor(this: GPtr<u8>, vehicle: GPtr<u8>, attacker: GPtr<u8>, weapon: u32) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
-    wr::<u8>(this, 0xC, 1);
-    wr::<u16>(this, 0xE, 200);
-    wr::<u16>(this, 0x10, 0xFFFF);
-    wr::<GPtr<u8>>(this, 0x18, attacker);
-    wr::<u32>(this, 0, 0x85B588);
-    wr::<GPtr<u8>>(this, 0x14, vehicle);
-    wr::<u32>(this, 0x1C, weapon);
+    let event_vehicle_damage = EventVehicleDamage::from(this);
+    event_vehicle_damage.time_active().write(0);
+    event_vehicle_damage.valid().write_raw(0);
+    event_vehicle_damage.add_to_event_group().write_raw(1);
+    event_vehicle_damage.task_id().write(200);
+    event_vehicle_damage.facial_expression_type().write(0xFFFF);
+    event_vehicle_damage.attacker().set_raw(attacker);
+    event_vehicle_damage.vtable().write(0x85B588);
+    event_vehicle_damage.vehicle().set_raw(vehicle);
+    event_vehicle_damage.weapon_type().write(weapon as i32);
     if !vehicle.is_null() {
         entity_register_reference(vehicle.into(), this.byte_add(0x14));
     }
-    let a = rd::<GPtr<u8>>(this, 0x18);
+    let a = GPtr::<u8>::from(event_vehicle_damage.attacker().read());
     if !a.is_null() {
         entity_register_reference(a.into(), this.byte_add(0x18));
     }
@@ -47,10 +49,11 @@ pub fn event_vehicle_damage_ctor(this: GPtr<u8>, vehicle: GPtr<u8>, attacker: GP
 #[hook(addr = 0x5F6190, conv = thiscall, name = "FUN_005f6190", expect = "6A FF 68 18 DE 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_5f6190_ctor(this: GPtr<u8>, a: u32, entity: GPtr<u8>, flag: u32, d: u32) -> GPtr<u8> {
+    let event_vehicle_damage = EventVehicleDamage::from(this);
     event_ctor(this);
     wr::<u32>(this, 0xC, a);
     wr::<u8>(this, 0x14, flag as u8);
-    wr::<u32>(this, 0, 0x86C6D0);
+    event_vehicle_damage.vtable().write(0x86C6D0);
     wr::<GPtr<u8>>(this, 0x10, entity);
     wr::<u32>(this, 0x18, d);
     if !entity.is_null() {
@@ -64,7 +67,8 @@ pub fn event_5f6190_ctor(this: GPtr<u8>, a: u32, entity: GPtr<u8>, flag: u32, d:
 #[hook(addr = 0x5F6200, conv = thiscall, name = "FUN_005f6200", expect = "6A FF 68 38 DE 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_5f6190_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C6D0);
+    let event_vehicle_damage = EventVehicleDamage::from(this);
+    event_vehicle_damage.vtable().write(0x86C6D0);
     let e = rd::<GPtr<u8>>(this, 0x10);
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), this.byte_add(0x10));

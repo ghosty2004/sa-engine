@@ -22,6 +22,7 @@ use sa_core::timer::TIME_MS;
 use sa_world::views::Ped;
 use sa_world::views::PedFlags;
 use crate::views::{TaskComplexCarSlowBeDraggedOutAndStandUp, TaskComplexFleePoint, TaskComplexGetOnBoatSeat, TaskComplexScreamInCarThenLeave, TaskComplexShuffleSeats, TaskInteriorBeInShop, TaskSimpleDrown};
+use crate::views::TaskComplexOpenPassengerDoor;
 
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18)
@@ -105,7 +106,8 @@ pub fn vt_86e1dc_process_ped(this: GPtr<u8>, _ped: GPtr<u8>) -> u8 {
 #[hook(addr = 0x640420, conv = thiscall, name = "CTaskComplexOpenPassengerDoor::~CTaskComplexOpenPassengerDoor", expect = "C7 01 3C EB 86 00 E9",
        route = "L2", hazards = "heap-writes")]
 pub fn open_passenger_door_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_EB3C);
+    let task_complex_open_passenger_door = TaskComplexOpenPassengerDoor::from(this);
+    task_complex_open_passenger_door.vtable().write(0x86_EB3C);
     enter_car_dtor(this);
 }
 

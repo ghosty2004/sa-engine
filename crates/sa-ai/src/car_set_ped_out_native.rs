@@ -12,6 +12,7 @@ use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
 use crate::bindings::task_simple_dtor;
 use crate::bindings::task_simple_ctor;
+use crate::views::TaskSimpleCarSetPedOut;
 
 /// `CTaskSimpleCarSetPedOut` vtable
 const VTABLE: u32 = 0x86_EEB8;
@@ -25,11 +26,12 @@ const VTABLE: u32 = 0x86_EEB8;
        route = "L2", hazards = "heap-writes", recs = "driving,grove-walk",
        note = "entry jmp to the protection chunk 0x401D02 (SEH handler push)")]
 pub fn car_set_ped_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: i32, switch_off_engine: u8) -> GPtr<u8> {
+    let task_simple_car_set_ped_out = TaskSimpleCarSetPedOut::from(this);
     task_simple_ctor(this);
-    wr::<i32>(this, 0xC, door);
-    wr::<u32>(this, 0, VTABLE);
-    wr::<GPtr<u8>>(this, 8, veh);
-    wr::<u8>(this, 0x10, switch_off_engine);
+    task_simple_car_set_ped_out.target_door().write(door);
+    task_simple_car_set_ped_out.vtable().write(VTABLE);
+    task_simple_car_set_ped_out.target_vehicle().set_raw(veh);
+    task_simple_car_set_ped_out.switch_off_engine().write_raw(switch_off_engine);
     for off in 0x11..=0x15 {
         wr::<u8>(this, off, 0);
     }
@@ -45,8 +47,9 @@ pub fn car_set_ped_out_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: i32, switch_off
        expect = "6A FF 68 E8 27 84 00",
        route = "L2", hazards = "heap-writes", recs = "driving,grove-walk")]
 pub fn car_set_ped_out_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, VTABLE);
-    let v = rd::<GPtr<u8>>(this, 8);
+    let task_simple_car_set_ped_out = TaskSimpleCarSetPedOut::from(this);
+    task_simple_car_set_ped_out.vtable().write(VTABLE);
+    let v = GPtr::<u8>::from(task_simple_car_set_ped_out.target_vehicle().read());
     if !v.is_null() {
         entity_clean_up_old_reference(v.into(), this.byte_add(8));
     }

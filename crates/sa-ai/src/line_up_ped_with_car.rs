@@ -34,6 +34,7 @@ use sa_core::bindings::matrix_set_rotate_z;
 use sa_core::bindings::rt_quat_convert_from_matrix;
 use sa_core::bindings::rt_quat_setup_slerp_cache;
 use sa_anim::bindings::vehicle_anim_group_get_group as veh_anim_group_get_group;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     /// `FUN_0064e4b0(int32 animGroup, int32 animId)` (0x64E4B0, cdecl, ST0): the group's critical blend time
     fn veh_anim_critical_blend_time(group: u32, anim: u32) -> f64 = cdecl 0x64E4B0 => unported;
@@ -86,9 +87,10 @@ fn anim_progress(a: GPtr<u8>) -> X87 {
        recs = "car-enter",
        note = "anims outside the kind table pass the vehicle pointer as the offset kind (an uninitialised local in the original)")]
 pub fn line_up_get_local_position_to_open_car_door(this: GPtr<u8>, out: GPtr<u8>, veh: Vehicle, t: u32, assoc: GPtr<u8>) -> GPtr<u8> {
+    let task_utility_line_up_ped_with_car = TaskUtilityLineUpPedWithCar::from(this);
     let mi: GPtr<u8> =
         GPtr::from_addr(g::<u32>(MODEL_INFOS + (veh.model_index().read() as i16) as isize as usize * 4).read() as usize);
-    let door = rd::<i32>(this, 0x18);
+    let door = task_utility_line_up_ped_with_car.door_idx().read();
     let tf = if rd::<u8>(veh.ptr(), 0x429) & 1 != 0 && (door == 0xB || door == 9) {
         0.0f32
     } else {
@@ -359,6 +361,7 @@ impl TaskUtilityLineUpPedWithCar {
            recs = "car-enter",
            note = "the vehicle matrix is read without a null check at entry, as the original; locals live in Rust buffers")]
     pub fn process_ped(self, ped: Ped, veh: Vehicle, assoc: GPtr<u8>) -> u8 {
+        let anim_blend_association = AnimBlendAssociation::from(assoc);
         let pos_type = || self.door_open_pos_type().read();
         if pos_type() == 0 {
             ped.move_speed().x().write(0.0);
@@ -387,7 +390,7 @@ impl TaskUtilityLineUpPedWithCar {
         let id = if assoc.is_null() {
             -1
         } else {
-            i32::from(rd::<i16>(assoc, 0x2C))
+            i32::from(anim_blend_association.anim_id().read())
         };
         let model_241 = || (veh.model_index().read() as i16) == 0x241;
         // the shared progress-against-critical-time tail (0x65158x / 0x6516Bx): r is the critical time

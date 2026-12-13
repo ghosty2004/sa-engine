@@ -15,6 +15,8 @@ use sa_core::view::View;
 
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::stats_get_fat_and_muscle_modifier;
+use sa_anim::views::AnimFlags;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `float CTaskSimpleFight::<strike damage>(CPed* ped)` (0x61C740, `ret 4`, ST0).
 ///
@@ -26,7 +28,8 @@ use sa_world::bindings::stats_get_fat_and_muscle_modifier;
        route = "L2", hazards = "none", recs = "weapon-combat",
        note = "ST0 result")]
 pub fn fight_strike_damage(this: GPtr<u8>, ped: Ped) -> X87 {
-    let i = (i32::from(rd::<i8>(this, 0x24)) - 4).wrapping_mul(0x88) + i32::from(rd::<i8>(this, 0x25));
+    let task_simple_fight = TaskSimpleFight::from(this);
+    let i = (i32::from(task_simple_fight.combo_set().read()) - 4).wrapping_mul(0x88) + i32::from(task_simple_fight.current_move().read());
     let d = xi(i32::from(g::<u8>((0xC1_7125u32).wrapping_add(i as u32) as usize).read())).to_f32();
     if ped_is_player(ped.ptr()) != 0 {
         if rd::<u8>(ped.player_data().read(), 0x34) & 2 != 0 {
@@ -84,14 +87,15 @@ impl TaskSimpleFight {
 #[hook(addr = 0x61C650, conv = thiscall, name = "CTaskSimpleFight::BeHitWhileBlocking", expect = "80 79 27 02 53 55",
        route = "L2", hazards = "heap-writes")]
 pub fn fight_block_hit(this: GPtr<u8>, victim: GPtr<u8>, attacker: GPtr<u8>, combo: u32, level: u32) -> u8 {
-    if rd::<u8>(this, 0x27) != 2 {
+    let task_simple_fight = TaskSimpleFight::from(this);
+    if task_simple_fight.last_command().read() != 2 {
         return 0;
     }
-    let a = rd::<GPtr<u8>>(this, 0x1C);
-    if a.is_null() || rd::<u8>(a, 0x2E) & 1 != 0 {
+    let a = GPtr::<u8>::from(task_simple_fight.anim().read());
+    if a.is_null() || AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PLAYING) {
         return 0;
     }
-    if x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10)).fcom(x(rd::<f32>(a, 0x20))).test_any(0x41) {
+    if x(rd::<f32>(GPtr::<u8>::from(AnimBlendAssociation::from(a).hierarchy().read()), 0x10)).fcom(x(AnimBlendAssociation::from(a).current_time().read())).test_any(0x41) {
         return 0;
     }
     let m = rd::<GPtr<u8>>(victim, 0x14);
@@ -106,7 +110,7 @@ pub fn fight_block_hit(this: GPtr<u8>, victim: GPtr<u8>, attacker: GPtr<u8>, com
         .fadd(dx.fmul_m(rd::<f32>(m, 0x10)));
     let behind = !dot.fcom(x(rdata::THREE_TENTHS.get())).test_parity(0x05);
     let c = combo as u8;
-    let own = rd::<i8>(this, 0x24);
+    let own = task_simple_fight.combo_set().read();
     if matches!(c, 8 | 10 | 11 | 12) && (!(8..=12).contains(&own) || own == 9) {
         return 0;
     }
@@ -120,7 +124,7 @@ pub fn fight_block_hit(this: GPtr<u8>, victim: GPtr<u8>, attacker: GPtr<u8>, com
     if behind {
         return 0;
     }
-    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+    AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_PLAYING);
     1
 }
 

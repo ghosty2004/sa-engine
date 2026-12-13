@@ -286,15 +286,16 @@ impl PedScriptedTaskRecordData {
 /// then +0xC / +4 / +8 = 0, +0x10 = 3, +0 = -1.
 #[hook(addr = 0x608350, conv = thiscall, name = "CPedScriptedTaskRecordData::Flush", expect = "56 8B F1 8B 4E 0C")]
 pub fn record_data_flush(this: GPtr<u8>) {
-    let p = rd::<GPtr<u8>>(this, 0xC);
+    let ped_scripted_task_record_data = PedScriptedTaskRecordData::from(this);
+    let p = GPtr::<u8>::from(ped_scripted_task_record_data.ped().read());
     if !p.is_null() {
         entity_clean_up_old_reference(p.into(), this.byte_add(0xC));
     }
     wr::<u32>(this, 0xC, 0);
     wr::<u32>(this, 4, 0);
     wr::<u32>(this, 8, 0);
-    wr::<u32>(this, 0x10, 3);
-    wr::<i32>(this, 0, -1);
+    ped_scripted_task_record_data.status().write(3);
+    ped_scripted_task_record_data.opcode().write(-1);
 }
 
 #[hook]
