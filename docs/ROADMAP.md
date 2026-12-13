@@ -187,9 +187,16 @@ itself leaves out: object material text, audio streams); checked in a native joi
 samp-rs's feature scenarios become such lists, `tools/e2e/samp/feat.cmds` (FEAT-A's F4: the hosted client now
 polls F4 like the DLL client) 8/8. The DLL host's Wine suite (`samp-rs-ab.sh` join, world, parity, keys and the
 nine command lists, lane 1) PASS. The crash hunt is defined as a default soak.sh run (four gamemodes x 15 min,
-chaos.py commands) with every run CLEAN: done, docs/samp/README.md. Left for M5: the rest of FEAT-A / FEAT-B, M6,
-M7, M8b, M9 (crime reports, camera targeting, spectating, audio streams, object editing, world bounds, wanted level
-and the other RPCs the hosted client does not apply yet) | in-progress | verify-all IDENTICAL with `mods` and no mod loaded, and with a level-1 mod loaded; SA:MP mod joins a 0.3.7-R4 server natively and from the browser |
+chaos.py commands) with every run CLEAN: done, docs/samp/README.md. **API 1.22 (2026-12-14):** `set_ped_matrix`,
+`set_hud_wanted_level` (an `sa_core::options` value `CHud::DrawWanted` takes where SA:MP's patch at 0x58DB5F puts its
+level) and `SET_CHAR_AMMO`; the hosted client applies RPCs 17 (world bounds), 35 (drunk level), 55 (the UI's kill
+list), 81 (camera on an object), 103 (ClientCheck type 0x48), 124 / 126 / 127 (spectating), 133 (wanted stars) and
+145 (ammo) with the DLL client's rules (`behaviour.rs`: `Drunk`, `Spectate`, `push_back`, now shared by both hosts);
+`mod-join.sh` clicks and moves the pointer (`click|X|Y`, `move|X|Y`, through `SA_GAME_KEY_FILE`);
+`tools/e2e/samp/behaviour.cmds` 17/17, `feat.cmds` (F4, the scoreboard's double click sending RPC 23) 9/9. Left for
+M5: FEAT-A's camera targeting (RPC 170 / 168), the pause map's click (RPC 119), crime reports (RPC 112), the
+car-jacked text, the mod shop; FEAT-B, M6, M7, M9 (3D text labels, audio streams, object editing and selection);
+ClientCheck's memory and model checksums (types 2, 5, 0x45-0x47: process memory a mod does not see) | in-progress | verify-all IDENTICAL with `mods` and no mod loaded, and with a level-1 mod loaded; SA:MP mod joins a 0.3.7-R4 server natively and from the browser |
 | GIT-1 | (user, 2026-11-15) Commit messages: Conventional Commits from now on (CLAUDE.md, `tools/verify/commit_lint.py`, hook + writer gate) and **the whole history rewritten** to the same format, only when no agent is working and without losing anything: the original message kept in each commit's body, authors and dates unchanged, the old history kept under `refs/archive/pre-rewrite` plus a git bundle, an old → new hash map committed, every commit hash cited in docs/ (WORKLOG, ROADMAP, reports) updated to the new hashes; then the user force-pushes | convention done; rewrite prepared and dry-run clean (docs/history/README.md: TSV of 755 hand-written subjects, `tools/git/rewrite_history.py`, rebase helper); real run todo by the main session when no agent works, then the user force-pushes | `commit_lint.py --range` clean over the whole history; every old commit's tree identical to its new one; no cited hash left unresolved |
 | SAVE-1 | Save/Load in Rust (C_PcSave, CGenericGameStorage, every per-subsystem Save/Load block, stats strings) | done (2026-11-12) | F5 | Agent PORT-SAVE (lane 6/7), integrated by INTEGRATE-5: 73 ports, 61 → L2. F5: state after load IDENTICAL to the original on all three sets (all ports / save side only / load side only); Rust saves load in the original and vice versa; new recording save-load (3,900 frames, menu pokes 0xBA67A7/0xBA68A5 in the recording header). **Divergence ledger SAVE-1:** the 1.0 code builds its save structures in uninitialised stack locals and writes them whole (SimpleVariables, CPedSaveStructure, CPlayerPedSaveStructure, CObjectSaveStructure, CSaveGarage, player info, CGangWarsSaveStructure, CVehicleSaveStructure, block padding): the save files differ in ~700 residue bytes only, which the original never reads back; ports reproduce them from the footprint snapshot when called from original code. GenericSave 0x5D13E0 and SaveSlot 0x619060 → L2 under this ledger entry (main-session decision). Open: vehicle save functions, DeleteSlot, ReportError, CloseFile without corpus cases; script route to the save menu untested |
 | SAMP-4 | "samp mode" engine options for every samp.dll memory patch | todo | F13 |
@@ -508,6 +515,16 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   but the per-frame shop unload samp runs while the setting is on is applied by the DLL client only (the mod keeps no
   shop-name pointer on the ped, see (8)). The mod sends no RPC 118 on an interior change, so the server keeps
   interior 0 after a walk-in (seen in the enex.cmds run with the entry-exits on).
+- MOD-2 SA:MP mod, the local player's behaviour RPCs (API 1.22; `tools/e2e/samp/behaviour.cmds`; the rules are the
+  DLL client's, `samp_client::behaviour`). (1) RPC 145: samp.dll writes the total ammo of the first slot holding the
+  weapon and nothing else; the mod runs `SET_CHAR_AMMO` (`CPed::SetAmmo`) when a slot holds it, which also cuts the
+  clip to the total and makes an empty weapon ready again. (2) Spectating parks the player above the camera with
+  `SET_CHAR_COORDINATES` (samp: the entity's `Teleport` virtual), and the spectator's aim sync (203) after a 212 is
+  not sent. (3) World bounds: on foot every state counts (samp's on-foot branch); the push-back writes the move speed
+  and the matrix (`set_ped_speed`, `set_ped_matrix`; samp pokes both). (4) ClientCheck: only type 0x48 is answered,
+  its clock counting from the client's start (samp: QueryPerformanceCounter); the memory and model checksums get no
+  reply. (5) The wanted stars: `CHud::DrawWanted` takes the mod's level where samp's patch puts its immediate; with
+  the player's own level 0 the stars show (4 in the run's screenshot).
 - MOD-2 SA:MP mod, remote syncs: the other players beyond on foot (API 1.14; reference: the DLL client on the original exe
   under Wine, `samp-rs-ab.sh CMDS=tools/e2e/samp/remote-sync.cmds` LANE=7 against `mod-join.sh` with the same file,
   radar and screen compared): markers far away (208: the player colour, SetPlayerColor red, SetPlayerMarkerForPlayer

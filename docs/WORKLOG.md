@@ -6023,3 +6023,24 @@
 - Crash hunt defined and closed: soak.sh defaults, all four runs CLEAN (target/a147-soak, target/a147-soak2).
 - Verified: writer gate 0 failures (base 455f14f5); verify-all a147-m5 IDENTICAL 13/13 (lane 1); samp-rs workspace
   tests; mod-join feat.cmds 8/8.
+
+## 2026-12-14 — MOD-2 M5: the behaviour RPCs on the mod host (API 1.22), pointer clicks
+
+- API 1.22: `set_ped_matrix` (one `write_matrix` in sa-access for peds and vehicles), `set_hud_wanted_level` (an
+  `sa_core::options` value `CHud::DrawWanted` takes where SA:MP's patch at 0x58DB5F puts its level; unset by
+  default, so the port runs as the original), `SET_CHAR_AMMO` among the script commands; docs/mods/api.md level 22.
+- samp-rs: `behaviour.rs` holds the drunk handling (`Drunk`) and spectating's RPC rules (`Spectate`) for both hosts;
+  `Peds::set_ammo` and `Hud::set_wanted_stars` on the adapter (the DLL adapter writes what samp.dll writes, the mod
+  uses 1.22). The hosted client (`hosted/behaviour.rs`) applies RPCs 17, 35, 55, 81, 103 (type 0x48), 124, 126, 127,
+  133 and 145; the 205 packet carries the drunk level. Remaining differences: divergence ledger "behaviour RPCs".
+- `SA_GAME_KEY_FILE` takes `move X Y` / `click X Y`; `mod-join.sh` steps `click|X|Y`, `move|X|Y`; `samp-rs-ab.sh`
+  runs the same lists (xdotool pointer, `expect|server|...`, client expects skipped: its log differs).
+- Verified: native mod-join `behaviour.cmds` 17/17 (4 wanted stars, the push-back from outside the bounds,
+  spectating an NPC and a car, the camera on an object, the kill list, ClientCheck's reply) and `feat.cmds` 9/9
+  (F4, the scoreboard's double click → OnPlayerClickPlayer); samp-rs workspace tests; DLL release build and clippy;
+  writer gate 0 failures (base 7da6fac2); verify-all a147-m5b IDENTICAL 13/13 (lanes 1, 2).
+- DLL host (Wine, lane 1, this branch's samp_client.dll): `behaviour.cmds` 3/3 server expects, the client log shows
+  RPC 145, spectating player 49 (mode 4) and vehicle 5 (mode 3), ClientCheck's 0x48 reply (a first run lost its
+  connection after a stall at the spawn and re-entered class selection; the rerun was clean). `feat.cmds`: F4 and
+  class selection PASS, but the spawn needs Shift on this host (the mod auto-spawns) and the scoreboard click at
+  1280x720 under Wine did not reach the server: not comparable yet.
