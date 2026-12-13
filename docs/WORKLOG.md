@@ -5732,3 +5732,15 @@
   GATE_FULL=1 0 failures (1171 s). No verify-all: no access differs (policy of 2026-12-13).
 - Left raw for later chunks: vertex-shader cache reset, light_compare offset table, d3d9state render-state caches,
   ambient-light global 0x8E2418 (three files), d3d9vb / im2d globals, d3d9cam camera offsets and clear flags.
+
+## 2026-12-13 — READ-1: flag dwords with padding, enum fields, entity refs (converter chunk 4)
+
+- views_rs.py: a block of bool bitfields with trailing padding is one flag dword (CPed 0x478 PedFlags4 u32,
+  merging PedFlags479 / 47a; 14 task flag words u32); notsa::EntityRef<X> fields typed as pointers to X;
+  gta-reversed enums without the `e` prefix typed as integers; CRideAnimData view (CBike 0x640).
+- sa-core view.rs: Field<T>::raw() and Field<flags>::byte(i); users of the widened flag types keep their byte
+  accesses. convert.py: enum fields through raw(); no longer collapses `$((..))` / `((a, b))`.
+- Raw offsets in the moved crates 33972 -> 33370.
+- Verified: codegen_same per commit (830 / 1698 / 2082 functions; 10 / 5 / 2 differences, all explained, one
+  byte -> dword flag load in sa-veh enterexit); rebased by the integrator onto 44959ae1 without conflicts;
+  writer gate GATE_FULL=1 0 failures (739 s); verify-all int13 IDENTICAL 13/13 (save-load SAVE-1 residue only).
