@@ -15,6 +15,9 @@ use super::garages::{self, GARAGE_NONE, NUM_GARAGES};
 use super::pickups;
 use crate::views::PickupType;
 use sa_core::view::Value;
+use crate::views::Vehicle;
+use sa_core::views::Entity;
+use sa_stream::views::C2dEffect;
 
 sa_core::globals! {
     list GLOBALS;
@@ -537,10 +540,11 @@ pub fn interior_manager_set_stealable_object_stolen(this: GPtr<u8>, e: GPtr<u8>,
 /// compare, model -2).
 #[hook(addr = 0x4479A0, conv = cdecl, name = "CGarages::IsCarSprayable", expect = "E9 1B 38 12 01")]
 pub fn is_car_sprayable(veh: GPtr<u8>) -> u8 {
+    let vehicle = Vehicle::from(veh);
     if is_law_enforcement_vehicle(veh) != 0 || rd::<u32>(veh, 0x594) == 10 {
         return 0;
     }
-    let m = i32::from(rd::<i16>(veh, 0x22)) as u32;
+    let m = i32::from(vehicle.model_index().read() as i16) as u32;
     let excluded = if m > 0x1AF { m == 0x1B5 || m == 0xFFFF_FFFE } else { m == 0x1AF || m == 0x197 || m == 0x1A0 };
     (!excluded) as u8
 }
@@ -1250,7 +1254,7 @@ pub fn break_manager_render(this: GPtr<u8>, flag: u32) {
 #[hook(addr = 0x43E990, conv = thiscall, name = "CEntryExit::ProcessStealableObjects", expect = "8B 4C 24 04 56", this = "CEntryExit")]
 pub fn entry_exit_process_stealable_objects(_this: GPtr<u8>, ped: GPtr<u8>) {
     let o = get_entity_that_this_ped_is_holding(ped);
-    if o.is_null() || rd::<u8>(o, 0x36) & 7 != 4 || rd::<u32>(o, 0x140) & 0x2000 == 0 {
+    if o.is_null() || Entity::from(o).info().kind().get() != 4 || rd::<u32>(o, 0x140) & 0x2000 == 0 {
         return;
     }
     let t = rd::<u8>(o, 0x13C);
@@ -1262,7 +1266,7 @@ pub fn entry_exit_process_stealable_objects(_this: GPtr<u8>, ped: GPtr<u8>) {
             interior_manager_set_stealable_object_stolen(im, o, 0);
         }
     }
-    wr::<u8>(o, 0x2F, rd::<u8>(g::<GPtr<u8>>(0x96A7C0).read(), 0x32));
+    Entity::from(o).area_code().write(rd::<u8>(g::<GPtr<u8>>(0x96A7C0).read(), 0x32));
 }
 
 // ---- batch 15: interiors ----
@@ -1313,7 +1317,7 @@ pub fn interior_manager_add_same_group_effect_infos(_this: GPtr<u8>, info: GPtr<
     while i < i32::from(rd::<u8>(mi, 0xD)) {
         if i != rd::<i32>(info, 0x28) {
             let fx = get_2d_effect(mi, i);
-            if rd::<u8>(fx, 0xC) == 5 && rd::<u8>(rd::<GPtr<u8>>(info, 8), 0x11) == rd::<u8>(fx, 0x11) {
+            if C2dEffect::from(fx).type_().read() == 5 && rd::<u8>(rd::<GPtr<u8>>(info, 8), 0x11) == C2dEffect::from(fx).light().color().green().read() {
                 let n = rd::<i32>(info, 4);
                 if n < 8 {
                     wr::<GPtr<u8>>(info, 8 + n as isize * 4, fx);

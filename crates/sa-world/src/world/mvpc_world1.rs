@@ -17,6 +17,7 @@ use super::cworld::{CURRENT_SCAN_CODE, IGNORE_ENTITY, INCLUDE_BIKERS, INCLUDE_DE
 use crate::collision::fpu::Fpu;
 use crate::collision::mvpc_coll1::local;
 use crate::physical::base::floor_f64;
+use sa_core::views::Vector;
 
 /// `CWorld::ms_nTotalCrossings`... the dword at 0xB7CD60 the vertical-line and line-of-sight lists add
 /// `CCollision::ms_iProcessLineNumCrossings` to
@@ -152,10 +153,11 @@ fn add_crossings() {
 #[allow(clippy::too_many_arguments)]
 pub fn process_vertical_line(origin: GPtr<u8>, distance: f32, cp: GPtr<u8>, out: GPtr<u8>, b: u8, v: u8, p: u8,
     o: u8, d: u8, see: u8, poly: GPtr<u8>) -> u8 {
+    let vector = Vector::from(origin);
     next_scan_code();
     g::<u32>(TOTAL_CROSSINGS).write(0);
-    let sx = sector_coord(X87::from_f32(rd::<f32>(origin, 0)));
-    let sy = sector_coord(X87::from_f32(rd::<f32>(origin, 4)));
+    let sx = sector_coord(X87::from_f32(vector.x().read()));
+    let sy = sector_coord(X87::from_f32(vector.y().read()));
     let mut end = [rd::<u32>(origin, 0), rd::<u32>(origin, 4), distance.to_bits()];
     let cx = clamp_sector(sx);
     let cy = clamp_sector(sy);
@@ -646,13 +648,15 @@ pub fn get_is_line_of_sight_clear(o: GPtr<u8>, t: GPtr<u8>, b: u8, v: u8, p: u8,
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_of_sight(o: GPtr<u8>, t: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u8>, b: u8, v: u8, p: u8, ob: u8, d: u8,
     see: u8, cam: u8, shoot: u8) -> u8 {
+    let o_vector = Vector::from(o);
+    let t_vector = Vector::from(t);
     next_scan_code();
     g::<u32>(TOTAL_CROSSINGS).write(0);
     wr::<u32>(out, 0, 0);
     let mut touchb = [0x3F80_0000u32];
     let touch = local(&mut touchb);
     let sc = |v: f32| sector_coord(X87::from_f32(v));
-    let single = sc(rd::<f32>(o, 0)) == sc(rd::<f32>(t, 0)) && sc(rd::<f32>(o, 4)) == sc(rd::<f32>(t, 4));
+    let single = sc(o_vector.x().read()) == sc(t_vector.x().read()) && sc(o_vector.y().read()) == sc(t_vector.y().read());
     let mut last = 0u8;
     walk_sectors(o, t, |x, y| {
         let mut lb = [0u32; 8];
@@ -678,8 +682,9 @@ pub fn process_line_of_sight(o: GPtr<u8>, t: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u
 #[allow(clippy::too_many_arguments)]
 pub fn find_objects_kinda_colliding(c: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>, b: u8,
     v: u8, p: u8, o: u8, d: u8) {
-    let cx = rd::<f32>(c, 0);
-    let cy = rd::<f32>(c, 4);
+    let vector = Vector::from(c);
+    let cx = vector.x().read();
+    let cy = vector.y().read();
     let x0 = sector_coord(X87::from_f32(cx).fsub_m(radius));
     let y0 = sector_coord(X87::from_f32(cy).fsub_m(radius));
     let x1 = sector_coord(X87::from_f32(radius).fadd_m(cx));
@@ -785,11 +790,12 @@ pub fn find_objects_kinda_colliding_sector_list(list: GPtr<u8>, c: GPtr<u8>, rad
        note = "stores the first LOD-list x into its point argument slot (S+8)")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_lod_of_type_in_range(model: i32, pt: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>) {
+    let vector = Vector::from(pt);
     let k = ONE_OVER_200.get();
     let c = FIFTEEN.get();
     let lod = |v: X87| v.fmul_m(k).fadd_m(c).ftol() as u32 as i32;
-    let px = rd::<f32>(pt, 0);
-    let py = rd::<f32>(pt, 4);
+    let px = vector.x().read();
+    let py = vector.y().read();
     let x0 = lod(X87::from_f32(px).fsub_m(radius));
     let y0 = lod(X87::from_f32(py).fsub_m(radius));
     let x1 = lod(X87::from_f32(radius).fadd_m(px));

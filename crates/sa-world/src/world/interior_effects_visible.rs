@@ -13,6 +13,7 @@ use sa_stream::bindings::get_2d_effect;
 use crate::bindings::placeable_allocate_matrix as allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix as update_matrix;
 use crate::bindings::find_objects_in_range;
+use sa_stream::views::C2dEffect;
 orig! {
     /// `InteriorManager_c::IsInteriorEffectVisible(C2dEffect*, CEntity*)` (0x598690)
     fn is_interior_effect_visible_call(this: GPtr<u8>, fx: GPtr<u8>, e: GPtr<u8>) -> u32 = thiscall 0x598690 => is_interior_effect_visible;
@@ -132,11 +133,11 @@ pub fn get_visible_effects(this: GPtr<u8>, out: GPtr<u8>, max: i32) -> i32 {
             let mut j: i32 = 0;
             loop {
                 let fx = get_2d_effect(mi, j);
-                if rd::<u8>(fx, 0xC) == 5 && is_interior_effect_visible_call(this, fx, e) as u8 != 0 {
+                if C2dEffect::from(fx).type_().read() == 5 && is_interior_effect_visible_call(this, fx, e) as u8 != 0 {
                     let mut dup = false;
                     for k in 0..n {
                         let ent = out.byte_add(k as isize * 0x50);
-                        if rd::<GPtr<u8>>(ent, 0) == e && rd::<u8>(rd::<GPtr<u8>>(ent, 8), 0x11) == rd::<u8>(fx, 0x11) {
+                        if rd::<GPtr<u8>>(ent, 0) == e && rd::<u8>(rd::<GPtr<u8>>(ent, 8), 0x11) == C2dEffect::from(fx).light().color().green().read() {
                             dup = true;
                         }
                     }

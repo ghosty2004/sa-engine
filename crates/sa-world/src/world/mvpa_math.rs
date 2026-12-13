@@ -20,6 +20,7 @@ use crate::bindings::col_data_remove_collision_volumes as remove_collision_volum
 use crate::bindings::collision_remove_triangle_planes as remove_triangle_planes;
 
 use sa_core::field::rd3f as v3;
+use sa_core::views::SimpleTransform;
 
 fn store3(out: GPtr<u8>, v: [X87; 3]) {
     wr::<f32>(out, 0, v[0].to_f32());
@@ -402,7 +403,8 @@ pub fn init_maths_tables() {
        route = "L2", hazards = "x87-transcendental,preserved-regs", recs = "grove-walk",
        note = "the original leaves ECX = m (pop ecx)")]
 pub fn simple_transform_update_rw_matrix(this: GPtr<u8>, m: GPtr<u8>) -> u32 {
-    let h = rd::<f32>(this, 0xC);
+    let simple_transform = SimpleTransform::from(this);
+    let h = simple_transform.heading().read();
     let c = x(h).fcos();
     let s = x(h).fsin();
     for o in [8, 0x18, 0x20, 0x24] {

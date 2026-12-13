@@ -29,6 +29,8 @@ use sa_core::bindings::matrix_assign;
 use sa_core::bindings::matrix_update_rw_matrix;
 use sa_core::bindings::rp_anim_blend_clump_init;
 use sa_core::bindings::rp_material_set_texture;
+use crate::views::HandObject;
+use sa_core::views::EntityFlags;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -50,13 +52,14 @@ pub fn model_info(mi: i32) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "entry `push -1; jmp` into the protection fragment 0x407615")]
 pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) -> GPtr<u8> {
+    let hand_object = HandObject::from(this);
     object_ctor(this);
-    wr::<u32>(this, 0, 0x866EE0);
+    hand_object.vtable().write(0x866EE0);
     let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize));
-    wr::<GPtr<u8>>(this, 0x17C, ped);
+    hand_object.ped().set_raw(ped);
     entity_update_rp_h_anim(ped);
     let bone = rp_h_anim_id_get_index(h, (if left as u8 != 0 { 0x21 } else { 0x17 }) as u32);
-    wr::<i32>(this, 0x180, bone);
+    hand_object.bone_index().write(bone as u32);
     entity_set_model_index(this, model);
     rp_anim_blend_clump_init(GPtr::from_addr(rd::<u32>(this, 0x18) as usize));
     let mi = model_info(rd::<i16>(ped, 0x22) as i32);
@@ -75,12 +78,12 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
         tex = GPtr::<u8>::addr(get_first_texture(GPtr::from_addr(dict as usize))) as u32;
         wr::<u32>(this, 0x184, tex);
     }
-    wr::<u32>(this, 0x1C, (rd::<u32>(this, 0x1C) & !1) | 0x1000_0400);
+    hand_object.flags().write(EntityFlags::from_bits_retain((hand_object.flags().read().bits() & !1) | 0x1000_0400));
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x10);
     wr::<u8>(this, 0x13C, 5);
     object_set_is_static(this, 0);
     wr::<u8>(model_info(model as i32), 0xC, 0xFF);
-    wr::<u8>(this, 0x188, 1);
+    hand_object.updated_matrices_array().write_raw(1);
     this
 }
 
@@ -94,21 +97,22 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
 #[hook(addr = 0x59ECD0, conv = thiscall, name = "CHandObject::PreRender", expect = "6A FF 68 E8 D1 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_pre_render(this: GPtr<u8>) {
-    let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(rd::<GPtr<u8>>(this, 0x17C), 0x18) as usize));
-    entity_update_rp_h_anim(rd::<GPtr<u8>>(this, 0x17C));
-    let ped = rd::<GPtr<u8>>(this, 0x17C);
-    wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 0x80_0000);
+    let hand_object = HandObject::from(this);
+    let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(GPtr::<u8>::from(hand_object.ped().read()), 0x18) as usize));
+    entity_update_rp_h_anim(GPtr::<u8>::from(hand_object.ped().read()));
+    let ped = hand_object.ped().get();
+    ped.flags().write(EntityFlags::from_bits_retain(ped.flags().read().bits() | 0x80_0000));
     let mats = rp_h_anim_hierarchy_get_matrix_array(h);
-    let mut m = mats.byte_add((rd::<u32>(this, 0x180) << 6) as i32 as isize);
+    let mut m = mats.byte_add((hand_object.bone_index().read() << 6) as i32 as isize);
     let mut tmp = [0u32; 0x12];
     let tp = GPtr::from_raw(tmp.as_mut_ptr()).cast::<u8>();
     matrix_ctor_attach(tp, m, 0);
-    matrix_assign(rd::<GPtr<u8>>(this, 0x14), tp);
+    matrix_assign(GPtr::<u8>::from(hand_object.matrix().read()), tp);
     matrix_dtor(tp);
-    let mut node = (rd::<u32>(this, 0x180).wrapping_add(1) << 4) as usize;
+    let mut node = (hand_object.bone_index().read().wrapping_add(1) << 4) as usize;
     m = m.byte_add(0x40);
-    if rd::<u8>(this, 0x188) != 0 {
-        wr::<u8>(this, 0x188, 0);
+    if hand_object.updated_matrices_array().read_raw() != 0 {
+        hand_object.updated_matrices_array().write_raw(0);
     } else {
         let mut depth: i32 = 0;
         loop {
@@ -130,12 +134,12 @@ pub fn hand_object_pre_render(this: GPtr<u8>) {
             }
         }
     }
-    let ped = rd::<GPtr<u8>>(this, 0x17C);
+    let ped = GPtr::<u8>::from(hand_object.ped().read());
     wr::<u32>(this, 0x12C, rd::<u32>(ped, 0x12C));
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = hand_object.rw_object().read();
     if !rw.is_null() {
         let rwm = rd::<u32>(rw, 4).wrapping_add(0x10);
-        let mx = rd::<GPtr<u8>>(this, 0x14);
+        let mx = GPtr::<u8>::from(hand_object.matrix().read());
         if mx.is_null() {
             simple_transform_update_rw_matrix(this.byte_add(4), GPtr::from_addr(rwm as usize));
         } else {

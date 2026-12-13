@@ -8,6 +8,8 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{g, rd, wr, x};
+use sa_core::views::Vector2D;
+use sa_core::views::Matrix;
 
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB74494;
@@ -38,11 +40,12 @@ orig! {
        this = "CPlaceable", route = "L2", hazards = "x87-transcendental,heap-writes",
        recs = "grove-walk")]
 pub fn placeable_set_matrix(this: Placeable, m: GPtr<u8>) {
+    let matrix_view = Matrix::from(m);
     if this.matrix().get().ptr().is_null() {
         if rd::<u32>(m, 0x28) == 0x3F80_0000 {
-            let y = x(rd::<f32>(m, 0x34)).to_f32();
-            let z = x(rd::<f32>(m, 0x38)).to_f32();
-            let h = x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)));
+            let y = x(matrix_view.pos().y().read()).to_f32();
+            let z = x(matrix_view.pos().z().read()).to_f32();
+            let h = x(matrix_view.forward().x().read()).fchs().fpatan(x(matrix_view.forward().y().read()));
             this.placement().posn().x().write(f32::from_bits(rd::<u32>(m, 0x30)));
             this.placement().posn().y().write(y);
             this.placement().posn().z().write(z);
@@ -206,10 +209,11 @@ pub fn switch_ambient_planes(on: u32) {
        route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "fsqrt; the original overwrites its range argument slot with 2*range and then the best distance")]
 pub fn find_nearest_entry_exit(pos: GPtr<u8>, range: f32, ignore_area: i32) -> i32 {
+    let vector2_d = Vector2D::from(pos);
     let mut list = [0u32; 1];
     let lp = GPtr::<u32>::from_raw(list.as_mut_ptr()).cast::<u8>();
-    let px = rd::<f32>(pos, 0);
-    let py = rd::<f32>(pos, 4);
+    let px = vector2_d.x().read();
+    let py = vector2_d.y().read();
     let mut rect = [0f32; 4];
     rect[0] = x(px).fsub_m(range).to_f32();
     rect[3] = x(py).fsub_m(range).to_f32();

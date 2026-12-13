@@ -9,7 +9,7 @@ use sa_core::{hook, orig};
 
 use sa_math::x87::X87;
 
-use super::common::{rd, wr, x};
+use super::common::{rd, x};
 
 use crate::bindings::entity_get_col_model;
 use crate::bindings::entity_get_is_static;
@@ -18,6 +18,9 @@ use sa_core::bindings::matrix_assign;
 use crate::bindings::matrix_dtor;
 use sa_core::bindings::matrix_invert;
 use sa_core::bindings::matrix_mul_vec;
+use sa_core::views::Physical;
+use crate::views::ObjectFlags;
+use sa_stream::views::ColModel;
 
 /// 0.66 (0x85BA50): the "at" z below which an object flagged +0x140 bit 8 lets vehicles and peds through
 const K_TIPPED_AT_Z: usize = 0x85BA50;
@@ -69,7 +72,8 @@ pub fn object_special_entity_pre_collision_stuff(this: Object,
     ignored: GPtr<u8>,
     unable: GPtr<u8>,
     stuck: GPtr<u8>) {
-    if this.entity_ignored_collision().get().ptr() == other || rd::<GPtr<u8>>(other, 0x128) == this.ptr() {
+    let physical = Physical::from(other);
+    if this.entity_ignored_collision().get().ptr() == other || GPtr::<u8>::from(physical.entity_ignored_collision().read()) == this.ptr() {
         set(ignored);
         return;
     }
@@ -86,13 +90,14 @@ pub fn object_special_entity_pre_collision_stuff(this: Object,
 
 /// The body before the common tail; false when the original returns without the tail (the ped case).
 fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disabled: GPtr<u8>, ignored: GPtr<u8>, unable: GPtr<u8>, stuck: GPtr<u8>) -> bool {
-    let att = rd::<GPtr<u8>>(this, 0xFC);
+    let object = Object::from(this);
+    let att = GPtr::<u8>::from(object.attached_to().read());
     let oatt = rd::<GPtr<u8>>(other, 0xFC);
     if att == other || oatt == this || (!att.is_null() && att == oatt) {
         set(disabled);
         return true;
     }
-    let fl = rd::<u32>(this, 0x40);
+    let fl = object.physical_flags().read().bits();
     let infinite = (fl >> 7) & 1 != 0;
     if infinite && fl & 2 == 0 && (rd::<u8>(other, 0x40) as i8) >= 0 {
         set(disabled);
@@ -121,13 +126,13 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
         }
         return true;
     }
-    let oflags = rd::<u32>(this, 0x140);
+    let oflags = object.object_flags().read().bits();
     if oflags & 0x100 != 0 {
-        let low = !x(rd::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x28)).fcom(x(k(K_TIPPED_AT_Z))).test_parity(5);
+        let low = !x(object.matrix().get().up().z().read()).fcom(x(k(K_TIPPED_AT_Z))).test_parity(5);
         if (low || uses_collision_recording(this)) && matches!(ty(other), 2 | 3) {
             set(ignored);
             if ty(other) == 2 {
-                wr::<GPtr<u8>>(this, 0x128, other);
+                object.entity_ignored_collision().set_raw(other);
                 return true;
             }
             return false;
@@ -135,7 +140,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
     }
     let t = ty(other);
     if t == 2 {
-        let model = rd::<u16>(this, 0x22);
+        let model = object.model_index().read();
         if (0x176..=0x17D).contains(&model) {
             set(disabled);
             return true;
@@ -149,7 +154,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
             }
             return true;
         }
-        if rd::<u8>(this, 0x144) >= 0x14 {
+        if object.col_damage_effect().read() >= 0x14 {
             return true;
         }
         let col = entity_get_col_model(this);
@@ -165,7 +170,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
         let d_p: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
         vector_sub(d_p, col.byte_add(0xC), col);
         let mut out = [0u32; 3];
-        let r = matrix_mul_vec(GPtr::from_raw(out.as_mut_ptr()).cast(), rd::<GPtr<u8>>(this, 0x14), d_p);
+        let r = matrix_mul_vec(GPtr::from_raw(out.as_mut_ptr()).cast(), GPtr::<u8>::from(object.matrix().read()), d_p);
         let mut p = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
         let p_p: GPtr<u8> = GPtr::from_raw(p.as_mut_ptr()).cast();
         let om = rd::<GPtr<u8>>(other, 0x14);
@@ -179,13 +184,13 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
         };
         if hit {
             set(ignored);
-            wr::<GPtr<u8>>(this, 0x128, other);
+            object.entity_ignored_collision().set_raw(other);
         }
         matrix_dtor(cm_p);
         return true;
     }
-    if rd::<u16>(this, 0x22) == 0x156 && t == 3 {
-        let mz = rd::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x38);
+    if object.model_index().read() == 0x156 && t == 3 {
+        let mz = object.matrix().get().pos().z().read();
         let oz = rd::<f32>(rd::<GPtr<u8>>(other, 0x14), 0x38);
         if !x(mz).fcom(x(oz)).test_parity(5) {
             set(disabled);
@@ -204,7 +209,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
         if of & 4 != 0 && of & 8 == 0 {
             return true;
         }
-        if !x(rd::<f32>(other, 0x8C)).fmul_m(k(K_MASS_RATIO)).fcom(x(rd::<f32>(this, 0x8C))).test_any(0x41) {
+        if !x(rd::<f32>(other, 0x8C)).fmul_m(k(K_MASS_RATIO)).fcom(x(object.mass().read())).test_any(0x41) {
             set(unable);
         }
     }
@@ -250,19 +255,20 @@ fn step_count(v: X87) -> u8 {
        this = "CObject", route = "L2", hazards = "x87-transcendental,ax-al-return", recs = "grove-walk",
        note = "AL = _ftol(ceil(..)); EAX upper bytes are the _ftol result's")]
 pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) -> u8 {
+    let object = Object::from(this);
     let ts = || TIME_STEP.get();
-    let fl = rd::<u32>(this, 0x40);
-    let info_kind = || rd::<u8>(rd::<GPtr<u8>>(this, 0x160), 0x1D);
+    let fl = object.physical_flags().read().bits();
+    let info_kind = || object.object_info().get().special_col_response_case().read();
     let col_of_model = || {
-        let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * (rd::<i16>(this, 0x22) as isize as usize)).read();
+        let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * (object.model_index().read() as i16 as isize as usize)).read();
         rd::<GPtr<u8>>(mi, 0x14)
     };
     if (fl as u8 as i8) < 0 || info_kind() == 5 {
-        let (sx, sy, sz) = (rd::<f32>(this, 0x44), rd::<f32>(this, 0x48), rd::<f32>(this, 0x4C));
+        let (sx, sy, sz) = (object.move_speed().x().read(), object.move_speed().y().read(), object.move_speed().z().read());
         let m2 = x(sx).fmul_m(sx).fadd(x(sy).fmul_m(sy)).fadd(x(sz).fmul_m(sz)).fmul_m(ts()).fmul_m(ts());
         let m2f = m2.to_f32();
         let col = col_of_model();
-        let r = x(rd::<f32>(col, 0x24));
+        let r = x(ColModel::from(col).bound_sphere().radius().read());
         if m2.fcom(r.fmul(r)).c0() {
             return 1;
         }
@@ -287,7 +293,7 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         if !x(v).fchs().fcom(x(e)).test_any(0x41) {
             e = v;
         }
-        let a = x(e).fmul_m(rd::<f32>(this, 0x58)).fabs();
+        let a = x(e).fmul_m(object.turn_speed().z().read()).fabs();
         if a.fcom(x(k(0x858B1C))).test_any(0x41) {
             return 1;
         }
@@ -296,7 +302,7 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
     if fl & 0x40 != 0 {
         let col = entity_get_col_model(this);
         let mut out = [0u32; 3];
-        let r = multiply_3x3(GPtr::from_raw(out.as_mut_ptr()).cast(), rd::<GPtr<u8>>(this, 0x14), col);
+        let r = multiply_3x3(GPtr::from_raw(out.as_mut_ptr()).cast(), GPtr::<u8>::from(object.matrix().read()), col);
         let p = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
         let mut sp = [0u32; 3];
         let s = GPtr::<sa_math::vector::CVector>::cast::<u8>(physical_get_speed(this, GPtr::<u8>::cast::<sa_math::vector::CVector>(GPtr::from_raw(sp.as_mut_ptr()).cast()), sa_math::vector::CVector::new(f32::from_bits(p[0]), f32::from_bits(p[1]), f32::from_bits(p[2]))));
@@ -307,7 +313,7 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         }
         return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x866FBC)).to_f32())));
     }
-    if rd::<u8>(this, 0x13C) == 3 && rd::<u32>(this, 0x140) & 0x2000 == 0 {
+    if rd::<u8>(this, 0x13C) == 3 && !object.object_flags().read().contains(ObjectFlags::IS_LIFTABLE) {
         return 1;
     }
     let ms = this.byte_add(0x44);
@@ -317,10 +323,10 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         let mut a = [0u32, 0, rd::<u32>(col, 0x14)];
         let mut b = [0u32, 0, rd::<u32>(col, 8)];
         let mut o1 = [0u32; 3];
-        let r1 = multiply_3x3(GPtr::from_raw(o1.as_mut_ptr()).cast(), rd::<GPtr<u8>>(this, 0x14), GPtr::from_raw(a.as_mut_ptr()).cast());
+        let r1 = multiply_3x3(GPtr::from_raw(o1.as_mut_ptr()).cast(), GPtr::<u8>::from(object.matrix().read()), GPtr::from_raw(a.as_mut_ptr()).cast());
         a = [rd::<u32>(r1, 0), rd::<u32>(r1, 4), rd::<u32>(r1, 8)];
         let mut o2 = [0u32; 3];
-        let r2 = multiply_3x3(GPtr::from_raw(o2.as_mut_ptr()).cast(), rd::<GPtr<u8>>(this, 0x14), GPtr::from_raw(b.as_mut_ptr()).cast());
+        let r2 = multiply_3x3(GPtr::from_raw(o2.as_mut_ptr()).cast(), GPtr::<u8>::from(object.matrix().read()), GPtr::from_raw(b.as_mut_ptr()).cast());
         b = [rd::<u32>(r2, 0), rd::<u32>(r2, 4), rd::<u32>(r2, 8)];
         let mut out = [0u32; 3];
         let s1 = GPtr::<sa_math::vector::CVector>::cast::<u8>(physical_get_speed(this, GPtr::<u8>::cast::<sa_math::vector::CVector>(GPtr::from_raw(out.as_mut_ptr()).cast()), sa_math::vector::CVector::new(f32::from_bits(a[0]), f32::from_bits(a[1]), f32::from_bits(a[2]))));
@@ -338,7 +344,7 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         }
         return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x859F60)).to_f32())));
     }
-    if rd::<u32>(this, 0x140) & 0x2000 == 0 && info_kind != 2 && info_kind != 4 {
+    if !object.object_flags().read().contains(ObjectFlags::IS_LIFTABLE) && info_kind != 2 && info_kind != 4 {
         let m2 = X87::from_f64_exact(vector_squared_magnitude(ms.cast::<u8>()).to_f64()).fmul_m(ts()).fmul_m(ts());
         if m2.fcom(x(k(0x85B324))).c0() {
             return 1;
@@ -346,10 +352,10 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x859F60)).to_f32())));
     }
     let col = entity_get_col_model(this);
-    let dx = x(rd::<f32>(col, 0xC)).fsub_m(rd::<f32>(col, 0));
-    let dy = x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4));
+    let dx = x(ColModel::from(col).bound_box().max().x().read()).fsub_m(ColModel::from(col).bound_box().min().x().read());
+    let dy = x(ColModel::from(col).bound_box().max().y().read()).fsub_m(ColModel::from(col).bound_box().min().y().read());
     let mut m = if dy.fcom(dx).test_parity(5) { dx } else { x(dy.to_f32()) };
-    let dz = x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8));
+    let dz = x(ColModel::from(col).bound_box().max().z().read()).fsub_m(ColModel::from(col).bound_box().min().z().read());
     if !dz.fcom(m).test_parity(5) {
         m = x(dz.to_f32());
     }

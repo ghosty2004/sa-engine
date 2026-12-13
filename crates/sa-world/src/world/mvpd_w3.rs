@@ -17,6 +17,7 @@ use crate::bindings::call_is_point_behind_occluder as occluder_is_point_behind;
 use crate::bindings::call_is_point_within_occlusion_area as occluder_is_point_within_area;
 use crate::bindings::entity_get_bound_centre_534290 as entity_get_bound_centre;
 use sa_core::bindings::calc_screen_coors_71da00 as calc_screen_coors_wh;
+use sa_core::views::Vector;
 orig! {
     /// `CalcScreenCoors(const CVector&, CVector*)` (0x71DAB0, cdecl)
     fn calc_screen_coors(i: GPtr<u8>, o: GPtr<u8>) -> u8 = cdecl 0x71DAB0 => unported;
@@ -188,6 +189,7 @@ fn within_2d(pos: GPtr<u8>, p: GPtr<u8>, r: f32) -> bool {
        route = "L2", hazards = "heap-writes",
        note = "the vehicle pool pointer is read through an obfuscated SecuROM fragment (0x40104F)")]
 pub fn world_clear_exciting_stuff_from_area(point: GPtr<u8>, r: f32, projectiles: u8) {
+    let vector = Vector::from(point);
     let vehs = g::<GPtr<u8>>(0xB74494).read();
     let peds = g::<GPtr<u8>>(0xB74490).read();
     let live = |pool: GPtr<u8>, i: i32, size: isize| -> Option<GPtr<u8>> {
@@ -259,13 +261,13 @@ pub fn world_clear_exciting_stuff_from_area(point: GPtr<u8>, r: f32, projectiles
         }
         v_delete(v, 1);
     }
-    let (px, py, pz) = (rd::<f32>(point, 0), rd::<f32>(point, 4), rd::<f32>(point, 8));
+    let (px, py, pz) = (vector.x().read(), vector.y().read(), vector.z().read());
     object_delete_all_temp_objects_in_area(px, py, pz, r);
-    let (px, py, pz) = (rd::<f32>(point, 0), rd::<f32>(point, 4), rd::<f32>(point, 8));
+    let (px, py, pz) = (vector.x().read(), vector.y().read(), vector.z().read());
     fire_manager_extinguish_point(GPtr::from_addr(0xB71F80), px, py, pz, r);
-    let (px, py, pz) = (rd::<f32>(point, 0), rd::<f32>(point, 4), rd::<f32>(point, 8));
+    let (px, py, pz) = (vector.x().read(), vector.y().read(), vector.z().read());
     world_extinguish_all_car_fires_in_area(px, py, pz, r);
-    let (px, py, pz) = (rd::<f32>(point, 0), rd::<f32>(point, 4), rd::<f32>(point, 8));
+    let (px, py, pz) = (vector.x().read(), vector.y().read(), vector.z().read());
     explosion_remove_all_explosions_in_area(px, py, pz, r);
     if projectiles != 0 {
         projectile_info_remove_all_projectiles();

@@ -39,6 +39,7 @@ use sa_core::rdata::SIXTY;
 use sa_core::view::View;
 use sa_core::views::Entity;
 use sa_core::views::EntityFlags;
+use sa_stream::views::C2dEffect;
 orig! {
     /// `CCustomRoadsignMgr::RenderRoadsignAtomic(RpAtomic*, const CVector&)` (0x6FF350, cdecl)
     fn render_roadsign_atomic(a: GPtr<u8>, cam: GPtr<u8>) = cdecl 0x6FF350 => unported;
@@ -92,7 +93,7 @@ pub fn entity_render_effects(this: Entity) {
     let n = rd::<u8>(mi, 0xD) as i32;
     for i in 0..n {
         let e = get_2d_effect(mi, i);
-        if rd::<u8>(e, 0xC) != 7 {
+        if C2dEffect::from(e).type_().read() != 7 {
             continue;
         }
         let ce = CAM_ENTITY.get();
@@ -108,12 +109,13 @@ pub fn entity_render_effects(this: Entity) {
 #[hook(addr = 0x534310, conv = thiscall, name = "CEntity::Render", this = "CEntity", expect = "51 56 8B F1 8B 46 18",
        route = "L2", hazards = "heap-writes")]
 pub fn entity_render(this: GPtr<u8>) {
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let entity = Entity::from(this);
+    let rw = entity.rw_object().read();
     if rw.is_null() {
         return;
     }
     if rd::<u8>(rw, 0) == 1 && tag_manager_is_tag(this) != 0 {
-        tag_manager_render_tag_for_pc(rd::<GPtr<u8>>(this, 0x18));
+        tag_manager_render_tag_for_pc(entity.rw_object().read());
         return;
     }
     let special = |this: GPtr<u8>| {
@@ -125,19 +127,19 @@ pub fn entity_render(this: GPtr<u8>) {
         rw_render_state_get(0x1E, GPtr::from_raw(&mut saved));
         rw_render_state_set(0x1E, 0);
     }
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x2000);
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    entity.flags().update(|f| f | EntityFlags::IM_BEING_RENDERED);
+    let rw = entity.rw_object().read();
     if rd::<u8>(rw, 0) == 1 {
         atomic_render_callback(rd::<u32>(rw, 0x48), rw);
     } else {
         rp_clump_render(rw);
     }
-    streaming_render_entity(rd::<GPtr<u8>>(this, 0x28));
+    streaming_render_entity(entity.streaming_link().read());
     entity_render_effects_o(this);
     if special(this) {
         rw_render_state_set(0x1E, saved);
     }
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFFFF_DFFF);
+    entity.flags().update(|f| f - EntityFlags::IM_BEING_RENDERED);
 }
 
 /// `CEntity::~CEntity` (0x535E90): vtable 0x863928, the LOD's child count (+0x30 -> +0x34) decremented,
@@ -194,12 +196,13 @@ pub fn replay_record_vehicle_deleted(v: GPtr<u8>) {
 }
 
 fn two_wheel_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32, ty: u8) {
+    let entity = Entity::from(this);
     wr::<u8>(this, 0, ty);
     make_vehicle_update_data(this, v, i);
     let a = v_vehicle_bc(v);
-    wr::<u8>(this, 0x34, ftol32(x(rd::<f32>(a, 8)).fmul_m(50.0)) as u8);
+    entity.num_lod_children().write(ftol32(x(rd::<f32>(a, 8)).fmul_m(50.0)) as u8);
     let a = v_vehicle_bc(v);
-    wr::<u8>(this, 0x35, ftol32(x(rd::<f32>(a, 4)).fmul_m(50.0)) as u8);
+    entity.num_lod_children_rendered().write((ftol32(x(rd::<f32>(a, 4)).fmul_m(50.0)) as u8) as i8);
 }
 
 /// `tReplayBmxBlock::MakeBmxUpdateData(CBmx*, int32)` (0x45BF90, `ret 8`): type 0xF, the vehicle data, then

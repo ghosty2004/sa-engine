@@ -32,6 +32,7 @@ use crate::world::pickups::NUM_MESSAGES;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::light::CLOCK_HOURS;
 use sa_core::timer::TIME_MS;
+use sa_core::views::Entity;
 
 /// `if (!m_matrix) { AllocateMatrix(); m_placement.UpdateMatrix(m_matrix); }` before each matrix store.
 fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
@@ -68,10 +69,11 @@ fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "x87-transcendental,stack-residue,heap-writes",
        recs = "grove-walk", note = "corona id is a stack address; the weapon-type slot keeps the entity pointer for five models")]
 pub fn do_pick_up_effects(e: GPtr<u8>) {
+    let entity = Entity::from(e);
     let slot: [u32; 1] = [e.addr() as u32];
     let mut ty: u32 = slot[0];
     let pickup = find_pick_up_for_this_object(e);
-    let model = i32::from(rd::<i16>(e, 0x22));
+    let model = i32::from(entity.model_index().read() as i16);
     const INVIS: u32 = 0x0200_0000;
     if model == mi(0x8CD5D8) {
         let cam = CAMERA_ACTIVE_CAM.get() as usize;

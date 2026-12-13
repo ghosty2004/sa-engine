@@ -103,8 +103,9 @@ pub fn restore_clothes_desc(desc: GPtr<u8>, packet: GPtr<u8>) {
 #[hook(addr = 0x45B4D0, conv = cdecl, name = "CReplay::RetrievePedAnimation", expect = "51 55 56 57 8B 7C 24 18",
        route = "L2", hazards = "heap-writes")]
 pub fn retrieve_ped_animation(ped: GPtr<u8>, state: GPtr<u8>) {
-    let clump = || rd::<GPtr<u8>>(ped, 0x18);
-    let ped_group = || rd::<u32>(ped, 0x4D4);
+    let ped_view = Ped::from(ped);
+    let clump = || ped_view.rw_object().read();
+    let ped_group = || ped_view.anim_group().read();
     let anim = rd::<u16>(state, 0);
     let first = if anim <= 3 {
         anim_blend_animation(clump(), ped_group(), u32::from(anim), HUNDRED)

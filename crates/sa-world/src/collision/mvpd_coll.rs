@@ -19,6 +19,9 @@ use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise;
 use sa_core::rdata::ONE_OVER_128;
 use sa_core::rdata::ZERO;
+use sa_core::views::Vector;
+use crate::views::ColPoint;
+use sa_stream::views::ColLine;
 
 /// The values the six-way switch puts in place for the shared 2D test: the first vertex's two coordinates in
 /// ST0/ST1 (`a`, `b`) and six stack slots.
@@ -97,6 +100,7 @@ fn intersect(nx: X87, ny: f32, nz: f32, d: f32, s: [f32; 3], e: [f32; 3], pxs: f
        route = "L2", hazards = "stack-residue,uninit-locals",
        note = "overwrites its line/plane argument slots; dir > 5 reads two uninitialised locals")]
 pub fn test_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>) -> u8 {
+    let col_line = ColLine::from(line);
     let k1 = g::<f32>(0x858BFC).read();
     let k2 = ONE_OVER_128.get();
     let zero = ZERO.get();
@@ -104,8 +108,8 @@ pub fn test_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane:
     let ny = xi(rd::<i16>(plane, 2) as i32).fmul_m(k1).to_f32();
     let nz = xi(rd::<i16>(plane, 4) as i32).fmul_m(k1).to_f32();
     let d = xi(rd::<i16>(plane, 6) as i32).fmul_m(k2).to_f32();
-    let s = [rd::<f32>(line, 0), rd::<f32>(line, 4), rd::<f32>(line, 8)];
-    let e = [rd::<f32>(line, 0x10), rd::<f32>(line, 0x14), rd::<f32>(line, 0x18)];
+    let s = [col_line.start().x().read(), col_line.start().y().read(), col_line.start().z().read()];
+    let e = [col_line.end().x().read(), col_line.end().y().read(), col_line.end().z().read()];
     let pzs = x(nz).fmul_m(s[2]).to_f32();
     let pys = x(ny).fmul_m(s[1]).to_f32();
     let pxs = nx.fmul_m(s[0]).to_f32();
@@ -144,13 +148,15 @@ fn fabs_cmp(v: f32) -> X87 {
        route = "L2", hazards = "stack-residue",
        note = "overwrites its poly argument slot with the plane distance and t")]
 pub fn is_stored_poly_still_valid_vertical_line(pos: GPtr<u8>, z: f32, cp: GPtr<u8>, poly: GPtr<u8>) -> u8 {
+    let vector = Vector::from(pos);
+    let col_point = ColPoint::from(cp);
     if rd::<u8>(poly, 0x24) == 0 {
         return 0;
     }
     let pv = |i: isize| [rd::<f32>(poly, 12 * i), rd::<f32>(poly, 12 * i + 4), rd::<f32>(poly, 12 * i + 8)];
     let v = [pv(0), pv(1), pv(2)];
-    let s = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8)];
-    let e = [rd::<f32>(pos, 0), rd::<f32>(pos, 4), z];
+    let s = [vector.x().read(), vector.y().read(), vector.z().read()];
+    let e = [vector.x().read(), vector.y().read(), z];
     let sub = |a: [f32; 3], b: [f32; 3]| [x(a[0]).fsub_m(b[0]).to_f32(), x(a[1]).fsub_m(b[1]).to_f32(), x(a[2]).fsub_m(b[2]).to_f32()];
     let mut e1 = sub(v[1], v[0]);
     let mut e2 = sub(v[2], v[0]);
@@ -180,9 +186,9 @@ pub fn is_stored_poly_still_valid_vertical_line(pos: GPtr<u8>, z: f32, cp: GPtr<
     } else {
         let (_, p) = intersect(x(n[0]), n[1], n[2], d, s, e, pxs, pys, pz);
         if tri_2d_inside(&axis_case(dir, &v, &p)) {
-            wr::<f32>(cp, 0, p[0]);
-            wr::<f32>(cp, 4, p[1]);
-            wr::<f32>(cp, 8, p[2]);
+            col_point.point().x().write(p[0]);
+            col_point.point().y().write(p[1]);
+            col_point.point().z().write(p[2]);
             return 1;
         }
         false

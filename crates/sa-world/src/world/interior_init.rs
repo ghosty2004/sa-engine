@@ -17,6 +17,7 @@ use crate::bindings::placeable_allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix;
 use crate::bindings::furnish_office as interior_furnish_office;
 use crate::bindings::furnish_shop as interior_furnish_shop;
+use sa_core::views::Entity;
 orig! {
     /// `Interior_c::CalcMatrix(const CVector*)` (0x5914D0)
     fn interior_calc_matrix(i: GPtr<u8>, pos: GPtr<u8>) = thiscall 0x5914D0 => super::interior_info::interior_calc_matrix;
@@ -48,11 +49,11 @@ pub fn interior_init(this: GPtr<u8>, pos: GPtr<u8>) -> u32 {
     let ent = ig_get_entity(rd::<GPtr<u8>>(this, 0xC));
     if rd::<u32>(ent, 0x14) == 0 {
         placeable_allocate_matrix(ent.into());
-        simple_transform_update_matrix(ent.byte_add(4), rd::<GPtr<u8>>(ent, 0x14));
+        simple_transform_update_matrix(ent.byte_add(4), GPtr::<u8>::from(Entity::from(ent).matrix().read()));
     }
     let mut buf = [0u32; 0x12];
     let m: GPtr<u8> = GPtr::from_raw(&mut buf as *mut [u32; 0x12]).cast();
-    matrix_copy_ctor(m, rd::<GPtr<u8>>(ent, 0x14));
+    matrix_copy_ctor(m, GPtr::<u8>::from(Entity::from(ent).matrix().read()));
     let info = rd::<GPtr<u8>>(this, 0x14);
     if rd::<u8>(info, 0) != 0x63 {
         let p = [rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), rd::<f32>(m, 0x38)];

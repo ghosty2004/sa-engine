@@ -28,6 +28,11 @@ use crate::bindings::matrix_dtor;
 use crate::bindings::break_manager_add;
 use crate::bindings::create_fx_system_bp as create_fx_system_pos;
 use crate::bindings::vector_add_assign as vec_add_assign;
+use sa_core::views::PhysicalFlags;
+use crate::views::ObjectData;
+use crate::views::Object;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
 orig! {
     /// `CEntity::DeleteRwObject()` (vtable +0x20)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -85,36 +90,38 @@ fn smash(e: GPtr<u8>, broken: bool) {
        recs = "weapon-combat,driving",
        note = "entry nop; jmp 0x40191E (chunk = mov eax, fs:[0]; jmp 0x5A0D96), relocated whole; the offset-effect position adds the position to an uninitialised stack vector (zero here)")]
 pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8>, damager: GPtr<u8>, weapon: u32) {
-    if rd::<u8>(this, 0x1C) & 1 == 0 {
+    let object = Object::from(this);
+    let entity = Entity::from(damager);
+    if !object.flags().byte_intersects(EntityFlags::USES_COLLISION) {
         return;
     }
     let mut weapon = weapon;
-    if weapon == 0x37 && !damager.is_null() && rd::<u8>(damager, 0x36) & 7 == 2 {
+    if weapon == 0x37 && !damager.is_null() && entity.info().kind().get() == 2 {
         weapon = 0x32;
     }
     if can_physical_be_damaged(this, weapon, GPtr::NULL) == 0 {
         return;
     }
-    let info = rd::<GPtr<u8>>(this, 0x160);
-    let h = x(damage).fmul_m(rd::<f32>(info, 0x18)).fsubr_m(rd::<f32>(this, 0x154));
-    wr::<f32>(this, 0x154, h.to_f32());
+    let info = GPtr::<u8>::from(object.object_info().read());
+    let h = x(damage).fmul_m(ObjectData::from(info).col_damage_multiplier().read()).fsubr_m(object.health().read());
+    object.health().write(h.to_f32());
     if !h.fcom(x(0.0)).test_parity(0x05) {
         wr::<u32>(this, 0x154, 0);
     }
-    if rd::<u8>(this, 0x144) == 0 {
+    if object.col_damage_effect().read() == 0 {
         return;
     }
-    if rd::<u32>(this, 0x40) & 0x40_0000 != 0
+    if object.physical_flags().read().contains(PhysicalFlags::INVULNERABLE)
         && damager != find_player_ped(-1)
         && damager != find_player_vehicle(-1, 0)
     {
         return;
     }
-    if i32::from(rd::<i16>(this, 0x22)) == i32::from(g::<u16>(MI_IMY_SHASH_WALL).read()) {
+    if i32::from(object.model_index().read() as i16) == i32::from(g::<u16>(MI_IMY_SHASH_WALL).read()) {
         if damager.is_null() {
             return;
         }
-        let van = match rd::<u8>(damager, 0x36) & 7 {
+        let van = match entity.info().kind().get() {
             3 => {
                 if rd::<u32>(damager, 0x46C) & 0x100 == 0 {
                     return;
@@ -128,39 +135,39 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
             return;
         }
     }
-    if !damager.is_null() && rd::<u16>(damager, 0x22) == 0x212 {
+    if !damager.is_null() && entity.model_index().read() == 0x212 {
         return;
     }
-    wr::<u8>(this, 0x148, weapon as u8);
+    object.last_weapon_damage().write(weapon as u8);
     let mut destroyed = false;
-    let info = rd::<GPtr<u8>>(this, 0x160);
-    let big = !x(damage).fmul_m(rd::<f32>(info, 0x18)).fcom(x(F_150)).test_any(0x41);
-    if big || !x(rd::<f32>(this, 0x154)).fcom(x(0.0)).test_parity(0x44) {
-        match rd::<u8>(this, 0x144) {
+    let info = GPtr::<u8>::from(object.object_info().read());
+    let big = !x(damage).fmul_m(ObjectData::from(info).col_damage_multiplier().read()).fcom(x(F_150)).test_any(0x41);
+    if big || !x(object.health().read()).fcom(x(0.0)).test_parity(0x44) {
+        match object.col_damage_effect().read() {
             1 => {
-                if rd::<u32>(this, 0x1C) & 0x200 == 0 {
+                if !object.flags().read().contains(EntityFlags::RENDER_DAMAGED) {
                     destroyed = true;
                     v_delete_rw_object(this);
                 }
-                wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x200);
+                object.flags().update(|f| f | EntityFlags::RENDER_DAMAGED);
             }
             20 => {
                 smash(this, false);
                 destroyed = true;
             }
             21 => {
-                if rd::<u32>(this, 0x1C) & 0x200 != 0 {
+                if object.flags().read().contains(EntityFlags::RENDER_DAMAGED) {
                     smash(this, false);
                     destroyed = true;
                 } else {
                     v_delete_rw_object(this);
-                    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x200);
+                    object.flags().update(|f| f | EntityFlags::RENDER_DAMAGED);
                 }
             }
             200 | 202 => {
                 let mut vel = [rd::<u32>(info, 0x38), rd::<u32>(info, 0x3C), rd::<u32>(info, 0x40)];
-                let dm = x(damage).fmul_m(rd::<f32>(info, 0x18));
-                let sm = x(rd::<f32>(info, 0x34)).fmul_m(F_150);
+                let dm = x(damage).fmul_m(ObjectData::from(info).col_damage_multiplier().read());
+                let sm = x(ObjectData::from(info).smash_multiplier().read()).fmul_m(F_150);
                 let just_faces = u32::from(!sm.fcom(dm).test_parity(0x05));
                 break_manager_add(g(0xBB_4240), this, p(&mut vel), rd::<u32>(info, 0x44), just_faces);
                 smash(this, true);
@@ -168,7 +175,7 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
             }
             _ => {}
         }
-        if rd::<u8>(this, 0x1C) & 0x81 == 0 {
+        if !object.flags().byte_intersects(EntityFlags::USES_COLLISION | EntityFlags::IS_VISIBLE) {
             wr::<u32>(this, 0x154, 0);
         }
     }
@@ -179,8 +186,8 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
             return;
         }
     }
-    let info = rd::<GPtr<u8>>(this, 0x160);
-    let fx = rd::<u8>(info, 0x20);
+    let info = object.object_info().get();
+    let fx = info.fx_type().read();
     if fx == 0 {
         return;
     }
@@ -194,24 +201,24 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
     if !play {
         return;
     }
-    let sys = if !x(rd::<f32>(info, 0x24)).fcom(x(F_M500)).test_parity(0x05) {
+    let sys = if !x(info.fx_offset().x().read()).fcom(x(F_M500)).test_parity(0x05) {
         if origin.is_null() {
             return;
         }
         let mut mat = [0u32; 16];
         create_mat_from_vec(g(0xA9_AE00), p(&mut mat), origin, dir);
-        create_fx_system_mat(g(0xA9_AE80), rd::<GPtr<u8>>(info, 0x30), p(&mut mat), 0, 0)
+        create_fx_system_mat(g(0xA9_AE80), info.fx_system_bp().read(), p(&mut mat), 0, 0)
     } else {
         let mut m = [0u32; 0x12];
-        matrix_copy_ctor(p(&mut m), rd::<GPtr<u8>>(this, 0x14));
-        let info = rd::<GPtr<u8>>(this, 0x160);
+        matrix_copy_ctor(p(&mut m), GPtr::<u8>::from(object.matrix().read()));
+        let info = GPtr::<u8>::from(object.object_info().read());
         let mut off = [rd::<u32>(info, 0x24), rd::<u32>(info, 0x28), rd::<u32>(info, 0x2C)];
         let mut out = [0u32; 3];
         multiply3x3_mv(p(&mut out), p(&mut m), p(&mut off));
         // the rotated offset (stored back into `off` by the original) is not used
         let mut v = [0f32; 3]; // uninitialised in the original
         vec_add_assign(p(&mut v), ent_pos(this));
-        let s = create_fx_system_pos(g(0xA9_AE80), rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x160), 0x30), p(&mut v), GPtr::NULL, 0);
+        let s = create_fx_system_pos(g(0xA9_AE80), object.object_info().get().fx_system_bp().read(), p(&mut v), GPtr::NULL, 0);
         matrix_dtor(p(&mut m));
         s
     };

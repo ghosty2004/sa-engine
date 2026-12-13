@@ -10,6 +10,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{g, rd, wr, x};
+use sa_core::views::Entity;
 
 /// `CPools::ms_pPedPool`
 const PED_POOL: usize = 0xB74490;
@@ -492,45 +493,46 @@ pub fn water_creature_manager_exit(this: GPtr<u8>) {
        this = "CEntity", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates RW objects (CreateInstance) and a list link: compare structurally")]
 pub fn entity_create_rw_object(this: GPtr<u8>) {
-    let flags = rd::<u32>(this, 0x1C);
+    let entity = Entity::from(this);
+    let flags = entity.flags().read().bits();
     if (flags as u8 as i8) >= 0 {
         return;
     }
-    let mi = model_info(i32::from(rd::<i16>(this, 0x22)));
+    let mi = model_info(i32::from(entity.model_index().read() as i16));
     if flags & 0x200 != 0 {
         CREATE_DAMAGED_VERSION.set(1);
         let rw = v_mi_create_instance(mi);
-        wr::<GPtr<u8>>(this, 0x18, rw);
+        entity.rw_object().write(rw);
         CREATE_DAMAGED_VERSION.set(0);
     } else {
         let rw = v_mi_create_instance(mi);
-        wr::<GPtr<u8>>(this, 0x18, rw);
+        entity.rw_object().write(rw);
     }
-    if rd::<GPtr<u8>>(this, 0x18).is_null() {
+    if entity.rw_object().read().is_null() {
         return;
     }
-    if rd::<u8>(this, 0x36) & 7 == 1 {
+    if entity.info().kind().get() == 1 {
         g::<i32>(0xB71804).write(g::<i32>(0xB71804).read().wrapping_add(1));
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(entity.matrix().read());
     if m.is_null() {
-        let frame_m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x18), 4).byte_add(0x10);
+        let frame_m = rd::<GPtr<u8>>(entity.rw_object().read(), 4).byte_add(0x10);
         simple_transform_update_rw_matrix(this.byte_add(4), frame_m);
     } else {
-        let frame_m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x18), 4).byte_add(0x10);
+        let frame_m = rd::<GPtr<u8>>(entity.rw_object().read(), 4).byte_add(0x10);
         matrix_update_rw_matrix(m, frame_m);
     }
-    let rw_type = rd::<u8>(rd::<GPtr<u8>>(this, 0x18), 0);
+    let rw_type = rd::<u8>(entity.rw_object().read(), 0);
     if rw_type == 1 {
         if tag_manager_is_tag(this) != 0 {
             tag_set_user_value(this);
         }
-        let rw = rd::<GPtr<u8>>(this, 0x18);
+        let rw = entity.rw_object().read();
         if !rw.is_null() {
             dn_pre_render_update(rw, 1);
         }
     } else if rw_type == 2 && rd::<u8>(mi, 0x13) & 1 != 0 {
-        if rd::<u8>(this, 0x36) & 7 == 4 {
+        if entity.info().kind().get() == 4 {
             if rd::<u32>(this, 0xB4) == 0 {
                 physical_add_to_moving_list(this);
             }
@@ -548,7 +550,7 @@ pub fn entity_create_rw_object(this: GPtr<u8>) {
             if !lrw.is_null() && rd::<u8>(lrw, 0) == 2 {
                 let la = clump_get_first_association(lrw);
                 if !la.is_null() {
-                    let a = clump_get_first_association(rd::<GPtr<u8>>(this, 0x18));
+                    let a = clump_get_first_association(entity.rw_object().read());
                     if !a.is_null() {
                         assoc_set_current_time(a, rd::<f32>(la, 0x20));
                     }
@@ -558,14 +560,14 @@ pub fn entity_create_rw_object(this: GPtr<u8>) {
     }
     mi_add_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
     let r = streaming_add_entity(this);
-    wr::<GPtr<u8>>(this, 0x28, r);
+    entity.streaming_link().write(r);
     entity_create_effects(this);
-    let mut rw = rd::<GPtr<u8>>(this, 0x18);
+    let mut rw = entity.rw_object().read();
     if rd::<u8>(rw, 0) != 1 {
         rw = get_first_atomic(rw);
     }
     if is_cbpc_pipeline_attached(rw) as u8 == 0 {
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x1000_0000);
+        entity.flags().update(|f| f | EntityFlags::LIGHT_OBJECT);
     }
 }
 

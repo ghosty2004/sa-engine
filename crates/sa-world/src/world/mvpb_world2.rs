@@ -8,6 +8,9 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{g, rd, wr, x};
+use crate::views::PedFlags;
+use crate::views::Ped;
+use sa_core::views::Entity;
 
 /// `ThePaths`
 const THE_PATHS: usize = 0x96F050;
@@ -241,6 +244,7 @@ pub fn world_remove_fallen_cars() {
        expect = "83 EC 10 53 8B 5C 24 18", route = "L2", hazards = "heap-writes",
        note = "the original reuses the operator* argument slots as the next call's arguments (stack-identical)")]
 pub fn garage_is_entity_entirely_outside(this: Garage, e: GPtr<u8>, margin: f32) -> u8 {
+    let entity = Entity::from(e);
     let px = rd::<f32>(entity_pos(e), 0);
     let py = rd::<f32>(entity_pos(e), 4);
     let inside = !x(this.min_x().read()).fsub_m(margin).fcom(x(px)).test_parity(5)
@@ -258,11 +262,11 @@ pub fn garage_is_entity_entirely_outside(this: Garage, e: GPtr<u8>, margin: f32)
     while i < rd::<i16>(cd, 0) {
         if rd::<u32>(e, 0x14) == 0 {
             allocate_matrix(e.into());
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+            simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(entity.matrix().read()));
         }
         let sphere = rd::<GPtr<u8>>(cd, 8).byte_add(0x14 * i as isize);
         let mut out = [0.0f32; 3];
-        let c = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), rd::<GPtr<u8>>(e, 0x14), sphere));
+        let c = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(GPtr::from_raw(out.as_mut_ptr())), GPtr::<u8>::from(entity.matrix().read()), sphere));
         let r = x(margin).fadd_m(rd::<f32>(rd::<GPtr<u8>>(cd, 8), 0x14 * i as isize + 0xC)).to_f32();
         if garage_is_point_inside_r(this.into(), sa_math::vector::CVector::new(c.read(), c.wrapping_index(1).read(), c.wrapping_index(2).read()), r) != 0 {
             return 0;
@@ -310,27 +314,28 @@ pub fn garage_tidy_up_garage(this: Garage) {
 #[hook(addr = 0x45C940, conv = cdecl, name = "CReplay::StorePedUpdate", expect = "A1 70 FB 97 00",
        route = "L2", hazards = "heap-writes")]
 pub fn replay_store_ped_update(ped: GPtr<u8>, idx: i32) {
+    let ped_view = Ped::from(ped);
     let b: GPtr<u8> = GPtr::from_addr(g::<u32>(0x97FB70).read().wrapping_add(g::<u32>(0x97FB74).read()) as usize);
     wr::<u8>(b, 1, idx as u8);
     wr::<u8>(b, 0, 4);
-    wr::<u8>(b, 2, x(rd::<f32>(ped, 0x558)).fmul_m(f32::from_bits(0x4223_0EAC)).ftol() as u8);
-    compress_from_full_matrix(b.byte_add(0x18), rd::<GPtr<u8>>(ped, 0x14));
+    wr::<u8>(b, 2, x(ped_view.current_rotation().read()).fmul_m(f32::from_bits(0x4223_0EAC)).ftol() as u8);
+    compress_from_full_matrix(b.byte_add(0x18), GPtr::<u8>::from(ped_view.matrix().read()));
     wr::<u16>(b, 0x2E, rd::<u16>(ped, 0x4D4));
-    wr::<u8>(b, 0x30, x(rd::<f32>(ped, 0x12C)).fmul_m(100.0).ftol() as u8);
-    let f = rd::<u32>(ped, 0x1C);
+    wr::<u8>(b, 0x30, x(ped_view.contact_surface_brightness().read()).fmul_m(100.0).ftol() as u8);
+    let f = ped_view.flags().read().bits();
     let a = (rd::<u8>(b, 0x31) & !1) | ((f >> 7) & 1) as u8;
     wr::<u8>(b, 0x31, a);
-    let f = rd::<u32>(ped, 0x1C);
+    let f = ped_view.flags().read().bits();
     let a = (a & !2) | (((f >> 30) as u8) << 1 & 2);
     wr::<u8>(b, 0x31, a);
-    let f = rd::<u32>(ped, 0x1C);
+    let f = ped_view.flags().read().bits();
     let a = (a & !4) | (((f >> 31) as u8) << 2 & 4);
     wr::<u8>(b, 0x31, a);
     if ped.addr() == find_player_ped(-1).addr() && g::<u8>(0xB6EC20).read() != 0 {
         wr::<u8>(b, 0x31, rd::<u8>(b, 0x31) & 0xFE);
     }
     let veh = rd::<u32>(ped, 0x58C);
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 && veh != 0 {
+    if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) && veh != 0 {
         let pool = g::<GPtr<u8>>(0xB74494).read();
         let i = (veh.wrapping_sub(rd::<u32>(pool, 0)) as i32) / 0xA18;
         let fl = rd::<u8>(rd::<GPtr<u8>>(pool, 4), i as isize) as i32;

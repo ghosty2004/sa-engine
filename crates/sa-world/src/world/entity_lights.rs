@@ -23,6 +23,9 @@ use crate::collision::data::normalise;
 use crate::collision::fpu::Fpu;
 use crate::physical::attach::{allocate_matrix, simple_transform_update_matrix};
 use crate::physical::shared::{lp, multiply3x3, pos_ptr, rv};
+use sa_core::views::MatrixLink;
+use sa_core::views::Entity;
+use sa_stream::views::C2dEffect;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -146,28 +149,29 @@ fn scaled_byte(f: &mut Fpu, v: i32, m: f32) -> u32 {
        hazards = "x87-transcendental", recs = "grove-walk,driving",
        note = "FSQRT in the sun glare; rand at return 0x6FCED9 (blinking lights); _ftol of fiadd sums (flash types 11-13)")]
 pub fn process_lights_for_entity(this: GPtr<u8>) {
+    let entity = Entity::from(this);
     let dnb = X87::from_f64_exact(get_day_night_balance()).to_f32(); // +0x34
-    let ef = rd::<u32>(this, 0x1C);
+    let ef = entity.flags().read().bits();
     if ef & 0x200 != 0 || ef & 0x80 == 0 {
         return;
     }
-    let ty = rd::<u8>(this, 0x36) & 7;
+    let ty = entity.info().kind().get();
     if ty == 2 {
         if rd::<u32>(this, 0x40) & 0x2000_0000 != 0 {
             return;
         }
     } else {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        if !m.is_null() && !cmp(rd::<f32>(m, 0x28), cf(F_0_96)).jp(5) {
+        let m = GPtr::<u8>::from(entity.matrix().read());
+        if !m.is_null() && !cmp(MatrixLink::from(m).up().z().read(), cf(F_0_96)).jp(5) {
             return;
         }
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(this, 0x22) as isize as usize).read(); // +0x64
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * entity.model_index().read() as i16 as isize as usize).read(); // +0x64
     let mut c: i32 = 0; // +0x1C
     while c < i32::from(rd::<u8>(mi, 0xD)) {
         let eff = get_2d_effect(mi, c);
-        let seed = u32::from(g::<u16>(SEED_RANDOMISER + 2 * (c & 7) as usize).read() ^ rd::<u16>(this, 0x20)); // +0x2C
-        match rd::<u8>(eff, 0xC) {
+        let seed = u32::from(g::<u16>(SEED_RANDOMISER + 2 * (c & 7) as usize).read() ^ entity.random_seed().read()); // +0x2C
+        match C2dEffect::from(eff).type_().read() {
             4 => {
                 if !cmp(g::<f32>(SUN_GLARE).read(), cf(F_0)).jne(1) {
                     sun_glare(this, eff, c);
@@ -281,6 +285,7 @@ fn sun_glare(this: GPtr<u8>, eff: GPtr<u8>, c: i32) {
 
 /// The light effect `c` (0x6FCA8D..0x6FD484).
 fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
+    let entity = Entity::from(this);
     let mut ep = CVector::new(0.0, 0.0, 0.0); // +0x20
     transform_ref(this, lp(&mut ep).cast(), eff);
     let flags = u32::from(rd::<u16>(eff, 0x24));
@@ -340,7 +345,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
                 }
             }
             8 => {
-                if rd::<u8>(this, 0x36) & 7 == 4 && rd::<u32>(this, 0x140) & 0x800 != 0 {
+                if entity.info().kind().get() == 4 && rd::<u32>(this, 0x140) & 0x800 != 0 {
                     if time & 0x400 != 0 {
                         apply = true;
                     }
@@ -404,7 +409,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
     let flare = u32::from(rd::<u8>(eff, 0x28));
     let refl = u32::from(rd::<u8>(eff, 0x27));
     let mut riot_on = false;
-    if la_riots_active_here() != 0 && apply && rd::<u8>(this, 0x36) & 7 != 2 {
+    if la_riots_active_here() != 0 && apply && entity.info().kind().get() != 2 {
         let s3 = seed & 3;
         if s3 == 0 || (s3 == 1 && (seed.wrapping_mul(8) ^ time) & 0x60 != 0) {
             apply = false;
@@ -421,12 +426,12 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
                 f32::from(rd::<i8>(eff, 0x2C)),
                 f32::from(rd::<i8>(eff, 0x2D)),
             ); // +0x8C
-            if rd::<GPtr<u8>>(this, 0x14).is_null() {
+            if GPtr::<u8>::from(entity.matrix().read()).is_null() {
                 allocate_matrix(this.into());
-                simple_transform_update_matrix(this.byte_add(4), rd::<GPtr<u8>>(this, 0x14));
+                simple_transform_update_matrix(this.byte_add(4), GPtr::<u8>::from(entity.matrix().read()));
             }
             let mut out = CVector::new(0.0, 0.0, 0.0); // +0x98
-            let l = rv(GPtr::<u8>::cast::<sa_math::vector::CVector>(multiply3x3(GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut out)), rd::<GPtr<u8>>(this, 0x14), GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut o)))).cast(), 0);
+            let l = rv(GPtr::<u8>::cast::<sa_math::vector::CVector>(multiply3x3(GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut out)), GPtr::<u8>::from(entity.matrix().read()), GPtr::<sa_math::vector::CVector>::cast::<u8>(lp(&mut o)))).cast(), 0);
             let cam = cam_pos();
             let mut f = Fpu::new();
             f.fld(cam.read());
@@ -475,7 +480,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
                 }
             }
             let mut size_mult: f32 = 1.0; // +0x54
-            if rd::<u16>(this, 0x22) == MODEL_RCBARON {
+            if entity.model_index().read() == MODEL_RCBARON {
                 f.fmul_m(cf(F_1_9));
                 size_mult = 2.0;
             }

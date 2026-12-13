@@ -28,6 +28,7 @@ use sa_core::views::SimpleTransform;
 use sa_core::timer::TIME_STEP;
 use sa_core::timer::TIME_STEP_NON_CLIPPED;
 use sa_core::timer::TIME_MS;
+use sa_stream::views::C2dEffect;
 
 sa_core::globals! {
     list GLOBALS;
@@ -824,7 +825,7 @@ pub fn get_random_2d_effect(this: Entity, ty: i32, must_be_free: u8) -> GPtr<u8>
     }
     loop {
         let e = model_info_get_2d_effect(mi, i);
-        if i32::from(rd::<u8>(e, 0xC)) == ty
+        if i32::from(C2dEffect::from(e).type_().read()) == ty
             && (must_be_free == 0 || attractor_has_empty_slot(get_ped_attractor_manager(), e, this.into()) != 0)
             && n < 32
         {
@@ -1137,7 +1138,8 @@ pub fn double_link_delete_item(this: GPtr<u8>, item: GPtr<u8>) {
 /// `CEntity::IsVisible` (0x536BC0): RwObject and `bIsVisible` (flags bit 7), then `GetIsOnScreen`.
 #[hook(addr = 0x536BC0, conv = thiscall, name = "CEntity::IsVisible", expect = "8B 41 18 85 C0", this = "CEntity")]
 pub fn is_visible(this: GPtr<u8>) -> u8 {
-    if rd::<GPtr<u8>>(this, 0x18).is_null() || (rd::<u8>(this, 0x1C) as i8) >= 0 {
+    let entity = Entity::from(this);
+    if entity.rw_object().read().is_null() || (rd::<u8>(this, 0x1C) as i8) >= 0 {
         return 0;
     }
     get_is_on_screen(this.into())
@@ -1437,7 +1439,8 @@ const PRE_RENDER_MI_C: [usize; 4] = [0x8CD518, 0x8CD51C, 0x8CD520, 0x8CD524];
 /// indices; any light 2d effect (type 0).
 #[hook(addr = 0x532B70, conv = thiscall, name = "CEntity::HasPreRenderEffects", expect = "56 57 8B F9 66 8B 77 22", this = "CEntity")]
 pub fn has_pre_render_effects(this: GPtr<u8>) -> u8 {
-    let model = rd::<i16>(this, 0x22);
+    let entity = Entity::from(this);
+    let model = entity.model_index().read() as i16;
     let m = i32::from(model);
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(m).read();
     let t = rd::<u16>(mi, 0x12) & 0x7800;
@@ -1451,10 +1454,10 @@ pub fn has_pre_render_effects(this: GPtr<u8>) -> u8 {
     if is_object_glass(this) != 0 {
         return 1;
     }
-    if rd::<u8>(this, 0x36) & 7 == 4 && rd::<u8>(this, 0x140) & 1 != 0 {
+    if entity.info().kind().get() == 4 && rd::<u8>(this, 0x140) & 1 != 0 {
         return 1;
     }
-    let m = i32::from(rd::<i16>(this, 0x22));
+    let m = i32::from(entity.model_index().read() as i16);
     if is_mi_traffic_light(m) != 0 {
         return 1;
     }
@@ -1534,7 +1537,7 @@ pub fn find_trigger_point_coors(this: Entity, out: GPtr<u8>, index: i32) -> GPtr
     let mut i = 0;
     while i < n {
         let e = model_info_get_2d_effect(mi, i);
-        if rd::<u8>(e, 0xC) == 8 && rd::<i32>(e, 0x10) == index {
+        if C2dEffect::from(e).type_().read() == 8 && rd::<i32>(e, 0x10) == index {
             let m = get_matrix(this.into());
             matrix_mul_vec(out.cast::<u8>(), m, e);
             return out;
@@ -1623,20 +1626,21 @@ pub fn modify_matrix_for_crane(this: Entity) {
 /// set) and pass its inverse (the whole shifted dword, as the original pushes it) as "visible".
 #[hook(addr = 0x535F00, conv = thiscall, name = "CEntity::UpdateAnim", expect = "56 8B F1 8B 56 1C", this = "CEntity")]
 pub fn update_anim(this: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFF7F_FFFF);
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let entity = Entity::from(this);
+    entity.flags().update(|f| f - EntityFlags::DONT_UPDATE_HIERARCHY);
+    let rw = entity.rw_object().read();
     if rw.is_null() || rd::<u8>(rw, 0) != 2 || rp_anim_blend_clump_get_first_association(rw).is_null() {
         return;
     }
-    let (ts, flag) = if rd::<u8>(this, 0x36) & 7 == 4 && rd::<u8>(this, 0x13C) == 4 {
+    let (ts, flag) = if entity.info().kind().get() == 4 && rd::<u8>(this, 0x13C) == 4 {
         (TIME_STEP_NON_CLIPPED.get(), 1u32)
     } else {
-        if rd::<u32>(this, 0x1C) & 0x2_0000 == 0 {
+        if !entity.flags().read().contains(EntityFlags::OFFSCREEN) {
             let off = u32::from(get_is_on_screen(this.into()) == 0);
-            let f = rd::<u32>(this, 0x1C);
-            wr::<u32>(this, 0x1C, f ^ (((off << 17) ^ f) & 0x2_0000));
+            let f = entity.flags().read().bits();
+            entity.flags().write(EntityFlags::from_bits_retain(f ^ (((off << 17) ^ f) & 0x2_0000)));
         }
-        let s = rd::<u32>(this, 0x1C) >> 17;
+        let s = entity.flags().read().bits() >> 17;
         (TIME_STEP.get(), (s ^ 1) & 0xFFFF_FF01)
     };
     let step = x(ts).fmul_m(F_0_02).to_f32();
@@ -1650,10 +1654,11 @@ pub fn update_anim(this: GPtr<u8>) {
 /// link (+0x28) and effects.
 #[hook(addr = 0x533ED0, conv = thiscall, name = "CEntity::AttachToRwObject", expect = "56 8B F1 8A 46 1C", this = "CEntity")]
 pub fn attach_to_rw_object(this: GPtr<u8>, rw: GPtr<u8>, update: u8) {
+    let entity = Entity::from(this);
     if (rd::<u8>(this, 0x1C) as i8) >= 0 {
         return;
     }
-    wr::<GPtr<u8>>(this, 0x18, rw);
+    entity.rw_object().write(rw);
     if rw.is_null() {
         return;
     }
@@ -1662,9 +1667,9 @@ pub fn attach_to_rw_object(this: GPtr<u8>, rw: GPtr<u8>, update: u8) {
         matrix_update_matrix(m, rd::<GPtr<u8>>(rd(this, 0x18), 4).byte_add(0x10));
     }
     if rd::<u8>(rd(this, 0x18), 0) == 2 {
-        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+        let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(entity.model_index().read() as i16)).read();
         if rd::<u8>(mi, 0x13) & 1 != 0 {
-            if rd::<u8>(this, 0x36) & 7 == 4 {
+            if entity.info().kind().get() == 4 {
                 if rd::<u32>(this, 0xB4) == 0 {
                     physical_add_to_moving_list(this);
                 }
@@ -1678,10 +1683,10 @@ pub fn attach_to_rw_object(this: GPtr<u8>, rw: GPtr<u8>, update: u8) {
             }
         }
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(entity.model_index().read() as i16)).read();
     model_info_add_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
     let l = streaming_add_entity(this);
-    wr::<GPtr<u8>>(this, 0x28, l);
+    entity.streaming_link().write(l);
     entity_create_effects(this);
 }
 

@@ -12,6 +12,13 @@ use sa_math::x87::X87;
 
 use super::common::{f32_of, g, rd, wr, x};
 use super::entity::get_heading;
+use sa_core::views::RpAtomic;
+use sa_core::views::PhysicalFlags;
+use crate::views::ObjectFlags;
+use crate::views::Object;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
+use sa_stream::views::C2dEffect;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -87,16 +94,17 @@ fn fcopy3(dst: GPtr<u8>, src: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "FPATAN heading for enex angles; srand for timed enexes; creates FX, roadsign atomics, enexes, escalators; the escalator moveDown bool is pushed with ECX's upper bytes left by the last call (0 here)")]
 pub fn entity_create_effects(this: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFEFF_FFFF);
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+    let object = Object::from(this);
+    object.flags().update(|f| f - EntityFlags::HAS_ROADSIGN_TEXT);
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(object.model_index().read() as i16)).read();
     let count = i32::from(rd::<u8>(mi, 0xD));
     let mut i = 0i32;
     while i < count {
         let eff = get_2d_effect(mi, i);
-        match rd::<u8>(eff, 0xC) {
-            0 => wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x20_0000),
+        match C2dEffect::from(eff).type_().read() {
+            0 => object.flags().update(|f| f | EntityFlags::HAS_PRE_RENDER_EFFECTS),
             1 => {
-                let rw = rd::<GPtr<u8>>(this, 0x18);
+                let rw = object.rw_object().read();
                 let m = if rw.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(rw, 4).byte_add(0x10) };
                 fx_create_entity_fx(G_FX, this, eff.byte_add(0x10), eff, m);
             }
@@ -209,7 +217,8 @@ fn create_enex(this: GPtr<u8>, eff: GPtr<u8>) {
 
 /// Case 7 of [`entity_create_effects`] (custom roadsign).
 fn create_roadsign(this: GPtr<u8>, eff: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x100_0000);
+    let object = Object::from(this);
+    object.flags().update(|f| f | EntityFlags::HAS_ROADSIGN_TEXT);
     let text = rd::<GPtr<u8>>(eff, 0x28);
     let fl = u32::from(rd::<u16>(eff, 0x24));
     let pal = roadsign_palette(fl);
@@ -226,7 +235,7 @@ fn create_roadsign(this: GPtr<u8>, eff: GPtr<u8>) {
         letters,
         pal,
     );
-    let frame = rd::<GPtr<u8>>(atomic, 4);
+    let frame = RpAtomic::from(atomic).object().object().parent().read();
     rw_frame_set_identity(frame);
     let mut ax = [0x3F80_0000u32, 0, 0];
     let mut ay = [0u32, 0x3F80_0000, 0];
@@ -338,14 +347,15 @@ fn lt(a: X87, b: X87) -> bool {
        route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "rand at 0x5A2608 (at_site 0x5A260D); _CIpow (0x822130) twice; FPATAN heading of doors")]
 pub fn object_process_control(this: GPtr<u8>) {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
-    let virt = v_model_type(mi) == 2 && rd::<u8>(mi, 0x13) & 1 != 0 && !rd::<GPtr<u8>>(this, 0x18).is_null();
+    let object = Object::from(this);
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(object.model_index().read() as i16)).read();
+    let virt = v_model_type(mi) == 2 && rd::<u8>(mi, 0x13) & 1 != 0 && !object.rw_object().read().is_null();
     let zero = ZERO.get();
     attach_to_damager(this, zero);
     // 2. coming to rest
-    let fl = rd::<u32>(this, 0x1C);
-    wr::<u32>(this, 0x140, rd::<u32>(this, 0x140) & 0xFFF7_FFFF);
-    let pf = rd::<u32>(this, 0x40);
+    let fl = object.flags().read().bits();
+    object.object_flags().update(|f| f - ObjectFlags::DAMAGED);
+    let pf = object.physical_flags().read().bits();
     if fl & 0x10 == 0 && fl & 4 == 0 && fl & 0x40000 == 0 && pf & 0xE0 == 0 {
         let mut tmp = [0u32; 3];
         let mut q = [0u32; 3];
@@ -362,10 +372,10 @@ pub fn object_process_control(this: GPtr<u8>) {
             gt(x(t).fmul_m(t), m)
         };
         if below(this.byte_add(0x74)) && below(this.byte_add(0x80)) {
-            let c = rd::<u8>(this, 0xB8).wrapping_add(1);
-            wr::<u8>(this, 0xB8, c);
+            let c = object.fake_physics().read().wrapping_add(1);
+            object.fake_physics().write(c);
             if c > 10 && (pf >> 0x19) & 1 == 0 {
-                wr::<u8>(this, 0xB8, 10);
+                object.fake_physics().write(10);
                 if !virt {
                     v_set_is_static(this, 1);
                 }
@@ -375,11 +385,11 @@ pub fn object_process_control(this: GPtr<u8>) {
                 return;
             }
         } else {
-            wr::<u8>(this, 0xB8, 0);
+            object.fake_physics().write(0);
         }
     }
     // 3. physics and buoyancy
-    let fl = rd::<u32>(this, 0x1C);
+    let fl = object.flags().read().bits();
     if fl & 4 == 0 && fl & 0x40000 == 0 {
         physical_process_control(this);
     }
@@ -391,12 +401,12 @@ pub fn object_process_control(this: GPtr<u8>) {
     let floating = process_buoyancy(
         g::<u8>(0xC1C890),
         this,
-        rd::<f32>(this, 0xA0),
+        object.buoyancy_constant().read(),
         GPtr::from_raw(&mut turn as *mut CVector),
         GPtr::from_raw(&mut force as *mut CVector),
     );
     if floating != 0 {
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x800_0100);
+        object.physical_flags().write(PhysicalFlags::from_bits_retain(object.physical_flags().read().bits() | 0x800_0100));
         v_set_is_static(this, 0);
         apply_move_force(this, force);
         apply_turn_force(this, force, turn);
@@ -404,38 +414,38 @@ pub fn object_process_control(this: GPtr<u8>) {
         for o in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
             wr::<f32>(this, o, f32_of(f.fmul_m(rd::<f32>(this, o))));
         }
-    } else if i32::from(rd::<i16>(this, 0x22)) != i32::from(g::<u16>(0x8CD608).read()) {
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xF7FF_FFFF);
+    } else if i32::from(object.model_index().read() as i16) != i32::from(g::<u16>(0x8CD608).read()) {
+        object.physical_flags().update(|f| f - PhysicalFlags::TOUCHING_WATER);
     }
     // 4. break on touch
-    let od = rd::<GPtr<u8>>(this, 0x160);
-    if rd::<u8>(od, 0x1F) != 0
-        && rd::<u8>(this, 0x140) & 0x40 != 0
-        && rd::<u8>(this, 0x1C) & 0x80 != 0
+    let od = object.object_info().get();
+    if od.causes_explosion().read() != 0
+        && object.object_flags().byte_intersects(ObjectFlags::IS_EXPLODED)
+        && object.flags().byte_intersects(EntityFlags::IS_VISIBLE)
         && sa_core::orig::at_site(0x5A260D, sa_core::crt::rand) & 0x1F == 10
     {
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x80_0000);
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & 0xFFFF_FF7E);
+        object.physical_flags().update(|f| f | PhysicalFlags::EXPLOSION_PROOF);
+        object.flags().write(EntityFlags::from_bits_retain(object.flags().read().bits() & 0xFFFF_FF7E));
         set_velocity(this, 0, 0, 0);
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xFFFF_FFFD);
+        object.physical_flags().update(|f| f - PhysicalFlags::APPLY_GRAVITY);
         v_slot_20(this);
     }
     // 5. wind-driven model
-    if i32::from(rd::<i16>(this, 0x22)) == i32::from(g::<u16>(0x8CD634).read()) {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+    if i32::from(object.model_index().read() as i16) == i32::from(g::<u16>(0x8CD634).read()) {
+        let m = object.matrix().get();
         let p = CVector {
-            x: f32_of(x(rd::<f32>(m, 0x10)).fchs()),
-            y: f32_of(x(rd::<f32>(m, 0x14)).fchs()),
-            z: f32_of(x(rd::<f32>(m, 0x18)).fchs()),
+            x: f32_of(x(m.forward().x().read()).fchs()),
+            y: f32_of(x(m.forward().y().read()).fchs()),
+            z: f32_of(x(m.forward().z().read()).fchs()),
         };
-        let k = x(g::<f32>(0x866F48).read()).fmul_m(rd::<f32>(this, 0x90));
+        let k = x(g::<f32>(0x866F48).read()).fmul_m(object.turn_mass().read());
         let f = CVector {
-            x: f32_of(k.fmul_m(rd::<f32>(this, 0x44))),
-            y: f32_of(k.fmul_m(rd::<f32>(this, 0x48))),
-            z: f32_of(k.fmul_m(rd::<f32>(this, 0x4C))),
+            x: f32_of(k.fmul_m(object.move_speed().x().read())),
+            y: f32_of(k.fmul_m(object.move_speed().y().read())),
+            z: f32_of(k.fmul_m(object.move_speed().z().read())),
         };
         apply_turn_force(this, f, p);
-        let (vx, vy, vz) = (rd::<f32>(this, 0x44), rd::<f32>(this, 0x48), rd::<f32>(this, 0x4C));
+        let (vx, vy, vz) = (object.move_speed().x().read(), object.move_speed().y().read(), object.move_speed().z().read());
         let s = x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).fadd(x(vz).fmul_m(vz));
         let b = s.fmul_m(g::<f32>(0x866F4C).read()).fsubr_m(ONE.get());
         let f2 = ci_pow(b, TIME_STEP.get());
@@ -444,46 +454,47 @@ pub fn object_process_control(this: GPtr<u8>) {
         }
     }
     // 6.
-    let fl = rd::<u32>(this, 0x1C);
+    let fl = object.flags().read().bits();
     if fl & 0x100 != 0 {
-        wr::<u32>(this, 0x1C, fl | 0x20);
+        object.flags().write(EntityFlags::from_bits_retain(fl | 0x20));
     }
     // 7. swinging door
-    if rd::<u8>(this, 0x40) & 0x20 != 0 && gt(x(rd::<f32>(this, 0x158)), x(MINUS_THOUSAND.get())) {
+    if object.physical_flags().byte_intersects(PhysicalFlags::DISABLE_MOVE_FORCE) && gt(x(object.door_start_angle().read()), x(MINUS_THOUSAND.get())) {
         swing_door(this, zero);
     }
 }
 
 /// Step 1 of [`object_process_control`].
 fn attach_to_damager(this: GPtr<u8>, zero: f32) {
-    if !gt(x(rd::<f32>(this, 0xD8)), x(zero)) || rd::<u32>(this, 0x140) & 0x80000 == 0 {
+    let object = Object::from(this);
+    if !gt(x(object.damage_intensity().read()), x(zero)) || !object.object_flags().read().contains(ObjectFlags::DAMAGED) {
         return;
     }
-    if !rd::<GPtr<u8>>(this, 0xFC).is_null() || model_check_59f050(i32::from(rd::<i16>(this, 0x22))) != 0 {
+    if !GPtr::<u8>::from(object.attached_to().read()).is_null() || model_check_59f050(i32::from(object.model_index().read() as i16)) != 0 {
         return;
     }
-    if rd::<u8>(this, 0x40) & 0x60 != 0 {
+    if object.physical_flags().byte_intersects(PhysicalFlags::DISABLE_MOVE_FORCE | PhysicalFlags::INFINITE_MASS) {
         return;
     }
-    let d = rd::<GPtr<u8>>(this, 0xDC);
+    let d = GPtr::<u8>::from(object.damage_entity().read());
     if d.is_null() {
         return;
     }
-    let m = rd::<u16>(d, 0x22);
+    let m = Entity::from(d).model_index().read();
     if m != 0x196 && (m != 0x212 || rd::<u16>(d, 0x86C) == 0) {
         return;
     }
     if ropes_is_carried_by_rope(this) != 0 {
         return;
     }
-    if rd::<u8>(this, 0x144) != 0 && gt(x(rd::<f32>(this, 0xD8)), x(FIVE.get())) {
-        object_damage(this, f32::from_bits(rd::<u32>(this, 0xD8)), this.byte_add(0xEC), this.byte_add(0xE0), rd::<GPtr<u8>>(this, 0xDC), 0x31);
+    if object.col_damage_effect().read() != 0 && gt(x(object.damage_intensity().read()), x(FIVE.get())) {
+        object_damage(this, f32::from_bits(rd::<u32>(this, 0xD8)), this.byte_add(0xEC), this.byte_add(0xE0), GPtr::<u8>::from(object.damage_entity().read()), 0x31);
     }
-    if !gt(x(rd::<f32>(this, 0xE8)), x(THREE_TENTHS.get())) {
+    if !gt(x(object.last_collision_impact_velocity().z().read()), x(THREE_TENTHS.get())) {
         return;
     }
-    let d = rd::<GPtr<u8>>(this, 0xDC);
-    wr::<u8>(this, 0xB8, 0);
+    let d = GPtr::<u8>::from(object.damage_entity().read());
+    object.fake_physics().write(0);
     let mut rel = [0u32; 3];
     let rp = local(&mut rel);
     vector_sub(rp, epos(this), epos(d));
@@ -502,9 +513,10 @@ fn attach_to_damager(this: GPtr<u8>, zero: f32) {
 
 /// Step 7 of [`object_process_control`] (door swing towards +0x158).
 fn swing_door(this: GPtr<u8>, zero: f32) {
+    let object = Object::from(this);
     let pi = PI.get();
     let two_pi = TWO_PI.get();
-    let tgt = rd::<f32>(this, 0x158);
+    let tgt = object.door_start_angle().read();
     let mut h = get_heading(this.into());
     if gt(h, x(tgt).fadd_m(pi)) {
         h = h.fsub_m(two_pi);
@@ -513,7 +525,7 @@ fn swing_door(this: GPtr<u8>, zero: f32) {
     }
     let mut d = f32_of(x(tgt).fsub(h));
     if gt(x(d).fabs(), x(g::<f32>(0x866F58).read())) {
-        wr::<u32>(this, 0x140, rd::<u32>(this, 0x140) | 0x8000);
+        object.object_flags().update(|f| f | ObjectFlags::IS_DOOR_OPEN);
     }
     let lim = g::<f32>(0x8D0A34).read();
     if gt(x(d), x(lim)) {
@@ -525,20 +537,20 @@ fn swing_door(this: GPtr<u8>, zero: f32) {
         }
     }
     let vlim = g::<f32>(0x8D0A30).read();
-    let v58 = rd::<f32>(this, 0x58);
+    let v58 = object.turn_speed().z().read();
     let apply = (gt(x(d), x(zero)) && lt(x(v58), x(vlim)))
         || (!x(d).fcom(x(zero)).test_parity(5) && !x(vlim).fchs().fcom(x(v58)).test_parity(5));
     if apply {
         let v = x(TIME_STEP.get()).fmul_m(g::<f32>(0x8D0A2C).read()).fmul_m(d).fadd_m(v58);
-        wr::<f32>(this, 0x58, f32_of(v));
+        object.turn_speed().z().write(f32_of(v));
     }
     // `test ah, 0x44; jnp` skips only when equal (C3 without C2)
     let c = x(d).fcom(x(zero));
     let equal = c.test_any(0x40) && !c.test_any(4);
-    if !equal && rd::<u32>(this, 0x140) & 0x4000 != 0 {
+    if !equal && object.object_flags().read().contains(ObjectFlags::IS_DOOR_MOVING) {
         report_door_movement(0xB6BC90, this);
     }
-    let fl = rd::<u32>(this, 0x1C);
+    let fl = object.flags().read().bits();
     if fl & 0x10 != 0 || fl & 4 != 0 || fl & 0x40000 != 0 {
         return;
     }
@@ -546,14 +558,14 @@ fn swing_door(this: GPtr<u8>, zero: f32) {
     if x(d).fabs().fcom(x(small)).test_parity(5) {
         return;
     }
-    if rd::<u32>(this, 0x140) & 0x4000 == 0 && x(rd::<f32>(this, 0x58)).fabs().fcom(x(small)).test_parity(5) {
+    if !object.object_flags().read().contains(ObjectFlags::IS_DOOR_MOVING) && x(object.turn_speed().z().read()).fabs().fcom(x(small)).test_parity(5) {
         return;
     }
     v_set_is_static(this, 1);
     for o in [0x44, 0x5C, 0x50, 0x68] {
         zero3(this.byte_add(o));
     }
-    let f = rd::<u32>(this, 0x140);
+    let f = object.object_flags().read().bits();
     if f & 0x4000 != 0 && f & 0x8000 != 0 {
         object_lock_door(this);
     }

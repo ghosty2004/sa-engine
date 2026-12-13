@@ -90,9 +90,10 @@ fn ground_hit(point: [f32; 3]) -> Option<f32> {
        route = "L2", hazards = "heap-writes",
        note = "IPL object placement (CWorld::RepositionCertainDynamicObjects, CObject::Init of map objects)")]
 pub fn world_reposition_one_object(obj: GPtr<u8>) {
-    let model = i32::from(rd::<i16>(obj, 0x22));
+    let entity = Entity::from(obj);
+    let model = i32::from(entity.model_index().read() as i16);
     let mi_of = |m: i32| g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * m as usize).read();
-    let cm_of = || rd::<GPtr<u8>>(mi_of(i32::from(rd::<i16>(obj, 0x22))), 0x14);
+    let cm_of = || rd::<GPtr<u8>>(mi_of(i32::from(entity.model_index().read() as i16)), 0x14);
     let height = |cm: GPtr<u8>| {
         let h = f32_of(x(rd::<f32>(cm, 0x14)).fsub_m(rd::<f32>(cm, 8)));
         if le_or_nan(x(2.0), x(h)) { h } else { 2.0 }
@@ -143,7 +144,7 @@ pub fn world_reposition_one_object(obj: GPtr<u8>) {
             entity_update_rw_frame(obj);
         }
     }
-    if model_is(i32::from(rd::<i16>(obj, 0x22)), MI_BUOY) {
+    if model_is(i32::from(entity.model_index().read() as i16), MI_BUOY) {
         let m = get_matrix(obj.into());
         ground_hit([rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), f32_of(x(rd::<f32>(m, 0x38)).fadd_m(2.0))]);
         let cm = cm_of();

@@ -10,6 +10,9 @@ use sa_core::{hook, orig};
 use super::common::{g, rd, wr};
 use crate::collision::fpu::Fpu;
 use crate::collision::mvpc_coll1::local;
+use crate::views::ObjectFlags;
+use crate::views::Object;
+use sa_stream::views::C2dEffect;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -155,7 +158,7 @@ pub fn destroy_effects(this: Entity) {
     let mut i = 0;
     while i < n {
         let fx = get_2d_effect(mi, i);
-        match rd::<u8>(fx, 0xC) {
+        match C2dEffect::from(fx).type_().read() {
             3 => {
                 if rd::<u8>(fx, 0x34) == 5 {
                     mark_attractor_brain_not_needed(SCRIPTS_FOR_BRAINS, fx.byte_add(0x38));
@@ -214,10 +217,11 @@ pub fn destroy_effects(this: Entity) {
 #[hook(addr = 0x59FD50, conv = thiscall, name = "CObject::PreRender", this = "CObject", expect = "83 EC 10 56 8B F1 F7 86",
        route = "L2", hazards = "none", recs = "grove-walk,driving")]
 pub fn object_pre_render(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x140) & 0x800000 != 0 {
+    let object = Object::from(this);
+    if object.object_flags().read().contains(ObjectFlags::AFFECTED_BY_COL_BRIGHTNESS) {
         get_lighting_from_collision_below(this);
     }
-    if rd::<u32>(this, 0x174) > TIME_MS.get() {
+    if object.burn_time().read() > TIME_MS.get() {
         do_burn_effect(this);
     }
     if rd::<u32>(this, 0xFC) == 0 {
@@ -234,22 +238,22 @@ pub fn object_pre_render(this: GPtr<u8>) {
         f.fmul_m(k);
         f.fmul_st(2);
         f.faddp(1);
-        wr::<f32>(this, 0x12C, f.fstp());
+        object.contact_surface_brightness().write(f.fstp());
     }
-    let rw = rd::<GPtr<u8>>(this, 0x18);
-    if !rw.is_null() && rd::<u8>(rw, 0) == 2 && rd::<u32>(this, 0x140) & 0x400000 != 0 {
+    let rw = object.rw_object().read();
+    if !rw.is_null() && rd::<u8>(rw, 0) == 2 && object.object_flags().read().contains(ObjectFlags::FADING_IN) {
         let a = get_clump_alpha(rw) - 16;
-        set_clump_alpha(rd::<GPtr<u8>>(this, 0x18), if a < 0 { 0 } else { a });
+        set_clump_alpha(object.rw_object().read(), if a < 0 { 0 } else { a });
     }
     entity_pre_render(this);
-    if rd::<u32>(this, 0x15C) != 0x3F80_0000 || rd::<u32>(this, 0x140) & 0x20000 != 0 {
+    if rd::<u32>(this, 0x15C) != 0x3F80_0000 || object.object_flags().read().contains(ObjectFlags::IS_SCALED) {
         let s = rd::<u32>(this, 0x15C);
         let mut sv = [s, s, s];
-        let rw = rd::<GPtr<u8>>(this, 0x18);
+        let rw = object.rw_object().read();
         let frame = rd::<GPtr<u8>>(rw, 4);
         let m = frame.byte_add(0x10);
         if !rw.is_null() {
-            let cm = rd::<GPtr<u8>>(this, 0x14);
+            let cm = GPtr::<u8>::from(object.matrix().read());
             if !cm.is_null() {
                 matrix_update_rw_matrix(cm, m);
             } else {
@@ -258,11 +262,11 @@ pub fn object_pre_render(this: GPtr<u8>) {
         }
         rw_matrix_scale(m, local(&mut sv), 1);
         rw_frame_update_objects(frame);
-        let fl = rd::<u32>(this, 0x140) | 0x20000;
-        wr::<u32>(this, 0x140, fl);
-        wr::<u32>(this, 0x140, fl & 0xFFFD_FFFF);
+        let fl = object.object_flags().read().bits() | 0x20000;
+        object.object_flags().write(ObjectFlags::from_bits_retain(fl));
+        object.object_flags().write(ObjectFlags::from_bits_retain(fl & 0xFFFD_FFFF));
     }
-    let rw = rd::<GPtr<u8>>(this, 0x18);
+    let rw = object.rw_object().read();
     if !rw.is_null() && rd::<u8>(rw, 0) == 2 {
         entity_update_rp_hanim(this);
     }

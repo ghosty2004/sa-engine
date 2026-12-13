@@ -23,6 +23,8 @@ use crate::bindings::find_ground_z_for_coord as world_find_ground_z_for_coord;
 use crate::bindings::tm_set_task as task_manager_set_task;
 use crate::bindings::vector_mul_scalar as vec_mul_scalar;
 use crate::bindings::world_remove;
+use crate::views::PickupFlags;
+use crate::views::Pickup;
 orig! {
     /// `CSetPiece::GetSpawnCoord1(CVector2D* out)` (0x4997A0, `ret 4`); returns `out`
     fn set_piece_get_spawn_coord1(sp: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> = thiscall 0x4997A0 => unported;
@@ -820,8 +822,9 @@ fn update_default(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, re
        route = "L2", hazards = "stack-residue,heap-writes,x87-transcendental",
        note = "writes temporaries into its own argument slots +0x64/+0x68/+0x6C (disabled path, mine loops, max armour/health); fsqrt only compared (revenue distance)")]
 pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32) -> u8 {
+    let pickup = Pickup::from(this);
     let mut removed = 0u8;
-    let obj = || rd::<GPtr<u8>>(this, 4);
+    let obj = || GPtr::<u8>::from(pickup.object().read());
     let o = obj();
     if !o.is_null() {
         let px = pk_coord(this, 0x10);
@@ -835,8 +838,8 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
     }
     if rd::<u8>(this, 0x1C) == 0x10 {
         let n = now();
-        let elapsed = n.wrapping_sub(rd::<u32>(this, 0xC));
-        wr::<u32>(this, 0xC, n);
+        let elapsed = n.wrapping_sub(pickup.regeneration_time().read());
+        pickup.regeneration_time().write(n);
         let px = pk_coord(this, 0x10);
         let py = pk_coord(this, 0x12);
         let pz = pk_coord(this, 0x14);
@@ -847,19 +850,19 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
         let dz = x(rd::<f32>(cp, 8)).fsub_m(pz);
         let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
         if !d.fcom(x(TEN.get())).test_any(0x41) {
-            let p = u32::from(rd::<u16>(this, 0x16)).wrapping_mul(elapsed) as i32;
+            let p = u32::from(pickup.money_per_day().read()).wrapping_mul(elapsed) as i32;
             let mut v = xi(p);
             if p < 0 {
                 v = v.fadd_m(TWO_TO_THE_32.get());
             }
-            let r = v.fmul_m(g::<f32>(0x859BB8).read()).fadd_m(rd::<f32>(this, 0)).to_f32();
-            wr::<f32>(this, 0, r);
+            let r = v.fmul_m(g::<f32>(0x859BB8).read()).fadd_m(pickup.revenue_value().read()).to_f32();
+            pickup.revenue_value().write(r);
         }
-        let ammo = xi(rd::<i32>(this, 8));
-        let rev = x(rd::<f32>(this, 0));
+        let ammo = xi(pickup.ammo().read() as i32);
+        let rev = x(pickup.revenue_value().read());
         let r = if rev.fcom(ammo).test_parity(5) { ammo } else { rev };
         let o = obj();
-        wr::<f32>(this, 0, r.to_f32());
+        pickup.revenue_value().write(r.to_f32());
         if !o.is_null() {
             if r.fcom(x(TEN.get())).test_parity(5) {
                 wr::<u16>(o, 0x13E, ftol32(r.fmul_m(ONE_FIFTH.get())) as u16);
@@ -868,8 +871,8 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
             }
         }
     }
-    if rd::<u8>(this, 0x1D) & 1 != 0 {
-        if now() <= rd::<u32>(this, 0xC) {
+    if pickup.flags().read().contains(PickupFlags::DISABLED) {
+        if now() <= pickup.regeneration_time().read() {
             return removed;
         }
         let px = pk_coord(this, 0x10);
@@ -894,7 +897,7 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
             let o = obj();
             if !o.is_null() {
                 world_add(o);
-                wr::<u8>(this, 0x1D, rd::<u8>(this, 0x1D) & 0xFE);
+                pickup.flags().update(|f| f - PickupFlags::DISABLED);
             }
         }
         return removed;
@@ -914,7 +917,7 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
     } else {
         update_default(this, player, vehicle, id, &mut removed);
     }
-    if rd::<u8>(this, 0x1D) & 1 == 0 && matches!(rd::<u8>(this, 0x1C), 4 | 5 | 8) && now() > rd::<u32>(this, 0xC) {
+    if !pickup.flags().read().contains(PickupFlags::DISABLED) && matches!(rd::<u8>(this, 0x1C), 4 | 5 | 8) && now() > pickup.regeneration_time().read() {
         // the original removes without setting its result flag
         pickup_remove(this);
     }

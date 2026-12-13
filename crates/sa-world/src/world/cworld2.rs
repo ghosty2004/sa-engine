@@ -13,6 +13,7 @@ use sa_math::x87::X87;
 
 use super::common::{g, rd, wr, x};
 use super::cworld::{CURRENT_SCAN_CODE, PLAYERS, PLAYER_INFO_SIZE, PLAYER_IN_FOCUS};
+use sa_core::views::Entity;
 
 sa_core::globals! {
     list GLOBALS;
@@ -74,7 +75,8 @@ pub fn sector_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `gCurCamColVars < 10`, 0 and above 3 → true.
 #[hook(addr = 0x563F40, conv = cdecl, name = "CWorld::CameraToIgnoreThisObject", expect = "56 8B 74 24 08 0F BF 46")]
 pub fn camera_to_ignore_this_object(e: GPtr<u8>) -> u8 {
-    if super::garages::is_model_index_a_door(i32::from(rd::<i16>(e, 0x22))) != 0 {
+    let entity = Entity::from(e);
+    if super::garages::is_model_index_a_door(i32::from(entity.model_index().read() as i16)) != 0 {
         return 0;
     }
     let below = (g::<u8>(CUR_CAM_COL_VARS).read() < 10) as u8;
@@ -309,8 +311,9 @@ pub fn repeat_sector_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// (2..4) tail jump to `CPhysical::RemoveFromMovingList`.
 #[hook(addr = 0x563280, conv = cdecl, name = "CWorld::Remove", expect = "56 8B 74 24 08")]
 pub fn remove(e: GPtr<u8>) {
+    let entity = Entity::from(e);
     entity_remove(e);
-    let t = rd::<u8>(e, 0x36) & 7;
+    let t = entity.info().kind().get();
     if t > 1 && t < 5 {
         remove_from_moving_list(e);
     }
@@ -347,10 +350,11 @@ pub fn repeat_sector_dtor(this: GPtr<u8>) {
 /// `CPhysical::AddToMovingList`.
 #[hook(addr = 0x563220, conv = cdecl, name = "CWorld::Add", expect = "56 8B 74 24 08")]
 pub fn add(e: GPtr<u8>) {
-    let rw = rd::<GPtr<u8>>(e, 0x18);
+    let entity = Entity::from(e);
+    let rw = entity.rw_object().read();
     if !rw.is_null() {
         let m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
-        let mat = rd::<GPtr<u8>>(e, 0x14);
+        let mat = GPtr::<u8>::from(entity.matrix().read());
         if mat.is_null() {
             simple_transform_update_rw_matrix(e.byte_add(4), m);
         } else {
@@ -359,11 +363,11 @@ pub fn add(e: GPtr<u8>) {
     }
     entity_update_rw_frame(e.into());
     entity_add(e);
-    let t = rd::<u8>(e, 0x36) & 7;
+    let t = entity.info().kind().get();
     if t == 1 || t == 5 {
         return;
     }
-    let f = rd::<u32>(e, 0x1C);
+    let f = entity.flags().read().bits();
     if f & 4 != 0 || f & 0x40000 != 0 {
         return;
     }

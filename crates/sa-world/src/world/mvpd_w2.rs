@@ -284,7 +284,8 @@ pub fn set_pieces_update() {
 #[hook(addr = 0x5A29A0, conv = thiscall, name = "CObject::ProcessControlLogic", this = "CObject", expect = "83 EC 28 53 56 57 8B F9",
        route = "L2", hazards = "heap-writes")]
 pub fn object_process_control_logic(this: GPtr<u8>) {
-    let m = || rd::<i16>(this, 0x22) as i32;
+    let object = Object::from(this);
+    let m = || object.model_index().read() as i16 as i32;
     let mid = |a: usize| g::<u16>(a).read() as i32;
     if m() == mid(0x8CD6AC) || m() == mid(0x8CD6B0) {
         object_process_sam_site_behaviour(this);
@@ -308,7 +309,7 @@ pub fn object_process_control_logic(this: GPtr<u8>) {
             off = [zero, f32::from_bits(0x4212_8F5C), f32::from_bits(0xBFD8_51EC)];
             4
         } else if m() == mid(0x8CD6C0) {
-            let mat = rd::<GPtr<u8>>(this, 0x14);
+            let mat = GPtr::<u8>::from(object.matrix().read());
             let pos = if mat.is_null() { this.byte_add(4) } else { mat.byte_add(0x30) };
             if x(zero).fcom(x(rd::<f32>(pos, 0))).test_any(0x41) { 7 } else { 5 }
         } else {
@@ -316,12 +317,12 @@ pub fn object_process_control_logic(this: GPtr<u8>) {
             6
         };
         let mut out = [0f32; 3];
-        let o = matrix_mul_vec(GPtr::from_raw(&mut out).cast(), rd::<GPtr<u8>>(this, 0x14), GPtr::from_raw(&mut off).cast());
+        let o = matrix_mul_vec(GPtr::from_raw(&mut out).cast(), GPtr::<u8>::from(object.matrix().read()), GPtr::from_raw(&mut off).cast());
         let (px, py) = (rd::<f32>(o, 0), rd::<f32>(o, 4));
         let pz = x(rd::<f32>(o, 8)).fadd_m(slack).to_f32();
         ropes_register_rope(this, ty, px, py, pz, 0, segs, 1, this, 0x4E20);
     }
-    if garages_is_model_index_a_door(rd::<i16>(this, 0x22) as i32) != 0 {
+    if garages_is_model_index_a_door(object.model_index().read() as i16 as i32) != 0 {
         object_process_garage_door_behaviour_o(this);
     }
 }

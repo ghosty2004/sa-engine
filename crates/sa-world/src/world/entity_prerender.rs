@@ -12,6 +12,8 @@ use sa_math::x87::X87;
 use super::common::{cam_pos, ftol32, g, rd, wr, x, xi};
 use crate::collision::mvpc_coll1::local;
 use crate::physical::shared::pos_ptr;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -144,6 +146,7 @@ fn cam() -> GPtr<u8> {
        recs = "grove-walk,driving",
        note = "fsqrt of the tree distance; writes the model info (+0x12 flag, +0xC alpha; model infos may be heap) and fDistToNearestTree; rand at_site 0x536235 / 0x5363F1")]
 pub fn pre_render(this: GPtr<u8>) {
+    let entity = Entity::from(this);
     let mi = mi_of(this);
     let ami = mi_as_atomic(mi);
     if rd::<u8>(mi, 0xD) != 0 {
@@ -169,12 +172,12 @@ pub fn pre_render(this: GPtr<u8>) {
             dn_pre_render_update_clump(rd::<GPtr<u8>>(mi, 0x1C), 0);
         }
     }
-    if rd::<u32>(this, 0x1C) & 0x200000 == 0 {
+    if !entity.flags().read().contains(EntityFlags::HAS_PRE_RENDER_EFFECTS) {
         return;
     }
     if !ami.is_null() {
         let k = rd::<u16>(ami, 0x12) & 0x7800;
-        if (k == 0x800 || k == 0x1000) && !(rd::<u8>(this, 0x36) & 7 == 4 && rd::<u8>(this, 0x140) & 0x40 != 0) {
+        if (k == 0x800 || k == 0x1000) && !(entity.info().kind().get() == 4 && rd::<u8>(this, 0x140) & 0x40 != 0) {
             let (c, p) = (cam(), pos_ptr(this));
             let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
             let dx = x(rd::<f32>(c, 0)).fsub_m(rd::<f32>(p, 0));
@@ -186,7 +189,7 @@ pub fn pre_render(this: GPtr<u8>) {
             modify_matrix_for_tree_in_wind(this);
         }
     }
-    match rd::<u8>(this, 0x36) & 7 {
+    match entity.info().kind().get() {
         1 => {
             if !ami.is_null() && rd::<u16>(ami, 0x12) & 0x7800 == 0x4800 {
                 modify_matrix_for_crane(this);
@@ -208,11 +211,12 @@ fn update_rw(this: GPtr<u8>) {
 
 /// The object-only part of `PreRender` (0x536174..0x536977).
 fn object_effects(this: GPtr<u8>) {
-    let m = i32::from(rd::<i16>(this, 0x22));
+    let entity = Entity::from(this);
+    let m = i32::from(entity.model_index().read() as i16);
     if is_mi(m, 0x8CD598) {
         do_collectable_effects(this);
         update_rw_matrix(this);
-        let rw = rd::<GPtr<u8>>(this, 0x18);
+        let rw = entity.rw_object().read();
         if !rw.is_null() {
             rw_frame_update_objects(rd::<GPtr<u8>>(rw, 4));
         }
@@ -249,7 +253,7 @@ fn object_effects(this: GPtr<u8>) {
         update_rw(this);
         return;
     }
-    let m16 = rd::<u16>(this, 0x22);
+    let m16 = entity.model_index().read();
     if m16 == 0x156 || m16 == 0x158 {
         streak(this, m16 == 0x158);
         return;
@@ -366,7 +370,8 @@ fn streak(this: GPtr<u8>, wet: bool) {
 /// The traffic-light models (0x536977, objects and dummies): `DisplayActualLight` and / or a pole
 /// shadow (`StoreShadowForPole(this, x, y, 0, 16, 0.4, 0)`) per model index global 0x8CD4F4..0x8CD524.
 fn traffic_light_poles(this: GPtr<u8>) {
-    let m = i32::from(rd::<i16>(this, 0x22));
+    let entity = Entity::from(this);
+    let m = i32::from(entity.model_index().read() as i16);
     let pole = |ox: u32, oy: u32| store_shadow_for_pole(this, ox, oy, 0, F_16, F_0_4, 0);
     if is_mi(m, 0x8CD4F4) {
         display_actual_light(this);

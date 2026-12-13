@@ -21,6 +21,10 @@ use sa_core::{hook, orig};
 
 use super::fpu::Fpu;
 use crate::world::common::{g, rd, wr};
+use sa_stream::views::CollisionData;
+use sa_stream::views::ColTriangle;
+use crate::views::ColPoint;
+use sa_stream::views::ColModel;
 
 /// `g_surfaceInfos` (0xB79538)
 const SURFACE_INFOS: u32 = 0xB79538;
@@ -101,7 +105,8 @@ fn transform_line(line: GPtr<u8>, inv: GPtr<u8>, buf: GPtr<u8>) {
        route = "L2", hazards = "none", recs = "grove-walk,driving",
        note = "first call runs the protection VM 0xCB73E0 (static matrix ctor), kept as an orig call")]
 pub fn test_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, see: u8, shoot: u8) -> u8 {
-    let cd = rd::<GPtr<u8>>(model, 0x2C);
+    let col_model = ColModel::from(model);
+    let cd = GPtr::<u8>::from(col_model.col_data().read());
     if cd.is_null() {
         return 0;
     }
@@ -131,16 +136,16 @@ pub fn test_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, 
             || (shoot != 0 && is_shoot_through(SURFACE_INFOS, surf as u32) != 0)
     };
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 0) as i32 {
-        let sp = rd::<GPtr<u8>>(cd, 8).byte_add(i as isize * 0x14);
+    while i < CollisionData::from(cd).num_spheres().read() as i32 {
+        let sp = GPtr::<u8>::from(CollisionData::from(cd).spheres().read()).byte_add(i as isize * 0x14);
         if !skip(rd::<u8>(sp, 0x10)) && test_line_sphere(l.cast::<f32>(), sp.cast::<f32>()) != 0 {
             return 1;
         }
         i += 1;
     }
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 2) as i32 {
-        let bx = rd::<GPtr<u8>>(cd, 0xC).byte_add(i as isize * 0x1C);
+    while i < CollisionData::from(cd).num_boxes().read() as i16 as i32 {
+        let bx = GPtr::<u8>::from(CollisionData::from(cd).boxes().read()).byte_add(i as isize * 0x1C);
         if !skip(rd::<u8>(bx, 0x18)) && test_line_box_dw(l.cast::<f32>(), bx.cast::<f32>()) != 0 {
             return 1;
         }
@@ -148,11 +153,11 @@ pub fn test_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, 
     }
     calculate_triangle_planes(cd.cast::<crate::collision::shared::CCollisionData>());
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 4) as i32 {
-        let tri = rd::<GPtr<u8>>(cd, 0x18).byte_add(i as isize * 8);
+    while i < CollisionData::from(cd).num_triangles().read() as i16 as i32 {
+        let tri = GPtr::<u8>::from(CollisionData::from(cd).triangles().read()).byte_add(i as isize * 8);
         if !skip(rd::<u8>(tri, 6)) {
-            let plane = rd::<GPtr<u8>>(cd, 0x1C).byte_add(i as isize * 0xA);
-            if test_line_triangle(l, rd::<GPtr<u8>>(cd, 0x14), tri, plane) != 0 {
+            let plane = CollisionData::from(cd).triangle_planes().read().byte_add(i as isize * 0xA);
+            if test_line_triangle(l, CollisionData::from(cd).vertices().read(), tri, plane) != 0 {
                 return 1;
             }
         }
@@ -180,8 +185,9 @@ pub fn test_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, 
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, cp: GPtr<u8>, max: GPtr<u8>,
     see: u8, shoot: u8) -> u8 {
+    let col_model = ColModel::from(model);
     static_matrix_init(0x9659F8, 0x9659B0, 0x856000);
-    let cd = rd::<GPtr<u8>>(model, 0x2C);
+    let cd = GPtr::<u8>::from(col_model.col_data().read());
     if cd.is_null() {
         return 0;
     }
@@ -200,16 +206,16 @@ pub fn process_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
             || (shoot != 0 && is_shoot_through(SURFACE_INFOS, surf as u32) != 0)
     };
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 0) as i32 {
-        let sp = rd::<GPtr<u8>>(cd, 8).byte_add(i as isize * 0x14);
+    while i < CollisionData::from(cd).num_spheres().read() as i32 {
+        let sp = GPtr::<u8>::from(CollisionData::from(cd).spheres().read()).byte_add(i as isize * 0x14);
         if !skip(rd::<u8>(sp, 0x10)) {
             process_line_sphere(l.cast::<f32>(), sp.cast::<f32>(), cp.cast::<f32>(), min.cast::<f32>());
         }
         i += 1;
     }
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 2) as i32 {
-        let bx = rd::<GPtr<u8>>(cd, 0xC).byte_add(i as isize * 0x1C);
+    while i < CollisionData::from(cd).num_boxes().read() as i16 as i32 {
+        let bx = GPtr::<u8>::from(CollisionData::from(cd).boxes().read()).byte_add(i as isize * 0x1C);
         if !skip(rd::<u8>(bx, 0x18)) {
             process_line_box_call(l, bx, cp, min);
         }
@@ -217,11 +223,11 @@ pub fn process_line_of_sight(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
     }
     calculate_triangle_planes(cd.cast::<crate::collision::shared::CCollisionData>());
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 4) as i32 {
-        let tri = rd::<GPtr<u8>>(cd, 0x18).byte_add(i as isize * 8);
+    while i < CollisionData::from(cd).num_triangles().read() as i16 as i32 {
+        let tri = GPtr::<u8>::from(CollisionData::from(cd).triangles().read()).byte_add(i as isize * 8);
         if !skip(rd::<u8>(tri, 6)) {
-            let plane = rd::<GPtr<u8>>(cd, 0x1C).byte_add(i as isize * 0xA);
-            if process_line_triangle_call(l, rd::<GPtr<u8>>(cd, 0x14), tri, plane, cp, min, GPtr::NULL) != 0 {
+            let plane = CollisionData::from(cd).triangle_planes().read().byte_add(i as isize * 0xA);
+            if process_line_triangle_call(l, CollisionData::from(cd).vertices().read(), tri, plane, cp, min, GPtr::NULL) != 0 {
                 PROCESS_LINE_NUM_CROSSINGS.set(PROCESS_LINE_NUM_CROSSINGS.get().wrapping_add(1));
             }
         }
@@ -309,7 +315,8 @@ fn inv_transform_point(p: GPtr<u8>, m: GPtr<u8>) -> [f32; 3] {
 #[allow(clippy::too_many_arguments)]
 pub fn process_vertical_line(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8>, cp: GPtr<u8>, max: GPtr<u8>,
     see: u8, _shoot: u8, poly: GPtr<u8>) -> u8 {
-    let cd = rd::<GPtr<u8>>(model, 0x2C);
+    let col_model = ColModel::from(model);
+    let cd = GPtr::<u8>::from(col_model.col_data().read());
     if cd.is_null() {
         return 0;
     }
@@ -331,16 +338,16 @@ pub fn process_vertical_line(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
     let min = local(&mut minb);
     let skip = |surf: u8| see != 0 && is_see_through(SURFACE_INFOS, surf as u32) != 0;
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 0) as i32 {
-        let sp = rd::<GPtr<u8>>(cd, 8).byte_add(i as isize * 0x14);
+    while i < CollisionData::from(cd).num_spheres().read() as i32 {
+        let sp = GPtr::<u8>::from(CollisionData::from(cd).spheres().read()).byte_add(i as isize * 0x14);
         if !skip(rd::<u8>(sp, 0x10)) {
             process_line_sphere(l.cast::<f32>(), sp.cast::<f32>(), cp.cast::<f32>(), min.cast::<f32>());
         }
         i += 1;
     }
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 2) as i32 {
-        let bx = rd::<GPtr<u8>>(cd, 0xC).byte_add(i as isize * 0x1C);
+    while i < CollisionData::from(cd).num_boxes().read() as i16 as i32 {
+        let bx = GPtr::<u8>::from(CollisionData::from(cd).boxes().read()).byte_add(i as isize * 0x1C);
         if !skip(rd::<u8>(bx, 0x18)) {
             process_line_box_call(l, bx, cp, min);
         }
@@ -350,11 +357,11 @@ pub fn process_vertical_line(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
     g::<u8>(0x965A20).write(0);
     let stat = GPtr::<u8>::from_addr(0x9659FC);
     let mut i = 0i32;
-    while i < rd::<i16>(cd, 4) as i32 {
-        let tri = rd::<GPtr<u8>>(cd, 0x18).byte_add(i as isize * 8);
+    while i < CollisionData::from(cd).num_triangles().read() as i16 as i32 {
+        let tri = GPtr::<u8>::from(CollisionData::from(cd).triangles().read()).byte_add(i as isize * 8);
         if !skip(rd::<u8>(tri, 6)) {
-            let plane = rd::<GPtr<u8>>(cd, 0x1C).byte_add(i as isize * 0xA);
-            process_line_triangle_call(l, rd::<GPtr<u8>>(cd, 0x14), tri, plane, cp, min, stat);
+            let plane = CollisionData::from(cd).triangle_planes().read().byte_add(i as isize * 0xA);
+            process_line_triangle_call(l, CollisionData::from(cd).vertices().read(), tri, plane, cp, min, stat);
         }
         i += 1;
     }
@@ -406,6 +413,8 @@ pub fn process_vertical_line(line: GPtr<u8>, transform: GPtr<u8>, model: GPtr<u8
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>, cp: GPtr<u8>,
     min: GPtr<u8>, poly: GPtr<u8>) -> u8 {
+    let col_triangle = ColTriangle::from(tri);
+    let col_point = ColPoint::from(cp);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
     let zero = kf(K_0);
@@ -586,14 +595,14 @@ pub fn process_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, pla
     let s = vector_scale(local(&mut sc), d, f32::from_bits(t.to_bits()));
     let r = vector_add(local(&mut sum), line, s);
     copy3(cp, r);
-    wr::<f32>(cp, 0x10, nx);
-    wr::<f32>(cp, 0x14, ny);
-    wr::<f32>(cp, 0x18, nz);
-    wr::<u8>(cp, 0x23, rd::<u8>(tri, 6));
-    wr::<u8>(cp, 0x24, 0);
+    col_point.normal().x().write(nx);
+    col_point.normal().y().write(ny);
+    col_point.normal().z().write(nz);
+    col_point.surface_type_b().write(col_triangle.material().read());
+    col_point.piece_type_b().write(0);
     wr::<u8>(cp, 0x25, rd::<u8>(tri, 7));
-    wr::<u8>(cp, 0x20, 0);
-    wr::<u8>(cp, 0x21, 0);
+    col_point.surface_type_a().write(0);
+    col_point.piece_type_a().write(0);
     if !poly.is_null() {
         for (k, o) in [(0isize, 0isize), (1, 0xC), (2, 0x18)] {
             let idx = rd::<u16>(tri, 2 * k) as isize;

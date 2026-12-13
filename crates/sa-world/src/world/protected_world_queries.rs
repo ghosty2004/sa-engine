@@ -30,6 +30,7 @@ use crate::bindings::world_add;
 use crate::bindings::find_objects_kinda_colliding;
 use crate::bindings::world_process_vertical_line as process_vertical_line;
 use crate::bindings::garage_is_point_inside_r as garage_is_point_inside;
+use crate::views::Garage;
 
 const MODEL_INFOS: usize = 0xA9_B0C8;
 const VEHICLE_POOL: usize = 0xB7_4494;
@@ -129,6 +130,7 @@ pub fn try_to_generate_cop_ped(_this: GPtr<u8>, px: f32, py: f32) -> GPtr<u8> {
        recs = "world-cheats",
        note = "the vehicle pool pointer is decoded in protection chunk 0x40209A (0xB74494)")]
 pub fn garage_push_vehicles_out(this: GPtr<u8>, except: GPtr<u8>) {
+    let garage = Garage::from(this);
     let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
     let mut i = rd::<i32>(pool, 8);
     while i != 0 {
@@ -152,8 +154,8 @@ pub fn garage_push_vehicles_out(this: GPtr<u8>, except: GPtr<u8>) {
             if garage_is_point_inside(this, pt, 0.0) == 0 {
                 let pos = ent_pos(veh);
                 let mut dir = [
-                    x(rd::<f32>(this, 0x2C)).fadd_m(rd::<f32>(this, 0x28)).fmul_m(0.5).fsubr_m(rd::<f32>(pos, 0)).to_f32(),
-                    x(rd::<f32>(this, 0x34)).fadd_m(rd::<f32>(this, 0x30)).fmul_m(0.5).fsubr_m(rd::<f32>(ent_pos(veh), 4)).to_f32(),
+                    x(garage.max_x().read()).fadd_m(garage.min_x().read()).fmul_m(0.5).fsubr_m(rd::<f32>(pos, 0)).to_f32(),
+                    x(garage.max_y().read()).fadd_m(garage.min_y().read()).fmul_m(0.5).fsubr_m(rd::<f32>(ent_pos(veh), 4)).to_f32(),
                     0.0,
                 ];
                 vec_normalise(GPtr::<u8>::cast::<[f32;3]>(p(&mut dir)));

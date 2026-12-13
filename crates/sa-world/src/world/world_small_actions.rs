@@ -22,6 +22,7 @@ use crate::bindings::get_num_fires_in_range;
 use crate::bindings::fire_manager_start_fire as start_fire;
 use crate::bindings::world_test_sphere_against_world as test_sphere_against_world;
 use crate::physical::shared::MOVING_LIST_HEAD;
+use sa_core::views::Entity;
 orig! {
     /// `CProjectileInfo::RemoveDetonatorProjectiles()` (0x738860)
     fn remove_detonator_projectiles() = cdecl 0x738860 => unported;
@@ -43,11 +44,12 @@ orig! {
        expect = "56 8B 74 24 08",
        route = "L2", hazards = "heap-writes")]
 pub fn remove_entity_instead_of_processing_it(e: GPtr<u8>) {
+    let entity = Entity::from(e);
     let moving = |e: GPtr<u8>| {
         let t = rd::<u8>(e, 0x36) & 7;
         t > 1 && t < 5
     };
-    if rd::<u8>(e, 0x36) & 7 != 3 {
+    if entity.info().kind().get() != 3 {
         v_remove(e);
         if moving(e) {
             remove_from_moving_list(e);

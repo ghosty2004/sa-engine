@@ -19,6 +19,12 @@ use super::data::{mem_free, mem_malloc};
 use super::fpu::Fpu;
 use super::mvpc_coll1::local;
 use crate::world::common::{g, rd, wr};
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
+use sa_stream::views::CollisionDataFlags;
+use sa_stream::views::CollisionData;
+use sa_stream::views::ColSphere;
+use sa_stream::views::ColModel;
 
 /// `1.0f / 4096` (0x858BFC)
 const K_1_4096: usize = 0x858BFC;
@@ -139,80 +145,82 @@ fn copy_verts(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "copies a CCollisionData into a heap block (CColModel::operator=, MakeMultipleAlloc)")]
 pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
+    let this_collision_data = CollisionData::from(this);
+    let src_collision_data = CollisionData::from(src);
     // spheres
-    let ns = rd::<i16>(src, 0);
+    let ns = src_collision_data.num_spheres().read();
     if ns == 0 {
-        wr::<i16>(this, 0, 0);
+        this_collision_data.num_spheres().write(0);
         free_field(this, 8);
         wr::<u32>(this, 8, 0);
     } else {
-        if rd::<i16>(this, 0) != ns {
-            wr::<i16>(this, 0, ns);
+        if this_collision_data.num_spheres().read() != ns {
+            this_collision_data.num_spheres().write(ns);
             free_field(this, 8);
-            let p = mem_malloc((rd::<i16>(this, 0) as i32 * 0x14) as u32, 0);
+            let p = mem_malloc((this_collision_data.num_spheres().read() as i32 * 0x14) as u32, 0);
             wr(this, 8, p);
         }
         let mut k = 0u32;
-        while k < rd::<i16>(this, 0) as i32 as u32 {
+        while k < this_collision_data.num_spheres().read() as i32 as u32 {
             copy_dwords(rd(this, 8), rd(src, 8), (k * 0x14) as isize, 5);
             k += 1;
         }
     }
     // lines / disks
-    let nl = rd::<u8>(src, 6);
+    let nl = src_collision_data.num_lines().read();
     if nl == 0 {
-        wr::<u8>(this, 6, 0);
+        this_collision_data.num_lines().write(0);
         free_field(this, 0x10);
         wr::<u32>(this, 0x10, 0);
     } else {
-        let cur = rd::<u8>(this, 6);
-        let this_disks = rd::<u8>(this, 7) & 1 != 0;
-        let (realloc, size, dwords) = if rd::<u8>(src, 7) & 1 != 0 {
+        let cur = this_collision_data.num_lines().read();
+        let this_disks = this_collision_data.flags().read().contains(CollisionDataFlags::USES_DISKS);
+        let (realloc, size, dwords) = if src_collision_data.flags().read().contains(CollisionDataFlags::USES_DISKS) {
             (cur != nl || !this_disks, 0x24, 9)
         } else {
             (cur != nl || this_disks, 0x20, 8)
         };
         if realloc {
-            wr::<u8>(this, 6, nl);
+            this_collision_data.num_lines().write(nl);
             free_field(this, 0x10);
-            let p = mem_malloc((rd::<i8>(this, 6) as i32 * size) as u32, 0);
+            let p = mem_malloc((this_collision_data.num_lines().read() as i8 as i32 * size) as u32, 0);
             wr(this, 0x10, p);
         }
         let mut k = 0u32;
-        while rd::<u8>(this, 6) != 0 && k < rd::<i8>(this, 6) as i32 as u32 {
+        while this_collision_data.num_lines().read() != 0 && k < this_collision_data.num_lines().read() as i8 as i32 as u32 {
             copy_dwords(rd(this, 0x10), rd(src, 0x10), (k as i32 * size) as isize, dwords);
             k += 1;
         }
     }
     // flags: bits 0 and 2 from the src
-    let f = rd::<u8>(this, 7);
-    let f = f ^ ((rd::<u8>(src, 7) ^ f) & 1);
-    let f = f ^ ((rd::<u8>(src, 7) ^ f) & 4);
-    wr::<u8>(this, 7, f);
+    let f = this_collision_data.flags().read().bits();
+    let f = f ^ ((src_collision_data.flags().read().bits() ^ f) & 1);
+    let f = f ^ ((src_collision_data.flags().read().bits() ^ f) & 4);
+    this_collision_data.flags().write(CollisionDataFlags::from_bits_retain(f));
     // boxes
-    let nb = rd::<i16>(src, 2);
+    let nb = src_collision_data.num_boxes().read() as i16;
     if nb == 0 {
-        wr::<i16>(this, 2, 0);
+        this_collision_data.num_boxes().write(0);
         free_field(this, 0xC);
         wr::<u32>(this, 0xC, 0);
     } else {
-        if rd::<i16>(this, 2) != nb {
-            wr::<i16>(this, 2, nb);
+        if this_collision_data.num_boxes().read() as i16 != nb {
+            this_collision_data.num_boxes().write(nb as u16);
             free_field(this, 0xC);
-            let p = mem_malloc((rd::<i16>(this, 2) as i32 * 0x1C) as u32, 0);
+            let p = mem_malloc((this_collision_data.num_boxes().read() as i16 as i32 * 0x1C) as u32, 0);
             wr(this, 0xC, p);
         }
         let mut k = 0u32;
-        while k < rd::<i16>(this, 2) as i32 as u32 {
+        while k < this_collision_data.num_boxes().read() as i16 as i32 as u32 {
             let off = (k * 0x1C) as isize;
-            col_box_assign(rd::<GPtr<u8>>(this, 0xC).byte_add(off), rd::<GPtr<u8>>(src, 0xC).byte_add(off));
+            col_box_assign(GPtr::<u8>::from(this_collision_data.boxes().read()).byte_add(off), GPtr::<u8>::from(src_collision_data.boxes().read()).byte_add(off));
             k += 1;
         }
     }
     // triangles and vertices
-    let nt = rd::<i16>(src, 4);
+    let nt = src_collision_data.num_triangles().read() as i16;
     if nt == 0 {
-        wr::<i16>(this, 4, 0);
+        this_collision_data.num_triangles().write(0);
         free_field(this, 0x18);
         wr::<u32>(this, 0x18, 0);
         free_field(this, 0x14);
@@ -226,24 +234,24 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
             wr(this, 0x14, p);
             copy_verts(p, rd(src, 0x14), nv);
         }
-        let nt = rd::<i16>(src, 4);
-        if rd::<i16>(this, 4) != nt {
-            wr::<i16>(this, 4, nt);
+        let nt = src_collision_data.num_triangles().read() as i16;
+        if this_collision_data.num_triangles().read() as i16 != nt {
+            this_collision_data.num_triangles().write(nt as u16);
             free_field(this, 0x18);
-            let p = mem_malloc((rd::<i16>(this, 4) as i32 * 8) as u32, 0);
+            let p = mem_malloc((this_collision_data.num_triangles().read() as i16 as i32 * 8) as u32, 0);
             wr(this, 0x18, p);
         }
         let mut k = 0u32;
-        while k < rd::<i16>(this, 4) as i32 as u32 {
+        while k < this_collision_data.num_triangles().read() as i16 as i32 as u32 {
             copy_dwords(rd(this, 0x18), rd(src, 0x18), (k * 8) as isize, 2);
             k += 1;
         }
     }
     // shadow
-    let nst = rd::<u32>(src, 0x20);
-    if nst == 0 || rd::<u8>(src, 7) & 4 == 0 {
-        wr::<u32>(this, 0x20, 0);
-        wr::<u32>(this, 0x24, 0);
+    let nst = src_collision_data.num_shadow_triangles().read();
+    if nst == 0 || !src_collision_data.flags().read().contains(CollisionDataFlags::HAS_SHADOW_INFO) {
+        this_collision_data.num_shadow_triangles().write(0);
+        this_collision_data.num_shadow_vertices().write(0);
         free_field(this, 0x2C);
         wr::<u32>(this, 0x2C, 0);
         free_field(this, 0x28);
@@ -258,19 +266,19 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
         wr(this, 0x28, p);
         copy_verts(p, rd(src, 0x28), nv);
     }
-    let nst = rd::<u32>(src, 0x20);
-    if rd::<u32>(this, 0x20) != nst {
-        wr::<u32>(this, 0x20, nst);
+    let nst = src_collision_data.num_shadow_triangles().read();
+    if this_collision_data.num_shadow_triangles().read() != nst {
+        this_collision_data.num_shadow_triangles().write(nst);
         free_field(this, 0x2C);
-        let p = mem_malloc(rd::<u32>(this, 0x20).wrapping_mul(8), 0);
+        let p = mem_malloc(this_collision_data.num_shadow_triangles().read().wrapping_mul(8), 0);
         wr(this, 0x2C, p);
     }
     let mut k = 0u32;
-    while k < rd::<u32>(this, 0x20) {
+    while k < this_collision_data.num_shadow_triangles().read() {
         copy_dwords(rd(this, 0x2C), rd(src, 0x2C), (k * 8) as isize, 2);
         k += 1;
     }
-    wr::<u32>(this, 0x24, rd::<u32>(src, 0x24));
+    this_collision_data.num_shadow_vertices().write(src_collision_data.num_shadow_vertices().read());
     this
 }
 
@@ -305,6 +313,7 @@ fn vertex(f: &mut Fpu, verts: GPtr<u8>, tri: GPtr<u8>, k: isize, q128: f32) -> [
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "AL result; the early false returns leave AH = the fnstsw status")]
 pub fn sphere_cast_versus_vs_poly(a: GPtr<u8>, b: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>, verts: GPtr<u8>) -> u8 {
+    let a_col_sphere = ColSphere::from(a);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
     let zero = kf(K_0);
@@ -328,7 +337,7 @@ pub fn sphere_cast_versus_vs_poly(a: GPtr<u8>, b: GPtr<u8>, tri: GPtr<u8>, plane
     f.fmul_m(dx);
     f.faddp(1);
     let len2 = f.fstp();
-    let radius = rd::<f32>(a, 0xC);
+    let radius = a_col_sphere.radius().read();
     let mut n = [0f32; 3];
     for (c, o) in n.iter_mut().zip([0isize, 2, 4]) {
         f.fild(rd::<i16>(plane, o) as i32);
@@ -573,20 +582,22 @@ impl TriCast {
        route = "L2", hazards = "entry-protection-read,heap-writes", recs = "grove-walk,driving",
        note = "camera collision; the no-CD protection reads the entry (0x40102D); writes col cache entries")]
 pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 {
+    let a_col_sphere = ColSphere::from(a);
+    let entity_view = Entity::from(e);
     let mut hit = 0u8;
-    if rd::<u8>(e, 0x1C) & 1 == 0 {
+    if !entity_view.flags().byte_intersects(EntityFlags::USES_COLLISION) {
         return 0;
     }
     if is_extra_entity_to_ignore(GPtr::from_addr(THE_CAMERA), e) != 0 {
         return 0;
     }
-    if rd::<GPtr<u8>>(e, 0x14).is_null() {
+    if GPtr::<u8>::from(entity_view.matrix().read()).is_null() {
         allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+        simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(entity_view.matrix().read()));
     }
     let mut mb = [0u32; 0x48 / 4];
     let m = local(&mut mb);
-    matrix_invert(rd::<GPtr<u8>>(e, 0x14), m);
+    matrix_invert(GPtr::<u8>::from(entity_view.matrix().read()), m);
     let mut l0b = [0u32; 8];
     let l0 = local(&mut l0b);
     col_line_ctor(l0, a, b);
@@ -606,14 +617,14 @@ pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 {
     let mut cb = [0u32; 3];
     let c = local(&mut cb);
     copy_dwords(c, l1, 0, 3);
-    col_sphere_set(sa, rd::<f32>(a, 0xC).to_bits(), c.cast::<u32>(), 0, 0, 0xFF);
+    col_sphere_set(sa, a_col_sphere.radius().read().to_bits(), c.cast::<u32>(), 0, 0, 0xFF);
     for k in 0..3 {
         wr::<u32>(c, 4 * k, rd::<u32>(l1, 0x10 + 4 * k));
     }
-    col_sphere_set(sb, rd::<f32>(a, 0xC).to_bits(), c.cast::<u32>(), 0, 0, 0xFF);
+    col_sphere_set(sb, a_col_sphere.radius().read().to_bits(), c.cast::<u32>(), 0, 0, 0xFF);
     matrix_dtor(m);
     let cm = get_col_model(e);
-    let cd = rd::<GPtr<u8>>(cm, 0x2C);
+    let cd = GPtr::<u8>::from(ColModel::from(cm).col_data().read());
     if cd.is_null() {
         return 0;
     }
@@ -634,7 +645,7 @@ pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 {
         i -= 1;
     }
     let backfaces = g::<u8>(CAST_BACKFACES).read() != 0;
-    let cd2 = rd::<GPtr<u8>>(cm, 0x2C);
+    let cd2 = GPtr::<u8>::from(ColModel::from(cm).col_data().read());
     if !cd2.is_null() {
         calculate_triangle_planes(cd2.cast());
     }

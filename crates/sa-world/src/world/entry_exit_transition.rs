@@ -118,6 +118,8 @@ use crate::world::common::CAM_ENTITY;
 use crate::world::entryexit::POOL_ENTRY_EXITS;
 use crate::world::misc2::NUM_VISIBLE_ENTITIES;
 use crate::world::entryexit::EXIT_ENTER_STATE;
+use crate::views::Object;
+use sa_core::views::Entity;
 
 /// `CEntryExit::ms_spawnPoint` (0x96A7C0).
 fn spawn_point() -> GPtr<GPtr<u8>> {
@@ -227,7 +229,7 @@ pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             let task = if mem.is_null() { mem } else { task_goto_door_ctor_door(mem, door) };
             add_script_command_keep(ped.into(), task, |ep| {
                 g::<GPtr<u8>>(0x96_A7BC).write(door);
-                let mtx = rd::<GPtr<u8>>(door, 0x14);
+                let mtx = GPtr::<u8>::from(Object::from(door).matrix().read());
                 let dp = if mtx.is_null() { door.byte_add(4) } else { mtx.byte_add(0x30) };
                 let mut out = [0u32; 3];
                 let r = vec_sub(buf(&mut out), dp, buf(&mut centre));
@@ -358,7 +360,7 @@ pub fn entry_exit_transition_finished(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     let mut pos = [rd::<u32>(sp, 0x20), rd::<u32>(sp, 0x24), rd::<u32>(sp, 0x28)];
     let held = ped_get_held_entity(ped);
     if !held.is_null() {
-        wr::<u8>(held, 0x2F, rd::<u8>(spawn_point().read(), 0x32));
+        Entity::from(held).area_code().write(rd::<u8>(spawn_point().read(), 0x32));
     }
     let in_vehicle = || rd::<u32>(ped, 0x46C) & 0x100 != 0;
     if rd::<u16>(this, 0x30) & 0x202 != 0 || in_vehicle() {
@@ -633,16 +635,16 @@ pub fn entry_exit_warp_gang_with_player_port(_this: GPtr<u8>, player: GPtr<u8>) 
         let a = f32_of(general_get_radian_angle_between_points(d[0], d[1], 0.0, 0.0));
         let a = f32_of(X87::from_f64_exact(general_limit_radian_angle(a)));
         v_teleport(mem, pt[0], pt[1], pt[2], 0);
-        flush_immediately(rd::<GPtr<u8>>(mem, 0x47C), 0);
-        wr::<f32>(mem, 0x558, a);
-        wr::<f32>(mem, 0x55C, a);
-        let m = rd::<GPtr<u8>>(mem, 0x14);
+        flush_immediately(Ped::from(mem).intelligence().read(), 0);
+        Ped::from(mem).current_rotation().write(a);
+        Ped::from(mem).aiming_rotation().write(a);
+        let m = GPtr::<u8>::from(Ped::from(mem).matrix().read());
         if m.is_null() {
-            wr::<f32>(mem, 0x10, a);
+            Ped::from(mem).placement().heading().write(a);
         } else {
             matrix_set_rotate_z_only(m, a);
         }
-        wr::<u8>(mem, 0x2F, rd::<u8>(player, 0x2F));
+        Ped::from(mem).area_code().write(rd::<u8>(player, 0x2F));
         wr::<u32>(mem, 0x78C, rd::<u32>(player, 0x78C));
     }
 }

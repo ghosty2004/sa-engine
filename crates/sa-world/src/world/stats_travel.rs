@@ -18,6 +18,7 @@ use crate::bindings::stats_increment_stat;
 
 use crate::world::stats::u32_as_x87 as u2f;
 use sa_core::timer::TIME_STEP;
+use crate::views::Vehicle;
 /// `ftol(CTimer::ms_fTimeStep * 0.02 * 1000)`: the frame time in ms.
 fn frame_ms() -> i32 {
     ftol32(x(TIME_STEP.get()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0))
@@ -182,6 +183,7 @@ pub fn update_stats_when_driving(v: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental",
        note = "the counter float is kept in the argument slot")]
 pub fn update_stats_when_flying(v: GPtr<u8>) {
+    let vehicle = Vehicle::from(v);
     if rd::<u32>(v, 0x590) != 0 {
         return;
     }
@@ -194,7 +196,7 @@ pub fn update_stats_when_flying(v: GPtr<u8>) {
         return;
     }
     let s = speed_sq(v).fsqrt();
-    let upz = x(rd::<f32>(rd::<GPtr<u8>>(v, 0x14), 0x28));
+    let upz = x(rd::<f32>(GPtr::<u8>::from(vehicle.matrix().read()), 0x28));
     let f = if above(s, f32::from_bits(0x3FA6_6666)) || !upz.fcom(x(0.0)).test_parity(0x05) {
         1.5
     } else if above(s, 0.5) {

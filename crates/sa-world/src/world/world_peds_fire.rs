@@ -15,6 +15,7 @@ use sa_core::bindings::tm_get_active_task as get_active_task;
 use sa_stream::bindings::ped_is_player;
 use crate::bindings::generate_damage_event;
 use crate::bindings::vector_sub;
+use sa_core::views::Entity;
 orig! {
     /// `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -90,6 +91,7 @@ fn abs_diff(v: f32, c: f32) -> sa_math::x87::X87 {
        expect = "83 EC 0C A1 90 44 B7 00",
        route = "L2", hazards = "heap-writes")]
 pub fn set_peds_on_fire(px: f32, py: f32, pz: f32, radius: f32, creator: GPtr<u8>) {
+    let entity = Entity::from(creator);
     each_area_ped(|ped| {
         let f40 = rd::<u32>(ped, 0x40);
         let pos = ped_pos(ped);
@@ -105,7 +107,7 @@ pub fn set_peds_on_fire(px: f32, py: f32, pz: f32, radius: f32, creator: GPtr<u8
         }
         if f40 & 0x40_0000 != 0
             && !creator.is_null()
-            && (rd::<u8>(creator, 0x36) & 7 != 3 || ped_is_player(creator) == 0)
+            && (entity.info().kind().get() != 3 || ped_is_player(creator) == 0)
         {
             return;
         }

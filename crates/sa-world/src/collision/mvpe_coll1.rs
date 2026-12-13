@@ -19,6 +19,12 @@ use sa_math::x87::X87;
 use super::fpu::Fpu;
 use super::mvpc_coll1::local;
 use crate::world::common::{g, rd, wr};
+use sa_core::views::Vector;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
+use sa_stream::views::ColTriangle;
+use sa_stream::views::ColSphere;
+use crate::views::ColPoint;
 
 /// `1.0f / 4096` (0x858BFC)
 const K_1_4096: u32 = 0x858BFC;
@@ -281,6 +287,7 @@ fn tri_frame(f: &mut Fpu, e1: [X87; 3], v0: [f32; 3], v2: [f32; 3], c: [f32; 3],
        route = "L2", hazards = "x87-transcendental", recs = "grove-walk,driving",
        note = "FSQRT results compared bit-exactly against the radius")]
 pub fn test_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>) -> u8 {
+    let col_sphere = ColSphere::from(sphere);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
     let zero = kf(K_0);
@@ -290,7 +297,7 @@ pub fn test_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, pl
     let ny = scaled(&mut f, plane, 2, q4096);
     let nz = scaled(&mut f, plane, 4, q4096);
     let c = v3(sphere);
-    let radius = rd::<f32>(sphere, 0xC);
+    let radius = col_sphere.radius().read();
     f.fld(nx);
     f.fmul_m(c[0]);
     f.fld(nz);
@@ -467,6 +474,9 @@ fn edge_tail(f: &mut Fpu, dist: f32) {
        note = "edge count 0 (NaN inputs) reads the never-written closest-point locals")]
 pub fn process_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>, cp: GPtr<u8>,
     min: GPtr<u8>) -> u8 {
+    let col_sphere = ColSphere::from(sphere);
+    let col_triangle = ColTriangle::from(tri);
+    let col_point = ColPoint::from(cp);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
     let zero = kf(K_0);
@@ -476,7 +486,7 @@ pub fn process_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>,
     let ny = scaled(&mut f, plane, 2, q4096);
     let nz = scaled(&mut f, plane, 4, q4096);
     let c = v3(sphere);
-    let radius = rd::<f32>(sphere, 0xC);
+    let radius = col_sphere.radius().read();
     f.fld(nz);
     f.fmul_m(c[2]);
     f.fld(ny);
@@ -708,11 +718,11 @@ pub fn process_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>,
     }
     wr::<u16>(cp, 0x20, rd::<u16>(sphere, 0x10));
     wr::<u8>(cp, 0x22, rd::<u8>(sphere, 0x12));
-    wr::<u8>(cp, 0x23, rd::<u8>(tri, 6));
-    wr::<u8>(cp, 0x24, 0);
+    col_point.surface_type_b().write(col_triangle.material().read());
+    col_point.piece_type_b().write(0);
     f.fld(radius);
     f.fsub_m(distance);
-    wr::<f32>(cp, 0x28, f.fstp());
+    col_point.depth().write(f.fstp());
     wr::<f32>(min, 0, dsq);
     1
 }
@@ -944,6 +954,7 @@ fn line_box_face(f: &mut Fpu, s: [f32; 3], e: [f32; 3], bmin: [f32; 3], bmax: [f
        recs = "grove-walk,driving",
        note = "stores t / a coordinate into its line/box argument slots; no-hit with *minDist > 1 writes unwritten locals")]
 pub fn process_line_box(line: GPtr<u8>, bx: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8>) -> u8 {
+    let col_point = ColPoint::from(cp);
     let s = v3(line);
     let e = v3(line.byte_add(0x10));
     let bmin = v3(bx);
@@ -991,8 +1002,8 @@ pub fn process_line_box(line: GPtr<u8>, bx: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8
             PROCESS_LINE_NUM_CROSSINGS.set(PROCESS_LINE_NUM_CROSSINGS.get().wrapping_add(1));
         }
         calculate_col_point_inside_box(bx.cast(), line.cast(), cp.cast());
-        wr::<u8>(cp, 0x20, 0);
-        wr::<u8>(cp, 0x21, 0);
+        col_point.surface_type_a().write(0);
+        col_point.piece_type_a().write(0);
         wr::<u16>(cp, 0x23, rd::<u16>(bx, 0x18));
         wr::<u8>(cp, 0x25, rd::<u8>(bx, 0x1A));
         wr::<u32>(min, 0, 0);
@@ -1030,8 +1041,8 @@ pub fn process_line_box(line: GPtr<u8>, bx: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8
     }
     wr::<u16>(cp, 0x23, rd::<u16>(bx, 0x18));
     wr::<u8>(cp, 0x25, rd::<u8>(bx, 0x1A));
-    wr::<u8>(cp, 0x20, 0);
-    wr::<u8>(cp, 0x21, 0);
+    col_point.surface_type_a().write(0);
+    col_point.piece_type_a().write(0);
     wr::<f32>(min, 0, f.fstp());
     let add = if end_outside(&mut f) { 2 } else { 1 };
     PROCESS_LINE_NUM_CROSSINGS.set(PROCESS_LINE_NUM_CROSSINGS.get().wrapping_add(add));
@@ -1063,6 +1074,7 @@ fn add_made_invisible(e: GPtr<u8>) {
        route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk,driving",
        note = "stores the squared radius into its sectorY argument slot; clears ped/held-entity flags (+0x1C)")]
 pub fn check_camera_collision_peds(sx: i32, sy: i32, pos: GPtr<u8>, dir: GPtr<u8>, _t: GPtr<u8>) -> u8 {
+    let vector_view = Vector::from(pos);
     let mut f = Fpu::new();
     let k = kf(0x8CCB8C);
     f.fld(k);
@@ -1084,9 +1096,9 @@ pub fn check_camera_collision_peds(sx: i32, sy: i32, pos: GPtr<u8>, dir: GPtr<u8
             {
                 let mut cb = [0u32; 3];
                 let bc = get_bound_centre(ped, local(&mut cb));
-                f.fld(rd::<f32>(pos, 0));
+                f.fld(vector_view.x().read());
                 f.fsub_m(rd::<f32>(bc, 0));
-                f.fld(rd::<f32>(pos, 4));
+                f.fld(vector_view.y().read());
                 f.fsub_m(rd::<f32>(bc, 4));
                 f.fld_st(0);
                 f.fmul_st(1);
@@ -1489,6 +1501,7 @@ orig! {
        route = "L2", hazards = "uninit-locals", recs = "grove-walk,driving",
        note = "0x9655CC/0x9655C8 hold addresses of its stack caches; the cast sphere's surface bytes are never written")]
 pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: GPtr<u8>, min_dist: f32) -> u8 {
+    let spa_col_sphere = ColSphere::from(spa);
     let mut cache_a = [0u32; 0x190];
     let mut cache_b = [0u32; 0x190];
     let mut cur = local(&mut cache_a);
@@ -1502,7 +1515,7 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
     let a = v3(spa);
     let bv = v3(spb);
     let d: [f32; 3] = core::array::from_fn(|k| X87::from_f32(bv[k]).fsub_m(a[k]).to_f32());
-    let radius = rd::<f32>(spa, 0xC);
+    let radius = spa_col_sphere.radius().read();
     let eps = kf(0x8A5B10);
     let mut count = g::<i32>(0x9655D8).read();
     let mut lo = min_dist;
@@ -1560,16 +1573,17 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
        route = "split", hazards = "uninit-locals", recs = "grove-walk,driving",
        note = "1.0 bug: tests an uninitialised local CColSphere instead of its sphere argument (needs SPLIT_STACKFILL)")]
 pub fn sphere_vs_entity(_sphere: GPtr<u8>, e: GPtr<u8>) -> u8 {
-    if rd::<u8>(e, 0x1C) & 1 == 0 || is_extra_entity_to_ignore(GPtr::from_addr(0xB6F028), e) != 0 {
+    let entity = Entity::from(e);
+    if !entity.flags().byte_intersects(EntityFlags::USES_COLLISION) || is_extra_entity_to_ignore(GPtr::from_addr(0xB6F028), e) != 0 {
         return 0;
     }
     if rd::<u32>(e, 0x14) == 0 {
         allocate_matrix(e.into());
-        simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+        simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(entity.matrix().read()));
     }
     let mut mb = [0u32; 0x12];
     let m = local(&mut mb);
-    matrix_invert(rd::<GPtr<u8>>(e, 0x14), m);
+    matrix_invert(GPtr::<u8>::from(entity.matrix().read()), m);
     matrix_dtor(m);
     // the never-written local sphere (S+0x28)
     let mut sb = [0u32; 5];

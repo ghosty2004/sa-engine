@@ -26,6 +26,7 @@ use sa_core::bindings::cross_product;
 use crate::world::common::entity_pos;
 use crate::views::Garage;
 use sa_core::view::View;
+use sa_core::views::Entity;
 
 /// `CGarage::IsEntityEntirelyInside3D(CEntity*, float margin)` (0x448BE0, `ret 8`): AL = 0 when the entity's
 /// position is outside the box shrunk by the margin on any axis (x87: `min - m > p` or `max + m < p`, x/y/z with
@@ -76,6 +77,7 @@ fn abs_x87(v: f32) -> X87 {
 #[hook(addr = 0x44A830, conv = thiscall, name = "CGarage::IsStaticPlayerCarEntirelyInside", this = "CGarage",
        expect = "56 6A 00 6A FF 8B F1", route = "L2", hazards = "none")]
 pub fn garage_is_static_player_car_entirely_inside(this: GPtr<u8>) -> u8 {
+    let garage = Garage::from(this);
     if find_player_vehicle(-1, 0).is_null() {
         return 0;
     }
@@ -88,10 +90,10 @@ pub fn garage_is_static_player_car_entirely_inside(this: GPtr<u8>) -> u8 {
     }
     let v = find_player_vehicle(-1, 0);
     let p = entity_pos(v);
-    if x(rd::<f32>(p, 0)).fcom(x(rd::<f32>(this, 0x28))) == Cmp::Less
-        || x(rd::<f32>(p, 0)).fcom(x(rd::<f32>(this, 0x2C))) == Cmp::Greater
-        || x(rd::<f32>(p, 4)).fcom(x(rd::<f32>(this, 0x30))) == Cmp::Less
-        || x(rd::<f32>(p, 4)).fcom(x(rd::<f32>(this, 0x34))) == Cmp::Greater
+    if x(rd::<f32>(p, 0)).fcom(x(garage.min_x().read())) == Cmp::Less
+        || x(rd::<f32>(p, 0)).fcom(x(garage.max_x().read())) == Cmp::Greater
+        || x(rd::<f32>(p, 4)).fcom(x(garage.min_y().read())) == Cmp::Less
+        || x(rd::<f32>(p, 4)).fcom(x(garage.max_y().read())) == Cmp::Greater
     {
         return 0;
     }
@@ -131,13 +133,14 @@ fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "x87-transcendental,heap-writes",
        note = "FSIN/FCOS results stored as f32; writes its own t argument slot")]
 pub fn garage_build_rotated_door_matrix(door: GPtr<u8>, t: f32) {
+    let entity = Entity::from(door);
     let a = x(t).fmul_m(f32::from_bits(0xBFC9_0FDB));
     let s = a.fsin().to_f32();
     let c = a.fcos().to_f32();
     ensure_matrix(door);
     let m = ensure_matrix(door);
     let fx = x(s).fmul_m(rd::<f32>(m, 0x10));
-    let fy = x(s).fmul_m(rd::<f32>(rd::<GPtr<u8>>(door, 0x14), 0x14));
+    let fy = x(s).fmul_m(rd::<f32>(GPtr::<u8>::from(entity.matrix().read()), 0x14));
     let mut up = [fy.fchs().to_f32(), fx.to_f32(), c];
     let m = ensure_matrix(door);
     let mut right = [0.0f32; 3];
