@@ -11,11 +11,13 @@
 //! `G + 0xC4..` the file functions, `G + 0xF0..` the string functions, `G + 0x134` the memory
 //! functions, `G + 0x150` the engine status (0 none, 1 initialised, 2 opened, 3 started).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, native, orig};
 
-use crate::common::{RW_ENGINE_INSTANCE, RwError, g, p8, rd, rw_free, rw_globals, wr};
+use crate::common::{RW_ENGINE_INSTANCE, RwError, g, module, p8, rd, rw_free, rw_globals, wr};
+use crate::views::RwPipeGlobals;
 
 /// The static `RwGlobals` image.
 const STATIC_GLOBALS: u32 = 0xC979C8;
@@ -35,14 +37,23 @@ const ERROR_OFFSET: usize = 0xC9A6F0;
 const ERROR_INSTANCES: usize = 0xC9A6F4;
 /// COLORMODULE instance counter.
 const COLOR_INSTANCES: usize = 0xC9A728;
-/// PIPEMODULE offset global.
-const PIPE_OFFSET: usize = 0xC9BC60;
 /// CHUNKGROUPMODULE: offset global, instance counter, freelist parameters, in-place space.
 const CHUNK_OFFSET: usize = 0xC9A6F8;
 const CHUNK_INSTANCES: usize = 0xC9A6FC;
 const CHUNK_FL_PER_BLOCK: usize = 0x8E26D8;
 const CHUNK_FL_BLOCKS: usize = 0x8E26DC;
 const CHUNK_FL_SPACE: u32 = 0xC9A700;
+
+sa_core::globals! {
+    list ENGINE_GLOBALS;
+    /// PIPEMODULE's offset in `RwGlobals` (`_rxPipelineGlobalsOffset`)
+    pub static PIPE_GLOBALS_OFFSET @ 0xC9BC60: i32 = 0;
+}
+
+/// PIPEMODULE's data (`RXPIPELINEGLOBAL`), `G` and the offset read again on every call.
+pub fn pipe_globals() -> RwPipeGlobals {
+    RwPipeGlobals::from(module(&PIPE_GLOBALS_OFFSET))
+}
 
 /// `RwEngineStatus`.
 const STATUS: isize = 0x150;
@@ -121,13 +132,13 @@ orig! {
 }
 
 fn status() -> i32 {
-    rd::<i32>(rw_globals(), STATUS)
+    rd::<i32>(rw_globals().ptr(), STATUS)
 }
 fn set_status(s: i32) {
-    wr::<i32>(rw_globals(), STATUS, s)
+    wr::<i32>(rw_globals().ptr(), STATUS, s)
 }
 fn open_device() -> GPtr<u8> {
-    rw_globals().byte_add(OPEN_DEVICE)
+    rw_globals().ptr().byte_add(OPEN_DEVICE)
 }
 fn set_globals(p: u32) {
     g::<u32>(RW_ENGINE_INSTANCE).write(p)
@@ -258,7 +269,7 @@ pub fn engine_set_video_mode(index: i32) -> i32 {
 pub fn engine_stop() -> i32 {
     let dev = open_device();
     system_request(dev, req::INITIATE_STOP, GPtr::NULL, GPtr::NULL, 0);
-    registry_deinit_object(p8(ENGINE_REGISTRY), rw_globals());
+    registry_deinit_object(p8(ENGINE_REGISTRY), rw_globals().ptr());
     let r = system_request(dev, req::STOP, GPtr::NULL, GPtr::NULL, 0);
     if r != 0 {
         set_status(2);
@@ -276,11 +287,11 @@ pub fn engine_start() -> i32 {
     if system_request(dev, req::START, GPtr::NULL, GPtr::NULL, 0) == 0 {
         return 0;
     }
-    if registry_init_object(p8(ENGINE_REGISTRY), rw_globals()).is_null() {
+    if registry_init_object(p8(ENGINE_REGISTRY), rw_globals().ptr()).is_null() {
         system_request(dev, req::STOP, GPtr::NULL, GPtr::NULL, 0);
         return 0;
     }
-    image_set_gamma(rd::<f32>(rw_globals(), OPEN_DEVICE));
+    image_set_gamma(rd::<f32>(rw_globals().ptr(), OPEN_DEVICE));
     system_request(dev, req::FINALIZE_START, GPtr::NULL, GPtr::NULL, 0);
     set_status(3);
     1
@@ -295,7 +306,7 @@ pub fn engine_close() -> i32 {
     if r == 0 {
         return 0;
     }
-    let inst = rw_globals();
+    let inst = rw_globals().ptr();
     set_globals(STATIC_GLOBALS);
     copy_globals(p8(STATIC_GLOBALS), inst);
     static_rwfree(inst);
@@ -335,7 +346,7 @@ pub fn engine_open(params: GPtr<u8>) -> i32 {
         return 0;
     }
     copy_globals(inst, p8(STATIC_GLOBALS));
-    let gl = rw_globals();
+    let gl = rw_globals().ptr();
     system_request(dev, req::REGISTER, gl.byte_add(OPEN_DEVICE), gl.byte_add(0x134), 0);
     if system_request(dev, req::OPEN, GPtr::NULL, params, 0) == 0 {
         set_globals(STATIC_GLOBALS);
@@ -343,7 +354,7 @@ pub fn engine_open(params: GPtr<u8>) -> i32 {
         static_rwfree(inst);
         return 0;
     }
-    system_request(dev, req::STANDARDS, rw_globals().byte_add(0x48), GPtr::NULL, 0x1D);
+    system_request(dev, req::STANDARDS, rw_globals().ptr().byte_add(0x48), GPtr::NULL, 0x1D);
     let n = g::<i32>(NUM_INSTANCES);
     n.write(n.read().wrapping_add(1));
     set_status(2);
@@ -404,7 +415,7 @@ pub fn engine_init(mem_funcs: GPtr<u8>, init_flags: u32, res_arena_size: u32) ->
         g::<u32>(STATIC_MEMORY_FREE).write(0x801D50);
         freelist_set_flags(1);
     }
-    wr::<u32>(rw_globals(), 0x154, res_arena_size);
+    wr::<u32>(rw_globals().ptr(), 0x154, res_arena_size);
     if status() != 0 {
         return 0;
     }
@@ -464,8 +475,8 @@ pub fn error_module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8
     let n = g::<i32>(ERROR_INSTANCES).read().wrapping_add(1);
     g::<i32>(ERROR_OFFSET).write(offset);
     g::<i32>(ERROR_INSTANCES).write(n);
-    wr::<u32>(rw_globals(), offset as isize, 0);
-    wr::<u32>(rw_globals(), g::<i32>(ERROR_OFFSET).read() as isize + 4, 0x8000_0000);
+    wr::<u32>(rw_globals().ptr(), offset as isize, 0);
+    wr::<u32>(rw_globals().ptr(), g::<i32>(ERROR_OFFSET).read() as isize + 4, 0x8000_0000);
     instance
 }
 
@@ -478,7 +489,7 @@ pub fn error_module_close(instance: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<
 }
 
 fn error_module() -> GPtr<u8> {
-    rw_globals().byte_add(g::<i32>(ERROR_OFFSET).read() as isize)
+    rw_globals().ptr().byte_add(g::<i32>(ERROR_OFFSET).read() as isize)
 }
 
 /// `RwErrorSet(RwError* err)` (0x808820): only when no error is pending (`{0, 0x80000000}`) the
@@ -527,7 +538,7 @@ pub fn rw_string_open() -> i32 {
         0x8263C0, 0x8214D0, 0x80A350, 0x826330, 0x80A3A0, 0x80A3D0, 0x82244B, 0x8220AD,
     ];
     for (i, f) in FUNCS.iter().enumerate() {
-        wr::<u32>(rw_globals(), 0xF0 + 4 * i as isize, *f);
+        wr::<u32>(rw_globals().ptr(), 0xF0 + 4 * i as isize, *f);
     }
     1
 }
@@ -545,7 +556,7 @@ pub fn rw_file_system_open() -> i32 {
         0x823E86, 0x826261,
     ];
     for (i, f) in FUNCS.iter().enumerate() {
-        wr::<u32>(rw_globals(), 0xC4 + 4 * i as isize, *f);
+        wr::<u32>(rw_globals().ptr(), 0xC4 + 4 * i as isize, *f);
     }
     1
 }
@@ -583,7 +594,7 @@ pub fn color_module_close(instance: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<
 /// `instance` if `_rxPipelineOpen()` succeeds, else NULL (`neg; sbb; and`).
 #[hook(addr = 0x807C40, conv = cdecl, name = "cb_PIPEMODULE_RwEngine_Open", expect = "8B 44 24 08 A3 60 BC C9 00")]
 pub fn pipe_module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
-    g::<i32>(PIPE_OFFSET).write(offset);
+    PIPE_GLOBALS_OFFSET.set(offset);
     if rx_pipeline_open() != 0 { instance } else { GPtr::NULL }
 }
 
@@ -604,8 +615,8 @@ pub fn chunk_group_module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> G
     let per_block = g::<u32>(CHUNK_FL_PER_BLOCK).read();
     g::<i32>(CHUNK_OFFSET).write(offset);
     let fl = freelist_create_prealloc(0x21, per_block, 4, blocks, p8(CHUNK_FL_SPACE), 0x40412);
-    wr::<u32>(rw_globals(), g::<i32>(CHUNK_OFFSET).read() as isize, fl.addr() as u32);
-    if rd::<u32>(rw_globals(), g::<i32>(CHUNK_OFFSET).read() as isize) == 0 {
+    wr::<u32>(rw_globals().ptr(), g::<i32>(CHUNK_OFFSET).read() as isize, fl.addr() as u32);
+    if rd::<u32>(rw_globals().ptr(), g::<i32>(CHUNK_OFFSET).read() as isize) == 0 {
         return GPtr::NULL;
     }
     let n = g::<i32>(CHUNK_INSTANCES);
@@ -617,7 +628,7 @@ pub fn chunk_group_module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> G
 /// when there is one, one instance fewer.
 #[hook(addr = 0x80A7E0, conv = cdecl, name = "cb_CHUNKGROUPMODULE_RwEngine_Close", expect = "A1 24 7B C9 00 8B 0D F8 A6 C9 00")]
 pub fn chunk_group_module_close(instance: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let fl = rd::<u32>(rw_globals(), g::<i32>(CHUNK_OFFSET).read() as isize);
+    let fl = rd::<u32>(rw_globals().ptr(), g::<i32>(CHUNK_OFFSET).read() as isize);
     if fl != 0 {
         freelist_destroy(p8(fl));
     }
@@ -656,7 +667,7 @@ pub fn rw_im2d_render_indexed_primitive(ty: u32, verts: GPtr<u8>, nv: i32, idx: 
 #[hook(addr = 0x804130, conv = cdecl, name = "RwOsGetFileInterface", expect = "A1 24 7B C9 00 05 C4 00 00 00",
        route = "L2", hazards = "none")]
 pub fn rw_os_get_file_interface() -> GPtr<u8> {
-    rw_globals().byte_add(0xC4)
+    rw_globals().ptr().byte_add(0xC4)
 }
 
 /// The free-list allocator `RwEngineInit` installs when free lists are off (0x7F3490, cdecl `(RwFreeList*, hint)`):
@@ -715,4 +726,4 @@ pub const NATIVES: &[sa_core::abi::NativeReg] =
     &[NATIVE_RW_STRING_CLOSE, NATIVE_RW_FILE_SYSTEM_CLOSE, NATIVE_RW_IM2D_RENDER_INDEXED_PRIMITIVE, NATIVE_RW_DEVICE_REGISTER_PLUGIN];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = ENGINE_GLOBALS;

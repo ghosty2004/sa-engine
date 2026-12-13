@@ -40,6 +40,10 @@ CRATES = {
                 'RpMesh', 'RpMeshHeader', 'RpTriangle', 'RpMorphTarget', 'RpGeometry', 'RwFrame', 'RpInterpolator',
                 'RpAtomic', 'RpClump', 'CSimpleVariablesSaveStructure', 'COctTree', 'COctTreeBase', 'CReference',
                 'CObjectSaveStructure'],
+    'sa-rwcore': ['RwGlobals', 'RwPluginRegistry', 'RwPluginRegEntry', 'RwFreeList', 'RwRGBAReal', 'RwBBox', 'RwPlane',
+                  'RwFrustumPlane', 'RwCamera', 'RpLight', 'RpSector', 'RpPlaneSector', 'RpWorldSector', 'RpWorld',
+                  'RpTie', 'RpLightTie', 'rwFrameList', 'RxRenderStateVector', 'rwPipeGlobals', 'RpLightChunkInfo',
+                  'rpClumpGlobals', 'rpClumpObjectExt', 'rpWorldObjGlobals', 'rpWorldObjExt', 'rpGeometryList'],
     'sa-stream': ['CBox', 'CBoundingBox', 'CSphere', 'CColSurface', 'CColSphere', 'CColBox', 'CColLine', 'CColTriangle',
                   'CCollisionData', 'CColModel', 'CBaseModelInfo', 'CClumpModelInfo', 'CAtomicModelInfo',
                   'CDamageAtomicModelInfo', 'CLodAtomicModelInfo', 'CTimeInfo', 'CTimeModelInfo', 'CLodTimeModelInfo',
@@ -202,7 +206,7 @@ CRATES = {
                   'MovementInfo_t', 'EmissionInfo_t', 'RenderInfo_t', 'ProcSurfaceInfo_c', 'ProcObjectListItem',
                   'ProcObjectMan_c'],
 }
-LAYER_ORDER = ['sa-core', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-render', 'sa-audio', 'sa-cam',
+LAYER_ORDER = ['sa-core', 'sa-rwcore', 'sa-stream', 'sa-input', 'sa-anim', 'sa-world', 'sa-pop', 'sa-ped', 'sa-veh', 'sa-ai', 'sa-render', 'sa-audio', 'sa-cam',
                'sa-weapon', 'sa-script']
 # the crates of LAYER_ORDER a crate depends on, where not every crate before it (sa-ai and sa-ped are siblings)
 DEPS = {'sa-ai': ['sa-core', 'sa-world', 'sa-anim'], 'sa-input': ['sa-core']}

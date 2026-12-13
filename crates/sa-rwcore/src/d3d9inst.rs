@@ -17,6 +17,7 @@
 //!   constant 4th component is written; the addresses are distinct, so only an aliasing `src`/`dst`
 //!   could tell).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -1452,7 +1453,7 @@ pub fn default_reinstance_callback(object: u32, res: u32, cb: u32) -> u32 {
        unverified = "frontier2-rw3", route = "split", hazards = "heap-writes",
        note = "creates a vertex declaration and a vertex buffer (D3D objects) on every call: not repeatable")]
 pub fn world_sector_default_instance_callback(object: u32, h: u32, _reinstance: u32) -> u32 {
-    let wflags = r32(rd::<u32>(rw_globals(), 4) + 8);
+    let wflags = r32(rd::<u32>(rw_globals().ptr(), 4) + 8);
     let usage = world_sector_get_usage_flags(p8(object));
     let mut decl_buf = [0u32; 0x30];
     let decl = GPtr::<u32>::from_raw(&mut decl_buf[0]).cast::<u8>();

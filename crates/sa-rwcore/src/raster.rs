@@ -12,6 +12,7 @@
 //! The `RwGlobals` standard functions (`G + 0x48 + 4*i`, `RwBool (*)(void* out, void* inOut, RwInt32 n)`)
 //! are called through `orig!` `table` entries at their byte offsets.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -257,7 +258,7 @@ pub fn rw_raster_get_num_levels(r: GPtr<u8>) -> i32 {
 /// resources arena, then calls it; returns raster or NULL.
 #[hook(addr = 0x7FB1A0, conv = cdecl, name = "RwRasterShowRaster", expect = "A1 24 7B C9 00")]
 pub fn rw_raster_show_raster(r: GPtr<u8>, dev: u32, flags: u32) -> GPtr<u8> {
-    let f = rd::<u32>(rw_globals(), 0x98);
+    let f = rd::<u32>(rw_globals().ptr(), 0x98);
     rw_resources_purge();
     if call_show_raster(f, r, dev, flags) != 0 { r } else { GPtr::NULL }
 }
@@ -348,7 +349,7 @@ pub fn rw_raster_set_free_list_create_params(per_block: u32, prealloc: u32) {
 #[hook(addr = 0x7FB370, conv = cdecl, name = "cb_RASTERMODULE_RwEngine_Open", expect = "8B 54 24 08 53")]
 pub fn raster_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
     g::<u32>(RASTER_MODULE).write(offset);
-    let m = rw_globals().byte_add(offset as i32 as isize);
+    let m = rw_globals().ptr().byte_add(offset as i32 as isize);
     for i in 0..13 {
         wr::<u32>(m, 0x2C + i * 4, 0);
     }

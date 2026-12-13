@@ -8,6 +8,7 @@
 //! +0xC vertexAlpha, +0x10 vertex shader, +0x14 baseIndex, +0x18 numVertices, +0x1C startIndex,
 //! +0x20 numPrimitives. Callbacks (node private data): +0 instance, +4 reinstance, +8 lighting, +0xC render.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -77,7 +78,7 @@ use sa_core::field::gw32 as su;
 
 /// The current camera (`RwGlobals` +0).
 fn current_camera() -> GPtr<u8> {
-    p8(rd::<u32>(rw_globals(), 0))
+    p8(rd::<u32>(rw_globals().ptr(), 0))
 }
 
 /// CLIPPING = "not fully inside the frustum" (the atomic's world sphere, or the sector's bbox at +0x60).
@@ -334,7 +335,7 @@ pub fn get_render_callback(node: GPtr<u8>) -> u32 {
 #[hook(addr = 0x757400, conv = cdecl, name = "_rxD3D9AtomicDefaultLightingCallback", expect = "83 EC 08 53 55")]
 pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
     let flags = rd::<u32>(p8(rd::<u32>(atomic, 0x18)), 8);
-    let world = rd::<u32>(rw_globals(), 4);
+    let world = rd::<u32>(rw_globals().ptr(), 4);
     if flags & 0x20 == 0 || world == 0 {
         lights_enable(0, 1);
         return;
@@ -342,7 +343,7 @@ pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
     for (i, v) in [0u32, 0, 0, 0x3F80_0000].into_iter().enumerate() {
         su(AMB + i * 4, v);
     }
-    let world = p8(rd::<u32>(rw_globals(), 4));
+    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
     let mut any: u32 = 0;
     let end = world.byte_add(0x3C);
     let mut link = p8(rd::<u32>(world, 0x3C));
@@ -366,7 +367,7 @@ pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
     }
     set_render_state(0x8B, if any != 0 { 0xFFFF_FFFF } else { 0 });
     if flags & 0x10 != 0 {
-        let gl = rw_globals();
+        let gl = rw_globals().ptr();
         wr::<u16>(gl, 0xA, rd::<u16>(gl, 0xA).wrapping_add(1));
         let ties_end = atomic.byte_add(0x64);
         let mut tie = p8(rd::<u32>(atomic, 0x64));
@@ -376,7 +377,7 @@ pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
             let mut lt = p8(rd::<u32>(sector, 0x40));
             while lt != lend {
                 let light = p8(rd::<u32>(lt, 8));
-                let frame_no = rd::<u16>(rw_globals(), 0xA);
+                let frame_no = rd::<u16>(rw_globals().ptr(), 0xA);
                 if !light.is_null() && rd::<u16>(light, 0x3C) != frame_no && rd::<u8>(light, 2) & 1 != 0 {
                     wr::<u16>(light, 0x3C, frame_no);
                     let pos = frame_get_ltm(p8(rd::<u32>(p8(rd::<u32>(lt, 8)), 4))).byte_add(0x30);
@@ -459,7 +460,7 @@ pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
                 // _rwResourcesUseResEntry: move the entry to the head of the used list.
                 wr::<u32>(p8(rd::<u32>(e, 4)), 0, rd::<u32>(e, 0));
                 wr::<u32>(p8(rd::<u32>(e, 0)), 4, rd::<u32>(e, 4));
-                let head = || p8(rd::<u32>(rw_globals().byte_add(gu(RES_MODULE_OFFSET) as i32 as isize), 0x24));
+                let head = || p8(rd::<u32>(rw_globals().ptr().byte_add(gu(RES_MODULE_OFFSET) as i32 as isize), 0x24));
                 wr::<u32>(e, 0, rd::<u32>(head(), 0));
                 wr::<u32>(e, 4, head().addr() as u32);
                 wr::<u32>(p8(rd::<u32>(head(), 0)), 4, e.addr() as u32);

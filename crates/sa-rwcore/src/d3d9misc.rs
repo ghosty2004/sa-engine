@@ -4,6 +4,7 @@
 //! purge and constant count, `RwCameraShowRaster` and two node-definition getters (see
 //! docs/arch/rw-port.md, PORT-RW-4). Ported from the 1.0 US bytes.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -57,7 +58,7 @@ use sa_core::field::gr32 as gu;
 use sa_core::field::gw32 as su;
 
 fn world_module() -> GPtr<u8> {
-    rw_globals().byte_add(gu(WORLD_MODULE_OFFSET) as i32 as isize)
+    rw_globals().ptr().byte_add(gu(WORLD_MODULE_OFFSET) as i32 as isize)
 }
 
 /// `_rpD3D9AddDynamicGeometry` (0x74E970): adds a `{geometry, next}` node (freelist created on first use,
@@ -242,13 +243,13 @@ pub fn world_sector_pipeline_init(node: GPtr<u8>) -> u32 {
 /// counter increment), then `_rwD3D9LightsEnable(any, -1)`.
 #[hook(addr = 0x75E570, conv = cdecl, name = "_rxD3D9WorldSectorDefaultLightingCallback", expect = "A1 24 7B C9 00 8B 48 04")]
 pub fn world_sector_default_lighting_callback(sector: GPtr<u8>) {
-    let world = p8(rd::<u32>(rw_globals(), 4));
+    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
     if rd::<u8>(world, 8) & 0x20 == 0 {
         lights_enable(0, 0xFFFF_FFFF);
         return;
     }
     let mut any = lights_global_enable(2);
-    let gl = rw_globals();
+    let gl = rw_globals().ptr();
     wr::<u16>(gl, 0xA, rd::<u16>(gl, 0xA).wrapping_add(1));
     let end = sector.byte_add(0x40);
     let mut t = p8(rd::<u32>(sector, 0x40));

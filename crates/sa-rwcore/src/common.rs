@@ -1,8 +1,10 @@
 //! Helpers shared by the PORT-RW-1 modules: raw field access, x87 shorthands, `RwGlobals` (`[0xC97B24]`)
 //! and its memory function table, engine-plugin module bases, and the RW error calls.
 
-use sa_core::mem::{GPtr, GameData};
+use sa_core::mem::{GPtr, GameData, Global};
 use sa_core::orig;
+
+use crate::views::RwGlobals;
 
 /// `RwEngineInstance` (the `RwGlobals*`, `G` in the specs).
 pub const RW_ENGINE_INSTANCE: usize = 0xC97B24;
@@ -23,15 +25,49 @@ pub use sa_math::fpu::f32_of;
 
 /// `G` = `[0xC97B24]`.
 #[inline]
-pub fn rw_globals() -> GPtr<u8> {
-    p8(g::<u32>(RW_ENGINE_INSTANCE).read())
+pub fn rw_globals() -> RwGlobals {
+    RwGlobals::from(p8(g::<u32>(RW_ENGINE_INSTANCE).read()))
+}
+
+/// The global that holds a plugin's offset (an engine plugin's data in `RwGlobals`, an object plugin's
+/// data in its object; the plugin's registration stores it): a named global, or its address where it has
+/// no name yet.
+pub trait PluginOffset: Copy {
+    fn offset(self) -> u32;
+}
+
+impl PluginOffset for usize {
+    #[inline(always)]
+    fn offset(self) -> u32 {
+        g::<u32>(self).read()
+    }
+}
+
+impl PluginOffset for &Global<u32> {
+    #[inline(always)]
+    fn offset(self) -> u32 {
+        self.get()
+    }
+}
+
+impl PluginOffset for &Global<i32> {
+    #[inline(always)]
+    fn offset(self) -> u32 {
+        self.get() as u32
+    }
 }
 
 /// An engine-plugin module: `G + [offset_global]`.
 #[inline]
-pub fn module(offset_global: usize) -> GPtr<u8> {
-    let off = g::<u32>(offset_global).read();
+pub fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
+    let off = offset_global.offset();
     p8(g::<u32>(RW_ENGINE_INSTANCE).read().wrapping_add(off))
+}
+
+/// An object plugin's data: `object + [offset_global]`.
+#[inline]
+pub fn plugin_data(object: GPtr<u8>, offset_global: impl PluginOffset) -> GPtr<u8> {
+    object.byte_add(offset_global.offset() as i32 as isize)
 }
 
 pub use sa_core::bindings::rw_error1;
@@ -111,34 +147,56 @@ pub fn error2_plugin(plugin_id: i32, code: u32, a: u32) {
 
 /// `RwLLLink` / `RwLinkList` helpers (next +0, prev +4; a list head is a link to itself when empty).
 pub mod llink {
-    use super::{p8, rd, wr};
+    use super::p8;
+    use sa_core::field::addr32 as a32;
     use sa_core::mem::GPtr;
+    use sa_core::view::Field;
+    use sa_core::views::RwLlLink;
 
-    pub fn next(l: GPtr<u8>) -> GPtr<u8> {
-        p8(rd::<u32>(l, 0))
+    /// A link's `next` / `prev` word.
+    fn words(l: impl Into<GPtr<u8>>) -> (Field<u32>, Field<u32>) {
+        let l = RwLlLink::from(l.into());
+        (Field::at(l.next().ptr()), Field::at(l.prev().ptr()))
     }
-    pub fn prev(l: GPtr<u8>) -> GPtr<u8> {
-        p8(rd::<u32>(l, 4))
+
+    pub fn next(l: impl Into<GPtr<u8>>) -> GPtr<u8> {
+        p8(words(l).0.read())
+    }
+    pub fn prev(l: impl Into<GPtr<u8>>) -> GPtr<u8> {
+        p8(words(l).1.read())
     }
     /// `rwLinkListInitialize`: head.next = head.prev = head.
-    pub fn init(head: GPtr<u8>) {
-        wr::<u32>(head, 0, head.addr() as u32);
-        wr::<u32>(head, 4, head.addr() as u32);
+    pub fn init(head: impl Into<GPtr<u8>>) {
+        let head = head.into();
+        let (next, prev) = words(head);
+        next.write(a32(head));
+        prev.write(a32(head));
     }
     /// `rwLinkListAddLLLink`: insert `l` after `head` (link.next = head.next; link.prev = head;
     /// head.next.prev = link; head.next = link), in the store order of RW's macro.
-    pub fn add_head(head: GPtr<u8>, l: GPtr<u8>) {
-        let n = rd::<u32>(head, 0);
-        wr::<u32>(l, 0, n);
-        wr::<u32>(l, 4, head.addr() as u32);
-        wr::<u32>(p8(n), 4, l.addr() as u32);
-        wr::<u32>(head, 0, l.addr() as u32);
+    pub fn add_head(head: impl Into<GPtr<u8>>, l: impl Into<GPtr<u8>>) {
+        let (head, l) = (head.into(), l.into());
+        let n = words(head).0.read();
+        words(l).0.write(n);
+        words(l).1.write(a32(head));
+        words(p8(n)).1.write(a32(l));
+        words(head).0.write(a32(l));
+    }
+    /// `rwLinkListAddLLLink` as the world-object plugin's inlined copies store it: link.prev = head first,
+    /// then link.next = head.next, head.next.prev = link (head.next read again), head.next = link.
+    pub fn add_head_prev_first(head: impl Into<GPtr<u8>>, l: impl Into<GPtr<u8>>) {
+        let (head, l) = (head.into(), l.into());
+        words(l).1.write(a32(head));
+        words(l).0.write(words(head).0.read());
+        words(p8(words(head).0.read())).1.write(a32(l));
+        words(head).0.write(a32(l));
     }
     /// `rwLinkListRemoveLLLink`: prev.next = next; next.prev = prev.
-    pub fn remove(l: GPtr<u8>) {
-        let n = rd::<u32>(l, 0);
-        let p = rd::<u32>(l, 4);
-        wr::<u32>(p8(p), 0, n);
-        wr::<u32>(p8(n), 4, p);
+    pub fn remove(l: impl Into<GPtr<u8>>) {
+        let (next, prev) = words(l);
+        let n = next.read();
+        let p = prev.read();
+        words(p8(p)).0.write(n);
+        words(p8(n)).1.write(p);
     }
 }

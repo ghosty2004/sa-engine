@@ -1,38 +1,51 @@
 //! LIGHTMODULE (RpWorld): `RpLight` and its world links (PORT-RW-1). Ported from the 1.0 US bytes;
 //! `docs/re/specs/RW/RpLight.md` is the reading aid.
 //!
-//! `RpLight` (0x40 + plugins, registry 0x8D62F8, freelist `G + [0xC925D8]`): +0 RwObject (type 3,
-//! subType = light type (>= 0x80 local), flags, privateFlags 1 = grey colour), +4 parent frame, +8
-//! lFrame link, +0x10 sync, +0x14 radius, +0x18 RwRGBAReal colour, +0x28 minusCosAngle, +0x2C
-//! WorldSectorsInLight list (ties at link - 0xC), +0x34 inWorld link, +0x3C u16 lightFrame.
-//! `RpLightTie` (0x18, freelist `*(G + [0xC9259C] + 4)`): +0 lightInWorldSector link, +8 light, +0xC
-//! WorldSectorInLight link, +0x14 sector. The light's world is at `light + [0xC925B0]`.
+//! A light's sub type is its light type (local lights from 0x80); its private flags hold the grey-colour
+//! flag. The light's world is in its world-object extension.
 //!
 //! `RpLightStreamRead` keeps the chunk length in its `stream` argument slot (not reproduced).
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, llink, module, p8, rd, rw_error1, rw_error_set, rw_globals, rw_memory_alloc, rw_memory_free, wr, x, RwError};
+use crate::common::{
+    RwError, f32_of, llink, module, plugin_data, rw_error_set, rw_error1, rw_globals, rw_memory_alloc,
+    rw_memory_free, x,
+};
 use crate::stream::rw_free_list_create_and_preallocate;
+use crate::views::{
+    RpLight, RpLightChunkInfo, RpLightTie, RpWorld, RpWorldObjExt, RwPluginRegistry, RwRgbaReal,
+};
+use crate::worldplugin::{LIGHT_WORLD_OFFSET, world_obj_globals};
 
-/// LIGHTMODULE offset global.
-pub const LIGHT_MODULE: usize = 0xC925D8;
-/// LIGHTMODULE open count.
-const LIGHT_INSTANCES: usize = 0xC925DC;
-/// Static freelist struct.
-const LIGHT_FL_STATIC: u32 = 0xC925B4;
-/// Plugin registry (`sizeOfStruct` at +0).
-pub const LIGHT_REGISTRY: u32 = 0x8D62F8;
-/// Freelist entries per block (0x20) and blocks to preallocate (1).
-const LIGHT_FL_PER_BLOCK: usize = 0x8D6310;
-const LIGHT_FL_PREALLOC: usize = 0x8D6314;
-/// WORLDOBJMODULE offset global (its engine data +4 = the light-tie freelist).
-const WORLDOBJ_MODULE: usize = 0xC9259C;
-/// Offset of the light's world pointer (WORLDOBJ light extension).
-const LIGHT_WORLD_OFFSET: usize = 0xC925B0;
+sa_core::globals! {
+    list LIGHT_GLOBALS;
+    /// The light freelist's in-place `RwFreeList`
+    pub static LIGHT_FREELIST_SPACE @ 0xC925B4: [u32; 9] = [0; 9];
+    /// LIGHTMODULE's offset in `RwGlobals`
+    pub static LIGHT_MODULE_OFFSET @ 0xC925D8: u32 = 0;
+    /// LIGHTMODULE open-instance counter
+    pub static LIGHT_OPEN_COUNT @ 0xC925DC: u32 = 0;
+    /// Light `RwPluginRegistry`
+    pub static LIGHT_REGISTRY @ 0x8D62F8: [u32; 6] = [0x40, 0x40, 0, 0, 0, 0];
+    /// Light freelist entries per block, blocks preallocated
+    pub static LIGHT_FREELIST_PARAMS @ 0x8D6310: [u32; 2] = [0x20, 1];
+}
+
+/// `RwObject` type of a light (rpLIGHT).
+const RP_LIGHT: u8 = 3;
+/// Light sub types from here on are local lights (rpLIGHTPOINT and up).
+const FIRST_LOCAL_LIGHT: u8 = 0x80;
+/// `RpLight` flags (rpLIGHTLIGHTATOMICS | rpLIGHTLIGHTWORLD).
+const LIGHT_ATOMICS_AND_WORLD: u8 = 3;
+/// `RpLight` private flags: the colour is grey (rpLIGHTPRIVATENOCHROMA).
+const LIGHT_GREY: u8 = 1;
+/// Where a light tie's `WorldSectorInLight` link sits in it.
+const TIE_LIGHT_LINK: isize = 0xC;
 /// `_rpLightDefaultSyncCallBack`.
 const DEFAULT_SYNC: u32 = 0x7521A0;
 /// `_rpLightDestructor` (freelist walk callback of the module close).
@@ -55,16 +68,48 @@ use crate::bindings::rp_light_create as rp_light_create_call;
 use crate::bindings::rw_frame_update_objects;
 use crate::bindings::stream_read as rw_stream_read_call;
 
+/// The light registry (`0x8D62F8`).
+fn light_registry() -> GPtr<u8> {
+    LIGHT_REGISTRY.ptr().cast()
+}
+
+/// LIGHTMODULE's data (its freelist), `G` and the offset read again on every call.
+fn light_free_list_word() -> Field<GPtr<u8>> {
+    Field::at(module(&LIGHT_MODULE_OFFSET))
+}
+
 fn light_free_list() -> GPtr<u8> {
-    p8(rd::<u32>(module(LIGHT_MODULE), 0))
+    light_free_list_word().read()
+}
+
+/// The light type in a stream chunk (the third byte of `typeAndFlags`; the flags are the first).
+fn chunk_type(info: RpLightChunkInfo) -> Field<u8> {
+    Field::at(info.type_and_flags().ptr().byte_add(2))
+}
+
+/// The light's frame (`RwObject::parent`).
+fn frame(l: RpLight) -> Field<GPtr<u8>> {
+    l.object().object().parent()
+}
+
+/// The light's world (its world-object extension).
+fn world_of(l: RpLight) -> Field<Option<RpWorld>> {
+    RpWorldObjExt::from(plugin_data(l.ptr(), &LIGHT_WORLD_OFFSET)).world()
+}
+
+/// The colour's four dwords.
+fn color_words(c: RwRgbaReal) -> [Field<u32>; 4] {
+    [c.red().bits(), c.green().bits(), c.blue().bits(), c.alpha().bits()]
 }
 
 /// The grey flag test of `RpLightSetColor` / `RpLightStreamRead`: `r == g` and `r == b` (x87 compare,
 /// NaN is not equal).
-fn set_grey_flag(l: GPtr<u8>) {
-    let r = rd::<f32>(l, 0x18);
-    let grey = !x(r).fcom(x(rd::<f32>(l, 0x1C))).test_parity(0x44) && !x(r).fcom(x(rd::<f32>(l, 0x20))).test_parity(0x44);
-    wr::<u8>(l, 3, grey as u8);
+fn set_grey_flag(l: RpLight) {
+    let c = l.color();
+    let r = c.red().read();
+    let grey = !x(r).fcom(x(c.green().read())).test_parity(0x44)
+        && !x(r).fcom(x(c.blue().read())).test_parity(0x44);
+    l.object().object().private_flags().write(grey as u8 * LIGHT_GREY);
 }
 
 /// `RpWorldAddLight(world, light)` (0x751910): sets the light's world; directional lights (subType <
@@ -72,18 +117,18 @@ fn set_grey_flag(l: GPtr<u8>) {
 /// Returns world.
 #[hook(addr = 0x751910, conv = cdecl, name = "RpWorldAddLight", expect = "A1 B0 25 C9 00")]
 pub fn rp_world_add_light(world: GPtr<u8>, l: GPtr<u8>) -> GPtr<u8> {
-    let ext = g::<u32>(LIGHT_WORLD_OFFSET).read();
-    wr::<u32>(l, ext as i32 as isize, world.addr() as u32);
-    let list = if rd::<u8>(l, 1) < 0x80 {
-        world.byte_add(0x3C)
+    let (w, light) = (RpWorld::from(world), RpLight::from(l));
+    world_of(light).set_raw(world);
+    let list = if light.object().object().sub_type().read() < FIRST_LOCAL_LIGHT {
+        w.directional_light_list()
     } else {
-        let f = rd::<u32>(l, 4);
-        if f != 0 {
-            rw_frame_update_objects(p8(f));
+        let f = frame(light).read();
+        if !f.is_null() {
+            rw_frame_update_objects(f);
         }
-        world.byte_add(0x34)
+        w.light_list()
     };
-    llink::add_head(list, l.byte_add(0x34));
+    llink::add_head(list.link(), light.in_world());
     world
 }
 
@@ -91,30 +136,31 @@ pub fn rp_world_add_light(world: GPtr<u8>, l: GPtr<u8>) -> GPtr<u8> {
 /// (both links unlinked), unlinks the light from its world list (links not cleared). Returns world.
 #[hook(addr = 0x751960, conv = cdecl, name = "RpWorldRemoveLight", expect = "A1 B0 25 C9 00")]
 pub fn rp_world_remove_light(world: GPtr<u8>, l: GPtr<u8>) -> GPtr<u8> {
-    let ext = g::<u32>(LIGHT_WORLD_OFFSET).read();
-    wr::<u32>(l, ext as i32 as isize, 0);
-    let head = l.byte_add(0x2C);
+    let light = RpLight::from(l);
+    world_of(light).clear();
+    let head = light.world_sectors_in_light().link().ptr();
     let mut link = llink::next(head);
     while link != head {
-        let tie = link.byte_add(-0xC);
+        let tie = RpLightTie::from(link.byte_add(-TIE_LIGHT_LINK));
         let next = llink::next(link);
         llink::remove(link);
-        llink::remove(tie);
-        let fl = p8(rd::<u32>(module(WORLDOBJ_MODULE), 4));
-        rw_memory_free(fl, tie);
+        llink::remove(tie.light_in_world_sector());
+        let fl = world_obj_globals().light_tie_free_list().read().into();
+        rw_memory_free(fl, tie.ptr());
         link = next;
     }
-    llink::remove(l.byte_add(0x34));
+    llink::remove(light.in_world());
     world
 }
 
 /// `RpLightSetRadius(light, radius)` (0x751A70): raw store, frame update when attached. Returns light.
 #[hook(addr = 0x751A70, conv = cdecl, name = "RpLightSetRadius", expect = "8B 4C 24 08 56")]
 pub fn rp_light_set_radius(l: GPtr<u8>, radius: u32) -> GPtr<u8> {
-    let f = rd::<u32>(l, 4);
-    wr::<u32>(l, 0x14, radius);
-    if f != 0 {
-        rw_frame_update_objects(p8(f));
+    let light = RpLight::from(l);
+    let f = frame(light).read();
+    light.radius().bits().write(radius);
+    if !f.is_null() {
+        rw_frame_update_objects(f);
     }
     l
 }
@@ -122,10 +168,12 @@ pub fn rp_light_set_radius(l: GPtr<u8>, radius: u32) -> GPtr<u8> {
 /// `RpLightSetColor(light, color)` (0x751A90): copies the 4 floats, sets the grey flag. Returns light.
 #[hook(addr = 0x751A90, conv = cdecl, name = "RpLightSetColor", expect = "8B 4C 24 04 8B 44 24 08")]
 pub fn rp_light_set_color(l: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> {
+    let light = RpLight::from(l);
+    let (d, s) = (color_words(light.color()), color_words(RwRgbaReal::from(c)));
     for k in 0..4 {
-        wr::<u32>(l, 0x18 + k * 4, rd::<u32>(c, k * 4));
+        d[k].write(s[k].read());
     }
-    set_grey_flag(l);
+    set_grey_flag(light);
     l
 }
 
@@ -135,13 +183,13 @@ pub fn rp_light_set_color(l: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x751AE0, conv = cdecl, name = "RpLightGetConeAngle", expect = "51 8B 44 24 08 D9 40 28",
        route = "L2", hazards = "none")]
 pub fn rp_light_get_cone_angle(l: GPtr<u8>) -> X87 {
-    crate::rt_quat::acosf_inline(x(rd::<f32>(l, 0x28)).fchs().to_f32())
+    crate::rt_quat::acosf_inline(x(RpLight::from(l).minus_cos_angle().read()).fchs().to_f32())
 }
 
 /// `RpLightRegisterPlugin(size, id, ctor, dtor, copy)` (0x751D60).
 #[hook(addr = 0x751D60, conv = cdecl, name = "RpLightRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rp_light_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(LIGHT_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(light_registry(), size, id, ctor, dtor, copy)
 }
 
 /// `RpLightStreamRead(stream)` (0x751F00): the struct chunk (version checked, error {2,
@@ -166,27 +214,30 @@ pub fn rp_light_stream_read(s: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     let mut st = [0u32; 6];
-    let sp: GPtr<u8> = GPtr::from_raw(st.as_mut_ptr()).cast();
-    if rw_stream_read_call(s, sp, lp.read()) != lp.read() {
+    let info = RpLightChunkInfo::from(GPtr::from_raw(st.as_mut_ptr()));
+    if rw_stream_read_call(s, info.ptr(), lp.read()) != lp.read() {
         return GPtr::NULL;
     }
-    let l = rp_light_create_call(rd::<u8>(sp, 0x16) as u32);
+    let l = rp_light_create_call(chunk_type(info).read() as u32);
     if l.is_null() {
         return GPtr::NULL;
     }
-    for k in 0..4 {
-        wr::<u32>(l, 0x14 + k * 4, rd::<u32>(sp, k * 4));
+    let light = RpLight::from(l);
+    let c = light.color();
+    let from = [info.radius(), info.red(), info.green(), info.blue()];
+    for (k, d) in [light.radius(), c.red(), c.green(), c.blue()].into_iter().enumerate() {
+        d.bits().write(from[k].bits().read());
     }
     if vp.read() < 0x30300 {
-        let m = rd::<f32>(sp, 0x10);
+        let m = info.minus_cos_angle().read();
         let t = f32_of(x(m).fmul_m(m).fadd_m(ONE).fdivr_m(ONE));
-        wr::<f32>(l, 0x28, f32_of(X87::from_f64_exact(rw_sqrt(t)).fchs()));
+        light.minus_cos_angle().write(f32_of(X87::from_f64_exact(rw_sqrt(t)).fchs()));
     } else {
-        wr::<u32>(l, 0x28, rd::<u32>(sp, 0x10));
+        light.minus_cos_angle().bits().write(info.minus_cos_angle().bits().read());
     }
-    set_grey_flag(l);
-    wr::<u8>(l, 2, rd::<u8>(sp, 0x14));
-    if plugin_read_data_chunks(p8(LIGHT_REGISTRY), s, l).is_null() {
+    set_grey_flag(light);
+    light.object().object().flags().write(Field::<u8>::at(info.type_and_flags().ptr()).read());
+    if plugin_read_data_chunks(light_registry(), s, l).is_null() {
         GPtr::NULL
     } else {
         l
@@ -196,7 +247,7 @@ pub fn rp_light_stream_read(s: GPtr<u8>) -> GPtr<u8> {
 /// `RpLightDestroy(light)` (0x7520D0): plugin deinit, frame released, freed. Returns 1.
 #[hook(addr = 0x7520D0, conv = cdecl, name = "RpLightDestroy", expect = "56 8B 74 24 08")]
 pub fn rp_light_destroy(l: GPtr<u8>) -> u32 {
-    plugin_deinit_object(p8(LIGHT_REGISTRY), l);
+    plugin_deinit_object(light_registry(), l);
     object_release_frame(l);
     rw_memory_free(light_free_list(), l);
     1
@@ -211,24 +262,26 @@ pub fn rp_light_create(ty: u32) -> GPtr<u8> {
     if l.is_null() {
         return GPtr::NULL;
     }
-    wr::<u8>(l, 0, 3);
-    wr::<u8>(l, 1, ty as u8);
-    for k in 0..4 {
-        wr::<u32>(l, 0x18 + k * 4, 0x3F80_0000);
+    let light = RpLight::from(l);
+    let object = light.object().object();
+    object.kind().write(RP_LIGHT);
+    object.sub_type().write(ty as u8);
+    for w in color_words(light.color()) {
+        w.write(1.0f32.to_bits());
     }
-    wr::<u8>(l, 2, 0);
-    wr::<u32>(l, 4, 0);
-    wr::<u32>(l, 0x10, DEFAULT_SYNC);
-    wr::<u32>(l, 0x14, 0);
-    wr::<u32>(l, 0x28, 0);
-    wr::<u8>(l, 3, 1);
-    llink::init(l.byte_add(0x2C));
-    wr::<u32>(l, 0x38, 0);
-    wr::<u32>(l, 0x34, 0);
-    let frame = rd::<u16>(rw_globals(), 0xA).wrapping_sub(1);
-    wr::<u8>(l, 2, 3);
-    wr::<u16>(l, 0x3C, frame);
-    plugin_init_object(p8(LIGHT_REGISTRY), l);
+    object.flags().write(0);
+    object.parent().clear();
+    light.object().sync().ptr().cast::<u32>().write(DEFAULT_SYNC);
+    light.radius().write(0.0);
+    light.minus_cos_angle().write(0.0);
+    object.private_flags().write(LIGHT_GREY);
+    llink::init(light.world_sectors_in_light().link());
+    light.in_world().prev().clear();
+    light.in_world().next().clear();
+    let frame = rw_globals().light_frame().read().wrapping_sub(1);
+    object.flags().write(LIGHT_ATOMICS_AND_WORLD);
+    light.light_frame().write(frame);
+    plugin_init_object(light_registry(), l);
     l
 }
 
@@ -244,9 +297,8 @@ pub fn rp_light_default_sync(l: GPtr<u8>) -> GPtr<u8> {
 pub fn light_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
     rw_free_list_for_all_used(light_free_list(), LIGHT_DESTRUCTOR, 0);
     rw_free_list_destroy(light_free_list());
-    wr::<u32>(module(LIGHT_MODULE), 0, 0);
-    let c = g::<u32>(LIGHT_INSTANCES);
-    c.write(c.read().wrapping_sub(1));
+    light_free_list_word().clear();
+    LIGHT_OPEN_COUNT.set(LIGHT_OPEN_COUNT.get().wrapping_sub(1));
     instance
 }
 
@@ -254,7 +306,7 @@ pub fn light_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<
 /// free call returned it.
 #[hook(addr = 0x752210, conv = cdecl, name = "_rpLightDestructor", expect = "56 8B 74 24 08")]
 pub fn rp_light_destructor(l: GPtr<u8>) -> GPtr<u8> {
-    plugin_deinit_object(p8(LIGHT_REGISTRY), l);
+    plugin_deinit_object(light_registry(), l);
     object_release_frame(l);
     rw_memory_free(light_free_list(), l)
 }
@@ -263,17 +315,16 @@ pub fn rp_light_destructor(l: GPtr<u8>) -> GPtr<u8> {
 /// the registry, hint 0x40012); NULL -> NULL, else counts the instance and returns it.
 #[hook(addr = 0x752270, conv = cdecl, name = "cb_LIGHTMODULE_RwEngine_Open", expect = "8B 44 24 08 8B 0D 14 63 8D 00")]
 pub fn light_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    let prealloc = g::<u32>(LIGHT_FL_PREALLOC).read();
-    let per_block = g::<u32>(LIGHT_FL_PER_BLOCK).read();
-    g::<u32>(LIGHT_MODULE).write(offset);
-    let size = g::<u32>(LIGHT_REGISTRY as usize).read();
-    let fl = rw_free_list_create_and_preallocate(size, per_block, 4, prealloc, p8(LIGHT_FL_STATIC), 0x40012);
-    wr::<u32>(module(LIGHT_MODULE), 0, fl.addr() as u32);
-    if rd::<u32>(module(LIGHT_MODULE), 0) == 0 {
+    let [per_block, prealloc] = LIGHT_FREELIST_PARAMS.get();
+    LIGHT_MODULE_OFFSET.set(offset);
+    let size = RwPluginRegistry::from(light_registry()).size_of_struct().read() as u32;
+    let space = LIGHT_FREELIST_SPACE.ptr().cast();
+    let fl = rw_free_list_create_and_preallocate(size, per_block, 4, prealloc, space, 0x40012);
+    light_free_list_word().write(fl);
+    if light_free_list_word().read().is_null() {
         return GPtr::NULL;
     }
-    let c = g::<u32>(LIGHT_INSTANCES);
-    c.write(c.read().wrapping_add(1));
+    LIGHT_OPEN_COUNT.set(LIGHT_OPEN_COUNT.get().wrapping_add(1));
     instance
 }
 
@@ -295,4 +346,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = LIGHT_GLOBALS;

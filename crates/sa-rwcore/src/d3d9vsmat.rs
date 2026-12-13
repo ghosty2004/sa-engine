@@ -23,6 +23,7 @@
 //! its `color` argument slot; `_rpD3D9VertexShaderUpdateFogData` stores the fog density over its `desc`
 //! argument slot, and with fog mode 0 uploads its 4 uninitialised stack floats (here: zeros).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -604,13 +605,13 @@ fn add_ambient(acc: GPtr<u8>, light: GPtr<u8>) {
 
 /// Starts a new light frame (`RwGlobals` +0xA), so that every light is collected at most once.
 fn next_light_frame() {
-    let gl = rw_globals();
+    let gl = rw_globals().ptr();
     wr::<u16>(gl, 0xA, rd::<u16>(gl, 0xA).wrapping_add(1));
 }
 
 /// Marks `light` with the current light frame; false when it already carries the mark.
 fn mark_light(light: GPtr<u8>) -> bool {
-    let frame = rd::<u16>(rw_globals(), 0xA);
+    let frame = rd::<u16>(rw_globals().ptr(), 0xA);
     if rd::<u16>(light, 0x3C) == frame {
         return false;
     }
@@ -679,7 +680,7 @@ fn write_inverse_radius(slot: GPtr<u8>, light: GPtr<u8>) {
 pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u8>, desc: GPtr<u8>) -> GPtr<u8> {
     wr::<u8>(desc, 0, 0);
     wr::<u8>(desc, 1, rd::<u8>(desc, 1) & 0xF0);
-    let owner = if ty == OBJECT_ATOMIC { p8(rd::<u32>(object, 0x18)) } else { p8(rd::<u32>(rw_globals(), 4)) };
+    let owner = if ty == OBJECT_ATOMIC { p8(rd::<u32>(object, 0x18)) } else { p8(rd::<u32>(rw_globals().ptr(), 4)) };
     let flags = rd::<u32>(owner, 8);
     wr::<u32>(constants, 0, 0);
     wr::<u32>(constants, 4, 0);
@@ -689,7 +690,7 @@ pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u
     if flags & LIGHT == 0 {
         return p;
     }
-    let world = p8(rd::<u32>(rw_globals(), 4));
+    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
     if world.is_null() {
         return p;
     }
@@ -867,7 +868,7 @@ pub fn vs_update_fog_data(desc: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
     let mut d = [0u32; 4];
     let mode = rd::<u8>(desc, 3) & 3;
     if mode == 1 {
-        let cam = p8(rd::<u32>(rw_globals(), 0));
+        let cam = p8(rd::<u32>(rw_globals().ptr(), 0));
         let far = x(rd::<f32>(cam, 0x88));
         let k = x(rd::<f32>(cam, 0x84)).fsub(far).fdivr_m(ONE);
         d[0] = f32_of(k).to_bits();
@@ -921,7 +922,7 @@ pub fn vs_set_env_matrix(frame: GPtr<u8>, desc: GPtr<u8>, dispatch: GPtr<u8>) ->
     let lp: GPtr<u8> = GPtr::from_raw(&mut l).cast();
     let (vp, mp) = (lp.byte_add(4), lp.byte_add(0x10));
     if effect != 2 && effect != 3 {
-        let cam = p8(rd::<u32>(rw_globals(), 0));
+        let cam = p8(rd::<u32>(rw_globals().ptr(), 0));
         let ltm = rw_frame_get_ltm(p8(rd::<u32>(cam, 4)));
         get_point_in_local_space_call(ltm.byte_add(0x30), vp);
         get_world_normalized_transpose_call(mp);
@@ -952,7 +953,7 @@ pub fn vs_set_env_matrix(frame: GPtr<u8>, desc: GPtr<u8>, dispatch: GPtr<u8>) ->
 #[hook(addr = 0x761B70, conv = cdecl, name = "_rpD3D9VertexShaderSetBumpMatrix", expect = "55 8B EC 83 E4 F0")]
 pub fn vs_set_bump_matrix(frame: GPtr<u8>, coef: f32, dispatch: GPtr<u8>) -> i32 {
     let f = if frame.is_null() {
-        p8(rd::<u32>(p8(rd::<u32>(rw_globals(), 0)), 4))
+        p8(rd::<u32>(p8(rd::<u32>(rw_globals().ptr(), 0)), 4))
     } else {
         frame
     };

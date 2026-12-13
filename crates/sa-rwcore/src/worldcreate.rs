@@ -19,17 +19,14 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 
+use crate::worldplugin::{CAMERA_WORLD_OFFSET, LIGHT_WORLD_OFFSET, WORLDOBJ_MODULE_OFFSET, module};
 use crate::common::{
-    RwError, f32_of, g, p8, rd, rw_error1, rw_error2, rw_error_set, rw_free, rw_globals, rw_malloc,
+    RwError, f32_of, g, p8, plugin_data, rd, rw_error1, rw_error2, rw_error_set, rw_free, rw_malloc,
     rw_memory_alloc, rw_memory_free, wr, x,
 };
 
-/// WORLDMODULE / WORLDOBJMODULE offset globals.
+/// WORLDMODULE offset global.
 const WORLD_MODULE: usize = 0xC9254C;
-const WORLDOBJ_MODULE: usize = 0xC9259C;
-/// Camera / light world-object plugin offsets.
-const CAMERA_WORLD_OFFSET: usize = 0xC925A4;
-const LIGHT_WORLD_OFFSET: usize = 0xC925B0;
 /// World / sector plugin registries (`sizeOfStruct` at +0).
 const WORLD_REGISTRY: u32 = 0x8D62D0;
 const SECTOR_REGISTRY: u32 = 0x8D736C;
@@ -68,12 +65,6 @@ orig! {
 }
 
 use sa_core::field::addr32 as a32;
-
-/// `G + [offset global]`, recomputed on every access as the originals reload both globals.
-fn module(offset_global: usize) -> GPtr<u8> {
-    let off = g::<u32>(offset_global).read();
-    rw_globals().byte_add(off as isize)
-}
 
 /// `RwErrorSet({2, _rwerror(code, a)})` (RpWorld's plugin id).
 fn world_error2(code: u32, a: u32) {
@@ -405,7 +396,7 @@ pub fn rp_mesh_optimise(bm: GPtr<u8>, flags: u32) -> GPtr<u8> {
 /// frame, then stores the world in the camera's world extension (+0xC). Returns `world`.
 #[hook(addr = 0x750F20, conv = cdecl, name = "RpWorldAddCamera", expect = "8B 44 24 08 8B 0D A4 25 C9 00")]
 pub fn rp_world_add_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
-    let c = camera.byte_add(g::<i32>(CAMERA_WORLD_OFFSET).read() as isize);
+    let c = plugin_data(camera, &CAMERA_WORLD_OFFSET);
     let f = rd::<u32>(camera, 4);
     if f != 0 {
         frame_update_objects(p8(f));
@@ -419,7 +410,7 @@ pub fn rp_world_add_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
 /// else NULL.
 #[hook(addr = 0x750F50, conv = cdecl, name = "RpWorldRemoveCamera", expect = "8B 44 24 08 8B 0D A4 25 C9 00")]
 pub fn rp_world_remove_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
-    let c = camera.byte_add(g::<i32>(CAMERA_WORLD_OFFSET).read() as isize);
+    let c = plugin_data(camera, &CAMERA_WORLD_OFFSET);
     if rd::<u32>(c, 0xC) == 0 {
         return GPtr::NULL;
     }
@@ -440,7 +431,7 @@ pub fn rp_world_remove_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
 /// Returns the light.
 #[hook(addr = 0x750AC0, conv = cdecl, name = "_rpWorldObjLightSync", expect = "A1 B0 25 C9 00")]
 pub fn rp_world_obj_light_sync(light: GPtr<u8>) -> GPtr<u8> {
-    let e = light.byte_add(g::<i32>(LIGHT_WORLD_OFFSET).read() as isize);
+    let e = plugin_data(light, &LIGHT_WORLD_OFFSET);
     if call_light_sync(rd::<u32>(e, 4), light).is_null() {
         world_error1(0x8000_0016);
         return light;
@@ -475,7 +466,7 @@ pub fn rp_world_obj_light_sync(light: GPtr<u8>) -> GPtr<u8> {
     loop {
         let ty = rd::<i32>(sec, 0);
         if ty < 0 {
-            let tie = rw_memory_alloc(p8(rd::<u32>(module(WORLDOBJ_MODULE), 4)), 0x30507);
+            let tie = rw_memory_alloc(p8(rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 4)), 0x30507);
             wr::<u32>(tie, 0x14, a32(sec));
             wr::<u32>(tie, 8, a32(light));
             let head = sec.byte_add(0x40);

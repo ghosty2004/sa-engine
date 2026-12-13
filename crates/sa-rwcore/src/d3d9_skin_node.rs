@@ -13,6 +13,7 @@
 //! into a dynamic stream 0 (positions, normals) and keeps a managed stream 1 (prelit colours, texture coordinates):
 //! `_rpD3D9SkinGeometryInstance`'s two-stream layout, the SSE blenders of `d3d9_skin_blend.rs`.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -132,7 +133,7 @@ fn use_res_entry(e: GPtr<u8>) {
     }
     wr::<u32>(p8(rd::<u32>(e, 4)), 0, rd::<u32>(e, 0));
     wr::<u32>(p8(rd::<u32>(e, 0)), 4, rd::<u32>(e, 4));
-    let head = || p8(rd::<u32>(rw_globals().byte_add(g::<u32>(RES_MODULE_OFFSET).read() as i32 as isize), 0x24));
+    let head = || p8(rd::<u32>(rw_globals().ptr().byte_add(g::<u32>(RES_MODULE_OFFSET).read() as i32 as isize), 0x24));
     wr::<u32>(e, 0, rd::<u32>(head(), 0));
     wr::<u32>(e, 4, addr(head()));
     wr::<u32>(p8(rd::<u32>(head(), 0)), 4, addr(e));
@@ -221,7 +222,7 @@ pub fn skin_instance_meshes(atomic: GPtr<u8>, owner: GPtr<u8>, entry_ref: GPtr<u
     if total != 0 && index_buffer_create(total, addr(h.byte_add(8))) != 0 {
         ib_lock(p8(rd::<u32>(h, 8)), 0, 0, ptr_of(&mut locked), 0);
     }
-    let pidx = rd::<u8>(rw_globals(), (rd::<u32>(mesh, 0) & 0xFF).wrapping_add(g::<u32>(MESH_MODULE).read()) as isize + 8);
+    let pidx = rd::<u8>(rw_globals().ptr(), (rd::<u32>(mesh, 0) & 0xFF).wrapping_add(g::<u32>(MESH_MODULE).read()) as isize + 8);
     wr::<u32>(h, 0xC, g::<u32>(PRIM_TYPE_TABLE + 4 * pidx as usize).read());
     for s in 0..2isize {
         let st = h.byte_add(0x10 + 0x10 * s);

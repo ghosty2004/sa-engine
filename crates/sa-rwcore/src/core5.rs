@@ -3,6 +3,7 @@
 //! versioned chunk header writer, rights-to-render stream writers, string helpers; see
 //! docs/arch/rw-port.md, PORT-RW-5). Ported from the 1.0 US bytes.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -297,7 +298,7 @@ pub fn tex_dictionary_stream_write(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     // argument slots).
     let mut header = [0u8; 8];
     header[..2].copy_from_slice(&(count as u16).to_le_bytes());
-    device_system_request(crate::common::rw_globals().byte_add(0x10), 0x16,
+    device_system_request(crate::common::rw_globals().ptr().byte_add(0x10), 0x16,
                           GPtr::from_raw(&mut header[2]), GPtr::NULL, 0);
     header[3] = 0;
     if stream_write(s, GPtr::from_raw(&mut header[0]), 4).is_null() {
@@ -814,7 +815,7 @@ orig! {
 /// A module close callback's freelist step: the freelist at `RwGlobals + [offset_global]` destroyed and
 /// cleared when set (both re-read), then the open count at `count` decremented.
 fn module_close_free_list(offset_global: usize, count: usize) {
-    let slot = || crate::common::rw_globals().byte_add(gu(offset_global) as i32 as isize);
+    let slot = || crate::common::rw_globals().ptr().byte_add(gu(offset_global) as i32 as isize);
     let fl = rd::<u32>(slot(), 0);
     if fl != 0 {
         free_list_destroy(p8(fl));
@@ -850,7 +851,7 @@ pub fn matrix_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8
        unverified = "rw5-core-2", route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "engine shutdown only (one-time)")]
 pub fn immediate_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    let m = || crate::common::rw_globals().byte_add(gu(0xC9C078) as i32 as isize);
+    let m = || crate::common::rw_globals().ptr().byte_add(gu(0xC9C078) as i32 as isize);
     immediate_close_a(m().byte_add(0x20));
     immediate_close_b(m().byte_add(0x1C));
     crate::common::g::<u32>(0xC9C07C).write(gu(0xC9C07C).wrapping_sub(1));
@@ -871,7 +872,7 @@ pub fn camera_clear(c: GPtr<u8>, color: u32, mode: u32) -> GPtr<u8> {
 /// slot is uninitialised before the request (port: 0).
 fn engine_query(req: u32) -> i32 {
     let mut v: u32 = 0;
-    if device_system_request(crate::common::rw_globals().byte_add(0x10), req as i32, GPtr::<u32>::cast::<u8>(GPtr::from_raw(&mut v)), GPtr::NULL, 0) as u32 != 0 {
+    if device_system_request(crate::common::rw_globals().ptr().byte_add(0x10), req as i32, GPtr::<u32>::cast::<u8>(GPtr::from_raw(&mut v)), GPtr::NULL, 0) as u32 != 0 {
         v as i32
     } else {
         -1
@@ -897,7 +898,7 @@ pub fn engine_get_max_texture_size() -> i32 {
        unverified = "rw5-core-2", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "device focus change (OS effects)")]
 pub fn engine_set_focus(enable: u32) -> u32 {
-    (device_system_request(crate::common::rw_globals().byte_add(0x10), 8, GPtr::<u32>::cast::<u8>(GPtr::NULL), GPtr::NULL, enable as i32) as u32 != 0) as u32
+    (device_system_request(crate::common::rw_globals().ptr().byte_add(0x10), 8, GPtr::<u32>::cast::<u8>(GPtr::NULL), GPtr::NULL, enable as i32) as u32 != 0) as u32
 }
 
 /// `_rwMemoryDefaultMalloc(size)` (0x8020A0): CRT `malloc`.

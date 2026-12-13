@@ -1,23 +1,31 @@
 //! PORT-RW-1 module `clump`: `RpClump` and CLUMPMODULE (see docs/arch/rw-port.md). Ported from the 1.0 US
 //! bytes; `docs/re/specs/RW/RpClump.md` as a reading aid.
 //!
-//! `RpClump` (0x2C base): +0 type (2), +1..+3 subType/flags/privateFlags, +4 root frame, +8 atomicList
-//! (links at atomic + 0x40), +0x10 lightList, +0x18 cameraList (links at ext + 4), +0x20 inWorldLink,
-//! +0x28 callback. The CLUMP extension of lights / cameras (0xC bytes at `obj + [0xC924DC]` /
-//! `obj + [0xC924D8]`): +0 clump, +4 inClumpLink. CLUMPMODULE data `G + [0xC924AC]`: +0 atomic freelist,
-//! +4 clump freelist.
+//! Lights and cameras are in a clump through their CLUMP extension (`RpClumpObjectExt`), atomics through
+//! their own `inClumpLink`.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr, Global, GlobalDesc};
+use sa_core::view::{Field, View};
+use sa_core::views::{RpAtomic, RpClump, RwFrame, RwLinkList, RwLlLink};
 use sa_core::{hook, orig};
 
-use crate::atomic::{atomic_registry, destroy_body as atomic_destroy_body};
+use crate::atomic::{WORLD_BOUND_DIRTY, atomic_registry, destroy_body as atomic_destroy_body};
 use crate::common::{
-    RwError, p8, rd, rw_error_set, rw_error1, rw_globals, rw_memory_alloc, rw_memory_free, wr,
+    RwError, plugin_data, rw_error_set, rw_error1, rw_globals, rw_memory_alloc, rw_memory_free,
 };
+use crate::views::{RpClumpGlobals, RpClumpObjectExt, RwPluginRegistry};
 
 /// `_rpClumpDefaultCallBack`.
 const DEFAULT_CALLBACK: u32 = 0x74A260;
+/// `RwObject` type of a clump (rpCLUMP).
+const RP_CLUMP: u8 = 2;
+/// `RpAtomic` flags: rpATOMICRENDER.
+const ATOMIC_RENDER: u8 = 0x04;
+/// Where an atomic's `inClumpLink` sits in it.
+const ATOMIC_CLUMP_LINK: isize = 0x40;
+/// Where a CLUMP extension's `inClumpLink` sits in it.
+const EXT_CLUMP_LINK: isize = 4;
 
 sa_core::globals! {
     list CLUMP_GLOBALS;
@@ -78,25 +86,52 @@ orig! {
     pub fn remove_and_destroy_light_call(l: GPtr<u8>, data: u32) -> GPtr<u8> = cdecl 0x74A1C0 => remove_and_destroy_light;
 }
 
-use sa_core::field::addr32 as a32;
-
 /// The clump registry (`0x8D6264`).
 pub fn clump_registry() -> GPtr<u8> {
     CLUMP_REGISTRY.ptr().cast()
 }
 
-/// CLUMPMODULE data `G + [0xC924AC]`.
-fn module_data() -> GPtr<u8> {
-    rw_globals().byte_add(CLUMP_MODULE_OFFSET.get() as i32 as isize)
+/// CLUMPMODULE's data, `G` and the offset read again on every call.
+pub(crate) fn module_data() -> RpClumpGlobals {
+    RpClumpGlobals::from(rw_globals().ptr().byte_add(CLUMP_MODULE_OFFSET.get() as i32 as isize))
 }
 
-/// Unlink an extension's `inClumpLink` (ext + 4) and zero the extension (+8, +4, +0).
-fn unlink_ext(ext: GPtr<u8>) {
-    wr::<u32>(p8(rd::<u32>(ext, 8)), 0, rd::<u32>(ext, 4));
-    wr::<u32>(p8(rd::<u32>(ext, 4)), 4, rd::<u32>(ext, 8));
-    wr::<u32>(ext, 8, 0);
-    wr::<u32>(ext, 4, 0);
-    wr::<u32>(ext, 0, 0);
+/// The clump freelist, as the original reloads it.
+fn clump_free_list() -> Field<GPtr<u8>> {
+    Field::at(module_data().clump_free_list().ptr())
+}
+
+/// The atomic freelist's word.
+fn atomic_free_list() -> Field<GPtr<u8>> {
+    Field::at(module_data().atomic_free_list().ptr())
+}
+
+/// The CLUMP extension of a light or camera at the extension offset `off`.
+fn ext(obj: GPtr<u8>, off: &Global<i32>) -> RpClumpObjectExt {
+    RpClumpObjectExt::from(plugin_data(obj, off))
+}
+
+/// The atomic that holds `link` as its `inClumpLink`.
+fn atomic_of_link(link: RwLlLink) -> RpAtomic {
+    RpAtomic::from(link.ptr().byte_add(-ATOMIC_CLUMP_LINK))
+}
+
+/// The light or camera that holds `link` as its CLUMP extension's `inClumpLink` (extension offset `off`).
+fn object_of_link(link: RwLlLink, off: i32) -> GPtr<u8> {
+    link.ptr().byte_add(-(off as isize) - EXT_CLUMP_LINK)
+}
+
+/// The first link of a list.
+fn first(list: RwLinkList) -> RwLlLink {
+    list.link().next().get()
+}
+
+/// Unlink an extension's `inClumpLink` and zero the extension (prev, next, clump).
+fn unlink_ext(ext: RpClumpObjectExt) {
+    let link = ext.in_clump_link();
+    link.prev().get().next().set_raw(link.next().get().ptr());
+    link.next().get().prev().set_raw(link.prev().get().ptr());
+    zero_ext(ext);
 }
 
 /// `cb_CLUMPMODULE_RwEngine_Open` (0x749760): the atomic and clump freelists in their static space; a
@@ -106,33 +141,33 @@ pub fn module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
     let p = FREELIST_PARAMS.get();
     CLUMP_MODULE_OFFSET.set(offset as u32);
     let afl = free_list_create_and_preallocate_space(
-        rd::<i32>(atomic_registry(), 0) as u32,
+        RwPluginRegistry::from(atomic_registry()).size_of_struct().read() as u32,
         (p[0]) as u32,
         4,
         (p[1]) as u32,
         ATOMIC_FREELIST_SPACE.ptr().cast(),
         0x40010,
     );
-    wr::<u32>(module_data(), 0, a32(afl));
-    if rd::<u32>(module_data(), 0) == 0 {
+    atomic_free_list().write(afl);
+    if !module_data().atomic_free_list().is_some() {
         return GPtr::NULL;
     }
     let p = FREELIST_PARAMS.get();
     let cfl = free_list_create_and_preallocate_space(
-        rd::<i32>(clump_registry(), 0) as u32,
+        RwPluginRegistry::from(clump_registry()).size_of_struct().read() as u32,
         (p[2]) as u32,
         4,
         (p[3]) as u32,
         CLUMP_FREELIST_SPACE.ptr().cast(),
         0x40014,
     );
-    wr::<u32>(module_data(), 4, a32(cfl));
-    if rd::<u32>(module_data(), 4) != 0 {
+    clump_free_list().write(cfl);
+    if module_data().clump_free_list().is_some() {
         CLUMP_OPEN_COUNT.set(CLUMP_OPEN_COUNT.get().wrapping_add(1));
         return instance;
     }
-    free_list_destroy(p8(rd::<u32>(module_data(), 0)));
-    wr::<u32>(module_data(), 0, 0);
+    free_list_destroy(atomic_free_list().read());
+    module_data().atomic_free_list().clear();
     GPtr::NULL
 }
 
@@ -149,16 +184,16 @@ pub fn register_extensions() -> u32 {
     (l >= 0) as u32
 }
 
-fn zero_ext(ext: GPtr<u8>) {
-    wr::<u32>(ext, 8, 0);
-    wr::<u32>(ext, 4, 0);
-    wr::<u32>(ext, 0, 0);
+fn zero_ext(ext: RpClumpObjectExt) {
+    ext.in_clump_link().prev().clear();
+    ext.in_clump_link().next().clear();
+    ext.clump().clear();
 }
 
 /// `cb_CLUMP_RwCamera_Ctor` (0x749880): zeroes the extension at the global offset; returns camera.
 #[hook(addr = 0x749880, conv = cdecl, name = "cb_CLUMP_RwCamera_Ctor", expect = "8B 44 24 04 8B 0D D8 24 C9 00")]
 pub fn camera_ctor(cam: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    zero_ext(cam.byte_add(CAMERA_EXT_OFFSET.get() as isize));
+    zero_ext(ext(cam, &CAMERA_EXT_OFFSET));
     cam
 }
 
@@ -171,7 +206,7 @@ pub fn camera_dtor(cam: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
 /// `cb_CLUMP_RpLight_Ctor` (0x7498B0).
 #[hook(addr = 0x7498B0, conv = cdecl, name = "cb_CLUMP_RpLight_Ctor", expect = "8B 44 24 04 8B 0D DC 24 C9 00")]
 pub fn light_ctor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    zero_ext(light.byte_add(LIGHT_EXT_OFFSET.get() as isize));
+    zero_ext(ext(light, &LIGHT_EXT_OFFSET));
     light
 }
 
@@ -184,30 +219,31 @@ pub fn light_dtor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
 /// `RpClumpGetNumAtomics` (0x7498E0): counts links; stops after counting a link whose atomic is NULL.
 #[hook(addr = 0x7498E0, conv = cdecl, name = "RpClumpGetNumAtomics", expect = "8B 4C 24 04 33 C0")]
 pub fn get_num_atomics(c: GPtr<u8>) -> i32 {
-    let head = c.byte_add(8);
+    let list = RpClump::from(c).atomic_list();
+    let head = list.link();
     let mut n: i32 = 0;
-    let mut l = p8(rd::<u32>(c, 8));
-    while l != head {
+    let mut l = first(list);
+    while head != l {
         n += 1;
-        if l.byte_add(-0x40).is_null() {
+        if atomic_of_link(l).is_null() {
             break;
         }
-        l = p8(rd::<u32>(l, 0));
+        l = l.next().get();
     }
     n
 }
 
 /// Shared body of `RpClumpGetNumLights` / `GetNumCameras` (the offset read once).
-fn count_ext_list(c: GPtr<u8>, list: isize, off: i32) -> i32 {
-    let head = c.byte_add(list);
+fn count_ext_list(list: RwLinkList, off: i32) -> i32 {
+    let head = list.link();
     let mut n: i32 = 0;
-    let mut l = p8(rd::<u32>(c, list));
-    while l != head {
+    let mut l = first(list);
+    while head != l {
         n += 1;
-        if l.byte_add(-(off as isize) - 4).is_null() {
+        if object_of_link(l, off).is_null() {
             break;
         }
-        l = p8(rd::<u32>(l, 0));
+        l = l.next().get();
     }
     n
 }
@@ -215,40 +251,41 @@ fn count_ext_list(c: GPtr<u8>, list: isize, off: i32) -> i32 {
 /// `RpClumpGetNumLights` (0x749910).
 #[hook(addr = 0x749910, conv = cdecl, name = "RpClumpGetNumLights", expect = "8B 4C 24 04 33 C0")]
 pub fn get_num_lights(c: GPtr<u8>) -> i32 {
-    let head = c.byte_add(0x10);
-    if p8(rd::<u32>(c, 0x10)) == head {
+    let list = RpClump::from(c).light_list();
+    if list.link() == first(list) {
         return 0;
     }
-    count_ext_list(c, 0x10, LIGHT_EXT_OFFSET.get())
+    count_ext_list(list, LIGHT_EXT_OFFSET.get())
 }
 
 /// `RpClumpGetNumCameras` (0x749940).
 #[hook(addr = 0x749940, conv = cdecl, name = "RpClumpGetNumCameras", expect = "8B 4C 24 04 33 C0")]
 pub fn get_num_cameras(c: GPtr<u8>) -> i32 {
-    let head = c.byte_add(0x18);
-    if p8(rd::<u32>(c, 0x18)) == head {
+    let list = RpClump::from(c).camera_list();
+    if list.link() == first(list) {
         return 0;
     }
-    count_ext_list(c, 0x18, CAMERA_EXT_OFFSET.get())
+    count_ext_list(list, CAMERA_EXT_OFFSET.get())
 }
 
 /// `RpClumpRender` (0x749B20): renders every atomic with rpATOMICRENDER (LTM synced first); NULL if any
 /// callback returned NULL, all atomics rendered anyway; next link read after the callback.
 #[hook(addr = 0x749B20, conv = cdecl, name = "RpClumpRender", expect = "8B 44 24 04 53")]
 pub fn render(c: GPtr<u8>) -> GPtr<u8> {
-    let head = c.byte_add(8);
+    let list = RpClump::from(c).atomic_list();
+    let head = list.link();
     let mut result = c;
-    let mut l = p8(rd::<u32>(c, 8));
-    while l != head {
-        let a = l.byte_add(-0x40);
-        if rd::<u8>(a, 2) & 4 != 0 {
-            let frame = p8(rd::<u32>(a, 4));
+    let mut l = first(list);
+    while head != l {
+        let a = atomic_of_link(l);
+        if a.object().object().flags().read() & ATOMIC_RENDER != 0 {
+            let frame = a.object().object().parent().read();
             frame_get_ltm(frame);
-            if call_render_cb(rd::<u32>(a, 0x48), a, frame).is_null() {
+            if call_render_cb(a.render_callback().read(), a.ptr(), frame).is_null() {
                 result = GPtr::NULL;
             }
         }
-        l = p8(rd::<u32>(l, 0));
+        l = l.next().get();
     }
     result
 }
@@ -256,11 +293,12 @@ pub fn render(c: GPtr<u8>) -> GPtr<u8> {
 /// `RpClumpForAllAtomics` (0x749B70): next read before the callback; returns clump.
 #[hook(addr = 0x749B70, conv = cdecl, name = "RpClumpForAllAtomics", expect = "8B 44 24 04 53")]
 pub fn for_all_atomics(c: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    let head = c.byte_add(8);
-    let mut l = p8(rd::<u32>(c, 8));
-    while l != head {
-        let n = p8(rd::<u32>(l, 0));
-        if call_obj_cb(cb, l.byte_add(-0x40), data).is_null() {
+    let list = RpClump::from(c).atomic_list();
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
+        let n = l.next().get();
+        if call_obj_cb(cb, atomic_of_link(l).ptr(), data).is_null() {
             break;
         }
         l = n;
@@ -269,13 +307,13 @@ pub fn for_all_atomics(c: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
 }
 
 /// Shared body of `RpClumpForAllCameras` / `ForAllLights` (offset re-read per link).
-fn for_all_ext(c: GPtr<u8>, list: isize, off: &sa_core::mem::Global<i32>, cb: u32, data: u32) -> GPtr<u8> {
-    let head = c.byte_add(list);
-    let mut l = p8(rd::<u32>(c, list));
-    while l != head {
+fn for_all_ext(c: GPtr<u8>, list: RwLinkList, off: &Global<i32>, cb: u32, data: u32) -> GPtr<u8> {
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
         let o = off.get();
-        let n = p8(rd::<u32>(l, 0));
-        if call_obj_cb(cb, l.byte_add(-(o as isize) - 4), data).is_null() {
+        let n = l.next().get();
+        if call_obj_cb(cb, object_of_link(l, o), data).is_null() {
             break;
         }
         l = n;
@@ -286,31 +324,31 @@ fn for_all_ext(c: GPtr<u8>, list: isize, off: &sa_core::mem::Global<i32>, cb: u3
 /// `RpClumpForAllCameras` (0x749BB0).
 #[hook(addr = 0x749BB0, conv = cdecl, name = "RpClumpForAllCameras", expect = "8B 44 24 04 53")]
 pub fn for_all_cameras(c: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    for_all_ext(c, 0x18, &CAMERA_EXT_OFFSET, cb, data)
+    for_all_ext(c, RpClump::from(c).camera_list(), &CAMERA_EXT_OFFSET, cb, data)
 }
 
 /// `RpClumpForAllLights` (0x749C00).
 #[hook(addr = 0x749C00, conv = cdecl, name = "RpClumpForAllLights", expect = "8B 44 24 04 53")]
 pub fn for_all_lights(c: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    for_all_ext(c, 0x10, &LIGHT_EXT_OFFSET, cb, data)
+    for_all_ext(c, RpClump::from(c).light_list(), &LIGHT_EXT_OFFSET, cb, data)
 }
 
 /// `RpLightGetClump` (0x749E40).
 #[hook(addr = 0x749E40, conv = cdecl, name = "RpLightGetClump", expect = "8B 44 24 04 8B 0D DC 24 C9 00")]
 pub fn light_get_clump(light: GPtr<u8>) -> GPtr<u8> {
-    p8(rd::<u32>(light, LIGHT_EXT_OFFSET.get() as isize))
+    ext(light, &LIGHT_EXT_OFFSET).clump().read().into()
 }
 
 /// `RwCameraGetClump` (0x749E50).
 #[hook(addr = 0x749E50, conv = cdecl, name = "RwCameraGetClump", expect = "8B 44 24 04 8B 0D D8 24 C9 00")]
 pub fn camera_get_clump(cam: GPtr<u8>) -> GPtr<u8> {
-    p8(rd::<u32>(cam, CAMERA_EXT_OFFSET.get() as isize))
+    ext(cam, &CAMERA_EXT_OFFSET).clump().read().into()
 }
 
 /// `_rpClumpRemoveAndDestroyLight` (0x74A1C0): unlink, zero the extension, `RpLightDestroy`; returns light.
 #[hook(addr = 0x74A1C0, conv = cdecl, name = "_rpClumpRemoveAndDestroyLight", expect = "A1 DC 24 C9 00")]
 pub fn remove_and_destroy_light(light: GPtr<u8>, _data: u32) -> GPtr<u8> {
-    unlink_ext(light.byte_add(LIGHT_EXT_OFFSET.get() as isize));
+    unlink_ext(ext(light, &LIGHT_EXT_OFFSET));
     light_destroy(light);
     light
 }
@@ -318,15 +356,20 @@ pub fn remove_and_destroy_light(light: GPtr<u8>, _data: u32) -> GPtr<u8> {
 /// `_rpClumpRemoveAndDestroyCamera` (0x74A200).
 #[hook(addr = 0x74A200, conv = cdecl, name = "_rpClumpRemoveAndDestroyCamera", expect = "A1 D8 24 C9 00")]
 pub fn remove_and_destroy_camera(cam: GPtr<u8>, _data: u32) -> GPtr<u8> {
-    unlink_ext(cam.byte_add(CAMERA_EXT_OFFSET.get() as isize));
+    unlink_ext(ext(cam, &CAMERA_EXT_OFFSET));
     camera_destroy(cam);
     cam
+}
+
+/// The clump's callback word.
+fn callback(c: RpClump) -> Field<u32> {
+    Field::at(c.callback().ptr())
 }
 
 /// `RpClumpSetCallBack` (0x74A240): NULL installs the default; returns EAX = clump.
 #[hook(addr = 0x74A240, conv = cdecl, name = "RpClumpSetCallBack", expect = "8B 4C 24 08 8B 44 24 04")]
 pub fn set_callback(c: GPtr<u8>, cb: u32) -> GPtr<u8> {
-    wr::<u32>(c, 0x28, if cb != 0 { cb } else { DEFAULT_CALLBACK });
+    callback(RpClump::from(c)).write(if cb != 0 { cb } else { DEFAULT_CALLBACK });
     c
 }
 
@@ -341,47 +384,49 @@ pub fn default_callback(c: GPtr<u8>, _data: u32) -> GPtr<u8> {
 /// `RpClumpGetCallBack` (0x74A270): NULL for the default callback.
 #[hook(addr = 0x74A270, conv = cdecl, name = "RpClumpGetCallBack", expect = "8B 44 24 04 8B 48 28")]
 pub fn get_callback(c: GPtr<u8>) -> u32 {
-    let cb = rd::<u32>(c, 0x28);
+    let cb = callback(RpClump::from(c)).read();
     if cb == DEFAULT_CALLBACK { 0 } else { cb }
 }
 
 /// `RpClumpCreate` (0x74A290): no RwError on allocation failure.
 #[hook(addr = 0x74A290, conv = cdecl, name = "RpClumpCreate", expect = "A1 24 7B C9 00")]
 pub fn create() -> GPtr<u8> {
-    let c = rw_memory_alloc(p8(rd::<u32>(module_data(), 4)), 0x30010);
+    let c = rw_memory_alloc(clump_free_list().read(), 0x30010);
     if c.is_null() {
         return c;
     }
-    for list in [8isize, 0x10] {
-        let h = c.byte_add(list);
-        wr::<u32>(c, list + 4, a32(h));
-        wr::<u32>(h, 0, a32(h));
+    let clump = RpClump::from(c);
+    for list in [clump.atomic_list(), clump.light_list()] {
+        let h = list.link();
+        h.prev().set(h);
+        h.next().set(h);
     }
-    wr::<u8>(c, 0, 2);
-    wr::<u8>(c, 1, 0);
-    wr::<u8>(c, 2, 0);
-    wr::<u8>(c, 3, 0);
-    wr::<u32>(c, 4, 0);
-    let h = c.byte_add(0x18);
-    wr::<u32>(h, 0, a32(h));
-    wr::<u32>(c, 0x1C, a32(h));
-    wr::<u32>(c, 0x24, 0);
-    wr::<u32>(c, 0x20, 0);
-    wr::<u32>(c, 0x28, DEFAULT_CALLBACK);
+    let object = clump.object();
+    object.kind().write(RP_CLUMP);
+    object.sub_type().write(0);
+    object.flags().write(0);
+    object.private_flags().write(0);
+    object.parent().clear();
+    let h = clump.camera_list().link();
+    h.next().set(h);
+    h.prev().set(h);
+    clump.in_world_link().prev().clear();
+    clump.in_world_link().next().clear();
+    callback(clump).write(DEFAULT_CALLBACK);
     registry_init_object(clump_registry(), c);
     c
 }
 
 /// Lights / cameras of `RpClumpDestroy`: unlink + zero the extension, destroy; stops after a NULL
 /// object pointer (offset re-read per link).
-fn destroy_ext_list(c: GPtr<u8>, list: isize, off: &sa_core::mem::Global<i32>, destroy: fn(GPtr<u8>) -> i32) {
-    let head = c.byte_add(list);
-    let mut l = p8(rd::<u32>(c, list));
-    while l != head {
+fn destroy_ext_list(list: RwLinkList, off: &Global<i32>, destroy: fn(GPtr<u8>) -> i32) {
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
         let o = off.get();
-        let n = p8(rd::<u32>(l, 0));
-        let obj = l.byte_add(-(o as isize) - 4);
-        unlink_ext(obj.byte_add(o as isize));
+        let n = l.next().get();
+        let obj = object_of_link(l, o);
+        unlink_ext(RpClumpObjectExt::from(obj.byte_add(o as isize)));
         destroy(obj);
         if obj.is_null() {
             break;
@@ -408,30 +453,33 @@ pub fn destructor(c: GPtr<u8>, _data: u32) -> GPtr<u8> {
 
 /// The body of `RpClumpDestroy` and `_rpClumpDestructor`; the free's result.
 fn destroy_body(c: GPtr<u8>) -> GPtr<u8> {
+    let clump = RpClump::from(c);
     registry_deinit_object(clump_registry(), c);
-    let head = c.byte_add(8);
-    let mut l = p8(rd::<u32>(c, 8));
-    while l != head {
-        let n = p8(rd::<u32>(l, 0));
-        atomic_destroy_body(l.byte_add(-0x40));
+    let list = clump.atomic_list();
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
+        let n = l.next().get();
+        atomic_destroy_body(atomic_of_link(l).ptr());
         l = n;
     }
-    destroy_ext_list(c, 0x10, &LIGHT_EXT_OFFSET, light_destroy);
-    destroy_ext_list(c, 0x18, &CAMERA_EXT_OFFSET, camera_destroy);
-    let root = p8(rd::<u32>(c, 4));
+    destroy_ext_list(clump.light_list(), &LIGHT_EXT_OFFSET, light_destroy);
+    destroy_ext_list(clump.camera_list(), &CAMERA_EXT_OFFSET, camera_destroy);
+    let root = clump.object().parent().read();
     if !root.is_null() {
         frame_destroy_hierarchy(root);
     }
-    rw_memory_free(p8(rd::<u32>(module_data(), 4)), c)
+    rw_memory_free(clump_free_list().read(), c)
 }
 
 /// `RpAtomicDestroy` on every atomic of `c` (next read before; stops after a NULL atomic pointer).
 fn destroy_atomics(c: GPtr<u8>) {
-    let head = c.byte_add(8);
-    let mut l = p8(rd::<u32>(c, 8));
-    while l != head {
-        let n = p8(rd::<u32>(l, 0));
-        let a = l.byte_add(-0x40);
+    let list = RpClump::from(c).atomic_list();
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
+        let n = l.next().get();
+        let a = atomic_of_link(l).ptr();
         atomic_destroy(a);
         if a.is_null() {
             break;
@@ -449,19 +497,21 @@ pub fn clone(src: GPtr<u8>) -> GPtr<u8> {
     if c.is_null() {
         return GPtr::NULL;
     }
-    let root = frame_clone_and_link_clones(p8(rd::<u32>(src, 4)));
-    wr::<u32>(c, 4, a32(root));
+    let (clump, source) = (RpClump::from(c), RpClump::from(src));
+    let root = frame_clone_and_link_clones(source.object().parent().read());
+    clump.object().parent().write(root);
     if root.is_null() {
         // failure A
         registry_deinit_object(clump_registry(), c);
         destroy_atomics(c);
-        let head = c.byte_add(0x10);
-        let mut l = p8(rd::<u32>(c, 0x10));
-        while l != head {
-            let o = LIGHT_EXT_OFFSET.get() as isize;
-            let n = p8(rd::<u32>(l, 0));
-            let owner = p8(rd::<u32>(l, -4));
-            let light = l.byte_add(-o - 4);
+        let list = clump.light_list();
+        let head = list.link();
+        let mut l = first(list);
+        while head != l {
+            let o = LIGHT_EXT_OFFSET.get();
+            let n = l.next().get();
+            let owner = RpClumpObjectExt::from(l.ptr().byte_add(-EXT_CLUMP_LINK)).clump().get().ptr();
+            let light = object_of_link(l, o);
             remove_light_call(owner, light);
             light_destroy(light);
             if light.is_null() {
@@ -472,26 +522,27 @@ pub fn clone(src: GPtr<u8>) -> GPtr<u8> {
         return clone_fail_tail(c);
     }
     let mut ok = true;
-    let head = src.byte_add(8);
-    let mut l = p8(rd::<u32>(src, 8));
-    while l != head {
-        let n = p8(rd::<u32>(l, 0));
-        let a = l.byte_add(-0x40);
-        let na = atomic_clone(a);
+    let list = source.atomic_list();
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
+        let n = l.next().get();
+        let a = atomic_of_link(l);
+        let na = atomic_clone(a.ptr());
         if na.is_null() {
             ok = false;
             break;
         }
-        let frame = p8(rd::<u32>(a, 4));
+        let frame = a.object().object().parent().read();
         if frame.is_null() {
             registry_deinit_object(atomic_registry(), na);
-            let rep = p8(rd::<u32>(na, 0x14));
+            let rep = RpAtomic::from(na).rep_entry().read();
             if !rep.is_null() {
                 resources_free_res_entry(rep);
             }
             atomic_set_geometry(na, GPtr::NULL, 0);
             object_release_frame(na);
-            rw_memory_free(p8(rd::<u32>(module_data(), 0)), na);
+            rw_memory_free(atomic_free_list().read(), na);
             let mut e = RwError {
                 plugin_id: 2,
                 error_code: 0,
@@ -500,26 +551,27 @@ pub fn clone(src: GPtr<u8>) -> GPtr<u8> {
             rw_error_set(GPtr::from_raw(&mut e).cast());
             break;
         }
-        object_set_frame(na, p8(rd::<u32>(frame, 0xA0)));
-        wr::<u8>(na, 3, rd::<u8>(na, 3) | 1);
+        object_set_frame(na, RwFrame::from(frame).root().get().ptr());
+        RpAtomic::from(na).object().object().private_flags().update(|v| v | WORLD_BOUND_DIRTY);
         add_atomic_call(c, na);
         l = n;
     }
-    frame_purge_clone(p8(rd::<u32>(src, 4)));
+    frame_purge_clone(source.object().parent().read());
     if ok {
-        wr::<u32>(c, 0x28, rd::<u32>(src, 0x28));
+        callback(clump).write(callback(source).read());
         registry_copy_object(clump_registry(), c, src);
         return c;
     }
     // failure B
     registry_deinit_object(clump_registry(), c);
     destroy_atomics(c);
-    let head = c.byte_add(0x10);
-    let mut l = p8(rd::<u32>(c, 0x10));
-    while l != head {
-        let o = LIGHT_EXT_OFFSET.get() as isize;
-        let n = p8(rd::<u32>(l, 0));
-        if remove_and_destroy_light_call(l.byte_add(-o - 4), 0).is_null() {
+    let list = clump.light_list();
+    let head = list.link();
+    let mut l = first(list);
+    while head != l {
+        let o = LIGHT_EXT_OFFSET.get();
+        let n = l.next().get();
+        if remove_and_destroy_light_call(object_of_link(l, o), 0).is_null() {
             break;
         }
         l = n;
@@ -530,56 +582,59 @@ pub fn clone(src: GPtr<u8>) -> GPtr<u8> {
 /// The common failure tail of `RpClumpClone` (0x74A15D): cameras, frame hierarchy, the clump; NULL.
 fn clone_fail_tail(c: GPtr<u8>) -> GPtr<u8> {
     for_all_cameras_call(c, 0x74A200, 0);
-    let root = p8(rd::<u32>(c, 4));
+    let root = RpClump::from(c).object().parent().read();
     if !root.is_null() {
         frame_destroy_hierarchy(root);
     }
-    rw_memory_free(p8(rd::<u32>(module_data(), 4)), c);
+    rw_memory_free(clump_free_list().read(), c);
     GPtr::NULL
 }
 
 /// `RpClumpAddAtomic` (0x74A490): head insertion; returns clump.
 #[hook(addr = 0x74A490, conv = cdecl, name = "RpClumpAddAtomic", expect = "8B 44 24 04 56")]
 pub fn add_atomic(c: GPtr<u8>, a: GPtr<u8>) -> GPtr<u8> {
-    let list = c.byte_add(8);
-    let link = a.byte_add(0x40);
-    let old = rd::<u32>(list, 0);
-    wr::<u32>(a, 0x44, a32(list));
-    wr::<u32>(link, 0, old);
-    wr::<u32>(p8(rd::<u32>(list, 0)), 4, a32(link));
-    wr::<u32>(list, 0, a32(link));
-    wr::<u32>(a, 0x3C, a32(c));
+    let atomic = RpAtomic::from(a);
+    let list = RpClump::from(c).atomic_list().link();
+    let link = atomic.in_clump_link();
+    let old = list.next().get().ptr();
+    link.prev().set(list);
+    link.next().set_raw(old);
+    list.next().get().prev().set(link);
+    list.next().set(link);
+    atomic.clump().set_raw(c);
     c
 }
 
 /// `RpClumpRemoveAtomic` (0x74A4C0): unlink (fields kept), `clump = NULL`; returns clump.
 #[hook(addr = 0x74A4C0, conv = cdecl, name = "RpClumpRemoveAtomic", expect = "8B 44 24 08 8B 48 44")]
 pub fn remove_atomic(c: GPtr<u8>, a: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(p8(rd::<u32>(a, 0x44)), 0, rd::<u32>(a, 0x40));
-    wr::<u32>(p8(rd::<u32>(a, 0x40)), 4, rd::<u32>(a, 0x44));
-    wr::<u32>(a, 0x3C, 0);
+    let atomic = RpAtomic::from(a);
+    let link = atomic.in_clump_link();
+    link.prev().get().next().set_raw(link.next().get().ptr());
+    link.next().get().prev().set_raw(link.prev().get().ptr());
+    atomic.clump().clear();
     c
 }
 
 /// `RpClumpAddLight` (0x74A4F0): head insertion of the extension link; returns clump.
 #[hook(addr = 0x74A4F0, conv = cdecl, name = "RpClumpAddLight", expect = "8B 44 24 08 8B 0D DC 24 C9 00")]
 pub fn add_light(c: GPtr<u8>, light: GPtr<u8>) -> GPtr<u8> {
-    let ext = light.byte_add(LIGHT_EXT_OFFSET.get() as isize);
-    let list = c.byte_add(0x10);
-    let link = ext.byte_add(4);
-    let old = rd::<u32>(list, 0);
-    wr::<u32>(ext, 8, a32(list));
-    wr::<u32>(link, 0, old);
-    wr::<u32>(p8(rd::<u32>(list, 0)), 4, a32(link));
-    wr::<u32>(list, 0, a32(link));
-    wr::<u32>(ext, 0, a32(c));
+    let ext = ext(light, &LIGHT_EXT_OFFSET);
+    let list = RpClump::from(c).light_list().link();
+    let link = ext.in_clump_link();
+    let old = list.next().get().ptr();
+    link.prev().set(list);
+    link.next().set_raw(old);
+    list.next().get().prev().set(link);
+    list.next().set(link);
+    ext.clump().set_raw(c);
     c
 }
 
 /// `RpClumpRemoveLight` (0x74A520): unlink and zero the extension; returns clump.
 #[hook(addr = 0x74A520, conv = cdecl, name = "RpClumpRemoveLight", expect = "8B 44 24 08 8B 0D DC 24 C9 00")]
 pub fn remove_light(c: GPtr<u8>, light: GPtr<u8>) -> GPtr<u8> {
-    unlink_ext(light.byte_add(LIGHT_EXT_OFFSET.get() as isize));
+    unlink_ext(ext(light, &LIGHT_EXT_OFFSET));
     c
 }
 

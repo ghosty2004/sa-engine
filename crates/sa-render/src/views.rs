@@ -6,6 +6,7 @@ use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
 use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, ObjectSaveStructure, OctTree, OctTreeBase, Physical, Placeable, Rect, Reference, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, SimpleVariablesSaveStructure, Vector, Vector2D};
+use sa_rwcore::views::{RpClumpGlobals, RpClumpObjectExt, RpGeometryList, RpLight, RpLightChunkInfo, RpLightTie, RpPlaneSector, RpSector, RpTie, RpWorld, RpWorldObjExt, RpWorldObjGlobals, RpWorldSector, RwBBox, RwCamera, RwFrameList, RwFreeList, RwFrustumPlane, RwGlobals, RwPipeGlobals, RwPlane, RwPluginRegEntry, RwPluginRegistry, RwRgbaReal, RxRenderStateVector};
 use sa_stream::views::{AtomicModelInfo, BaseModelInfo, BoundingBox, C2dEffect, C2dEffectBase, ClumpModelInfo, ColBox, ColDef, ColFileBounds, ColFileBox, ColFileFace, ColFileFaceV1, ColFileHeader, ColFileHeaderV2, ColFileHeaderV3, ColFileInfo, ColFileSphereV1, ColFileSurface, ColLine, ColModel, ColSphere, ColSurface, ColTriangle, CollisionData, DamageAtomicModelInfo, EffectCoverPoint, EffectEnEx, EffectEscalator, EffectInterior, EffectLight, EffectParticle, EffectPedAttractor, EffectRoadsign, EffectSlotMachineWheel, FileCarGenerator, FileObjectInstance, IplDef, LinkedUpgradeList, LodAtomicModelInfo, LodTimeModelInfo, MinMaxBox, PedModelInfo, RwObjectNameIdAssocation, Sphere, StreamingFileDesc, StreamingInfo, StuntJump, TimeInfo, TimeModelInfo, TxdDef, UpgradePosnDesc, VehicleModelInfo, VehicleStructure, WeaponModelInfo};
 use sa_input::views::{Pad};
 use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
@@ -2186,7 +2187,7 @@ impl FxBox {
     }
 }
 
-sa_core::view!(pub struct FxPlane, size 0x10);
+sa_core::view!(pub struct FxPlane: RwPlane, size 0x10);
 
 impl FxPlane {
 
@@ -2361,7 +2362,7 @@ sa_core::view!(pub struct FxPrtMult, size 0x1c);
 
 impl FxPrtMult {
     #[inline(always)]
-    pub fn color(self) -> Field<[u8; 16]> {
+    pub fn color(self) -> RwRgbaReal {
         self.field(0x0)
     }
 
@@ -2870,7 +2871,7 @@ impl RenderInfo {
     }
 
     #[inline(always)]
-    pub fn smoke_color(self) -> Field<[u8; 16]> {
+    pub fn smoke_color(self) -> RwRgbaReal {
         self.field(0x88)
     }
 

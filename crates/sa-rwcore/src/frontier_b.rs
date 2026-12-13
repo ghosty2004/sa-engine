@@ -7,6 +7,7 @@
 //! copy, the MatFX bumped-texture check) and `_rwMatrixIdentityError`. Ported from the 1.0 US bytes (RenderWare is
 //! not reversed in gta-reversed).
 
+use sa_core::view::View;
 use sa_core::abi::{HookReg, NativeReg};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -164,7 +165,7 @@ pub fn rp_world_sector_destroy_recurse(s: GPtr<u8>) {
 #[hook(addr = 0x74F4E0, conv = cdecl, name = "RpWorldSectorGetWorld", expect = "A1 24 7B C9 00",
        route = "L2", hazards = "none")]
 pub fn rp_world_sector_get_world(sector: GPtr<u8>) -> GPtr<u8> {
-    let head = rw_globals().byte_add(off(0xC9_254C) + 4);
+    let head = rw_globals().ptr().byte_add(off(0xC9_254C) + 4);
     let target = sector.addr() as u32;
     let mut stack = [0u32; 64];
     let mut n: GPtr<u8> = rd(head, 0);
@@ -247,7 +248,7 @@ pub fn rp_world_add_clump(world: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
         matrix_optimize(frame.byte_add(0x10), GPtr::NULL);
         rw_frame_update_objects(frame);
     }
-    wr::<u32>(ext, 4, rd(rw_globals(), off(0xC9_259C) + 8));
+    wr::<u32>(ext, 4, rd(rw_globals().ptr(), off(0xC9_259C) + 8));
     world
 }
 
@@ -278,13 +279,13 @@ pub fn rp_d3d9_geometry_list_destroy() -> u32 {
     vertex_shader_cache_purge();
     d3d9_lights_close();
     atomic_set_default_pipeline(GPtr::NULL);
-    let m = rw_globals().byte_add(off(0xC9_BC60));
+    let m = rw_globals().ptr().byte_add(off(0xC9_BC60));
     let pipe: GPtr<u8> = rd(m, 0x54);
     if pipe.is_null() {
         return 0;
     }
     rx_pipeline_destroy(pipe);
-    let m = rw_globals().byte_add(off(0xC9_BC60));
+    let m = rw_globals().ptr().byte_add(off(0xC9_BC60));
     wr::<u32>(m, 0x54, 0);
     m.addr() as u32
 }
@@ -722,7 +723,7 @@ pub fn rw_resources_close() -> u32 {
         return 1;
     }
     crate::bindings::free_list_for_all_used(fl.read(), 0x80_83F0, fl.read().addr() as u32);
-    if rd::<u32>(rw_globals(), 0x144) != 0x80_1C30 {
+    if rd::<u32>(rw_globals().ptr(), 0x144) != 0x80_1C30 {
         let arr = g::<GPtr<u8>>(0xC9_A6E8);
         let mut i = 0u32;
         while i < g::<u32>(0xC9_A6EC).read() {
@@ -906,7 +907,7 @@ fn tie_unlink(tie: GPtr<u8>) {
        route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_tie_destroy(tie: GPtr<u8>) -> u32 {
     tie_unlink(tie);
-    rw_memory_free(rd(rw_globals(), off(0xC9_259C) + 4), tie);
+    rw_memory_free(rd(rw_globals().ptr(), off(0xC9_259C) + 4), tie);
     1
 }
 
@@ -917,7 +918,7 @@ pub fn rp_world_sector_tie_destroy(tie: GPtr<u8>) -> u32 {
 pub fn rp_world_sector_light_tie_destroy(tie: GPtr<u8>) -> u32 {
     if rd::<u32>(tie, 8) != 0 && rd::<u32>(tie, 0x14) != 0 {
         tie_unlink(tie);
-        rw_memory_free(rd(rw_globals(), off(0xC9_259C)), tie);
+        rw_memory_free(rd(rw_globals().ptr(), off(0xC9_259C)), tie);
     }
     1
 }

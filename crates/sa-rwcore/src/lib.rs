@@ -28,6 +28,7 @@ pub use sa_core::hook;
 pub mod common;
 pub mod hooks;
 pub mod layout;
+pub mod views;
 
 pub mod atomic;
 pub mod camera;

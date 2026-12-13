@@ -8,6 +8,7 @@
 //! blended rows `((m1 * w1 + m0 * w0) + m2 * w2) + m3 * w3`. f32 arithmetic here is SSE arithmetic (i686 target, the
 //! MXCSR flush-to-zero bit RW sets is in effect for both).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -125,14 +126,14 @@ pub fn skin_prepare_matrices_sse(atomic: GPtr<u8>, skin: GPtr<u8>, hierarchy: GP
 /// Whether hierarchy, render frame (`RwGlobals` +8, u16) and atomic frame equal the cached ones.
 pub(crate) fn matrix_cache_hit(atomic: GPtr<u8>, hierarchy: GPtr<u8>) -> bool {
     g::<u32>(CACHE_HIER).read() == hierarchy.addr() as u32
-        && g::<u32>(CACHE_FRAME).read() == u32::from(rd::<u16>(rw_globals(), 8))
+        && g::<u32>(CACHE_FRAME).read() == u32::from(rd::<u16>(rw_globals().ptr(), 8))
         && g::<u32>(CACHE_ATOMIC_FRAME).read() == rd::<u32>(atomic, 4)
 }
 
 /// Records hierarchy, render frame and atomic frame as the cached ones.
 pub(crate) fn matrix_cache_store(atomic: GPtr<u8>, hierarchy: GPtr<u8>) {
     g::<u32>(CACHE_HIER).write(hierarchy.addr() as u32);
-    g::<u32>(CACHE_FRAME).write(u32::from(rd::<u16>(rw_globals(), 8)));
+    g::<u32>(CACHE_FRAME).write(u32::from(rd::<u16>(rw_globals().ptr(), 8)));
     g::<u32>(CACHE_ATOMIC_FRAME).write(rd::<u32>(atomic, 4));
 }
 

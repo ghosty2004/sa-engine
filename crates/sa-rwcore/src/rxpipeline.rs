@@ -10,6 +10,7 @@
 //! Pipeline module `P = G + [0xC9BC60]` (the offset is written by the pipe engine module, engine.rs):
 //! +0 pipeline freelist, +4 default `RxRenderStateVector` (0x2C), +0x30, +0x34, +0x38 max nodes.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -58,7 +59,7 @@ use sa_core::field::addr32 as a32;
 /// `P = G + [0xC9BC60]`, recomputed on every access as the original reloads both globals.
 fn pmod() -> GPtr<u8> {
     let off = g::<u32>(PIPE_MODULE).read();
-    rw_globals().byte_add(off as isize)
+    rw_globals().ptr().byte_add(off as isize)
 }
 
 /// `_rxPipelineOpen` (0x804FE0): creates the global Rx heap (`RxHeapCreate([0x8E2698])`), the
@@ -286,7 +287,7 @@ pub fn rx_render_state_vector_set_default(rsvp: GPtr<u8>) -> GPtr<u8> {
         error1(0x8000_0016);
         return GPtr::NULL;
     }
-    let gl = rw_globals();
+    let gl = rw_globals().ptr();
     let def = pmod().byte_add(4);
     if rd::<u32>(gl, 0x150) == 3 {
         for i in 0..11isize {

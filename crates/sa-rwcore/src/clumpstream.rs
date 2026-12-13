@@ -5,21 +5,20 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
+use sa_core::views::{RpAtomic, RpClump, RpGeometry, RpMaterial, RwSphere};
 use sa_core::{hook, orig};
 
-use crate::common::{RwError, g, p8, rd, rw_free, rw_malloc, rw_memory_free, wr};
+use crate::atomic::{RIGHTS_EXTRA_DATA, RIGHTS_PLUGIN_ID, WORLD_BOUND_DIRTY, atomic_freelist, atomic_registry};
+use crate::clump::{CAMERA_EXT_OFFSET, LIGHT_EXT_OFFSET, clump_registry};
+use crate::common::{RwError, g, llink, p8, rd, rw_free, rw_malloc, rw_memory_free};
+use crate::views::{RpClumpObjectExt, RpGeometryList, RwFrameList};
 
-const CLUMP_REGISTRY: u32 = 0x8D6264;
-const ATOMIC_REGISTRY: u32 = 0x8D624C;
-/// Engine offset of the clump module (clump freelist +4, atomic freelist +0).
-const CLUMP_MODULE: usize = 0xC924AC;
-const LIGHT_EXT: usize = 0xC924DC;
-const CAMERA_EXT: usize = 0xC924D8;
+/// Where an atomic's `inClumpLink` sits in it.
+const ATOMIC_CLUMP_LINK: u32 = 0x40;
 const E_READ: u32 = 0x8000_001A;
 const E_VERSION: u32 = 0x8000_0004;
 
-use crate::bindings::resources_free_res_entry;
-use sa_core::bindings::geometry_add_ref;
 use sa_core::bindings::geometry_stream_read;
 use crate::bindings::object_has_frame_set_frame;
 use crate::bindings::rp_atomic_create as atomic_create;
@@ -28,13 +27,15 @@ use crate::bindings::rp_clump_create as clump_create;
 use sa_core::bindings::rp_clump_destroy as clump_destroy;
 use crate::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
 use sa_core::bindings::rw_error1 as rw_error;
-use crate::bindings::rw_frame_update_objects as frame_update_objects;
 use crate::bindings::stream_read;
+use crate::bindings::resources_free_res_entry;
+use sa_core::bindings::geometry_add_ref;
+use crate::bindings::rw_frame_update_objects as frame_update_objects;
 use crate::bindings::atomic_get_world;
+use crate::bindings::object_release_frame as object_has_frame_release_frame;
 use crate::bindings::atomic_stream_read_call;
 use crate::bindings::clump_for_all_cameras;
 use crate::bindings::frame_destroy_hierarchy;
-use crate::bindings::object_release_frame as object_has_frame_release_frame;
 use crate::bindings::plugin_deinit_object as registry_deinit_object;
 use crate::bindings::plugin_invoke_rights as registry_invoke_rights;
 use crate::bindings::plugin_read_data_chunks as registry_read_data_chunks;
@@ -66,50 +67,57 @@ fn ok_version(v: u32) -> bool {
 /// The inline `RpAtomicDestroy` of the atomic reader's failure paths: plugin data, the resource
 /// entry, the geometry (frame update when in a world), the frame, the atomic freelist.
 fn destroy_atomic_inline(a: GPtr<u8>) {
-    registry_deinit_object(GPtr::from_addr(ATOMIC_REGISTRY as usize), a);
-    let res = rd::<u32>(a, 0x14);
-    if res != 0 {
-        resources_free_res_entry(p8(res));
+    let atomic = RpAtomic::from(a);
+    registry_deinit_object(atomic_registry(), a);
+    let res = atomic.rep_entry().read();
+    if !res.is_null() {
+        resources_free_res_entry(res);
     }
-    let geo = rd::<u32>(a, 0x18);
-    if geo != 0 {
-        geometry_destroy(p8(geo));
-        let frame = rd::<u32>(a, 4);
-        wr::<u32>(a, 0x18, 0);
-        if frame != 0 && !atomic_get_world(a).is_null() {
-            frame_update_objects(p8(frame));
+    let geo = atomic.geometry().get().ptr();
+    if !geo.is_null() {
+        geometry_destroy(geo);
+        let frame = atomic.object().object().parent().read();
+        atomic.geometry().clear();
+        if !frame.is_null() && !atomic_get_world(a).is_null() {
+            frame_update_objects(frame);
         }
     }
     object_has_frame_release_frame(a);
-    let engine = g::<u32>(0xC97B24).read();
-    let fl = GPtr::<u32>::from_addr(engine.wrapping_add(g::<u32>(CLUMP_MODULE).read()) as usize).read();
-    rw_memory_free(p8(fl), a);
+    rw_memory_free(atomic_freelist(), a);
 }
 
 /// The inline `RpAtomicSetGeometry(atomic, geometry, 0)`: a different geometry gets a reference,
-/// the old one is destroyed, the bounding sphere (+0x1C, 16 bytes) copied from the geometry's first
-/// morph target (+4), and the frame updated when the atomic is in a world.
+/// the old one is destroyed, the bounding sphere copied from the geometry's first morph target, and
+/// the frame updated when the atomic is in a world.
 fn set_geometry_inline(a: GPtr<u8>, geo: u32) {
-    if geo == rd::<u32>(a, 0x18) {
+    let atomic = RpAtomic::from(a);
+    let word = Field::<u32>::at(atomic.geometry().ptr());
+    if geo == word.read() {
         return;
     }
     if geo != 0 {
         geometry_add_ref(p8(geo));
     }
-    let old = rd::<u32>(a, 0x18);
+    let old = word.read();
     if old != 0 {
         geometry_destroy(p8(old));
     }
-    wr::<u32>(a, 0x18, geo);
+    word.write(geo);
     if geo != 0 {
-        let mt = rd::<u32>(p8(geo), 0x5C).wrapping_add(4);
+        let from = RpGeometry::from(p8(geo)).morph_target().get().bounding_sphere();
+        let to = atomic.bounding_sphere();
+        let words = |s: RwSphere| {
+            let c = s.center();
+            [c.x().bits(), c.y().bits(), c.z().bits(), s.radius().bits()]
+        };
+        let (d, f) = (words(to), words(from));
         for k in 0..4 {
-            wr::<u32>(a, 0x1C + 4 * k, rd::<u32>(p8(mt), 4 * k));
+            d[k].write(f[k].read());
         }
     }
-    let frame = rd::<u32>(a, 4);
-    if frame != 0 && !atomic_get_world(a).is_null() {
-        frame_update_objects(p8(frame));
+    let frame = atomic.object().object().parent().read();
+    if !frame.is_null() && !atomic_get_world(a).is_null() {
+        frame_update_objects(frame);
     }
 }
 
@@ -146,15 +154,16 @@ pub fn atomic_stream_read(s: GPtr<u8>, fl: GPtr<u8>, gl: GPtr<u8>) -> GPtr<u8> {
     if a.is_null() {
         return GPtr::NULL;
     }
-    wr::<u8>(a, 2, w(2) as u8);
-    if rd::<u32>(fl, 4) != 0 {
-        let frames = rd::<u32>(fl, 0);
-        object_has_frame_set_frame(a, p8(rd::<u32>(p8(frames), 4 * w(0) as isize)));
-        wr::<u8>(a, 3, rd::<u8>(a, 3) | 1);
+    let object = RpAtomic::from(a).object().object();
+    object.flags().write(w(2) as u8);
+    let frames = RwFrameList::from(fl);
+    if frames.num_frames().read() != 0 {
+        object_has_frame_set_frame(a, list_entry(frames.frames().read(), w(0)).read());
+        object.private_flags().update(|v| v | WORLD_BOUND_DIRTY);
     }
-    if rd::<u32>(gl, 4) != 0 {
-        let geos = rd::<u32>(gl, 0);
-        set_geometry_inline(a, rd::<u32>(p8(geos), 4 * w(1) as isize));
+    let geometries = RpGeometryList::from(gl);
+    if geometries.num_geoms().read() != 0 {
+        set_geometry_inline(a, list_entry(geometries.geometries().read(), w(1)).read().addr() as u32);
     } else {
         let mut ver2: u32 = 0;
         if stream_find_chunk(s, 0xF, GPtr::NULL, GPtr::from_raw(&mut ver2)) == 0 {
@@ -176,29 +185,35 @@ pub fn atomic_stream_read(s: GPtr<u8>, fl: GPtr<u8>, gl: GPtr<u8>) -> GPtr<u8> {
         set_geometry_inline(a, geo.addr() as u32);
         geometry_destroy(geo);
     }
-    g::<u32>(0xC924A8).write(0);
-    g::<u32>(0xC92480).write(0);
-    if registry_read_data_chunks(GPtr::from_addr(ATOMIC_REGISTRY as usize), s, a).is_null() {
+    RIGHTS_PLUGIN_ID.set(0);
+    RIGHTS_EXTRA_DATA.set(0);
+    if registry_read_data_chunks(atomic_registry(), s, a).is_null() {
         error(E_READ);
         return GPtr::NULL;
     }
-    let rights = g::<u32>(0xC924A8).read();
+    let rights = RIGHTS_PLUGIN_ID.get();
     if rights != 0 {
-        registry_invoke_rights(GPtr::from_addr(ATOMIC_REGISTRY as usize), rights, a, g::<u32>(0xC92480).read());
+        registry_invoke_rights(atomic_registry(), rights, a, RIGHTS_EXTRA_DATA.get());
     }
     a
+}
+
+/// Entry `i` of a pointer array (frames of a frame list, geometries of a geometry list).
+fn list_entry(array: GPtr<u8>, i: u32) -> Field<GPtr<u8>> {
+    Field::at(array.byte_add((4 * i) as isize))
 }
 
 /// The clump destruction of `RpClumpStreamRead`'s first failure paths (0x74B4F7): plugin data, every
 /// atomic (`RpAtomicDestroy`, stopping at a NULL atomic pointer), lights and cameras (remove and
 /// destroy callbacks), the frame hierarchy, the clump freelist (+4).
 fn destroy_clump_c1(c: GPtr<u8>) {
-    registry_deinit_object(GPtr::from_addr(CLUMP_REGISTRY as usize), c);
-    let head = c.addr() as u32 + 8;
-    let mut l = rd::<u32>(c, 8);
+    registry_deinit_object(clump_registry(), c);
+    let list = RpClump::from(c).atomic_list().link();
+    let head = list.ptr().addr() as u32;
+    let mut l = llink::next(list).addr() as u32;
     while l != head {
-        let next = rd::<u32>(p8(l), 0);
-        let a = l.wrapping_sub(0x40);
+        let next = llink::next(p8(l)).addr() as u32;
+        let a = l.wrapping_sub(ATOMIC_CLUMP_LINK);
         atomic_destroy(p8(a));
         if a == 0 {
             break;
@@ -212,13 +227,11 @@ fn destroy_clump_c1(c: GPtr<u8>) {
 fn destroy_clump_tail(c: GPtr<u8>) {
     clump_for_all_lights(c, 0x74A1C0, 0);
     clump_for_all_cameras(c, 0x74A200, 0);
-    let parent = rd::<u32>(c, 4);
-    if parent != 0 {
-        frame_destroy_hierarchy(p8(parent));
+    let parent = RpClump::from(c).object().parent().read();
+    if !parent.is_null() {
+        frame_destroy_hierarchy(parent);
     }
-    let engine = g::<u32>(0xC97B24).read();
-    let fl = GPtr::<u32>::from_addr(engine.wrapping_add(g::<u32>(CLUMP_MODULE).read()).wrapping_add(4) as usize).read();
-    rw_memory_free(p8(fl), c);
+    rw_memory_free(crate::clump::module_data().clump_free_list().read().into(), c);
     error(E_READ);
 }
 
@@ -264,7 +277,7 @@ pub fn clump_stream_read(s: GPtr<u8>) -> GPtr<u8> {
         destroy_clump_c1(c);
         return GPtr::NULL;
     }
-    wr::<u32>(c, 4, rd::<u32>(p8(fl[0]), 0));
+    RpClump::from(c).object().parent().write(list_entry(p8(fl[0]), 0).read());
     if stream_find_chunk(s, 0x1A, GPtr::NULL, GPtr::from_raw(&mut ver2)) == 0 {
         frame_list_deinitialize(flp);
         destroy_clump_c1(c);
@@ -275,7 +288,7 @@ pub fn clump_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     // C2: frame list, plugin data, atomics (callback 0x74BCC0), lights, cameras, hierarchy, freelist
     let c2 = |c: GPtr<u8>, flp: GPtr<u8>| {
         frame_list_deinitialize(flp);
-        registry_deinit_object(GPtr::from_addr(CLUMP_REGISTRY as usize), c);
+        registry_deinit_object(clump_registry(), c);
         clump_for_all_atomics(c, 0x74BCC0, GPtr::<u8>::addr(GPtr::NULL) as u32);
         destroy_clump_tail(c);
     };
@@ -353,15 +366,16 @@ pub fn clump_stream_read(s: GPtr<u8>) -> GPtr<u8> {
             c3(c, &mut gl);
             return GPtr::NULL;
         }
-        let list = c.addr() as u32 + 8;
-        let link = a.addr() as u32 + 0x40;
-        wr::<u32>(a, 0x44, list);
-        wr::<u32>(p8(link), 0, rd::<u32>(c, 8));
-        wr::<u32>(p8(rd::<u32>(c, 8)), 4, link);
-        wr::<u32>(c, 8, link);
-        wr::<u32>(a, 0x3C, c.addr() as u32);
+        let atomic = RpAtomic::from(a);
+        llink::add_head_prev_first(RpClump::from(c).atomic_list().link(), atomic.in_clump_link());
+        atomic.clump().set_raw(c);
     }
-    for (count, chunk, ext, list_off) in [(info[1], 0x12u32, LIGHT_EXT, 0x10u32), (info[2], 5, CAMERA_EXT, 0x18)] {
+    let clump = RpClump::from(c);
+    let lists = [
+        (info[1], 0x12u32, LIGHT_EXT_OFFSET.ptr(), clump.light_list()),
+        (info[2], 5, CAMERA_EXT_OFFSET.ptr(), clump.camera_list()),
+    ];
+    for (count, chunk, ext, list) in lists {
         for _ in 0..count.max(0) {
             let mut idx: i32 = 0;
             if stream_find_chunk(s, 1, GPtr::NULL, GPtr::NULL) == 0
@@ -377,14 +391,9 @@ pub fn clump_stream_read(s: GPtr<u8>) -> GPtr<u8> {
                 return GPtr::NULL;
             }
             object_has_frame_set_frame(o, p8(GPtr::<u32>::from_addr(fl[0] as usize).wrapping_index(idx).read()));
-            let e = (o.addr() as u32).wrapping_add(g::<u32>(ext).read());
-            let list = c.addr() as u32 + list_off;
-            let link = e + 4;
-            wr::<u32>(p8(e), 8, list);
-            wr::<u32>(p8(link), 0, rd::<u32>(p8(list), 0));
-            wr::<u32>(p8(rd::<u32>(p8(list), 0)), 4, link);
-            wr::<u32>(p8(list), 0, link);
-            wr::<u32>(p8(e), 0, c.addr() as u32);
+            let e = RpClumpObjectExt::from(p8((o.addr() as u32).wrapping_add(ext.read() as u32)));
+            llink::add_head_prev_first(list.link(), e.in_clump_link());
+            e.clump().set_raw(c);
         }
     }
     let mut i = 0i32;
@@ -397,7 +406,7 @@ pub fn clump_stream_read(s: GPtr<u8>) -> GPtr<u8> {
         rw_free(p8(gl[0]));
     }
     frame_list_deinitialize(flp);
-    if registry_read_data_chunks(GPtr::from_addr(CLUMP_REGISTRY as usize), s, c).is_null() {
+    if registry_read_data_chunks(clump_registry(), s, c).is_null() {
         clump_destroy(c);
         error(E_READ);
         return GPtr::NULL;
@@ -419,9 +428,8 @@ pub fn get_first_atomic_callback(a: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
 #[hook(addr = 0x734D60, conv = cdecl, name = "RwHelper::forceLinearFilteringMatTexturesCB", expect = "8B 44 24 04 8B 08",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn force_linear_filtering_cb(m: GPtr<u8>, filter: u32) -> GPtr<u8> {
-    let t = rd::<u32>(m, 0);
-    if t != 0 {
-        wr::<u8>(p8(t), 0x50, filter as u8);
+    if let Some(t) = RpMaterial::from(m).texture().read() {
+        Field::<u8>::at(t.filter_addressing().ptr()).write(filter as u8);
     }
     m
 }
@@ -445,7 +453,7 @@ pub fn skin_atomic_always_cb(a: GPtr<u8>, _offset: i32, _size: i32) -> u32 {
     if engine_get_plugin_offset(0x120) != -1 && rd::<u8>(a, atomic_get_plugin_offset(0x120) as isize) != 0 {
         t = 2;
     }
-    let geo = rd::<u32>(a, 0x18);
+    let geo = RpAtomic::from(a).geometry().get().ptr().addr() as u32;
     if geo != 0 && rd::<u32>(p8(geo), g::<u32>(0xC978A8).read() as i32 as isize) != 0 {
         if engine_get_plugin_offset(0x120) == -1 && t == 2 {
             t = 1;

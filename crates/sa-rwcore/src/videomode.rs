@@ -2,6 +2,7 @@
 //! Both are thin wrappers over `_rwDeviceSystemRequest(&RWSRCGLOBAL(dOpenDevice), request, ...)`; the
 //! open device (`RwDevice`) lives at `RwGlobals + 0x10`.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::hook;
@@ -24,7 +25,7 @@ pub use crate::bindings::device_system_request;
 /// Written by STD-2's helper for the native boot, not yet verified against the original (phase A).
 #[hook(addr = 0x7F2CF0, conv = cdecl, name = "RwEngineGetVideoModeInfo", expect = "8B 44 24 08 8B 0D 24 7B C9 00")]
 pub fn engine_get_video_mode_info(info: GPtr<u8>, mode: i32) -> GPtr<u8> {
-    let dev = rw_globals().byte_add(OPEN_DEVICE);
+    let dev = rw_globals().ptr().byte_add(OPEN_DEVICE);
     if device_system_request(dev, GET_MODE_INFO, info, GPtr::NULL, mode) != 0 {
         info
     } else {
@@ -42,7 +43,7 @@ pub fn engine_get_video_mode_info(info: GPtr<u8>, mode: i32) -> GPtr<u8> {
 #[hook(addr = 0x7F2D20, conv = cdecl, name = "RwEngineGetCurrentVideoMode", expect = "51 8B 0D 24 7B C9 00")]
 pub fn engine_get_current_video_mode() -> i32 {
     let mut mode: i32 = 0;
-    let dev = rw_globals().byte_add(OPEN_DEVICE);
+    let dev = rw_globals().ptr().byte_add(OPEN_DEVICE);
     if device_system_request(dev, GET_MODE, GPtr::from_raw(&raw mut mode).cast(), GPtr::NULL, 0) != 0 {
         mode
     } else {

@@ -10,6 +10,7 @@
 //! `_rwCameraBuildPerspClipPlanes` (0x7EE740) and the parallel builder (0x7EEDE0) are transcribed
 //! instruction by instruction (x87 register stack modelled by [`Fpu`]), see their doc comments.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -85,7 +86,7 @@ pub fn camera_registry() -> GPtr<u8> {
 
 /// The camera freelist: `[G + [0xC97960]]`.
 fn camera_freelist() -> GPtr<u8> {
-    p8(rd::<u32>(rw_globals(), CAMERA_MODULE_OFFSET.get() as i32 as isize))
+    p8(rd::<u32>(rw_globals().ptr(), CAMERA_MODULE_OFFSET.get() as i32 as isize))
 }
 
 fn update_frame(c: GPtr<u8>) {
@@ -108,7 +109,7 @@ pub fn module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
         CAMERA_FREELIST_SPACE.ptr().cast(),
         0x40005,
     );
-    wr::<u32>(rw_globals(), CAMERA_MODULE_OFFSET.get() as i32 as isize, a32(fl));
+    wr::<u32>(rw_globals().ptr(), CAMERA_MODULE_OFFSET.get() as i32 as isize, a32(fl));
     if camera_freelist().is_null() {
         return GPtr::NULL;
     }
@@ -139,7 +140,7 @@ pub fn set_near_clip_plane(c: GPtr<u8>, near: u32) -> GPtr<u8> {
 /// stays in a register, the far end is stored; the scale is used unrounded for the shift.
 /// Not hookable: `RwCameraCreate` keeps EDX (= 0) across the call (0x7EE58C).
 pub fn update_z_shift_scale(c: GPtr<u8>) {
-    let g = rw_globals();
+    let g = rw_globals().ptr();
     let zn = f32_of(x(rd::<f32>(g, 0x18)));
     let zf = f32_of(x(rd::<f32>(g, 0x1C)));
     let far = x(rd::<f32>(c, 0x84));
@@ -391,10 +392,10 @@ pub fn build_parallel_view_matrix(c: GPtr<u8>) -> GPtr<u8> {
 /// `_rwCameraDefaultEndUpdate` (0x7EF340): `stdFunc[10](NULL, c, 0)`; on success curCamera = NULL.
 #[hook(addr = 0x7EF340, conv = cdecl, name = "_rwCameraDefaultEndUpdate", expect = "A1 24 7B C9 00")]
 pub fn default_end_update(c: GPtr<u8>) -> GPtr<u8> {
-    if call_std_func(rd::<u32>(rw_globals(), 0x70), 0, c, 0) == 0 {
+    if call_std_func(rd::<u32>(rw_globals().ptr(), 0x70), 0, c, 0) == 0 {
         return GPtr::NULL;
     }
-    wr::<u32>(rw_globals(), 0, 0);
+    wr::<u32>(rw_globals().ptr(), 0, 0);
     c
 }
 
@@ -402,9 +403,9 @@ pub fn default_end_update(c: GPtr<u8>) -> GPtr<u8> {
 /// `stdFunc[1](NULL, c, 0)`, then the (empty) begin-update hook.
 #[hook(addr = 0x7EF370, conv = cdecl, name = "_rwCameraDefaultBeginUpdate", expect = "A1 24 7B C9 00")]
 pub fn default_begin_update(c: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(rw_globals(), 0, a32(c));
+    wr::<u32>(rw_globals().ptr(), 0, a32(c));
     frame_sync_dirty();
-    if call_std_func(rd::<u32>(rw_globals(), 0x4C), 0, c, 0) == 0 {
+    if call_std_func(rd::<u32>(rw_globals().ptr(), 0x4C), 0, c, 0) == 0 {
         return GPtr::NULL;
     }
     begin_update_hook_call(c);

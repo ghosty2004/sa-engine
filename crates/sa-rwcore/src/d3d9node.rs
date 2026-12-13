@@ -11,6 +11,7 @@
 //! texture coordinate sets; byte 2: 0x01 morphing, 0x10 prelit, 0x20 normals, 0x40 normalise / lighting
 //! in local space, 0x80 modulate material colour; byte 3 bits 0-1 fog mode.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -66,7 +67,7 @@ use sa_core::field::gw32 as su;
 
 /// The frame stamp of the vertex-shader cache: `RwGlobals` +8 as u16, zero-extended.
 fn frame_stamp() -> u32 {
-    rd::<u16>(rw_globals(), 8) as u32
+    rd::<u16>(rw_globals().ptr(), 8) as u32
 }
 
 /// `RxNodeDefinitionGetD3D9AtomicAllInOne()` (0x7582E0): the static node definition at 0x8D6338.
@@ -101,7 +102,7 @@ pub fn world_sector_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
         return 1;
     }
     let mut e = p8(rd::<u32>(sector, 0x34));
-    let flags = rd::<u32>(p8(rd::<u32>(rw_globals(), 4)), 8);
+    let flags = rd::<u32>(p8(rd::<u32>(rw_globals().ptr(), 4)), 8);
     if flags & 0x100_0000 == 0 {
         let mut instance = true;
         if !e.is_null() {
@@ -111,7 +112,7 @@ pub fn world_sector_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
                     // _rwResourcesUseResEntry: move the entry to the head of the used list.
                     wr::<u32>(p8(rd::<u32>(e, 4)), 0, rd::<u32>(e, 0));
                     wr::<u32>(p8(rd::<u32>(e, 0)), 4, rd::<u32>(e, 4));
-                    let head = || p8(rd::<u32>(rw_globals().byte_add(gu(RES_MODULE_OFFSET) as i32 as isize), 0x24));
+                    let head = || p8(rd::<u32>(rw_globals().ptr().byte_add(gu(RES_MODULE_OFFSET) as i32 as isize), 0x24));
                     wr::<u32>(e, 0, rd::<u32>(head(), 0));
                     wr::<u32>(e, 4, head().addr() as u32);
                     wr::<u32>(p8(rd::<u32>(head(), 0)), 4, e.addr() as u32);
@@ -213,7 +214,7 @@ pub fn vs_default_begin_callback(object: GPtr<u8>, ty: u32, desc: GPtr<u8>) {
             }
         }
     } else {
-        let flags = rd::<u32>(p8(rd::<u32>(rw_globals(), 4)), 8) as u8;
+        let flags = rd::<u32>(p8(rd::<u32>(rw_globals().ptr(), 4)), 8) as u8;
         if flags & 0x80 != 0 {
             wr::<u8>(desc, 1, (rd::<u8>(desc, 1) & 0xF) | 0x20);
         } else if flags & 4 != 0 {

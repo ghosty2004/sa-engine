@@ -10,6 +10,7 @@
 //! `_rwD3D9LightsEnable` ends with a tail jump to `RwD3D9SetRenderState` after storing its arguments over
 //! its own argument slots (caller stack, not reproduced: the port calls it normally).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::hook;
@@ -264,7 +265,7 @@ pub fn rw_d3d9_lights_global_enable(flags: u32) -> u32 {
     wr::<u32>(a, 0, 0);
     wr::<u32>(a, 4, 0);
     wr::<u32>(a, 8, 0);
-    let world = p8(rd::<u32>(rw_globals(), 4));
+    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
     let head = world.byte_add(0x3C);
     let mut link = p8(rd::<u32>(world, 0x3C));
     let mut lit = 0u32;

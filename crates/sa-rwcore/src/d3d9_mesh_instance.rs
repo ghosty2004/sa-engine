@@ -9,6 +9,7 @@
 //! count. `RpMesh` (0xC): +0 indices, +4 index count, +8 material; they follow the 0x10-byte `RpMeshHeader` (+0
 //! flags, +4 u16 mesh count, +6 u16 serial number).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -110,7 +111,7 @@ pub fn d3d9_strip_to_list(dst: GPtr<u8>, src: GPtr<u8>, n: u32, min_vert: u32) -
 /// The RW primitive type's D3D table index byte (`G + [0xC9B8C0] + (flags & 0xFF) + 8`).
 fn prim_index(flags: u32) -> u8 {
     let off = g::<u32>(MESH_MODULE).read();
-    rd::<u8>(rw_globals(), off.wrapping_add(flags & 0xFF).wrapping_add(8) as isize)
+    rd::<u8>(rw_globals().ptr(), off.wrapping_add(flags & 0xFF).wrapping_add(8) as isize)
 }
 
 /// `_rxD3D9Instance(object, owner, type, RwResEntry** entry, RpMeshHeader* meshes, instanceCallback,

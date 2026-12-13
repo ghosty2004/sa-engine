@@ -1,21 +1,18 @@
 //! STD-5: `_rpWorldObjAtomicSync` (0x7507E0), the frame-sync callback the world-object plugin installs
 //! on atomics: after the saved callback, an atomic in a world is re-tied to every world sector its
-//! world bounding sphere's box overlaps. Ported from the 1.0 US bytes. Layouts in `worldplugin.rs`
-//! (a tie: +0/+4 link in the sector's atomic list at sector +0x38, +8 atomic, +0xC/+0x10 link in the
-//! atomic's tie list at atomic +0x64, +0x14 sector; plane sector: +0 axis byte offset, +8 left, +0xC
-//! right, +0x10 left value, +0x14 right value; leaf: type < 0).
+//! world bounding sphere's box overlaps. Ported from the 1.0 US bytes. A plane sector's `kind` is the byte
+//! offset of its axis in a vector; a leaf's is negative.
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::view::View;
+use sa_core::views::{RpAtomic, RwLlLink, RwSphere};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, module, p8, rd, rw_memory_alloc, rw_memory_free, wr};
-
-/// World-object plugin offset of atomics (+0 world, +4 saved sync callback).
-const ATOMIC_WORLD_OFFSET: usize = 0xC925A8;
-/// WORLDOBJMODULE (+0 the atomic-tie freelist).
-const WORLDOBJ_MODULE: usize = 0xC9259C;
+use crate::common::{llink, p8, plugin_data, rw_memory_alloc, rw_memory_free};
+use crate::views::{RpPlaneSector, RpSector, RpTie, RpWorldObjExt, RpWorldSector};
+use crate::worldplugin::{ATOMIC_WORLD_OFFSET, world_obj_globals};
 
 use crate::bindings::atomic_get_world_bounding_sphere as world_bounding_sphere;
 orig! {
@@ -23,11 +20,17 @@ orig! {
     fn call_saved_sync(f: u32, atomic: GPtr<u8>) -> GPtr<u8> = cdecl dyn => unported;
 }
 
-/// Unlinks a two-pointer link (`next` +0, `prev` +4).
-fn unlink(l: GPtr<u8>) {
-    let (next, prev) = (p8(rd::<u32>(l, 0)), p8(rd::<u32>(l, 4)));
-    wr::<u32>(prev, 0, addr(next));
-    wr::<u32>(next, 4, addr(prev));
+/// Where a tie's `worldSectorInAtomic` link sits in it.
+const TIE_ATOMIC_LINK: isize = 0xC;
+
+/// The tie that holds `link` as its `worldSectorInAtomic` link.
+fn tie_of_atomic_link(link: GPtr<u8>) -> RpTie {
+    RpTie::from(link.byte_add(-TIE_ATOMIC_LINK))
+}
+
+/// The atomic-tie freelist.
+fn tie_free_list() -> GPtr<u8> {
+    world_obj_globals().atomic_tie_free_list().read().into()
 }
 
 use sa_core::field::addr32 as addr;
@@ -43,51 +46,43 @@ use sa_core::field::addr32 as addr;
 #[hook(addr = 0x7507E0, conv = cdecl, name = "_rpWorldObjAtomicSync", expect = "A1 A8 25 C9 00 81 EC 1C 01 00",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn world_obj_atomic_sync(atomic: GPtr<u8>) -> GPtr<u8> {
-    let ext = atomic.byte_add(g::<u32>(ATOMIC_WORLD_OFFSET).read() as isize);
-    if call_saved_sync(rd::<u32>(ext, 4), atomic).is_null() {
-        return p8(0);
+    let ext = RpWorldObjExt::from(plugin_data(atomic, &ATOMIC_WORLD_OFFSET));
+    if call_saved_sync(ext.saved_sync().read(), atomic).is_null() {
+        return GPtr::NULL;
     }
-    let world = p8(rd::<u32>(ext, 0));
-    if world.is_null() {
+    let Some(world) = ext.world().read() else {
         return atomic;
-    }
-    let head = atomic.byte_add(0x64);
-    let mut l = p8(rd::<u32>(head, 0));
-    while addr(l) != addr(head) {
-        let tie = l.byte_add(-0xC);
-        l = p8(rd::<u32>(l, 0));
-        if rd::<u32>(tie, 8) != 0 && rd::<u32>(tie, 0x14) != 0 {
-            unlink(tie.byte_add(0xC));
-            unlink(tie);
-            rw_memory_free(p8(rd::<u32>(module(WORLDOBJ_MODULE), 0)), tie);
+    };
+    let head = RpAtomic::from(atomic).ll_world_sectors_in_atomic().link();
+    let mut l = head.next().get().ptr();
+    while addr(l) != addr(head.ptr()) {
+        let tie = tie_of_atomic_link(l);
+        l = RwLlLink::from(l).next().get().ptr();
+        if tie.atomic().is_some() && tie.world_sector().is_some() {
+            llink::remove(tie.world_sector_in_atomic());
+            llink::remove(tie.atomic_in_world_sector());
+            rw_memory_free(tie_free_list(), tie.ptr());
         }
     }
-    let s = world_bounding_sphere(atomic);
-    let r = rd::<f32>(s, 0xC);
-    let c = [rd::<f32>(s, 0), rd::<f32>(s, 4), rd::<f32>(s, 8)];
+    let s = RwSphere::from(world_bounding_sphere(atomic));
+    let r = s.radius().read();
+    let c = [s.center().x().read(), s.center().y().read(), s.center().z().read()];
     let inf = c.map(|v| X87::from_f32(v).fsub_m(r).to_f32());
     let sup = c.map(|v| X87::from_f32(v).fadd_m(r).to_f32());
     let axis = |a: u32| (a / 4) as usize;
     let mut stack = [0u32; 0x40];
     let mut top: i32 = 0;
-    let mut sector = p8(rd::<u32>(world, 0x1C));
+    let mut sector = world.root_sector().get();
     loop {
-        let ty = rd::<i32>(sector, 0);
+        let ty = sector.kind().read();
         if ty < 0 {
-            let tie = rw_memory_alloc(p8(rd::<u32>(module(WORLDOBJ_MODULE), 0)), 0x30507);
-            wr::<u32>(tie, 0x14, addr(sector));
-            wr::<u32>(tie, 8, addr(atomic));
-            let sh = sector.byte_add(0x38);
-            wr::<u32>(tie, 4, addr(sh));
-            wr::<u32>(tie, 0, rd::<u32>(sh, 0));
-            wr::<u32>(p8(rd::<u32>(sh, 0)), 4, addr(tie));
-            wr::<u32>(sh, 0, addr(tie));
-            let al = tie.byte_add(0xC);
-            wr::<u32>(tie, 0x10, addr(head));
-            wr::<u32>(al, 0, rd::<u32>(head, 0));
-            wr::<u32>(p8(rd::<u32>(head, 0)), 4, addr(al));
-            wr::<u32>(head, 0, addr(al));
-            sector = p8(stack[top.max(0) as usize]);
+            let tie = RpTie::from(rw_memory_alloc(tie_free_list(), 0x30507));
+            tie.world_sector().set_raw(sector.ptr());
+            tie.atomic().set_raw(atomic);
+            let sector_list = RpWorldSector::from(sector.ptr()).coll_atomics_in_world_sector().link();
+            llink::add_head_prev_first(sector_list, tie.atomic_in_world_sector());
+            llink::add_head_prev_first(head, tie.world_sector_in_atomic());
+            sector = RpSector::from(p8(stack[top.max(0) as usize]));
             top -= 1;
             if top < 0 {
                 break;
@@ -95,18 +90,18 @@ pub fn world_obj_atomic_sync(atomic: GPtr<u8>) -> GPtr<u8> {
             continue;
         }
         let k = axis(ty as u32);
-        let (lv, rv) = (rd::<f32>(sector, 0x10), rd::<f32>(sector, 0x14));
+        let plane = RpPlaneSector::from(sector.ptr());
+        let (lv, rv) = (plane.left_value().read(), plane.right_value().read());
         if inf[k] < lv {
-            let node = sector;
-            sector = p8(rd::<u32>(node, 8));
-            if sup[k] > rd::<f32>(node, 0x14) {
+            sector = plane.left_sub_tree().get();
+            if sup[k] > plane.right_value().read() {
                 top += 1;
-                stack[top as usize] = rd::<u32>(node, 0xC);
+                stack[top as usize] = addr(plane.right_sub_tree().get().ptr());
             }
         } else if sup[k] > rv {
-            sector = p8(rd::<u32>(sector, 0xC));
+            sector = plane.right_sub_tree().get();
         } else {
-            sector = p8(stack[top.max(0) as usize]);
+            sector = RpSector::from(p8(stack[top.max(0) as usize]));
             top -= 1;
             if top < 0 {
                 break;

@@ -9,6 +9,7 @@
 //! Not reproduced: `_rwFreeListCreateInternal` keeps the block size in its `alignment` argument slot
 //! and `_rwFreeListAllocReal` its remaining-entries counter in its `fl` argument slot.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -323,16 +324,16 @@ pub fn rw_memory_open(funcs: GPtr<u8>) -> u32 {
         return 0;
     }
     llink::remove(fl.byte_add(0x1C));
-    let gl = rw_globals();
+    let gl = rw_globals().ptr();
     if !funcs.is_null() {
         for k in 0..4 {
             wr::<u32>(gl, 0x134 + k * 4, rd::<u32>(funcs, k * 4));
         }
     } else {
         wr::<u32>(gl, 0x134, 0x8020A0);
-        wr::<u32>(rw_globals(), 0x138, 0x82413F);
-        wr::<u32>(rw_globals(), 0x13C, 0x8020B0);
-        wr::<u32>(rw_globals(), 0x140, 0x8020D0);
+        wr::<u32>(rw_globals().ptr(), 0x138, 0x82413F);
+        wr::<u32>(rw_globals().ptr(), 0x13C, 0x8020B0);
+        wr::<u32>(rw_globals().ptr(), 0x140, 0x8020D0);
     }
     1
 }
@@ -359,7 +360,7 @@ fn rmod() -> GPtr<u8> {
 #[hook(addr = 0x807C90, conv = cdecl, name = "cb_RESOURCESMODULE_RwEngine_Open", expect = "8B 4C 24 08 A1 24 7B C9 00")]
 pub fn resources_module_open(instance: u32, offset: u32, _size: u32) -> u32 {
     g::<u32>(RESOURCES).write(offset);
-    let gl = rw_globals();
+    let gl = rw_globals().ptr();
     let size0 = rd::<u32>(gl, 0x154);
     let r = gl.byte_add(offset as i32 as isize);
     if size0 != 0 {
@@ -423,7 +424,7 @@ pub fn rw_resources_empty_arena() -> u32 {
        unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes")]
 pub fn rw_resources_set_arena_size(size: u32) -> u32 {
     if g::<u32>(RESOURCES_INSTANCES).read() == 0 {
-        wr::<u32>(rw_globals(), 0x154, size);
+        wr::<u32>(rw_globals().ptr(), 0x154, size);
         return 1;
     }
     let m = rmod();

@@ -13,6 +13,7 @@
 //!
 //! The skin all-in-one node (0x7C7B90) and its CPU skinning are in `d3d9_skin_node.rs` / `d3d9_skin_blend.rs`.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -125,7 +126,7 @@ pub fn rp_d3d9_skin_vertex_shader_matrix_update(out: GPtr<u8>, atomic: GPtr<u8>,
     if h.is_null() {
         return;
     }
-    let frame = !(rd::<u16>(crate::common::rw_globals(), 8) as u32);
+    let frame = !(rd::<u16>(crate::common::rw_globals().ptr(), 8) as u32);
     if g::<u32>(VS_CACHE_HIER).read() == h.addr() as u32
         && g::<u32>(VS_CACHE_FRAME).read() == frame
         && g::<u32>(VS_CACHE_ATOMIC_FRAME).read() == rd::<u32>(atomic, 4)

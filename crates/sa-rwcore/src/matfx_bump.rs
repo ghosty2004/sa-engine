@@ -6,6 +6,7 @@
 //! buffer as XYZ | NORMAL | DIFFUSE | TEX2: texture set 0 is the mesh's, set 1 the same moved along
 //! the light direction in texture space.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{rw_v3d_transform_point, rw_v3d_transform_vector};
 use sa_core::field::addr32;
@@ -262,7 +263,7 @@ pub fn matfx_bump_vertices(header: GPtr<u8>, mesh: GPtr<u8>, out: GPtr<u8>) -> u
     let scale = X87::from_f32(rd::<f32>(fx, 0x10)).fmul_m(rd::<f32>(fx, 0xC)).to_f32();
     let mut frame = p8(rd::<u32>(fx, 0));
     if frame.is_null() {
-        frame = p8(rd::<u32>(p8(rd::<u32>(rw_globals(), 0)), 4));
+        frame = p8(rd::<u32>(p8(rd::<u32>(rw_globals().ptr(), 0)), 4));
     }
     let (mut world, mut inv) = ([0u32; 16], [0u32; 16]);
     get_transform(D3DTS_WORLD, dwords(&mut world));

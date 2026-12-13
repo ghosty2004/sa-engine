@@ -10,6 +10,7 @@
 //!
 //! The D3D9 draw node `_rwD3D9ImmRenderPrimitiveNode` (0x80E270) is in `d3d9_im3d_render.rs`.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -78,7 +79,7 @@ use sa_core::field::addr32 as a32;
 
 /// `M = G + [0xC9C078]`.
 fn module() -> GPtr<u8> {
-    rw_globals().byte_add(IM3D_MODULE_OFFSET.get() as i32 as isize)
+    rw_globals().ptr().byte_add(IM3D_MODULE_OFFSET.get() as i32 as isize)
 }
 
 fn state() -> GPtr<u8> {
@@ -221,7 +222,7 @@ pub fn set_render_pipeline(p: GPtr<u8>, prim: i32) -> GPtr<u8> {
 #[hook(addr = 0x7EFE20, conv = cdecl, name = "cb_IMMEDIATEMODULE_RwEngine_Open", expect = "8B 44 24 08 8B 0D 24 7B C9 00")]
 pub fn module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
     IM3D_MODULE_OFFSET.set(offset as u32);
-    let base = rw_globals().byte_add(offset as isize);
+    let base = rw_globals().ptr().byte_add(offset as isize);
     IM3D_OPEN_COUNT.set(IM3D_OPEN_COUNT.get().wrapping_add(1));
     IM3D_MODULE_BASE.set(a32(base));
     for i in 0..0x1D {

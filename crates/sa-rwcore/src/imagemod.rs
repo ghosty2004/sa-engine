@@ -7,6 +7,7 @@
 //! buffer, +0x214 its size, +0x218 file-format freelist (0x34-byte entries), +0x21C format list
 //! (next at +0x30).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::hook;
@@ -52,7 +53,7 @@ use crate::bindings::image_set_gamma as image_set_gamma_call;
 /// `M = G + [0xC9A65C]`, recomputed on every access as the original reloads both globals.
 fn imod() -> GPtr<u8> {
     let off = g::<u32>(IMAGE_MODULE).read();
-    rw_globals().byte_add(off as isize)
+    rw_globals().ptr().byte_add(off as isize)
 }
 
 use sa_core::field::addr32 as a32;

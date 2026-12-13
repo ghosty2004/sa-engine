@@ -7,6 +7,7 @@
 //! +0x24 destructCB, +0x28 copyCB, +0x2C errStrCB, +0x30 next, +0x34 prev, +0x38 parentRegistry.
 //! Every callback is called through its stored pointer.
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
@@ -110,7 +111,7 @@ pub fn registry_add_plugin(reg: GPtr<u8>, size: i32, id: u32, ctor: u32, dtor: u
         error1(0x8000_0017);
         return -1;
     }
-    if rd::<u32>(rw_globals(), 0x144) != FREELIST_ALLOC_REAL {
+    if rd::<u32>(rw_globals().ptr(), 0x144) != FREELIST_ALLOC_REAL {
         let count = REGISTRY_COUNT.get();
         let mut i: u32 = 0;
         while i < count {

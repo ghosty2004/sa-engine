@@ -3,6 +3,7 @@
 //! lights, the bin-mesh and right-to-render sector / world stream callbacks and the geometry sort-by-material compare.
 //! Ported from the 1.0 US bytes (RenderWare is not reversed in gta-reversed).
 
+use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -10,11 +11,11 @@ use sa_core::{hook, orig};
 use crate::bindings::{
     atomic_get_world_bounding_sphere, rw_frame_update_objects, rw_stream_write_int32, rx_pipeline_execute,
 };
-use crate::common::{module, p8, rd, rw_globals, wr};
+use crate::common::{module, p8, plugin_data, rd, rw_globals, wr};
 use crate::d3d9native::world_sector_get_world;
 use crate::mesh::rp_mesh_read_call;
 use crate::worldplugin::{
-    ATOMIC_WORLD_OFFSET, CAMERA_WORLD_OFFSET, LIGHT_WORLD_OFFSET, PIPE_MODULE, ext, free_ties,
+    ATOMIC_WORLD_OFFSET, CAMERA_WORLD_OFFSET, LIGHT_WORLD_OFFSET, PIPE_MODULE, free_ties,
 };
 
 use crate::bindings::camera_frustum_test_sphere;
@@ -31,7 +32,7 @@ orig! {
 
 /// The current world (`RwGlobals` +4).
 fn cur_world() -> GPtr<u8> {
-    p8(rd::<u32>(rw_globals(), 4))
+    p8(rd::<u32>(rw_globals().ptr(), 4))
 }
 
 /// `stream` when `ok` is non-zero, else null (the `neg; sbb; and` of the stream callbacks).
@@ -79,12 +80,12 @@ pub fn world_render_sector_cb(sector: GPtr<u8>, _data: u32) -> GPtr<u8> {
     let mut l = p8(rd::<u32>(sector, 0x38));
     while l != head {
         let atomic = p8(rd::<u32>(l, 8));
-        if rd::<u8>(atomic, 2) & 4 != 0 && rd::<u16>(atomic, 0x60) != rd::<u16>(rw_globals(), 8) {
+        if rd::<u8>(atomic, 2) & 4 != 0 && rd::<u16>(atomic, 0x60) != rd::<u16>(rw_globals().ptr(), 8) {
             let sphere = atomic_get_world_bounding_sphere(atomic);
-            if camera_frustum_test_sphere(p8(rd::<u32>(rw_globals(), 0)), sphere) != 0 {
+            if camera_frustum_test_sphere(p8(rd::<u32>(rw_globals().ptr(), 0)), sphere) != 0 {
                 call_atomic_render_cb(rd::<u32>(atomic, 0x48), atomic);
             }
-            wr::<u16>(atomic, 0x60, rd::<u16>(rw_globals(), 8));
+            wr::<u16>(atomic, 0x60, rd::<u16>(rw_globals().ptr(), 8));
         }
         l = p8(rd::<u32>(l, 0));
     }
@@ -125,7 +126,7 @@ pub fn binmesh_sector_stream_get_size(sector: GPtr<u8>, _offset: i32, _size: i32
 #[hook(addr = 0x751390, conv = cdecl, name = "_rpWorldAddAtomicSetWorldCB", expect = "A1 A8 25 C9 00 56 8B 74 24 08",
        unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
 pub fn world_add_atomic_set_world_cb(atomic: GPtr<u8>, world: GPtr<u8>) -> GPtr<u8> {
-    let e = ext(atomic, ATOMIC_WORLD_OFFSET);
+    let e = plugin_data(atomic, &ATOMIC_WORLD_OFFSET);
     let frame = p8(rd::<u32>(atomic, 4));
     if !frame.is_null() {
         rw_frame_update_objects(frame);
@@ -139,7 +140,7 @@ pub fn world_add_atomic_set_world_cb(atomic: GPtr<u8>, world: GPtr<u8>) -> GPtr<
 #[hook(addr = 0x751420, conv = cdecl, name = "_rpWorldAddCameraCB", expect = "A1 A4 25 C9 00 56 8B 74 24 08",
        unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
 pub fn world_add_camera_cb(camera: GPtr<u8>, world: GPtr<u8>) -> GPtr<u8> {
-    let e = ext(camera, CAMERA_WORLD_OFFSET);
+    let e = plugin_data(camera, &CAMERA_WORLD_OFFSET);
     let frame = p8(rd::<u32>(camera, 4));
     if !frame.is_null() {
         rw_frame_update_objects(frame);
@@ -153,7 +154,7 @@ pub fn world_add_camera_cb(camera: GPtr<u8>, world: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x751500, conv = cdecl, name = "_rpWorldRemoveAtomicCB", expect = "A1 A8 25 C9 00 53 8B 5C 24 08",
        unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
 pub fn world_remove_atomic_cb(atomic: GPtr<u8>, world: GPtr<u8>) -> GPtr<u8> {
-    let e = ext(atomic, ATOMIC_WORLD_OFFSET);
+    let e = plugin_data(atomic, &ATOMIC_WORLD_OFFSET);
     if !e.is_null() && world.addr() as u32 == rd::<u32>(e, 0) {
         let res = p8(rd::<u32>(atomic, 0x14));
         if !res.is_null() {
@@ -170,7 +171,7 @@ pub fn world_remove_atomic_cb(atomic: GPtr<u8>, world: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7515A0, conv = cdecl, name = "_rpWorldRemoveLightCB", expect = "A1 B0 25 C9 00 53 8B 5C 24 08",
        unverified = "frontier2-rw1", route = "L2", hazards = "heap-writes")]
 pub fn world_remove_light_cb(light: GPtr<u8>, world: GPtr<u8>) -> GPtr<u8> {
-    let e = ext(light, LIGHT_WORLD_OFFSET);
+    let e = plugin_data(light, &LIGHT_WORLD_OFFSET);
     if !e.is_null() && world.addr() as u32 == rd::<u32>(e, 0) {
         wr::<u32>(e, 0, 0);
         free_ties(light, 0x2C, 4, false);
