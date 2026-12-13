@@ -2582,6 +2582,102 @@ impl RwD3D9DynamicVB {
     }
 }
 
+sa_core::view!(pub struct RwPalQuantStats, size 0x1c);
+
+impl RwPalQuantStats {
+    #[inline(always)]
+    pub fn weight(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn red(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn green(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn blue(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn alpha(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn variance(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn index(self) -> Field<u8> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RwPalQuantNode, size 0x5c);
+
+impl RwPalQuantNode {
+    #[inline(always)]
+    pub fn stats(self) -> RwPalQuantStats {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn children(self) -> Array<Field<u32>, 16> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct RwPalQuantBox, size 0x20);
+
+impl RwPalQuantBox {
+    #[inline(always)]
+    pub fn min(self) -> Array<Field<i32>, 4> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn max(self) -> Array<Field<i32>, 4> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RwPalQuant, size 0x4008);
+
+impl RwPalQuant {
+    #[inline(always)]
+    pub fn boxes(self) -> Array<RwPalQuantBox, 256> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn variances(self) -> Array<Field<f32>, 256> {
+        self.field(0x2000)
+    }
+
+    #[inline(always)]
+    pub fn stats(self) -> Array<RwPalQuantStats, 256> {
+        self.field(0x2400)
+    }
+
+    #[inline(always)]
+    pub fn root(self) -> Field<u32> {
+        self.field(0x4000)
+    }
+
+    #[inline(always)]
+    pub fn free_list(self) -> Field<u32> {
+        self.field(0x4004)
+    }
+}
+
 sa_core::view!(pub struct RwIm2DVertex, size 0x1c);
 
 impl RwIm2DVertex {

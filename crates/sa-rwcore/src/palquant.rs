@@ -8,21 +8,26 @@
 //! channels through the spread table at 0xC9A730. Arithmetic is x87 (PC=24) in the original's order.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::Field;
+use sa_core::views::RwRgba;
 use sa_core::hook;
 use sa_math::x87::{Cmp, X87};
 
 use crate::bindings::{free_list_create, free_list_destroy};
-use crate::common::{g, p8, rd, rw_memory_alloc, rw_memory_free, wr};
+use crate::common::{p8, rd, rw_memory_alloc, rw_memory_free, wr};
+use crate::views::{RwImage, RwPalQuant, RwPalQuantNode, RwPalQuantStats};
 use crate::image2::fistp_chop_f32;
 
-const DEPTH: usize = 0x8E_26E0;
-const SPREAD: usize = 0xC9_A730;
+sa_core::globals! {
+    list PALQUANT_GLOBALS;
+    /// The octree depth (levels below the root)
+    static DEPTH @ 0x8E26E0: i32 = 6;
+    /// Each channel value's top bits spread four apart, built by `RwPalQuantInit`
+    static SPREAD @ 0xC9A730: [u32; 256] = [0; 256];
+}
+
 const NODE_HINT: u32 = 0x3_0411;
-const ROOT: isize = 0x4000;
-const FREE_LIST: isize = 0x4004;
-const BOX_VARIANCE: isize = 0x2000;
-const BOX_STATS: isize = 0x2400;
 /// 1/255 (0x859A3C) and the channel weights of red (0x885004) and blue (0x885000), with their inverses
 /// (0x885010, 0x88500C) and 255.99 (0x885008).
 const INV_255: f32 = f32::from_bits(0x3B80_8081);
@@ -33,25 +38,35 @@ const BLUE_UNWEIGHT: f32 = f32::from_bits(0x40A4_C59D);
 const COLOUR_SCALE: f32 = f32::from_bits(0x437F_FD71);
 
 fn depth() -> i32 {
-    g::<i32>(DEPTH).read()
+    DEPTH.get()
+}
+
+fn spread_slot(i: u32) -> Field<u32> {
+    Field::at(SPREAD.ptr().cast::<u8>().byte_add(i as isize * 4))
 }
 
 fn spread(v: u8, shift: i32) -> u32 {
-    rd::<u32>(p8(SPREAD as u32), (u32::from(v) >> (shift & 0x1F)) as isize * 4)
+    spread_slot(u32::from(v) >> (shift & 0x1F)).read()
 }
 
 /// The octree path of an RGBA colour: its channels' top bits interleaved, red highest.
 fn colour_path(c: GPtr<u8>) -> u32 {
     let s = 8 - depth();
-    (((spread(rd(c, 0), s) << 1 | spread(rd(c, 1), s)) << 1 | spread(rd(c, 2), s)) << 1) | spread(rd(c, 3), s)
+    let c = RwRgba::from(c);
+    (((spread(c.red().read(), s) << 1 | spread(c.green().read(), s)) << 1 | spread(c.blue().read(), s)) << 1)
+        | spread(c.alpha().read(), s)
 }
 
-fn child_slot(node: GPtr<u8>, path: u32) -> GPtr<u8> {
-    node.byte_add(0x1C + (path & 0xF) as isize * 4)
+fn child_slot(node: GPtr<u8>, path: u32) -> Field<u32> {
+    child(node, path & 0xF)
+}
+
+fn child(node: GPtr<u8>, k: u32) -> Field<u32> {
+    Field::at(RwPalQuantNode::from(node).children().ptr().byte_add(k as isize * 4))
 }
 
 fn clear_stats(s: GPtr<u8>) {
-    wr::<u8>(s, 0x18, 0);
+    RwPalQuantStats::from(s).index().write(0);
     for k in 0..6 {
         wr::<u32>(s, k * 4, 0);
     }
@@ -59,9 +74,9 @@ fn clear_stats(s: GPtr<u8>) {
 
 /// A new node from the free list with no children (a leaf's statistics cleared too).
 fn new_node(pq: GPtr<u8>, leaf: bool) -> GPtr<u8> {
-    let n = rw_memory_alloc(p8(rd::<u32>(pq, FREE_LIST)), NODE_HINT);
+    let n = rw_memory_alloc(p8(RwPalQuant::from(pq).free_list().read()), NODE_HINT);
     for k in 0..16 {
-        wr::<u32>(n, 0x1C + k * 4, 0);
+        child(n, k).write(0);
     }
     if leaf {
         clear_stats(n);
@@ -83,15 +98,15 @@ pub fn rw_pal_quant_init(pq: GPtr<u8>) -> u32 {
                 out |= 1 << ((bits * 4 - 4 - j * 4) & 0x1F);
             }
         }
-        wr::<u32>(p8(SPREAD as u32), v as isize * 4, out);
+        spread_slot(v).write(out);
         v += 1;
     }
     let fl = free_list_create(0x5C, 0x400, 4, NODE_HINT);
-    wr::<u32>(pq, FREE_LIST, fl.addr() as u32);
+    RwPalQuant::from(pq).free_list().write(fl.addr() as u32);
     let root = rw_memory_alloc(fl, NODE_HINT);
-    wr::<u32>(pq, ROOT, root.addr() as u32);
+    RwPalQuant::from(pq).root().write(root.addr() as u32);
     for k in 0..16 {
-        wr::<u32>(root, 0x1C + k * 4, 0);
+        child(root, k).write(0);
     }
     1
 }
@@ -103,10 +118,10 @@ pub fn rw_pal_quant_init(pq: GPtr<u8>) -> u32 {
 pub fn pal_quant_octree_insert(pq: GPtr<u8>, mut node: GPtr<u8>, mut path: u32, mut levels: i32) -> GPtr<u8> {
     while levels != 0 {
         let slot = child_slot(node, path);
-        if rd::<u32>(slot, 0) == 0 {
-            wr::<u32>(slot, 0, new_node(pq, levels == 1).addr() as u32);
+        if slot.read() == 0 {
+            slot.write(new_node(pq, levels == 1).addr() as u32);
         }
-        node = p8(rd::<u32>(slot, 0));
+        node = p8(slot.read());
         levels -= 1;
         path >>= 4;
     }
@@ -135,10 +150,10 @@ fn add_weighted(node: GPtr<u8>, c: &Channels, weight: impl Fn() -> f32) {
     let gw = c.g.fmul_m(weight());
     let bw = X87::from_f32(c.b).fmul_m(weight());
     let a = X87::from_f32(c.a).fmul_m(weight()).to_f32();
-    wr::<f32>(node, 4, X87::from_f32(rd(node, 4)).fadd_m(r).to_f32());
-    wr::<f32>(node, 8, X87::from_f32(rd(node, 8)).fadd(gw).to_f32());
-    wr::<f32>(node, 0xC, X87::from_f32(rd(node, 0xC)).fadd(bw).to_f32());
-    wr::<f32>(node, 0x10, X87::from_f32(rd(node, 0x10)).fadd_m(a).to_f32());
+    RwPalQuantStats::from(node).red().write(X87::from_f32(RwPalQuantStats::from(node).red().read()).fadd_m(r).to_f32());
+    RwPalQuantStats::from(node).green().write(X87::from_f32(RwPalQuantStats::from(node).green().read()).fadd(gw).to_f32());
+    RwPalQuantStats::from(node).blue().write(X87::from_f32(RwPalQuantStats::from(node).blue().read()).fadd(bw).to_f32());
+    RwPalQuantStats::from(node).alpha().write(X87::from_f32(RwPalQuantStats::from(node).alpha().read()).fadd_m(a).to_f32());
 }
 
 /// `_rwPalQuantAddPixel(node, colour, weight)` (0x80AD90): the colour's offset inside its leaf cell
@@ -149,15 +164,15 @@ pub fn pal_quant_add_pixel(node: GPtr<u8>, colour: GPtr<u8>, weight: f32) {
     let shift = (8 - depth()) as u32 & 0x1F;
     let mask = if shift >= 8 { 0u8 } else { 1u8 << shift }.wrapping_sub(1);
     let c = channels(colour, mask);
-    wr::<f32>(node, 0, X87::from_f32(weight).fadd_m(rd(node, 0)).to_f32());
+    RwPalQuantStats::from(node).weight().write(X87::from_f32(weight).fadd_m(RwPalQuantStats::from(node).weight().read()).to_f32());
     let sq = X87::from_f32(c.a)
         .fmul_m(c.a)
         .fadd(X87::from_f32(c.b).fmul_m(c.b))
         .fadd(c.g.fmul(c.g))
         .fadd(c.r.fmul(c.r))
         .fmul_m(weight)
-        .fadd_m(rd(node, 0x14));
-    wr::<f32>(node, 0x14, sq.to_f32());
+        .fadd_m(RwPalQuantStats::from(node).variance().read());
+    RwPalQuantStats::from(node).variance().write(sq.to_f32());
     add_weighted(node, &c, || weight);
 }
 
@@ -166,30 +181,30 @@ pub fn pal_quant_add_pixel(node: GPtr<u8>, colour: GPtr<u8>, weight: f32) {
 #[hook(addr = 0x80AA80, conv = cdecl, name = "RwPalQuantAddImage", expect = "83 EC 1C 8B 54 24 24 53",
        route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_add_image(pq: GPtr<u8>, img: GPtr<u8>, weight: f32) {
-    let stride = rd::<i32>(img, 0x10);
-    let palette = rd::<u32>(img, 0x18);
-    let mut row = rd::<u32>(img, 0x14);
-    let d = rd::<i32>(img, 0xC);
+    let stride = RwImage::from(img).stride().read();
+    let palette = RwImage::from(img).palette().bits().read();
+    let mut row = RwImage::from(img).cp_pixels().bits().read();
+    let d = RwImage::from(img).depth().read();
     let step: u32 = match d {
         4 | 8 => 1,
         0x20 => 4,
         _ => return,
     };
-    let mut rows = rd::<i32>(img, 8);
+    let mut rows = RwImage::from(img).height().read();
     while rows != 0 {
         let mut px = row;
-        let mut cols = rd::<i32>(img, 4);
+        let mut cols = RwImage::from(img).width().read();
         while cols != 0 {
-            let colour = if step == 1 { p8(palette.wrapping_add(u32::from(rd::<u8>(p8(px), 0)) * 4)) } else { p8(px) };
+            let colour = if step == 1 { p8(palette.wrapping_add(u32::from(Field::<u8>::at(p8(px)).read()) * 4)) } else { p8(px) };
             let path = colour_path(colour);
             let levels = depth();
-            let mut node = p8(rd::<u32>(pq, ROOT));
+            let mut node = p8(RwPalQuant::from(pq).root().read());
             if levels != 0 {
                 let slot = child_slot(node, path);
-                if rd::<u32>(slot, 0) == 0 {
-                    wr::<u32>(slot, 0, new_node(pq, levels == 1).addr() as u32);
+                if slot.read() == 0 {
+                    slot.write(new_node(pq, levels == 1).addr() as u32);
                 }
-                node = pal_quant_octree_insert(pq, p8(rd::<u32>(slot, 0)), path >> 4, levels - 1);
+                node = pal_quant_octree_insert(pq, p8(slot.read()), path >> 4, levels - 1);
             }
             pal_quant_add_pixel(node, colour, weight);
             px = px.wrapping_add(step);
@@ -205,32 +220,32 @@ pub fn rw_pal_quant_add_image(pq: GPtr<u8>, img: GPtr<u8>, weight: f32) {
 #[hook(addr = 0x80B910, conv = cdecl, name = "FUN_0080b910", expect = "83 EC 20 8B 4C 24 28",
        route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_merge_stats(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) {
-    let var = X87::from_f32(rd(a, 0x14)).fadd_m(rd(b, 0x14)).to_f32();
-    wr::<f32>(dst, 0x14, var);
-    let positive = |p: GPtr<u8>| X87::from_f32(rd(p, 0)).fcom(X87::zero()) == Cmp::Greater;
+    let var = X87::from_f32(RwPalQuantStats::from(a).variance().read()).fadd_m(RwPalQuantStats::from(b).variance().read()).to_f32();
+    RwPalQuantStats::from(dst).variance().write(var);
+    let positive = |p: GPtr<u8>| X87::from_f32(RwPalQuantStats::from(p).weight().read()).fcom(X87::zero()) == Cmp::Greater;
     if positive(a) && positive(b) {
-        let ia = X87::one().fdiv_m(rd(a, 0));
-        let ib = X87::one().fdiv_m(rd(b, 0));
-        let ar = X87::from_f32(rd(a, 4)).fmul(ia);
-        let ag = X87::from_f32(rd(a, 8)).fmul(ia);
-        let ab = X87::from_f32(rd(a, 0xC)).fmul(ia).to_f32();
-        let aa = X87::from_f32(rd(a, 0x10)).fmul(ia).to_f32();
-        let br = X87::from_f32(rd(b, 4)).fmul(ib);
-        let bg = X87::from_f32(rd(b, 8)).fmul(ib).to_f32();
-        let bb = X87::from_f32(rd(b, 0xC)).fmul(ib).to_f32();
-        let ba = X87::from_f32(rd(b, 0x10)).fmul(ib).to_f32();
+        let ia = X87::one().fdiv_m(RwPalQuantStats::from(a).weight().read());
+        let ib = X87::one().fdiv_m(RwPalQuantStats::from(b).weight().read());
+        let ar = X87::from_f32(RwPalQuantStats::from(a).red().read()).fmul(ia);
+        let ag = X87::from_f32(RwPalQuantStats::from(a).green().read()).fmul(ia);
+        let ab = X87::from_f32(RwPalQuantStats::from(a).blue().read()).fmul(ia).to_f32();
+        let aa = X87::from_f32(RwPalQuantStats::from(a).alpha().read()).fmul(ia).to_f32();
+        let br = X87::from_f32(RwPalQuantStats::from(b).red().read()).fmul(ib);
+        let bg = X87::from_f32(RwPalQuantStats::from(b).green().read()).fmul(ib).to_f32();
+        let bb = X87::from_f32(RwPalQuantStats::from(b).blue().read()).fmul(ib).to_f32();
+        let ba = X87::from_f32(RwPalQuantStats::from(b).alpha().read()).fmul(ib).to_f32();
         let dr = ar.fsub(br).to_f32();
         let dg = ag.fsub_m(bg);
         let db = X87::from_f32(ab).fsub_m(bb);
         let da = X87::from_f32(aa).fsub_m(ba);
         let q = da.fmul(da).fadd(db.fmul(db)).fadd(dg.fmul(dg)).fadd(X87::from_f32(dr).fmul_m(dr));
         let t = ib.fadd(ia);
-        wr::<f32>(dst, 0x14, q.fdiv(t).fadd_m(var).to_f32());
+        RwPalQuantStats::from(dst).variance().write(q.fdiv(t).fadd_m(var).to_f32());
     }
     for k in 1..5 {
         wr::<f32>(dst, k * 4, X87::from_f32(rd(a, k * 4)).fadd_m(rd(b, k * 4)).to_f32());
     }
-    wr::<f32>(dst, 0, X87::from_f32(rd(a, 0)).fadd_m(rd(b, 0)).to_f32());
+    RwPalQuantStats::from(dst).weight().write(X87::from_f32(RwPalQuantStats::from(a).weight().read()).fadd_m(RwPalQuantStats::from(b).weight().read()).to_f32());
 }
 
 /// `_rwPalQuantAssignIndices(node, cellColour, levels)` (0x80BCA0): turns the leaves' sums of squares
@@ -248,12 +263,12 @@ pub fn pal_quant_assign_indices(node: GPtr<u8>, cell: GPtr<u8>, levels: i32) -> 
         for i in 0..16u32 {
             let bit = |k: u32| (((i >> k) & 1) << shift) as u8;
             let mut child_cell = [
-                bit(3).wrapping_add(rd(cell, 0)),
-                bit(2).wrapping_add(rd(cell, 1)),
-                bit(1).wrapping_add(rd(cell, 2)),
-                bit(0).wrapping_add(rd(cell, 3)),
+                bit(3).wrapping_add(RwRgba::from(cell).red().read()),
+                bit(2).wrapping_add(RwRgba::from(cell).green().read()),
+                bit(1).wrapping_add(RwRgba::from(cell).blue().read()),
+                bit(0).wrapping_add(RwRgba::from(cell).alpha().read()),
             ];
-            let child = p8(rd::<u32>(node, 0x1C + i as isize * 4));
+            let child = p8(child(node, i).read());
             let r = pal_quant_assign_indices(child, GPtr::from_raw(child_cell.as_mut_ptr()), levels - 1);
             if !r.is_null() {
                 pal_quant_merge_stats(node, node, r);
@@ -261,15 +276,15 @@ pub fn pal_quant_assign_indices(node: GPtr<u8>, cell: GPtr<u8>, levels: i32) -> 
         }
         return node;
     }
-    let (r, gr, b, a) = (X87::from_f32(rd(node, 4)), X87::from_f32(rd(node, 8)), X87::from_f32(rd(node, 0xC)), X87::from_f32(rd(node, 0x10)));
-    let s = r.fmul(r).fadd(gr.fmul(gr)).fadd(b.fmul(b)).fadd(a.fmul(a)).fdiv_m(rd(node, 0));
-    let v = X87::from_f32(rd(node, 0x14)).fsub(s);
-    wr::<f32>(node, 0x14, v.to_f32());
+    let (r, gr, b, a) = (X87::from_f32(RwPalQuantStats::from(node).red().read()), X87::from_f32(RwPalQuantStats::from(node).green().read()), X87::from_f32(RwPalQuantStats::from(node).blue().read()), X87::from_f32(RwPalQuantStats::from(node).alpha().read()));
+    let s = r.fmul(r).fadd(gr.fmul(gr)).fadd(b.fmul(b)).fadd(a.fmul(a)).fdiv_m(RwPalQuantStats::from(node).weight().read());
+    let v = X87::from_f32(RwPalQuantStats::from(node).variance().read()).fsub(s);
+    RwPalQuantStats::from(node).variance().write(v.to_f32());
     if v.fcom(X87::zero()) == Cmp::Less {
-        wr::<u32>(node, 0x14, 0);
+        RwPalQuantStats::from(node).variance().bits().write(0);
     }
     let c = channels(cell, 0xFF);
-    add_weighted(node, &c, || rd::<f32>(node, 0));
+    add_weighted(node, &c, || RwPalQuantStats::from(node).weight().read());
     node
 }
 
@@ -283,7 +298,7 @@ pub fn pal_quant_count_leaves(node: GPtr<u8>, levels: i32) -> i32 {
     if levels < 1 {
         return 1;
     }
-    (0..16).fold(0i32, |n, k| n.wrapping_add(pal_quant_count_leaves(p8(rd::<u32>(node, 0x1C + k * 4)), levels - 1)))
+    (0..16).fold(0i32, |n, k| n.wrapping_add(pal_quant_count_leaves(p8(child(node, k).read()), levels - 1)))
 }
 
 /// `_rwPalQuantFillPalette(node, palette, next, levels)` (0x80BEB0): one palette entry per leaf, in tree
@@ -296,12 +311,12 @@ pub fn pal_quant_fill_palette(node: GPtr<u8>, palette: GPtr<u8>, mut next: i32, 
     }
     if levels > 0 {
         for k in 0..16 {
-            next = pal_quant_fill_palette(p8(rd::<u32>(node, 0x1C + k * 4)), palette, next, levels - 1);
+            next = pal_quant_fill_palette(p8(child(node, k).read()), palette, next, levels - 1);
         }
         return next;
     }
     pal_quant_node_to_colour(palette.byte_add(next.wrapping_mul(4) as isize), node);
-    wr::<u8>(node, 0x18, next as u8);
+    RwPalQuantStats::from(node).index().write(next as u8);
     next.wrapping_add(1)
 }
 
@@ -310,11 +325,11 @@ pub fn pal_quant_fill_palette(node: GPtr<u8>, palette: GPtr<u8>, mut next: i32, 
 #[hook(addr = 0x80B490, conv = cdecl, name = "FUN_0080b490", expect = "83 EC 28 8B 44 24 30",
        route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_node_to_colour(out: GPtr<u8>, s: GPtr<u8>) {
-    let inv = X87::one().fdiv_m(rd(s, 0));
-    let r = X87::from_f32(rd(s, 4)).fmul(inv);
-    let gr = X87::from_f32(rd(s, 8)).fmul(inv).to_f32();
-    let b = X87::from_f32(rd(s, 0xC)).fmul(inv).to_f32();
-    let a = X87::from_f32(rd(s, 0x10)).fmul(inv).to_f32();
+    let inv = X87::one().fdiv_m(RwPalQuantStats::from(s).weight().read());
+    let r = X87::from_f32(RwPalQuantStats::from(s).red().read()).fmul(inv);
+    let gr = X87::from_f32(RwPalQuantStats::from(s).green().read()).fmul(inv).to_f32();
+    let b = X87::from_f32(RwPalQuantStats::from(s).blue().read()).fmul(inv).to_f32();
+    let a = X87::from_f32(RwPalQuantStats::from(s).alpha().read()).fmul(inv).to_f32();
     let r = r.fmul_m(RED_UNWEIGHT);
     let b = X87::from_f32(b).fmul_m(BLUE_UNWEIGHT).to_f32();
     let ir = fistp_chop_f32(r.fmul_m(COLOUR_SCALE).to_f32());
@@ -364,7 +379,7 @@ pub fn pal_quant_box_stats(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx: G
     if levels > 0 {
         for i in 0..16u32 {
             let mut o = child_origin(origin, i, levels - 1);
-            let child = p8(rd::<u32>(node, 0x1C + i as isize * 4));
+            let child = p8(child(node, i).read());
             pal_quant_box_stats(child, GPtr::from_raw(o.as_mut_ptr()), levels - 1, bx, stats);
         }
     }
@@ -382,12 +397,12 @@ pub fn pal_quant_build_boxes(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx:
         return;
     }
     if levels == 0 {
-        wr::<u8>(node, 0x18, index as u8);
+        RwPalQuantStats::from(node).index().write(index as u8);
         return;
     }
     for i in 0..16u32 {
         let mut o = child_origin(origin, i, levels - 1);
-        let child = p8(rd::<u32>(node, 0x1C + i as isize * 4));
+        let child = p8(child(node, i).read());
         pal_quant_build_boxes(child, GPtr::from_raw(o.as_mut_ptr()), levels - 1, bx, index);
     }
 }
@@ -398,7 +413,7 @@ pub fn pal_quant_build_boxes(node: GPtr<u8>, origin: GPtr<i32>, levels: i32, bx:
 #[hook(addr = 0x80BA30, conv = cdecl, name = "FUN_0080ba30", expect = "81 EC 8C 00 00 00 53 55",
        route = "L2", hazards = "heap-writes")]
 pub fn pal_quant_split_cost(root: GPtr<u8>, bx: GPtr<u8>, axis: i32, cuts: GPtr<i32>, stats: GPtr<u8>) -> X87 {
-    let mut best = rd::<f32>(stats, 0x14);
+    let mut best = RwPalQuantStats::from(stats).variance().read();
     let mut half: [i32; 8] = core::array::from_fn(|k| rd::<i32>(bx, k as isize * 4));
     let mut hi = rd::<i32>(bx, 0x10 + axis as isize * 4);
     let mut lo = rd::<i32>(bx, axis as isize * 4);
@@ -410,15 +425,15 @@ pub fn pal_quant_split_cost(root: GPtr<u8>, bx: GPtr<u8>, axis: i32, cuts: GPtr<
         let sp = GPtr::<u32>::from_raw(s.as_mut_ptr()).cast::<u8>();
         pal_quant_box_stats(root, GPtr::from_raw(origin.as_mut_ptr()), depth(), GPtr::<i32>::from_raw(half.as_mut_ptr()).cast(), sp);
         let d: [f32; 5] = core::array::from_fn(|k| X87::from_f32(rd(stats, k as isize * 4)).fsub_m(rd(sp, k as isize * 4)).to_f32());
-        let mut dv = X87::from_f32(rd(stats, 0x14)).fsub_m(rd(sp, 0x14));
+        let mut dv = X87::from_f32(RwPalQuantStats::from(stats).variance().read()).fsub_m(RwPalQuantStats::from(sp).variance().read());
         let positive = |v: f32| X87::from_f32(v).fcom(X87::zero()) == Cmp::Greater;
-        if positive(d[0]) && positive(rd(sp, 0)) {
-            let is = X87::one().fdiv_m(rd(sp, 0));
+        if positive(d[0]) && positive(RwPalQuantStats::from(sp).weight().read()) {
+            let is = X87::one().fdiv_m(RwPalQuantStats::from(sp).weight().read());
             let id = X87::one().fdiv_m(d[0]);
-            let sr = X87::from_f32(rd(sp, 4)).fmul(is);
-            let sg = X87::from_f32(rd(sp, 8)).fmul(is);
-            let sb = X87::from_f32(rd(sp, 0xC)).fmul(is).to_f32();
-            let sa = X87::from_f32(rd(sp, 0x10)).fmul(is).to_f32();
+            let sr = X87::from_f32(RwPalQuantStats::from(sp).red().read()).fmul(is);
+            let sg = X87::from_f32(RwPalQuantStats::from(sp).green().read()).fmul(is);
+            let sb = X87::from_f32(RwPalQuantStats::from(sp).blue().read()).fmul(is).to_f32();
+            let sa = X87::from_f32(RwPalQuantStats::from(sp).alpha().read()).fmul(is).to_f32();
             let dr = X87::from_f32(d[1]).fmul(id);
             let dg = X87::from_f32(d[2]).fmul(id).to_f32();
             let db = X87::from_f32(d[3]).fmul(id).to_f32();
@@ -431,17 +446,17 @@ pub fn pal_quant_split_cost(root: GPtr<u8>, bx: GPtr<u8>, axis: i32, cuts: GPtr<
             dv = dv.fsub(q.fdiv(id.fadd(is)));
         }
         let zero = |v: f32| X87::from_f32(v).fcom(X87::zero()) == Cmp::Equal;
-        if zero(rd(sp, 0)) {
+        if zero(RwPalQuantStats::from(sp).weight().read()) {
             lo = mid;
         } else if zero(d[0]) {
             hi = mid;
         } else {
-            let total = X87::from_f32(rd(sp, 0x14)).fadd(dv);
+            let total = X87::from_f32(RwPalQuantStats::from(sp).variance().read()).fadd(dv);
             if total.fcom(X87::from_f32(best)) == Cmp::Less {
                 best = total.to_f32();
                 wr::<i32>(cuts.cast(), axis as isize * 4, half[4 + axis as usize]);
             }
-            if X87::from_f32(rd(sp, 0x14)).fcom(dv) == Cmp::Less {
+            if X87::from_f32(RwPalQuantStats::from(sp).variance().read()).fcom(dv) == Cmp::Less {
                 lo = mid;
             } else {
                 hi = mid;
@@ -452,21 +467,21 @@ pub fn pal_quant_split_cost(root: GPtr<u8>, bx: GPtr<u8>, axis: i32, cuts: GPtr<
 }
 
 fn boxp(pq: GPtr<u8>, i: i32) -> GPtr<u8> {
-    pq.byte_add(i as isize * 0x20)
+    RwPalQuant::from(pq).boxes().ptr().byte_add(i as isize * 0x20)
 }
 
 fn statp(pq: GPtr<u8>, i: i32) -> GPtr<u8> {
-    pq.byte_add(BOX_STATS + i as isize * 0x1C)
+    RwPalQuant::from(pq).stats().ptr().byte_add(i as isize * 0x1C)
 }
 
-fn varp(pq: GPtr<u8>, i: i32) -> GPtr<u8> {
-    pq.byte_add(BOX_VARIANCE + i as isize * 4)
+fn varp(pq: GPtr<u8>, i: i32) -> Field<f32> {
+    Field::at(RwPalQuant::from(pq).variances().ptr().byte_add(i as isize * 4))
 }
 
 fn box_stats_of(pq: GPtr<u8>, bx: GPtr<u8>, stats: GPtr<u8>) {
     clear_stats(stats);
     let mut origin = [0i32; 4];
-    pal_quant_box_stats(p8(rd::<u32>(pq, ROOT)), GPtr::from_raw(origin.as_mut_ptr()), depth(), bx, stats);
+    pal_quant_box_stats(p8(RwPalQuant::from(pq).root().read()), GPtr::from_raw(origin.as_mut_ptr()), depth(), bx, stats);
 }
 
 /// `RwPalQuantResolvePalette(palette, maxColours, pq)` (0x80AF60): with no more leaves than colours one
@@ -478,11 +493,11 @@ fn box_stats_of(pq: GPtr<u8>, bx: GPtr<u8>, stats: GPtr<u8>) {
        note = "boxes past the last split (only when every variance reached 0) are read from the quantiser as the caller left it")]
 pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -> i32 {
     let mut zero_cell = [0u8; 4];
-    pal_quant_assign_indices(p8(rd::<u32>(pq, ROOT)), GPtr::from_raw(zero_cell.as_mut_ptr()), depth());
+    pal_quant_assign_indices(p8(RwPalQuant::from(pq).root().read()), GPtr::from_raw(zero_cell.as_mut_ptr()), depth());
     for i in 0..max.max(0) as isize {
         wr::<u32>(palette, i * 4, 0);
     }
-    let root = p8(rd::<u32>(pq, ROOT));
+    let root = p8(RwPalQuant::from(pq).root().read());
     let mut leaves = 0i32;
     if !root.is_null() {
         if depth() < 1 {
@@ -490,24 +505,24 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
         } else {
             let levels = depth() - 1;
             for k in 0..16 {
-                leaves = leaves.wrapping_add(pal_quant_count_leaves(p8(rd::<u32>(root, 0x1C + k * 4)), levels));
+                leaves = leaves.wrapping_add(pal_quant_count_leaves(p8(child(root, k).read()), levels));
             }
         }
     }
     if leaves <= max {
-        let root = p8(rd::<u32>(pq, ROOT));
+        let root = p8(RwPalQuant::from(pq).root().read());
         if root.is_null() {
             return leaves;
         }
         if depth() <= 0 {
             pal_quant_node_to_colour(palette, root);
-            wr::<u8>(root, 0x18, 0);
+            RwPalQuantStats::from(root).index().write(0);
             return leaves;
         }
         let levels = depth() - 1;
         let mut next = 0i32;
         for k in 0..16 {
-            next = pal_quant_fill_palette(p8(rd::<u32>(root, 0x1C + k * 4)), palette, next, levels);
+            next = pal_quant_fill_palette(p8(child(root, k).read()), palette, next, levels);
         }
         return leaves;
     }
@@ -518,7 +533,7 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
         wr::<i32>(pq, 0x10 + c * 4, 1 << (depth() as u32 & 0x1F));
     }
     box_stats_of(pq, boxp(pq, 0), statp(pq, 0));
-    wr::<u32>(varp(pq, 0), 0, rd::<u32>(statp(pq, 0), 0x14));
+    varp(pq, 0).bits().write(RwPalQuantStats::from(statp(pq, 0)).variance().bits().read());
     let mut n = 1i32;
     while n < max {
         if n <= 0 {
@@ -527,7 +542,7 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
         let mut top = X87::zero();
         let mut idx = -1i32;
         for i in 0..n {
-            let v = X87::from_f32(rd(varp(pq, i), 0));
+            let v = X87::from_f32(varp(pq, i).read());
             if top.fcom(v) == Cmp::Less {
                 top = v;
                 idx = i;
@@ -536,7 +551,7 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
         if idx == -1 {
             break;
         }
-        let root = p8(rd::<u32>(pq, ROOT));
+        let root = p8(RwPalQuant::from(pq).root().read());
         let (bx, st) = (boxp(pq, idx), statp(pq, idx));
         let mut cuts = [0i32; 4];
         let cp = GPtr::<i32>::from_raw(cuts.as_mut_ptr());
@@ -547,7 +562,7 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
                 j = c;
             }
         }
-        if X87::from_f32(costs[j]).fcom(X87::from_f32(rd(st, 0x14))) == Cmp::Less {
+        if X87::from_f32(costs[j]).fcom(X87::from_f32(RwPalQuantStats::from(st).variance().read())) == Cmp::Less {
             let nb = boxp(pq, n);
             for k in 0..8 {
                 wr::<u32>(nb, k * 4, rd::<u32>(bx, k * 4));
@@ -557,17 +572,17 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
             wr::<i32>(bx, 0x10 + j as isize * 4, cut);
             box_stats_of(pq, bx, st);
             box_stats_of(pq, nb, statp(pq, n));
-            wr::<u32>(varp(pq, idx), 0, rd::<u32>(st, 0x14));
-            wr::<u32>(varp(pq, n), 0, rd::<u32>(statp(pq, n), 0x14));
+            varp(pq, idx).bits().write(RwPalQuantStats::from(st).variance().bits().read());
+            varp(pq, n).bits().write(RwPalQuantStats::from(statp(pq, n)).variance().bits().read());
         } else {
-            wr::<u32>(varp(pq, idx), 0, 0);
+            varp(pq, idx).bits().write(0);
             n -= 1;
         }
         n += 1;
     }
     for i in 0..max.max(0) {
         let mut origin = [0i32; 4];
-        pal_quant_build_boxes(p8(rd::<u32>(pq, ROOT)), GPtr::from_raw(origin.as_mut_ptr()), depth(), boxp(pq, i), i as u32);
+        pal_quant_build_boxes(p8(RwPalQuant::from(pq).root().read()), GPtr::from_raw(origin.as_mut_ptr()), depth(), boxp(pq, i), i as u32);
         pal_quant_node_to_colour(palette.byte_add(i as isize * 4), statp(pq, i));
     }
     max
@@ -578,20 +593,20 @@ pub fn rw_pal_quant_resolve_palette(palette: GPtr<u8>, max: i32, pq: GPtr<u8>) -
        route = "L2", hazards = "none")]
 pub fn pal_quant_lookup(mut node: GPtr<u8>, mut path: u32, mut levels: i32) -> u8 {
     while levels != 0 {
-        node = p8(rd::<u32>(child_slot(node, path), 0));
+        node = p8(child_slot(node, path).read());
         path >>= 4;
         levels -= 1;
     }
-    rd::<u8>(node, 0x18)
+    RwPalQuantStats::from(node).index().read()
 }
 
 fn palette_index(pq: GPtr<u8>, colour: GPtr<u8>) -> u8 {
     let path = colour_path(colour);
-    let root = p8(rd::<u32>(pq, ROOT));
+    let root = p8(RwPalQuant::from(pq).root().read());
     if depth() == 0 {
-        return rd::<u8>(root, 0x18);
+        return RwPalQuantStats::from(root).index().read();
     }
-    pal_quant_lookup(p8(rd::<u32>(child_slot(root, path), 0)), path >> 4, depth() - 1)
+    pal_quant_lookup(p8(child_slot(root, path).read()), path >> 4, depth() - 1)
 }
 
 /// `RwPalQuantMatchImage(dst, dstStride, dstDepth, packed, pq, image)` (0x80BF20): every pixel of a
@@ -600,31 +615,31 @@ fn palette_index(pq: GPtr<u8>, colour: GPtr<u8>) -> u8 {
 #[hook(addr = 0x80BF20, conv = cdecl, name = "RwPalQuantMatchImage", expect = "83 EC 14 8B 44 24 2C",
        route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_match_image(mut dst: GPtr<u8>, dst_stride: i32, dst_depth: u32, packed: u32, pq: GPtr<u8>, img: GPtr<u8>) {
-    let stride = rd::<i32>(img, 0x10);
-    let mut row = rd::<u32>(img, 0x14);
-    let d = rd::<i32>(img, 0xC);
-    let palette = rd::<u32>(img, 0x18);
+    let stride = RwImage::from(img).stride().read();
+    let mut row = RwImage::from(img).cp_pixels().bits().read();
+    let d = RwImage::from(img).depth().read();
+    let palette = RwImage::from(img).palette().bits().read();
     let step: u32 = match d {
         4 | 8 => 1,
         0x20 => 4,
         _ => return,
     };
-    let colour = |px: u32| if step == 1 { p8(palette.wrapping_add(u32::from(rd::<u8>(p8(px), 0)) * 4)) } else { p8(px) };
+    let colour = |px: u32| if step == 1 { p8(palette.wrapping_add(u32::from(Field::<u8>::at(p8(px)).read()) * 4)) } else { p8(px) };
     let nibbles = dst_depth == 4 && packed == 1;
-    let mut rows = rd::<i32>(img, 8);
+    let mut rows = RwImage::from(img).height().read();
     if nibbles {
         while rows != 0 {
             let mut out = dst;
             let mut px = row;
-            let width = rd::<u32>(img, 4);
+            let width = RwImage::from(img).width().read() as u32;
             let mut x = 0u32;
             while x < width {
                 let v = palette_index(pq, colour(px));
-                let o = rd::<u8>(out, 0);
+                let o = Field::<u8>::at(out).read();
                 if x & 1 == 0 {
-                    wr::<u8>(out, 0, o ^ ((o ^ v) & 0xF));
+                    Field::<u8>::at(out).write(o ^ ((o ^ v) & 0xF));
                 } else {
-                    wr::<u8>(out, 0, (o & 0xF) | v << 4);
+                    Field::<u8>::at(out).write((o & 0xF) | v << 4);
                     out = out.byte_add(1);
                 }
                 x += 1;
@@ -639,9 +654,9 @@ pub fn rw_pal_quant_match_image(mut dst: GPtr<u8>, dst_stride: i32, dst_depth: u
     while rows != 0 {
         let mut out = dst;
         let mut px = row;
-        let mut cols = rd::<i32>(img, 4);
+        let mut cols = RwImage::from(img).width().read();
         while cols != 0 {
-            wr::<u8>(out, 0, palette_index(pq, colour(px)));
+            Field::<u8>::at(out).write(palette_index(pq, colour(px)));
             out = out.byte_add(1);
             px = px.wrapping_add(step);
             cols -= 1;
@@ -661,32 +676,35 @@ pub fn pal_quant_free_tree(pq: GPtr<u8>, node: GPtr<u8>, levels: i32) {
     }
     if levels > 0 {
         for k in 0..16 {
-            pal_quant_free_tree(pq, p8(rd::<u32>(node, 0x1C + k * 4)), levels - 1);
+            pal_quant_free_tree(pq, p8(child(node, k).read()), levels - 1);
         }
     }
-    rw_memory_free(p8(rd::<u32>(pq, FREE_LIST)), node);
+    rw_memory_free(p8(RwPalQuant::from(pq).free_list().read()), node);
 }
 
 /// `RwPalQuantTerm(pq)` (0x80C520): the tree and its free list released.
 #[hook(addr = 0x80C520, conv = cdecl, name = "RwPalQuantTerm", expect = "56 57 8B 7C 24 0C",
        route = "L2", hazards = "heap-writes")]
 pub fn rw_pal_quant_term(pq: GPtr<u8>) -> u32 {
-    let root = p8(rd::<u32>(pq, ROOT));
+    let root = p8(RwPalQuant::from(pq).root().read());
     if !root.is_null() {
         let levels = depth();
         if levels > 0 {
             for k in 0..16 {
-                pal_quant_free_tree(pq, p8(rd::<u32>(root, 0x1C + k * 4)), levels - 1);
+                pal_quant_free_tree(pq, p8(child(root, k).read()), levels - 1);
             }
         }
-        rw_memory_free(p8(rd::<u32>(pq, FREE_LIST)), root);
+        rw_memory_free(p8(RwPalQuant::from(pq).free_list().read()), root);
     }
-    let fl = p8(rd::<u32>(pq, FREE_LIST));
-    wr::<u32>(pq, ROOT, 0);
+    let fl = p8(RwPalQuant::from(pq).free_list().read());
+    RwPalQuant::from(pq).root().write(0);
     free_list_destroy(fl)
 }
 
 /// Every `#[hook]` of this module.
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = PALQUANT_GLOBALS;
+
 pub const HOOKS: &[HookReg] = &[
     HOOK_RW_PAL_QUANT_INIT,
     HOOK_PAL_QUANT_OCTREE_INSERT,

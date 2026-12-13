@@ -152,6 +152,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::d3d9rastrender::GLOBALS,
     crate::raster_copy::GLOBALS,
     crate::clumpstream::GLOBALS,
+    crate::palquant::GLOBALS,
     d3d9vsgen::GLOBALS,
     crate::bmp_read::GLOBALS,
     crate::anisot::GLOBALS,
