@@ -18,6 +18,8 @@ use sa_world::bindings::world_clear_scan_codes as clear_scan_codes;
 use sa_core::pool::VEHICLE_POOL;
 use sa_world::world::cworld::CURRENT_SCAN_CODE;
 use sa_core::views::Entity;
+use sa_core::views::Vector;
+use sa_stream::views::ColModel;
 orig! {
     /// `CStencilShadowObject::CreateFor(CEntity*, uint8 type)` (0x711280, `ret 8`)
     fn create_for(o: GPtr<u8>, e: GPtr<u8>, ty: u32) -> u8 = thiscall 0x711280 => unported;
@@ -60,7 +62,7 @@ fn has_shadow_mesh(e: GPtr<u8>) -> bool {
     if cm.is_null() {
         return false;
     }
-    let cd = rd::<GPtr<u8>>(cm, 0x2C);
+    let cd = GPtr::<u8>::from(ColModel::from(cm).col_data().read());
     !cd.is_null() && rd::<u8>(cd, 7) & 4 != 0
 }
 
@@ -153,6 +155,7 @@ fn consider_list(mut node: GPtr<u8>, cam: GPtr<u8>) -> Result<(), ()> {
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk,driving",
        note = "calls the shadow distances 0x711160 / 0x7111F0 (EBX/ESI -> 80-bit ST0) through orig! reg; writes scan codes and the shadow object lists; uses its own argument slot as scratch")]
 pub fn register_stencil_shadows(cam: GPtr<u8>, do_not_create_new: u8) -> u8 {
+    let vector = Vector::from(cam);
     let mut o = GPtr::<u8>::from_addr(ACTIVE_OBJECTS.get() as usize);
     if do_not_create_new != 0 {
         while !o.is_null() {
@@ -210,7 +213,7 @@ pub fn register_stencil_shadows(cam: GPtr<u8>, do_not_create_new: u8) -> u8 {
     if FREE_OBJECTS.get() == 0 {
         return 1;
     }
-    let (px, py) = (rd::<f32>(cam, 0), rd::<f32>(cam, 4));
+    let (px, py) = (vector.x().read(), vector.y().read());
     let min_x = x(px).fsub_m(k(RANGE));
     let min_y = x(py).fsub_m(k(RANGE)).to_f32();
     let max_x = x(px).fadd_m(k(RANGE)).to_f32();

@@ -35,9 +35,10 @@ orig! {
 /// The marker every non-tube kind places: `PlaceMarker(id, 4 (torus), &pos, size, r, g, b, a, period,
 /// fraction, rotateRate (+0xE), fwd, false)`.
 fn place_torus(this: GPtr<u8>, pos: u32, alpha: u32) {
-    place_marker_call(rd::<u32>(this, 4), 4, pos, rd::<u32>(this, 0x2C), u32::from(rd::<u8>(this, 8)),
-        u32::from(rd::<u8>(this, 9)), u32::from(rd::<u8>(this, 0xA)), alpha, u32::from(rd::<u16>(this, 0xC)),
-        rd::<u32>(this, 0x28), u32::from(rd::<u16>(this, 0xE)), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20),
+    let checkpoint = Checkpoint::from(this);
+    place_marker_call(checkpoint.id().read() as u32, 4, pos, rd::<u32>(this, 0x2C), u32::from(checkpoint.colour().r().read()),
+        u32::from(checkpoint.colour().g().read()), u32::from(checkpoint.colour().b().read()), alpha, u32::from(checkpoint.pulse_period().read()),
+        rd::<u32>(this, 0x28), u32::from(checkpoint.rotate_rate().read() as u16), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20),
         rd::<u32>(this, 0x24), 0);
 }
 

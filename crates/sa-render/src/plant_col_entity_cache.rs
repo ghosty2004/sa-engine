@@ -17,6 +17,7 @@ use sa_stream::views::BaseModelInfo;
 use sa_core::view::View;
 pub use sa_core::shared_globals::UNUSED_HEAD;
 pub use sa_core::shared_globals::CLOSE_HEAD;
+use sa_core::views::Vector;
 
 sa_core::globals! {
     list GLOBALS;
@@ -88,6 +89,7 @@ fn within(d: X87) -> (bool, bool) {
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk,driving",
        note = "calls _CalcDistanceSqrToEntity (EBX/ESI -> 80-bit ST0) through orig! reg; writes the scan codes and the entry lists; the sector temporaries go into its own argument slot")]
 pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
+    let vector = Vector::from(cam);
     if fast != 0 {
         let mut e = CLOSE_HEAD.get();
         while !e.is_null() {
@@ -116,7 +118,7 @@ pub fn col_entity_cache_update(cam: GPtr<u8>, fast: u8) -> u8 {
     if UNUSED_HEAD.get() == 0 {
         return 1;
     }
-    let (px, py) = (rd::<f32>(cam, 0), rd::<f32>(cam, 4));
+    let (px, py) = (vector.x().read(), vector.y().read());
     let min_x = x(px).fsub_m(k(RANGE));
     let min_y = x(py).fsub_m(k(RANGE)).to_f32();
     let max_x = x(px).fadd_m(k(RANGE)).to_f32();

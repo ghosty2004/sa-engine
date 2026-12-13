@@ -25,6 +25,7 @@ use sa_world::bindings::get_triangle_point;
 use sa_core::views::Entity;
 use sa_core::view::View;
 use sa_stream::views::BaseModelInfo;
+use crate::views::RealTimeShadow;
 orig! {
     /// `CRealTimeShadow::GetShadowCamera()` (0x7059E0)
     fn get_shadow_camera(rt: GPtr<u8>) -> GPtr<u8> = thiscall 0x7059E0 => unported;
@@ -89,6 +90,7 @@ pub fn cast_shadow_entity_xyz(
     _pp: GPtr<u8>,
     rt: GPtr<u8>,
 ) {
+    let real_time_shadow = RealTimeShadow::from(rt);
     if rt.is_null() {
         return;
     }
@@ -135,9 +137,9 @@ pub fn cast_shadow_entity_xyz(
     let ox = x(front_x).fmul_m(k(MINUS_1_1));
     let oy = x(front_y).fmul_m(k(MINUS_1_1));
     let mut c = [
-        ox.fadd_m(rd::<f32>(rt, 0x3C)).to_f32(),
-        x(rd::<f32>(rt, 0x40)).fadd(oy).to_f32(),
-        x(rd::<f32>(rt, 0x44)).fsub_m(k(HALF)).to_f32(),
+        ox.fadd_m(real_time_shadow.base_sphere().center().x().read()).to_f32(),
+        x(real_time_shadow.base_sphere().center().y().read()).fadd(oy).to_f32(),
+        x(real_time_shadow.base_sphere().center().z().read()).fsub_m(k(HALF)).to_f32(),
     ];
     let mut l = [0f32; 3];
     rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(GPtr::from_raw(l.as_mut_ptr()).cast()), GPtr::<u8>::cast::<f32>(GPtr::from_raw(c.as_mut_ptr()).cast()), 1, eip);

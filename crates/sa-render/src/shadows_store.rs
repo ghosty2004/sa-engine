@@ -20,6 +20,7 @@ use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
 use sa_world::world::common::CAM_VECTOR;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
+use sa_stream::views::ColModel;
 
 sa_core::globals! {
     list GLOBALS;
@@ -139,8 +140,8 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
     let model = i32::from(veh.model_index().read() as i16);
     let col = get_col_model(veh.into());
     let mut scale: u32 = 0x3f80_0000;
-    let mut len = x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4)).to_f32();
-    let mut width = x(rd::<f32>(col, 0xc)).fsub_m(rd::<f32>(col, 0)).to_f32();
+    let mut len = x(ColModel::from(col).bound_box().max().y().read()).fsub_m(ColModel::from(col).bound_box().min().y().read()).to_f32();
+    let mut width = x(ColModel::from(col).bound_box().max().x().read()).fsub_m(ColModel::from(col).bound_box().min().x().read()).to_f32();
     match model_tweak(model) {
         Tweak::Skip => return,
         Tweak::None => {}
@@ -162,7 +163,7 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
             }
         }
     }
-    let off = x(len).fmul_m(0.5).fsub_m(rd::<f32>(col, 0x10)).fmul_m(f32::from_bits(scale));
+    let off = x(len).fmul_m(0.5).fsub_m(ColModel::from(col).bound_box().max().y().read()).fmul_m(f32::from_bits(scale));
     let mat = veh.matrix().get();
     pos[0] = off.fmul_m(mat.forward().x().read()).fsubr_m(pos[0]).to_f32();
     pos[1] = off.fmul_m(mat.forward().y().read()).fsubr_m(pos[1]).to_f32();

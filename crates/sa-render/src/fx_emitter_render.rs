@@ -18,6 +18,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::Cmp;
 
 use crate::common::{g, rd, wr, x, xi};
+use sa_core::views::RwMatrix;
 
 /// `g_fxMan` (`FxManager_c`) and its smoke system pointer `[0xA9AE20]`; `m_bHeatHazeEnabled` 0xA9AF38.
 const FX_MAN: usize = 0xA9AE80;
@@ -265,11 +266,11 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
     for (o, v) in [(0x28, 0x3F80_0000u32), (0x14, 0x3F80_0000), (0, 0x3F80_0000)] {
         wr::<u32>(m, o, v);
     }
-    let flags = rd::<u32>(m, 0xC) | 0x20003;
+    let flags = RwMatrix::from(m).flags().read() | 0x20003;
     for o in [0x10, 8, 4, 0x24, 0x20, 0x18, 0x38, 0x34, 0x30] {
         wr::<u32>(m, o, 0);
     }
-    wr::<u32>(m, 0xC, flags);
+    RwMatrix::from(m).flags().write(flags);
 
     let cam = fv(cam_m, 0x30);
     let trail = if haze { 0 } else { rd::<i32>(info, 0x2C) };

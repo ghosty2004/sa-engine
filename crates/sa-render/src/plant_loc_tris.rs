@@ -26,6 +26,7 @@ use sa_core::view::View;
 use sa_core::views::Entity;
 pub use sa_core::shared_globals::PROC_OBJ_MAN;
 pub use sa_core::shared_globals::UNUSED_LOC_TRI_HEAD;
+use crate::views::PlantColEntEntry;
 
 sa_core::globals! {
     list GLOBALS;
@@ -154,7 +155,8 @@ impl PlantLocTri {
        recs = "grove-walk",
        note = "the plants / objects flags are pushed as dwords whose upper bytes are stack residue (Add reads bit 0); writes the entry's object array and loc-tri lists")]
 pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, end: i32) {
-    let ent = Entity::from(rd::<GPtr<u8>>(entry, 0));
+    let plant_col_ent_entry = PlantColEntEntry::from(entry);
+    let ent = Entity::from(GPtr::<u8>::from(plant_col_ent_entry.entity().read()));
     let cd = rd::<GPtr<u8>>(get_col_model(ent.into()), 0x2c);
     if cd.is_null() {
         return;

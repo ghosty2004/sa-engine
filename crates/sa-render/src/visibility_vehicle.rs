@@ -15,6 +15,8 @@ use crate::bindings::atomic_default_render;
 use crate::bindings::render_atomic_with_alpha;
 use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::dot_with_camera as dot_with_camera_call;
+use sa_core::views::RwMatrix;
+use sa_core::views::RpAtomic;
 
 const ANGLE_TO_CAMERA: usize = 0xC88020;
 const DISTANCE_FROM_CAMERA: usize = 0xC88024;
@@ -48,11 +50,12 @@ fn dot_row(car: GPtr<u8>, off: isize, d: [f32; 3]) -> X87 {
 #[hook(addr = 0x7326D0, conv = cdecl, name = "CVisibilityPlugins::GetDotProductWithCameraVector", expect = "83 EC 0C 8B 44 24 10 D9 40 30",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn dot_with_camera(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> X87 {
+    let m_rw_matrix = RwMatrix::from(m);
     let c = CAMERA_POSN.get();
     let d = [
-        x(rd::<f32>(m, 0x30)).fsub_m(rd::<f32>(c, 0)).to_f32(),
-        x(rd::<f32>(m, 0x34)).fsub_m(rd::<f32>(c, 4)).to_f32(),
-        x(rd::<f32>(m, 0x38)).fsub_m(rd::<f32>(c, 8)).to_f32(),
+        x(m_rw_matrix.pos().x().read()).fsub_m(rd::<f32>(c, 0)).to_f32(),
+        x(m_rw_matrix.pos().y().read()).fsub_m(rd::<f32>(c, 4)).to_f32(),
+        x(m_rw_matrix.pos().z().read()).fsub_m(rd::<f32>(c, 8)).to_f32(),
     ];
     let (cl, ch) = (id as u8, (id >> 8) as u8);
     let mut p = if cl & 0x30 != 0 {
@@ -119,12 +122,13 @@ fn set_unique_materials_by_lod1(atomic: GPtr<u8>) {
 #[hook(addr = 0x7331E0, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleReallyLowDetailCB", expect = "D9 05 24 80 C8 00 56",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_vehicle_really_low_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if dist().fcom(x(k(LOD0_DIST))).c0() {
         return atomic;
     }
     let f = atomic_flags3(atomic);
     f.write(f.read() | 0x20);
-    let clump = rd::<GPtr<u8>>(atomic, 0x3C);
+    let clump = GPtr::<u8>::from(rp_atomic.clump().read());
     let alpha = rd::<i32>(clump, VIS_CLUMP_OFFSET.get() as isize + 4);
     if alpha == 0xFF {
         atomic_default_render(atomic);
@@ -160,17 +164,18 @@ fn hidden_from_camera(id: u32, dot: X87, dot32: f32) -> bool {
 #[hook(addr = 0x733240, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailCB", expect = "51 D9 05 24 80 C8 00 53",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_vehicle_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if dist().fcom(x(k(LOD0_DIST))).test_parity(5) {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
-    let clump_frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4);
+    let clump_frame = rp_atomic.clump().get().object().parent().read();
     let id = atomic_id(atomic);
     let near = dist().fcom(x(k(LOD_SMALL_DIST))).test_any(0x41)
         || id & 0x400 != 0
         || x(k(ANGLE_TO_CAMERA)).fcom(x(k(K_ANGLE))).test_parity(5);
     if !near {
-        let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
+        let a = frame_get_ltm(rp_atomic.object().object().parent().read());
         let b = frame_get_ltm(clump_frame);
         let dot = X87::from_f64_exact(dot_with_camera_call(a, b, id));
         if hidden_from_camera(id, dot, dot.to_f32()) {
@@ -188,12 +193,13 @@ pub fn render_vehicle_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x733F80, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailAlphaCB", expect = "D9 05 24 80 C8 00 83 EC 10",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_vehicle_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if dist().fcom(x(k(LOD0_DIST))).test_parity(5) {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
-    let clump_frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4);
-    let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
+    let clump_frame = rp_atomic.clump().get().object().parent().read();
+    let a = frame_get_ltm(rp_atomic.object().object().parent().read());
     let id = atomic_id(atomic);
     let b = frame_get_ltm(clump_frame);
     let dot = X87::from_f64_exact(dot_with_camera_call(a, b, id)).to_f32();

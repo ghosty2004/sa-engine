@@ -40,6 +40,8 @@ orig! {
 }
 
 use sa_core::field::ptr_of as lp;
+use sa_core::views::Vector;
+use sa_core::views::RpAtomic;
 
 const THE_CAMERA: usize = 0xB6F028;
 const TEMP_VERTS: usize = 0xC4D958;
@@ -305,10 +307,12 @@ pub fn plane_trail_render(this: GPtr<u8>, intensity: u32) {
        route = "L2", hazards = "stack-residue",
        recs = "grove-walk", note = "writes d2 into its own argument slot")]
 pub fn render_roadsign_atomic(atomic: GPtr<u8>, cam: GPtr<u8>) -> GPtr<u8> {
-    let p = rd::<GPtr<u8>>(atomic, 4).byte_add(0x40);
-    let dx = x(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(p, 0));
-    let dy = x(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(p, 4));
-    let dz = x(rd::<f32>(cam, 8)).fsub_m(rd::<f32>(p, 8));
+    let rp_atomic = RpAtomic::from(atomic);
+    let vector = Vector::from(cam);
+    let p = rp_atomic.object().object().parent().read().byte_add(0x40);
+    let dx = x(vector.x().read()).fsub_m(rd::<f32>(p, 0));
+    let dy = x(vector.y().read()).fsub_m(rd::<f32>(p, 4));
+    let dz = x(vector.z().read()).fsub_m(rd::<f32>(p, 8));
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).to_f32();
     if !x(d2).fcom(x(k(0x4874_2400))).test_any(0x41) {
         return atomic;
@@ -319,8 +323,8 @@ pub fn render_roadsign_atomic(atomic: GPtr<u8>, cam: GPtr<u8>) -> GPtr<u8> {
     } else {
         u32::from(x(k(0x4874_2400)).fsub_m(d2).fmul_m(k(0x3687_150F)).fmul_m(k(0x437E_0000)).ftol() as u8)
     };
-    rp_geometry_for_all_materials(rd::<GPtr<u8>>(atomic, 0x18), 0x6FE220, GPtr::from_addr(alpha as usize));
-    atomic_render_cb(rd::<u32>(atomic, 0x48), atomic);
+    rp_geometry_for_all_materials(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x6FE220, GPtr::from_addr(alpha as usize));
+    atomic_render_cb(rp_atomic.render_callback().read(), atomic);
     atomic
 }
 

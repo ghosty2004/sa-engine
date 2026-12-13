@@ -10,6 +10,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{ftol32, g, k, rd, wr, xi};
+use sa_core::views::RwRaster;
+use sa_core::views::RpAtomic;
 
 sa_core::globals! {
     list GLOBALS;
@@ -221,15 +223,17 @@ pub fn get_character_position_in_char_set(c: u8, col: GPtr<u32>, row: GPtr<u32>)
 /// 32x16-byte cells copied from the charset data, `out` unlocked, true. `palette` is unused.
 #[hook(addr = 0x6FDD70, conv = cdecl, name = "CCustomCarPlateMgr::RenderLicenseplateTextToRaster", expect = "83 EC 10 56 8B 74 24 24")]
 pub fn render_licenseplate_text_to_raster(text: GPtr<u8>, charset: GPtr<u8>, _palette: u32, out: GPtr<u8>) -> u8 {
+    let charset_rw_raster = RwRaster::from(charset);
+    let out_rw_raster = RwRaster::from(out);
     let dst0 = GPtr::<u8>::from_addr(rw_raster_lock(out, 0, 5) as usize);
     if dst0.is_null() || CHARSET_LOCKED.get() == 0 {
         return 0;
     }
-    let cs = rd::<i32>(charset, 0x18);
+    let cs = charset_rw_raster.stride().read();
     if cs == 0 {
         return 0;
     }
-    let os = rd::<i32>(out, 0x18);
+    let os = out_rw_raster.stride().read();
     if os == 0 {
         return 0;
     }
@@ -348,7 +352,8 @@ pub fn material_set_carplate_texture_cb(m: GPtr<u8>, text: GPtr<u8>) -> GPtr<u8>
 /// of the atomic's geometry through `MaterialSetCarplateTextureCB`; returns the atomic.
 #[hook(addr = 0x6FE0D0, conv = cdecl, name = "CCustomCarPlateMgr::AtomicSetCarplateTextureCB", expect = "8B 44 24 08 56")]
 pub fn atomic_set_carplate_texture_cb(a: GPtr<u8>, text: u32) -> GPtr<u8> {
-    rp_geometry_for_all_materials(rd::<GPtr<u8>>(a, 0x18), MATERIAL_SET_CB, GPtr::from_addr(text as usize));
+    let rp_atomic = RpAtomic::from(a);
+    rp_geometry_for_all_materials(GPtr::<u8>::from(rp_atomic.geometry().read()), MATERIAL_SET_CB, GPtr::from_addr(text as usize));
     a
 }
 
@@ -383,7 +388,8 @@ pub fn material_upgrade_set_carplate_texture_cb(m: GPtr<u8>, geom: GPtr<u8>) -> 
 /// atomic.
 #[hook(addr = 0x6FDFC0, conv = cdecl, name = "CCustomCarPlateMgr::AtomicUpgradeSetCarplateTextureCB", expect = "56 8B 74 24 08")]
 pub fn atomic_upgrade_set_carplate_texture_cb(a: GPtr<u8>, _data: u32) -> GPtr<u8> {
-    let geom = rd::<GPtr<u8>>(a, 0x18);
+    let rp_atomic = RpAtomic::from(a);
+    let geom = GPtr::<u8>::from(rp_atomic.geometry().read());
     rp_geometry_for_all_materials(geom, MATERIAL_UPGRADE_CB, GPtr::from_addr((geom.addr() as u32) as usize));
     a
 }

@@ -26,6 +26,7 @@ use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise as normalise;
 use sa_world::world::common::CAM_VECTOR;
+use crate::views::ActiveOccluder;
 orig! {
     /// `COccluder::ProcessLineSegment(int corner1, int corner2, CActiveOccluder*)` (0x71e130)
     fn process_line_segment(this: GPtr<u8>, c1: i32, c2: i32, occl: GPtr<u8>) -> u8 = thiscall 0x71e130 => crate::occlusion::process_line_segment;
@@ -129,7 +130,8 @@ fn big_enough(max: usize, min: usize, screen: usize, frac: f32) -> bool {
        recs = "grove-walk,driving",
        note = "FSQRT; SEH frame for the local CMatrix objects (not reproduced: nothing in them throws); the planar path with no zero size (unreachable) would read uninitialised vectors (the port uses zeros)")]
 pub fn process_one_occluder(this: GPtr<u8>, out: GPtr<u8>) -> u8 {
-    wr::<u8>(out, 0x7a, 0);
+    let active_occluder = ActiveOccluder::from(out);
+    active_occluder.lines_used().write(0);
     let q = k(0x3e80_0000);
     let cz = f(xi(size_q(this, 4)).fmul_m(q));
     let cy = f(xi(size_q(this, 2)).fmul_m(q));
@@ -148,7 +150,7 @@ pub fn process_one_occluder(this: GPtr<u8>, out: GPtr<u8>) -> u8 {
     let a8 = xi(size_q(this, 8)).fmul_m(q);
     let aa = xi(size_q(this, 0xa)).fmul_m(q);
     let mag = a6.fmul(a6).fadd(a8.fmul(a8)).fadd(aa.fmul(aa)).fsqrt();
-    wr::<u16>(out, 0x78, ftol32(mag.fsubr_m(g::<f32>(CENTER_ON_SCREEN + 8).read())) as u16);
+    active_occluder.dist_to_cam().write(ftol32(mag.fsubr_m(g::<f32>(CENTER_ON_SCREEN + 8).read())) as u16);
 
     // 2pi / 256 (0x859BBC)
     let ang = |off: isize| f(xi(i32::from(rd::<u8>(this, off))).fmul_m(k(0x3cc9_0fdb)));

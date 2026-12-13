@@ -8,10 +8,11 @@ use sa_core::orig::at_site;
 use sa_world::world::common::cam_pos;
 
 use crate::common::{
-    fx_add_particle, fx_prt_mult_ctor, g, localisation_blood, rd, shadows_add_permanent_shadow, wr, x, xi,
+    fx_add_particle, fx_prt_mult_ctor, g, localisation_blood, shadows_add_permanent_shadow, wr, x, xi,
 };
 use sa_core::rdata;
 use crate::views::Fx;
+use sa_core::views::Vector;
 
 sa_core::globals! {
     list GLOBALS;
@@ -46,14 +47,16 @@ impl Fx {
            route = "L2", hazards = "heap-writes,stack-residue",
            note = "rand at_site 0x49EBA5/0x49EBF6/0x49EC21/0x49EC4C per particle, 0x49ECDF/0x49ED0E, 0x49ED63 or 0x49EDBB; the pos argument slot holds rand temporaries in the original")]
     pub fn add_blood(self, pos: GPtr<u8>, dir: GPtr<u8>, amount: i32, light: f32) {
+        let pos_vector = Vector::from(pos);
+        let dir_vector = Vector::from(dir);
         if localisation_blood() == 0 {
             return;
         }
         let cam = cam_pos();
         let c = |i: i32| cam.wrapping_index(i).read();
-        let dx = x(c(0)).fsub_m(rd::<f32>(pos, 0));
-        let dy = x(c(1)).fsub_m(rd::<f32>(pos, 4));
-        let dz = x(c(2)).fsub_m(rd::<f32>(pos, 8));
+        let dx = x(c(0)).fsub_m(pos_vector.x().read());
+        let dy = x(c(1)).fsub_m(pos_vector.y().read());
+        let dz = x(c(2)).fsub_m(pos_vector.z().read());
         let sq = dx.fmul(dx).fadd(dz.fmul(dz)).fadd(dy.fmul(dy));
         if !sq.fcom(x(g::<f32>(0x85_A6E8).read())).test_any(0x41) {
             return;
@@ -70,9 +73,9 @@ impl Fx {
             wr::<f32>(mp, 0x10, size);
             let k = rdata::ONE_AND_A_HALF.get();
             let mut v = [
-                x(rd::<f32>(dir, 0)).fmul_m(k).to_f32(),
-                x(rd::<f32>(dir, 4)).fmul_m(k).to_f32(),
-                x(rd::<f32>(dir, 8)).fmul_m(k).to_f32(),
+                x(dir_vector.x().read()).fmul_m(k).to_f32(),
+                x(dir_vector.y().read()).fmul_m(k).to_f32(),
+                x(dir_vector.z().read()).fmul_m(k).to_f32(),
             ];
             let f = frac(0x49_EBF6);
             v[0] = f.fadd(f).fsub_m(one).fadd_m(v[0]).to_f32();
@@ -85,11 +88,11 @@ impl Fx {
             fx_add_particle(sys, pos, vp, 0.0f32.to_bits(), mp, (-1.0f32).to_bits(), light, f32::from_bits(0x3F19_999A), 0);
         }
         let h = g::<f32>(0x85_8B8C).read();
-        let hz = x(rd::<f32>(dir, 8)).fmul_m(h).to_f32();
+        let hz = x(dir_vector.z().read()).fmul_m(h).to_f32();
         let mut p = [
-            x(rd::<f32>(dir, 0)).fmul_m(h).fadd_m(rd::<f32>(pos, 0)).to_f32(),
-            x(rd::<f32>(dir, 4)).fmul_m(h).fadd_m(rd::<f32>(pos, 4)).to_f32(),
-            x(hz).fadd_m(rd::<f32>(pos, 8)).to_f32(),
+            x(dir_vector.x().read()).fmul_m(h).fadd_m(pos_vector.x().read()).to_f32(),
+            x(dir_vector.y().read()).fmul_m(h).fadd_m(pos_vector.y().read()).to_f32(),
+            x(hz).fadd_m(pos_vector.z().read()).to_f32(),
         ];
         let (kj, kk) = (g::<f32>(0x85_8CC4).read(), g::<f32>(0x85_8B1C).read());
         p[0] = frac(0x49_ECDF).fmul_m(kj).fsub_m(kk).fadd_m(p[0]).to_f32();

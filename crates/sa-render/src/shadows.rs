@@ -27,6 +27,7 @@ pub use sa_core::bindings::rw_camera_begin_update;
 pub use sa_core::bindings::rw_camera_end_update;
 pub use crate::bindings::shadow_camera_create;
 pub use sa_core::bindings::crt_new as operator_new;
+use sa_core::views::Physical;
 orig! {
     /// `RwRenderStateSet` (`RwEngineInstance` slot 0x20)
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -274,8 +275,9 @@ impl RealTimeShadowManager {
     /// +0x134, flags +4 = 1, +5 = 0. Returns it (or null). gta-reversed has the shadow-0 test inverted.
     #[hook(addr = 0x706970, conv = thiscall, name = "CRealTimeShadowManager::GetRealTimeShadow", expect = "53 55 8B 6C 24 0C", this = "CRealTimeShadowManager")]
     pub fn get_real_time_shadow(self, e: GPtr<u8>) -> GPtr<u8> {
+        let physical = Physical::from(e);
         let mut allow = true;
-        let first = rd::<u8>(e, 0x36) & 7 == 3 && rd::<u32>(e, 0x598) == 0;
+        let first = physical.info().kind().get() == 3 && rd::<u32>(e, 0x598) == 0;
         if !first {
             let focus = u32::from(PLAYER_IN_FOCUS.get());
             let ped: GPtr<u8> = g::<GPtr<u8>>(PLAYERS + (focus * 0x190) as usize).read();

@@ -16,6 +16,7 @@ use crate::bindings::alpha_list_insert_sorted;
 use crate::bindings::atomic_default_render;
 use crate::bindings::dot_with_camera;
 use sa_rwcore::bindings::frame_get_ltm;
+use sa_core::views::RpAtomic;
 
 /// `gVehicleAngleToCamera`, `gVehicleDistanceFromCamera`, `ms_vehicleLod0Dist`... (`CVisibilityPlugins`):
 /// the small-vehicle LOD distance (0xC8802C), the big-vehicle LOD0 distance (0xC88038), `ms_vehicleLod1Dist`
@@ -104,14 +105,15 @@ pub fn render_vehicle_really_low_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr
        expect = "51 D9 05 24 80 C8 00 53",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn render_train_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if beyond_big_lod0() {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
-    let clump_frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4);
+    let clump_frame = rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4);
     let id = atomic_id(atomic);
     if !always_visible(id) {
-        let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
+        let a = frame_get_ltm(rp_atomic.object().object().parent().read());
         let b = frame_get_ltm(clump_frame);
         // `fst dword [local]`, then `fcomp 0.0` on the unrounded ST0
         let dot = X87::from_f64_exact(dot_with_camera(a, b, id));
@@ -133,12 +135,13 @@ pub fn render_train_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
        expect = "D9 05 24 80 C8 00 83 EC 10",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn render_train_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if beyond_big_lod0() {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
-    let clump_frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4);
-    let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
+    let clump_frame = rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4);
+    let a = frame_get_ltm(rp_atomic.object().object().parent().read());
     let id = atomic_id(atomic);
     let b = frame_get_ltm(clump_frame);
     let dot = X87::from_f64_exact(dot_with_camera(a, b, id)).to_f32();

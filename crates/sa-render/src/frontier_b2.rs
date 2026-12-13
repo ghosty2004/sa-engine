@@ -13,6 +13,7 @@ use sa_math::x87::X87;
 use crate::common::{g, rd, wr, x, xi};
 use sa_world::world::common::cam_pos;
 use sa_core::rdata;
+use sa_core::views::Vector;
 
 /// `rand() * (1 / RAND_MAX)` (0x858C7C) at `site`, as the fog code computes it (`fild; fmul`).
 fn rand_unit(site: u32) -> X87 {
@@ -28,10 +29,11 @@ fn rand_unit(site: u32) -> X87 {
        route = "L2", hazards = "none",
        note = "rand sites 0x7137AB 0x7137D0 0x7137F5 0x71384A 0x71387B 0x7138A1")]
 pub fn moving_fog_create(centre: GPtr<u8>) {
+    let vector = Vector::from(centre);
     let Some(i) = (0..0x15Eusize).find(|&i| g::<u8>(0xC6_C158 + i).read() == 0) else {
         return;
     };
-    let c = [rd::<f32>(centre, 0), rd::<f32>(centre, 4), rd::<f32>(centre, 8)];
+    let c = [vector.x().read(), vector.y().read(), vector.z().read()];
     let p = GPtr::<u8>::from_addr(0xC6_C2B8 + 12 * i);
     let k = |a: usize| g::<f32>(a).read();
     wr::<f32>(p, 0, rand_unit(0x71_37AB).fmul_m(k(0x87_283C)).fsub_m(k(0x86_6C50)).to_f32());

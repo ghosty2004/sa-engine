@@ -24,6 +24,7 @@ use sa_world::bindings::rw_im3d_end;
 use crate::bindings::affect_colour_with_lighting;
 use sa_world::bindings::calculate_triangle_planes;
 use sa_world::bindings::get_triangle_point;
+use sa_core::views::Vector;
 
 /// The shadow quad in the entity's frame (4 x (x, y, -), 12 bytes apart).
 const QUAD: usize = 0xc4_b898;
@@ -159,6 +160,7 @@ pub fn cast_shadow_entity_xy(
     side_y: f32, intensity: i16, r: u8, gg: u8, b: u8, z_distance: f32, scale: f32, pp_bunch: GPtr<u32>,
     p_day_night: GPtr<u8>, shadow_type: u32,
 ) {
+    let vector = Vector::from(pos);
     let mut guard = STATIC_GUARD.get();
     for bit in [1u32, 2, 4] {
         if guard & bit == 0 {
@@ -186,9 +188,9 @@ pub fn cast_shadow_entity_xy(
     let m2 = get_matrix(ent);
     let lsy = x(side_x).fmul_m(rd::<f32>(m1, 0x10)).fadd(x(side_y).fmul_m(rd::<f32>(m2, 0x14))).to_f32();
     let ep = ent_pos(ent.into());
-    let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(ep, 0)).to_f32();
+    let dx = x(vector.x().read()).fsub_m(rd::<f32>(ep, 0)).to_f32();
     let ep = ent_pos(ent.into());
-    let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(ep, 4)).to_f32();
+    let dy = x(vector.y().read()).fsub_m(rd::<f32>(ep, 4)).to_f32();
     let m1 = get_matrix(ent);
     let m2 = get_matrix(ent);
     let lpx = x(dy).fmul_m(rd::<f32>(m2, 4)).fadd(x(dx).fmul_m(rd::<f32>(m1, 0))).to_f32();
@@ -208,7 +210,7 @@ pub fn cast_shadow_entity_xy(
     g::<f32>(q(3, 0)).write(a.fsub_m(lsx).to_f32());
     g::<f32>(q(3, 1)).write(x(bys).fsub_m(lsy).to_f32());
     let ep = ent_pos(ent.into());
-    let lz = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(ep, 8)).to_f32();
+    let lz = x(vector.z().read()).fsub_m(rd::<f32>(ep, 8)).to_f32();
     let qf = |i: usize, c: usize| gf(q(i, c));
     let min_x = pick_min(pick_min(qf(0, 0), qf(1, 0)), pick_min(qf(2, 0), qf(3, 0)));
     let max_x = pick_max(pick_max(qf(0, 0), qf(1, 0)), pick_max(qf(2, 0), qf(3, 0)));

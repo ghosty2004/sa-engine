@@ -18,6 +18,7 @@ use crate::common::{ftol32, g, jne, jp, k, rd, wr, x, xi};
 use sa_world::world::common::CAM_VECTOR;
 use crate::views::ActiveOccluder;
 use sa_core::view::View;
+use crate::views::Occluder;
 
 sa_core::globals! {
     list GLOBALS;
@@ -82,13 +83,15 @@ fn lt(a: X87, b: X87) -> bool {
 /// of `a` lies on the inner side of every line of `b`. With no lines in `a`: whether `b` has none either.
 #[hook(addr = 0x71E080, conv = cdecl, name = "COcclusion::OccluderHidesBehind", expect = "8B 54 24 04 8A 42 7A")]
 pub fn occluder_hides_behind(a: GPtr<u8>, b: GPtr<u8>) -> u8 {
-    let na = rd::<i8>(a, 0x7A);
+    let a_active_occluder = ActiveOccluder::from(a);
+    let b_active_occluder = ActiveOccluder::from(b);
+    let na = a_active_occluder.lines_used().read() as i8;
     if na == 0 {
-        return u8::from(rd::<i8>(b, 0x7A) == 0);
+        return u8::from(b_active_occluder.lines_used().read() as i8 == 0);
     }
     for i in 0..i32::from(na) {
         let la = a.byte_add(i as isize * 0x14);
-        let nb = i32::from(rd::<i8>(b, 0x7A));
+        let nb = i32::from(b_active_occluder.lines_used().read() as i8);
         for j in 0..nb {
             let lb = b.byte_add(j as isize * 0x14);
             if lt(side(x(rd::<f32>(la, 0)), x(rd::<f32>(la, 4)), lb), x(k(0))) {
@@ -124,9 +127,10 @@ impl ActiveOccluder {
 /// int16 fields in quarter units. Returns 0 / 1 in EAX.
 #[hook(addr = 0x71F960, conv = thiscall, name = "COccluder::NearCamera", expect = "83 EC 10 0F BF 41 06")]
 pub fn near_camera(this: GPtr<u8>) -> i32 {
+    let occluder = Occluder::from(this);
     let q = k(0x3E80_0000); // 0.25
-    let w = xi(i32::from(rd::<i16>(this, 6))).fmul_m(q);
-    let l = xi(i32::from(rd::<i16>(this, 8))).fmul_m(q).to_f32();
+    let w = xi(i32::from(occluder.length().read())).fmul_m(q);
+    let l = xi(i32::from(occluder.width().read())).fmul_m(q).to_f32();
     // `fcom` + `test ah, 0x41` + `je`: keep the width when it is greater.
     let r = if jne(w, x(l), 0x41) { x(l) } else { w };
     let cx = xi(i32::from(rd::<i16>(this, 0))).fmul_m(q);
@@ -467,6 +471,7 @@ fn copy_coors(c: i32, out: &mut [f32; 3]) {
 /// (`cl = flags[corner1]`) is inlined.
 #[hook(addr = 0x71E130, conv = thiscall, name = "COccluder::ProcessLineSegment", expect = "8B 44 24 04 90 E9 1F 36 CE FF")]
 pub fn process_line_segment(_this: GPtr<u8>, c1: i32, c2: i32, occl: GPtr<u8>) -> u8 {
+    let active_occluder = ActiveOccluder::from(occl);
     let flags = CORNER_FLAGS.ptr().cast::<u8>();
     let f1 = rd::<u8>(flags, c1 as isize);
     if f1 == 0 && rd::<u8>(flags, c2 as isize) == 0 {
@@ -516,7 +521,7 @@ pub fn process_line_segment(_this: GPtr<u8>, c1: i32, c2: i32, occl: GPtr<u8>) -
     wr::<f32>(line(occl), 8, dirx);
     wr::<f32>(line(occl), 0xC, diry);
     if does_infinite_line_touch_screen(ox.to_bits(), oy.to_bits(), dirx.to_bits(), diry.to_bits()) != 0 {
-        wr::<i8>(occl, 0x7A, rd::<i8>(occl, 0x7A).wrapping_add(1));
+        active_occluder.lines_used().write(((active_occluder.lines_used().read() as i8).wrapping_add(1)) as u8);
         return 0;
     }
     let half = k(0x3F00_0000);

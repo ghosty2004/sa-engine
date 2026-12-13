@@ -16,6 +16,7 @@ use sa_core::rdata;
 use sa_world::views::Rope;
 use sa_core::views::EntityFlags;
 use sa_core::view::View;
+use sa_core::views::Entity;
 
 sa_core::globals! {
     list GLOBALS;
@@ -297,6 +298,7 @@ pub const HOOKS: &[HookReg] = &[
 #[hook(addr = 0x5569C0, conv = thiscall, name = "CRope::PickUpObject", this = "CRope", expect = "83 EC 18 53 56 8B D9",
        unverified = "frontier2-c19", route = "L2", hazards = "heap-writes")]
 pub fn rope_pick_up_object(this: Rope, obj: GPtr<u8>) {
+    let entity = Entity::from(obj);
     let slot = this.ptr().byte_add(0x318);
     let cur = rd::<GPtr<u8>>(slot, 0);
     if cur == obj {
@@ -307,7 +309,7 @@ pub fn rope_pick_up_object(this: Rope, obj: GPtr<u8>) {
     }
     wr::<u32>(slot, 0, obj.addr() as u32);
     entity_register_reference(obj.into(), slot);
-    let mi = g::<u32>(MODEL_INFO_PTRS + 4 * rd::<i16>(obj, 0x22) as i32 as isize as usize).read();
+    let mi = g::<u32>(MODEL_INFO_PTRS + 4 * entity.model_index().read() as i16 as i32 as isize as usize).read();
     let col = GPtr::<u8>::from_addr(rd::<u32>(GPtr::from_addr(mi as usize), 0x14) as usize);
     let mut v = [0u32, 0, fcopy(rd::<f32>(col, 0x14)).to_bits()];
     let mut out = [0u32; 3];

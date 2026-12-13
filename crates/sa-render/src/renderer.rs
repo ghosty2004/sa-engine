@@ -15,6 +15,8 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, jne, jp, k, rd, wr, x, xi};
+use sa_core::views::PhysicalFlags;
+use sa_core::views::Physical;
 
 sa_core::globals! {
     list GLOBALS;
@@ -275,7 +277,8 @@ pub fn render_one_non_road(e: Entity) {
 /// `CRenderer::RemoveVehiclePedLights(CPhysical*)` (0x553390): tail jump unless `bRenderScorched`.
 #[hook(addr = 0x553390, conv = cdecl, name = "CRenderer::RemoveVehiclePedLights", expect = "8B 44 24 04 F7 40 40 00 00 00 20")]
 pub fn remove_vehicle_ped_lights(e: GPtr<u8>) {
-    if rd::<u32>(e, 0x40) & 0x2000_0000 == 0 {
+    let physical = Physical::from(e);
+    if !physical.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
         remove_lights_affecting_object();
     }
 }
@@ -695,8 +698,9 @@ use sa_math::fpu::st0;
 /// 0x403C1B); its callers reach it through `orig!`. Registered as a phase B `#[native]` (STD-9).
 #[sa_core::native(addr = 0x553E40, conv = cdecl, name = "CRenderer::SetupLightingForEntity")]
 pub fn setup_lighting_for_entity(e: GPtr<u8>) -> u8 {
+    let physical = Physical::from(e);
     set_fx_env_map_light_mult(0x3F80_0000);
-    if rd::<u32>(e, 0x40) & 0x2000_0000 != 0 {
+    if physical.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
         world_replace_normal_lights_with_scorched(SCENE_WORLD.get(), f32::from_bits(0x3E38_51EC));
         return 0;
     }

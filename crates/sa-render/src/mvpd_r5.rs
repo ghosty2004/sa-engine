@@ -11,6 +11,7 @@ use sa_math::x87::X87;
 use crate::common::{g, jp, rd, wr, x};
 
 use crate::bindings::sprite_flush_sprite_buffer;
+use crate::views::PlantColEntEntry;
 
 /// `CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(CVector pos, float w, float h, uint8 r, g, b,
 /// int16 intensity, float recipNearZ, float angle, uint8 alpha)` (0x70EAB0): 3D mode (0xC6A15C = 0); the
@@ -172,12 +173,13 @@ orig! {
        route = "L2", hazards = "heap-writes,ax-al-return",
        recs = "grove-walk", note = "may allocate the entity matrix; bool in AL")]
 pub fn plant_process_entry_collision_data_sections(entry: GPtr<u8>, center: GPtr<u8>, max: u32) -> u8 {
-    let e = Entity::from(rd::<GPtr<u8>>(entry, 0));
+    let plant_col_ent_entry = PlantColEntEntry::from(entry);
+    let e = Entity::from(GPtr::<u8>::from(plant_col_ent_entry.entity().read()));
     let cd = rd::<GPtr<u8>>(get_col_model(e.into()), 0x2C);
     if cd.is_null() {
         return 0;
     }
-    let n = i32::from(rd::<u16>(entry, 8));
+    let n = i32::from(plant_col_ent_entry.num_triangles().read());
     if i32::from(rd::<i16>(cd, 4)) != n {
         return 0;
     }
@@ -232,10 +234,11 @@ fn len2_zyx(v: [X87; 3]) -> X87 {
        route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "releases plant loc tris (pool) and sets their flags")]
 pub fn plant_remove_loc_tris_port(entry: GPtr<u8>, center: GPtr<u8>, max: u32, first: i32, last: i32) {
-    get_col_model(rd::<GPtr<u8>>(entry, 0));
+    let plant_col_ent_entry = PlantColEntEntry::from(entry);
+    get_col_model(GPtr::<u8>::from(plant_col_ent_entry.entity().read()));
     let mut i = first;
     while i <= last {
-        let slot = || rd::<GPtr<u8>>(entry, 4).cast::<GPtr<u8>>().wrapping_index(i);
+        let slot = || plant_col_ent_entry.objects().read().cast::<GPtr<u8>>().wrapping_index(i);
         let t = slot().read();
         if !t.is_null() {
             let fl = rd::<u8>(t, 0x48);

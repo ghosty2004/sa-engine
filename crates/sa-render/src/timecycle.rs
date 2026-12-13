@@ -1071,6 +1071,8 @@ impl ColourSet {
     /// aliases an input). The original uses its `ignoreSky` argument slot as scratch (stack only).
     #[hook(addr = 0x55F870, conv = thiscall, name = "CColourSet::Interpolate", expect = "8A 44 24 14 84 C0")]
     pub fn interpolate(self, a: GPtr<u8>, b: GPtr<u8>, fa: u32, fb: u32, ignore_sky: u32) {
+        let a_colour_set = ColourSet::from(a);
+        let b_colour_set = ColourSet::from(b);
         let (fa, fb) = (f32::from_bits(fa), f32::from_bits(fb));
         let wu = |o: isize| {
             let r = xi(i32::from(rd::<u16>(a, o))).fmul_m(fa).fadd(xi(i32::from(rd::<u16>(b, o))).fmul_m(fb));
@@ -1102,7 +1104,7 @@ impl ColourSet {
         for o in [0x50, 0x54, 0x78, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x94, 0x58, 0x98] {
             fl(o);
         }
-        let r = xi(rd::<i32>(a, 0x9C)).fmul_m(fa).fadd(xi(rd::<i32>(b, 0x9C)).fmul_m(fb));
+        let r = xi(a_colour_set.high_light_min_intensity().read()).fmul_m(fa).fadd(xi(b_colour_set.high_light_min_intensity().read()).fmul_m(fb));
         self.high_light_min_intensity().write(ftol32(r));
         wu(0xA0);
         for o in [0xA4, 0xA8, 0x68, 0x6C, 0x70, 0x74] {

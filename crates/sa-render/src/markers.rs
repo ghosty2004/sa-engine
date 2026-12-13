@@ -22,6 +22,7 @@ use sa_world::world::common::CAMERA_VIEW_MATRIX;
 use crate::views::Marker3d;
 use sa_core::view::View;
 use sa_core::views::Entity;
+use sa_core::views::RpAtomic;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1090,7 +1091,8 @@ pub fn user_3d_marker_delete_all() {
 /// `m_user3dMarkerColor`; returns null.
 #[hook(addr = 0x7210D0, conv = cdecl, name = "C3dMarkers::User3dMarkerAtomicCB", expect = "8B 44 24 04 8B 48 18")]
 pub fn user_3d_marker_atomic_cb(atomic: GPtr<u8>, _data: u32) -> GPtr<u8> {
-    let mat = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x18), 0x20), 0);
+    let rp_atomic = RpAtomic::from(atomic);
+    let mat = rd::<GPtr<u8>>(rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x20), 0);
     wr::<u32>(mat, 4, USER_MARKER_COLOUR.get());
     GPtr::NULL
 }

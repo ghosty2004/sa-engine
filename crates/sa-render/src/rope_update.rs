@@ -191,6 +191,7 @@ fn hook_to_pickup_point(rope: Rope, fr: &mut Frame, e: GPtr<u8>) {
        note = "the frame's reused stack slots are modelled (Frame); two direct rand calls at 0x557700 / 0x55771D; \
                _CIpow through orig::x87_binary (libm in phases B/C)")]
 pub fn rope_update(rope: GPtr<u8>) {
+    let rope_view = Rope::from(rope);
     let mut fr = Frame([0; 0x150 / 4]);
     fr.setd(0x20, rope.addr() as u32);
     let ts = c(TIME_STEP);
@@ -201,48 +202,48 @@ pub fn rope_update(rope: GPtr<u8>) {
         let m = g::<u32>(CAMERA_MATRIX).read();
         if m != 0 { g::<u8>(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() }
     };
-    let a = x(rd::<f32>(cp, 4)).fsub_m(rd::<f32>(rope, 4));
-    let b = x(rd::<f32>(cp, 0)).fsub_m(rd::<f32>(rope, 0));
+    let a = x(rd::<f32>(cp, 4)).fsub_m(rope_view.segments().at(0).y().read());
+    let b = x(rd::<f32>(cp, 0)).fsub_m(rope_view.segments().at(0).x().read());
     if b.fmul(b).fadd(a.fmul(a)).fsqrt().fcom(x(rdata::TWO_HUNDRED.get())).test_parity(0x05) {
         return;
     }
-    let flags = rd::<u8>(rope, 0x327);
-    if flags & 1 == 0 && g::<u32>(TIME_MS).read() > rd::<u32>(rope, 0x320) {
-        let sz = x(ts).fmul_m(rdata::THREE_OVER_2000.get()).fsubr_m(rd::<f32>(rope, 0x188));
-        wr::<f32>(rope, 0x188, f32_of(sz));
-        let vz = x(ts).fmul_m(rd::<f32>(rope, 0x188));
-        let vy = x(ts).fmul_m(rd::<f32>(rope, 0x184));
-        let vx = x(ts).fmul_m(rd::<f32>(rope, 0x180));
-        wr::<f32>(rope, 0, f32_of(vx.fadd_m(rd::<f32>(rope, 0))));
-        wr::<f32>(rope, 4, f32_of(vy.fadd_m(rd::<f32>(rope, 4))));
-        wr::<f32>(rope, 8, f32_of(vz.fadd_m(rd::<f32>(rope, 8))));
+    let flags = rope_view.flags2().read();
+    if flags & 1 == 0 && g::<u32>(TIME_MS).read() > rope_view.time().read() {
+        let sz = x(ts).fmul_m(rdata::THREE_OVER_2000.get()).fsubr_m(rope_view.speed().at(0).z().read());
+        rope_view.speed().at(0).z().write(f32_of(sz));
+        let vz = x(ts).fmul_m(rope_view.speed().at(0).z().read());
+        let vy = x(ts).fmul_m(rope_view.speed().at(0).y().read());
+        let vx = x(ts).fmul_m(rope_view.speed().at(0).x().read());
+        rope_view.segments().at(0).x().write(f32_of(vx.fadd_m(rope_view.segments().at(0).x().read())));
+        rope_view.segments().at(0).y().write(f32_of(vy.fadd_m(rope_view.segments().at(0).y().read())));
+        rope_view.segments().at(0).z().write(f32_of(vz.fadd_m(rope_view.segments().at(0).z().read())));
     }
     if flags & 4 != 0 && g::<u32>(FRAME_COUNTER).read() & 7 == 2 {
         let z = find_ground_z_for_3d_coord(rd(rope, 0), rd(rope, 4), rd(rope, 8), GPtr::NULL, GPtr::NULL);
-        wr::<f32>(rope, 0x304, f32_of(X87::from_f64_exact(z)));
+        rope_view.ground_z().write(f32_of(X87::from_f64_exact(z)));
     }
-    if rd::<u8>(rope, 0x327) & 4 != 0 {
-        let att = rd::<GPtr<u8>>(rope, 0x318);
+    if rope_view.flags2().read() & 4 != 0 {
+        let att = GPtr::<u8>::from(rope_view.rope_attach_object().read());
         if !att.is_null() {
-            let m = i32::from(rd::<i16>(att, 0x22));
-            if rd::<u8>(att, 0x36) & 7 == 2 || [0x8CD6C8, 0x8CD6CC, 0x8CD6D0, 0x8CD6D8].iter().any(|&a| mi(a) == m) {
-                let hz = rd::<f32>(pos_ptr(rd::<GPtr<u8>>(rope, 0x314)), 8);
-                wr::<f32>(rope, 0x304, f32_of(x(hz).fsub_m(c(0x858B8C))));
+            let m = i32::from(Entity::from(att).model_index().read() as i16);
+            if Entity::from(att).info().kind().get() == 2 || [0x8CD6C8, 0x8CD6CC, 0x8CD6D0, 0x8CD6D8].iter().any(|&a| mi(a) == m) {
+                let hz = rd::<f32>(pos_ptr(GPtr::<u8>::from(rope_view.attached_entity().read())), 8);
+                rope_view.ground_z().write(f32_of(x(hz).fsub_m(c(0x858B8C))));
             }
         }
     }
     segments(rope, &mut fr, ts);
     // types other than 1..7 skip to the end (0x557951)
-    if matches!(rd::<u8>(rope, 0x325), 1..=7) {
+    if matches!(rope_view.kind().read(), 1..=7) {
         controls(rope, &mut fr, ts);
         hanging(rope, &mut fr);
         pickup(rope, &mut fr);
     }
     // 0x558CA3 / 0x405FA5
-    if rd::<u8>(rope, 0x327) & 1 == 0 && !x(rd::<f32>(rope, 8)).fcom(x(rdata::MINUS_FIFTY.get())).test_parity(0x05) {
+    if rope_view.flags2().read() & 1 == 0 && !x(rope_view.segments().at(0).z().read()).fcom(x(rdata::MINUS_FIFTY.get())).test_parity(0x05) {
         rope_remove(rope.into());
     }
-    wr::<u8>(rope, 0x327, rd::<u8>(rope, 0x327) & 0xFE);
+    rope_view.flags2().write(rope_view.flags2().read() & 0xFE);
 }
 
 /// The free segments (0x5576AD), `k = count + 1 ..= 31`.

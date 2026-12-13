@@ -46,6 +46,7 @@ pub use sa_rwcore::bindings::object_has_frame_set_frame as rw_object_has_frame_s
 pub use sa_rwcore::bindings::rp_light_create;
 pub use sa_core::bindings::rp_light_set_color;
 pub use sa_core::bindings::rw_camera_set_view_window;
+use sa_core::views::Physical;
 orig! {
     /// `Light::RemoveExtraDirectionalLights(RpWorld*)` (0x7359E0)
     pub fn remove_extra_directional_lights(world: GPtr<u8>) = cdecl 0x7359E0 => unported;
@@ -325,12 +326,13 @@ impl ShadowCamera {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the entity's shadow object (heap)")]
 pub fn real_time_shadow_manager_do_shadow_this_frame(this: GPtr<u8>, e: GPtr<u8>) {
-    let ped = rd::<u8>(e, 0x36) & 7 == 3 && rd::<u32>(e, 0x598) == 0;
+    let physical = Physical::from(e);
+    let ped = physical.info().kind().get() == 3 && rd::<u32>(e, 0x598) == 0;
     let fx = GPtr::<u8>::from_addr(0xA9AE00);
     if fx_get_fx_quality(fx) as i32 != 3 && (fx_get_fx_quality(fx) as i32 != 2 || !ped) {
         return;
     }
-    let shadow = rd::<GPtr<u8>>(e, 0x134);
+    let shadow = physical.shadow_data().read();
     if !shadow.is_null() {
         wr::<u8>(shadow, 4, 1);
         return;

@@ -92,7 +92,8 @@ fn is_glass_model(e: Entity) -> bool {
 /// path clears only AL (`xor al, al`; EAX keeps the entity's upper bytes); callers test AL.
 #[hook(addr = 0x46A760, conv = cdecl, name = "CGlass::IsObjectGlass", expect = "8B 44 24 04 8A 48 36")]
 pub fn is_object_glass(e: GPtr<u8>) -> u8 {
-    if rd::<u8>(e, 0x36) & 7 != 4 {
+    let entity = Entity::from(e);
+    if entity.info().kind().get() != 4 {
         return 0;
     }
     u8::from(is_glass_model(e.into()))
@@ -476,11 +477,12 @@ pub fn was_glass_hit_by_bullet(e: GPtr<u8>, px: u32, py: u32, pz: u32) {
 /// (`+0x140 |= 0x10`).
 #[hook(addr = 0x71AF70, conv = cdecl, name = "CGlass::WindowRespondsToSoftCollision", expect = "56 8B 74 24 08")]
 pub fn window_responds_to_soft_collision(e: GPtr<u8>, force: f32) {
-    if rd::<u8>(e, 0x1C) & 1 == 0 || jne(x(force), x(k(0x4248_0000)), 0x41) || rd::<u8>(e, 0x140) & 0x10 != 0
+    let entity = Entity::from(e);
+    if !entity.flags().byte_intersects(EntityFlags::USES_COLLISION) || jne(x(force), x(k(0x4248_0000)), 0x41) || rd::<u8>(e, 0x140) & 0x10 != 0
     {
         return;
     }
-    let m = rd::<GPtr<u8>>(e, 0x14);
+    let m = GPtr::<u8>::from(entity.matrix().read());
     let pos = if m.is_null() {
         e.byte_add(4)
     } else {

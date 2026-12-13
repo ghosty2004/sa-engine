@@ -14,6 +14,7 @@ use sa_world::bindings::rw_im3d_transform;
 use sa_world::bindings::entity_get_col_model as get_col_model;
 use sa_core::bindings::little_test;
 use sa_world::bindings::rw_im3d_end;
+use sa_stream::views::ColModel;
 orig! {
     /// `CBoat::FillBoatList()` (0x6F2710)
     fn fill_boat_list() = cdecl 0x6F2710 => unported;
@@ -74,7 +75,7 @@ pub fn render_boat_wakes() {
         let mut dir_x = rd::<f32>(m, 0x10); // [esp+0x40]
         let mut dir_y = rd::<f32>(m, 0x14); // [esp+0x44]
         let col = get_col_model(boat);
-        let mut half = x(rd::<f32>(col, 0xC)).fmul_m(k(0x3F26_6666)).to_f32(); // [esp+0x10]
+        let mut half = x(ColModel::from(col).bound_box().max().x().read()).fmul_m(k(0x3F26_6666)).to_f32(); // [esp+0x10]
         if rd::<u16>(boat, 0x22) == 0x1CC {
             half = x(half).fmul_m(k(0x3ECC_CCCD)).to_f32();
         }

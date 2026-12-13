@@ -13,6 +13,8 @@ use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::render_atomic_with_alpha as render_atomic_with_alpha_call;
 use crate::render_buffer_store::CAMERA_POSN;
 use crate::rwplugins::VIS_CLUMP_OFFSET;
+use sa_core::views::RpClump;
+use sa_core::views::RpAtomic;
 
 sa_core::globals! {
     list GLOBALS;
@@ -28,13 +30,14 @@ sa_core::globals! {
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "the original's 0x98-byte alpha buffer overflows past 152 materials; the port's holds 256")]
 pub fn render_atomic_with_alpha(atomic: GPtr<u8>, alpha: i32) {
-    let geo = rd::<GPtr<u8>>(atomic, 0x18);
-    let flags = rd::<u32>(geo, 8);
-    wr::<u32>(geo, 8, flags | 0x40);
+    let rp_atomic = RpAtomic::from(atomic);
+    let geo = rp_atomic.geometry().get();
+    let flags = geo.flags().read();
+    geo.flags().write(flags | 0x40);
     let mut saved = [0u8; 256];
     let mut n = 0usize;
-    while (n as i32) < rd::<i32>(geo, 0x24) {
-        let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(geo, 0x20), 4 * n as isize);
+    while (n as i32) < geo.material_list().num_materials().read() {
+        let m = rd::<GPtr<u8>>(geo.material_list().materials().read(), 4 * n as isize);
         let a = rd::<u8>(m, 7);
         saved[n & 0xFF] = a;
         if i32::from(a) > alpha {
@@ -44,11 +47,11 @@ pub fn render_atomic_with_alpha(atomic: GPtr<u8>, alpha: i32) {
     }
     atomic_default_render(atomic);
     while n != 0 {
-        let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(geo, 0x20), 4 * (n as isize - 1));
+        let m = rd::<GPtr<u8>>(geo.material_list().materials().read(), 4 * (n as isize - 1));
         wr::<u8>(m, 7, saved[(n - 1) & 0xFF]);
         n -= 1;
     }
-    wr::<u32>(geo, 8, flags);
+    geo.flags().write(flags);
 }
 
 /// `CVisibilityPlugins::RenderPedCB(RpAtomic*)` (0x7335B0, cdecl): the clump (+0x3C) frame's LTM position against the
@@ -57,8 +60,9 @@ pub fn render_atomic_with_alpha(atomic: GPtr<u8>, alpha: i32) {
 #[hook(addr = 0x7335B0, conv = cdecl, name = "CVisibilityPlugins::RenderPedCB", expect = "56 57 8B 7C 24 0C 8B 77 3C",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_ped_cb(atomic: GPtr<u8>) -> GPtr<u8> {
-    let clump = rd::<GPtr<u8>>(atomic, 0x3C);
-    let m = frame_get_ltm(rd::<GPtr<u8>>(clump, 4)).byte_add(0x30);
+    let rp_atomic = RpAtomic::from(atomic);
+    let clump = GPtr::<u8>::from(rp_atomic.clump().read());
+    let m = frame_get_ltm(RpClump::from(clump).object().parent().read()).byte_add(0x30);
     let cam = CAMERA_POSN.get();
     let d = |o: isize| X87::from_f32(rd::<f32>(m, o)).fsub_m(rd::<f32>(cam, o));
     let (dx, dy, dz) = (d(0), d(4), d(8));

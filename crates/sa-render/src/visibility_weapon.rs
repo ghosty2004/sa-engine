@@ -26,6 +26,7 @@ use crate::rwplugins::VIS_FRAME_OFFSET;
 use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::views::RpAtomic;
 
 sa_core::globals! {
     list GLOBALS;
@@ -122,7 +123,8 @@ pub fn render_weapon_peds_for_pc() {
 #[hook(addr = 0x733670, conv = cdecl, name = "CVisibilityPlugins::RenderWeaponCB", expect = "8B 0D 90 60 8D 00 56 57 8B 7C",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_weapon_cb(atomic: GPtr<u8>) -> GPtr<u8> {
-    let frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4);
+    let rp_atomic = RpAtomic::from(atomic);
+    let frame = rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4);
     let mi = rd::<GPtr<u8>>(frame, VIS_FRAME_OFFSET.get() as isize);
     let pos = frame_get_ltm(frame).byte_add(0x30);
     let cam = CAMERA_POSN.get();

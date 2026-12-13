@@ -50,6 +50,10 @@ orig! {
 
 use crate::bindings::set_center_o;
 use crate::bindings::store_shadow_to_be_rendered as store_shadow_to_be_rendered_tex_o;
+use sa_core::views::Vector;
+use sa_core::views::RwRaster;
+use sa_core::views::Physical;
+use sa_stream::views::ColModel;
 orig! {
     /// `CShadowCamera::Im2DRenderQuad` (0x705A20)
     #[allow(clippy::too_many_arguments)]
@@ -380,11 +384,12 @@ impl ShadowCamera {
            unverified = "mvpd-render-1-r", route = "L2", hazards = "heap-writes",
            note = "switches the RwCamera frame buffer (+0x60) back and forth (RW heap)")]
     pub fn raster_blur(self, src: GPtr<u8>, passes: i32) -> GPtr<u8> {
+        let rw_raster = RwRaster::from(src);
         let cam0 = self.rw_camera().read();
         if cam0.is_null() {
             return GPtr::NULL;
         }
-        let w = X87::from_i32(rd::<i32>(src, 0xC)).to_f32();
+        let w = X87::from_i32(rw_raster.width().read()).to_f32();
         let orig_fb = rd::<u32>(cam0, 0x60);
         let inv_w = x(k(K_ONE)).fdiv_m(w).to_f32();
         let r = x(rd::<f32>(cam0, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
@@ -434,7 +439,8 @@ impl ShadowCamera {
            route = "L2", hazards = "heap-writes,stack-residue",
            note = "overwrites its argument slot with 1/nearPlane (f32); switches the RwCamera frame buffer")]
     pub fn draw_blurry_raster2(self, raster: GPtr<u8>) -> GPtr<u8> {
-        let w = X87::from_i32(rd::<i32>(raster, 0xC)).to_f32().to_bits();
+        let rw_raster = RwRaster::from(raster);
+        let w = X87::from_i32(rw_raster.width().read()).to_f32().to_bits();
         let cam = self.rw_camera().read();
         let orig_fb = rd::<u32>(cam, 0x60);
         let r = x(rd::<f32>(cam, 0x80)).fdivr_m(k(K_ONE)).to_f32().to_bits();
@@ -651,14 +657,15 @@ pub fn store_shadow_to_be_rendered_tex(ty: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx
        recs = "grove-walk",
        note = "FSQRT and FPATAN; the original writes temporaries (distance, colour, CalcPedShadowValues outputs) into its own argument slots")]
 pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32) {
-    let rts = rd::<GPtr<u8>>(e, 0x134);
+    let physical = Physical::from(e);
+    let rts = physical.shadow_data().read();
     if rts.is_null() {
         return;
     }
-    let m = rd::<GPtr<u8>>(e, 0x14);
+    let m = GPtr::<u8>::from(physical.matrix().read());
     let src = if m.is_null() { e.byte_add(4) } else { m.byte_add(0x30) };
     let mut pos: [f32; 3] = src.cast::<[f32; 3]>().read();
-    if rd::<u8>(e, 0x36) & 7 == 3 {
+    if physical.info().kind().get() == 3 {
         ped_get_bone_position(e, lp(&mut pos), 0, 0);
     }
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
@@ -887,13 +894,14 @@ const TIME_MS: usize = 0xB7CB84;
        recs = "grove-walk",
        note = "entry is a SecuROM fragment jump (reads TheCamera.m_pMat); FSQRT; writes d2 and the faded intensity/colours into its own argument slots; bool in AL")]
 pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, scale: u32, dd: u32, temp: u32, up: u32) -> u8 {
+    let vector = Vector::from(pos);
     let (mut intensity, mut r, mut gg, mut b) = (intensity, r, gg, b);
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
-    let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4));
-    let dy2 = dy.fmul(x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4)));
-    let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0));
-    let d2 = dy2.fadd(dx.fmul(x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0)))).to_f32();
+    let dy = x(vector.y().read()).fsub_m(rd::<f32>(cam, 4));
+    let dy2 = dy.fmul(x(vector.y().read()).fsub_m(rd::<f32>(cam, 4)));
+    let dx = x(vector.x().read()).fsub_m(rd::<f32>(cam, 0));
+    let d2 = dy2.fadd(dx.fmul(x(vector.x().read()).fsub_m(rd::<f32>(cam, 0)))).to_f32();
     let ddf = f32::from_bits(dd);
     let near = !x(ddf).fmul_m(ddf).fcom(x(d2)).test_any(0x41);
     let dd_zero = !x(ddf).fcom(X87::zero()).test_parity(0x44);
@@ -929,17 +937,17 @@ pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, f
     if found {
         let e = Entity::from(ent(idx));
         let upf = f32::from_bits(up);
-        let adx = x(rd::<f32>(pos, 0)).fsub_m(e.placement().posn().z().read()).fabs();
+        let adx = x(vector.x().read()).fsub_m(e.placement().posn().z().read()).fabs();
         let mut same_spot = false;
         if !jp(adx, x(upf), 5) {
-            let ady = x(rd::<f32>(pos, 4)).fsub_m(e.placement().heading().read()).fabs();
+            let ady = x(vector.y().read()).fsub_m(e.placement().heading().read()).fabs();
             same_spot = !ady.fcom(x(upf)).test_parity(5);
         }
         if !same_spot {
             let k05 = x(k(0x3D4C_CCCD));
             let ok = !jp(adx, k05, 5)
-                && !jp(x(rd::<f32>(pos, 4)).fsub_m(e.placement().heading().read()).fabs(), k05, 5)
-                && !jp(x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(e.into(), 0x14)).fabs(), x(k(0x4000_0000)), 5)
+                && !jp(x(vector.y().read()).fsub_m(e.placement().heading().read()).fabs(), k05, 5)
+                && !jp(x(vector.z().read()).fsub_m(rd::<f32>(e.into(), 0x14)).fabs(), x(k(0x4000_0000)), 5)
                 && !jp(x(f32::from_bits(fx)), x(rd::<f32>(e.into(), 0x18)), 0x44)
                 && !jp(x(f32::from_bits(fy)), x(rd::<f32>(e.into(), 0x1C)), 0x44)
                 && !jp(x(f32::from_bits(sx)), x(rd::<f32>(e.into(), 0x20)), 0x44)
@@ -1209,12 +1217,13 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
        route = "L2", hazards = "x87-transcendental,stack-residue",
        recs = "driving", note = "FSQRT; distance and faded colours written into its own argument slots")]
 pub fn store_car_light_shadow(veh: Vehicle, id: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, r: u32, gg: u32, b: u32, max_angle: u32) {
+    let vector = Vector::from(pos);
     let (mut r, mut gg, mut b) = (r, gg, b);
     let cm = g::<GPtr<u8>>(0xB6F03C).read();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let (cx, cy) = (rd::<f32>(cam, 0), rd::<f32>(cam, 4));
-    let dy = x(rd::<f32>(pos, 4)).fsub_m(cy);
-    let dx = x(rd::<f32>(pos, 0)).fsub_m(cx);
+    let dy = x(vector.y().read()).fsub_m(cy);
+    let dx = x(vector.x().read()).fsub_m(cx);
     let d2 = dx.fmul(dx).fadd(dy.fmul(dy)).to_f32();
     let active = u32::from(CAMERA_ACTIVE_CAM.get());
     let mode = CAM0_MODE.ptr().cast::<u16>().byte_add((active * 0x238) as isize).read();
@@ -1226,8 +1235,8 @@ pub fn store_car_light_shadow(veh: Vehicle, id: u32, tex: u32, pos: GPtr<u8>, fx
     if near && !forced {
         let cm = g::<GPtr<u8>>(0xB6F03C).read();
         let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
-        let dot = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(cam, 4)).fmul_m(CAM_FORWARD_Y.get())
-            .fadd(x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(cam, 0)).fmul_m(CAM_FORWARD_X.get()));
+        let dot = x(vector.y().read()).fsub_m(rd::<f32>(cam, 4)).fmul_m(CAM_FORWARD_Y.get())
+            .fadd(x(vector.x().read()).fsub_m(rd::<f32>(cam, 0)).fmul_m(CAM_FORWARD_X.get()));
         if jp(x(f32::from_bits(max_angle)).fchs(), dot, 5) {
             return;
         }
@@ -1460,14 +1469,14 @@ pub fn render_extra_player_shadows() {
         v[1] = x(dir[1]).fmul_m(k(0x3F99_999A)).fsubr_m(v[1]).to_f32();
         let c1 = get_col_model(veh.into());
         let c2 = get_col_model(veh.into());
-        let len_y = x(rd::<f32>(c1, 0x10)).fsub_m(rd::<f32>(c2, 4)).to_f32();
+        let len_y = x(ColModel::from(c1).bound_box().max().y().read()).fsub_m(ColModel::from(c2).bound_box().min().y().read()).to_f32();
         let c3 = get_col_model(veh.into());
         let c4 = get_col_model(veh.into());
-        let len_x = x(rd::<f32>(c3, 0xC)).fsub_m(rd::<f32>(c4, 0)).to_f32();
+        let len_x = x(ColModel::from(c3).bound_box().max().x().read()).fsub_m(ColModel::from(c4).bound_box().min().x().read()).to_f32();
         let c5 = get_col_model(veh.into());
         let mat = veh.matrix().get();
         let hy = x(len_y).fmul_m(k(K_HALF_B));
-        let t = hy.fsub_m(rd::<f32>(c5, 0x10));
+        let t = hy.fsub_m(ColModel::from(c5).bound_box().max().y().read());
         v[0] = t.fmul_m(mat.forward().x().read()).fsubr_m(v[0]).to_f32();
         v[1] = t.fmul_m(mat.forward().y().read()).fsubr_m(v[1]).to_f32();
         let upright = !x(mat.up().z().read()).fcom(X87::zero()).test_any(0x41);

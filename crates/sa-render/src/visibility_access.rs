@@ -19,6 +19,7 @@ use sa_rwcore::bindings::camera_frustum_test_sphere;
 use crate::rwplugins::VIS_ATOMIC_OFFSET;
 use crate::rwplugins::VIS_CLUMP_OFFSET;
 use crate::rwplugins::VIS_FRAME_OFFSET;
+use sa_core::views::RpAtomic;
 orig! {
     /// `CBaseModelInfo::GetModelType` (vtable slot 0x10)
     fn mi_get_model_type(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
@@ -163,7 +164,8 @@ pub fn set_alpha_cb(material: GPtr<u8>, data: u32) -> GPtr<u8> {
 #[hook(addr = 0x7328A0, conv = cdecl, name = "CVisibilityPlugins::SetAtomicRenderCallback", expect = "8B 44 24 08 85 C0 75 05",
        route = "L1-pure", hazards = "none")]
 pub fn set_atomic_render_callback(atomic: GPtr<u8>, cb: u32) {
-    wr::<u32>(atomic, 0x48, if cb == 0 { ATOMIC_DEFAULT_RENDER_CB } else { cb });
+    let rp_atomic = RpAtomic::from(atomic);
+    rp_atomic.render_callback().write(if cb == 0 { ATOMIC_DEFAULT_RENDER_CB } else { cb });
 }
 
 /// `CVisibilityPlugins::SetFrameHierarchyId(frame, id)` (0x732A00).

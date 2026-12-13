@@ -16,6 +16,7 @@ use crate::bindings::atomic_default_render;
 use crate::bindings::dot_with_camera;
 use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::render_atomic_with_alpha as render_alpha_atomic;
+use sa_core::views::RpAtomic;
 
 /// `CVisibilityPlugins` globals: angle to camera 0xC88020, distance from camera 0xC88024, the big-vehicle near
 /// distance 0xC88028, `ms_bigVehicleLod0Dist` 0xC88038, the boat LOD distance 0xC88040, `ms_vehicleLod1Dist`
@@ -96,6 +97,7 @@ fn insert(list: usize, obj: GPtr<u8>, render: u32, key: u32) -> GPtr<u8> {
 #[hook(addr = 0x733420, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailCB_BigVehicle",
        expect = "D9 05 24 80 C8 00 53", route = "L2", hazards = "none", recs = "driving")]
 pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if beyond(BIG_VEHICLE_LOD0_DIST) {
         return atomic;
     }
@@ -105,7 +107,7 @@ pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
         && rd::<u8>(atomic, VIS_ATOMIC_OFFSET.get() as isize + 3) & 4 == 0
         && !k(ANGLE_TO_CAMERA).fcom(k(K_ANGLE)).test_parity(5)
     {
-        let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
+        let a = frame_get_ltm(rp_atomic.object().object().parent().read());
         let id = atomic_id(atomic);
         let b = frame_get_ltm(cf);
         let dot = X87::from_f64_exact(dot_with_camera(a, b, id));
@@ -124,12 +126,13 @@ pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7334F0, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleLoDetailCB_Boat",
        expect = "D9 05 24 80 C8 00 56", route = "L2", hazards = "none", recs = "air-water")]
 pub fn render_vehicle_lo_detail_cb_boat(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if dist().fcom(k(BOAT_LOD_DIST)).c0() {
         return atomic;
     }
     let f = atomic.byte_add(VIS_ATOMIC_OFFSET.get() as isize + 3);
     f.write(f.read() | 0x20);
-    let alpha = rd::<u32>(rd::<GPtr<u8>>(atomic, 0x3C), VIS_CLUMP_OFFSET.get() as isize + 4);
+    let alpha = rd::<u32>(GPtr::<u8>::from(rp_atomic.clump().read()), VIS_CLUMP_OFFSET.get() as isize + 4);
     if alpha == 0xFF {
         atomic_default_render(atomic);
     } else {
@@ -226,12 +229,13 @@ pub fn render_heli_tail_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x734370, conv = cdecl, name = "CVisibilityPlugins::RenderVehicleHiDetailAlphaCB_BigVehicle",
        expect = "D9 05 24 80 C8 00 83 EC 10", route = "L2", hazards = "none", recs = "driving")]
 pub fn render_vehicle_hi_detail_alpha_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(atomic);
     if beyond(BIG_VEHICLE_LOD0_DIST) {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
     let cf = clump_frame(atomic);
-    let a = frame_get_ltm(rd::<GPtr<u8>>(atomic, 4));
+    let a = frame_get_ltm(rp_atomic.object().object().parent().read());
     let id = atomic_id(atomic);
     let b = frame_get_ltm(cf);
     let dot = X87::from_f64_exact(dot_with_camera(a, b, id)).to_f32();
