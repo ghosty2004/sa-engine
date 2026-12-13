@@ -153,18 +153,23 @@ pub fn handle_special_cheats(cheat: i32) {
 }
 
 /// `CCheat::VillagePeopleCheat()` (0x439DD0): toggles the flag (0x969158); when on, streams the five
-/// Village People ped models (0x1B, 0xA1, 0x11F, 0x11C, 0xF8; the other three slots -2), turns on
-/// "everybody attacks the player" (its toggle) and sets the cheat-active flag 0x969140.
+/// Village People ped models (0x1B, 0xA1, 0x11F, 0x11C, 0xF8; the other three slots -2), toggles
+/// "everybody attacks the player" and sets the flag 0x969140; when off, clears 0x969140 and toggles
+/// "everybody attacks the player" back (the tail jump at 0x439E47).
 #[hook(addr = 0x439DD0, conv = cdecl, name = "CCheat::VillagePeopleCheat",
        expect = "8A 15 58 91 96 00",
        route = "split", hazards = "none", recs = "world-cheats",
        note = "streams models (file I/O)")]
 pub fn village_people_cheat() {
-    if toggle(0x96_9158) != 0 {
+    let on = toggle(0x96_9158) != 0;
+    if on {
         let mut models: [i32; 8] = [0x1B, 0xA1, 0x11F, 0x11C, 0xF8, -2, -2, -2];
         stream_peds_into_random_slots(GPtr::from_raw(&mut models as *mut [i32; 8]).cast());
         everybody_attacks_player_cheat();
-        g::<u8>(0x96_9140).write(1);
+    }
+    g::<u8>(0x96_9140).write(u8::from(on));
+    if !on {
+        everybody_attacks_player_cheat();
     }
 }
 
