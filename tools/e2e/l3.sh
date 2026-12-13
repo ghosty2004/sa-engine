@@ -254,8 +254,9 @@ case "$MODE" in
         "$ORACLE" l2 spec --out "$GTA_DIR/det/l2.spec" > /dev/null || exit 1
         # the --rust set (default: every port but HOOK) on Rust, HOOK in L2 mode
         export L3_L2="$L2_HOOK $L2_FROM"
-        hm="$("$ORACLE" l3 --print-modes "$RUST" --except "$L2_HOOK")" || exit 1
-        "$SELF" --probe l2 "$L2_END" "$hm" "$OUT/l2.trace"
+        # passed as @FILE: the mode list over every port exceeds one argument (MAX_ARG_STRLEN)
+        "$ORACLE" l3 --print-modes "$RUST" --except "$L2_HOOK" > "$OUT/l2.modes" || exit 1
+        "$SELF" --probe l2 "$L2_END" "@$OUT/l2.modes" "$OUT/l2.trace"
         rep="$OUT/l2.trace.l2.spool.txt"
         check "L2 run on $L2_HOOK from frame $L2_FROM" "$([ -s "$rep" ] && echo 1)" "$(sed -n 's/.*l2: summary: //p' "$OUT/l2.trace.log" | tail -1)"
         grep -m6 -A3 '^MISMATCH' "$rep" 2> /dev/null | tee -a "$SUMMARY"
