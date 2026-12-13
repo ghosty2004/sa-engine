@@ -110,7 +110,7 @@ fn find4(a: GPtr<u8>, first: isize, ped: Ped) -> Option<u32> {
 /// matrix * effect position, queue direction = `Multiply3x3(matrix, effect +0x10)`, use direction =
 /// `Multiply3x3(matrix, effect +0x1C)`; `sprintf(+0x84, effect +0x38)`; `~CMatrix`. Returns `this`.
 #[hook(addr = 0x5EDFB0, conv = thiscall, name = "CPedAttractor::Constructor", expect = "6A FF E9 00 6D E1 FF",
-       unverified = "std13-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "entry `push -1; jmp` into the protection fragment 0x404CB7; its rel32 is read as a key at 0x40206A (keycells); the original keeps `this` in a local")]
 #[allow(clippy::too_many_arguments)]
 pub fn ped_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_state: u32, max_peds: u32, spacing: u32, achieve_time: u32, shuffle_time: u32, arrive_range: u32, heading_range: u32, delta_pos: u32, delta_heading: u32) -> GPtr<u8> {
@@ -165,7 +165,7 @@ impl PedAttractor {
     /// and `ms_tasks.push_back(&pair.task)`. Without a pair: `push_back` of {ped, task, -1, 0, used 0} and `task` pushed
     /// to `ms_tasks` inline (`uninitialized_fill_n` at last, or `_Insert_n` without room).
     #[hook(addr = 0x5EECA0, conv = thiscall, name = "CPedAttractor::SetTaskForPed", expect = "8B 41 30 83 EC 14 85 C0",
-           unverified = "std13-ai-1-r", route = "L2", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
+           route = "L2", hazards = "heap-writes,uninit-locals", recs = "grove-walk",
            note = "the local pair's bytes +0x11..+0x13 are stack residue in the original (0 here)")]
     pub fn set_task_for_ped(self, ped: Ped, task: GPtr<u8>) {
         let first = rd::<u32>(self.ptr(), 0x30);
@@ -313,7 +313,7 @@ impl PedAttractor {
     /// original (x: `s*qx*spacing` unrounded; y, z: `s*q` rounded to float first); slot != 0 adds `ComputeDeltaPos()` to
     /// x and then to y.
     #[hook(addr = 0x5EA110, conv = thiscall, name = "CPedAttractor::ComputeAttractPos-v", expect = "83 EC 1C 56 8B F1 8B 46",
-           unverified = "std13-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
+           route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_attract_pos_v(self, slot: i32, out: GPtr<u8>) {
         if rd::<u32>(self.ptr(), 4) == 0 {
             return;
@@ -344,7 +344,7 @@ impl PedAttractor {
     /// Nothing without an effect. out = `GetRadianAngleBetweenPoints(dir.x, dir.y, 0, 0)` of the queue direction (+0x68)
     /// when `queue` is non-zero, else of the use direction (+0x74); with `queue`, `ComputeDeltaHeading()` is added.
     #[hook(addr = 0x5EA1C0, conv = thiscall, name = "CPedAttractor::ComputeAttractHeading-v", expect = "83 EC 0C 57 8B F9 8B 47",
-           unverified = "std13-ai-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+           route = "L2", hazards = "stack-residue", recs = "grove-walk",
            note = "the original copies dir.z to a local it never reads")]
     pub fn compute_attract_heading_v(self, queue: i32, out: GPtr<u8>) {
         if rd::<u32>(self.ptr(), 4) == 0 {

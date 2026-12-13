@@ -611,7 +611,7 @@ pub fn g_cped_shelter_attractor_compute_attract_pos_5efc40(this: u32, a0: u32, a
 }
 
 /// `CPedGeometryAnalyser::ComputeEntityDirs` (0x5F1500): body, cdecl, `ret`; 74 instruction(s) matched.
-#[hook(addr = 0x5F1500, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityDirs", expect = "8B 4C 24 04 8B 41 14", unverified = "ai8g-1-r", route = "L2", hazards = "heap-writes,x87-transcendental")]
+#[hook(addr = 0x5F1500, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityDirs", expect = "8B 4C 24 04 8B 41 14")]
 pub fn g_cped_geometry_analyser_compute_entity_dirs_5f1500(a0: u32, a1: u32) -> u32 {
     let v1 = rd::<u32>(p(a0), 0x14);
     if v1 == 0 {
@@ -5675,7 +5675,7 @@ pub fn g_centity_seek_pos_calculator_fixed_pos_compute_entity_seek_pos_694830(
 }
 
 /// `CTaskComplexInvestigateDeadPed::ComputeTargetPos` (0x696EE0): body, thiscall, `ret 8`; 58 instruction(s) matched.
-#[hook(addr = 0x696EE0, conv = thiscall, name = "CTaskComplexInvestigateDeadPed::ComputeTargetPos", expect = "83 EC 24 56 8B F1", unverified = "ai8g-6-r", route = "L2", hazards = "heap-writes,uninit-locals")]
+#[hook(addr = 0x696EE0, conv = thiscall, name = "CTaskComplexInvestigateDeadPed::ComputeTargetPos", expect = "83 EC 24 56 8B F1")]
 pub fn g_task_complex_investigate_dead_ped_compute_target_pos_696ee0(this: u32, a0: u32, a1: u32) -> u32 {
     let mut frame = [0u32; 0x100];
     let fb = frame.as_mut_ptr() as usize as u32;

@@ -147,7 +147,7 @@ fn add_crossings() {
 /// (clamped) and its repeat sector through `ProcessVerticalLineSector`.
 /// Stack: the clamped x is stored into the `origin` argument slot (S+4).
 #[hook(addr = 0x5674E0, conv = cdecl, name = "CWorld::ProcessVerticalLine", expect = "83 EC 2C 90 90 90 90",
-       unverified = "mvpc-world-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk,driving",
        note = "stores the clamped sector x into its origin argument slot (S+4)")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_vertical_line(origin: GPtr<u8>, distance: f32, cp: GPtr<u8>, out: GPtr<u8>, b: u8, v: u8, p: u8,
@@ -674,7 +674,7 @@ pub fn process_line_of_sight(o: GPtr<u8>, t: GPtr<u8>, cp: GPtr<u8>, out: GPtr<u
 /// repeat sector: buildings, vehicles, peds, objects, dummies through
 /// `FindObjectsKindaCollidingSectorList`.
 #[hook(addr = 0x568B80, conv = cdecl, name = "CWorld::FindObjectsKindaColliding", expect = "83 EC 18 53 55 56 57",
-       unverified = "mvpc-world-1-r", route = "L2", hazards = "none", recs = "grove-walk,driving")]
+       route = "L2", hazards = "none", recs = "grove-walk,driving")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_objects_kinda_colliding(c: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>, b: u8,
     v: u8, p: u8, o: u8, d: u8) {
@@ -781,7 +781,7 @@ pub fn find_objects_kinda_colliding_sector_list(list: GPtr<u8>, c: GPtr<u8>, rad
 /// `ms_aLodPtrLists[y * 30 + x]` for x0..=x1 through `FindObjectsOfTypeInRangeSectorList`.
 /// Stack: x0 is stored into the `point` argument slot (S+8).
 #[hook(addr = 0x564ED0, conv = cdecl, name = "CWorld::FindLodOfTypeInRange", expect = "83 EC 0C 53 8B 5C 24 18",
-       unverified = "mvpc-world-1-r", route = "L2", hazards = "stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "stores the first LOD-list x into its point argument slot (S+8)")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_lod_of_type_in_range(model: i32, pt: GPtr<u8>, radius: f32, two_d: u8, count: GPtr<u8>, max: i16, out: GPtr<u8>) {

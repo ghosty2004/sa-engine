@@ -142,7 +142,7 @@ pub fn physical_apply_turn_force_copy(this: Physical, force: CVector, point: CVe
 /// `seat` are scanned and the first one (non-null, not the ped) with the same model removes the new
 /// ped the same way (the scan goes on with a null ped).
 #[hook(addr = 0x6D1AA0, conv = thiscall, name = "CVehicle::SetupPassenger", this = "CVehicle", expect = "55 8B 6C 24 08 56 57",
-       unverified = "mvpb-veh-1-r", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original stores the new ped's model index into its own seat argument slot (entry esp+4); the port does not")]
 pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: u8) -> GPtr<u8> {
     let existing = rd::<GPtr<u8>>(this.ptr(), 0x464 + 4 * seat as isize);
@@ -181,7 +181,7 @@ pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: 
 
 /// EAX = the entry index, or -1 when the count is 0 or nothing matches.
 #[hook(addr = 0x6F2D30, conv = thiscall, name = "CSpecialPlateHandler::Find", this = "CSpecialPlateHandler", expect = "56 8B 74 24 0C C6 06 00",
-       unverified = "mvpb-veh-1-r", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn special_plate_find(this: Physical, id: i32, out: GPtr<u8>) -> i32 {
     out.write(0);
     if this.last_collision_posn().y().read().to_bits() == 0 {

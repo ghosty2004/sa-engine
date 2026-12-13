@@ -483,7 +483,7 @@ pub fn event_building_collision_dtor(this: GPtr<u8>) {
 /// `CEventPotentialWalkIntoVehicle::~CEventPotentialWalkIntoVehicle` (0x4AE3C0): vtable 0x85AED0, releases the
 /// reference at +0x14, then the `CEvent` vtable.
 #[hook(addr = 0x4AE3C0, conv = thiscall, name = "FUN_004ae3c0", expect = "6A FF 68 E8 9B 83 00",
-       unverified = "mvpa-ai-2-r", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_potential_walk_into_vehicle_dtor(this: GPtr<u8>) {
     event_dtor_with_ref(this, 0x85AED0, 0x14);
 }
@@ -524,7 +524,7 @@ pub fn point_route_assign(this: GPtr<u8>, src: GPtr<u8>) -> u32 {
 /// (0x5F3660, cdecl): the box corners at `z` into a local array, then `ComputeEntityBoundingBoxPlanesUncached(z,
 /// corners, normals, distances)`.
 #[hook(addr = 0x5F3660, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanes", expect = "8B 4C 24 08 83 EC 30",
-       unverified = "mvpa-ai-2-r", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_entity_bounding_box_planes(z: u32, e: GPtr<u8>, normals: GPtr<u8>, d: GPtr<u8>) {
     let mut c = [0u32; 12];
     let cp = local(&mut c);
@@ -721,7 +721,7 @@ impl TaskSimpleAnim {
 /// and no association of anim +0x14 on the ped's clump: start = now, interval = duration (+0x20), started, then
 /// `StartAnim(ped)`. Returns +0xC bit 0.
 #[hook(addr = 0x61BBE0, conv = thiscall, name = "CTaskSimpleRunTimedAnim::ProcessPed", expect = "56 8B F1 F6 46 0C 01",
-       unverified = "mvpa-ai-2-r", route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
+       route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn run_timed_anim_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u8>(this, 0xC) & 1 != 0 {
         return 1;

@@ -22,7 +22,7 @@ impl PedAttractor {
     /// the entity when there is one; the storage of the pair vector (+0x30), the queue (+0x20) and the attracted list
     /// (+0x10) is freed (`operator delete`) and each vector's first / last / end cleared.
     #[hook(addr = 0x5EC410, conv = thiscall, name = "CPedAttractor::Destructor", expect = "6A FF 68 B1 DA 83 00",
-           unverified = "std13-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+           route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
            note = "EAX on return is the last freed pointer or residue (callers ignore it)")]
     pub fn destructor(self) {
         self.vtable().write(0x86C538);

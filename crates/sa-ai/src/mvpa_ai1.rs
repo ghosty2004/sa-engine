@@ -448,7 +448,7 @@ impl TaskSimpleIkLookAt {
     /// `CTaskSimpleIKLookAt::~CTaskSimpleIKLookAt` (0x633EF0): vtable 0x86E37C, then
     /// `CTaskSimpleIKChain::~CTaskSimpleIKChain` (0x633A90, tail jump).
     #[hook(addr = 0x633EF0, conv = thiscall, name = "CTaskSimpleIKLookAt::Destructor-", expect = "C7 01 7C E3 86 00",
-           unverified = "mvpa-ai-1-r", route = "L2", hazards = "heap-writes", recs = "grove-walk")]
+           route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn destructor(self) {
         self.vtable().write(0x86E37C);
         TaskSimpleIkChain::from(self).destructor();
@@ -622,7 +622,7 @@ pub fn compute_entity_hit_side_1(ped: Ped, e: GPtr<u8>) -> u32 {
 /// `CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox(const CPed&, CEntity&, const CVector&, CPointRoute&,
 /// int32)` (0x5F6110, cdecl): the 6-argument overload with the ped's position inserted second (EAX passed on).
 #[hook(addr = 0x5F6110, conv = cdecl, name = "CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-Entity", expect = "8B 4C 24 04 8B 41 14",
-       unverified = "mvpa-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_route_round_entity_bounding_box_entity(ped: Ped, e: GPtr<u8>, target: u32, route: u32, flag: u32) -> u32 {
     route_round_entity_bbox_2(ped.into(), pos(ped.into()), e, GPtr::from_addr(target as usize), GPtr::from_addr(route as usize), flag)
 }

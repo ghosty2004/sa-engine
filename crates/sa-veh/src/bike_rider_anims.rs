@@ -151,7 +151,7 @@ fn set_pair(pos: GPtr<u8>, neg: GPtr<u8>, v: f32, amount: f32) {
 /// With |target| above 0.3 the control is scaled by max(0, 1 - (|t| - 0.3) / (0.56 - 0.3)).
 /// Otherwise the control is 0 and the bike's bit 7 is cleared.
 #[hook(addr = 0x6B7280, conv = cdecl, name = "CBike::ProcessRiderAnims", expect = "6A FF 68 99 82 84 00",
-       unverified = "writerq-veh-1", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "driving",
+       route = "L2", hazards = "x87-transcendental,heap-writes", recs = "driving",
        note = "rand sites 0x6B7EDD / 0x6B7F28; `_CIpow` 0x822130 via x87_binary; knock-off events on the Rust stack")]
 pub fn bike_process_rider_anims(
     rider: GPtr<u8>,

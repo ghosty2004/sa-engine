@@ -212,7 +212,7 @@ pub fn replay_make_bmx_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32) {
 
 /// `tReplayBikeBlock::MakeBikeUpdateData(CBike*, int32)` (0x45C070, `ret 8`): as the BMX block with type 2.
 #[hook(addr = 0x45C070, conv = thiscall, name = "tReplayBikeBlock::MakeBikeUpdateData", expect = "8B 44 24 08 56 57",
-       unverified = "mvpb-world-1-r", route = "L2", hazards = "none")]
+       route = "L2", hazards = "none")]
 pub fn replay_make_bike_update_data(this: GPtr<u8>, v: GPtr<u8>, i: i32) {
     two_wheel_update_data(this, v, i, 2);
 }
@@ -307,7 +307,7 @@ pub(crate) fn cell(xs: i32, ys: i32) -> (GPtr<u8>, GPtr<u8>) {
 /// cell of the radius' sector rectangle (y outer, x inner). Kept original detail: the last x sector index is
 /// stored in the caller's first argument slot (not modelled).
 #[hook(addr = 0x564A20, conv = cdecl, name = "CWorld::FindObjectsInRange", expect = "83 EC 18 53 55 56 57",
-       unverified = "mvpb-world-1-r", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) pos argument slot with the end x sector")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_objects_in_range(
@@ -352,7 +352,7 @@ pub fn world_find_objects_in_range(
 /// with the model filter. Kept original detail: the last x sector index is stored in the caller's pos argument
 /// slot (not modelled).
 #[hook(addr = 0x564C70, conv = cdecl, name = "CWorld::FindObjectsOfTypeInRange", expect = "83 EC 18 53 55 56 57",
-       unverified = "mvpb-world-1-r", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "overwrites its own (caller-owned) pos argument slot with the end x sector")]
 #[allow(clippy::too_many_arguments)]
 pub fn world_find_objects_of_type_in_range(

@@ -156,7 +156,7 @@ fn process_control_or_remove(e: GPtr<u8>) {
 ///    players' `CPlayerInfo::Process`, scripted task records, ped groups, and on frame `& 7` == 1 / 5
 ///    `RemoveFallenPeds` / `RemoveFallenCars` (tail calls).
 #[hook(addr = 0x5684A0, conv = cdecl, name = "CWorld::Process", expect = "56 8B 35 C8 AC B9 00",
-       unverified = "mvpd-world-1-r", route = "L3-only", hazards = "heap-writes",
+       route = "L3-only", hazards = "heap-writes",
        recs = "grove-walk", note = "drives the whole frame: every call is a nested catalogued function")]
 pub fn world_process() {
     walk(MOVING_LIST, |e| {

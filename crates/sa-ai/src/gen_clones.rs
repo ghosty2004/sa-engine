@@ -2151,7 +2151,7 @@ pub fn g_task_complex_road_rage_clone_623670(this: u32) -> u32 {
 }
 
 /// `CTaskSimpleGangDriveBy::Clone` (0x6236D0): clone, thiscall, `ret`; 41 instruction(s) matched.
-#[hook(addr = 0x6236D0, conv = thiscall, name = "CTaskSimpleGangDriveBy::Clone", expect = "6A FF 68 3B FC 83 00", unverified = "ai8g-2-r", route = "L2", hazards = "heap-writes")]
+#[hook(addr = 0x6236D0, conv = thiscall, name = "CTaskSimpleGangDriveBy::Clone", expect = "6A FF 68 3B FC 83 00")]
 pub fn g_task_simple_gang_drive_by_clone_6236d0(this: u32) -> u32 {
     let v1 = c_61a5a0_c1(0x44);
     if v1 == 0 {

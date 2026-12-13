@@ -5,12 +5,7 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 
 | batch | hooks | subsystems | commit | branch | written | L1 | L2 | L3-batch | failed | routes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ai7-12-r | 1 | AI | db7aa84f | master | 0 | 0 | 1 | 0 | 0 | L2 1 |
-| ai8g-1-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| ai8g-2-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| ai8g-4-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | ai8g-5-r | 4 | AI | db7aa84f | master | 4 | 0 | 0 | 0 | 0 | L2 4 |
-| ai8g-6-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | attr-5 | 1 | UNK-game | a30a012c | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | boot-render-2-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | carjack-1-r | 1 | UNK-game | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
@@ -27,7 +22,6 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-7-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-8-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-a10 | 21 | AI | 4479dd15 | master | 21 | 0 | 0 | 0 | 0 | L2 21 |
-| frontier2-a23 | 1 | COLL | 1128c8a5 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | frontier2-a26 | 5 | WEAPON | 09240e00 | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
 | frontier2-a9-r | 2 | AI | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | frontier2-ai1 | 5 | AI | e3e6d31c | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
@@ -45,32 +39,19 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | frontier2-rw3 | 3 | RW | 82b4271f | master | 3 | 0 | 0 | 0 | 0 | L2 2, split 1 |
 | frontier2-veh1 | 1 | VEH | 191d5c5a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | frontier2-world1 | 3 | UNK-game, WORLD | eb71516d | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
-| intro-ai-1 | 1 | AI | 0657df0a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro3-11-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | intro3-9 | 1 | RENDER | 96deeb7d | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| mvpa-ai-1-r | 2 | AI | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
-| mvpa-ai-2-r | 3 | AI, UNK-game | db7aa84f | master | 0 | 0 | 0 | 3 | 0 | L2 3 |
 | mvpa-render-2 | 1 | RENDER | c4428cec | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | mvpb-render-1-r | 8 | RENDER | db7aa84f | master | 0 | 0 | 0 | 8 | 0 | L2 4, L3-only 4 |
-| mvpb-veh-1-r | 2 | VEH | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
-| mvpb-veh-5 | 1 | VEH | c4428cec | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
-| mvpb-world-1-r | 3 | WORLD | db7aa84f | master | 0 | 0 | 0 | 3 | 0 | L2 3 |
-| mvpc-ai-1-r | 3 | AI | db7aa84f | master | 0 | 0 | 0 | 3 | 0 | L2 3 |
-| mvpc-ai-3-r | 1 | AI | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | mvpc-fx-1-r | 5 | CALLED-ONLY, RENDER, UNK-game | db7aa84f | master | 0 | 0 | 0 | 5 | 0 | L2 2, split 3 |
 | mvpc-fx-2-r | 2 | RENDER | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
 | mvpc-render-1-r | 4 | RENDER, UNK-game | db7aa84f | master | 0 | 0 | 0 | 4 | 0 | L2 3, L3-only 1 |
-| mvpc-world-1-r | 3 | WORLD | db7aa84f | master | 0 | 0 | 0 | 3 | 0 | L2 3 |
 | mvpd-render-1-r | 5 | RENDER | db7aa84f | master | 0 | 0 | 0 | 5 | 0 | L2 5 |
 | mvpd-render-2-r | 1 | RENDER | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L3-only 1 |
 | mvpd-render-3-r | 1 | RENDER | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | mvpd-unk-1-r | 2 | UNK-game | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
-| mvpd-world-1-r | 1 | WORLD | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L3-only 1 |
-| mvpf-ped-1 | 1 | PED | 927d4c26 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | mvpi-script-1-r | 2 | SCRIPT | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 1, L3-only 1 |
-| mvpj-ai-2-r | 2 | AI | db7aa84f | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
 | mvpm-render-5-r | 1 | RENDER | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
-| native-11-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | native-17 | 1 | POP | 4505be7a | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | native-22-r | 1 | AI | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | popw4-drive-1-r | 1 | POP | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
@@ -82,79 +63,10 @@ Unverified ports (`#[hook(unverified = "BATCH")]`), one section per batch. Proce
 | samp2-render-1-r | 1 | RENDER | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | samp2-water-1-r | 1 | RENDER | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L3-only 1 |
 | samp2-weapon-1 | 3 | WEAPON | cdb6bc42 | master | 3 | 0 | 0 | 0 | 0 | L2 3 |
-| std13-ai-1-r | 5 | AI | db7aa84f | master | 5 | 0 | 0 | 0 | 0 | L2 5 |
-| std14-ai-1-r | 2 | AI | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L2 2 |
 | std14-veh-2 | 1 | VEH | 7b7f221d | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
 | std4-d3d9-1-r | 1 | RW | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
-| std4-data-1-r | 1 | AI | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
-| std4-data-2-r | 2 | MATH | db7aa84f | master | 2 | 0 | 0 | 0 | 0 | L1-pure 2 |
 | std5-world-1-r | 1 | WORLD | db7aa84f | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
-| std6-cam-1 | 1 | CAM | 31535a95 | master | 0 | 0 | 0 | 1 | 0 | L2 1 |
 | std9-render-4 | 2 | RW, UNK-game | afcbf8cd | master | 0 | 0 | 0 | 2 | 0 | L2 2 |
-| veh4-3-r | 1 | VEH | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | split 1 |
-| world3-2-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| world4-2-r | 1 | WORLD | db7aa84f | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-| writerq-veh-1 | 1 | VEH | 47419402 | master | 1 | 0 | 0 | 0 | 0 | L2 1 |
-
-## ai7-12-r
-
-1 hooks in sa-ai; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), car-ai (1), driving (1), menus-hud (1), police-gang (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh ai7-12-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=ai7-12-r LANE=$LANE tools/e2e/port-l2.sh batch:ai7-12-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag ai7-12-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x634050 | `CTaskSimpleIKLookAt::UpdateLookAtInfo` | L2 | L2 | heap-writes |
-
-## ai8g-1-r
-
-1 hooks in sa-ai; hazards: heap-writes (1), x87-transcendental (1); recordings calling them: driving (1), weapon-combat (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh ai8g-1-r $SA_ROOT/target/e2e/corpus/driving.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=ai8g-1-r LANE=$LANE tools/e2e/port-l2.sh batch:ai8g-1-r $SA_ROOT/target/e2e/corpus/driving.sarec --runs "plain l2 rust" --tag ai8g-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5F1500 | `CPedGeometryAnalyser::ComputeEntityDirs` | written | L2 | heap-writes,x87-transcendental |
-
-## ai8g-2-r
-
-1 hooks in sa-ai; hazards: heap-writes (1); recordings calling them: car-ai (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh ai8g-2-r $SA_ROOT/target/e2e/corpus/car-ai.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=ai8g-2-r LANE=$LANE tools/e2e/port-l2.sh batch:ai8g-2-r $SA_ROOT/target/e2e/corpus/car-ai.sarec --runs "plain l2 rust" --tag ai8g-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6236D0 | `CTaskSimpleGangDriveBy::Clone` | written | L2 | heap-writes |
-
-## ai8g-4-r
-
-1 hooks in sa-ai; hazards: none; recordings calling them: air-water (1), c-bug (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh ai8g-4-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=ai8g-4-r LANE=$LANE tools/e2e/port-l2.sh batch:ai8g-4-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag ai8g-4-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x660420 | `CTaskComplexStareAtPed::CreateNextSubTask` | written | L2 | none |
 
 ## ai8g-5-r
 
@@ -173,21 +85,6 @@ SA_UNVERIFIED=ai8g-5-r LANE=$LANE tools/e2e/port-l2.sh batch:ai8g-5-r $SA_ROOT/t
 | 0x669980 | `CTaskComplexFollowNodeRoute::GetNextWaypoint` | written | L2 | heap-writes |
 | 0x68B7E0 | `CTaskSimpleArrestPed::StartAnim` | written | L2 | heap-writes |
 | 0x6907A0 | `CTaskComplexArrestPed::CreateFirstSubTask` | written | L2 | heap-writes |
-
-## ai8g-6-r
-
-1 hooks in sa-ai; hazards: heap-writes (1), uninit-locals (1); recordings calling them: car-ai (1), weapon-combat (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh ai8g-6-r $SA_ROOT/target/e2e/corpus/car-ai.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=ai8g-6-r LANE=$LANE tools/e2e/port-l2.sh batch:ai8g-6-r $SA_ROOT/target/e2e/corpus/car-ai.sarec --runs "plain l2 rust" --tag ai8g-6-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x696EE0 | `CTaskComplexInvestigateDeadPed::ComputeTargetPos` | written | L2 | heap-writes,uninit-locals |
 
 ## attr-5
 
@@ -549,21 +446,6 @@ SA_UNVERIFIED=frontier2-a10 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-a10 
 | 0x6801F0 | `CTaskSimpleJetPack::ProcessPed` | written | L2 | x87-transcendental,ax-al-return,heap-writes |
 | 0x694C70 | `CTaskComplexSeekEntityAiming::ControlSubTask` | written | L2 | heap-writes,stack-residue |
 | 0x697F10 | `CTaskComplexWaitForBackup::CreateNextSubTask` | written | L2 | heap-writes,stack-residue |
-
-## frontier2-a23
-
-1 hooks in sa-world; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh frontier2-a23 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=frontier2-a23 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-a23 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag frontier2-a23
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x4185C0 | `CCollision::ProcessColModels` | L3-batch | L2 | heap-writes |
 
 ## frontier2-a26
 
@@ -941,21 +823,6 @@ SA_UNVERIFIED=frontier2-world1 LANE=$LANE tools/e2e/port-l2.sh batch:frontier2-w
 | 0x453E40 | `CPhoneInfo::PhonePickUpCB` | written | L2 | heap-writes |
 | 0x453F40 | `CPhoneInfo::PhonePutDownCB` | written | L2 | heap-writes |
 
-## intro-ai-1
-
-1 hooks in sa-ai; hazards: none; recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh intro-ai-1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=intro-ai-1 LANE=$LANE tools/e2e/port-l2.sh batch:intro-ai-1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag intro-ai-1
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5F1FA0 | `CPedGeometryAnalyser::ComputeEntityBoundingBoxCornersUncached` | written | L2 | none |
-
 ## intro3-11-r
 
 1 hooks in sa-world; hazards: heap-writes (1); recordings calling them: car-ai (1), driving (1), intro (1).
@@ -985,39 +852,6 @@ SA_UNVERIFIED=intro3-9 LANE=$LANE tools/e2e/port-l2.sh batch:intro3-9 $SA_ROOT/t
 | address | name | status | route | hazards |
 |---|---|---|---|---|
 | 0x6E91D0 | `FUN_006e91d0` | written | L2 | heap-writes |
-
-## mvpa-ai-1-r
-
-2 hooks in sa-ai; hazards: heap-writes (1); recordings calling them: air-water (2), anim-input (2), c-bug (2), car-ai (2), driving (2), grove-walk (2), menus-hud (2), pause-restart (2), police-gang (2), save-load (1), weapon-combat (2), world-cheats (2).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpa-ai-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpa-ai-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpa-ai-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpa-ai-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5F6110 | `CPedGeometryAnalyser::ComputeRouteRoundEntityBoundingBox-Entity` | L3-batch | L2 | none |
-| 0x633EF0 | `CTaskSimpleIKLookAt::Destructor-` | L3-batch | L2 | heap-writes |
-
-## mvpa-ai-2-r
-
-3 hooks in sa-ai; hazards: ax-al-return (1), heap-writes (2); recordings calling them: air-water (3), anim-input (3), c-bug (3), car-ai (3), driving (3), grove-walk (3), menus-hud (3), pause-restart (3), police-gang (3), weapon-combat (3), world-cheats (2).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpa-ai-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpa-ai-2-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpa-ai-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpa-ai-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x4AE3C0 | `FUN_004ae3c0` | L3-batch | L2 | heap-writes |
-| 0x5F3660 | `CPedGeometryAnalyser::ComputeEntityBoundingBoxPlanes` | L3-batch | L2 | none |
-| 0x61BBE0 | `CTaskSimpleRunTimedAnim::ProcessPed` | L3-batch | L2 | heap-writes,ax-al-return |
 
 ## mvpa-render-2
 
@@ -1055,86 +889,6 @@ SA_UNVERIFIED=mvpb-render-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpb-render-
 | 0x6FC580 | `CCoronas::RegisterCorona-texture` | L3-batch | L2 | none |
 | 0x6FC5A0 | `CCoronas::DoSunAndMoon` | L3-batch | L2 | none |
 | 0x7185B0 | `CMovingThings::Update` | L3-batch | L3-only | none |
-
-## mvpb-veh-1-r
-
-2 hooks in sa-veh; hazards: heap-writes (1); recordings calling them: air-water (2), anim-input (2), c-bug (2), car-ai (2), driving (2), menus-hud (2), menus-map-controls (2), pause-restart (2), police-gang (2), save-load (2), weapon-combat (2), world-cheats (2).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpb-veh-1-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpb-veh-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpb-veh-1-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag mvpb-veh-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6D1AA0 | `CVehicle::SetupPassenger` | L3-batch | L2 | heap-writes |
-| 0x6F2D30 | `CSpecialPlateHandler::Find` | L3-batch | L2 | none |
-
-## mvpb-veh-5
-
-1 hooks in sa-veh; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpb-veh-5 $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpb-veh-5 LANE=$LANE tools/e2e/port-l2.sh batch:mvpb-veh-5 $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag mvpb-veh-5
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6F7550 | `CTrain::CreateMissionTrain` | L3-batch | L2 | heap-writes |
-
-## mvpb-world-1-r
-
-3 hooks in sa-world; hazards: none; recordings calling them: air-water (3), anim-input (3), c-bug (2), car-ai (3), driving (2), menus-hud (2), menus-map-controls (2), pause-restart (3), police-gang (2), save-load (2), weapon-combat (2), world-cheats (2).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpb-world-1-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpb-world-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpb-world-1-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag mvpb-world-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x45C070 | `tReplayBikeBlock::MakeBikeUpdateData` | L3-batch | L2 | none |
-| 0x564A20 | `CWorld::FindObjectsInRange` | L3-batch | L2 | none |
-| 0x564C70 | `CWorld::FindObjectsOfTypeInRange` | L3-batch | L2 | none |
-
-## mvpc-ai-1-r
-
-3 hooks in sa-ai; hazards: heap-writes (1), stack-residue (1); recordings calling them: air-water (3), anim-input (3), c-bug (3), car-ai (2), driving (3), grove-walk (3), menus-hud (2), pause-restart (3), police-gang (3), weapon-combat (3), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpc-ai-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpc-ai-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpc-ai-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpc-ai-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x43A840 | `CConversations::StartSettingUpConversation` | L3-batch | L2 | none |
-| 0x4B96D0 | `CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse` | L3-batch | L2 | heap-writes,stack-residue |
-| 0x5F3650 | `CPedGeometryAnalyser::ComputeEntityBoundingBoxCorners` | L3-batch | L2 | none |
-
-## mvpc-ai-3-r
-
-1 hooks in sa-ai; hazards: stack-residue (1), x87-transcendental (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpc-ai-3-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpc-ai-3-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpc-ai-3-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpc-ai-3-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5F3C20 | `CPedGeometryAnalyser::ComputeEntityBoundingSphere` | L3-batch | L2 | x87-transcendental,stack-residue |
 
 ## mvpc-fx-1-r
 
@@ -1188,23 +942,6 @@ SA_UNVERIFIED=mvpc-render-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpc-render-
 | 0x724B60 | `CShinyTexts::RegisterOne` | L3-batch | L2 | x87-transcendental |
 | 0x734EC0 | `FUN_00734ec0` | L3-batch | L3-only | none |
 | 0x734ED0 | `(missed by ghidra: data-code-immediate)` | L3-batch | L2 | x87-transcendental |
-
-## mvpc-world-1-r
-
-3 hooks in sa-world; hazards: stack-residue (2); recordings calling them: air-water (3), anim-input (3), c-bug (3), car-ai (3), driving (3), grove-walk (3), menus-hud (3), menus-map-controls (3), pause-restart (3), police-gang (3), save-load (3), weapon-combat (3), world-cheats (3).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpc-world-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpc-world-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpc-world-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpc-world-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x564ED0 | `CWorld::FindLodOfTypeInRange` | L3-batch | L2 | stack-residue |
-| 0x5674E0 | `CWorld::ProcessVerticalLine` | L3-batch | L2 | stack-residue |
-| 0x568B80 | `CWorld::FindObjectsKindaColliding` | L3-batch | L2 | none |
 
 ## mvpd-render-1-r
 
@@ -1271,36 +1008,6 @@ SA_UNVERIFIED=mvpd-unk-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpd-unk-1-r $S
 | 0x59C050 | `CMatrix` | L3-batch | L2 | heap-writes |
 | 0x6E5280 | `lerp` | L3-batch | L2 | none |
 
-## mvpd-world-1-r
-
-1 hooks in sa-world; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpd-world-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpd-world-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpd-world-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpd-world-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5684A0 | `CWorld::Process` | L3-batch | L3-only | heap-writes |
-
-## mvpf-ped-1
-
-1 hooks in sa-ped; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpf-ped-1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpf-ped-1 LANE=$LANE tools/e2e/port-l2.sh batch:mvpf-ped-1 $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpf-ped-1
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5E2530 | `CPed::ProcessEntityCollision` | L3-batch | L2 | heap-writes |
-
 ## mvpi-script-1-r
 
 2 hooks in sa-script; hazards: none; recordings calling them: air-water (2), anim-input (2), c-bug (2), car-ai (2), driving (2), grove-walk (2), menus-hud (2), menus-map-controls (1), pause-restart (2), police-gang (2), save-load (2), weapon-combat (2), world-cheats (2).
@@ -1317,22 +1024,6 @@ SA_UNVERIFIED=mvpi-script-1-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpi-script-
 | 0x46A000 | `CTheScripts::Process` | L3-batch | L3-only | none |
 | 0x470510 | `CScriptResourceManager::RemoveFromResourceManager` | L3-batch | L2 | none |
 
-## mvpj-ai-2-r
-
-2 hooks in sa-ai; hazards: ax-al-return (1), stack-residue (1), x87-transcendental (2); recordings calling them: air-water (2), anim-input (2), c-bug (2), car-ai (2), driving (2), grove-walk (2), menus-hud (2), menus-map-controls (1), pause-restart (2), police-gang (2), save-load (1), weapon-combat (2), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh mvpj-ai-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=mvpj-ai-2-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpj-ai-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag mvpj-ai-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5F2C10 | `CPedGeometryAnalyser::ComputeClosestSurfacePoint-rect` | L3-batch | L2 | x87-transcendental,ax-al-return |
-| 0x5F5D80 | `CPedGeometryAnalyser::ComputeClearTarget` | L3-batch | L2 | x87-transcendental,stack-residue |
-
 ## mvpm-render-5-r
 
 1 hooks in sa-render; hazards: ax-al-return (1), heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
@@ -1347,21 +1038,6 @@ SA_UNVERIFIED=mvpm-render-5-r LANE=$LANE tools/e2e/port-l2.sh batch:mvpm-render-
 | address | name | status | route | hazards |
 |---|---|---|---|---|
 | 0x70FAE0 | `CStencilShadows::RenderForVehicle` | L3-batch | L2 | ax-al-return,heap-writes |
-
-## native-11-r
-
-1 hooks in sa-ai; hazards: stack-residue (1); recordings calling them: air-water (1), grove-walk (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh native-11-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=native-11-r LANE=$LANE tools/e2e/port-l2.sh batch:native-11-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag native-11-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5FACD0 | `CPedGroup::GetClosestGroupPed` | written | L2 | stack-residue |
 
 ## native-17
 
@@ -1546,41 +1222,6 @@ SA_UNVERIFIED=samp2-weapon-1 LANE=$LANE tools/e2e/port-l2.sh batch:samp2-weapon-
 | 0x73FB10 | `CWeapon::FireInstantHit` | written | L2 | x87-transcendental,uninit-locals,heap-writes |
 | 0x741360 | `CWeapon::FireProjectile` | written | L2 | heap-writes,stack-residue |
 
-## std13-ai-1-r
-
-5 hooks in sa-ai; hazards: heap-writes (3), stack-residue (3), uninit-locals (1); recordings calling them: car-ai (5), grove-walk (5), menus-hud (5).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh std13-ai-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=std13-ai-1-r LANE=$LANE tools/e2e/port-l2.sh batch:std13-ai-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag std13-ai-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x5EA110 | `CPedAttractor::ComputeAttractPos-v` | written | L2 | none |
-| 0x5EA1C0 | `CPedAttractor::ComputeAttractHeading-v` | written | L2 | stack-residue |
-| 0x5EC410 | `CPedAttractor::Destructor` | written | L2 | heap-writes,stack-residue |
-| 0x5EDFB0 | `CPedAttractor::Constructor` | written | L2 | heap-writes,stack-residue |
-| 0x5EECA0 | `CPedAttractor::SetTaskForPed` | written | L2 | heap-writes,uninit-locals |
-
-## std14-ai-1-r
-
-2 hooks in sa-ai; hazards: heap-writes (2); recordings calling them: air-water (2), anim-input (2), c-bug (1), car-ai (2), driving (2), enter-car (2), menus-hud (2), police-gang (1), weapon-combat (2).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh std14-ai-1-r $SA_ROOT/target/e2e/corpus/enter-car.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=std14-ai-1-r LANE=$LANE tools/e2e/port-l2.sh batch:std14-ai-1-r $SA_ROOT/target/e2e/corpus/enter-car.sarec --runs "plain l2 rust" --tag std14-ai-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x63E990 | `CTaskComplexEnterCar::CreateNextSubTask` | written | L2 | heap-writes |
-| 0x643A60 | `CTaskComplexEnterCar::CreateFirstSubTask` | written | L2 | heap-writes |
-
 ## std14-veh-2
 
 1 hooks in sa-veh; hazards: stack-residue (1), uninit-locals (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), enter-car (1), menus-hud (1), police-gang (1), weapon-combat (1).
@@ -1611,37 +1252,6 @@ SA_UNVERIFIED=std4-d3d9-1-r LANE=$LANE tools/e2e/port-l2.sh batch:std4-d3d9-1-r 
 |---|---|---|---|---|
 | 0x85742B | `_rwProcessorRelease` | L3-batch | L2 | none |
 
-## std4-data-1-r
-
-1 hooks in sa-ai; hazards: uninit-locals (1); recordings calling them: air-water (1), anim-input (1), boot (1), c-bug (1), car-ai (1), driving (1), grove-walk (1), menus-hud (1), menus-map-controls (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh std4-data-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=std4-data-1-r LANE=$LANE tools/e2e/port-l2.sh batch:std4-data-1-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag std4-data-1-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6076B0 | `CDecisionMakerTypesFileLoader::LoadDecisionMaker-ptr` | L3-batch | L2 | uninit-locals |
-
-## std4-data-2-r
-
-2 hooks in sa-world; hazards: none; recordings calling them: air-water (2), anim-input (2), boot (2), c-bug (2), car-ai (2), driving (2), grove-walk (2), menus-hud (2), menus-map-controls (2), pause-restart (2), police-gang (2), save-load (2), weapon-combat (2), world-cheats (2).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh std4-data-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=std4-data-2-r LANE=$LANE tools/e2e/port-l2.sh batch:std4-data-2-r $SA_ROOT/target/e2e/lane-2/inf4/rec.sarec --runs "plain l2 rust" --tag std4-data-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x40EDE0 | `CBox::Set` | written | L1-pure | none |
-| 0x40FD10 | `CColSphere::Set` | written | L1-pure | none |
-
 ## std5-world-1-r
 
 1 hooks in sa-world; hazards: heap-writes (1); recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), menus-hud (1), menus-map-controls (1), new-game (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
@@ -1656,21 +1266,6 @@ SA_UNVERIFIED=std5-world-1-r LANE=$LANE tools/e2e/port-l2.sh batch:std5-world-1-
 | address | name | status | route | hazards |
 |---|---|---|---|---|
 | 0x43FA00 | `CEntryExitManager::AddOne` | L3-batch | L2 | heap-writes |
-
-## std6-cam-1
-
-1 hooks in sa-cam; hazards: none; recordings calling them: air-water (1), anim-input (1), c-bug (1), car-ai (1), driving (1), menus-hud (1), menus-map-controls (1), new-game (1), pause-restart (1), police-gang (1), save-load (1), weapon-combat (1), world-cheats (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh std6-cam-1 $SA_ROOT/target/e2e/corpus/new-game.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=std6-cam-1 LANE=$LANE tools/e2e/port-l2.sh batch:std6-cam-1 $SA_ROOT/target/e2e/corpus/new-game.sarec --runs "plain l2 rust" --tag std6-cam-1
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x52B730 | `CCamera::Process` | L3-batch | L2 | none |
 
 ## std9-render-4
 
@@ -1687,63 +1282,3 @@ SA_UNVERIFIED=std9-render-4 LANE=$LANE tools/e2e/port-l2.sh batch:std9-render-4 
 |---|---|---|---|---|
 | 0x5D6480 | `CCustomBuildingDNPipeline::CustomPipeRenderCB` | L3-batch | L2 | none |
 | 0x5DA640 | `RxD3D9InstanceDataRender` | L3-batch | L2 | none |
-
-## veh4-3-r
-
-1 hooks in sa-veh; hazards: heap-writes (1), uninit-locals (1); recordings calling them: air-water (1), driving (1), police-gang (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh veh4-3-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=veh4-3-r LANE=$LANE tools/e2e/port-l2.sh batch:veh4-3-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag veh4-3-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6B0690 | `CAutomobile::DoHeliDustEffect` | written | split | uninit-locals,heap-writes |
-
-## world3-2-r
-
-1 hooks in sa-world; hazards: none; recordings calling them: air-water (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh world3-2-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=world3-2-r LANE=$LANE tools/e2e/port-l2.sh batch:world3-2-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag world3-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6E45B0 | `WaterCreatureManager_c::TryToExitGroup` | written | L2 | none |
-
-## world4-2-r
-
-1 hooks in sa-world; hazards: heap-writes (1), x87-transcendental (1); recordings calling them: air-water (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh world4-2-r $SA_ROOT/target/e2e/corpus/air-water.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=world4-2-r LANE=$LANE tools/e2e/port-l2.sh batch:world4-2-r $SA_ROOT/target/e2e/corpus/air-water.sarec --runs "plain l2 rust" --tag world4-2-r
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6E4160 | `WaterCreature_c::Init` | written | L2 | heap-writes,x87-transcendental |
-
-## writerq-veh-1
-
-1 hooks in sa-veh; hazards: heap-writes (1), x87-transcendental (1); recordings calling them: air-water (1), anim-input (1), car-ai (1), driving (1).
-
-```sh
-# whole batch on top of the verified set, bisected to the culprit hook on divergence
-tools/verify/bisect-batch.sh writerq-veh-1 $SA_ROOT/target/e2e/corpus/driving.sarec $LANE
-# L2 of the whole batch (read/write sets; add --runs "plain split rust" for split-route hooks)
-SA_UNVERIFIED=writerq-veh-1 LANE=$LANE tools/e2e/port-l2.sh batch:writerq-veh-1 $SA_ROOT/target/e2e/corpus/driving.sarec --runs "plain l2 rust" --tag writerq-veh-1
-```
-
-| address | name | status | route | hazards |
-|---|---|---|---|---|
-| 0x6B7280 | `CBike::ProcessRiderAnims` | written | L2 | x87-transcendental,heap-writes |

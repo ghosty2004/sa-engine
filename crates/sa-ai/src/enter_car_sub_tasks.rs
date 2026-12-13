@@ -232,7 +232,7 @@ impl TaskComplexEnterCar {
     /// target door / position / in-water flag are set by `GetNearestCarDoor` for a submerged, not standing ped and the
     /// seaplanes 0x1CC / 0x21B / 0x1BF / 0x1A1.
     #[hook(addr = 0x643A60, conv = thiscall, name = "CTaskComplexEnterCar::CreateFirstSubTask", expect = "6A FF 64 A1 00 00 00 00",
-           unverified = "std14-ai-1-r", route = "L2", hazards = "heap-writes", recs = "enter-car")]
+           route = "L2", hazards = "heap-writes", recs = "enter-car")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
         self.enter_car_start_time().write((sa_core::timer::TIME_MS.get()) as i32);
         let v = veh(self.ptr());
@@ -644,7 +644,7 @@ impl TaskComplexEnterCar {
     /// the door is ready, 0x331 → driver, 0x334 → get in or wait until out, 0xD0 → finished (and the first sub-task again
     /// with carry-on), 0x2C0 → finished in a vehicle, else boat / go to door; the rest finished or null as the bytes.
     #[hook(addr = 0x63E990, conv = thiscall, name = "CTaskComplexEnterCar::CreateNextSubTask", expect = "64 A1 00 00 00 00 6A FF",
-           unverified = "std14-ai-1-r", route = "L2", hazards = "heap-writes", recs = "enter-car",
+           route = "L2", hazards = "heap-writes", recs = "enter-car",
            note = "0x2C0 (leave car) and the fall-and-get-up order follow the bytes, unlike gta-reversed")]
     pub fn create_next_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
         let st = || self.sub_task().get().ptr();

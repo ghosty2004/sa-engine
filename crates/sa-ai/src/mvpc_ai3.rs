@@ -284,7 +284,7 @@ use sa_core::rdata;
 /// corners from the centre, starting from [0x858B50]; radius = `sqrt(max) * [0x858F14]` (f32);
 /// `CColSphere::Set(radius, centre, 0, 0, 0xFF)`.
 #[hook(addr = 0x5F3C20, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingSphere", expect = "83 EC 6C 56 8B 74 24 74",
-       unverified = "mvpc-ai-3-r", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "FSQRT of the max squared distance; writes the z dword and the f32 distances into its first argument slot")]
 pub fn compute_entity_bounding_sphere(ped: Ped, e: GPtr<u8>, sphere: GPtr<u8>) {
     let mut c1 = [0u32; 12];

@@ -192,7 +192,7 @@ fn carriage_length(t: GPtr<u8>) -> sa_math::x87::X87 {
 /// train is placed at posn and `FindPositionOnTrackFromCoors()`; the first carriage gets length 0;
 /// later ones `length = -len(this)`, `rd -= len` (clockwise) or `length = len(prev)`, `rd += len`.
 #[hook(addr = 0x6F7550, conv = cdecl, name = "CTrain::CreateMissionTrain", expect = "6A FF 68 3B 8B 84 00",
-       unverified = "mvpb-veh-5", route = "L2", hazards = "heap-writes",
+       route = "L2", hazards = "heap-writes",
        note = "the original keeps node/track/clockwise-bits in its own argument slots; the port uses locals")]
 #[allow(clippy::too_many_arguments)]
 pub fn create_mission_train(

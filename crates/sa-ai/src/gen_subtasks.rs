@@ -7468,7 +7468,7 @@ pub fn g_task_complex_flee_any_means_create_first_sub_task_65d730(this: u32, a0:
 }
 
 /// `CTaskComplexStareAtPed::CreateNextSubTask` (0x660420): subtask, thiscall, `ret 4`; 66 instruction(s) matched.
-#[hook(addr = 0x660420, conv = thiscall, name = "CTaskComplexStareAtPed::CreateNextSubTask", expect = "6A FF 68 36 46 84 00", unverified = "ai8g-4-r", route = "L2", hazards = "none")]
+#[hook(addr = 0x660420, conv = thiscall, name = "CTaskComplexStareAtPed::CreateNextSubTask", expect = "6A FF 68 36 46 84 00")]
 pub fn g_task_complex_stare_at_ped_create_next_sub_task_660420(this: u32, _a0: u32) -> u32 {
     let v1 = rd::<u32>(p(this), 8);
     let _v2 = rd::<u32>(p(v1), 0);

@@ -62,7 +62,7 @@ pub fn remove_references_to_deleted_object(e: GPtr<u8>) {
 /// member's exit flag (+0xD) is set.
 #[hook(addr = 0x6E45B0, conv = thiscall, name = "WaterCreatureManager_c::TryToExitGroup",
        expect = "8B 54 24 04 8B 42 1C",
-       unverified = "world3-2-r", route = "L2", hazards = "none",
+       route = "L2", hazards = "none",
        note = "the original collects into a 32-entry stack array without a bound; the port stops at 32")]
 pub fn water_creature_try_to_exit_group(this: GPtr<u8>, c: GPtr<u8>) {
     let l = rd::<GPtr<u8>>(c, 0x1C);

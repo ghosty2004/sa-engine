@@ -284,7 +284,7 @@ impl EventHandler {
     /// (null when the pool is full). The original stores `IsPedGoingForCarDoor`'s AL into the low byte of its first
     /// argument slot and passes that whole dword as the `bool`; the pool slot pointer goes to its second argument slot.
     #[hook(addr = 0x4B96D0, conv = thiscall, name = "CEventHandler::ComputeVehiclePotentialPassiveCollisionResponse", expect = "6A FF 68 9B A9 83 00",
-           unverified = "mvpc-ai-1-r", route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
+           route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
            note = "writes into its own argument slots 1 (AL of IsPedGoingForCarDoor) and 2 (the new task)")]
     pub fn compute_vehicle_potential_passive_collision_response(self, ev: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
         let veh = rd::<GPtr<u8>>(ev, 0x14);
@@ -398,7 +398,7 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
 /// `m_pSettingUpConversationPed` (0x9691CC) = ped with a reference registered (no null test),
 /// `m_SettingUpConversationNumNodes` (0x9691C8) = 0, `m_bSettingUpConversation` (0x9691D0) = 1.
 #[hook(addr = 0x43A840, conv = cdecl, name = "CConversations::StartSettingUpConversation", expect = "E9 0B AD 12 01",
-       unverified = "mvpc-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn conversations_start_setting_up_conversation(ped: Ped) {
     g::<GPtr<u8>>(0x9691CC).write(ped.into());
     entity_register_reference(ped.into(), g::<u8>(0x9691CC));
@@ -425,7 +425,7 @@ pub fn conversations_enable_conversation(ped: Ped, enable: u8) {
 /// `CPedGeometryAnalyser::ComputeEntityBoundingBoxCorners(float z, CEntity&, CVector*)` (0x5F3650, cdecl): a tail
 /// jump to the uncached version.
 #[hook(addr = 0x5F3650, conv = cdecl, name = "CPedGeometryAnalyser::ComputeEntityBoundingBoxCorners", expect = "E9 4B E9 FF FF 90 90 90",
-       unverified = "mvpc-ai-1-r", route = "L2", hazards = "none", recs = "grove-walk")]
+       route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn compute_entity_bounding_box_corners(z: u32, e: GPtr<u8>, corners: GPtr<u8>) {
     bbox_corners_uncached(f32::from_bits(z), e, corners);
 }

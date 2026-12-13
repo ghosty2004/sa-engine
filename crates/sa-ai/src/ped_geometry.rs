@@ -170,7 +170,7 @@ use sa_core::rdata;
 /// corners in order: |c - p|² below best → best = its f32, out = c. Returns AL = found (EAX's upper bytes
 /// are left from the FPU status / index arithmetic in the original).
 #[hook(addr = 0x5f2c10, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClosestSurfacePoint-rect",
-       expect = "D9 05 3C 3A 86 00", unverified = "mvpj-ai-2-r", route = "L2", hazards = "x87-transcendental,ax-al-return",
+       expect = "D9 05 3C 3A 86 00", route = "L2", hazards = "x87-transcendental,ax-al-return",
        recs = "grove-walk")]
 pub fn compute_closest_surface_point_rect(pos: GPtr<f32>, corners: GPtr<f32>, out: GPtr<f32>) -> u8 {
     let p = |i: i32| pos.wrapping_index(i).read();
@@ -515,7 +515,7 @@ pub fn is_entity_blocking_target(entity: GPtr<u8>, point: GPtr<u8>, radius: f32)
 
 /// entity output in its `ped` argument slot (and the vehicle list pointer in the `target` slot); not reproduced.
 #[hook(addr = 0x5f5d80, conv = cdecl, name = "CPedGeometryAnalyser::ComputeClearTarget", expect = "8B 44 24 08 8B 10 83 EC 44",
-       unverified = "mvpj-ai-2-r", route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
+       route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "the original overwrites its own argument slots (see doc)")]
 pub fn compute_clear_target(ped: Ped, target: GPtr<f32>, out: GPtr<f32>) {
     for i in 0..3 {

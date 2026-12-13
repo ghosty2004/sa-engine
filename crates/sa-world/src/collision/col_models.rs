@@ -217,7 +217,7 @@ fn statics_init() {
 /// surface A = the box's, surface B = the sphere's, normal flipped (at 31 points the next sphere
 /// follows). These new points go to world space (`transformA`) with surfaces A and B swapped.
 #[hook(addr = 0x4185c0, conv = cdecl, name = "CCollision::ProcessColModels", expect = "E9 D8 96 FE FF 81 EC F0 00 00 00",
-       unverified = "frontier2-a23", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
+       route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
        note = "writes the function statics 0x965A30..0x9689D0 and the callers' colpoint arrays; the A-disk path also the disks' centre z")]
 #[allow(clippy::too_many_arguments)]
 pub fn process_col_models(ta: GPtr<u8>, cma: GPtr<u8>, tb: GPtr<u8>, cmb: GPtr<u8>, sphere_cps: GPtr<u8>,

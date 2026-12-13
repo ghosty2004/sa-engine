@@ -126,7 +126,7 @@ fn ease(u: X87) -> X87 {
 impl Camera {
     /// Thiscall, plain `ret`. See the module docs and the spec's steps.
     #[hook(addr = 0x52B730, conv = thiscall, name = "CCamera::Process", expect = "81 EC A0 00 00 00 53 55 56 57 8B F1", this = "CCamera",
-           unverified = "std6-cam-1", route = "L2", hazards = "none", recs = "new-game")]
+           route = "L2", hazards = "none", recs = "new-game")]
     #[allow(clippy::too_many_lines)]
     pub fn process(self) {
         let mut fr = [0u32; 0x30];

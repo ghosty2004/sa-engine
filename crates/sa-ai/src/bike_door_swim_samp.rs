@@ -299,7 +299,7 @@ impl TaskSimpleIkLookAt {
     /// byte (+0x58), time (+8), speed (+0x3C), blend time (+0xC), the end times +0x48 = now + time and +0x50 = now +
     /// blend time, +0x4C = 1.0, +0x54 = 0; an active IK chain (+0x10) is updated (entity, offset, target).
     #[hook(addr = 0x634050, conv = thiscall, name = "CTaskSimpleIKLookAt::UpdateLookAtInfo", expect = "55 56 8B F1 8B 4E 28",
-           unverified = "ai7-12-r", route = "L2", hazards = "heap-writes")]
+           route = "L2", hazards = "heap-writes")]
     #[allow(clippy::too_many_arguments)]
     pub fn update_look_at_info(self, _name: u32, _ped: u32, target: GPtr<u8>, time: u32, bone: u32,
                                           ox: u32, oy: u32, oz: u32, b: u32, speed: u32, blend: u32, _a12: u32) {

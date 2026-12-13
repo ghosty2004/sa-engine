@@ -120,7 +120,7 @@ fn fall_damage_event(this: Ent, e: Ent, dir: u32, damage: u32) {
 /// The C++ EH frame (states 0..3 at S-0xC) is not reproduced; the destructors run as on the normal
 /// path.
 #[hook(addr = 0x5e2530, conv = thiscall, name = "CPed::ProcessEntityCollision", expect = "6A FF 68 46 D9 83 00",
-       this = "CPed", unverified = "mvpf-ped-1", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
+       this = "CPed", route = "L2", hazards = "heap-writes", recs = "grove-walk,driving",
        note = "writes the static col model 0x968E20 and the shared col model of the ped model; ProcessColModels' bool argument is a dword with uninitialised upper bytes in the original")]
 pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     let mut f = Fpu::new();

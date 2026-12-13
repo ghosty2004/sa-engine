@@ -130,7 +130,7 @@ pub fn sphere_set(this: GPtr<u8>, radius: u32, center: GPtr<u32>) {
 /// `CBox::Set(const CVector& min, const CVector& max)` (stub 0x40EDE0 → 0x1563AF0, thiscall): +0 = min,
 /// +0xC = max (dword copies).
 #[hook(addr = 0x40EDE0, conv = thiscall, name = "CBox::Set", expect = "E9 0B 4D 15 01",
-       unverified = "std4-data-2-r", route = "L1-pure", hazards = "none", recs = "boot")]
+       route = "L1-pure", hazards = "none", recs = "boot")]
 pub fn box_set(this: GPtr<u8>, min: GPtr<u32>, max: GPtr<u32>) {
     copy3(this, min);
     copy3(this.byte_add(0xC), max);
@@ -156,7 +156,7 @@ pub fn box_recalc(this: GPtr<u8>) {
 /// `CColSphere::Set(radius, center, material, piece, lighting)` (0x40FD10, thiscall): the sphere, then the
 /// three bytes at +0x10, +0x11, +0x12.
 #[hook(addr = 0x40FD10, conv = thiscall, name = "CColSphere::Set", expect = "8B 44 24 04 8B 54 24 08",
-       unverified = "std4-data-2-r", route = "L1-pure", hazards = "none", recs = "boot")]
+       route = "L1-pure", hazards = "none", recs = "boot")]
 pub fn col_sphere_set(this: GPtr<u8>, radius: u32, center: GPtr<u32>, material: u32, piece: u32, light: u32) {
     this.byte_add(0xC).cast::<u32>().write(radius);
     copy3(this, center);
