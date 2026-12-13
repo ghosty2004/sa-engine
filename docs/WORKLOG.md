@@ -5790,3 +5790,14 @@
   render_state_reset, stage-0 tail duplication in set_texture_internal, same addresses); writer gate 20/20 PASS
   (agent; a first run skipped hooktest / l1test for disk and was rerun). No verify-all (policy of 2026-12-13).
 - Both chunks moved by the integrator over docs-only commits (0670de88..be112fce).
+
+## 2026-12-13 — READ-1: sa-rwcore palette quantiser; sa-rwcore under rawoffsets (chunk 7)
+
+- palquant.rs: typed views RwPalQuantStats, RwPalQuantNode, RwPalQuantBox, RwPalQuant (catalog/fields-extra.csv);
+  the octree depth (0x8E26E0) and spread table (0xC9A730) are globals owned by palquant.rs; images through RwImage,
+  colours through RwRgba. sa-rwcore raw offsets 3144 -> 3036 (6753 at the start of the sa-rwcore chunks).
+- sa-rwcore added to MOVED in tools/verify/rawoffsets.py; baseline rewritten (sa-rwcore 2434 counted accesses in
+  55 files, generated files excluded; total 36406 in 948 files).
+- Verified: codegen_same 52 functions, 1 register-allocation-only difference (rw_pal_quant_resolve_palette, same
+  accesses); writer gate 20/20 PASS on 827d9654 (agent, fast-forward of master). No verify-all (policy).
+- Left in sa-rwcore: d3d9_skin_node, tristrip, frontier_b, memory, geometry, the rest of d3d9pipe.
