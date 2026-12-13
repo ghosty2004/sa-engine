@@ -5589,3 +5589,15 @@
   290544f0. Pure refactor: no verify-all (2026-12-13 verification-cost decision).
 - Open: codegen_same renames only the "after" side (false "only before / after" pairs when the base already used
   view methods); gameinit::init1 is a dead duplicate of mvpa_game::init1.
+
+## 2026-12-13 — READ-1: codegen_same fix, dead Init1 copy, sa-veh first pass
+
+- codegen_same renames view methods on both sides (files already on views at the base no longer show false one-sided
+  pairs; wanted.rs 13 identical + 89/89 one-sided -> 103 identical).
+- The unregistered duplicate gameinit::init1 (0x5BF840) removed; mvpa_game::init1 is the only port.
+- sa-veh raw offsets 5123 -> 4272 (46 files): field accesses on the vehicle a function works on go through the
+  vehicle views, pointer fields as views, flag bytes and entity status / kind through named flags. codegen_same:
+  404 functions, 389 identical, 9 register / order, 6 explained (stack layout, closure inlining or capture with the
+  same loads and stores).
+- Verified: writer-gate.sh PASS; pure refactor (no verify-all, 2026-12-13 verification-cost decision).
+- Open: ~45 unregistered duplicate ports ("duplicate port left unregistered") in sa-core, sa-render, sa-script.
