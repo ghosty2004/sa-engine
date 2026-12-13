@@ -15,6 +15,7 @@ use crate::common::*;
 use sa_core::views::Entity;
 use sa_world::views::Vehicle;
 use crate::views::PedGroup;
+use sa_world::views::PedFlags4;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -640,7 +641,7 @@ impl TaskComplexGangFollower {
         ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFBF_FFFF));
         if self.leader().get().ptr().is_null() {
             if v_make_abortable(sub(), ped.ptr(), 1, GPtr::NULL) != 0 {
-                wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFE_FFFF);
+                ped.ped_flags4().update(|f| f - PedFlags4::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK);
                 return GPtr::NULL;
             }
             return sub();
@@ -736,8 +737,8 @@ impl TaskComplexGangFollower {
                 }
             }
         }
-        let f = rd::<u32>(ped.ptr(), 0x478);
-        wr::<u32>(ped.ptr(), 0x478, (f & !0x1_0000) | (u32::from(flag) << 16));
+        let f = ped.ped_flags4().read().bits();
+        ped.ped_flags4().write(PedFlags4::from_bits_retain((f & !0x1_0000) | (u32::from(flag) << 16)));
         if self.flags().read() & 1 == 0 {
             if should_load_gang_anims() != 0 {
                 let idx = anim_get_block_index(GPtr::from_addr(STR_GANGS as usize));
@@ -866,7 +867,7 @@ impl TaskComplexGangFollower {
     pub fn create_next_sub_task(self, ped: Ped) -> GPtr<u8> {
         let sub = || self.sub_task().get().ptr();
         if self.leader().get().ptr().is_null() {
-            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFE_FFFF);
+            ped.ped_flags4().update(|f| f - PedFlags4::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK);
             return GPtr::NULL;
         }
         let limit = g::<i32>(0x86C938).read();
@@ -882,7 +883,7 @@ impl TaskComplexGangFollower {
                 wander_gang_ctor(mem, 4, dir, 0x7530, 1, f)
             };
             TaskManager::from(ped.intelligence().read().byte_add(4)).set_task(t.into(), 4, 0);
-            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFE_FFFF);
+            ped.ped_flags4().update(|f| f - PedFlags4::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK);
             return GPtr::NULL;
         }
         let stand_still = |say: bool| {

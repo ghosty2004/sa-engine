@@ -55,6 +55,7 @@ use sa_world::views::Ped;
 use sa_world::views::PedFlags;
 use sa_world::views::PedFlags3;
 use crate::views::{TaskComplexGoToPointAiming, TaskComplexGoToPointAimingFlags, TaskComplexGoToPointShooting, TaskComplexInWater, TaskComplexSeekCoverUntilTargetDead, TaskComplexUseClosestFreeScriptedAttractor, TaskComplexUseScriptedAttractor, TaskInteriorBeInHouse, TaskInteriorBeInOffice, TaskInteriorBeInShop, TaskInteriorShopKeeper, TaskSimpleAffectSecondaryBehaviour, TaskSimpleDrownInCar};
+use sa_world::views::PedFlags4;
 orig! {
     /// `CCarEnterExit::ComputeOppositeDoorFlag(const CVehicle*, int32 door, bool)` (0x64E610, AL)
     fn compute_opposite_door_flag(v: GPtr<u8>, door: i32, b: u32) -> u8 = cdecl 0x64E610 => unported;
@@ -608,7 +609,7 @@ impl TaskSimpleSwim {
         let follow = self.ped().get().ptr();
         let on_ground = !follow.is_null() && Ped::from(follow).ped_flags().byte_intersects(PedFlags::IS_STANDING) && Ped::from(follow).physical_flags().read().bits() & 0x100 == 0;
         let climb = on_ground
-            || (rd::<u32>(ped.ptr(), 0x478) & 0x2000 != 0
+            || (ped.ped_flags4().read().contains(PedFlags4::CAN_CLIMB_ONTO_BOAT)
                 && Ped::from(follow).physical_flags().read().bits() & 0x100 == 0
                 && !self.target_dist_2d(ped.ptr()).fcom(x(rdata::ONE.get())).test_parity(5));
         if climb
@@ -1185,8 +1186,8 @@ impl TaskComplexUseMobilePhone {
     #[hook(addr = 0x634C10, conv = thiscall, name = "CTaskComplexUseMobilePhone::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF 68 13 09 84 00",
            route = "L2", hazards = "heap-writes")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        let (f478, f474) = (rd::<u32>(ped.ptr(), 0x478), ped.ped_flags3().read().bits());
-        wr::<u32>(ped.ptr(), 0x478, f478 | 2);
+        let (f478, f474) = (ped.ped_flags4().read().bits(), ped.ped_flags3().read().bits());
+        ped.ped_flags4().write(PedFlags4::from_bits_retain(f478 | 2));
         ped.ped_flags3().write(PedFlags3::from_bits_retain(f474 | 0x40_0000));
         if ped_is_player(ped.ptr()) != 0 {
             player_clear_weapon_target(ped.ptr());

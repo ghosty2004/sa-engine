@@ -16,6 +16,7 @@ use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
+use sa_world::views::PedFlags4;
 
 sa_core::globals! {
     list GLOBALS;
@@ -671,8 +672,8 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     let intel = player_ped.intelligence().read();
     wr::<u32>(intel, 0xC8, 0x41F0_0000);
     wr::<u32>(intel, 0xC4, 2);
-    let f = rd::<u32>(this, 0x478);
-    wr::<u32>(this, 0x478, f ^ (((group_created & 0xFF) << 21 ^ f) & 0x20_0000));
+    let f = player_ped.ped_flags4().read().bits();
+    player_ped.ped_flags4().write(PedFlags4::from_bits_retain(f ^ (((group_created & 0xFF) << 21 ^ f) & 0x20_0000)));
     this
 }
 

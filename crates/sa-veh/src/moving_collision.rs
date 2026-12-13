@@ -201,7 +201,7 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
             matrix_set_rotate_x(mp, angle_f(0x87_1010));
             c = node_pos(0x698);
         }
-        0x196 if rd::<u32>(this, 0x594) == 1 && automobile.car_nodes().at(22).is_some() => {
+        0x196 if automobile.sub_kind().raw().read() as u32 == 1 && automobile.car_nodes().at(22).is_some() => {
             matrix_set_rotate_x(mp, angle_f(0x8D_33A8));
             c = node_pos(0x6A0);
         }

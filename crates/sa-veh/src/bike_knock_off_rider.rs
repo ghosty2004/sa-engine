@@ -116,7 +116,7 @@ pub fn damage_knock_off_rider(
     if vehicle.model_index().read() == 0x1D4 {
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
-    } else if rd::<u32>(veh, 0x594) == 2 {
+    } else if vehicle.sub_kind().raw().read() as u32 == 2 {
         bw = x(TWO_8712D4.get()).fmul_m(ONE_AND_A_HALF_8712B8.get()).to_f32();
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();

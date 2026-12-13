@@ -209,7 +209,7 @@ pub fn clear(this: GPtr<u8>) {
     }
     player_info.display_money().write(0);
     player_info.money().write(0);
-    wr::<u8>(this, 0xDC, 0);
+    player_info.state().raw().write(0);
     player_info.car_density_for_current_zone().write(0);
     player_info.road_density_around_player().write(1.0);
     for o in [0xDD, 0xDE, 0xDF, 0xD5, 0xD4] {

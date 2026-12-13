@@ -24,6 +24,7 @@ use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_core::views::MatrixLink;
+use sa_world::views::PedFlags4;
 
 /// `CPedGroups::ms_groups`
 const GROUPS: usize = 0xC09920;
@@ -768,7 +769,7 @@ pub fn keep_area_around_player_clear(this: GPtr<u8>) {
 #[hook(addr = 0x60C840, conv = thiscall, name = "CPlayerPed::MakeThisPedJoinOurGroup", expect = "64 A1 00 00 00 00 6A FF", this = "CPlayerPed")]
 pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
     let ped_view = Ped::from(ped);
-    if rd::<u32>(ped, 0x478) & 0x400 != 0 {
+    if ped_view.ped_flags4().read().contains(PedFlags4::DRUGGED_UP) {
         ped_say(this, 0x52, 0, 1.0, 0, 0, 0);
         return;
     }

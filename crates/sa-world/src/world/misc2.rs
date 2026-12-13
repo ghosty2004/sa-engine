@@ -541,7 +541,7 @@ pub fn interior_manager_set_stealable_object_stolen(this: GPtr<u8>, e: GPtr<u8>,
 #[hook(addr = 0x4479A0, conv = cdecl, name = "CGarages::IsCarSprayable", expect = "E9 1B 38 12 01")]
 pub fn is_car_sprayable(veh: GPtr<u8>) -> u8 {
     let vehicle = Vehicle::from(veh);
-    if is_law_enforcement_vehicle(veh) != 0 || rd::<u32>(veh, 0x594) == 10 {
+    if is_law_enforcement_vehicle(veh) != 0 || vehicle.sub_kind().raw().read() as u32 == 10 {
         return 0;
     }
     let m = i32::from(vehicle.model_index().read() as i16) as u32;

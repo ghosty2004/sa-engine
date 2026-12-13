@@ -80,7 +80,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
     }
     hand_object.flags().write(EntityFlags::from_bits_retain((hand_object.flags().read().bits() & !1) | 0x1000_0400));
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x10);
-    wr::<u8>(this, 0x13C, 5);
+    hand_object.object_type().raw().write(5);
     object_set_is_static(this, 0);
     wr::<u8>(model_info(model as i32), 0xC, 0xFF);
     hand_object.updated_matrices_array().write_raw(1);

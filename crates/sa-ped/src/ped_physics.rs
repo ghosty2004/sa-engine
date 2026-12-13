@@ -152,16 +152,16 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
     let mut seat: [f32; 3];
     if this == GPtr::<u8>::from(Vehicle::from(veh).driver().read()) {
         seat = load(front(mi));
-        let ty = rd::<i32>(veh, 0x590);
+        let ty = Vehicle::from(veh).kind().raw().read();
         if ty != 5 && ty != 9 {
             seat[0] = x(seat[0]).fchs().to_f32();
         }
-        if rd::<i32>(veh, 0x594) == 10 {
+        if Vehicle::from(veh).sub_kind().raw().read() == 10 {
             let a = f32::from_bits(rd::<u32>(veh, 0x814) & 0x7FFF_FFFF);
             seat[2] = x(a).fmul_m(f32::from_bits(0x3A83_126F)).fsubr_m(seat[2]).to_f32();
         }
     } else if this == GPtr::<u8>::from(Vehicle::from(veh).passengers().at(0).read()) {
-        if rd::<i32>(veh, 0x590) == 9 || rd::<i32>(veh, 0x594) == 2 {
+        if Vehicle::from(veh).kind().raw().read() == 9 || Vehicle::from(veh).sub_kind().raw().read() == 2 {
             seat = load(rear(mi));
         } else {
             seat = load(front(mi));
@@ -175,7 +175,7 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
         seat = load(front(mi));
     }
 
-    if rd::<i32>(veh, 0x590) == 9 {
+    if Vehicle::from(veh).kind().raw().read() == 9 {
         bike_calculate_lean_matrix(veh);
         matrix_assign(vm, GPtr::<u8>::from(ped.vehicle().read()).byte_add(0x5CC));
     } else if Vehicle::from(veh).model_index().read() == 0x214 {

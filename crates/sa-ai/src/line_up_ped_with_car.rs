@@ -211,7 +211,7 @@ pub fn line_up_get_local_position_to_open_car_door(this: GPtr<u8>, out: GPtr<u8>
         }
     }
     let mut r = [l34.to_bits(), l38.to_bits(), z.to_f32().to_bits()];
-    if rd::<i32>(veh.ptr(), 0x590) == 9 && door != 0x12 {
+    if veh.kind().raw().read() == 9 && door != 0x12 {
         let mut l28 = [0f32; 3];
         let p28: GPtr<u8> = GPtr::from_raw(l28.as_mut_ptr()).cast();
         bike_get_corrected_world_door_position(
@@ -517,7 +517,7 @@ impl TaskUtilityLineUpPedWithCar {
         };
         let mut p = t;
         let mut qv = t;
-        if rd::<i32>(veh.ptr(), 0x590) != 9 && pos_type() != 2 {
+        if veh.kind().raw().read() != 9 && pos_type() != 2 {
             let r = self.get_position_to_open_car_door(tp, veh.ptr(), 1.0f32.to_bits(), assoc.addr() as u32);
             qv = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
         }
@@ -554,7 +554,7 @@ impl TaskUtilityLineUpPedWithCar {
             {
                 wr::<f32>(qp, 8, old_z);
             }
-        } else if rd::<i32>(veh.ptr(), 0x590) == 5 && vehicle_is_upside_down(veh.into()) != 0 {
+        } else if veh.kind().raw().read() == 5 && vehicle_is_upside_down(veh.into()) != 0 {
             let z = x(rd::<f32>(qp, 8)).fadd_m(gf(F_ONE)).to_f32();
             wr::<f32>(qp, 8, z);
         }
@@ -583,7 +583,7 @@ impl TaskUtilityLineUpPedWithCar {
             if pos_type() == 0 {
                 p[2] = blend_z(p[2]);
             }
-        } else if rd::<i32>(veh.ptr(), 0x590) != 9 || assoc.is_null() || id == 0x16B {
+        } else if veh.kind().raw().read() != 9 || assoc.is_null() || id == 0x16B {
             p[2] = blend_z(p[2]);
         } else {
             let f = match id {
@@ -716,7 +716,7 @@ impl TaskUtilityLineUpPedWithCar {
 
         // 0x652640
         let near_door = !x(l3c).fcom(x(gf(0x858CC4))).test_parity(0x41);
-        if near_door && !upside_down && rd::<i32>(veh.ptr(), 0x590) != 9 && rd::<i32>(veh.ptr(), 0x594) != 2 {
+        if near_door && !upside_down && veh.kind().raw().read() != 9 && veh.sub_kind().raw().read() != 2 {
             let mut m = [0u32; 0x12];
             let mp: GPtr<u8> = GPtr::from_raw(m.as_mut_ptr()).cast();
             matrix_copy_ctor(mp, veh.matrix().read().into());

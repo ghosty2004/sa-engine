@@ -59,7 +59,7 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         return 1;
     }
     let veh = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
-    if veh.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 || rd::<u32>(veh, 0x590) == 5 {
+    if veh.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 || Vehicle::from(veh).kind().raw().read() as u32 == 5 {
         return 0;
     }
     let fwd = ped.matrix().get().ptr().byte_add(0x10);

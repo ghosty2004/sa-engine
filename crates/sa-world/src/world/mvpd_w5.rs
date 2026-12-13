@@ -64,10 +64,11 @@ fn set_status_simple(v: GPtr<u8>) {
 /// The slow cop car of types 1/8: cruise speed 4 (24 for type 8) also as the float speed +0x3C8, driving
 /// style 1, mission 0x18, destination the raw target at `t_off` (z 0), needed for 25 s, then its occupants.
 fn setup_slow_car(sp: GPtr<u8>, car: GPtr<u8>, t_off: isize) {
+    let pickup = Pickup::from(sp);
     let vehicle = Vehicle::from(car);
     set_status_simple(car);
     vehicle.auto_pilot().cruise_speed().write(4);
-    if rd::<u8>(sp, 0x1C) == 8 {
+    if pickup.kind().raw().read() == 8 {
         vehicle.auto_pilot().cruise_speed().write(0x18);
     }
     let speed = vehicle.auto_pilot().cruise_speed().read();
@@ -208,7 +209,7 @@ pub fn set_piece_update(this: GPtr<u8>) {
     if !rc(0xA).fcom(x(pc[1])).test_parity(5) {
         return;
     }
-    let ty = rd::<u8>(this, 0x1C);
+    let ty = pickup.kind().raw().read();
     let wanted = || player_ped_get_wanted_level(find_player_ped(-1));
     let in_vehicle = || !find_player_vehicle(-1, 0).is_null();
     match ty {
@@ -454,12 +455,12 @@ fn any_vehicle_touching(pk: GPtr<u8>, r: u32) -> bool {
 fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
     let pickup = Pickup::from(pk);
     let obj = || GPtr::<u8>::from(pickup.object().read());
-    match rd::<u8>(pk, 0x1C) {
+    match pickup.kind().raw().read() {
         9 => {
             if vehicle.is_null() || sphere_touch(vehicle, obj(), F2) {
                 return;
             }
-            wr::<u8>(pk, 0x1C, 10);
+            pickup.kind().raw().write(10);
             pickup.regeneration_time().write(now().wrapping_add(10000));
         }
         t @ (10 | 12) => {
@@ -483,7 +484,7 @@ fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
             if any_vehicle_touching(pk, F2) {
                 return;
             }
-            wr::<u8>(pk, 0x1C, 12);
+            pickup.kind().raw().write(12);
             pickup.regeneration_time().write(now().wrapping_add(10000));
         }
         13 => {
@@ -503,7 +504,7 @@ fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
             let Some(l) = water_level_at(obj().into()) else { return };
             let m = rd::<GPtr<u8>>(obj(), 0x14);
             if !x(l).fcom(x(rd::<f32>(m, 0x38))).test_any(1) {
-                wr::<u8>(pk, 0x1C, 0xE);
+                pickup.kind().raw().write(0xE);
             }
         }
         14 => {
@@ -802,7 +803,7 @@ fn update_default(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, re
     if !picked {
         return;
     }
-    if !matches!(rd::<u8>(pk, 0x1C), 6 | 8 | 9 | 10 | 11 | 13 | 14 | 16 | 17 | 18 | 19) && !weapon_checks(pk, player, &mut picked) {
+    if !matches!(pickup.kind().raw().read(), 6 | 8 | 9 | 10 | 11 | 13 | 14 | 16 | 17 | 18 | 19) && !weapon_checks(pk, player, &mut picked) {
         return;
     }
     if !picked || !can_collect(pk, player.into(), id) {
@@ -843,7 +844,7 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
         wr::<f32>(p, 4, py);
         wr::<f32>(p, 8, pz);
     }
-    if rd::<u8>(this, 0x1C) == 0x10 {
+    if pickup.kind().raw().read() == 0x10 {
         let n = now();
         let elapsed = n.wrapping_sub(pickup.regeneration_time().read());
         pickup.regeneration_time().write(n);
@@ -897,7 +898,7 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
         let give = if !s.fcom(x(HUNDRED.get())).test_any(0x41) {
             true
         } else {
-            rd::<u8>(this, 0x1C) == 1 && !s.fcom(x(TWO_AND_TWO_FIFTHS.get())).test_any(0x41)
+            pickup.kind().raw().read() == 1 && !s.fcom(x(TWO_AND_TWO_FIFTHS.get())).test_any(0x41)
         };
         if give {
             give_us_a_pick_up_object(this, this.byte_add(4).cast(), -1);
@@ -919,12 +920,12 @@ pub fn pickup_update(this: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i3
     if obj().is_null() {
         return removed;
     }
-    if (9..=14).contains(&rd::<u8>(this, 0x1C)) {
+    if (9..=14).contains(&pickup.kind().raw().read()) {
         update_mines(this, vehicle, &mut removed);
     } else {
         update_default(this, player, vehicle, id, &mut removed);
     }
-    if !pickup.flags().read().contains(PickupFlags::DISABLED) && matches!(rd::<u8>(this, 0x1C), 4 | 5 | 8) && now() > pickup.regeneration_time().read() {
+    if !pickup.flags().read().contains(PickupFlags::DISABLED) && matches!(pickup.kind().raw().read(), 4 | 5 | 8) && now() > pickup.regeneration_time().read() {
         // the original removes without setting its result flag
         pickup_remove(this);
     }

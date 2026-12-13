@@ -26,6 +26,7 @@ use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_core::views::EntityFlags;
+use sa_world::views::PedFlags4;
 
 /// `CPed` vtable (0x86C358), `CCivilianPed` (0x86C0A8), `CCopPed` (0x86C120), `CEmergencyPed` (0x86C200),
 /// `CPlayerPed` (0x86D168).
@@ -282,9 +283,9 @@ pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
     Ped::from(p).ped_flags2().write(PedFlags2::from_bits_retain(0x0610_0000));
     let bit = u32::from(r as u8 & 3 == 0);
     Ped::from(p).ped_flags().write(PedFlags::from_bits_retain((f46c & 0x1FFFF) | 0x8000_0000 | (bit << 17)));
-    let f478 = rd::<u32>(p, 0x478);
+    let f478 = Ped::from(p).ped_flags4().read().bits();
     Ped::from(p).ped_flags3().write(PedFlags3::from_bits_retain((f474 & 0x2000_0000) | 0x0400_0000));
-    wr::<u32>(p, 0x478, (f478 & 0xFFC2_1020) | 0x21000);
+    Ped::from(p).ped_flags4().write(PedFlags4::from_bits_retain((f478 & 0xFFC2_1020) | 0x21000));
     weapon_audio_init(w, p);
     ped_audio_init(a, p);
     let acq = GPtr::<u8>::cast::<u32>(get_ped_type_acquaintances(Ped::from(p).ped_type().read() as u32));
@@ -341,9 +342,9 @@ pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
     Ped::from(p).streamed_script_brain_to_load().write(-1);
     population_update_ped_count(p, 0);
     let f474 = Ped::from(p).ped_flags3().read().bits();
-    let f478 = rd::<u32>(p, 0x478);
+    let f478 = Ped::from(p).ped_flags4().read().bits();
     Ped::from(p).ped_flags3().write(PedFlags3::from_bits_retain(f474 & 0xDFFF_FFFF));
-    wr::<u32>(p, 0x478, f478 & 0xFFFF_FFDF);
+    Ped::from(p).ped_flags4().write(PedFlags4::from_bits_retain(f478 & 0xFFFF_FFDF));
     if g::<u8>(PEDS_HATE_PLAYER).read() != 0 {
         let ty = Ped::from(p).ped_type().read() as u32;
         if ty != 0 && ty != 1 {
@@ -527,7 +528,7 @@ pub fn player_ped_dtor(this: GPtr<u8>) {
     player_ped.vtable().write(VT_PLAYER);
     release_player_anim_block(this, 0x48);
     release_player_anim_block(this, 0x4C);
-    if rd::<u32>(this, 0x478) & 0x20_0000 == 0 {
+    if !player_ped.ped_flags4().read().contains(PedFlags4::USED_FOR_REPLAY) {
         ped_groups_remove_group(player_ped.player_data().get().player_group().read());
     }
     ped_dtor_call(this);

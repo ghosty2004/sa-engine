@@ -68,7 +68,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
         let r = rand_at(0x6D_7D68) % 20 + 5;
         stats_increment_stat(0x7D, xi(r).to_f32());
     }
-    if !damager.is_null() && rd::<u8>(damager, 0x36) & 7 == 3 && matches!(rd::<u32>(this, 0x590), 0 | 9) {
+    if !damager.is_null() && rd::<u8>(damager, 0x36) & 7 == 3 && matches!(vehicle.kind().raw().read() as u32, 0 | 9) {
         let mut chance: i32 = match weapon {
             22 | 23 | 25 | 28 | 29 | 32 | 52 => 5,
             24 => 0x40,
@@ -89,7 +89,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             !(vehicle.model_index().read() == 0x20B && !drv.is_null() && Ped::from(drv).ped_type().read() as u32 == 6) && chance != 0
         };
         if go && (rd::<u8>(this, 0x42B) as i8) >= 0 && (rand_at(0x6D_7E3F) & 0x7F) < chance {
-            if rd::<u32>(this, 0x590) == 9 {
+            if vehicle.kind().raw().read() as u32 == 9 {
                 let t = find_tyre_nearest_point(this, cx, cy);
                 v_burst_tyre(this, (t as u8).wrapping_add(0xD) as u32, 0);
             } else if get_vehicle_appearance(this) == 1 {
@@ -124,7 +124,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             }
         }
     }
-    let sub = rd::<u32>(this, 0x594);
+    let sub = vehicle.sub_kind().raw().read() as u32;
     if (sub == 3 || sub == 4) && (rd::<u8>(this, 0x42C) as i8) >= 0 && !matches!(weapon, 0x33 | 0x10 | 0x13 | 0x14) {
         intensity = x(intensity).fmul_m(gf(0x85_8EE8)).to_f32();
     }
@@ -162,7 +162,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
                 }
             }
             let k = x(gf(0x85_9F80));
-            if !x(old).fcom(k).test_any(0x01) && lt(x(vehicle.health().read()), k) && rd::<u32>(this, 0x590) == 0 {
+            if !x(old).fcom(k).test_any(0x01) && lt(x(vehicle.health().read()), k) && vehicle.kind().raw().read() as u32 == 0 {
                 set_engine_status(this.byte_add(0x5A0), 0xE1);
                 let slot = this.byte_add(0x928);
                 wr(slot, 0, damager);
@@ -174,7 +174,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             vehicle.health().write(0.0);
             if damager == find_player_ped(-1) {
                 let rc = (rd::<u8>(this, 0x42C) as i8) < 0;
-                let crime = match rd::<u32>(this, 0x594) {
+                let crime = match vehicle.sub_kind().raw().read() as u32 {
                     3 if !rc => 0xC,
                     4 if !rc => 0x10,
                     _ => 0x14,

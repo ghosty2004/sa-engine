@@ -16,6 +16,8 @@ use sa_anim::views::PedIkFlags;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
 use sa_anim::views::AnimFlags;
+use sa_world::views::Vehicle;
+use sa_world::views::PedFlags4;
 
 /// `CTaskSimpleDie::FinishAnimDieCB`
 const DIE_CB: u32 = 0x62FC10;
@@ -104,7 +106,7 @@ impl TaskSimpleDie {
             }
             return 0;
         }
-        wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) | 0x20);
+        ped_view.ped_flags4().update(|f| f | PedFlags4::IS_DYING_STUCK);
         if self.flags().read().bits() & 2 != 0 {
             return 0;
         }
@@ -123,7 +125,7 @@ impl TaskSimpleDie {
             event_death_ctor(e, u32::from(rd::<u32>(self.ptr(), 0xC) == 0x8C));
             EventGroup::from(ped_view.intelligence().read().byte_add(0x68)).add(e.into(), 0);
             self.flags().write(TaskSimpleDieFlags::from_bits_retain(self.flags().read().bits() | 2));
-            wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFF_FFDF);
+            ped_view.ped_flags4().update(|f| f - PedFlags4::IS_DYING_STUCK);
             event_death_dtor(e);
         }
         0
@@ -165,7 +167,7 @@ impl TaskComplexDie {
         let weapon = self.weapon_type().read() as u32;
         if weapon == 0x35 && ped.ped_flags().read().bits() & 0x100 != 0 && ped.ped_flags4().byte(0).read() & 0x80 == 0 {
             let veh = ped.vehicle().get().ptr();
-            let boat = !veh.is_null() && matches!(rd::<u32>(veh, 0x594), 3 | 4);
+            let boat = !veh.is_null() && matches!(Vehicle::from(veh).sub_kind().raw().read() as u32, 3 | 4);
             if !boat {
                 let t = task_new(0x34);
                 return if t.is_null() { t } else { leave_car_ctor(t, ped.vehicle().get().ptr(), 0, 0, 0, 1) };

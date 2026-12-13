@@ -342,7 +342,7 @@ impl TaskSimpleCarAlign {
     #[hook(addr = 0x645CB0, conv = thiscall, name = "CTaskSimpleCarAlign::FixHeading", expect = "8B 41 10 83 EC 18")]
     pub fn fix_heading(self, ped: Ped) {
         let veh = self.veh().get().ptr();
-        if veh.is_null() || rd::<u32>(veh, 0x590) != 0 {
+        if veh.is_null() || Vehicle::from(veh).kind().raw().read() as u32 != 0 {
             return;
         }
         let door = self.door().read() as i32;
@@ -510,7 +510,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
             };
             let veh = self.veh().get().ptr();
             let mut engine_bad = false;
-            if rd::<u32>(veh, 0x590) == 0 && damage_get_engine_status(veh.byte_add(0x5A0)) >= 0xE1 {
+            if Vehicle::from(veh).kind().raw().read() as u32 == 0 && damage_get_engine_status(veh.byte_add(0x5A0)) >= 0xE1 {
                 engine_bad = true;
             }
             let input = if rd::<u16>(pad, 0x10E) != 0 || self.veh().get().door_lock().read() == 6 {
@@ -523,8 +523,8 @@ impl TaskSimpleCarCloseDoorFromOutside {
             };
             let finish = input || self.veh().get().fire().bits().read() != 0 || engine_bad;
             if finish {
-                let veh = self.veh().get().ptr();
-                if rd::<u32>(veh, 0x590) == 0 {
+                let veh = self.veh().get();
+                if veh.kind().raw().read() as u32 == 0 {
                     let dm = |t: GPtr<u8>| rd::<GPtr<u8>>(t, 0x10).byte_add(0x5A0);
                     let door = self.door().read();
                     if damage_get_door_status_component(dm(self.ptr()), door) == 0
@@ -657,7 +657,7 @@ impl TaskSimpleCarOpenDoorFromOutside {
         let a = self.anim().get();
         let total = rd::<f32>(rec, 0x20);
         let t = a.current_time().read();
-        if !x(t).fcom(x(total)).test_parity(5) && rd::<u32>(veh, 0x590) == 0 {
+        if !x(t).fcom(x(total)).test_parity(5) && Vehicle::from(veh).kind().raw().read() as u32 == 0 {
             let door = self.door().read() as u32;
             let comp = match (door as i32).wrapping_sub(8) {
                 0 => 3,
@@ -817,7 +817,7 @@ impl TaskSimpleCarGetIn {
             get_in_start_anim_orig(self.ptr(), ped);
         }
         let veh = self.veh().get().ptr();
-        if rd::<i32>(veh, 0x594) != 0xA {
+        if Vehicle::from(veh).sub_kind().raw().read() != 0xA {
             return 0;
         }
         let a = self.anim().get().ptr();
@@ -999,7 +999,7 @@ impl TaskSimpleCarSetPedInAsDriver {
             wr::<u8>(
                 v,
                 0x36,
-                (st & 7) | if rd::<i32>(v, 0x594) == 6 { 0x38 } else { 0x18 },
+                (st & 7) | if Vehicle::from(v).sub_kind().raw().read() == 6 { 0x38 } else { 0x18 },
             );
         }
         let f = self.door_flags_to_clear().read();

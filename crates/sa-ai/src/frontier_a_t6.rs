@@ -51,6 +51,7 @@ use sa_anim::views::PedIkFlags;
 use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
 use sa_core::views::RwMatrix;
+use sa_world::views::PedFlags4;
 
 orig! {
     /// `CTaskComplexGoToPointAnyMeans::CreateSubTask(int32 type, CPed*)` (0x6705D0, `ret 8`)
@@ -87,9 +88,9 @@ const TIME_MS: usize = 0xB7CB84;
 
 /// Clears `bIsTalking` (+0x478 bit 2) and the phone flag (+0x474 bit 0x400000) of the ped.
 fn clear_phone_flags(ped: Ped) {
-    let a = rd::<u32>(ped.ptr(), 0x478) & 0xFFFF_FFFD;
+    let a = ped.ped_flags4().read().bits() & 0xFFFF_FFFD;
     let b = ped.ped_flags3().read().bits() & 0xFFBF_FFFF;
-    wr::<u32>(ped.ptr(), 0x478, a);
+    ped.ped_flags4().write(PedFlags4::from_bits_retain(a));
     ped.ped_flags3().write(PedFlags3::from_bits_retain(b));
 }
 

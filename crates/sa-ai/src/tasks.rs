@@ -114,6 +114,7 @@ use crate::views::TaskSimpleCarCloseDoorFromOutside;
 use crate::views::TaskComplexWanderCriminal;
 use crate::views::TaskComplexObserveTrafficLightsAndAchieveHeading;
 use crate::views::TaskComplexCarDriveWander;
+use sa_world::views::PedFlags4;
 orig! {
     // ---- virtual slots (CTask / CTaskComplex vtable layout) ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -920,14 +921,14 @@ impl TaskComplexGangFollower {
             if v_make_abortable(sub.into(), ped, priority, event) == 0 {
                 return 0;
             }
-            let b = rd::<u32>(ped.ptr(), 0x478) & 0xFFFE_FFFF;
+            let b = ped.ped_flags4().read().bits() & 0xFFFE_FFFF;
             let a = ped.ped_flags3().read().bits() & 0xFFBF_FFFF;
             ped.ped_flags3().write(PedFlags3::from_bits_retain(a));
-            wr::<u32>(ped.ptr(), 0x478, b);
+            ped.ped_flags4().write(PedFlags4::from_bits_retain(b));
         } else {
-            let b = rd::<u32>(ped.ptr(), 0x478) & 0xFFFE_FFFF;
+            let b = ped.ped_flags4().read().bits() & 0xFFFE_FFFF;
             let a = ped.ped_flags3().read().bits() & 0xFFBF_FFFF;
-            wr::<u32>(ped.ptr(), 0x478, b);
+            ped.ped_flags4().write(PedFlags4::from_bits_retain(b));
             ped.ped_flags3().write(PedFlags3::from_bits_retain(a));
         }
         1
@@ -1961,7 +1962,7 @@ impl TaskSimpleCarDrive {
                 let mut so = [0u32; 6];
                 let sp: GPtr<u8> = GPtr::from_raw(&mut so as *mut [u32; 6]).cast();
                 car_set_ped_out_ctor(sp, self.vehicle().read().into(), door, 0);
-                if rd::<i32>(ped.vehicle().get().ptr(), 0x590) == 9 && !event.is_null() {
+                if ped.vehicle().get().kind().raw().read() == 9 && !event.is_null() {
                     wr::<u8>(sp, 0x12, 1);
                 }
                 car_set_ped_out_process_ped(sp, ped.into());
@@ -1986,7 +1987,7 @@ impl TaskSimpleCarDrive {
 pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u8>) {
     let task_simple_car_get_out = TaskSimpleCarGetOut::from(this);
     let veh = GPtr::<u8>::from(task_simple_car_get_out.veh().read());
-    if rd::<u32>(veh, 0x590) == 0 {
+    if Vehicle::from(veh).kind().raw().read() as u32 == 0 {
         let mut chk = [0u32; 0xC];
         let cp: GPtr<u8> = GPtr::from_raw(&mut chk as *mut [u32; 0xC]).cast();
         let r = upside_down_car_check_is_car_upside_down(cp, veh);
@@ -2118,7 +2119,7 @@ impl TaskComplexLeaveCar {
                 }
             }
         }
-        if rd::<i32>(self.target_vehicle().get().ptr(), 0x590) == 5 {
+        if self.target_vehicle().get().kind().raw().read() == 5 {
             let t = task_new(0x14);
             if t.is_null() {
                 return GPtr::NULL;

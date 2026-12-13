@@ -334,7 +334,7 @@ fn speed_fx_block() {
     if veh.is_null() {
         any = false;
     } else {
-        let ty = rd::<u32>(veh.into(), 0x594);
+        let ty = veh.sub_kind().raw().read() as u32;
         if (3..=6).contains(&ty) {
             any = false;
         } else if ty == 0 && (veh.handling_flags_int_value().read() as u32) & 0x8_0000 != 0 && !jp(x(rd::<f32>(veh.into(), 0x8a4)), x(0.0), 0x5) {

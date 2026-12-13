@@ -14,6 +14,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::TaskComplexFollowNodeRouteFlags;
 
 /// `CTaskComplexFollowNodeRoute` vtable (0x8700A8).
 const VT_FOLLOW_NODE_ROUTE: u32 = 0x8700A8;
@@ -67,11 +68,11 @@ impl TaskComplexFollowNodeRoute {
         self.finished_timer().interval().write(0);
         self.finished_timer().started().write_raw(0);
         self.finished_timer().stopped().write_raw(0);
-        let mut fl = ((flag3 & 0xFF & 1) << 3) | (flag0 & 0xFF & 1) | (rd::<u32>(self.ptr(), 0x4C) & 0xFFFF_FFF6);
-        wr::<u32>(self.ptr(), 0x4C, fl);
+        let mut fl = ((flag3 & 0xFF & 1) << 3) | (flag0 & 0xFF & 1) | (self.flags_4c().read().bits() & 0xFFFF_FFF6);
+        self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain(fl));
         if fl & 8 != 0 {
             fl &= 0xFFFF_FF9F;
-            wr::<u32>(self.ptr(), 0x4C, fl);
+            self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain(fl));
             self.speed_decrease_dist().write(f32::from_bits(0));
             self.speed_increase_dist().write(f32::from_bits(0));
             self.speed_decrease_amt().write(f32::from_bits(0));

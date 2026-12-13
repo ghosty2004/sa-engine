@@ -461,7 +461,7 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 3. early returns
-    if rd::<u32>(this, 0x478) & 0x200000 != 0 {
+    if ped_view.ped_flags4().read().contains(PedFlags4::USED_FOR_REPLAY) {
         return;
     }
     if ped_view.ped_flags3().read().contains(PedFlags3::PART_OF_ATTACK_WAVE) {
@@ -527,7 +527,7 @@ pub fn process_control(this: GPtr<u8>) {
 
     // 7. head stuck in collision
     let f2 = ped_view.ped_flags2().read().bits();
-    if f2 & 0x200000 != 0 && rd::<u32>(this, 0x478) & 0x100 != 0 {
+    if f2 & 0x200000 != 0 && ped_view.ped_flags4().read().contains(PedFlags4::CHECK_COL_ABOVE_HEAD) {
         let z = x(pos_ptr(this).cast::<f32>().wrapping_index(2).read()).fadd_m(1.5);
         if !z.fcom(x(ped_view.field_588().read())).test_parity(5) {
             ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2 & 0xFFDF_FFFF));
@@ -540,7 +540,7 @@ pub fn process_control(this: GPtr<u8>) {
     ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2_local));
     ped_view.physical_flags().update(|f| f - PhysicalFlags::SUBMERGED_IN_WATER);
     ped_view.ped_flags3().write(PedFlags3::from_bits_retain(ped_view.ped_flags3().read().bits() & 0x7FFF_FFFE));
-    wr::<u32>(this, 0x478, rd::<u32>(this, 0x478) & 0xFFEF_BEFF);
+    ped_view.ped_flags4().write(PedFlags4::from_bits_retain(ped_view.ped_flags4().read().bits() & 0xFFEF_BEFF));
     ped_view.field_588().bits().write(NO_GROUND_Z);
 
     // 9. gun flash fades
@@ -558,7 +558,7 @@ pub fn process_control(this: GPtr<u8>) {
         let grp = rd::<i32>(pd, 0x38);
         let m = g::<u8>(GROUP_MEMBERSHIP_0).byte_add(grp.wrapping_mul(0x2D4) as isize);
         if group_is_member(m, this) as u8 != 0 {
-            wr::<u32>(this, 0x478, rd::<u32>(this, 0x478) & 0xFFFF_FEFF);
+            ped_view.ped_flags4().update(|f| f - PedFlags4::CHECK_COL_ABOVE_HEAD);
         }
     }
 
@@ -714,7 +714,7 @@ pub fn process_control(this: GPtr<u8>) {
 
     // 22. drugged speech
     let fc = g::<u32>(FRAME_COUNTER).read();
-    if (u32::from(ped_view.random_seed().read()).wrapping_add(fc)) & 0x3FFF == 0 && rd::<u32>(this, 0x478) & 0x400 != 0 {
+    if (u32::from(ped_view.random_seed().read()).wrapping_add(fc)) & 0x3FFF == 0 && ped_view.ped_flags4().read().contains(PedFlags4::DRUGGED_UP) {
         ped_say(this, 0x51, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     }
 
@@ -859,7 +859,7 @@ pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
     let slot = this.byte_add(0x7AC + free as isize * 4);
     wr::<GPtr<u8>>(slot, 0, criminal);
     register_reference(criminal.into(), slot);
-    wr::<u32>(criminal, 0x478, rd::<u32>(criminal, 0x478) | 0x800);
+    criminal_ped.ped_flags4().update(|f| f | PedFlags4::WANTED_BY_POLICE);
     criminal_ped.time_till_we_need_this_ped().write(g::<u32>(TIME_MS).read().wrapping_add(0x493E0));
     criminal_ped.ped_flags2().update(|f| f | PedFlags2::CULL_EXTRA_FAR_AWAY);
     criminal_ped.removal_dist_multiplier().write(0.3);
@@ -994,7 +994,7 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
             roll_pitch(this, true);
         } else if ped.move_state().read() >= 4
             && is_stairs(g::<u8>(SURFACE_INFOS), u32::from(ped.contact_surface().read())) == 0
-            && rd::<u32>(this, 0x478) & 0x4000 == 0
+            && !ped.ped_flags4().read().contains(PedFlags4::PED_HIT_WALL_LAST_FRAME)
         {
             ped.ped_ik().slope_roll().write(0.0);
             roll_pitch(this, false);
@@ -1973,9 +1973,9 @@ pub fn render(this: GPtr<u8>) {
         if !ped.ped_flags().read().contains(PedFlags::RENDER_PED_IN_CAR) {
             return;
         }
-        let veh = GPtr::<u8>::from(ped.vehicle().read());
-        let vt = rd::<i32>(veh, 0x590);
-        if vt != 9 && rd::<i32>(veh, 0x594) != 2 && ped_is_player(this) == 0 {
+        let veh = ped.vehicle().get();
+        let vt = veh.kind().raw().read();
+        if vt != 9 && veh.sub_kind().raw().read() != 2 && ped_is_player(this) == 0 {
             let mut tmp = [0u32; 3];
             let dv = vector_sub(lp(&mut tmp).cast(), pos_ptr(this), camera_pos().cast());
             let d2 = X87::from_f64_exact(magnitude_sqr(dv.cast::<u8>()).to_f64());
@@ -2893,12 +2893,12 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
         let ep = g::<u32>(TIME_PREV_MS).read().wrapping_sub(t0);
         let en = now().wrapping_sub(t0);
         let cam = g::<u8>(THE_CAMERA);
-        if ep < 1000 && en >= 1000 && rd::<u8>(this, 0xDC) == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
+        if ep < 1000 && en >= 1000 && player_info.state().raw().read() == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
             camera_set_fade_colour(cam, 0, 0, 0);
             camera_fade(cam, f32::from_bits(0x3F80_0000), 0);
         }
         if en > 2000 {
-            if rd::<u8>(this, 0xDC) == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
+            if player_info.state().raw().read() == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
                 camera_restore_with_jump_cut(cam);
                 camera_set_fade_colour(cam, 0, 0, 0);
                 camera_fade(cam, f32::from_bits(0x3F80_0000), 1);

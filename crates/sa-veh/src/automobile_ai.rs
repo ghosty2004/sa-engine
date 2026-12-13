@@ -480,7 +480,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
             v_process_control_inputs(this, n);
         }
     }
-    let sub = rd::<u32>(this, 0x594);
+    let sub = automobile.sub_kind().raw().read() as u32;
     let model = automobile.model_index().read();
     if automobile.info().status().get() == 0
         && sub != 3
@@ -494,7 +494,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
     // the centre-of-mass lean in the air
     let t = player_field(0xB7_CE98).read();
     let h = GPtr::<u8>::from(automobile.handling_data().read());
-    let sub = rd::<u32>(this, 0x594);
+    let sub = automobile.sub_kind().raw().read() as u32;
     if t > 500 && sub != 3 && sub != 4 {
         let v = (t - 500).min(1000);
         let mut lean = xi(v as i32).fmul_m(ONE_OVER_500.get()).to_f32();
@@ -523,7 +523,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
         automobile.centre_of_mass().z().bits().write(HandlingData::from(h).centre_of_mass().z().bits().read());
     }
 
-    let sub = rd::<u32>(this, 0x594);
+    let sub = automobile.sub_kind().raw().read() as u32;
     if automobile.num_contact_wheels().read() == 0 && !pad.is_null() && sub != 3 && sub != 4 {
         air_control(this, pad, sub);
     }

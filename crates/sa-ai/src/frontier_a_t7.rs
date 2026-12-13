@@ -32,6 +32,7 @@ use sa_anim::views::PedIkFlags;
 use sa_world::views::Vehicle;
 use sa_core::views::MatrixLink;
 use sa_anim::views::AnimBlendAssociation;
+use sa_world::views::PedFlags4;
 
 orig! {
     /// `CAEPedAudioEntity::TurnOnJetPack()` (0x4E28A0)
@@ -505,7 +506,7 @@ impl TaskSimpleJetPack {
             }
             self.switched_weapons().write(true);
         }
-        wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) | 0x100);
+        ped.ped_flags4().update(|f| f | PedFlags4::CHECK_COL_ABOVE_HEAD);
         if crate::gen_bodies::g_task_simple_jet_pack_process_anims_67b5c0(self.ptr().addr() as u32, ped.ptr().addr() as u32) as u8 == 0 {
             return 0;
         }

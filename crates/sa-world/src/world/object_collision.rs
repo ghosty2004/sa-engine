@@ -145,7 +145,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
             set(disabled);
             return true;
         }
-        if rd::<u8>(this, 0x13C) != 3 && oflags & 0x40 == 0 && entity_get_is_static(this) as u8 != 0 {
+        if object.object_type().raw().read() != 3 && oflags & 0x40 == 0 && entity_get_is_static(this) as u8 != 0 {
             return true;
         }
         if matches!(rd::<u16>(other, 0x22), 0x196 | 0x1E6 | 0x212) {
@@ -313,7 +313,7 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         }
         return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x866FBC)).to_f32())));
     }
-    if rd::<u8>(this, 0x13C) == 3 && !object.object_flags().read().contains(ObjectFlags::IS_LIFTABLE) {
+    if object.object_type().raw().read() == 3 && !object.object_flags().read().contains(ObjectFlags::IS_LIFTABLE) {
         return 1;
     }
     let ms = this.byte_add(0x44);

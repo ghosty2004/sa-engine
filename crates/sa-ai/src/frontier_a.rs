@@ -196,7 +196,7 @@ impl TaskComplexSunbathe {
         self.towel().write(towel.into());
         if !towel.is_null() {
             entity_register_reference(towel.into(), self.towel().ptr());
-            wr::<u8>(self.towel().get().ptr(), 0x13C, 5);
+            self.towel().get().object_type().raw().write(5);
         }
         let beach = GPtr::from_addr(0x86E0A4);
         let sun = GPtr::from_addr(0x86E098);

@@ -364,7 +364,7 @@ pub fn mirrors_before_construct_render_list() {
     'found: {
         let veh = Vehicle::from(find_player_vehicle(-1, 0));
         if !veh.is_null() {
-            let t = rd::<u32>(veh.into(), 0x594);
+            let t = veh.sub_kind().raw().read() as u32;
             if t == 3 || t == 4 {
                 break 'found;
             }

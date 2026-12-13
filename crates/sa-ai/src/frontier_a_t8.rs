@@ -1082,7 +1082,7 @@ impl TaskComplexDieInCar {
         }
         let sub = |ty: u32| GPtr::from_addr(die_in_car_create_sub_task(self.ptr().addr() as u32, ty, ped.ptr().addr() as u32) as usize);
         if rd::<i8>(ped.ptr(), 0x478) < 0 || self.weapon_type().read() as u32 == 0x33
-            || matches!(rd::<u32>(ped.vehicle().get().ptr(), 0x594), 3 | 4)
+            || matches!(ped.vehicle().get().sub_kind().raw().read() as u32, 3 | 4)
         {
             return sub(0xD6);
         }

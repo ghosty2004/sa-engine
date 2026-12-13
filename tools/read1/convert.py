@@ -115,6 +115,11 @@ for f in glob.glob(f'{ROOT}/crates/*/src/views.rs'):
     for m in re.finditer(r'pub struct (\w+): (?:u8|u16|u32|i32) \{(.*?)\n    \}', open(f).read(), re.S):
         FLAGCRATE.setdefault(f.split('crates/')[1].split('/')[0], set()).add(m.group(1))
         FLAGC[m.group(1)] = {int(c.group(2)): c.group(1) for c in re.finditer(r'const (\w+) = 1 << (\d+);', m.group(2))}
+# enums of the views: their raw type (the original compares and copies them as plain numbers)
+ENUMS = {}
+for f in glob.glob(f'{ROOT}/crates/*/src/views.rs'):
+    for m in re.finditer(r'impl Value for (\w+) \{\s*type Raw = (u8|i8|u16|i16|u32|i32);', open(f).read()):
+        ENUMS[m.group(1)] = m.group(2)
 
 
 def cpp_view(t):
@@ -222,6 +227,8 @@ def size_of(t):
             return PRIM[inner]
         if inner in FLAGS:
             return PRIM[FLAGS[inner]]
+        if inner in ENUMS:
+            return PRIM[ENUMS[inner]]
         if inner.startswith('Option<') or inner.startswith('GPtr<'):
             return 4
         return None
@@ -303,6 +310,8 @@ def alt_resolve(t, off, want):
 
 
 def read_expr(acc, ft, want):
+    if ft in ENUMS:
+        return read_expr(acc + '.raw()', ENUMS[ft], want)
     if want == 'GPtr<u8>' and ft.startswith('Option<'):
         return f'GPtr::<u8>::from({acc}.read())'
     if ft == want:
@@ -322,6 +331,8 @@ def read_expr(acc, ft, want):
 
 
 def write_expr(acc, ft, want, val):
+    if ft in ENUMS:
+        return write_expr(acc + '.raw()', ENUMS[ft], want, val)
     if want == 'GPtr<u8>' and ft.startswith('Option<'):
         return acc + f'.set_raw({val})'
     if ft == want:
@@ -1094,6 +1105,15 @@ def tidy_lets(res):
     return out
 
 
+def top_level_comma(s):
+    depth = 0
+    for ch in s:
+        depth += {'(': 1, '[': 1, '{': 1, '<': 1, ')': -1, ']': -1, '}': -1, '>': -1}.get(ch, 0)
+        if ch == ',' and depth == 0:
+            return True
+    return False
+
+
 def collapse_double_parens(src):
     """`((a))` -> `(a)`, which the rewrites can leave behind"""
     def match(i):
@@ -1109,7 +1129,8 @@ def collapse_double_parens(src):
         if i < 0:
             return src
         j = match(i)
-        if j > 0 and match(i + 1) == j - 1 and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in '_!>')):
+        if j > 0 and match(i + 1) == j - 1 and (i == 0 or not (src[i - 1].isalnum() or src[i - 1] in '_!>$')) \
+                and not top_level_comma(src[i + 2:j - 1]):
             src = src[:j - 1] + src[j:]
             src = src[:i] + src[i + 1:]
             continue

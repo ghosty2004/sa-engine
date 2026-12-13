@@ -46,6 +46,7 @@ use sa_anim::views::AnimBlendAssociation;
 use sa_world::views::WeaponInfo;
 use sa_world::views::Vehicle;
 use sa_anim::views::AnimFlags;
+use sa_world::views::PedFlags4;
 orig! {
     /// the player's anim choice (0x621960, `ret 4`)
     fn drive_by_player_choose(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x621960 => gang_drive_by_player_choose_anim;
@@ -180,15 +181,15 @@ impl TaskSimpleGangDriveBy {
             return 1;
         }
         if ped_is_player(ped.ptr()) == 0 {
-            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) | 0x100000);
+            ped.ped_flags4().update(|f| f | PedFlags4::TEST_FOR_SHOT_IN_VEHICLE);
         }
         if rd::<u32>(self.ptr(), 0x28) == 0 {
             let veh = ped.vehicle().get().ptr();
-            let sub = rd::<u32>(veh, 0x594);
+            let sub = Vehicle::from(veh).sub_kind().raw().read() as u32;
             if sub == 2 {
                 wr::<u32>(self.ptr(), 0x28, 0x4B);
                 self.seat_rhs().write(false);
-            } else if rd::<u32>(veh, 0x590) == 9 {
+            } else if Vehicle::from(veh).kind().raw().read() as u32 == 9 {
                 let grp = if rd::<u32>(veh, 0x640) == 2 && GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == ped.ptr() { 0x4A } else { 0x49 };
                 wr::<u32>(self.ptr(), 0x28, grp);
                 self.seat_rhs().write(false);
@@ -224,7 +225,7 @@ impl TaskSimpleGangDriveBy {
         }
         if rd::<u32>(self.ptr(), 0x28) == 0x4A {
             let veh = ped.vehicle().get().ptr();
-            if rd::<u32>(veh, 0x590) == 9 {
+            if Vehicle::from(veh).kind().raw().read() as u32 == 9 {
                 wr::<u8>(veh, 0x7B4, 1);
             }
         }

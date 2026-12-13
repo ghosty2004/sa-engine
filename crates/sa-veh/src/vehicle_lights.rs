@@ -356,7 +356,7 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
         return;
     }
     let facing = x(facing).fsqrt().to_f32();
-    let sub6 = rd::<u32>(this, 0x594) == 6 && vehicle.model_index().read() != 0x1C1;
+    let sub6 = vehicle.sub_kind().raw().read() as u32 == 6 && vehicle.model_index().read() != 0x1C1;
     let th = if sub6 { c(0x3F59_999A) } else { c(0x3F66_6666) };
     let angle = facing.to_bits();
     let bright = HandlingData::from(vehicle.handling_data().read()).handling_flags().read().contains(HandlingFlags::HALOGEN_LIGHTS);

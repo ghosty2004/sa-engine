@@ -21,6 +21,7 @@ use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_world::views::PedFlags;
 use sa_core::views::Vector;
+use sa_world::views::Vehicle;
 
 sa_core::globals! {
     list GLOBALS;
@@ -176,6 +177,7 @@ impl Camera {
     /// camera from `this`'s index applied to the absolute `TheCamera` (0xB6F19C), as in the bytes.
     #[hook(addr = 0x516B20, conv = thiscall, name = "CCamera::ImproveNearClip", expect = "83 EC 10 53 55 8B 6C 24 24", this = "CCamera")]
     pub fn improve_near_clip(self, veh: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) {
+        let vehicle = Vehicle::from(veh);
         let ped_view = Ped::from(ped);
         // 1. far from the target
         if !jne(dist_x87(source, target), x(INC_FAR_DIST.get()), 0x41) {
@@ -188,7 +190,7 @@ impl Camera {
             }
         }
         if !veh.is_null() {
-            let kind = rd::<u32>(veh, 0x594);
+            let kind = vehicle.sub_kind().raw().read() as u32;
             if kind == 4 || kind == 3 {
                 if !jne(x(CUR_DIST_FOR_CAM.get()), x(INC_AIR_MIN_CUR_DIST.get()), 0x41) {
                     let gh = X87::from_f64_exact(self.calculate_ground_height(0).to_f64());

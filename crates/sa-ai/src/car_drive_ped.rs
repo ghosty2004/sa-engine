@@ -24,6 +24,7 @@ use sa_world::views::Vehicle;
 use sa_world::views::PedFlags;
 use sa_core::views::Entity;
 use sa_world::views::VehicleFlags;
+use sa_world::views::PedFlags4;
 orig! {
     /// `CVehicle::ClearWindowOpenFlag(uint8)` (0x6D30B0, `ret 4`)
     fn vehicle_clear_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D30B0 => unported;
@@ -135,7 +136,7 @@ impl TaskSimpleCarDrive {
             return;
         }
         let v = self.vehicle().get().ptr();
-        if rd::<u32>(v, 0x594) == 0 {
+        if Vehicle::from(v).sub_kind().raw().read() as u32 == 0 {
             let door = car_enter_exit_compute_target_door_to_exit(v, ped.ptr()) as u32;
             let can = damage_get_door_status_component(self.vehicle().get().ptr().byte_add(0x5A0), door) == 0
                 && car_enter_exit_car_has_door_to_close(self.vehicle().get().ptr(), door) == 0
@@ -358,8 +359,8 @@ impl TaskSimpleCarDrive {
             event_cop_car_being_stolen_dtor(ev_p);
         }
         let v = self.vehicle().get().ptr();
-        if rd::<u32>(v, 0x590) == 9 || rd::<u32>(v, 0x594) == 2 || Vehicle::from(v).model_index().read() == 0x213 {
-            wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) | 0x10_0000);
+        if Vehicle::from(v).kind().raw().read() as u32 == 9 || Vehicle::from(v).sub_kind().raw().read() as u32 == 2 || Vehicle::from(v).model_index().read() == 0x213 {
+            ped_view.ped_flags4().update(|f| f | PedFlags4::TEST_FOR_SHOT_IN_VEHICLE);
         }
         let drive_by = |rhs: u32| {
             let t = task_new(0x44);
@@ -387,13 +388,13 @@ impl TaskSimpleCarDrive {
                     && (axis_nonzero(pad_get_accelerate(pad)) || axis_nonzero(pad_get_steering_left_right(pad) as u32) || axis_nonzero(pad_get_brake(pad)))
             };
             let pv = GPtr::<u8>::from(ped_view.vehicle().read());
-            if Vehicle::from(pv).model_index().read() != 0x23A && rd::<u32>(pv, 0x590) == 6 && door_is_closed(pv.byte_add(0x608)) == 0 {
+            if Vehicle::from(pv).model_index().read() != 0x23A && Vehicle::from(pv).kind().raw().read() as u32 == 6 && door_is_closed(pv.byte_add(0x608)) == 0 {
                 if !any_input(pad) {
                     let group = u32::from(rd::<u8>(self.vehicle().get().handling_data().read(), 0xDE));
                     let g = vehicle_anim_group_for_anim(group, 0x182);
                     v_vehicle_process_open_door(GPtr::<u8>::from(ped_view.vehicle().read()), ped, 10, g, 0x182, 0x3F80_0000);
                 }
-            } else if rd::<u32>(pv, 0x590) != 0 || damage_get_door_status(pv.byte_add(0x5A0), 2) != 1 {
+            } else if Vehicle::from(pv).kind().raw().read() as u32 != 0 || damage_get_door_status(pv.byte_add(0x5A0), 2) != 1 {
                 driver_anims(ped);
             } else if v_vehicle_is_door_missing(GPtr::<u8>::from(ped_view.vehicle().read()), 2) == 0 {
                 let assoc = clump_get_association(ped_view.rw_object().read(), 0x182);

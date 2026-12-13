@@ -101,7 +101,7 @@ pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver:
     set_in_as_passenger_ctor(t, veh, door as u32, GPtr::NULL);
     wr::<u8>(t, 0x1C, 1);
     set_in_as_passenger_process_ped(t, ped);
-    if rd::<u32>(veh, 0x590) == 9 {
+    if vehicle.kind().raw().read() as u32 == 9 {
         let mut drive = task_new(0x24);
         if !drive.is_null() {
             drive = car_drive_ctor(drive, veh);

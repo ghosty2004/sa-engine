@@ -17,6 +17,7 @@ use sa_core::views::Entity;
 use sa_anim::views::AnimFlags;
 use sa_core::views::Vector;
 use crate::views::TaskComplex;
+use sa_world::views::PedFlags4;
 
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
@@ -623,7 +624,7 @@ impl TaskSimpleGetUp {
             self.anim().is_some()
         };
         if has {
-            wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFF_FFF7);
+            ped_view.ped_flags4().update(|f| f - PedFlags4::STUCK_UNDER_CAR);
         }
         let a = self.anim().get().ptr();
         let early = a.is_null() || {
@@ -1009,7 +1010,7 @@ impl TaskSimpleFall {
 /// `(ped +0x46C >> 8) & 0xFFFFFF01`, as pushed), `ComputeDamageResponse` into the event's response (+0x38) when
 /// it affects the ped, else event +0x42 = 1; added to the ped's event group (+0x68 of intelligence); false.
 fn get_up_damage(ped: Ped, veh: GPtr<u8>) -> u8 {
-    wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) | 8);
+    ped.ped_flags4().update(|f| f | PedFlags4::STUCK_UNDER_CAR);
     let dmg = if ped_is_player(ped.ptr()) != 0 {
         let ts = gm(TIME_STEP);
         if x(ts).fcom(gf(0x858B50)).test_any(0x41) {

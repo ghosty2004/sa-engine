@@ -13,6 +13,7 @@ use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_core::views::EntityFlags;
+use sa_world::views::PedFlags4;
 
 /// `CMBlur::Drunkness` (f32)
 const MBLUR_DRUNKNESS: usize = 0xC73C58;
@@ -324,7 +325,7 @@ pub fn create_dead_ped_weapon_pickups(this: GPtr<u8>) {
             continue;
         }
         let ty = rd::<i32>(w, 0);
-        let pt = if rd::<u32>(this, 0x478) & 0x80000 != 0 { 0x16 } else { 4 };
+        let pt = if ped.ped_flags4().read().contains(PedFlags4::DEATH_PICKUPS_PERSIST) { 0x16 } else { 4 };
         pickups_generate_new_one_weapon_type(cx, cy, cz, ty, pt, ammo(ty), 0, 0);
     }
     ped_clear_weapons(this);

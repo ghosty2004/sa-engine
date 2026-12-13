@@ -401,7 +401,7 @@ pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
         }
         vehicle.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
     }
-    if rd::<u32>(v, 0x590) == 9 {
+    if vehicle.kind().raw().read() as u32 == 9 {
         wr::<u8>(v, 0x614, rd::<u8>(v, 0x614) & 0xE7);
     }
 }

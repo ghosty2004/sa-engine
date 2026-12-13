@@ -181,6 +181,8 @@ use crate::views::TaskComplexFollowPointRouteFlags;
 use crate::views::TaskComplexFollowPointRoute;
 use sa_world::views::NodeAddress;
 use sa_stream::views::ColSphere;
+use crate::views::TaskComplexFollowNodeRouteFlags;
+use sa_world::views::PedFlags4;
 
 /// `fcomp` + `fnstsw` + `test ah, 0x41` + `jne` (taken unless ST0 > m).
 fn gt(a: X87, b: X87) -> bool {
@@ -225,9 +227,9 @@ pub fn fpr_get_sub_task_type(this: GPtr<u8>) -> u32 {
     task_complex_follow_point_route.route_traversals().write(c);
     match rd::<u32>(this, 0xC) {
         0 => {
-            let f = rd::<u32>(this, 0x28);
+            let f = task_complex_follow_point_route.flags_28().read().bits();
             if f & 8 != 0 {
-                wr::<u32>(this, 0x28, f & 0xFFFF_FF8F);
+                task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f & 0xFFFF_FF8F));
             }
             0x516
         }
@@ -347,8 +349,8 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
 #[hook(addr = 0x66E320, conv = thiscall, name = "CTaskComplexFollowPointRoute::CreateFirstSubTask", expect = "83 EC 3C 53 8B D9")]
 pub fn fpr_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let task_complex_follow_point_route = TaskComplexFollowPointRoute::from(this);
-    let f = rd::<u32>(this, 0x28) & !2;
-    wr::<u32>(this, 0x28, f);
+    let f = task_complex_follow_point_route.flags_28().read().bits() & !2;
+    task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f));
     if f & 8 != 0 {
         for o in [0x2C, 0x30, 0x34, 0x38] {
             wr::<u32>(this, o, 0);
@@ -454,15 +456,15 @@ pub fn fpr_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if rd::<i32>(task_complex_follow_point_route.route().read(), 0) <= 0 {
         return GPtr::NULL;
     }
-    let f = rd::<u32>(this, 0x28);
+    let f = task_complex_follow_point_route.flags_28().read().bits();
     if f & 2 != 0 {
         return v_create_first_sub_task(this, ped);
     }
     if f & 8 != 0 && v_get_task_type(sub()) == 0xC8 {
-        wr::<u32>(this, 0x28, rd::<u32>(this, 0x28) & 0xFFFF_FF8F);
+        task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(task_complex_follow_point_route.flags_28().read().bits() & 0xFFFF_FF8F));
         return sub();
     }
-    let f = rd::<u32>(this, 0x28);
+    let f = task_complex_follow_point_route.flags_28().read().bits();
     if f & 8 == 0 {
         return sub();
     }
@@ -477,9 +479,9 @@ pub fn fpr_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         let r = X87::from_f64_exact(fpr_calc_blend_ratio(this, ped, 0));
         let ratio = f32_of(r);
         if r.fcom(x(rdata::ZERO.get())).c0() {
-            let f = rd::<u32>(this, 0x28);
+            let f = task_complex_follow_point_route.flags_28().read().bits();
             let ms = task_complex_follow_point_route.move_state().read() as u32;
-            wr::<u32>(this, 0x28, f & 0xFFFF_FFBF);
+            task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f & 0xFFFF_FFBF));
             let b = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(ms)));
             go_to_point_fine_set_move_ratio(sub(), b.to_bits());
             return fpr_create_task_orig(this, 0x384, ped);
@@ -487,7 +489,7 @@ pub fn fpr_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         go_to_point_fine_set_move_ratio(sub(), ratio.to_bits());
     }
     // 0x66E933
-    let f = rd::<u32>(this, 0x28);
+    let f = task_complex_follow_point_route.flags_28().read().bits();
     if f & 0x10 == 0 || f & 0x20 != 0 {
         return sub();
     }
@@ -496,7 +498,7 @@ pub fn fpr_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if r.fcom(x(rdata::ZERO.get())).c0() {
         return sub();
     }
-    wr::<u32>(this, 0x28, (rd::<u32>(this, 0x28) & 0xFFFF_FFAF) | 0x20);
+    task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain((task_complex_follow_point_route.flags_28().read().bits() & 0xFFFF_FFAF) | 0x20));
     if v_get_task_type(sub()) == 0x39E {
         go_to_point_fine_set_move_ratio(sub(), ratio.to_bits());
         return sub();
@@ -520,11 +522,11 @@ pub fn fpr_ctor(this: GPtr<u8>, ms: u32, route: GPtr<u8>, mode: u32, radius: u32
     wr::<u32>(this, 0xC, mode);
     task_complex_follow_point_route.move_state().write(ms as i32);
     let bits = ((((blending & 1) << 1) | (stand_still & 1)) << 2) | (overshoot & 1);
-    let f = bits | (rd::<u32>(this, 0x28) & 0xFFFF_FFF2);
+    let f = bits | (task_complex_follow_point_route.flags_28().read().bits() & 0xFFFF_FFF2);
     task_complex_follow_point_route.vtable().write(0x870078);
-    wr::<u32>(this, 0x28, f);
+    task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f));
     if f & 8 != 0 {
-        wr::<u32>(this, 0x28, f & 0xFFFF_FF9F);
+        task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f & 0xFFFF_FF9F));
         for o in [0x2C, 0x30, 0x34, 0x38] {
             wr::<u32>(this, o, 0);
         }
@@ -536,16 +538,16 @@ pub fn fpr_ctor(this: GPtr<u8>, ms: u32, route: GPtr<u8>, mode: u32, radius: u32
     task_complex_follow_point_route.route().write(r);
     point_route_copy_63a040(r, route);
     task_complex_follow_point_route.slow_down_distance().bits().write(slow);
-    let f = rd::<u32>(this, 0x28) | 2;
+    let f = task_complex_follow_point_route.flags_28().read().bits() | 2;
     task_complex_follow_point_route.target_radius().bits().write(radius);
     task_complex_follow_point_route.curr_point_idx().write(0);
     task_complex_follow_point_route.route_traversals().write(0);
-    wr::<u32>(this, 0x28, f);
+    task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f));
     if f & 8 != 0 {
         for o in [0x2C, 0x30, 0x34, 0x38] {
             wr::<u32>(this, o, 0);
         }
-        wr::<u32>(this, 0x28, (f & 0xFFFF_FFDF) | 0x40);
+        task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain((f & 0xFFFF_FFDF) | 0x40));
     }
     this
 }
@@ -786,7 +788,7 @@ impl TaskComplexFollowNodeRoute {
         } else {
             0
         };
-        wr::<u32>(self.ptr(), 0x4C, (rd::<u32>(self.ptr(), 0x4C) & !2) | added);
+        self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain((self.flags_4c().read().bits() & !2) | added));
     }
 }
 
@@ -931,18 +933,18 @@ impl TaskComplexFollowNodeRoute {
             wr::<u32>(self.ptr(), 0xC + o, rd::<u32>(target, o));
         }
         self.target_tolerance().write(f32::from_bits(radius));
-        let f = rd::<u32>(self.ptr(), 0x4C);
+        let f = self.flags_4c().read().bits();
         self.slow_down_dist().write(f32::from_bits(slow));
         self.follow_node_threshold_height_change().write(f32::from_bits(follow));
         if f & 8 != 0 {
             for o in [0x50, 0x54, 0x58, 0x5C] {
                 wr::<u32>(self.ptr(), o, 0);
             }
-            wr::<u32>(self.ptr(), 0x4C, (f & 0xFFFF_FFDF) | 0x40);
+            self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain((f & 0xFFFF_FFDF) | 0x40));
         }
         self.compute_path_nodes(ped);
         self.compute_route();
-        wr::<u32>(self.ptr(), 0x4C, rd::<u32>(self.ptr(), 0x4C) | 4);
+        self.flags_4c().update(|f| f | TaskComplexFollowNodeRouteFlags::NEW_TARGET);
     }
 
     /// `CTaskComplexFollowNodeRoute::CreateFirstSubTask(CPed*)` (0x671800, `ret 4`): starts the give-up timer
@@ -966,9 +968,9 @@ impl TaskComplexFollowNodeRoute {
             return self.create_sub_task(0x2C0, ped);
         }
         fnr_set_target_orig(self.into(), ped.into(), self.ptr().byte_add(0xC), self.target_tolerance().read().to_bits(), self.slow_down_dist().read().to_bits(), self.follow_node_threshold_height_change().read().to_bits(), 1);
-        let f = rd::<u32>(self.ptr(), 0x4C) & !4;
+        let f = self.flags_4c().read().bits() & !4;
         let idx = self.curr_pt_idx().read() as i32;
-        wr::<u32>(self.ptr(), 0x4C, f);
+        self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain(f));
         let route = self.pt_route().read();
         let mut ty = if (f >> 1) & 1 != 0 {
             let n = rd::<i32>(route, 0);
@@ -1018,7 +1020,7 @@ impl TaskComplexFollowNodeRoute {
             }
             return v_create_first_sub_task(self.into(), ped);
         }
-        let f = rd::<u32>(self.ptr(), 0x4C);
+        let f = self.flags_4c().read().bits();
         let (mut ty, flags) = if (f >> 1) & 1 != 0 {
             let idx = match v_get_task_type(sub().into()) {
                 0x387 => {
@@ -1039,7 +1041,7 @@ impl TaskComplexFollowNodeRoute {
                 _ => return GPtr::NULL,
             };
             let route = self.pt_route().read();
-            let f2 = rd::<u32>(self.ptr(), 0x4C);
+            let f2 = self.flags_4c().read().bits();
             (fnr_get_sub_task_type_orig(idx, (f2 >> 1) & 0xFFFF_FF01, route), f2)
         } else {
             let i = (self.curr_pt_idx().read() as i32).wrapping_add(1);
@@ -1075,7 +1077,7 @@ impl TaskComplexFollowNodeRoute {
             }
             return sub().into();
         }
-        let f = rd::<u32>(self.ptr(), 0x4C);
+        let f = self.flags_4c().read().bits();
         if f & 8 == 0 {
             return sub().into();
         }
@@ -1090,7 +1092,7 @@ impl TaskComplexFollowNodeRoute {
             let r = self.calc_blend_ratio(ped, 0);
             let ratio = f32_of(r);
             if r.fcom(x(rdata::ZERO.get())).c0() {
-                wr::<u32>(self.ptr(), 0x4C, rd::<u32>(self.ptr(), 0x4C) & 0xFFFF_FFBF);
+                self.flags_4c().update(|f| f - TaskComplexFollowNodeRouteFlags::SPEEDING_UP);
                 let b = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(self.move_state().read() as u32)));
                 go_to_point_fine_set_move_ratio(sub().into(), b.to_bits());
                 return self.create_sub_task(0x384, ped);
@@ -1098,7 +1100,7 @@ impl TaskComplexFollowNodeRoute {
             go_to_point_fine_set_move_ratio(sub().into(), ratio.to_bits());
         }
         // 0x671BA8
-        let f = rd::<u32>(self.ptr(), 0x4C);
+        let f = self.flags_4c().read().bits();
         if f & 0x10 == 0 || f & 0x20 != 0 || v_get_task_type(sub().into()) == 0x387 {
             return sub().into();
         }
@@ -1107,7 +1109,7 @@ impl TaskComplexFollowNodeRoute {
         if r.fcom(x(rdata::ZERO.get())).c0() {
             return sub().into();
         }
-        wr::<u32>(self.ptr(), 0x4C, (rd::<u32>(self.ptr(), 0x4C) & 0xFFFF_FFAF) | 0x20);
+        self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain((self.flags_4c().read().bits() & 0xFFFF_FFAF) | 0x20));
         if v_get_task_type(sub().into()) == 0x39E {
             go_to_point_fine_set_move_ratio(sub().into(), ratio.to_bits());
             return sub().into();
@@ -1697,16 +1699,17 @@ fn route_corner_blend(this: GPtr<u8>, ped: Ped, l: &BlendLayout) -> Option<()> {
 /// negative clamped index returns the type before any of that.
 #[hook(addr = 0x66E150, conv = thiscall, name = "CTaskComplexFollowPointRoute::CalcGoToTaskType", expect = "83 EC 24 53 56 8B F1")]
 pub fn fpr_calc_go_to_task_type_port(this: GPtr<u8>, ped: Ped, ty: u32) -> u32 {
+    let task_complex_follow_point_route = TaskComplexFollowPointRoute::from(this);
     let l = BlendLayout { ms: 0x14, route: 0x20, idx: 0x24, flags: 0x28, blend: 0x2C, last: fpr_get_last_waypoint, next: fpr_get_next_waypoint };
     if route_corner_blend(this, ped, &l).is_none() {
         return ty;
     }
-    let f = rd::<u32>(this, 0x28);
+    let f = task_complex_follow_point_route.flags_28().read().bits();
     if f & 0x20 != 0 && (ty == 0x384 || ty == 0x387) {
-        wr::<u32>(this, 0x28, (f & 0xFFFF_FFDF) | 0x40);
+        task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain((f & 0xFFFF_FFDF) | 0x40));
         return 0x39E;
     }
-    wr::<u32>(this, 0x28, f & 0xFFFF_FF9F);
+    task_complex_follow_point_route.flags_28().write(TaskComplexFollowPointRouteFlags::from_bits_retain(f & 0xFFFF_FF9F));
     ty
 }
 
@@ -1725,12 +1728,12 @@ impl TaskComplexFollowNodeRoute {
         if route_corner_blend(self.into(), ped, &l).is_none() {
             return 0x384;
         }
-        let f = rd::<u32>(self.ptr(), 0x4C);
+        let f = self.flags_4c().read().bits();
         if f & 0x20 != 0 {
-            wr::<u32>(self.ptr(), 0x4C, (f & 0xFFFF_FFDF) | 0x40);
+            self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain((f & 0xFFFF_FFDF) | 0x40));
             return 0x39E;
         }
-        wr::<u32>(self.ptr(), 0x4C, f & 0xFFFF_FF9F);
+        self.flags_4c().write(TaskComplexFollowNodeRouteFlags::from_bits_retain(f & 0xFFFF_FF9F));
         ty
     }
 
@@ -1748,7 +1751,7 @@ impl TaskComplexFollowNodeRoute {
         if gt(d, x(f32::from_bits(max))) {
             return 0;
         }
-        if rd::<u32>(ped.ptr(), 0x478) & 0x8000 != 0 {
+        if ped.ped_flags4().read().contains(PedFlags4::IGNORE_HEIGHT_DIFFERENCE_FOLLOWING_NODES) {
             return 1;
         }
         u8::from(is_wander_path_clear(from, to, self.follow_node_threshold_height_change().read(), 4) as i32 == 4)
@@ -1849,7 +1852,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     #[hook(addr = 0x674610, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::CreateFirstSubTask", expect = "64 A1 00 00 00 00")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
         if rd::<u32>(self.ptr(), 0xC) == 0 {
-            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFF_FFBF);
+            ped.ped_flags4().update(|f| f - PedFlags4::IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK);
             return GPtr::NULL;
         }
         let p = ent_pos(ped.into());
@@ -1866,10 +1869,10 @@ impl TaskComplexAvoidOtherPedWhileWandering {
                     ik_abort_look_at(ik, ped.into(), 0xFA);
                 }
             }
-            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFF_FFBF);
+            ped.ped_flags4().update(|f| f - PedFlags4::IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK);
             return GPtr::NULL;
         }
-        wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) | 0x40);
+        ped.ped_flags4().update(|f| f | PedFlags4::IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK);
         let t = task_new(0x30);
         let t = if t.is_null() {
             GPtr::NULL

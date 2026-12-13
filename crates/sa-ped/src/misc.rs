@@ -52,10 +52,11 @@ orig! {
 /// big message (4000 ms, style 2), stat 0x87 += 1, `CGangWars::EndGangWar(false)`.
 #[hook(addr = 0x56E580, conv = thiscall, name = "CPlayerInfo::KillPlayer", expect = "8A 81 DC 00 00 00", this = "CPlayerInfo")]
 pub fn kill_player(this: GPtr<u8>) {
-    if rd::<u8>(this, 0xDC) != 0 {
+    let player_info = PlayerInfo::from(this);
+    if player_info.state().raw().read() != 0 {
         return;
     }
-    wr::<u8>(this, 0xDC, 1);
+    player_info.state().raw().write(1);
     darkel_reset_on_player_death();
     let wasted = GPtr::from_addr((GPtr::<u8>::addr(text_get(GPtr::from_addr(0xC1B340), GPtr::from_addr(0x865020))) as u32) as usize);
     if sa_core::options::enabled(sa_core::options::Feature::WastedMessage) {
@@ -70,10 +71,10 @@ pub fn kill_player(this: GPtr<u8>) {
 #[hook(addr = 0x56E5D0, conv = thiscall, name = "CPlayerInfo::ArrestPlayer", expect = "8A 81 DC 00 00 00", this = "CPlayerInfo")]
 pub fn arrest_player(this: GPtr<u8>) {
     let player_info = PlayerInfo::from(this);
-    if rd::<u8>(this, 0xDC) != 0 {
+    if player_info.state().raw().read() != 0 {
         return;
     }
-    wr::<u8>(this, 0xDC, 2);
+    player_info.state().raw().write(2);
     player_info.busted_audio_status().write(0);
     darkel_reset_on_player_death();
     increment_stat(0x85, 1.0);
@@ -84,10 +85,11 @@ pub fn arrest_player(this: GPtr<u8>) {
 /// time globals, tail call `ResetOnPlayerDeath`.
 #[hook(addr = 0x56E830, conv = thiscall, name = "CPlayerInfo::PlayerFailedCriticalMission", expect = "8A 81 DC 00 00 00", this = "CPlayerInfo")]
 pub fn player_failed_critical_mission(this: GPtr<u8>) {
-    if rd::<u8>(this, 0xDC) != 0 {
+    let player_info = PlayerInfo::from(this);
+    if player_info.state().raw().read() != 0 {
         return;
     }
-    wr::<u8>(this, 0xDC, 3);
+    player_info.state().raw().write(3);
     g::<u8>(MISSION_FAILED_STATE).write(3);
     g::<u32>(MISSION_FAILED_TIME).write(sa_core::timer::TIME_MS.get());
     darkel_reset_on_player_death();

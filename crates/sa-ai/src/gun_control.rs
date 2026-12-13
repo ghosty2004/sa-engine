@@ -23,6 +23,7 @@ use crate::views::TaskSimpleUseGun;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags4;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -284,7 +285,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             return 0;
         }
     }
-    if !rd::<GPtr<u8>>(this, 0xC).is_null() && rd::<u32>(ped.ptr(), 0x478) & 0x200 == 0 {
+    if !rd::<GPtr<u8>>(this, 0xC).is_null() && !ped.ped_flags4().read().contains(PedFlags4::IGNORE_WEAPON_RANGE) {
         let r = x(rd::<f32>(winfo, 8));
         if !le_or_nan(x(sq), r.fmul(r)) {
             wr::<i32>(this, 0x28, 0);

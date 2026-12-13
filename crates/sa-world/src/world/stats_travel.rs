@@ -156,7 +156,8 @@ pub fn above(s: X87, c: f32) -> bool {
        route = "L2", hazards = "x87-transcendental", recs = "driving",
        note = "the counter float is kept in the argument slot")]
 pub fn update_stats_when_driving(v: GPtr<u8>) {
-    let car = rd::<u32>(v, 0x590) == 0;
+    let vehicle = Vehicle::from(v);
+    let car = vehicle.kind().raw().read() as u32 == 0;
     vehicle_counter(
         0xB7_94EC,
         0xB7_8FA4,
@@ -184,7 +185,7 @@ pub fn update_stats_when_driving(v: GPtr<u8>) {
        note = "the counter float is kept in the argument slot")]
 pub fn update_stats_when_flying(v: GPtr<u8>) {
     let vehicle = Vehicle::from(v);
-    if rd::<u32>(v, 0x590) != 0 {
+    if vehicle.kind().raw().read() as u32 != 0 {
         return;
     }
     let cf = u2f(g::<u32>(0xB7_94F0).read()).to_f32();

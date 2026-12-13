@@ -1103,7 +1103,7 @@ impl EventKnockOffBike {
         self.exit_door().write(10);
         if GPtr::<u8>::from(Vehicle::from(v).driver().read()) == ped {
             self.exit_door().write(10);
-        } else if rd::<u32>(v, 0x590) == 9 {
+        } else if Vehicle::from(v).kind().raw().read() as u32 == 9 {
             self.exit_door().write(0xB);
         } else if GPtr::<u8>::from(Vehicle::from(v).passengers().at(0).read()) == ped {
             self.exit_door().write(8);
@@ -1903,7 +1903,7 @@ impl EventPotentialWalkIntoVehicle {
         if v.is_null() {
             return 0;
         }
-        let k = rd::<i32>(v, 0x594);
+        let k = Vehicle::from(v).sub_kind().raw().read();
         if k == -1 || k == 7 || k == 8 {
             return 0;
         }
@@ -1917,7 +1917,7 @@ impl EventPotentialWalkIntoVehicle {
         }
         if !enter.is_null() {
             let v = self.vehicle().get().ptr();
-            if v.addr() as u32 == rd::<u32>(enter, 0xC) && rd::<u32>(v, 0x594) == 4 {
+            if v.addr() as u32 == rd::<u32>(enter, 0xC) && Vehicle::from(v).sub_kind().raw().read() as u32 == 4 {
                 return 0;
             }
             let r = enter_car_get_target_pos(enter, sp);
@@ -2167,7 +2167,7 @@ impl EventScanner {
 
         if ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ped.vehicle().get().ptr();
-            if !v.is_null() && rd::<u32>(v, 0x590) == 5 && ped_is_player(ped.ptr()) == 0 {
+            if !v.is_null() && Vehicle::from(v).kind().raw().read() as u32 == 5 && ped_is_player(ped.ptr()) == 0 {
                 let v = ped.vehicle().get().ptr();
                 if rd::<GPtr<u8>>(find_player_ped(-1), 0x584) == v {
                     let p = find_player_ped(-1);

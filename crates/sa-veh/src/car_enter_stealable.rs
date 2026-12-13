@@ -41,11 +41,11 @@ orig! {
        note = "IsCarUpsideDown runs on an uninitialised local object (it does not read it)")]
 pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
     let vehicle_view = Vehicle::from(veh);
-    let class = rd::<u32>(veh, 0x594);
+    let class = vehicle_view.sub_kind().raw().read() as u32;
     if class == 4 || class == 3 {
         return 0;
     }
-    let ty = rd::<u32>(veh, 0x590);
+    let ty = vehicle_view.kind().raw().read() as u32;
     if ty != 0 && ty != 9 {
         return 0;
     }

@@ -1385,7 +1385,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
 fn after_physics(this: GPtr<u8>, f: &mut Frame) {
     let bike = Bike::from(this);
     if !ge(ld(this, 0x4C0), c(0x437A_0000)) && bike.info().status().get() != 5 {
-        if rd::<u32>(this, 0x594) != 0xA {
+        if bike.sub_kind().raw().read() as u32 != 0xA {
             let rw = bike.rw_object().read();
             let frame = if rw.is_null() {
                 GPtr::from_addr(0)

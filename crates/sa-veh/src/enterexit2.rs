@@ -36,7 +36,7 @@ pub fn add_in_car_anim(veh: GPtr<u8>, ped: Ped, as_driver: u32) {
         let d = get_ride_anim_data(veh);
         (rd::<u32>(d, 0), 0xC2)
     } else if as_driver as u8 != 0 {
-        if rd::<u32>(veh, 0x590) == 5 {
+        if vehicle.kind().raw().read() as u32 == 5 {
             let h = vehicle.handling_data().read();
             (
                 0,

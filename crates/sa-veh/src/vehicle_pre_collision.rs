@@ -152,7 +152,7 @@ fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, i
         }
         return;
     }
-    if rd::<u8>(other, 0x144) >= 0x14 || rd::<u32>(this, 0x590) == 9 {
+    if rd::<u8>(other, 0x144) >= 0x14 || vehicle.kind().raw().read() as u32 == 9 {
         return;
     }
     let col = entity_get_col_model(other);

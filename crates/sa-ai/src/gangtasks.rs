@@ -13,6 +13,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_core::views::Entity;
+use sa_world::views::PedFlags4;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -613,7 +614,7 @@ impl TaskComplexGangFollower {
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
         let leader = self.leader().get().ptr();
         if leader.is_null() {
-            wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFE_FFFF);
+            ped.ped_flags4().update(|f| f - PedFlags4::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK);
             return GPtr::NULL;
         }
         let in_veh = (ped.ped_flags().read().bits() >> 8) & 1 != 0;

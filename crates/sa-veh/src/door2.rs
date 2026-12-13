@@ -204,7 +204,7 @@ pub fn process(
     let flags = door.dirn().read();
     let chassis = flags & 0x40 != 0;
     // widescreen, or an automobile (type 0) without contact wheels
-    let slow = || CAMERA_WIDE_SCREEN_ON.get() != 0 || (rd::<u32>(veh, 0x590) == 0 && rd::<u8>(veh, 0x960) == 0);
+    let slow = || CAMERA_WIDE_SCREEN_ON.get() != 0 || (vehicle.kind().raw().read() as u32 == 0 && rd::<u8>(veh, 0x960) == 0);
     if chassis {
         let rate = if slow() { k(0x87232C) } else { k(0x872328) };
         door.ang_vel().write(x(rate).fmul(ang).fadd_m(door.ang_vel().read()).to_f32(),);
@@ -225,7 +225,7 @@ pub fn process(
         door.ang_vel().write(v.to_f32());
         let d = x(time_step()).fmul_m(door.angle().read()).fmul_m(k(0x872324));
         door.ang_vel().write(v.fsub(d).to_f32());
-    } else if rd::<u32>(veh, 0x590) == 5 {
+    } else if vehicle.kind().raw().read() as u32 == 5 {
         door.ang_vel().write(x(k(0x872310)).fmul_m(door.ang_vel().read()).to_f32());
     } else if vehicle.model_index().read() == 0x220 {
         let v = x(k(0x872314)).fmul_m(door.ang_vel().read());

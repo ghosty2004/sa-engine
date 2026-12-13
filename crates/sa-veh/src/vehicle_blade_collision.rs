@@ -321,7 +321,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
         );
         let force = f32_of(vector_normalise_and_mag(vp(&mut f)).fmul_m(k(0x4170_0000)));
         fx_add_sparks(GPtr::from_addr(G_FX), vp(&mut p), vp(&mut f), force, 16, CVector::default(), 1, f32::from_bits(0x3E4C_CCCD), 1.0);
-        if rd::<u32>(this, 0x590) == 0 {
+        if vehicle.kind().raw().read() as u32 == 0 {
             let rs = x(rd::<f32>(this, 0x84C));
             if !rs.fcom(x(k(0x3E19_999A))).test_any(0x41) {
                 apply_soft_collision(this, e, cp, GPtr::from_raw(&mut intensity as *mut f32));

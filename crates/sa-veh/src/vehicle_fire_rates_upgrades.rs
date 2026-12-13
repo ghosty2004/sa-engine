@@ -16,8 +16,9 @@ use sa_rwcore::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
 use sa_world::views::VehicleFlags2;
 
 fn level_factor(this: GPtr<u8>) -> X87 {
+    let vehicle = Vehicle::from(this);
     let k = f32::from_bits(0x3D80_0000);
-    match rd::<u32>(this, 0x594) {
+    match vehicle.sub_kind().raw().read() as u32 {
         4 => xi(i32::from(rd::<u8>(this, 0x9D8))).fmul_m(k),
         3 => xi(i32::from(rd::<u8>(this, 0xA10))).fmul_m(k),
         _ => x(ONE.get()),

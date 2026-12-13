@@ -169,7 +169,7 @@ pub fn bike_process_rider_anims(
     let mut bike = GPtr::<u8>::NULL;
     let mut quad = GPtr::<u8>::NULL;
     let mut wheelie_state: i16 = 0;
-    match rd::<u32>(veh, 0x590) {
+    match vehicle.kind().raw().read() as u32 {
         9 => {
             bike = veh;
             wheelie_state = i16::from(rd::<u8>(veh, 0x804));
@@ -206,7 +206,7 @@ pub fn bike_process_rider_anims(
         .fadd(x(rf(veh, 0x48)).fmul_m(rf(m, 0x14)))
         .fadd(x(rf(veh, 0x44)).fmul_m(rf(m, 0x10)))
         .to_f32();
-    if rd::<u32>(veh, 0x594) == 10 && (!a_c8.is_null() || !a_still.is_null()) {
+    if vehicle.sub_kind().raw().read() as u32 == 10 && (!a_c8.is_null() || !a_still.is_null()) {
         wr::<u8>(veh, 0x7B5, 0);
     }
     let t = X87::from_f64_exact(ped_get_bike_riding_skill(rider))
@@ -227,7 +227,7 @@ pub fn bike_process_rider_anims(
             let mut s = X87::from_f64_exact(ped_get_bike_riding_skill(rider))
                 .fadd_m(ONE.get())
                 .fmul_m(THREE_AND_A_HALF.get());
-            if rd::<u32>(veh, 0x594) == 2 {
+            if vehicle.sub_kind().raw().read() as u32 == 2 {
                 s = s.fadd(s);
             }
             let h2 = vehicle.handling_data().read();

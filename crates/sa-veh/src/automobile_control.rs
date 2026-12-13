@@ -374,7 +374,7 @@ fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
         !e.is_null() && Entity::from(e).info().kind().get() == kind
     };
     // force limit (register), torque limit (Lc4), moving-speed limit (Ld8)
-    let (force_lim, torque_lim, speed_lim) = if rd::<u32>(this, 0x594) == 4 {
+    let (force_lim, torque_lim, speed_lim) = if automobile.sub_kind().raw().read() as u32 == 4 {
         let f = if damaged_by(2) {
             c(0x3B44_9BA6)
         } else {
@@ -1084,7 +1084,7 @@ fn rest_checks(this: GPtr<u8>, skip: bool) {
     if !le(ld(this, 0xD8), X87::zero()) && GPtr::<u8>::from(automobile.damage_entity().read()) == find_player_ped(-1) {
         return;
     }
-    let sub = rd::<u32>(this, 0x594);
+    let sub = automobile.sub_kind().raw().read() as u32;
     if sub == 4 && ne(ld(this, 0x994), X87::zero()) {
         return;
     }

@@ -139,7 +139,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
         }
     } else {
         let v = GPtr::<u8>::from(ped_view.vehicle().read());
-        if !v.is_null() && v == car && (rd::<i32>(car, 0x590) == 5 || rd::<i32>(car, 0x594) == 4) {
+        if !v.is_null() && v == car && (vehicle_view.kind().raw().read() == 5 || vehicle_view.sub_kind().raw().read() == 4) {
             return;
         }
     }
@@ -190,7 +190,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
         let max_x = ColModel::from(cm).bound_box().max().x().read();
         let side = f32_of(dot_in(d, m, [2, 1, 0]));
         let up = f32_of(dot_in(d, m.byte_add(0x20), [2, 1, 0]));
-        let hit = if rd::<i32>(car, 0x594) == 6 {
+        let hit = if vehicle_view.sub_kind().raw().read() == 6 {
             Hit::RunOver { zone2: true }
         } else if !X87::from_f64_exact(dot_product(moving, m.byte_add(0x10)).to_f64()).fcom(x(0.0)).test_parity(5) {
             Hit::Plain
@@ -270,7 +270,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 if dir > 3 {
                     dir -= 4;
                 }
-                if rd::<i32>(car, 0x590) == 0 {
+                if vehicle_view.kind().raw().read() == 0 {
                     let bonnet = remove_bonnet_in_ped_collision(car);
                     if !bonnet.is_null() {
                         let right_side = at_site(0x5F0A0F, rand) & 1 != 0;
@@ -388,7 +388,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
         let mut back = [f32_of(x(vehicle_view.move_speed().x().read()).fchs()), f32_of(x(vehicle_view.move_speed().y().read()).fchs())];
         let dir = ped_get_local_direction(this, lp(&mut back).cast());
         let mut dmg = 30.0f32;
-        if ped_is_player(this) != 0 && rd::<i32>(car, 0x594) == 6 {
+        if ped_is_player(this) != 0 && vehicle_view.sub_kind().raw().read() == 6 {
             dmg = 150.0;
         }
         damage_calc_ctor(calc_p, car.addr() as u32, f32::from_bits(dmg.to_bits()).to_bits(), RAMMED, 3, 0);
@@ -409,7 +409,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
             event_group_add(intel().byte_add(0x68), ev_p, 0);
             let keep = ped_is_player(this) != 0
                 && !ped_view.flags().read().contains(EntityFlags::HAS_HIT_WALL)
-                && rd::<i32>(car, 0x594) != 6
+                && vehicle_view.sub_kind().raw().read() != 6
                 && x(ped_view.last_collision_impact_velocity().z().read()).fcom(x(-0.8)).test_parity(5);
             if !keep {
                 ped_view.entity_ignored_collision().set_raw(car);
@@ -419,7 +419,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
         ped_view.ped_flags2().write(PedFlags2::from_bits_retain(ped_view.ped_flags2().read().bits() & !0x10));
         let pv = this.byte_add(0x44);
         let flags = ped_view.flags().read().bits();
-        if rd::<i32>(car, 0x594) == 6 {
+        if vehicle_view.sub_kind().raw().read() == 6 {
             if flags & 0x1000 != 0 {
                 for i in 0..3 {
                     wr::<f32>(pv, 4 * i, 0.0);
@@ -463,7 +463,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
     if !ped_view.ped_flags2().byte_intersects(PedFlags2::KNOCKED_UP_INTO_AIR) {
         n[2] = f32_of(x(n[2]).fsub_m(0.2));
     }
-    let scale = g::<f32>(if rd::<i32>(car, 0x590) == 9 { FORCE_SCALE_BIKE } else { FORCE_SCALE }).read();
+    let scale = g::<f32>(if vehicle_view.kind().raw().read() == 9 { FORCE_SCALE_BIKE } else { FORCE_SCALE }).read();
     let s = f32_of(s.fmul_m(scale));
     let q = g::<f32>(POINT_SCALE).read();
     let p = [f32_of(x(d[0]).fmul_m(q)), f32_of(x(d[1]).fmul_m(q)), f32_of(x(d[2]).fmul_m(q))];

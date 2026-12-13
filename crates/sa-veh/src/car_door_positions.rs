@@ -211,7 +211,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     let mi = model_info(i32::from(vehicle.model_index().read() as i16));
     let hd = vehicle.handling_data().read();
     let mat = GPtr::<u8>::from(vehicle.matrix().read());
-    let vtype = rd::<u32>(veh, 0x590);
+    let vtype = vehicle.kind().raw().read() as u32;
     let mut p = if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
         match door {
             10 | 8 => front_dummy(mi),
@@ -325,8 +325,8 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
     let mut rf = [0f32; 3];
     get_position_to_open_car_door_o(vp(&mut lf), veh, 10);
     get_position_to_open_car_door_o(vp(&mut rf), veh, 8);
-    let vtype = rd::<u32>(veh, 0x590);
-    let sub = rd::<u32>(veh, 0x594);
+    let vtype = vehicle.kind().raw().read() as u32;
+    let sub = vehicle.sub_kind().raw().read() as u32;
     let take = |d: i32, p: [f32; 3]| {
         wr::<i32>(door, 0, d);
         write3(out, p);
@@ -542,7 +542,7 @@ pub fn get_nearest_car_passenger_door(
         fr[d / 4] = f(x(p[0]).fsub_m(q[0])).to_bits();
         fr[d / 4 + 1] = f(x(p[1]).fsub_m(q[1])).to_bits();
     };
-    let vtype = rd::<u32>(veh, 0x590);
+    let vtype = vehicle.kind().raw().read() as u32;
     if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
         if !(occupied && vehicle.passengers().at(0).is_some()) && !getting_in(4) && !no_room(8) {
             try_door(&mut fr, 8, 0x30, 0x3C, 0x14);

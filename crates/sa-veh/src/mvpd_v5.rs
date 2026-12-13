@@ -64,7 +64,7 @@ fn occupant(this: GPtr<u8>, ped: Ped, is_driver: bool) {
         return;
     }
     let group = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68);
-    if rd::<u32>(this, 0x594) == 2 && all_extended(this) {
+    if automobile.sub_kind().raw().read() as u32 == 2 && all_extended(this) {
         let mut v = CVector::new(
             f32_of(x(automobile.move_speed().x().read()).fchs()),
             f32_of(x(automobile.move_speed().y().read()).fchs()),

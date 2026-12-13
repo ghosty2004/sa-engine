@@ -297,7 +297,7 @@ fn plane(fc: &mut Fc) {
     let fh = Vehicle::from(this).flying_handling_data().read();
     let id = Vehicle::from(this).model_index().read();
     // `true`: the ground / water block at 0x6D8E6F; `false`: the air block at 0x6D8EFE
-    let ground = rd::<u32>(this, 0x590) == 0
+    let ground = Vehicle::from(this).kind().raw().read() as u32 == 0
         && (id == 0x21B
             || [0x7D4, 0x7D8, 0x7DC, 0x7E0].iter().any(|&o| rd::<u32>(this, o) != 0x3F80_0000)
             || (id == 0x1CC && Vehicle::from(this).physical_flags().read().bits() & 0x100 != 0 && le_or_nan(x(fws), x(c(0x3E4C_CCCD)))))
@@ -441,7 +441,7 @@ fn plane(fc: &mut Fc) {
     let r = min_f(0x3F80_0000, f32_of(r).to_bits());
     let r = max_f(c(0xBF80_0000), f32_of(r));
     let attack = asin(r).fmul_m(c(0xBF80_0000));
-    let kind = rd::<u32>(this, 0x594);
+    let kind = Vehicle::from(this).sub_kind().raw().read() as u32;
     if kind == 4 && gt(attack, x(c(0x3EB2_B8C3))) {
         let add = ftol32(x(ts()).fmul_m(c(0x3CA3_D70A)).fmul_m(THOUSAND.get()));
         wr::<u32>(this, 0x9A0, rd::<u32>(this, 0x9A0).wrapping_add(add as u32));
@@ -565,7 +565,7 @@ fn heli(fc: &mut Fc) {
         let mut d = rv(r, 0);
         vector_normalise(GPtr::from_raw(d.as_mut_ptr()).cast());
         let mut rp = f32_of(x(d[0]).fmul_m(fc.v[0]).fadd(x(d[2]).fmul_m(fc.v[2])).fadd(x(d[1]).fmul_m(fc.v[1])));
-        let mrs = if rd::<u32>(this, 0x590) != 0 {
+        let mrs = if Vehicle::from(this).kind().raw().read() as u32 != 0 {
             x(c(0x3E61_47AE))
         } else {
             let nl = x(g::<f32>(0x8D_34D8).read()).fchs();

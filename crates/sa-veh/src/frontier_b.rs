@@ -170,12 +170,12 @@ impl Automobile {
         };
         if model == 0x20D || model == 0x213 {
             let k = if model == 0x213 {
-                if !trailer.is_null() && rd::<u32>(trailer, 0x594) == 0xB && vehicle.model_index().read() as i16 != 0x262 {
+                if !trailer.is_null() && vehicle.sub_kind().raw().read() as u32 == 0xB && vehicle.model_index().read() as i16 != 0x262 {
                     return 0;
                 }
                 MINUS_THREE_FIFTHS.get()
             } else {
-                if !trailer.is_null() && rd::<u32>(trailer, 0x594) == 0xB {
+                if !trailer.is_null() && vehicle.sub_kind().raw().read() as u32 == 0xB {
                     return 0;
                 }
                 MINUS_ONE_POINT_05.get()

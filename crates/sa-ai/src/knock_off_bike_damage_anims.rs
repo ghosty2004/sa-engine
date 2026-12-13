@@ -109,7 +109,7 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
     let event_knock_off_bike = EventKnockOffBike::from(this);
     let veh = GPtr::<u8>::from(event_knock_off_bike.vehicle().read());
     let ratio = f32_of(x(ped.mass().read()).fdiv_m(Vehicle::from(veh).mass().read()));
-    let keep = match rd::<u32>(veh, 0x590) {
+    let keep = match Vehicle::from(veh).kind().raw().read() as u32 {
         9 => rd::<u8>(veh, 0x804),
         0 => rd::<u8>(veh, 0x960),
         _ => 0,
@@ -147,11 +147,11 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
         }
         0x31 => {
             copy3(ped.ptr().byte_add(0x44), this.byte_add(0xC));
-            let class10 = rd::<u32>(GPtr::<u8>::from(event_knock_off_bike.vehicle().read()), 0x594) == 10;
+            let class10 = event_knock_off_bike.vehicle().get().sub_kind().raw().read() as u32 == 10;
             let kk = if class10 { x(k(0x85AB28)) } else { x(k(0x85AB1C)) };
             let (fx, fy) = impulse(kk);
             physical_apply_move_force(ped.into(), f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(0));
-            let class10 = rd::<u32>(GPtr::<u8>::from(event_knock_off_bike.vehicle().read()), 0x594) == 10;
+            let class10 = event_knock_off_bike.vehicle().get().sub_kind().raw().read() as u32 == 10;
             let lo = g::<u32>(if class10 { 0x85AB2C } else { 0x85AB20 }).read();
             let hi = g::<u32>(if class10 { 0x85AB30 } else { 0x85AB24 }).read();
             let r = X87::from_f64_exact(general_random_float_in_range(f32::from_bits(lo), f32::from_bits(hi)).to_f64());

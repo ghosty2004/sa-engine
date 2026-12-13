@@ -31,7 +31,7 @@ orig! {
 
 fn is_bike_like(veh: GPtr<u8>) -> bool {
     let vehicle = Vehicle::from(veh);
-    rd::<u32>(veh, 0x590) == 9 || HandlingData::from(vehicle.handling_data().read()).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS)
+    vehicle.kind().raw().read() as u32 == 9 || HandlingData::from(vehicle.handling_data().read()).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS)
 }
 
 /// The door-id -> getting-in/out flag map of ComputeDoorFlag's car branch and IsCarDoorInUse (8 ->
@@ -98,7 +98,7 @@ pub fn car_has_openable_door(veh: GPtr<u8>, _door: u32, ped: GPtr<u8>) -> u8 {
 #[hook(addr = 0x64EF00, conv = cdecl, name = "CCarEnterExit::IsCarQuickJackPossible", expect = "83 7C 24 08 0A")]
 pub fn is_car_quick_jack_possible(veh: GPtr<u8>, door: i32, ped: GPtr<u8>) -> u8 {
     let vehicle = Vehicle::from(veh);
-    if door != 10 || rd::<u32>(veh, 0x590) != 0 {
+    if door != 10 || vehicle.kind().raw().read() as u32 != 0 {
         return 0;
     }
     if veh_is_door_missing(veh, 10) != 0 || veh_is_door_closed(veh, 10) == 0 {

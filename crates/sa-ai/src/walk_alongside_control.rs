@@ -27,6 +27,7 @@ use crate::bindings::approx_equal;
 use crate::bindings::go_to_point_update_point;
 use crate::bindings::intel_get_move_state_from_go_to_task;
 use sa_world::bindings::vector_add_assign;
+use sa_world::views::PedFlags4;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -54,10 +55,9 @@ use sa_world::world::common::entity_pos;
 use crate::views::TaskManager;
 use crate::views::PedIntelligence;
 use sa_world::views::Ped;
-use sa_core::view::View;
 fn set_move_anim_speed_flag(ped: Ped, on: bool) {
-    let f = rd::<u32>(ped.ptr(), 0x478);
-    wr::<u32>(ped.ptr(), 0x478, (f & !MOVE_ANIM_SPEED_SET) | if on { MOVE_ANIM_SPEED_SET } else { 0 });
+    let f = ped.ped_flags4().read().bits();
+    ped.ped_flags4().write(PedFlags4::from_bits_retain((f & !MOVE_ANIM_SPEED_SET) | if on { MOVE_ANIM_SPEED_SET } else { 0 }));
 }
 
 /// `speed - 0.0125` / `speed + 0.0125` rounded to the f32 argument slot.

@@ -285,6 +285,17 @@ where
     }
 }
 
+impl<T: Value> Field<T>
+where
+    T::Raw: Value,
+{
+    /// The value as stored, for the original's compares and copies of it as a plain number.
+    #[inline(always)]
+    pub fn raw(self) -> Field<T::Raw> {
+        Field::at(self.0)
+    }
+}
+
 impl Field<f32> {
     /// The float's bits, for the original's dword moves of it (a copy through the FPU could change a NaN).
     #[inline(always)]

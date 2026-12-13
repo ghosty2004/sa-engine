@@ -51,6 +51,7 @@ use sa_world::bindings::pause_ctor;
 use sa_world::bindings::ped_set_current_weapon as ped_set_current_weapon_type;
 use sa_world::bindings::ped_set_current_weapon_slot;
 use sa_world::bindings::signal_at_ped_ctor;
+use sa_world::views::PedFlags4;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -342,7 +343,7 @@ impl TaskComplexKillPedOnFoot {
                     if (ped.ped_type().read() as u32) == 6 && ped_is_player(target(self.into())) == 0 {
                         ped_say(ped.into(), 0xE, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
                     }
-                    if rd::<u32>(ped.ptr(), 0x478) & 0x1000 != 0 {
+                    if ped.ped_flags4().read().contains(PedFlags4::SIGNAL_AFTER_KILL) {
                         return self.create(0x4BA, ped);
                     }
                     let t = task_new(8);

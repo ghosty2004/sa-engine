@@ -287,7 +287,8 @@ fn k_09() -> f32 {
 }
 
 fn scale_by_class(this: GPtr<u8>, m: GPtr<u8>) -> bool {
-    match rd::<u32>(this, 0x594) {
+    let vehicle = Vehicle::from(this);
+    match vehicle.sub_kind().raw().read() as u32 {
         9 | 2 => {
             set_pm(m, 4, x(pm(m, 4)).fmul_m(HALF.get()).to_f32());
             true

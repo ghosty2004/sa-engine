@@ -332,7 +332,7 @@ impl TaskComplexCarDrive {
                 0x2CA
             });
         }
-        if rd::<i32>(veh, 0x590) != 9 {
+        if Vehicle::from(veh).kind().raw().read() != 9 {
             let mut check = [0u32; 12];
             let cp: GPtr<u8> = GPtr::from_raw(&mut check as *mut [u32; 12]).cast();
             if upside_down_car_check_is_car_upside_down(cp, veh) != 0 {

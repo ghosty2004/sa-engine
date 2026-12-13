@@ -45,6 +45,7 @@ use sa_core::field::ptr_of as buf;
 use sa_world::world::common::entity_pos as ent_pos;
 use sa_core::views::Vector;
 use sa_world::views::VehicleFlags;
+use sa_world::views::PedFlags4;
 
 /// The shared body of the two `CreateRouteTask`s: null for an empty route (+0x20), else a
 /// `CTaskComplexFollowPointRoute(ms, route, 0, [0x86FC98], 0, true, false, false)`.
@@ -190,7 +191,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
     /// for 0x386.
     #[hook(addr = 0x656E70, conv = thiscall, name = "CTaskComplexWalkRoundBuildingAttempt::CreateNextSubTask", expect = "56 8B F1 8A 46 49")]
     pub fn create_next_sub_task(self, ped: Ped) -> GPtr<u8> {
-        let clear = || wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFF_FFBF);
+        let clear = || ped.ped_flags4().update(|f| f - PedFlags4::IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK);
         if self.flags_49().read().bits() & 0x10 != 0 {
             let t = self.create_sub_task(0x516, Ped::from(GPtr::<u8>::NULL));
             clear();
@@ -494,7 +495,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
         if self.flags_49().read().bits() & 4 != 0 {
             let e = self.target_entity().get();
             if e.is_null() {
-                wr::<u32>(ped.ptr(), 0x478, rd::<u32>(ped.ptr(), 0x478) & 0xFFFF_FFBF);
+                ped.ped_flags4().update(|f| f - PedFlags4::IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK);
                 return GPtr::NULL;
             }
             if rd::<u32>(e.ptr(), 0x14) == 0 {
@@ -503,8 +504,8 @@ impl TaskComplexWalkRoundBuildingAttempt {
             }
             vector_from_multiply(self.ptr().byte_add(0x14), e.matrix().read().into(), self.ptr().byte_add(0x3C));
         }
-        let f = rd::<u32>(ped.ptr(), 0x478) | 0x40;
-        wr::<u32>(ped.ptr(), 0x478, f);
+        let f = ped.ped_flags4().read().bits() | 0x40;
+        ped.ped_flags4().write(PedFlags4::from_bits_retain(f));
         match self.move_state().read() {
             1..=4 => {
                 let t = task_new(0x20);
@@ -515,7 +516,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
                 if t.is_null() { GPtr::NULL } else { hit_wall_ctor(t) }
             }
             _ => {
-                wr::<u32>(ped.ptr(), 0x478, f & 0xFFFF_FFBF);
+                ped.ped_flags4().write(PedFlags4::from_bits_retain(f & 0xFFFF_FFBF));
                 GPtr::NULL
             }
         }

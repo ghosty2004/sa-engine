@@ -85,7 +85,7 @@ impl EventHandler {
         if dead {
             let p = ped(self.ptr());
             if rd::<u32>(p, 0x46C) & 0x100 != 0 && rd::<GPtr<u8>>(p, 0x58C) == veh {
-                if rd::<i32>(veh, 0x590) == 9 || rd::<i32>(veh, 0x594) == 2 {
+                if Vehicle::from(veh).kind().raw().read() == 9 || Vehicle::from(veh).sub_kind().raw().read() == 2 {
                     compute_knock_off_bike_response(self.ptr(), e, active, simplest);
                 } else {
                     set(self.ptr(), new_task(0x28, |t| die_ctor(t, 0, 0, 0xF, f32::from_bits(0x4080_0000), f32::from_bits(0), 0, 0, 0, 0)));

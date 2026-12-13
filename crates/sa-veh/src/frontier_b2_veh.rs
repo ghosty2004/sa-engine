@@ -42,6 +42,7 @@ use sa_stream::modelinfo::atomic::CREATE_DAMAGED_VERSION;
 use sa_world::world::replay_playback::REPLAY_MODE;
 use sa_core::views::RwFrame;
 use sa_core::views::RpAtomic;
+use sa_world::views::PedFlags4;
 
 orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, always: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
@@ -310,7 +311,7 @@ impl Train {
         if ped.is_null() {
             return;
         }
-        wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) | 0x4_0000);
+        Ped::from(ped).ped_flags4().write(PedFlags4::from_bits_retain(Ped::from(ped).ped_flags4().read().bits() | 0x4_0000));
         let c = rd::<u8>(self.ptr(), 0x5CB);
         wr::<u8>(self.ptr(), 0x5CB, ((c.wrapping_sub(1) ^ c) & 0xF) ^ c);
         wr::<GPtr<u8>>(slot, 0, ped);

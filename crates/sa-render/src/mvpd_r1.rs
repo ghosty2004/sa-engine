@@ -1427,7 +1427,7 @@ pub fn render_extra_player_shadows() {
     if veh.is_null() || veh.model_index().read() == 0x1B9 || get_vehicle_appearance(veh.into()) as i32 == 2 {
         return;
     }
-    let sub = rd::<u32>(veh.into(), 0x590);
+    let sub = veh.kind().raw().read() as u32;
     if sub == 9 || sub == 8 || sub == 5 {
         return;
     }

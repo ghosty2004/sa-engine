@@ -140,7 +140,7 @@ pub fn game_logic_restore_peds_weapons(ped: GPtr<u8>) {
 pub fn pickup_extract_ammo_from_pickup(this: Pickup, ped: GPtr<u8>) {
     let w = weapon_for_model(i32::from(this.object().get().model_index().read() as i16));
     let slot = rd::<u32>(get_weapon_info(w, 1), 0x14);
-    if rd::<u8>(this.ptr(), 0x1C) == 1 {
+    if this.kind().raw().read() == 1 {
         return;
     }
     if slot != 3 && slot != 4 && slot != 5 {
