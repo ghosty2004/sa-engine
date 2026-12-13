@@ -6,10 +6,13 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::view::{Field, View};
-use sa_core::views::{RpAtomic, RpClump, RpGeometry, RpMaterial, RwSphere};
+use sa_core::views::{RpAtomic, RpClump, RpMaterial};
 use sa_core::{hook, orig};
 
-use crate::atomic::{RIGHTS_EXTRA_DATA, RIGHTS_PLUGIN_ID, WORLD_BOUND_DIRTY, atomic_freelist, atomic_registry};
+use crate::atomic::{
+    RIGHTS_EXTRA_DATA, RIGHTS_PLUGIN_ID, WORLD_BOUND_DIRTY, atomic_registry, destroy_body as destroy_atomic_inline,
+    set_geometry_inline,
+};
 use crate::clump::{CAMERA_EXT_OFFSET, LIGHT_EXT_OFFSET, clump_registry};
 use crate::common::{RwError, g, llink, p8, rd, rw_free, rw_malloc, rw_memory_free};
 use crate::views::{RpClumpObjectExt, RpGeometryList, RwFrameList};
@@ -28,11 +31,6 @@ use sa_core::bindings::rp_clump_destroy as clump_destroy;
 use crate::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
 use sa_core::bindings::rw_error1 as rw_error;
 use crate::bindings::stream_read;
-use crate::bindings::resources_free_res_entry;
-use sa_core::bindings::geometry_add_ref;
-use crate::bindings::rw_frame_update_objects as frame_update_objects;
-use crate::bindings::atomic_get_world;
-use crate::bindings::object_release_frame as object_has_frame_release_frame;
 use crate::bindings::atomic_stream_read_call;
 use crate::bindings::clump_for_all_cameras;
 use crate::bindings::frame_destroy_hierarchy;
@@ -62,63 +60,6 @@ fn error(code: u32) {
 
 fn ok_version(v: u32) -> bool {
     (0x34000..=0x36003).contains(&v)
-}
-
-/// The inline `RpAtomicDestroy` of the atomic reader's failure paths: plugin data, the resource
-/// entry, the geometry (frame update when in a world), the frame, the atomic freelist.
-fn destroy_atomic_inline(a: GPtr<u8>) {
-    let atomic = RpAtomic::from(a);
-    registry_deinit_object(atomic_registry(), a);
-    let res = atomic.rep_entry().read();
-    if !res.is_null() {
-        resources_free_res_entry(res);
-    }
-    let geo = atomic.geometry().get().ptr();
-    if !geo.is_null() {
-        geometry_destroy(geo);
-        let frame = atomic.object().object().parent().read();
-        atomic.geometry().clear();
-        if !frame.is_null() && !atomic_get_world(a).is_null() {
-            frame_update_objects(frame);
-        }
-    }
-    object_has_frame_release_frame(a);
-    rw_memory_free(atomic_freelist(), a);
-}
-
-/// The inline `RpAtomicSetGeometry(atomic, geometry, 0)`: a different geometry gets a reference,
-/// the old one is destroyed, the bounding sphere copied from the geometry's first morph target, and
-/// the frame updated when the atomic is in a world.
-fn set_geometry_inline(a: GPtr<u8>, geo: u32) {
-    let atomic = RpAtomic::from(a);
-    let word = Field::<u32>::at(atomic.geometry().ptr());
-    if geo == word.read() {
-        return;
-    }
-    if geo != 0 {
-        geometry_add_ref(p8(geo));
-    }
-    let old = word.read();
-    if old != 0 {
-        geometry_destroy(p8(old));
-    }
-    word.write(geo);
-    if geo != 0 {
-        let from = RpGeometry::from(p8(geo)).morph_target().get().bounding_sphere();
-        let to = atomic.bounding_sphere();
-        let words = |s: RwSphere| {
-            let c = s.center();
-            [c.x().bits(), c.y().bits(), c.z().bits(), s.radius().bits()]
-        };
-        let (d, f) = (words(to), words(from));
-        for k in 0..4 {
-            d[k].write(f[k].read());
-        }
-    }
-    let frame = atomic.object().object().parent().read();
-    if !frame.is_null() && !atomic_get_world(a).is_null() {
-        frame_update_objects(frame);
-    }
 }
 
 /// `_rpClumpAtomicStreamRead(stream, frameList, geometryList)` (0x74B060): the atomic's struct
@@ -163,7 +104,7 @@ pub fn atomic_stream_read(s: GPtr<u8>, fl: GPtr<u8>, gl: GPtr<u8>) -> GPtr<u8> {
     }
     let geometries = RpGeometryList::from(gl);
     if geometries.num_geoms().read() != 0 {
-        set_geometry_inline(a, list_entry(geometries.geometries().read(), w(1)).read().addr() as u32);
+        set_geometry_inline(a, list_entry(geometries.geometries().read(), w(1)).read());
     } else {
         let mut ver2: u32 = 0;
         if stream_find_chunk(s, 0xF, GPtr::NULL, GPtr::from_raw(&mut ver2)) == 0 {
@@ -182,7 +123,7 @@ pub fn atomic_stream_read(s: GPtr<u8>, fl: GPtr<u8>, gl: GPtr<u8>) -> GPtr<u8> {
             error(E_READ);
             return GPtr::NULL;
         }
-        set_geometry_inline(a, geo.addr() as u32);
+        set_geometry_inline(a, geo);
         geometry_destroy(geo);
     }
     RIGHTS_PLUGIN_ID.set(0);
