@@ -58,10 +58,10 @@ const _: () = assert!(core::mem::size_of::<CDirectory>() == size::CDirectory);
 
 globals! {
     list GLOBALS;
+    /// "Too many objects without modelinfo structures\n" (0x863880)
+    pub static MSG_TOO_MANY @ 0x863880: [u8; 47] = *b"Too many objects without modelinfo structures\n\0";
 }
 
-/// "Too many objects without modelinfo structures\n" (0x863880)
-pub const MSG_TOO_MANY: u32 = 0x863880;
 /// "rb" (0x859C6C)
 pub const MODE_RB: u32 = 0x859C6C;
 
@@ -138,7 +138,7 @@ fn add(dir: GPtr<CDirectory>, info: DirectoryInfo) {
         let n = field::<u32>(dir, NUM).read();
         field::<u32>(dir, NUM).write(n.wrapping_add(1));
     } else {
-        printf(GPtr::from_addr(MSG_TOO_MANY as usize));
+        printf(MSG_TOO_MANY.ptr().cast());
     }
 }
 

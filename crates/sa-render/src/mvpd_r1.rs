@@ -1063,7 +1063,7 @@ pub fn update_permanent_shadows() {
     let fire = |j: isize| {
         let p = ent(j);
         wr::<u8>(p, 0x32, 7);
-        fire_manager_start_fire(FIRE_MANAGER.ptr(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 2000, 0, 1);
+        fire_manager_start_fire(FIRE_MANAGER.ptr().cast(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 2000, 0, 1);
     };
     for j in 0..48isize {
         let bj = ent(j);

@@ -195,3 +195,4 @@ ColHelpers::V3::Header,offShdwFaces,off_shadow_faces,,,"the file offset of the s
 CCollisionData,@0x7,flags,flags,CollisionDataFlags,"the flag byte after the line count: CFileLoader::LoadCollisionModel 0x537580 clears bit 2 (shadow info), LoadCollisionModelVer3 0x537CE0 sets it"
 CPedModelInfo,m_nAnimType,anim_type,type,i32,"the ped's anim group index (AssocGroupId, a dword): CFileLoader::LoadPedObject 0x5B7420 stores the index it found"
 CVehicleModelInfo,m_extraComps,extra_comps,type,u32,"the two extra component rules as one dword (tVehicleCompsUnion): CFileLoader::LoadVehicleObject 0x5B6F30 stores the parsed %x value at +0x54"
+CEntity,m_pReferences,references,type,GPtr<u8>,"the head of the entity's CReference list, which sa-world entity.rs walks node by node"

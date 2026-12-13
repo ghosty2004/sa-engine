@@ -34,12 +34,12 @@ const SET_GRASS_MATERIAL_CB: u32 = 0x5d_ac10;
 use sa_core::field::gf;
 
 use sa_core::crt::rand_at;
+pub use sa_core::shared_globals::FAR_DIST;
+pub use sa_core::shared_globals::CLOSE_DIST;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static FAR_DIST @ 0x8D132C: f32 = 10.0;
     pub static WIND_BENDING @ 0xC02DB8: u32 = 0;
-    pub static CLOSE_DIST @ 0xC02DBC: f32 = 0.0;
     pub static RENDER_GRASS_TEXTURE @ 0xC02DC0: u32 = 0;
 }
 

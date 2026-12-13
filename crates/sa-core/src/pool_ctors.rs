@@ -35,14 +35,14 @@ orig! {
 #[hook(addr = 0x552380, conv = cdecl, name = "new", expect = "8B 0D 84 44 B7 00 E9",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn ptr_node_single_new(_size: u32) -> GPtr<u8> {
-    ptr_node_single_pool_new(GPtr::<u32>::from_addr(0xB74484).read())
+    ptr_node_single_pool_new(crate::pools::PTR_NODE_SINGLE_POOL.ptr().cast::<u32>().read())
 }
 
 /// `CPtrNodeDoubleLink::operator new(size)` (0x5523C0): `[0xB74488]->New()` (tail jump).
 #[hook(addr = 0x5523C0, conv = cdecl, name = "new", expect = "8B 0D 88 44 B7 00 E9",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn ptr_node_double_new(_size: u32) -> GPtr<u8> {
-    ptr_node_double_pool_new(GPtr::<u32>::from_addr(0xB74488).read())
+    ptr_node_double_pool_new(crate::pools::PTR_NODE_DOUBLE_POOL.ptr().cast::<u32>().read())
 }
 
 /// The inlined `CPool::Delete` of the pointer-node `operator delete`s: `map[idx] |= 0x80`, then
@@ -61,7 +61,7 @@ fn release(pool: u32, idx: i32) {
 /// `[~[0x15608F0] ^ [0x6C8D62]]` = `[0xB74484]`): index `(p - objects) >> 3` (arithmetic).
 #[crate::native(addr = 0x552390, conv = cdecl, name = "CPtrNodeSingleLink::operator delete")]
 pub fn ptr_node_single_delete(p: GPtr<u8>) {
-    let pool = GPtr::<u32>::from_addr(0xB74484).read();
+    let pool = crate::pools::PTR_NODE_SINGLE_POOL.ptr().cast::<u32>().read();
     let objects = GPtr::<u32>::from_addr(pool as usize).read();
     release(pool, ((p.addr() as u32).wrapping_sub(objects) as i32) >> 3);
 }
@@ -70,7 +70,7 @@ pub fn ptr_node_single_delete(p: GPtr<u8>) {
 #[hook(addr = 0x5523D0, conv = cdecl, name = "delete", expect = "8B 4C 24 04 56 8B 35 88 44 B7",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn ptr_node_double_delete(p: GPtr<u8>) {
-    let pool = GPtr::<u32>::from_addr(0xB74488).read();
+    let pool = crate::pools::PTR_NODE_DOUBLE_POOL.ptr().cast::<u32>().read();
     let objects = GPtr::<u32>::from_addr(pool as usize).read();
     release(pool, ((p.addr() as u32).wrapping_sub(objects) as i32) / 0xC);
 }

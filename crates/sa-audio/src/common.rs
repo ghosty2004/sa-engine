@@ -14,8 +14,6 @@ use crate::data::{AE_AMBIENCE_TRACK_MANAGER, AE_CUTSCENE_TRACK_MANAGER, AE_RADIO
 
 sa_core::globals! {
     list GLOBALS;
-    pub static AUDIO_ENGINE @ 0xB6BC90: [u8; 0x1FD8] = [0; 0x1FD8];
-    pub static AUDIO_HARDWARE @ 0xB5F8B8: [u8; 0x1014] = [0; 0x1014];
     pub static SOUND_MANAGER @ 0xB62CB0: [u8; 0x8CBC] = [0; 0x8CBC];
     pub static USER_RADIO_TRACK_MANAGER @ 0xB6B970: [u8; 0x1C] = [0; 0x1C];
 }
@@ -57,3 +55,5 @@ pub fn cutscene_track_manager() -> AeCutsceneTrackManager {
 
 pub use sa_world::bindings::ae_random_int;
 pub use crate::bindings::ae_resolve_probability;
+pub use sa_core::shared_globals::AUDIO_HARDWARE;
+pub use sa_core::shared_globals::AUDIO_ENGINE;

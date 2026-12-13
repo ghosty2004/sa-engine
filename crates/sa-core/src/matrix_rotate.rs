@@ -54,7 +54,7 @@ pub fn set_rotate_quat(this: GPtr<u8>, q: GPtr<u8>) {
     let xw2 = X87::from_f32(x2).fmul_m(w).to_f32();
     let yw2 = X87::from_f32(y2).fmul_m(w);
     let zw2 = X87::from_f32(z2).fmul_m(w);
-    let one = GPtr::<f32>::from_addr(0x858624).read();
+    let one = crate::rdata::ONE.get();
     st(this, 0, zz2.fadd_m(yy2).fsubr_m(one));
     st(this, 4, X87::from_f32(xy2).fadd(zw2));
     st(this, 8, X87::from_f32(xz2).fsub(yw2));

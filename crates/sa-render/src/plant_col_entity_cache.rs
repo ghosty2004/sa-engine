@@ -15,12 +15,11 @@ use sa_world::world::cworld::CURRENT_SCAN_CODE;
 use sa_core::views::Entity;
 use sa_stream::views::BaseModelInfo;
 use sa_core::view::View;
+pub use sa_core::shared_globals::UNUSED_HEAD;
+pub use sa_core::shared_globals::CLOSE_HEAD;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static UNUSED_HEAD @ 0xC03998: u32 = 0;
-    /// `CPlantMgr::m_CloseColEntListHead` / `m_UnusedColEntListHead`.
-    pub static CLOSE_HEAD @ 0xC0399C: GPtr<u8> = GPtr::NULL;
 }
 
 orig! {

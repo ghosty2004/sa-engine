@@ -15,7 +15,7 @@ fn st(p: GPtr<u8>, o: isize, v: X87) {
 
 /// `1.0f` (0x858624, the `fdivr` constant)
 fn one() -> f32 {
-    GPtr::<f32>::from_addr(0x858624).read()
+    crate::rdata::ONE.get()
 }
 
 /// `CMatrix::Reorthogonalise()` (0x59B6A0, thiscall). With right R (+0) and forward F (+0x10), in x87 registers:

@@ -41,7 +41,6 @@ use sa_core::view::View;
 sa_core::globals! {
     list GLOBALS;
     pub static PLANTS_DAT @ 0x86BF88: [u8; 11] = *b"PLANTS.DAT\0";
-    pub static TEX_ROADSIGN_FONT @ 0x872590: [u8; 13] = *b"roadsignfont\0";
     pub static TEX_CLOUD_HIGH @ 0x872840: [u8; 10] = *b"cloudhigh\0";
     pub static TEX_CLOUD_HIGH_MASK @ 0x87284C: [u8; 11] = *b"cloudhighm\0";
     pub static TEX_LUNAR @ 0x872858: [u8; 6] = *b"lunar\0";
@@ -49,9 +48,6 @@ sa_core::globals! {
     pub static TEX_CLOUD_MASKED @ 0x872868: [u8; 12] = *b"cloudmasked\0";
     pub static TEX_CLOUD1 @ 0x872874: [u8; 7] = *b"cloud1\0";
     pub static TEX_PARTICLE_SKID @ 0x87299C: [u8; 13] = *b"particleskid\0";
-    pub static SURF_PROPS_ALLOCATED @ 0xC39ED4: u32 = 0;
-    pub static CHARSET_TEX @ 0xC3EF84: GPtr<u8> = GPtr::NULL;
-    pub static HAS_BIRD_BEEN_SHOT @ 0xC6A8A0: u8 = 0;
     pub static SKIDMARK_TEXTURE @ 0xC79A88: GPtr<u8> = GPtr::NULL;
     pub static NUM_ACTIVE_CHECKPOINTS @ 0xC7C6D4: u32 = 0;
 }
@@ -89,6 +85,10 @@ pub use crate::bindings::rope_remove as rope_remove_call;
 pub use crate::bindings::render_vertex_buffer;
 pub use crate::bindings::set_vertices_rect;
 pub use sa_core::bindings::crt_new as operator_new;
+pub use sa_core::rdata::TEX_ROADSIGN_FONT;
+pub use sa_core::shared_globals::SURF_PROPS_ALLOCATED;
+pub use sa_core::shared_globals::CHARSET_TEX;
+pub use sa_core::shared_globals::HAS_BIRD_BEEN_SHOT;
 orig! {
     /// `RwRenderStateSet(state, value)`: `RwEngineInstance->dOpenDevice.fpRenderStateSet` (slot +0x20)
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;

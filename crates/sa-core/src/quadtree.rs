@@ -23,6 +23,7 @@ globals! {
     list GLOBALS;
     /// `CQuadTreeNode::ms_pQuadTreeNodePool`
     pub static QUAD_TREE_NODE_POOL @ 0xB745BC: GPtr<u8> = GPtr::NULL;
+    pub static STR_QUADTREENODES @ 0x863DEC: [u8; 14] = *b"QuadTreeNodes\0";
 }
 
 pub mod call {
@@ -378,7 +379,7 @@ pub fn init_pool() {
     let r = if p.is_null() {
         GPtr::NULL
     } else {
-        call::pool_ctor(p, 400, GPtr::from_addr(0x863DEC))
+        call::pool_ctor(p, 400, STR_QUADTREENODES.ptr().cast())
     };
     QUAD_TREE_NODE_POOL.set(r);
 }

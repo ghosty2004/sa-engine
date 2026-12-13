@@ -34,8 +34,6 @@ sa_core::globals! {
     /// `s_TestSkipClampDefault`, `s_TestSkipClampCurrent`, the `MoveBonesToTarget` limit flag
     /// (1, 1, 1 in .data; never written).
     pub static BONE_TEST_FLAGS @ 0x8D2BD0: [u8; 3] = [1, 1, 1];
-    /// `g_boneNodeMan`
-    pub static G_BONE_NODE_MAN @ 0xC10820: [u8; 0x4C0C] = [0; 0x4C0C];
 }
 
 /// `ms_boneInfos` entry `i` (wrapping: `i = -1` is the 0x28 bytes before the table).
@@ -90,6 +88,7 @@ pub use sa_core::bindings::rw_matrix_multiply;
 pub use crate::bindings::bone_calc_wld_mat as call_calc_wld_mat;
 pub use sa_core::bindings::list_ctor as tlist_ctor;
 pub use sa_core::bindings::rt_quat_setup_slerp_cache;
+pub use sa_core::shared_globals::G_BONE_NODE_MAN;
 orig! {
     /// `BoneNode_c::QuatToEuler(quat, out)` (0x617080)
     pub fn call_quat_to_euler(q: GPtr<f32>, out: GPtr<f32>) = cdecl 0x617080 => BoneNode::quat_to_euler_port;

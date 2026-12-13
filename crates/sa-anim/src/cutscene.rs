@@ -22,7 +22,6 @@ sa_core::globals! {
     /// `CCutsceneMgr::ms_cutsceneAssociations` (`CAnimBlendAssocGroup`, 0x14)
     pub static CUTSCENE_ASSOCIATIONS @ 0xBC4020: [u8; 0x14] = [0; 0x14];
     pub static CUTSCENE_LOAD_STATUS @ 0xB5F84C: i32 = 0;
-    pub static CUTSCENE_RUNNING @ 0xB5F851: u8 = 0;
 }
 
 /// `CCutsceneMgr::ms_cutsceneAssociations` (0xBC4020).
@@ -90,6 +89,7 @@ pub use sa_core::bindings::rp_clump_for_all_atomics;
 pub use sa_core::bindings::rw_v3d_transform_points;
 pub use sa_core::bindings::directory_ctor;
 pub use sa_core::bindings::directory_dtor;
+pub use sa_core::shared_globals::CUTSCENE_RUNNING;
 orig! {
     /// `CCutsceneMgr::Update_overlay()` (0x5B1720)
     pub fn update_overlay() = cdecl 0x5B1720 => unported;

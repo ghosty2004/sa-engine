@@ -9,8 +9,6 @@ use crate::hook;
 
 /// Bytes of the id table.
 const TABLE_SIZE: u32 = 0xA08C;
-/// `"rb"`
-const MODE_RB: usize = 0x859C6C;
 
 crate::view!(pub struct ModelInfoAccelerator, size 0x1C);
 
@@ -38,7 +36,7 @@ impl ModelInfoAccelerator {
     #[hook(addr = 0x4c6b70, conv = thiscall, name = "CModelInfoAccelerator::GetModelInfoIdFile", expect = "53 56 57 8B F1 8D 46 06",
            unverified = "frontier-rest-3", route = "L2", hazards = "heap-writes,ax-al-return")]
     pub fn get_model_info_id_file(self) -> bool {
-        let file = open_file(self.file_name().ptr(), GPtr::from_addr(MODE_RB));
+        let file = open_file(self.file_name().ptr(), crate::game::STR_RB.ptr().cast());
         self.file_found().write((file.addr() as i32) > 0);
         let table = crt_new(TABLE_SIZE);
         self.table().write(table);

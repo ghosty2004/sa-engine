@@ -6,7 +6,7 @@
 use sa_math::x87::X87;
 
 use crate::abi::{HookReg, NativeReg};
-use crate::mem::{GPtr, GlobalDesc};
+use crate::mem::GPtr;
 use crate::{hook, orig};
 
 use crate::field::g;
@@ -151,15 +151,15 @@ orig! {
 pub fn initialise(dat: GPtr<u8>) -> u8 {
     init1_call(dat);
     col_accel_start_cache();
-    load_level(p8(0x863A90));
+    load_level(STR_DATA_DEFAULT_DAT.ptr().cast::<u8>());
     load_level(dat);
     col_accel_end_cache();
     init2_call(dat);
     stencil_shadows_init();
-    loading_screen(GPtr::from_addr(LOADING_THE_GAME as usize), GPtr::from_addr(0x863A80), GPtr::NULL);
+    loading_screen(GPtr::from_addr(LOADING_THE_GAME as usize), STR_START_SCRIPT.ptr().cast(), GPtr::NULL);
     start_test_script();
     scripts_process();
-    camera_process(p8(0xB6F028));
+    camera_process(crate::shared_globals::THE_CAMERA.ptr().cast::<u8>());
     init3_call(dat);
     1
 }
@@ -175,7 +175,7 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
     let mut i = 0isize;
     loop {
         let c = dat.byte_add(i).read();
-        p8(0xB728EC).byte_add(i).write(c);
+        DAT_FILE.ptr().cast::<u8>().byte_add(i).write(c);
         i += 1;
         if c == 0 {
             break;
@@ -185,16 +185,16 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
     placeable_init_matrix_array();
     ini_load();
     set_use_d3d_resource_buffering_call(0);
-    g::<u32>(0xB7290C).write(0);
-    g::<u32>(0xB72914).write(0);
-    let generic = txd_add_slot(GPtr::from_addr(0x858A34));
-    g::<i32>(0xB728E8).write(generic);
+    crate::save::CURR_LEVEL.set(0);
+    crate::game::CURR_AREA.ptr().cast::<u32>().write(0);
+    let generic = txd_add_slot(crate::rdata::STR_GENERIC.ptr().cast());
+    GAME_TXD_SLOT.set(generic);
     txd_create(generic);
-    txd_add_ref(g::<i32>(0xB728E8).read());
-    let particle = txd_add_slot(GPtr::from_addr(0x85C648));
-    txd_load_txd(particle, GPtr::from_addr(0x86AB6C));
+    txd_add_ref(GAME_TXD_SLOT.get());
+    let particle = txd_add_slot(crate::rdata::STR_PARTICLE.ptr().cast());
+    txd_load_txd(particle, STR_MODELS_PARTICLE_TXD.ptr().cast());
     txd_add_ref(particle);
-    txd_set_current(g::<i32>(0xB728E8).read());
+    txd_set_current(GAME_TXD_SLOT.get());
     game_logic_init_at_start();
     gang_wars_init_at_start();
     conversations_clear_call();
@@ -233,11 +233,11 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
     audio_zones_init();
     streaming_init_image_list();
     streaming_read_ini_file();
-    path_find_init(p8(0x96F050));
-    path_find_allocate_info_mem(p8(0x96F050));
+    path_find_init(THE_PATHS.ptr().cast::<u8>());
+    path_find_allocate_info_mem(THE_PATHS.ptr().cast::<u8>());
     task_simple_fight_load_melee_data();
     cheat_reset_cheats();
-    fx_init(p8(0xA9AE00));
+    fx_init(FX.ptr().cast::<u8>());
     1
 }
 
@@ -257,19 +257,19 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
     the_zones_post_zone_creation();
     entry_exit_post_creation();
     ls(0x86A594);
-    path_find_prepare_path_data(p8(0x96F050));
+    path_find_prepare_path_data(THE_PATHS.ptr().cast::<u8>());
     let mut p = 0xB7CD98u32;
     while p < 0xB7D0B8 {
         player_info_clear(p8(p));
         p += 0x190;
     }
-    player_info_load_player_skin(p8(0xB7CD98));
+    player_info_load_player_skin(crate::pools::PLAYER0_PED.ptr().cast::<u8>());
     test_model_indices();
     ls(0x86A588);
     clothes_init();
     water_level_initialise();
     draw_set_fov(120.0);
-    g::<u32>(0xC3EF98).write(0x43FA_0000);
+    LOD_DISTANCE.set(0x43FA_0000);
     if custom_car_plate_mgr_initialise() == 0 {
         return 0;
     }
@@ -294,7 +294,7 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
     ls(0);
     population_initialise();
     ls(0);
-    g::<u8>(0xB7CD74).write(0);
+    crate::shared_globals::PLAYER_IN_FOCUS.set(0);
     coronas_init();
     shadows_init();
     ls(0);
@@ -325,7 +325,7 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
     inform_friends_event_queue_init_call();
     inform_group_event_queue_init_call();
     ls(0);
-    g::<u8>(0xC6E97C).write(0);
+    crate::shared_globals::CREDITS_ON.set(0);
     replay_init();
     shopping_init();
     ls(0);
@@ -338,15 +338,15 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
 ///
 /// Not registered: 0x5BA400 is hooked by sa-core mvpa_game.rs (duplicate port left unregistered when STD-5 merged both).
 pub fn init3(_dat: GPtr<u8>) -> u8 {
-    loading_screen(GPtr::from_addr(LOADING_THE_GAME as usize), GPtr::from_addr(0x86A5C8), GPtr::NULL);
+    loading_screen(GPtr::from_addr(LOADING_THE_GAME as usize), STR_LOAD_SCENE.ptr().cast(), GPtr::NULL);
     pad_clear(pad_get_pad(0), 1, 1);
     pad_clear(pad_get_pad(1), 1, 1);
     set_use_d3d_resource_buffering_call(1);
-    loading_screen(GPtr::from_addr(LOADING_THE_GAME as usize), GPtr::from_addr(0x86A5B0), GPtr::NULL);
-    interior_manager_init(p8(0xBAF670));
-    proc_object_man_init(p8(0xBB7CB0));
-    water_creature_manager_init(p8(0xC1DF30));
-    real_time_shadow_manager_init(p8(0xC40350));
+    loading_screen(GPtr::from_addr(LOADING_THE_GAME as usize), STR_PROCEDURAL_INTERIORS.ptr().cast(), GPtr::NULL);
+    interior_manager_init(INTERIOR_MAN.ptr().cast::<u8>());
+    proc_object_man_init(crate::shared_globals::PROC_OBJ_MAN.ptr().cast::<u8>());
+    water_creature_manager_init(crate::shared_globals::WATER_CREATURE_MANAGER.ptr().cast::<u8>());
+    real_time_shadow_manager_init(crate::game::RT_SHADOW_INITIALISED.ptr().cast::<u8>());
     1
 }
 
@@ -366,7 +366,7 @@ pub fn init_maths_tables() {
 ///
 /// Not registered: 0x730AC0 is hooked by sa-render mvpa_render1.rs (verified) (duplicate port left unregistered when STD-5 merged both).
 pub fn set_use_d3d_resource_buffering(on: u32) {
-    g::<u8>(0x8D6084).write(on as u8);
+    crate::game::D3D_RES_BUFFERING.set(on as u8);
 }
 
 /// `CConversations::Clear()` (0x43A7B0, `.HOODLUM` body): the 14 conversations (0x9691D8, 0x1C each:
@@ -394,8 +394,8 @@ pub fn conversations_clear() {
         g::<u32>(a + 4).write(0);
         a += 0x18;
     }
-    g::<u8>(0x9691D0).write(0);
-    g::<u32>(0x9691C4).write(0);
+    SETTING_UP_CONVERSATION.set(0);
+    AWKWARD_SAY_STATUS.set(0);
 }
 
 /// `CCustomRoadsignMgr::Initialise()` (0x6FE120): the road-sign font texture (0x872590, no mask)
@@ -405,17 +405,17 @@ pub fn conversations_clear() {
 ///
 /// Not registered: 0x6FE120 is hooked by sa-render mvpa_render1.rs (verified) (duplicate port left unregistered when STD-5 merged both).
 pub fn custom_roadsign_mgr_initialise() -> u8 {
-    let slot = txd_find_slot(GPtr::from_addr(0x85C648));
+    let slot = txd_find_slot(crate::rdata::STR_PARTICLE.ptr().cast());
     txd_push_current();
     txd_set_current(slot);
-    let t = rw_texture_read(GPtr::from_addr(0x872590), GPtr::NULL);
+    let t = rw_texture_read(crate::rdata::TEX_ROADSIGN_FONT.ptr().cast(), GPtr::NULL);
     t.byte_add(0x50).write(1);
     t.byte_add(0x51).write(0x33);
-    g::<u32>(0xC3EF84).write(t.addr() as u32);
+    crate::shared_globals::CHARSET_TEX.ptr().cast::<u32>().write(t.addr() as u32);
     txd_pop_current();
-    let raster = GPtr::<u32>::from_addr(g::<u32>(0xC3EF84).read() as usize).read();
+    let raster = GPtr::<u32>::from_addr(crate::shared_globals::CHARSET_TEX.ptr().cast::<u32>().read() as usize).read();
     let px = GPtr::<u8>::addr(GPtr::from_addr(rw_raster_lock(p8(raster), 0, 2) as usize)) as u32;
-    g::<u32>(0xC3EF88).write(px);
+    crate::shared_globals::CHARSET_PIXELS.set(px);
     1
 }
 
@@ -424,7 +424,7 @@ pub fn custom_roadsign_mgr_initialise() -> u8 {
 ///
 /// Not registered: 0x698710 is hooked by sa-ai mvpa_ai1.rs (duplicate port left unregistered when STD-5 merged both).
 pub fn cover_init() {
-    g::<u32>(0xC197A4).write(0);
+    NUM_POINTS.set(0);
     ptr_list_double_link_flush_call(p8(0xC1A2B8));
     let mut a = 0xC197C8usize;
     while a < 0xC1A2B8 {
@@ -453,7 +453,7 @@ pub fn ptr_list_double_link_flush(this: GPtr<u8>) {
         if next != 0 {
             GPtr::<u32>::from_addr(next as usize + 8).write(GPtr::<u32>::from_addr(n as usize + 8).read());
         }
-        let pool = g::<u32>(0xB74488).read() as usize;
+        let pool = crate::pools::PTR_NODE_DOUBLE_POOL.ptr().cast::<u32>().read() as usize;
         let objs = GPtr::<u32>::from_addr(pool).read();
         let idx = (n.wrapping_sub(objs) as i32) / 12;
         let flags = GPtr::<u32>::from_addr(pool + 4).read();
@@ -477,8 +477,8 @@ pub fn birds_init() {
         g::<u8>(a).write(0);
         a += 0x44;
     }
-    g::<u32>(0xC6A8A4).write(0);
-    g::<u8>(0xC6A8A0).write(0);
+    crate::shared_globals::NUM_BIRDS.ptr().cast::<u32>().write(0);
+    crate::shared_globals::HAS_BIRD_BEEN_SHOT.set(0);
 }
 
 /// `CInformFriendsEventQueue::Init()` (0x4B2990): a tail jump into `Flush` (0x4AC2A0).
@@ -535,7 +535,7 @@ pub fn stats_update_respect_stat(reset: u32) {
     }
     let d2 = d.fmul_m(f(0x864314)).fmul_m(f(0x858C28));
     let t1 = d2.fadd(s1).to_f32();
-    let player = g::<u8>(0xB7CD74).read() as usize;
+    let player = crate::shared_globals::PLAYER_IN_FOCUS.get() as usize;
     let e = X87::from_i32(g::<i32>(0xB7CE50 + player * 0x190).read()).fmul_m(f(0x864310));
     let e = if X87::from_f32(one).fcom(e).test_parity(5) { e.to_f32() } else { 1.0 };
     let z1 = f(0xB793DC);
@@ -655,11 +655,11 @@ pub fn camera_fade(this: GPtr<u8>, time: f32, direction: u32) {
     this.byte_add(0xC04).cast::<f32>().write(time);
     this.byte_add(0x51).write(1);
     this.byte_add(0xC30).cast::<u16>().write(dir);
-    this.byte_add(0xC40).cast::<u32>().write(g::<u32>(0xB7CB84).read());
+    this.byte_add(0xC40).cast::<u32>().write(crate::timer::TIME_MS.get());
     if fading != 0 && dir != 1 {
         return;
     }
-    let k = g::<f32>(0x858C24).read();
+    let k = crate::rdata::THREE_TENTHS.get();
     let x = X87::from_f32(time).fmul_m(k);
     this.byte_add(0x52).write(1);
     this.byte_add(0xC3A).cast::<u16>().write(dir);
@@ -677,19 +677,58 @@ pub fn camera_fade(this: GPtr<u8>, time: f32, direction: u32) {
     } else {
         let w = X87::from_f32(time).fsub(z);
         this.byte_add(0xC0C).cast::<f32>().write(w.to_f32());
-        let lo = g::<f32>(0x858B50).read();
-        let mut z2 = z.fsub_m(g::<f32>(0x858B1C).read());
+        let lo = crate::rdata::ZERO.get();
+        let mut z2 = z.fsub_m(crate::rdata::ONE_TENTH.get());
         if z2.fcom(X87::from_f32(lo)).test_any(0x41) {
             z2 = X87::from_f32(lo);
         }
         this.byte_add(0xC08).cast::<f32>().write(z2.to_f32());
     }
-    this.byte_add(0xC44).cast::<u32>().write(g::<u32>(0xB7CB84).read());
+    this.byte_add(0xC44).cast::<u32>().write(crate::timer::TIME_MS.get());
 }
 
 pub use crate::bindings::stream_read as rw_stream_read;
 pub use crate::bindings::env_mat_pool_new as env_map_pool_new_call;
 use crate::bindings::rw_stream_write;
+
+crate::globals! {
+    list GLOBALS;
+    /// `Conversations::m_AwkwardSayStatus`
+    pub static AWKWARD_SAY_STATUS @ 0x9691C4: u32 = 0;
+    /// `Conversations::m_SettingUpConversation`
+    pub static SETTING_UP_CONVERSATION @ 0x9691D0: u8 = 0;
+    /// `EntryExitManager::ms_bBurglaryHousesEnabled`
+    pub static BURGLARY_HOUSES_ENABLED @ 0x96A730: u8 = 0;
+    /// `EntryExitManager::ms_bDisabled`
+    pub static DISABLED @ 0x96A7C8: u8 = 0;
+    /// `Game::gameTxdSlot`
+    pub static GAME_TXD_SLOT @ 0xB728E8: i32 = 0;
+    /// `Game::aDatFile`
+    pub static DAT_FILE @ 0xB728EC: [u8; 32] = [0; 32];
+    /// `PlantMgr::grassModelsPtr`
+    pub static GRASS_MODELS_PTR @ 0xC03A30: u32 = 0;
+    /// `PlantMgr::tex_gras07Si`
+    pub static TEX_GRAS07_SI @ 0xC09174: u32 = 0;
+    /// `Cover::m_NumPoints`
+    pub static NUM_POINTS @ 0xC197A4: u32 = 0;
+    /// `Draw::ms_fLODDistance`
+    pub static LOD_DISTANCE @ 0xC3EF98: u32 = 0;
+    pub static STR_START_SCRIPT @ 0x863A80: [u8; 13] = *b"Start script\0";
+    pub static STR_DATA_DEFAULT_DAT @ 0x863A90: [u8; 17] = *b"DATA\\DEFAULT.DAT\0";
+    pub static STR_PROCEDURAL_INTERIORS @ 0x86A5B0: [u8; 21] = *b"Procedural Interiors\0";
+    pub static STR_LOAD_SCENE @ 0x86A5C8: [u8; 11] = *b"Load scene\0";
+    pub static STR_DATA @ 0x86A784: [u8; 5] = *b"DATA\0";
+    pub static STR_THE_END @ 0x86A958: [u8; 9] = *b";the end\0";
+    pub static STR_MODELS_PARTICLE_TXD @ 0x86AB6C: [u8; 20] = *b"MODELS\\PARTICLE.TXD\0";
+    pub static STR_GRASS_PC @ 0x86BF14: [u8; 9] = *b"grass_pc\0";
+    pub static STR_MODELS_GRASS_PLANT1_TXD @ 0x86C080: [u8; 24] = *b"models\\grass\\plant1.txd\0";
+    /// `PathFind::ThePaths`
+    pub static THE_PATHS @ 0x96F050: [u8; 0x3C80] = [0; 0x3C80];
+    /// `Fx::g_fx`
+    pub static FX @ 0xA9AE00: [u8; 0x70] = [0; 0x70];
+    /// `InteriorManager_c::g_interiorMan`
+    pub static INTERIOR_MAN @ 0xBAF670: [u8; 0x4758] = [0; 0x4758];
+}
 orig! {
     pub fn env_map_from_buffer_call(buf: GPtr<u8>, out: GPtr<u8>) = cdecl 0x5D8BE0 => env_map_from_buffer;
 }
@@ -701,11 +740,11 @@ orig! {
 /// Not registered: 0x5D8BE0 is hooked by sa-render mvpa_render3.rs (duplicate port left unregistered when STD-5 merged both).
 pub fn env_map_from_buffer(buf: GPtr<u8>, out: GPtr<u8>) {
     let f = |o: isize| buf.byte_add(o).cast::<f32>().read();
-    let k = g::<f32>(0x859000).read();
+    let k = crate::rdata::EIGHT.get();
     for i in 0..4isize {
         out.byte_add(i).write(X87::from_f32(f(4 * i)).fmul_m(k).ftol() as u8);
     }
-    out.byte_add(4).write(X87::from_f32(f(0x10)).fmul_m(g::<f32>(0x859AAC).read()).ftol() as u8);
+    out.byte_add(4).write(X87::from_f32(f(0x10)).fmul_m(crate::rdata::TWO_HUNDRED_FIFTY_FIVE.get()).ftol() as u8);
     out.byte_add(8).cast::<u32>().write(buf.byte_add(0x14).cast::<u32>().read());
     out.byte_add(6).cast::<u16>().write(0);
 }
@@ -749,9 +788,9 @@ pub fn env_mat_stream_read_cb(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset: i32,
     let mut data = [0u32; 3];
     env_map_from_buffer_call(GPtr::from_raw(rec.as_mut_ptr()), GPtr::from_raw(data.as_mut_ptr()).cast());
     let ext = obj.byte_add(offset as isize).cast::<u32>();
-    let default = [g::<u32>(0xC02D18).read(), g::<u32>(0xC02D1C).read(), g::<u32>(0xC02D20).read()];
+    let default = [crate::shared_globals::FAKE_ENV_MAP_MAT_DATA.ptr().cast::<u32>().read(), g::<u32>(0xC02D1C).read(), g::<u32>(0xC02D20).read()];
     if data != default {
-        let p = env_map_pool_new_call(p8(g::<u32>(0xC02D28).read()));
+        let p = env_map_pool_new_call(p8(crate::shared_globals::ENV_MAT_POOL.ptr().cast::<u32>().read()));
         ext.write(p.addr() as u32);
         if !p.is_null() {
             for (k, v) in data.iter().enumerate() {
@@ -770,7 +809,7 @@ pub fn env_mat_stream_read_cb(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset: i32,
 #[hook(addr = 0x59CDE0, conv = cdecl, name = "BreakablePlugin::BreakableStreamWrite", expect = "8B 44 24 0C 8B 0D 38 42 BB 00 56 57",
        unverified = "frontier2-game1", route = "L2", hazards = "none", note = "writes a stream")]
 pub fn breakable_stream_write(s: GPtr<u8>, _len: i32, obj: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let ext = obj.byte_add(g::<i32>(0xBB4238).read() as isize);
+    let ext = obj.byte_add(crate::shared_globals::BREAKABLE_OFFSET.get() as isize);
     rw_stream_write(s, ext, 4);
     let info = p8(ext.cast::<u32>().read());
     if info.is_null() {
@@ -796,7 +835,7 @@ pub fn breakable_stream_write(s: GPtr<u8>, _len: i32, obj: GPtr<u8>, _offset: i3
 #[hook(addr = 0x59CEC0, conv = cdecl, name = "BreakablePlugin::BreakableStreamRead", expect = "8B 44 24 0C 8B 0D 38 42 BB 00",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn breakable_stream_read(s: GPtr<u8>, _len: i32, obj: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let ext = obj.byte_add(g::<i32>(0xBB4238).read() as isize).cast::<u32>();
+    let ext = obj.byte_add(crate::shared_globals::BREAKABLE_OFFSET.get() as isize).cast::<u32>();
     rw_stream_read(s, ext.cast(), 4);
     if ext.read() == 0 {
         return s;
@@ -897,8 +936,6 @@ pub const NATIVES: &[NativeReg] = &[
     NATIVE_INFORM_GROUP_EVENT_QUEUE_INIT,
 ];
 
-/// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
 
 // ------------------------------------------------------------------ CPlantMgr, entry-exits ------
 
@@ -965,11 +1002,11 @@ pub fn plant_mgr_initialise() -> u8 {
     streaming_make_space_for(0x8800);
     streaming_im_gonna_use_streaming_memory();
     txd_push_current();
-    let mut slot = txd_find_slot(GPtr::from_addr(0x86BF14));
+    let mut slot = txd_find_slot(STR_GRASS_PC.ptr().cast());
     if slot == -1 {
-        slot = txd_add_slot(GPtr::from_addr(0x86BF14));
+        slot = txd_add_slot(STR_GRASS_PC.ptr().cast());
     }
-    txd_load_txd(slot, GPtr::from_addr(0x86C080));
+    txd_load_txd(slot, STR_MODELS_GRASS_PLANT1_TXD.ptr().cast());
     txd_add_ref(slot);
     txd_set_current(slot);
     let names = [0x86C074u32, 0x86C068, 0x86C05C, 0x86C050, 0x86C044, 0x86C038, 0x86C02C, 0x86C020, 0x86C014];
@@ -982,7 +1019,7 @@ pub fn plant_mgr_initialise() -> u8 {
     }
     txd_pop_current();
     streaming_i_have_used_streaming_memory();
-    g::<u32>(0xC039E0).write(0xC039A0);
+    crate::shared_globals::GRASS_TEXTURES_PTR.ptr().cast::<u32>().write(0xC039A0);
     g::<u32>(0xC039E4).write(0xC039B0);
     g::<u32>(0xC039E8).write(0xC039A0);
     g::<u32>(0xC039EC).write(0xC039B0);
@@ -994,14 +1031,14 @@ pub fn plant_mgr_initialise() -> u8 {
     if plant_mgr_load_models_call(p8(0xC03A00), GPtr::from_raw(set2.as_mut_ptr())) == 0 {
         return 0;
     }
-    g::<u32>(0xC03A30).write(0xC039F0);
+    GRASS_MODELS_PTR.set(0xC039F0);
     g::<u32>(0xC03A34).write(0xC03A00);
     g::<u32>(0xC03A38).write(0xC039F0);
     g::<u32>(0xC03A3C).write(0xC03A00);
     grass_set_plant_models_tab_call(0, 0xC039F0);
-    grass_set_plant_models_tab_call(1, g::<u32>(0xC03A30).read());
-    grass_set_plant_models_tab_call(2, g::<u32>(0xC03A30).read());
-    grass_set_plant_models_tab_call(3, g::<u32>(0xC03A30).read());
+    grass_set_plant_models_tab_call(1, GRASS_MODELS_PTR.get());
+    grass_set_plant_models_tab_call(2, GRASS_MODELS_PTR.get());
+    grass_set_plant_models_tab_call(3, GRASS_MODELS_PTR.get());
     grass_set_close_far_alpha_dist_call(3.0, 60.0);
     1
 }
@@ -1020,7 +1057,7 @@ pub fn plant_mgr_reload_config() -> u8 {
     for a in [0xC03988usize, 0xC0398C, 0xC03990, 0xC03994] {
         g::<u32>(a).write(0);
     }
-    g::<u32>(0xC03984).write(0xC03A48);
+    crate::shared_globals::UNUSED_LOC_TRI_HEAD.ptr().cast::<u32>().write(0xC03A48);
     for i in 0..0x100usize {
         let e = 0xC03A48 + i * 0x54;
         for k in 0..12 {
@@ -1040,8 +1077,8 @@ pub fn plant_mgr_reload_config() -> u8 {
         }
         g::<u32>(e + 0x4C).write((e + 0x54) as u32);
     }
-    g::<u32>(0xC0399C).write(0);
-    g::<u32>(0xC03998).write(0xC08E48);
+    crate::shared_globals::CLOSE_HEAD.ptr().cast::<u32>().write(0);
+    crate::shared_globals::UNUSED_HEAD.set(0xC08E48);
     for i in 0..0x28usize {
         let e = 0xC08E48 + i * 0x14;
         g::<u32>(e).write(0);
@@ -1068,7 +1105,7 @@ pub fn plant_mgr_reload_config() -> u8 {
 ///
 /// Not registered: 0x5DD6C0 is hooked by sa-render mvpa_render1.rs (verified) (duplicate port left unregistered when STD-5 merged both).
 pub fn plant_surf_prop_mgr_initialise() -> u8 {
-    g::<u32>(0xC39ED4).write(0);
+    crate::shared_globals::SURF_PROPS_ALLOCATED.set(0);
     for i in 0..0xB2usize {
         g::<u32>(0xC38070 + 4 * i).write(0);
     }
@@ -1104,14 +1141,14 @@ pub fn plant_surf_prop_mgr_initialise() -> u8 {
 #[hook(addr = 0x5DD3B0, conv = cdecl, name = "CPlantSurfPropMgr::LoadPlantsDat", expect = "81 EC 90 00 00 00 53",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn plant_surf_prop_mgr_load_plants_dat(path: u32) -> u8 {
-    set_dir(GPtr::from_addr(0x86A784));
-    let f = GPtr::<u8>::addr(open_file(GPtr::from_addr(path as usize), GPtr::from_addr(0x85A53C))) as i32;
-    set_dir(GPtr::from_addr(0x858B54));
+    set_dir(STR_DATA.ptr().cast());
+    let f = GPtr::<u8>::addr(open_file(GPtr::from_addr(path as usize), crate::rdata::MODE_READ.ptr().cast())) as i32;
+    set_dir(crate::rdata::EMPTY_STRING.ptr().cast());
     let mut line_no: u32 = 0;
     let mut line = load_line(GPtr::from_addr(f as usize));
     while !line.is_null() {
         line_no += 1;
-        let end = g::<[u8; 9]>(0x86A958).read();
+        let end = STR_THE_END.get();
         if (0..9).all(|k| line.byte_add(k as isize).read() == end[k]) {
             break;
         }
@@ -1126,7 +1163,7 @@ pub fn plant_surf_prop_mgr_load_plants_dat(path: u32) -> u8 {
                 let ta = tok.addr() as u32;
                 match field {
                     0 => {
-                        let id = get_surface_id_from_name(p8(0xB79538), tok) as u16;
+                        let id = get_surface_id_from_name(crate::game::SURFACE_INFOS.ptr().cast::<u8>(), tok) as u16;
                         if id == 0 {
                             let mut buf = [0u8; 0x80];
                             crt_sprintf4(GPtr::from_raw(buf.as_mut_ptr()), 0x86BF38, ta, line_no);
@@ -1134,12 +1171,12 @@ pub fn plant_surf_prop_mgr_load_plants_dat(path: u32) -> u8 {
                         }
                         rec = GPtr::<u8>::addr(plant_surf_prop_mgr_get_surf_properties_call(id as u32)) as u32;
                         if rec == 0 {
-                            let n = g::<u32>(0xC39ED4).read();
+                            let n = crate::shared_globals::SURF_PROPS_ALLOCATED.get();
                             if n >= 0x39 {
                                 return 0;
                             }
                             rec = 0xC38338 + n * 0x7C;
-                            g::<u32>(0xC39ED4).write(n + 1);
+                            crate::shared_globals::SURF_PROPS_ALLOCATED.set(n + 1);
                             g::<u32>(0xC38070 + 4 * id as usize).write(rec);
                         }
                     }
@@ -1194,8 +1231,8 @@ pub fn grass_set_plant_models_tab(idx: u32, tab: u32) -> u8 {
 #[hook(addr = 0x5DABE0, conv = cdecl, name = "CGrassRenderer::SetCloseFarAlphaDist", expect = "8B 44 24 04 8B 4C 24 08",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn grass_set_close_far_alpha_dist(close: f32, far: f32) {
-    g::<f32>(0xC02DBC).write(close);
-    g::<f32>(0x8D132C).write(far);
+    crate::shared_globals::CLOSE_DIST.set(close);
+    crate::shared_globals::FAR_DIST.set(far);
 }
 
 orig! {
@@ -1272,7 +1309,7 @@ pub fn geometry_set_prelit_constant_color(geo: GPtr<u8>, color: u32) -> u8 {
 #[hook(addr = 0x5DD0B0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "8B 15 74 91 C0 00",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn plant_material_cb(m: GPtr<u8>, data: GPtr<u32>) -> GPtr<u8> {
-    let tex = g::<u32>(0xC09174).read();
+    let tex = TEX_GRAS07_SI.get();
     m.byte_add(4).cast::<u32>().write(data.read());
     rp_material_set_texture(m, GPtr::from_addr(tex as usize));
     m
@@ -1344,14 +1381,14 @@ pub fn entry_exit_manager_init() {
     let mut rect = [0xC53B_8000u32, 0x453B_8000, 0x453B_8000, 0xC53B_8000];
     let n = quad_tree_node_new(0x28);
     let node = if n.is_null() { GPtr::NULL } else { quad_tree_node_ctor_call(n, GPtr::from_raw(rect.as_mut_ptr()).cast(), 4) };
-    g::<u32>(0x96A7D0).write(node.addr() as u32);
-    g::<u32>(0x96A7CC).write(0);
-    g::<u8>(0x96A7C8).write(0);
-    g::<u32>(0x96A7C4).write(0);
-    g::<u8>(0x96A730).write(0);
+    crate::shared_globals::ENTRY_EXIT_QUAD_TREE.ptr().cast::<u32>().write(node.addr() as u32);
+    crate::shared_globals::EXIT_ENTER_STATE.ptr().cast::<u32>().write(0);
+    DISABLED.set(0);
+    crate::shared_globals::ENTRY_EXIT_STACK_POSN.ptr().cast::<u32>().write(0);
+    BURGLARY_HOUSES_ENABLED.set(0);
     let p = operator_new(0x14);
     let pool = if p.is_null() { GPtr::NULL } else { entry_exit_pool_ctor_call(p, 0x190, 0x8595F4) };
-    g::<u32>(0x96A7D8).write(pool.addr() as u32);
+    crate::shared_globals::POOL_ENTRY_EXITS.ptr().cast::<u32>().write(pool.addr() as u32);
     pool.byte_add(0x11).write(1);
 }
 
@@ -1360,7 +1397,7 @@ pub fn entry_exit_manager_init() {
 #[hook(addr = 0x552C80, conv = cdecl, name = "new", expect = "8B 0D BC 45 B7 00",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn quad_tree_node_new_port(_size: u32) -> GPtr<u8> {
-    quad_tree_node_pool_new(p8(g::<u32>(0xB745BC).read()))
+    quad_tree_node_pool_new(p8(crate::quadtree::QUAD_TREE_NODE_POOL.ptr().cast::<u32>().read()))
 }
 
 /// `CPool<CQuadTreeNode>::New()` (0x552B50, thiscall): the next free slot after the first-free

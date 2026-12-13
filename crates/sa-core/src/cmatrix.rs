@@ -5,7 +5,14 @@
 
 use crate::abi::HookReg;
 use crate::hook;
-use crate::mem::{GPtr, GlobalDesc};
+use crate::mem::GPtr;
+
+crate::globals! {
+    list GLOBALS;
+    /// Every `#[hook]` of this module.
+    /// `gDummyMatrix` (`CMatrix`, 0xB74240).
+    pub static DUMMY_MATRIX @ 0xB74240: [u8; 0x48] = [0; 0x48];
+}
 
 /// `CMatrix::SetScale(float)` (0x59AED0, thiscall): a scale matrix without touching the flag and
 /// pad words: right = (s, 0, 0), forward = (0, s, 0), up = (0, 0, s), pos = 0. The float is copied
@@ -89,9 +96,6 @@ pub fn scale_all(this: GPtr<u8>, s: f32) {
     }
 }
 
-/// Every `#[hook]` of this module.
-/// `gDummyMatrix` (`CMatrix`, 0xB74240).
-const DUMMY_MATRIX: usize = 0xB7_4240;
 /// `__dtor_gDummyMatrix` (0x856480: `mov ecx, 0xB74240; jmp CMatrix::~CMatrix`).
 const DTOR_DUMMY_MATRIX: u32 = 0x85_6480;
 
@@ -103,11 +107,9 @@ const DTOR_DUMMY_MATRIX: u32 = 0x85_6480;
        route = "split", hazards = "none", recs = "boot",
        note = "C++ static initialiser: runs once from _initterm before WinMain; registers an atexit destructor")]
 pub fn init_dummy_matrix() -> i32 {
-    set_scale_call(GPtr::from_addr(DUMMY_MATRIX), 1.0);
+    set_scale_call(DUMMY_MATRIX.ptr().cast(), 1.0);
     atexit(DTOR_DUMMY_MATRIX)
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_SET_SCALE, HOOK_ATTACH, HOOK_INIT_DUMMY_MATRIX, HOOK_SCALE_ALL];
 
-/// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];

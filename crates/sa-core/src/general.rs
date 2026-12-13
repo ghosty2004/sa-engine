@@ -163,7 +163,7 @@ pub mod math_natives {
     /// are set, else 0 (STD-7).
     #[crate::native(addr = 0x441390, conv = cdecl, name = "CGameLogic::IsCoopGameGoingOn")]
     pub fn is_coop_game_going_on() -> u32 {
-        let p1 = GPtr::<u32>::from_addr(0xB7CD98).read();
+        let p1 = crate::pools::PLAYER0_PED.ptr().cast::<u32>().read();
         let p2 = GPtr::<u32>::from_addr(0xB7CF28).read();
         u32::from(p1 != 0 && p2 != 0)
     }

@@ -47,8 +47,6 @@ sa_core::globals! {
     /// LoadCollisionFile(filename) data buffer (32 KB)
     pub static COL_FILE_BUFFER @ 0xBC40D8: [u8; 0x8000] = [0; 0x8000];
     // foreign (owner: sa-core memory/common, not declared there as globals)
-    /// `PC_Scratch` / `s_MemoryHeapBuffer` (LoadLine(buffer) output)
-    pub static PC_SCRATCH @ 0xC8E0C8: [u8; 0x4000] = [0; 0x4000];
     /// `gString` (common.h)
     pub static G_STRING @ 0xB71670: [u8; 352] = [0; 352];
 }
@@ -2302,6 +2300,7 @@ use crate::bindings::add_image_to_list;
 use crate::bindings::load_collision_file_call;
 use crate::bindings::load_object_instance_line_call;
 use crate::bindings::object_data_initialise;
+pub use sa_core::shared_globals::PC_SCRATCH;
 orig! {
     fn load_object_call(line: GPtr<u8>) -> i32 = cdecl 0x5B3C60 => load_object;
     fn load_time_object_call(line: GPtr<u8>) -> i32 = cdecl 0x5B3DE0 => load_time_object;

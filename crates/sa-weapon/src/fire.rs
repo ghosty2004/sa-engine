@@ -33,8 +33,6 @@ const FX_MAN: usize = 0xA9AE80;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `gFireManager`
-    pub static FIRE_MANAGER @ 0xB71F80: [u8; FIRE_MANAGER_SIZE] = [0; FIRE_MANAGER_SIZE];
     /// `CCreepingFire::m_aFireStatus[32][32]`
     pub static CREEPING_FIRE_STATUS @ 0xB71B68: [u8; 0x400] = [0; 0x400];
 }
@@ -1125,6 +1123,7 @@ pub use crate::bindings::try_to_start_fire_at_coors as try_to_start_fire_at_coor
 pub use sa_world::bindings::add_light as point_lights_add_light;
 pub use crate::bindings::start_fire_on as start_fire_target_call;
 pub use sa_world::bindings::find_tyre_nearest_point;
+pub use sa_core::shared_globals::FIRE_MANAGER;
 orig! {
     /// `CPlayerPed::DoStuffToGoOnFire()` (0x60A020, thiscall)
     pub fn do_stuff_to_go_on_fire(ped: GPtr<u8>) = thiscall 0x60A020 => unported;

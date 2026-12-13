@@ -18,11 +18,10 @@ use sa_world::bindings::fire_manager_start_fire;
 use sa_core::field::g as gp;
 use crate::birds_render::NUM_BIRDS;
 use crate::mvpa_render1::HAS_BIRD_BEEN_SHOT;
+pub use sa_core::shared_globals::FIRE_MANAGER;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `gFireManager` (0xB71F80)
-    pub static FIRE_MANAGER @ 0xB71F80: u8 = 0;
 }
 
 
@@ -87,7 +86,7 @@ pub fn shadows_gun_shot_sets_oil_on_fire(start: GPtr<f32>, end: GPtr<f32>) {
     }
     let sh = gp::<u8>(PERMANENT_SHADOWS + 0x38 * found as usize);
     wr::<u8>(sh, 0x32, 5);
-    fire_manager_start_fire(FIRE_MANAGER.ptr(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(sh, 0)), f32::from_bits(rd::<u32>(sh, 4)), f32::from_bits(rd::<u32>(sh, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 0x7D0, 0, 1);
+    fire_manager_start_fire(FIRE_MANAGER.ptr().cast(), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(sh, 0)), f32::from_bits(rd::<u32>(sh, 4)), f32::from_bits(rd::<u32>(sh, 8))), f32::from_bits(0x3FE6_6666), 0, GPtr::<u8>::addr(GPtr::NULL) as u32, 0x7D0, 0, 1);
 }
 
 /// `CBirds::aBirds[6]` (0x44 each) at 0xC6A8B0: position +0, active byte +0x3F; `CBirds::NumberOfBirds` 0xC6A8A4,

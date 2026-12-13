@@ -96,7 +96,7 @@ pub fn falling_glass_pane_dtor(this: GPtr<u8>) {
 /// The exit-time destructor of the `CTaskSimpleClimb` scan matrix 0xC195E8 (0x8569A0): `CMatrix::~CMatrix`.
 #[crate::native(addr = 0x8569A0, conv = cdecl, name = "(missed by ghidra: data-code-immediate)")]
 pub fn dtor_climb_scan_matrix() {
-    matrix_dtor(GPtr::from_addr(0xC195E8));
+    matrix_dtor(crate::shared_globals::EDGE_MATRIX.ptr().cast());
 }
 
 /// `__dtor_g_c18db8` (0x856950): the eight 0x28-byte elements at 0xC18DBC go through the vector destructor

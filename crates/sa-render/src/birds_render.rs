@@ -16,11 +16,11 @@ use sa_world::bindings::matrix_dtor;
 use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::matrix_set_translate;
 use crate::views::Bird;
+pub use sa_core::shared_globals::NUM_BIRDS;
 
 sa_core::globals! {
     list GLOBALS;
     pub static TEMP_INDICES_STORED @ 0xC4B954: u32 = 0;
-    pub static NUM_BIRDS @ 0xC6A8A4: i32 = 0;
 }
 
 orig! {

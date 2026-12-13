@@ -26,14 +26,14 @@ globals! {
     pub static DIR_NAME @ 0xB71A60: [u8; 128] = [0; 128];
     /// `CFileMgr::ms_rootDirName`
     pub static ROOT_DIR_NAME @ 0xB71AE0: [u8; 128] = [0; 128];
+    /// `"a"` (0x863A2C)
+    pub static MODE_A @ 0x863A2C: [u8; 2] = *b"a\0";
 }
 
 /// `"\\"` (`.rdata` 0x859F7C, two bytes copied with a word move)
 pub const BACKSLASH_STR: [u8; 2] = *b"\\\0";
 /// `"wb"` (0x860ADC)
 pub const MODE_WB: u32 = 0x860ADC;
-/// `"a"` (0x863A2C)
-pub const MODE_A: u32 = 0x863A2C;
 /// `RwEngineInstance` (0xC97B24); the file functions start at +0xC4.
 pub const RW_ENGINE_INSTANCE: u32 = 0xC97B24;
 
@@ -189,7 +189,7 @@ pub fn open_file_for_writing(path: GPtr<u8>) -> GPtr<u8> {
 /// `CFileMgr::OpenFileForAppending(path)` (0x538930, cdecl): `fopen(path, "a")`.
 #[hook(addr = 0x538930, conv = cdecl, name = "CFileMgr::OpenFileForAppending", expect = "8B 44 24 04 68 2C 3A 86 00")]
 pub fn open_file_for_appending(path: GPtr<u8>) -> GPtr<u8> {
-    fopen(path, GPtr::from_addr(MODE_A as usize))
+    fopen(path, MODE_A.ptr().cast())
 }
 
 /// `CFileMgr::Read(file, buf, size)` (0x538950, cdecl): `fread(buf, 1, size, file)`.

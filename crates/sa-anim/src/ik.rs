@@ -28,8 +28,6 @@ use crate::common::{at, g, rd, wr, x};
 
 sa_core::globals! {
     list GLOBALS;
-    /// `g_ikChainMan`
-    pub static G_IK_CHAIN_MAN @ 0xC15448: [u8; 0xB18] = [0; 0xB18];
 }
 
 /// `g_ikChainMan` (0xC15448).
@@ -79,6 +77,7 @@ pub use sa_core::bindings::rw_v3d_transform_vector;
 pub use sa_core::bindings::vector_magnitude_sqr;
 pub use sa_core::bindings::vector_sub;
 pub use sa_core::bindings::crt_new_821195 as operator_new;
+pub use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `RtQuatTransformVectors(out, in, n, quat)` (0x7EBBB0)
     pub fn rt_quat_transform_vectors(out: GPtr<f32>, inp: GPtr<f32>, n: i32, q: GPtr<f32>) -> GPtr<f32> = cdecl 0x7EBBB0 => unported;

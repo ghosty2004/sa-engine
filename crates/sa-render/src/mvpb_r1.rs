@@ -74,7 +74,7 @@ pub fn set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
     let saved = GAMMA_CHANGED.ptr().cast::<u8>();
     if saved.read() == 0 {
         saved.write(1);
-        d3d_get_gamma_ramp(GPtr::<u32>::cast::<GPtr<u32>>(rw_d3d9_get_current_d3d_device()), 0, g(0xC8D4C8));
+        d3d_get_gamma_ramp(GPtr::<u32>::cast::<GPtr<u32>>(rw_d3d9_get_current_d3d_device()), 0, sa_core::shared_globals::SAVED_GAMMA.ptr().cast());
     }
     let mut i = 0i32;
     while i < 0x100 {
@@ -1316,6 +1316,7 @@ use sa_core::light::CORONAS_LIGHTS_MULT;
 use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
 use sa_world::world::common::CAM_VECTOR;
 use sa_world::world::replay_playback::REPLAY_MODE;
+pub use sa_core::shared_globals::GAMMA_TABLE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1327,7 +1328,6 @@ sa_core::globals! {
     pub static SUN_SCREEN_X @ 0xC3E028: f32 = 0.0;
     pub static SUN_SCREEN_Y @ 0xC3E02C: f32 = 0.0;
     pub static CHANGE_BRIGHTNESS_IMMEDIATELY @ 0xC3E034: i32 = 0;
-    pub static GAMMA_TABLE @ 0xC8DAC8: u16 = 0;
 }
 
 

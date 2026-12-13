@@ -36,14 +36,6 @@ sa_core::globals! {
     list GLOBALS;
     /// `CTimeCycle::m_NumBoxes`
     pub static NUM_BOXES @ 0xB7C480: u32 = 0;
-    /// `CTimeCycle::m_bExtraColourOn`
-    pub static EXTRA_COLOUR_ON @ 0xB7C484: u32 = 0;
-    /// `CTimeCycle::m_ExtraColourInter`
-    pub static EXTRA_COLOUR_INTER @ 0xB79E3C: u32 = 0;
-    /// `CTimeCycle::m_ExtraColourWeatherType`
-    pub static EXTRA_COLOUR_WEATHER_TYPE @ 0xB79E40: i32 = 0;
-    /// `CTimeCycle::m_ExtraColour`
-    pub static EXTRA_COLOUR @ 0xB79E44: i32 = 0;
     /// `CTimeCycle::m_aBoxes[20]` (`CTimeCycleBox`, 0x28 bytes)
     pub static BOXES @ 0xB7C550: [u8; 20 * 0x28] = [0; 20 * 0x28];
     /// `gfLaRiotsLightMult` (initially 1.0)
@@ -52,8 +44,6 @@ sa_core::globals! {
     pub static BELOW_HORIZON_GREY @ 0xB7CB10: [u8; 4] = [0; 4];
     /// `CTimeCycle::m_FogReduction`
     pub static FOG_REDUCTION @ 0xB79E48: i32 = 0;
-    /// `CTimeCycle::m_CurrentStoredValue` (the sun-vector / shadow ring index)
-    pub static CURRENT_STORED_VALUE @ 0xB79FD0: u32 = 0;
     /// `CTimeCycle::m_VectorToSun[16]`
     pub static VECTOR_TO_SUN @ 0xB7CA50: [f32; 48] = [0.0; 48];
     /// The old weather type `CalcColoursForPoint` used (word copy of `CWeather::OldWeatherType`)
@@ -160,6 +150,11 @@ pub use sa_core::bindings::file_set_dir as file_mgr_set_dir;
 pub use sa_stream::bindings::load_line;
 pub use sa_core::bindings::open_file as file_mgr_open_file;
 pub use crate::bindings::calc_ped_shadow_values;
+pub use sa_core::shared_globals::EXTRA_COLOUR_INTER;
+pub use sa_core::shared_globals::EXTRA_COLOUR_WEATHER_TYPE;
+pub use sa_core::shared_globals::EXTRA_COLOUR;
+pub use sa_core::shared_globals::CURRENT_STORED_VALUE;
+pub use sa_core::shared_globals::EXTRA_COLOUR_ON;
 orig! {
     /// `CTimeCycle::CalcColoursForPoint(CVector point, CColourSet* out)` (0x5603D0; the CVector by value)
     pub fn calc_colours_for_point(px: u32, py: u32, pz: u32, out: GPtr<u8>) = cdecl 0x5603D0 => unported;

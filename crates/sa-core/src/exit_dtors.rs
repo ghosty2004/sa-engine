@@ -7,6 +7,10 @@ use crate::field::{rd, wr};
 use crate::hook;
 use crate::mem::GPtr;
 
+crate::globals! {
+    list GLOBALS;
+}
+
 /// `__dtor_CTempColModels__ms_colModelCutObj` (0x856040): 20 elements of 0x30 at 0x968A30, element destructor 0x40F700.
 #[hook(addr = 0x856040, conv = cdecl, name = "__dtor_CTempColModels__ms_colModelCutObj", expect = "68 00 F7 40 00",
        unverified = "frontier2-data-2", route = "L3-only", hazards = "heap-writes")]
@@ -123,8 +127,7 @@ pub fn dtor_scripted_2d_effect_pairs() {
 #[hook(addr = 0x8566A0, conv = cdecl, name = "__dtor_COctTree__ms_octTreePool", expect = "A1 EC 12 BC 00",
        unverified = "frontier2-data-2", route = "L3-only", hazards = "heap-writes")]
 pub fn dtor_oct_tree_pool() {
-    const POOL: usize = 0xBC12E4;
-    let pool = GPtr::<u8>::from_addr(POOL);
+    let pool = crate::pools::OCT_TREE_POOL.ptr();
     if rd::<i32>(pool, 8) <= 0 {
         return;
     }

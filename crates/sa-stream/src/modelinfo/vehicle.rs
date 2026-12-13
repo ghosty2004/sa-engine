@@ -115,7 +115,6 @@ sa_core::globals! {
     pub static STR_MOVING_ROTOR @ 0x85C1C4: [u8; 13] = *b"moving_rotor\0";
     pub static STR_MOVING_ROTOR2 @ 0x85C1A4: [u8; 14] = *b"moving_rotor2\0";
     pub static STR_BOAT_HI @ 0x85C62C: [u8; 8] = *b"boat_hi\0";
-    pub static STR_PARTICLE @ 0x85C648: [u8; 9] = *b"particle\0";
     pub static STR_WHITE @ 0x85C640: [u8; 6] = *b"white\0";
     pub static STR_DEFAULT @ 0x85C658: [u8; 8] = *b"DEFAULT\0";
     pub static STR_STEREO @ 0x85BB20: [u8; 7] = *b"stereo\0";
@@ -183,10 +182,6 @@ sa_core::globals! {
     /// = 0x4C7510 (FindTextureCB); the second operand is [`PROT_FINDTEX_B`].
     pub static PROT_FINDTEX_A @ 0x1560810: u32 = 0x8EA2_0009;
     // foreign (owner: CWeather, not ported)
-    /// `CWeather::NewWeatherType`
-    pub static NEW_WEATHER_TYPE @ 0xC8131C: i16 = 0;
-    /// `CWeather::OldWeatherType`
-    pub static OLD_WEATHER_TYPE @ 0xC81320: i16 = 0;
 }
 
 /// Handling flags of handling id `h` (`mod_HandlingManager.m_aVehicleHandling[h].m_nHandlingFlags`,
@@ -2033,6 +2028,9 @@ use sa_core::bindings::open_file;
 use crate::bindings::txd_add_ref;
 use sa_core::bindings::add_txd_slot;
 use sa_core::bindings::load_txd;
+pub use sa_core::rdata::STR_PARTICLE;
+pub use sa_core::shared_globals::NEW_WEATHER_TYPE;
+pub use sa_core::shared_globals::OLD_WEATHER_TYPE;
 orig! {
     fn load_vehicle_colours_call() = cdecl 0x5B6890 => load_vehicle_colours;
     fn load_vehicle_upgrades_call() = cdecl 0x5B65A0 => load_vehicle_upgrades;

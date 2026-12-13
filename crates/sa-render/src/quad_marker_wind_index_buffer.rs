@@ -21,12 +21,10 @@ use sa_core::field::g as gp;
 use sa_world::world::common::CAM_VECTOR;
 use crate::views::D3dIndexDataBuffer;
 use sa_core::views::Entity;
+pub use sa_core::shared_globals::WIND_NUMBER;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CWindModifiers::Number` (0xC81450) and `Array[16]` (0x14 each: position, +0xC and +0x10 the two other
-    /// arguments) at 0xC81458; `TheCamera`'s matrix pointer 0xB6F03C and placement position 0xB6F02C.
-    pub static WIND_NUMBER @ 0xC81450: i32 = 0;
 }
 
 

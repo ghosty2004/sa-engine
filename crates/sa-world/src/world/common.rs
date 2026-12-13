@@ -19,32 +19,18 @@ pub fn f32_of(v: X87) -> f32 {
 sa_core::globals! {
     list GLOBALS;
     // foreign (owner: CCamera / CWorld), declared here so the hosted L1 specs can set them
-    /// `TheCamera` +0x4: the vector `FindPlayerCentreOfWorld` / `CPickup::IsVisible` fall back to
-    pub static CAM_VECTOR @ 0xB6F02C: [f32; 3] = [0.0; 3];
-    /// `TheCamera` +0x14: the entity whose matrix position they use when set
-    pub static CAM_ENTITY @ 0xB6F03C: GPtr<u8> = GPtr::NULL;
     /// `CWeather::WeatherRegion`, which `CWanted::Update` reads too
     pub static WEATHER_REGION @ 0xC81314: i16 = 0;
-    /// `TheCamera`, the object the camera methods take as `this`: its address, with the fields sa-world reads
-    /// declared one by one (the camera's view is sa-cam's)
-    pub static THE_CAMERA @ 0xB6F028: [u8; 4] = [0; 4];
-    /// `AudioEngine`, the object the audio engine's methods take as `this` (its view is sa-audio's)
-    pub static AUDIO_ENGINE @ 0xB6BC90: [u8; 4] = [0; 4];
     pub static CAMERA_GARAGE_WE_ARE_IN @ 0xB6F844: GPtr<u8> = GPtr::NULL;
     pub static CAMERA_GARAGE_WE_ARE_IN_FOR_FIRST_PERSON @ 0xB6F848: GPtr<u8> = GPtr::NULL;
-    pub static CAMERA_WIDE_SCREEN_ON @ 0xB6F065: u8 = 0;
     pub static CAMERA_MIRROR_ACTIVE @ 0xB6F998: u8 = 0;
     pub static CAMERA_VIEW_MATRIX @ 0xB6FA74: [u8; 0x48] = [0; 0x48];
     pub static CAMERA_MIRROR_VIEW_MATRIX @ 0xB6FABC: [u8; 0x48] = [0; 0x48];
-    /// `TheText`, the object `CText::Get` takes as `this` (its view is sa-hud's)
-    pub static THE_TEXT @ 0xC1B340: [u8; 4] = [0; 4];
     /// `CTheScripts::ScriptsForBrains` (`CScriptsForBrains` is sa-script's; its 0x14-byte entries start with the
     /// streamed script index)
     pub static SCRIPTS_FOR_BRAINS @ 0xA90CF0: [u8; 4] = [0; 4];
     /// `ClumpOffset`: the anim blend plugin's offset in an `RpClump` (sa-anim's)
     pub static ANIM_BLEND_CLUMP_OFFSET @ 0xB5F878: u32 = 0;
-    /// `g_waterCreatureMan` (`WaterCreatureManager_c` is sa-render's)
-    pub static WATER_CREATURE_MANAGER @ 0xC1DF30: [u8; 4] = [0; 4];
     /// `g_fx.m_SmokeHuge` (`Fx_c` is sa-render's)
     pub static FX_SMOKE_HUGE @ 0xA9AE20: GPtr<u8> = GPtr::NULL;
 }
@@ -118,6 +104,12 @@ pub use sa_core::bindings::save_data_to_work_buffer;
 pub use sa_core::bindings::find_player_coors;
 pub use sa_core::bindings::find_player_ped;
 pub use sa_core::bindings::find_player_vehicle;
+pub use sa_core::shared_globals::CAM_VECTOR;
+pub use sa_core::shared_globals::CAM_ENTITY;
+pub use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+pub use sa_core::shared_globals::THE_TEXT;
+pub use sa_core::shared_globals::WATER_CREATURE_MANAGER;
+pub use sa_core::shared_globals::{AUDIO_ENGINE, THE_CAMERA};
 
 /// The ped, vehicle and object pools as views of their objects (each call reads the `CPools` pointer once).
 pub fn ped_pool() -> sa_core::pool::Pool<crate::views::Ped, { sa_core::layouts::size::CCopPed }> {

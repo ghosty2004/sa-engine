@@ -7,12 +7,7 @@ use crate::mem::GPtr;
 use crate::{hook, orig};
 use crate::bindings::skidmarks_clear;
 
-const THE_CAMERA: u32 = 0xB6F028;
-const THE_PATHS: u32 = 0x96F050;
-const AUDIO_ENGINE: u32 = 0xB6BC90;
-const MENU: u32 = 0xBA6748;
-/// `FrontEndMenuManager.m_bLoadingData` (+0x60)
-const MENU_LOADING_DATA: usize = 0xBA67A8;
+use crate::game::{AUDIO_ENGINE, THE_PATHS};
 
 use crate::bindings::clear_skip as game_logic_clear_skip;
 use crate::bindings::conversations_clear;
@@ -273,7 +268,7 @@ pub fn shut_down_for_restart() {
     replay_finish_playback();
     replay_empty_replay_buffer();
     moving_things_shutdown();
-    player_info_clear(GPtr::from_addr(0xB7CD98));
+    player_info_clear(crate::pools::PLAYER0_PED.ptr().cast());
     player_info_clear(GPtr::from_addr((0xB7CD98 + 0x190) as usize));
     for i in 0..0x19usize {
         GPtr::<u32>::from_addr(0xBA3730 + 4 * i).write(0);
@@ -289,7 +284,7 @@ pub fn shut_down_for_restart() {
     timer_shutdown();
     streaming_re_init();
     radar_remove_radar_sections();
-    menu_unload_textures(GPtr::from_addr(MENU as usize));
+    menu_unload_textures(crate::input::FRONT_END_MENU_MANAGER.ptr().cast());
     set_pieces_init();
     conversations_clear();
     p2p_conversations_clear();
@@ -307,7 +302,7 @@ pub fn shut_down_for_restart() {
     tag_manager_shutdown_for_restart();
     stunt_jump_manager_shutdown_for_restart();
     world_find_player_ped(0);
-    GPtr::<u8>::from_addr(0xC1CC18).write(0);
+    FORCE_VEHICLE_LIGHTS_OFF.set(0);
 }
 
 /// `CGame::InitialiseWhenRestarting()` (0x53C680, cdecl). A `CRGBA(255, 255, 255, 255)` is built in a
@@ -329,10 +324,10 @@ pub fn initialise_when_restarting() {
     let fp = GPtr::<u8>::from_raw(frame.as_mut_ptr());
     rgba_ctor(fp.byte_add(4), 0xFF, 0xFF, 0xFF, 0xFF);
     timer_initialise();
-    let loading = GPtr::<u8>::from_addr(MENU_LOADING_DATA);
-    GPtr::<u32>::from_addr(0xC0B038).write(0);
+    let loading = crate::game::MENU_LOADING_DATA.ptr().cast::<u8>();
+    S_DEAD_PED_WALKING_TIMER.set(0);
     if loading.read() != 0 {
-        menu_message_screen(GPtr::from_addr(MENU as usize), GPtr::from_addr(0x863AB4), 1, 0);
+        menu_message_screen(crate::input::FRONT_END_MENU_MANAGER.ptr().cast(), STR_FELD_WR.ptr().cast(), 1, 0);
         if loading.read() != 0 {
             storage_restore_for_start_load();
             streaming_remove_big_buildings();
@@ -351,16 +346,16 @@ pub fn initialise_when_restarting() {
             for _ in 0..50 {
                 win_message_loop();
                 let key = if fp.byte_add(3).read() != 0 { 0x863AAC } else { 0x863AA4 };
-                menu_message_screen(GPtr::from_addr(MENU as usize), GPtr::from_addr(key as usize), 1, 0);
+                menu_message_screen(crate::input::FRONT_END_MENU_MANAGER.ptr().cast(), GPtr::from_addr(key as usize), 1, 0);
             }
-            camera_set_fade_colour(GPtr::from_addr(THE_CAMERA as usize), 0, 0, 0);
+            camera_set_fade_colour(crate::shared_globals::THE_CAMERA.ptr().cast(), 0, 0, 0);
             game_shut_down_for_restart();
             timer_stop();
             timer_initialise();
             loading.write(0);
             game_re_init_game_object_variables();
-            GPtr::<u32>::from_addr(0xB7290C).write(0);
-            GPtr::<u8>::from_addr(0xB72910).write(0);
+            crate::save::CURR_LEVEL.set(0);
+            crate::save::MISSION_PACK_GAME.set(0);
             collision_sort_out_collision_after_load();
         }
     }
@@ -390,12 +385,12 @@ pub fn initialise_when_restarting() {
        route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "new-game / load restart path")]
 pub fn re_init_game_object_variables() {
-    camera_init(GPtr::from_addr(THE_CAMERA as usize));
+    camera_init(crate::shared_globals::THE_CAMERA.ptr().cast());
     game_logic_init_at_start_of_game();
     gang_wars_init_at_start_of_game();
     wanted_initialise_static_variables();
-    camera_init(GPtr::from_addr(THE_CAMERA as usize));
-    camera_set_rw_camera(GPtr::from_addr(THE_CAMERA as usize), GPtr::from_addr((GPtr::<u32>::from_addr(0xC1703C).read()) as usize));
+    camera_init(crate::shared_globals::THE_CAMERA.ptr().cast());
+    camera_set_rw_camera(crate::shared_globals::THE_CAMERA.ptr().cast(), GPtr::from_addr((crate::platform::SCENE_CAMERA.ptr().cast::<u32>().read()) as usize));
     skidmarks_clear();
     weather_init();
     cover_init();
@@ -403,7 +398,7 @@ pub fn re_init_game_object_variables() {
     messages_init();
     restart_initialise();
     post_effects_script_reset_for_effects();
-    GPtr::<u8>::from_addr(0xB7CD73).write(0);
+    DOING_CAR_COLLISIONS.set(0);
     hud_re_initialise();
     radar_initialise();
     car_ctrl_re_init();
@@ -411,17 +406,17 @@ pub fn re_init_game_object_variables() {
     time_cycle_initialise(0);
     pop_cycle_initialise();
     draw_set_fov(f32::from_bits(0x42F0_0000));
-    GPtr::<u32>::from_addr(0xC3EF98).write(0x43FA_0000);
-    GPtr::<u32>::from_addr(0xB72914).write(0);
+    crate::gameinit::LOD_DISTANCE.set(0x43FA_0000);
+    crate::game::CURR_AREA.ptr().cast::<u32>().write(0);
     ped_initialise();
     weapon_initialise_weapons();
     population_initialise();
-    player_info_clear(GPtr::from_addr(0xB7CD98));
+    player_info_clear(crate::pools::PLAYER0_PED.ptr().cast());
     player_info_clear(GPtr::from_addr((0xB7CD98 + 0x190) as usize));
-    GPtr::<u8>::from_addr(0xB7CD74).write(0);
+    crate::shared_globals::PLAYER_IN_FOCUS.set(0);
     glass_init();
-    GPtr::<u8>::from_addr(0xB72959).write(0);
-    GPtr::<u8>::from_addr(0xB72958).write(0);
+    crate::save::LA_RIOTS_NO_POLICE_CARS.set(0);
+    crate::save::LA_RIOTS.set(0);
     scripts_init();
     menu_system_initialise();
     gangs_initialise();
@@ -440,18 +435,18 @@ pub fn re_init_game_object_variables() {
     water_cannons_init();
     decision_makers_restart();
     vehicle_recording_init();
-    fire_manager_init(GPtr::from_addr(0xB71F80));
-    interior_manager_init(GPtr::from_addr(0xBAF670));
-    proc_object_man_init(GPtr::from_addr(0xBB7CB0));
-    water_creature_manager_init(GPtr::from_addr(0xC1DF30));
-    real_time_shadow_manager_init(GPtr::from_addr(0xC40350));
+    fire_manager_init(crate::shared_globals::FIRE_MANAGER.ptr().cast());
+    interior_manager_init(crate::gameinit::INTERIOR_MAN.ptr().cast());
+    proc_object_man_init(crate::shared_globals::PROC_OBJ_MAN.ptr().cast());
+    water_creature_manager_init(crate::shared_globals::WATER_CREATURE_MANAGER.ptr().cast());
+    real_time_shadow_manager_init(crate::game::RT_SHADOW_INITIALISED.ptr().cast());
     streaming_remove_inappropriate_ped_models();
     audio_reset_statistics(AUDIO_ENGINE);
-    if GPtr::<u8>::from_addr(MENU_LOADING_DATA).read() == 0 {
+    if crate::game::MENU_LOADING_DATA.ptr().cast::<u8>().read() == 0 {
         cranes_init_cranes();
         scripts_start_test_script();
         scripts_process();
-        camera_process(GPtr::from_addr(THE_CAMERA as usize));
+        camera_process(crate::shared_globals::THE_CAMERA.ptr().cast());
         train_init_trains();
     }
     pad_clear(GPtr::from_addr((GPtr::<u8>::addr(pad_get_pad(0)) as u32) as usize), 1, 1);
@@ -469,6 +464,17 @@ pub const HOOKS: &[crate::abi::HookReg] = &[
 use crate::bindings::{cd_stream_remove_images, crt_free_8214bd, find_txd_slot, ik_chain_manager_exit,
                       ptr_list_double_link_flush, remove_script_texture_dictionary, remove_txd_slot, world_remove};
 use crate::gameinit::{inform_friends_event_queue_flush, inform_group_event_queue_flush};
+
+crate::globals! {
+    list GLOBALS;
+    /// `World::bDoingCarCollisions`
+    pub static DOING_CAR_COLLISIONS @ 0xB7CD73: u8 = 0;
+    /// `EventScanner::m_sDeadPedWalkingTimer`
+    pub static S_DEAD_PED_WALKING_TIMER @ 0xC0B038: u32 = 0;
+    /// `Vehicle::ms_forceVehicleLightsOff`
+    pub static FORCE_VEHICLE_LIGHTS_OFF @ 0xC1CC18: u8 = 0;
+    pub static STR_FELD_WR @ 0x863AB4: [u8; 8] = *b"FELD_WR\0";
+}
 
 /// `CGame::Shutdown()` (0x53C900, cdecl): the managers' `Exit` (break, interior, proc-object, water creature),
 /// resource buffering off, then the subsystem shutdowns in the original's order. Each player (0xB7CD98, 0x190
@@ -518,7 +524,7 @@ pub fn shutdown() -> bool {
     entry_exit_manager_shutdown();
     fx_exit(0xA9AE00);
     bone_node_manager_exit(0xC10820);
-    ik_chain_manager_exit(GPtr::from_addr(0xC15448));
+    ik_chain_manager_exit(crate::shared_globals::G_IK_CHAIN_MAN.ptr().cast());
     real_time_shadow_manager_exit(0xC40350);
     model_info_shut_down();
     anim_manager_shutdown();
@@ -550,8 +556,8 @@ pub fn shutdown() -> bool {
     custom_car_plate_mgr_shutdown();
     custom_roadsign_mgr_shutdown();
     hud_re_initialise();
-    remove_txd_slot(GPtr::<i32>::from_addr(0xB728E8).read());
-    remove_txd_slot(find_txd_slot(GPtr::from_addr(0x85C648)));
+    remove_txd_slot(crate::gameinit::GAME_TXD_SLOT.get());
+    remove_txd_slot(find_txd_slot(crate::rdata::STR_PARTICLE.ptr().cast()));
     GPtr::<u32>::from_addr(0xC1785C).write(0);
     GPtr::<u32>::from_addr(0xC17850).write(0);
     task_simple_climb_shutdown();

@@ -175,6 +175,8 @@ globals! {
     pub static GALLERY_DIR @ 0xC92268: [u8; 256] = [0; 256];
     /// `<user dir>\User Tracks`
     pub static USER_TRACKS_DIR @ 0xC92168: [u8; 256] = [0; 256];
+    /// `Draw::ms_fAspectRatio`
+    pub static ASPECT_RATIO @ 0xC3EFA4: f32 = 0.0;
 }
 
 /// `pushfd; stc; mov eax, [a]; adc eax, [b]; mov eax, [eax]; popfd`: reads the dword at `a + b + 1`.
@@ -1166,7 +1168,7 @@ pub fn initialise_language() {
     TITLE_LANGUAGE.set(system as i32);
     TEXT_LANGUAGE.set(text_language_for(kb));
     PREFS_LANGUAGE.set(if key == 0xA { 4 } else { 0 });
-    let the_text = GPtr::<u8>::from_addr(0xC1B340);
+    let the_text = crate::shared_globals::THE_TEXT.ptr().cast::<u8>();
     call::text_unload(the_text, 0);
     call::text_load(the_text, 0);
 }
@@ -1211,13 +1213,13 @@ pub fn enum_pads() -> i32 {
 pub fn do_rw_stuff_start_of_frame(tr: u32, tg: u32, tb: u32, br: u32, bg: u32, bb: u32, alpha: u32) -> bool {
     let _ = call::draw_calculate_aspect_ratio();
     call::font_set_alpha_fade(255.0);
-    let fov = GPtr::<f32>::from_addr(0x8D5038).read();
+    let fov = crate::common::DRAW_FOV.get();
     let x = X87::from_f32(fov).fmul_m(rdata::<f32>(0x8631D4).read());
     let tan = x.fptan().map_or(x, |(t, _one)| t);
     let a = alpha as u8;
     let mut top = [tr as u8, tg as u8, tb as u8, a];
     let mut bottom = [br as u8, bg as u8, bb as u8, a];
-    let aspect = GPtr::<f32>::from_addr(0xC3EFA4).read();
+    let aspect = ASPECT_RATIO.get();
     call::camera_size(SCENE_CAMERA.get(), GPtr::NULL, tan.to_f32(), aspect);
     call::visibility_plugins_set_render_ware_camera(SCENE_CAMERA.get());
     let top_p: GPtr<u8> = GPtr::from_raw(top.as_mut_ptr());
@@ -1227,8 +1229,8 @@ pub fn do_rw_stuff_start_of_frame(tr: u32, tg: u32, tb: u32, br: u32, bg: u32, b
     }
     call::sprite2d_init_per_frame();
     if alpha as u16 != 0 {
-        let w = X87::from_i32(GPtr::<i32>::from_addr(0xC17044).read()).to_f32();
-        let h = X87::from_i32(GPtr::<i32>::from_addr(0xC17048).read()).to_f32();
+        let w = X87::from_i32(RS_MAXIMUM_WIDTH.get()).to_f32();
+        let h = X87::from_i32(RS_MAXIMUM_HEIGHT.get()).to_f32();
         let mut rect = [0.0f32, h, w, 0.0];
         let bp: GPtr<u8> = GPtr::from_raw(bottom.as_mut_ptr());
         call::sprite2d_draw_rect4(GPtr::from_raw(rect.as_mut_ptr()).cast(), bp, bp, top_p, top_p);
@@ -1321,11 +1323,11 @@ pub fn gamma_set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
         return;
     }
     let e = X87::one().fsub_m(g).fadd_m(rdata::<f32>(0x858CC4).read()).to_f32();
-    let changed = GPtr::<u8>::from_addr(0xC920C8);
+    let changed = crate::game::GAMMA_CHANGED.ptr().cast::<u8>();
     if changed.read() == 0 {
         changed.write(1);
         let d = GPtr::<u32>::addr(call::rw_d3d9_get_current_d3d_device()) as u32;
-        call::d3d_dev_get_gamma_ramp(GPtr::from_addr(d as usize), 0, GPtr::from_addr(0xC8D4C8));
+        call::d3d_dev_get_gamma_ramp(GPtr::from_addr(d as usize), 0, crate::shared_globals::SAVED_GAMMA.ptr().cast());
     }
     let k = rdata::<f32>(0x859AA0).read();
     let scale = rdata::<f64>(0x874B00).read();
@@ -1337,7 +1339,7 @@ pub fn gamma_set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
             GPtr::<u16>::from_addr(base + 2 * i as usize).write(v);
         }
     }
-    call::d3d_dev_set_gamma_ramp(GPtr::from_addr(dev as usize), 0, 1, GPtr::from_addr(0xC8DAC8));
+    call::d3d_dev_set_gamma_ramp(GPtr::from_addr(dev as usize), 0, 1, crate::shared_globals::GAMMA_TABLE.ptr().cast());
 }
 
 /// `CGamma::Init()` (0x747180, thiscall): `m_bNotAvailable`-style flag at +0 := 1, +4 := 0.5,
@@ -1383,8 +1385,6 @@ pub mod rs_event {
     pub const ACTIVATE: i32 = 38;
 }
 
-/// `CDraw::ms_fFOV` (0x8D5038; declared by [`crate::common`]).
-const DRAW_FOV: u32 = 0x8D5038;
 /// The `.rdata` float `AppEventHandler` multiplies the FOV by (pi / 360: degrees to half-angle radians).
 const DEG_TO_HALF_RAD: u32 = 0x8631D4;
 
@@ -1406,7 +1406,7 @@ pub fn app_event_handler(event: i32, param: GPtr<u8>) -> i32 {
     use rs_event as e;
     match event {
         e::CAMERA_SIZE => {
-            let fov = GPtr::<f32>::from_addr(DRAW_FOV as usize).read();
+            let fov = crate::common::DRAW_FOV.get();
             let k = rdata::<f32>(DEG_TO_HALF_RAD).read();
             let x = X87::from_f32(fov).fmul_m(k);
             // |x| < 2^63 for any FOV the game sets; otherwise FPTAN leaves the operand (C2 set)

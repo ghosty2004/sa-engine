@@ -34,14 +34,6 @@ sa_core::globals! {
     pub static SANDSTORM @ 0xC812F4: f32 = 0.0;
     /// `CWeather::Foggyness_SF`
     pub static FOGGYNESS_SF @ 0xC812FC: f32 = 0.0;
-    /// `CWeather::InterpolationValue`
-    pub static INTERPOLATION_VALUE @ 0xC8130C: f32 = 0.0;
-    /// `CWeather::WeatherTypeInList`
-    pub static WEATHER_TYPE_IN_LIST @ 0xC81310: i32 = 0;
-    /// `CWeather::ForcedWeatherType` (i16)
-    pub static FORCED_WEATHER_TYPE @ 0xC81318: i16 = 0;
-    /// `CWeather::Rain`
-    pub static RAIN @ 0xC81324: f32 = 0.0;
     /// `CWeather::InTunnelness`
     pub static IN_TUNNELNESS @ 0xC81334: f32 = 0.0;
 }
@@ -68,6 +60,10 @@ const B3000: u32 = 0x453B_8000;
 const BM3000: u32 = 0xC53B_8000;
 
 pub use crate::bindings::update_weather_region as update_weather_region_call;
+pub use sa_core::shared_globals::INTERPOLATION_VALUE;
+pub use sa_core::shared_globals::WEATHER_TYPE_IN_LIST;
+pub use sa_core::shared_globals::FORCED_WEATHER_TYPE;
+pub use sa_core::shared_globals::RAIN;
 
 /// `CWeather::IsRainy()` (0x4ABF50): `!(Rain < 0.2f)` (EAX 0 / 1; NaN gives 0).
 #[hook(addr = 0x4ABF50, conv = cdecl, name = "CWeather::IsRainy", expect = "D9 05 24 13 C8 00")]

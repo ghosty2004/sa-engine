@@ -101,7 +101,6 @@ impl StreamingChannel {
 
 sa_core::globals! {
     list GLOBALS;
-    pub static STR_GENERIC @ 0x858A34: [u8; 8] = *b"generic\0";
     pub static STR_DEF_BRIGHTNESS_PAL @ 0x86A808: [u8; 19] = *b"def_brightness_pal\0";
     pub static STR_PE_BRADIOSITY @ 0x86A81C: [u8; 14] = *b"pe_bRadiosity\0";
     pub static STR_PE_BOTTOMY @ 0x86A82C: [u8; 11] = *b"pe_bottomy\0";
@@ -755,6 +754,7 @@ fn for_each_in_list(list: GPtr<u8>, mut f: impl FnMut(GPtr<u8>)) {
 }
 
 use sa_math::fpu::floor_f64;
+pub use sa_core::rdata::STR_GENERIC;
 /// `_ftol(floor(v * 0.02 + 60))` with PC=24 (`CWorld::GetSectorX/Y`).
 fn sector_of(v: X87) -> i32 {
     let s = v.fmul_m(k(F_0_02)).fadd_m(k(F_60));

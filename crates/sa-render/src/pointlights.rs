@@ -16,8 +16,6 @@ sa_core::globals! {
     list GLOBALS;
     /// `CPointLights::aCachedMapReads[32]` (ground z of the cached points)
     pub static CACHED_MAP_READS @ 0xC3F050: [f32; 32] = [0.0; 32];
-    /// `CPointLights::NumLights`
-    pub static NUM_LIGHTS @ 0xC3F0D0: i32 = 0;
     /// `CPointLights::NextCachedValue`
     pub static NEXT_CACHED_VALUE @ 0xC3F0D4: i32 = 0;
     /// `CPointLights::aLights[32]` (CPointLight, 0x30 bytes)
@@ -48,6 +46,7 @@ fn light(i: i32) -> GPtr<u8> {
 }
 
 use sa_world::world::common::cam_pos;
+pub use sa_core::shared_globals::NUM_LIGHTS;
 
 /// `CPointLights::Init()` (0x6FFB40): cached reads 0, `NextCachedValue = 0`, every cached point (0, 0, 0).
 #[hook(addr = 0x6FFB40, conv = cdecl, name = "CPointLights::Init", expect = "83 EC 0C 56 57")]

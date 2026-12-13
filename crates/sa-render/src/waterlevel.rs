@@ -30,8 +30,6 @@ use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CWaterLevel::m_nWaterConfiguration`
-    pub static WATER_CONFIGURATION @ 0xC228A0: u32 = 0;
     /// `CWaterLevel::m_nWaterTimeOffset`
     pub static WATER_TIME_OFFSET @ 0xC228A4: u32 = 0;
     /// `waterclear256Raster`, `texWaterclear256`, `seabd32Raster`, `texSeabd32`, `waterwakeRaster`,
@@ -207,6 +205,7 @@ pub use sa_world::bindings::rw_im3d_transform;
 pub use crate::bindings::water_find_nearest_water_and_flow as o_find_nearest_water_and_its_flow;
 pub use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 pub use sa_core::bindings::find_player_ped;
+pub use sa_core::shared_globals::WATER_CONFIGURATION;
 orig! {
     /// `CWaterLevel::MarkQuadsAndPolysToBeRendered` (0x6E5810)
     pub fn o_mark_quads_and_polys(x: i32, y: i32, interior: u8) = cdecl 0x6E5810 => crate::waterlevel::mark_quads_and_polys_to_be_rendered;

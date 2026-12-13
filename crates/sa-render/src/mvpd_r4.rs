@@ -649,6 +649,7 @@ use sa_world::world::common::CAMERA_MIRROR_VIEW_MATRIX;
 use sa_world::world::common::CAMERA_VIEW_MATRIX;
 use sa_world::world::common::CAM_VECTOR;
 use sa_world::world::replay_playback::REPLAY_MODE;
+pub use sa_core::shared_globals::GRASS_TEXTURES_PTR;
 
 sa_core::globals! {
     list GLOBALS;
@@ -657,7 +658,6 @@ sa_core::globals! {
     pub static HEAT_HAZE_FX_FADE_SPEED @ 0x8D50DC: u32 = 0x3d4ccccd;
     pub static HEAT_HAZE_FX_INSIDE_BUILDING_FADE_SPEED @ 0x8D50E0: u32 = 0x3f000000;
     pub static HEAT_HAZE_FX_LAST_MINUTE @ 0x8D6078: u32 = 0xffffffff;
-    pub static GRASS_TEXTURES_PTR @ 0xC039E0: GPtr<u8> = GPtr::NULL;
     pub static TRAFFIC_LIGHTS_BRIGHTNESS @ 0xC812A8: f32 = 0.0;
     pub static LIGHTNING_FLASH_LAST_CHANGE @ 0xC812BC: u32 = 0;
     pub static LIGHTNING_DURATION @ 0xC812C4: u32 = 0;

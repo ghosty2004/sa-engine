@@ -51,11 +51,11 @@ use sa_core::game::D3D_RES_C87C60;
 use sa_core::game::D3D_RES_C87C68;
 use sa_core::game::D3D_RES_LISTS;
 use crate::views::{D3dIndexDataBuffer, D3dTextureBuffer};
+pub use sa_core::shared_globals::RW_D3D9_DEVICE;
 
 sa_core::globals! {
     list GLOBALS;
     pub static IDX_LARGE @ 0xC87FC8: u32 = 0;
-    pub static RW_D3D9_DEVICE @ 0xC97C28: GPtr<u8> = GPtr::NULL;
 }
 
 

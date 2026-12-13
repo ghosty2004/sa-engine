@@ -20,51 +20,15 @@
 
 use crate::abi::footprint_residue_u8;
 use crate::mem::GPtr;
+use crate::shared_globals::NUM_CHEATS;
+use crate::view::Array;
+use crate::views::{SimpleVariablesSaveStructure, Vector};
 use crate::{hook, native, orig};
 
-/// `CGenericGameStorage::ms_WorkBuffer` (u8*, `operator new(0xC801)`)
-const WORK_BUFFER: usize = 0xC16EE8;
-/// `ms_WorkBufferPos`
-const WORK_BUFFER_POS: usize = 0xC16EEC;
-/// `ms_FileHandle`
-const FILE_HANDLE: usize = 0xC16EF0;
-/// `ms_FilePos`
-const FILE_POS: usize = 0xC16EF4;
-/// `ms_FileSize`
-const FILE_SIZE: usize = 0xC16EF8;
-/// `ms_bFailed`
-const FAILED: usize = 0xC16EFC;
-/// `ms_bLoading`
-const LOADING: usize = 0xC16EFD;
-/// `ms_WorkBufferSize` (.data, image value 0xC800)
-const WORK_BUFFER_SIZE: usize = 0x8D2BE0;
-/// `ms_CheckSum`
-const CHECKSUM: usize = 0xC16134;
-/// `PcSaveHelper` (`C_PcSave`; its first dword is the error code)
-pub const PC_SAVE_HELPER: usize = 0xC17034;
-/// `ms_LoadFileName` / `ms_LoadFileNameWithPath`
-const LOAD_FILE_NAME: usize = 0xC15FC8;
-const LOAD_FILE_NAME_WITH_PATH: usize = 0xC15F60;
-/// `ms_SaveFileName` / `ms_SaveFileNameJustSaved`
-const SAVE_FILE_NAME: usize = 0xC16DB8;
-const SAVE_FILE_NAME_JUST_SAVED: usize = 0xC16030;
-/// `ms_SlotFileName` (stride 0x104) / `ms_SlotSaveDate` (stride 0x46)
-const SLOT_FILE_NAME: usize = 0xC16368;
-const SLOT_SAVE_DATE: usize = 0xC16138;
-/// `ms_BlockTagName` ("BLOCK", 5 bytes written / compared)
-const BLOCK_TAG: usize = 0x8D2BD8;
-/// `C_PcSave::DefaultPCSaveFileName`
-const DEFAULT_PC_SAVE_FILE_NAME: usize = 0xC16F18;
-/// `JustLoadedDontFadeInYet` / `StillToFadeOut`
-const JUST_LOADED_DONT_FADE_IN_YET: usize = 0xC16EDC;
-const STILL_TO_FADE_OUT: usize = 0xC16EDD;
-/// `TheText`, `TheCamera`, `ThePaths`
-const THE_TEXT: usize = 0xC1B340;
-const THE_CAMERA: usize = 0xB6F028;
-const THE_PATHS: usize = 0x96F050;
-/// `CWorld::Players` (stride 0x190; +0 `m_pPed`), `CWorld::PlayerInFocus`
-const PLAYERS: usize = 0xB7CD98;
-const PLAYER_IN_FOCUS: usize = 0xB7CD74;
+
+/// The cheats a save restores (`CCheat` indices).
+const CHEAT_PROSTITUTES_PAY_YOU: usize = 0x5A;
+const CHEAT_ALL_TAXIS_NITRO: usize = 0x5B;
 
 /// The work buffer's size as the code spells it (`cmp ecx, 0xC800`, `mov esi, 0xC800`).
 const BUFFER_SIZE: u32 = 0xC800;
@@ -74,28 +38,19 @@ const SIZE_OF_ONE_GAME: u32 = 0x317FC;
 const GENERIC_SAVE_WINDOW: u32 = 0x1000;
 
 // .rdata strings pushed by address
-const FMT_S_I_S: usize = 0x86BAD4; // "%s%i%s"
-const STR_DOT_B: usize = 0x86BADC; // ".b"
-const FMT_S_I: usize = 0x86BAE0; // "%s%i"
-const FMT_S_S: usize = 0x86BAE8; // "%s%s"
-const STR_BUILD_DATE: usize = 0x86BAF0; // "Apr 28 2005"
-const STR_BUILD_TIME: usize = 0x86BAFC; // "10:28:55"
-const FMT_S_I_DOT_B: usize = 0x86D2F4; // "%s%i.b"
-const MODE_RB: usize = 0x859C6C; // "rb"
-const MODE_WB: usize = 0x860ADC; // "wb"
 
 use crate::field::g;
 
 fn set_error(e: u32) {
-    g::<u32>(PC_SAVE_HELPER).write(e);
+    PC_SAVE_HELPER.set(e);
 }
 
 fn failed() -> bool {
-    g::<u8>(FAILED).read() != 0
+    FAILED.get() != 0
 }
 
 fn work_buffer() -> GPtr<u8> {
-    g::<GPtr<u8>>(WORK_BUFFER).read()
+    WORK_BUFFER.get()
 }
 
 /// `operator delete(ms_WorkBuffer); ms_WorkBuffer = nullptr` when it is set (inlined in several places).
@@ -103,12 +58,12 @@ fn free_work_buffer() {
     let b = work_buffer();
     if !b.is_null() {
         call::free(b);
-        g::<u32>(WORK_BUFFER).write(0);
+        WORK_BUFFER.ptr().cast::<u32>().write(0);
     }
 }
 
 fn file_handle() -> GPtr<u8> {
-    g::<GPtr<u8>>(FILE_HANDLE).read()
+    FILE_HANDLE.get()
 }
 
 pub mod call {
@@ -291,23 +246,23 @@ pub fn report_error(_block: i32, _error: i32) {}
        route = "split", hazards = "heap-writes", recs = "save-load")]
 pub fn open_file_for_reading(name: GPtr<u8>, slot: i32) -> u8 {
     if !name.is_null() {
-        crate::filemgr::strcpy(g(LOAD_FILE_NAME), name);
-        call::sprintf_sis(g(LOAD_FILE_NAME_WITH_PATH), g(FMT_S_I_S), g(DEFAULT_PC_SAVE_FILE_NAME), slot.wrapping_add(1), g(STR_DOT_B));
+        crate::filemgr::strcpy(LOAD_FILE_NAME.ptr().cast(), name);
+        call::sprintf_sis(LOAD_FILE_NAME_WITH_PATH.ptr().cast(), FMT_S_I_S.ptr().cast(), crate::psinit::DEFAULT_PC_SAVE_FILE_NAME.ptr().cast(), slot.wrapping_add(1), STR_DOT_B.ptr().cast());
     }
-    let h = call::open_file(g(LOAD_FILE_NAME), g(MODE_RB));
-    g::<GPtr<u8>>(FILE_HANDLE).write(h);
+    let h = call::open_file(LOAD_FILE_NAME.ptr().cast(), crate::game::STR_RB.ptr().cast());
+    FILE_HANDLE.set(h);
     if h.is_null() {
         set_error(4);
         return 0;
     }
     let size = call::get_total_size(h);
-    g::<i32>(FILE_SIZE).write(size);
-    g::<u32>(WORK_BUFFER_SIZE).write(BUFFER_SIZE);
-    g::<u32>(WORK_BUFFER_POS).write(BUFFER_SIZE);
-    g::<u32>(FILE_POS).write(0);
+    FILE_SIZE.set(size);
+    WORK_BUFFER_SIZE.set(BUFFER_SIZE);
+    WORK_BUFFER_POS.set(BUFFER_SIZE);
+    FILE_POS.set(0);
     if work_buffer().is_null() {
         let b = call::operator_new(BUFFER_SIZE + 1);
-        g::<GPtr<u8>>(WORK_BUFFER).write(b);
+        WORK_BUFFER.set(b);
     }
     1
 }
@@ -318,17 +273,17 @@ pub fn open_file_for_reading(name: GPtr<u8>, slot: i32) -> u8 {
 #[hook(addr = 0x5D0DD0, conv = cdecl, name = "CGenericGameStorage::OpenFileForWriting", expect = "68 DC 0A 86 00",
        route = "split", hazards = "heap-writes", recs = "save-load")]
 pub fn open_file_for_writing() -> u8 {
-    let h = call::open_file(g(SAVE_FILE_NAME), g(MODE_WB));
-    g::<GPtr<u8>>(FILE_HANDLE).write(h);
+    let h = call::open_file(SAVE_FILE_NAME.ptr().cast(), crate::rdata::MODE_WRITE_BINARY.ptr().cast());
+    FILE_HANDLE.set(h);
     if h.is_null() {
         set_error(4);
         return 0;
     }
-    g::<u32>(FILE_POS).write(0);
-    g::<u32>(WORK_BUFFER_POS).write(0);
+    FILE_POS.set(0);
+    WORK_BUFFER_POS.set(0);
     if work_buffer().is_null() {
         let b = call::operator_new(BUFFER_SIZE + 1);
-        g::<GPtr<u8>>(WORK_BUFFER).write(b);
+        WORK_BUFFER.set(b);
     }
     1
 }
@@ -365,22 +320,22 @@ fn question_marks_to_spaces(s: GPtr<u8>) {
 pub fn make_valid_save_name(slot: i32) {
     let mut buf = [0u8; 0x104];
     let b = GPtr::<u8>::from_raw(buf.as_mut_ptr());
-    call::sprintf_si(b, g(FMT_S_I), g(DEFAULT_PC_SAVE_FILE_NAME), slot.wrapping_add(1));
+    call::sprintf_si(b, FMT_S_I.ptr().cast(), crate::psinit::DEFAULT_PC_SAVE_FILE_NAME.ptr().cast(), slot.wrapping_add(1));
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     if len >= 0x101 {
         buf[0x101] = 0;
     }
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     buf[end..end + 3].copy_from_slice(b".b\0");
-    crate::filemgr::strcpy(g(SAVE_FILE_NAME), GPtr::from_raw(buf.as_mut_ptr()));
-    question_marks_to_spaces(g(SAVE_FILE_NAME));
+    crate::filemgr::strcpy(SAVE_FILE_NAME.ptr().cast(), GPtr::from_raw(buf.as_mut_ptr()));
+    question_marks_to_spaces(SAVE_FILE_NAME.ptr().cast());
 }
 
 /// `CGenericGameStorage::GetNameOfSavedGame(int32 slot)` (0x5D0F40): `ms_SlotFileName + 0x104 * slot`.
 #[hook(addr = 0x5D0F40, conv = cdecl, name = "CGenericGameStorage::GetNameOfSavedGame", expect = "8B 44 24 04 69 C0 04 01 00 00",
        route = "L1-pure", hazards = "none")]
 pub fn get_name_of_saved_game(slot: i32) -> u32 {
-    (SLOT_FILE_NAME as u32).wrapping_add((slot as u32).wrapping_mul(0x104))
+    (SLOT_FILE_NAME.ptr().addr() as u32).wrapping_add((slot as u32).wrapping_mul(0x104))
 }
 
 /// `CGenericGameStorage::GetCurrentVersionNumber()` (0x5D0F50): `CKeyGen::GetKey(sprintf("%s%s", "Apr 28
@@ -390,7 +345,7 @@ pub fn get_name_of_saved_game(slot: i32) -> u32 {
 pub fn get_current_version_number() -> u32 {
     let mut buf = [0u8; 0x28];
     let b = GPtr::<u8>::from_raw(buf.as_mut_ptr());
-    call::sprintf_ss(b, g(FMT_S_S), g(STR_BUILD_DATE), g(STR_BUILD_TIME));
+    call::sprintf_ss(b, FMT_S_S.ptr().cast(), STR_BUILD_DATE.ptr().cast(), STR_BUILD_TIME.ptr().cast());
     call::get_key(b)
 }
 
@@ -402,8 +357,8 @@ fn save_work_buffer_fail() -> u8 {
     if call::close_file(file_handle()) != 0 {
         set_error(6);
     }
-    call::strncpy(g(SAVE_FILE_NAME_JUST_SAVED), g(SAVE_FILE_NAME), 0x103);
-    g::<u8>(FAILED).write(1);
+    call::strncpy(SAVE_FILE_NAME_JUST_SAVED.ptr().cast(), SAVE_FILE_NAME.ptr().cast(), 0x103);
+    FAILED.set(1);
     0
 }
 
@@ -418,39 +373,39 @@ pub fn save_work_buffer(include_checksum: u32) -> u8 {
     if failed() {
         return 0;
     }
-    let n = g::<u32>(WORK_BUFFER_POS).read();
+    let n = WORK_BUFFER_POS.get();
     if n == 0 {
         return 1;
     }
     let buf = work_buffer();
     let mut i = 0u32;
     while i < n {
-        let s = g::<u32>(CHECKSUM).read().wrapping_add(u32::from(buf.byte_add(i as isize).read()));
-        g::<u32>(CHECKSUM).write(s);
+        let s = CHECKSUM.get().wrapping_add(u32::from(buf.byte_add(i as isize).read()));
+        CHECKSUM.set(s);
         i += 1;
     }
     let (mut pos, mut buf) = (n, buf);
     if include_checksum as u8 != 0 {
         if pos > 0xC7FC {
             call::save_work_buffer(0);
-            pos = g::<u32>(WORK_BUFFER_POS).read();
+            pos = WORK_BUFFER_POS.get();
             buf = work_buffer();
         }
-        buf.byte_add(pos as isize).cast::<u32>().write(g::<u32>(CHECKSUM).read());
-        pos = g::<u32>(WORK_BUFFER_POS).read().wrapping_add(4);
+        buf.byte_add(pos as isize).cast::<u32>().write(CHECKSUM.get());
+        pos = WORK_BUFFER_POS.get().wrapping_add(4);
         buf = work_buffer();
-        g::<u32>(WORK_BUFFER_POS).write(pos);
+        WORK_BUFFER_POS.set(pos);
     }
     let w = call::write(file_handle(), buf, pos);
     if call::get_error_read_write(file_handle()) != 0 {
         return save_work_buffer_fail();
     }
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let pos = WORK_BUFFER_POS.get();
     if w != pos {
         return save_work_buffer_fail();
     }
-    g::<u32>(FILE_POS).write(g::<u32>(FILE_POS).read().wrapping_add(pos));
-    g::<u32>(WORK_BUFFER_POS).write(0);
+    FILE_POS.set(FILE_POS.get().wrapping_add(pos));
+    WORK_BUFFER_POS.set(0);
     1
 }
 
@@ -464,8 +419,8 @@ pub fn load_work_buffer() -> u8 {
     if failed() {
         return 0;
     }
-    let pos = g::<u32>(FILE_POS).read();
-    let total = g::<u32>(FILE_SIZE).read();
+    let pos = FILE_POS.get();
+    let total = FILE_SIZE.ptr().cast::<u32>().read();
     let size = if pos.wrapping_add(BUFFER_SIZE) > total { total.wrapping_sub(pos) } else { BUFFER_SIZE };
     if size == 0 || size != size.wrapping_add(3) & 0xFFFF_FFFC {
         return 0;
@@ -476,12 +431,12 @@ pub fn load_work_buffer() -> u8 {
         if call::storage_close_file() == 0 {
             set_error(6);
         }
-        g::<u8>(FAILED).write(1);
+        FAILED.set(1);
         return 0;
     }
-    g::<u32>(FILE_POS).write(g::<u32>(FILE_POS).read().wrapping_add(size));
-    g::<u32>(WORK_BUFFER_SIZE).write(size);
-    g::<u32>(WORK_BUFFER_POS).write(0);
+    FILE_POS.set(FILE_POS.get().wrapping_add(size));
+    WORK_BUFFER_SIZE.set(size);
+    WORK_BUFFER_POS.set(0);
     1
 }
 
@@ -493,13 +448,13 @@ pub fn load_work_buffer() -> u8 {
 #[hook(addr = 0x5D1170, conv = cdecl, name = "CGenericGameStorage::CheckDataNotCorrupt", expect = "51 8B 44 24 08",
        route = "split", hazards = "heap-writes", recs = "save-load")]
 pub fn check_data_not_corrupt(slot: i32, name: GPtr<u8>) -> u8 {
-    g::<u8>(FAILED).write(0);
+    FAILED.set(0);
     if call::open_file_for_reading(name, slot) == 0 {
         return 0;
     }
     let mut sum = 0u32;
     while call::load_work_buffer() != 0 {
-        let n = g::<u32>(WORK_BUFFER_SIZE).read();
+        let n = WORK_BUFFER_SIZE.get();
         let buf = work_buffer();
         let mut i = 0u32;
         while i < n {
@@ -507,8 +462,8 @@ pub fn check_data_not_corrupt(slot: i32, name: GPtr<u8>) -> u8 {
             i += 1;
         }
     }
-    let n = g::<u32>(WORK_BUFFER_SIZE).read();
-    if n < 4 || g::<u32>(PC_SAVE_HELPER).read() != 0 {
+    let n = WORK_BUFFER_SIZE.get();
+    if n < 4 || PC_SAVE_HELPER.get() != 0 {
         free_work_buffer();
         call::close_file(file_handle());
         return 0;
@@ -539,7 +494,7 @@ pub fn save_data_to_work_buffer(data: GPtr<u8>, size: i32) -> u8 {
         return 1;
     }
     let (mut src, mut n) = (data, size as u32);
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let pos = WORK_BUFFER_POS.get();
     if pos.wrapping_add(n) > BUFFER_SIZE {
         let k = BUFFER_SIZE.wrapping_sub(pos);
         if call::save_data(src, k as i32) == 0 {
@@ -551,9 +506,9 @@ pub fn save_data_to_work_buffer(data: GPtr<u8>, size: i32) -> u8 {
             return 0;
         }
     }
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let pos = WORK_BUFFER_POS.get();
     copy(work_buffer().byte_add(pos as isize), src, n);
-    g::<u32>(WORK_BUFFER_POS).write(g::<u32>(WORK_BUFFER_POS).read().wrapping_add(n));
+    WORK_BUFFER_POS.set(WORK_BUFFER_POS.get().wrapping_add(n));
     1
 }
 
@@ -571,8 +526,8 @@ pub fn load_data_from_work_buffer(data: GPtr<u8>, size: i32) -> u8 {
         return 1;
     }
     let (mut dst, mut n) = (data, size as u32);
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
-    if pos.wrapping_add(n) > g::<u32>(WORK_BUFFER_SIZE).read() {
+    let pos = WORK_BUFFER_POS.get();
+    if pos.wrapping_add(n) > WORK_BUFFER_SIZE.get() {
         let k = BUFFER_SIZE.wrapping_sub(pos);
         if call::load_data(dst, k as i32) == 0 {
             return 0;
@@ -583,9 +538,9 @@ pub fn load_data_from_work_buffer(data: GPtr<u8>, size: i32) -> u8 {
             return 0;
         }
     }
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let pos = WORK_BUFFER_POS.get();
     copy(dst, work_buffer().byte_add(pos as isize), n);
-    g::<u32>(WORK_BUFFER_POS).write(g::<u32>(WORK_BUFFER_POS).read().wrapping_add(n));
+    WORK_BUFFER_POS.set(WORK_BUFFER_POS.get().wrapping_add(n));
     1
 }
 
@@ -609,7 +564,7 @@ fn copy(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
 pub fn check_slot_data_valid(slot: i32) -> u8 {
     let mut name = [0u8; 0x104];
     let n = GPtr::<u8>::from_raw(name.as_mut_ptr());
-    call::generate_game_filename(g(PC_SAVE_HELPER), slot, n);
+    call::generate_game_filename(PC_SAVE_HELPER.ptr().cast(), slot, n);
     if call::check_data_not_corrupt(slot, n) != 0 {
         call::streaming_delete_all_rw_objects();
         return 1;
@@ -621,11 +576,11 @@ pub fn check_slot_data_valid(slot: i32) -> u8 {
 /// The block tag write of `GenericSave` (0x5D1410..0x5D148C, an inlined `SaveDataToWorkBuffer` against the
 /// literal 0xC800): false when the split write or the flush fails.
 fn save_block_tag() -> bool {
-    let (mut src, mut n) = (g::<u8>(BLOCK_TAG), 5u32);
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let (mut src, mut n) = (BLOCK_TAG.ptr(), 5u32);
+    let pos = WORK_BUFFER_POS.get();
     if pos.wrapping_add(5) > BUFFER_SIZE {
         let k = BUFFER_SIZE.wrapping_sub(pos);
-        if call::save_data(g(BLOCK_TAG), k as i32) == 0 {
+        if call::save_data(BLOCK_TAG.ptr().cast(), k as i32) == 0 {
             return false;
         }
         n = n.wrapping_sub(k);
@@ -634,9 +589,9 @@ fn save_block_tag() -> bool {
             return false;
         }
     }
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let pos = WORK_BUFFER_POS.get();
     copy(work_buffer().byte_add(pos as isize), src, n);
-    g::<u32>(WORK_BUFFER_POS).write(g::<u32>(WORK_BUFFER_POS).read().wrapping_add(n));
+    WORK_BUFFER_POS.set(WORK_BUFFER_POS.get().wrapping_add(n));
     true
 }
 
@@ -663,11 +618,11 @@ fn generic_save_fail() -> u8 {
        route = "split", hazards = "heap-writes,uninit-locals", recs = "save-load",
        footprint = 0x1000, note = "writes the save file; block 0 carries stack residue (L2, ledger SAVE-1: the save bytes differ only in uninitialised-stack residue, state after load identical)")]
 pub fn generic_save() -> u8 {
-    g::<u8>(FAILED).write(0);
+    FAILED.set(0);
     if call::open_file_for_writing() == 0 {
         return 0;
     }
-    g::<u32>(CHECKSUM).write(0);
+    CHECKSUM.set(0);
     for block in 0..28u32 {
         if failed() || !save_block_tag() {
             return generic_save_fail();
@@ -681,7 +636,7 @@ pub fn generic_save() -> u8 {
                 let v = GPtr::<u8>::from_raw(vars.as_mut_ptr());
                 call::simple_vars_construct(v);
                 let ok = call::save_data(v, 0x138);
-                g::<u8>(FAILED).write(u8::from(ok == 0));
+                FAILED.set(u8::from(ok == 0));
             }
             1 => {
                 call::scripts_save();
@@ -696,7 +651,7 @@ pub fn generic_save() -> u8 {
                 call::game_logic_save();
             }
             5 => {
-                call::path_find_save(g(THE_PATHS));
+                call::path_find_save(g(crate::game::THE_PATHS as usize));
             }
             6 => {
                 call::pickups_save();
@@ -762,20 +717,20 @@ pub fn generic_save() -> u8 {
         }
     }
     // padding (0x5D15C2)
-    let total = |pos: u32| pos.wrapping_add(g::<u32>(FILE_POS).read());
-    if total(g::<u32>(WORK_BUFFER_POS).read()) < SIZE_OF_ONE_GAME {
+    let total = |pos: u32| pos.wrapping_add(FILE_POS.get());
+    if total(WORK_BUFFER_POS.get()) < SIZE_OF_ONE_GAME {
         loop {
-            let pos = g::<u32>(WORK_BUFFER_POS).read();
-            let rem = SIZE_OF_ONE_GAME.wrapping_sub(pos).wrapping_sub(g::<u32>(FILE_POS).read());
+            let pos = WORK_BUFFER_POS.get();
+            let rem = SIZE_OF_ONE_GAME.wrapping_sub(pos).wrapping_sub(FILE_POS.get());
             if pos.wrapping_add(rem) < BUFFER_SIZE {
-                g::<u32>(WORK_BUFFER_POS).write(pos.wrapping_add(rem));
+                WORK_BUFFER_POS.set(pos.wrapping_add(rem));
                 break;
             }
-            g::<u32>(WORK_BUFFER_POS).write(BUFFER_SIZE);
+            WORK_BUFFER_POS.set(BUFFER_SIZE);
             if call::save_work_buffer(0) == 0 {
                 return generic_save_fail();
             }
-            if total(g::<u32>(WORK_BUFFER_POS).read()) >= SIZE_OF_ONE_GAME {
+            if total(WORK_BUFFER_POS.get()) >= SIZE_OF_ONE_GAME {
                 break;
             }
         }
@@ -785,7 +740,7 @@ pub fn generic_save() -> u8 {
     }
     free_work_buffer();
     let closed = call::close_file(file_handle()) == 0;
-    call::strncpy(g(SAVE_FILE_NAME_JUST_SAVED), g(SAVE_FILE_NAME), 0x103);
+    call::strncpy(SAVE_FILE_NAME_JUST_SAVED.ptr().cast(), SAVE_FILE_NAME.ptr().cast(), 0x103);
     if !closed {
         return 0;
     }
@@ -795,8 +750,8 @@ pub fn generic_save() -> u8 {
 
 /// `&CWorld::Players[CWorld::PlayerInFocus]`.
 fn focused_player_info() -> GPtr<u8> {
-    let i = u32::from(g::<u8>(PLAYER_IN_FOCUS).read());
-    g((PLAYERS as u32).wrapping_add(i * 0x190) as usize)
+    let i = u32::from(crate::shared_globals::PLAYER_IN_FOCUS.get());
+    crate::pools::PLAYER0_PED.ptr().cast::<u8>().byte_add((i * 0x190) as isize).cast()
 }
 
 /// The block tag read of `GenericLoad` (0x5D1800..0x5D1889): an inlined `LoadDataFromWorkBuffer` of 5 bytes
@@ -805,8 +760,8 @@ fn focused_player_info() -> GPtr<u8> {
 fn load_block_tag(tag: &mut [u8; 8]) -> Option<bool> {
     let t = GPtr::<u8>::from_raw(tag.as_mut_ptr());
     let (mut dst, mut n) = (t, 5u32);
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
-    if pos.wrapping_add(5) > g::<u32>(WORK_BUFFER_SIZE).read() {
+    let pos = WORK_BUFFER_POS.get();
+    if pos.wrapping_add(5) > WORK_BUFFER_SIZE.get() {
         let k = BUFFER_SIZE.wrapping_sub(pos);
         if call::load_data(t, k as i32) == 0 {
             return None;
@@ -817,10 +772,10 @@ fn load_block_tag(tag: &mut [u8; 8]) -> Option<bool> {
             return None;
         }
     }
-    let pos = g::<u32>(WORK_BUFFER_POS).read();
+    let pos = WORK_BUFFER_POS.get();
     copy(dst, work_buffer().byte_add(pos as isize), n);
-    g::<u32>(WORK_BUFFER_POS).write(g::<u32>(WORK_BUFFER_POS).read().wrapping_add(n));
-    Some(call::strncmp(t, g(BLOCK_TAG), 5) == 0)
+    WORK_BUFFER_POS.set(WORK_BUFFER_POS.get().wrapping_add(n));
+    Some(call::strncmp(t, BLOCK_TAG.ptr().cast(), 5) == 0)
 }
 
 /// `CGenericGameStorage::GenericLoad(bool& outVariablesLoaded)` (0x5D17B0): `*out = 0` (never set again),
@@ -839,13 +794,13 @@ fn load_block_tag(tag: &mut [u8; 8]) -> Option<bool> {
        note = "reads the save file; restarts the world from it")]
 pub fn generic_load(out_variables_loaded: GPtr<u8>) -> u8 {
     out_variables_loaded.write(0);
-    g::<u8>(FAILED).write(0);
-    g::<u32>(CHECKSUM).write(0);
+    FAILED.set(0);
+    CHECKSUM.set(0);
     call::cheat_reset_cheats();
     if call::open_file_for_reading(GPtr::NULL, 0) == 0 {
         return 0;
     }
-    g::<u8>(LOADING).write(1);
+    LOADING.set(1);
     let mut backup = [0u8; 0x138];
     let mut vars = [0u8; 0x138];
     let mut version = 0u32;
@@ -870,7 +825,7 @@ pub fn generic_load(out_variables_loaded: GPtr<u8>) -> u8 {
                 }
                 free_work_buffer();
                 call::close_file(file_handle());
-                g::<u8>(LOADING).write(0);
+                LOADING.set(0);
                 return 0;
             }
             Some(true) => {}
@@ -879,7 +834,7 @@ pub fn generic_load(out_variables_loaded: GPtr<u8>) -> u8 {
             0 => {
                 call::simple_vars_construct(bk);
                 let ok = call::load_data(vp, 0x138);
-                g::<u8>(FAILED).write(u8::from(ok == 0));
+                FAILED.set(u8::from(ok == 0));
                 if ok != 0 {
                     call::simple_vars_extract(vp, ver);
                     call::get_current_version_number();
@@ -900,7 +855,7 @@ pub fn generic_load(out_variables_loaded: GPtr<u8>) -> u8 {
                 call::game_logic_load();
             }
             5 => {
-                call::path_find_load(g(THE_PATHS));
+                call::path_find_load(g(crate::game::THE_PATHS as usize));
             }
             6 => {
                 call::pickups_load();
@@ -965,11 +920,11 @@ pub fn generic_load(out_variables_loaded: GPtr<u8>) -> u8 {
             call::report_error(block as i32, 1);
             free_work_buffer();
             call::close_file(file_handle());
-            g::<u8>(LOADING).write(0);
+            LOADING.set(0);
             return 0;
         }
     }
-    g::<u8>(LOADING).write(0);
+    LOADING.set(0);
     free_work_buffer();
     if call::close_file(file_handle()) != 0 {
         return 0;
@@ -980,11 +935,81 @@ pub fn generic_load(out_variables_loaded: GPtr<u8>) -> u8 {
 
 // ------------------------------------------------------------ CSimpleVariablesSaveStructure ----
 
-fn wr<T: crate::mem::GameData>(p: GPtr<u8>, off: isize, v: T) {
-    p.byte_add(off).cast::<T>().write(v);
-}
+use crate::field::{rd, wr};
 
-use crate::field::rd;
+crate::globals! {
+    list GLOBALS;
+    /// `s_PcSaveHelper` (`C_PcSave`: its error code)
+    pub static PC_SAVE_HELPER @ 0xC17034: u32 = 0;
+    /// `CGenericGameStorage::ms_SaveFileNameJustSaved`
+    pub static SAVE_FILE_NAME_JUST_SAVED @ 0xC16030: [u8; 260] = [0; 260];
+    /// `CGenericGameStorage::ms_SlotSaveDate` (eight 0x46-byte dates)
+    pub static SLOT_SAVE_DATE @ 0xC16138: [u8; 8 * 0x46] = [0; 8 * 0x46];
+    /// `CGenericGameStorage::ms_SlotFileName` (eight 0x104-byte names)
+    pub static SLOT_FILE_NAME @ 0xC16368: [u8; 8 * 0x104] = [0; 8 * 0x104];
+    /// The "..." a long save name ends with (5 bytes copied)
+    pub static STR_ELLIPSIS @ 0x86BB14: [u8; 5] = *b"...'\0";
+    /// The save name's text key in a mission pack
+    pub static KEY_MPACKID @ 0x86BB1C: [u8; 8] = *b"MPACKID\0";
+    /// The save name's text key before any mission is passed
+    pub static KEY_ITBEG @ 0x8663B0: [u8; 6] = *b"ITBEG\0";
+    /// "%s%i%s"
+    pub static FMT_S_I_S @ 0x86BAD4: [u8; 7] = *b"%s%i%s\0";
+    /// ".b"
+    pub static STR_DOT_B @ 0x86BADC: [u8; 3] = *b".b\0";
+    /// "%s%i"
+    pub static FMT_S_I @ 0x86BAE0: [u8; 5] = *b"%s%i\0";
+    /// "%s%s"
+    pub static FMT_S_S @ 0x86BAE8: [u8; 5] = *b"%s%s\0";
+    /// "Apr 28 2005"
+    pub static STR_BUILD_DATE @ 0x86BAF0: [u8; 12] = *b"Apr 28 2005\0";
+    /// "10:28:55"
+    pub static STR_BUILD_TIME @ 0x86BAFC: [u8; 9] = *b"10:28:55\0";
+    /// "%s%i.b"
+    pub static FMT_S_I_DOT_B @ 0x86D2F4: [u8; 7] = *b"%s%i.b\0";
+    /// `Camera::gbCineyCamMessageDisplayed`
+    pub static CINEY_CAM_MESSAGE_DISPLAYED @ 0x8CC381: u8 = 2;
+    /// `ms_BlockTagName` ("BLOCK", 5 bytes written / compared)
+    pub static BLOCK_TAG @ 0x8D2BD8: u8 = 66;
+    /// `ms_WorkBufferSize` (.data, image value 0xC800)
+    pub static WORK_BUFFER_SIZE @ 0x8D2BE0: u32 = 51200;
+    /// `Clock::bClockHasBeenStored`
+    pub static CLOCK_HAS_BEEN_STORED @ 0xB70144: u8 = 0;
+    /// `Game::currLevel`
+    pub static CURR_LEVEL @ 0xB7290C: u32 = 0;
+    /// `Game::bMissionPackGame`
+    pub static MISSION_PACK_GAME @ 0xB72910: u8 = 0;
+    /// `Game::gbLARiots`
+    pub static LA_RIOTS @ 0xB72958: u8 = 0;
+    /// `Game::gbLARiots_NoPoliceCars`
+    pub static LA_RIOTS_NO_POLICE_CARS @ 0xB72959: u8 = 0;
+    /// `Stats::LastMissionPassedName`
+    pub static LAST_MISSION_PASSED_NAME @ 0xB78A00: [u8; 8] = [0; 8];
+    /// `PlayerPed::bHasDisplayedPlayerQuitEnterCarHelpText`
+    pub static HAS_DISPLAYED_PLAYER_QUIT_ENTER_CAR_HELP_TEXT @ 0xC0BC15: u8 = 0;
+    /// `GenericGameStorage::ms_LoadFileNameWithPath`
+    pub static LOAD_FILE_NAME_WITH_PATH @ 0xC15F60: [u8; 104] = [0; 104];
+    /// `ms_LoadFileName` / `ms_LoadFileNameWithPath`
+    pub static LOAD_FILE_NAME @ 0xC15FC8: [u8; 104] = [0; 104];
+    /// `ms_CheckSum`
+    pub static CHECKSUM @ 0xC16134: u32 = 0;
+    /// `ms_SaveFileName` / `ms_SaveFileNameJustSaved`
+    pub static SAVE_FILE_NAME @ 0xC16DB8: [u8; 256] = [0; 256];
+    /// `CGenericGameStorage::ms_WorkBuffer` (u8*, `operator new(0xC801)`)
+    pub static WORK_BUFFER @ 0xC16EE8: GPtr<u8> = GPtr::NULL;
+    /// `ms_WorkBufferPos`
+    pub static WORK_BUFFER_POS @ 0xC16EEC: u32 = 0;
+    /// `ms_FileHandle`
+    pub static FILE_HANDLE @ 0xC16EF0: GPtr<u8> = GPtr::NULL;
+    /// `ms_FilePos`
+    pub static FILE_POS @ 0xC16EF4: u32 = 0;
+    /// `ms_FileSize`
+    pub static FILE_SIZE @ 0xC16EF8: i32 = 0;
+    /// `ms_bFailed`
+    pub static FAILED @ 0xC16EFC: u8 = 0;
+    /// `ms_bLoading`
+    pub static LOADING @ 0xC16EFD: u8 = 0;
+}
 
 /// `CSimpleVariablesSaveStructure::Construct()` (0x5D1B80, thiscall): +4 the save name (`TheText.Get` of the
 /// last mission's key 0xB78A00, or "MPACKID" in a mission pack, else "ITBEG"), cut at 0x16 characters with
@@ -995,154 +1020,173 @@ use crate::field::rd;
        this = "CSimpleVariablesSaveStructure",
        route = "split", hazards = "none", recs = "save-load")]
 pub fn simple_vars_construct(this: GPtr<u8>) {
-    let key: usize = if g::<u8>(0xB78A00).read() != 0 {
-        0xB78A00
-    } else if g::<u8>(0xB72910).read() != 0 {
-        0x86BB1C
+    let vars = SimpleVariablesSaveStructure::from(this);
+    let key: GPtr<u8> = if LAST_MISSION_PASSED_NAME.ptr().cast::<u8>().read() != 0 {
+        LAST_MISSION_PASSED_NAME.ptr().cast()
+    } else if MISSION_PACK_GAME.get() != 0 {
+        KEY_MPACKID.ptr().cast()
     } else {
-        0x8663B0
+        KEY_ITBEG.ptr().cast()
     };
-    let name = call::text_get(g(THE_TEXT), g(key));
+    let name = call::text_get(crate::shared_globals::THE_TEXT.ptr().cast(), key);
     let mut ascii = [0u8; 8];
-    ascii[..4].copy_from_slice(&g::<u32>(0x86BB14).read().to_le_bytes());
-    ascii[4] = g::<u8>(0x86BB18).read();
+    ascii[..4].copy_from_slice(&STR_ELLIPSIS.ptr().cast::<u32>().read().to_le_bytes());
+    ascii[4] = STR_ELLIPSIS.ptr().cast::<u8>().byte_add(4).read();
     let mut dots = [0u8; 8];
     let dp = GPtr::<u8>::from_raw(dots.as_mut_ptr());
     call::ascii_to_gxt_char(GPtr::from_raw(ascii.as_mut_ptr()), dp);
     dp.byte_add(3).write(0);
-    call::text_copy(this.byte_add(4), name);
-    let len = call::gxt_char_strlen(this.byte_add(4)) as i32;
-    this.byte_add(4 + len as isize).write(0);
+    let save_name = vars.save_name().ptr().cast::<u8>();
+    call::text_copy(save_name, name);
+    let len = call::gxt_char_strlen(save_name) as i32;
+    save_name.byte_add(len as isize).write(0);
     if len > 0x16 {
-        call::text_copy(this.byte_add(0x16), dp);
+        call::text_copy(save_name.byte_add(0x12), dp);
     }
-    wr::<u8>(this, 0x1B, 0);
-    wr::<u32>(this, 0, call::get_current_version_number());
-    wr::<u8>(this, 0x68, g::<u8>(0xB72910).read());
-    wr::<u32>(this, 0x6C, g::<u32>(0xB7290C).read());
-    wr::<u32>(this, 0x70, g::<u32>(0xB6F9CC).read());
-    wr::<u32>(this, 0x74, g::<u32>(0xB6F9D0).read());
-    wr::<u32>(this, 0x78, g::<u32>(0xB6F9D4).read());
-    wr::<u32>(this, 0x7C, g::<u32>(0xB7015C).read());
-    wr::<u32>(this, 0x80, g::<u32>(0xB70158).read());
-    for (k, a) in [0xB70155usize, 0xB70154, 0xB70153, 0xB70152, 0xB7014E, 0xB7014D, 0xB7014C, 0xB7014B, 0xB7014A, 0xB70144]
-        .into_iter()
-        .enumerate()
-    {
-        wr::<u8>(this, 0x84 + k as isize, g::<u8>(a).read());
-    }
+    save_name.byte_add(0x17).write(0);
+    vars.version_id().write(call::get_current_version_number());
+    vars.mission_pack_game().write_raw(MISSION_PACK_GAME.get());
+    vars.curr_level().write(CURR_LEVEL.get() as i32);
+    let cam = Vector::from(crate::shared_globals::CAMERA_POSITION.ptr().cast::<u8>());
+    vars.cam_posn().x().bits().write(cam.x().bits().read());
+    vars.cam_posn().y().bits().write(cam.y().bits().read());
+    vars.cam_posn().z().bits().write(cam.z().bits().read());
+    vars.ms_per_minute().write(crate::shared_globals::MS_PER_MINUTE.get());
+    vars.last_clock_tick().write(crate::shared_globals::LAST_TICK.get());
+    vars.game_month().write(crate::shared_globals::MONTH.get());
+    vars.game_days().write(crate::shared_globals::DAY.get());
+    vars.game_hours().write(crate::light::CLOCK_HOURS.get());
+    vars.game_minutes().write(crate::light::CLOCK_MINUTES.get());
+    vars.game_day_of_week().write(crate::shared_globals::WEEKDAY.get());
+    vars.stored_game_month().write(crate::shared_globals::STORED_CLOCK_MONTHS.get());
+    vars.stored_game_month_day().write(crate::shared_globals::STORED_CLOCK_DAYS.get());
+    vars.stored_game_hours().write(crate::shared_globals::STORED_CLOCK_HOURS.get());
+    vars.stored_game_minutes().write(crate::shared_globals::STORED_CLOCK_MINUTES.get());
+    vars.clock_has_been_stored().write_raw(CLOCK_HAS_BEEN_STORED.get());
     let pad = call::get_pad(0);
-    wr::<u16>(this, 0x8E, rd::<u16>(pad, 0x10A));
-    wr::<u8>(this, 0x90, u8::from(g::<u8>(0x96918C).read() != 0));
-    wr::<u32>(this, 0x94, g::<u32>(0xB7CB84).read());
-    wr::<u32>(this, 0x98, g::<u32>(0xB7CB64).read());
-    wr::<u32>(this, 0x9C, g::<u32>(0xB7CB5C).read());
-    wr::<u32>(this, 0xA0, g::<u32>(0xB7CB58).read());
-    wr::<u32>(this, 0xA4, g::<u32>(0xB7CB4C).read());
-    wr::<u16>(this, 0xA8, g::<u16>(0xC81320).read());
-    wr::<u16>(this, 0xAA, g::<u16>(0xC8131C).read());
-    wr::<u16>(this, 0xAC, g::<u16>(0xC81318).read());
-    wr::<u32>(this, 0xB0, g::<u32>(0xC8130C).read());
-    wr::<u32>(this, 0xB4, g::<u32>(0xC81310).read());
-    wr::<u32>(this, 0xB8, g::<u32>(0xC81324).read());
-    wr::<u32>(this, 0xBC, g::<u32>(0xB6F0DC).read());
-    wr::<u32>(this, 0xC0, g::<u32>(0xB6F0F0).read());
-    wr::<u8>(this, 0x11C, g::<u8>(0x8CC381).read());
-    wr::<u32>(this, 0xC4, g::<u32>(0xB72914).read());
-    wr::<u8>(this, 0xC8, u8::from(g::<u8>(0xB73402).read() != 0));
-    wr::<u32>(this, 0xCC, g::<u32>(0xB79E44).read());
-    wr::<u8>(this, 0xD0, u8::from(g::<u32>(0xB7C484).read() != 0));
-    wr::<u32>(this, 0xD4, g::<u32>(0xB79E3C).read());
-    wr::<u32>(this, 0xD8, g::<u32>(0xB79E40).read());
-    wr::<u32>(this, 0xDC, g::<u32>(0xC228A0).read());
-    wr::<u8>(this, 0xE0, g::<u8>(0xB72958).read());
-    wr::<u8>(this, 0xE1, g::<u8>(0xB72959).read());
-    wr::<u32>(this, 0xE4, g::<u32>(0x8CDEE4).read());
-    wr::<u32>(this, 0xE8, g::<u32>(0x8CDEE8).read());
-    wr::<u8>(this, 0xED, g::<u8>(0xB9B7ED).read());
-    wr::<u8>(this, 0xEC, g::<u8>(0xB9B7EE).read());
-    wr::<u8>(this, 0xEE, g::<u8>(0xB9B7EC).read());
-    call::get_local_time(this.byte_add(0x11E));
-    wr::<u32>(this, 0x130, g::<u32>(0xBA6774).read());
-    wr::<u8>(this, 0x134, g::<u8>(0xC0BC15).read());
-    wr::<u8>(this, 0x135, u8::from(g::<u8>(0x96918B).read() != 0));
-    wr::<u8>(this, 0x136, u8::from(g::<u8>(0x96918A).read() != 0));
+    vars.pad_mode().write(rd::<i16>(pad, 0x10A));
+    vars.has_player_cheated().write(crate::shared_globals::HAS_PLAYER_CHEATED.get() != 0);
+    vars.time_in_milliseconds().write(crate::timer::TIME_MS.get());
+    vars.time_scale().bits().write(crate::timer::TIME_SCALE.ptr().cast::<u32>().read());
+    vars.time_step().bits().write(crate::timer::TIME_STEP.ptr().cast::<u32>().read());
+    vars.time_step_non_clipped().bits().write(crate::timer::TIME_STEP_NON_CLIPPED.ptr().cast::<u32>().read());
+    vars.frame_counter().write(crate::timer::FRAME_COUNTER.get());
+    vars.old_weather_type().write(crate::shared_globals::OLD_WEATHER_TYPE.get() as u16);
+    vars.new_weather_type().write(crate::shared_globals::NEW_WEATHER_TYPE.get() as u16);
+    vars.forced_weather_type().write(crate::shared_globals::FORCED_WEATHER_TYPE.get() as u16);
+    vars.weather_interpolation_value().bits().write(crate::shared_globals::INTERPOLATION_VALUE.ptr().cast::<u32>().read());
+    vars.weather_type_in_list().write(crate::shared_globals::WEATHER_TYPE_IN_LIST.get() as u32);
+    vars.weather_rain().bits().write(crate::shared_globals::RAIN.ptr().cast::<u32>().read());
+    vars.camera_car_zoom().write(g::<u32>(0xB6F0DC).read());
+    vars.camera_ped_zoom().write(g::<u32>(0xB6F0F0).read());
+    vars.ciney_cam_message_displayed().write_raw(CINEY_CAM_MESSAGE_DISPLAYED.get());
+    vars.curr_area().write(crate::game::CURR_AREA.get());
+    vars.invert_look4_pad().write(crate::shared_globals::INVERT_LOOK_4_PAD.get() != 0);
+    vars.extra_colour().write(crate::shared_globals::EXTRA_COLOUR.get());
+    vars.extra_colour_on().write(crate::shared_globals::EXTRA_COLOUR_ON.get() != 0);
+    vars.extra_colour_inter().bits().write(crate::shared_globals::EXTRA_COLOUR_INTER.get());
+    vars.extra_colour_weather_type().write(crate::shared_globals::EXTRA_COLOUR_WEATHER_TYPE.get());
+    vars.water_configuration().write(crate::shared_globals::WATER_CONFIGURATION.get());
+    vars.la_riots().write_raw(LA_RIOTS.get());
+    vars.la_riots_no_police_car().write_raw(LA_RIOTS_NO_POLICE_CARS.get());
+    vars.maximum_wanted_level().write(crate::shared_globals::MAXIMUM_WANTED_LEVEL.get());
+    vars.max_chaos().write(crate::shared_globals::MAXIMUM_CHAOS_LEVEL.get() as u32);
+    vars.german_game().write_raw(crate::shared_globals::GERMAN_GAME.get());
+    vars.french_game().write_raw(crate::shared_globals::FRENCH_GAME.get());
+    vars.nasty_game().write_raw(crate::shared_globals::NASTY_GAME.get());
+    call::get_local_time(vars.system_time().ptr().cast());
+    vars.target_blip_index().write(g::<i32>(0xBA6774).read());
+    vars.has_displayed_player_quit_enter_car_help_text().write_raw(HAS_DISPLAYED_PLAYER_QUIT_ENTER_CAR_HELP_TEXT.get());
+    vars.all_taxis_nitro().write(cheat_active(CHEAT_ALL_TAXIS_NITRO).read() != 0);
+    vars.prostitutes_pay_you().write(cheat_active(CHEAT_PROSTITUTES_PAY_YOU).read() != 0);
+}
+
+/// `CCheat::m_aCheatsActive[cheat]`.
+fn cheat_active(cheat: usize) -> crate::view::Field<u8> {
+    crate::shared_globals::CHEATS_ACTIVE.place::<Array<crate::view::Field<u8>, NUM_CHEATS>>().at(cheat)
+}
+
+/// Runs a cheat restored from a save: its function when it has one, else its flag toggled.
+fn restore_cheat(cheat: usize, run: fn()) {
+    if crate::shared_globals::CHEAT_FUNCTIONS.place::<Array<crate::view::Field<u32>, NUM_CHEATS>>().at(cheat).read() != 0 {
+        run();
+    } else {
+        let flag = cheat_active(cheat);
+        let v = flag.read();
+        flag.write(u8::from(v == 0));
+    }
 }
 
 /// `CSimpleVariablesSaveStructure::Extract(uint32& version)` (0x5D1EA0, thiscall, `ret 4`): the inverse of
 /// `Construct` in the bytes' order: the camera position through `CMatrix::SetTranslate(0xB6F99C, x, y, z)`,
-/// +0xD0 widened to the dword 0xB7C484, the game clock (+0x94) also forced to 1 together with 0xB70158 when
-/// above 0xF6C36300 (unsigned); +0x135 / +0x136 run the cheat functions at 0x8A5CC4 / 0x8A5CC0 (their
-/// flag 0x96918B / 0x96918A toggled when the entry is null).
+/// the extra-colour flag widened to a dword, the game clock also forced to 1 together with the last clock tick
+/// when above 0xF6C36300 (unsigned); the all-taxis-nitro and prostitutes-pay-you entries run their cheat
+/// functions (their flags toggled when the entry is null).
 #[hook(addr = 0x5D1EA0, conv = thiscall, name = "CSimpleVariablesSaveStructure::Extract", expect = "56 8B F1 8B 06",
        this = "CSimpleVariablesSaveStructure",
        route = "split", hazards = "none", recs = "save-load")]
 pub fn simple_vars_extract(this: GPtr<u8>, version: GPtr<u32>) {
-    version.write(rd::<u32>(this, 0));
-    g::<u8>(0xB72910).write(rd::<u8>(this, 0x68));
-    g::<u32>(0xB7290C).write(rd::<u32>(this, 0x6C));
-    call::matrix_set_translate(g(0xB6F99C), rd::<f32>(this, 0x70), rd::<f32>(this, 0x74), rd::<f32>(this, 0x78));
-    g::<u32>(0xB7015C).write(rd::<u32>(this, 0x7C));
-    g::<u32>(0xB70158).write(rd::<u32>(this, 0x80));
-    for (k, a) in [0xB70155usize, 0xB70154, 0xB70153, 0xB70152, 0xB7014E, 0xB7014D, 0xB7014C, 0xB7014B, 0xB7014A]
-        .into_iter()
-        .enumerate()
-    {
-        g::<u8>(a).write(rd::<u8>(this, 0x84 + k as isize));
-    }
-    g::<u8>(0xB70144).write(u8::from(rd::<u8>(this, 0x8D) != 0));
+    let vars = SimpleVariablesSaveStructure::from(this);
+    version.write(vars.version_id().read());
+    MISSION_PACK_GAME.set(vars.mission_pack_game().read_raw());
+    CURR_LEVEL.set(vars.curr_level().read() as u32);
+    let cam = vars.cam_posn();
+    call::matrix_set_translate(g(0xB6F99C), cam.x().read(), cam.y().read(), cam.z().read());
+    crate::shared_globals::MS_PER_MINUTE.set(vars.ms_per_minute().read());
+    crate::shared_globals::LAST_TICK.set(vars.last_clock_tick().read());
+    crate::shared_globals::MONTH.set(vars.game_month().read());
+    crate::shared_globals::DAY.set(vars.game_days().read());
+    crate::light::CLOCK_HOURS.set(vars.game_hours().read());
+    crate::light::CLOCK_MINUTES.set(vars.game_minutes().read());
+    crate::shared_globals::WEEKDAY.set(vars.game_day_of_week().read());
+    crate::shared_globals::STORED_CLOCK_MONTHS.set(vars.stored_game_month().read());
+    crate::shared_globals::STORED_CLOCK_DAYS.set(vars.stored_game_month_day().read());
+    crate::shared_globals::STORED_CLOCK_HOURS.set(vars.stored_game_hours().read());
+    crate::shared_globals::STORED_CLOCK_MINUTES.set(vars.stored_game_minutes().read());
+    CLOCK_HAS_BEEN_STORED.set(u8::from(vars.clock_has_been_stored().read_raw() != 0));
     let pad = call::get_pad(0);
-    wr::<u16>(pad, 0x10A, rd::<u16>(this, 0x8E));
-    g::<u8>(0x96918C).write(rd::<u8>(this, 0x90));
-    g::<u32>(0xB7CB84).write(rd::<u32>(this, 0x94));
-    if rd::<u32>(this, 0x94) > 0xF6C3_6300 {
-        g::<u32>(0xB70158).write(1);
-        g::<u32>(0xB7CB84).write(1);
+    wr::<i16>(pad, 0x10A, vars.pad_mode().read());
+    crate::shared_globals::HAS_PLAYER_CHEATED.set(vars.has_player_cheated().read_raw());
+    let time = vars.time_in_milliseconds();
+    crate::timer::TIME_MS.set(time.read());
+    if time.read() > 0xF6C3_6300 {
+        crate::shared_globals::LAST_TICK.set(1);
+        crate::timer::TIME_MS.set(1);
     }
-    g::<u32>(0xB7CB64).write(rd::<u32>(this, 0x98));
-    g::<u32>(0xB7CB5C).write(rd::<u32>(this, 0x9C));
-    g::<u32>(0xB7CB58).write(rd::<u32>(this, 0xA0));
-    g::<u32>(0xB7CB4C).write(rd::<u32>(this, 0xA4));
-    g::<u16>(0xC81320).write(rd::<u16>(this, 0xA8));
-    g::<u16>(0xC8131C).write(rd::<u16>(this, 0xAA));
-    g::<u16>(0xC81318).write(rd::<u16>(this, 0xAC));
-    g::<u32>(0xC8130C).write(rd::<u32>(this, 0xB0));
-    g::<u32>(0xC81310).write(rd::<u32>(this, 0xB4));
-    g::<u32>(0xC81324).write(rd::<u32>(this, 0xB8));
-    g::<u32>(0xB6F0DC).write(rd::<u32>(this, 0xBC));
-    g::<u32>(0xB6F0F0).write(rd::<u32>(this, 0xC0));
-    g::<u8>(0x8CC381).write(rd::<u8>(this, 0x11C));
-    g::<u32>(0xB72914).write(rd::<u32>(this, 0xC4));
-    g::<u8>(0xB73402).write(rd::<u8>(this, 0xC8));
-    g::<u32>(0xB79E44).write(rd::<u32>(this, 0xCC));
-    g::<u32>(0xB7C484).write(u32::from(rd::<u8>(this, 0xD0)));
-    g::<u32>(0xB79E3C).write(rd::<u32>(this, 0xD4));
-    g::<u32>(0xB79E40).write(rd::<u32>(this, 0xD8));
-    g::<u32>(0xC228A0).write(rd::<u32>(this, 0xDC));
-    g::<u8>(0xB72958).write(rd::<u8>(this, 0xE0));
-    g::<u8>(0xB72959).write(rd::<u8>(this, 0xE1));
-    g::<u32>(0x8CDEE4).write(rd::<u32>(this, 0xE4));
-    g::<u32>(0x8CDEE8).write(rd::<u32>(this, 0xE8));
-    g::<u8>(0xB9B7ED).write(rd::<u8>(this, 0xED));
-    g::<u8>(0xB9B7EE).write(rd::<u8>(this, 0xEC));
-    g::<u8>(0xB9B7EC).write(rd::<u8>(this, 0xEE));
-    g::<u32>(0xBA6774).write(rd::<u32>(this, 0x130));
-    g::<u8>(0xC0BC15).write(rd::<u8>(this, 0x134));
-    if rd::<u8>(this, 0x135) != 0 {
-        if g::<u32>(0x8A5CC4).read() != 0 {
-            call::cheat_fn_8a5cc4();
-        } else {
-            let v = g::<u8>(0x96918B).read();
-            g::<u8>(0x96918B).write(u8::from(v == 0));
-        }
+    crate::timer::TIME_SCALE.ptr().cast::<u32>().write(vars.time_scale().bits().read());
+    crate::timer::TIME_STEP.ptr().cast::<u32>().write(vars.time_step().bits().read());
+    crate::timer::TIME_STEP_NON_CLIPPED.ptr().cast::<u32>().write(vars.time_step_non_clipped().bits().read());
+    crate::timer::FRAME_COUNTER.set(vars.frame_counter().read());
+    crate::shared_globals::OLD_WEATHER_TYPE.set(vars.old_weather_type().read() as i16);
+    crate::shared_globals::NEW_WEATHER_TYPE.set(vars.new_weather_type().read() as i16);
+    crate::shared_globals::FORCED_WEATHER_TYPE.set(vars.forced_weather_type().read() as i16);
+    crate::shared_globals::INTERPOLATION_VALUE.ptr().cast::<u32>().write(vars.weather_interpolation_value().bits().read());
+    crate::shared_globals::WEATHER_TYPE_IN_LIST.set(vars.weather_type_in_list().read() as i32);
+    crate::shared_globals::RAIN.ptr().cast::<u32>().write(vars.weather_rain().bits().read());
+    g::<u32>(0xB6F0DC).write(vars.camera_car_zoom().read());
+    g::<u32>(0xB6F0F0).write(vars.camera_ped_zoom().read());
+    CINEY_CAM_MESSAGE_DISPLAYED.set(vars.ciney_cam_message_displayed().read_raw());
+    crate::game::CURR_AREA.set(vars.curr_area().read());
+    crate::shared_globals::INVERT_LOOK_4_PAD.set(vars.invert_look4_pad().read_raw());
+    crate::shared_globals::EXTRA_COLOUR.set(vars.extra_colour().read());
+    crate::shared_globals::EXTRA_COLOUR_ON.set(u32::from(vars.extra_colour_on().read_raw()));
+    crate::shared_globals::EXTRA_COLOUR_INTER.set(vars.extra_colour_inter().bits().read());
+    crate::shared_globals::EXTRA_COLOUR_WEATHER_TYPE.set(vars.extra_colour_weather_type().read());
+    crate::shared_globals::WATER_CONFIGURATION.set(vars.water_configuration().read());
+    LA_RIOTS.set(vars.la_riots().read_raw());
+    LA_RIOTS_NO_POLICE_CARS.set(vars.la_riots_no_police_car().read_raw());
+    crate::shared_globals::MAXIMUM_WANTED_LEVEL.set(vars.maximum_wanted_level().read());
+    crate::shared_globals::MAXIMUM_CHAOS_LEVEL.set(vars.max_chaos().read() as i32);
+    crate::shared_globals::GERMAN_GAME.set(vars.german_game().read_raw());
+    crate::shared_globals::FRENCH_GAME.set(vars.french_game().read_raw());
+    crate::shared_globals::NASTY_GAME.set(vars.nasty_game().read_raw());
+    g::<i32>(0xBA6774).write(vars.target_blip_index().read());
+    HAS_DISPLAYED_PLAYER_QUIT_ENTER_CAR_HELP_TEXT.set(vars.has_displayed_player_quit_enter_car_help_text().read_raw());
+    if vars.all_taxis_nitro().read_raw() != 0 {
+        restore_cheat(CHEAT_ALL_TAXIS_NITRO, call::cheat_fn_8a5cc4);
     }
-    if rd::<u8>(this, 0x136) != 0 {
-        if g::<u32>(0x8A5CC0).read() != 0 {
-            call::cheat_fn_8a5cc0();
-        } else {
-            let v = g::<u8>(0x96918A).read();
-            g::<u8>(0x96918A).write(u8::from(v == 0));
-        }
+    if vars.prostitutes_pay_you().read_raw() != 0 {
+        restore_cheat(CHEAT_PROSTITUTES_PAY_YOU, call::cheat_fn_8a5cc0);
     }
 }
 
@@ -1152,7 +1196,7 @@ pub fn simple_vars_extract(this: GPtr<u8>, version: GPtr<u32>) {
 #[hook(addr = 0x618D00, conv = cdecl, name = "CGenericGameStorage::GetSavedGameDateAndTime", expect = "8B 44 24 04 6B C0 46",
        route = "L1-pure", hazards = "none")]
 pub fn get_saved_game_date_and_time(slot: i32) -> u32 {
-    (SLOT_SAVE_DATE as u32).wrapping_add((slot as u32).wrapping_mul(0x46))
+    (SLOT_SAVE_DATE.ptr().addr() as u32).wrapping_add((slot as u32).wrapping_mul(0x46))
 }
 
 /// `CGenericGameStorage::InitRadioStationPositionList()` (0x618E70): empty (`ret`). Not hookable (a lone
@@ -1170,8 +1214,8 @@ pub fn restore_for_start_load() -> u8 {
 /// `TheCamera.GetPosition()` as the bytes inline it: the matrix's +0x30 when `m_matrix` is set, else the
 /// placement position (0xB6F02C).
 fn camera_position() -> GPtr<u8> {
-    let m = g::<u32>(0xB6F03C).read();
-    if m != 0 { g((m + 0x30) as usize) } else { g(0xB6F02C) }
+    let m = crate::shared_globals::CAM_ENTITY.ptr().cast::<u32>().read();
+    if m != 0 { g((m + 0x30) as usize) } else { crate::shared_globals::CAM_VECTOR.ptr().cast() }
 }
 
 /// `CGenericGameStorage::DoGameSpecificStuffAfterSucessLoad()` (0x618E90): `TheText.Load(false)`,
@@ -1186,23 +1230,23 @@ fn camera_position() -> GPtr<u8> {
        route = "L3-only", hazards = "heap-writes", recs = "save-load",
        note = "calls the scripts, streaming and the scene load: one call per load, verified by the trace")]
 pub fn do_game_specific_stuff_after_success_load() {
-    call::text_load(g(THE_TEXT), 0);
+    call::text_load(crate::shared_globals::THE_TEXT.ptr().cast(), 0);
     call::collision_sort_out_collision_after_load();
     call::streaming_load_scene_collision(camera_position());
     call::streaming_load_scene(GPtr::<u8>::cast::<u32>(camera_position()));
     call::streaming_load_all_requested_models(0);
     call::game_tidy_up_memory(1, 0);
-    g::<u8>(JUST_LOADED_DONT_FADE_IN_YET).write(1);
-    g::<u8>(STILL_TO_FADE_OUT).write(1);
-    call::camera_fade(g(THE_CAMERA), 0.0, 0);
+    crate::game::JUST_LOADED_DONT_FADE_IN_YET.ptr().cast::<u8>().write(1);
+    crate::game::STILL_TO_FADE_OUT.ptr().cast::<u8>().write(1);
+    call::camera_fade(g(crate::game::THE_CAMERA as usize), 0.0, 0);
     call::scripts_process();
     call::tag_manager_update_num_tagged();
-    call::clothes_rebuild_player(g::<GPtr<u8>>(PLAYERS).read(), 0);
+    call::clothes_rebuild_player(crate::pools::PLAYER0_PED.get(), 0);
     call::pop_cycle_update();
     call::streaming_remove_inappropriate_ped_models();
     call::gang_wars_clear_specific_zones_to_trigger_gang_war();
-    let active = u32::from(g::<u8>(0x96AB90).read());
-    g::<u8>(0x96AB91).write(0);
+    let active = u32::from(crate::shared_globals::GANG_WARS_ACTIVE.get());
+    crate::shared_globals::TRAINING_MISSION.set(0);
     call::zones_fill_zones_with_gang_colours(active as u8);
 }
 
@@ -1217,13 +1261,13 @@ pub fn do_game_specific_stuff_after_success_load() {
 pub fn do_game_specific_stuff_before_save() {
     call::ropes_shutdown();
     call::pickups_remove_pickup_objects();
-    let h = g::<u8>(PLAYERS + 0x14F).read().min(200);
-    let ped = g::<GPtr<u8>>(PLAYERS).read();
+    let h = crate::pools::PLAYER0_PED.ptr().cast::<u8>().byte_add(0x14F).read().min(200);
+    let ped = crate::pools::PLAYER0_PED.get();
     wr::<f32>(ped, 0x540, h as f32);
     call::gang_wars_end_gang_war(0);
     call::stats_increment_stat(0x88, 1.0);
     call::game_logic_pass_time(360);
-    let i = u32::from(g::<u8>(PLAYER_IN_FOCUS).read());
+    let i = u32::from(crate::shared_globals::PLAYER_IN_FOCUS.get());
     g::<u16>((0xB7CEDCu32 + i * 0x190) as usize).write(0);
     call::player_ped_reset_sprint_energy(call::find_player_ped(-1));
     call::player_ped_set_wanted_level(call::find_player_ped(-1), 0);
@@ -1250,7 +1294,7 @@ pub fn save_slot(_this: GPtr<u8>, slot: i32) -> u32 {
 #[hook(addr = 0x6190A0, conv = thiscall, name = "C_PcSave::GenerateGameFilename", expect = "8B 44 24 04 8B 4C 24 08",
        route = "split", hazards = "none", recs = "save-load")]
 pub fn generate_game_filename(_this: GPtr<u8>, slot: i32, out: GPtr<u8>) {
-    call::sprintf_sis(out, g(FMT_S_I_S), g(DEFAULT_PC_SAVE_FILE_NAME), slot.wrapping_add(1), g(STR_DOT_B));
+    call::sprintf_sis(out, FMT_S_I_S.ptr().cast(), crate::psinit::DEFAULT_PC_SAVE_FILE_NAME.ptr().cast(), slot.wrapping_add(1), STR_DOT_B.ptr().cast());
 }
 
 /// `C_PcSave::DeleteSlot(int32 slot)` (0x6190D0, thiscall, `ret 4`): error = 0, `sprintf(path, "%s%i.b",
@@ -1263,9 +1307,9 @@ pub fn delete_slot(_this: GPtr<u8>, slot: i32) -> u8 {
     let mut path = [0u8; 0x104];
     let p = GPtr::<u8>::from_raw(path.as_mut_ptr());
     set_error(0);
-    call::sprintf_si(p, g(FMT_S_I_DOT_B), g(DEFAULT_PC_SAVE_FILE_NAME), i32::from(slot as i8).wrapping_add(1));
+    call::sprintf_si(p, FMT_S_I_DOT_B.ptr().cast(), crate::psinit::DEFAULT_PC_SAVE_FILE_NAME.ptr().cast(), i32::from(slot as i8).wrapping_add(1));
     call::delete_file_a(p);
-    let f = call::open_file(p, g(MODE_RB));
+    let f = call::open_file(p, crate::game::STR_RB.ptr().cast());
     if !f.is_null() {
         call::close_file(f);
         return 0;

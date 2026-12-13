@@ -245,6 +245,10 @@ crate::globals! {
     pub static TWO_HUNDRED_FIFTY_FOUR @ 0x86BE90: f32 = 254.0;
     pub static ONE_AND_SEVENTEEN_TWENTIETHS @ 0x86BEA4: f32 = 1.85;
     pub static MINUS_ONE_AND_A_HALF_DOUBLE @ 0x8725A0: f64 = -1.5;
+    pub static STR_GENERIC @ 0x858A34: [u8; 8] = *b"generic\0";
+    pub static STR_PARTICLE @ 0x85C648: [u8; 9] = *b"particle\0";
+    pub static MODE_WRITE_BINARY @ 0x860ADC: [u8; 3] = *b"wb\0";
+    pub static TEX_ROADSIGN_FONT @ 0x872590: [u8; 13] = *b"roadsignfont\0";
 }
 
 crate::globals! {

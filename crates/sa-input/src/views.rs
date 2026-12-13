@@ -5,7 +5,7 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, ObjectSaveStructure, OctTree, OctTreeBase, Physical, Placeable, Rect, Reference, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, SimpleVariablesSaveStructure, Vector, Vector2D};
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]

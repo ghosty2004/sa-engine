@@ -19,18 +19,16 @@ globals! {
     pub static MAX_NUMBER_OF_PEDS_IN_USE @ 0x8D2538: u32 = 25;
     /// `CCarCtrl::MaxNumberOfCarsInUse`
     pub static MAX_NUMBER_OF_CARS_IN_USE @ 0x8A5B24: u32 = 12;
+    /// `"%f"` (0x862EF0)
+    pub static FMT_F @ 0x862EF0: [u8; 3] = *b"%f\0";
+    /// `"gta3.ini"` (0x864FFC)
+    pub static GTA3_INI @ 0x864FFC: [u8; 9] = *b"gta3.ini\0";
 }
 
 /// `gString` (0xB71670, 352 bytes)
 pub const G_STRING: u32 = 0xB71670;
 /// `""` (0x858B54)
 pub const EMPTY: u32 = 0x858B54;
-/// `"r"` (0x85A53C)
-pub const MODE_R: u32 = 0x85A53C;
-/// `"gta3.ini"` (0x864FFC)
-pub const GTA3_INI: u32 = 0x864FFC;
-/// `"%f"` (0x862EF0)
-pub const FMT_F: u32 = 0x862EF0;
 
 pub use crate::bindings::file_close as close_file;
 pub use crate::bindings::file_set_dir as set_dir;
@@ -58,7 +56,7 @@ pub fn clamp_multiplier(m: f32) -> f32 {
 fn read_multiplier(f: GPtr<u8>, g: &crate::mem::Global<f32>) {
     let buf = GPtr::<u8>::from_addr(G_STRING as usize);
     read_line(f, buf, 200);
-    sscanf(buf, GPtr::from_addr(FMT_F as usize), g.ptr());
+    sscanf(buf, FMT_F.ptr().cast(), g.ptr());
     let v = g.get();
     let c = clamp_multiplier(v);
     if c.to_bits() != v.to_bits() {
@@ -71,8 +69,8 @@ fn read_multiplier(f: GPtr<u8>, g: &crate::mem::Global<f32>) {
 pub fn load_ini_file() {
     set_dir(GPtr::from_addr(EMPTY as usize));
     let f = open_file(
-        GPtr::from_addr(GTA3_INI as usize),
-        GPtr::from_addr(MODE_R as usize),
+        GTA3_INI.ptr().cast(),
+        crate::rdata::MODE_READ.ptr().cast(),
     );
     if !f.is_null() {
         read_multiplier(f, &PED_NUMBER_MULTIPLIER);

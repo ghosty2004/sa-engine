@@ -34,11 +34,11 @@ use sa_core::field::gw32u as gw;
 use crate::birds_render::TEMP_INDICES_STORED;
 use crate::car_env_map_render::RW_ENGINE_INSTANCE;
 use crate::mirrors::BUFFER;
+pub use sa_core::shared_globals::M_TYPE;
 
 sa_core::globals! {
     list GLOBALS;
     pub static M_FLAGS @ 0xC7C618: u32 = 0;
-    pub static M_TYPE @ 0xC7C724: u32 = 0;
     pub static MIRROR_FLAG2 @ 0xC7C72A: u8 = 0;
 }
 

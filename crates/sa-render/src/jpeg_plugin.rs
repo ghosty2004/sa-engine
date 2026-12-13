@@ -16,10 +16,10 @@ use sa_core::{hook, orig};
 use crate::common::{g, rd, wr};
 use sa_core::bindings::{file_close, file_write, image_destroy, open_file};
 use sa_core::field::ptr_of as lp;
+pub use sa_core::rdata::MODE_WRITE_BINARY;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static MODE_WRITE_BINARY @ 0x860ADC: [u8; 3] = *b"wb\0";
     /// `JPegPlugin`'s output file handle (0xBD0B74).
     pub static FILE @ 0xBD0B74: GPtr<u8> = GPtr::NULL;
 }

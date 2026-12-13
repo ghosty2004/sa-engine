@@ -28,10 +28,6 @@ sa_core::globals! {
     pub static SPECIFIC_ZONES @ 0x96AB68: [i32; 6] = [0; 6];
     /// `CGangWars::Gang1`
     pub static GANG1 @ 0x96AB84: i32 = 0;
-    /// `CGangWars::bGangWarsActive`
-    pub static GANG_WARS_ACTIVE @ 0x96AB90: u8 = 0;
-    /// `CGangWars::bTrainingMission`
-    pub static TRAINING_MISSION @ 0x96AB91: u8 = 0;
     /// `CGangWars::NumSpecificZones`
     pub static NUM_SPECIFIC_ZONES @ 0x96AB94: i32 = 0;
     /// `CGangWars::bIsPlayerOnAMission`
@@ -110,6 +106,8 @@ pub fn initialise() {
 pub use crate::bindings::init_sequence;
 
 pub use sa_world::bindings::zones_fill_zones_with_gang_colours as fill_zones_with_gang_colours;
+pub use sa_core::shared_globals::GANG_WARS_ACTIVE;
+pub use sa_core::shared_globals::TRAINING_MISSION;
 orig! {
     /// `CCarCtrl::FindSequenceElement(int32)` (0x421770)
     pub fn find_sequence_element(i: i32) -> i32 = cdecl 0x421770 => crate::carctrl::find_sequence_element;

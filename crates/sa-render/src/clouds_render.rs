@@ -1081,6 +1081,7 @@ use sa_core::light::CLOCK_MINUTES;
 use sa_core::light::CLOCK_SECONDS;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
+pub use sa_core::shared_globals::UNDER_WATERNESS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1120,8 +1121,6 @@ sa_core::globals! {
     pub static VC_GUARD @ 0xC6E974: u32 = 0;
     pub static RAINBOW @ 0xC812E4: f32 = 0.0;
     pub static EXTRA_SUNNYNESS @ 0xC812F8: f32 = 0.0;
-    /// `CWeather::UnderWaterness`.
-    pub static UNDER_WATERNESS @ 0xC8132C: f32 = 0.0;
     pub static WIND_DIR_Y @ 0xC813E4: f32 = 0.0;
 }
 

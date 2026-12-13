@@ -5,8 +5,9 @@ use crate::abi::HookReg;
 use crate::bindings::{compress_from_full_matrix, decompress_into_full_matrix};
 use crate::field::{rd, wr};
 use crate::mem::GPtr;
+use crate::view::View;
+use crate::views::{EntityFlags, ObjectSaveStructure, ObjectSaveStructureFlags, Physical, PhysicalFlags};
 use crate::hook;
-
 
 /// The object flag bits (`CObject` +0x40) and the save structure's flag byte bits (+0x2F), in the original's order.
 const FLAG_BITS: [(u32, u8); 7] =
@@ -19,23 +20,25 @@ const FLAG_BITS: [(u32, u8); 7] =
 #[hook(addr = 0x5D2160, conv = thiscall, name = "CObjectSaveStructure::Construct", expect = "56 57 8B 7C 24 0C",
        route = "L2", hazards = "none")]
 pub fn object_save_construct(this: GPtr<u8>, obj: GPtr<u8>) {
-    compress_from_full_matrix(this, rd(obj, 0x14));
-    wr::<u8>(this, 0x18, rd(obj, 0x13D));
-    wr::<u16>(this, 0x1A, rd(obj, 0x13E));
-    wr::<u32>(this, 0x1C, rd(obj, 0x150));
-    wr::<u8>(this, 0x24, 0);
-    wr::<u32>(this, 0x20, rd(obj, 0x1C));
-    wr::<u32>(this, 0x28, rd(obj, 0x140));
-    wr::<u8>(this, 0x2C, rd(obj, 0x13C));
-    wr::<u8>(this, 0x2D, rd(obj, 0x144));
-    wr::<u8>(this, 0x2F, 0);
-    wr::<u8>(this, 0x2E, rd(obj, 0x145));
-    if rd::<u8>(obj, 0x40) & 4 != 0 {
-        wr::<u8>(this, 0x2F, 1);
+    let save = ObjectSaveStructure::from(this);
+    let object = Physical::from(obj);
+    compress_from_full_matrix(this, object.matrix().get().ptr());
+    save.bonus_value().write(rd(obj, 0x13D));
+    save.cost_value().write(rd(obj, 0x13E));
+    save.removal_time().write(rd(obj, 0x150));
+    save.unused().write(0);
+    save.entity_flags().write(object.flags().read().bits());
+    save.object_flags().write(rd(obj, 0x140));
+    save.object_type().write(rd(obj, 0x13C));
+    save.col_damage_effect().write(rd(obj, 0x144));
+    save.physical_flags().write(ObjectSaveStructureFlags::empty());
+    save.special_col_response_case().write(rd(obj, 0x145));
+    if object.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
+        save.physical_flags().write(ObjectSaveStructureFlags::DISABLE_COLLISION_FORCE);
     }
     for (bit, b) in &FLAG_BITS[1..] {
-        if rd::<u32>(obj, 0x40) & bit != 0 {
-            wr::<u8>(this, 0x2F, rd::<u8>(this, 0x2F) | b);
+        if object.physical_flags().read().bits() & bit != 0 {
+            save.physical_flags().update(|f| f | ObjectSaveStructureFlags::from_bits_retain(*b));
         }
     }
 }
@@ -46,18 +49,21 @@ pub fn object_save_construct(this: GPtr<u8>, obj: GPtr<u8>) {
 #[hook(addr = 0x5D2220, conv = thiscall, name = "CObjectSaveStructure::Extract", expect = "56 8B 74 24 08",
        route = "L2", hazards = "none")]
 pub fn object_save_extract(this: GPtr<u8>, obj: GPtr<u8>) {
-    decompress_into_full_matrix(this, rd(obj, 0x14));
-    wr::<u8>(obj, 0x13D, rd(this, 0x18));
-    wr::<u16>(obj, 0x13E, rd(this, 0x1A));
-    wr::<u32>(obj, 0x150, rd(this, 0x1C));
-    wr::<u32>(obj, 0x1C, rd(this, 0x20));
-    wr::<u32>(obj, 0x140, rd(this, 0x28));
-    wr::<u8>(obj, 0x13C, rd(this, 0x2C));
-    wr::<u8>(obj, 0x144, rd(this, 0x2D));
-    wr::<u8>(obj, 0x145, rd(this, 0x2E));
+    let save = ObjectSaveStructure::from(this);
+    let object = Physical::from(obj);
+    decompress_into_full_matrix(this, object.matrix().get().ptr());
+    wr::<u8>(obj, 0x13D, save.bonus_value().read());
+    wr::<u16>(obj, 0x13E, save.cost_value().read());
+    wr::<i32>(obj, 0x150, save.removal_time().read());
+    object.flags().write(EntityFlags::from_bits_retain(save.entity_flags().read()));
+    wr::<u32>(obj, 0x140, save.object_flags().read());
+    wr::<i8>(obj, 0x13C, save.object_type().read());
+    wr::<u8>(obj, 0x144, save.col_damage_effect().read());
+    wr::<u8>(obj, 0x145, save.special_col_response_case().read());
     for (bit, b) in FLAG_BITS {
-        let f: u32 = rd(obj, 0x40);
-        wr(obj, 0x40, if rd::<u8>(this, 0x2F) & b != 0 { f | bit } else { f & !bit });
+        let f = object.physical_flags().read().bits();
+        let set = save.physical_flags().read().bits() & b != 0;
+        object.physical_flags().write(PhysicalFlags::from_bits_retain(if set { f | bit } else { f & !bit }));
     }
 }
 

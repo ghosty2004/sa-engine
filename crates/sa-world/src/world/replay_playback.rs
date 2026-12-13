@@ -10,8 +10,6 @@ use super::common::{find_player_vehicle, g, rd};
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CReplay::Mode`: [`MODE_RECORD`] or [`MODE_PLAYBACK`]
-    pub static REPLAY_MODE @ 0xA43088: u8 = 0;
 }
 
 pub const MODE_RECORD: u8 = 0;
@@ -51,6 +49,7 @@ use sa_core::light::CLOCK_MINUTES;
 use sa_core::pools::PLAYER0_PED;
 use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
 use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
+pub use sa_core::shared_globals::REPLAY_MODE;
 orig! {
     /// `CReplay::RestoreStuffFromMem()` (0x45ECD0)
     fn restore_stuff_from_mem() = cdecl 0x45ECD0 => replay_restore_stuff_from_mem;

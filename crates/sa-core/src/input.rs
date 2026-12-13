@@ -63,6 +63,8 @@ globals! {
     pub static ENUM_JOY_COUNT @ 0xC92468: i32 = 0;
     /// `CTimeCycle::m_CurrentColours` fog/sky colour words read by `DefinedState`
     pub static TC_DEFINED_STATE_RGB @ 0xB7C4CA: [u16; 3] = [0; 3];
+    /// `MenuManager::FrontEndMenuManager`
+    pub static FRONT_END_MENU_MANAGER @ 0xBA6748: [u8; 0x1B78] = [0; 0x1B78];
 }
 
 /// `ControlsManager` (`CControllerConfigManager`, 0xB70198).
@@ -775,8 +777,6 @@ const GAME_STATE: usize = 0xC8D4C0;
 const RW_INITIALIZED: usize = 0xC920E8;
 /// `ForegroundApp`.
 const FOREGROUND_APP: usize = 0x8D621C;
-/// `AEAudioHardware` (+0 `m_bInitialised`).
-const AE_AUDIO_HARDWARE: usize = 0xB5F8B8;
 
 use crate::field::g32;
 /// `CPad::GetPad(0)->Clear(false, true)` and the same for pad 1 (0x74800C / 0x74817E).
@@ -838,11 +838,11 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
             0
         }
         0x6 => {
-            let audio: GPtr<u8> = GPtr::from_addr(0xB6BC90);
+            let audio: GPtr<u8> = crate::shared_globals::AUDIO_ENGINE.ptr().cast();
             let active = if wparam as u16 == 0 {
                 wp_pause_all_sounds(audio);
                 g32(FOREGROUND_APP).write(0);
-                let limit = GPtr::<i32>::from_addr(0xC1704C).read();
+                let limit = crate::platform::RS_FRAME_LIMIT.get();
                 let elapse = sa_math::x87::X87::from_i32(limit).fdivr_m(1000.0).ftol() as u32;
                 wp_set_timer(hwnd, 1, elapse, 0);
                 wp_rs_event_handler(0x26, GPtr::NULL);
@@ -872,10 +872,10 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
         }
         0x1C => {
             let activating = wparam != 0;
-            if GPtr::<u8>::from_addr(0xC920C8).read() != 0 {
+            if crate::game::GAMMA_CHANGED.ptr().cast::<u8>().read() != 0 {
                 let dev = GPtr::<u32>::addr(wp_rw_d3d9_get_current_d3d_device()) as u32;
                 if dev != 0 {
-                    let ramp = if activating { 0xC8DAC8 } else { 0xC8D4C8 };
+                    let ramp = if activating { crate::shared_globals::GAMMA_TABLE.addr() } else { crate::shared_globals::SAVED_GAMMA.addr() };
                     wp_dev_set_gamma_ramp(GPtr::from_addr(dev as usize), 0, 1, ramp);
                 }
             }
@@ -974,7 +974,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
 /// `__MainWndProc`'s `WM_DEVICECHANGE` branch (0x74834A): audio DVD removal.
 fn device_change(wparam: u32, lparam: u32) {
     let hdr: GPtr<u8> = GPtr::from_addr(lparam as usize);
-    let ae: GPtr<u8> = GPtr::from_addr(AE_AUDIO_HARDWARE);
+    let ae: GPtr<u8> = crate::shared_globals::AUDIO_HARDWARE.ptr().cast();
     if wparam != 0x8004 || hdr.byte_add(4).cast::<u32>().read() != 2 || ae.read() == 0 {
         return;
     }
@@ -990,12 +990,12 @@ fn device_change(wparam: u32, lparam: u32) {
         return;
     }
     wp_output_debug_string_a(crate::platform::rdata(0x874B84));
-    let code_pause: GPtr<u8> = GPtr::from_addr(0xB7CB48);
+    let code_pause: GPtr<u8> = crate::timer::CODE_PAUSE.ptr().cast();
     code_pause.write(1);
-    if GPtr::<u8>::from_addr(0xB5F851).read() == 1 {
+    if crate::shared_globals::CUTSCENE_RUNNING.get() == 1 {
         wp_skip_cutscene();
     }
-    let menu: GPtr<u8> = GPtr::from_addr(0xBA6748);
+    let menu: GPtr<u8> = FRONT_END_MENU_MANAGER.ptr().cast();
     wp_no_disk_in_drive_message(menu);
     let quit: GPtr<u8> = GPtr::from_addr(0xBA67A0);
     while quit.read() == 0 {

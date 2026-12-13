@@ -15,11 +15,10 @@ use crate::render_buffer_store::CAMERA_POSN;
 use sa_core::rdata;
 use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
 use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
+pub use sa_core::shared_globals::MENU_WIDESCREEN;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `FrontEndMenuManager.m_bWidescreenOn` (+0x4B).
-    pub static MENU_WIDESCREEN @ 0xBA6793: u8 = 0;
 }
 
 fn wrf(a: usize, v: f32) {

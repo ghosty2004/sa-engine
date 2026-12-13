@@ -8,6 +8,7 @@ use sa_core::view::Field;
 
 use super::common::{g, rd, wr};
 use crate::views::{Ped, PedFlags};
+pub use sa_core::shared_globals::PLAYER_IN_FOCUS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -21,8 +22,6 @@ sa_core::globals! {
     pub static INCLUDE_CAR_TYRES @ 0xB7CD70: u8 = 0;
     /// `CWorld::bIncludeDeadPeds`
     pub static INCLUDE_DEAD_PEDS @ 0xB7CD71: u8 = 0;
-    /// `CWorld::PlayerInFocus`
-    pub static PLAYER_IN_FOCUS @ 0xB7CD74: u8 = 0;
     /// `CWorld::ms_nCurrentScanCode`
     pub static CURRENT_SCAN_CODE @ 0xB7CD78: u16 = 0;
     /// `CWorld::Players` (`CPlayerInfo[2]`: sa-ped's `players()` is the typed view)

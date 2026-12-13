@@ -20,8 +20,6 @@ use crate::views::{AePoliceScannerAudioEntity, CopPed, CrimeBeingQd, PlayerPed, 
 
 sa_core::globals! {
     list GLOBALS;
-    pub static MAXIMUM_WANTED_LEVEL @ 0x8CDEE4: i32 = 6;
-    pub static MAXIMUM_CHAOS_LEVEL @ 0x8CDEE8: i32 = 0x23F0;
     pub static USE_NEWS_HELI @ 0xB7CB8C: u8 = 0;
 }
 
@@ -818,6 +816,8 @@ pub use crate::bindings::ped_type_police_dont_care as police_dont_care_about_cri
 pub use sa_world::bindings::set_new_record_stat;
 pub use sa_world::bindings::set_stat_value;
 pub use crate::bindings::find_player_coors;
+pub use sa_core::shared_globals::MAXIMUM_WANTED_LEVEL;
+pub use sa_core::shared_globals::MAXIMUM_CHAOS_LEVEL;
 // `ReportCrime` passes the "police do not care" byte zero-extended to a dword, and keeps the detection range as
 // the f64 of ST0
 orig! {

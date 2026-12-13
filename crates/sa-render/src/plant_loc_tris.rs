@@ -24,12 +24,11 @@ use crate::views::PlantLocTri;
 use crate::views::PlantLocTriFlags;
 use sa_core::view::View;
 use sa_core::views::Entity;
+pub use sa_core::shared_globals::PROC_OBJ_MAN;
+pub use sa_core::shared_globals::UNUSED_LOC_TRI_HEAD;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static PROC_OBJ_MAN @ 0xBB7CB0: i32 = 0;
-    /// `CPlantMgr::m_UnusedLocTriListHead`, `g_surfaceInfos`, `g_procObjMan`.
-    pub static UNUSED_LOC_TRI_HEAD @ 0xC03984: u8 = 0;
     pub static OBJECTS_ONLY_HEAD @ 0xC03994: u8 = 0;
 }
 

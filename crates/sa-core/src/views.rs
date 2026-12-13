@@ -1278,3 +1278,427 @@ impl RpClump {
         self.field(0x28)
     }
 }
+
+sa_core::view!(pub struct SimpleVariablesSaveStructure, size 0x138);
+
+impl SimpleVariablesSaveStructure {
+    #[inline(always)]
+    pub fn version_id(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn save_name(self) -> Array<Field<[u8; 1]>, 100> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn mission_pack_game(self) -> Field<bool> {
+        self.field(0x68)
+    }
+
+    #[inline(always)]
+    pub fn curr_level(self) -> Field<i32> {
+        self.field(0x6c)
+    }
+
+    #[inline(always)]
+    pub fn cam_posn(self) -> Vector {
+        self.field(0x70)
+    }
+
+    #[inline(always)]
+    pub fn ms_per_minute(self) -> Field<u32> {
+        self.field(0x7c)
+    }
+
+    #[inline(always)]
+    pub fn last_clock_tick(self) -> Field<u32> {
+        self.field(0x80)
+    }
+
+    #[inline(always)]
+    pub fn game_month(self) -> Field<u8> {
+        self.field(0x84)
+    }
+
+    #[inline(always)]
+    pub fn game_days(self) -> Field<u8> {
+        self.field(0x85)
+    }
+
+    #[inline(always)]
+    pub fn game_hours(self) -> Field<u8> {
+        self.field(0x86)
+    }
+
+    #[inline(always)]
+    pub fn game_minutes(self) -> Field<u8> {
+        self.field(0x87)
+    }
+
+    #[inline(always)]
+    pub fn game_day_of_week(self) -> Field<u8> {
+        self.field(0x88)
+    }
+
+    #[inline(always)]
+    pub fn stored_game_month(self) -> Field<u8> {
+        self.field(0x89)
+    }
+
+    #[inline(always)]
+    pub fn stored_game_month_day(self) -> Field<u8> {
+        self.field(0x8a)
+    }
+
+    #[inline(always)]
+    pub fn stored_game_hours(self) -> Field<u8> {
+        self.field(0x8b)
+    }
+
+    #[inline(always)]
+    pub fn stored_game_minutes(self) -> Field<u8> {
+        self.field(0x8c)
+    }
+
+    #[inline(always)]
+    pub fn clock_has_been_stored(self) -> Field<bool> {
+        self.field(0x8d)
+    }
+
+    #[inline(always)]
+    pub fn pad_mode(self) -> Field<i16> {
+        self.field(0x8e)
+    }
+
+    #[inline(always)]
+    pub fn has_player_cheated(self) -> Field<bool> {
+        self.field(0x90)
+    }
+
+    #[inline(always)]
+    pub fn time_in_milliseconds(self) -> Field<u32> {
+        self.field(0x94)
+    }
+
+    #[inline(always)]
+    pub fn time_scale(self) -> Field<f32> {
+        self.field(0x98)
+    }
+
+    #[inline(always)]
+    pub fn time_step(self) -> Field<f32> {
+        self.field(0x9c)
+    }
+
+    #[inline(always)]
+    pub fn time_step_non_clipped(self) -> Field<f32> {
+        self.field(0xa0)
+    }
+
+    #[inline(always)]
+    pub fn frame_counter(self) -> Field<u32> {
+        self.field(0xa4)
+    }
+
+    #[inline(always)]
+    pub fn old_weather_type(self) -> Field<u16> {
+        self.field(0xa8)
+    }
+
+    #[inline(always)]
+    pub fn new_weather_type(self) -> Field<u16> {
+        self.field(0xaa)
+    }
+
+    #[inline(always)]
+    pub fn forced_weather_type(self) -> Field<u16> {
+        self.field(0xac)
+    }
+
+    #[inline(always)]
+    pub fn weather_interpolation_value(self) -> Field<f32> {
+        self.field(0xb0)
+    }
+
+    #[inline(always)]
+    pub fn weather_type_in_list(self) -> Field<u32> {
+        self.field(0xb4)
+    }
+
+    #[inline(always)]
+    pub fn weather_rain(self) -> Field<f32> {
+        self.field(0xb8)
+    }
+
+    #[inline(always)]
+    pub fn camera_car_zoom(self) -> Field<u32> {
+        self.field(0xbc)
+    }
+
+    #[inline(always)]
+    pub fn camera_ped_zoom(self) -> Field<u32> {
+        self.field(0xc0)
+    }
+
+    #[inline(always)]
+    pub fn curr_area(self) -> Field<i32> {
+        self.field(0xc4)
+    }
+
+    #[inline(always)]
+    pub fn invert_look4_pad(self) -> Field<bool> {
+        self.field(0xc8)
+    }
+
+    #[inline(always)]
+    pub fn extra_colour(self) -> Field<i32> {
+        self.field(0xcc)
+    }
+
+    #[inline(always)]
+    pub fn extra_colour_on(self) -> Field<bool> {
+        self.field(0xd0)
+    }
+
+    #[inline(always)]
+    pub fn extra_colour_inter(self) -> Field<f32> {
+        self.field(0xd4)
+    }
+
+    #[inline(always)]
+    pub fn extra_colour_weather_type(self) -> Field<i32> {
+        self.field(0xd8)
+    }
+
+    #[inline(always)]
+    pub fn water_configuration(self) -> Field<u32> {
+        self.field(0xdc)
+    }
+
+    #[inline(always)]
+    pub fn la_riots(self) -> Field<bool> {
+        self.field(0xe0)
+    }
+
+    #[inline(always)]
+    pub fn la_riots_no_police_car(self) -> Field<bool> {
+        self.field(0xe1)
+    }
+
+    #[inline(always)]
+    pub fn maximum_wanted_level(self) -> Field<i32> {
+        self.field(0xe4)
+    }
+
+    #[inline(always)]
+    pub fn max_chaos(self) -> Field<u32> {
+        self.field(0xe8)
+    }
+
+    #[inline(always)]
+    pub fn french_game(self) -> Field<bool> {
+        self.field(0xec)
+    }
+
+    #[inline(always)]
+    pub fn german_game(self) -> Field<bool> {
+        self.field(0xed)
+    }
+
+    #[inline(always)]
+    pub fn nasty_game(self) -> Field<bool> {
+        self.field(0xee)
+    }
+
+    #[inline(always)]
+    pub fn pad_ef(self) -> Field<[u8; 45]> {
+        self.field(0xef)
+    }
+
+    #[inline(always)]
+    pub fn ciney_cam_message_displayed(self) -> Field<bool> {
+        self.field(0x11c)
+    }
+
+    #[inline(always)]
+    pub fn system_time(self) -> Field<[u8; 16]> {
+        self.field(0x11e)
+    }
+
+    #[inline(always)]
+    pub fn target_blip_index(self) -> Field<i32> {
+        self.field(0x130)
+    }
+
+    #[inline(always)]
+    pub fn has_displayed_player_quit_enter_car_help_text(self) -> Field<bool> {
+        self.field(0x134)
+    }
+
+    #[inline(always)]
+    pub fn all_taxis_nitro(self) -> Field<bool> {
+        self.field(0x135)
+    }
+
+    #[inline(always)]
+    pub fn prostitutes_pay_you(self) -> Field<bool> {
+        self.field(0x136)
+    }
+}
+
+sa_core::view!(pub struct OctTree, size 0x28);
+
+impl OctTree {
+    #[inline(always)]
+    pub fn vtable(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn level(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn last_step(self) -> Field<bool> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn childrens(self) -> Array<Field<i16>, 8> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn red_component(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn green_component(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn blue_component(self) -> Field<u32> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct OctTreeBase: OctTree, size 0x30);
+
+impl OctTreeBase {
+    #[inline(always)]
+    pub fn num_branches(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn has_transparent_pixels(self) -> Field<[u8; 4]> {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct Reference, size 0x8);
+
+impl Reference {
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<Reference>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn entity(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct ObjectSaveStructureFlags: u8 {
+        const DISABLE_COLLISION_FORCE = 1 << 0;
+        const DONT_APPLY_SPEED = 1 << 1;
+        const BULLET_PROOF = 1 << 2;
+        const FIRE_PROOF = 1 << 3;
+        const COLLISION_PROOF = 1 << 4;
+        const MELEE_PROOF = 1 << 5;
+        const EXPLOSION_PROOF = 1 << 6;
+    }
+}
+sa_core::flags_value!(ObjectSaveStructureFlags);
+
+sa_core::view!(pub struct ObjectSaveStructure, size 0x30);
+
+impl ObjectSaveStructure {
+    #[inline(always)]
+    pub fn matrix(self) -> Field<[u8; 20]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn pad0x14(self) -> Array<Field<i8>, 4> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn bonus_value(self) -> Field<u8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn pad0x19(self) -> Field<i8> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn cost_value(self) -> Field<u16> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn removal_time(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn entity_flags(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn unused(self) -> Field<i8> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn pad0x25(self) -> Array<Field<i8>, 3> {
+        self.field(0x25)
+    }
+
+    #[inline(always)]
+    pub fn object_flags(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn object_type(self) -> Field<i8> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn col_damage_effect(self) -> Field<u8> {
+        self.field(0x2d)
+    }
+
+    #[inline(always)]
+    pub fn special_col_response_case(self) -> Field<u8> {
+        self.field(0x2e)
+    }
+
+    #[inline(always)]
+    pub fn physical_flags(self) -> Field<ObjectSaveStructureFlags> {
+        self.field(0x2f)
+    }
+}

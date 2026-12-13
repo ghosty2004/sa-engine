@@ -32,6 +32,7 @@ extern crate self as sa_core;
 
 pub mod abi;
 pub mod camerasize;
+pub mod shared_globals;
 pub mod cmatrix;
 pub mod cmdline;
 pub mod common;

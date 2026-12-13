@@ -134,6 +134,12 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::psinit::GLOBALS,
     crate::camerasize::GLOBALS,
     crate::cmdline::GLOBALS,
+    crate::shared_globals::GLOBALS,
+    crate::save::GLOBALS,
+    crate::exit_dtors::GLOBALS,
+    crate::mvpa_game::GLOBALS,
+    crate::mvpa_game2::GLOBALS,
+    crate::mvpb_app::GLOBALS,
 ];
 
 /// The number of registrations in `parts` (the length of a crate's `ALL`; shared by every crate's `hooks`).

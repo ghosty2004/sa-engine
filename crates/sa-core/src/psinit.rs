@@ -293,7 +293,7 @@ pub fn populate_slot_info() {
         let name: GPtr<u8> = GPtr::from_addr(0xC16368 + 0x104 * i);
         let date: GPtr<u8> = GPtr::from_addr(0xC16138 + 0x46 * i);
         let pp: GPtr<u8> = GPtr::from_raw(path.as_mut_ptr());
-        call::sprintf_sis(pp, rdata(0x86BAD4), GPtr::from_addr(0xC16F18), i as i32 + 1, rdata(0x86BADC));
+        call::sprintf_sis(pp, rdata(0x86BAD4), DEFAULT_PC_SAVE_FILE_NAME.ptr().cast(), i as i32 + 1, rdata(0x86BADC));
         let f = GPtr::<u8>::addr(call::file_mgr_open_file(pp, rdata(0x859C6C))) as u32;
         let bp: GPtr<u8> = GPtr::from_raw(block.as_mut_ptr());
         if f != 0 {

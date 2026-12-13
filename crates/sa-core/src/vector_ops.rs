@@ -92,8 +92,8 @@ pub fn from_multiply_3x3(this: GPtr<u8>, m: GPtr<u8>, v: GPtr<u8>) {
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn normalise_and_mag(this: GPtr<u8>) -> X87 {
     let s = square_sum(this);
-    let zero = GPtr::<f32>::from_addr(0x858B50).read();
-    let one = GPtr::<f32>::from_addr(0x858624).read();
+    let zero = crate::rdata::ZERO.get();
+    let one = crate::rdata::ONE.get();
     // `fcom; test ah, 0x41; jp`: greater or unordered normalises
     if s.to_f64() <= f64::from(zero) {
         this.cast::<u32>().write(0x3F80_0000);

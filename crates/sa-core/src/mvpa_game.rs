@@ -8,15 +8,6 @@
 use crate::mem::GPtr;
 use crate::hook;
 
-/// `CGame::aDatFile` (char[32], 0xB728EC)
-const DAT_FILE: usize = 0xB728EC;
-/// `TheCamera`
-const THE_CAMERA: u32 = 0xB6F028;
-/// `ThePaths`
-const THE_PATHS: u32 = 0x96F050;
-/// The loading-screen title the init steps pass ("Loading the Game", 0x863A6C)
-const LS_TITLE: u32 = 0x863A6C;
-
 use crate::bindings::col_accel_end_cache;
 use crate::bindings::col_accel_start_cache;
 use crate::bindings::d3d_set_use_resource_buffering;
@@ -151,6 +142,20 @@ use crate::bindings::bone_node_manager_init;
 use crate::bindings::break_manager_init;
 use crate::bindings::ik_chain_manager_init;
 
+crate::globals! {
+    list GLOBALS;
+    /// The loading-screen title the init steps pass ("Loading the Game", 0x863A6C)
+    pub static LS_TITLE @ 0x863A6C: [u8; 17] = *b"Loading the Game\0";
+    pub static STR_LOAD_SCRIPTS @ 0x86A534: [u8; 13] = *b"Load scripts\0";
+    pub static STR_SETUP_GAME_VARIABLES @ 0x86A544: [u8; 21] = *b"Setup game variables\0";
+    pub static STR_PED_INIT @ 0x86A55C: [u8; 9] = *b"Ped Init\0";
+    pub static STR_LOAD_ANIMATIONS @ 0x86A568: [u8; 16] = *b"Load animations\0";
+    pub static STR_SETUP_STREAMING @ 0x86A578: [u8; 16] = *b"Setup streaming\0";
+    pub static STR_SETUP_WATER @ 0x86A588: [u8; 12] = *b"Setup water\0";
+    pub static STR_SETUP_PATHS @ 0x86A594: [u8; 12] = *b"Setup paths\0";
+    pub static STR_ADD_PARTICLES @ 0x86A5A0: [u8; 14] = *b"Add Particles\0";
+}
+
 /// `CGame::Initialise(const char* datFile)` (0x53BC80, cdecl): `Init1(datFile)`, `CColAccel::startCache`,
 /// `LoadLevel("DATA\DEFAULT.DAT")` (0x863A90) and `LoadLevel(datFile)`, `endCache`, `Init2(datFile)`,
 /// `CStencilShadows::Init`, a loading screen ("Start script", 0x863A80), `StartTestScript`,
@@ -162,15 +167,15 @@ use crate::bindings::ik_chain_manager_init;
 pub fn initialise(dat: GPtr<u8>) -> u8 {
     game_init1(dat);
     col_accel_start_cache();
-    file_loader_load_level(GPtr::from_addr(0x863A90));
+    file_loader_load_level(crate::gameinit::STR_DATA_DEFAULT_DAT.ptr().cast());
     file_loader_load_level(GPtr::from_addr((dat.addr() as u32) as usize));
     col_accel_end_cache();
     game_init2(dat);
     stencil_shadows_init();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x863A80), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), crate::gameinit::STR_START_SCRIPT.ptr().cast(), GPtr::NULL);
     scripts_start_test_script();
     scripts_process();
-    camera_process(GPtr::from_addr(THE_CAMERA as usize));
+    camera_process(crate::shared_globals::THE_CAMERA.ptr().cast());
     game_init3(dat);
     1
 }
@@ -189,7 +194,7 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
     let mut k = 0;
     loop {
         let b = dat.byte_add(k).read();
-        GPtr::<u8>::from_addr(DAT_FILE + k as usize).write(b);
+        crate::gameinit::DAT_FILE.ptr().cast::<u8>().byte_add(k).write(b);
         k += 1;
         if b == 0 {
             break;
@@ -199,16 +204,16 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
     placeable_init_matrix_array();
     ini_file_load_ini_file();
     d3d_set_use_resource_buffering(0);
-    GPtr::<u32>::from_addr(0xB7290C).write(0);
-    GPtr::<u32>::from_addr(0xB72914).write(0);
-    let slot = txd_add_txd_slot(GPtr::from_addr(0x858A34));
-    GPtr::<i32>::from_addr(0xB728E8).write(slot);
+    crate::save::CURR_LEVEL.set(0);
+    crate::game::CURR_AREA.ptr().cast::<u32>().write(0);
+    let slot = txd_add_txd_slot(crate::rdata::STR_GENERIC.ptr().cast());
+    crate::gameinit::GAME_TXD_SLOT.set(slot);
     txd_create(slot);
-    txd_add_ref(GPtr::<i32>::from_addr(0xB728E8).read());
-    let particle = txd_add_txd_slot(GPtr::from_addr(0x85C648));
-    txd_load_txd(particle, GPtr::from_addr(0x86AB6C));
+    txd_add_ref(crate::gameinit::GAME_TXD_SLOT.get());
+    let particle = txd_add_txd_slot(crate::rdata::STR_PARTICLE.ptr().cast());
+    txd_load_txd(particle, crate::gameinit::STR_MODELS_PARTICLE_TXD.ptr().cast());
     txd_add_ref(particle);
-    txd_set_current_txd(GPtr::<i32>::from_addr(0xB728E8).read());
+    txd_set_current_txd(crate::gameinit::GAME_TXD_SLOT.get());
     game_logic_init_at_start_of_game();
     gang_wars_init_at_start_of_game();
     conversations_clear();
@@ -247,11 +252,11 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
     audio_zones_init();
     streaming_init_image_list();
     streaming_read_ini_file();
-    path_find_init(GPtr::from_addr(THE_PATHS as usize));
-    path_find_fun_0044d2b0(GPtr::from_addr(THE_PATHS as usize));
+    path_find_init(crate::gameinit::THE_PATHS.ptr().cast());
+    path_find_fun_0044d2b0(crate::gameinit::THE_PATHS.ptr().cast());
     fight_load_melee_data();
     cheat_reset_cheats();
-    fx_init(GPtr::from_addr(0xA9AE00));
+    fx_init(crate::gameinit::FX.ptr().cast());
     1
 }
 
@@ -264,39 +269,39 @@ pub fn init1(dat: GPtr<u8>) -> u8 {
        route = "L3-only", hazards = "ax-al-return", recs = "grove-walk",
        note = "one call per load; the datFile argument is unused")]
 pub fn init2(_dat: GPtr<u8>) -> u8 {
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A5A0), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_ADD_PARTICLES.ptr().cast(), GPtr::NULL);
     zones_post_zone_creation();
     entry_exit_post_creation();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A594), GPtr::NULL);
-    path_find_fun_0044d0e0(GPtr::from_addr(THE_PATHS as usize));
+    loading_screen(LS_TITLE.ptr().cast(), STR_SETUP_PATHS.ptr().cast(), GPtr::NULL);
+    path_find_fun_0044d0e0(crate::gameinit::THE_PATHS.ptr().cast());
     let mut p = 0xB7CD98u32;
     while p < 0xB7D0B8 {
         player_info_clear(GPtr::from_addr(p as usize));
         p += 0x190;
     }
-    player_info_load_player_skin(GPtr::from_addr(0xB7CD98));
+    player_info_load_player_skin(crate::pools::PLAYER0_PED.ptr().cast());
     test_model_indices();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A588), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_SETUP_WATER.ptr().cast(), GPtr::NULL);
     clothes_init();
     water_level_initialise();
     draw_set_fov(f32::from_bits(0x42F0_0000));
-    GPtr::<u32>::from_addr(0xC3EF98).write(0x43FA_0000);
+    crate::gameinit::LOD_DISTANCE.set(0x43FA_0000);
     if car_plate_mgr_initialise() == 0 {
         return 0;
     }
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A578), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_SETUP_STREAMING.ptr().cast(), GPtr::NULL);
     streaming_load_initial_vehicles();
     streaming_load_initial_peds();
     streaming_load_all_requested_models(0);
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A568), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_LOAD_ANIMATIONS.ptr().cast(), GPtr::NULL);
     anim_manager_load_anim_files();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A578), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_SETUP_STREAMING.ptr().cast(), GPtr::NULL);
     streaming_load_initial_weapons();
     streaming_load_all_requested_models(0);
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A55C), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_PED_INIT.ptr().cast(), GPtr::NULL);
     ped_initialise();
     renderer_init();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A544), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_SETUP_GAME_VARIABLES.ptr().cast(), GPtr::NULL);
     radar_initialise();
     radar_load_textures();
     loading_screen(GPtr::NULL, GPtr::NULL, GPtr::NULL);
@@ -305,7 +310,7 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
     loading_screen(GPtr::NULL, GPtr::NULL, GPtr::NULL);
     population_initialise();
     loading_screen(GPtr::NULL, GPtr::NULL, GPtr::NULL);
-    GPtr::<u8>::from_addr(0xB7CD74).write(0);
+    crate::shared_globals::PLAYER_IN_FOCUS.set(0);
     coronas_init();
     shadows_init();
     loading_screen(GPtr::NULL, GPtr::NULL, GPtr::NULL);
@@ -313,10 +318,10 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
     skidmarks_init();
     glass_init();
     garages_init_after_restart();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A534), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_LOAD_SCRIPTS.ptr().cast(), GPtr::NULL);
     scripts_init();
     gangs_initialise();
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A544), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), STR_SETUP_GAME_VARIABLES.ptr().cast(), GPtr::NULL);
     clock_initialise(1000);
     heli_init_helis();
     cranes_init_cranes();
@@ -336,7 +341,7 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
     inform_friends_event_queue_init();
     inform_group_event_queue_init();
     loading_screen(GPtr::NULL, GPtr::NULL, GPtr::NULL);
-    GPtr::<u8>::from_addr(0xC6E97C).write(0);
+    crate::shared_globals::CREDITS_ON.set(0);
     replay_init();
     shopping_init();
     loading_screen(GPtr::NULL, GPtr::NULL, GPtr::NULL);
@@ -350,15 +355,15 @@ pub fn init2(_dat: GPtr<u8>) -> u8 {
        route = "L3-only", hazards = "ax-al-return", recs = "grove-walk",
        note = "one call per load; the datFile argument is unused")]
 pub fn init3(_dat: GPtr<u8>) -> u8 {
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A5C8), GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), crate::gameinit::STR_LOAD_SCENE.ptr().cast(), GPtr::NULL);
     pad_clear(GPtr::from_addr((GPtr::<u8>::addr(pad_get_pad(0)) as u32) as usize), 1, 1);
     pad_clear(GPtr::from_addr((GPtr::<u8>::addr(pad_get_pad(1)) as u32) as usize), 1, 1);
     d3d_set_use_resource_buffering(1);
-    loading_screen(GPtr::from_addr(LS_TITLE as usize), GPtr::from_addr(0x86A5B0), GPtr::NULL);
-    interior_manager_init(GPtr::from_addr(0xBAF670));
-    proc_object_man_init(GPtr::from_addr(0xBB7CB0));
-    water_creature_manager_init(GPtr::from_addr(0xC1DF30));
-    real_time_shadow_manager_init(GPtr::from_addr(0xC40350));
+    loading_screen(LS_TITLE.ptr().cast(), crate::gameinit::STR_PROCEDURAL_INTERIORS.ptr().cast(), GPtr::NULL);
+    interior_manager_init(crate::gameinit::INTERIOR_MAN.ptr().cast());
+    proc_object_man_init(crate::shared_globals::PROC_OBJ_MAN.ptr().cast());
+    water_creature_manager_init(crate::shared_globals::WATER_CREATURE_MANAGER.ptr().cast());
+    real_time_shadow_manager_init(crate::game::RT_SHADOW_INITIALISED.ptr().cast());
     1
 }
 
@@ -373,19 +378,19 @@ pub fn init3(_dat: GPtr<u8>) -> u8 {
        note = "one call per boot")]
 pub fn initialise_core_data_after_rw() -> u8 {
     temp_col_models_initialise();
-    handling_load_handling_data(GPtr::from_addr(0xC2B9C8));
+    handling_load_handling_data(crate::game::G_HANDLING_DATA_MGR.ptr().cast());
     for (a, v) in [(0xC2B9C8usize, 0x3DCC_CCCDu32), (0xC2B9CC, 0x3F66_6666), (0xC2B9D0, 0x3F80_0000), (0xC2B9D4, 0x3F4C_CCCD), (0xC2B9D8, 0x3F7A_E148)] {
         GPtr::<u32>::from_addr(a).write(v);
     }
-    surface_infos_init(GPtr::from_addr(0xB79538));
+    surface_infos_init(crate::game::SURFACE_INFOS.ptr().cast());
     ped_stats_initialise();
     time_cycle_initialise(0);
     pop_cycle_initialise();
     vehicle_recording_init_at_start_of_game();
-    if audio_engine_initialise(GPtr::from_addr(0xB6BC90)) == 0 || break_manager_init(GPtr::from_addr(0xBB4240)) == 0 || bone_node_manager_init(GPtr::from_addr(0xC10820)) == 0 {
+    if audio_engine_initialise(crate::shared_globals::AUDIO_ENGINE.ptr().cast()) == 0 || break_manager_init(crate::game::BREAK_MAN.ptr().cast()) == 0 || bone_node_manager_init(crate::shared_globals::G_BONE_NODE_MAN.ptr().cast()) == 0 {
         return 0;
     }
-    (ik_chain_manager_init(GPtr::from_addr(0xC15448)) == 0) as u8
+    (ik_chain_manager_init(crate::shared_globals::G_IK_CHAIN_MAN.ptr().cast()) == 0) as u8
 }
 
 /// Every registration of this module.

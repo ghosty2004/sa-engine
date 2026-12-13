@@ -196,8 +196,8 @@ pub fn formation_offsets_ctor(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 8, one);
     wr::<u32>(this, 0xC, one);
     let a = || X87::from_f32(rd::<f32>(this, 0x80));
-    let c1 = GPtr::<f32>::from_addr(0x858C84).read();
-    let c2 = GPtr::<f32>::from_addr(0x858B18).read();
+    let c1 = crate::rdata::QUARTER.get();
+    let c2 = crate::rdata::MINUS_TWO.get();
     st(0x14, a());
     wr::<u32>(this, 0x10, 0);
     wr::<u32>(this, 0x1C, 0);

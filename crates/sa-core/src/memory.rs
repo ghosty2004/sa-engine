@@ -26,10 +26,6 @@ globals! {
     list GLOBALS;
 }
 
-/// `gScratchPadHeap` (the `CMemoryHeap` that `InitScratchPad` initialises).
-pub const SCRATCH_PAD_HEAP: u32 = 0xC87BD0;
-/// `PC_Scratch` / `s_MemoryHeapBuffer` (16 KiB).
-pub const SCRATCH_PAD: u32 = 0xC8E0C8;
 
 pub use crate::bindings::calloc;
 pub use crate::bindings::crt_realloc as realloc;
@@ -81,8 +77,8 @@ pub fn mgr_calloc(n: u32, size: u32) -> GPtr<u8> {
 #[hook(addr = 0x72F480, conv = cdecl, name = "CMemoryMgr::InitScratchPad", expect = "6A 00 68 00 40 00 00")]
 pub fn init_scratch_pad() {
     heap_init_call(
-        GPtr::from_addr(SCRATCH_PAD_HEAP as usize),
-        GPtr::from_addr(SCRATCH_PAD as usize),
+        crate::pools::MAIN_HEAP.ptr().cast(),
+        crate::shared_globals::PC_SCRATCH.ptr().cast(),
         0x4000,
         0,
     )

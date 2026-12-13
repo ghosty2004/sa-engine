@@ -497,11 +497,11 @@ use sa_world::world::common::CAM_VECTOR;
 use sa_world::world::common::WEATHER_REGION;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
+pub use sa_core::shared_globals::RENDERING_REFLECTION;
 
 sa_core::globals! {
     list GLOBALS;
     pub static M_V @ 0xC7C61C: u32 = 0;
-    pub static RENDERING_REFLECTION @ 0xC7C728: u8 = 0;
     pub static RAINED_RECENTLY @ 0xC81328: u32 = 0;
     pub static RAIN_HAZE_ALPHA @ 0xC81410: f32 = 0.0;
 }

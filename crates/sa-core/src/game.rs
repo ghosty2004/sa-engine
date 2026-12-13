@@ -83,7 +83,8 @@ globals! {
     pub static D3D_RES_C87C60 @ 0xC87C60: u32 = 0;
     /// 0x8D6084 (byte, .data 1; Init stores 1)
     pub static D3D_RES_BUFFERING @ 0x8D6084: u8 = 1;
-    /// 0xC87C68
+    /// The first of the D3DResourceSystem texture buffers, 0x1C bytes apart (`{format +0, width +4, levels +8, ?,
+    /// popped +0x10, count +0x14, list +0x18}`), `[0xC87C60]` of them
     pub static D3D_RES_C87C68 @ 0xC87C68: u32 = 0;
     /// 0xC87C6C
     pub static D3D_RES_C87C6C @ 0xC87C6C: u32 = 0;
@@ -99,20 +100,28 @@ globals! {
     pub static D3D_RES_C87C80 @ 0xC87C80: GPtr<u8> = GPtr::NULL;
     /// 0xC87E48: 17 lists of 6 dwords
     pub static D3D_RES_LISTS @ 0xC87E48: [u32; 102] = [0; 102];
+    /// `app::gColourTop`
+    pub static G_COLOUR_TOP @ 0xB72CA0: [u8; 0x4] = [0; 0x4];
+    /// `SurfaceInfos_c::g_surfaceInfos`
+    pub static SURFACE_INFOS @ 0xB79538: [u8; 0x8F4] = [0; 0x8F4];
+    /// `BreakManager_c::g_breakMan`
+    pub static BREAK_MAN @ 0xBB4240: [u8; 0x800] = [0; 0x800];
+    /// `cHandlingDataMgr::gHandlingDataMgr`
+    pub static G_HANDLING_DATA_MGR @ 0xC2B9C8: [u8; 0xC624] = [0; 0xC624];
 }
 
-/// `TheCamera` (CCamera, thiscall `this`).
-pub const THE_CAMERA: u32 = 0xB6F028;
-/// `FrontEndMenuManager` (CMenuManager).
-pub const FRONTEND_MENU_MANAGER: u32 = 0xBA6748;
-/// `ThePaths` (CPathFind).
-pub const THE_PATHS: u32 = 0x96F050;
-/// `TheText` (CText).
-pub const THE_TEXT: u32 = 0xC1B340;
-/// `AudioEngine` (CAudioEngine).
-pub const AUDIO_ENGINE: u32 = 0xB6BC90;
-/// `gammaTable`-style ramp passed to `IDirect3DDevice9::SetGammaRamp` by `Game::RwTerminate`.
-pub const SAVED_GAMMA_RAMP: u32 = 0xC8D4C8;
+/// The address of `TheCamera` (CCamera, thiscall `this`).
+pub const THE_CAMERA: u32 = crate::shared_globals::THE_CAMERA.addr();
+/// The address of `FrontEndMenuManager` (CMenuManager).
+pub const FRONTEND_MENU_MANAGER: u32 = crate::input::FRONT_END_MENU_MANAGER.addr();
+/// The address of `ThePaths` (CPathFind).
+pub const THE_PATHS: u32 = crate::gameinit::THE_PATHS.addr();
+/// The address of `TheText` (CText).
+pub const THE_TEXT: u32 = crate::shared_globals::THE_TEXT.addr();
+/// The address of `AudioEngine` (CAudioEngine).
+pub const AUDIO_ENGINE: u32 = crate::shared_globals::AUDIO_ENGINE.addr();
+/// The address of `CGamma::ms_SavedGamma`, passed to `IDirect3DDevice9::SetGammaRamp` by `Game::RwTerminate`.
+pub const SAVED_GAMMA_RAMP: u32 = crate::shared_globals::SAVED_GAMMA.addr();
 
 use crate::field::gu as at;
 
@@ -358,22 +367,22 @@ pub fn initialise_essentials_after_rw() -> bool {
 /// Not registered: 0x5BFA90 is hooked by sa-core mvpa_game.rs (duplicate port left unregistered when STD-5 merged both).
 pub fn initialise_core_data_after_rw() -> bool {
     call::temp_col_models_initialise();
-    call::handling_load_handling_data(GPtr::from_addr(0xC2B9C8));
+    call::handling_load_handling_data(G_HANDLING_DATA_MGR.ptr().cast());
     for (i, bits) in [0x3DCC_CCCDu32, 0x3F66_6666, 0x3F80_0000, 0x3F4C_CCCD, 0x3F7A_E148].into_iter().enumerate() {
         GPtr::<u32>::from_addr(0xC2B9C8 + 4 * i).write(bits);
     }
-    call::surface_infos_init(GPtr::from_addr(0xB79538));
+    call::surface_infos_init(SURFACE_INFOS.ptr().cast());
     call::ped_stats_initialise();
     call::time_cycle_initialise(0);
     call::pop_cycle_initialise();
     call::vehicle_recording_init_at_start_of_game();
-    if call::audio_engine_initialise(GPtr::from_addr(0xB6BC90)) == 0
-        || call::break_manager_init(GPtr::from_addr(0xBB4240)) == 0
-        || call::bone_node_manager_init(GPtr::from_addr(0xC10820)) == 0
+    if call::audio_engine_initialise(crate::shared_globals::AUDIO_ENGINE.ptr().cast()) == 0
+        || call::break_manager_init(BREAK_MAN.ptr().cast()) == 0
+        || call::bone_node_manager_init(crate::shared_globals::G_BONE_NODE_MAN.ptr().cast()) == 0
     {
         return false;
     }
-    call::ik_chain_manager_init(GPtr::from_addr(0xC15448)) == 0
+    call::ik_chain_manager_init(crate::shared_globals::G_IK_CHAIN_MAN.ptr().cast()) == 0
 }
 
 /// `Game::FrontendIdle` (0x53E770, cdecl): one frame of the front end. `CDraw::CalculateAspectRatio`
@@ -400,18 +409,18 @@ pub fn frontend_idle() {
         MENU_ACTIVE.set(GBool::TRUE);
     }
     call::menu_process(at(FRONTEND_MENU_MANAGER));
-    if GPtr::<u32>::from_addr(0xC17050).read() != 0 {
+    if crate::platform::RS_QUIT.ptr().cast::<u32>().read() != 0 {
         return;
     }
-    call::audio_engine_service(GPtr::from_addr(0xB6BC90));
-    let fov = GPtr::<f32>::from_addr(0x8D5038).read();
+    call::audio_engine_service(crate::shared_globals::AUDIO_ENGINE.ptr().cast());
+    let fov = crate::common::DRAW_FOV.get();
     let k = crate::platform::rdata::<f32>(0x8631D4).read();
     let x = X87::from_f32(fov).fmul_m(k);
     let tan = x.fptan().map_or(x, |(t, _one)| t);
     let camera = SCENE_CAMERA.get();
-    call::camera_size(camera, GPtr::NULL, tan.to_f32(), GPtr::<f32>::from_addr(0xC3EFA4).read());
+    call::camera_size(camera, GPtr::NULL, tan.to_f32(), crate::platform::ASPECT_RATIO.get());
     call::visibility_plugins_set_render_ware_camera(SCENE_CAMERA.get());
-    call::rw_camera_clear(SCENE_CAMERA.get(), GPtr::from_addr(0xB72CA0), 2);
+    call::rw_camera_clear(SCENE_CAMERA.get(), G_COLOUR_TOP.ptr().cast(), 2);
     if call::rs_camera_begin_update(SCENE_CAMERA.get()) == 0 {
         return;
     }
@@ -424,7 +433,7 @@ pub fn frontend_idle() {
     call::hud_draw_after_fade();
     call::messages_display(0);
     call::font_draw_fonts();
-    if GPtr::<u8>::from_addr(0xC6E97C).read() != 0 && !MENU_ACTIVE.get().get() {
+    if crate::shared_globals::CREDITS_ON.get() != 0 && !MENU_ACTIVE.get().get() {
         call::credits_render_credits();
     }
     call::font_draw_fonts();
@@ -868,10 +877,6 @@ mod d3dres {
     }
 }
 
-/// The D3DResourceSystem texture buffers: 0xC87C68 + 0x1C·i (`{format +0, width +4, levels +8, ?,
-/// popped +0x10, count +0x14, list +0x18}`), `[0xC87C60]` of them.
-const D3D_TEXTURE_BUFFERS: usize = 0xC87C68;
-
 /// `D3DTextureBuffer::Pop(format, width, height, levels)` (0x72FF60, thiscall, `ret 0x10`): from
 /// the last pooled texture down, the first whose single-level-ness (`GetLevelCount() == 1`) equals
 /// `levels` and whose level-0 desc has this format, width and height is removed (the last entry
@@ -920,7 +925,7 @@ pub fn d3d_resource_create_texture(w: u32, h: u32, levels: u32, format: u32, out
     if w == h && n > 1 {
         let wf = w as i32 as f32;
         for i in 1..n {
-            let e = GPtr::<u8>::from_addr(D3D_TEXTURE_BUFFERS + 0x1C * i as usize);
+            let e = D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * i as isize);
             let ew = e.byte_add(4).cast::<i32>().read();
             if (ew as f64) == (wf as f64)
                 && e.byte_add(8).cast::<u32>().read() == levels
@@ -944,13 +949,13 @@ pub fn d3d_resource_create_texture(w: u32, h: u32, levels: u32, format: u32, out
                 0
             }
         }
-        None => d3dres::texture_buffer_pop(GPtr::from_addr(D3D_TEXTURE_BUFFERS), format, w, h, levels).addr() as u32,
+        None => d3dres::texture_buffer_pop(D3D_RES_C87C68.ptr().cast(), format, w, h, levels).addr() as u32,
     };
     out.write(tex);
     if tex != 0 {
         return 0;
     }
-    let dev = GPtr::<u8>::from_addr(GPtr::<u32>::from_addr(0xC97C28).read() as usize);
+    let dev = GPtr::<u8>::from_addr(crate::shared_globals::RW_D3D9_DEVICE.ptr().cast::<u32>().read() as usize);
     d3dres::dev_create_texture(dev, w, h, levels, 0, format, 1, out, 0)
 }
 
@@ -1082,7 +1087,7 @@ pub fn d3d_resource_destroy_texture(tex: GPtr<u8>) {
         }
         let f = fw as f32;
         for i in 1..n {
-            let b = GPtr::<u8>::from_addr(D3D_TEXTURE_BUFFERS + 0x1C * i as usize);
+            let b = D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * i as isize);
             if (tb_u32(b, 4).read() as i32 as f64) == f as f64 && format == tb_u32(b, 0).read() && single == tb_u32(b, 8).read() {
                 tb_u32(b, 0x10).write(tb_u32(b, 0x10).read().wrapping_add(1));
                 let (count, cap) = (tb_u32(b, 0x14).read(), tb_u32(b, 0xC).read());
@@ -1103,10 +1108,10 @@ pub fn d3d_resource_destroy_texture(tex: GPtr<u8>) {
             d3dres2::release(tex);
             return;
         }
-        let b = GPtr::<u8>::from_addr(D3D_TEXTURE_BUFFERS + 0x1C * n as usize);
+        let b = D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * n as isize);
         d3dres2::setup(b, format, w, single, 0x10);
         let n = D3D_RES_C87C60.get();
-        d3dres2::push(GPtr::from_addr(D3D_TEXTURE_BUFFERS + 0x1C * n as usize), tex);
+        d3dres2::push(D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * n as isize), tex);
         D3D_RES_C87C60.set(n.wrapping_add(1));
         return;
     }
@@ -1114,7 +1119,7 @@ pub fn d3d_resource_destroy_texture(tex: GPtr<u8>) {
         d3dres2::release(tex);
         return;
     }
-    let b = GPtr::<u8>::from_addr(D3D_TEXTURE_BUFFERS);
+    let b = D3D_RES_C87C68.ptr().cast::<u8>();
     tb_u32(b, 0x10).write(tb_u32(b, 0x10).read().wrapping_add(1));
     if (tb_u32(b, 0x14).read() as i32) >= (tb_u32(b, 0xC).read() as i32) {
         d3dres2::resize(b, tb_u32(b, 0xC).read().wrapping_mul(2));

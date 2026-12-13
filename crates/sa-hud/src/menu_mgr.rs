@@ -2519,8 +2519,7 @@ orig! {
     pub fn jump_to_generic_message_screen_call(this: GPtr<u8>, scr: u32, title: GPtr<u8>, message: GPtr<u8>) = thiscall 0x576AE0 => jump_to_generic_message_screen;
 }
 
-/// `PcSaveHelper` (0xC17034)
-const PC_SAVE_HELPER: usize = 0xC17034;
+use sa_core::save::PC_SAVE_HELPER;
 
 /// `CMenuManager::ProcessFileActions()` (0x578D60, thiscall): each of the load (13), delete (14) and
 /// save (18) screens first only arms its static (0xBA8284 / 0xBA8285 / 0xBA8286) so that one frame is
@@ -2557,8 +2556,8 @@ pub fn process_file_actions_port(this: GPtr<u8>) {
                 armed.write(1);
                 return;
             }
-            if pc_save_delete_slot(g(PC_SAVE_HELPER), u32::from(b8(this, 0x15F))) != 0 {
-                pc_save_populate_slot_info(g(PC_SAVE_HELPER));
+            if pc_save_delete_slot(PC_SAVE_HELPER.ptr().cast(), u32::from(b8(this, 0x15F))) != 0 {
+                pc_save_populate_slot_info(PC_SAVE_HELPER.ptr().cast());
                 switch_to_new_screen_call(this, 0xF);
                 wr::<u32>(this, 0x54, 1);
             } else {
@@ -2586,8 +2585,8 @@ pub fn process_file_actions_port(this: GPtr<u8>) {
                 }
             }
             if !error {
-                let r = pc_save_save_slot(g(PC_SAVE_HELPER), u32::from(b8(this, 0x15F)));
-                pc_save_populate_slot_info(g(PC_SAVE_HELPER));
+                let r = pc_save_save_slot(PC_SAVE_HELPER.ptr().cast(), u32::from(b8(this, 0x15F)));
+                pc_save_populate_slot_info(PC_SAVE_HELPER.ptr().cast());
                 if r == 0 && (pack_ok || g::<u8>(MISSION_PACK).read() == 0) {
                     switch_to_new_screen_call(this, 0x13);
                     armed.write(0);

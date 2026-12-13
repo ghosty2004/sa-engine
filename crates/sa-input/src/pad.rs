@@ -75,8 +75,6 @@ sa_core::globals! {
     pub static PADS_ARRAY @ 0xB73458: [u8; 0x268] = [0; 0x268];
     /// `byte_B73401` (cleared by `CPad::Initialise`, otherwise unused)
     pub static BYTE_B73401 @ 0xB73401: u8 = 0;
-    /// `CPad::bInvertLook4Pad`
-    pub static INVERT_LOOK_4_PAD @ 0xB73402: u8 = 0;
     /// `byte_B73403` (never written by the game code)
     pub static BYTE_B73403 @ 0xB73403: u8 = 0;
     /// `CPad::TempMouseControllerState`
@@ -134,6 +132,7 @@ pub use sa_core::bindings::is_video_mode_exclusive;
 pub use sa_core::bindings::tm_get_simplest_active_task as get_simplest_active_task;
 pub use crate::bindings::call_controller_state_check_for_input;
 pub use crate::bindings::pad_clear as call_pad_clear;
+pub use sa_core::shared_globals::INVERT_LOOK_4_PAD;
 orig! {
     /// `CControllerState::Clear` (0x53EF80)
     pub fn call_controller_state_clear(s: GPtr<u8>) = thiscall 0x53EF80 => controller_state_clear;

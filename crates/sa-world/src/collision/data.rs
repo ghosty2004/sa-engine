@@ -40,8 +40,6 @@ sa_core::globals! {
     /// `CCollision::ms_collisionInMemory`
     pub static COLLISION_IN_MEMORY @ 0x9655D4: u32 = 0;
     // foreign (owner: CCamera): `TheCamera` position words read by SortOutCollisionAfterLoad
-    /// `TheCamera.GetPosition()` (x, y, z at 0xB6F9CC)
-    pub static CAMERA_POSITION @ 0xB6F9CC: [f32; 3] = [0.0; 3];
 }
 
 const LINK0: CLink = CLink {
@@ -63,6 +61,7 @@ pub use sa_core::bindings::vector_normalise as normalise;
 pub use crate::bindings::calculate_triangle_planes_416330 as collision_calculate_triangle_planes;
 pub use crate::bindings::col_data_remove_collision_volumes;
 pub use crate::bindings::collision_remove_triangle_planes;
+pub use sa_core::shared_globals::CAMERA_POSITION;
 orig! {
     /// `CColModelPool::New` (0x40FB80)
     pub fn col_model_pool_new(pool: sa_core::pools::PoolPtr<sa_core::pools::ColModelSlot>)

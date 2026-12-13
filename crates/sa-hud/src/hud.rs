@@ -60,18 +60,10 @@ sa_core::globals! {
     pub static ODD_JOB2_ON @ 0xBAB1E0: u16 = 0;
     /// `CHud::BigMessageX[7]`
     pub static BIG_MESSAGE_X @ 0xBAA3DC: [f32; 7] = [0.0; 7];
-    /// `CLocalisation::nastyGame`
-    pub static NASTY_GAME @ 0xB9B7EC: u8 = 0;
-    /// `CLocalisation::germanGame`
-    pub static GERMAN_GAME @ 0xB9B7ED: u8 = 0;
-    /// `CLocalisation::frenchGame`
-    pub static FRENCH_GAME @ 0xB9B7EE: u8 = 0;
     /// `CUserDisplay::PlaceName` (`CPlaceName`: +0 zone pointer, +4 int16 timer)
     pub static PLACE_NAME @ 0xBA18F4: [u8; 8] = [0; 8];
     /// `CCredits::CreditsStartTime`
     pub static CREDITS_START_TIME @ 0xC6E978: u32 = 0;
-    /// `CCredits::bCreditsGoing`
-    pub static CREDITS_ON @ 0xC6E97C: u8 = 0;
     /// `CUserDisplay::CurrentVehicle` (`CCurrentVehicle`: +0 vehicle pointer)
     pub static CURRENT_VEHICLE @ 0xBA18FC: u32 = 0;
 }
@@ -105,6 +97,10 @@ fn last_big(style: u32, i: u32) -> GPtr<u8> {
 }
 
 use sa_weapon::projectile_add::force_is_zero as is_zero;
+pub use sa_core::shared_globals::NASTY_GAME;
+pub use sa_core::shared_globals::GERMAN_GAME;
+pub use sa_core::shared_globals::FRENCH_GAME;
+pub use sa_core::shared_globals::CREDITS_ON;
 /// `CHud::SetVehicleName(const GxtChar*)` (0x588F50)
 #[hook(addr = 0x588F50, conv = cdecl, name = "CHud::SetVehicleName", expect = "8B 44 24 04 A3 58 A4 BA 00")]
 pub fn set_vehicle_name(name: u32) {

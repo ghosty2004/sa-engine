@@ -8,7 +8,6 @@ pub use sa_world::world::common::{at, f32_of, ftol32, g, rd, wr, x, xi};
 
 sa_core::globals! {
     list GLOBALS;
-    pub static THE_CAMERA @ 0xB6F028: [u8; 0xD78] = [0; 0xD78];
 }
 
 #[inline]
@@ -33,3 +32,4 @@ pub use sa_math::fpu::fbits as k;
 pub use sa_math::fpu::fcom_parity as jp;
 
 pub use sa_math::fpu::fcom_any as jne;
+pub use sa_core::shared_globals::THE_CAMERA;

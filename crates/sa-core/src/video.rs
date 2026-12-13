@@ -35,6 +35,15 @@ globals! {
     pub static PROT_VML_A @ 0x156070C: u32 = 0x009A_9E66;
     /// ... minus this `.text` dword (`clc; sbb`) = &gVideoModes
     pub static PROT_VML_B @ 0x6ECF06: u32 = 0xFFD1_7D96;
+    /// `FrontEndMenuManager` fields: m_nCurrentScreenItem, m_nPrefsAntialiasing, m_nPrefsVideoMode,
+    /// m_nDisplayVideoMode.
+    pub static MENU_CURRENT_SCREEN_ITEM @ 0xBA679C: u32 = 0;
+    pub static MENU_PREFS_ANTIALIASING @ 0xBA6810: u32 = 0;
+    pub static MENU_PREFS_VIDEO_MODE @ 0xBA681C: i32 = 0;
+    pub static MENU_DISPLAY_VIDEO_MODE @ 0xBA6820: i32 = 0;
+    /// The time-stamp counter `psSelectDevice` stores (high dword, low dword).
+    pub static SELECT_TSC_HI @ 0xC92104: u32 = 0;
+    pub static SELECT_TSC_LO @ 0xC92108: u32 = 0;
 }
 
 /// A COM interface pointer held in a global, as the `this` of a `vslot` call.
@@ -437,15 +446,6 @@ globals! {
 
 /// `GsubSysInfo[16]` (0x50-byte `RwSubSystemInfo` each).
 const SUB_SYS_INFO: usize = 0xC8CFC0;
-/// The time-stamp counter `psSelectDevice` stores (high dword, low dword).
-const SELECT_TSC_HI: usize = 0xC92104;
-const SELECT_TSC_LO: usize = 0xC92108;
-/// `FrontEndMenuManager` fields: m_nCurrentScreenItem, m_nPrefsAntialiasing, m_nPrefsVideoMode,
-/// m_nDisplayVideoMode.
-const MENU_CURRENT_SCREEN_ITEM: usize = 0xBA679C;
-const MENU_PREFS_ANTIALIASING: usize = 0xBA6810;
-const MENU_PREFS_VIDEO_MODE: usize = 0xBA681C;
-const MENU_DISPLAY_VIDEO_MODE: usize = 0xBA6820;
 
 /// `rdtsc` as (high, low); 0 off x86.
 fn rdtsc() -> (u32, u32) {
@@ -496,8 +496,8 @@ pub fn ps_select_device() -> i32 {
         }
         CUR_SEL_SS.set(call::rw_engine_get_current_sub_system());
         let (hi, lo) = rdtsc();
-        GPtr::<u32>::from_addr(SELECT_TSC_HI).write(hi);
-        GPtr::<u32>::from_addr(SELECT_TSC_LO).write(lo);
+        SELECT_TSC_HI.set(hi);
+        SELECT_TSC_LO.set(lo);
     }
     let mut vmi: RwVideoMode = [0; 6];
     let vmi_p = GPtr::from_raw(&raw mut vmi);
@@ -516,10 +516,10 @@ pub fn ps_select_device() -> i32 {
         }
         if USE_DEFAULT_VM.get() == 0 {
             let list = sel::get_video_mode_list();
-            let vm = GPtr::<i32>::from_addr(MENU_DISPLAY_VIDEO_MODE).read();
+            let vm = MENU_DISPLAY_VIDEO_MODE.get();
             let listed = GPtr::<u32>::from_addr(list as usize).wrapping_index(vm).read() != 0;
             if listed && vm != 0 {
-                GPtr::<i32>::from_addr(MENU_PREFS_VIDEO_MODE).write(vm);
+                MENU_PREFS_VIDEO_MODE.set(vm);
                 CURRENT_VIDEO_MODE.set(vm);
             } else {
                 // the default-mode search (0x746362)
@@ -542,7 +542,7 @@ pub fn ps_select_device() -> i32 {
         }
     }
     call::rw_engine_get_video_mode_info(vmi_p, CURRENT_VIDEO_MODE.get());
-    GPtr::<u32>::from_addr(MENU_CURRENT_SCREEN_ITEM).write(0);
+    MENU_CURRENT_SCREEN_ITEM.set(0);
     if sel::rw_engine_set_video_mode(CURRENT_VIDEO_MODE.get()) == 0 {
         return 0;
     }
@@ -557,7 +557,7 @@ pub fn ps_select_device() -> i32 {
             ps.wrapping_index(2).write(1);
         }
     }
-    sel::rw_d3d9_engine_set_multi_sampling_levels(GPtr::<u32>::from_addr(MENU_PREFS_ANTIALIASING).read());
+    sel::rw_d3d9_engine_set_multi_sampling_levels(MENU_PREFS_ANTIALIASING.get());
     1
 }
 

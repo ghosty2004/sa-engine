@@ -18,7 +18,7 @@ use crate::hook;
        expect = "83 EC 1C 56 8B 74 24 24", this = "CCompressedMatrixNotAligned",
        route = "L2", hazards = "none")]
 pub fn decompress_into_full_matrix(this: GPtr<u8>, m: GPtr<u8>) {
-    let k = GPtr::<f32>::from_addr(0x85_9BCC).read();
+    let k = crate::rdata::ONE_OVER_127.get();
     for (i, o) in [0isize, 4, 8, 0x10, 0x14, 0x18].into_iter().enumerate() {
         let v = X87::from_i32(i32::from(rd::<i8>(this, 0xC + i as isize))).fmul_m(k).to_f32();
         wr::<f32>(m, o, v);

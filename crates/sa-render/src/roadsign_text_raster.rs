@@ -9,11 +9,10 @@ use sa_core::{hook, orig};
 
 use sa_rwcore::bindings::rw_raster_lock;
 use sa_rwcore::bindings::rw_raster_unlock;
+pub use sa_core::shared_globals::CHARSET_PIXELS;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CCustomRoadsignMgr::pCharsetLockedRaster` (0xC3EF88)
-    pub static CHARSET_PIXELS @ 0xC3EF88: u32 = 0;
 }
 
 orig! {

@@ -3,7 +3,6 @@
 
 use crate::abi::HookReg;
 use crate::hook;
-use crate::mem::GPtr;
 
 /// `CReplay::ShouldStandardCameraBeProcessed()` (0x45C440, a `.HOODLUM` stub into 0x156E610): `Mode` (0xA43088)
 /// != 1 (`MODE_PLAYBACK`) in AL by `setne`; the rest of EAX is the caller's.
@@ -11,7 +10,7 @@ use crate::mem::GPtr;
        expect = "E9 CB 21 11 01", route = "L2", hazards = "ax-al-return",
        recs = "grove-walk")]
 pub fn replay_should_standard_camera_be_processed() -> u8 {
-    (GPtr::<u8>::from_addr(0xA43088).read() != 1) as u8
+    (crate::shared_globals::REPLAY_MODE.get() != 1) as u8
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_REPLAY_SHOULD_STANDARD_CAMERA_BE_PROCESSED];

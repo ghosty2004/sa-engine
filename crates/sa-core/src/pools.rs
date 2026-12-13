@@ -107,6 +107,13 @@ globals! {
     pub static MODEL_INFO_PTRS @ 0xA9B0C8: [GPtr<u8>; 20000] = [GPtr::NULL; 20000];
     /// The `CMemoryHeap` constructed by `__init_g_c87bd0` (first dword `m_FirstBlock`).
     pub static MAIN_HEAP @ 0xC87BD0: GPtr<u8> = GPtr::NULL;
+    /// `COctTree`'s static node pool (`CPool<COctTree>` object at 0xBC12E4: objects +0, map +4, first free +0xC; 0x28-byte
+    /// nodes).
+    pub static OCT_TREE_POOL @ 0xBC12E4: u8 = 0;
+    pub static STR_POOLS_HAVE_BEEN_CLEARED @ 0x863D20: [u8; 26] = *b"pools have been cleared \n\0";
+    pub static STR_OFFENDING_OBJECT_MI_D_COORS_F_F @ 0x863D3C: [u8; 40] = *b"Offending object: MI:%d Coors:%f %f %f\n\0";
+    pub static STR_SHUTDOWN_POOL_DONE @ 0x863D64: [u8; 20] = *b"Shutdown pool done\n\0";
+    pub static STR_SHUTDOWN_POOL_STARTED @ 0x863D78: [u8; 23] = *b"Shutdown pool started\n\0";
 }
 
 /// Calls into code that may still be original (CRT allocation, other subsystems, these pools).
@@ -487,9 +494,6 @@ pub fn vehicle_pool_create_at_ref(pool: GPtr<u8>, handle: i32) {
     pool_create_at_ref_exact(pool, handle)
 }
 
-/// `COctTree`'s static node pool (`CPool<COctTree>` object at 0xBC12E4: objects +0, map +4, first free +0xC; 0x28-byte
-/// nodes).
-const OCT_TREE_POOL: usize = 0xBC12E4;
 
 /// `CPool<COctTree>::Delete(obj)` (0x5A73C0, thiscall, `ret 4`): the same shape as the quad-tree node pool's 0x552BC0
 /// (slot 0x28; map byte read, or-ed with 0x80, written; first free lowered).
@@ -518,7 +522,7 @@ pub fn oct_tree_empty(this: GPtr<u8>) {
     wr::<u32>(this, 0x1C, 0);
     wr::<u32>(this, 0x20, 0);
     wr::<u32>(this, 0x24, 0);
-    let pool = GPtr::<u8>::from_addr(OCT_TREE_POOL);
+    let pool = OCT_TREE_POOL.ptr();
     for k in 0..8isize {
         let child = rd::<i16>(this, 0xA + 2 * k);
         if child < 0 {
@@ -758,7 +762,7 @@ pub fn initialise() {
 #[hook(addr = 0x5519F0, conv = cdecl, name = "CPools::ShutDown", expect = "53 56 57 68 78 3D 86 00")]
 pub fn shut_down() {
     use pool::{OBJECT_POOL, PED_POOL, VEHICLE_POOL};
-    call::printf0(GPtr::from_addr(0x863D78));
+    call::printf0(STR_SHUTDOWN_POOL_STARTED.ptr().cast());
     shutdown_pool(PTR_NODE_SINGLE_POOL.get());
     shutdown_pool(PTR_NODE_DOUBLE_POOL.get());
     shutdown_pool(ENTRY_INFO_NODE_POOL.get());
@@ -776,7 +780,7 @@ pub fn shut_down() {
     shutdown_pool(TASK_ALLOCATOR_POOL.get());
     shutdown_pool(PED_INTELLIGENCE_POOL.get());
     shutdown_pool(PED_ATTRACTOR_POOL.get());
-    call::printf0(GPtr::from_addr(0x863D64));
+    call::printf0(STR_SHUTDOWN_POOL_DONE.ptr().cast());
 }
 
 /// `CPools::CheckPoolsEmpty` (0x551950): walks the object pool from the last slot down and prints
@@ -796,14 +800,14 @@ pub fn check_pools_empty() {
             m.byte_add(0x30)
         };
         call::printf_i_ddd(
-            GPtr::from_addr(0x863D3C),
+            STR_OFFENDING_OBJECT_MI_D_COORS_F_F.ptr().cast(),
             at::<i16>(obj, 0x22).read() as i32,
             at::<f32>(pos, 0).read() as f64,
             at::<f32>(pos, 4).read() as f64,
             at::<f32>(pos, 8).read() as f64,
         );
     });
-    call::printf0(GPtr::from_addr(0x863D20));
+    call::printf0(STR_POOLS_HAVE_BEEN_CLEARED.ptr().cast());
 }
 
 /// `CPools::CheckBuildingAtomics` (0x550170): `or eax, -1; ret`. Four bytes followed by padding: too
@@ -1264,7 +1268,7 @@ pub fn oct_tree_fill_palette(this: GPtr<u8>, palette: GPtr<u8>) {
         if idx < 0 {
             continue;
         }
-        let pool = GPtr::<u8>::from_addr(OCT_TREE_POOL);
+        let pool = OCT_TREE_POOL.ptr();
         let i = i32::from(idx);
         let free = rd::<GPtr<u8>>(pool, 4).byte_add(i as isize).read() & 0x80 != 0;
         let child = if free { GPtr::NULL } else { rd::<GPtr<u8>>(pool, 0).byte_add(i.wrapping_mul(0x28) as isize) };
@@ -1305,7 +1309,7 @@ pub fn oct_tree_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_remove_children(this: GPtr<u8>) {
     use crate::field::{rd, wr};
-    let pool = GPtr::<u8>::from_addr(OCT_TREE_POOL);
+    let pool = OCT_TREE_POOL.ptr();
     for k in 0..8isize {
         let child = rd::<i16>(this, 0xA + 2 * k);
         if child < 0 {
@@ -1359,7 +1363,7 @@ pub fn oct_tree_insert_tree(this: GPtr<u8>, r: u32, g: u32, b: u32) -> u8 {
         crate::bindings::oct_tree_remove_children(this);
         return u8::from(rd::<u32>(this, 4) == 1);
     }
-    let pool = GPtr::<u8>::from_addr(OCT_TREE_POOL);
+    let pool = OCT_TREE_POOL.ptr();
     let idx = rd::<i16>(this, 0xA + 2 * i);
     let child = if idx < 0 {
         let mut n = crate::bindings::oct_tree_pool_new(pool);

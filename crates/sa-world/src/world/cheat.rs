@@ -17,7 +17,7 @@ use sa_core::light::CLOCK_SECONDS;
 use sa_anim::cutscene::CUTSCENE_RUNNING;
 use sa_core::timer::TIME_SCALE;
 
-pub const NUM_CHEATS: usize = 92;
+pub use sa_core::shared_globals::{CHEATS_ACTIVE, NUM_CHEATS};
 /// "I do as I please": no crime is reported while it is on.
 pub const NEVER_WANTED: usize = 0x41;
 
@@ -25,10 +25,6 @@ sa_core::globals! {
     list GLOBALS;
     /// `CCheat::m_CheatString`
     pub static CHEAT_STRING @ 0x969110: [u8; 30] = [0; 30];
-    /// `CCheat::m_aCheatsActive`
-    pub static CHEATS_ACTIVE @ 0x969130: [u8; NUM_CHEATS] = [0; NUM_CHEATS];
-    /// `CCheat::m_bHasPlayerCheated`
-    pub static HAS_PLAYER_CHEATED @ 0x96918C: u8 = 0;
 }
 
 pub fn is_active(cheat: usize) -> bool {
@@ -56,6 +52,7 @@ pub use sa_core::bindings::hud_set_help_message;
 pub use crate::bindings::stats_increment_stat;
 pub use sa_core::bindings::text_get;
 pub use sa_stream::bindings::stream_peds_into_random_slots as streaming_stream_peds_into_random_slots;
+pub use sa_core::shared_globals::HAS_PLAYER_CHEATED;
 orig! {
     /// a cheat function from `m_aCheatFunctions` (cdecl, no arguments)
     pub fn call_cheat_fn(f: u32) = cdecl dyn => unported;

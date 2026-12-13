@@ -119,6 +119,8 @@ use sa_core::timer::SNAPSHOT_ACTIVE;
 use sa_world::world::common::CAM_VECTOR;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
+pub use sa_core::shared_globals::CUTSCENE_PROCESSING;
+pub use sa_core::shared_globals::THE_CAMERA_RW;
 
 sa_core::globals! {
     list GLOBALS;
@@ -138,8 +140,6 @@ sa_core::globals! {
     /// `.data` settings: `m_bColorEnable`, `m_bSpeedFX`, `m_bSpeedFXUserFlag`, `m_bSpeedFXUserFlagCurrentFrame`,
     /// `m_bWaterDepthDarkness`.
     pub static COLOR_ENABLE @ 0x8D518C: u8 = 1;
-    pub static CUTSCENE_PROCESSING @ 0xB5F852: u8 = 0;
-    pub static THE_CAMERA_RW @ 0xB6F97C: GPtr<u8> = GPtr::NULL;
     pub static MENU_SAVE_DONE @ 0xBA67A7: u8 = 0;
     pub static MENU_SAVE_PHOTOS @ 0xBA6830: u8 = 0;
     pub static GRAIN_ENABLE @ 0xC402B4: u8 = 0;

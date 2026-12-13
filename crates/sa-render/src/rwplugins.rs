@@ -35,17 +35,10 @@ sa_core::globals! {
     pub static ENV_MAP_ATM_OFFSET @ 0x8D12C8: i32 = -1;
     /// `CCustomCarEnvMapPipeline::ms_specularMapPluginOffset` (.data -1)
     pub static SPEC_MAP_OFFSET @ 0x8D12CC: i32 = -1;
-    /// `CCustomCarEnvMapPipeline::fakeEnvMapPipeMatData` (0xC bytes, .bss): two scale pairs (bytes),
-    /// shininess byte, pad, `renderFrameCounter` word, texture
-    pub static FAKE_ENV_MAP_MAT_DATA @ 0xC02D18: [u8; 0xC] = [0; 0xC];
-    /// `CCustomCarEnvMapPipeline::m_gEnvMapPipeMatDataPool` (CPool*, entries 0xC)
-    pub static ENV_MAT_POOL @ 0xC02D28: GPtr<u8> = GPtr::NULL;
     /// `CCustomCarEnvMapPipeline::m_gEnvMapPipeAtmDataPool` (CPool*, entries 0xC)
     pub static ENV_ATM_POOL @ 0xC02D2C: GPtr<u8> = GPtr::NULL;
     /// `CCustomCarEnvMapPipeline::m_gSpecMapPipeMatDataPool` (CPool*, entries 8)
     pub static SPEC_MAT_POOL @ 0xC02D30: GPtr<u8> = GPtr::NULL;
-    /// `BreakablePlugin` offset in RpGeometry (`g_BreakablePlugin`, .bss)
-    pub static BREAKABLE_OFFSET @ 0xBB4238: i32 = 0;
     /// `CCollisionPlugin::ms_offset` (RpClump, .bss)
     pub static COLLISION_OFFSET @ 0x9689DC: i32 = 0;
     /// `CVisibilityPlugins` sorted lists (`m_alphaList` 0xC88070 … `ms_weaponPedsForPC` 0xC88224,
@@ -101,6 +94,9 @@ pub use sa_rwcore::bindings::frame_register_plugin as rw_frame_register_plugin;
 pub use sa_rwcore::bindings::frame_register_plugin_stream as rw_frame_register_plugin_stream;
 pub use sa_rwcore::bindings::register_scheme_call as rt_anim_register_interpolation_scheme;
 pub use sa_core::bindings::crt_new_821195 as operator_new;
+pub use sa_core::shared_globals::BREAKABLE_OFFSET;
+pub use sa_core::shared_globals::FAKE_ENV_MAP_MAT_DATA;
+pub use sa_core::shared_globals::ENV_MAT_POOL;
 orig! {
     /// `RpClumpRegisterPluginStream` (0x74BE70)
     pub fn rp_clump_register_plugin_stream(id: u32, read: u32, write: u32, size: u32) -> i32 = cdecl 0x74BE70 => unported;

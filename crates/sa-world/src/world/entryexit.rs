@@ -17,14 +17,6 @@ sa_core::globals! {
     /// `CEntryExitManager::ms_entryExitStack` (`CEntryExit*[4]`; the code addresses entry `n - 1` as
     /// `0x96A71C + 4n`)
     pub static ENTRY_EXIT_STACK @ 0x96A720: [GPtr<u8>; 4] = [GPtr::NULL; 4];
-    /// `CEntryExitManager::ms_entryExitStackPosn`
-    pub static ENTRY_EXIT_STACK_POSN @ 0x96A7C4: i32 = 0;
-    /// `CEntryExitManager::ms_exitEnterState`
-    pub static EXIT_ENTER_STATE @ 0x96A7CC: i32 = 0;
-    /// `CEntryExitManager::mp_poolEntryExits`
-    pub static POOL_ENTRY_EXITS @ 0x96A7D8: GPtr<u8> = GPtr::NULL;
-    /// `CEntryExitManager::mp_QuadTree`
-    pub static ENTRY_EXIT_QUAD_TREE @ 0x96A7D0: GPtr<u8> = GPtr::NULL;
 }
 
 pub use crate::bindings::get_entry_exit_index;
@@ -34,6 +26,10 @@ pub use crate::bindings::ee_get_position_relative_to_outside_world as ee_get_pos
 pub use crate::bindings::set_entry_exit_flag as set_entry_exit_flag_call;
 pub use crate::bindings::world_test_sphere_against_world as test_sphere_against_world;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
+pub use sa_core::shared_globals::ENTRY_EXIT_STACK_POSN;
+pub use sa_core::shared_globals::EXIT_ENTER_STATE;
+pub use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
+pub use sa_core::shared_globals::POOL_ENTRY_EXITS;
 
 /// 0x858B8C: 0.5
 const F0_5: f32 = 0.5;

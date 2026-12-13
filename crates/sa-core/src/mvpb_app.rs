@@ -26,100 +26,15 @@ use sa_math::x87::X87;
 
 use crate::field::gu as g;
 
-/// `Scene.m_pRwCamera` (0xC1703C).
-const SCENE_CAMERA: u32 = 0xC1703C;
-/// `RsGlobal.maximumWidth` / `maximumHeight`.
-const RS_MAX_WIDTH: u32 = 0xC17044;
-const RS_MAX_HEIGHT: u32 = 0xC17048;
-/// `CDraw::ms_fFOV` (0x8D5038) and `CDraw::ms_fAspectRatio` (0xC3EFA4).
-const DRAW_FOV: u32 = 0x8D5038;
-const DRAW_ASPECT: u32 = 0xC3EFA4;
-/// `gColourTop` (RwRGBA, 0xB72CA0).
-const COLOUR_TOP: u32 = 0xB72CA0;
-/// `g_LastTickTime` (0xB72CA8).
-const LAST_TICK_TIME: u32 = 0xB72CA8;
-/// `FrontEndMenuManager` (0xBA6748): `m_bActivateMenuNextFrame` +0x33, `m_bMenuActive` +0x5C,
-/// `m_bWidescreenOn` +0x4B.
-const MENU: u32 = 0xBA6748;
-const MENU_ACTIVATE_NEXT_FRAME: u32 = 0xBA677B;
-const MENU_ACTIVE: u32 = 0xBA67A4;
-const MENU_WIDESCREEN_ON: u32 = 0xBA6793;
-/// `RsGlobal.quit` (0xC17050).
-const RS_QUIT: u32 = 0xC17050;
-/// `CCredits::bCreditsGoing` (0xC6E97C).
-const CREDITS_GOING: u32 = 0xC6E97C;
-/// `TheCamera` (0xB6F028) and fields: `m_pMat` +0x14 (0xB6F03C), placement position +0x4 (0xB6F02C),
-/// `m_nActiveCam` +0x59 (0xB6F081), `m_bWideScreenOn` +0x3D (0xB6F065), `m_nBlurType` +0x90
-/// (0xB6F0B8), `m_fScreenReductionPercentage` +0x144 (0xB6F16C), `m_mViewMatrix` +0xA04 (0xB6FA2C),
-/// `m_pRwCamera` +0x954 (0xB6F97C), `Cams[]` +0x174 (0x238 each; `Front.z` +0x30C from the camera,
-/// `Mode` +0x180).
-const THE_CAMERA: u32 = 0xB6F028;
-const CAMERA_MAT: u32 = 0xB6F03C;
-const CAMERA_PLACEMENT_POS: u32 = 0xB6F02C;
-const CAMERA_ACTIVE_CAM: u32 = 0xB6F081;
-const CAMERA_WIDESCREEN_ON: u32 = 0xB6F065;
-const CAMERA_BLUR_TYPE: u32 = 0xB6F0B8;
-const CAMERA_SCREEN_REDUCTION: u32 = 0xB6F16C;
 const CAMERA_VIEW_MATRIX: u32 = 0xB6FA2C;
-const CAMERA_RW_CAMERA: u32 = 0xB6F97C;
 /// `TheCamera.Cams[m_nActiveCam].Front.z` base (0xB6F334 + 0x238 * active).
 const CAM_FRONT_Z: u32 = 0xB6F334;
 /// `TheCamera.Cams[m_nActiveCam].Mode` base (int16, 0xB6F1A8 + 0x238 * active).
 const CAM_MODE: u32 = 0xB6F1A8;
-/// `AudioEngine` (0xB6BC90), `g_fx` (0xA9AE00), `g_breakMan` (0xBB4240), `g_interiorMan` (0xBAF670),
-/// `g_procObjMan` (0xBB7CB0), `g_waterCreatureMan` (0xC1DF30), `g_realTimeShadowMan` (0xC40350),
-/// `CLoadMonitor` instance (0xB72978), `CFireManager` `gFireManager` (0xB71F80), `ThePaths` (0x96F050),
-/// `CInterestingEvents` instance (0xC0B058), `CUserDisplay::OnscnTimer` (0xBA1788),
-/// `CVisibilityPlugins::ms_weaponPedsForPC` (0xC88224).
-const AUDIO_ENGINE: u32 = 0xB6BC90;
-const G_FX: u32 = 0xA9AE00;
-const G_BREAK_MAN: u32 = 0xBB4240;
-const G_INTERIOR_MAN: u32 = 0xBAF670;
-const G_PROC_OBJ_MAN: u32 = 0xBB7CB0;
-const G_WATER_CREATURE_MAN: u32 = 0xC1DF30;
-const G_REAL_TIME_SHADOW_MAN: u32 = 0xC40350;
-const LOAD_MONITOR: u32 = 0xB72978;
-const FIRE_MANAGER: u32 = 0xB71F80;
-const THE_PATHS: u32 = 0x96F050;
-const INTERESTING_EVENTS: u32 = 0xC0B058;
-const ONSCREEN_TIMER: u32 = 0xBA1788;
 const WEAPON_PEDS_FOR_PC: u32 = 0xC88224;
-/// `CReplay::Mode` (0xA43088; 1 = playback).
-const REPLAY_MODE: u32 = 0xA43088;
-/// `CCutsceneMgr::ms_running` (0xB5F851), `CCutsceneMgr::ms_cutsceneProcessing` (0xB5F852).
-const CUTSCENE_RUNNING: u32 = 0xB5F851;
-const CUTSCENE_PROCESSING: u32 = 0xB5F852;
-/// `CTimer::m_CodePause` (0xB7CB48), `m_UserPause` (0xB7CB49), `bSkipProcessThisFrame` (0xB7CB89),
-/// `ms_fTimeStep` (0xB7CB5C).
-const TIMER_CODE_PAUSE: u32 = 0xB7CB48;
-const TIMER_USER_PAUSE: u32 = 0xB7CB49;
-const TIMER_SKIP_PROCESS: u32 = 0xB7CB89;
-const TIMER_TIME_STEP: u32 = 0xB7CB5C;
-/// `CPointLights::NumLights` (0xC3F0D0), `CTheScripts::NumberOfIntroRectanglesThisFrame`-style counter
-/// reset by `CGame::Process` (0xC81450).
-const POINT_LIGHTS_NUM: u32 = 0xC3F0D0;
-const PROCESS_RESET_C81450: u32 = 0xC81450;
-/// `CInterestingEvents` flags byte (bit 0 = enabled, 0xC0B184).
-const INTERESTING_EVENTS_FLAGS: u32 = 0xC0B184;
-/// `CTimeCycle::m_CurrentStoredValue` (0xB79FD0) and the two per-entry float tables `CGame::Process`
-/// doubles into the stencil-shadow light vector (0xB79F90 x, 0xB79F50 y).
-const TC_CURRENT_STORED: u32 = 0xB79FD0;
-const TC_TABLE_X: u32 = 0xB79F90;
-const TC_TABLE_Y: u32 = 0xB79F50;
-/// `CWeather::LightningFlash` (0xC812CC), `CWeather::UnderWaterness` (0xC8132C).
-const WEATHER_LIGHTNING_FLASH: u32 = 0xC812CC;
-const WEATHER_UNDERWATERNESS: u32 = 0xC8132C;
 /// `CTimeCycle` current sky colours (int16 each: top R/G/B 0xB7C4C4.., bottom R/G/B ..0xB7C4CE),
 /// `CTimeCycle::m_CurrentColours.m_fFarClip` (0xB7C4F0), `m_fFogStart` (0xB7C4F4).
 const TC_SKY_TOP_RED: u32 = 0xB7C4C4;
-const TC_FAR_CLIP: u32 = 0xB7C4F0;
-const TC_FOG_START: u32 = 0xB7C4F4;
-/// `CMirrors::TypeOfMirror` (0xC7C724), `CMirrors::bRenderingReflection` (0xC7C728).
-const MIRRORS_TYPE: u32 = 0xC7C724;
-const MIRRORS_RENDERING_REFLECTION: u32 = 0xC7C728;
-/// `CHeli::NumberOfSearchLights` (0xC1C96C), `CTheScripts::NumberOfScriptSearchLights` (int16 0xA90830).
-const HELI_NUM_SEARCHLIGHTS: u32 = 0xC1C96C;
-const SCRIPT_NUM_SEARCHLIGHTS: u32 = 0xA90830;
 
 /// `.rdata` constants (f32 bits): 0x8631D4 pi/360, 0x858B8C 0.5, 0x858B50 0.0, 0x858C84 0.25,
 /// 0x858B38 0.02, 0x859524 1/448, 0x859520 1/640, 0x85A994 180.0, 0x858F98 170.0, 0x863B34 210.0.
@@ -137,9 +52,6 @@ mod k {
     pub const MINUS_1_5: u32 = 0xBFC0_0000;
 }
 
-/// `.data` floats `RenderScene` multiplies (2.0 at 0x8CD4F0, 2^-24 at 0x8CD4EC).
-const NEAR_K1: u32 = 0x8CD4F0;
-const NEAR_K2: u32 = 0x8CD4EC;
 
 use crate::bindings::audio_engine_service;
 use crate::bindings::camera_get_screen_fade_status;
@@ -325,6 +237,33 @@ use crate::bindings::camera_process;
 use crate::bindings::camera_process_fade;
 use crate::bindings::pop_cycle_update;
 use crate::bindings::interior_man_update;
+
+crate::globals! {
+    list GLOBALS;
+    pub static NEAR_K2 @ 0x8CD4EC: f32 = 5.9604645e-08;
+    /// `.data` floats `RenderScene` multiplies (2.0 at 0x8CD4F0, 2^-24 at 0x8CD4EC).
+    pub static NEAR_K1 @ 0x8CD4F0: f32 = 2.0;
+    /// `TheScripts::NumberOfScriptSearchLights`
+    pub static SCRIPT_NUM_SEARCHLIGHTS @ 0xA90830: u16 = 0;
+    pub static CAMERA_BLUR_TYPE @ 0xB6F0B8: u32 = 0;
+    pub static CAMERA_SCREEN_REDUCTION @ 0xB6F16C: f32 = 0.0;
+    /// `g_LastTickTime` (0xB72CA8).
+    pub static LAST_TICK_TIME @ 0xB72CA8: u32 = 0;
+    /// `TimeCycle::m_fShadowFrontY`
+    pub static TC_TABLE_Y @ 0xB79F50: [f32; 16] = [0.0; 16];
+    /// `TimeCycle::m_fShadowFrontX`
+    pub static TC_TABLE_X @ 0xB79F90: [f32; 16] = [0.0; 16];
+    pub static TC_FAR_CLIP @ 0xB7C4F0: u32 = 0;
+    pub static TC_FOG_START @ 0xB7C4F4: f32 = 0.0;
+    /// `CInterestingEvents` flags byte (bit 0 = enabled, 0xC0B184).
+    pub static INTERESTING_EVENTS_FLAGS @ 0xC0B184: u8 = 0;
+    /// `LoadMonitor::g_LoadMonitor`
+    pub static LOAD_MONITOR @ 0xB72978: [u8; 0x2B0] = [0; 0x2B0];
+    /// `UserDisplay::OnscnTimer`
+    pub static ONSCREEN_TIMER @ 0xBA1788: [u8; 0x154] = [0; 0x154];
+    /// `InterestingEvents::g_InterestingEvents`
+    pub static INTERESTING_EVENTS @ 0xC0B058: [u8; 0x158] = [0; 0x158];
+}
 orig! {
     fn car_ctrl_prune_vehicles_of_interest() = cdecl 0x423F10 => unported;
     fn garages_update() = cdecl 0x44C8C0 => unported;
@@ -369,18 +308,18 @@ orig! {
 }
 
 pub fn camera() -> GPtr<u8> {
-    g::<GPtr<u8>>(SCENE_CAMERA).read()
+    crate::platform::SCENE_CAMERA.get()
 }
 
 /// `CameraSize(Scene.m_pRwCamera, NULL, tan(CDraw::ms_fFOV * pi/360), CDraw::ms_fAspectRatio)`: FPTAN of
 /// the x87 product, the tangent rounded to f32 by `fstp dword [esp]` (the `1.0` FPTAN pushes is popped).
 fn camera_size_from_fov(cam: GPtr<u8>) {
     let view = view_window();
-    camera_size(cam, GPtr::NULL, f32::from_bits(view), f32::from_bits(g::<u32>(DRAW_ASPECT).read()));
+    camera_size(cam, GPtr::NULL, f32::from_bits(view), f32::from_bits(crate::platform::ASPECT_RATIO.ptr().cast::<u32>().read()));
 }
 
 fn view_window() -> u32 {
-    let arg = X87::from_f32(g::<f32>(DRAW_FOV).read()).fmul_m(f32::from_bits(k::PI_OVER_360));
+    let arg = X87::from_f32(crate::common::DRAW_FOV.get()).fmul_m(f32::from_bits(k::PI_OVER_360));
     // |arg| < 2^63 always for a float FOV times pi/360 that is finite; FPTAN leaves ST0 unchanged
     // (and pushes nothing) otherwise, which this model treats as the argument itself.
     let t = arg.fptan().map_or(arg, |(t, _one)| t);
@@ -390,8 +329,8 @@ fn view_window() -> u32 {
 /// The camera position `TheCamera.GetPosition()`: `&m_pMat->pos` (+0x30) when `m_pMat`, else the
 /// placement position (`TheCamera` +0x4).
 fn camera_position_ptr() -> GPtr<u8> {
-    let m = g::<GPtr<u8>>(CAMERA_MAT).read();
-    if m.is_null() { g(CAMERA_PLACEMENT_POS) } else { m.byte_add(0x30) }
+    let m = crate::shared_globals::CAM_ENTITY.get();
+    if m.is_null() { crate::shared_globals::CAM_VECTOR.ptr().cast() } else { m.byte_add(0x30) }
 }
 
 /// `Game::FrontendIdle()` (0x53E770): `CDraw::CalculateAspectRatio` (result popped), `CTimer::Update`,
@@ -414,30 +353,30 @@ pub fn frontend_idle() {
     sprite2d_init_per_frame();
     font_init_per_frame();
     pad_update_pads();
-    if g::<u8>(MENU_ACTIVATE_NEXT_FRAME).read() != 0 {
-        g::<u8>(MENU_ACTIVE).write(1);
+    if crate::game::MENU_ACTIVATE_NEXT_FRAME.ptr().cast::<u8>().read() != 0 {
+        crate::game::MENU_ACTIVE.ptr().cast::<u8>().write(1);
     }
-    menu_process(g(MENU));
-    if g::<u32>(RS_QUIT).read() != 0 {
+    menu_process(crate::input::FRONT_END_MENU_MANAGER.ptr().cast());
+    if crate::platform::RS_QUIT.ptr().cast::<u32>().read() != 0 {
         return;
     }
-    audio_engine_service(g(AUDIO_ENGINE));
+    audio_engine_service(crate::shared_globals::AUDIO_ENGINE.ptr().cast());
     camera_size_from_fov(camera());
     vis_set_render_ware_camera(camera());
-    rw_camera_clear(camera(), g(COLOUR_TOP), 2);
+    rw_camera_clear(camera(), crate::game::G_COLOUR_TOP.ptr().cast(), 2);
     if rs_camera_begin_update(camera()) == 0 {
         return;
     }
     defined_state();
-    if g::<u8>(MENU_ACTIVE).read() != 0 {
-        menu_draw_front_end(g(MENU));
+    if crate::game::MENU_ACTIVE.ptr().cast::<u8>().read() != 0 {
+        menu_draw_front_end(crate::input::FRONT_END_MENU_MANAGER.ptr().cast());
     }
     securom_state_display();
     do_fade();
     hud_draw_after_fade();
     messages_display(0);
     font_draw_fonts();
-    if g::<u8>(CREDITS_GOING).read() != 0 && g::<u8>(MENU_ACTIVE).read() == 0 {
+    if crate::shared_globals::CREDITS_ON.get() != 0 && crate::game::MENU_ACTIVE.ptr().cast::<u8>().read() == 0 {
         credits_render_credits();
     }
     font_draw_fonts();
@@ -482,8 +421,8 @@ pub fn do_rw_stuff_start_of_frame(
     if alpha as u16 != 0 {
         let mut rect = [
             0.0f32,
-            X87::from_i32(g::<i32>(RS_MAX_HEIGHT).read()).to_f32(),
-            X87::from_i32(g::<i32>(RS_MAX_WIDTH).read()).to_f32(),
+            X87::from_i32(crate::platform::RS_MAXIMUM_HEIGHT.get()).to_f32(),
+            X87::from_i32(crate::platform::RS_MAXIMUM_WIDTH.get()).to_f32(),
             0.0,
         ];
         let t = GPtr::from_raw(top.as_mut_ptr());
@@ -502,15 +441,15 @@ pub fn do_rw_stuff_start_of_frame(
        route = "L3-only", hazards = "x87-transcendental",
        recs = "grove-walk", note = "bool in AL (Game::Idle tests AL only)")]
 pub fn do_rw_stuff_start_of_frame_horizon(_a: u32, _b: u32, _c: u32, _d: u32, _e: u32, _f: u32, _g: u32) -> u8 {
-    let arg = X87::from_f32(g::<f32>(DRAW_FOV).read())
+    let arg = X87::from_f32(crate::common::DRAW_FOV.get())
         .fmul_m(f32::from_bits(k::PI_OVER_360))
         .to_f32();
     let _ = draw_calculate_aspect_ratio() as f32;
     let a = X87::from_f32(arg);
     let view = a.fptan().map_or(a, |(t, _)| t).to_f32().to_bits();
-    camera_size(camera(), GPtr::NULL, f32::from_bits(view), f32::from_bits(g::<u32>(DRAW_ASPECT).read()));
+    camera_size(camera(), GPtr::NULL, f32::from_bits(view), f32::from_bits(crate::platform::ASPECT_RATIO.ptr().cast::<u32>().read()));
     vis_set_render_ware_camera(camera());
-    rw_camera_clear(camera(), g(COLOUR_TOP), 6);
+    rw_camera_clear(camera(), crate::game::G_COLOUR_TOP.ptr().cast(), 6);
     if rs_camera_begin_update(camera()) == 0 {
         return 0;
     }
@@ -547,40 +486,40 @@ pub fn idle(param: GPtr<u8>) {
     loop {
         let c = timer_cycles_idle_wait();
         let per = timer_get_cycles_per_millisecond();
-        if (c / per).wrapping_sub(g::<u32>(LAST_TICK_TIME).read()) >= 14 {
+        if (c / per).wrapping_sub(LAST_TICK_TIME.get()) >= 14 {
             break;
         }
     }
     let c = timer_cycles_idle_last_tick();
     let per = timer_get_cycles_per_millisecond();
-    g::<u32>(LAST_TICK_TIME).write(c / per);
+    LAST_TICK_TIME.set(c / per);
     timer_update();
     sprite2d_init_per_frame();
     font_init_per_frame();
-    g::<u32>(POINT_LIGHTS_NUM).write(0);
+    crate::shared_globals::NUM_LIGHTS.ptr().cast::<u32>().write(0);
     game_process_o();
-    audio_engine_service(g(AUDIO_ENGINE));
-    set_lights_with_time_of_day_colour(g::<GPtr<u8>>(0xC17038).read());
+    audio_engine_service(crate::shared_globals::AUDIO_ENGINE.ptr().cast());
+    set_lights_with_time_of_day_colour(crate::game::SCENE_WORLD.get());
     if param.is_null() {
         return;
     }
-    let world_frame = g::<u8>(MENU_ACTIVE).read() == 0 && camera_get_screen_fade_status(g(THE_CAMERA)) as i32 != 2;
+    let world_frame = crate::game::MENU_ACTIVE.ptr().cast::<u8>().read() == 0 && camera_get_screen_fade_status(crate::shared_globals::THE_CAMERA.ptr().cast()) as i32 != 2;
     if world_frame {
         let mut pos = [
-            X87::from_i32(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(f32::from_bits(k::HALF)).to_f32(),
-            X87::from_i32(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(f32::from_bits(k::HALF)).to_f32(),
+            X87::from_i32(crate::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f32::from_bits(k::HALF)).to_f32(),
+            X87::from_i32(crate::platform::RS_MAXIMUM_HEIGHT.get()).fmul_m(f32::from_bits(k::HALF)).to_f32(),
         ];
         rs_mouse_set_pos(GPtr::from_raw(pos.as_mut_ptr()).cast());
         renderer_construct_render_list();
         renderer_pre_render();
         world_process_peds_after_pre_render();
         if crate::options::enabled(crate::options::Feature::RealTimeShadows) {
-            real_time_shadow_man_update(g(G_REAL_TIME_SHADOW_MAN));
+            real_time_shadow_man_update(crate::game::RT_SHADOW_INITIALISED.ptr().cast());
         }
         mirrors_before_main_render();
-        let ok = if g::<u8>(WEATHER_LIGHTNING_FLASH).read() != 0 {
+        let ok = if crate::light::WEATHER_LIGHTNING_FLASH.ptr().cast::<u8>().read() != 0 {
             // fog red/green/blue (0xB7C4CA/CC/CE) = 255
-            g::<u16>(0xB7C4CA).write(0xFF);
+            crate::input::TC_DEFINED_STATE_RGB.ptr().cast::<u16>().write(0xFF);
             g::<u16>(0xB7C4CC).write(0xFF);
             g::<u16>(0xB7C4CE).write(0xFF);
             do_rw_stuff_start_of_frame_horizon_o(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)
@@ -592,48 +531,48 @@ pub fn idle(param: GPtr<u8>) {
             return;
         }
         defined_state();
-        rw_camera_set_far_clip_plane(camera(), f32::from_bits(g::<u32>(TC_FAR_CLIP).read()));
+        rw_camera_set_far_clip_plane(camera(), f32::from_bits(TC_FAR_CLIP.get()));
         // `fld [fogStart]; fstp [cam+0x88]`: a plain float copy
-        let fog = g::<f32>(TC_FOG_START).read();
+        let fog = TC_FOG_START.get();
         camera().byte_add(0x88).cast::<f32>().write(X87::from_f32(fog).to_f32());
         mirrors_render_mirror_buffer();
         render_scene_o();
         vis_render_weapon_peds_for_pc();
         link_list_clear_o(g(WEAPON_PEDS_FOR_PC));
         render_effects_o();
-        let blur = g::<u32>(CAMERA_BLUR_TYPE).read();
+        let blur = CAMERA_BLUR_TYPE.get();
         if (blur == 0 || blur == 2)
-            && !X87::from_f32(g::<f32>(CAMERA_SCREEN_REDUCTION).read())
+            && !X87::from_f32(CAMERA_SCREEN_REDUCTION.get())
                 .fcom(X87::from_f32(f32::from_bits(k::ZERO)))
                 .test_any(0x41)
         {
-            camera_set_motion_blur_alpha(g(THE_CAMERA), 0x96);
+            camera_set_motion_blur_alpha(crate::shared_globals::THE_CAMERA.ptr().cast(), 0x96);
         }
-        camera_render_motion_blur(g(THE_CAMERA));
+        camera_render_motion_blur(crate::shared_globals::THE_CAMERA.ptr().cast());
         render_2d_stuff_o();
     } else {
         let _ = draw_calculate_aspect_ratio() as f32;
         let view = view_window();
-        camera_size(camera(), GPtr::NULL, f32::from_bits(view), f32::from_bits(g::<u32>(DRAW_ASPECT).read()));
+        camera_size(camera(), GPtr::NULL, f32::from_bits(view), f32::from_bits(crate::platform::ASPECT_RATIO.ptr().cast::<u32>().read()));
         vis_set_render_ware_camera(camera());
-        rw_camera_clear(camera(), g(COLOUR_TOP), 2);
+        rw_camera_clear(camera(), crate::game::G_COLOUR_TOP.ptr().cast(), 2);
         if rs_camera_begin_update(camera()) == 0 {
             return;
         }
     }
-    if g::<u8>(MENU_ACTIVE).read() != 0 {
-        menu_draw_front_end(g(MENU));
+    if crate::game::MENU_ACTIVE.ptr().cast::<u8>().read() != 0 {
+        menu_draw_front_end(crate::input::FRONT_END_MENU_MANAGER.ptr().cast());
     }
     rw_render_state_set(1, 0);
     do_fade();
     hud_draw_after_fade();
     messages_display(0);
     font_draw_fonts();
-    if g::<u8>(CREDITS_GOING).read() != 0 {
-        if g::<u8>(MENU_ACTIVE).read() == 0 {
+    if crate::shared_globals::CREDITS_ON.get() != 0 {
+        if crate::game::MENU_ACTIVE.ptr().cast::<u8>().read() == 0 {
             credits_render_credits();
         }
-        if g::<u8>(CREDITS_GOING).read() != 0 && g::<u8>(MENU_ACTIVE).read() == 0 {
+        if crate::shared_globals::CREDITS_ON.get() != 0 && crate::game::MENU_ACTIVE.ptr().cast::<u8>().read() == 0 {
             credits_render_credits();
         }
     }
@@ -669,7 +608,7 @@ fn now_ms() -> u32 {
        recs = "grove-walk", note = "the update orchestrator; timing via the cycle timer (virtual clock in determinism mode)")]
 pub fn game_process() {
     pad_update_pads();
-    load_monitor_begin_frame(g(LOAD_MONITOR));
+    load_monitor_begin_frame(LOAD_MONITOR.ptr().cast());
     let start = now_ms();
     streaming_update();
     let mut t = now_ms().wrapping_sub(start);
@@ -677,15 +616,15 @@ pub fn game_process() {
     if crate::options::enabled(crate::options::Feature::Cutscenes) {
         cutscene_mgr_update();
     }
-    if g::<u8>(CUTSCENE_PROCESSING).read() == 0 && g::<u8>(TIMER_CODE_PAUSE).read() == 0 {
-        menu_process(g(MENU));
+    if crate::shared_globals::CUTSCENE_PROCESSING.get() == 0 && crate::timer::CODE_PAUSE.ptr().cast::<u8>().read() == 0 {
+        menu_process(crate::input::FRONT_END_MENU_MANAGER.ptr().cast());
     }
     zones_update();
     cover_update();
     let p = camera_position_ptr().cast::<u32>();
     audio_zones_update(0, p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read());
-    g::<u32>(PROCESS_RESET_C81450).write(0);
-    if g::<u8>(TIMER_USER_PAUSE).read() == 0 && g::<u8>(TIMER_CODE_PAUSE).read() == 0 {
+    crate::shared_globals::WIND_NUMBER.ptr().cast::<u32>().write(0);
+    if crate::timer::USER_PAUSE.ptr().cast::<u8>().read() == 0 && crate::timer::CODE_PAUSE.ptr().cast::<u8>().read() == 0 {
         sprite2d_set_recip_near_clip();
         sprite2d_init_per_frame();
         font_init_per_frame();
@@ -696,7 +635,7 @@ pub fn game_process() {
         weather_update();
         scripts_process();
         collision_update();
-        path_find_update_streaming(g(THE_PATHS), 0);
+        path_find_update_streaming(crate::gameinit::THE_PATHS.ptr().cast(), 0);
         train_update_trains();
         heli_update_helis();
         darkel_update();
@@ -705,7 +644,7 @@ pub fn game_process() {
         wanted_update_each_frame();
         creeping_fire_update();
         set_pieces_update();
-        fire_manager_update(g(FIRE_MANAGER));
+        fire_manager_update(crate::shared_globals::FIRE_MANAGER.ptr().cast());
         if t < 4 {
             let s = now_ms();
             population_update(1);
@@ -714,10 +653,10 @@ pub fn game_process() {
             population_update(0);
         }
         weapon_update_weapons();
-        if g::<u8>(CUTSCENE_RUNNING).read() == 0 && crate::options::enabled(crate::options::Feature::CarGenerators) {
+        if crate::shared_globals::CUTSCENE_RUNNING.get() == 0 && crate::options::enabled(crate::options::Feature::CarGenerators) {
             car_generators_process();
         }
-        if g::<u8>(REPLAY_MODE).read() != 1 {
+        if crate::shared_globals::REPLAY_MODE.get() != 1 {
             cranes_update_cranes();
         }
         clouds_update();
@@ -728,8 +667,8 @@ pub fn game_process() {
             replay_update();
         }
         world_process();
-        load_monitor_end_frame(g(LOAD_MONITOR));
-        if g::<u8>(TIMER_SKIP_PROCESS).read() == 0 {
+        load_monitor_end_frame(LOAD_MONITOR.ptr().cast());
+        if crate::timer::SKIP_PROCESS_THIS_FRAME.ptr().cast::<u8>().read() == 0 {
             pickups_update();
             car_ctrl_prune_vehicles_of_interest();
             garages_update();
@@ -742,16 +681,16 @@ pub fn game_process() {
         post_effects_update();
         time_cycle_update();
         pop_cycle_update();
-        if g::<u8>(INTERESTING_EVENTS_FLAGS).read() & 1 != 0 {
-            interesting_events_scan_for_nearby_entities(g(INTERESTING_EVENTS));
+        if INTERESTING_EVENTS_FLAGS.get() & 1 != 0 {
+            interesting_events_scan_for_nearby_entities(INTERESTING_EVENTS.ptr().cast());
         }
         if replay_should_standard_camera_be_processed() != 0 {
-            camera_process(g(THE_CAMERA));
+            camera_process(crate::shared_globals::THE_CAMERA.ptr().cast());
         } else {
-            camera_process_fade(g(THE_CAMERA));
+            camera_process_fade(crate::shared_globals::THE_CAMERA.ptr().cast());
         }
         cull_zones_update();
-        if g::<u8>(REPLAY_MODE).read() != 1 {
+        if crate::shared_globals::REPLAY_MODE.get() != 1 {
             game_logic_update();
             gang_wars_update();
         }
@@ -767,9 +706,9 @@ pub fn game_process() {
             plant_mgr_update(camera_position_ptr());
         }
         custom_building_renderer_update();
-        let i = g::<i32>(TC_CURRENT_STORED).read();
-        let xv = X87::from_f32(g::<f32>(TC_TABLE_X).wrapping_index(i).read());
-        let yv = X87::from_f32(g::<f32>(TC_TABLE_Y).wrapping_index(i).read());
+        let i = crate::shared_globals::CURRENT_STORED_VALUE.ptr().cast::<i32>().read();
+        let xv = X87::from_f32(TC_TABLE_X.ptr().cast::<f32>().wrapping_index(i).read());
+        let yv = X87::from_f32(TC_TABLE_Y.ptr().cast::<f32>().wrapping_index(i).read());
         let mut light = [
             xv.fadd(xv).to_f32(),
             yv.fadd(yv).to_f32(),
@@ -777,7 +716,7 @@ pub fn game_process() {
         ];
         stencil_shadows_set_light(GPtr::from_raw(light.as_mut_ptr()).cast());
         stencil_shadows_process(camera_position_ptr());
-        if g::<u8>(REPLAY_MODE).read() != 1 {
+        if crate::shared_globals::REPLAY_MODE.get() != 1 {
             if t < 4 && crate::options::enabled(crate::options::Feature::RandomTraffic) {
                 car_ctrl_generate_random_cars();
             }
@@ -786,16 +725,16 @@ pub fn game_process() {
             car_ctrl_remove_cars_if_the_pool_gets_full();
         }
         let step = || {
-            X87::from_f32(g::<f32>(TIMER_TIME_STEP).read())
+            X87::from_f32(crate::timer::TIME_STEP.get())
                 .fmul_m(f32::from_bits(k::FIFTIETH))
                 .to_f32()
                 .to_bits()
         };
-        fx_update(g(G_FX), g::<GPtr<u8>>(CAMERA_RW_CAMERA).read(), step());
-        break_man_update(g(G_BREAK_MAN), g::<u32>(TIMER_TIME_STEP).read());
-        interior_man_update(g(G_INTERIOR_MAN));
-        proc_obj_man_update(g(G_PROC_OBJ_MAN));
-        water_creature_man_update(g(G_WATER_CREATURE_MAN), step());
+        fx_update(crate::gameinit::FX.ptr().cast(), crate::shared_globals::THE_CAMERA_RW.get(), step());
+        break_man_update(crate::game::BREAK_MAN.ptr().cast(), crate::timer::TIME_STEP.ptr().cast::<u32>().read());
+        interior_man_update(crate::gameinit::INTERIOR_MAN.ptr().cast());
+        proc_obj_man_update(crate::shared_globals::PROC_OBJ_MAN.ptr().cast());
+        water_creature_man_update(crate::shared_globals::WATER_CREATURE_MANAGER.ptr().cast(), step());
     }
     water_level_pre_render_water();
 }
@@ -829,7 +768,7 @@ mod rs {
        route = "L3-only", hazards = "none",
        recs = "grove-walk", note = "render orchestrator; the near-plane offset is x87 arithmetic (X87 model)")]
 pub fn render_scene() {
-    let uw = X87::from_f32(g::<f32>(WEATHER_UNDERWATERNESS).read());
+    let uw = X87::from_f32(crate::shared_globals::UNDER_WATERNESS.get());
     let not_above = uw.fcom(X87::from_f32(f32::from_bits(k::ZERO))).test_any(0x41);
     // bl = 1 when UnderWaterness > 0 (i.e. NOT "under water" in gta-reversed's inverted naming)
     let above = !not_above;
@@ -837,7 +776,7 @@ pub fn render_scene() {
     rw_render_state_set(rs::ZTESTENABLE, 0);
     rw_render_state_set(rs::ZWRITEENABLE, 0);
     rw_render_state_set(rs::VERTEXALPHAENABLE, 0);
-    if g::<u32>(MIRRORS_TYPE).read() == 0 {
+    if crate::shared_globals::M_TYPE.get() == 0 {
         moving_things_render_before_clouds();
         clouds_render();
     }
@@ -848,7 +787,7 @@ pub fn render_scene() {
     renderer_render_roads();
     coronas_render_reflections();
     renderer_render_everything_bar_roads();
-    break_man_render(g(G_BREAK_MAN), 0);
+    break_man_render(crate::game::BREAK_MAN.ptr().cast(), 0);
     renderer_render_fading_in_underwater_entities();
     if !above {
         rw_render_state_set(rs::CULLMODE, 1);
@@ -856,9 +795,9 @@ pub fn render_scene() {
         rw_render_state_set(rs::CULLMODE, 2);
     }
     renderer_render_fading_in_entities();
-    if g::<u8>(MIRRORS_RENDERING_REFLECTION).read() == 0 {
-        let active = g::<u8>(CAMERA_ACTIVE_CAM).read() as u32;
-        let kk = X87::from_f32(g::<f32>(NEAR_K1).read()).fmul_m(g::<f32>(NEAR_K2).read());
+    if crate::shared_globals::RENDERING_REFLECTION.get() == 0 {
+        let active = crate::input::CAMERA_ACTIVE_CAM.get() as u32;
+        let kk = X87::from_f32(NEAR_K1.get()).fmul_m(NEAR_K2.get());
         let cam = camera();
         let near = cam.byte_add(0x80).cast::<f32>().read();
         let near_f = X87::from_f32(near).to_f32();
@@ -886,10 +825,10 @@ pub fn render_scene() {
         rw_camera_set_near_clip_plane(camera(), f32::from_bits(near_f.to_bits()));
         rw_camera_begin_update(camera());
     }
-    break_man_render(g(G_BREAK_MAN), 1);
+    break_man_render(crate::game::BREAK_MAN.ptr().cast(), 1);
     plant_mgr_render();
     rw_render_state_set(rs::CULLMODE, 1);
-    if g::<u32>(MIRRORS_TYPE).read() == 0 {
+    if crate::shared_globals::M_TYPE.get() == 0 {
         clouds_render_bottom_from_height();
         weather_render_rain_streaks();
         coronas_render_sun_reflection();
@@ -920,19 +859,19 @@ pub fn render_effects() {
     moving_things_render();
     vis_render_really_draw_last_objects();
     coronas_render();
-    fx_render(g::<GPtr<u8>>(CAMERA_RW_CAMERA).read(), 0);
+    fx_render(crate::shared_globals::THE_CAMERA_RW.get(), 0);
     water_cannons_render();
     water_level_render_water_fog();
     clouds_moving_fog_render();
     clouds_volumetric_clouds_render();
-    if g::<u32>(HELI_NUM_SEARCHLIGHTS).read() != 0 || g::<u16>(SCRIPT_NUM_SEARCHLIGHTS).read() != 0 {
+    if crate::shared_globals::NUMBER_OF_SEARCH_LIGHTS.get() != 0 || SCRIPT_NUM_SEARCHLIGHTS.get() != 0 {
         heli_pre_search_light_cone();
         heli_render_all_heli_search_lights();
         scripts_render_all_search_lights();
         heli_post_search_light_cone();
     }
     weapon_effects_render();
-    if g::<u8>(REPLAY_MODE).read() != 1 && pad_get_pad(0).byte_add(0x10E).cast::<u16>().read() == 0 {
+    if crate::shared_globals::REPLAY_MODE.get() != 1 && pad_get_pad(0).byte_add(0x10E).cast::<u16>().read() == 0 {
         ped_draw_triangle_for_mouse_recruit_ped(find_player_ped(-1));
     }
     special_fx_render();
@@ -970,8 +909,8 @@ pub fn render_2d_stuff() {
     replay_display();
     fun_0060f8c0();
     pickups_render_pick_up_text();
-    if g::<u8>(CAMERA_WIDESCREEN_ON).read() != 0 && g::<u8>(MENU_WIDESCREEN_ON).read() == 0 {
-        camera_draw_borders_for_wide_screen(g(THE_CAMERA));
+    if crate::shared_globals::CAMERA_WIDE_SCREEN_ON.get() != 0 && crate::shared_globals::MENU_WIDESCREEN.get() == 0 {
+        camera_draw_borders_for_wide_screen(crate::shared_globals::THE_CAMERA.ptr().cast());
     }
     let ped = find_player_ped(-1);
     let weapon = if ped.is_null() {
@@ -980,7 +919,7 @@ pub fn render_2d_stuff() {
         let slot = ped.byte_add(0x718).cast::<i8>().read() as i32;
         ped.byte_add(0x5A0 + slot as isize * 0x1C).cast::<u32>().read()
     };
-    let active = g::<u8>(CAMERA_ACTIVE_CAM).read() as u32;
+    let active = crate::input::CAMERA_ACTIVE_CAM.get() as u32;
     let mode = g::<u16>(CAM_MODE + active * 0x238).read();
     let first_person = matches!(mode, 7 | 0x27 | 8 | 0x28 | 0x2E | 0x2D);
     if (weapon == 0x22 || weapon == 0x13) && first_person {
@@ -988,8 +927,8 @@ pub fn render_2d_stuff() {
         rgba_ctor(GPtr::from_raw(black.as_mut_ptr()), 0, 0, 0, 0xFF);
         let bl = GPtr::from_raw(black.as_mut_ptr());
         let half = |n: i32| (n - (n >> 31)) >> 1;
-        let w = g::<i32>(RS_MAX_WIDTH).read();
-        let h = g::<i32>(RS_MAX_HEIGHT).read();
+        let w = crate::platform::RS_MAXIMUM_WIDTH.get();
+        let h = crate::platform::RS_MAXIMUM_HEIGHT.get();
         let (k_top, k_bottom) = if weapon == 0x13 { (k::K180, k::K170) } else { (k::K210, k::K210) };
         // top band: CRect(0, h/2 - h*(1/448)*k_top, w, 0)
         let top = X87::from_i32(half(h))
@@ -1018,10 +957,10 @@ pub fn render_2d_stuff() {
         let mut r = [rr.to_f32(), X87::from_i32(h).to_f32(), ww.to_f32(), 0.0];
         sprite2d_draw_rect(GPtr::from_raw(r.as_mut_ptr()).cast(), bl);
     }
-    audio_engine_display_radio_station_name(g(AUDIO_ENGINE));
+    audio_engine_display_radio_station_name(crate::shared_globals::AUDIO_ENGINE.ptr().cast());
     hud_draw();
     special_fx_render_2d_fxs();
-    onscreen_timer_process_for_display(g(ONSCREEN_TIMER));
+    onscreen_timer_process_for_display(ONSCREEN_TIMER.ptr().cast());
     messages_display(1);
     darkel_draw_messages();
     garages_print_messages();

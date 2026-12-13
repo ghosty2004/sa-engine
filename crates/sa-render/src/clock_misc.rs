@@ -8,19 +8,19 @@ use sa_core::field::g;
 use sa_core::light::CLOCK_HOURS;
 use sa_core::light::CLOCK_MINUTES;
 use sa_core::light::CLOCK_SECONDS;
+pub use sa_core::shared_globals::LAST_TICK;
+pub use sa_core::shared_globals::MS_PER_MINUTE;
+pub use sa_core::shared_globals::MONTH;
+pub use sa_core::shared_globals::DAY;
+pub use sa_core::shared_globals::WEEKDAY;
+pub use sa_core::shared_globals::STORED_CLOCK_MONTHS;
+pub use sa_core::shared_globals::STORED_CLOCK_DAYS;
+pub use sa_core::shared_globals::STORED_CLOCK_HOURS;
+pub use sa_core::shared_globals::STORED_CLOCK_MINUTES;
 
 sa_core::globals! {
     list GLOBALS;
     pub static STORED_CLOCK_SECONDS @ 0xB70148: u16 = 0;
-    pub static STORED_CLOCK_MINUTES @ 0xB7014A: u8 = 0;
-    pub static STORED_CLOCK_HOURS @ 0xB7014B: u8 = 0;
-    pub static STORED_CLOCK_DAYS @ 0xB7014C: u8 = 0;
-    pub static STORED_CLOCK_MONTHS @ 0xB7014D: u8 = 0;
-    pub static WEEKDAY @ 0xB7014E: u8 = 0;
-    pub static DAY @ 0xB70154: u8 = 0;
-    pub static MONTH @ 0xB70155: u8 = 0;
-    pub static LAST_TICK @ 0xB70158: u32 = 0;
-    pub static MS_PER_MINUTE @ 0xB7015C: u32 = 0;
 }
 
 

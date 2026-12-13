@@ -16,7 +16,6 @@ use sa_world::views::VehicleFlags;
 sa_core::globals! {
     list GLOBALS;
     pub static HELIS @ 0xC1C964: [GPtr<u8>; 2] = [GPtr::NULL; 2];
-    pub static NUMBER_OF_SEARCH_LIGHTS @ 0xC1C96C: u32 = 0;
     pub static HELI_SEARCH_LIGHTS @ 0xC1C990: [[u32; 0x13]; 4] = [[0; 0x13]; 4];
     pub static POLICE_HELIS_ALLOWED @ 0x8D338C: u8 = 1;
     pub static PLANE_GEN @ 0xC1CADC: [u32; 2] = [0; 2];
@@ -24,6 +23,7 @@ sa_core::globals! {
 }
 
 pub use crate::bindings::dm_reset_damage_status as reset_damage_status;
+pub use sa_core::shared_globals::NUMBER_OF_SEARCH_LIGHTS;
 orig! {
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }

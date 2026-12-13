@@ -34,6 +34,7 @@ use crate::climb_test::{AT_EDGE_OFFSET_HORZ, AT_EDGE_OFFSET_VERT};
 use crate::common::*;
 use crate::views::{PedIntelligence, TaskSimpleClimb};
 use sa_world::world::cworld::CURRENT_SCAN_CODE;
+pub use sa_core::shared_globals::EDGE_MATRIX;
 
 orig! {
     /// `CTaskSimpleClimb::CreateColModel()` (0x67A890)
@@ -50,9 +51,6 @@ sa_core::globals! {
     pub static STAND_UP_COL_MODEL @ 0xC19548: [u32; 12] = [0; 12];
     pub static VAULT_COL_MODEL @ 0xC19578: [u32; 12] = [0; 12];
     pub static FIND_EDGE_COL_MODEL @ 0xC195A8: [u32; 12] = [0; 12];
-    /// The function-static `CMatrix` of `ScanToGrabSectorList` and its init guard (bit 0); its `atexit`
-    /// destructor is 0x8569A0.
-    pub static EDGE_MATRIX @ 0xC195E8: [u32; 18] = [0; 18];
     pub static EDGE_MATRIX_GUARD @ 0xC19630: u32 = 0;
 }
 
