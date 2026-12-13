@@ -30,12 +30,21 @@
 
 Run kinds (from the queue row; a writer's `route` is a hint, the hazards decide how it can run; route
 L1-pure rows run as l2 too: an L2 result is evidence, `sa-oracle l1` stays the route for those without calls):
-  split  route split, hazards uninit-locals / stack-residue, or a destroyer / allocator by name (an
-         in-process double run frees or allocates twice): `--runs "plain split"`, SPLIT_STACKFILL=4096
+  split  route split, hazards uninit-locals / stack-residue, a destroyer / allocator by name (an in-process
+         double run frees or allocates twice), or a function that is not idempotent by name (Load*, Init*,
+         Update*, Process*, Generate*, Create*, SetUp*, Exit*, *PluginAttach: a second run in the same process
+         sees the stream position, pool slot, script IP or plugin offset the first one left behind; verified
+         hooks carry hazards `none`, so the hazards alone do not catch them): `--runs "plain split"`,
+         SPLIT_STACKFILL=4096
   l3     route L3-only (whole-frame and init functions, no usable double run): hook-off evidence,
          `run REC LANE --kind l3` = l3.sh --rust LIST --fixed verified --hookoff all (verdict HOOKOFF-PASS)
   heap   hazards heap-writes: `--runs "plain l2 l2all"` with the list as --window-all (heap arena watched)
   l2     everything else (L3-only rows too: their L2 run is tried, hook-off is the fallback)
+A hook whose run of its kind stopped on its own (verdict CRASH: crash or timeout with the hook alone in the list)
+moves on: l2 / heap -> split, split -> l3. `plan` / `plan-hooks` apply the CRASH history of results.tsv (and of
+the results.tsv files in BL2_HISTORY, colon-separated, e.g. an earlier sweep's) and `run` moves a hook as soon as
+it is isolated, so later recordings do not halve a list down to it again; a hook with a CRASH of the kind being
+run (e.g. after `setkind` back) runs in a list of its own instead of stopping a shared one.
 
 A hook has evidence when one recording gave port-l2's `(a)` PASS (>= L2_MAX cases or every call, 0 mismatches,
 0 undeclared writes) or a split PASS / PASS-FP with 0 undeclared, and no recording gave a mismatch. A hook that
@@ -66,9 +75,14 @@ OUT = ROOT / "target/verify/batch-l2"
 PLAN = OUT / "plan.tsv"
 RESULTS = OUT / "results.tsv"
 RFIELDS = ["tag", "rec", "kind", "addr", "name", "batch", "calls", "cases", "mismatches", "undeclared", "verdict"]
-DESTROY = re.compile(r"Destructor|Destroy|Delete|Remove|Shutdown|~|deleting|operator delete|::Free|Release|Clear",
+DESTROY = re.compile(r"Destruct|Destroy|Delete|Remove|Shutdown|~|deleting|operator delete|::Free|Release|Clear",
                      re.I)
 ALLOC = re.compile(r"operator new|::New\b|Alloc|Create|Constructor|Initialise|Init\b|Load", re.I)
+# not idempotent by name (the method, template arguments dropped): see "Run kinds" above
+NONIDEM = re.compile(r"^(Load|Init|Update|Process|Generate|Create|SetUp|Exit)|PluginAttach")
+# the next kind for a hook whose run of one kind stopped on its own
+ESCALATE = {"l2": "split", "heap": "split", "split": "l3"}
+PFIELDS = ["address", "name", "batch", "route", "hazards", "kind"]
 GOOD = ("PASS", "PASS-FP", "HOOKOFF-PASS")
 # no verdict from that run (spool quota reached before the hook was sampled, no split report): run it again
 RETRY = ("QUOTA", "NOREPORT")
@@ -107,16 +121,44 @@ def uncalled():
     return lambda a: out.get(a, set())
 
 
-def kind_of(r):
+def method(name):
+    """The method part of a catalogue name: `CShadows::Cast<CPtrList<CPhysical*>>` -> `Cast`."""
+    while True:
+        n = re.sub(r"<[^<>]*>", "", name)
+        if n == name:
+            return n.split("::")[-1]
+        name = n
+
+
+def stopped():
+    """addr -> the kinds whose run stopped with the hook alone in the list (verdict CRASH), from results.tsv and
+    the results.tsv files named in BL2_HISTORY (colon-separated)."""
+    out = {}
+    files = [RESULTS] + [pathlib.Path(x) for x in os.environ.get("BL2_HISTORY", "").split(":") if x]
+    for p in files:
+        for r in read_tsv(p):
+            if r["verdict"] == "CRASH":
+                out.setdefault(int(r["addr"], 16), set()).add(r["kind"])
+    return out
+
+
+def escalate(kind, crashed):
+    """`kind`, moved past every kind the hook already stopped in (l3 is the last one)."""
+    while kind in crashed and kind in ESCALATE:
+        kind = ESCALATE[kind]
+    return kind
+
+
+def kind_of(r, crashed=()):
     haz = {x.strip() for x in r["hazards"].split(",")}
     if r["route"] == "L3-only":
         return "l3"
     if r["route"] == "split" or haz & {"uninit-locals", "stack-residue"} or DESTROY.search(r["name"]) \
-            or (ALLOC.search(r["name"]) and "heap-writes" in haz):
-        return "split"
+            or (ALLOC.search(r["name"]) and "heap-writes" in haz) or NONIDEM.search(method(r["name"])):
+        return escalate("split", crashed)
     if "heap-writes" in haz:
-        return "heap"
-    return "l2"
+        return escalate("heap", crashed)
+    return escalate("l2", crashed)
 
 
 def read_tsv(p):
@@ -144,8 +186,9 @@ def plan(args):
     missing = want - {r["batch"] for r in rows}
     if missing:
         sys.exit(f"batch-l2: not in the queue: {', '.join(sorted(missing))}")
-    out = [dict(r, kind=kind_of(r)) for r in rows]
-    write_tsv(PLAN, out, ["address", "name", "batch", "route", "hazards", "kind"])
+    crashed = stopped()
+    out = [dict(r, kind=kind_of(r, crashed.get(int(r["address"], 16), ()))) for r in rows]
+    write_tsv(PLAN, out, PFIELDS)
     n = {}
     for r in out:
         n[r["kind"]] = n.get(r["kind"], 0) + 1
@@ -161,18 +204,19 @@ def plan_hooks(args):
         for k in hookattrs_items(a):
             want.add(int(k, 16))
     rows, seen = [], set()
+    crashed = stopped()
     for h in vqueue.hookattrs.hooks(ROOT):
         if h["addr"] not in want or h["addr"] in seen:
             continue
         seen.add(h["addr"])
         r = {"address": f"0x{h['addr']:X}", "name": h["name"], "batch": h.get("unverified") or "verified",
              "route": h.get("route", ""), "hazards": h.get("hazards", "none") or "none"}
-        r["kind"] = "l3" if r["route"] == "L3-only" else "split"
+        r["kind"] = "l3" if r["route"] == "L3-only" else escalate("split", crashed.get(h["addr"], ()))
         rows.append(r)
     missing = want - seen
     if missing:
         sys.exit(f"batch-l2: not a registered hook: {', '.join(f'0x{a:X}' for a in sorted(missing))}")
-    write_tsv(PLAN, rows, ["address", "name", "batch", "route", "hazards", "kind"])
+    write_tsv(PLAN, rows, PFIELDS)
     n = {}
     for r in rows:
         n[r["kind"]] = n.get(r["kind"], 0) + 1
@@ -416,6 +460,14 @@ def chunks(hooks, n):
     return out
 
 
+def setkind(kind, addrs):
+    rows = read_tsv(PLAN)
+    for r in rows:
+        if int(r["address"], 16) in addrs:
+            r["kind"] = kind
+    write_tsv(PLAN, rows, PFIELDS)
+
+
 def run(args):
     import argparse
     ap = argparse.ArgumentParser(prog="batch-l2.py run")
@@ -462,7 +514,10 @@ def run(args):
                   f"{sum(1 for r in rows if r['verdict'] == 'HOOKOFF-PASS')} hook-off pass", flush=True)
             write_tsv(RESULTS, rows, RFIELDS, append=True)
         return
-    queue_ = chunks(todo, o.chunk)
+    # a hook that already stopped a run of this kind on its own runs alone: it would stop a shared list again
+    crashed = stopped()
+    alone = [h for h in todo if o.kind in crashed.get(int(h["address"], 16), ())]
+    queue_ = [[h] for h in alone] + chunks([h for h in todo if h not in alone], o.chunk)
     n = 0
     while queue_:
         c = queue_.pop(0)
@@ -480,6 +535,11 @@ def run(args):
             queue_[:0] = [x for x in (rest[:k], rest[k:]) if x]
             continue
         write_tsv(RESULTS, rows, RFIELDS, append=True)
+        if not ok and len(c) == 1 and rows[0]["verdict"] == "CRASH" and o.kind in ESCALATE:
+            # stopped on its own: the next kind from now on (this recording and every later one)
+            setkind(ESCALATE[o.kind], {int(c[0]["address"], 16)})
+            print(f"batch-l2: {c[0]['address']} {c[0]['name']}: CRASH as {o.kind}, planned as {ESCALATE[o.kind]} now",
+                  flush=True)
         # the hooks the spool quota cut off go again in a list of their own (shorter: the run made progress)
         cut = [h for h, r in zip(c, rows) if r["verdict"] == "QUOTA"]
         if cut and len(cut) < len(c):
@@ -605,12 +665,7 @@ def main():
     if cmd == "report":
         return report(args)
     if cmd == "setkind" and len(args) == 2:
-        want = {int(x, 16) for x in args[1].split(",")}
-        rows = read_tsv(PLAN)
-        for r in rows:
-            if int(r["address"], 16) in want:
-                r["kind"] = args[0]
-        write_tsv(PLAN, rows, ["address", "name", "batch", "route", "hazards", "kind"])
+        setkind(args[0], {int(x, 16) for x in args[1].split(",")})
         return 0
     if cmd == "forget" and len(args) == 1:
         want = {int(x, 16) for x in args[0].split(",")}

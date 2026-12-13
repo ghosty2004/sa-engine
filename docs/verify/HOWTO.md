@@ -248,9 +248,14 @@ IDENTICAL. Includes unverified hooks only with `SA_UNVERIFIED`.
 
 `plan BATCH|@FILE...` (run kind per hook: `split` for everything with a double-run hazard and, since
 VERIFY-PROMOTE-1, for all L2 rows — a split run is faster than an in-process L2 run that snapshots the static
-window per case and does not crash on allocators; `l3` for route L3-only), `run REC LANE --kind split|l2|heap|l3
+window per case and does not crash on allocators; `l3` for route L3-only; `plan` also sends to `split` every row
+that is not idempotent by name — Load*, Init*, Update*, Process*, Generate*, Create*, SetUp*, Exit*, *PluginAttach,
+destroyers — whatever its hazards say: verified hooks carry hazards `none`, and their in-process double run
+crashed or mismatched in the 2026-12-13 pop / script sweep), `run REC LANE --kind split|l2|heap|l3
 [--chunk N] [--only 0xA,..] [--rerun]` (port-l2.sh lists of ≤ N hooks, no name twice; a list whose run stops is
-halved down to the hook that stops it; `l3` = `l3.sh --rust LIST --fixed verified --hookoff all`), `report
+halved down to the hook that stops it, and that hook moves to the next kind at once — l2 / heap → split, split →
+l3 — so no later recording halves a list down to it again; `plan` / `plan-hooks` apply the CRASH history of
+results.tsv and of the files in `BL2_HISTORY` (colon-separated results.tsv paths of earlier sweeps); `l3` = `l3.sh --rust LIST --fixed verified --hookoff all`), `report
 [--batches]` (per-hook verdict over all recordings in `target/verify/batch-l2/verdicts.tsv`; a batch is PROMOTE
 when every row has L2/split PASS, L3 hook-off MATCH or no call on any of the 13 recordings, and no recording
 showed a mismatch or an undeclared write), `promote BATCH...` (removes `unverified` / updates the generator lists,
