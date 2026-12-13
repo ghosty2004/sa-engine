@@ -246,9 +246,9 @@ impl MissionCleanup {
     ///   `Players[0].MakePlayerSafe(false, 10000.0)`; `CHud::SetHelpMessage(NULL, true, false, false)`.
     /// - The 75 entries: type 1/2/3 with a live pool handle → `CleanUpThisVehicle/Ped/Object`; 4 → script effect
     ///   system (`GetActualScriptThingIndex(h, 1)`; a live `FxSystem_c` → `Kill()` and `RemoveScriptEffectSystem(h)`);
-    ///   5 → decision maker (`(h, 7)`, `UnloadDecisionMaker`); 7 → ped group (`(h, 8)`, `CPedGroups::RemoveGroup`); 8 →
-    ///   sequence (`(h, 4)`: reference count zero → flush flag 0 and `Flush()`, else flush flag 1; then
-    ///   `ms_bIsOpened[i]` and the script sequence's used byte = 0); 9 → `(h, 6)`, byte 0xC3A1A0[i] = 0; 11 → search
+    ///   5 → ped group (`(h, 8)`, `CPedGroups::RemoveGroup`); 7 → `(h, 6)`, byte 0xC3A1A0[i] = 0; 8 → sequence
+    ///   (`(h, 4)`: reference count zero → flush flag 0 and `Flush()`, else flush flag 1; then `ms_bIsOpened[i]` and
+    ///   the script sequence's used byte = 0); 9 → decision maker (`(h, 7)`, `UnloadDecisionMaker`); 11 → search
     ///   light (`(h, 2)`, `RemoveScriptSearchLight(h)`); 12 → checkpoint (`(h, 3)`, `RemoveScriptCheckpoint(h)`); 13 →
     ///   `RemoveScriptTextureDictionary()`. Every non-empty entry then `RemoveEntityFromList(handle, type)` (both
     ///   re-read after the case).
@@ -445,15 +445,15 @@ impl MissionCleanup {
                     }
                 }
                 5 => {
-                    let k = scripts_get_actual_script_thing_index(h() as u32, 7);
-                    if k >= 0 {
-                        decision_maker_unload(k);
-                    }
-                }
-                7 => {
                     let k = scripts_get_actual_script_thing_index(h() as u32, 8);
                     if k >= 0 {
                         ped_groups_remove_group(k as u32);
+                    }
+                }
+                7 => {
+                    let k = scripts_get_actual_script_thing_index(h() as u32, 6);
+                    if k >= 0 {
+                        w8(SCRIPT_THING_6_USED + k as usize, 0);
                     }
                 }
                 8 => {
@@ -471,9 +471,9 @@ impl MissionCleanup {
                     }
                 }
                 9 => {
-                    let k = scripts_get_actual_script_thing_index(h() as u32, 6);
+                    let k = scripts_get_actual_script_thing_index(h() as u32, 7);
                     if k >= 0 {
-                        w8(SCRIPT_THING_6_USED + k as usize, 0);
+                        decision_maker_unload(k);
                     }
                 }
                 11 => {
