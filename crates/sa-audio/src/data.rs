@@ -383,11 +383,6 @@ sa_core::globals! {
     pub static UNKNOWN_B61D68 @ 0xB61D68: f32 = 0.0;
     pub static UNKNOWN_B61D6C @ 0xB61D6C: f32 = 0.0;
     pub static UNKNOWN_B61D74 @ 0xB61D74: f32 = 0.0;
-    pub static STATS_LAST_HIT_GAME_CLOCK_HOURS @ 0xB62C59: u8 = 0;
-    pub static STATS_LAST_HIT_GAME_CLOCK_DAYS @ 0xB62C5A: u8 = 0;
-    pub static STATS_CITIES_PASSED @ 0xB62C71: u8 = 0;
-    pub static SPECIAL_DJ_BANTER_INDEX @ 0xB62C72: i8 = 0;
-    pub static SPECIAL_DJ_BANTER_PENDING @ 0xB62C73: i8 = 0;
     pub static UNKNOWN_B62C74 @ 0xB62C74: f32 = 0.0;
     pub static UNKNOWN_B62C78 @ 0xB62C78: f32 = 0.0;
     pub static UNKNOWN_B62C7C @ 0xB62C7C: f32 = 0.0;
@@ -402,7 +397,6 @@ sa_core::globals! {
     pub static UNKNOWN_B62CA0 @ 0xB62CA0: f32 = 0.0;
     pub static UNKNOWN_B62CA8 @ 0xB62CA8: f32 = 0.0;
     pub static UNKNOWN_B6B96C @ 0xB6B96C: f32 = 0.0;
-    pub static USER_TRACKS_WORD @ 0xB6B976: u16 = 0;
     pub static UNKNOWN_B6B9C8 @ 0xB6B9C8: f32 = 0.0;
     pub static UNKNOWN_B6B9CC @ 0xB6B9CC: f32 = 0.0;
     pub static UNKNOWN_B6B9D0 @ 0xB6B9D0: f32 = 0.0;
@@ -489,9 +483,6 @@ sa_core::globals! {
     pub static UNKNOWN_B6BC84 @ 0xB6BC84: f32 = 0.0;
     pub static UNKNOWN_B6BC88 @ 0xB6BC88: f32 = 0.0;
     pub static UNKNOWN_B6BC8C @ 0xB6BC8C: f32 = 0.0;
-    pub static CAM_FLOAT_B6F14C @ 0xB6F14C: f32 = 0.0;
-    pub static MENU_USER_TRACK_INDEX @ 0xBA67F4: u32 = 0;
-    pub static MENU_RADIO_MODE @ 0xBA67F8: u8 = 0;
     pub static UNKNOWN_BD00E0 @ 0xBD00E0: f32 = 0.0;
     pub static UNKNOWN_BD00E4 @ 0xBD00E4: f32 = 0.0;
     pub static UNKNOWN_BD00E8 @ 0xBD00E8: f32 = 0.0;
@@ -500,4 +491,16 @@ sa_core::globals! {
     pub static UNKNOWN_BD00F4 @ 0xBD00F4: f32 = 0.0;
     pub static AUDIO_EVENT_VOLUMES @ 0xBD00F8: u32 = 0;
     pub static UNKNOWN_C0B1D8 @ 0xC0B1D8: f32 = 0.0;
+}
+
+sa_core::global_parts! {
+    pub static CAM_FLOAT_B6F14C @ 0xB6F14C: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static MENU_RADIO_MODE @ 0xBA67F8: u8 = in sa_core::input::FRONT_END_MENU_MANAGER;
+    pub static MENU_USER_TRACK_INDEX @ 0xBA67F4: u32 = in sa_core::input::FRONT_END_MENU_MANAGER;
+    pub static SPECIAL_DJ_BANTER_INDEX @ 0xB62C72: i8 = in crate::radio::RADIO_STATS;
+    pub static SPECIAL_DJ_BANTER_PENDING @ 0xB62C73: i8 = in crate::radio::RADIO_STATS;
+    pub static STATS_CITIES_PASSED @ 0xB62C71: u8 = in crate::radio::RADIO_STATS;
+    pub static STATS_LAST_HIT_GAME_CLOCK_DAYS @ 0xB62C5A: u8 = in crate::radio::RADIO_STATS;
+    pub static STATS_LAST_HIT_GAME_CLOCK_HOURS @ 0xB62C59: u8 = in crate::radio::RADIO_STATS;
+    pub static USER_TRACKS_WORD @ 0xB6B976: u16 = in crate::common::USER_RADIO_TRACK_MANAGER;
 }

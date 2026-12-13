@@ -102,8 +102,8 @@ globals! {
     /// (`[0x156079C] - [0x59921E]`, = 0x969094 in the exe image).
     pub static PROT_CELL_A @ 0x156079C: u32 = 0xE760_5D7D;
     pub static PROT_CELL_B @ 0x59921E: u32 = 0xE6C9_CCE9;
-    /// `CWorld::Players[0].m_pPed`
-    pub static PLAYER0_PED @ 0xB7CD98: GPtr<u8> = GPtr::NULL;
+    /// `CWorld::Players` (`CPlayerInfo[2]`: sa-ped's `players()` is the typed view)
+    pub static PLAYER_SLOTS @ 0xB7CD98: [u8; 2 * 0x190] = [0; 2 * 0x190];
     /// `CModelInfo::ms_modelInfoPtrs`
     pub static MODEL_INFO_PTRS @ 0xA9B0C8: [GPtr<u8>; 20000] = [GPtr::NULL; 20000];
     /// The `CMemoryHeap` constructed by `__init_g_c87bd0` (first dword `m_FirstBlock`).
@@ -115,6 +115,11 @@ globals! {
     pub static STR_OFFENDING_OBJECT_MI_D_COORS_F_F @ 0x863D3C: [u8; 40] = *b"Offending object: MI:%d Coors:%f %f %f\n\0";
     pub static STR_SHUTDOWN_POOL_DONE @ 0x863D64: [u8; 20] = *b"Shutdown pool done\n\0";
     pub static STR_SHUTDOWN_POOL_STARTED @ 0x863D78: [u8; 23] = *b"Shutdown pool started\n\0";
+}
+
+crate::global_parts! {
+    /// `CWorld::Players[0].m_pPed`
+    pub static PLAYER0_PED @ 0xB7CD98: GPtr<u8> = in PLAYER_SLOTS;
 }
 
 /// Calls into code that may still be original (CRT allocation, other subsystems, these pools).

@@ -123,71 +123,27 @@ pub const COUNT: usize = ALL.len();
 // Host tests use Rust-owned memory; a phase A build cannot run them.
 #[cfg(all(test, not(sa_phase_a)))]
 mod tests {
-    use sa_testkit::{count_hooks, exe_image_bytes};
+    use sa_testkit::count_hooks;
     use super::*;
     use std::collections::BTreeSet;
     use std::path::Path;
     use std::string::String;
     use std::vec::Vec;
 
-    /// The exe's size of a global: pointer-sized elements are 4 bytes there, possibly 8 on a 64-bit
-    /// host. Globals made of pointers are checked as all-zero (their exe image must be zero too).
-    fn exe_size(g: &GlobalDesc) -> usize {
-        let p = core::mem::size_of::<usize>();
-        if p == 8 && g.size.is_multiple_of(8) && g.init.iter().all(|b| *b == 0) && g.size == 8 {
-            g.size / 2
-        } else {
-            g.size
-        }
-    }
-
     /// Phase B/C storage starts with the original image's initial values (checked when the exe is
     /// available: `$SA_GTA_EXE` or `~/sa-engine/re/gta/1.0-US/gta_sa.exe`).
     #[test]
     fn global_initial_values_match_the_exe() {
-        let path = std::env::var("SA_GTA_EXE")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| {
-                std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
-                    .join("sa-engine/re/gta/1.0-US/gta_sa.exe")
-            });
-        let Ok(exe) = std::fs::read(&path) else {
-            std::eprintln!("note: gta_sa.exe not found, initial values not checked");
-            return;
-        };
-        for g in GLOBALS.iter().flat_map(|l| l.iter()) {
-            let n = exe_size(g);
-            let img =
-                exe_image_bytes(&exe, g.addr, n).unwrap_or_else(|| panic!("{} not in the image", g.name));
-            if n == g.size {
-                assert_eq!(&img[..], g.init, "{} @ {:#x}", g.name, g.addr);
-            } else {
-                assert!(img.iter().all(|b| *b == 0), "{} @ {:#x}", g.name, g.addr);
-            }
-        }
+        sa_testkit::check_global_initial_values(GLOBALS);
     }
 
     /// No global of this crate overlaps another one of this crate or one of the other engine crates'.
     #[test]
     fn globals_are_declared_once_across_crates() {
-        let range = |g: &GlobalDesc| (g.addr, g.addr + exe_size(g) as u32, g.name);
-        let mine: Vec<(u32, u32, &str)> = GLOBALS.iter().flat_map(|l| l.iter()).map(range).collect();
-        let others: Vec<(u32, u32, &str)> = sa_core::hooks::GLOBALS
-            .iter()
-            .chain(sa_stream::hooks::GLOBALS.iter())
-            .chain(sa_world::hooks::GLOBALS.iter())
-            .flat_map(|l| l.iter())
-            .map(range)
-            .collect();
-        let mut bad = Vec::new();
-        for (i, a) in mine.iter().enumerate() {
-            for b in mine[i + 1..].iter().chain(others.iter()) {
-                if !(a.1 <= b.0 || b.1 <= a.0) {
-                    bad.push(std::format!("{} @ {:#x} overlaps {} @ {:#x}", a.2, a.0, b.2, b.0));
-                }
-            }
-        }
-        assert!(bad.is_empty(), "{bad:#?}");
+        sa_testkit::check_globals_declared_once(
+            GLOBALS,
+            &[sa_core::hooks::GLOBALS, sa_stream::hooks::GLOBALS, sa_world::hooks::GLOBALS],
+        );
     }
 
     /// Every `#[hook(` in the sources is in `ALL`; addresses are unique, also against the other

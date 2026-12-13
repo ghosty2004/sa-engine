@@ -85,6 +85,9 @@ use sa_core::field::pa as s;
 use sa_core::field::ptr_of as lp;
 
 use sa_core::field::buf_ptr as bp;
+/// `"%s"` (0x85C714).
+pub use sa_stream::txdstore::FMT_S as FORMAT_STRING;
+
 /// `repe cmpsb` of `n` bytes between a local buffer and the string at `at` (stops at the first
 /// difference; `n` is the string's length + 1).
 fn field_is(buf: &[u8], at: usize, n: usize) -> bool {
@@ -944,8 +947,6 @@ use sa_core::view::View;
 sa_core::globals! {
     list GLOBALS;
     pub static STR_NULL @ 0x859E24: [u8; 5] = *b"NULL\0";
-    /// `"%s"` (0x85C714).
-    pub static FORMAT_STRING @ 0x85C714: [u8; 3] = *b"%s\0";
     pub static FORMAT_NAME_FOUR_FLOATS @ 0x86AFB0: [u8; 15] = *b"%s %f %f %f %f\0";
     pub static FORMAT_NAME_M @ 0x86AFC0: [u8; 4] = *b"%sm\0";
     pub static FORMAT_NAME_TWELVE_FLOATS @ 0x86B2C4: [u8; 39] = *b"%s %f %f %f %f %f %f %f %f %f %f %f %f\0";

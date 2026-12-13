@@ -15,8 +15,11 @@ use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static SYS_DUST @ 0xA9AE18: GPtr<u8> = GPtr::NULL;
-    pub static SYS_SMOKE @ 0xA9AE24: GPtr<u8> = GPtr::NULL;
+}
+
+sa_core::global_parts! {
+    pub static SYS_DUST @ 0xA9AE18: GPtr<u8> = in sa_core::gameinit::FX;
+    pub static SYS_SMOKE @ 0xA9AE24: GPtr<u8> = in sa_core::gameinit::FX;
 }
 
 orig! {

@@ -138,8 +138,6 @@ sa_core::globals! {
     /// `.data` settings: `m_bColorEnable`, `m_bSpeedFX`, `m_bSpeedFXUserFlag`, `m_bSpeedFXUserFlagCurrentFrame`,
     /// `m_bWaterDepthDarkness`.
     pub static COLOR_ENABLE @ 0x8D518C: u8 = 1;
-    pub static MENU_SAVE_DONE @ 0xBA67A7: u8 = 0;
-    pub static MENU_SAVE_PHOTOS @ 0xBA6830: u8 = 0;
     pub static GRAIN_ENABLE @ 0xC402B4: u8 = 0;
     pub static FOG @ 0xC402C6: u8 = 0;
     pub static SPEED_FX_TEST_MODE @ 0xC402C7: u8 = 0;
@@ -158,6 +156,11 @@ sa_core::globals! {
     pub static WEATHER_HEAT_HAZE_CONTROL @ 0xC812D8: u32 = 0;
     pub static WEATHER_HEAT_HAZE @ 0xC812DC: f32 = 0.0;
     pub static WEATHER_WATER_DEPTH @ 0xC81330: f32 = 0.0;
+}
+
+sa_core::global_parts! {
+    pub static MENU_SAVE_DONE @ 0xBA67A7: u8 = in sa_core::input::FRONT_END_MENU_MANAGER;
+    pub static MENU_SAVE_PHOTOS @ 0xBA6830: u8 = in sa_core::input::FRONT_END_MENU_MANAGER;
 }
 
 

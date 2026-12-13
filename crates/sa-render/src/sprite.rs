@@ -26,10 +26,13 @@ sa_core::globals! {
     pub static SPRITE_BUFFER_INDEX @ 0xC6A158: i32 = 0;
     /// `CSprite::m_bFlushSpriteBufferSwitchZTest` (tested as a dword)
     pub static FLUSH_SWITCH_Z_TEST @ 0xC6A15C: u32 = 0;
-    /// `TheCamera.m_mCameraMatrix` forward x / y (TheCamera +0xDC / +0xE0).
-    pub static CAM_FORWARD_X @ 0xB6F104: f32 = 0.0;
-    pub static CAM_FORWARD_Y @ 0xB6F108: f32 = 0.0;
     pub static NEAR_CLIP_Z @ 0xC3EFA0: f32 = 0.0;
+}
+
+sa_core::global_parts! {
+    /// `TheCamera.m_mCameraMatrix` forward x / y (TheCamera +0xDC / +0xE0).
+    pub static CAM_FORWARD_X @ 0xB6F104: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAM_FORWARD_Y @ 0xB6F108: f32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 /// `TheCamera.m_mViewMatrix` (CMatrix at TheCamera +0xA04).

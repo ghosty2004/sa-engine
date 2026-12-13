@@ -34,6 +34,8 @@
 #            (sa-mod-api, sa-mod, sa-mod-host, the hello, trainer-hud, courier and net-ping example mods, the
 #            first-party resolution and samp mods; MOD-2)
 #   hooktest cargo test -p sa-hook --lib (table vs exe and catalogue, callers, patch_refs, keycells, INF-20)
+#   regtest  cargo test --lib -- hooks::tests over the port crates: each crate's registration tests (every #[hook]
+#            listed once, globals' initial values = the exe image, no global declared by two crates, switch ports)
 #   l1test   cargo test --release -p sa-oracle --test l1 (harness self-tests, preserve/route checks)
 #   l1       for every new hook with route = "L1-pure": sa-oracle l1 0xADDR --backend native (the real CPU
 #            under Wine; FAIL when the hook has no spec or the native backend is unavailable)
@@ -88,12 +90,15 @@ cargo_step() { # cargo_step STEP DETAIL [--out FILE...] -- cargo-args...
     res "$step" "$([ $rc = 0 ] && echo 1)" "$detail ($((SECONDS - t0)) s)$([ $rc = 0 ] || echo "; $(grep -m1 -E '^(error|warning)' "$OUT/$step.log"); log $OUT/$step.log")"
 }
 J="-j${JOBS:-8}"
+# The port crates with registration tests in their hooks.rs (sa-rwcore not yet: its own lane fixes them).
+REG_PKGS=(sa-core sa-input sa-anim sa-stream sa-world sa-pop sa-ped sa-veh sa-cam sa-ai sa-weapon sa-render sa-script
+    sa-hud sa-audio)
 WASM_PKGS=(sa-ports sa-mod-api sa-mod sa-mod-host sa-mod-hello sa-mod-resolution sa-mod-trainer-hud sa-mod-courier
     sa-mod-net-ping sa-mod-samp)
 INPUTS=""
 if [ "${GATE_FULL:-0}" != 1 ]; then
     INPUTS="$(python3 -I "$HERE/gate_inputs.py" "$BASE" clippy=all i686=sa-launcher,sa-hook i686clip=sa-hook \
-        "wasm32=$(IFS=,; echo "${WASM_PKGS[*]}")" hooktest=sa-hook l1test=sa-oracle 2> "$OUT/inputs.log")" \
+        "wasm32=$(IFS=,; echo "${WASM_PKGS[*]}")" hooktest=sa-hook "regtest=$(IFS=,; echo "${REG_PKGS[*]}")" l1test=sa-oracle 2> "$OUT/inputs.log")" \
         || { INPUTS=""; echo "writer-gate: gate_inputs.py failed (see $OUT/inputs.log): running every step" | tee -a "$SUMMARY"; }
 fi
 echo "writer gate: base $(git rev-parse --short "$BASE"), build dir $SHARED_TARGET" | tee -a "$SUMMARY"
@@ -173,6 +178,7 @@ fi
 cargo_step wasm32 "wasm32-unknown-unknown build of sa-ports (every port crate) and the mod crates" \
     -- build "$J" --target wasm32-unknown-unknown "${WASM_PKGS[@]/#/-p}"
 cargo_step hooktest "sa-hook lib tests" -- test "$J" -p sa-hook --lib
+cargo_step regtest "registration tests of the port crates" -- test "$J" --lib "${REG_PKGS[@]/#/-p}" -- hooks::tests
 cargo_step l1test "sa-oracle --test l1" -- test "$J" --release -p sa-oracle --test l1
 
 # ---- L1 runs of the new L1-pure hooks --------------------------------------------------------------

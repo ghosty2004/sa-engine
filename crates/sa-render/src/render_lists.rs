@@ -87,8 +87,11 @@ use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
+}
+
+sa_core::global_parts! {
     /// `MI_GRASSHOUSE` (int16 model index at 0x8CD6F4)
-    pub static MI_GRASSHOUSE @ 0x8CD6F4: u16 = 0xffff;
+    pub static MI_GRASSHOUSE @ 0x8CD6F4: u16 = in sa_stream::modelinfo::model_indices::MODEL_INDICES_A;
 }
 
 

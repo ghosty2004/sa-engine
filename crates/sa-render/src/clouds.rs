@@ -38,8 +38,11 @@ sa_core::globals! {
     pub static MS_VC @ 0xC6AAB0: [u8; 0x16A8] = [0; 0x16A8];
     /// `CClouds::ms_mf` (tMovingFog)
     pub static MS_MF @ 0xC6C158: [u8; 0x27FC] = [0; 0x27FC];
+}
+
+sa_core::global_parts! {
     /// `TheCamera.m_fOrientation` (TheCamera +0x150).
-    pub static CAM_ORIENTATION @ 0xB6F178: f32 = 0.0;
+    pub static CAM_ORIENTATION @ 0xB6F178: f32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 const VC: usize = 0xC6AAB0;

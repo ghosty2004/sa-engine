@@ -263,7 +263,6 @@ use sa_world::world::common::CAM_VECTOR;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static RW_ALPHA @ 0x8D380C: i32 = 90;
     pub static RW_WAVE_AMP @ 0x8D3834: f32 = 0.1;
     /// Random amplitude and wave factor (`.data`).
     pub static RW_RAND_AMP @ 0x8D3928: f32 = 0.01;
@@ -279,6 +278,10 @@ sa_core::globals! {
     pub static RW_DEBUG_COLOURS @ 0xC228DC: u8 = 0;
     /// `CWeather::Wavyness`.
     pub static RW_WAVYNESS @ 0xC812E8: f32 = 0.0;
+}
+
+sa_core::global_parts! {
+    pub static RW_ALPHA @ 0x8D380C: i32 = in crate::waterlevel::WATER_LAYER_ALPHA;
 }
 
 

@@ -46,14 +46,17 @@ sa_core::globals! {
         0x3F19_999A, 0x3F26_6666, 0x3F33_3333, 0x3F33_3333, 0x3F33_3333, 0x3F33_3333, 0x3F33_3333,
         0x3F33_3333,
     ];
-    /// `CPopCycle::m_NumGangs_Cars`
-    pub static NUM_GANGS_CARS @ 0xC0BC38: f32 = 0.0;
-    /// `CPopCycle::m_NumOther_Peds`
-    pub static NUM_OTHER_PEDS @ 0xC0BC40: f32 = 0.0;
+}
+
+sa_core::global_parts! {
     /// `CPopCycle::m_NumCops_Peds`
-    pub static NUM_COPS_PEDS @ 0xC0BC44: f32 = 0.0;
+    pub static NUM_COPS_PEDS @ 0xC0BC44: f32 = in crate::population2::POPCYCLE_NUMS;
+    /// `CPopCycle::m_NumGangs_Cars`
+    pub static NUM_GANGS_CARS @ 0xC0BC38: f32 = in crate::population2::POPCYCLE_NUMS;
     /// `CPopCycle::m_NumGangs_Peds`
-    pub static NUM_GANGS_PEDS @ 0xC0BC48: f32 = 0.0;
+    pub static NUM_GANGS_PEDS @ 0xC0BC48: f32 = in crate::population2::POPCYCLE_NUMS;
+    /// `CPopCycle::m_NumOther_Peds`
+    pub static NUM_OTHER_PEDS @ 0xC0BC40: f32 = in crate::population2::POPCYCLE_NUMS;
 }
 
 /// `CStreaming::ms_NextPedToLoadFromGroup` (sa-stream)

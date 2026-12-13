@@ -126,9 +126,6 @@ sa_core::globals! {
     /// `CWaterLevel::m_aVertices[1021]` (0x14 bytes each)
     pub static VERTICES @ 0xC22910: [u8; 1021 * 0x14] = [0; 1021 * 0x14];
     pub static HD_GLARE_ALPHA @ 0x8D3810: i32 = 255;
-    /// TheCamera +0xE4 / +0xE8 (distance to the nearest wavy water quad, that quad's z)
-    pub static CAM_DIST_TO_WATER @ 0xB6F10C: f32 = 0.0;
-    pub static CAM_HEIGHT_OF_WATER @ 0xB6F110: u32 = 0;
     /// `CMaths::ms_SinTable[256]` (.bss, filled by `InitMathsTables`)
     pub static SIN_TABLE @ 0xBB3E00: f32 = 0.0;
     pub static HD_COLOUR_COUNT @ 0xC1F960: i32 = 0;
@@ -137,6 +134,12 @@ sa_core::globals! {
     pub static HD_NO_COUNT @ 0xC278E0: u8 = 0;
     pub static SUN_GLARE @ 0xC812E0: f32 = 0.0;
     pub static WATER_FOG_FX @ 0xC81338: f32 = 0.0;
+}
+
+sa_core::global_parts! {
+    /// TheCamera +0xE4 / +0xE8 (distance to the nearest wavy water quad, that quad's z)
+    pub static CAM_DIST_TO_WATER @ 0xB6F10C: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAM_HEIGHT_OF_WATER @ 0xB6F110: u32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 const VERTICES_BASE: usize = 0xC22910;

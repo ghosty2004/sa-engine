@@ -118,6 +118,7 @@ DECL = re.compile(r'^(\s*)((?:pub(?:\([^)]*\))? )?)static (\w+) @ (' + NUM + r')
 
 
 ALL_DECLS = []
+DECL_FILE = {}
 
 
 def declared():
@@ -130,7 +131,9 @@ def declared():
                 continue
             for m in DECL.finditer(src):
                 a = int(m.group(4).replace('_', ''), 16)
-                out.setdefault(a, (crate, module_of(f), m.group(3), m.group(5).strip(), m.group(2).strip()))
+                if a not in out:
+                    out[a] = (crate, module_of(f), m.group(3), m.group(5).strip(), m.group(2).strip())
+                    DECL_FILE[a] = f
                 ALL_DECLS.append((a, m.group(5).strip(), m.group(3)))
     return out
 
@@ -223,8 +226,11 @@ def float_lit(bits):
         return None
     for d in range(1, 10):
         s = f'{f:.{d}g}'
-        if struct.unpack('<f', struct.pack('<f', float(s)))[0] == f and struct.pack('<f', float(s)) == struct.pack('<I', bits):
-            break
+        try:
+            if struct.pack('<f', float(s)) == struct.pack('<I', bits):
+                break
+        except OverflowError:
+            continue
     else:
         return None
     if f == int(f) and abs(f) < 1e9:
@@ -414,7 +420,7 @@ def common_owner(users):
     """The crate a global several crates reach lives in: the lowest user every other one depends on, else the
     highest crate every user depends on."""
     from layers import rank
-    for c in sorted(users, key=lambda c: rank(c) or 0):
+    for c in sorted(users, key=lambda c: (rank(c) or 0, c)):
         if all(c == o or c in all_deps(o) for o in users):
             return c
     common = None
@@ -423,7 +429,7 @@ def common_owner(users):
         common = d if common is None else common & d
     common = [c for c in (common or ()) if c.startswith('sa-') and c not in ('sa-rwcore', 'sa-math', 'sa-image',
                                                                            'sa-macros', 'sa-types', 'sa-platform')]
-    return max(common, key=lambda c: rank(c) or 0) if common else None
+    return max(sorted(common), key=lambda c: rank(c) or 0) if common else None
 
 # ---- rewriting -----------------------------------------------------------------------------------------------
 def rewrite(src, addr, consts, name, gtype):
@@ -485,7 +491,7 @@ def remove_consts(src, consts):
     return src
 
 
-def add_use(src, path_):
+def add_use(src, path_, vis=''):
     if re.search(r'^\s*(pub )?use ' + re.escape(path_) + r';', src, re.M):
         return src
     lines = src.split('\n')
@@ -493,7 +499,7 @@ def add_use(src, path_):
     last = max((i for i, l in enumerate(lines[:first_item]) if re.match(r'(pub )?use ', l) and l.rstrip().endswith(';')), default=None)
     if last is None:
         last = max((i for i, l in enumerate(lines[:first_item]) if l.startswith('//!') or l.startswith('#![')), default=-1)
-    lines.insert(last + 1, f'use {path_};')
+    lines.insert(last + 1, f'{vis + " " if vis else ""}use {path_};')
     return '\n'.join(lines)
 
 
@@ -555,6 +561,76 @@ def ensure_globals_module(crate):
         k = m[0].start() if m else len(src)
         open(lib, 'w').write(src[:k] + 'pub mod globals;\n' + src[k:])
     return p
+
+
+def decl_span(src, name, addr):
+    """(start, end) of the `globals!` line declaring `name` at `addr`, its doc comments included; None for a
+    `global_parts!` line (a field of an object, it stays next to it)."""
+    m = re.search(r'(?:^[ \t]*///[^\n]*\n)*^[ \t]*(?:pub(?:\([^)]*\))? )?static ' + name + r' @ ' + NUM + r' *:', src, re.M)
+    if not m:
+        return None
+    depth, k = 0, m.end()
+    while k < len(src):
+        ch = src[k]
+        depth += {'[': 1, '(': 1, '{': 1, ']': -1, ')': -1, '}': -1}.get(ch, 0)
+        if ch == ';' and depth == 0:
+            break
+        k += 1
+    return m.start(), k + 2
+
+
+def move_down(decl, addr, owner, dry):
+    """Moves the declaration of `addr` from its crate to `owner` (a crate below it every user depends on); the old
+    path re-exports it. Returns the new (crate, module) or None."""
+    crate0, mod0, name, gtype, vis0 = decl[addr]
+    f = DECL_FILE[addr]
+    src = open(f).read()
+    span = decl_span(src, name, addr)
+    if span is None:
+        return None
+    text = src[span[0]:span[1]]
+    part = re.search(r'=\s*in\s+([\w:]+);', text)
+    if part:
+        # the object's path as the new home names it
+        p = part.group(1).split('::')
+        if len(p) == 1:
+            p = [crate0.replace('-', '_')] + (mod0.split('::') if mod0 else []) + p
+        elif p[0] == 'crate':
+            p[0] = crate0.replace('-', '_')
+        if p[0] == owner.replace('-', '_'):
+            p[0] = 'crate'
+        text = text[:part.start(1)] + '::'.join(p) + text[part.end(1):]
+    text = re.sub(r'^([ \t]*)(?:pub(?:\([^)]*\))? )?static ', r'\1pub static ', text, flags=re.M)
+    home = os.path.join(crates_dir(), 'sa-core', 'src', 'rdata.rs' if RDATA[0] <= addr < RDATA[1] and not part
+                        else 'shared_globals.rs') if owner == 'sa-core' else \
+        (ensure_globals_module(owner) if not dry else os.path.join(crates_dir(), owner, 'src', 'globals.rs'))
+    mod = module_of(home)
+    if dry:
+        return owner, mod
+    rest = src[:span[0]] + src[span[1]:]
+    rest = add_use(rest, f'{owner.replace("-", "_")}::{mod}::{name}', vis0)
+    open(f, 'w').write(rest)
+    hsrc = open(home).read()
+    m = re.search(r'(?:sa_core|crate)::global_parts! \{\n', hsrc) if part else \
+        re.search(r'(?:sa_core|crate)::globals! \{\n\s*list (\w+);\n', hsrc)
+    if m:
+        depth, i = 0, hsrc.index('{', m.start())
+        for k in range(i, len(hsrc)):
+            depth += {'{': 1, '}': -1}.get(hsrc[k], 0)
+            if depth == 0:
+                break
+        hsrc = hsrc[:k] + text + hsrc[k:]
+    elif part:
+        mac = 'crate::global_parts!' if owner == 'sa-core' else 'sa_core::global_parts!'
+        hsrc = hsrc.rstrip('\n') + f'\n\n{mac} {{\n{text}}}\n'
+    else:
+        mac = 'crate::globals!' if owner == 'sa-core' else 'sa_core::globals!'
+        hsrc = hsrc.rstrip('\n') + f'\n\n{mac} {{\n    list GLOBALS;\n{text}}}\n'
+        register_list(owner, mod)
+    if 'GPtr' in text and 'use sa_core::mem::GPtr' not in hsrc and 'use crate::mem::GPtr' not in hsrc:
+        hsrc = add_use(hsrc, 'crate::mem::GPtr' if owner == 'sa-core' else 'sa_core::mem::GPtr')
+    open(home, 'w').write(hsrc)
+    return owner, mod
 
 
 # ---- driver --------------------------------------------------------------------------------------------------
@@ -637,6 +713,17 @@ def main():
                 note(f'no literal for the image value ({gtype})', addr, where)
                 continue
             crate0, new = owner, True
+        # a declaration above some of its users moves down to a crate every user depends on
+        if new is False and any(c != crate0 and crate0 not in all_deps(c) for c in mine):
+            owner = 'sa-core' if RDATA[0] <= addr < RDATA[1] else common_owner(set(per_crate) | {crate0})
+            if owner and owner != crate0 and owner not in ('sa-rwcore',):
+                moved = move_down(decl, addr, owner, a.dry)
+                if moved:
+                    note('moved down', addr, f'{name}: {crate0} -> {owner}')
+                    crate0, mod0 = moved
+                    vis0 = 'pub'
+                    decl[addr] = (crate0, mod0, name, gtype, vis0)
+                    changed.add(DECL_FILE[addr])
         # rewrite the files of the converted crates
         pending = {}
         ok = True
@@ -661,23 +748,36 @@ def main():
                     ok = False
                     break
                 src = open(f).read()
-                if re.search(r'\b(?:const|static|fn|let|let mut|mod|struct|enum|type) ' + name + r'\b', src) and name not in u['consts'] \
-                        or re.search(r'^\s*use [^;]*\b' + name + r'\b[^;]*;', src, re.M):
-                    note('name already used in the file', addr, f'{os.path.relpath(f, ROOT)} ({name})')
-                    ok = False
-                    break
-                out = rewrite(src, addr, u['consts'], name, gtype)
+                local, use_ = name, None
+                root_ = 'crate' if c == crate0 else crate0.replace('-', '_')
+                modpath = f'{root_}::{mod0}' if mod0 else root_
+                imported = re.search(r'^\s*use ' + re.escape(modpath) + r'::(?:' + name + r'|\{[^;]*\b' + name + r'\b[^;]*\});', src, re.M)
+                if not imported and (re.search(r'\b(?:const|static|fn|let|let mut|mod|struct|enum|type) ' + name + r'\b', src)
+                                     and name not in u['consts'] or re.search(r'^\s*use [^;]*\b' + name + r'\b[^;]*;', src, re.M)):
+                    # the file has its own `name`: the global goes through its module (`rdata::ONE`)
+                    q = mod0.split('::')[-1] if mod0 and not new else None
+                    if q and not re.search(r'\b' + q + r'\b', re.sub(r'^\s*(?:pub(?:\([^)]*\))? )?use (?:' + re.escape(modpath) + r'|[^;]*::' + q
+                                                               + r'::[^;]*);', '', strip_comments(src), flags=re.M)) \
+                            and not (module_of(f) == mod0 and c == crate0):
+                        local, use_ = f'{q}::{name}', modpath
+                    else:
+                        note('name already used in the file', addr, f'{os.path.relpath(f, ROOT)} ({name})')
+                        ok = False
+                        break
+                elif imported:
+                    use_ = ''
+                out = rewrite(src, addr, u['consts'], local, gtype)
                 if out is None:
                     note('indexed from (an array)', addr, os.path.relpath(f, ROOT))
                     ok = False
                     break
-                pending[f] = (out, list(u['consts']), c)
+                pending[f] = (out, list(u['consts']), c, use_)
             if not ok:
                 break
         if not ok:
             continue
         if new:
-            files_of_owner = [f for f, (_, _, c) in pending.items() if c == crate0]
+            files_of_owner = [f for f, (_, _, c, _) in pending.items() if c == crate0]
             others = [c for c in per_crate if c != crate0]
             if crate0 == 'sa-core':
                 home = os.path.join(crates_dir(), 'sa-core', 'src', 'rdata.rs' if rdata else 'shared_globals.rs')
@@ -692,11 +792,13 @@ def main():
         if a.dry:
             changed |= set(pending)
             continue
-        for f, (out, consts, c) in pending.items():
+        for f, (out, consts, c, use_) in pending.items():
             out = remove_consts(out, consts)
             out = re.sub(r'(?<![\w>!?])\(([A-Z][A-Z0-9_]*\.ptr\(\)\.addr\(\) as u32)\)(?![\s]*[.\w(\[])', r'\1', out)
             here = module_of(f) == mod0 and c == crate0
-            if not here:
+            if use_:
+                out = add_use(out, use_)
+            elif use_ is None and not here:
                 root_ = 'crate' if c == crate0 else crate0.replace('-', '_')
                 out = add_use(out, f'{root_}::{mod0 + "::" if mod0 else ""}{name}')
             if 'X87::from_f32' in out and not re.search(r'\bX87\b[^\n]*;', re.sub(r'X87::from_f32', '', out)):

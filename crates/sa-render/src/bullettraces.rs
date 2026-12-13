@@ -18,7 +18,10 @@ sa_core::globals! {
     /// `CBulletTraces::aTraces[16]` (CBulletTrace, 0x2C bytes: start, end, +0x18 exists, +0x1C creation
     /// time, +0x20 lifetime, +0x24 radius, +0x28 transparency)
     pub static TRACES @ 0xC7C748: [u8; 16 * 0x2C] = [0; 16 * 0x2C];
-    pub static CAM0_MODE @ 0xB6F1A8: u8 = 0;
+}
+
+sa_core::global_parts! {
+    pub static CAM0_MODE @ 0xB6F1A8: u8 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 /// `CBulletTraces::Update()` (0x723FB0): every existing trace whose age `TIME_MS - created` (unsigned)

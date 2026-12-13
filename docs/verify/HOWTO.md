@@ -99,6 +99,7 @@ Steps (each a PASS/FAIL line in `target/writer-gate/summary.txt`, logs next to i
 | i686 / i686clip | release build of `sa-launcher` + `sa-hook` for i686-pc-windows-gnu (every naked entry) and clippy of sa-hook (all port crates) for that target |
 | wasm32 | `cargo build --target wasm32-unknown-unknown -p sa-ports` (every port crate) and the mod crates (`sa-mod-api`, `sa-mod`, `sa-mod-host`, the example mods, the resolution and samp mods) |
 | hooktest | `cargo test -p sa-hook --lib`: table vs exe and catalogue, callers, patch_refs, keycells, INF-20 data reads; unverified hooks are checked like any other |
+| regtest | `cargo test --lib -p <port crates> -- hooks::tests`: every `#[hook]` registered once, globals' initial values equal the exe image, no address declared by two crates (one owner, the others import it), switch ports list their cases |
 | l1test | `cargo test --release -p sa-oracle --test l1` |
 | l1 | `sa-oracle l1 0xADDR --backend native --cases 1000000` for each new `L1-pure` hook; FAIL without a spec |
 

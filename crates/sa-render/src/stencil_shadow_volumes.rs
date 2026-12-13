@@ -41,8 +41,11 @@ use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static POINTS @ 0xC6A174: u32 = 0;
-    pub static TPOINTS @ 0xC6A178: u32 = 0;
+}
+
+sa_core::global_parts! {
+    pub static POINTS @ 0xC6A174: u32 = in crate::stencilshadows::WORK_BUFFERS;
+    pub static TPOINTS @ 0xC6A178: u32 = in crate::stencilshadows::WORK_BUFFERS;
 }
 
 fn put(dst: GPtr<u8>, v: [f32; 3]) {

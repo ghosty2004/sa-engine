@@ -28,8 +28,11 @@ sa_core::globals! {
     /// `CDamageAtomicModelInfo::ms_bCreateDamagedVersion`
     pub static CREATE_DAMAGED_VERSION @ 0xA9B0B0: u8 = 0;
     // foreign (owner: CCamera, `TheCamera.m_fLODDistMultiplier`)
+}
+
+sa_core::global_parts! {
     /// `TheCamera.m_fLODDistMultiplier`
-    pub static LOD_DIST_MULTIPLIER @ 0xB6F118: f32 = 0.0;
+    pub static LOD_DIST_MULTIPLIER @ 0xB6F118: f32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 pub use sa_core::bindings::anim_add_block_ref as add_anim_block_ref;

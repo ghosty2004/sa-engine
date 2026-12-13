@@ -211,6 +211,64 @@ impl<T: GameData> Global<T> {
     }
 }
 
+/// A field of a declared global object that the original also reaches at its own fixed address. The object
+/// stays the only owner of the bytes (one `globals!` line, one initial value); the part names the field and
+/// reads and writes it where the object lives in this build. Declared with [`global_parts!`].
+pub struct GlobalPart<T: 'static> {
+    addr: u32,
+    at: fn() -> GPtr<u8>,
+    ty: PhantomData<T>,
+}
+
+// SAFETY: as for `Global`: accessed only from the game thread, the descriptor itself is immutable.
+unsafe impl<T> Sync for GlobalPart<T> {}
+
+impl<T: GameData> GlobalPart<T> {
+    #[doc(hidden)]
+    pub const fn new(addr: u32, at: fn() -> GPtr<u8>) -> GlobalPart<T> {
+        GlobalPart { addr, at, ty: PhantomData }
+    }
+    /// Address in gta_sa.exe 1.0 US.
+    pub const fn addr(&self) -> u32 {
+        self.addr
+    }
+    /// Where the field lives in this build: inside its object's storage.
+    #[inline]
+    pub fn ptr(&self) -> GPtr<T> {
+        (self.at)().cast()
+    }
+    #[inline]
+    pub fn get(&self) -> T {
+        self.ptr().read()
+    }
+    #[inline]
+    pub fn set(&self, v: T) {
+        self.ptr().write(v)
+    }
+}
+
+/// Names fields of declared global objects by their own addresses (see [`GlobalPart`]).
+///
+/// ```ignore
+/// sa_core::global_parts! {
+///     /// `TheCamera.m_bJustCameOutOfGarage`
+///     pub static JUST_CAME_OUT_OF_GARAGE @ 0xB6F050: u8 = in THE_CAMERA;
+/// }
+/// ```
+#[macro_export]
+macro_rules! global_parts {
+    ($(
+        $(#[$m:meta])*
+        $vis:vis static $name:ident @ $addr:literal : $ty:ty = in $obj:path;
+    )*) => {$(
+        $(#[$m])*
+        $vis const $name: $crate::mem::GlobalPart<$ty> = $crate::mem::GlobalPart::new($addr, || {
+            const OFFSET: u32 = $addr - $obj.addr();
+            $obj.ptr().cast::<u8>().byte_add(OFFSET as isize)
+        });
+    )*};
+}
+
 /// Static description of one global (for tests: initial value against the exe's image).
 #[derive(Clone, Copy, Debug)]
 pub struct GlobalDesc {

@@ -2,10 +2,11 @@
 //! named after their value in words (`HALF`, `ONE_HUNDREDTH`, `TWO_PI`; `_F64` for doubles, `_<address>` on a
 //! repeated value); objects nobody has named yet keep `UNKNOWN_<address>`.
 
+pub use sa_core::rdata::{ONE_HUNDRED_THOUSANDTH, ONE_OVER_448, THREE_HUNDRED_SIXTY};
+
 sa_core::globals! {
     list GLOBALS;
     pub static ONE_HUNDRED_TWENTY @ 0x858BB0: f32 = 120.0;
-    pub static ONE_HUNDRED_THOUSANDTH @ 0x858C14: f32 = 1e-05;
     pub static MINUS_TWO_FIFTHS @ 0x858F0C: f32 = -0.4;
     pub static TWENTY_TWO @ 0x858F8C: f32 = 22.0;
     pub static TWO_OVER_PI @ 0x858FB8: f32 = 0.63661975;
@@ -14,8 +15,6 @@ sa_core::globals! {
     pub static TEN_SEVENTHS @ 0x8594E8: f32 = 1.4285715;
     pub static ZERO_POINT_3333333 @ 0x8594EC: f32 = 0.3333333;
     pub static ONE_OVER_TWO_PI @ 0x8594F0: f32 = 0.15915494;
-    pub static ONE_OVER_448 @ 0x859524: f32 = 0.002232143;
-    pub static THREE_HUNDRED_SIXTY @ 0x859E2C: f32 = 360.0;
     pub static ONE_HUNDRED_EIGHTY @ 0x85A994: f32 = 180.0;
     pub static THREE_TWENTIETHS @ 0x862F54: f32 = 0.15;
     pub static ONE_FIFTH_862F58 @ 0x862F58: f32 = 0.2;
@@ -76,13 +75,10 @@ sa_core::globals! {
     pub static S_HEADING @ 0x8CC530: u32 = 0xc47a4000;
     pub static IDLE_AUTO @ 0x8CC534: i32 = 0x1388;
     pub static IDLE_SOFT @ 0x8CC538: i32 = 0x7d0;
-    pub static FOV_SPEED_THRESHOLD @ 0x8CC540: f32 = 0.4;
-    pub static FOV_DECAY @ 0x8CC544: f32 = 0.98;
     pub static BETA_SPEED_DECAY @ 0x8CC5E0: f32 = 0.8;
     pub static BETA_SPEED_LIMIT @ 0x8CC5E4: f32 = 0.1;
     pub static DRIFT_RATE @ 0x8CC5E8: f32 = 0.1;
     pub static DRIFT_LIMIT @ 0x8CC5EC: f32 = 0.02;
-    pub static RAISE_OFFSET @ 0x8CC608: f32 = 0.4;
     pub static UW_ALPHA @ 0x8CC7A4: u32 = 0x14;
     pub static UW_COLOUR_CAP @ 0x8CC7A8: f32 = 10.0;
     pub static FADE_THRESHOLD @ 0x8CC7D4: u16 = 0x2d;
@@ -91,7 +87,6 @@ sa_core::globals! {
     pub static ONE_TENTH @ 0x8CC7E4: f32 = 0.1;
     pub static ONE_TWENTIETH @ 0x8CC7E8: f32 = 0.05;
     pub static ONE_TENTH_8CC7EC @ 0x8CC7EC: f32 = 0.1;
-    pub static ZERO_POINT_SEVEN_8CC7F8 @ 0x8CC7F8: f32 = 0.7;
     pub static TEN @ 0x8CC7FC: f32 = 10.0;
     pub static ONE_TENTH_8CC800 @ 0x8CC800: f32 = 0.1;
     pub static FORCED_CAR_MODE @ 0x8CC824: i32 = -1;
@@ -118,8 +113,6 @@ sa_core::globals! {
     pub static ROCKET_NEAR_CLIP @ 0x8CCC9C: u32 = 0x3e19999a;
     pub static ONE @ 0x8CCCA0: f32 = 1.0;
     pub static MINUS_ONE @ 0x8CCCA4: f32 = -1.0;
-    pub static MINUS_ZERO_POINT_ZERO_SIX @ 0x8CCCAC: f32 = -0.06;
-    pub static THOUSAND @ 0x8CCCB0: f32 = 1000.0;
     pub static SEPARATE_BLEND_RATE @ 0x8CCCB4: f32 = 0.04;
     pub static TOPDOWN_TILT @ 0x8CCCB8: f32 = 0.4;
     pub static UNKNOWN_8CCD0C @ 0x8CCD0C: u32 = 0x3f800000;
@@ -168,23 +161,6 @@ sa_core::globals! {
     pub static HALF_8CCE98 @ 0x8CCE98: f32 = 0.5;
     pub static F32_2_9670599 @ 0x8CCE9C: f32 = 2.9670599;
     pub static ONE_HUNDREDTH @ 0x8CCEA0: f32 = 0.01;
-    pub static LAST_BETA_8CCEA8 @ 0x8CCEA8: u32 = 0xc61c3c00;
-    pub static ONE_TEN_THOUSANDTH_8CCEAC @ 0x8CCEAC: f32 = 0.0001;
-    pub static LAST_ALPHA_8CCEB0 @ 0x8CCEB0: u32 = 0xc61c3c00;
-    pub static ONE_TEN_THOUSANDTH_8CCEB4 @ 0x8CCEB4: f32 = 0.0001;
-    pub static ZERO_POINT_ZERO_SEVEN_FIVE @ 0x8CCEB8: f32 = 0.075;
-    pub static ONE_TEN_THOUSANDTH_8CCEBC @ 0x8CCEBC: f32 = 0.0001;
-    pub static ONE_TWENTIETH_8CCEC0 @ 0x8CCEC0: f32 = 0.05;
-    pub static ZERO_POINT_ZERO_ZERO_THREE_FIVE @ 0x8CCEC4: f32 = 0.0035;
-    pub static ONE_TENTH_8CCEC8 @ 0x8CCEC8: f32 = 0.1;
-    pub static ONE_8CCECC @ 0x8CCECC: f32 = 1.0;
-    pub static ONE_AND_ONE_FIFTH @ 0x8CCED0: f32 = 1.2;
-    pub static ONE_AND_A_HALF @ 0x8CCED4: f32 = 1.5;
-    pub static ONE_POINT_TWO_8CCED8 @ 0x8CCED8: f32 = 1.2;
-    pub static ZERO_POINT_THREE_8CCEDC @ 0x8CCEDC: f32 = 0.3;
-    pub static TWO_FIFTHS @ 0x8CCEE0: f32 = 0.4;
-    pub static HALF_8CCEE4 @ 0x8CCEE4: f32 = 0.5;
-    pub static ONE_FIFTIETH @ 0x8CCEE8: f32 = 0.02;
     pub static MOUSE_FOLLOW_PED_OFF @ 0x8CCF00: u8 = 1;
     pub static FOUR_8CCF04 @ 0x8CCF04: f32 = 4.0;
     pub static UNKNOWN_8CCF08 @ 0x8CCF08: u32 = 0x40400000;
@@ -205,37 +181,6 @@ sa_core::globals! {
     pub static START_TIME @ 0xB6EC60: f32 = 0.0;
     pub static SECOND_LOS @ 0xB6EC65: u8 = 0;
     pub static S_PED_VEL @ 0xB6EC7C: u8 = 0;
-    pub static UNKNOWN_B6ECA8 @ 0xB6ECA8: f32 = 0.0;
-    pub static CAM_DIRECTLY_BEHIND @ 0xB6F042: u8 = 0;
-    pub static CAM_DIRECTLY_IN_FRONT @ 0xB6F043: u8 = 0;
-    pub static CAMERA_CUTSCENE_FINISHED @ 0xB6F045: u8 = 0;
-    pub static PLAYER_IS_IN_GARAGE @ 0xB6F04E: u8 = 0;
-    pub static JUST_CAME_OUT_OF_GARAGE @ 0xB6F050: u8 = 0;
-    pub static JUST_SWITCHED @ 0xB6F052: u8 = 0;
-    pub static CAMERA_LOOKING_AT_VECTOR @ 0xB6F054: u8 = 0;
-    pub static CAMERA_MOVE_CAM_TO_AVOID_GEOM @ 0xB6F055: u8 = 0;
-    pub static THE_CAMERA_USE_NEAR_CLIP_SCRIPT @ 0xB6F059: u8 = 0;
-    pub static CAMERA_FLYBY_STARTED @ 0xB6F05B: u8 = 0;
-    pub static USE_SPECIAL_FOV_TRAIN @ 0xB6F05E: u8 = 0;
-    pub static CAMERA_37 @ 0xB6F05F: u8 = 0;
-    pub static WAIT_FOR_INTERPOL @ 0xB6F062: u8 = 0;
-    pub static CAMERA_3E @ 0xB6F066: u8 = 0;
-    pub static CAMERA_3F @ 0xB6F067: u8 = 0;
-    pub static DOING_SPECIAL_INTERP @ 0xB6F077: u8 = 0;
-    pub static CAMERA_TIME_LAST_CHANGE @ 0xB6F094: u32 = 0;
-    pub static UW_B @ 0xB6F0AC: i32 = 0;
-    pub static UW_G @ 0xB6F0B0: i32 = 0;
-    pub static UW_R @ 0xB6F0B4: i32 = 0;
-    pub static UW_A @ 0xB6F0C8: u32 = 0;
-    pub static CAR_ZOOM_SMOOTHED @ 0xB6F0E8: f32 = 0.0;
-    pub static PED_ZOOM_BASE @ 0xB6F0F4: f32 = 0.0;
-    pub static PED_ZOOM_TOTAL @ 0xB6F0F8: u32 = 0;
-    pub static PED_ZOOM_SMOOTHED @ 0xB6F0FC: f32 = 0.0;
-    pub static CAMERA_ORIENTATION @ 0xB6F148: u32 = 0;
-    pub static FOV_FOR_TRAIN @ 0xB6F158: u32 = 0;
-    pub static CAMERA_POSITION_ALONG_SPLINE @ 0xB6F168: f32 = 0.0;
-    pub static CAMERA_ALPHA_COPY @ 0xB6F174: u32 = 0;
-    pub static WHEEL_TIMER @ 0xB6F18C: u32 = 0;
     pub static CAMERA_ATTACHED_ANGLE @ 0xB6F978: f32 = 0.0;
     pub static RESET_OLD_MATRIX @ 0xB6F999: u8 = 0;
     pub static FADING_DIRECTION @ 0xB6FC58: i16 = 0;
@@ -247,8 +192,6 @@ sa_core::globals! {
     pub static TWEAK_DISTANCE @ 0xB6FD70: f32 = 0.0;
     pub static TWEAK_ALTITUDE @ 0xB6FD74: f32 = 0.0;
     pub static TWEAK_ANGLE @ 0xB6FD78: f32 = 0.0;
-    pub static IDLE_THRESHOLD @ 0xB6FDC8: f32 = 0.0;
-    pub static IDLE_TICKER @ 0xB6FE34: u32 = 0;
     pub static PRE_MIRROR_MAT @ 0xB6FE40: u8 = 0;
     pub static V3D_B6_FFC4 @ 0xB6FFC4: u8 = 0;
     pub static V3D_B6_FFD0 @ 0xB6FFD0: u32 = 0;
@@ -305,4 +248,63 @@ sa_core::globals! {
     pub static F32_BFC7F1E7 @ 0x8630F4: f32 = -1.5620698;
     pub static ZERO_POINT_FIVE_NINE @ 0x863104: f32 = 0.59;
     pub static ONE_POINT_TWO_THREE @ 0x863108: f32 = 1.23;
+}
+
+sa_core::global_parts! {
+    pub static CAM_DIRECTLY_BEHIND @ 0xB6F042: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAM_DIRECTLY_IN_FRONT @ 0xB6F043: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_37 @ 0xB6F05F: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_3E @ 0xB6F066: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_3F @ 0xB6F067: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_ALPHA_COPY @ 0xB6F174: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_CUTSCENE_FINISHED @ 0xB6F045: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_FLYBY_STARTED @ 0xB6F05B: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_LOOKING_AT_VECTOR @ 0xB6F054: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_MOVE_CAM_TO_AVOID_GEOM @ 0xB6F055: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_ORIENTATION @ 0xB6F148: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_POSITION_ALONG_SPLINE @ 0xB6F168: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAMERA_TIME_LAST_CHANGE @ 0xB6F094: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static CAR_ZOOM_SMOOTHED @ 0xB6F0E8: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static DOING_SPECIAL_INTERP @ 0xB6F077: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static FOV_DECAY @ 0x8CC544: f32 = in crate::followcar::CAR_HELI_FOV;
+    pub static FOV_FOR_TRAIN @ 0xB6F158: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static FOV_SPEED_THRESHOLD @ 0x8CC540: f32 = in crate::followcar::CAR_HELI_FOV;
+    pub static HALF_8CCEE4 @ 0x8CCEE4: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static IDLE_THRESHOLD @ 0xB6FDC8: f32 = in crate::idlecam::G_IDLE_CAM;
+    pub static IDLE_TICKER @ 0xB6FE34: u32 = in crate::idlecam::G_IDLE_CAM;
+    pub static JUST_CAME_OUT_OF_GARAGE @ 0xB6F050: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static JUST_SWITCHED @ 0xB6F052: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static LAST_ALPHA_8CCEB0 @ 0x8CCEB0: u32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static LAST_BETA_8CCEA8 @ 0x8CCEA8: u32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static MINUS_ZERO_POINT_ZERO_SIX @ 0x8CCCAC: f32 = in crate::arrestcam::ARREST_HEAD_K;
+    pub static ONE_8CCECC @ 0x8CCECC: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_AND_A_HALF @ 0x8CCED4: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_AND_ONE_FIFTH @ 0x8CCED0: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_FIFTIETH @ 0x8CCEE8: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_POINT_TWO_8CCED8 @ 0x8CCED8: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_TENTH_8CCEC8 @ 0x8CCEC8: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_TEN_THOUSANDTH_8CCEAC @ 0x8CCEAC: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_TEN_THOUSANDTH_8CCEB4 @ 0x8CCEB4: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_TEN_THOUSANDTH_8CCEBC @ 0x8CCEBC: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ONE_TWENTIETH_8CCEC0 @ 0x8CCEC0: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static PED_ZOOM_BASE @ 0xB6F0F4: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static PED_ZOOM_SMOOTHED @ 0xB6F0FC: f32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static PED_ZOOM_TOTAL @ 0xB6F0F8: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static PLAYER_IS_IN_GARAGE @ 0xB6F04E: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static RAISE_OFFSET @ 0x8CC608: f32 = in crate::followcar::CAR_CAM_SETTINGS;
+    pub static THE_CAMERA_USE_NEAR_CLIP_SCRIPT @ 0xB6F059: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static THOUSAND @ 0x8CCCB0: f32 = in crate::arrestcam::ARREST_HEAD_K;
+    pub static TWO_FIFTHS @ 0x8CCEE0: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static UNKNOWN_B6ECA8 @ 0xB6ECA8: f32 = in crate::handshaker::G_HAND_SHAKER;
+    pub static USE_SPECIAL_FOV_TRAIN @ 0xB6F05E: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static UW_A @ 0xB6F0C8: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static UW_B @ 0xB6F0AC: i32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static UW_G @ 0xB6F0B0: i32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static UW_R @ 0xB6F0B4: i32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static WAIT_FOR_INTERPOL @ 0xB6F062: u8 = in sa_core::shared_globals::THE_CAMERA;
+    pub static WHEEL_TIMER @ 0xB6F18C: u32 = in sa_core::shared_globals::THE_CAMERA;
+    pub static ZERO_POINT_SEVEN_8CC7F8 @ 0x8CC7F8: f32 = in crate::arrestcam::ARREST_SIDE_K;
+    pub static ZERO_POINT_THREE_8CCEDC @ 0x8CCEDC: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ZERO_POINT_ZERO_SEVEN_FIVE @ 0x8CCEB8: f32 = in crate::followcar::FOLLOW_CAR_K;
+    pub static ZERO_POINT_ZERO_ZERO_THREE_FIVE @ 0x8CCEC4: f32 = in crate::followcar::FOLLOW_CAR_K;
 }

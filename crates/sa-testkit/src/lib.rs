@@ -78,6 +78,23 @@ pub fn check_global_initial_values(globals: &[&[GlobalDesc]]) {
     }
 }
 
+/// No global of `mine` overlaps another of `mine` or one of `others` (the crates below): each address has one
+/// owner, the others import it.
+pub fn check_globals_declared_once(mine: &[&[GlobalDesc]], others: &[&[&[GlobalDesc]]]) {
+    let range = |g: &GlobalDesc| (g.addr, g.addr + exe_size(g) as u32, g.name);
+    let mine: Vec<(u32, u32, &str)> = mine.iter().flat_map(|l| l.iter()).map(range).collect();
+    let others: Vec<(u32, u32, &str)> = others.iter().flat_map(|c| c.iter()).flat_map(|l| l.iter()).map(range).collect();
+    let mut bad = Vec::new();
+    for (i, a) in mine.iter().enumerate() {
+        for b in mine[i + 1..].iter().chain(others.iter()) {
+            if !(a.1 <= b.0 || b.1 <= a.0) {
+                bad.push(format!("{} @ {:#x} overlaps {} @ {:#x}", a.2, a.0, b.2, b.0));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// The `#[hook(` registrations in the `.rs` files under `dir` (its `hooks.rs` excluded).
 pub fn count_hooks(dir: &Path) -> usize {
     let mut n = 0;

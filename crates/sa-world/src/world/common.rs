@@ -31,8 +31,11 @@ sa_core::globals! {
     pub static SCRIPTS_FOR_BRAINS @ 0xA90CF0: [u8; 4] = [0; 4];
     /// `ClumpOffset`: the anim blend plugin's offset in an `RpClump` (sa-anim's)
     pub static ANIM_BLEND_CLUMP_OFFSET @ 0xB5F878: u32 = 0;
+}
+
+sa_core::global_parts! {
     /// `g_fx.m_SmokeHuge` (`Fx_c` is sa-render's)
-    pub static FX_SMOKE_HUGE @ 0xA9AE20: GPtr<u8> = GPtr::NULL;
+    pub static FX_SMOKE_HUGE @ 0xA9AE20: GPtr<u8> = in sa_core::gameinit::FX;
 }
 
 /// An entity's position as the original reads it inline: `m_matrix ? &m_matrix->pos : &m_placement.pos`

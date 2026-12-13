@@ -1094,8 +1094,6 @@ sa_core::globals! {
     pub static VC_DRIFT @ 0x8D5390: f32 = 0.1;
     /// The moving-fog fade (`.data`, initially 1.0).
     pub static MF_FADE @ 0x8D5798: f32 = 1.0;
-    /// `TheCamera.m_placement.m_fHeading`.
-    pub static CAM_HEADING @ 0xB6F038: f32 = 0.0;
     /// `CTimeCycle::m_CurrentColours` low-cloud red / green / blue words.
     pub static LOW_CLOUDS_RED @ 0xB7C4FC: u16 = 0;
     pub static LOW_CLOUDS_GREEN @ 0xB7C4FE: u16 = 0;
@@ -1121,6 +1119,11 @@ sa_core::globals! {
     pub static RAINBOW @ 0xC812E4: f32 = 0.0;
     pub static EXTRA_SUNNYNESS @ 0xC812F8: f32 = 0.0;
     pub static WIND_DIR_Y @ 0xC813E4: f32 = 0.0;
+}
+
+sa_core::global_parts! {
+    /// `TheCamera.m_placement.m_fHeading`.
+    pub static CAM_HEADING @ 0xB6F038: f32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 orig! {

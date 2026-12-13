@@ -60,10 +60,13 @@ sa_core::globals! {
     pub static MIN_GANG_SIZE @ 0x86C6C4: i32 = 1;
     /// `CPedGroupPlacer::ms_maxGangSize`
     pub static MAX_GANG_SIZE @ 0x86C6C8: i32 = 5;
-    /// `CPopulation::ms_nTotalPeds`
-    pub static TOTAL_PEDS @ 0xC0EC28: i32 = 0;
     /// `CPopulation::ms_nNumCop`
     pub static NUM_COP @ 0xC0EC68: i32 = 0;
+}
+
+sa_core::global_parts! {
+    /// `CPopulation::ms_nTotalPeds`
+    pub static TOTAL_PEDS @ 0xC0EC28: i32 = in PED_COUNTS;
 }
 
 fn counter(off: usize) -> GPtr<u32> {

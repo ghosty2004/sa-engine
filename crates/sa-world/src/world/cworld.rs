@@ -8,6 +8,7 @@ use sa_core::view::Field;
 
 use super::common::{g, rd, wr};
 use crate::views::{Ped, PedFlags};
+pub use sa_core::pools::PLAYER_SLOTS;
 pub use sa_core::shared_globals::PLAYER_IN_FOCUS;
 
 sa_core::globals! {
@@ -24,8 +25,6 @@ sa_core::globals! {
     pub static INCLUDE_DEAD_PEDS @ 0xB7CD71: u8 = 0;
     /// `CWorld::ms_nCurrentScanCode`
     pub static CURRENT_SCAN_CODE @ 0xB7CD78: u16 = 0;
-    /// `CWorld::Players` (`CPlayerInfo[2]`: sa-ped's `players()` is the typed view)
-    pub static PLAYER_SLOTS @ 0xB7CD98: [u8; 2 * 0x190] = [0; 2 * 0x190];
 }
 
 /// The address and slot size of `CWorld::Players` as numbers, for code that indexes the slots by hand.
