@@ -37,6 +37,9 @@
 #   l1test   cargo test --release -p sa-oracle --test l1 (harness self-tests, preserve/route checks)
 #   l1       for every new hook with route = "L1-pure": sa-oracle l1 0xADDR --backend native (the real CPU
 #            under Wine; FAIL when the hook has no spec or the native backend is unavailable)
+# A cargo step whose inputs did not change since BASE (tools/verify/gate_inputs.py: no changed file in the
+# dependency closure of its packages, in catalog/ or in the Cargo / toolchain files) is SKIP with the reason; BASE
+# passed the full gate at integration, so its result is BASE's. GATE_FULL=1 runs every step regardless.
 # Env: GATE_SKIP="wasm32 l1test ..." skips steps (say so in the hand-back), L1_CASES (default 1000000),
 # CARGO_TARGET_DIR (default ./target), GATE_CLEAN=1 removes target/debug at the end (disk), MEM (systemd
 # scope MemoryMax, default 6G), JOBS (cargo -j, default 8). Output: target/writer-gate/summary.txt + logs.
@@ -69,12 +72,24 @@ cargo_step() { # cargo_step STEP DETAIL cargo-args...
     local step="$1" detail="$2"
     shift 2
     if skip "$step"; then printf 'SKIP %-8s %s\n' "$step" "$detail" | tee -a "$SUMMARY"; return; fi
+    local why
+    why="$(printf '%s\n' "$INPUTS" | sed -n "s/^$step skip //p")"
+    if [ -n "$why" ]; then printf 'SKIP %-8s %s: %s\n' "$step" "$detail" "$why" | tee -a "$SUMMARY"; return; fi
     disk_ok || { res "$step" 0 "not run: disk"; return; }
+    local t0=$SECONDS
     cap cargo "$@" > "$OUT/$step.log" 2>&1
     local rc=$?
-    res "$step" "$([ $rc = 0 ] && echo 1)" "$detail$([ $rc = 0 ] || echo "; $(grep -m1 -E '^(error|warning)' "$OUT/$step.log"); log $OUT/$step.log")"
+    res "$step" "$([ $rc = 0 ] && echo 1)" "$detail ($((SECONDS - t0)) s)$([ $rc = 0 ] || echo "; $(grep -m1 -E '^(error|warning)' "$OUT/$step.log"); log $OUT/$step.log")"
 }
 J="-j${JOBS:-8}"
+WASM_PKGS=(sa-ports sa-mod-api sa-mod sa-mod-host sa-mod-hello sa-mod-resolution sa-mod-trainer-hud sa-mod-courier
+    sa-mod-net-ping sa-mod-samp)
+INPUTS=""
+if [ "${GATE_FULL:-0}" != 1 ]; then
+    INPUTS="$(python3 -I "$HERE/gate_inputs.py" "$BASE" clippy=all i686=sa-launcher,sa-hook i686clip=sa-hook \
+        "wasm32=$(IFS=,; echo "${WASM_PKGS[*]}")" hooktest=sa-hook l1test=sa-oracle 2> "$OUT/inputs.log")" \
+        || { INPUTS=""; echo "writer-gate: gate_inputs.py failed (see $OUT/inputs.log): running every step" | tee -a "$SUMMARY"; }
+fi
 echo "writer gate: base $(git rev-parse --short "$BASE"), target dir $CARGO_TARGET_DIR" | tee -a "$SUMMARY"
 
 # ---- hooks + queue -------------------------------------------------------------------------------
@@ -149,8 +164,7 @@ if ! skip i686; then
         clippy "$J" --release --target i686-pc-windows-gnu -p sa-hook -- -D warnings
 fi
 cargo_step wasm32 "wasm32-unknown-unknown build of sa-ports (every port crate) and the mod crates" \
-    build "$J" --target wasm32-unknown-unknown -p sa-ports -p sa-mod-api -p sa-mod -p sa-mod-host -p sa-mod-hello -p sa-mod-resolution -p sa-mod-trainer-hud -p sa-mod-courier \
-        -p sa-mod-net-ping -p sa-mod-samp
+    build "$J" --target wasm32-unknown-unknown "${WASM_PKGS[@]/#/-p}"
 cargo_step hooktest "sa-hook lib tests" test "$J" -p sa-hook --lib
 cargo_step l1test "sa-oracle --test l1" test "$J" --release -p sa-oracle --test l1
 
@@ -176,5 +190,5 @@ else
 fi
 
 [ "${GATE_CLEAN:-0}" = 1 ] && rm -rf "$CARGO_TARGET_DIR/debug"
-echo "writer gate: $FAILS failure(s); summary $SUMMARY; $(du -sh "$CARGO_TARGET_DIR" 2> /dev/null | cut -f1) in $CARGO_TARGET_DIR, $(df -h --output=avail /home | tail -1 | tr -d ' ') free on /home"
+echo "writer gate: $FAILS failure(s) in $SECONDS s; summary $SUMMARY; $(du -sh "$CARGO_TARGET_DIR" 2> /dev/null | cut -f1) in $CARGO_TARGET_DIR, $(df -h --output=avail /home | tail -1 | tr -d ' ') free on /home"
 exit $((FAILS > 0))
