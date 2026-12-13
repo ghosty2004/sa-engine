@@ -5744,3 +5744,20 @@
 - Verified: codegen_same per commit (830 / 1698 / 2082 functions; 10 / 5 / 2 differences, all explained, one
   byte -> dword flag load in sa-veh enterexit); rebased by the integrator onto 44959ae1 without conflicts;
   writer gate GATE_FULL=1 0 failures (739 s); verify-all int13 IDENTICAL 13/13 (save-load SAVE-1 residue only).
+
+## 2026-12-13 — WEB-1: the single-player check in the browser (WebGPU and WebGL2)
+
+- `tools/e2e/native_sp.py --web webgpu|gl` runs the six native scenarios (newgame, cities, enex, saveload, loadgame,
+  mission) in headless Chromium, one browser at a time; loadgame and mission use saves served with
+  `serve.py --documents`. Browser scripts count iterations that are not frame-limiter waits (Session::script_clock).
+- Fixes: the constructor at 0x453FA0 was not registered (browser boot panic; natively a panic hidden in static
+  initialiser setup, now caught by a sa-ports test and by the native check); New Game, Save/Load and mission hung
+  in StopAmbienceTrack(wait) because audio streams were kept closed on wasm32 (gate removed) and the stream thread
+  did not run inside busy waits; the cemetery heat-haze squares came from back-buffer alpha in the present path
+  (RGB-only present, no ledger entry); the CRT FILE record is read through a typed view.
+- The old branches fix/bounded-main-loop-report and render2-r2a-native were already on master (bba4b851,
+  76813cda, cfc1089e) and were removed.
+- Verified: agent: browser 6/6 PASS on WebGPU and on WebGL2, native 6/6 PASS, verify-all 13/13; integrator, on the
+  branch rebased onto the fourth converter chunk: writer gate GATE_FULL=1 0 failures (763 s), verify-all int14
+  IDENTICAL 13/13 (then moved over the docs-only commit ed25ebce). The integrator's native_sp re-run was not done
+  (called without a scenario argument).
