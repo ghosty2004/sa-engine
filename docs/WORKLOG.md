@@ -5529,3 +5529,19 @@
   STREAM 165.
 - F1 51.40 % -> 52.61 % (7823 of 14871).
 - Verified: writer-gate.sh all steps PASS on c3661460; verify-all vp5-promote (lanes 3-4) IDENTICAL 13/13.
+
+## 2026-12-13 — VERIFY-PROMOTE-1: AI / VEH / WORLD / PED / CAM second pass
+
+- Every open row of the first sweep re-run over all 13 recordings: 285 more hooks at L2 / L3 (240 verified, 45 from
+  28 unverified batches; sa-ai 165, sa-world 54, sa-veh 39, sa-ped 22, sa-cam 5). CWorld::Process 0x5684A0 at L3.
+- Port fix: CEventDanger::AffectsPed 0x4B5470 and CEventCopCarBeingStolen::AffectsPed 0x4B1860 return AL.
+- Normaliser: the residue bytes of the ProcessColModels sphere scratch arrays and of gaTempSphereColPoints (from
+  TestSphereAgainstSectorList's stack sphere), and the flags word of TheCamera.m_mMatInverse (a return address
+  copied by Invert; no RW transform reads +0x0C).
+- l2-extras: caller-frame out-parameters as W / D instead of RW; FindObjects* out arrays 0x800; whole .data/.bss D
+  for static writes.
+- Open: FUN_00561FF0 (its entry is its own loop head, so the split run counts iterations as calls),
+  CTaskSimpleArrestPed::StartAnim 0x68B7E0 (EAX of the void SetPedState port, ignored by the caller),
+  CEntryExitManager::AddOne 0x43FA00 (no calls).
+- F1 52.61 % -> 54.52 % (8108 of 14871).
+- Verified: writer-gate.sh 0 failures on 912ee54e; verify-all vp-saai-promote4 (lanes 5-6) IDENTICAL 13/13.
