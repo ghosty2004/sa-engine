@@ -5601,3 +5601,24 @@
   same loads and stores).
 - Verified: writer-gate.sh PASS; pure refactor (no verify-all, 2026-12-13 verification-cost decision).
 - Open: ~45 unregistered duplicate ports ("duplicate port left unregistered") in sa-core, sa-render, sa-script.
+
+## 2026-12-13 — INF-19: verification an order of magnitude faster
+
+- verify-all was ~1h45 on two lanes; the game was not the cost. Per recording port-l2.sh spent ~7 of ~8 min in shell:
+  the spec check grepped the 33 MB l2.spec once per hook (13,449 greps) and the results loop ran five pipelines per
+  hook for fields that are empty without an l2 run. Now one awk pass and lookups only with an l2 summary; results
+  identical. verify-all, 13 recordings on two lanes: 766 s including builds.
+- batch-l2.py: non-idempotent hooks (Load / Init / Update / Process / Generate / Create / SetUp / Exit,
+  *PluginAttach, *Destruct) go to split; a hook isolated as CRASH moves on at once; the CRASH history of earlier
+  results is applied when planning. 12 of the 27 l2 mismatches of the pop / script sweep re-run as split: 0
+  mismatches (double-run artefacts).
+- sa-oracle: l1test's flake was parallel tests rebuilding ref.exe in place (now built aside and renamed); the
+  self-test's ~630 specs run on several workers: l1test 609 s -> ~60 s alone.
+- writer-gate.sh: unchanged cargo steps skipped (gate_inputs.py), durations printed; one shared build directory
+  for every checkout (tools/lib/build.sh): an agent worktree's build dirs 17 GB -> 0. Full gate from an empty build
+  dir: 679 s.
+- verify-all.sh TAG LANES quick: car-ai, driving, air-water, save-load (96.9 % of called ports), 329 s on two lanes.
+- Not changed: the plain-trace cache stays keyed on sa_hook.dll (plain still runs the hook dispatch); sccache gives
+  nothing across checkouts (workspace crates miss).
+- Verified: writer-gate GATE_FULL=1 0 failures; verify-all vshared1 (lanes 1-2) IDENTICAL 13/13 (save-load: only the
+  SAVE-1 stack-residue bytes differ in the save files).
