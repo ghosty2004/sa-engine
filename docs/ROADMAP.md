@@ -228,6 +228,11 @@ once in a full run under heavy machine load and pass alone (2026-12-12); to inve
   (roots: PE entry, INF-10 coverage, CAT-5 runtime code, references outside catalogued bodies; edges: call graph,
   image-wide dword and rel32 matches, vtables named by reachable code, fall-through). Rows with a Rust port are never
   excluded. Evidence and previous states are in `catalog/reachability.csv`; `reachability.py --undo` restores them.
+- 2026-12-13 (reversible): verification cost. A pure READ-1 refactor is verified by `codegen_same` over every
+  touched file plus the writer gate; verify-all runs only when codegen_same reports a difference that is not label
+  numbering, block layout, register allocation or inlining with identical loads and stores. A branch that
+  fast-forwards master keeps its own writer gate and verify-all evidence; the integrator re-runs them only after a
+  real merge. verify-all spreads over four lanes when four are free.
 
 ## Divergence ledger
 Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accepted (user-approved)*.
