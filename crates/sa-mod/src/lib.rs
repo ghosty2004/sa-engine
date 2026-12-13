@@ -858,13 +858,15 @@ pub mod world {
     }
     /// Writes `vehicle`'s matrix as it is, without a teleport (API 1.14).
     pub fn set_vehicle_matrix(vehicle: VehicleRef, m: &MatrixInfo) -> Result<(), Error> {
-        let w = [
-            m.right.x, m.right.y, m.right.z, m.forward.x, m.forward.y, m.forward.z, m.up.x, m.up.y, m.up.z, m.pos.x,
-            m.pos.y, m.pos.z,
-        ]
-        .map(f32::to_bits);
+        let w = matrix_words(m);
         // SAFETY: the host reads the 12 words of `w`
         done(unsafe { ffi::set_vehicle_matrix(vehicle.0 as i32, w.as_ptr() as usize as i32) })
+    }
+    /// Writes `ped`'s matrix as it is, without a teleport (API 1.22).
+    pub fn set_ped_matrix(ped: PedRef, m: &MatrixInfo) -> Result<(), Error> {
+        let w = matrix_words(m);
+        // SAFETY: the host reads the 12 words of `w`
+        done(unsafe { ffi::set_ped_matrix(ped.0 as i32, w.as_ptr() as usize as i32) })
     }
     /// `ped` fires one instant-hit shot of its current weapon at `target` (API 1.14).
     pub fn fire_ped_weapon(ped: PedRef, target: Vec3) -> Result<(), Error> {
@@ -875,6 +877,14 @@ pub mod world {
     pub fn set_vehicle_plate(vehicle: VehicleRef, text: &str) -> Result<(), Error> {
         // SAFETY: the host reads `text.len()` bytes at `text`
         done(unsafe { ffi::set_vehicle_plate(vehicle.0 as i32, text.as_ptr() as usize as i32, text.len() as i32) })
+    }
+    /// The matrix as the host reads it: the rows, then the position.
+    fn matrix_words(m: &MatrixInfo) -> [u32; 12] {
+        [
+            m.right.x, m.right.y, m.right.z, m.forward.x, m.forward.y, m.forward.z, m.up.x, m.up.y, m.up.z, m.pos.x,
+            m.pos.y, m.pos.z,
+        ]
+        .map(f32::to_bits)
     }
     /// Opens or closes the window of car node `node` (a door: 8 right front, 9 right rear, 10 left front, 11 left
     /// rear) of `vehicle` (API 1.21).
@@ -1116,6 +1126,11 @@ pub mod game {
     pub fn set_limit(limit: GameLimit, value: u32) -> Result<(), Error> {
         let v = i32::try_from(value).map_err(|_| Error::BadArg)?;
         check(unsafe { ffi::set_game_limit(sa_mod_api::limit::number(limit), v) }).map(drop)
+    }
+
+    /// The wanted level the HUD's stars show in place of the player's own (`None`: the player's own; API 1.22).
+    pub fn set_hud_wanted_level(level: Option<u8>) -> Result<(), Error> {
+        check(unsafe { ffi::set_hud_wanted_level(level.map_or(-1, i32::from)) }).map(drop)
     }
 
     /// Shows `text` as the game's big message in `style` (0..=6) for `time_ms`.

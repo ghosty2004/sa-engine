@@ -25,6 +25,8 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             | Call::set_frame_limit { .. }
             | Call::set_vehicle_plate { .. }
             | Call::set_vehicle_window { .. }
+            | Call::set_ped_matrix { .. }
+            | Call::set_hud_wanted_level { .. }
     );
     if !reads && !writes {
         return None;
@@ -87,6 +89,20 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             let v = |i: usize| Vec3::new(w[i], w[i + 1], w[i + 2]);
             let m = Matrix { right: v(0), forward: v(3), up: v(6), pos: v(9) };
             done(guarded(&mut ctx.logs, "set_vehicle_matrix", || g.set_vehicle_matrix(veh(handle), &m)))
+        }
+        Call::set_ped_matrix { handle, matrix_ptr } => {
+            let Some(w) = floats::<12>(mem, matrix_ptr) else { return Some(status::BAD_ARG) };
+            let v = |i: usize| Vec3::new(w[i], w[i + 1], w[i + 2]);
+            let m = Matrix { right: v(0), forward: v(3), up: v(6), pos: v(9) };
+            done(guarded(&mut ctx.logs, "set_ped_matrix", || g.set_ped_matrix(PedRef(handle as u32), &m)))
+        }
+        Call::set_hud_wanted_level { level } => {
+            if !(-1..=255).contains(&level) {
+                return Some(status::BAD_ARG);
+            }
+            ctx.changes.hud_wanted_level = true;
+            g.set_hud_wanted_level(u8::try_from(level).ok());
+            status::OK
         }
         Call::set_vehicle_plate { handle, text_ptr, text_len } => {
             let Some(text) = text(mem, text_ptr, text_len) else { return Some(status::BAD_ARG) };

@@ -109,6 +109,12 @@ impl<V: View> Game<V> {
         self.view.write(addr::MENU_PREFS_FRAME_LIMITER, &[u8::from(on)]);
     }
 
+    /// The wanted level the HUD's stars show in place of the player's own (`None`: the player's own;
+    /// `sa_core::options::set_hud_wanted_level`).
+    pub fn set_hud_wanted_level(&mut self, level: Option<u8>) {
+        sa_core::options::set_hud_wanted_level(level);
+    }
+
     /// Turns one of the game's own features on or off.
     pub fn set_option(&mut self, option: GameOption, on: bool) {
         use sa_core::options::{Feature as F, set};

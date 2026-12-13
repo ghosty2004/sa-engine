@@ -4,7 +4,7 @@
 //! when it is off, and one that sizes something by a limit takes the original's constant unless it was raised.
 
 
-use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 
 /// A switchable feature of the game; the bit of [`set`] / [`enabled`] is its declaration order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +128,22 @@ pub fn player_idles_block_name() -> crate::mem::GPtr<u8> {
 /// Turns every feature back on.
 pub fn reset() {
     OFF.store(0, Ordering::Relaxed);
+}
+
+/// The wanted level the HUD's stars show in place of the player's own (-1: the player's).
+static HUD_WANTED_LEVEL: AtomicI32 = AtomicI32::new(-1);
+
+/// Sets the wanted level the HUD's stars show (`None`: the player's own, as the original). `CHud::DrawWanted`
+/// still starts and ends its fade on changes of the player's own level; while its fade state is not idle the stars
+/// show `level`, and the fade's state 5 runs like state 4.
+pub fn set_hud_wanted_level(level: Option<u8>) {
+    HUD_WANTED_LEVEL.store(level.map_or(-1, i32::from), Ordering::Relaxed);
+}
+
+/// The wanted level set by [`set_hud_wanted_level`].
+#[inline]
+pub fn hud_wanted_level() -> Option<u8> {
+    u8::try_from(HUD_WANTED_LEVEL.load(Ordering::Relaxed)).ok()
 }
 
 /// A limit of the game a host may raise before the game sizes it (read when the game starts: the pools in

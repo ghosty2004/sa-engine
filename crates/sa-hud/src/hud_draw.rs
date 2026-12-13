@@ -972,10 +972,13 @@ fn wanted_step(c: u32) -> i32 {
 /// stars right to left: lit stars (level > i) bright for 2 s after the level changed and then blinking
 /// with `frame & 4`; stars of the level before parole (`+0x30`) flash in 0.8x colour 6; the others are
 /// drawn dim (0.7 alpha, 1.2 scale). The lit star's Y is `GetYPosBasedOnHealth` inlined (`< 101`); the
-/// alpha argument words carry the upper bytes of `m_WantedTimer` (`mov bl, al`), as the bytes.
+/// alpha argument words carry the upper bytes of `m_WantedTimer` (`mov bl, al`), as the bytes. A host's
+/// [`sa_core::options::hud_wanted_level`] takes the level's place from the state machine on (whose `state != 5` test
+/// it replaces).
 #[hook(addr = 0x58D9A0, conv = cdecl, name = "CHud::DrawWanted", expect = "83 EC 4C 53 55")]
 pub fn draw_wanted() {
-    let level = Wanted::from(find_player_wanted(-1)).level().read();
+    let mut level = Wanted::from(find_player_wanted(-1)).level().read();
+    let shown = sa_core::options::hud_wanted_level();
     let parole = Wanted::from(find_player_wanted(-1)).level_before_parole().read();
     let mut timer = WANTED_TIMER.get();
     let mut fade = WANTED_FADE_TIMER.get();
@@ -999,7 +1002,10 @@ pub fn draw_wanted() {
             _ => {}
         }
     }
-    if state != 0 && state != 5 {
+    if state != 0 && (state != 5 || shown.is_some()) {
+        if let Some(v) = shown {
+            level = i32::from(v);
+        }
         match state {
             1 => {
                 fade = 1000;

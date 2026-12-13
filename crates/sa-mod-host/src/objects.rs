@@ -21,6 +21,8 @@ pub struct GameChanges {
     pub frame_limit: Option<u32>,
     /// The menu's Frame Limiter before its first change.
     pub frame_limiter: Option<bool>,
+    /// It set the HUD's wanted level (given back to the player's own).
+    pub hud_wanted_level: bool,
 }
 
 impl GameChanges {
@@ -43,6 +45,9 @@ impl GameChanges {
         }
         if let Some(on) = self.frame_limiter {
             g.set_frame_limiter(on);
+        }
+        if self.hud_wanted_level {
+            g.set_hud_wanted_level(None);
         }
     }
 }

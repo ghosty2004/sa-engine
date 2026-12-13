@@ -1,4 +1,4 @@
-# Mod API reference (API 1.21)
+# Mod API reference (API 1.22)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -7,7 +7,7 @@ status (`-1` DENIED: the manifest does not grant it, `-2` BAD_ARG, `-3` NOT_FOUN
 inside a hook, `-5` FAILED: the game could not do it, the log says why, `-6` AGAIN: nothing now, try again later,
 1.4).
 
-A mod built for an older minor version (`api_version = "1.0"` ... `"1.20"`), or rebuilt with a newer SDK while
+A mod built for an older minor version (`api_version = "1.0"` ... `"1.21"`), or rebuilt with a newer SDK while
 its manifest keeps the older version, runs unchanged: entry points added later are
 optional and the host skips them.
 
@@ -884,3 +884,18 @@ The game's own functions for what a multiplayer server sets on a vehicle: its nu
 | `set_vehicle_window(handle, node, open)` | `state = "write"` | `world::set_vehicle_window(v, node, open)` | opens (`CVehicle::SetWindowOpenFlag`) or closes (`ClearWindowOpenFlag`) the window of car node `node`, a door: 8 right front, 9 right rear, 10 left front, 11 left rear (the window atomics under the node's frame hidden or shown). A node the vehicle lacks changes nothing. BAD_ARG for a node outside 0..=255, FAILED for a vehicle whose model is not loaded |
 
 Not inside a hook (WRONG_PHASE). Nothing of level 21 runs without a mod that asks for it.
+
+## Level 22: a ped's matrix, the HUD's wanted stars, a weapon's ammo (1.22)
+
+What a multiplayer server sets on its own player beyond the earlier levels: pushing the player back inside the
+world bounds, a wanted level shown without the police, the ammo of one weapon.
+
+| function | permission | SDK | what |
+|---|---|---|---|
+| `set_ped_matrix(handle, matrix)` | `state = "write"` | `world::set_ped_matrix(ped, m)` | the ped's matrix (12 floats: right, forward, up, position) written as it is, with `set_vehicle_matrix`'s checks and without a teleport |
+| `set_hud_wanted_level(level)` | `state = "write"` | `game::set_hud_wanted_level(level)` | the wanted level `CHud::DrawWanted` shows in place of the player's own, -1 the player's own (the default; the host sets it back when it disables the mod). The police keep the player's own level. The function still starts and ends its fade on changes of the player's own level; while the fade is not idle, the stars show `level` (and the fade's state 5 runs as state 4), which is what SA:MP's patch of `DrawWanted` does. BAD_ARG outside -1..=255 |
+
+The script commands also allow `SET_CHAR_AMMO` (017B, `pii`): `CPed::SetAmmo`, the total ammo of the slot of the
+weapon's type (at most 99,999), the clip cut to it, an empty weapon made ready again.
+
+Not inside a hook (WRONG_PHASE). Nothing of level 22 runs without a mod that asks for it.

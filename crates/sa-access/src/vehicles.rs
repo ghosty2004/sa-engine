@@ -179,6 +179,17 @@ impl<V: View> Game<V> {
     /// are not near unit length, or a position outside the world's range.
     pub fn set_vehicle_matrix(&mut self, v: VehicleRef, m: &Matrix) -> GameResult<()> {
         let p = self.vehicle_addr(v)?;
+        self.write_matrix(p, m)
+    }
+
+    /// Writes the ped's matrix as [`Self::set_vehicle_matrix`] does a vehicle's.
+    pub fn set_ped_matrix(&mut self, ped: PedRef, m: &Matrix) -> GameResult<()> {
+        let p = self.ped_addr(ped)?;
+        self.write_matrix(p, m)
+    }
+
+    /// The matrix of the physical at `p`, checked as [`Self::set_vehicle_matrix`] says.
+    fn write_matrix(&mut self, p: u32, m: &Matrix) -> GameResult<()> {
         let rows = [m.right, m.forward, m.up];
         let len = |r: Vec3| (r.x * r.x + r.y * r.y + r.z * r.z).sqrt();
         if !rows.iter().chain([&m.pos]).all(|r| r.x.is_finite() && r.y.is_finite() && r.z.is_finite()) {
@@ -192,7 +203,7 @@ impl<V: View> Game<V> {
         }
         let mat = self.view.read_u32(p + off::MATRIX);
         if mat == 0 {
-            return Err(GameError::Other("the vehicle has no matrix".into()));
+            return Err(GameError::Other("the entity has no matrix".into()));
         }
         let at = [(m.right, matrix::RIGHT), (m.forward, matrix::FORWARD), (m.up, matrix::UP), (m.pos, matrix::POS)];
         for (row, at) in at {

@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 21;
+pub const API_MINOR: u16 = 22;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -398,6 +398,7 @@ pub mod script {
         (0x0110, "CLEAR_WANTED_LEVEL", "P"),
         (0x0118, "IS_CHAR_DEAD", "p"),
         (0x0119, "IS_CAR_DEAD", "v"),
+        (0x017B, "SET_CHAR_AMMO", "pii"),
         (0x0158, "POINT_CAMERA_AT_CAR", "vii"),
         (0x0159, "POINT_CAMERA_AT_CHAR", "pii"),
         (0x015F, "SET_FIXED_CAMERA_POSITION", "ffffff"),
@@ -1332,6 +1333,15 @@ macro_rules! for_each_import {
             /// changes nothing; `BAD_ARG` for a node outside 0..=255, `FAILED` for a vehicle without its model
             /// loaded. Not inside a hook.
             [Write] fn set_vehicle_window(handle: i32, node: i32, open: i32) -> i32;
+            /// (1.22) Writes ped `handle`'s matrix (12 floats at `matrix_ptr`, as for
+            /// [`set_vehicle_matrix`](Self::set_vehicle_matrix)) as it is, without a teleport, with the same checks.
+            /// Not inside a hook.
+            [Write] fn set_ped_matrix(handle: i32, matrix_ptr: i32) -> i32;
+            /// (1.22) The wanted level the HUD's stars show in place of the player's own, -1 for the player's own
+            /// (the default; the host sets it back when it disables the mod). `CHud::DrawWanted` still starts and
+            /// ends its fade on changes of the player's own level; while the fade is not idle the stars show
+            /// `level`. `BAD_ARG` outside -1..=255. Not inside a hook.
+            [Write] fn set_hud_wanted_level(level: i32) -> i32;
         }
     };
 }
