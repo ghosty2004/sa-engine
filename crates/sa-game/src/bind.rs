@@ -122,8 +122,6 @@ pub(crate) fn write_cstr(dst: GPtr<u8>, s: &str, cap: usize) -> bool {
     true
 }
 
-pub(crate) use sa_core::field::addr32 as handle;
-
 // ------------------------------------------------------------------------------- timers ---
 
 pub(crate) fn qpf(out: GPtr<u64>) -> i32 {
@@ -151,13 +149,57 @@ pub(crate) fn time_period(_ms: u32) -> u32 {
 
 // --------------------------------------------------------------------------- CRT stdio ---
 
+/// The MSVC CRT's `FILE` as the game sees it (eight dwords: `_ptr`, `_cnt`, `_base`, `_flag`, `_file`, `_charbuf`,
+/// `_bufsiz`, `_tmpfname`): the `FILE*` `fopen` hands out points at one of these, so code that reads its fields
+/// behaves as with the CRT (`CFileMgr::GetErrorReadWrite` 0x538A50 reads `_flag`). `_file` holds the
+/// [`FileTable`] handle; `_flag` has the CRT's open-mode bits and the EOF / error bits of the file table, brought up
+/// to date after every call on the stream. The buffer fields stay 0 (sa-platform buffers the file).
+type CrtFile = [u32; 8];
+
+/// `_flag` bits of the MSVC CRT: `_IOREAD`, `_IOWRT`, `_IOEOF`, `_IOERR`, `_IORW`.
+const IOREAD: u32 = 0x1;
+const IOWRT: u32 = 0x2;
+const IOEOF: u32 = 0x10;
+const IOERR: u32 = 0x20;
+const IORW: u32 = 0x80;
+
+/// The file table handle of a `FILE*` (0 for a null stream: no file of the table).
+pub(crate) fn handle(f: GPtr<u8>) -> u32 {
+    if f.is_null() { 0 } else { f.byte_add(0x10).cast::<u32>().read() }
+}
+
+/// Brings the stream's `_IOEOF` / `_IOERR` bits up to date with the file table.
+fn sync_flag(p: &mut Platform, f: GPtr<u8>) {
+    if f.is_null() {
+        return;
+    }
+    let h = handle(f);
+    let flag = f.byte_add(0xC).cast::<u32>();
+    let mut v = flag.read() & !(IOEOF | IOERR);
+    if p.files.eof(h) {
+        v |= IOEOF;
+    }
+    if p.files.error(h) {
+        v |= IOERR;
+    }
+    flag.write(v);
+}
+
 pub(crate) fn fopen(path: GPtr<u8>, mode: GPtr<u8>) -> GPtr<u8> {
     let (path, mode) = (cstr(path), cstr(mode));
     let h = with("fopen", |p| {
         let Platform { files, vfs, .. } = p;
         files.fopen(vfs, &path, &mode)
     });
-    GPtr::from_addr(h.unwrap_or(0) as usize)
+    let Some(h) = h else { return GPtr::from_addr(0) };
+    // `_openfile`: `r` reads, `w` / `a` write, `+` both
+    let flag = match (mode.starts_with('r'), mode.contains('+')) {
+        (_, true) => IORW,
+        (true, false) => IOREAD,
+        (false, false) => IOWRT,
+    };
+    let rec: Box<CrtFile> = Box::new([0, 0, 0, flag, h, 0, 0, 0]);
+    GPtr::from_raw(Box::into_raw(rec).cast())
 }
 /// The whole file at a game path, through the same file layer as `fopen`; `None` when it cannot be opened.
 pub(crate) fn read_whole_file(path: &str) -> Option<Vec<u8>> {
@@ -180,7 +222,11 @@ pub(crate) fn read_whole_file(path: &str) -> Option<Vec<u8>> {
 pub(crate) fn fread(buf: GPtr<u8>, size: u32, n: u32, f: GPtr<u8>) -> u32 {
     let total = size.saturating_mul(n) as usize;
     let mut tmp = vec![0u8; total];
-    let got = with("fread", |p| p.files.read(handle(f), &mut tmp));
+    let got = with("fread", |p| {
+        let got = p.files.read(handle(f), &mut tmp);
+        sync_flag(p, f);
+        got
+    });
     for (i, b) in tmp[..got].iter().enumerate() {
         buf.byte_add(i as isize).write(*b);
     }
@@ -193,7 +239,11 @@ pub(crate) fn fread(buf: GPtr<u8>, size: u32, n: u32, f: GPtr<u8>) -> u32 {
 pub(crate) fn fwrite(buf: GPtr<u8>, size: u32, n: u32, f: GPtr<u8>) -> u32 {
     let total = size.saturating_mul(n) as usize;
     let data: Vec<u8> = (0..total).map(|i| buf.byte_add(i as isize).read()).collect();
-    let put = with("fwrite", |p| p.files.write(handle(f), &data));
+    let put = with("fwrite", |p| {
+        let put = p.files.write(handle(f), &data);
+        sync_flag(p, f);
+        put
+    });
     if size == 0 {
         0
     } else {
@@ -201,10 +251,19 @@ pub(crate) fn fwrite(buf: GPtr<u8>, size: u32, n: u32, f: GPtr<u8>) -> u32 {
     }
 }
 pub(crate) fn fseek(f: GPtr<u8>, offset: i32, origin: i32) -> i32 {
-    with("fseek", |p| p.files.seek(handle(f), offset as i64, origin))
+    with("fseek", |p| {
+        let r = p.files.seek(handle(f), offset as i64, origin);
+        sync_flag(p, f);
+        r
+    })
 }
 pub(crate) fn fgets(buf: GPtr<u8>, n: i32, f: GPtr<u8>) -> GPtr<u8> {
-    match with("fgets", |p| p.files.gets(handle(f), n.max(0) as usize)) {
+    let line = with("fgets", |p| {
+        let line = p.files.gets(handle(f), n.max(0) as usize);
+        sync_flag(p, f);
+        line
+    });
+    match line {
         Some(line) => {
             for (i, b) in line.iter().enumerate() {
                 buf.byte_add(i as isize).write(*b);
@@ -215,10 +274,18 @@ pub(crate) fn fgets(buf: GPtr<u8>, n: i32, f: GPtr<u8>) -> GPtr<u8> {
     }
 }
 pub(crate) fn fclose(f: GPtr<u8>) -> i32 {
-    with("fclose", |p| {
+    let h = handle(f);
+    let (open, r) = with("fclose", |p| {
         let Platform { files, vfs, .. } = p;
-        files.close(vfs, handle(f))
-    })
+        (files.size(h).is_some(), files.close(vfs, h))
+    });
+    if open {
+        // SAFETY: an open stream's `FILE*` is the record `fopen` boxed; its table handle is closed now (even when
+        // the write-back failed), so the record is freed once.
+        #[allow(unsafe_code)]
+        drop(unsafe { Box::from_raw(f.addr() as *mut CrtFile) });
+    }
+    r
 }
 pub(crate) fn getcwd(buf: GPtr<u8>, n: i32) -> GPtr<u8> {
     let cwd = with("_getcwd", |p| p.vfs.getcwd());
@@ -236,7 +303,11 @@ pub(crate) fn rwftell(f: GPtr<u8>) -> i32 {
     with("rwftell", |p| p.files.tell(handle(f)) as i32)
 }
 pub(crate) fn rwfseek(f: GPtr<u8>, offset: i32, whence: i32) -> i32 {
-    with("rwfseek", |p| p.files.seek(handle(f), offset as i64, whence))
+    with("rwfseek", |p| {
+        let r = p.files.seek(handle(f), offset as i64, whence);
+        sync_flag(p, f);
+        r
+    })
 }
 
 // ------------------------------------------------------------------- Win32 (kernel/user) ---

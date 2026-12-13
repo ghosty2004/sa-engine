@@ -8,8 +8,9 @@
 //! strings: [`Vfs`] mounts the user's install at [`GAME_ROOT`] and a writable per-user folder at
 //! [`DOCUMENTS`], keeps a current directory, and resolves every path case-insensitively through the
 //! mounted trees. [`FileTable`] holds the open files behind the integer handles the game stores
-//! (`FILE*` values for stdio, `HANDLE`s for Win32), with MSVC CRT semantics where the game can
-//! observe them (text-mode CR/LF translation, `fgets`, `feof`/error flags, `ftell`).
+//! (`HANDLE`s for Win32; for stdio the `_file` of the CRT `FILE` record sa-game hands out), with
+//! MSVC CRT semantics where the game can observe them (text-mode CR/LF translation, `fgets`,
+//! `feof`/error flags, `ftell`).
 
 use std::io;
 use std::sync::{Arc, Mutex};
