@@ -8,6 +8,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Ped;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -64,7 +65,8 @@ fn weapon_info(ty: u32) -> GPtr<u8> {
 /// `CPed::PreRender()` (0x5E8A20): `PreRenderAfterTest` unless the ped state is 0x32 (tail jump).
 #[hook(addr = 0x5E8A20, conv = thiscall, name = "CPed::PreRender", expect = "83 B9 30 05 00 00 32", this = "CPed")]
 pub fn pre_render(this: GPtr<u8>) {
-    if rd::<i32>(this, 0x530) != 0x32 {
+    let ped = Ped::from(this);
+    if ped.ped_state().read() != 0x32 {
         pre_render_after_test(this);
     }
 }

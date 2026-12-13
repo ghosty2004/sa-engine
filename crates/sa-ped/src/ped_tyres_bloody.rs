@@ -10,6 +10,7 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 
 use crate::common::*;
+use sa_world::views::Ped;
 
 /// `CWorld::ms_nCurrentScanCode` (u16)
 const SCAN_CODE: usize = 0xB7CD78;
@@ -82,6 +83,7 @@ fn push_vehicle(v: GPtr<u8>, w: [f32; 3], up: f32, turn: impl FnOnce() -> f32) {
        route = "L2", hazards = "heap-writes", recs = "driving",
        note = "vehicles of a class other than 0 / 9 reuse the previous car / bike (original behaviour)")]
 pub fn ped_make_tyres_muddy_sector_list(this: GPtr<u8>, list: GPtr<u8>) {
+    let ped = Ped::from(this);
     let mut node = rd::<GPtr<u8>>(list, 0);
     let (mut car, mut bike) = (GPtr::<u8>::NULL, GPtr::<u8>::NULL);
     while !node.is_null() {
@@ -128,8 +130,8 @@ pub fn ped_make_tyres_muddy_sector_list(this: GPtr<u8>, list: GPtr<u8>) {
                 if x(rd::<f32>(car, 0x8C)).fcom(x(500.0)).test_any(0x41) {
                     continue;
                 }
-                let up = f32_of(cap1(x(rd::<f32>(this, 0x8C)).fmul_m(0.001)).fmul_m(50.0));
-                push_vehicle(car, wp, up, || f32_of(cap1(x(rd::<f32>(this, 0x90)).fmul_m(0.0005)).fmul_m(50.0)));
+                let up = f32_of(cap1(x(ped.mass().read()).fmul_m(0.001)).fmul_m(50.0));
+                push_vehicle(car, wp, up, || f32_of(cap1(x(ped.turn_mass().read()).fmul_m(0.0005)).fmul_m(50.0)));
             }
         } else if !bike.is_null() {
             for w in 0..2isize {

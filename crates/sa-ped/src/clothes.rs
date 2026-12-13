@@ -9,6 +9,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::PlayerPed;
 
 const _: () = assert!(sa_core::layouts::size::CPedClothesDesc == 0x78);
 
@@ -384,13 +385,14 @@ pub fn construct_ped_model(model: u32, desc: GPtr<u8>, old: GPtr<u8>, cut: u32) 
 /// player's clothes, then `ConstructPedModel(model, clothes, null, true)`.
 #[hook(addr = 0x5A8270, conv = cdecl, name = "CClothes::RebuildCutscenePlayer", expect = "56 8B 74 24 08")]
 pub fn rebuild_cutscene_player(p: GPtr<u8>, model: u32) {
-    let d = rd::<GPtr<u8>>(p, 0x480);
+    let player_ped = PlayerPed::from(p);
+    let d = player_ped.player_data().get();
     let f = stat(0x15).to_f32();
-    wr::<f32>(rd::<GPtr<u8>>(d, 4), 0x70, f);
-    let d = rd::<GPtr<u8>>(p, 0x480);
+    wr::<f32>(d.ped_clothes_desc().read(), 0x70, f);
+    let d = player_ped.player_data().get();
     let m = stat(0x17).to_f32();
-    wr::<f32>(rd::<GPtr<u8>>(d, 4), 0x74, m);
-    let c = rd::<GPtr<u8>>(rd::<GPtr<u8>>(p, 0x480), 4);
+    wr::<f32>(d.ped_clothes_desc().read(), 0x74, m);
+    let c = player_ped.player_data().get().ped_clothes_desc().read();
     construct_ped_model_call(model, c, GPtr::NULL, 1);
 }
 
@@ -401,27 +403,28 @@ pub fn rebuild_cutscene_player(p: GPtr<u8>, model: u32) {
 /// `PlayerClothes`.
 #[hook(addr = 0x5A82C0, conv = cdecl, name = "CClothes::RebuildPlayer", expect = "56 8B 74 24 08")]
 pub fn rebuild_player(p: GPtr<u8>, ignore: u32) {
-    let assoc = clump_extract_associations(rd::<GPtr<u8>>(p, 0x18));
-    let t = get_task_secondary(rd::<GPtr<u8>>(p, 0x47C).byte_add(4), 5);
+    let player_ped = PlayerPed::from(p);
+    let assoc = clump_extract_associations(player_ped.rw_object().read());
+    let t = get_task_secondary(player_ped.intelligence().read().byte_add(4), 5);
     if !t.is_null() {
         task_make_abortable(t, p, 2, 0);
     }
     entity_delete_rw_object(p);
     world_remove(p);
     if ignore as u8 == 0 {
-        let d = rd::<GPtr<u8>>(p, 0x480);
+        let d = player_ped.player_data().get();
         let f = stat(0x15).to_f32();
-        wr::<f32>(rd::<GPtr<u8>>(d, 4), 0x70, f);
-        let d = rd::<GPtr<u8>>(p, 0x480);
+        wr::<f32>(d.ped_clothes_desc().read(), 0x70, f);
+        let d = player_ped.player_data().get();
         let m = stat(0x17).to_f32();
-        wr::<f32>(rd::<GPtr<u8>>(d, 4), 0x74, m);
+        wr::<f32>(d.ped_clothes_desc().read(), 0x74, m);
     }
-    let c = rd::<GPtr<u8>>(rd::<GPtr<u8>>(p, 0x480), 4);
-    let model = i32::from(rd::<i16>(p, 0x22)) as u32;
+    let c = player_ped.player_data().get().ped_clothes_desc().read();
+    let model = i32::from(player_ped.model_index().read() as i16) as u32;
     construct_ped_model_call(model, c, PLAYER_CLOTHES.ptr().cast(), 0);
     ped_dress(p);
-    clump_give_associations(rd::<GPtr<u8>>(p, 0x18), assoc);
-    let src = rd::<GPtr<u8>>(rd::<GPtr<u8>>(p, 0x480), 4);
+    clump_give_associations(player_ped.rw_object().read(), assoc);
+    let src = player_ped.player_data().get().ped_clothes_desc().read();
     let pc = PLAYER_CLOTHES.ptr().cast::<u8>();
     for i in 0..30 {
         wr::<u32>(pc, 4 * i, rd::<u32>(src, 4 * i));
@@ -432,11 +435,12 @@ pub fn rebuild_player(p: GPtr<u8>, ignore: u32) {
 /// or muscle stat differs from the clothes' stored value (NaN counts as different).
 #[hook(addr = 0x5A8390, conv = cdecl, name = "CClothes::RebuildPlayerIfNeeded", expect = "56 8B 74 24 08")]
 pub fn rebuild_player_if_needed(p: GPtr<u8>) {
-    let fat = rd::<f32>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(p, 0x480), 4), 0x70);
+    let player_ped = PlayerPed::from(p);
+    let fat = rd::<f32>(player_ped.player_data().get().ped_clothes_desc().read(), 0x70);
     let differs = if stat(0x15).fcom(x(fat)).test_parity(0x44) {
         true
     } else {
-        let m = rd::<f32>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(p, 0x480), 4), 0x74);
+        let m = rd::<f32>(player_ped.player_data().get().ped_clothes_desc().read(), 0x74);
         stat(0x17).fcom(x(m)).test_parity(0x44)
     };
     // jp (fat differs) → rebuild; jnp after the muscle compare (equal) → skip

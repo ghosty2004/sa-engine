@@ -10,6 +10,7 @@ use crate::common::*;
 pub use crate::bindings::get_weapon_skill_type_call;
 pub use sa_world::bindings::entity_delete_rw_object;
 pub use sa_core::bindings::get_weapon_info as get_weapon_info_call;
+use sa_world::views::Ped;
 orig! {
     /// `CPedType::Initialise` (0x608E40)
     pub fn ped_type_initialise() = cdecl 0x608E40 => unported;
@@ -83,7 +84,8 @@ pub fn ctor_85b4c8(this: GPtr<u8>, arg: u32) -> GPtr<u8> {
 /// `GetWeaponInfo(w, GetWeaponSkill(w))` for the active slot's weapon type.
 #[hook(addr = 0x5E88E0, conv = thiscall, name = "CPed::CanWeRunAndFireWithWeapon", expect = "0F BE 81 18 07 00 00", this = "CPed")]
 pub fn can_we_run_and_fire_with_weapon(this: GPtr<u8>) -> u8 {
-    let slot = i32::from(rd::<i8>(this, 0x718));
+    let ped = Ped::from(this);
+    let slot = i32::from(ped.active_weapon_slot().read());
     let ty = rd::<i32>(this, (slot * 0x1C + 0x5A0) as isize);
     let skill = (get_weapon_skill_type_call(this, ty) as i32) as u8;
     let wi = get_weapon_info_call(ty, i32::from(skill) as u8);

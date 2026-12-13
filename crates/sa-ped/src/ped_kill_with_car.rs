@@ -14,6 +14,14 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Vehicle;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::MatrixLink;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
+use sa_stream::views::ColModel;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -105,15 +113,17 @@ enum Hit {
        route = "L2", hazards = "heap-writes,uninit-locals", recs = "driving",
        note = "StartShake's frequency dword carries stale upper stack bytes in the original (the callee reads the low byte); the CEventDamage local's unwritten bytes are 0 here; the SEH frame is not reproduced")]
 pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play_dead_anim: u32) {
-    let intel = || rd::<GPtr<u8>>(this, 0x47C);
+    let ped_view = Ped::from(this);
+    let vehicle_view = Vehicle::from(car);
+    let intel = || ped_view.intelligence().read();
     // block 1: gates
     if !tm_get_simplest_active_task(intel().byte_add(4)).is_null() {
         let t = tm_get_simplest_active_task(intel().byte_add(4));
         match task_get_type(t) {
             // TASK_SIMPLE_FALL, TASK_SIMPLE_DIE
             0xCF | 0xD4 => {
-                if rd::<u32>(this, 0x128) == 0 || rd::<u8>(car, 0x36) & 0xF8 == 0 {
-                    wr::<GPtr<u8>>(this, 0x128, car);
+                if rd::<u32>(this, 0x128) == 0 || vehicle_view.info().status().get() == 0 {
+                    ped_view.entity_ignored_collision().set_raw(car);
                 }
                 return;
             }
@@ -122,13 +132,13 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
             _ => {}
         }
     }
-    let contact = rd::<GPtr<u8>>(this, 0x584);
-    if !contact.is_null() && rd::<u8>(contact, 0x36) & 7 == 2 {
+    let contact = GPtr::<u8>::from(ped_view.contact_entity().read());
+    if !contact.is_null() && Entity::from(contact).info().kind().get() == 2 {
         if rd::<i32>(contact, 0x590) == 5 || ped_is_player(this) != 0 {
             return;
         }
     } else {
-        let v = rd::<GPtr<u8>>(this, 0x58C);
+        let v = GPtr::<u8>::from(ped_view.vehicle().read());
         if !v.is_null() && v == car && (rd::<i32>(car, 0x590) == 5 || rd::<i32>(car, 0x594) == 4) {
             return;
         }
@@ -160,7 +170,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
         let rnd = (at_site(0x5F04F0, rand) & 3) as u8;
         let mut weapon = RAMMED;
         if car == find_player_vehicle(-1, 0) {
-            let inv = f32_of(x(1.0).fdiv_m(rd::<f32>(car, 0x8C)));
+            let inv = f32_of(x(1.0).fdiv_m(vehicle_view.mass().read()));
             let v = speed(car).fmul_m(inv).fmul_m(200_000.0).fadd_m(80.0);
             let v = if !v.fcom(x(250.0)).test_any(0x41) {
                 x(250.0)
@@ -171,13 +181,13 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
             let q = 40000 / i32::from(s);
             pad_start_shake(get_pad(0), q as u32, u32::from(s), 0);
         }
-        wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & !1);
-        let mut back = [f32_of(x(rd::<f32>(car, 0x44)).fchs()), f32_of(x(rd::<f32>(car, 0x48)).fchs())];
+        ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & !1));
+        let mut back = [f32_of(x(vehicle_view.move_speed().x().read()).fchs()), f32_of(x(vehicle_view.move_speed().y().read()).fchs())];
         let mut dir = ped_get_local_direction(this, lp(&mut back).cast());
         // block 4
         let cm = entity_get_col_model(car);
-        let m = rd::<GPtr<u8>>(car, 0x14);
-        let max_x = rd::<f32>(cm, 0xC);
+        let m = GPtr::<u8>::from(vehicle_view.matrix().read());
+        let max_x = ColModel::from(cm).bound_box().max().x().read();
         let side = f32_of(dot_in(d, m, [2, 1, 0]));
         let up = f32_of(dot_in(d, m.byte_add(0x20), [2, 1, 0]));
         let hit = if rd::<i32>(car, 0x594) == 6 {
@@ -192,7 +202,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 let lim = x(rd::<f32>(entity_get_col_model(car), 0x10)).fmul_m(0.85);
                 if !lim.fcom(x(fwd).fabs()).test_any(0x41) { Hit::RunOver { zone2: false } } else { Hit::Plain }
             } else if (rnd != 0 && (x(up).fcom(x(0.1)).test_any(0x41) || rnd <= 1))
-                || rd::<u8>(rd::<GPtr<u8>>(car, 0x384), 0xCC) & 8 != 0
+                || rd::<u8>(vehicle_view.handling_data().read(), 0xCC) & 8 != 0
             {
                 // a low or random-miss front hit, or a big vehicle (handling model flag 8): run over
                 Hit::RunOver { zone2: true }
@@ -206,8 +216,8 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 let max_y = rd::<f32>(entity_get_col_model(car), 0x10);
                 let min_y = rd::<f32>(entity_get_col_model(car), 0x4);
                 let max_z = rd::<f32>(entity_get_col_model(car), 0x14);
-                let m = rd::<GPtr<u8>>(car, 0x14);
-                let fwd_z = rd::<f32>(m, 0x18);
+                let m = GPtr::<u8>::from(vehicle_view.matrix().read());
+                let fwd_z = MatrixLink::from(m).forward().z().read();
                 let pos = if m.is_null() { car.byte_add(4) } else { m.byte_add(0x30) };
                 let (mut t1, mut t2, mut s, mut top): (V3, V3, V3, V3) = ([0.0; 3], [0.0; 3], [0.0; 3], [0.0; 3]);
                 let mut top_z;
@@ -227,11 +237,11 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                     top_z = top[2];
                     len = max_y;
                     // the ped is lifted towards the bonnet top, through m_matrix without a null check (0x5F089C)
-                    let pm = rd::<GPtr<u8>>(this, 0x14);
+                    let pm = ped_view.matrix().get();
                     let pz = || ent_pos(this).wrapping_index(2).read();
                     if !x(top_z).fsub_m(pz()).fcom(x(0.0)).test_any(0x41) {
-                        let z = x(top_z).fsub_m(pz()).fmul_m(0.5).fadd_m(rd::<f32>(pm, 0x38));
-                        wr::<f32>(pm, 0x38, f32_of(z));
+                        let z = x(top_z).fsub_m(pz()).fmul_m(0.5).fadd_m(pm.pos().z().read());
+                        pm.pos().z().write(f32_of(z));
                         top_z = f32_of(x(top_z).fsub_m(pz()).fmul_m(0.25).fadd_m(top_z));
                     }
                 } else {
@@ -265,8 +275,8 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                     if !bonnet.is_null() {
                         let right_side = at_site(0x5F0A0F, rand) & 1 != 0;
                         let (mut a, mut b, mut c, mut out): (V3, V3, V3, V3) = ([0.0; 3], [0.0; 3], [0.0; 3], [0.0; 3]);
-                        scalar_mul_vector(vp(&mut a), 0.5, rd::<GPtr<u8>>(car, 0x14).byte_add(0x20));
-                        scalar_mul_vector(vp(&mut b), 0.1, rd::<GPtr<u8>>(car, 0x14));
+                        scalar_mul_vector(vp(&mut a), 0.5, GPtr::<u8>::from(vehicle_view.matrix().read()).byte_add(0x20));
+                        scalar_mul_vector(vp(&mut b), 0.1, GPtr::<u8>::from(vehicle_view.matrix().read()));
                         if right_side {
                             vector_add(vp(&mut c), this.byte_add(0x44), vp(&mut b));
                         } else {
@@ -276,7 +286,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                         for (i, v) in out.iter().enumerate() {
                             wr::<f32>(bonnet, 0x44 + 4 * i as isize, *v);
                         }
-                        let m = rd::<GPtr<u8>>(car, 0x14);
+                        let m = GPtr::<u8>::from(vehicle_view.matrix().read());
                         let mut f: V3 = [0.0; 3];
                         scalar_mul_vector(vp(&mut f), 10.0, m.byte_add(0x20));
                         let p: V3 = vec3(m.byte_add(0x10).cast());
@@ -298,7 +308,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 for (i, v) in o.iter().enumerate() {
                     wr::<f32>(this, 0x44 + 4 * i as isize, *v);
                 }
-                wr::<f32>(this, 0x4C, 0.0);
+                ped_view.move_speed().z().write(0.0);
                 if dir == 1 || dir == 3 {
                     dir = 2;
                 }
@@ -313,12 +323,12 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
             }
         }
         // block 5: crime and the damage event
-        let driver = rd::<GPtr<u8>>(car, 0x460);
+        let driver = GPtr::<u8>::from(vehicle_view.driver().read());
         if !driver.is_null() {
-            report_crime(if rd::<i32>(this, 0x598) == 6 { 11 } else { 10 }, this, driver);
+            report_crime(if ped_view.ped_type().read() == 6 { 11 } else { 10 }, this, driver);
         }
         damage_calc_ctor(calc_p, car.addr() as u32, f32::from_bits(1000.0f32.to_bits()).to_bits(), weapon, 3, 0);
-        let in_vehicle = (rd::<u32>(this, 0x46C) >> 8) & 0xFFFF_FF01;
+        let in_vehicle = (ped_view.ped_flags().read().bits() >> 8) & 0xFFFF_FF01;
         event_damage_ctor(ev_p, car, g::<u32>(TIME_MS).read(), weapon, 3, dir as u32, 0, in_vehicle);
         let rnd2 = at_site(0x5F0C4B, rand) & 3;
         let side_anim = |left: i32, right: i32, other: i32| match zone {
@@ -348,24 +358,24 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
             wr::<f32>(ev_p, 0x30, blend);
             wr::<f32>(ev_p, 0x34, anim_speed);
             if play_dead_anim as u8 != 0 {
-                let a = blend_animation(rd::<GPtr<u8>>(this, 0x18), 0, anim as u32, f32::from_bits(blend.to_bits()));
+                let a = blend_animation(ped_view.rw_object().read(), 0, anim as u32, f32::from_bits(blend.to_bits()));
                 wr::<f32>(a, 0x24, anim_speed);
                 wr::<u8>(ev_p, 0x25, rd::<u8>(ev_p, 0x25) | 4);
             }
             event_group_add(intel().byte_add(0x68), ev_p, 0);
             if rd::<u32>(this, 0x128) == 0 {
-                wr::<GPtr<u8>>(this, 0x128, car);
+                ped_view.entity_ignored_collision().set_raw(car);
             }
-            let f = rd::<u32>(this, 0x470);
-            wr::<u32>(this, 0x470, if zone == 1 { f | 0x10 } else { f & !0x10 });
+            let f = ped_view.ped_flags2().read().bits();
+            ped_view.ped_flags2().write(PedFlags2::from_bits_retain(if zone == 1 { f | 0x10 } else { f & !0x10 }));
             wr::<u8>(intel(), 0x260, 1);
         } else {
-            wr::<u32>(this, 0x470, rd::<u32>(this, 0x470) & !0x10);
+            ped_view.ped_flags2().write(PedFlags2::from_bits_retain(ped_view.ped_flags2().read().bits() & !0x10));
         }
         ped_say(this, 0x156, 0, f32::from_bits(1.0f32.to_bits()), 0, 0, 0);
     } else {
         // block 6: the weak path
-        let low = !x(rd::<f32>(this, 0xE8)).fcom(x(-0.8)).test_parity(5) && !x(intensity).fcom(x(3.0)).test_any(0x41);
+        let low = !x(ped_view.last_collision_impact_velocity().z().read()).fcom(x(-0.8)).test_parity(5) && !x(intensity).fcom(x(3.0)).test_any(0x41);
         if !low {
             if x(intensity).fcom(x(6.0)).test_any(0x41) {
                 return;
@@ -374,15 +384,15 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 return;
             }
         }
-        wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & !1);
-        let mut back = [f32_of(x(rd::<f32>(car, 0x44)).fchs()), f32_of(x(rd::<f32>(car, 0x48)).fchs())];
+        ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & !1));
+        let mut back = [f32_of(x(vehicle_view.move_speed().x().read()).fchs()), f32_of(x(vehicle_view.move_speed().y().read()).fchs())];
         let dir = ped_get_local_direction(this, lp(&mut back).cast());
         let mut dmg = 30.0f32;
         if ped_is_player(this) != 0 && rd::<i32>(car, 0x594) == 6 {
             dmg = 150.0;
         }
         damage_calc_ctor(calc_p, car.addr() as u32, f32::from_bits(dmg.to_bits()).to_bits(), RAMMED, 3, 0);
-        let in_vehicle = (rd::<u32>(this, 0x46C) >> 8) & 0xFFFF_FF01;
+        let in_vehicle = (ped_view.ped_flags().read().bits() >> 8) & 0xFFFF_FF01;
         event_damage_ctor(ev_p, car, g::<u32>(TIME_MS).read(), RAMMED, 3, dir as u32, 0, in_vehicle);
         let anim = dir.wrapping_add(24);
         if event_damage_affects_ped(ev_p, this) != 0 {
@@ -392,23 +402,23 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
             wr::<f32>(ev_p, 0x30, 8.0);
             wr::<f32>(ev_p, 0x34, 1.0);
             if play_dead_anim as u8 != 0 {
-                let a = blend_animation(rd::<GPtr<u8>>(this, 0x18), 0, anim as u32, f32::from_bits(8.0f32.to_bits()));
+                let a = blend_animation(ped_view.rw_object().read(), 0, anim as u32, f32::from_bits(8.0f32.to_bits()));
                 wr::<f32>(a, 0x24, 1.0);
                 wr::<u8>(ev_p, 0x25, rd::<u8>(ev_p, 0x25) | 4);
             }
             event_group_add(intel().byte_add(0x68), ev_p, 0);
             let keep = ped_is_player(this) != 0
-                && rd::<u32>(this, 0x1C) & 0x1000 == 0
+                && !ped_view.flags().read().contains(EntityFlags::HAS_HIT_WALL)
                 && rd::<i32>(car, 0x594) != 6
-                && x(rd::<f32>(this, 0xE8)).fcom(x(-0.8)).test_parity(5);
+                && x(ped_view.last_collision_impact_velocity().z().read()).fcom(x(-0.8)).test_parity(5);
             if !keep {
-                wr::<GPtr<u8>>(this, 0x128, car);
+                ped_view.entity_ignored_collision().set_raw(car);
             }
             wr::<u8>(intel(), 0x260, 1);
         }
-        wr::<u32>(this, 0x470, rd::<u32>(this, 0x470) & !0x10);
+        ped_view.ped_flags2().write(PedFlags2::from_bits_retain(ped_view.ped_flags2().read().bits() & !0x10));
         let pv = this.byte_add(0x44);
-        let flags = rd::<u32>(this, 0x1C);
+        let flags = ped_view.flags().read().bits();
         if rd::<i32>(car, 0x594) == 6 {
             if flags & 0x1000 != 0 {
                 for i in 0..3 {
@@ -431,7 +441,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 wr::<f32>(pv, 4 * i as isize, *v);
             }
         }
-        wr::<f32>(this, 0x4C, 0.0);
+        ped_view.move_speed().z().write(0.0);
         if knock_down_peds() != 0 {
             add_audio_event(car.byte_add(0x138), 0x79, f32::from_bits(0));
         }
@@ -440,7 +450,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
     event_damage_dtor(ev_p);
     damage_calc_dtor(calc_p);
     // block 7: the force on the car, along the car's plane
-    let up = rd::<GPtr<u8>>(car, 0x14).byte_add(0x20);
+    let up = GPtr::<u8>::from(vehicle_view.matrix().read()).byte_add(0x20);
     let k = f32_of(dot_in(d, up, [1, 2, 0]));
     let mut t: V3 = [0.0; 3];
     scalar_mul_vector(vp(&mut t), k, up);
@@ -450,14 +460,14 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
     let mut n = d;
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(vp(&mut n)));
     let s = dot_in(n, moving, [1, 2, 0]);
-    if rd::<u8>(this, 0x470) & 0x10 == 0 {
+    if !ped_view.ped_flags2().byte_intersects(PedFlags2::KNOCKED_UP_INTO_AIR) {
         n[2] = f32_of(x(n[2]).fsub_m(0.2));
     }
     let scale = g::<f32>(if rd::<i32>(car, 0x590) == 9 { FORCE_SCALE_BIKE } else { FORCE_SCALE }).read();
     let s = f32_of(s.fmul_m(scale));
     let q = g::<f32>(POINT_SCALE).read();
     let p = [f32_of(x(d[0]).fmul_m(q)), f32_of(x(d[1]).fmul_m(q)), f32_of(x(d[2]).fmul_m(q))];
-    let mass = rd::<f32>(car, 0x8C);
+    let mass = vehicle_view.mass().read();
     let cap = g::<f32>(MASS_CAP).read();
     let a = f32_of(X87::from_f64_exact(min_f(1.0f32.to_bits(), f32_of(x(mass).fdiv_m(cap)).to_bits()).to_f64()));
     let k2 = X87::from_f64_exact(min_f(mass.to_bits(), cap.to_bits()).to_f64()).fmul_m(a).fmul_m(s);

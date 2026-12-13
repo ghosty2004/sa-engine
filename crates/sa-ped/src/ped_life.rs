@@ -17,6 +17,8 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::PlayerPed;
+use crate::views::CopPed;
 
 /// `CPed` vtable (0x86C358), `CCivilianPed` (0x86C0A8), `CCopPed` (0x86C120), `CEmergencyPed` (0x86C200),
 /// `CPlayerPed` (0x86D168).
@@ -477,11 +479,12 @@ pub fn emergency_ped_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
 /// cleaned up; 0x5DE070; `CPed::~CPed`. SEH frame not reproduced.
 #[hook(addr = 0x5DE0D0, conv = thiscall, name = "CCopPed::Destructor", expect = "6A FF 68 A8 D7 83 00", this = "CCopPed")]
 pub fn cop_ped_destructor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, VT_COP);
+    let cop_ped = CopPed::from(this);
+    cop_ped.vtable().write(VT_COP);
     if find_player_ped(-1).is_some() {
         wanted_remove_cop(find_player_wanted(-1).or_null().ptr(), this);
     }
-    let c = rd::<GPtr<u8>>(this, 0x7A8);
+    let c = GPtr::<u8>::from(cop_ped.cop_partner().read());
     if !c.is_null() {
         crate::ped::clean_up_old_reference(c.into(), GPtr::<GPtr<u8>>::cast::<u8>(this.byte_add(0x7A8).cast()));
     }
@@ -512,11 +515,12 @@ fn release_player_anim_block(this: GPtr<u8>, off: isize) {
 /// player group (`player data +0x38`) removed (0x5FB870); `CPed::~CPed`. SEH frame not reproduced.
 #[hook(addr = 0x6093B0, conv = thiscall, name = "CPlayerPed::~CPlayerPed", expect = "6A FF 68 18 EC 83 00", this = "CPlayerPed")]
 pub fn player_ped_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, VT_PLAYER);
+    let player_ped = PlayerPed::from(this);
+    player_ped.vtable().write(VT_PLAYER);
     release_player_anim_block(this, 0x48);
     release_player_anim_block(this, 0x4C);
     if rd::<u32>(this, 0x478) & 0x20_0000 == 0 {
-        ped_groups_remove_group(rd::<u32>(rd::<GPtr<u8>>(this, 0x480), 0x38));
+        ped_groups_remove_group(player_ped.player_data().get().player_group().read());
     }
     ped_dtor_call(this);
 }

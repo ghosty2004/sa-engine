@@ -12,6 +12,9 @@ orig! {
 }
 
 use sa_core::field::rd;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
 
 /// `CPed::CreateDeadPedMoney()` (stub 0x4590F0 → 0x1564140, thiscall).
 ///
@@ -23,23 +26,24 @@ use sa_core::field::rd;
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "CreateSomeMoney reached through a decoded return-address-obfuscated call (0x458970)")]
 pub fn ped_create_dead_ped_money(ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     if localisation_steal_from_dead_ped() == 0 {
         return;
     }
-    if matches!(rd::<u32>(ped, 0x598), 6 | 0x12 | 0x13) {
+    if matches!(ped_view.ped_type().read() as u32, 6 | 0x12 | 0x13) {
         return;
     }
-    if rd::<u8>(ped, 0x484) == 2 && rd::<u32>(ped, 0x470) & 0x20000 == 0 {
+    if ped_view.created_by().read() == 2 && !ped_view.ped_flags2().read().contains(PedFlags2::MONEY_HAS_BEEN_GIVEN_BY_SCRIPT) {
         return;
     }
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
+    if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return;
     }
-    let money = rd::<u16>(ped, 0x756);
+    let money = ped_view.money_count().read() as u16;
     if money < 10 {
         return;
     }
-    let m = rd::<GPtr<u8>>(ped, 0x14);
+    let m = GPtr::<u8>::from(ped_view.matrix().read());
     let p = if m.is_null() { ped.byte_add(4) } else { m.byte_add(0x30) };
     pickups_create_some_money(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)), u32::from(money));
     ped.byte_add(0x756).cast::<u16>().write(0);

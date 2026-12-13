@@ -13,6 +13,14 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::views::Physical;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
+use sa_world::views::ColPoint;
+use sa_stream::views::ColModel;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -118,20 +126,21 @@ pub fn is_ped_head_above_pos(this: GPtr<u8>, zoff: f32) -> u8 {
 /// input is ignored there, as in the original).
 #[hook(addr = 0x5E01C0, conv = thiscall, name = "CPed::GetTransformedBonePosition", expect = "8A 44 24 0C 83 EC 0C", this = "CPed")]
 pub fn get_transformed_bone_position(this: GPtr<u8>, v: GPtr<f32>, bone: i32, update: u32) {
-    let fl = rd::<u32>(this, 0x474);
+    let ped = Ped::from(this);
+    let fl = ped.ped_flags3().read().bits();
     if update & 0xFF != 0 {
         if fl & 0x400 == 0 {
             entity_update_rp_hanim(this);
-            wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) | 0x400);
+            ped.ped_flags3().update(|f| f | PedFlags3::CALLED_PRE_RENDER);
         }
     } else if fl & 0x400 == 0 {
         let mut out = [0.0f32; 3];
         let off = GPtr::<f32>::from_addr(PED_BONE_OFFSETS.wrapping_add((bone as usize).wrapping_mul(12)));
-        let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(lp(&mut out).cast()), rd::<GPtr<u8>>(this, 0x14), off.cast::<u8>()));
+        let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(lp(&mut out).cast()), GPtr::<u8>::from(ped.matrix().read()), off.cast::<u8>()));
         copy3(v.cast(), r.cast());
         return;
     }
-    let hier = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(this, 0x18));
+    let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
     let m = bone_matrix(hier, bone);
     rw_v3d_transform_points(v, v, 1, m);
 }
@@ -141,20 +150,21 @@ pub fn get_transformed_bone_position(this: GPtr<u8>, v: GPtr<f32>, bone: i32, up
 /// skin hierarchy it gives the entity position.
 #[hook(addr = 0x5E4280, conv = thiscall, name = "CPed::GetBonePosition-Original", expect = "8A 44 24 0C 83 EC 0C", this = "CPed")]
 pub fn get_bone_position(this: GPtr<u8>, out: GPtr<f32>, bone: i32, update: u32) {
-    let fl = rd::<u32>(this, 0x474);
+    let ped = Ped::from(this);
+    let fl = ped.ped_flags3().read().bits();
     if update & 0xFF != 0 {
         if fl & 0x400 == 0 {
             entity_update_rp_hanim(this);
-            wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) | 0x400);
+            ped.ped_flags3().update(|f| f | PedFlags3::CALLED_PRE_RENDER);
         }
     } else if fl & 0x400 == 0 {
         let mut tmp = [0.0f32; 3];
         let off = GPtr::<f32>::from_addr(PED_BONE_OFFSETS.wrapping_add((bone as usize).wrapping_mul(12)));
-        let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(lp(&mut tmp).cast()), rd::<GPtr<u8>>(this, 0x14), off.cast::<u8>()));
+        let r = GPtr::<u8>::cast::<f32>(matrix_mul_vec(GPtr::<f32>::cast::<u8>(lp(&mut tmp).cast()), GPtr::<u8>::from(ped.matrix().read()), off.cast::<u8>()));
         copy3(out.cast(), r.cast());
         return;
     }
-    let hier = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(this, 0x18));
+    let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
     if hier.is_null() {
         copy3(out.cast(), ent_pos(this).cast());
         return;
@@ -166,11 +176,13 @@ pub fn get_bone_position(this: GPtr<u8>, out: GPtr<f32>, bone: i32, update: u32)
 /// is below the head (`cp.z < head.z`); 2 when it is below `head.z + 0.2`; else 0.
 #[hook(addr = 0x5F01A0, conv = thiscall, name = "CPed::DoesLOSBulletHitPed", expect = "83 EC 0C 53 56", this = "CPed")]
 pub fn does_los_bullet_hit_ped(this: GPtr<u8>, cp: GPtr<u8>) -> u8 {
+    let ped = Ped::from(this);
+    let col_point = ColPoint::from(cp);
     let head = head_pos(this);
-    if rd::<i32>(this, 0x530) == 0x2A {
+    if ped.ped_state().read() == 0x2A {
         return 1;
     }
-    let cz = rd::<f32>(cp, 8);
+    let cz = col_point.point().z().read();
     if !x(cz).fcom(x(head[2])).test_parity(5) {
         return 1;
     }
@@ -187,7 +199,8 @@ pub fn does_los_bullet_hit_ped(this: GPtr<u8>, cp: GPtr<u8>) -> u8 {
 /// x by `rand() * (1/32767) * 720 - 360` degrees (`rwCOMBINEPRECONCAT`).
 #[hook(addr = 0x5DF340, conv = thiscall, name = "CPed::DoGunFlash", expect = "56 8B F1 8B 86 F4 04 00 00", this = "CPed")]
 pub fn do_gun_flash(this: GPtr<u8>, lifetime: i32, right: u32) -> u8 {
-    if rd::<GPtr<u8>>(this, 0x4F4).is_null() || rd::<GPtr<u8>>(this, 0x4F8).is_null() {
+    let ped = Ped::from(this);
+    if GPtr::<u8>::from(ped.weapon_object().read()).is_null() || GPtr::<u8>::from(ped.gunflash_object().read()).is_null() {
         return 0;
     }
     let start = g::<u16>(GUN_FLASH_BLEND_START);
@@ -201,7 +214,7 @@ pub fn do_gun_flash(this: GPtr<u8>, lifetime: i32, right: u32) -> u8 {
         .fmul_m(f32::from_bits(0x4434_0000))
         .fsub_m(f32::from_bits(0x43B4_0000))
         .to_f32();
-    let frame = rd::<GPtr<u8>>(this, 0x4F8).byte_add(0x10);
+    let frame = GPtr::<u8>::from(ped.gunflash_object().read()).byte_add(0x10);
     rw_matrix_rotate(frame, GPtr::from_addr(GUN_FLASH_AXIS as usize), f32::from_bits(angle.to_bits()), 1);
     1
 }
@@ -211,14 +224,15 @@ pub fn do_gun_flash(this: GPtr<u8>, lifetime: i32, right: u32) -> u8 {
 /// hand's alpha <= 0) and its render flag; a hand alpha of exactly 0 then becomes -1.
 #[hook(addr = 0x5DF400, conv = thiscall, name = "CPed::SetGunFlashAlpha", expect = "53 8A 5C 24 08", this = "CPed")]
 pub fn set_gun_flash_alpha(this: GPtr<u8>, right: u32) {
+    let ped = Ped::from(this);
     let right = right & 0xFF != 0;
     let off: isize = if right { 0x508 } else { 0x504 };
     let a = rd::<i16>(this, off);
-    let obj = rd::<GPtr<u8>>(this, 0x4F8);
+    let obj = GPtr::<u8>::from(ped.gunflash_object().read());
     if obj.is_null() {
         return;
     }
-    if rd::<i16>(this, 0x504) < 0 && rd::<i16>(this, 0x508) < 0 {
+    if ped.weapon_gunflash_alpha_mp1().read() < 0 && ped.weapon_gunflash_alpha_mp2().read() < 0 {
         return;
     }
     let atomic = get_first_object(obj);
@@ -288,7 +302,7 @@ pub fn is_position_clear_of_cars(ped: GPtr<u8>) -> GPtr<u8> {
     let mi = |e: GPtr<u8>| g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(e, 0x22))).read();
     let vcol = rd::<GPtr<u8>>(mi(veh), 0x14);
     let pcol = rd::<GPtr<u8>>(mi(ped), 0x14);
-    let n = process_col_models(rd::<GPtr<u8>>(ped, 0x14), pcol, rd::<GPtr<u8>>(veh, 0x14), vcol, GPtr::from_addr(TEMP_COL_PTS as usize), GPtr::NULL, GPtr::NULL, 0);
+    let n = process_col_models(rd::<GPtr<u8>>(ped, 0x14), pcol, GPtr::<u8>::from(Entity::from(veh).matrix().read()), vcol, GPtr::from_addr(TEMP_COL_PTS as usize), GPtr::NULL, GPtr::NULL, 0);
     if n != 0 { veh } else { GPtr::from_addr(0) }
 }
 
@@ -388,27 +402,28 @@ pub fn attach_ped_to_bike(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u32
 #[hook(addr = 0x5E7CB0, conv = thiscall, name = "CPed::AttachPedToEntity", expect = "55 8B 6C 24 08", this = "CPed")]
 #[allow(clippy::too_many_arguments)]
 pub fn attach_ped_to_entity(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u32, angle: u32, range: u32, weapon: i32) -> GPtr<u8> {
-    if e.is_null() || rd::<u32>(this, 0x46C) & 0x100 != 0 {
+    let ped = Ped::from(this);
+    if e.is_null() || ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return GPtr::from_addr(0);
     }
-    wr::<GPtr<u8>>(this, 0xFC, e);
+    ped.attached_to().set_raw(e);
     register_reference(e.into(), this.byte_add(0xFC));
     wr::<u32>(this, 0x76C, ox);
     wr::<u32>(this, 0x770, oy);
     wr::<u32>(this, 0x774, oz);
     wr::<u32>(this, 0x77C, range);
-    let pt = rd::<i32>(this, 0x598);
-    wr::<u16>(this, 0x778, angle as u16);
+    let pt = ped.ped_type().read();
+    ped.turret_angle_a().write(angle as u16);
     let player = pt == 0 || pt == 1;
     if player {
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) & !1);
+        ped.flags().write(EntityFlags::from_bits_retain(ped.flags().read().bits() & !1));
     } else if rd::<u8>(e, 0x36) & 7 == 2 {
-        wr::<GPtr<u8>>(this, 0x128, e);
+        ped.entity_ignored_collision().set_raw(e);
     }
-    if rd::<i32>(this, 0x70C) == 0x37 {
-        let w = weapon_at(this, rd::<i8>(this, 0x718));
-        wr::<u32>(this, 0x70C, rd::<u32>(w, 0));
-        wr::<u32>(this, 0x784, rd::<u32>(w, 0xC));
+    if ped.saved_weapon().read() == 0x37 {
+        let w = weapon_at(this, ped.active_weapon_slot().read());
+        ped.saved_weapon().write((rd::<u32>(w, 0)) as i32);
+        ped.turret_ammo().write((rd::<u32>(w, 0xC)) as i32);
     }
     if !player {
         give_weapon(this, weapon as u32, 30000, 1);
@@ -420,19 +435,19 @@ pub fn attach_ped_to_entity(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u
     if weapon != 0 {
         give_weapon(this, weapon as u32, 30000, 1);
     }
-    wr::<u8>(rd::<GPtr<u8>>(this, 0x480), 0x20, weapon as u8);
+    wr::<u8>(ped.player_data().read(), 0x20, weapon as u8);
     player_make_changes_for_new_weapon(this, weapon);
     let cam = GPtr::<u8>::from_addr(THE_CAMERA as usize);
     if weapon == 0x2B {
         camera_set_new_player_weapon_mode(cam, 0x2E, 0, 0);
     } else if rd::<u16>(e, 0x22) == 0x152 && (rd::<u32>(get_weapon_info(weapon, 1), 0x18) >> 2) & 1 == 0 {
         camera_set_new_player_weapon_mode(cam, 0x41, 0, 0);
-        let pd = rd::<GPtr<u8>>(this, 0x480);
+        let pd = ped.player_data().read();
         wr::<u32>(pd, 0x34, rd::<u32>(pd, 0x34) | 8);
     } else {
         camera_set_new_player_weapon_mode(cam, 0x2D, 0, 0);
     }
-    wr::<i32>(this, 0x530, 0xC);
+    ped.ped_state().write(0xC);
     position_attached_ped_call(this);
     e
 }
@@ -445,39 +460,40 @@ pub fn attach_ped_to_entity(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u
 /// players `ClearWeaponTarget` (a tail jump in the bytes).
 #[hook(addr = 0x5E7EC0, conv = thiscall, name = "CPed::DettachPedFromEntity", expect = "83 EC 18 56 8B F1", this = "CPed")]
 pub fn dettach_ped_from_entity(this: GPtr<u8>) {
-    let st = rd::<i32>(this, 0x530);
-    let e = rd::<GPtr<u8>>(this, 0xFC);
+    let ped = Ped::from(this);
+    let st = ped.ped_state().read();
+    let e = GPtr::<u8>::from(ped.attached_to().read());
     wr::<u32>(this, 0xFC, 0);
     if st == 0x36 {
-        wr::<GPtr<u8>>(this, 0x128, e);
-        if rd::<GPtr<u8>>(e, 0x14).is_null() {
+        ped.entity_ignored_collision().set_raw(e);
+        if GPtr::<u8>::from(Physical::from(e).matrix().read()).is_null() {
             allocate_matrix(e.into());
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+            simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(Physical::from(e).matrix().read()));
         }
-        let f = rd::<GPtr<u8>>(e, 0x14).byte_add(0x10);
+        let f = GPtr::<u8>::from(Physical::from(e).matrix().read()).byte_add(0x10);
         let m4 = f32::from_bits(0xC080_0000);
         let fx = x(rd::<f32>(f, 0)).fmul_m(m4).to_f32();
         let fy = x(rd::<f32>(f, 4)).fmul_m(m4).to_f32();
         let fz = x(rd::<f32>(f, 8)).fmul_m(m4).to_f32();
         let fz = x(fz).fadd_m(4.0).to_f32();
         apply_move_force(this, sa_math::vector::CVector::new(f32::from_bits(fx.to_bits()), f32::from_bits(fy.to_bits()), f32::from_bits(fz.to_bits())));
-        wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & !1);
+        ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & !1));
         return;
     }
     if st == 0x37 {
         return;
     }
-    blend_animation(rd::<GPtr<u8>>(this, 0x18), rd::<i32>(this, 0x4D4) as u32, 3, f32::from_bits(0x447A_0000));
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 1);
-    if rd::<i32>(this, 0x70C) != 0x37 {
-        wr::<u32>(weapon_at(this, rd::<i8>(this, 0x718)), 8, 0);
-        wr::<u32>(weapon_at(this, rd::<i8>(this, 0x718)), 0xC, 0);
-        let slot = rd::<i32>(get_weapon_info(rd::<i32>(this, 0x70C), 1), 0x14);
+    blend_animation(ped.rw_object().read(), ped.anim_group().read() as i32 as u32, 3, f32::from_bits(0x447A_0000));
+    ped.flags().update(|f| f | EntityFlags::USES_COLLISION);
+    if ped.saved_weapon().read() != 0x37 {
+        wr::<u32>(weapon_at(this, ped.active_weapon_slot().read()), 8, 0);
+        wr::<u32>(weapon_at(this, ped.active_weapon_slot().read()), 0xC, 0);
+        let slot = rd::<i32>(get_weapon_info(ped.saved_weapon().read(), 1), 0x14);
         set_current_weapon_slot(this, (slot as u32) as i32);
-        wr::<u32>(weapon_at(this, rd::<i8>(this, 0x718)), 0xC, rd::<u32>(this, 0x784));
-        wr::<u32>(this, 0x70C, 0x37);
+        wr::<u32>(weapon_at(this, ped.active_weapon_slot().read()), 0xC, ped.turret_ammo().read() as u32);
+        ped.saved_weapon().write(0x37);
     }
-    let pt = rd::<i32>(this, 0x598);
+    let pt = ped.ped_type().read();
     if pt == 0 || pt == 1 {
         player_clear_weapon_target(this);
     }
@@ -490,7 +506,8 @@ pub fn dettach_ped_from_entity(this: GPtr<u8>) {
 /// Returns the object. Not reproduced: the SEH frame of the `new` calls.
 #[hook(addr = 0x5E4390, conv = thiscall, name = "CPed::GiveObjectToPedToHold", expect = "64 A1 00 00 00 00", this = "CPed")]
 pub fn give_object_to_ped_to_hold(this: GPtr<u8>, model: i32, replace: u32) -> GPtr<u8> {
-    let tm = rd::<GPtr<u8>>(this, 0x47C).byte_add(4);
+    let ped = Ped::from(this);
+    let tm = ped.intelligence().read().byte_add(4);
     let t = find_active_task_by_type(tm, 0x133);
     let mut dropped = false;
     if !get_entity_that_this_ped_is_holding(this).is_null() && replace & 0xFF != 0 {
@@ -513,7 +530,7 @@ pub fn give_object_to_ped_to_hold(this: GPtr<u8>, model: i32, replace: u32) -> G
     let mut off = [0.0f32; 3];
     let mem = task_new(0x3C);
     let task = if mem.is_null() { mem } else { task_hold_entity_ctor(mem, obj, GPtr::<f32>::cast::<u8>(lp(&mut off).cast()), 6, 0x10, 0xBF, 0, 1) };
-    task_manager_set_task_secondary(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), task, 4);
+    task_manager_set_task_secondary(ped.intelligence().read().byte_add(4), task, 4);
     obj
 }
 
@@ -576,14 +593,16 @@ pub fn sort_peds(this: GPtr<u8>, list: GPtr<GPtr<u8>>, min: i32, max: i32) {
 /// check when spotted; visible when nothing is hit.
 #[hook(addr = 0x5E1660, conv = thiscall, name = "CPed::OurPedCanSeeThisEntity", expect = "83 EC 44 53 55", this = "CPed")]
 pub fn our_ped_can_see_this_entity(this: GPtr<u8>, e: GPtr<u8>, spotted: u32) -> u8 {
+    let ped = Ped::from(this);
+    let entity = Entity::from(e);
     let ep = ent_pos(e);
     let pp = ent_pos(this);
     let dx = x(ep.read()).fsub_m(pp.read()).to_f32();
     let dy = x(ep.wrapping_index(1).read()).fsub_m(pp.wrapping_index(1).read()).to_f32();
     let spotted = spotted & 0xFF != 0;
     if !spotted {
-        let m = rd::<GPtr<u8>>(this, 0x14);
-        let dot = x(dy).fmul_m(rd::<f32>(m, 0x14)).fadd(x(dx).fmul_m(rd::<f32>(m, 0x10)));
+        let m = ped.matrix().get();
+        let dot = x(dy).fmul_m(m.forward().y().read()).fadd(x(dx).fmul_m(m.forward().x().read()));
         if dot.fcom(X87::zero()).test_any(1) {
             return 0;
         }
@@ -597,7 +616,7 @@ pub fn our_ped_can_see_this_entity(this: GPtr<u8>, e: GPtr<u8>, spotted: u32) ->
     a[2] = x(a[2]).fadd_m(1.0).to_f32();
     let ep = ent_pos(e);
     let mut b = [ep.read(), ep.wrapping_index(1).read(), ep.wrapping_index(2).read()];
-    if rd::<u8>(e, 0x36) & 7 == 3 {
+    if entity.info().kind().get() == 3 {
         b[2] = x(b[2]).fadd_m(1.0).to_f32();
     }
     let mut cp = [0u32; 11];
@@ -634,7 +653,8 @@ use sa_world::bindings::multiply3x3 as multiply_3x3;
 /// speeds; `bIsStanding` set, no ground entity. Not reproduced: the SEH frame.
 #[hook(addr = 0x5DFDF0, conv = thiscall, name = "CPed::PositionAttachedPed", expect = "64 A1 00 00 00 00", this = "CPed")]
 pub fn position_attached_ped(this: GPtr<u8>) {
-    let att = rd::<GPtr<u8>>(this, 0xFC);
+    let ped = Ped::from(this);
+    let att = GPtr::<u8>::from(ped.attached_to().read());
     if att.is_null() {
         return;
     }
@@ -644,20 +664,20 @@ pub fn position_attached_ped(this: GPtr<u8>) {
     let r = lp(&mut rm).cast::<u8>();
     let mut off: [u32; 3];
     let frame = rd::<GPtr<u8>>(att, 0x69C);
-    let firela = rd::<u16>(att, 0x22) == 0x220
+    let firela = Physical::from(att).model_index().read() == 0x220
         && !frame.is_null()
-        && !x(rd::<f32>(this, 0x774)).fcom(x(f32::from_bits(0xC461_0000))).test_parity(5);
+        && !x(ped.turret_offset().z().read()).fcom(x(f32::from_bits(0xC461_0000))).test_parity(5);
     if firela {
         matrix_attach(m, rw_frame_get_ltm(frame), 0);
         matrix_detach(m);
         off = [rd::<u32>(this, 0x76C), rd::<u32>(this, 0x770), 0];
-        off[2] = x(rd::<f32>(this, 0x774)).fadd_m(1000.0).to_f32().to_bits();
+        off[2] = x(ped.turret_offset().z().read()).fadd_m(1000.0).to_f32().to_bits();
     } else {
-        if rd::<GPtr<u8>>(att, 0x14).is_null() {
+        if GPtr::<u8>::from(Physical::from(att).matrix().read()).is_null() {
             allocate_matrix(att.into());
-            simple_transform_update_matrix(att.byte_add(4), rd::<GPtr<u8>>(att, 0x14));
+            simple_transform_update_matrix(att.byte_add(4), GPtr::<u8>::from(Physical::from(att).matrix().read()));
         }
-        matrix_assign(m, rd::<GPtr<u8>>(att, 0x14));
+        matrix_assign(m, GPtr::<u8>::from(Physical::from(att).matrix().read()));
         off = [rd::<u32>(this, 0x76C), rd::<u32>(this, 0x770), rd::<u32>(this, 0x774)];
     }
     let mut tmp = [0.0f32; 3];
@@ -669,13 +689,13 @@ pub fn position_attached_ped(this: GPtr<u8>) {
     wr::<f32>(m, 0x34, ny);
     wr::<f32>(m, 0x38, nz);
     let h = x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14))).to_f32();
-    let pt = rd::<i32>(this, 0x598);
+    let pt = ped.ped_type().read();
     if pt != 0 && pt != 1 {
         const HALF_PI: f32 = f32::from_bits(0x3FC9_0FDB);
         const PI: f32 = f32::from_bits(0x4049_0FDB);
         const TWO_PI: f32 = f32::from_bits(0x40C9_0FDB);
         const NEG_PI: f32 = f32::from_bits(0xC049_0FDB);
-        let t = match rd::<u16>(this, 0x778) {
+        let t = match ped.turret_angle_a().read() {
             1 => x(h).fadd_m(HALF_PI).to_f32(),
             2 => x(h).fadd_m(PI).to_f32(),
             3 => x(h).fsub_m(HALF_PI).to_f32(),
@@ -683,34 +703,34 @@ pub fn position_attached_ped(this: GPtr<u8>) {
         };
         let t = X87::from_f64_exact(limit_radian_angle(f32::from_bits(t.to_bits()))).to_f32();
         let cur = X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(this, 0x558))));
-        wr::<f32>(this, 0x558, cur.to_f32());
+        ped.current_rotation().write(cur.to_f32());
         let mut d = cur.fsub_m(t);
         if !d.fcom(x(PI)).test_any(0x41) {
             d = d.fsub_m(TWO_PI);
         } else if !d.fcom(x(NEG_PI)).test_parity(5) {
             d = d.fadd_m(TWO_PI);
         }
-        let lim = rd::<f32>(this, 0x77C);
+        let lim = ped.turret_angle_b().read();
         if !d.fcom(x(lim)).test_any(0x41) {
-            wr::<f32>(this, 0x558, x(t).fadd_m(lim).to_f32());
+            ped.current_rotation().write(x(t).fadd_m(lim).to_f32());
         } else if !d.fcom(x(lim).fchs()).test_parity(5) {
-            wr::<f32>(this, 0x558, x(t).fsub_m(lim).to_f32());
+            ped.current_rotation().write(x(t).fsub_m(lim).to_f32());
         }
         let v = X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(this, 0x558)))).to_f32();
-        wr::<f32>(this, 0x558, v);
+        ped.current_rotation().write(v);
     }
-    let a = x(rd::<f32>(this, 0x558)).fsub_m(h).to_f32();
+    let a = x(ped.current_rotation().read()).fsub_m(h).to_f32();
     matrix_set_rotate_z(r, f32::from_bits(a.to_bits()));
     matrix_mul_assign(m, r);
     placeable_set_matrix(this, m);
-    let att = rd::<GPtr<u8>>(this, 0xFC);
-    let ty = rd::<u8>(att, 0x36) & 7;
+    let att = GPtr::<u8>::from(ped.attached_to().read());
+    let ty = Physical::from(att).info().kind().get();
     if ty == 2 || ty == 4 {
         copy3(this.byte_add(0x44), att.byte_add(0x44));
         copy3(this.byte_add(0x50), att.byte_add(0x50));
     }
     wr::<u32>(this, 0x568, 0);
-    wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) | 1);
+    ped.ped_flags().update(|f| f | PedFlags::IS_STANDING);
     matrix_dtor(r);
     matrix_dtor(m);
 }
@@ -936,7 +956,7 @@ pub fn position_any_ped_out_of_collision(this: GPtr<u8>) -> u8 {
         return 0;
     }
     let col = entity_get_col_model(last_veh);
-    let z = x(f32::from_bits(car_pos[2])).fadd_m(rd::<f32>(col, 0x14)).to_f32();
+    let z = x(f32::from_bits(car_pos[2])).fadd_m(ColModel::from(col).bound_box().max().z().read()).to_f32();
     set_pos_raw(this, [car_pos[0], car_pos[1], z.to_bits()]);
     1
 }

@@ -12,6 +12,10 @@ use crate::players::players;
 use crate::views::{PlayerFlags, PlayerInfo, PlayerPed, Wanted};
 
 use crate::common::*;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
 
 sa_core::globals! {
     list GLOBALS;
@@ -176,7 +180,8 @@ impl PlayerPed {
 /// The ped stat's temper rises by one up to 0x34; past that, with `annoyed`, up to 0x37 and then back to 0x2E.
 #[hook(addr = 0x60A040, conv = thiscall, name = "CPlayerPed::AnnoyPlayerPed", expect = "8B 89 9C 05 00 00", this = "CPlayerPed")]
 pub fn annoy_player_ped(this: GPtr<u8>, annoyed: u32) {
-    let st = rd::<GPtr<u8>>(this, 0x59C);
+    let player_ped = PlayerPed::from(this);
+    let st = player_ped.stats().read();
     let t = rd::<i8>(st, 0x25);
     if t < 0x34 {
         wr::<i8>(st, 0x25, t.wrapping_add(1));
@@ -192,7 +197,8 @@ pub fn annoy_player_ped(this: GPtr<u8>, annoyed: u32) {
 /// `CPlayerPed::GetPadFromPlayer` (0x609560): `CPad::GetPad(0/1)` for player types 0/1, else null.
 #[hook(addr = 0x609560, conv = thiscall, name = "CPlayerPed::GetPadFromPlayer", expect = "8B 81 98 05 00 00", this = "CPlayerPed")]
 pub fn get_pad_from_player(this: GPtr<u8>) -> GPtr<u8> {
-    match rd::<i32>(this, 0x598) {
+    let player_ped = PlayerPed::from(this);
+    match player_ped.ped_type().read() {
         0 => get_pad(0),
         1 => get_pad(1),
         _ => GPtr::NULL,
@@ -202,13 +208,14 @@ pub fn get_pad_from_player(this: GPtr<u8>) -> GPtr<u8> {
 /// `CPlayerPed::CanPlayerStartMission` (0x609590, AL)
 #[hook(addr = 0x609590, conv = thiscall, name = "CPlayerPed::CanPlayerStartMission", expect = "A0 B0 A8 96 00", this = "CPlayerPed")]
 pub fn can_player_start_mission(this: GPtr<u8>) -> u8 {
+    let player_ped = PlayerPed::from(this);
     if g::<u8>(0x96A8B0).read() != 0 || is_coop_game_going_on() != 0 {
         return 0;
     }
-    if ped_is_in_control(this) == 0 && rd::<i32>(this, 0x530) != 0x32 {
+    if ped_is_in_control(this) == 0 && player_ped.ped_state().read() != 0x32 {
         return 0;
     }
-    let intel = rd::<GPtr<u8>>(this, 0x47C);
+    let intel = player_ped.intelligence().read();
     if rd::<u32>(intel, 4) != 0 || rd::<u32>(intel, 0xC) != 0 {
         return 0;
     }
@@ -216,20 +223,21 @@ pub fn can_player_start_mission(this: GPtr<u8>) -> u8 {
     if !t.is_null() && task_get_type(t) != 0x2C5 {
         return 0;
     }
-    if !get_task_secondary(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), 0).is_null() {
+    if !get_task_secondary(player_ped.intelligence().read().byte_add(4), 0).is_null() {
         return 0;
     }
     if ((crate::common::ped_is_alive(this) as u8) as u32) as u8 == 0 {
         return 0;
     }
-    get_event_of_type(rd::<GPtr<u8>>(this, 0x47C).byte_add(0x68), 0x20).is_null() as u8
+    get_event_of_type(player_ped.intelligence().read().byte_add(0x68), 0x20).is_null() as u8
 }
 
 /// `CPlayerPed::ClearWeaponTarget` (0x609C80): players drop the weapon target (+0x71C, reference cleaned),
 /// clear the camera weapon mode and their cross hair.
 #[hook(addr = 0x609C80, conv = thiscall, name = "CPlayerPed::ClearWeaponTarget", expect = "57 8B F9 90 E9 13 E3 DF FF", this = "CPlayerPed")]
 pub fn clear_weapon_target(this: GPtr<u8>) {
-    if !matches!(rd::<i32>(this, 0x598), 0 | 1) {
+    let player_ped = PlayerPed::from(this);
+    if !matches!(player_ped.ped_type().read(), 0 | 1) {
         return;
     }
     let r: GPtr<GPtr<u8>> = this.byte_add(0x71C).cast();
@@ -239,7 +247,7 @@ pub fn clear_weapon_target(this: GPtr<u8>) {
     }
     r.write(GPtr::NULL);
     camera_clear_player_weapon_mode(g::<u8>(THE_CAMERA));
-    clear_cross_hair(rd::<i32>(this, 0x598) as u32);
+    clear_cross_hair(player_ped.ped_type().read() as u32);
 }
 
 /// `CPlayerPed::Clear3rdPersonMouseTarget` (0x609ED0)
@@ -256,7 +264,8 @@ pub fn clear_3rd_person_mouse_target(this: GPtr<u8>) {
 /// `CPlayerPed::DoStuffToGoOnFire` (0x60A020): state 0xC clears the camera weapon mode (tail call).
 #[hook(addr = 0x60A020, conv = thiscall, name = "CPlayerPed::DoStuffToGoOnFire", expect = "83 B9 30 05 00 00 0C", this = "CPlayerPed")]
 pub fn do_stuff_to_go_on_fire(this: GPtr<u8>) {
-    if rd::<i32>(this, 0x530) == 0xC {
+    let player_ped = PlayerPed::from(this);
+    if player_ped.ped_state().read() == 0xC {
         camera_clear_player_weapon_mode(g::<u8>(THE_CAMERA));
     }
 }
@@ -272,13 +281,13 @@ fn group_membership(this: GPtr<u8>) -> GPtr<u8> {
 pub fn make_player_group_disappear(this: GPtr<u8>) {
     for i in 0..7 {
         let m = group_get_member(group_membership(this), i);
-        if m.is_null() || rd::<u8>(m, 0x484) == 2 {
+        if m.is_null() || Ped::from(m).created_by().read() == 2 {
             continue;
         }
-        wr::<u32>(m, 0x1C, rd::<u32>(m, 0x1C) & 0xFFFF_FF7E);
-        let f = rd::<u32>(m, 0x474);
+        Ped::from(m).flags().write(EntityFlags::from_bits_retain(Ped::from(m).flags().read().bits() & 0xFFFF_FF7E));
+        let f = Ped::from(m).ped_flags3().read().bits();
         GROUP_MEMBER_FLAGS.ptr().cast::<u8>().byte_add(i as isize).write(((f >> 14) & 1) as u8);
-        wr::<u32>(m, 0x474, rd::<u32>(m, 0x474) | 0x4000);
+        Ped::from(m).ped_flags3().write(PedFlags3::from_bits_retain(Ped::from(m).ped_flags3().read().bits() | 0x4000));
     }
 }
 
@@ -287,25 +296,26 @@ pub fn make_player_group_disappear(this: GPtr<u8>) {
 pub fn make_player_group_reappear(this: GPtr<u8>) {
     for i in 0..7 {
         let m = group_get_member(group_membership(this), i);
-        if m.is_null() || rd::<u8>(m, 0x484) == 2 {
+        if m.is_null() || Ped::from(m).created_by().read() == 2 {
             continue;
         }
-        let mut f = rd::<u32>(m, 0x1C) | 0x80;
-        wr::<u32>(m, 0x1C, f);
-        if rd::<u32>(m, 0x46C) & 0x100 == 0 {
+        let mut f = Ped::from(m).flags().read().bits() | 0x80;
+        Ped::from(m).flags().write(EntityFlags::from_bits_retain(f));
+        if Ped::from(m).ped_flags().read().bits() & 0x100 == 0 {
             f |= 1;
-            wr::<u32>(m, 0x1C, f);
+            Ped::from(m).flags().write(EntityFlags::from_bits_retain(f));
         }
         let s = u32::from(GROUP_MEMBER_FLAGS.ptr().cast::<u8>().byte_add(i as isize).read());
-        let v = rd::<u32>(m, 0x474);
-        wr::<u32>(m, 0x474, (((s << 14) ^ v) & 0x4000) ^ v);
+        let v = Ped::from(m).ped_flags3().read().bits();
+        Ped::from(m).ped_flags3().write(PedFlags3::from_bits_retain((((s << 14) ^ v) & 0x4000) ^ v));
     }
 }
 
 /// `CPlayerPed::DoesPlayerWantNewWeapon(eWeaponType, bool)` (0x609710, `ret 8`, AL)
 #[hook(addr = 0x609710, conv = thiscall, name = "CPlayerPed::DoesPlayerWantNewWeapon", expect = "53 55 56 57 8B F9", this = "CPlayerPed")]
 pub fn does_player_want_new_weapon(this: GPtr<u8>, ty: i32, in_vehicle: u32) -> u8 {
-    match rd::<i32>(this, 0x598) {
+    let player_ped = PlayerPed::from(this);
+    match player_ped.ped_type().read() {
         0 => {
             get_pad(0);
         }
@@ -322,8 +332,8 @@ pub fn does_player_want_new_weapon(this: GPtr<u8>, ty: i32, in_vehicle: u32) -> 
     if in_vehicle as u8 != 0 {
         return 0;
     }
-    let active = || i32::from(rd::<i8>(this, 0x718));
-    if !get_task_jet_pack(rd::<GPtr<u8>>(this, 0x47C)).is_null() && active() == slot {
+    let active = || i32::from(player_ped.active_weapon_slot().read());
+    if !get_task_jet_pack(player_ped.intelligence().read()).is_null() && active() == slot {
         let flag = || {
             let sk = (ped_get_weapon_skill(this, cur) as i32) as u8;
             (rd::<u32>(get_weapon_info(cur, i32::from(sk) as u8), 0x18) >> 1) & 1
@@ -332,7 +342,7 @@ pub fn does_player_want_new_weapon(this: GPtr<u8>, ty: i32, in_vehicle: u32) -> 
             return 0;
         }
     }
-    let s = rd::<i32>(this, 0x530);
+    let s = player_ped.ped_state().read();
     if (s == 0x10 || s == 0x16) && slot == active() {
         return 0;
     }
@@ -355,8 +365,9 @@ pub fn pick_weapon_allowed_for_2_player(this: GPtr<u8>) {
 /// task 0x3E8/0x44D, and 1.0 with +0x470 bit 29; other types 0.1.
 #[hook(addr = 0x609DE0, conv = thiscall, name = "CPlayerPed::FindTargetPriority", expect = "51 56 8B 74 24 0C", this = "CPlayerPed")]
 pub fn find_target_priority(this: GPtr<u8>, e: GPtr<u8>) -> X87 {
+    let entity = Entity::from(e);
     let mut local: f32 = f32::from_bits(0x3DCC_CCCD);
-    match rd::<u8>(e, 0x36) & 7 {
+    match entity.info().kind().get() {
         2 => x(f32::from_bits(0x3DCC_CCCD)),
         4 => {
             let t = rd::<u8>(e, 0x13C);
@@ -389,15 +400,16 @@ pub fn find_target_priority(this: GPtr<u8>, e: GPtr<u8>) -> X87 {
 /// of the ped's matrix above the target.
 #[hook(addr = 0x609F80, conv = thiscall, name = "CPlayerPed::CanIKReachThisTarget", expect = "8B 44 24 10 56", this = "CPlayerPed")]
 pub fn can_ik_reach_this_target(this: GPtr<u8>, tx: f32, ty: f32, tz: f32, w: GPtr<u8>, _b: u32) -> u8 {
+    let player_ped = PlayerPed::from(this);
     let t = rd::<i32>(w, 0);
     let sk = (ped_get_weapon_skill(this, t) as i32) as u8;
     if (rd::<u32>(get_weapon_info(t, i32::from(sk) as u8), 0x18) >> 1) & 1 != 0 {
         return 1;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let dy = x(ty).fsub_m(rd::<f32>(m, 0x34));
-    let dx = x(tx).fsub_m(rd::<f32>(m, 0x30));
-    let dz = x(rd::<f32>(m, 0x38)).fsub_m(tz);
+    let m = player_ped.matrix().get();
+    let dy = x(ty).fsub_m(m.pos().y().read());
+    let dx = x(tx).fsub_m(m.pos().x().read());
+    let dz = x(m.pos().z().read()).fsub_m(tz);
     let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
     if d.fcom(dz).test_parity(5) { 1 } else { 0 }
 }
@@ -496,7 +508,8 @@ pub fn reactivate_player_ped(id: i32) {
 /// `CPlayerPed::IsHidden` (0x609620, EAX): on foot and the lighting total at most 0.05.
 #[hook(addr = 0x609620, conv = thiscall, name = "CPlayerPed::IsHidden", expect = "8B 81 6C 04 00 00", this = "CPlayerPed")]
 pub fn is_hidden(this: GPtr<u8>) -> u32 {
-    if rd::<u32>(this, 0x46C) & 0x100 != 0 {
+    let player_ped = PlayerPed::from(this);
+    if player_ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return 0;
     }
     let l = X87::from_f64_exact(get_lighting_total(this));
@@ -508,7 +521,8 @@ pub fn is_hidden(this: GPtr<u8>) -> u32 {
 /// (halved while ducking-aim flag +0x46C bit 26); at least 0.2.
 #[hook(addr = 0x609CD0, conv = thiscall, name = "CPlayerPed::GetWeaponRadiusOnScreen", expect = "56 8B F1 0F BE 86 18 07 00 00", this = "CPlayerPed")]
 pub fn get_weapon_radius_on_screen(this: GPtr<u8>) -> X87 {
-    let w = rd::<i32>(this, 0x5A0 + isize::from(rd::<i8>(this, 0x718)) * 0x1C);
+    let player_ped = PlayerPed::from(this);
+    let w = rd::<i32>(this, 0x5A0 + isize::from(player_ped.active_weapon_slot().read()) * 0x1C);
     let sk = (ped_get_weapon_skill_current(this) as u32) as u8;
     let info = get_weapon_info(w, i32::from(sk) as u8);
     let a = x(0.5).fdiv(x(rd::<f32>(info, 0x38)));
@@ -524,7 +538,7 @@ pub fn get_weapon_radius_on_screen(this: GPtr<u8>) -> X87 {
         }
         let t = x(RADIUS_ACC.get()).fmul_m(rd::<f32>(pdata(this), 0x2C)).fadd_m(1.0);
         let mut v = t.fmul(r.fmul(a));
-        if rd::<u32>(this, 0x46C) & 0x400_0000 != 0 {
+        if player_ped.ped_flags().read().contains(PedFlags::IS_DUCKING) {
             v = v.fmul_m(0.5);
         }
         v
@@ -616,14 +630,15 @@ const PED_GROUPS: u32 = 0xC09920;
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "the CPlayerPed constructor (one-time: creates the player's group and data)")]
 pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GPtr<u8> {
+    let player_ped = PlayerPed::from(this);
     ped_ctor(this, 0);
     let data = PLAYER0_DATA.wrapping_add((player_id as u32).wrapping_mul(0x190));
-    wr::<u32>(this, 0, PLAYER_PED_VTABLE);
+    player_ped.vtable().write(PLAYER_PED_VTABLE);
     wr::<u32>(this, 0x480, data);
     player_ped_data_allocate_data(GPtr::from_addr(data as usize));
     ped_set_model_index(this, 0);
     player_ped_set_initial_state(this, group_created);
-    let r = rd::<GPtr<u8>>(this, 0x71C);
+    let r = GPtr::<u8>::from(player_ped.targeted_object().read());
     if !r.is_null() {
         entity_clean_up_old_reference(r.into(), this.byte_add(0x71C));
     }
@@ -631,8 +646,8 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     ped_set_ped_state(this, 1);
     g::<i32>(PLAYIDLES_BLOCK).write(get_animation_block_index(sa_core::options::player_idles_block_name()));
     if group_created as u8 == 0 {
-        let d = rd::<GPtr<u8>>(this, 0x480);
-        wr::<i32>(d, 0x38, ped_groups_add_group() as i32);
+        let d = player_ped.player_data().get();
+        d.player_group().write((ped_groups_add_group() as i32) as u32);
         let grp = |p: GPtr<u8>| -> u32 {
             PED_GROUPS.wrapping_add(rd::<u32>(rd::<GPtr<u8>>(p, 0x480), 0x38).wrapping_mul(0x2D4))
         };
@@ -641,19 +656,19 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
         group_membership_set_leader(GPtr::from_addr(grp(this) as usize + 8), this);
         ped_group_process(GPtr::from_addr(grp(this) as usize));
         for bit in [0x100u32, 0x200, 0x400] {
-            let d = rd::<GPtr<u8>>(this, 0x480);
+            let d = GPtr::<u8>::from(player_ped.player_data().read());
             wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) & !bit);
         }
     }
     let m = stats_get_fat_and_muscle_modifier(9) as f32;
-    wr::<f32>(this, 0x544, m);
-    wr::<f32>(this, 0x540, m);
-    wr::<u8>(this, 0x72D, 0xF);
-    wr::<u8>(this, 0x72E, 0xF);
+    player_ped.max_health().write(m);
+    player_ped.health().write(m);
+    player_ped.fighting_style().write(0xF);
+    player_ped.allowed_attack_moves().write(0xf);
     wr::<u32>(this, 0x79C, 0);
-    wr::<u32>(this, 0x7A0, 0);
+    player_ped.field_7_a0().write(0);
     ped_speech_initialise(this.byte_add(0x294), this);
-    let intel = rd::<GPtr<u8>>(this, 0x47C);
+    let intel = player_ped.intelligence().read();
     wr::<u32>(intel, 0xC8, 0x41F0_0000);
     wr::<u32>(intel, 0xC4, 2);
     let f = rd::<u32>(this, 0x478);

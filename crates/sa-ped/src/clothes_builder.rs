@@ -20,6 +20,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::views::RwTexture;
+use sa_core::views::RwRaster;
 
 /// `playerImg` (`CDirectory`)
 const PLAYER_IMG: usize = 0xBC12C0;
@@ -605,12 +607,14 @@ pub fn build_bone_index_conversion_table(table: GPtr<u8>, h: GPtr<u8>, i: i32) {
 #[hook(addr = 0x5A57B0, conv = cdecl, name = "CClothesBuilder::PlaceTextureOnTopOfTexture", expect = "8B 44 24 08 8B 4C 24 04",
        route = "L2", hazards = "heap-writes", recs = "boot")]
 pub fn place_texture_on_top_of_texture(dst: GPtr<u8>, src: GPtr<u8>) {
-    let dr = rd::<GPtr<u8>>(dst, 0);
-    let sr = rd::<GPtr<u8>>(src, 0);
+    let dst_rw_texture = RwTexture::from(dst);
+    let src_rw_texture = RwTexture::from(src);
+    let dr = GPtr::<u8>::from(dst_rw_texture.raster().read());
+    let sr = GPtr::<u8>::from(src_rw_texture.raster().read());
     let sp = GPtr::<u8>::from_addr(rw_raster_lock(sr, 0, 3) as usize);
     let dp = GPtr::<u8>::from_addr(rw_raster_lock(dr, 0, 3) as usize);
     let mut i: i32 = 0;
-    while i < rd::<i32>(sr, 0xC).wrapping_mul(rd::<i32>(sr, 0x10)) {
+    while i < RwRaster::from(sr).width().read().wrapping_mul(RwRaster::from(sr).height().read()) {
         let px = rd::<u32>(sp, 4 * i as isize);
         if px & 0xFF00_0000 != 0 {
             wr::<u32>(dp, 4 * i as isize, px);

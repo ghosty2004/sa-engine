@@ -17,6 +17,13 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_world::world::common::cam_pos;
 use sa_pop::bindings::tag_manager_get_alpha as tag_get_alpha;
+use sa_world::views::Weapon;
+use crate::views::PlayerPed;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::MatrixLink;
 
 /// `CPedGroups::ms_groups`
 const GROUPS: usize = 0xC09920;
@@ -261,6 +268,7 @@ pub fn make_group_respond_to_player_taking_damage(this: GPtr<u8>, ev: GPtr<u8>) 
 /// function, anything else (or none) asks `FindPedToAttack`.
 #[hook(addr = 0x60CC50, conv = thiscall, name = "CPlayerPed::PlayerWantsToAttack", expect = "57 8B F9 8B 87 80 04 00 00", this = "CPlayerPed")]
 pub fn player_wants_to_attack(this: GPtr<u8>) {
+    let player_ped = PlayerPed::from(this);
     if (membership_count_excluding_leader(player_group(this).byte_add(8)) as i32) < 1 {
         return;
     }
@@ -269,9 +277,9 @@ pub fn player_wants_to_attack(this: GPtr<u8>) {
         return;
     }
     group_intel_report_all_bar_script_tasks_finished(grp.byte_add(0x30));
-    let mut t = rd::<GPtr<u8>>(this, 0x71C);
+    let mut t = GPtr::<u8>::from(player_ped.targeted_object().read());
     if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 && t.is_null() {
-        t = rd::<GPtr<u8>>(this, 0x79C);
+        t = GPtr::<u8>::from(player_ped.p3rd_person_mouse_target().read());
     }
     let mut target = GPtr::NULL;
     let mut search = true;
@@ -334,6 +342,7 @@ pub fn los_blocked_between_peds(a: GPtr<u8>, b: GPtr<u8>) -> u8 {
 /// `!CanIKReachThisTarget(target pos, weapon, false)`.
 #[hook(addr = 0x60C0C0, conv = thiscall, name = "CPlayerPed::DoesTargetHaveToBeBroken", expect = "83 EC 0C 53 55 56 57", this = "CPlayerPed")]
 pub fn does_target_have_to_be_broken(this: GPtr<u8>, target: GPtr<u8>, weapon: GPtr<u8>) -> u8 {
+    let weapon_view = Weapon::from(weapon);
     if rd::<i8>(target, 0x1C) >= 0 {
         return 1;
     }
@@ -341,7 +350,7 @@ pub fn does_target_have_to_be_broken(this: GPtr<u8>, target: GPtr<u8>, weapon: G
     let s = ent_pos(this);
     let t = ent_pos(target);
     let dx = x(t.read()).fsub_m(s.read()).to_f32();
-    let ty = rd::<i32>(weapon, 0);
+    let ty = weapon_view.weapon_type().read();
     let dy = x(t.wrapping_index(1).read()).fsub_m(s.wrapping_index(1).read()).to_f32();
     let dz = x(t.wrapping_index(2).read()).fsub_m(s.wrapping_index(2).read()).to_f32();
     let skill = (ped_get_weapon_skill_type(this, ty) as i32) as u8;
@@ -351,7 +360,7 @@ pub fn does_target_have_to_be_broken(this: GPtr<u8>, target: GPtr<u8>, weapon: G
     if !r.fcom(d).test_parity(5) {
         return 1;
     }
-    if rd::<i32>(weapon, 0) == 0x29 && ent_type(target) == 1 && tag_is_tag(target) != 0 && tag_get_alpha(sa_core::views::Entity::from(target)) == 0xFF {
+    if weapon_view.weapon_type().read() == 0x29 && ent_type(target) == 1 && tag_is_tag(target) != 0 && tag_get_alpha(sa_core::views::Entity::from(target)) == 0xFF {
         return 1;
     }
     let p = vec3(ent_pos(target));
@@ -512,9 +521,10 @@ fn step_ms() -> u16 {
 /// null-checked).
 #[hook(addr = 0x60D350, conv = thiscall, name = "CPlayerPed::ProcessGroupBehaviour", expect = "A0 2E EC B6 00", this = "CPlayerPed")]
 pub fn process_group_behaviour(this: GPtr<u8>, pad: GPtr<u8>) {
-    let mut t = rd::<GPtr<u8>>(this, 0x71C);
+    let player_ped = PlayerPed::from(this);
+    let mut t = GPtr::<u8>::from(player_ped.targeted_object().read());
     if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 && t.is_null() {
-        t = rd::<GPtr<u8>>(this, 0x79C);
+        t = GPtr::<u8>::from(player_ped.p3rd_person_mouse_target().read());
     }
     let is_ped = |t: GPtr<u8>| !t.is_null() && ent_type(t) == 3;
     if find_player_vehicle(-1, 0).is_none() {
@@ -673,7 +683,8 @@ pub fn tell_group_to_start_following_player(this: GPtr<u8>, follow: u32, say: u3
 /// forward-dot, m_matrix dereferenced without a null check) for 2000 ms; then PossiblyRemoveVehicle.
 #[hook(addr = 0x60C1E0, conv = thiscall, name = "CPlayerPed::KeepAreaAroundPlayerClear", expect = "6A FF E9 8A 55 DF FF", this = "CPlayerPed")]
 pub fn keep_area_around_player_clear(this: GPtr<u8>) {
-    let intel = rd::<GPtr<u8>>(this, 0x47C);
+    let player_ped = PlayerPed::from(this);
+    let intel = player_ped.intelligence().read();
     for i in 0..16isize {
         let ped = rd::<GPtr<u8>>(intel, 0x130 + i * 4);
         if ped.is_null() || rd::<u8>(ped, 0x484) != 1 || rd::<u32>(ped, 0x46C) & 0x100 != 0 {
@@ -710,8 +721,8 @@ pub fn keep_area_around_player_clear(this: GPtr<u8>) {
             v_flag_to_destroy_when_next_processed(ped);
         }
     }
-    let veh = rd::<GPtr<u8>>(this, 0x58C);
-    let pp = if rd::<u32>(this, 0x46C) & 0x100 != 0 && !veh.is_null() { ent_pos(veh) } else { ent_pos(this) };
+    let veh = GPtr::<u8>::from(player_ped.vehicle().read());
+    let pp = if player_ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && !veh.is_null() { ent_pos(veh) } else { ent_pos(this) };
     let p = vec3(pp);
     let mut c = vec3(ent_pos(this));
     let mut n: i16 = 0;
@@ -756,14 +767,15 @@ pub fn keep_area_around_player_clear(this: GPtr<u8>) {
 /// max` tests with two calls, the stat-181 tests with two `GetStatValue` calls, the refusal event).
 #[hook(addr = 0x60C840, conv = thiscall, name = "CPlayerPed::MakeThisPedJoinOurGroup", expect = "64 A1 00 00 00 00 6A FF", this = "CPlayerPed")]
 pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     if rd::<u32>(ped, 0x478) & 0x400 != 0 {
         ped_say(this, 0x52, 0, 1.0, 0, 0, 0);
         return;
     }
-    if !task_mgr_find_active_task_by_type(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), 1000).is_null() {
+    if !task_mgr_find_active_task_by_type(ped_view.intelligence().read().byte_add(4), 1000).is_null() {
         return;
     }
-    if rd::<i32>(ped, 0x598) != 8 && g::<u8>(0x96917C).read() == 0 && g::<u8>(0x96917D).read() == 0 && g::<u8>(0x96917E).read() == 0 {
+    if ped_view.ped_type().read() != 8 && g::<u8>(0x96917C).read() == 0 && g::<u8>(0x96917D).read() == 0 && g::<u8>(0x96917E).read() == 0 {
         return;
     }
     if membership_is_member(player_group(this).byte_add(8), ped) as u8 != 0 {
@@ -788,7 +800,7 @@ pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
         let mut ev = [0u32; 8];
         let evp: GPtr<u8> = lp(&mut ev).cast();
         event_dont_join_player_group_ctor(evp, this);
-        event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp, 0);
+        event_group_add(ped_view.intelligence().read().byte_add(0x68), evp, 0);
         event_dont_join_player_group_dtor(evp);
         return;
     }
@@ -804,7 +816,7 @@ pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
     let mut ev = [0u32; 6];
     let evp: GPtr<u8> = lp(&mut ev).cast();
     event_script_command_ctor(evp, 3, task, 0);
-    event_group_add(rd::<GPtr<u8>>(ped, 0x47C).byte_add(0x68), evp, 0);
+    event_group_add(ped_view.intelligence().read().byte_add(0x68), evp, 0);
     membership_add_follower(player_group(this).byte_add(8), ped);
     group_process(player_group(this));
     ped_give_weapon_when_joining_gang(ped);
@@ -816,7 +828,7 @@ pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
     let gp: GPtr<u8> = lp(&mut ge).cast();
     event_group_event_ctor(gp, this, e);
     group_intel_add_event(player_group(this).byte_add(0x30), gp);
-    wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) & 0xFFEF_FFFF);
+    ped_view.ped_flags2().update(|f| f - PedFlags2::DROWNS_IN_WATER);
     increment_stat(0xEE, 1.0);
     display_script_stat_update_message(1, 0x150, 1.0);
     let colour = (((u32::from(g::<u8>(0x8D1345).read()) << 8 | u32::from(g::<u8>(0x8D1351).read())) << 8
@@ -828,7 +840,7 @@ pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
     radar_change_blip_scale(blip as u32, 2);
     radar_change_blip_colour(blip, colour);
     radar_set_blip_friendly(blip as u32, 1);
-    wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 0x2000);
+    ped_view.ped_flags3().update(|f| f | PedFlags3::CLEAR_RADAR_BLIP_ON_DEATH);
     let sep = g::<u32>(0x86C6C0).read();
     wr::<u32>(player_group(this).byte_add(8), 0x24, sep);
     ped_say(ped, 0x7E, 2500, 1.0, 1, 0, 0);
@@ -843,6 +855,7 @@ pub fn make_this_ped_join_our_group(this: GPtr<u8>, ped: GPtr<u8>) {
 #[hook(addr = 0x56F4E0, conv = thiscall, name = "CPlayerInfo::FindClosestCarSectorList", expect = "83 EC 38 8B 44 24 3C", this = "CPlayerInfo")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_closest_car_sector_list(this: GPtr<u8>, list: GPtr<u8>, ped: GPtr<u8>, _min_x: f32, _min_y: f32, _max_x: f32, _max_y: f32, out_d: GPtr<f32>, out_v: GPtr<GPtr<u8>>) {
+    let ped_view = Ped::from(ped);
     let mut node = rd::<GPtr<u8>>(list, 0);
     while !node.is_null() {
         let e = rd::<GPtr<u8>>(node, 0);
@@ -898,7 +911,7 @@ pub fn find_closest_car_sector_list(this: GPtr<u8>, list: GPtr<u8>, ped: GPtr<u8
                 let pz = ent_pos(ped).wrapping_index(2).read();
                 let below = !x(c[2]).fcom(x(pz)).test_parity(5)
                     && !x(ent_pos(ped).wrapping_index(2).read()).fsub_m(4.0).fcom(x(c[2])).test_parity(5);
-                if !below && (rd::<i32>(e, 0x590) != 5 || rd::<GPtr<u8>>(ped, 0x584) != e) {
+                if !below && (rd::<i32>(e, 0x590) != 5 || GPtr::<u8>::from(ped_view.contact_entity().read()) != e) {
                     continue;
                 }
             }
@@ -951,10 +964,11 @@ fn floor_ftol(l: f32) -> i32 {
 /// the last qualifying liftable object in scan order wins.
 #[hook(addr = 0x56DBD0, conv = thiscall, name = "CPlayerInfo::FindObjectToSteal", expect = "83 EC 30 8B 4C 24 34", this = "CPlayerInfo")]
 pub fn find_object_to_steal(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let m = rd::<GPtr<u8>>(ped, 0x14);
-    let a = x(rd::<f32>(m, 0x10)).fmul_m(0.5);
-    let b = x(rd::<f32>(m, 0x14)).fmul_m(0.5);
-    let c = x(rd::<f32>(m, 0x18)).fmul_m(0.5).to_f32();
+    let ped_view = Ped::from(ped);
+    let m = GPtr::<u8>::from(ped_view.matrix().read());
+    let a = x(MatrixLink::from(m).forward().x().read()).fmul_m(0.5);
+    let b = x(MatrixLink::from(m).forward().y().read()).fmul_m(0.5);
+    let c = x(MatrixLink::from(m).forward().z().read()).fmul_m(0.5).to_f32();
     let a3 = a.fmul_m(3.0).to_f32();
     let b3 = b.fmul_m(3.0);
     let c3 = x(c).fmul_m(3.0);
@@ -1005,7 +1019,7 @@ pub fn find_object_to_steal(_this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
                 if d2.fcom(x(4.5)).test_parity(5) {
                     continue;
                 }
-                let pm = rd::<GPtr<u8>>(ped, 0x14);
+                let pm = GPtr::<u8>::from(ped_view.matrix().read());
                 let f = |o: isize| x(dz).fmul_m(rd::<f32>(pm, o + 8)).fadd(x(dy).fmul_m(rd::<f32>(pm, o + 4))).fadd(x(dx).fmul_m(rd::<f32>(pm, o)));
                 let side = f(0);
                 let side = if side.to_f64().is_sign_negative() { side.fchs() } else { side }.fmul_m(3.0);
@@ -1069,6 +1083,7 @@ fn set_reference(this: GPtr<u8>, off: isize, e: GPtr<u8>) {
 /// the weapon-range local; the timeout clears +0x79C without CleanUpOldReference.
 #[hook(addr = 0x60B650, conv = thiscall, name = "CPlayerPed::Compute3rdPersonMouseTarget", expect = "64 A1 00 00 00 00 6A FF", this = "CPlayerPed")]
 pub fn compute_3rd_person_mouse_target(this: GPtr<u8>, use_cam: u32) {
+    let player_ped = PlayerPed::from(this);
     let mut tgt = GPtr::<u8>::NULL;
     if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 {
         let ty = rd::<i32>(active_weapon(this), 0);
@@ -1115,15 +1130,15 @@ pub fn compute_3rd_person_mouse_target(this: GPtr<u8>, use_cam: u32) {
         world_reset_line_test_options();
     }
     if tgt.is_null() {
-        if rd::<u32>(this, 0x79C) != 0 && rd::<u32>(this, 0x7A0) < g::<u32>(0xB7CB84).read() {
+        if rd::<u32>(this, 0x79C) != 0 && (player_ped.field_7_a0().read() as u32) < g::<u32>(0xB7CB84).read() {
             wr::<u32>(this, 0x79C, 0);
         }
         return;
     }
-    if tgt != rd::<GPtr<u8>>(this, 0x79C) {
+    if tgt != GPtr::<u8>::from(player_ped.p3rd_person_mouse_target().read()) {
         set_reference(this, 0x79C, tgt);
     }
-    wr::<u32>(this, 0x7A0, g::<u32>(0xB7CB84).read().wrapping_add(1000));
+    player_ped.field_7_a0().write((g::<u32>(0xB7CB84).read().wrapping_add(1000)) as i32);
     let ty = rd::<i32>(active_weapon(this), 0);
     if rd::<u32>(get_weapon_info(ty, 1), 0) == 0 {
         return;
@@ -1195,13 +1210,14 @@ fn ped_lock_on_excluded(this: GPtr<u8>, p: GPtr<u8>) -> bool {
 // keycells and patch_refs tests reject a hook).
 #[sa_core::native(addr = 0x60E530, conv = thiscall, name = "CPlayerPed::FindNextWeaponLockOnTarget")]
 pub fn find_next_weapon_lock_on_target(this: GPtr<u8>, cur: GPtr<u8>, left: u32) -> u8 {
+    let player_ped = PlayerPed::from(this);
     let ty = rd::<i32>(active_weapon(this), 0);
     let skill = (ped_get_weapon_skill_current(this) as u32) as u8;
     let range = rd::<f32>(get_weapon_info(ty, i32::from(skill) as u8), 4);
     let mut best = GPtr::<u8>::NULL;
     let mut best_score: f32 = -10000.0;
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    get_atan_of_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14));
+    let m = player_ped.matrix().get();
+    get_atan_of_xy(m.forward().x().read(), m.forward().y().read());
     let heading = if !cur.is_null() {
         let t = ent_pos(cur);
         let c = cam_pos();
@@ -1294,11 +1310,12 @@ fn abs_lt(a: X87) -> X87 {
 /// Precision note: the spraycan path's FPATAN results are modelled in f64 (`X87::fpatan`).
 #[hook(addr = 0x60DC50, conv = thiscall, name = "CPlayerPed::FindWeaponLockOnTarget", expect = "81 EC 94 00 00 00", this = "CPlayerPed")]
 pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
+    let player_ped = PlayerPed::from(this);
     let ty = rd::<i32>(active_weapon(this), 0);
     let skill = (ped_get_weapon_skill_current(this) as u32) as u8;
     let info = get_weapon_info(ty, i32::from(skill) as u8);
     let range = rd::<f32>(info, 4);
-    let t = rd::<GPtr<u8>>(this, 0x71C);
+    let t = GPtr::<u8>::from(player_ped.targeted_object().read());
     if !t.is_null() {
         let tp = ent_pos(t);
         let sp = ent_pos(this);
@@ -1309,7 +1326,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         if !m.fcom(x(d)).test_any(1) {
             return 1;
         }
-        let old = rd::<GPtr<u8>>(this, 0x71C);
+        let old = GPtr::<u8>::from(player_ped.targeted_object().read());
         if !old.is_null() {
             entity_clean_up_old_reference(old.into(), this.byte_add(0x71C));
         }
@@ -1320,9 +1337,9 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
     let mut best_score: f32 = -10000.0;
     let pb = lp(&mut best);
     let ps = lp(&mut best_score);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let mut h = X87::from_f64_exact(get_atan_of_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14))).to_f32();
-    let pt = rd::<i32>(this, 0x598);
+    let m = player_ped.matrix().get();
+    let mut h = X87::from_f64_exact(get_atan_of_xy(m.forward().x().read(), m.forward().y().read())).to_f32();
+    let pt = player_ped.ped_type().read();
     let pad = if pt == 0 { get_pad(0) } else if pt == 1 { get_pad(1) } else { GPtr::NULL };
     let big = |v: i16| !abs_lt(xi(i32::from(v))).fcom(x(60.0)).test_any(0x41);
     if big(pad_get_ped_walk_left_right(pad)) || big(pad_get_ped_walk_up_down(pad)) {
@@ -1333,16 +1350,16 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         h = X87::from_f64_exact(limit_radian_angle(a)).to_f32();
     }
     if rd::<i32>(active_weapon(this), 0) == 0x29 {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = GPtr::<u8>::from(player_ped.matrix().read());
         let a = if !m.is_null() {
-            x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14))).to_f32()
+            x(MatrixLink::from(m).forward().x().read()).fchs().fpatan(x(MatrixLink::from(m).forward().y().read())).to_f32()
         } else {
-            rd::<f32>(this, 0x10)
+            player_ped.placement().heading().read()
         };
         let mut best_ang = PI;
-        let fx8 = x(rd::<f32>(m, 0x10)).fmul_m(8.0).to_f32();
-        let fy8 = x(rd::<f32>(m, 0x14)).fmul_m(8.0).to_f32();
-        let fz8 = x(rd::<f32>(m, 0x18)).fmul_m(8.0);
+        let fx8 = x(MatrixLink::from(m).forward().x().read()).fmul_m(8.0).to_f32();
+        let fy8 = x(MatrixLink::from(m).forward().y().read()).fmul_m(8.0).to_f32();
+        let fz8 = x(MatrixLink::from(m).forward().z().read()).fmul_m(8.0);
         let pp = ent_pos(this);
         let pz = fz8.fadd_m(pp.wrapping_index(2).read());
         let py = x(fy8).fadd_m(pp.wrapping_index(1).read());
@@ -1408,7 +1425,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         if !view(PLAYER_MAX_TARGET_VIEW_ANGLE, X87::from_f64_exact(get_atan_of_xy(ax, ay)).fsub_m(h)) {
             continue;
         }
-        let mut nf = vec3(rd::<GPtr<u8>>(this, 0x14).byte_add(0x10).cast());
+        let mut nf = vec3(GPtr::<u8>::from(player_ped.matrix().read()).byte_add(0x10).cast());
         vector_normalise(GPtr::<f32>::cast::<[f32;3]>(lp(&mut nf).cast()));
         let mut tmp = [0f32; 3];
         let mut q = [0f32; 3];
@@ -1492,14 +1509,15 @@ fn pull_toward_camera(v: &mut [f32; 3]) {
 /// all 0 unless r > 0).
 #[hook(addr = 0x60BA80, conv = thiscall, name = "CPlayerPed::DrawTriangleForMouseRecruitPed", expect = "83 EC 58 57 8B F9", this = "CPlayerPed")]
 pub fn draw_triangle_for_mouse_recruit_ped(this: GPtr<u8>) {
+    let player_ped = PlayerPed::from(this);
     if rd::<u32>(this, 0x79C) == 0 {
         return;
     }
     for (s, v) in [(8, 0), (6, 1), (10, 5), (11, 6), (12, 1), (1, 0), (29, 8)] {
         rw_render_state_set(s, v);
     }
-    let t = rd::<GPtr<u8>>(this, 0x79C);
-    let mut r = x(rd::<f32>(t, 0x540)).fdiv_m(rd::<f32>(t, 0x544));
+    let t = GPtr::<u8>::from(player_ped.p3rd_person_mouse_target().read());
+    let mut r = x(Ped::from(t).health().read()).fdiv_m(Ped::from(t).max_health().read());
     let (cr, cg, cb);
     let positive = if !r.fcom(x(1.0)).test_any(0x41) {
         r = x(1.0);
@@ -1538,7 +1556,7 @@ pub fn draw_triangle_for_mouse_recruit_ped(this: GPtr<u8>) {
     let p = vec3(ent_pos(t));
     let pz1 = x(p[2]).fadd_m(1.0).to_f32();
     let (mut v0, mut v1, mut v2);
-    if rd::<i32>(t, 0x598) == 7 {
+    if Ped::from(t).ped_type().read() == 7 {
         v0 = [p[0], p[1], pz1];
         let a = [x(p[0]).fsub_m(rv[0]).to_f32(), x(p[1]).fsub_m(rv[1]).to_f32(), x(pz1).fsub_m(rv[2]).to_f32()];
         v1 = [x(a[0]).fadd_m(u).to_f32(), x(u).fadd_m(a[1]).to_f32(), x(a[2]).fadd(s).to_f32()];
@@ -1599,7 +1617,8 @@ fn total_time(a: GPtr<u8>) -> f32 {
 /// preserves; this port keeps the SPRINT local itself (the value EDX holds on every path to the tail).
 #[hook(addr = 0x60A9C0, conv = thiscall, name = "CPlayerPed::SetRealMoveAnim", expect = "83 EC 20 53 55 56 57", this = "CPlayerPed")]
 pub fn set_real_move_anim(this: GPtr<u8>) {
-    let clump = || rd::<GPtr<u8>>(this, 0x18);
+    let player_ped = PlayerPed::from(this);
+    let clump = || player_ped.rw_object().read();
     let mut walk = clump_get_association(clump(), 0);
     let mut run = clump_get_association(clump(), 1);
     let mut sprint = clump_get_association(clump(), 2);
@@ -1610,17 +1629,17 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
     let turn_l = clump_get_association(clump(), 0x89);
     let turn_r = clump_get_association(clump(), 0x8A);
     let idle_tired = clump_get_association(clump(), 10);
-    let group = || rd::<u32>(this, 0x4D4);
-    let set_ms = |v: i32| wr::<i32>(this, 0x534, v);
+    let group = || player_ped.anim_group().read();
+    let set_ms = |v: i32| player_ped.move_state().write(v);
     let ratio = || x(rd::<f32>(pdata(this), 0x14));
     let playing = |a: GPtr<u8>| !a.is_null() && rd::<u8>(a, 0x2E) & 1 != 0;
-    if rd::<u8>(this, 0x470) & 1 != 0 {
+    if player_ped.ped_flags2().byte_intersects(PedFlags2::RESET_WALK_ANIMS) {
         for a in [walk, run, sprint] {
             if !a.is_null() {
                 assoc_set_current_time(a, 0.0);
             }
         }
-        wr::<u32>(this, 0x470, rd::<u32>(this, 0x470) & 0xFFFF_FFFE);
+        player_ped.ped_flags2().update(|f| f - PedFlags2::RESET_WALK_ANIMS);
     }
     'body: {
         // 2. stopping
@@ -1671,7 +1690,7 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
             } else if idle.is_null() {
                 blend_animation(clump(), group(), 3, 4.0);
             }
-            let intel = || rd::<GPtr<u8>>(this, 0x47C);
+            let intel = || player_ped.intelligence().read();
             let tired = !x(rd::<f32>(pdata(this), 0x18)).fcom(x(0.0)).test_parity(5)
                 && intel_get_task_fighting(intel()).is_null()
                 && intel_get_task_use_gun(intel()).is_null()
@@ -1750,10 +1769,10 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
             wr::<u16>(run, 0x2E, rd::<u16>(run, 0x2E) | 1);
             walk_start = GPtr::NULL;
         }
-        if rd::<i32>(this, 0x534) == 7 && !walk_start.is_null() {
+        if player_ped.move_state().read() == 7 && !walk_start.is_null() {
             set_ms(1);
         }
-        let ms7 = || rd::<i32>(this, 0x534) == 7;
+        let ms7 = || player_ped.move_state().read() == 7;
         if !sprint.is_null() && (!ms7() || !ratio().fcom(x(0.4)).test_parity(5)) {
             if amt(sprint).fcom(x(0.0)) == sa_math::x87::Cmp::Equal {
                 or_flags(sprint, 4);

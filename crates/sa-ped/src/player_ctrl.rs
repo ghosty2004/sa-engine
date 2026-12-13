@@ -13,6 +13,15 @@ use crate::bindings::player_re_apply_move_anims;
 
 use crate::common::*;
 use crate::player_ped::sprint_set;
+use crate::views::WantedFlags;
+use sa_world::views::Vehicle;
+use crate::views::PlayerPed;
+use crate::views::PlayerInfo;
+use sa_core::views::PhysicalFlags;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_core::views::EntityFlags;
 
 /// `CCamera TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
@@ -140,13 +149,14 @@ fn info_pos(this: GPtr<u8>) -> [f32; 3] {
 /// cleared. Off: the reverse flags, data +0x34 bit 4 set, cars damageable, replays enabled.
 #[hook(addr = 0x56E870, conv = thiscall, name = "CPlayerInfo::MakePlayerSafe", expect = "83 EC 0C 56 8B F1", this = "CPlayerInfo")]
 pub fn make_player_safe(this: GPtr<u8>, toggle: u32, radius: f32) {
-    let pad = get_pad_from_player(rd::<GPtr<u8>>(this, 0));
-    let wanted = rd::<GPtr<u8>>(this, 4);
-    let wf = rd::<u8>(wanted, 0x1E);
-    let ped = || rd::<GPtr<u8>>(this, 0);
+    let player_info = PlayerInfo::from(this);
+    let pad = get_pad_from_player(GPtr::<u8>::from(player_info.ped().read()));
+    let wanted = player_info.player_data().wanted().get();
+    let wf = wanted.flags().read().bits();
+    let ped = || GPtr::<u8>::from(player_info.ped().read());
     const BITS: [u32; 6] = [0x40_0000, 0x4_0000, 0x8_0000, 0x80_0000, 0x10_0000, 0x20_0000];
     if toggle as u8 != 0 {
-        wr::<u8>(wanted, 0x1E, wf | 4);
+        wanted.flags().write(WantedFlags::from_bits_retain(wf | 4));
         stop_all_law_enforcers_in_their_tracks();
         wr::<u8>(pad, 0x10E, rd::<u8>(pad, 0x10E) | 0x20);
         stop_pads_shaking();
@@ -156,7 +166,7 @@ pub fn make_player_safe(this: GPtr<u8>, toggle: u32, radius: f32) {
         let d = rd::<GPtr<u8>>(ped(), 0x480);
         wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) & !0x10);
         clear_adrenaline(ped().into());
-        if !x(rd::<f32>(this, 0x1C)).fcom(x(0.0)).test_parity(5) {
+        if !x(player_info.player_data().time_can_run().read()).fcom(x(0.0)).test_parity(5) {
             wr::<u32>(this, 0x1C, 0);
         }
         intel_clear_tasks(rd::<GPtr<u8>>(ped(), 0x47C), 1, 0);
@@ -171,7 +181,7 @@ pub fn make_player_safe(this: GPtr<u8>, toggle: u32, radius: f32) {
         disable_replays();
         clear_weapon_target(ped());
     } else {
-        wr::<u8>(wanted, 0x1E, wf & !4);
+        wanted.flags().write(WantedFlags::from_bits_retain(wf & !4));
         wr::<u8>(pad, 0x10E, rd::<u8>(pad, 0x10E) & 0xDF);
         for b in BITS {
             wr::<u32>(ped(), 0x40, rd::<u32>(ped(), 0x40) & !b);
@@ -189,28 +199,29 @@ pub fn make_player_safe(this: GPtr<u8>, toggle: u32, radius: f32) {
 /// `StreamParachuteWeapon(false)` (`IsCoopGameGoingOn` called and ignored, the parachute released).
 #[hook(addr = 0x56F330, conv = thiscall, name = "CPlayerInfo::Clear", expect = "53 56 8B F1 8B 86 B4 00 00 00", this = "CPlayerInfo")]
 pub fn clear(this: GPtr<u8>) {
-    let c = rd::<GPtr<u8>>(this, 0xB4);
+    let player_info = PlayerInfo::from(this);
+    let c = GPtr::<u8>::from(player_info.spec_car().read());
     wr::<u32>(this, 0, 0);
     wr::<u32>(this, 0xB0, 0);
     if !c.is_null() {
-        wr::<u32>(c, 0x40, rd::<u32>(c, 0x40) & 0xFBFF_FFFF);
+        Vehicle::from(c).physical_flags().write(PhysicalFlags::from_bits_retain(Vehicle::from(c).physical_flags().read().bits() & 0xFBFF_FFFF));
         wr::<u32>(this, 0xB4, 0);
     }
-    wr::<u32>(this, 0xBC, 0);
-    wr::<u32>(this, 0xB8, 0);
+    player_info.display_money().write(0);
+    player_info.money().write(0);
     wr::<u8>(this, 0xDC, 0);
-    wr::<u16>(this, 0x130, 0);
-    wr::<f32>(this, 0x134, 1.0);
+    player_info.car_density_for_current_zone().write(0);
+    player_info.road_density_around_player().write(1.0);
     for o in [0xDD, 0xDE, 0xDF, 0xD5, 0xD4] {
         wr::<u8>(this, o, 0);
     }
-    wr::<u32>(this, 0xCC, 0);
-    wr::<u32>(this, 0xD0, sa_core::timer::TIME_MS.get());
-    wr::<u8>(this, 0x150, 0x64);
-    wr::<u8>(this, 0x14F, 0x64);
-    wr::<u8>(this, 0x153, 1);
-    wr::<u32>(this, 0xC0, 0);
-    wr::<u32>(this, 0xC4, 3);
+    player_info.taxi_timer().write(0);
+    player_info.vehicle_time_counter().write(sa_core::timer::TIME_MS.get());
+    player_info.max_armour().write(0x64);
+    player_info.max_health().write(0x64);
+    player_info.can_do_drive_by().write_raw(1);
+    player_info.collectables_picked_up().write(0);
+    player_info.total_num_collectables().write(3);
     for o in [
         0xE4, 0xE8, 0xEC, 0xF4, 0xF0, 0xF8, 0xFC, 0x100, 0x104, 0x108, 0x10C, 0x110, 0x114, 0x118, 0x11C, 0x120, 0x124, 0x128,
         0x12C,
@@ -225,17 +236,17 @@ pub fn clear(this: GPtr<u8>) {
     }
     let focus = usize::from(g::<u8>(PLAYER_IN_FOCUS).read());
     g::<u16>(PLAYERS + 0x144 + focus * PLAYER_INFO_SIZE).write(0);
-    wr::<u16>(this, 0x156, 1);
+    player_info.last_bust_message_number().write(1);
     wr::<u32>(this, 0x148, 0);
-    wr::<u8>(this, 0x154, 0);
+    player_info.busted_audio_status().write(0);
     wr::<u8>(this, 0x158, 0);
-    wr::<u32>(this, 0x18C, 0);
-    if rd::<u8>(this, 0x188) != 0 {
+    player_info.parachute_timer().write(0);
+    if player_info.parachute_requested().read_raw() != 0 {
         is_coop_game_going_on();
-        if rd::<u8>(this, 0x188) != 0 {
+        if player_info.parachute_requested().read_raw() != 0 {
             set_model_is_deletable(MI_PARACHUTE);
-            wr::<u8>(this, 0x188, 0);
-            wr::<u32>(this, 0x18C, 0);
+            player_info.parachute_requested().write_raw(0);
+            player_info.parachute_timer().write(0);
         }
     }
 }
@@ -249,6 +260,7 @@ pub fn clear(this: GPtr<u8>) {
 /// (0x17) lose 25 each, or the health 2.0.
 #[hook(addr = 0x56E610, conv = thiscall, name = "CPlayerInfo::WorkOutEnergyFromHunger", expect = "A0 74 91 96 00", this = "CPlayerInfo")]
 pub fn work_out_energy_from_hunger(this: GPtr<u8>) {
+    let player_info = PlayerInfo::from(this);
     if g::<u8>(0x969174).read() != 0 {
         return;
     }
@@ -270,19 +282,19 @@ pub fn work_out_energy_from_hunger(this: GPtr<u8>) {
     {
         return;
     }
-    let ped = rd::<GPtr<u8>>(this, 0);
+    let ped = GPtr::<u8>::from(player_info.ped().read());
     if ped.is_null() || rd::<u32>(ped, 0xFC) != 0 {
         return;
     }
     let lh = last_hour.read();
     if hour.read() != lh {
-        let n = rd::<u16>(this, 0x144);
+        let n = player_info.num_hours_didnt_eat().read();
         if n == 0 {
             hungry.write(0);
         }
-        wr::<u16>(this, 0x144, n.wrapping_add(1));
+        player_info.num_hours_didnt_eat().write(n.wrapping_add(1));
     }
-    if rd::<i16>(this, 0x144) <= 0x30 {
+    if (player_info.num_hours_didnt_eat().read() as i16) <= 0x30 {
         shown.write(0);
     } else {
         if hour.read() == lh {
@@ -305,12 +317,12 @@ pub fn work_out_energy_from_hunger(this: GPtr<u8>) {
             }
             let muscle = !X87::from_f64_exact(get_stat_value(0x17)).fcom(x(0.0)).test_any(0x41);
             let h = hungry.read();
-            if muscle && (rd::<i16>(this, 0x144) > i16::from(h) || h == 0) {
+            if muscle && (player_info.num_hours_didnt_eat().read() as i16 > i16::from(h) || h == 0) {
                 decrement_stat(0x17, 25.0f32.to_bits());
                 display_script_stat_update_message(0, 0x17, 25.0);
             } else if !dec {
-                let p = rd::<GPtr<u8>>(this, 0);
-                wr::<f32>(p, 0x540, x(rd::<f32>(p, 0x540)).fsub_m(2.0).to_f32());
+                let p = player_info.ped().get();
+                p.health().write(x(p.health().read()).fsub_m(2.0).to_f32());
             }
         }
     }
@@ -329,7 +341,8 @@ pub fn process_player_weapon(_this: GPtr<u8>, _ped: GPtr<u8>) {}
 /// heat-seeker (0x24) 0x33, camera (0x2B) 0x2E; any other weapon clears the player weapon mode.
 #[hook(addr = 0x609830, conv = thiscall, name = "CPlayerPed::UpdateCameraWeaponModes", expect = "0F BE 81 18 07 00 00", this = "CPlayerPed")]
 pub fn update_camera_weapon_modes(this: GPtr<u8>, _pad: GPtr<u8>) {
-    let w = rd::<i32>(this, 0x5A0 + isize::from(rd::<i8>(this, 0x718)) * 0x1C);
+    let player_ped = PlayerPed::from(this);
+    let w = rd::<i32>(this, 0x5A0 + isize::from(player_ped.active_weapon_slot().read()) * 0x1C);
     let mode = match w {
         0x1F => 0x22,
         0x22 => 7,
@@ -354,17 +367,18 @@ pub fn set_move_anim(_this: GPtr<u8>) {}
 /// the old one gets flag +0x2E bit 2 and blend delta -1000.
 #[hook(addr = 0x609650, conv = thiscall, name = "CPlayerPed::ReApplyMoveAnims", expect = "83 EC 14 53 55", this = "CPlayerPed")]
 pub fn re_apply_move_anims(this: GPtr<u8>) {
+    let player_ped = PlayerPed::from(this);
     for id in [0u32, 1, 2, 3, 5] {
-        let a = clump_get_association(rd::<GPtr<u8>>(this, 0x18), id);
+        let a = clump_get_association(player_ped.rw_object().read(), id);
         if a.is_null() {
             continue;
         }
-        let s = get_anim_association(rd::<u32>(this, 0x4D4) as i32, id as i32);
+        let s = get_anim_association(player_ped.anim_group().read() as i32, id as i32);
         let sh = rd::<GPtr<u8>>(s, 0x10);
         if rd::<u32>(rd::<GPtr<u8>>(a, 0x14), 0) == rd::<u32>(sh, 0) {
             continue;
         }
-        let n = add_animation(rd::<GPtr<u8>>(this, 0x18), rd::<u32>(this, 0x4D4), id);
+        let n = add_animation(player_ped.rw_object().read(), player_ped.anim_group().read(), id);
         wr::<u32>(n, 0x1C, rd::<u32>(a, 0x1C));
         wr::<f32>(n, 0x18, x(rd::<f32>(a, 0x18)).to_f32());
         wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
@@ -407,15 +421,16 @@ fn active_weapon_off(p: GPtr<u8>) -> isize {
 /// +0x34 bit 3, the clump's anim 0xE0 gets flags +0x2E |= 9, and the camera weapon mode is cleared.
 #[hook(addr = 0x60B460, conv = thiscall, name = "CPlayerPed::MakeChangesForNewWeapon-", expect = "56 8B F1 0F BE 86 18 07 00 00", this = "CPlayerPed")]
 pub fn make_changes_for_new_weapon(this: GPtr<u8>, ty: i32) {
+    let player_ped = PlayerPed::from(this);
     let w = this.byte_add(active_weapon_off(this));
     if !w.is_null() {
         weapon_stop_weapon_effect(w);
     }
-    if rd::<i32>(this, 0x530) == 0xC {
+    if player_ped.ped_state().read() == 0xC {
         camera_clear_player_weapon_mode(g::<u8>(THE_CAMERA));
     }
     ped_set_current_weapon(this, (ty as u32) as i32);
-    wr::<i8>(pdata(this), 0x20, rd::<i8>(this, 0x718));
+    wr::<i8>(pdata(this), 0x20, player_ped.active_weapon_slot().read());
     wr::<u32>(pdata(this), 0x2C, 0);
     let wt = rd::<i32>(this, active_weapon_off(this));
     let sk = (ped_get_weapon_skill_current(this) as u32) as u8;
@@ -431,7 +446,7 @@ pub fn make_changes_for_new_weapon(this: GPtr<u8>, ty: i32) {
         let d = pdata(this);
         wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) & 0xFFFF_FFF7);
     }
-    let a = clump_get_association(rd::<GPtr<u8>>(this, 0x18), 0xE0);
+    let a = clump_get_association(player_ped.rw_object().read(), 0xE0);
     if !a.is_null() {
         wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 9);
     }
@@ -448,10 +463,11 @@ pub fn make_changes_for_new_weapon(this: GPtr<u8>, ty: i32) {
 /// and 0.0 returned. The pad is `GetPad(0/1)` for ped types 0/1, else null (called through null).
 #[hook(addr = 0x60A610, conv = thiscall, name = "CPlayerPed::ControlButtonSprint", expect = "51 57 8B F9 8B 87 80 04 00 00", this = "CPlayerPed")]
 pub fn control_button_sprint(this: GPtr<u8>, ty: i32) -> X87 {
+    let player_ped = PlayerPed::from(this);
     if pdata(this).is_null() {
         return x(0.0);
     }
-    let pad = match rd::<i32>(this, 0x598) {
+    let pad = match player_ped.ped_type().read() {
         0 => get_pad(0),
         1 => get_pad(1),
         _ => GPtr::NULL,
@@ -512,10 +528,11 @@ pub fn control_button_sprint(this: GPtr<u8>, ty: i32) -> X87 {
 /// `GetFatAndMuscleModifier(8)`. Data +0x34 bit 7 is cleared in every case.
 #[hook(addr = 0x60A8D0, conv = thiscall, name = "CPlayerPed::HandlePlayerBreath", expect = "8A 44 24 04 84 C0 56", this = "CPlayerPed")]
 pub fn handle_player_breath(this: GPtr<u8>, under_water: u32, rate: f32) {
+    let player_ped = PlayerPed::from(this);
     if under_water as u8 != 0 && g::<u8>(0x96916E).read() == 0 {
         let t = x(sa_core::timer::TIME_STEP.get()).fmul_m(rate);
         let d = pdata(this);
-        if !x(rd::<f32>(d, 0x44)).fcom(x(0.0)).test_any(0x41) && rd::<u32>(this, 0x470) & 0x10_0000 != 0 {
+        if !x(rd::<f32>(d, 0x44)).fcom(x(0.0)).test_any(0x41) && player_ped.ped_flags2().read().contains(PedFlags2::DROWNS_IN_WATER) {
             let v = t.fsubr_m(rd::<f32>(d, 0x44));
             let s = if x(0.0).fcom(v).test_any(0x41) { v } else { x(0.0) };
             wr::<f32>(d, 0x44, s.to_f32());
@@ -541,6 +558,7 @@ pub fn handle_player_breath(this: GPtr<u8>, under_water: u32, rate: f32) {
 /// by move state 4 / 6 / 7: 1.0 / 1.8 / 2.5, else 0. Then `SetRealMoveAnim`.
 #[hook(addr = 0x60C520, conv = thiscall, name = "CPlayerPed::SetPlayerMoveBlendRatio", expect = "8B 54 24 04 85 D2", this = "CPlayerPed")]
 pub fn set_player_move_blend_ratio(this: GPtr<u8>, target: GPtr<f32>) {
+    let player_ped = PlayerPed::from(this);
     if !target.is_null() {
         let p = ent_pos(this);
         let dx = x(target.read()).fsub_m(p.read());
@@ -553,7 +571,7 @@ pub fn set_player_move_blend_ratio(this: GPtr<u8>, target: GPtr<f32>) {
             wr::<f32>(d, 0x14, 2.0);
         }
     } else {
-        let v: u32 = match rd::<i32>(this, 0x534) {
+        let v: u32 = match player_ped.move_state().read() {
             4 => 0x3F80_0000,
             6 => 0x3FE6_6666,
             7 => 0x4020_0000,
@@ -641,8 +659,9 @@ fn default_motion_group(this: GPtr<u8>) -> i32 {
 /// both.
 #[hook(addr = 0x6098F0, conv = thiscall, name = "CPlayerPed::ProcessAnimGroups", expect = "51 55 56 8B F1", this = "CPlayerPed")]
 pub fn process_anim_groups(this: GPtr<u8>) {
+    let player_ped = PlayerPed::from(this);
     let d = pdata(this);
-    let old = rd::<i32>(this, 0x4D4);
+    let old = player_ped.anim_group().read() as i32;
     let cam_check = x(rd::<f32>(d, 0x50)).fcom(x(f32::from_bits(0xBF5F_66F3))).test_any(0x41)
         || x(rd::<f32>(d, 0x50)).fcom(x(f32::from_bits(0x3F5F_66F3))).test_parity(5);
     let new = 'g: {
@@ -656,7 +675,7 @@ pub fn process_anim_groups(this: GPtr<u8>) {
             }
         }
         let mut w = 0;
-        let clump = rd::<GPtr<u8>>(this, 0x4F4);
+        let clump = GPtr::<u8>::from(player_ped.weapon_object().read());
         if !clump.is_null() {
             let mi = get_clump_model_info(clump);
             if !mi.is_null() && model_info_get_model_type(mi) == 4 {
@@ -666,7 +685,7 @@ pub fn process_anim_groups(this: GPtr<u8>) {
                 }
             }
         }
-        if !get_task_jet_pack(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+        if !get_task_jet_pack(player_ped.intelligence().read()).is_null() {
             break 'g 0x46;
         }
         match w {
@@ -682,8 +701,8 @@ pub fn process_anim_groups(this: GPtr<u8>) {
             }
         }
     };
-    if rd::<i32>(this, 0x4D4) != new {
-        wr::<i32>(this, 0x4D4, new);
+    if player_ped.anim_group().read() as i32 != new {
+        player_ped.anim_group().write(new as u32);
         player_re_apply_move_anims(this);
     }
     let wt = rd::<i32>(this, active_weapon_off(this));
@@ -691,7 +710,7 @@ pub fn process_anim_groups(this: GPtr<u8>) {
     let info = get_weapon_info(wt, i32::from(sk) as u8);
     let mut r1 = false;
     let mut r2 = false;
-    if rd::<u32>(info, 0) != 0 || rd::<u32>(this, 0x46C) & 0x100 != 0 {
+    if rd::<u32>(info, 0) != 0 || player_ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         r1 = true;
         r2 = true;
     } else {
@@ -701,7 +720,7 @@ pub fn process_anim_groups(this: GPtr<u8>) {
         } else {
             stream_anim_slot(this, 0x48, weapon_group_block(a1), &mut r1);
         }
-        let a2 = i32::from(rd::<u8>(this, 0x72D));
+        let a2 = i32::from(player_ped.fighting_style().read());
         if a2 == 4 {
             r2 = rd::<i32>(pdata(this), 0x4C) != 0;
         } else {
@@ -749,11 +768,12 @@ fn chosen_slot_usable(this: GPtr<u8>) -> bool {
 /// other than -1, `MakeChangesForNewWeapon(type of the slot)`.
 #[hook(addr = 0x60D850, conv = thiscall, name = "CPlayerPed::ProcessWeaponSwitch", expect = "56 57 8B F1 E8 97 F9 E2 FF", this = "CPlayerPed")]
 pub fn process_weapon_switch(this: GPtr<u8>, pad: GPtr<u8>) {
+    let player_ped = PlayerPed::from(this);
     let chosen = || at::<i8>(pdata(this), 0x20);
-    let active = || rd::<i8>(this, 0x718);
+    let active = || player_ped.active_weapon_slot().read();
     let mode = || g::<u16>(0xB6F858).read();
     'end: {
-        if frenzy_on_going() != 0 || rd::<u32>(this, 0xFC) != 0 || !get_task_jet_pack(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+        if frenzy_on_going() != 0 || rd::<u32>(this, 0xFC) != 0 || !get_task_jet_pack(player_ped.intelligence().read()).is_null() {
             break 'end;
         }
         'ammo: {
@@ -804,7 +824,7 @@ pub fn process_weapon_switch(this: GPtr<u8>, pad: GPtr<u8>) {
         if matches!(mode(), 0x22 | 7 | 8 | 0x33) {
             return;
         }
-        if rd::<i32>(weapon_slot(this, cl), 0) == 0x28 && rd::<i32>(this, 0x680) == 0x27 {
+        if rd::<i32>(weapon_slot(this, cl), 0) == 0x28 && player_ped.weapons().at(8).weapon_type().read() == 0x27 {
             chosen().write(8);
         } else {
             chosen().write(cl.wrapping_sub(1));
@@ -812,7 +832,7 @@ pub fn process_weapon_switch(this: GPtr<u8>, pad: GPtr<u8>) {
         let mut s = chosen().read();
         if s >= 0 {
             loop {
-                if s == 5 && rd::<i32>(this, 0x62C) == 5 {
+                if s == 5 && player_ped.weapons().at(5).weapon_type().read() == 5 {
                     break 'end;
                 }
                 if rd::<i32>(weapon_slot(this, s), 0xC) > 0 && !matches!(s, 0x10..=0x12) {
@@ -831,7 +851,7 @@ pub fn process_weapon_switch(this: GPtr<u8>, pad: GPtr<u8>) {
     if rd::<i8>(pdata(this), 0x20) == active() {
         return;
     }
-    let intel = || rd::<GPtr<u8>>(this, 0x47C);
+    let intel = || player_ped.intelligence().read();
     if !get_task_use_gun(intel()).is_null() {
         let st = rd::<u8>(get_task_use_gun(intel()), 0x10);
         if st == 2 || st == 3 {
@@ -873,50 +893,51 @@ fn player_group(this: GPtr<u8>, off: u32) -> GPtr<u8> {
 /// of the original sizes (0x1C in a 0x24 slot, 0x14).
 #[hook(addr = 0x60CD20, conv = thiscall, name = "CPlayerPed::SetInitialState", expect = "64 A1 00 00 00 00", this = "CPlayerPed")]
 pub fn set_initial_state(this: GPtr<u8>, group_created: u32) {
+    let player_ped = PlayerPed::from(this);
     clear_drunk_blur();
     g::<f32>(0xB7CB64).write(1.0);
-    let f1c = rd::<u32>(this, 0x1C) | 1;
-    let f40 = rd::<u32>(this, 0x40) | 2;
-    wr::<u32>(this, 0x1C, f1c);
-    wr::<u32>(this, 0x40, f40);
+    let f1c = player_ped.flags().read().bits() | 1;
+    let f40 = player_ped.physical_flags().read().bits() | 2;
+    player_ped.flags().write(EntityFlags::from_bits_retain(f1c));
+    player_ped.physical_flags().write(PhysicalFlags::from_bits_retain(f40));
     ped_clear_aim_flag(this);
     ped_clear_look_flag(this);
-    wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) | 0x2000);
-    let fire = rd::<GPtr<u8>>(this, 0x730);
+    player_ped.ped_flags().update(|f| f | PedFlags::RENDER_PED_IN_CAR);
+    let fire = player_ped.fire().read();
     if !fire.is_null() {
         fire_extinguish(fire);
     }
     ped_set_ped_state(this, 1);
     ped_set_move_state(this, 1);
-    let f474 = (rd::<u32>(this, 0x474) & 0xFFFF_FFBD) | 0x400_0000;
-    let f46c = rd::<u32>(this, 0x46C) & 0xFBFF_FFFF;
-    wr::<u32>(this, 0x46C, f46c);
-    wr::<u32>(this, 0x474, f474);
-    intel_flush_intelligence(rd::<GPtr<u8>>(this, 0x47C));
-    clump_remove_all_associations(rd::<GPtr<u8>>(this, 0x18));
+    let f474 = (player_ped.ped_flags3().read().bits() & 0xFFFF_FFBD) | 0x400_0000;
+    let f46c = player_ped.ped_flags().read().bits() & 0xFBFF_FFFF;
+    player_ped.ped_flags().write(PedFlags::from_bits_retain(f46c));
+    player_ped.ped_flags3().write(PedFlags3::from_bits_retain(f474));
+    intel_flush_intelligence(player_ped.intelligence().read());
+    clump_remove_all_associations(player_ped.rw_object().read());
     let t = task_operator_new(0x1C);
     let t = if t.is_null() { t } else { task_player_on_foot_ctor(t) };
-    task_manager_set_task(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), t, 4, 0);
-    let f46c = rd::<u32>(this, 0x46C) & 0xFFEF_FFFF;
+    task_manager_set_task(player_ped.intelligence().read().byte_add(4), t, 4, 0);
+    let f46c = player_ped.ped_flags().read().bits() & 0xFFEF_FFFF;
     let d = pdata(this);
-    wr::<u32>(this, 0x4D4, 0x36);
-    wr::<u32>(this, 0x46C, f46c);
+    player_ped.anim_group().write(0x36);
+    player_ped.ped_flags().write(PedFlags::from_bits_retain(f46c));
     if !d.is_null() {
         wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) & 0xFFFF_FFFD);
     }
     set_real_move_anim(this);
-    wr::<u8>(rd::<GPtr<u8>>(this, 0x59C), 0x25, 0x32);
+    wr::<u8>(player_ped.stats().read(), 0x25, 0x32);
     if rd::<u32>(this, 0xFC) != 0 {
-        let f = rd::<u32>(this, 0x1C);
+        let f = player_ped.flags().read().bits();
         if f & 1 == 0 {
-            wr::<u32>(this, 0x1C, f | 1);
+            player_ped.flags().write(EntityFlags::from_bits_retain(f | 1));
         }
     }
     wr::<u32>(this, 0xFC, 0);
-    wr::<u32>(this, 0x784, 0);
+    player_ped.turret_ammo().write(0);
     let t = task_operator_new(0x20);
     let t = if t.is_null() { t } else { task_complex_facial_ctor(t) };
-    task_manager_set_task_secondary(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), t, 3);
+    task_manager_set_task_secondary(player_ped.intelligence().read().byte_add(4), t, 3);
     if group_created as u8 == 0 && rd::<u32>(pdata(this), 0x34) & 0x400 == 0 {
         player_group(this, 4).write(1);
         group_intel_set_default_task_allocator_type(player_group(this, 0x30), 5);

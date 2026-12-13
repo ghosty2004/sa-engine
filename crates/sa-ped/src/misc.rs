@@ -6,6 +6,9 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Vehicle;
+use crate::views::PlayerPedData;
+use crate::views::PlayerInfo;
 
 sa_core::globals! {
     list GLOBALS;
@@ -66,11 +69,12 @@ pub fn kill_player(this: GPtr<u8>) {
 /// 0x85 += 1, `EndGangWar(false)`.
 #[hook(addr = 0x56E5D0, conv = thiscall, name = "CPlayerInfo::ArrestPlayer", expect = "8A 81 DC 00 00 00", this = "CPlayerInfo")]
 pub fn arrest_player(this: GPtr<u8>) {
+    let player_info = PlayerInfo::from(this);
     if rd::<u8>(this, 0xDC) != 0 {
         return;
     }
     wr::<u8>(this, 0xDC, 2);
-    wr::<u8>(this, 0x154, 0);
+    player_info.busted_audio_status().write(0);
     darkel_reset_on_player_death();
     increment_stat(0x85, 1.0);
     end_gang_war(0);
@@ -93,8 +97,9 @@ pub fn player_failed_critical_mission(this: GPtr<u8>) {
 /// taken from the player; with the flag it is blown up (`BlowUpCar(focus player's ped, false)`).
 #[hook(addr = 0x56EA30, conv = thiscall, name = "CPlayerInfo::BlowUpRCBuggy", expect = "56 8B F1 8B 86 B0 00 00 00", this = "CPlayerInfo")]
 pub fn blow_up_rc_buggy(this: GPtr<u8>, explode: u32) {
-    let v = rd::<GPtr<u8>>(this, 0xB0);
-    if v.is_null() || rd::<u32>(v, 0x1C) & 0x800 != 0 {
+    let player_info = PlayerInfo::from(this);
+    let v = GPtr::<u8>::from(player_info.remote_vehicle().read());
+    if v.is_null() || Vehicle::from(v).flags().read().bits() & 0x800 != 0 {
         return;
     }
     take_remote_controlled_car_from_player(explode);
@@ -103,31 +108,33 @@ pub fn blow_up_rc_buggy(this: GPtr<u8>, explode: u32) {
     }
     let focus = usize::from(g::<u8>(PLAYER_IN_FOCUS).read());
     let ped = g::<GPtr<u8>>(PLAYERS + focus * PLAYER_INFO_SIZE).read();
-    vehicle_blow_up_car(rd::<GPtr<u8>>(this, 0xB0), ped, 0);
+    vehicle_blow_up_car(GPtr::<u8>::from(player_info.remote_vehicle().read()), ped, 0);
 }
 
 /// `CPlayerInfo::GivePlayerParachute` (0x56EC40): with the parachute timer running and the model loaded
 /// (load state 1): `GiveWeapon(0x2E, 1, true)` and the saved weapon set to the parachute.
 #[hook(addr = 0x56EC40, conv = thiscall, name = "CPlayerInfo::GivePlayerParachute", expect = "56 8B F1 8B 86 8C 01 00 00", this = "CPlayerInfo")]
 pub fn give_player_parachute(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x18C) == 0 || g::<u8>(PARACHUTE_LOAD_STATE).read() != 1 {
+    let player_info = PlayerInfo::from(this);
+    if player_info.parachute_timer().read() == 0 || g::<u8>(PARACHUTE_LOAD_STATE).read() != 1 {
         return;
     }
-    ped_give_weapon(rd::<GPtr<u8>>(this, 0), 0x2E, 1, 1);
-    wr::<i32>(rd::<GPtr<u8>>(this, 0), 0x70C, 0x2E);
+    ped_give_weapon(GPtr::<u8>::from(player_info.ped().read()), 0x2E, 1, 1);
+    player_info.ped().get().saved_weapon().write(0x2E);
 }
 
 /// `CPlayerPedData::DeAllocateData` (0x56F890): destroys and frees the wanted (its police-scanner entity
 /// destructor first) and frees the clothes; both pointers cleared.
 #[hook(addr = 0x56F890, conv = thiscall, name = "CPlayerPedData::DeAllocateData", expect = "56 8B F1 57 8B 3E", this = "CPlayerPedData")]
 pub fn ped_data_deallocate(this: GPtr<u8>) {
-    let w = rd::<GPtr<u8>>(this, 0);
+    let player_ped_data = PlayerPedData::from(this);
+    let w = GPtr::<u8>::from(player_ped_data.wanted().read());
     if !w.is_null() {
         wanted_scanner_destructor(w);
         crt_free(w);
     }
     wr::<u32>(this, 0, 0);
-    let c = rd::<GPtr<u8>>(this, 4);
+    let c = player_ped_data.ped_clothes_desc().read();
     if !c.is_null() {
         crt_free(c);
     }
@@ -137,13 +144,14 @@ pub fn ped_data_deallocate(this: GPtr<u8>) {
 /// `CPlayerPedData::~CPlayerPedData` (0x571840): as `DeAllocateData`, each pointer cleared only when set.
 #[hook(addr = 0x571840, conv = thiscall, name = "CPlayerPedData::Destructor", expect = "56 8B F1 57 8B 3E", this = "CPlayerPedData")]
 pub fn ped_data_destructor(this: GPtr<u8>) {
-    let w = rd::<GPtr<u8>>(this, 0);
+    let player_ped_data = PlayerPedData::from(this);
+    let w = GPtr::<u8>::from(player_ped_data.wanted().read());
     if !w.is_null() {
         wanted_scanner_destructor(w);
         crt_free(w);
         wr::<u32>(this, 0, 0);
     }
-    let c = rd::<GPtr<u8>>(this, 4);
+    let c = player_ped_data.ped_clothes_desc().read();
     if !c.is_null() {
         crt_free(c);
         wr::<u32>(this, 4, 0);

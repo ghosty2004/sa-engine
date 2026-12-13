@@ -8,6 +8,11 @@ use sa_core::{hook, orig};
 use sa_math::x87::Cmp;
 
 use crate::common::*;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::EntityFlags;
 
 /// `CMBlur::Drunkness` (f32)
 const MBLUR_DRUNKNESS: usize = 0xC73C58;
@@ -105,7 +110,8 @@ pub fn mblur_set_drunk_blur(v: f32) {
 /// frames.
 #[hook(addr = 0x5E04B0, conv = thiscall, name = "CPed::GetWalkAnimSpeed", expect = "8B 81 D4 04 00 00", this = "CPed")]
 pub fn get_walk_anim_speed(this: GPtr<u8>) -> X87 {
-    let a = anim_get_anim_association(rd::<i32>(this, 0x4D4), 0);
+    let ped = Ped::from(this);
+    let a = anim_get_anim_association(ped.anim_group().read() as i32, 0);
     let h = rd::<GPtr<u8>>(a, 0x10);
     let seq = rd::<GPtr<u8>>(h, 4);
     anim_uncompress_animation(h);
@@ -124,27 +130,28 @@ pub fn get_walk_anim_speed(this: GPtr<u8>) -> X87 {
 /// then set from bit 1 of the active weapon info's flags (skill from `GetWeaponSkill(type)`).
 #[hook(addr = 0x5E8830, conv = thiscall, name = "CPed::SetAimFlag-Heading", expect = "56 8B F1 8B 86 6C 04 00 00", this = "CPed")]
 pub fn set_aim_flag_heading(this: GPtr<u8>, heading: u32) {
-    let f1 = rd::<u32>(this, 0x46C);
+    let ped = Ped::from(this);
+    let f1 = ped.ped_flags().read().bits();
     wr::<u32>(this, 0x73C, heading);
     let slot = this.byte_add(0x738);
     let e = rd::<GPtr<u8>>(slot, 0);
-    wr::<u32>(this, 0x46C, (f1 & 0xFFFF_FFDF) | 0x10);
-    wr::<u32>(this, 0x748, 0);
+    ped.ped_flags().write(PedFlags::from_bits_retain((f1 & 0xFFFF_FFDF) | 0x10));
+    ped.look_time().write(0);
     if !e.is_null() {
         clean_up_old_reference(e.into(), slot.cast::<u8>());
     }
-    if rd::<u32>(this, 0x46C) & 0x0400_0000 != 0 {
-        wr::<u32>(this, 0x528, rd::<u32>(this, 0x528) & 0xFFFF_FFFB);
+    if ped.ped_flags().read().contains(PedFlags::IS_DUCKING) {
+        ped.ped_ik().flags().update(|f| f - PedIkFlags::USE_ARM);
     }
     wr::<u32>(slot, 0, 0);
-    let ty = rd::<i32>(this, (i32::from(rd::<i8>(this, 0x718)) * 0x1C + 0x5A0) as isize);
+    let ty = rd::<i32>(this, (i32::from(ped.active_weapon_slot().read()) * 0x1C + 0x5A0) as isize);
     let skill = ped_get_weapon_skill_type(this, ty) as i32;
     let info = get_weapon_info(ty, skill as u8);
-    let ik = rd::<u32>(this, 0x528);
+    let ik = ped.ped_ik().flags().read().bits();
     if (rd::<u32>(info, 0x18) >> 1) & 1 != 0 {
-        wr::<u32>(this, 0x528, ik | 4);
+        ped.ped_ik().flags().write(PedIkFlags::from_bits_retain(ik | 4));
     } else {
-        wr::<u32>(this, 0x528, ik & 0xFFFF_FFFB);
+        ped.ped_ik().flags().write(PedIkFlags::from_bits_retain(ik & 0xFFFF_FFFB));
     }
 }
 
@@ -155,8 +162,9 @@ pub fn set_aim_flag_heading(this: GPtr<u8>, heading: u32) {
 /// get state 0.
 #[hook(addr = 0x5E7B70, conv = thiscall, name = "CPed::FlagToDestroyWhenNextProcessed", expect = "56 8B F1 8B 4E 1C", this = "CPed")]
 pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
-    wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x800);
-    if rd::<u32>(this, 0x46C) & 0x100 == 0 {
+    let ped = Ped::from(this);
+    ped.flags().update(|f| f | EntityFlags::REMOVE_FROM_WORLD);
+    if !ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return;
     }
     let vslot = this.byte_add(0x58C);
@@ -171,7 +179,7 @@ pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
         }
         let veh = rd::<GPtr<u8>>(vslot, 0);
         wr::<u32>(veh, 0x460, 0);
-        let ty = rd::<i32>(this, 0x598);
+        let ty = ped.ped_type().read();
         if ty == 0 || ty == 1 {
             let veh = rd::<GPtr<u8>>(vslot, 0);
             if rd::<u8>(veh, 0x36) & 0xF8 != 0x28 {
@@ -181,7 +189,7 @@ pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
     } else {
         vehicle_remove_passenger(veh, this);
     }
-    wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & 0xFFFF_FEFF);
+    ped.ped_flags().update(|f| f - PedFlags::IN_VEHICLE);
     if vehicle_is_pointer_valid(rd::<GPtr<u8>>(vslot, 0)) != 0 {
         let v = rd::<GPtr<u8>>(vslot, 0);
         if !v.is_null() {
@@ -189,23 +197,23 @@ pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
         }
     }
     wr::<u32>(vslot, 0, 0);
-    if rd::<u8>(this, 0x484) != 2 {
-        wr::<u32>(this, 0x530, 0);
+    if ped.created_by().read() != 2 {
+        ped.ped_state().write(0);
         return;
     }
-    let cp = rd::<GPtr<u8>>(this, 0x788);
+    let cp = ped.cover_point().read();
     if !cp.is_null() {
         cover_point_release_for_ped(cp, this);
         wr::<u32>(this, 0x788, 0);
     }
-    if rd::<u32>(this, 0x474) & 0x2000 != 0 {
+    if ped.ped_flags3().read().contains(PedFlags3::CLEAR_RADAR_BLIP_ON_DEATH) {
         let pool = g::<GPtr<u8>>(PED_POOL).read();
         let base = rd::<GPtr<u8>>(pool, 0);
         let idx = ((this.addr() as u32).wrapping_sub(base.addr() as u32) as i32) / 0x7C4;
         let flag = i32::from(rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize).read());
         radar_clear_blip_for_entity(2, (idx << 8) + flag);
     }
-    wr::<u32>(this, 0x530, 0x37);
+    ped.ped_state().write(0x37);
 }
 
 /// `GiveDelayedWeapon(type, 50)` then `SetCurrentWeapon(GetWeaponInfo(type, 1)->m_nSlot)` (the pair of 0x5E8B16..).
@@ -220,27 +228,28 @@ fn give_and_select(this: GPtr<u8>, ty: i32, ammo: i32) {
 /// (+0x710) is 0x37 (none; re-read before each); types 18, 19, 21 and the rest nothing. Ammo 50.
 #[hook(addr = 0x5E8AB0, conv = thiscall, name = "CPed::GiveWeaponAtStartOfFight", expect = "56 8B F1 80 BE 84 04 00 00 02", this = "CPed")]
 pub fn give_weapon_at_start_of_fight(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x484) == 2 {
+    let ped = Ped::from(this);
+    if ped.created_by().read() == 2 {
         return;
     }
-    let slot = i32::from(rd::<i8>(this, 0x718));
+    let slot = i32::from(ped.active_weapon_slot().read());
     if rd::<i32>(this, (slot * 0x1C + 0x5A0) as isize) != 0 {
         return;
     }
-    let idx = rd::<i32>(this, 0x598).wrapping_sub(7) as u32;
+    let idx = ped.ped_type().read().wrapping_sub(7) as u32;
     if idx > 0xF {
         return;
     }
     const CASES: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 2, 1];
-    let seed = || u32::from(rd::<u16>(this, 0x20)) & 0x3FF;
+    let seed = || u32::from(ped.random_seed().read()) & 0x3FF;
     let case = CASES[idx as usize];
     if case == 2 {
         return;
     }
-    if case == 1 && seed() < 0xC8 && rd::<i32>(this, 0x710) == 0x37 {
+    if case == 1 && seed() < 0xC8 && ped.delayed_weapon().read() == 0x37 {
         give_and_select(this, 4, 0x32);
     }
-    if seed() < 0x190 && rd::<i32>(this, 0x710) == 0x37 {
+    if seed() < 0x190 && ped.delayed_weapon().read() == 0x37 {
         give_and_select(this, 0x16, 0x32);
     }
 }
@@ -249,8 +258,9 @@ pub fn give_weapon_at_start_of_fight(this: GPtr<u8>) {
 /// weapon 0x1E when the byte 0x96917D is set, else 0x23 when 0x96917E is set, else the pistol (0x16), and select it.
 #[hook(addr = 0x5E8BE0, conv = thiscall, name = "CPed::GiveWeaponWhenJoiningGang", expect = "56 8B F1 0F BE 86 18 07 00 00", this = "CPed")]
 pub fn give_weapon_when_joining_gang(this: GPtr<u8>) {
-    let slot = i32::from(rd::<i8>(this, 0x718));
-    if rd::<i32>(this, (slot * 0x1C + 0x5A0) as isize) != 0 || rd::<i32>(this, 0x710) != 0x37 {
+    let ped = Ped::from(this);
+    let slot = i32::from(ped.active_weapon_slot().read());
+    if rd::<i32>(this, (slot * 0x1C + 0x5A0) as isize) != 0 || ped.delayed_weapon().read() != 0x37 {
         return;
     }
     let ty = if g::<u8>(0x96917D).read() != 0 {
@@ -285,7 +295,8 @@ pub fn create_dead_ped_pickup_coors(this: GPtr<u8>, px: GPtr<u8>, py: GPtr<u8>, 
 /// type 0x16 (F4 bit 19) or 4. Then `ClearWeapons`.
 #[hook(addr = 0x4591D0, conv = thiscall, name = "CPed::CreateDeadPedWeaponPickups", expect = "83 EC 14 53 55", this = "CPed")]
 pub fn create_dead_ped_weapon_pickups(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x46C) & 0x100 != 0 || rd::<u32>(this, 0x474) & 0x200 != 0 {
+    let ped = Ped::from(this);
+    if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) || ped.ped_flags3().read().contains(PedFlags3::DOESNT_DROP_WEAPONS_WHEN_DEAD) {
         return;
     }
     let ammo_on_street = g::<u16>(0x8A5F50);

@@ -15,6 +15,15 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Vehicle;
+use sa_core::views::PhysicalFlags;
+use sa_core::views::Physical;
+use sa_world::views::PedFlags47a;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::Entity;
 
 /// `CReplay::Mode` (byte; 1 = playback)
 const REPLAY_MODE: usize = 0xA43088;
@@ -119,14 +128,15 @@ orig! {
 /// 0.6 to `pos.y` only. The vehicle matrix is copied without a null check. Not reproduced: the SEH frame.
 #[hook(addr = 0x5DF910, conv = thiscall, name = "CPed::SetPedPositionInCar", expect = "64 A1 00 00 00 00", this = "CPed")]
 pub fn set_ped_position_in_car(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     if g::<u8>(REPLAY_MODE).read() == 1 {
         return;
     }
-    let veh = rd::<GPtr<u8>>(this, 0x58C);
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(veh, 0x22))).read();
+    let veh = GPtr::<u8>::from(ped.vehicle().read());
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(Vehicle::from(veh).model_index().read() as i16)).read();
     let mut veh_mat: LocalMatrix = [0; 18];
     let vm = lp(&mut veh_mat).cast::<u8>();
-    matrix_copy_ctor(vm, rd::<GPtr<u8>>(veh, 0x14));
+    matrix_copy_ctor(vm, GPtr::<u8>::from(Vehicle::from(veh).matrix().read()));
     let mut temp_mat: LocalMatrix = [0; 18];
     let tm = lp(&mut temp_mat).cast::<u8>();
 
@@ -138,7 +148,7 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
     let rear = |mi: GPtr<u8>| rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x3C);
     let load = |p: GPtr<u8>| [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
     let mut seat: [f32; 3];
-    if this == rd::<GPtr<u8>>(veh, 0x460) {
+    if this == GPtr::<u8>::from(Vehicle::from(veh).driver().read()) {
         seat = load(front(mi));
         let ty = rd::<i32>(veh, 0x590);
         if ty != 5 && ty != 9 {
@@ -148,16 +158,16 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
             let a = f32::from_bits(rd::<u32>(veh, 0x814) & 0x7FFF_FFFF);
             seat[2] = x(a).fmul_m(f32::from_bits(0x3A83_126F)).fsubr_m(seat[2]).to_f32();
         }
-    } else if this == rd::<GPtr<u8>>(veh, 0x464) {
+    } else if this == GPtr::<u8>::from(Vehicle::from(veh).passengers().at(0).read()) {
         if rd::<i32>(veh, 0x590) == 9 || rd::<i32>(veh, 0x594) == 2 {
             seat = load(rear(mi));
         } else {
             seat = load(front(mi));
         }
-    } else if this == rd::<GPtr<u8>>(veh, 0x468) {
+    } else if this == GPtr::<u8>::from(Vehicle::from(veh).passengers().at(1).read()) {
         seat = load(rear(mi));
         seat[0] = x(seat[0]).fchs().to_f32();
-    } else if this == rd::<GPtr<u8>>(veh, 0x46C) {
+    } else if this == GPtr::<u8>::from(Vehicle::from(veh).passengers().at(2).read()) {
         seat = load(rear(mi));
     } else {
         seat = load(front(mi));
@@ -165,8 +175,8 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
 
     if rd::<i32>(veh, 0x590) == 9 {
         bike_calculate_lean_matrix(veh);
-        matrix_assign(vm, rd::<GPtr<u8>>(this, 0x58C).byte_add(0x5CC));
-    } else if rd::<u16>(veh, 0x22) == 0x214 {
+        matrix_assign(vm, GPtr::<u8>::from(ped.vehicle().read()).byte_add(0x5CC));
+    } else if Vehicle::from(veh).model_index().read() == 0x214 {
         let chassis = rd::<GPtr<u8>>(veh, 0x64C);
         let mut cz = 0.0f32;
         if !chassis.is_null() {
@@ -175,7 +185,7 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
             matrix_detach(tm);
         }
         matrix_set_translate(tm, f32::from_bits(0), f32::from_bits(0), f32::from_bits(x(cz).fchs().to_f32().to_bits()));
-        matrix_rotate_y(tm, f32::from_bits(rd::<u32>(rd::<GPtr<u8>>(this, 0x58C), 0x94C)));
+        matrix_rotate_y(tm, f32::from_bits(rd::<u32>(GPtr::<u8>::from(ped.vehicle().read()), 0x94C)));
         wr::<f32>(tm, 0x38, x(rd::<f32>(tm, 0x38)).fadd_m(cz).to_f32());
         matrix_mul_assign(vm, tm);
     }
@@ -189,21 +199,21 @@ pub fn set_ped_position_in_car(this: GPtr<u8>) {
     }
     matrix_set_unity(tm);
 
-    let veh = rd::<GPtr<u8>>(this, 0x58C);
-    let group = rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE);
-    if u32::from(group).wrapping_add(0x58) == 0x65 && this == rd::<GPtr<u8>>(veh, 0x468) {
-        wr::<f32>(this, 0x558, heading(veh).fsub_m(f32::from_bits(HALF_PI)).to_f32());
+    let veh = GPtr::<u8>::from(ped.vehicle().read());
+    let group = rd::<u8>(Vehicle::from(veh).handling_data().read(), 0xDE);
+    if u32::from(group).wrapping_add(0x58) == 0x65 && this == GPtr::<u8>::from(Vehicle::from(veh).passengers().at(1).read()) {
+        ped.current_rotation().write(heading(veh).fsub_m(f32::from_bits(HALF_PI)).to_f32());
         matrix_set_translate(tm, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
         matrix_rotate_z(tm, f32::from_bits(NEG_HALF_PI));
         wr::<f32>(tm, 0x34, x(rd::<f32>(tm, 0x34)).fadd_m(f32::from_bits(0x3F19_999A)).to_f32());
         matrix_mul_assign(vm, tm);
-    } else if u32::from(group).wrapping_add(0x58) == 0x65 && this == rd::<GPtr<u8>>(veh, 0x46C) {
-        wr::<f32>(this, 0x558, heading(veh).fadd_m(f32::from_bits(HALF_PI)).to_f32());
+    } else if u32::from(group).wrapping_add(0x58) == 0x65 && this == GPtr::<u8>::from(Vehicle::from(veh).passengers().at(2).read()) {
+        ped.current_rotation().write(heading(veh).fadd_m(f32::from_bits(HALF_PI)).to_f32());
         matrix_set_translate(tm, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
         matrix_rotate_z(tm, f32::from_bits(HALF_PI));
         matrix_mul_assign(vm, tm);
     } else {
-        wr::<f32>(this, 0x558, heading(veh).to_f32());
+        ped.current_rotation().write(heading(veh).to_f32());
     }
     wr::<u32>(this, 0x55C, rd::<u32>(this, 0x558));
     placeable_set_matrix(this, vm);
@@ -243,13 +253,14 @@ fn set_heading(e: GPtr<u8>, h: u32) {
 /// as the bytes compare them. No gta-reversed body (`plugin::Call`).
 #[hook(addr = 0x5E1B10, conv = thiscall, name = "CPed::UpdatePosition", expect = "A0 88 30 A4 00", this = "CPed")]
 pub fn update_position(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     if g::<u8>(REPLAY_MODE).read() == 1 {
         return;
     }
-    if rd::<u32>(this, 0x46C) & 1 == 0 {
-        let intel = rd::<GPtr<u8>>(this, 0x47C);
+    if !ped.ped_flags().read().contains(PedFlags::IS_STANDING) {
+        let intel = ped.intelligence().read();
         if get_task_swim(intel).is_null() && get_task_jet_pack(intel).is_null() {
-            let t = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x47C), 0x10);
+            let t = rd::<GPtr<u8>>(ped.intelligence().read(), 0x10);
             if t.is_null() || task_get_type(t) != 0x6C {
                 return;
             }
@@ -257,17 +268,17 @@ pub fn update_position(this: GPtr<u8>) {
         set_heading(this, rd::<u32>(this, 0x558));
         return;
     }
-    if !rd::<GPtr<u8>>(this, 0xFC).is_null() {
+    if !GPtr::<u8>::from(ped.attached_to().read()).is_null() {
         return;
     }
     set_heading(this, rd::<u32>(this, 0x558));
     let ts = g::<f32>(TIME_STEP);
-    let ground = rd::<GPtr<u8>>(this, 0x568);
+    let ground = GPtr::<u8>::from(ped.standing_on_entity().read());
     let (mut dx, mut dy): (f32, f32);
     if !ground.is_null() {
         let mut v: [f32; 3];
-        let pt = rd::<i32>(this, 0x598);
-        if pt != 0 && pt != 1 && rd::<u8>(ground, 0x36) & 7 == 2 && rd::<i32>(ground, 0x590) == 5 {
+        let pt = ped.ped_type().read();
+        if pt != 0 && pt != 1 && Entity::from(ground).info().kind().get() == 2 && rd::<i32>(ground, 0x590) == 5 {
             let mut off = vec3(ent_pos(this));
             off[2] = x(off[2]).fsub_m(1.0).to_f32();
             let pv = lp(&mut off).cast::<u8>();
@@ -278,7 +289,7 @@ pub fn update_position(this: GPtr<u8>) {
             let s = vector_add(lp(&mut sum).cast(), c, ground.byte_add(0x44));
             v = [rd::<f32>(s, 0), rd::<f32>(s, 4), rd::<f32>(s, 8)];
             let tsv = ts.read();
-            let k = X87::from_f64_exact(magnitude_sqr(rd::<GPtr<u8>>(this, 0x568).byte_add(0x50)).to_f64())
+            let k = X87::from_f64_exact(magnitude_sqr(GPtr::<u8>::from(ped.standing_on_entity().read()).byte_add(0x50)).to_f64())
                 .fmul_m(-1.0)
                 .to_f32();
             let mut o1 = [0.0f32; 3];
@@ -286,45 +297,45 @@ pub fn update_position(this: GPtr<u8>) {
             let mut o2 = [0.0f32; 3];
             let r2 = vector_mul_scalar(lp(&mut o2).cast(), r1, tsv);
             vector_add_assign(lp(&mut v).cast(), r2);
-            wr::<f32>(this, 0x4C, v[2]);
+            ped.move_speed().z().write(v[2]);
         } else {
             let p = this.byte_add(0x56C);
             let mut out = [0.0f32; 3];
             let r = GPtr::<sa_math::vector::CVector>::cast::<u8>(physical_get_speed(ground, GPtr::<u8>::cast::<sa_math::vector::CVector>(lp(&mut out).cast()), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(p, 0)), f32::from_bits(rd::<u32>(p, 4)), f32::from_bits(rd::<u32>(p, 8)))));
             v = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
         }
-        dx = x(v[0]).fadd_m(rd::<f32>(this, 0x550)).fsub_m(rd::<f32>(this, 0x44)).to_f32();
-        dy = x(v[1]).fadd_m(rd::<f32>(this, 0x554)).fsub_m(rd::<f32>(this, 0x48)).to_f32();
-        let ge = rd::<GPtr<u8>>(this, 0x568);
+        dx = x(v[0]).fadd_m(ped.anim_moving_shift().x().read()).fsub_m(ped.move_speed().x().read()).to_f32();
+        dy = x(v[1]).fadd_m(ped.anim_moving_shift().y().read()).fsub_m(ped.move_speed().y().read()).to_f32();
+        let ge = GPtr::<u8>::from(ped.standing_on_entity().read());
         for o in [0x558isize, 0x55C] {
             wr::<f32>(this, o, x(ts.read()).fmul_m(rd::<f32>(ge, 0x58)).fadd_m(rd::<f32>(this, o)).to_f32());
         }
     } else {
-        let steep = is_steep_slope(GPtr::from_addr(SURFACE_INFOS), u32::from(rd::<u8>(this, 0xBA))) != 0;
+        let steep = is_steep_slope(GPtr::from_addr(SURFACE_INFOS), u32::from(ped.contact_surface().read())) != 0;
         let nz = |o: isize| x(rd::<f32>(this, o)).fcom(X87::zero()).test_parity(0x44);
         if steep && (nz(0x578) || nz(0x57C)) {
-            let mut n = [rd::<f32>(this, 0x578), x(rd::<f32>(this, 0x57C)).to_f32()];
+            let mut n = [ped.field_578().x().read(), x(ped.field_578().y().read()).to_f32()];
             vector2d_normalise(lp(&mut n).cast());
             let c = f32::from_bits(0x3CA3_D70A);
             let ax = x(n[0]).fmul_m(c);
-            wr::<f32>(this, 0x44, 0.0);
-            wr::<f32>(this, 0x48, 0.0);
+            ped.move_speed().x().write(0.0);
+            ped.move_speed().y().write(0.0);
             wr::<u32>(this, 0x4C, 0xBA83_126F);
-            dx = ax.fadd_m(rd::<f32>(this, 0x550)).to_f32();
-            dy = x(n[1]).fmul_m(c).fadd_m(rd::<f32>(this, 0x554)).to_f32();
+            dx = ax.fadd_m(ped.anim_moving_shift().x().read()).to_f32();
+            dy = x(n[1]).fmul_m(c).fadd_m(ped.anim_moving_shift().y().read()).to_f32();
             let d = x(n[1]).fmul_m(dy).fadd(x(n[0]).fmul_m(dx));
             if !d.fcom(X87::zero()).test_parity(5) {
                 dx = x(n[0]).fmul(d).fsubr_m(dx).to_f32();
                 dy = d.fmul_m(n[1]).fsubr_m(dy).to_f32();
             }
         } else {
-            dx = x(rd::<f32>(this, 0x550)).fsub_m(rd::<f32>(this, 0x44)).to_f32();
-            dy = x(rd::<f32>(this, 0x554)).fsub_m(rd::<f32>(this, 0x48)).to_f32();
+            dx = x(ped.anim_moving_shift().x().read()).fsub_m(ped.move_speed().x().read()).to_f32();
+            dy = x(ped.anim_moving_shift().y().read()).fsub_m(ped.move_speed().y().read()).to_f32();
         }
     }
 
     let ge = if sa_core::options::enabled(sa_core::options::Feature::StandingSpeedClamp) {
-        rd::<GPtr<u8>>(this, 0x568)
+        GPtr::<u8>::from(ped.standing_on_entity().read())
     } else {
         GPtr::NULL
     };
@@ -336,9 +347,9 @@ pub fn update_position(this: GPtr<u8>) {
         let l = len();
         let lf = l.to_f32();
         let small = x(ts.read()).fmul_m(f32::from_bits(0x3C23_D70A));
-        let limit = if rd::<u8>(ge, 0x36) & 7 != 2 {
+        let limit = if Entity::from(ge).info().kind().get() != 2 {
             small
-        } else if rd::<i32>(this, 0x530) == 0x36 {
+        } else if ped.ped_state().read() == 0x36 {
             x(ts.read()).fmul_m(f32::from_bits(0x3B03_126F))
         } else {
             let ty = rd::<i32>(ge, 0x590);
@@ -356,7 +367,7 @@ pub fn update_position(this: GPtr<u8>) {
             }
         };
         clamp = Some((limit, lf));
-    } else if rd::<u32>(this, 0x474) & 0x10_0000 != 0 && ge.is_null() {
+    } else if ped.ped_flags3().read().contains(PedFlags3::FALLEN_DOWN) && ge.is_null() {
         let l = len();
         let limit = x(ts.read()).fmul_m(f32::from_bits(0x3C23_D70A));
         // the register |d| (not the stored f32) is compared and divided here
@@ -373,8 +384,8 @@ pub fn update_position(this: GPtr<u8>) {
         dx = x(dx).fmul(r).to_f32();
         dy = r.fmul_m(dy).to_f32();
     }
-    wr::<f32>(this, 0x44, x(dx).fadd_m(rd::<f32>(this, 0x44)).to_f32());
-    wr::<f32>(this, 0x48, x(dy).fadd_m(rd::<f32>(this, 0x48)).to_f32());
+    ped.move_speed().x().write(x(dx).fadd_m(ped.move_speed().x().read()).to_f32());
+    ped.move_speed().y().write(x(dy).fadd_m(ped.move_speed().y().read()).to_f32());
 }
 
 /// `GetSimplestActiveTask(&intel->m_TaskMgr)` of the ped.
@@ -395,8 +406,9 @@ fn add_event_in_water(ped: GPtr<u8>, acc: u32) {
 
 /// `bIsStanding = false; bIsDrowning = true` as the bytes write them (+0x46C bit 0, +0x470 bit 19).
 fn set_drowning_flags(this: GPtr<u8>) {
-    wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & 0xFFFF_FFFE);
-    wr::<u32>(this, 0x470, rd::<u32>(this, 0x470) | 0x8_0000);
+    let ped = Ped::from(this);
+    ped.ped_flags().update(|f| f - PedFlags::IS_STANDING);
+    ped.ped_flags2().update(|f| f | PedFlags2::IS_DROWNING);
 }
 
 /// `CPed::ProcessBuoyancy` (0x5E1FA0): nothing in a vehicle. Buoyancy = (1.1, or 1.8 in ped states
@@ -420,35 +432,36 @@ fn set_drowning_flags(this: GPtr<u8>) {
 /// Not reproduced: the SEH frame.
 #[hook(addr = 0x5E1FA0, conv = thiscall, name = "CPed::ProcessBuoyancy", expect = "64 A1 00 00 00 00", this = "CPed")]
 pub fn process_buoyancy(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x46C) & 0x100 != 0 {
+    let ped = Ped::from(this);
+    if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return;
     }
-    let st = rd::<i32>(this, 0x530);
+    let st = ped.ped_state().read();
     let mult = if st == 0x37 || st == 0x36 { f32::from_bits(0x3FE6_6666) } else { f32::from_bits(0x3F8C_CCCD) };
-    let k = x(mult).fmul_m(rd::<f32>(this, 0x8C)).fmul_m(f32::from_bits(EIGHT_THOUSANDTHS)).to_f32();
+    let k = x(mult).fmul_m(ped.mass().read()).fmul_m(f32::from_bits(EIGHT_THOUSANDTHS)).to_f32();
     let mut turn = [0.0f32; 3];
     let mut force = [0.0f32; 3];
     let ok = buoyancy_process(GPtr::from_addr(MOD_BUOYANCY), this, f32::from_bits(k.to_bits()), GPtr::<u8>::cast::<sa_math::vector::CVector>(lp(&mut turn).cast()), GPtr::<u8>::cast::<sa_math::vector::CVector>(lp(&mut force).cast()));
     if ok == 0 {
-        wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xF7FF_FFFF);
-        if !get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+        ped.physical_flags().update(|f| f - PhysicalFlags::TOUCHING_WATER);
+        if !get_task_swim(ped.intelligence().read()).is_null() {
             wr::<f32>(simplest_task(this), 0x54, 1000.0);
         }
         return;
     }
     let ts = g::<f32>(TIME_STEP);
-    if rd::<u32>(this, 0x46C) & 1 != 0 {
-        let c = rd::<GPtr<u8>>(this, 0x584);
-        if !c.is_null() && rd::<u8>(c, 0x36) & 7 == 2 && rd::<i32>(c, 0x590) == 5 && rd::<u32>(c, 0x40) & 0x2000_0000 == 0 {
-            wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xFFFF_FEFF);
-            if !get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+    if ped.ped_flags().read().contains(PedFlags::IS_STANDING) {
+        let c = GPtr::<u8>::from(ped.contact_entity().read());
+        if !c.is_null() && Entity::from(c).info().kind().get() == 2 && rd::<i32>(c, 0x590) == 5 && rd::<u32>(c, 0x40) & 0x2000_0000 == 0 {
+            ped.physical_flags().update(|f| f - PhysicalFlags::SUBMERGED_IN_WATER);
+            if !get_task_swim(ped.intelligence().read()).is_null() {
                 let t = simplest_task(this);
                 wr::<f32>(t, 0x54, x(ts.read()).fadd_m(rd::<f32>(t, 0x54)).to_f32());
             }
             return;
         }
     }
-    if !rd::<GPtr<u8>>(this, 0x480).is_null() {
+    if !ped.player_data().read().is_null() {
         let mut pos = vec3(ent_pos(this));
         let z = x(pos[2]).fsub_m(3.0).to_f32();
         // the entity slot first holds the end z (the bytes reuse it)
@@ -474,7 +487,7 @@ pub fn process_buoyancy(this: GPtr<u8>) {
                 && rd::<u32>(e, 0x40) & 0x2000_0000 == 0
                 && !x(rd::<f32>(get_matrix(e), 0x28)).fcom(X87::zero()).test_any(0x41)
             {
-                wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xFFFF_FEFF);
+                ped.physical_flags().update(|f| f - PhysicalFlags::SUBMERGED_IN_WATER);
                 return;
             }
         }
@@ -483,13 +496,13 @@ pub fn process_buoyancy(this: GPtr<u8>) {
     let _ = get_ambient_green();
     let _ = get_ambient_blue();
     let _ = at_site(0x5E2165, rand);
-    if rd::<u32>(this, 0x40) & 0x0800_0000 == 0
-        && !x(rd::<f32>(this, 0x4C)).fcom(x(f32::from_bits(0xBC23_D70A))).test_parity(5)
+    if !ped.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER)
+        && !x(ped.move_speed().z().read()).fcom(x(f32::from_bits(0xBC23_D70A))).test_parity(5)
     {
         let t = ts.read();
-        let a = x(t).fmul_m(rd::<f32>(this, 0x4C));
-        let b = x(t).fmul_m(rd::<f32>(this, 0x48));
-        let c = x(t).fmul_m(rd::<f32>(this, 0x44)).to_f32();
+        let a = x(t).fmul_m(ped.move_speed().z().read());
+        let b = x(t).fmul_m(ped.move_speed().y().read());
+        let c = x(t).fmul_m(ped.move_speed().x().read()).to_f32();
         let a4 = a.fmul_m(4.0).to_f32();
         let b4 = b.fmul_m(4.0);
         let c4 = x(c).fmul_m(4.0);
@@ -505,10 +518,10 @@ pub fn process_buoyancy(this: GPtr<u8>) {
             audio_report_water_splash(GPtr::from_addr(AUDIO_ENGINE), this, f32::from_bits(0xC2C8_0000), 1);
         }
     }
-    wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x0800_0100);
+    ped.physical_flags().write(PhysicalFlags::from_bits_retain(ped.physical_flags().read().bits() | 0x0800_0100));
     apply_move_force(this, sa_math::vector::CVector::new(f32::from_bits(force[0].to_bits()), f32::from_bits(force[1].to_bits()), f32::from_bits(force[2].to_bits())));
 
-    let q = x(force[2]).fdiv_m(rd::<f32>(this, 0x8C));
+    let q = x(force[2]).fdiv_m(ped.mass().read());
     let p = x(ts.read()).fmul_m(f32::from_bits(EIGHT_THOUSANDTHS));
     let wl = g::<f32>(WATER_LEVEL);
     let drowning = !p.fcom(q).test_parity(5)
@@ -517,12 +530,12 @@ pub fn process_buoyancy(this: GPtr<u8>) {
             .fcom(x(wl.read()))
             .test_parity(5);
     if !drowning {
-        if rd::<u32>(this, 0x46C) & 1 != 0 && !get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+        if ped.ped_flags().read().contains(PedFlags::IS_STANDING) && !get_task_swim(ped.intelligence().read()).is_null() {
             let t = simplest_task(this);
             wr::<f32>(t, 0x54, x(ts.read()).fadd_m(rd::<f32>(t, 0x54)).to_f32());
             return;
         }
-        if rd::<GPtr<u8>>(this, 0x480).is_null() {
+        if ped.player_data().read().is_null() {
             return;
         }
         let mut head = [0.0f32, 0.0, f32::from_bits(0x3DCC_CCCD)];
@@ -533,17 +546,17 @@ pub fn process_buoyancy(this: GPtr<u8>) {
         player_handle_breath(this, 1, 0x3F80_0000);
         return;
     }
-    let pt = rd::<i32>(this, 0x598);
+    let pt = ped.ped_type().read();
     if pt == 0 || pt == 1 {
         let mut done = false;
-        if !get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+        if !get_task_swim(ped.intelligence().read()).is_null() {
             wr::<u32>(simplest_task(this), 0x54, 0);
             done = true;
         } else if !simplest_task(this).is_null() && task_get_type(simplest_task(this)) == 0xFE {
             done = true;
         } else {
             let d = x(ts.read())
-                .fmul_m(rd::<f32>(this, 0x8C))
+                .fmul_m(ped.mass().read())
                 .fmul_m(f32::from_bits(EIGHT_THOUSANDTHS))
                 .fdivr_m(force[2]);
             add_event_in_water(this, d.to_f32().to_bits());
@@ -558,10 +571,10 @@ pub fn process_buoyancy(this: GPtr<u8>) {
     }
     let base = X87::from_f64_exact(f64::from_bits(0x3FEC_CCCC_C000_0000));
     let f = sa_world::physical::shared::ci_pow(base, x(ts.read()));
-    wr::<f32>(this, 0x44, f.fmul_m(rd::<f32>(this, 0x44)).to_f32());
-    wr::<f32>(this, 0x48, f.fmul_m(rd::<f32>(this, 0x48)).to_f32());
-    if !x(rd::<f32>(this, 0x4C)).fcom(X87::zero()).test_parity(5) {
-        wr::<f32>(this, 0x4C, f.fmul_m(rd::<f32>(this, 0x4C)).to_f32());
+    ped.move_speed().x().write(f.fmul_m(ped.move_speed().x().read()).to_f32());
+    ped.move_speed().y().write(f.fmul_m(ped.move_speed().y().read()).to_f32());
+    if !x(ped.move_speed().z().read()).fcom(X87::zero()).test_parity(5) {
+        ped.move_speed().z().write(f.fmul_m(ped.move_speed().z().read()).to_f32());
     }
 }
 
@@ -597,26 +610,28 @@ pub fn special_entity_pre_collision_stuff(
     unable_to_move: GPtr<u8>,
     stuck_out: GPtr<u8>,
 ) {
-    let set_f = || wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) | 0x1000);
-    let ty = rd::<u8>(col, 0x36) & 7;
+    let ped = Ped::from(this);
+    let physical = Physical::from(col);
+    let set_f = || ped.physical_flags().update(|f| f | PhysicalFlags::SKIP_LINE_COL);
+    let ty = physical.info().kind().get();
     // `true` = the path through the `F` write (0x5E3E61)
     let or_f = 'b: {
-        if ty == 2 && (rd::<i32>(this, 0x470) < 0) && rd::<GPtr<u8>>(this, 0x58C) == col {
+        if ty == 2 && (rd::<i32>(this, 0x470) < 0) && GPtr::<u8>::from(ped.vehicle().read()) == col {
             collision_disabled.write(1);
             break 'b false;
         }
-        if rd::<GPtr<u8>>(this, 0x128) == col || rd::<GPtr<u8>>(col, 0x128) == this {
+        if GPtr::<u8>::from(ped.entity_ignored_collision().read()) == col || GPtr::<u8>::from(physical.entity_ignored_collision().read()) == this {
             col_ignored.write(1);
-            let f = rd::<u32>(this, 0x470);
+            let f = ped.ped_flags2().read().bits();
             break 'b f & 0x10 == 0 || (f as i32) < 0;
         }
-        let a = rd::<GPtr<u8>>(this, 0xFC);
-        let b = rd::<GPtr<u8>>(col, 0xFC);
+        let a = GPtr::<u8>::from(ped.attached_to().read());
+        let b = GPtr::<u8>::from(physical.attached_to().read());
         if a == col || b == this || (!a.is_null() && !b.is_null()) {
             collision_disabled.write(1);
             break 'b false;
         }
-        let fl = rd::<u32>(col, 0x40);
+        let fl = physical.physical_flags().read().bits();
         if fl & 0x20 != 0 {
             if fl & 4 != 0 || fl & 0x4000_0000 != 0 {
                 unable_to_move.write(1);
@@ -637,14 +652,14 @@ pub fn special_entity_pre_collision_stuff(
         }
         if ty == 4 {
             if rd::<u32>(col, 0x140) & 0x100 != 0
-                && !x(rd::<f32>(rd::<GPtr<u8>>(col, 0x14), 0x28)).fcom(x(f32::from_bits(0x3F28_F5C3))).test_parity(5)
+                && !x(rd::<f32>(GPtr::<u8>::from(physical.matrix().read()), 0x28)).fcom(x(f32::from_bits(0x3F28_F5C3))).test_parity(5)
             {
                 col_ignored.write(1);
                 break 'b true;
             }
-            if rd::<u16>(col, 0x22) == 0x156
-                && !x(rd::<f32>(rd::<GPtr<u8>>(col, 0x14), 0x38))
-                    .fcom(x(rd::<f32>(rd::<GPtr<u8>>(this, 0x14), 0x38)))
+            if physical.model_index().read() == 0x156
+                && !x(rd::<f32>(GPtr::<u8>::from(physical.matrix().read()), 0x38))
+                    .fcom(x(rd::<f32>(GPtr::<u8>::from(ped.matrix().read()), 0x38)))
                     .test_parity(5)
             {
                 col_ignored.write(1);
@@ -665,7 +680,7 @@ pub fn special_entity_pre_collision_stuff(
             }
             break 'b false;
         }
-        let m = rd::<u16>(col, 0x22);
+        let m = physical.model_index().read();
         if m == 0x1B9 || m == 0x234 || m == 0x252 {
             col_ignored.write(1);
             break 'b true;
@@ -678,8 +693,8 @@ pub fn special_entity_pre_collision_stuff(
     if or_f {
         set_f();
     }
-    let pt = rd::<i32>(this, 0x598);
-    if (pt == 0 || pt == 1) && !get_task_climb(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
+    let pt = ped.ped_type().read();
+    if (pt == 0 || pt == 1) && !get_task_climb(ped.intelligence().read()).is_null() {
         set_f();
     }
 }
@@ -709,23 +724,24 @@ fn ceil_steps_min(t: X87, min: f32) -> u8 {
 /// caller (`CPhysical::ProcessCollision`, `movzx edx, al`) reads AL only. No gta-reversed body.
 #[hook(addr = 0x5E3E90, conv = thiscall, name = "CPed::SpecialEntityCalcCollisionSteps", expect = "55 8B EC 83 E4 F8", this = "CPed")]
 pub fn special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, _b: GPtr<u8>) -> u8 {
-    if !rd::<GPtr<u8>>(this, 0xFC).is_null() {
+    let ped = Ped::from(this);
+    if !GPtr::<u8>::from(ped.attached_to().read()).is_null() {
         return 1;
     }
-    let (sx, sy, sz) = (x(rd::<f32>(this, 0x44)), x(rd::<f32>(this, 0x48)), x(rd::<f32>(this, 0x4C)));
+    let (sx, sy, sz) = (x(ped.move_speed().x().read()), x(ped.move_speed().y().read()), x(ped.move_speed().z().read()));
     let m2 = sx.fmul(sx).fadd(sy.fmul(sy)).fadd(sz.fmul(sz));
     let ts = g::<f32>(TIME_STEP);
-    let player = !rd::<GPtr<u8>>(this, 0x480).is_null();
+    let player = !ped.player_data().read().is_null();
     if !player && m2.fmul_m(ts.read()).fmul_m(ts.read()).fcom(x(f32::from_bits(0x3DB8_51EC))).c0() {
         return 1;
     }
     let d = m2.fsqrt().fmul_m(ts.read());
     if !player {
         let r = ceil_steps(d.fmul_m(5.0));
-        wr::<f32>(this, 0x9C, x(rd::<f32>(this, 0x9C)).fdouble().to_f32());
+        ped.elasticity().write(x(ped.elasticity().read()).fdouble().to_f32());
         return r;
     }
-    if !rd::<GPtr<u8>>(this, 0x568).is_null() {
+    if !GPtr::<u8>::from(ped.standing_on_entity().read()).is_null() {
         ceil_steps_min(d.fmul_m(f32::from_bits(0x40D5_5555)), 4.0)
     } else {
         ceil_steps_min(d.fmul_m(f32::from_bits(0x4055_5555)), 2.0)
@@ -740,25 +756,26 @@ pub fn special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, _b: GPt
 /// argument slots on the stack while building the zero vectors.
 #[hook(addr = 0x5E4110, conv = thiscall, name = "CPed::Teleport", expect = "56 8B F1 8B 86 98 05 00 00", this = "CPed")]
 pub fn teleport(this: GPtr<u8>, dx: u32, dy: u32, dz: u32, _reset_rotation: u32) {
-    let pt = rd::<i32>(this, 0x598);
+    let ped_view = Ped::from(this);
+    let pt = ped_view.ped_type().read();
     let flush = pt == 0
         || pt == 1
-        || !crate::ped::find_active_task_by_type(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), 0x2C0).is_null();
+        || !crate::ped::find_active_task_by_type(ped_view.intelligence().read().byte_add(4), 0x2C0).is_null();
     if flush {
-        intel_flush_immediately(rd::<GPtr<u8>>(this, 0x47C), 1);
+        intel_flush_immediately(ped_view.intelligence().read(), 1);
     }
     world_remove(this);
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(ped_view.matrix().read());
     if m.is_null() {
         wr::<u32>(this, 4, dx);
         wr::<u32>(this, 8, dy);
         wr::<u32>(this, 0xC, dz);
     } else {
         wr::<u32>(m, 0x30, dx);
-        wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x34, dy);
-        wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x38, dz);
+        wr::<u32>(GPtr::<u8>::from(ped_view.matrix().read()), 0x34, dy);
+        wr::<u32>(GPtr::<u8>::from(ped_view.matrix().read()), 0x38, dz);
     }
-    wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & 0xFFFF_FFFE);
+    ped_view.ped_flags().update(|f| f - PedFlags::IS_STANDING);
     let r = at::<GPtr<u8>>(this, 0xDC);
     let e = r.read();
     if !e.is_null() {
@@ -785,22 +802,23 @@ pub fn teleport(this: GPtr<u8>, dx: u32, dy: u32, dz: u32, _reset_rotation: u32)
 /// states 0x36/0x37 (`IsAlive` inlined).
 #[hook(addr = 0x5E4A00, conv = thiscall, name = "CPed::SetMoveAnim", expect = "56 8B F1 8B 86 30 05 00 00", this = "CPed")]
 pub fn set_move_anim(this: GPtr<u8>) {
-    let st = rd::<i32>(this, 0x530);
-    if st == 0x36 || st == 0x37 || rd::<u32>(this, 0x46C) & 0x400_0000 != 0 || !rd::<GPtr<u8>>(this, 0xFC).is_null() {
+    let ped_view = Ped::from(this);
+    let st = ped_view.ped_state().read();
+    if st == 0x36 || st == 0x37 || ped_view.ped_flags().read().contains(PedFlags::IS_DUCKING) || !GPtr::<u8>::from(ped_view.attached_to().read()).is_null() {
         return;
     }
-    let ms = rd::<i32>(this, 0x534);
-    let clump = || rd::<GPtr<u8>>(this, 0x18);
+    let ms = ped_view.move_state().read();
+    let clump = || ped_view.rw_object().read();
     let update = |a: GPtr<u8>| {
-        if !a.is_null() && rd::<u8>(this, 0x47A) & 1 == 0 {
+        if !a.is_null() && !ped_view.flags_47a().read().contains(PedFlags47a::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK) {
             set_move_anim_speed(this, a);
         }
     };
-    if rd::<i32>(this, 0x538) == ms {
+    if ped_view.swimming_move_state().read() == ms {
         if ms < 4 {
             return;
         }
-        let sp = x(rd::<f32>(this, 0x518));
+        let sp = x(ped_view.ped_ik().slope_pitch().read());
         if sp.fcom(x(f32::from_bits(0x3C23_D70A))).test_any(0x41)
             && sp.fcom(x(f32::from_bits(0xBC23_D70A))).test_parity(5)
         {
@@ -811,11 +829,11 @@ pub fn set_move_anim(this: GPtr<u8>) {
         return;
     }
     if ms == 0 {
-        wr::<i32>(this, 0x538, 0);
+        ped_view.swimming_move_state().write(0);
         return;
     }
-    let group = rd::<i32>(this, 0x4D4);
-    wr::<i32>(this, 0x538, ms);
+    let group = ped_view.anim_group().read() as i32;
+    ped_view.swimming_move_state().write(ms);
     if ms == 4 || ms == 6 || ms == 7 {
         let mut a = clump_get_first_association_flags(clump(), 0x10);
         while !a.is_null() {
@@ -829,13 +847,13 @@ pub fn set_move_anim(this: GPtr<u8>) {
         clear_aim_flag(this);
         crate::ped::clear_look_flag_call(this);
     }
-    let r = match rd::<i32>(this, 0x534) {
+    let r = match ped_view.move_state().read() {
         1 => blend_animation(clump(), group as u32, 3, f32::from_bits(0x4080_0000)),
         2 => blend_animation(clump(), 0, 0x89, f32::from_bits(0x4180_0000)),
         3 => blend_animation(clump(), 0, 0x8A, f32::from_bits(0x4180_0000)),
         4 => blend_animation(clump(), group as u32, 0, f32::from_bits(0x3F80_0000)),
         6 => {
-            let d = if rd::<i32>(this, 0x530) == 9 { 0x4040_0000 } else { 0x3F80_0000 };
+            let d = if ped_view.ped_state().read() == 9 { 0x4040_0000 } else { 0x3F80_0000 };
             blend_animation(clump(), group as u32, 1, f32::from_bits(d))
         }
         7 => {

@@ -20,6 +20,19 @@ use sa_math::x87::Cmp;
 
 use crate::common::*;
 use sa_world::world::common::find_player_coors;
+use sa_world::views::VehicleFlags2;
+use sa_world::views::Vehicle;
+use crate::views::PlayerPed;
+use crate::views::PlayerInfo;
+use sa_core::views::PhysicalFlags;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags4;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
 
 /// `CTimer::m_FrameCounter`
 const FRAME_COUNTER: usize = 0xB7CB4C;
@@ -412,16 +425,17 @@ fn gun_flash_fade(p: GPtr<u8>, off: isize) {
 /// ped count, drugged speech and the chainsaw audio.
 #[hook(addr = 0x5E8CD0, conv = thiscall, name = "CPed::ProcessControl", expect = "83 EC 14 53 55", this = "CPed")]
 pub fn process_control(this: GPtr<u8>) {
+    let ped_view = Ped::from(this);
     ped_audio_service(this.byte_add(0x138));
 
     // 2. molotov flame of a player holding a molotov
-    let ty = rd::<i32>(this, 0x598);
+    let ty = ped_view.ped_type().read();
     if ty == 0 || ty == 1 {
         let w = active_weapon(this);
         if rd::<i32>(w, 0) == 0x12 {
-            let destroy = rd::<u8>(this, 0x474) & 2 != 0
+            let destroy = ped_view.ped_flags3().byte_intersects(PedFlags3::DONT_RENDER)
                 || (rd::<u8>(this, 0x1C) as i8) >= 0
-                || (rd::<u32>(this, 0x40) & 0x100 != 0 && !get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null())
+                || (ped_view.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) && !get_task_swim(ped_view.intelligence().read()).is_null())
                 || rd::<u32>(this, 0x4F4) == 0;
             if destroy {
                 let fx = rd::<GPtr<u8>>(w, 0x18);
@@ -430,7 +444,7 @@ pub fn process_control(this: GPtr<u8>) {
                     wr::<u32>(w, 0x18, 0);
                 }
             } else if rd::<u32>(w, 0x18) == 0 {
-                let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(this, 0x18));
+                let h = get_anim_hierarchy_from_skin_clump(ped_view.rw_object().read());
                 let idx = hanim_id_get_index(h, 0x18);
                 let arr = hanim_get_matrix_array(h);
                 let m = arr.byte_add((idx << 6) as isize);
@@ -450,7 +464,7 @@ pub fn process_control(this: GPtr<u8>) {
     if rd::<u32>(this, 0x478) & 0x200000 != 0 {
         return;
     }
-    if rd::<u32>(this, 0x474) & 0x1000 != 0 {
+    if ped_view.ped_flags3().read().contains(PedFlags3::PART_OF_ATTACK_WAVE) {
         if g::<i32>(CURR_AREA).read() != 0 {
             return;
         }
@@ -469,8 +483,8 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 5. alpha
-    let mut a = get_clump_alpha(rd::<GPtr<u8>>(this, 0x18));
-    if rd::<u8>(this, 0x470) & 8 != 0 {
+    let mut a = get_clump_alpha(ped_view.rw_object().read());
+    if ped_view.ped_flags2().byte_intersects(PedFlags2::FADE_OUT) {
         a -= 8;
         if a < 0 {
             a = 0;
@@ -481,10 +495,10 @@ pub fn process_control(this: GPtr<u8>) {
             a = 0xFF;
         }
     }
-    set_clump_alpha(rd::<GPtr<u8>>(this, 0x18), a);
+    set_clump_alpha(ped_view.rw_object().read(), a);
 
     // 6. knocked off a bike: release the ignored-collision vehicle once clear of it
-    let f2 = rd::<u32>(this, 0x470);
+    let f2 = ped_view.ped_flags2().read().bits();
     if (f2 as i32) < 0
         && (rd::<u8>(this, 0x46C) & 1 != 0 || f2 & 0x80000 != 0)
         && rd::<u32>(this, 0x568) == 0
@@ -494,38 +508,38 @@ pub fn process_control(this: GPtr<u8>) {
         // fcomp 0.01f; test ah, 5; jp skip: go on Less only
         let m = X87::from_f64_exact(magnitude_sqr(this.byte_add(0x44)).to_f64());
         if !m.fcom(x(f32c(0x3C23_D70A))).test_parity(5) {
-            let veh = rd::<GPtr<u8>>(this, 0x58C);
+            let veh = GPtr::<u8>::from(ped_view.vehicle().read());
             if !veh.is_null() {
                 let mis = g::<GPtr<u8>>(MODEL_INFO_PTRS);
-                let vcol = rd::<GPtr<u8>>(mis.wrapping_index(i32::from(rd::<i16>(veh, 0x22))).read(), 0x14);
-                let vmat = rd::<GPtr<u8>>(veh, 0x14);
-                let pcol = rd::<GPtr<u8>>(mis.wrapping_index(i32::from(rd::<i16>(this, 0x22))).read(), 0x14);
-                let pmat = rd::<GPtr<u8>>(this, 0x14);
+                let vcol = rd::<GPtr<u8>>(mis.wrapping_index(i32::from(Vehicle::from(veh).model_index().read() as i16)).read(), 0x14);
+                let vmat = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
+                let pcol = rd::<GPtr<u8>>(mis.wrapping_index(i32::from(ped_view.model_index().read() as i16)).read(), 0x14);
+                let pmat = GPtr::<u8>::from(ped_view.matrix().read());
                 if process_col_models(pmat, pcol, vmat, vcol, GPtr::from_addr(COL_POINTS as usize), GPtr::NULL, GPtr::NULL, 0) == 0 {
-                    wr::<u32>(this, 0x470, rd::<u32>(this, 0x470) & 0x7FFF_FFFF);
+                    ped_view.ped_flags2().update(|f| f - PedFlags2::KNOCKED_OFF_BIKE);
                     wr::<u32>(this, 0x128, 0);
                 }
             } else {
-                wr::<u32>(this, 0x470, f2 & 0x7FFF_FFFF);
+                ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2 & 0x7FFF_FFFF));
             }
         }
     }
 
     // 7. head stuck in collision
-    let f2 = rd::<u32>(this, 0x470);
+    let f2 = ped_view.ped_flags2().read().bits();
     if f2 & 0x200000 != 0 && rd::<u32>(this, 0x478) & 0x100 != 0 {
         let z = x(pos_ptr(this).cast::<f32>().wrapping_index(2).read()).fadd_m(1.5);
-        if !z.fcom(x(rd::<f32>(this, 0x588))).test_parity(5) {
-            wr::<u32>(this, 0x470, f2 & 0xFFDF_FFFF);
+        if !z.fcom(x(ped_view.field_588().read())).test_parity(5) {
+            ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2 & 0xFFDF_FFFF));
         }
     }
 
     // 8. per-frame flag resets
-    wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) & 0xFFFE_FFFD);
-    let f2_local = rd::<u32>(this, 0x470) & 0xFFF7_FFFF;
-    wr::<u32>(this, 0x470, f2_local);
-    wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xFFFF_FEFF);
-    wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) & 0x7FFF_FFFE);
+    ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & 0xFFFE_FFFD));
+    let f2_local = ped_view.ped_flags2().read().bits() & 0xFFF7_FFFF;
+    ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2_local));
+    ped_view.physical_flags().update(|f| f - PhysicalFlags::SUBMERGED_IN_WATER);
+    ped_view.ped_flags3().write(PedFlags3::from_bits_retain(ped_view.ped_flags3().read().bits() & 0x7FFF_FFFE));
     wr::<u32>(this, 0x478, rd::<u32>(this, 0x478) & 0xFFEF_BEFF);
     wr::<u32>(this, 0x588, NO_GROUND_Z);
 
@@ -534,12 +548,12 @@ pub fn process_control(this: GPtr<u8>) {
     gun_flash_fade(this, 0x508);
 
     // 10.
-    if rd::<u8>(this, 0x46C) & 1 == 0 {
-        wr::<u32>(this, 0x470, f2_local & 0xFFDF_FFFF);
+    if !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
+        ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2_local & 0xFFDF_FFFF));
     }
 
     // 11. script peds in the player's group do not check above their head
-    if rd::<u8>(this, 0x484) == 2 && find_player_ped(-1) != this {
+    if ped_view.created_by().read() == 2 && find_player_ped(-1) != this {
         let pd = rd::<GPtr<u8>>(find_player_ped(-1).or_null().ptr(), 0x480);
         let grp = rd::<i32>(pd, 0x38);
         let m = g::<u8>(GROUP_MEMBERSHIP_0).byte_add(grp.wrapping_mul(0x2D4) as isize);
@@ -552,9 +566,9 @@ pub fn process_control(this: GPtr<u8>) {
     process_buoyancy(this);
 
     // 13. player wetness
-    let pd = rd::<GPtr<u8>>(this, 0x480);
+    let pd = ped_view.player_data().read();
     if !pd.is_null() {
-        if rd::<u32>(this, 0x40) & 0x100 != 0 && rd::<u8>(pd, 0x8E) > 0x32 {
+        if ped_view.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) && rd::<u8>(pd, 0x8E) > 0x32 {
             let w = rd::<i8>(pd, 0x8C);
             if w < 0x64 {
                 wr::<i8>(pd, 0x8C, w.wrapping_add(1));
@@ -568,25 +582,25 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 14. standing on something processed later: postpone
-    if rd::<u8>(this, 0x46C) & 1 != 0 && g::<u8>(FORCE_PROCESS_CONTROL).read() == 0 {
-        let s = rd::<GPtr<u8>>(this, 0x568);
+    if ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) && g::<u8>(FORCE_PROCESS_CONTROL).read() == 0 {
+        let s = GPtr::<u8>::from(ped_view.standing_on_entity().read());
         if !s.is_null()
-            && ((rd::<u32>(s, 0x1C) >> 5) & 1 != 0 || (rd::<u8>(s, 0x36) & 7 == 2 && rd::<u32>(s, 0x594) == 6))
+            && ((Entity::from(s).flags().read().bits() >> 5) & 1 != 0 || (Entity::from(s).info().kind().get() == 2 && rd::<u32>(s, 0x594) == 6))
         {
-            wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x40);
+            ped_view.flags().update(|f| f | EntityFlags::WAS_POSTPONED);
             return;
         }
     }
 
     // 15.
-    intel_process_first(rd::<GPtr<u8>>(this, 0x47C));
+    intel_process_first(ped_view.intelligence().read());
 
     // 16. limit the upward speed in the air
-    let standing = rd::<u8>(this, 0x46C) & 1 != 0;
+    let standing = ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING);
     if !standing {
         // fcomp qword 0.25; test ah, 0x41; jne skip
-        if !x(rd::<f32>(this, 0x4C)).fcom(X87::from_f64_exact(0.25)).test_any(0x41) {
-            if !rd::<GPtr<u8>>(this, 0x480).is_null() {
+        if !x(ped_view.move_speed().z().read()).fcom(X87::from_f64_exact(0.25)).test_any(0x41) {
+            if !ped_view.player_data().read().is_null() {
                 wr::<u32>(this, 0x4C, 0x3E80_0000);
             } else {
                 let k = sa_core::orig::x87_binary(0x822130, f64::from(f32c(0x3F73_3333)), f64::from(g::<f32>(TIME_STEP).read()));
@@ -602,18 +616,18 @@ pub fn process_control(this: GPtr<u8>) {
 
     // 17. physics
     let zero_eq = |v: f32| x(v).fcom(X87::zero()) == Cmp::Equal;
-    let ty = rd::<i32>(this, 0x598);
+    let ty = ped_view.ped_type().read();
     let skip = ty != 0
         && ty != 1
         && standing
-        && zero_eq(rd::<f32>(this, 0x44))
-        && zero_eq(rd::<f32>(this, 0x48))
-        && zero_eq(rd::<f32>(this, 0x4C))
-        && matches!(rd::<i32>(this, 0x534), 0 | 1)
-        && zero_eq(rd::<f32>(this, 0x4D8))
-        && zero_eq(rd::<f32>(this, 0x4DC))
-        && rd::<i32>(this, 0x530) != 0x29
-        && rd::<u32>(this, 0x46C) & 0x200 == 0
+        && zero_eq(ped_view.move_speed().x().read())
+        && zero_eq(ped_view.move_speed().y().read())
+        && zero_eq(ped_view.move_speed().z().read())
+        && matches!(ped_view.move_state().read(), 0 | 1)
+        && zero_eq(ped_view.anim_moving_shift_local().x().read())
+        && zero_eq(ped_view.anim_moving_shift_local().y().read())
+        && ped_view.ped_state().read() != 0x29
+        && !ped_view.ped_flags().read().contains(PedFlags::IS_IN_THE_AIR)
         && rd::<u32>(this, 0x568) == 0;
     if skip {
         physical_skip_physics(this);
@@ -624,25 +638,25 @@ pub fn process_control(this: GPtr<u8>) {
     // 18. movement chain
     request_delayed_weapon(this);
     play_foot_steps_call(this);
-    wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) & 0xFFEF_7FFF);
-    intel_process(rd::<GPtr<u8>>(this, 0x47C));
-    if rd::<i32>(this, 0x530) != 0x37 {
+    ped_view.ped_flags3().write(PedFlags3::from_bits_retain(ped_view.ped_flags3().read().bits() & 0xFFEF_7FFF));
+    intel_process(ped_view.intelligence().read());
+    if ped_view.ped_state().read() != 0x37 {
         calculate_new_velocity_call(this);
     }
     update_position(this);
     v_set_move_anim(this);
 
     // 19.
-    wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) & 0xFFF0_FFFF);
+    ped_view.ped_flags3().write(PedFlags3::from_bits_retain(ped_view.ped_flags3().read().bits() & 0xFFF0_FFFF));
 
     // 20. blood drips
-    if (rd::<u32>(this, 0x46C) & 0x40000 != 0 || rd::<u8>(this, 0x72F) != 0)
+    if (ped_view.ped_flags().read().contains(PedFlags::PED_IS_BLEEDING) || ped_view.field_72_f().read() != 0)
         && localisation_blood() != 0
-        && rd::<u32>(this, 0x46C) & 0x100 == 0
+        && !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE)
     {
-        let n = rd::<u8>(this, 0x72F);
+        let n = ped_view.field_72_f().read();
         if n != 0 {
-            wr::<u8>(this, 0x72F, n - 1);
+            ped_view.field_72_f().write(n - 1);
         }
         if g::<u8>(FRAME_COUNTER).read() & 3 == 0 {
             let cam = g::<u8>(THE_CAMERA);
@@ -654,15 +668,15 @@ pub fn process_control(this: GPtr<u8>) {
             // fcomp 2500.0f; test ah, 5; jp skip: go on Less only
             if !m2.fcom(x(2500.0)).test_parity(5) {
                 let r = at_site(0x5E93B1, rand) & 0x7F;
-                let m = rd::<GPtr<u8>>(this, 0x14);
+                let m = ped_view.matrix().get();
                 let size = f32_of(xi(r).fmul_m(f32c(0x3AC4_9BA6)).fadd_m(f32c(0x3E19_999A)));
                 let r = (at_site(0x5E93D4, rand) & 0x7F) - 0x40;
-                let px = f32_of(xi(r).fmul_m(f32c(0x3BE5_6042)).fadd_m(rd::<f32>(m, 0x30)));
-                let m = rd::<GPtr<u8>>(this, 0x14);
+                let px = f32_of(xi(r).fmul_m(f32c(0x3BE5_6042)).fadd_m(m.pos().x().read()));
+                let m = ped_view.matrix().get();
                 let r = (at_site(0x5E93F7, rand) & 0x7F) - 0x40;
-                let m3 = rd::<GPtr<u8>>(this, 0x14);
-                let py = f32_of(xi(r).fmul_m(f32c(0x3BE5_6042)).fadd_m(rd::<f32>(m, 0x34)));
-                let pz = f32_of(x(rd::<f32>(m3, 0x38)).fadd_m(1.0));
+                let m3 = ped_view.matrix().get();
+                let py = f32_of(xi(r).fmul_m(f32c(0x3BE5_6042)).fadd_m(m.pos().y().read()));
+                let pz = f32_of(x(m3.pos().z().read()).fadd_m(1.0));
                 let time = (at_site(0x5E942C, rand) & 0xFFF) + 0x7D0;
                 let neg = x(size).fchs().to_f32();
                 let mut p = [px, py, pz];
@@ -687,10 +701,10 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 21. ped count
-    let f1 = rd::<u32>(this, 0x46C);
+    let f1 = ped_view.ped_flags().read().bits();
     if f1 & 0x100 != 0 {
         if rd::<u32>(this, 0x58C) == 0 {
-            wr::<u32>(this, 0x46C, f1 & 0xFFFF_FEFF);
+            ped_view.ped_flags().write(PedFlags::from_bits_retain(f1 & 0xFFFF_FEFF));
         } else {
             update_ped_count(this, 1);
         }
@@ -700,15 +714,15 @@ pub fn process_control(this: GPtr<u8>) {
 
     // 22. drugged speech
     let fc = g::<u32>(FRAME_COUNTER).read();
-    if (u32::from(rd::<u16>(this, 0x20)).wrapping_add(fc)) & 0x3FFF == 0 && rd::<u32>(this, 0x478) & 0x400 != 0 {
+    if (u32::from(ped_view.random_seed().read()).wrapping_add(fc)) & 0x3FFF == 0 && rd::<u32>(this, 0x478) & 0x400 != 0 {
         ped_say(this, 0x51, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     }
 
     // 23. chainsaw
     if rd::<i32>(active_weapon(this), 0) == 9
-        && rd::<i32>(this, 0x530) != 0x10
-        && rd::<u32>(this, 0x46C) & 0x100 == 0
-        && get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null()
+        && ped_view.ped_state().read() != 0x10
+        && !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE)
+        && get_task_swim(ped_view.intelligence().read()).is_null()
     {
         weapon_audio_add_event(this.byte_add(0x394), 0x99);
     }
@@ -719,11 +733,12 @@ pub fn process_control(this: GPtr<u8>) {
 /// then (unless postponed or dead) `CWeapon::Update(active, this)`.
 #[hook(addr = 0x5DDBF0, conv = thiscall, name = "CCivilianPed::ProcessControl", expect = "56 8B F1 80 BE 84 04 00 00 03", this = "CPed")]
 pub fn civilian_process_control(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x484) == 3 {
+    let ped = Ped::from(this);
+    if ped.created_by().read() == 3 {
         return;
     }
     ped_process_control_call(this);
-    if (rd::<u32>(this, 0x1C) >> 6) & 1 != 0 || rd::<i32>(this, 0x530) == 0x37 {
+    if ped.flags().read().contains(EntityFlags::WAS_POSTPONED) || ped.ped_state().read() == 0x37 {
         return;
     }
     weapon_update(active_weapon(this), this);
@@ -735,19 +750,20 @@ pub fn civilian_process_control(this: GPtr<u8>) {
 /// phase 17, else `FlagToDestroyWhenNextProcessed`), ported as the bytes have it.
 #[hook(addr = 0x5DE160, conv = thiscall, name = "CCopPed::ProcessControl", expect = "83 EC 48 56 6A FF", this = "CPed")]
 pub fn cop_process_control(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     let wanted = find_player_wanted(-1).or_null().ptr();
     if rd::<u32>(wanted, 0x2C) != 0 {
-        let intel = rd::<GPtr<u8>>(this, 0x47C);
+        let intel = ped.intelligence().read();
         if rd::<i32>(intel, 0xB4) == 7 {
             intel_set_decision_maker_type(intel, 1);
         }
     }
     ped_process_control_call(this);
-    if (rd::<u32>(this, 0x1C) >> 6) & 1 != 0 || rd::<i32>(this, 0x530) == 0x37 {
+    if ped.flags().read().contains(EntityFlags::WAS_POSTPONED) || ped.ped_state().read() == 0x37 {
         return;
     }
     weapon_update(active_weapon(this), this);
-    if rd::<i32>(this, 0x530) == 0x36 {
+    if ped.ped_state().read() == 0x36 {
         return;
     }
     if rd::<u32>(this, 0x71C) != 0 {
@@ -761,7 +777,7 @@ pub fn cop_process_control(this: GPtr<u8>) {
         return;
     }
     let fc = g::<u32>(FRAME_COUNTER).read();
-    if (u32::from(rd::<u16>(this, 0x20)).wrapping_add(fc)) & 0x1F != 0x11 {
+    if (u32::from(ped.random_seed().read()).wrapping_add(fc)) & 0x1F != 0x11 {
         return;
     }
     // locals: hit entity (+4), offset (0, 0, 0.7f) (+8), target (+0x14), colpoint (+0x20, 0x2C bytes)
@@ -783,16 +799,17 @@ pub fn cop_process_control(this: GPtr<u8>) {
 /// return for 18.
 #[hook(addr = 0x5DE400, conv = thiscall, name = "CEmergencyPed::ProcessControl", expect = "56 8B F1 E8 C8 A8 00 00", this = "CPed")]
 pub fn emergency_process_control(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     ped_process_control_call(this);
-    if (rd::<u32>(this, 0x1C) >> 6) & 1 != 0 || rd::<i32>(this, 0x530) == 0x37 {
+    if ped.flags().read().contains(EntityFlags::WAS_POSTPONED) || ped.ped_state().read() == 0x37 {
         return;
     }
     weapon_update(active_weapon(this), GPtr::NULL);
-    if rd::<i32>(this, 0x530) == 0x36 {
+    if ped.ped_state().read() == 0x36 {
         return;
     }
     weapon_update(active_weapon(this), GPtr::NULL);
-    let ty = rd::<i32>(this, 0x598);
+    let ty = ped.ped_type().read();
     if ty == 0x13 {
         is_ped_in_control(this);
     }
@@ -806,11 +823,12 @@ pub fn emergency_process_control(this: GPtr<u8>) {
 /// and repeats for the partner cop (+0x7A8, result discarded).
 #[hook(addr = 0x5DDEB0, conv = thiscall, name = "CCopPed::AddCriminalToKill", expect = "83 EC 08 53 55", this = "CPed")]
 pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
+    let criminal_ped = Ped::from(criminal);
     if criminal.is_null() || ped_is_player(criminal) != 0 {
         return -1;
     }
-    let ty = rd::<i32>(criminal, 0x598);
-    if ty == 6 || ty == 0x12 || ty == 0x13 || ty >= 0x18 || rd::<u8>(criminal, 0x484) == 2 {
+    let ty = criminal_ped.ped_type().read();
+    if ty == 6 || ty == 0x12 || ty == 0x13 || ty >= 0x18 || criminal_ped.created_by().read() == 2 {
         return -1;
     }
     for i in 0..5 {
@@ -823,7 +841,7 @@ pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
         }
     }
     // fcomp 0; test ah, 0x41; jnp return -1: go on when health > 0 or NaN
-    if !x(rd::<f32>(criminal, 0x540)).fcom(X87::zero()).test_parity(0x41) {
+    if !x(criminal_ped.health().read()).fcom(X87::zero()).test_parity(0x41) {
         return -1;
     }
     let mut free = -1i32;
@@ -842,14 +860,14 @@ pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
     wr::<GPtr<u8>>(slot, 0, criminal);
     register_reference(criminal.into(), slot);
     wr::<u32>(criminal, 0x478, rd::<u32>(criminal, 0x478) | 0x800);
-    wr::<u32>(criminal, 0x54C, g::<u32>(TIME_MS).read().wrapping_add(0x493E0));
-    wr::<u32>(criminal, 0x470, rd::<u32>(criminal, 0x470) | 0x40);
+    criminal_ped.time_till_we_need_this_ped().write(g::<u32>(TIME_MS).read().wrapping_add(0x493E0));
+    criminal_ped.ped_flags2().update(|f| f | PedFlags2::CULL_EXTRA_FAR_AWAY);
     wr::<u32>(criminal, 0x790, 0x3E99_999A);
-    let veh = rd::<GPtr<u8>>(criminal, 0x58C);
+    let veh = GPtr::<u8>::from(criminal_ped.vehicle().read());
     if !veh.is_null() {
-        wr::<u16>(veh, 0x4A6, 0xFF);
-        let veh = rd::<GPtr<u8>>(criminal, 0x58C);
-        wr::<u8>(veh, 0x42C, rd::<u8>(veh, 0x42C) | 0x40);
+        Vehicle::from(veh).extended_removal_range().write(0xff);
+        let veh = criminal_ped.vehicle().get();
+        veh.vehicle_flags2().byte_insert(VehicleFlags2::NEVER_USE_SMALLER_REMOVAL_RANGE);
     }
     let partner = rd::<GPtr<u8>>(this, 0x7A8);
     if !partner.is_null() {
@@ -885,83 +903,84 @@ use sa_pop::carctrl6::ci_asin as asin;
 /// bytes zero right after). Part 3 (anim moving shift, `/ ts` or `* 0.01f` in tiny steps).
 #[hook(addr = 0x5E4C50, conv = thiscall, name = "CPed::CalculateNewVelocity", expect = "83 EC 18 53 56", this = "CPed")]
 pub fn calculate_new_velocity(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     let ts = g::<f32>(TIME_STEP);
-    let ty = rd::<i32>(this, 0x598);
+    let ty = ped.ped_type().read();
     let npc = ty != 0 && ty != 1;
-    let state = rd::<i32>(this, 0x530);
-    if rd::<u32>(this, 0x46C) & 0x600 == 0 && state != 0x36 && state != 0x37 && state != 0x3F {
-        let s = f32_of(x(rd::<f32>(this, 0x560)).fmul_m(f32c(0x3C8E_FA35)).fmul_m(ts.read()));
-        let goal = rd::<f32>(this, 0x55C);
-        let cur = limit_radian_angle(rd::<f32>(this, 0x558));
-        wr::<f32>(this, 0x558, X87::from_f64_exact(cur).to_f32());
+    let state = ped.ped_state().read();
+    if ped.ped_flags().read().bits() & 0x600 == 0 && state != 0x36 && state != 0x37 && state != 0x3F {
+        let s = f32_of(x(ped.heading_change_rate().read()).fmul_m(f32c(0x3C8E_FA35)).fmul_m(ts.read()));
+        let goal = ped.aiming_rotation().read();
+        let cur = limit_radian_angle(ped.current_rotation().read());
+        ped.current_rotation().write(X87::from_f64_exact(cur).to_f32());
         let mut gv = X87::from_f64_exact(limit_radian_angle(goal));
-        let cur = rd::<f32>(this, 0x558);
+        let cur = ped.current_rotation().read();
         if x(cur).fadd_m(PI).fcom(gv) == Cmp::Less {
             gv = gv.fsub_m(TWO_PI);
         } else if x(cur).fsub_m(PI).fcom(gv) == Cmp::Greater {
             gv = gv.fadd_m(TWO_PI);
         }
-        let d = f32_of(gv.fsub_m(rd::<f32>(this, 0x558)));
+        let d = f32_of(gv.fsub_m(ped.current_rotation().read()));
         if !npc {
             wr::<u32>(this, 0x564, 0x3F80_0000);
         } else {
             let dc = x(d).fcom(X87::zero());
-            if !dc.c0() && x(rd::<f32>(this, 0x564)).fcom(X87::zero()) == Cmp::Less {
+            if !dc.c0() && x(ped.move_anim().read()).fcom(X87::zero()) == Cmp::Less {
                 wr::<u32>(this, 0x564, 0x3DCC_CCCD);
-            } else if dc == Cmp::Less && x(rd::<f32>(this, 0x564)).fcom(X87::zero()) == Cmp::Greater {
-                wr::<f32>(this, 0x564, x(f32c(0x3DCC_CCCD)).fchs().to_f32());
+            } else if dc == Cmp::Less && x(ped.move_anim().read()).fcom(X87::zero()) == Cmp::Greater {
+                ped.move_anim().write(x(f32c(0x3DCC_CCCD)).fchs().to_f32());
             }
         }
-        let t = fabs(x(rd::<f32>(this, 0x564))).fmul_m(s);
+        let t = fabs(x(ped.move_anim().read())).fmul_m(s);
         let mut turned = false;
         if x(d).fcom(t) == Cmp::Greater {
-            wr::<f32>(this, 0x558, f32_of(t.fadd_m(rd::<f32>(this, 0x558))));
-            let ma = x(ts.read()).fmul_m(f32c(0x3DCC_CCCD)).fadd_m(rd::<f32>(this, 0x564));
-            wr::<f32>(this, 0x564, f32_of(ma));
+            ped.current_rotation().write(f32_of(t.fadd_m(ped.current_rotation().read())));
+            let ma = x(ts.read()).fmul_m(f32c(0x3DCC_CCCD)).fadd_m(ped.move_anim().read());
+            ped.move_anim().write(f32_of(ma));
             if ma.fcom(x(1.0)) == Cmp::Greater {
                 wr::<u32>(this, 0x564, 0x3F80_0000);
             }
             turned = true;
         } else if x(-1.0).fmul(t).fcom(x(d)) == Cmp::Greater {
-            wr::<f32>(this, 0x558, f32_of(x(rd::<f32>(this, 0x558)).fsub(t)));
-            let ma = x(ts.read()).fmul_m(f32c(0x3DCC_CCCD)).fsubr_m(rd::<f32>(this, 0x564));
-            wr::<f32>(this, 0x564, f32_of(ma));
+            ped.current_rotation().write(f32_of(x(ped.current_rotation().read()).fsub(t)));
+            let ma = x(ts.read()).fmul_m(f32c(0x3DCC_CCCD)).fsubr_m(ped.move_anim().read());
+            ped.move_anim().write(f32_of(ma));
             if ma.fcom(x(-1.0)) == Cmp::Less {
                 wr::<u32>(this, 0x564, 0xBF80_0000);
             }
             turned = true;
         } else if npc && x(f32c(0x3DCC_CCCD)).fmul_m(s).fcom(fabs(x(d))) == Cmp::Less {
-            wr::<f32>(this, 0x558, f32_of(x(d).fmul_m(0.5).fadd_m(rd::<f32>(this, 0x558))));
-            wr::<f32>(this, 0x564, f32_of(x(rd::<f32>(this, 0x564)).fmul_m(0.5)));
+            ped.current_rotation().write(f32_of(x(d).fmul_m(0.5).fadd_m(ped.current_rotation().read())));
+            ped.move_anim().write(f32_of(x(ped.move_anim().read()).fmul_m(0.5)));
         } else {
-            wr::<f32>(this, 0x558, f32_of(x(d).fadd_m(rd::<f32>(this, 0x558))));
+            ped.current_rotation().write(f32_of(x(d).fadd_m(ped.current_rotation().read())));
             let v = fabs(x(d)).fdiv_m(s);
             let v = if x(f32c(0x3DCC_CCCD)).fcom(v) == Cmp::Greater { x(f32c(0x3DCC_CCCD)) } else { v };
-            wr::<f32>(this, 0x564, f32_of(v));
+            ped.move_anim().write(f32_of(v));
         }
-        let ms = rd::<i32>(this, 0x534);
+        let ms = ped.move_state().read();
         if npc
             && (ms == 1 || ms == 0)
             && turned
-            && get_task_use_gun(rd::<GPtr<u8>>(this, 0x47C)).is_null()
-            && get_task_fighting(rd::<GPtr<u8>>(this, 0x47C)).is_null()
+            && get_task_use_gun(ped.intelligence().read()).is_null()
+            && get_task_fighting(ped.intelligence().read()).is_null()
         {
             let st = if x(d).fcom(X87::zero()) == Cmp::Greater { 2 } else { 3 };
-            wr::<i32>(this, 0x534, st);
+            ped.move_state().write(st);
         } else {
-            let ms = rd::<i32>(this, 0x534);
+            let ms = ped.move_state().read();
             if ms == 2 || ms == 3 {
-                wr::<i32>(this, 0x534, 1);
+                ped.move_state().write(1);
             }
         }
         wr::<u32>(this, 0x524, 0);
     }
 
     // Part 2: slope
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let (nx, ny, nz) = (rd::<f32>(this, 0x578), rd::<f32>(this, 0x57C), rd::<f32>(this, 0x580));
-    let nf = f32_of(x(nz).fmul_m(rd::<f32>(m, 0x18)).fadd(x(ny).fmul_m(rd::<f32>(m, 0x14))).fadd(x(nx).fmul_m(rd::<f32>(m, 0x10))));
-    let nr = f32_of(x(nz).fmul_m(rd::<f32>(m, 8)).fadd(x(ny).fmul_m(rd::<f32>(m, 4))).fadd(x(nx).fmul_m(rd::<f32>(m, 0))));
+    let m = ped.matrix().get();
+    let (nx, ny, nz) = (ped.field_578().x().read(), ped.field_578().y().read(), ped.field_578().z().read());
+    let nf = f32_of(x(nz).fmul_m(m.forward().z().read()).fadd(x(ny).fmul_m(m.forward().y().read())).fadd(x(nx).fmul_m(m.forward().x().read())));
+    let nr = f32_of(x(nz).fmul_m(m.right().z().read()).fadd(x(ny).fmul_m(m.right().y().read())).fadd(x(nx).fmul_m(m.right().x().read())));
     let roll_pitch = |this: GPtr<u8>, roll: bool| {
         if roll {
             wr::<f32>(this, 0x520, f32_of(asin(clamp1(nr))));
@@ -970,37 +989,37 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
         let p = a.fmul(x(1.0).fsub_m(0.75)).fadd(x(0.75).fmul_m(rd::<f32>(this, 0x518)));
         wr::<f32>(this, 0x518, f32_of(p));
     };
-    if (rd::<u32>(this, 0x528) >> 3) & 1 != 0 {
-        if rd::<i32>(this, 0x530) == 0x36 || rd::<u32>(this, 0x474) & 0x100000 != 0 {
+    if ped.ped_ik().flags().read().contains(PedIkFlags::SLOPE_PITCH) {
+        if ped.ped_state().read() == 0x36 || ped.ped_flags3().read().contains(PedFlags3::FALLEN_DOWN) {
             roll_pitch(this, true);
-        } else if rd::<i32>(this, 0x534) >= 4
-            && is_stairs(g::<u8>(SURFACE_INFOS), u32::from(rd::<u8>(this, 0xBA))) == 0
+        } else if ped.move_state().read() >= 4
+            && is_stairs(g::<u8>(SURFACE_INFOS), u32::from(ped.contact_surface().read())) == 0
             && rd::<u32>(this, 0x478) & 0x4000 == 0
         {
             wr::<u32>(this, 0x520, 0);
             roll_pitch(this, false);
         } else {
             let mut k = 0.0f32;
-            let pz = x(rd::<f32>(this, 0x518)).fcom(X87::zero()) == Cmp::Equal;
-            let rz = x(rd::<f32>(this, 0x520)).fcom(X87::zero()) == Cmp::Equal;
+            let pz = x(ped.ped_ik().slope_pitch().read()).fcom(X87::zero()) == Cmp::Equal;
+            let rz = x(ped.ped_ik().slope_roll().read()).fcom(X87::zero()) == Cmp::Equal;
             if !pz || !rz {
                 k = pow_09_ts().to_f32();
             }
-            if fabs(x(rd::<f32>(this, 0x518))).fcom(x(f32c(0x3C23_D70A))) == Cmp::Greater {
-                wr::<f32>(this, 0x518, f32_of(x(k).fmul_m(rd::<f32>(this, 0x518))));
+            if fabs(x(ped.ped_ik().slope_pitch().read())).fcom(x(f32c(0x3C23_D70A))) == Cmp::Greater {
+                ped.ped_ik().slope_pitch().write(f32_of(x(k).fmul_m(ped.ped_ik().slope_pitch().read())));
             } else {
                 wr::<u32>(this, 0x518, 0);
             }
-            if fabs(x(rd::<f32>(this, 0x520))).fcom(x(f32c(0x3CA3_D70A))) == Cmp::Greater {
-                wr::<f32>(this, 0x520, f32_of(x(k).fmul_m(rd::<f32>(this, 0x520))));
+            if fabs(x(ped.ped_ik().slope_roll().read())).fcom(x(f32c(0x3CA3_D70A))) == Cmp::Greater {
+                ped.ped_ik().slope_roll().write(f32_of(x(k).fmul_m(ped.ped_ik().slope_roll().read())));
             } else {
                 wr::<u32>(this, 0x520, 0);
             }
         }
-    } else if rd::<i32>(this, 0x534) >= 4 && npc {
-        if fabs(x(rd::<f32>(this, 0x520))).fcom(x(f32c(0x3CA3_D70A))) == Cmp::Greater {
+    } else if ped.move_state().read() >= 4 && npc {
+        if fabs(x(ped.ped_ik().slope_roll().read())).fcom(x(f32c(0x3CA3_D70A))) == Cmp::Greater {
             // dead store: the next instruction (0x5E519F) zeroes the roll
-            wr::<f32>(this, 0x520, f32_of(pow_09_ts().fmul_m(rd::<f32>(this, 0x520))));
+            ped.ped_ik().slope_roll().write(f32_of(pow_09_ts().fmul_m(ped.ped_ik().slope_roll().read())));
         }
         wr::<u32>(this, 0x520, 0);
     }
@@ -1011,25 +1030,25 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
     let b = clamp0(x(1.0).fsub(x(nr).fmul_m(nr)));
     wr::<u32>(this, 0x550, 0);
     wr::<u32>(this, 0x554, 0);
-    let v = x(sf).fmul_m(rd::<f32>(this, 0x4DC));
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let vx = v.fmul_m(rd::<f32>(m, 0x10));
-    let vy = f32_of(v.fmul_m(rd::<f32>(m, 0x14)));
-    wr::<f32>(this, 0x550, f32_of(vx.fadd_m(rd::<f32>(this, 0x550))));
-    wr::<f32>(this, 0x554, f32_of(x(vy).fadd_m(rd::<f32>(this, 0x554))));
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let w = b.fsqrt().fmul_m(rd::<f32>(this, 0x4D8));
-    let wx = w.fmul_m(rd::<f32>(m, 0));
-    let wy = f32_of(w.fmul_m(rd::<f32>(m, 4)));
-    wr::<f32>(this, 0x550, f32_of(wx.fadd_m(rd::<f32>(this, 0x550))));
-    wr::<f32>(this, 0x554, f32_of(x(wy).fadd_m(rd::<f32>(this, 0x554))));
+    let v = x(sf).fmul_m(ped.anim_moving_shift_local().y().read());
+    let m = ped.matrix().get();
+    let vx = v.fmul_m(m.forward().x().read());
+    let vy = f32_of(v.fmul_m(m.forward().y().read()));
+    ped.anim_moving_shift().x().write(f32_of(vx.fadd_m(ped.anim_moving_shift().x().read())));
+    ped.anim_moving_shift().y().write(f32_of(x(vy).fadd_m(ped.anim_moving_shift().y().read())));
+    let m = ped.matrix().get();
+    let w = b.fsqrt().fmul_m(ped.anim_moving_shift_local().x().read());
+    let wx = w.fmul_m(m.right().x().read());
+    let wy = f32_of(w.fmul_m(m.right().y().read()));
+    ped.anim_moving_shift().x().write(f32_of(wx.fadd_m(ped.anim_moving_shift().x().read())));
+    ped.anim_moving_shift().y().write(f32_of(x(wy).fadd_m(ped.anim_moving_shift().y().read())));
     if x(ts.read()).fcom(x(f32c(0x3C23_D70A))) == Cmp::Less && g::<u8>(SLOW_MOTION).read() == 0 {
-        wr::<f32>(this, 0x550, f32_of(x(rd::<f32>(this, 0x550)).fmul_m(f32c(0x3C23_D70A))));
-        wr::<f32>(this, 0x554, f32_of(x(rd::<f32>(this, 0x554)).fmul_m(f32c(0x3C23_D70A))));
+        ped.anim_moving_shift().x().write(f32_of(x(ped.anim_moving_shift().x().read()).fmul_m(f32c(0x3C23_D70A))));
+        ped.anim_moving_shift().y().write(f32_of(x(ped.anim_moving_shift().y().read()).fmul_m(f32c(0x3C23_D70A))));
     } else {
         let r = x(1.0).fdiv_m(ts.read());
-        wr::<f32>(this, 0x550, f32_of(r.fmul_m(rd::<f32>(this, 0x550))));
-        wr::<f32>(this, 0x554, f32_of(r.fmul_m(rd::<f32>(this, 0x554))));
+        ped.anim_moving_shift().x().write(f32_of(r.fmul_m(ped.anim_moving_shift().x().read())));
+        ped.anim_moving_shift().y().write(f32_of(r.fmul_m(ped.anim_moving_shift().y().read())));
     }
 }
 
@@ -1157,14 +1176,15 @@ pub fn foot_dust_particles(ped: GPtr<u8>, pos: GPtr<f32>, count: i32, _unused: u
 /// `leftFoot` argument slot (stack-only).
 #[hook(addr = 0x5E5380, conv = thiscall, name = "CPed::DoFootLanded", expect = "83 EC 30 56 8B F1", this = "CPed")]
 pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
-    if rd::<u32>(this, 0x474) & 0x400 == 0 || rd::<u32>(this, 0x1C) & 0x800000 != 0 {
+    let ped = Ped::from(this);
+    if !ped.ped_flags3().read().contains(PedFlags3::CALLED_PRE_RENDER) || ped.flags().read().contains(EntityFlags::DONT_UPDATE_HIERARCHY) {
         return;
     }
     let mut b = [0f32; 3];
     get_bone_position(this, lp(&mut b).cast(), if left_foot != 0 { 0x2B } else { 0x35 }, 0);
-    let m = rd::<GPtr<u8>>(this, 0x14);
-    let f = [rd::<f32>(m, 0x10), rd::<f32>(m, 0x14), rd::<f32>(m, 0x18)];
-    let r = [rd::<f32>(m, 0), rd::<f32>(m, 4), rd::<f32>(m, 8)];
+    let m = ped.matrix().get();
+    let f = [m.forward().x().read(), m.forward().y().read(), m.forward().z().read()];
+    let r = [m.right().x().read(), m.right().y().read(), m.right().z().read()];
     let bz = x(b[2]).fsub_m(f32c(0x3DCC_CCCD));
     let fx2 = x(f[0]).fmul_m(f32c(0x3E4C_CCCD));
     let fy2 = x(f[1]).fmul_m(f32c(0x3E4C_CCCD));
@@ -1172,7 +1192,7 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
     let mut p = [f32_of(fx2.fadd_m(b[0])), f32_of(x(b[1]).fadd(fy2)), f32_of(x(fz2).fadd(bz))];
     let pp: GPtr<u8> = lp(&mut p).cast();
 
-    if rd::<u32>(this, 0x46C) & 0x1000_0000 != 0 && localisation_blood() != 0 {
+    if ped.ped_flags().read().contains(PedFlags::DO_BLOODY_FOOTPRINTS) && localisation_blood() != 0 {
         add_permanent_shadow(
             1,
             g::<u32>(BLOOD_POOL_TEX).read(),
@@ -1189,24 +1209,24 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
             0xBB8,
             f32::from_bits(0x3F80_0000),
         );
-        let n = rd::<u32>(this, 0x750);
+        let n = ped.death_time_ms().read() as u32;
         if n > 0x14 {
-            wr::<u32>(this, 0x750, n - 0x14);
+            ped.death_time_ms().write((n - 0x14) as i32);
         } else {
-            let f1 = rd::<u32>(this, 0x46C);
-            wr::<u32>(this, 0x750, 0);
-            wr::<u32>(this, 0x46C, f1 & 0xEFFF_FFFF);
+            let f1 = ped.ped_flags().read().bits();
+            ped.death_time_ms().write(0);
+            ped.ped_flags().write(PedFlags::from_bits_retain(f1 & 0xEFFF_FFFF));
         }
     }
 
-    if leaves_footsteps(g::<u8>(SURFACE_INFOS), u32::from(rd::<u8>(this, 0xBA))) != 0 {
+    if leaves_footsteps(g::<u8>(SURFACE_INFOS), u32::from(ped.contact_surface().read())) != 0 {
         let pos = ent_pos(this);
         let c = camera_pos();
         let dx = x(c.read()).fsub_m(pos.read());
         let dy = x(c.wrapping_index(1).read()).fsub_m(pos.wrapping_index(1).read());
         let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
         if d.fcom(x(10.0)) == Cmp::Less {
-            let ty = rd::<i32>(this, 0x598);
+            let ty = ped.ped_type().read();
             let time = if ty == 0 || ty == 1 { 5000 } else { 2000 };
             add_permanent_shadow(
                 1,
@@ -1238,21 +1258,21 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
 
     if make_wobble != 0 {
         wr::<u32>(this, 0x758, 0x40C9_0FDB);
-        let sx = x(rd::<f32>(this, 0x550));
-        let sy = x(rd::<f32>(this, 0x554));
+        let sx = x(ped.anim_moving_shift().x().read());
+        let sy = x(ped.anim_moving_shift().y().read());
         let w = sx.fmul(sx).fadd(sy.fmul(sy)).fmul_m(20.0).fadd_m(f32c(0x3ECC_CCCD));
-        wr::<f32>(this, 0x75C, f32_of(w));
+        ped.wobble_speed().write(f32_of(w));
     }
 
     let mut s = [0f32; 3];
-    if rd::<u32>(this, 0x40) & 0x100 != 0 {
+    if ped.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
         let pos = ent_pos(this);
         let (px, py, pz) = (pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read());
         let mut w = [0f32; 1];
         get_water_level(f32::from_bits(px.to_bits()), f32::from_bits(py.to_bits()), f32::from_bits(f32_of(x(pz).fadd_m(1.5)).to_bits()), lp(&mut w).cast(), 1, GPtr::NULL);
         let ts = g::<f32>(TIME_STEP).read();
-        let ax = f32_of(x(ts).fmul_m(rd::<f32>(this, 0x44)).fdouble());
-        let ay = x(ts).fmul_m(rd::<f32>(this, 0x48)).fdouble();
+        let ax = f32_of(x(ts).fmul_m(ped.move_speed().x().read()).fdouble());
+        let ay = x(ts).fmul_m(ped.move_speed().y().read()).fdouble();
         s[0] = f32_of(x(ax).fadd_m(px));
         s[1] = f32_of(ay.fadd_m(py));
         s[2] = w[0];
@@ -1261,7 +1281,7 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
             return;
         }
     } else {
-        if is_shallow_water(g::<u8>(SURFACE_INFOS), u32::from(rd::<u8>(this, 0xBA))) == 0 {
+        if is_shallow_water(g::<u8>(SURFACE_INFOS), u32::from(ped.contact_surface().read())) == 0 {
             return;
         }
         s[0] = p[0];
@@ -1319,21 +1339,22 @@ fn step_sound(this: GPtr<u8>, ducking: bool) -> (f32, f32) {
 /// stack through the original constructor/destructor; the SEH frame is not reproduced.
 #[hook(addr = 0x5E57F0, conv = thiscall, name = "CPed::PlayFootSteps", expect = "6A FF 68 78 D9 83 00", this = "CPed")]
 pub fn play_foot_steps(this: GPtr<u8>) {
-    let first = clump_get_first_association(rd::<GPtr<u8>>(this, 0x18));
+    let ped = Ped::from(this);
+    let first = clump_get_first_association(ped.rw_object().read());
     let wrs = u32::from(matches!(rd::<i16>(first, 0x2C), 0..=2));
     let skater = rd::<u32>(this, 0x59C) == g::<u32>(PED_STATS_PTRS).read().wrapping_add(0x820);
-    let f1 = rd::<u32>(this, 0x46C);
+    let f1 = ped.ped_flags().read().bits();
     if f1 & 0x1000_0000 != 0 {
-        let n = rd::<u32>(this, 0x750);
+        let n = ped.death_time_ms().read() as u32;
         if n != 0 && n < 0x12C {
             let n = n - 1;
-            wr::<u32>(this, 0x750, n);
+            ped.death_time_ms().write(n as i32);
             if n == 0 {
-                wr::<u32>(this, 0x46C, f1 & 0xEFFF_FFFF);
+                ped.ped_flags().write(PedFlags::from_bits_retain(f1 & 0xEFFF_FFFF));
             }
         }
     }
-    if rd::<u8>(this, 0x46C) & 1 == 0 {
+    if !ped.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
         return;
     }
 
@@ -1349,7 +1370,7 @@ pub fn play_foot_steps(this: GPtr<u8>) {
                 walk = a;
             } else if (fl >> 10) & 1 == 0
                 && rd::<i16>(a, 0x2C) != 0xDF
-                && ((fl as u8 >> 4) & 1 != 0 || rd::<u32>(this, 0x46C) & 0x0400_0000 == 0)
+                && ((fl as u8 >> 4) & 1 != 0 || !ped.ped_flags().read().contains(PedFlags::IS_DUCKING))
             {
                 idle_total = f32_of(x(rd::<f32>(a, 0x18)).fadd_m(idle_total));
             }
@@ -1367,7 +1388,7 @@ pub fn play_foot_steps(this: GPtr<u8>) {
         let total = rd::<f32>(rd::<GPtr<u8>>(walk, 0x14), 0x10);
         let mut min_t = x(total).fmul_m(f32c(0x3D88_8889));
         let mut max_t = f32_of(x(total).fmul_m(0.5).fadd(min_t));
-        let ducking = (rd::<u32>(this, 0x46C) >> 0x1A) & 1 != 0;
+        let ducking = (ped.ped_flags().read().bits() >> 0x1A) & 1 != 0;
         if ducking {
             min_t = min_t.fadd_m(f32c(0x3E4C_CCCD));
             max_t = f32_of(x(max_t).fadd_m(f32c(0x3E4C_CCCD)));
@@ -1377,24 +1398,24 @@ pub fn play_foot_steps(this: GPtr<u8>) {
 
         if skater {
             let k = if rd::<i16>(walk, 0x2C) == 0 { f32c(0x3F08_8889) } else { f32c(0x3EAA_AAAB) };
-            let mult = match get_adhesion_group(g::<u8>(SURFACE_INFOS), u32::from(rd::<u8>(this, 0xBA))) as i32 {
+            let mult = match get_adhesion_group(g::<u8>(SURFACE_INFOS), u32::from(ped.contact_surface().read())) as i32 {
                 3 => {
                     if at_site(0x5E5A15, rand) & 0x7F != 0 {
-                        wr::<f32>(this, 0x4D8, f32_of(x(rd::<f32>(this, 0x4D8)).fmul_m(0.5)));
-                        wr::<f32>(this, 0x4DC, f32_of(x(rd::<f32>(this, 0x4DC)).fmul_m(0.5)));
+                        ped.anim_moving_shift_local().x().write(f32_of(x(ped.anim_moving_shift_local().x().read()).fmul_m(0.5)));
+                        ped.anim_moving_shift_local().y().write(f32_of(x(ped.anim_moving_shift_local().y().read()).fmul_m(0.5)));
                     }
                     0.5f32
                 }
                 4 => {
                     if at_site(0x5E59DF, rand) & 0x3F != 0 {
-                        wr::<f32>(this, 0x4D8, f32_of(x(rd::<f32>(this, 0x4D8)).fmul_m(f32c(0x3E4C_CCCD))));
-                        wr::<f32>(this, 0x4DC, f32_of(x(rd::<f32>(this, 0x4DC)).fmul_m(f32c(0x3E4C_CCCD))));
+                        ped.anim_moving_shift_local().x().write(f32_of(x(ped.anim_moving_shift_local().x().read()).fmul_m(f32c(0x3E4C_CCCD))));
+                        ped.anim_moving_shift_local().y().write(f32_of(x(ped.anim_moving_shift_local().y().read()).fmul_m(f32c(0x3E4C_CCCD))));
                     }
                     break 'landing;
                 }
                 5 => {
-                    wr::<f32>(this, 0x4D8, f32_of(x(rd::<f32>(this, 0x4D8)).fmul_m(f32c(0x3E99_999A))));
-                    wr::<f32>(this, 0x4DC, f32_of(x(rd::<f32>(this, 0x4DC)).fmul_m(f32c(0x3E99_999A))));
+                    ped.anim_moving_shift_local().x().write(f32_of(x(ped.anim_moving_shift_local().x().read()).fmul_m(f32c(0x3E99_999A))));
+                    ped.anim_moving_shift_local().y().write(f32_of(x(ped.anim_moving_shift_local().y().read()).fmul_m(f32c(0x3E99_999A))));
                     break 'landing;
                 }
                 _ => 1.0f32,
@@ -1428,13 +1449,13 @@ pub fn play_foot_steps(this: GPtr<u8>) {
             d.fcom(min_t) == Cmp::Less
         };
         if first_foot {
-            if ped_is_player(this) != 0 && !rd::<GPtr<u8>>(this, 0x480).is_null() {
-                let bal = get_is_wearing_balaclava(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x480), 4)) != 0;
-                let ms = rd::<i32>(this, 0x534);
+            if ped_is_player(this) != 0 && !ped.player_data().read().is_null() {
+                let bal = get_is_wearing_balaclava(rd::<GPtr<u8>>(ped.player_data().read(), 4)) != 0;
+                let ms = ped.move_state().read();
                 let vol: Option<f32> = if ms == 7 {
                     Some(if bal { 65.0 } else { 55.0 })
                 } else if ms == 5 || ms == 6 {
-                    let pd = rd::<GPtr<u8>>(this, 0x480);
+                    let pd = ped.player_data().read();
                     let r = rd::<f32>(pd, 0x14);
                     if x(r).fcom(x(2.0)) != Cmp::Less {
                         Some(if bal { 55.0 } else { 45.0 })
@@ -1485,8 +1506,8 @@ pub fn play_foot_steps(this: GPtr<u8>) {
     }
 
     // landing
-    if rd::<u32>(this, 0x46C) & 0x400 != 0 {
-        let t = task_mgr_get_simplest_active_task(rd::<GPtr<u8>>(this, 0x47C).byte_add(4));
+    if ped.ped_flags().read().contains(PedFlags::IS_LANDING) {
+        let t = task_mgr_get_simplest_active_task(ped.intelligence().read().byte_add(4));
         if task_get_type(t) == 0xF2 {
             if task_land_right_foot_landed(t) != 0 {
                 do_foot_landed_call(this, 0, 1);
@@ -1929,28 +1950,29 @@ pub fn player_process_control(this: GPtr<u8>) {
 /// (bone 5 matrix copied into its frame, position `RwV3dTransformPoints((0, 0.084f, 0))`), the jetpack, F3 bit 29.
 #[hook(addr = 0x5E7680, conv = thiscall, name = "CPed::Render", expect = "83 EC 14 53 55", this = "CPed")]
 pub fn render(this: GPtr<u8>) {
-    let ty = rd::<i32>(this, 0x598);
+    let ped = Ped::from(this);
+    let ty = ped.ped_type().read();
     let player = ty == 0 || ty == 1;
     let mut rs = [1u32];
     if player {
         rw_render_state_get(0x1E, lp(&mut rs).cast());
         rw_render_state_set(0x1E, 1);
     }
-    if rd::<u8>(this, 0x474) & 2 != 0 {
+    if ped.ped_flags3().byte_intersects(PedFlags3::DONT_RENDER) {
         return;
     }
     if (rd::<u8>(this, 0x1C) as i8) >= 0 && (g::<u8>(0xC7C728).read() == 0 || g::<u32>(0xC7C724).read() == 2) {
         return;
     }
-    if rd::<u32>(this, 0x46C) & 0x100 != 0
-        && !rd::<GPtr<u8>>(this, 0x58C).is_null()
-        && task_mgr_find_active_task_by_type(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), 0x2C0).is_null()
-        && task_mgr_find_active_task_by_type(rd::<GPtr<u8>>(this, 0x47C).byte_add(4), 0x338).is_null()
+    if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE)
+        && !GPtr::<u8>::from(ped.vehicle().read()).is_null()
+        && task_mgr_find_active_task_by_type(ped.intelligence().read().byte_add(4), 0x2C0).is_null()
+        && task_mgr_find_active_task_by_type(ped.intelligence().read().byte_add(4), 0x338).is_null()
     {
-        if rd::<u32>(this, 0x46C) & 0x2000 == 0 {
+        if !ped.ped_flags().read().contains(PedFlags::RENDER_PED_IN_CAR) {
             return;
         }
-        let veh = rd::<GPtr<u8>>(this, 0x58C);
+        let veh = GPtr::<u8>::from(ped.vehicle().read());
         let vt = rd::<i32>(veh, 0x590);
         if vt != 9 && rd::<i32>(veh, 0x594) != 2 && ped_is_player(this) == 0 {
             let mut tmp = [0u32; 3];
@@ -1971,23 +1993,23 @@ pub fn render(this: GPtr<u8>) {
     } else {
         entity_render(this);
     }
-    let pd = rd::<GPtr<u8>>(this, 0x480);
+    let pd = ped.player_data().read();
     let draw_weapon = pd.is_null() || rd::<u32>(pd, 0x34) & 0x1000 != 0;
     if rd::<u32>(this, 0x4F4) != 0
         && draw_weapon
-        && (rd::<u32>(this, 0x40) & 0x100 == 0 || get_task_swim(rd::<GPtr<u8>>(this, 0x47C)).is_null())
-        && intel_get_task_hold(rd::<GPtr<u8>>(this, 0x47C), 0).is_null()
+        && (!ped.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) || get_task_swim(ped.intelligence().read()).is_null())
+        && intel_get_task_hold(ped.intelligence().read(), 0).is_null()
     {
         visibility_add_weapon_ped_for_pc(this);
-        if rd::<i16>(this, 0x504) > 0 || rd::<i16>(this, 0x508) > 0 {
+        if ped.weapon_gunflash_alpha_mp1().read() > 0 || ped.weapon_gunflash_alpha_mp2().read() > 0 {
             ped_reset_gun_flash_alpha(this);
         }
     }
     if rd::<u32>(this, 0x4FC) != 0 {
-        let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(this, 0x18));
+        let h = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
         let idx = hanim_id_get_index(h, 5);
         let m = hanim_get_matrix_array(h).byte_add((idx << 6) as isize);
-        let frame = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x4FC), 4);
+        let frame = ped.goggles_object().get().object().parent().read();
         for i in 0..16 {
             wr::<u32>(frame, 0x10 + i * 4, rd::<u32>(m, i * 4));
         }
@@ -1998,12 +2020,12 @@ pub fn render(this: GPtr<u8>) {
         wr::<u32>(frame, 0x44, v[1]);
         wr::<u32>(frame, 0x48, v[2]);
         rw_frame_update_objects(frame);
-        rp_clump_render(rd::<GPtr<u8>>(this, 0x4FC));
+        rp_clump_render(GPtr::<u8>::from(ped.goggles_object().read()));
     }
-    if !get_task_jet_pack(rd::<GPtr<u8>>(this, 0x47C)).is_null() {
-        jet_pack_render(get_task_jet_pack(rd::<GPtr<u8>>(this, 0x47C)), this);
+    if !get_task_jet_pack(ped.intelligence().read()).is_null() {
+        jet_pack_render(get_task_jet_pack(ped.intelligence().read()), this);
     }
-    wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) | 0x2000_0000);
+    ped.ped_flags3().update(|f| f | PedFlags3::HAS_BEEN_RENDERED);
     if player {
         rw_render_state_set(0x1E, rs[0]);
     }
@@ -2045,8 +2067,9 @@ fn breath_scale(k: usize, speed: f32, sites: [u32; 3]) -> [f32; 3] {
 /// `wetness * alpha * 0.01f`. Every `rand()` keeps its original return address.
 #[hook(addr = 0x5E65A0, conv = thiscall, name = "CPed::PreRenderAfterTest", expect = "83 EC 70 53 55", this = "CPed")]
 pub fn pre_render_after_test(this: GPtr<u8>) {
-    let intel = || rd::<GPtr<u8>>(this, 0x47C);
-    let clear_slope = || wr::<u32>(this, 0x528, rd::<u32>(this, 0x528) & 0xFFFF_FFF7);
+    let ped_view = Ped::from(this);
+    let intel = || ped_view.intelligence().read();
+    let clear_slope = || ped_view.ped_ik().flags().update(|f| f - PedIkFlags::SLOPE_PITCH);
     if !get_task_swim(intel()).is_null() {
         swim_apply_roll_and_pitch(get_task_swim(intel()), this);
         clear_slope();
@@ -2057,25 +2080,25 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     if !get_task_in_air(intel()).is_null() {
         task_in_air_678e80(get_task_in_air(intel()), this);
         clear_slope();
-    } else if (rd::<u32>(this, 0x528) >> 3) & 1 != 0 {
+    } else if ped_view.ped_ik().flags().read().contains(PedIkFlags::SLOPE_PITCH) {
         ped_ik_pitch_for_slope(this.byte_add(0x50C));
     } else {
-        let ty = rd::<i32>(this, 0x598);
+        let ty = ped_view.ped_type().read();
         // fcomp 0; test ah, 0x44; jnp skip: skip only when equal
-        if ty != 0 && ty != 1 && x(rd::<f32>(this, 0x518)).fcom(X87::zero()) != Cmp::Equal {
+        if ty != 0 && ty != 1 && x(ped_view.ped_ik().slope_pitch().read()).fcom(X87::zero()) != Cmp::Equal {
             ped_ik_pitch_for_slope(this.byte_add(0x50C));
         }
     }
-    wr::<u32>(this, 0x474, rd::<u32>(this, 0x474) | 0x400);
+    ped_view.ped_flags3().update(|f| f | PedFlags3::CALLED_PRE_RENDER);
     entity_update_rp_hanim(this);
 
     // minigun barrel spin
     if g::<u8>(SKIP_PROCESS_THIS_FRAME).read() == 0 {
-        let obj = rd::<GPtr<u8>>(this, 0x4F4);
-        if !obj.is_null() && !rd::<GPtr<u8>>(this, 0x480).is_null() && rd::<i32>(active_weapon(this), 0) == 0x26 {
+        let obj = GPtr::<u8>::from(ped_view.weapon_object().read());
+        if !obj.is_null() && !ped_view.player_data().read().is_null() && rd::<i32>(active_weapon(this), 0) == 0x26 {
             let f = clump_get_frame_from_name(obj, GPtr::from_addr(MINIGUN2 as usize));
             if !f.is_null() {
-                let a = x(g::<f32>(TIME_STEP).read()).fmul_m(rd::<f32>(rd::<GPtr<u8>>(this, 0x480), 0x64)).fmul_m(f32c(0x4265_2EE0));
+                let a = x(g::<f32>(TIME_STEP).read()).fmul_m(rd::<f32>(ped_view.player_data().read(), 0x64)).fmul_m(f32c(0x4265_2EE0));
                 rw_matrix_rotate(f.byte_add(0x10), g::<u8>(XAXIS_IK), f32::from_bits(f32_of(a).to_bits()), 1);
             }
         }
@@ -2086,7 +2109,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
         let mut enter_task = GPtr::<u8>::NULL;
         let mut leave = false;
         let tm = intel().byte_add(4);
-        if rd::<u32>(this, 0x46C) & 0x100 != 0 {
+        if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
             if !task_mgr_find_active_task_by_type(tm, 0x2C0).is_null()
                 || !task_mgr_find_active_task_by_type(intel().byte_add(4), 0x2BF).is_null()
             {
@@ -2096,7 +2119,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
             enter_task = task_mgr_find_active_task_by_type(tm, 0x2BD);
         }
         let hq = fx_get_fx_quality(g::<u8>(G_FX)) as i32 == 3
-            || (fx_get_fx_quality(g::<u8>(G_FX)) as i32 == 2 && rd::<i32>(this, 0x598) == 0);
+            || (fx_get_fx_quality(g::<u8>(G_FX)) as i32 == 2 && ped_view.ped_type().read() == 0);
         let mut dummy = !hq;
         if hq {
             let mut b = [0f32; 3];
@@ -2107,12 +2130,12 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
             let d = dy.fmul(dy).fadd(dx.fmul(dx));
             // test ah, 0x41; jp skip: go on when Less / Equal
             if !d.fcom(x(g::<f32>(MAX_PED_SHADOW_DIST_SQR).read())).test_parity(0x41)
-                && rd::<u32>(this, 0x40) & 0x100 == 0
+                && !ped_view.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER)
             {
                 let shadable = |v: GPtr<u8>| matches!(rd::<i32>(v, 0x594), 0xA | 9 | 2);
                 let mut ok = true;
-                if rd::<u32>(this, 0x46C) & 0x100 != 0 {
-                    let v = rd::<GPtr<u8>>(this, 0x58C);
+                if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
+                    let v = GPtr::<u8>::from(ped_view.vehicle().read());
                     ok = !v.is_null() && shadable(v);
                 }
                 if !enter_task.is_null() {
@@ -2126,7 +2149,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
                 {
                     ok
                 } else {
-                    rd::<u32>(this, 0x46C) & 0x0400_0000 != 0
+                    ped_view.ped_flags().read().contains(PedFlags::IS_DUCKING)
                 };
                 if draw {
                     realtime_shadow_do_shadow_this_frame(g::<u8>(REALTIME_SHADOW_MAN), this);
@@ -2134,24 +2157,24 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
                 }
             }
         }
-        if dummy && (rd::<u32>(this, 0x46C) & 0x100 == 0 || leave) {
+        if dummy && (!ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) || leave) {
             let i = g::<i32>(TIMECYC_CURRENT_STORED).read();
             let rdv = |base: usize| g::<u32>(base).wrapping_index(i).read();
             shadows_store_shadow_for_ped_object(this, rdv(0xB79E90), rdv(0xB79E50), rdv(0xB79F90), rdv(0xB79F50), rdv(0xB79F10), rdv(0xB79ED0));
         }
     }
 
-    if rd::<u16>(this, 0x22) == 0 {
-        ped_shoulder_bone_rotation(rd::<GPtr<u8>>(this, 0x18));
-        wr::<u32>(this, 0x1C, rd::<u32>(this, 0x1C) | 0x80_0000);
+    if ped_view.model_index().read() == 0 {
+        ped_shoulder_bone_rotation(ped_view.rw_object().read());
+        ped_view.flags().update(|f| f | EntityFlags::DONT_UPDATE_HIERARCHY);
     }
 
     // breathing (rain on the player / open-top driving)
-    let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(this, 0x18));
+    let h = get_anim_hierarchy_from_skin_clump(ped_view.rw_object().read());
     let mut driving_open = false;
     let mut rain = false;
     let mut wind = [1.0f32];
-    let ty = rd::<i32>(this, 0x598);
+    let ty = ped_view.ped_type().read();
     if ty == 0 || ty == 1 {
         let p = pos_ptr(this).cast::<u32>();
         let wp: GPtr<u8> = lp(&mut wind).cast();
@@ -2161,8 +2184,8 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
             rain = true;
         }
     }
-    if rd::<i32>(this, 0x530) == 0x32 {
-        let v = rd::<GPtr<u8>>(this, 0x58C);
+    if ped_view.ped_state().read() == 0x32 {
+        let v = GPtr::<u8>::from(ped_view.vehicle().read());
         if !v.is_null() {
             let vt = rd::<i32>(v, 0x590);
             if vt == 9 || (vt == 0 && vehicle_is_open_top_car(v) != 0) {
@@ -2170,14 +2193,14 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
             }
         }
     }
-    let pd = rd::<GPtr<u8>>(this, 0x480);
+    let pd = ped_view.player_data().read();
     let clothed = !pd.is_null()
         && (rd::<u32>(rd::<GPtr<u8>>(pd, 4), 0) == keygen_get_uppercase_key(GPtr::from_addr(STR_VEST as usize))
-            || rd::<u32>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x480), 4), 0) == keygen_get_uppercase_key(GPtr::from_addr(STR_TORSO as usize)));
+            || rd::<u32>(rd::<GPtr<u8>>(ped_view.player_data().read(), 4), 0) == keygen_get_uppercase_key(GPtr::from_addr(STR_TORSO as usize)));
     if !clothed && (rain || driving_open) {
         let mut speed = 0f32;
         if driving_open {
-            let v = rd::<GPtr<u8>>(this, 0x58C);
+            let v = GPtr::<u8>::from(ped_view.vehicle().read());
             let m = rd::<GPtr<u8>>(v, 0x14);
             speed = f32_of(
                 x(rd::<f32>(v, 0x4C)).fmul_m(rd::<f32>(m, 0x18)).fadd(x(rd::<f32>(v, 0x48)).fmul_m(rd::<f32>(m, 0x14))).fadd(x(rd::<f32>(v, 0x44)).fmul_m(rd::<f32>(m, 0x10))),
@@ -2203,7 +2226,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     }
 
     // head removed while talking
-    if rd::<u32>(this, 0x46C) & 0x8000 != 0 && rd::<u8>(this, 0x754) == 2 {
+    if ped_view.ped_flags().read().contains(PedFlags::REMOVE_HEAD) && ped_view.bodypart_to_remove().read() as u8 == 2 {
         let mut z = [0u32; 3];
         for id in [5, 8, 6, 7] {
             rw_matrix_scale(bone_matrix(h, id), lp(&mut z).cast(), 1);
@@ -2212,11 +2235,11 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
 
     // wobble
     let mut axis = [0u32, 0, 0x3F80_0000];
-    if x(rd::<f32>(this, 0x758)).fcom(X87::zero()) == Cmp::Greater {
-        let angle = f32_of(x(rd::<f32>(this, 0x758)).fsin().fmul_m(g::<f32>(WOBBLE_FACTOR).read()).fchs()).to_bits();
-        let w = x(g::<f32>(TIME_STEP).read()).fmul_m(rd::<f32>(this, 0x75C)).fsubr_m(rd::<f32>(this, 0x758));
-        wr::<f32>(this, 0x758, f32_of(w));
-        let ty = rd::<i32>(this, 0x598);
+    if x(ped_view.wobble().read()).fcom(X87::zero()) == Cmp::Greater {
+        let angle = f32_of(x(ped_view.wobble().read()).fsin().fmul_m(g::<f32>(WOBBLE_FACTOR).read()).fchs()).to_bits();
+        let w = x(g::<f32>(TIME_STEP).read()).fmul_m(ped_view.wobble_speed().read()).fsubr_m(ped_view.wobble().read());
+        ped_view.wobble().write(f32_of(w));
+        let ty = ped_view.ped_type().read();
         if ty != 0 && ty != 1 {
             rw_matrix_rotate(bone_matrix(h, 0x12E), lp(&mut axis).cast(), f32::from_bits(angle), 1);
             rw_matrix_rotate(bone_matrix(h, 0x12D), lp(&mut axis).cast(), f32::from_bits(angle), 1);
@@ -2235,24 +2258,24 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     }
 
     // neck blood while talking with the head removed
-    if rd::<u32>(this, 0x46C) & 0x8000 != 0
-        && rd::<u8>(this, 0x754) == 2
-        && rd::<i32>(this, 0x530) != 0x37
-        && rd::<u8>(this, 0x478) & 0x20 == 0
+    if ped_view.ped_flags().read().contains(PedFlags::REMOVE_HEAD)
+        && ped_view.bodypart_to_remove().read() as u8 == 2
+        && ped_view.ped_state().read() != 0x37
+        && !ped_view.ped_flags4().read().contains(PedFlags4::IS_DYING_STUCK)
         && (g::<u32>(FRAME_COUNTER).read() & 7) as u8 > 3
     {
-        let h2 = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(this, 0x18));
+        let h2 = get_anim_hierarchy_from_skin_clump(ped_view.rw_object().read());
         let m = bone_matrix(h2, 5);
         let mut p = [rd::<u32>(m, 0x30), rd::<u32>(m, 0x34), rd::<u32>(m, 0x38)];
         let mut d = [0u32; 3];
-        scalar_mul_vector(lp(&mut d).cast(), f32c(0x3F19_999A), rd::<GPtr<u8>>(this, 0x14).byte_add(0x20));
+        scalar_mul_vector(lp(&mut d).cast(), f32c(0x3F19_999A), GPtr::<u8>::from(ped_view.matrix().read()).byte_add(0x20));
         fx_add_blood(g::<u8>(G_FX), lp(&mut p).cast(), lp(&mut d).cast(), 0x10, f32::from_bits(rd::<u32>(this, 0x12C)));
     }
 
     // rain splashes on the ped's col spheres
     if x(g::<f32>(WEATHER_RAIN).read()).fcom(x(f32c(0x3E99_999A))) == Cmp::Greater
         && x(g::<f32>(THE_CAMERA + 0x158).read()).fcom(x(15.0)) == Cmp::Greater
-        && rd::<u32>(this, 0x46C) & 0x100 == 0
+        && !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE)
         && g::<i32>(CURR_AREA).read() == 0
         && x(pos_ptr(this).cast::<f32>().wrapping_index(2).read()).fcom(x(900.0)) == Cmp::Less
         && cam_no_rain() == 0
@@ -2260,8 +2283,8 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
         let mut t = [0u32; 3];
         let dv = vector_sub(lp(&mut t).cast(), camera_pos().cast(), pos_ptr(this));
         if X87::from_f64_exact(vector_magnitude(dv.cast::<u32>())).fcom(x(25.0)) == Cmp::Less {
-            let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
-            ped_mi_animate_ped_col_model_skinned_world(mi, rd::<GPtr<u8>>(this, 0x18));
+            let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(ped_view.model_index().read() as i16)).read();
+            ped_mi_animate_ped_col_model_skinned_world(mi, ped_view.rw_object().read());
             let col = rd::<GPtr<u8>>(mi, 0x34);
             let sp = find_player_speed(-1).cast::<f32>();
             let s = [sp.read(), sp.wrapping_index(1).read(), sp.wrapping_index(2).read()];
@@ -2272,12 +2295,12 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
                 }
                 a.fcom(x(f32c(0x3D4C_CCCD))) != Cmp::Greater
             };
-            let st = rd::<i32>(this, 0x530);
+            let st = ped_view.ped_state().read();
             let ok = small(s[0])
                 && small(s[1])
                 && !matches!(st, 0x2A | 0x36 | 0x37 | 0x10 | 0x11)
                 && ped_is_ped_head_above_pos(this, 0x3E99_999A) != 0
-                && clump_get_association(rd::<GPtr<u8>>(this, 0x18), 0xA).is_null();
+                && clump_get_association(ped_view.rw_object().read(), 0xA).is_null();
             let data = rd::<GPtr<u8>>(col, 0x2C);
             let n = i32::from(rd::<i16>(data, 0));
             if ok && n > 0 {
@@ -2300,7 +2323,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     }
 
     // wet player drips
-    let pd = rd::<GPtr<u8>>(this, 0x480);
+    let pd = ped_view.player_data().read();
     if !pd.is_null() && rd::<i8>(pd, 0x8C) > 0 && rd::<u8>(pd, 0x8E) < 0x1E {
         let mut mult = [0u32; 8];
         fx_prt_mult_ctor(lp(&mut mult).cast(), f32::from_bits(0x3F80_0000), f32::from_bits(0x3F80_0000), f32::from_bits(0x3F80_0000), f32::from_bits(0x3E4C_CCCD), f32::from_bits(0x3E19_999A), f32::from_bits(0), f32::from_bits(0x3DCC_CCCD));
@@ -2310,14 +2333,14 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
         p[1] = f32_of(rand_scaled(0x5E7597, f32c(0x3F19_999A)).fadd_m(p[1]).fsub_m(f32c(0x3E99_999A)));
         p[2] = f32_of(rand_scaled(0x5E75BE, 1.0).fadd_m(p[2]).fsub_m(f32c(0x3F4C_CCCD)));
         let mut v = [0u32; 3];
-        let wet = i32::from(rd::<i8>(rd::<GPtr<u8>>(this, 0x480), 0x8C));
+        let wet = i32::from(rd::<i8>(ped_view.player_data().read(), 0x8C));
         let alpha = f32::from_bits(mult[3]);
         mult[3] = f32_of(xi(wet).fmul_m(alpha).fmul_m(f32c(0x3C23_D70A))).to_bits();
         fx_add_particle(g::<GPtr<u8>>(FX_WATER_SPLASH).read(), lp(&mut p).cast(), lp(&mut v).cast(), f32::from_bits(0).to_bits(), lp(&mut mult).cast(), f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
     }
 
-    if rd::<u32>(this, 0x46C) & 0x100 != 0 {
-        let v = rd::<GPtr<u8>>(this, 0x58C);
+    if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
+        let v = GPtr::<u8>::from(ped_view.vehicle().read());
         if !v.is_null() {
             wr::<u32>(this, 0x12C, rd::<u32>(v, 0x12C));
         }
@@ -2773,6 +2796,7 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
 /// `new`ed tasks (states only matter for unwinding).
 #[hook(addr = 0x56F8D0, conv = thiscall, name = "CPlayerInfo::Process", expect = "6A FF 64 A1 00 00 00 00", this = "CPlayerInfo")]
 pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
+    let player_info = PlayerInfo::from(this);
     if g::<u8>(REPLAY_MODE).read() == 1 {
         return;
     }
@@ -2780,22 +2804,22 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     let now = || g::<u32>(TIME_MS).read();
 
     // block 0: taxi fare
-    let ped = rd::<GPtr<u8>>(this, 0);
-    let taxi = rd::<u8>(this, 0xD4) != 0 && rd::<u32>(ped, 0x46C) & 0x100 != 0 && {
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
+    let ped = GPtr::<u8>::from(player_info.ped().read());
+    let taxi = player_info.taxi_timer_score().read_raw() != 0 && PlayerPed::from(ped).ped_flags().read().bits() & 0x100 != 0 && {
+        let v = GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read());
         let m = rd::<u16>(v, 0x22);
         (m == 0x1A4 || m == 0x1B6) && rd::<GPtr<u8>>(v, 0x460) == ped && rd::<u8>(v, 0x484) != 0
     };
     if taxi {
-        let timer = rd::<u32>(this, 0xCC);
+        let timer = player_info.taxi_timer().read();
         let e = now().wrapping_sub(timer);
         if e >= 1000 {
             let s = e / 1000;
-            wr::<u32>(this, 0xB8, rd::<u32>(this, 0xB8).wrapping_add(s));
-            wr::<u32>(this, 0xCC, timer.wrapping_add(s * 1000));
+            player_info.money().write(((player_info.money().read() as u32).wrapping_add(s)) as i32);
+            player_info.taxi_timer().write(timer.wrapping_add(s * 1000));
         }
     } else {
-        wr::<u32>(this, 0xCC, now());
+        player_info.taxi_timer().write(now());
     }
 
     // block 1
@@ -2803,8 +2827,8 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
 
     // block 2
     player_info_work_out_energy_from_hunger(this);
-    let disp = rd::<i32>(this, 0xBC);
-    let money = rd::<i32>(this, 0xB8);
+    let disp = player_info.display_money().read();
+    let money = player_info.money().read();
     if disp != money {
         let diff = money.wrapping_sub(disp);
         let a = diff.wrapping_abs();
@@ -2819,59 +2843,59 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
         } else {
             42
         };
-        wr::<i32>(this, 0xBC, if diff >= 0 { disp.wrapping_add(step) } else { disp.wrapping_sub(step) });
+        player_info.display_money().write(if diff >= 0 { disp.wrapping_add(step) } else { disp.wrapping_sub(step) });
     }
     let mh = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(9)).to_f32();
-    wr::<f32>(rd::<GPtr<u8>>(this, 0), 0x544, mh);
-    let ped = rd::<GPtr<u8>>(this, 0);
-    wr::<u8>(this, 0x14F, ftol32(x(rd::<f32>(ped, 0x544))) as u8);
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 && !X87::from_f64_exact(get_stat_value(0xDF)).fcom(x(400.0)).c0() {
+    player_info.ped().get().max_health().write(mh);
+    let ped = player_info.ped().get();
+    player_info.max_health().write(ftol32(x(ped.max_health().read())) as u8);
+    if ped.ped_flags().read().bits() & 0x100 != 0 && !X87::from_f64_exact(get_stat_value(0xDF)).fcom(x(400.0)).c0() {
         player_info_stream_parachute_weapon(this, 1);
-    } else if rd::<u8>(this, 0x188) != 0 {
+    } else if player_info.parachute_requested().read_raw() != 0 {
         game_logic_is_coop_game_going_on();
-        if rd::<u8>(this, 0x188) != 0 {
+        if player_info.parachute_requested().read_raw() != 0 {
             set_model_is_deletable(0x173);
-            wr::<u8>(this, 0x188, 0);
-            wr::<u32>(this, 0x18C, 0);
+            player_info.parachute_requested().write_raw(0);
+            player_info.parachute_timer().write(0);
         }
     }
 
     // block 3: road density
     if g::<u8>(FRAME_COUNTER).read() & 0xF == 0 {
-        let ped = rd::<GPtr<u8>>(this, 0);
-        let e = if rd::<u32>(ped, 0x46C) & 0x100 != 0 { rd::<GPtr<u8>>(ped, 0x58C) } else { ped };
+        let ped = GPtr::<u8>::from(player_info.ped().read());
+        let e = if PlayerPed::from(ped).ped_flags().read().bits() & 0x100 != 0 { GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read()) } else { ped };
         let p = pos_ptr(e).cast::<u32>();
         let d = paths_calc_road_density(g::<u8>(THE_PATHS), p.read(), p.wrapping_index(1).read());
-        wr::<f32>(this, 0x134, X87::from_f64_exact(d).to_f32());
+        player_info.road_density_around_player().write(X87::from_f64_exact(d).to_f32());
     }
-    let mut d = x(rd::<f32>(this, 0x134)).fsub_m(1.0).fmul_m(f32c(0x3F19_999A)).fadd_m(1.0);
-    wr::<f32>(this, 0x134, f32_of(d));
+    let mut d = x(player_info.road_density_around_player().read()).fsub_m(1.0).fmul_m(f32c(0x3F19_999A)).fadd_m(1.0);
+    player_info.road_density_around_player().write(f32_of(d));
     if x(0.5).fcom(d) == Cmp::Greater {
         d = x(0.5);
     }
-    wr::<f32>(this, 0x134, f32_of(d));
+    player_info.road_density_around_player().write(f32_of(d));
     if x(f32c(0x3FB9_999A)).fcom(d) == Cmp::Less {
         d = x(f32c(0x3FB9_999A));
     }
-    wr::<f32>(this, 0x134, f32_of(d));
+    player_info.road_density_around_player().write(f32_of(d));
 
     // blocks 4-6
     if !leave_or_enter(this, pad, player_index) {
-        wr::<u8>(this, 0xD5, 0);
+        player_info.trying_to_exit_car().write_raw(0);
     }
 
     // block 7: remote-vehicle explosion fade
-    if rd::<u8>(this, 0xDD) != 0 {
-        let t0 = rd::<u32>(this, 0xE0);
+    if player_info.after_remote_vehicle_explosion().read_raw() != 0 {
+        let t0 = player_info.time_of_remote_vehicle_explosion().read();
         let ep = g::<u32>(TIME_PREV_MS).read().wrapping_sub(t0);
         let en = now().wrapping_sub(t0);
         let cam = g::<u8>(THE_CAMERA);
-        if ep < 1000 && en >= 1000 && rd::<u8>(this, 0xDC) == 0 && rd::<u8>(this, 0xDF) != 0 {
+        if ep < 1000 && en >= 1000 && rd::<u8>(this, 0xDC) == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
             camera_set_fade_colour(cam, 0, 0, 0);
             camera_fade(cam, f32::from_bits(0x3F80_0000), 0);
         }
         if en > 2000 {
-            if rd::<u8>(this, 0xDC) == 0 && rd::<u8>(this, 0xDF) != 0 {
+            if rd::<u8>(this, 0xDC) == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
                 camera_restore_with_jump_cut(cam);
                 camera_set_fade_colour(cam, 0, 0, 0);
                 camera_fade(cam, f32::from_bits(0x3F80_0000), 1);
@@ -2881,7 +2905,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
                 streaming_load_all_requested_models(0);
                 timer_update();
             }
-            wr::<u8>(this, 0xDD, 0);
+            player_info.after_remote_vehicle_explosion().write_raw(0);
             let pif = i32::from(g::<u8>(PLAYER_IN_FOCUS).read());
             let slot = g::<u8>(PLAYERS + 0xB0).byte_add((pif * 0x190) as isize);
             let r = rd::<GPtr<u8>>(slot, 0);
@@ -2900,19 +2924,19 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     // block 8: upside down
     if g::<u8>(FRAME_COUNTER).read() & 0x1F == 0 {
         let ok = !fpv().is_null()
-            && rd::<u32>(rd::<GPtr<u8>>(this, 0), 0x46C) & 0x100 != 0
+            && player_info.ped().get().ped_flags().read().contains(PedFlags::IN_VEHICLE)
             && x(rd::<f32>(rd::<GPtr<u8>>(fpv(), 0x14), 0x28)).fcom(X87::zero()) == Cmp::Less
             && X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(fpv().byte_add(0x44)))).fcom(x(f32c(0x3D4C_CCCD))) == Cmp::Less
             && (rd::<i32>(fpv(), 0x590) == 0 || rd::<i32>(fpv(), 0x590) == 5)
             && rd::<u32>(fpv(), 0x40) & 0x100 == 0;
         if ok {
-            let n = rd::<u32>(this, 0xF0);
+            let n = player_info.times_upside_down_in_a_row().read();
             let inc = if x(rd::<f32>(rd::<GPtr<u8>>(fpv(), 0x14), 0x28)).fcom(x(-0.5)) == Cmp::Less { 2 } else { 1 };
-            wr::<u32>(this, 0xF0, n.wrapping_add(inc));
+            player_info.times_upside_down_in_a_row().write(n.wrapping_add(inc));
         } else {
-            wr::<u32>(this, 0xF0, 0);
+            player_info.times_upside_down_in_a_row().write(0);
         }
-        if rd::<u32>(this, 0xF0) > 6 && rd::<u8>(fpv(), 0x42A) & 0x20 != 0 {
+        if player_info.times_upside_down_in_a_row().read() > 6 && rd::<u8>(fpv(), 0x42A) & 0x20 != 0 {
             let h = if x(rd::<f32>(fpv(), 0x4C0)).fcom(x(249.0)) == Cmp::Greater { 249.0 } else { rd::<f32>(fpv(), 0x4C0) };
             wr::<f32>(fpv(), 0x4C0, h);
             if rd::<i32>(fpv(), 0x590) == 0 {
@@ -2960,12 +2984,12 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     } else {
         let p = pif_ped();
         if x(rd::<f32>(p, 0xD4)).fcom(X87::zero()) == Cmp::Greater {
-            let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C);
+            let intel = player_info.ped().get().intelligence().read();
             if !get_task_swim(intel).is_null() {
                 if (pad_get_ped_walk_left_right(pad_get_pad(0)) as u32) as i16 != 0 || pad_get_accelerate(pad_get_pad(0)) as i16 != 0 {
                     stats_increment_stat(0x1A, f32::from_bits(rd::<u32>(pif_ped(), 0xD4)));
                 }
-            } else if !get_task_jet_pack(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C)).is_null() {
+            } else if !get_task_jet_pack(player_info.ped().get().intelligence().read()).is_null() {
                 stats_increment_stat(0xAD, f32::from_bits(f32_of(x(g::<f32>(TIME_STEP).read()).fmul_m(16.0)).to_bits()));
             } else {
                 stats_increment_stat(3, f32::from_bits(rd::<u32>(pif_ped(), 0xD4)));
@@ -2974,7 +2998,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     }
 
     // block 11: chase value
-    let pd = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x480);
+    let pd = GPtr::<u8>::from(player_info.ped().get().player_data().read());
     let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
     if rd::<u32>(w, 0x2C) == 0 || scripts_is_player_on_a_mission() != 0 {
         wr::<u32>(this, 0x148, 0);
@@ -3021,7 +3045,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
             );
             g::<u8>(CHASE_NEAR_NODE).write(u8::from(node[0] != 0xFFFF));
         }
-        let pd = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x480);
+        let pd = GPtr::<u8>::from(player_info.ped().get().player_data().read());
         let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
         let target = match rd::<i32>(w, 0x2C) {
             1 => x(31.0),
@@ -3032,7 +3056,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
             6 => x(1000.0),
             _ => X87::zero(),
         };
-        let delta_x = target.fsub_m(rd::<f32>(this, 0x148)).fmul_m(g::<f32>(TIME_STEP).read()).fmul_m(f32c(0x38D1_B717));
+        let delta_x = target.fsub_m(player_info.current_chase_value().read()).fmul_m(g::<f32>(TIME_STEP).read()).fmul_m(f32c(0x38D1_B717));
         let delta = f32_of(delta_x);
         if delta_x.fcom(X87::zero()) == Cmp::Less
             || (g::<u8>(CHASE_MOVED).read() != 0
@@ -3041,7 +3065,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
                 && cull_zones_police_abandon_cars() == 0
                 && g::<i32>(CURR_AREA).read() == 0)
         {
-            wr::<f32>(this, 0x148, f32_of(x(delta).fadd_m(rd::<f32>(this, 0x148))));
+            player_info.current_chase_value().write(f32_of(x(delta).fadd_m(player_info.current_chase_value().read())));
         }
     }
 

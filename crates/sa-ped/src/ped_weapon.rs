@@ -10,6 +10,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Ped;
 
 const NO_WEAPON: i32 = 0x37;
 /// `CModelInfo::ms_modelInfoPtrs`
@@ -70,6 +71,7 @@ fn info_model(ty: i32) -> i32 {
 /// model, sets the active slot (and the player data's chosen slot), adds the new weapon's model.
 #[hook(addr = 0x5E61F0, conv = thiscall, name = "CPed::SetCurrentWeapon-Slot", expect = "53 8B 5C 24 08", this = "CPed")]
 pub fn set_current_weapon_slot(this: GPtr<u8>, slot: i32) {
+    let ped = Ped::from(this);
     if slot == -1 {
         return;
     }
@@ -77,8 +79,8 @@ pub fn set_current_weapon_slot(this: GPtr<u8>, slot: i32) {
     if old != 0 {
         remove_weapon_model(this, info_model(old));
     }
-    wr::<i8>(this, 0x718, slot as i8);
-    let d = rd::<GPtr<u8>>(this, 0x480);
+    ped.active_weapon_slot().write(slot as i8);
+    let d = ped.player_data().read();
     if !d.is_null() {
         wr::<i8>(d, 0x20, slot as i8);
     }
@@ -125,34 +127,37 @@ pub fn clear_weapons(this: GPtr<u8>) {
 /// `CPed::ReplaceWeaponForScriptedCutscene` (0x5E6530): saves the current weapon type, selects slot 0.
 #[hook(addr = 0x5E6530, conv = thiscall, name = "CPed::ReplaceWeaponForScriptedCutscene", expect = "0F BE 81 18 07 00 00", this = "CPed")]
 pub fn replace_weapon_for_scripted_cutscene(this: GPtr<u8>) {
-    wr::<i32>(this, 0x70C, wtype(this, active(this)));
+    let ped = Ped::from(this);
+    ped.saved_weapon().write(wtype(this, active(this)));
     set_current_weapon_slot_call(this, 0);
 }
 
 /// `CPed::RemoveWeaponForScriptedCutscene` (0x5E6550): restores the saved weapon (if any).
 #[hook(addr = 0x5E6550, conv = thiscall, name = "CPed::RemoveWeaponForScriptedCutscene", expect = "56 8B F1 8B 86 0C 07 00 00", this = "CPed")]
 pub fn remove_weapon_for_scripted_cutscene(this: GPtr<u8>) {
-    let s = rd::<i32>(this, 0x70C);
+    let ped = Ped::from(this);
+    let s = ped.saved_weapon().read();
     if s == NO_WEAPON {
         return;
     }
     set_current_weapon_slot_call(this, (info_slot(s) as u32) as i32);
-    wr::<i32>(this, 0x70C, NO_WEAPON);
+    ped.saved_weapon().write(NO_WEAPON);
 }
 
 /// `CPed::ReplaceWeaponWhenExitingVehicle` (0x5E6490): clears player data flag 0x800; players restore the
 /// saved weapon, or re-add the current weapon's model when none was saved; others re-add the model.
 #[hook(addr = 0x5E6490, conv = thiscall, name = "CPed::ReplaceWeaponWhenExitingVehicle", expect = "56 8B F1 8B 86 80 04 00 00", this = "CPed")]
 pub fn replace_weapon_when_exiting_vehicle(this: GPtr<u8>) {
-    let d = rd::<GPtr<u8>>(this, 0x480);
+    let ped = Ped::from(this);
+    let d = ped.player_data().read();
     if !d.is_null() {
         wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) & 0xFFFF_F7FF);
     }
-    if matches!(rd::<i32>(this, 0x598), 0 | 1) {
-        let s = rd::<i32>(this, 0x70C);
+    if matches!(ped.ped_type().read(), 0 | 1) {
+        let s = ped.saved_weapon().read();
         if s != NO_WEAPON {
             set_current_weapon_slot_call(this, (info_slot(s) as u32) as i32);
-            wr::<i32>(this, 0x70C, NO_WEAPON);
+            ped.saved_weapon().write(NO_WEAPON);
             return;
         }
     }
@@ -166,30 +171,31 @@ pub fn replace_weapon_when_exiting_vehicle(this: GPtr<u8>) {
 /// the current weapon's model is removed.
 #[hook(addr = 0x5E6370, conv = thiscall, name = "CPed::RemoveWeaponWhenEnteringVehicle", expect = "56 8B F1 8B 86 80 04 00 00", this = "CPed")]
 pub fn remove_weapon_when_entering_vehicle(this: GPtr<u8>, arg: i32) {
-    let d = rd::<GPtr<u8>>(this, 0x480);
+    let ped = Ped::from(this);
+    let d = ped.player_data().read();
     if !d.is_null() {
         wr::<u32>(d, 0x34, rd::<u32>(d, 0x34) | 0x800);
     }
-    if rd::<i32>(this, 0x70C) != NO_WEAPON {
+    if ped.saved_weapon().read() != NO_WEAPON {
         return;
     }
     let mut pick: Option<i32> = None;
-    if matches!(rd::<i32>(this, 0x598), 0 | 1) && rd::<u8>(get_player_info_for_this_player_ped(this.into()).or_null().ptr(), 0x153) != 0 {
-        let t4 = rd::<i32>(this, 0x610);
+    if matches!(ped.ped_type().read(), 0 | 1) && rd::<u8>(get_player_info_for_this_player_ped(this.into()).or_null().ptr(), 0x153) != 0 {
+        let t4 = ped.weapons().at(4).weapon_type().read();
         let smg = t4 == 0x1C || t4 == 0x20 || (arg != 1 && t4 == 0x1D);
-        if smg && rd::<i32>(this, 0x61C) > 0 {
+        if smg && ped.weapons().at(4).total_ammo().read() as i32 > 0 {
             pick = Some(4);
         } else if arg == 1
-            && ((rd::<i32>(this, 0x5F4) == 0x1A && rd::<i32>(this, 0x600) > 0)
-                || (rd::<i32>(this, 0x5D8) == 0x16 && rd::<i32>(this, 0x5E4) > 0))
+            && ((ped.weapons().at(3).weapon_type().read() == 0x1A && ped.weapons().at(3).total_ammo().read() as i32 > 0)
+                || (ped.weapons().at(2).weapon_type().read() == 0x16 && ped.weapons().at(2).total_ammo().read() as i32 > 0))
         {
             pick = Some(2);
         }
     }
     match pick {
         Some(slot) => {
-            if rd::<i32>(this, 0x70C) == NO_WEAPON {
-                wr::<i32>(this, 0x70C, wtype(this, active(this)));
+            if ped.saved_weapon().read() == NO_WEAPON {
+                ped.saved_weapon().write(wtype(this, active(this)));
             }
             set_current_weapon_slot_call(this, (info_slot(wtype(this, slot)) as u32) as i32);
         }
@@ -201,16 +207,17 @@ pub fn remove_weapon_when_entering_vehicle(this: GPtr<u8>, arg: i32) {
 /// new instance of the model, references the model, stores the flag pointer and sets it.
 #[hook(addr = 0x5E3A90, conv = thiscall, name = "CPed::AddGogglesModel", expect = "8B 44 24 04 83 F8 FF", this = "CPed")]
 pub fn add_goggles_model(this: GPtr<u8>, model: i32, flag: GPtr<u8>) {
+    let ped = Ped::from(this);
     if model == -1 {
         return;
     }
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).byte_add((model as isize).wrapping_mul(4)).read();
-    if !rd::<GPtr<u8>>(this, 0x4FC).is_null() {
+    if !GPtr::<u8>::from(ped.goggles_object().read()).is_null() {
         remove_goggles_model(this);
     }
-    wr::<GPtr<u8>>(this, 0x4FC, mi_create_instance(mi));
+    ped.goggles_object().set_raw(mi_create_instance(mi));
     mi_add_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
-    wr::<GPtr<u8>>(this, 0x500, flag);
+    ped.goggles_state().write(flag);
     flag.write(1);
 }
 
@@ -223,16 +230,17 @@ pub fn add_goggles_model(this: GPtr<u8>, model: i32, flag: GPtr<u8>) {
        route = "L2", hazards = "entry-protection-read,heap-writes",
        recs = "grove-walk", note = "destroys the goggles clump (RW heap); 0x409AC8 reads entry bytes +4 (keycells)")]
 pub fn remove_goggles_model_port(this: GPtr<u8>) {
-    if rd::<GPtr<u8>>(this, 0x4FC).is_null() {
+    let ped = Ped::from(this);
+    if GPtr::<u8>::from(ped.goggles_object().read()).is_null() {
         return;
     }
-    mi_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(get_clump_model_info(rd::<GPtr<u8>>(this, 0x4FC))));
-    let a = get_first_atomic(rd::<GPtr<u8>>(this, 0x4FC));
+    mi_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(get_clump_model_info(GPtr::<u8>::from(ped.goggles_object().read()))));
+    let a = get_first_atomic(GPtr::<u8>::from(ped.goggles_object().read()));
     if !a.is_null() && !GPtr::<u8>::from_addr(rp_skin_geometry_get_skin(rd::<GPtr<u8>>(a, 0x18)) as usize).is_null() {
-        rp_clump_for_all_atomics(rd::<GPtr<u8>>(this, 0x4FC), ATOMIC_REMOVE_ANIM_FROM_SKIN_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+        rp_clump_for_all_atomics(GPtr::<u8>::from(ped.goggles_object().read()), ATOMIC_REMOVE_ANIM_FROM_SKIN_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
     }
-    rp_clump_destroy(rd::<GPtr<u8>>(this, 0x4FC));
-    let flag = rd::<GPtr<u8>>(this, 0x500);
+    rp_clump_destroy(GPtr::<u8>::from(ped.goggles_object().read()));
+    let flag = ped.goggles_state().read();
     wr::<u32>(this, 0x4FC, 0);
     if !flag.is_null() {
         flag.write(0);
@@ -278,9 +286,10 @@ pub fn take_off_goggles(this: GPtr<u8>) {
 /// model (model index, 0 for players) with flags 0xC and removes the ped from the world.
 #[hook(addr = 0x5E00F0, conv = thiscall, name = "CPed::Undress", expect = "56 8B F1 8B 06", this = "CPed")]
 pub fn undress(this: GPtr<u8>, name: u32) {
-    let mut m = i32::from(rd::<i16>(this, 0x22));
+    let ped = Ped::from(this);
+    let mut m = i32::from(ped.model_index().read() as i16);
     entity_delete_rw_object(this);
-    if matches!(rd::<i32>(this, 0x598), 0 | 1) {
+    if matches!(ped.ped_type().read(), 0 | 1) {
         m = 0;
     }
     request_special_model(m, GPtr::from_addr(name as usize), 0xC);
@@ -291,14 +300,15 @@ pub fn undress(this: GPtr<u8>, name: u32) {
 /// 0x32, back into the world, heading rate from the stat.
 #[hook(addr = 0x5E0130, conv = thiscall, name = "CPed::Dress", expect = "56 8B F1 0F BF 46 22", this = "CPed")]
 pub fn dress(this: GPtr<u8>) {
-    let m = i32::from(rd::<i16>(this, 0x22));
-    wr::<i16>(this, 0x22, -1);
+    let ped = Ped::from(this);
+    let m = i32::from(ped.model_index().read() as i16);
+    ped.model_index().write(0xffff);
     entity_set_model_index(this, m);
-    if rd::<i32>(this, 0x530) != 0x32 {
-        wr::<i32>(this, 0x530, 1);
+    if ped.ped_state().read() != 0x32 {
+        ped.ped_state().write(1);
     }
     world_add(this);
-    wr::<u32>(this, 0x560, rd::<u32>(rd::<GPtr<u8>>(this, 0x59C), 0x20));
+    wr::<u32>(this, 0x560, rd::<u32>(ped.stats().read(), 0x20));
 }
 
 // --- hook list (generated) ---

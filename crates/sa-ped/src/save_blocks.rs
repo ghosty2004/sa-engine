@@ -17,6 +17,7 @@ use sa_core::abi::{HookReg, footprint_entry_esp, footprint_residue_u8};
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::PlayerPed;
 
 const WINDOW: u32 = 0x1000;
 /// `CEntryExitManager::mp_poolEntryExits`
@@ -326,21 +327,22 @@ pub fn ped_save_structure_extract(this: GPtr<u8>, ped: GPtr<u8>) {
 #[hook(addr = 0x5D57E0, conv = thiscall, name = "CPlayerPed::Save", expect = "55 8B EC 83 E4 F8", this = "CPlayerPed",
        route = "split", hazards = "uninit-locals", recs = "save-load", footprint = 0x1000)]
 pub fn player_ped_save(this: GPtr<u8>) -> u8 {
+    let player_ped = PlayerPed::from(this);
     // The structure's place relative to the entry ESP (aligned frame): -0x8C or -0x90.
     let base = footprint_entry_esp().map_or(-0x8C, |e| ((e.wrapping_sub(4) & !7).wrapping_sub(0x88)).wrapping_sub(e) as i32);
     let mut size = 0x84u32;
     let mut s = residue::<0x84>(base);
     let sp = GPtr::<u8>::from_raw(s.as_mut_ptr());
     clothes_desc_ctor(sp.byte_add(8));
-    let data = rd::<GPtr<u8>>(this, 0x480);
-    let wanted = rd::<GPtr<u8>>(data, 0);
+    let data = player_ped.player_data().get();
+    let wanted = GPtr::<u8>::from(data.wanted().read());
     wr::<u32>(sp, 0, rd::<u32>(wanted, 0));
-    wr::<u8>(sp, 4, rd::<u8>(rd::<GPtr<u8>>(data, 0), 0x2C));
-    let clothes = rd::<GPtr<u8>>(data, 4);
+    wr::<u8>(sp, 4, rd::<u8>(GPtr::<u8>::from(data.wanted().read()), 0x2C));
+    let clothes = data.ped_clothes_desc().read();
     for k in 0..0x1Eisize {
         wr::<u32>(sp, 8 + 4 * k, rd::<u32>(clothes, 4 * k));
     }
-    wr::<u8>(sp, 0x80, rd::<u8>(data, 0x20));
+    wr::<u8>(sp, 0x80, data.chosen_weapon().read());
     ped_save_call(this);
     save_data(GPtr::from_raw(&mut size).cast(), 4);
     save_data(sp, 0x84);
@@ -353,6 +355,7 @@ pub fn player_ped_save(this: GPtr<u8>) -> u8 {
 #[hook(addr = 0x5D46E0, conv = thiscall, name = "CPlayerPed::Load", expect = "81 EC 88 00 00 00", this = "CPlayerPed",
        route = "split", hazards = "none", recs = "save-load")]
 pub fn player_ped_load(this: GPtr<u8>) -> u8 {
+    let player_ped = PlayerPed::from(this);
     let mut size = 0u32;
     let mut s = [0u8; 0x84];
     let sp = GPtr::<u8>::from_raw(s.as_mut_ptr());
@@ -360,14 +363,14 @@ pub fn player_ped_load(this: GPtr<u8>) -> u8 {
     ped_load_call(this);
     load_data(GPtr::from_raw(&mut size).cast(), 4);
     load_data(sp, 0x84);
-    let data = rd::<GPtr<u8>>(this, 0x480);
-    wr::<u32>(rd::<GPtr<u8>>(data, 0), 0, rd::<u32>(sp, 0));
-    wr::<u32>(rd::<GPtr<u8>>(data, 0), 0x2C, u32::from(rd::<u8>(sp, 4)));
-    let clothes = rd::<GPtr<u8>>(data, 4);
+    let data = player_ped.player_data().get();
+    wr::<u32>(GPtr::<u8>::from(data.wanted().read()), 0, rd::<u32>(sp, 0));
+    wr::<u32>(GPtr::<u8>::from(data.wanted().read()), 0x2C, u32::from(rd::<u8>(sp, 4)));
+    let clothes = data.ped_clothes_desc().read();
     for k in 0..0x1Eisize {
         wr::<u32>(clothes, 4 * k, rd::<u32>(sp, 8 + 4 * k));
     }
-    wr::<u8>(data, 0x20, rd::<u8>(sp, 0x80));
+    data.chosen_weapon().write(rd::<u8>(sp, 0x80));
     1
 }
 

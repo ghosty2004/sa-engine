@@ -17,6 +17,14 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::views::Vehicle;
+use sa_core::views::PhysicalFlags;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_anim::views::AnimBlendAssociation;
 
 const _: () = assert!(sa_core::layouts::size::CPed == 0x79C);
 
@@ -96,27 +104,31 @@ pub fn ped_is_involved_in_conversation(this: GPtr<u8>) -> u8 {
 /// `CPed::IsWearingGoggles` (0x479D10, EAX)
 #[hook(addr = 0x479D10, conv = thiscall, name = "CPed::IsWearingGoggles", expect = "8B 91 FC 04 00 00", this = "CPed")]
 pub fn is_wearing_goggles(this: GPtr<u8>) -> u32 {
-    (!rd::<GPtr<u8>>(this, 0x4FC).is_null()) as u32
+    let ped = Ped::from(this);
+    (!GPtr::<u8>::from(ped.goggles_object().read()).is_null()) as u32
 }
 
 /// `CPed::SetStayInSamePlace(bool)` (stub 0x481090 → 0x156D8B0, `ret 4`): flag bit 21 of +0x46C.
 #[hook(addr = 0x481090, conv = thiscall, name = "CPed::SetStayInSamePlace", expect = "E9 1B C8 0E 01", this = "CPed")]
 pub fn set_stay_in_same_place(this: GPtr<u8>, b: u32) {
-    let v = rd::<u32>(this, 0x46C);
-    wr::<u32>(this, 0x46C, ((((b & 0xFF) << 21) ^ v) & 0x20_0000) ^ v);
+    let ped = Ped::from(this);
+    let v = ped.ped_flags().read().bits();
+    ped.ped_flags().write(PedFlags::from_bits_retain(((((b & 0xFF) << 21) ^ v) & 0x20_0000) ^ v));
 }
 
 /// `CPed::SetPedStats(ePedStats)` (0x5DEBC0, `ret 4`)
 #[hook(addr = 0x5DEBC0, conv = thiscall, name = "CPed::SetPedStats", expect = "8B 44 24 04 8B 15 EC BB C0 00", this = "CPed")]
 pub fn set_ped_stats(this: GPtr<u8>, stat: i32) {
+    let ped = Ped::from(this);
     let base = crate::ped_type::PED_STATS.get();
-    wr::<GPtr<u8>>(this, 0x59C, base.byte_add((stat as isize).wrapping_mul(0x34)));
+    ped.stats().write(base.byte_add((stat as isize).wrapping_mul(0x34)));
 }
 
 /// `CPed::SetMoveState(eMoveState)` (0x5DEC00, `ret 4`)
 #[hook(addr = 0x5DEC00, conv = thiscall, name = "CPed::SetMoveState", expect = "8B 44 24 04 89 81 34 05 00 00", this = "CPed")]
 pub fn set_move_state(this: GPtr<u8>, s: i32) {
-    wr::<i32>(this, 0x534, s);
+    let ped = Ped::from(this);
+    ped.move_state().write(s);
 }
 
 /// `CPed::SetMoveAnimSpeed(CAnimBlendAssociation*)` (0x5DEC10, `ret 4`): assoc speed (+0x24) = the move
@@ -124,9 +136,11 @@ pub fn set_move_state(this: GPtr<u8>, s: i32) {
 /// plus 1.0 for mission peds; otherwise plus 1.2 minus `(u16 +0x20 random seed) * 0.4 / 32767`.
 #[hook(addr = 0x5DEC10, conv = thiscall, name = "CPed::SetMoveAnimSpeed", expect = "51 D9 05 24 8C 85 00", this = "CPed")]
 pub fn set_move_anim_speed(this: GPtr<u8>, assoc: GPtr<u8>) {
+    let ped = Ped::from(this);
+    let anim_blend_association = AnimBlendAssociation::from(assoc);
     const P3: f32 = f32::from_bits(0x3E99_999A);
     const M3: f32 = f32::from_bits(0xBE99_999A);
-    let v = rd::<f32>(this, 0x518);
+    let v = ped.ped_ik().slope_pitch().read();
     let clamped = if x(P3).fcom(x(v)).test_parity(5) && !x(M3).fcom(x(v)).test_any(0x41) {
         M3
     } else if x(P3).fcom(x(v)).test_parity(5) {
@@ -134,32 +148,34 @@ pub fn set_move_anim_speed(this: GPtr<u8>, assoc: GPtr<u8>) {
     } else {
         P3
     };
-    let r = if rd::<u8>(this, 0x484) == 2 {
+    let r = if ped.created_by().read() == 2 {
         x(clamped).fadd_m(1.0)
     } else {
-        let seed = xi(i32::from(rd::<u16>(this, 0x20))).fmul_m(f32::from_bits(0x3ECC_CCCD)).fmul_m(f32::from_bits(0x3800_0100));
+        let seed = xi(i32::from(ped.random_seed().read())).fmul_m(f32::from_bits(0x3ECC_CCCD)).fmul_m(f32::from_bits(0x3800_0100));
         x(clamped).fadd_m(f32::from_bits(0x3F99_999A)).fsub(seed)
     };
-    wr::<f32>(assoc, 0x24, r.to_f32());
+    anim_blend_association.speed().write(r.to_f32());
 }
 
 /// `CPed::CanUseTorsoWhenLooking` (0x5DED90, AL): not in states 0x32/0x3A and +0x46C bit 26 clear.
 #[hook(addr = 0x5DED90, conv = thiscall, name = "CPed::CanUseTorsoWhenLooking", expect = "8B 81 30 05 00 00", this = "CPed")]
 pub fn can_use_torso_when_looking(this: GPtr<u8>) -> u8 {
+    let ped = Ped::from(this);
     let s = state(this);
-    (s != 0x32 && s != 0x3A && rd::<u32>(this, 0x46C) & 0x400_0000 == 0) as u8
+    (s != 0x32 && s != 0x3A && !ped.ped_flags().read().contains(PedFlags::IS_DUCKING)) as u8
 }
 
 /// `CPed::ClearAimFlag` (0x5DEF20)
 #[hook(addr = 0x5DEF20, conv = thiscall, name = "CPed::ClearAimFlag", expect = "8B 81 6C 04 00 00", this = "CPed")]
 pub fn clear_aim_flag(this: GPtr<u8>) {
-    let f = rd::<u32>(this, 0x46C);
+    let ped = Ped::from(this);
+    let f = ped.ped_flags().read().bits();
     if f & 0x10 != 0 {
-        wr::<u32>(this, 0x46C, (f & !0x10) | 0x20);
-        wr::<u32>(this, 0x528, rd::<u32>(this, 0x528) & !4);
-        wr::<u32>(this, 0x748, 0);
+        ped.ped_flags().write(PedFlags::from_bits_retain((f & !0x10) | 0x20));
+        ped.ped_ik().flags().write(PedIkFlags::from_bits_retain(ped.ped_ik().flags().read().bits() & !4));
+        ped.look_time().write(0);
     }
-    let pd = rd::<GPtr<u8>>(this, 0x480);
+    let pd = ped.player_data().read();
     if !pd.is_null() {
         wr::<u32>(pd, 0x54, 0);
     }
@@ -170,8 +186,9 @@ pub fn clear_aim_flag(this: GPtr<u8>) {
 /// FPATAN through `X87::fpatan` (L2 decides it on the CPU).
 #[hook(addr = 0x5DEF60, conv = thiscall, name = "CPed::GetLocalDirection", expect = "8B 44 24 04 D9 00", this = "CPed")]
 pub fn get_local_direction(this: GPtr<u8>, v: GPtr<f32>) -> i32 {
+    let ped = Ped::from(this);
     let a = x(v.read()).fchs().fpatan(x(v.wrapping_index(1).read()));
-    let mut a = a.fsub_m(rd::<f32>(this, 0x558)).fadd_m(f32::from_bits(0x3F49_0FDB));
+    let mut a = a.fsub_m(ped.current_rotation().read()).fadd_m(f32::from_bits(0x3F49_0FDB));
     if !a.fcom(x(0.0)).test_parity(5) {
         loop {
             a = a.fadd_m(f32::from_bits(0x40C9_0FDB));
@@ -229,29 +246,33 @@ pub fn can_strafe_or_mouse_control(this: GPtr<u8>) -> u8 {
 /// `CPed::CanBeDeletedEvenInVehicle` (0x5DF150, AL): false for created-by 2 and 3.
 #[hook(addr = 0x5DF150, conv = thiscall, name = "CPed::CanBeDeletedEvenInVehicle", expect = "0F B6 81 84 04 00 00", this = "CPed")]
 pub fn can_be_deleted_even_in_vehicle(this: GPtr<u8>) -> u8 {
-    !matches!(rd::<u8>(this, 0x484), 2 | 3) as u8
+    let ped = Ped::from(this);
+    !matches!(ped.created_by().read(), 2 | 3) as u8
 }
 
 /// `CPed::SetLookTimer(uint32)` (0x5DF8D0, `ret 4`): when the timer has expired (now > timer, unsigned),
 /// timer = now + time.
 #[hook(addr = 0x5DF8D0, conv = thiscall, name = "CPed::SetLookTimer", expect = "A1 84 CB B7 00", this = "CPed")]
 pub fn set_look_timer(this: GPtr<u8>, t: u32) {
+    let ped = Ped::from(this);
     let now = sa_core::timer::TIME_MS.get();
-    if now > rd::<u32>(this, 0x748) {
-        wr::<u32>(this, 0x748, now.wrapping_add(t));
+    if now > ped.look_time().read() {
+        ped.look_time().write(now.wrapping_add(t));
     }
 }
 
 /// `CPed::IsPlayer` (0x5DF8F0, AL): ped type 0 or 1.
 #[hook(addr = 0x5DF8F0, conv = thiscall, name = "CPed::IsPlayer", expect = "8B 81 98 05 00 00", this = "CPed")]
 pub fn is_player(this: GPtr<u8>) -> u8 {
-    matches!(rd::<i32>(this, 0x598), 0 | 1) as u8
+    let ped = Ped::from(this);
+    matches!(ped.ped_type().read(), 0 | 1) as u8
 }
 
 /// `CPed::RestoreHeadingRate` (0x5DFD60, entry `nop; jmp 0x403866`): heading rate = stat +0x20.
 #[hook(addr = 0x5DFD60, conv = thiscall, name = "CPed::RestoreHeadingRate", expect = "90 E9 00 3B E2 FF", this = "CPed")]
 pub fn restore_heading_rate(this: GPtr<u8>) {
-    wr::<u32>(this, 0x560, rd::<u32>(rd::<GPtr<u8>>(this, 0x59C), 0x20));
+    let ped = Ped::from(this);
+    wr::<u32>(this, 0x560, rd::<u32>(ped.stats().read(), 0x20));
 }
 
 /// `CPed::RestoreHeadingRateCB(CAnimBlendAssociation*, void* ped)` (0x5DFD70, cdecl)
@@ -264,17 +285,18 @@ pub fn restore_heading_rate_cb(_assoc: GPtr<u8>, ped: GPtr<u8>) {
 /// the ped model's first (+0x38) or second (+0x39) favourite, `rand() < 0x3FFF` picking the first.
 #[hook(addr = 0x5DFD90, conv = thiscall, name = "CPed::SetRadioStation", expect = "56 8B F1 0F BF 46 22", this = "CPed")]
 pub fn set_radio_station(this: GPtr<u8>) {
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (rd::<i16>(this, 0x22) as isize as usize)).read();
+    let ped = Ped::from(this);
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (ped.model_index().read() as i16 as isize as usize)).read();
     if is_player(this) != 0 {
         return;
     }
-    let v = rd::<GPtr<u8>>(this, 0x58C);
-    if v.is_null() || rd::<GPtr<u8>>(v, 0x460) != this {
+    let v = GPtr::<u8>::from(ped.vehicle().read());
+    if v.is_null() || GPtr::<u8>::from(Vehicle::from(v).driver().read()) != this {
         return;
     }
     let r = at_site(0x5DFDC5, rand);
     let st = if r < 0x3FFF { rd::<u8>(mi, 0x38) } else { rd::<u8>(mi, 0x39) };
-    wr::<u8>(rd::<GPtr<u8>>(this, 0x58C), 0x1D2, st);
+    wr::<u8>(GPtr::<u8>::from(ped.vehicle().read()), 0x1D2, st);
 }
 
 /// `CPed::IsAlive` (0x5E0170, EAX): not dying/dead (0x36/0x37).
@@ -288,21 +310,22 @@ pub fn is_alive(this: GPtr<u8>) -> u32 {
 /// timer = now + 2000 (players) / 4000; loops again only in states 2/3 with the flag still set.
 #[hook(addr = 0x5E1950, conv = thiscall, name = "CPed::ClearLookFlag", expect = "90 90 E9 7E 7D E2 FF", this = "CPed")]
 pub fn clear_look_flag(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x46C) & 4 == 0 {
+    let ped = Ped::from(this);
+    if !ped.ped_flags().byte_intersects(PedFlags::IS_LOOKING) {
         return;
     }
     loop {
-        wr::<u32>(this, 0x470, rd::<u32>(this, 0x470) & 0xFFFF_F7FF);
-        let f = (rd::<u32>(this, 0x46C) & !4) | 8;
+        ped.ped_flags2().update(|f| f - PedFlags2::SHAKE_FIST);
+        let f = (ped.ped_flags().read().bits() & !4) | 8;
         let s = state(this);
-        wr::<u32>(this, 0x46C, f);
+        ped.ped_flags().write(PedFlags::from_bits_retain(f));
         if s != 0x32 && s != 0x3A && f & 0x400_0000 == 0 {
-            wr::<u32>(this, 0x528, rd::<u32>(this, 0x528) & !2);
+            ped.ped_ik().flags().write(PedIkFlags::from_bits_retain(ped.ped_ik().flags().read().bits() & !2));
         }
         let add = if is_player(this) != 0 { 0x7D0 } else { 0xFA0 };
-        wr::<u32>(this, 0x748, sa_core::timer::TIME_MS.get().wrapping_add(add));
+        ped.look_time().write(sa_core::timer::TIME_MS.get().wrapping_add(add));
         let s = state(this);
-        if !(s == 3 || s == 2) || rd::<u8>(this, 0x46C) & 4 == 0 {
+        if !(s == 3 || s == 2) || !ped.ped_flags().byte_intersects(PedFlags::IS_LOOKING) {
             return;
         }
     }
@@ -312,14 +335,16 @@ pub fn clear_look_flag(this: GPtr<u8>) {
 /// 9/10) and not dying, dead or arrested.
 #[hook(addr = 0x5E3960, conv = thiscall, name = "CPed::IsPedInControl", expect = "90 E9 6A D9 E1 FF", this = "CPed")]
 pub fn is_ped_in_control(this: GPtr<u8>) -> u8 {
-    (rd::<u32>(this, 0x46C) & 0x600 == 0 && !matches!(state(this), 0x36 | 0x37 | 0x3F)) as u8
+    let ped = Ped::from(this);
+    (ped.ped_flags().read().bits() & 0x600 == 0 && !matches!(state(this), 0x36 | 0x37 | 0x3F)) as u8
 }
 
 /// `CPed::SetWeaponSkill(eWeaponSkill)` (0x5E3C10, `ret 8`): not for players.
 #[hook(addr = 0x5E3C10, conv = thiscall, name = "CPed::SetWeaponSkill", expect = "8B 81 98 05 00 00", this = "CPed")]
 pub fn set_weapon_skill(this: GPtr<u8>, _unused: u32, skill: u32) {
+    let ped = Ped::from(this);
     if is_player(this) == 0 {
-        wr::<u8>(this, 0x72C, skill as u8);
+        ped.weapon_skill().write(skill as u8);
     }
 }
 
@@ -327,30 +352,32 @@ pub fn set_weapon_skill(this: GPtr<u8>, _unused: u32, skill: u32) {
 /// state 0, clear +0x470 bits 4 and 31, +0x128 = 0.
 #[hook(addr = 0x5E5320, conv = thiscall, name = "CPed::ClearAll", expect = "8B 81 6C 04 00 00", this = "CPed")]
 pub fn clear_all(this: GPtr<u8>) {
-    let f = rd::<u32>(this, 0x46C);
+    let ped = Ped::from(this);
+    let f = ped.ped_flags().read().bits();
     let in_control = f & 0x600 == 0 && !matches!(state(this), 0x36 | 0x37 | 0x3F);
     if !in_control && state(this) != 0x37 {
         return;
     }
-    wr::<u32>(this, 0x46C, f | 0x2000);
-    let g2 = rd::<u32>(this, 0x470) & 0x7FFF_FFEF;
-    wr::<u32>(this, 0x530, 0);
-    wr::<u32>(this, 0x534, 0);
-    wr::<u32>(this, 0x470, g2);
+    ped.ped_flags().write(PedFlags::from_bits_retain(f | 0x2000));
+    let g2 = ped.ped_flags2().read().bits() & 0x7FFF_FFEF;
+    ped.ped_state().write(0);
+    ped.move_state().write(0);
+    ped.ped_flags2().write(PedFlags2::from_bits_retain(g2));
     wr::<u32>(this, 0x128, 0);
 }
 
 /// `CPed::SetIdle` (0x5E7980): unless state 1/0x15/9: state 0x16 becomes 1; move state 1.
 #[hook(addr = 0x5E7980, conv = thiscall, name = "CPed::SetIdle", expect = "8B 81 30 05 00 00", this = "CPed")]
 pub fn set_idle(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     let s = state(this);
     if matches!(s, 1 | 0x15 | 9) {
         return;
     }
     if s == 0x16 {
-        wr::<i32>(this, 0x530, 1);
+        ped.ped_state().write(1);
     }
-    wr::<i32>(this, 0x534, 1);
+    ped.move_state().write(1);
 }
 
 /// `CPed::SetPedAtomicVisibilityCB(RwObject*, void* data)` (0x5F0060, cdecl): hides (flags byte +2 = 0)
@@ -364,9 +391,10 @@ pub fn set_ped_atomic_visibility_cb(obj: GPtr<u8>, data: u32) -> GPtr<u8> {
 }
 
 fn look_tail(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     let s = state(this);
-    if s != 0x32 && s != 0x3A && rd::<u32>(this, 0x46C) & 0x400_0000 == 0 {
-        wr::<u32>(this, 0x528, rd::<u32>(this, 0x528) & !2);
+    if s != 0x32 && s != 0x3A && !ped.ped_flags().read().contains(PedFlags::IS_DUCKING) {
+        ped.ped_ik().flags().write(PedIkFlags::from_bits_retain(ped.ped_ik().flags().read().bits() & !2));
     }
 }
 
@@ -379,17 +407,18 @@ fn look_ref(this: GPtr<u8>) -> GPtr<GPtr<u8>> {
 /// cleaned up), timer 0, and clear anim flag bit 1 when the torso may be used.
 #[hook(addr = 0x5DEDC0, conv = thiscall, name = "CPed::SetLookFlag-Heading", expect = "56 8B F1 8B 86 48 07 00 00", this = "CPed")]
 pub fn set_look_flag_heading(this: GPtr<u8>, heading: u32, _b: u32, over: u32) {
-    if rd::<u32>(this, 0x748) >= sa_core::timer::TIME_MS.get() && over as u8 == 0 {
+    let ped = Ped::from(this);
+    if ped.look_time().read() >= sa_core::timer::TIME_MS.get() && over as u8 == 0 {
         return;
     }
-    wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !8) | 4);
+    ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !8) | 4));
     wr::<u32>(this, 0x73C, heading);
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(GPtr::NULL);
-    wr::<u32>(this, 0x748, 0);
+    ped.look_time().write(0);
     look_tail(this);
 }
 
@@ -397,10 +426,11 @@ pub fn set_look_flag_heading(this: GPtr<u8>, heading: u32, _b: u32, over: u32) {
 /// the entity registered as reference and the heading 999999.0.
 #[hook(addr = 0x5DEE40, conv = thiscall, name = "CPed::SetLookFlag-Entity", expect = "56 8B F1 8B 86 48 07 00 00", this = "CPed")]
 pub fn set_look_flag_entity(this: GPtr<u8>, ent: GPtr<u8>, _b: u32, over: u32) {
-    if rd::<u32>(this, 0x748) >= sa_core::timer::TIME_MS.get() && over as u8 == 0 {
+    let ped = Ped::from(this);
+    if ped.look_time().read() >= sa_core::timer::TIME_MS.get() && over as u8 == 0 {
         return;
     }
-    wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !8) | 4);
+    ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !8) | 4));
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
@@ -408,28 +438,30 @@ pub fn set_look_flag_entity(this: GPtr<u8>, ent: GPtr<u8>, _b: u32, over: u32) {
     look_ref(this).write(ent);
     register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     wr::<u32>(this, 0x73C, 0x4974_23F0);
-    wr::<u32>(this, 0x748, 0);
+    ped.look_time().write(0);
     look_tail(this);
 }
 
 /// `CPed::SetAimFlag(CEntity*)` (0x5DEED0, `ret 4`)
 #[hook(addr = 0x5DEED0, conv = thiscall, name = "CPed::SetAimFlag-Entity", expect = "56 8B F1 8B 86 6C 04 00 00", this = "CPed")]
 pub fn set_aim_flag_entity(this: GPtr<u8>, ent: GPtr<u8>) {
-    wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !0x20) | 0x10);
+    let ped = Ped::from(this);
+    ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !0x20) | 0x10));
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(ent);
     register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
-    wr::<u32>(this, 0x748, 0);
+    ped.look_time().write(0);
 }
 
 /// `CPed::CanBeDeleted` (0x5DF100, AL): not in a vehicle, not a follower of the local player's group,
 /// created-by not 2/3.
 #[hook(addr = 0x5DF100, conv = thiscall, name = "CPed::CanBeDeleted", expect = "56 8B F1 8B 86 6C 04 00 00", this = "CPed")]
 pub fn can_be_deleted(this: GPtr<u8>) -> u8 {
-    if rd::<u32>(this, 0x46C) & 0x100 != 0 {
+    let ped = Ped::from(this);
+    if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return 0;
     }
     let pd = rd::<GPtr<u8>>(find_player_ped(-1).into(), 0x480);
@@ -438,7 +470,7 @@ pub fn can_be_deleted(this: GPtr<u8>) -> u8 {
     if group_is_follower(m, this) != 0 {
         return 0;
     }
-    !matches!(rd::<u8>(this, 0x484), 2 | 3) as u8
+    !matches!(ped.created_by().read(), 2 | 3) as u8
 }
 
 /// `CPed::GetWeaponSlot(eWeaponType)` (0x5DF200, `ret 4`): `GetWeaponInfo(type, 1)->m_nSlot`.
@@ -495,10 +527,11 @@ pub fn do_we_have_weapon_available(this: GPtr<u8>, ty: i32) -> u8 {
 /// compare picks it (NaN stays); others: 1.0 for mission peds, else 0.
 #[hook(addr = 0x5DF510, conv = thiscall, name = "CPed::GetBikeRidingSkill", expect = "8B 81 80 04 00 00", this = "CPed")]
 pub fn get_bike_riding_skill(this: GPtr<u8>) -> X87 {
-    if !rd::<GPtr<u8>>(this, 0x480).is_null() {
+    let ped = Ped::from(this);
+    if !ped.player_data().read().is_null() {
         let v = X87::from_f64_exact(get_stat_value(0xE5)).fdiv_m(1000.0);
         if x(1.0).fcom(v).test_parity(5) { v } else { x(1.0) }
-    } else if rd::<u8>(this, 0x484) == 2 {
+    } else if ped.created_by().read() == 2 {
         x(1.0)
     } else {
         x(0.0)
@@ -565,13 +598,14 @@ pub fn stop_playing_hand_signal(this: GPtr<u8>) {
 /// default (+0x32, signed byte).
 #[hook(addr = 0x5E06E0, conv = thiscall, name = "CPed::SetPedDefaultDecisionMaker", expect = "8B 81 98 05 00 00", this = "CPed")]
 pub fn set_ped_default_decision_maker(this: GPtr<u8>) {
-    let intel = rd::<GPtr<u8>>(this, 0x47C);
+    let ped = Ped::from(this);
+    let intel = ped.intelligence().read();
     let t = if is_player(this) != 0 {
         -2
-    } else if rd::<u8>(this, 0x484) == 2 {
+    } else if ped.created_by().read() == 2 {
         -1
     } else {
-        i32::from(rd::<i8>(rd::<GPtr<u8>>(this, 0x59C), 0x32))
+        i32::from(rd::<i8>(ped.stats().read(), 0x32))
     };
     set_ped_decision_maker_type(intel, t);
 }
@@ -583,7 +617,8 @@ pub fn set_ped_default_decision_maker(this: GPtr<u8>) {
 /// peds: 0.
 #[hook(addr = 0x5E1A00, conv = thiscall, name = "CPed::WorkOutHeadingForMovingFirstPerson", expect = "83 EC 08 56 8B F1", this = "CPed")]
 pub fn work_out_heading_for_moving_first_person(this: GPtr<u8>, heading: f32) -> X87 {
-    if is_player(this) == 0 || rd::<GPtr<u8>>(this, 0x480).is_null() {
+    let ped = Ped::from(this);
+    if is_player(this) == 0 || ped.player_data().read().is_null() {
         return x(0.0);
     }
     let lr = xi(i32::from(pad_get_ped_walk_left_right(get_pad(0)))).to_f32();
@@ -591,16 +626,16 @@ pub fn work_out_heading_for_moving_first_person(this: GPtr<u8>, heading: f32) ->
     if !x(ud).fcom(x(0.0)).test_parity(0x44) {
         // up/down == 0.0
         if !x(lr).fcom(x(0.0)).test_any(0x41) {
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x480), 0x50, 0xBFC9_0FDB);
+            wr::<u32>(ped.player_data().read(), 0x50, 0xBFC9_0FDB);
         } else if !x(lr).fcom(x(0.0)).test_parity(5) {
-            wr::<u32>(rd::<GPtr<u8>>(this, 0x480), 0x50, 0x3FC9_0FDB);
+            wr::<u32>(ped.player_data().read(), 0x50, 0x3FC9_0FDB);
         }
     } else {
-        let pd = rd::<GPtr<u8>>(this, 0x480);
+        let pd = ped.player_data().read();
         let a = get_radian_angle_between_points(f32::from_bits(0), f32::from_bits(0), f32::from_bits(x(lr).fchs().to_f32().to_bits()), f32::from_bits(ud.to_bits())).to_f64();
         wr::<f32>(pd, 0x50, X87::from_f64_exact(a).to_f32());
     }
-    let pd = rd::<GPtr<u8>>(this, 0x480);
+    let pd = ped.player_data().read();
     let s = x(heading).fadd_m(rd::<f32>(pd, 0x50)).to_f32();
     X87::from_f64_exact(limit_radian_angle(f32::from_bits(s.to_bits())))
 }
@@ -611,10 +646,11 @@ pub fn work_out_heading_for_moving_first_person(this: GPtr<u8>, heading: f32) ->
 /// (type 6) with weapon 0x16, else +0x72C.
 #[hook(addr = 0x5E3B60, conv = thiscall, name = "CPed::GetWeaponSkill-WeaponType", expect = "56 8B 74 24 08", this = "CPed")]
 pub fn get_weapon_skill_type(this: GPtr<u8>, ty: i32) -> u8 {
+    let ped = Ped::from(this);
     if !(0x16..=0x20).contains(&ty) {
         return 1;
     }
-    let pt = rd::<i32>(this, 0x598);
+    let pt = ped.ped_type().read();
     if pt == 0 || pt == 1 {
         let idx = get_skill_stat_index(ty as u32);
         let req = rd::<i32>(get_weapon_info(ty, 2), 0x34);
@@ -629,7 +665,7 @@ pub fn get_weapon_skill_type(this: GPtr<u8>, ty: i32) -> u8 {
     if ty == 0x16 && pt == 6 {
         return 3;
     }
-    rd::<u8>(this, 0x72C)
+    ped.weapon_skill().read()
 }
 
 /// `CPed::ClearLook` (0x5E3FF0): `jmp CPed::ClearLookFlag`.
@@ -643,18 +679,19 @@ pub fn clear_look(this: GPtr<u8>) {
 /// = it; a difference above 0.05 turns the current heading by 0.2 of it and returns false, else true.
 #[hook(addr = 0x5E4000, conv = thiscall, name = "CPed::TurnBody", expect = "51 53 56 8B F1", this = "CPed")]
 pub fn turn_body(this: GPtr<u8>) -> u8 {
+    let ped = Ped::from(this);
     const PI: f32 = f32::from_bits(0x4049_0FDB);
     const TWO_PI: f32 = f32::from_bits(0x40C9_0FDB);
-    let e = rd::<GPtr<u8>>(this, 0x738);
+    let e = GPtr::<u8>::from(ped.look_target().read());
     if !e.is_null() {
         let s = ent_pos(this).cast::<u32>();
         let t = ent_pos(e).cast::<u32>();
         let a = get_radian_angle_between_points(f32::from_bits(t.read()), f32::from_bits(t.wrapping_index(1).read()), f32::from_bits(s.read()), f32::from_bits(s.wrapping_index(1).read())).to_f64();
-        wr::<f32>(this, 0x73C, X87::from_f64_exact(a).to_f32());
+        ped.look_direction().write(X87::from_f64_exact(a).to_f32());
     }
     let mut f = Fpu::new();
     f.push(X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(this, 0x73C)))));
-    f.fld(rd::<f32>(this, 0x558));
+    f.fld(ped.current_rotation().read());
     f.fld(PI);
     f.fadd_st(1);
     f.fcomp_st(2);
@@ -675,7 +712,7 @@ pub fn turn_body(this: GPtr<u8>) -> u8 {
     f.fld_st(0);
     f.fsub_st(2);
     f.fld_st(2);
-    wr::<f32>(this, 0x55C, f.fstp());
+    ped.aiming_rotation().write(f.fstp());
     f.fcom_m(0.0);
     f.fld_st(0);
     if !f.jp(5) {
@@ -685,13 +722,13 @@ pub fn turn_body(this: GPtr<u8>) -> u8 {
     if !f.jne(0x41) {
         f.fmul_m(f32::from_bits(0x3E4C_CCCD));
         f.fsubp(1);
-        wr::<f32>(this, 0x558, f.fstp());
-        wr::<f32>(this, 0x73C, f.fstp());
+        ped.current_rotation().write(f.fstp());
+        ped.look_direction().write(f.fstp());
         0
     } else {
         f.fstp_st(0);
-        wr::<f32>(this, 0x558, f.fstp());
-        wr::<f32>(this, 0x73C, f.fstp());
+        ped.current_rotation().write(f.fstp());
+        ped.look_direction().write(f.fstp());
         1
     }
 }
@@ -701,66 +738,70 @@ pub fn turn_body(this: GPtr<u8>) -> u8 {
 /// unless a player, intelligence +0xC4/+0xC8 = 0.
 #[hook(addr = 0x5E47E0, conv = thiscall, name = "CPed::SetCharCreatedBy", expect = "56 8B F1 8B 86 98 05 00 00", this = "CPed")]
 pub fn set_char_created_by(this: GPtr<u8>, by: u32) {
+    let ped = Ped::from(this);
     let by = by as u8;
-    wr::<u8>(this, 0x484, by);
+    ped.created_by().write(by);
     let t = if is_player(this) != 0 {
         -2
     } else if by == 2 {
         -1
     } else {
-        i32::from(rd::<i8>(rd::<GPtr<u8>>(this, 0x59C), 0x32))
+        i32::from(rd::<i8>(ped.stats().read(), 0x32))
     };
-    set_ped_decision_maker_type(rd::<GPtr<u8>>(this, 0x47C), t);
-    if rd::<u8>(this, 0x484) != 2 {
+    set_ped_decision_maker_type(ped.intelligence().read(), t);
+    if ped.created_by().read() != 2 {
         return;
     }
     // [0x86C92C] (.rdata) = 30.0
-    set_seeing_range(rd::<GPtr<u8>>(this, 0x47C), 0x41F0_0000);
-    set_hearing_range(rd::<GPtr<u8>>(this, 0x47C), 0x41F0_0000);
+    set_seeing_range(ped.intelligence().read(), 0x41F0_0000);
+    set_hearing_range(ped.intelligence().read(), 0x41F0_0000);
     if is_player(this) == 0 {
-        let intel = rd::<GPtr<u8>>(this, 0x47C);
+        let intel = ped.intelligence().read();
         wr::<u32>(intel, 0xC8, 0);
         wr::<u32>(intel, 0xC4, 0);
     }
 }
 
 fn can_look(this: GPtr<u8>) -> bool {
-    rd::<u32>(this, 0x46C) & 0x600 == 0 && !matches!(state(this), 0x36 | 0x37 | 0x3F)
+    let ped = Ped::from(this);
+    ped.ped_flags().read().bits() & 0x600 == 0 && !matches!(state(this), 0x36 | 0x37 | 0x3F)
 }
 
 /// `CPed::SetLook(float heading)` (0x5E79B0, `ret 4`): for peds in control: state 3 (look heading), then
 /// the look flag as `SetLookFlag` when the look timer has expired (unsigned).
 #[hook(addr = 0x5E79B0, conv = thiscall, name = "CPed::SetLook-Heading", expect = "56 8B F1 8B 86 6C 04 00 00", this = "CPed")]
 pub fn set_look_heading(this: GPtr<u8>, heading: u32) {
+    let ped = Ped::from(this);
     if !can_look(this) {
         return;
     }
-    wr::<i32>(this, 0x530, 3);
-    if rd::<u32>(this, 0x748) >= sa_core::timer::TIME_MS.get() {
+    ped.ped_state().write(3);
+    if ped.look_time().read() >= sa_core::timer::TIME_MS.get() {
         return;
     }
-    wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !8) | 4);
+    ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !8) | 4));
     wr::<u32>(this, 0x73C, heading);
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     }
     look_ref(this).write(GPtr::NULL);
-    wr::<u32>(this, 0x748, 0);
+    ped.look_time().write(0);
     look_tail(this);
 }
 
 /// `CPed::SetLook(CEntity*)` (0x5E7A60, `ret 4`): state 2 (look entity) and the entity look flag.
 #[hook(addr = 0x5E7A60, conv = thiscall, name = "CPed::SetLook-Entity", expect = "56 8B F1 8B 86 6C 04 00 00", this = "CPed")]
 pub fn set_look_entity(this: GPtr<u8>, ent: GPtr<u8>) {
+    let ped = Ped::from(this);
     if !can_look(this) {
         return;
     }
-    wr::<i32>(this, 0x530, 2);
-    if rd::<u32>(this, 0x748) >= sa_core::timer::TIME_MS.get() {
+    ped.ped_state().write(2);
+    if ped.look_time().read() >= sa_core::timer::TIME_MS.get() {
         return;
     }
-    wr::<u32>(this, 0x46C, (rd::<u32>(this, 0x46C) & !8) | 4);
+    ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !8) | 4));
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
@@ -768,7 +809,7 @@ pub fn set_look_entity(this: GPtr<u8>, ent: GPtr<u8>) {
     look_ref(this).write(ent);
     register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
     wr::<u32>(this, 0x73C, 0x4974_23F0);
-    wr::<u32>(this, 0x748, 0);
+    ped.look_time().write(0);
     look_tail(this);
 }
 
@@ -800,14 +841,15 @@ pub fn enable_ped_speech_for_script_speech(this: GPtr<u8>) {
 /// remove ped component"; with `CLocalisation::ShootLimbs`, flags +0x46C bit 15 and the part (+0x754).
 #[hook(addr = 0x5F0140, conv = thiscall, name = "CPed::RemoveBodyPart", expect = "53 8B 5C 24 08", this = "CPed")]
 pub fn remove_body_part(this: GPtr<u8>, node: i32, _dir: u32) {
+    let ped = Ped::from(this);
     let n = rd::<GPtr<u8>>(this, 0x488 + (node as isize).wrapping_mul(4));
     if rd::<u32>(n, 0x10) == 0 {
         debug_printf(0x86C65C);
         return;
     }
     if shoot_limbs() != 0 {
-        wr::<u32>(this, 0x46C, rd::<u32>(this, 0x46C) | 0x8000);
-        wr::<u8>(this, 0x754, node as u8);
+        ped.ped_flags().update(|f| f | PedFlags::REMOVE_HEAD);
+        ped.bodypart_to_remove().write((node as u8) as i8);
     }
 }
 
@@ -824,7 +866,8 @@ pub fn ped_can_pick_up_pick_up() -> u32 {
 /// `CPed::RemoveLighting(bool)` (0x5533B0, `ret 4`)
 #[hook(addr = 0x5533B0, conv = thiscall, name = "CPed::RemoveLighting", expect = "F7 41 40 00 00 00 20", this = "CPed")]
 pub fn remove_lighting(this: GPtr<u8>, _reset: u32) {
-    if rd::<u32>(this, 0x40) & 0x2000_0000 == 0 {
+    let ped = Ped::from(this);
+    if !ped.physical_flags().read().contains(PhysicalFlags::RENDER_SCORCHED) {
         remove_lights_affecting_object();
     }
     set_ambient_colours();
@@ -835,7 +878,8 @@ pub fn remove_lighting(this: GPtr<u8>, _reset: u32) {
 /// association.
 #[hook(addr = 0x5DED10, conv = thiscall, name = "CPed::StopNonPartialAnims", expect = "8B 41 18 50 E8 C7 28 EF FF", this = "CPed")]
 pub fn stop_non_partial_anims(this: GPtr<u8>) {
-    let mut a = clump_get_first_association(rd::<GPtr<u8>>(this, 0x18));
+    let ped = Ped::from(this);
+    let mut a = clump_get_first_association(ped.rw_object().read());
     while !a.is_null() {
         let f = rd::<u16>(a, 0x2E);
         if (f as u8 >> 4) & 1 == 0 {
@@ -848,7 +892,8 @@ pub fn stop_non_partial_anims(this: GPtr<u8>) {
 /// `CPed::RestartNonPartialAnims` (0x5DED50): sets flag bit 0 of every non-partial association.
 #[hook(addr = 0x5DED50, conv = thiscall, name = "CPed::RestartNonPartialAnims", expect = "8B 41 18 50 E8 87 28 EF FF", this = "CPed")]
 pub fn restart_non_partial_anims(this: GPtr<u8>) {
-    let mut a = clump_get_first_association(rd::<GPtr<u8>>(this, 0x18));
+    let ped = Ped::from(this);
+    let mut a = clump_get_first_association(ped.rw_object().read());
     while !a.is_null() {
         let f = rd::<u16>(a, 0x2E);
         if (f as u8 >> 4) & 1 == 0 {
@@ -861,7 +906,8 @@ pub fn restart_non_partial_anims(this: GPtr<u8>) {
 /// `CPed::ResetGunFlashAlpha` (0x5DF4E0)
 #[hook(addr = 0x5DF4E0, conv = thiscall, name = "CPed::ResetGunFlashAlpha", expect = "8B 81 F8 04 00 00", this = "CPed")]
 pub fn reset_gun_flash_alpha(this: GPtr<u8>) {
-    let fr = rd::<GPtr<u8>>(this, 0x4F8);
+    let ped = Ped::from(this);
+    let fr = GPtr::<u8>::from(ped.gunflash_object().read());
     if fr.is_null() {
         return;
     }
@@ -876,7 +922,8 @@ pub fn reset_gun_flash_alpha(this: GPtr<u8>) {
 /// `CPed::ReleaseCoverPoint` (0x5E0270)
 #[hook(addr = 0x5E0270, conv = thiscall, name = "CPed::ReleaseCoverPoint", expect = "56 8B F1 8B 8E 88 07 00 00", this = "CPed")]
 pub fn release_cover_point(this: GPtr<u8>) {
-    let cp = rd::<GPtr<u8>>(this, 0x788);
+    let ped = Ped::from(this);
+    let cp = ped.cover_point().read();
     if !cp.is_null() {
         release_cover_point_for_ped(cp, this);
         wr::<u32>(this, 0x788, 0);
@@ -887,13 +934,14 @@ pub fn release_cover_point(this: GPtr<u8>) {
 /// script blip (+0x474 bit 13) for the ped's pool handle.
 #[hook(addr = 0x5E4500, conv = thiscall, name = "CPed::SetPedState", expect = "53 8B 5C 24 08", this = "CPed")]
 pub fn set_ped_state(this: GPtr<u8>, s: i32) {
+    let ped = Ped::from(this);
     if s == 0x37 || s == 0x36 {
         release_cover_point(this);
-        if rd::<u32>(this, 0x474) & 0x2000 != 0 {
+        if ped.ped_flags3().read().contains(PedFlags3::CLEAR_RADAR_BLIP_ON_DEATH) {
             clear_blip_for_entity(2, ped_pool_ref(this));
         }
     }
-    wr::<i32>(this, 0x530, s);
+    ped.ped_state().write(s);
 }
 
 /// `CPed::CalculateNewOrientation` (0x5E52E0): unless the world is paused-for-cutscene byte 0xA43088 == 1,
@@ -909,7 +957,8 @@ pub fn calculate_new_orientation(this: GPtr<u8>) {
 /// `CPed::GetWeaponSkill()` (0x5E6580, AL): of the active slot's weapon type.
 #[hook(addr = 0x5E6580, conv = thiscall, name = "CPed::GetWeaponSkill-Current", expect = "0F BE 81 18 07 00 00", this = "CPed")]
 pub fn get_weapon_skill_current(this: GPtr<u8>) -> u8 {
-    let slot = i32::from(rd::<i8>(this, 0x718));
+    let ped = Ped::from(this);
+    let slot = i32::from(ped.active_weapon_slot().read());
     (get_weapon_skill_type_call(this, rd::<i32>(weapon(this, slot), 0)) as i32) as u8
 }
 
@@ -918,6 +967,7 @@ pub fn get_weapon_skill_current(this: GPtr<u8>) -> u8 {
 /// [0, 2pi), differ (absolute) by less than `threshold` or by more than `2pi - threshold`.
 #[hook(addr = 0x5E0730, conv = thiscall, name = "CPed::CanSeeEntity", expect = "53 56 57 8B F9", this = "CPed")]
 pub fn can_see_entity(this: GPtr<u8>, ent: GPtr<u8>, thr: f32) -> u8 {
+    let ped = Ped::from(this);
     const TWO_PI: f32 = f32::from_bits(0x40C9_0FDB);
     let s = ent_pos(this).cast::<u32>();
     let t = ent_pos(ent).cast::<u32>();
@@ -928,7 +978,7 @@ pub fn can_see_entity(this: GPtr<u8>, ent: GPtr<u8>, thr: f32) -> u8 {
     } else if !a.fcom(x(0.0)).test_parity(5) {
         a = a.fadd_m(TWO_PI);
     }
-    let mut h = x(rd::<f32>(this, 0x558));
+    let mut h = x(ped.current_rotation().read());
     if !h.fcom(x(TWO_PI)).test_any(0x41) {
         h = h.fsub_m(TWO_PI);
     } else if !h.fcom(x(0.0)).test_parity(5) {
