@@ -102,6 +102,7 @@ pub const NATIVES: &[crate::abi::NativeReg] = &[
     crate::object_ctors::NATIVES[5],
     crate::object_ctors::NATIVES[6],
     crate::object_ctors::NATIVES[7],
+    crate::object_ctors::NATIVES[8],
     crate::pool_ctors::NATIVES[0],
     crate::matrix_ops::NATIVES[0],
     crate::matrix_ops::NATIVES[1],

@@ -131,3 +131,49 @@ pub fn natives() -> impl Iterator<Item = &'static sa_core::abi::NativeReg> {
 
 /// All port registrations, concatenated in [`CRATES`] order.
 pub const ALL: &[HookReg] = &ALL_ARRAY;
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::collections::BTreeSet;
+    use std::path::Path;
+    use std::string::{String, ToString};
+    use std::vec::Vec;
+
+    use super::{ALL, natives};
+
+    /// The `addr = 0x...` of every `#[native(` attribute (any path) under `dir`.
+    fn native_addrs(dir: &Path, out: &mut Vec<(u32, String)>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                native_addrs(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                for l in std::fs::read_to_string(&p).unwrap().lines() {
+                    let l = l.trim_start();
+                    if !(l.starts_with("#[") && l.contains("native(addr")) {
+                        continue;
+                    }
+                    let a = l.split("addr = 0x").nth(1).unwrap().split(|c: char| !c.is_ascii_hexdigit()).next();
+                    out.push((u32::from_str_radix(a.unwrap(), 16).unwrap(), p.display().to_string()));
+                }
+            }
+        }
+    }
+
+    /// Every `#[native]` of the port crates reaches [`natives`] (or is a hooked address): a missing
+    /// list entry leaves the port out of phase B's registry, where nothing else can run it.
+    #[test]
+    fn every_native_is_registered() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let mut found = Vec::new();
+        for c in ["sa-core", "sa-stream", "sa-world", "sa-pop", "sa-script", "sa-weapon", "sa-ped", "sa-input",
+            "sa-anim", "sa-veh", "sa-hud", "sa-cam", "sa-ai", "sa-audio", "sa-rwcore", "sa-render"]
+        {
+            native_addrs(&crates.join(c).join("src"), &mut found);
+        }
+        let known: BTreeSet<u32> = natives().map(|n| n.addr).chain(ALL.iter().map(|h| h.addr)).collect();
+        let missing: Vec<_> = found.iter().filter(|(a, _)| !known.contains(a)).collect();
+        assert!(missing.is_empty(), "#[native]s in no NATIVES list reaching sa_ports::natives(): {missing:#x?}");
+    }
+}
