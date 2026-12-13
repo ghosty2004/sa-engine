@@ -5694,3 +5694,22 @@
 - Left for later chunks: raster_copy / d3d9rastrender and the D3D device globals, core5 (streams), palquant.
 - Verified: writer gate 20/20 PASS on bcc87b07 (839 s); verify-all int10 IDENTICAL 13/13 (save-load SAVE-1
   residue only).
+
+## 2026-12-13 — READ-1 converter at scale (three passes over the moved crates)
+
+- tools/read1/convert.py is a committed, documented tool: views through bases / nested views / arrays, flags and
+  bit-fields, float and pointer fields moved as dwords (Field::bits(), new for pointer fields in sa-core), float
+  constants as literals, classes from hooks, doc comments of unregistered ports, gta-reversed signatures,
+  view-typed parameters / locals, helpers typed from their call sites (only when every call site is typed and they
+  agree), helper return types, embedded sub-objects, pointer fields read back as pointers; --report / --out.
+- Removed 25 dead duplicate ports (20 kept: bindings still target them).
+- Three passes over the moved crates (sa-core and sa-rwcore excluded): raw offsets 39812 -> 33972 (sa-ai
+  11133 -> 8680, sa-world 5977 -> 5385, sa-render 4855 -> 4508, sa-veh 4072 -> 3810, sa-cam 3047 -> 2793,
+  sa-ped 3011 -> 1743, sa-audio 1914 -> 1659, sa-pop 1285 -> 1229, sa-anim 940 -> 884, sa-script 818 -> 814).
+- Rebased by the integrator onto the sa-rwcore raster chunk; the only conflict, catalog/verify-queue.csv, was
+  regenerated with queue.py.
+- Verified: codegen_same over every rewritten file (6205 + 9734 + 2750 functions; remaining differences are PIC
+  labels, block layout, store merging, byte/dword tests of the same flag bit, addressing through an earlier lea,
+  tail-call merging and inlining, with the same accesses); writer gate GATE_FULL=1 0 failures (664 s) on the
+  rebased branch; verify-all int11 IDENTICAL 13/13 (save-load SAVE-1 residue only).
+- Cost: about 1 h of build per pass, mostly codegen_same.
