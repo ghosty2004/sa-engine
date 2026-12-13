@@ -106,7 +106,6 @@ pub const MODULES: &[&[HookReg]] = &[
     world::static_matrix::HOOKS,
     world::garage_add::HOOKS,
     world::entry_exit_add::HOOKS,
-    world::pickup_generate::HOOKS,
     // PORT-VEH-3 (unverified batches world3-*)
     world::entry_exit_stack::HOOKS,
     world::game_logic_time::HOOKS,

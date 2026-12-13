@@ -59,7 +59,6 @@ pub mod mvpc_world1;
 pub mod mvpc_world2;
 pub mod mvpe_ent1;
 pub mod object_data;
-pub mod pickup_generate;
 pub mod static_matrix;
 pub mod zone_create;
 pub mod tree_wind;

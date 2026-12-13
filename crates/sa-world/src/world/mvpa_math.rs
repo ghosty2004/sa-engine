@@ -132,14 +132,6 @@ pub fn vector_squared_magnitude(this: GPtr<u8>) -> X87 {
     xx.fmul(xx).fadd(y.fmul(y)).fadd(z.fmul(z))
 }
 
-/// `min(float a, float b)` (0x404330, cdecl, ST0): `a` when `a < b`, else `b` (equal and unordered
-/// give `b`).
-///
-/// Not registered: 0x404330 is hooked by sa-core common.rs (verified) (duplicate port left unregistered when STD-5 merged both).
-pub fn min_f(a: f32, b: f32) -> X87 {
-    if x(a).fcom(x(b)).test_parity(5) { x(b) } else { x(a) }
-}
-
 /// `max(float a, float b)` (0x420800, cdecl, ST0): `a` when `a > b`, else `b` (equal and unordered
 /// give `b`).
 #[hook(addr = 0x420800, conv = cdecl, name = "FUN_00420800", expect = "D9 44 24 04 D8 5C 24 08",

@@ -8,14 +8,12 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::bindings::clear_all_suppressed_car_models;
-use sa_render::bindings::effect_2d_init;
 use crate::bindings::stuck_car_check_init;
 use sa_core::bindings::file_set_dir_my_documents as set_dir_my_documents;
 use sa_core::bindings::inform_friends_event_queue_init;
 use sa_core::bindings::inform_group_event_queue_init;
 use sa_core::bindings::ped_groups_init;
 use sa_core::bindings::scripts_for_brains_init;
-use sa_core::bindings::stricmp as crt_stricmp;
 use sa_core::bindings::text_load;
 use sa_stream::bindings::remove_txd;
 use sa_stream::bindings::sprite2d_delete as sprite_delete;
@@ -343,89 +341,6 @@ pub fn read_object_names_from_script() {
         }
         w32(dst + 0x18, 0);
         src += 0x18;
-    }
-}
-
-/// `CStreamedScripts::ReadStreamedScriptData()` (stub 0x470750, body 0x156F450, thiscall): from the third
-/// SCM segment: the largest streamed script size (+0xA40); then for each script registered from
-/// script.img (count +0xA44) the next record (name[20], offset, size) is matched by `_stricmp` against
-/// the registered names (+8 + j * 0x20) and the match (or entry -1 when none) gets the size (+0x1C) and
-/// the record's index (+6).
-///
-/// Not registered: 0x470750 is hooked by sa-script (batch of WRITER-MVP-J) (duplicate port left unregistered when STD-6 merged both).
-pub fn read_streamed_script_data(this: GPtr<u8>) {
-    let s1 = g::<u32>(SCRIPT_SPACE + 3).read();
-    let s2 = g::<u32>((SCRIPT_SPACE as u32).wrapping_add(3).wrapping_add(s1) as usize).read();
-    let s3 = g::<u32>((SCRIPT_SPACE as u32).wrapping_add(3).wrapping_add(s2) as usize).read();
-    let mut src = (SCRIPT_SPACE as u32 + 8).wrapping_add(s3) as usize;
-    this.byte_add(0xA40).cast::<u32>().write(g::<u32>(src).read());
-    src += 8;
-    let count = || this.byte_add(0xA44).cast::<u16>().read();
-    let mut k: u32 = 0;
-    while (k as u16) < count() {
-        let mut name = [0u8; 0x14];
-        for (i, c) in name.iter_mut().enumerate() {
-            *c = g::<u8>(src + i).read();
-        }
-        src += 0x14;
-        let mut found: i32 = -1;
-        let mut j = 0u32;
-        while (j as u16) < count() {
-            if crt_stricmp(this.byte_add(8 + j as isize * 0x20), GPtr::from_raw(name.as_mut_ptr())) == 0 {
-                found = j as i32;
-                break;
-            }
-            j += 1;
-        }
-        let e = this.byte_add(found as isize * 0x20);
-        e.byte_add(0x1C).cast::<u32>().write(g::<u32>(src + 4).read());
-        src += 8;
-        e.byte_add(6).cast::<u16>().write(k as u16);
-        k += 1;
-    }
-}
-
-/// `CTheScripts::InitialiseAllConnectLodObjects()` (stub 0x470960, body 0x1562910): the 10 pairs at
-/// 0xA44800 = (-1, -1).
-///
-/// Not registered: 0x470960 is hooked by sa-script (batch of WRITER-MVP-J) (duplicate port left unregistered when STD-6 merged both).
-pub fn initialise_all_connect_lod_objects() {
-    for i in 0..10 {
-        w32(0xA44800 + i * 8, 0xFFFF_FFFF);
-        w32(0xA44804 + i * 8, 0xFFFF_FFFF);
-    }
-}
-
-/// `CTheScripts::InitialiseSpecialAnimGroupsAttachedToCharModels()` (stub 0x474730, body 0x1562530): the
-/// 8 entries at 0xA44850 (0x14 each): model -1, first name byte 0.
-///
-/// Not registered: 0x474730 is hooked by sa-script (batch of WRITER-MVP-J) (duplicate port left unregistered when STD-6 merged both).
-pub fn initialise_special_anim_groups_attached_to_char_models() {
-    for i in 0..8 {
-        w32(0xA44850 + i * 0x14, 0xFFFF_FFFF);
-        w8(0xA44854 + i * 0x14, 0);
-    }
-}
-
-/// `CScripted2dEffects::Init()` (0x6FA6F0): for the 64 effects: owner flag 0 (0xC3A1A0), type 1
-/// (0xC3A120), slot -1 (0xC3A020), 4 + 4 ped slots -1 (0xC3A200, 0x24 each) and their flag (+0x20) 0, the
-/// effect (0xC3BB00, 0x94 each) reset (0x6F9EB0), user flag 0 (0xC39FE0) and radius -1.0 (0xC39EE0).
-///
-/// Not registered: 0x6FA6F0 is hooked by sa-script (batch of WRITER-MVP-J) (duplicate port left unregistered when STD-6 merged both).
-pub fn scripted_2d_effects_init() {
-    for i in 0..0x40usize {
-        w8(0xC3A1A0 + i, 0);
-        w16(0xC3A120 + i * 2, 1);
-        w32(0xC3A020 + i * 4, 0xFFFF_FFFF);
-        let p = 0xC3A200 + i * 0x24;
-        for k in 0..4 {
-            w32(p + k * 4, 0xFFFF_FFFF);
-            w32(p + k * 4 + 0x10, 0xFFFF_FFFF);
-        }
-        w8(p + 0x20, 0);
-        effect_2d_init(g(0xC3BB00 + i * 0x94));
-        w8(0xC39FE0 + i, 0);
-        w32(0xC39EE0 + i * 4, 0xBF80_0000);
     }
 }
 

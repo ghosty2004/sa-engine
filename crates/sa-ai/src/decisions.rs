@@ -193,22 +193,6 @@ orig! {
     fn dm_load_event_indices(t: GPtr<u8>) = thiscall 0x600840 => unported;
 }
 
-/// `CDecision::From(const CDecision&)` (0x6006B0, thiscall, `ret 4`; the loop count 6 is set in the no-CD island
-/// 0x40394C): copies the 6 response types (dwords), the 6x4 probability bytes and the 6x2 flag bytes, i.e. the
-/// whole 0x3C bytes, response by response.
-///
-/// Not registered: 0x6006B0 is hooked by sa-ai mvpa_ai1.rs (verified) (duplicate port left unregistered when STD-5 merged both).
-pub fn decision_from(this: GPtr<u8>, src: GPtr<u8>) {
-    for i in 0..6isize {
-        wr::<u32>(this, 4 * i, rd::<u32>(src, 4 * i));
-        for k in 0..4isize {
-            wr::<u8>(this, 0x18 + 4 * i + k, rd::<u8>(src, 0x18 + 4 * i + k));
-        }
-        wr::<u8>(this, 0x30 + 2 * i, rd::<u8>(src, 0x30 + 2 * i));
-        wr::<u8>(this, 0x31 + 2 * i, rd::<u8>(src, 0x31 + 2 * i));
-    }
-}
-
 /// `CDecisionMakerTypesFileLoader::LoadDecisionMaker(const char* name, CDecisionMaker* dm)` (0x6076B0, cdecl, bool in
 /// AL). Opens `name` under `data\decision\allowed\` (`SetDir` around `OpenFile(name, "r")`); a handle <= 0 → 0.
 /// The first line is a header; every further line (`ReadLine`, 0x200 bytes) is read with the 80-conversion format at

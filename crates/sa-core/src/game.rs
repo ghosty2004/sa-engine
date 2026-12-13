@@ -356,93 +356,6 @@ pub fn initialise_essentials_after_rw() -> bool {
     true
 }
 
-/// `CGame::InitialiseCoreDataAfterRW` (0x5BFA90, cdecl, bool in AL). `CTempColModels::Initialise`,
-/// `gHandlingDataMgr.LoadHandlingData()` (0xC2B9C8) and then the manager's five leading floats (0.1,
-/// 0.9, 1.0, 0.8, 0.98, stored after the load as the original does), `g_surfaceInfos.Init()`,
-/// `CPedStats::Initialise`, `CTimeCycle::Initialise(false)`, `CPopCycle::Initialise`,
-/// `CVehicleRecording::InitAtStartOfGame`; then `AudioEngine.Initialise() && g_breakMan.Init() &&
-/// g_boneNodeMan.Init()` (each AL) and finally `!g_ikChainMan.Init()` (`neg al; sbb al, al; inc al`).
-/// The early failures return `xor al, al` (the upper EAX bits are the callee's).
-///
-/// Not registered: 0x5BFA90 is hooked by sa-core mvpa_game.rs (duplicate port left unregistered when STD-5 merged both).
-pub fn initialise_core_data_after_rw() -> bool {
-    call::temp_col_models_initialise();
-    call::handling_load_handling_data(G_HANDLING_DATA_MGR.ptr().cast());
-    for (i, bits) in [0x3DCC_CCCDu32, 0x3F66_6666, 0x3F80_0000, 0x3F4C_CCCD, 0x3F7A_E148].into_iter().enumerate() {
-        GPtr::<u32>::from_addr(0xC2B9C8 + 4 * i).write(bits);
-    }
-    call::surface_infos_init(SURFACE_INFOS.ptr().cast());
-    call::ped_stats_initialise();
-    call::time_cycle_initialise(0);
-    call::pop_cycle_initialise();
-    call::vehicle_recording_init_at_start_of_game();
-    if call::audio_engine_initialise(crate::shared_globals::AUDIO_ENGINE.ptr().cast()) == 0
-        || call::break_manager_init(BREAK_MAN.ptr().cast()) == 0
-        || call::bone_node_manager_init(crate::shared_globals::G_BONE_NODE_MAN.ptr().cast()) == 0
-    {
-        return false;
-    }
-    call::ik_chain_manager_init(crate::shared_globals::G_IK_CHAIN_MAN.ptr().cast()) == 0
-}
-
-/// `Game::FrontendIdle` (0x53E770, cdecl): one frame of the front end. `CDraw::CalculateAspectRatio`
-/// (ST0 popped), `CTimer::Update`, `CSprite2d::SetRecipNearClip`/`InitPerFrame`, `CFont::InitPerFrame`,
-/// `CPad::UpdatePads`; `m_bActivateMenuNextFrame` → `m_bMenuActive = 1`; `FrontEndMenuManager.Process()`;
-/// then, unless `RsGlobal.quit` (0xC17050): `AudioEngine.Service()`, `CameraSize(Scene.camera, NULL,
-/// tan(CDraw::ms_fFOV * [0x8631D4]), CDraw::ms_fAspectRatio)` (`fmul` at PC=24, `fptan`, the tangent
-/// stored as f32), `CVisibilityPlugins::SetRenderWareCamera`, `RwCameraClear(camera, &gColourTop,
-/// rwCAMERACLEARZ)`, and when `RsCameraBeginUpdate` succeeds: `DefinedState`, `DrawFrontEnd` when the
-/// menu is active, `SecuromStateDisplay`, `DoFade`, `CHud::DrawAfterFade`, `CMessages::Display(false)`,
-/// `CFont::DrawFonts`, `CCredits::RenderCredits` when credits run and the menu is not active,
-/// `CFont::DrawFonts`, `CDebug::DebugDisplayTextBuffer`, `FlushObrsPrintfs`, `RwCameraEndUpdate`,
-/// `RsCameraShowRaster`.
-///
-/// Not registered: 0x53E770 is hooked by sa-core mvpb_app.rs (duplicate port left unregistered when STD-5 merged both).
-pub fn frontend_idle() {
-    let _ = call::draw_calculate_aspect_ratio();
-    call::timer_update();
-    call::sprite2d_set_recip_near_clip();
-    call::sprite2d_init_per_frame();
-    call::font_init_per_frame();
-    call::pad_update_pads();
-    if MENU_ACTIVATE_NEXT_FRAME.get().get() {
-        MENU_ACTIVE.set(GBool::TRUE);
-    }
-    call::menu_process(at(FRONTEND_MENU_MANAGER));
-    if crate::platform::RS_QUIT.ptr().cast::<u32>().read() != 0 {
-        return;
-    }
-    call::audio_engine_service(crate::shared_globals::AUDIO_ENGINE.ptr().cast());
-    let fov = crate::common::DRAW_FOV.get();
-    let k = crate::platform::rdata::<f32>(0x8631D4).read();
-    let x = X87::from_f32(fov).fmul_m(k);
-    let tan = x.fptan().map_or(x, |(t, _one)| t);
-    let camera = SCENE_CAMERA.get();
-    call::camera_size(camera, GPtr::NULL, tan.to_f32(), crate::platform::ASPECT_RATIO.get());
-    call::visibility_plugins_set_render_ware_camera(SCENE_CAMERA.get());
-    call::rw_camera_clear(SCENE_CAMERA.get(), G_COLOUR_TOP.ptr().cast(), 2);
-    if call::rs_camera_begin_update(SCENE_CAMERA.get()) == 0 {
-        return;
-    }
-    call::defined_state();
-    if MENU_ACTIVE.get().get() {
-        call::menu_draw_front_end(at(FRONTEND_MENU_MANAGER));
-    }
-    call::securom_state_display();
-    call::do_fade();
-    call::hud_draw_after_fade();
-    call::messages_display(0);
-    call::font_draw_fonts();
-    if crate::shared_globals::CREDITS_ON.get() != 0 && !MENU_ACTIVE.get().get() {
-        call::credits_render_credits();
-    }
-    call::font_draw_fonts();
-    call::debug_display_text_buffer();
-    call::flush_obrs_printfs();
-    call::rw_camera_end_update(SCENE_CAMERA.get());
-    call::rs_camera_show_raster(SCENE_CAMERA.get());
-}
-
 /// `CVector::Normalise` (0x59C910, thiscall). Phase B entry only: in phase A sa-hook keeps its own
 /// (verified) hook here; both use `sa_math::vector::normalise` (x, y, z stored in that order; a zero
 /// vector gets x = 1 only).
@@ -968,14 +881,6 @@ mod d3dres2 {
         pub fn operator_new(size: u32) -> GPtr<u8> = cdecl 0x82119A => unported;
         /// CRT `operator delete` (0x8214BD)
         pub fn operator_delete(p: GPtr<u8>) = cdecl 0x8214BD => unported;
-        /// `D3DTextureBuffer::Setup(format, width, levels, capacity)` (0x72FE80)
-        pub fn setup(this: GPtr<u8>, format: u32, w: u32, levels: u32, cap: u32) = thiscall 0x72FE80 => super::texture_buffer_setup;
-        /// `D3DTextureBuffer::Push(texture)` (0x72FFF0)
-        pub fn push(this: GPtr<u8>, tex: GPtr<u8>) -> u8 = thiscall 0x72FFF0 => super::texture_buffer_push;
-        /// `D3DTextureBuffer::Resize(capacity)` (0x730020)
-        pub fn resize(this: GPtr<u8>, cap: u32) = thiscall 0x730020 => super::texture_buffer_resize;
-        /// `D3DTextureBuffer::PushWithoutIncreasingCounter(texture)` (0x730AD0)
-        pub fn push_without_increasing_counter(this: GPtr<u8>, tex: GPtr<u8>) -> u8 = thiscall 0x730AD0 => super::texture_buffer_push_without_increasing_counter;
     }
 }
 
@@ -1057,79 +962,6 @@ pub fn texture_buffer_push_without_increasing_counter(this: GPtr<u8>, tex: GPtr<
     GPtr::<u32>::from_addr(tb_u32(this, 0x18).read() as usize).wrapping_index(n as i32).write(tex.addr() as u32);
     tb_u32(this, 0x14).write(n.wrapping_add(1));
     1
-}
-
-/// `D3DResourceSystem::DestroyTexture(texture)` (0x730B70). Without resource buffering (0x8D6084)
-/// the texture is released. Else it is pooled by its level-0 desc and level count (single = one
-/// level): a square one joins buffer 1..`[0xC87C60]` of its width (the integer width converted to
-/// float, unsigned fix-up, stored as f32, compared with each buffer's `fild` width), format and
-/// single-ness (pushed counter +1; appended, or the list doubled and appended without counting);
-/// otherwise a square one of 32..256 with fewer than 17 buffers opens a new buffer (capacity 16) and
-/// is pushed there (wider: released); any other texture up to 256x256 goes to buffer 0 (pushed
-/// counter +1; appended, or the list doubled first; still full: neither stored nor released), larger
-/// ones are released. Written by STD-4, unverified.
-///
-/// Not registered: 0x730B70 is hooked by sa-render mvpd_d3d.rs (duplicate port left unregistered when STD-5 merged both).
-pub fn d3d_resource_destroy_texture(tex: GPtr<u8>) {
-    if D3D_RES_BUFFERING.get() == 0 {
-        d3dres2::release(tex);
-        return;
-    }
-    let single: u32 = if d3dres::tex_get_level_count(tex) > 1 { 0 } else { 1 };
-    let mut desc = [0u32; 8];
-    d3dres::tex_get_level_desc(tex, 0, GPtr::from_raw(desc.as_mut_ptr()));
-    let (format, w, h) = (desc[0], desc[6], desc[7]);
-    let n = D3D_RES_C87C60.get() as i32;
-    if w == h && n > 1 {
-        let mut fw = w as i32 as f64;
-        if (w as i32) < 0 {
-            fw += 4_294_967_296.0;
-        }
-        let f = fw as f32;
-        for i in 1..n {
-            let b = D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * i as isize);
-            if (tb_u32(b, 4).read() as i32 as f64) == f as f64 && format == tb_u32(b, 0).read() && single == tb_u32(b, 8).read() {
-                tb_u32(b, 0x10).write(tb_u32(b, 0x10).read().wrapping_add(1));
-                let (count, cap) = (tb_u32(b, 0x14).read(), tb_u32(b, 0xC).read());
-                if (count as i32) < (cap as i32) {
-                    GPtr::<u32>::from_addr(tb_u32(b, 0x18).read() as usize).wrapping_index(count as i32).write(tex.addr() as u32);
-                    tb_u32(b, 0x14).write(count.wrapping_add(1));
-                } else {
-                    d3dres2::resize(b, cap.wrapping_mul(2));
-                    d3dres2::push_without_increasing_counter(b, tex);
-                }
-                return;
-            }
-        }
-    }
-    let n = D3D_RES_C87C60.get();
-    if (n as i32) < 0x11 && w == h && w >= 0x20 {
-        if w > 0x100 {
-            d3dres2::release(tex);
-            return;
-        }
-        let b = D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * n as isize);
-        d3dres2::setup(b, format, w, single, 0x10);
-        let n = D3D_RES_C87C60.get();
-        d3dres2::push(D3D_RES_C87C68.ptr().cast::<u8>().byte_add(0x1C * n as isize), tex);
-        D3D_RES_C87C60.set(n.wrapping_add(1));
-        return;
-    }
-    if w > 0x100 || h > 0x100 {
-        d3dres2::release(tex);
-        return;
-    }
-    let b = D3D_RES_C87C68.ptr().cast::<u8>();
-    tb_u32(b, 0x10).write(tb_u32(b, 0x10).read().wrapping_add(1));
-    if (tb_u32(b, 0x14).read() as i32) >= (tb_u32(b, 0xC).read() as i32) {
-        d3dres2::resize(b, tb_u32(b, 0xC).read().wrapping_mul(2));
-        if (tb_u32(b, 0x14).read() as i32) >= (tb_u32(b, 0xC).read() as i32) {
-            return;
-        }
-    }
-    let count = tb_u32(b, 0x14).read();
-    GPtr::<u32>::from_addr(tb_u32(b, 0x18).read() as usize).wrapping_index(count as i32).write(tex.addr() as u32);
-    tb_u32(b, 0x14).write(count.wrapping_add(1));
 }
 
 // ------------------------------------------------------------------ Game:: (app_game) -----------

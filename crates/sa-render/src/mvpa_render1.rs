@@ -16,20 +16,9 @@ use crate::clock_misc::WEEKDAY;
 use crate::clouds::CLOUD_ROTATION;
 use crate::mirrors_render::M_FLAGS;
 use crate::mirrors_render::M_TYPE;
-use crate::mvpd_d3d::IDX_LARGE;
 use crate::roadsign_text_raster::CHARSET_PIXELS;
 use crate::rope_update::PLAYER_CONTROLS_CRANE;
-use crate::sprite2d::NEXT_BUFFER_INDEX;
-use crate::sprite2d::NEXT_BUFFER_VERTEX;
 use sa_core::game::D3D_RES_BUFFERING;
-use sa_core::game::D3D_RES_C87C60;
-use sa_core::game::D3D_RES_C87C68;
-use sa_core::game::D3D_RES_C87C6C;
-use sa_core::game::D3D_RES_C87C70;
-use sa_core::game::D3D_RES_C87C74;
-use sa_core::game::D3D_RES_C87C78;
-use sa_core::game::D3D_RES_C87C7C;
-use sa_core::game::D3D_RES_C87C80;
 use sa_core::light::CLOCK_HOURS;
 use sa_core::light::CLOCK_MINUTES;
 use sa_core::light::CLOCK_SECONDS;
@@ -55,8 +44,6 @@ sa_core::globals! {
 
 /// `CTxdStore` "particle" (0x85C648).
 const PARTICLE_TXD: usize = 0x85C648;
-/// `RwRenderState` values used here.
-const RS_TEXTURERASTER: u32 = 1;
 
 pub use sa_core::bindings::crt_free_8214bd as crt_free;
 pub use sa_core::bindings::destroy_fx_system;
@@ -114,103 +101,6 @@ orig! {
     pub fn real_time_shadow_destructor(this: GPtr<u8>) = thiscall 0x706440 => unported;
     /// `CClock::NormaliseGameClock()` (0x52CDE0)
     pub fn normalise_game_clock_call() = cdecl 0x52CDE0 => normalise_game_clock;
-}
-
-/// `CSprite2d::Draw(const CRect& r, const CRGBA& c)` (0x728350, thiscall, `ret 8`): the quad in colour c
-/// (`SetVertices(r, c, c, c, c)`), `RwRenderStateSet(TEXTURERASTER, texture ? texture->raster : NULL)`,
-/// one triangle fan of `maVertices` (0xC80468), then `RwRenderStateSet(TEXTURERASTER, NULL)`. The null
-/// texture path loads `RwEngineInstance` through the protection chunk 0x409B78 (decodes to 0xC97B24).
-///
-/// Not registered: 0x728350 is hooked by sa-render sprite2d.rs (verified) (duplicate port left unregistered when STD-5 merged both).
-pub fn sprite2d_draw_rect(this: GPtr<u8>, r: GPtr<u8>, c: GPtr<u8>) {
-    set_vertices_rect(r, c, c, c, c);
-    let tex = rd::<GPtr<u8>>(this, 0);
-    let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
-    rw_render_state_set(RS_TEXTURERASTER, raster);
-    rw_im2d_render_primitive(5, GPtr::from_addr(0xC80468), 4);
-    rw_render_state_set(RS_TEXTURERASTER, 0);
-}
-
-/// `CSprite2d::AddToBuffer(const CRect& r, const CRGBA& c, float u1, v1, u2, v2, u3, v3, u4, v4)`
-/// (0x728200, cdecl): `SetVertices(&TempVertexBuffer[n], r, c, c, c, c, u1..v4)` for
-/// `n = nextBufferVertex` (TempVertexBuffer 0xC5F958, 0x1C-byte RwD3D9Vertex), indices (n, n+1, n+2,
-/// n+3, n, n+2) at `aTempBufferIndices[nextBufferIndex]` (0xC4B958, written in the original's order
-/// +1, +0, +4, +2, +3, +5), `nextBufferVertex += 4`, `nextBufferIndex += 6`, then
-/// `RenderVertexBuffer()` when `n + 4 > 0x5FC` or `index + 6 > 0xFFA` (signed).
-///
-/// Not registered: 0x728200 is hooked by sa-render sprite2d.rs (verified) (duplicate port left unregistered when STD-5 merged both).
-#[allow(clippy::too_many_arguments)]
-pub fn sprite2d_add_to_buffer(
-    r: GPtr<u8>,
-    c: GPtr<u8>,
-    u1: u32,
-    v1: u32,
-    u2: u32,
-    v2: u32,
-    u3: u32,
-    v3: u32,
-    u4: u32,
-    v4: u32,
-) {
-    let n = NEXT_BUFFER_VERTEX.get();
-    let vtx = GPtr::<u8>::from_addr((n.wrapping_mul(0x1C) as u32).wrapping_add(0xC5F958) as usize);
-    set_vertices_d3d9(vtx, r, c, c, c, c, u1, v1, u2, v2, u3, v3, u4, v4);
-    let ix = NEXT_BUFFER_INDEX.get();
-    let idx = GPtr::<u16>::from_addr(0xC4B958);
-    let w = |o: i32, v: i32| idx.wrapping_index(ix.wrapping_add(o)).write(v as u16);
-    w(1, n.wrapping_add(1));
-    w(0, n);
-    w(4, n);
-    let n4 = n.wrapping_add(4);
-    w(2, n.wrapping_add(2));
-    w(3, n.wrapping_add(3));
-    w(5, n.wrapping_add(2));
-    let ix6 = ix.wrapping_add(6);
-    NEXT_BUFFER_VERTEX.set(n4);
-    NEXT_BUFFER_INDEX.set(ix6);
-    if n4 > 0x5FC || ix6 > 0xFFA {
-        render_vertex_buffer();
-    }
-}
-
-/// `D3DResourceSystem::Init()` (0x730830, cdecl): resets the D3D resource caches. `[0xC87C60] = 1`,
-/// `UseD3DResourceBuffering (0x8D6084) = 1`, `[0xC87C68] = 0`, then 0x18-byte list headers (+0 type,
-/// +4 size, +8 capacity 0x10, +0xC/+0x10 counts 0, +0x14 = `operator new(0x40)`): one at 0xC87C6C with
-/// (0, -1); 16 at 0xC87E48.. with (0x65, 100 * (i + 1)); one at 0xC87FC8 with (0x65, 0). Stores in the
-/// original order around each allocation.
-///
-/// Not registered: 0x730830 is hooked by sa-core game.rs (verified) (duplicate port left unregistered when STD-5 merged both).
-pub fn d3d_resource_system_init() {
-    D3D_RES_C87C60.set(1);
-    D3D_RES_BUFFERING.set(1);
-    D3D_RES_C87C68.set(0);
-    D3D_RES_C87C6C.set(0);
-    D3D_RES_C87C70.ptr().cast::<u32>().write(0xFFFF_FFFF);
-    let p = operator_new(0x40);
-    D3D_RES_C87C80.set(p);
-    D3D_RES_C87C74.set(0x10);
-    D3D_RES_C87C7C.set(0);
-    D3D_RES_C87C78.set(0);
-    let mut size = 100u32;
-    let mut e = 0xC87E5Cusize;
-    while e < 0xC87FDC {
-        g::<u32>(e - 0x14).write(0x65);
-        g::<u32>(e - 0x10).write(size);
-        let p = operator_new(0x40);
-        g::<GPtr<u8>>(e).write(p);
-        g::<u32>(e - 0xC).write(0x10);
-        g::<u32>(e - 4).write(0);
-        g::<u32>(e - 8).write(0);
-        e += 0x18;
-        size += 100;
-    }
-    IDX_LARGE.set(0x65);
-    g::<u32>(0xC87FCC).write(0);
-    let p = operator_new(0x40);
-    g::<u32>(0xC87FD0).write(0x10);
-    g::<u32>(0xC87FD8).write(0);
-    g::<u32>(0xC87FD4).write(0);
-    g::<GPtr<u8>>(0xC87FDC).write(p);
 }
 
 /// `D3DResourceSystem::SetUseD3DResourceBuffering(bool)` (0x730AC0, cdecl): stores the byte at 0x8D6084.

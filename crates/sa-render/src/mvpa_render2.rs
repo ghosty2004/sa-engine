@@ -7,7 +7,6 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{Fpu, k, rd, wr};
-use crate::rwplugins::NODE_NAME_OFFSET;
 use sa_core::game::SCENE_WORLD;
 use sa_core::timer::TIME_SCALE;
 use crate::views::{FxEmitter, PointLight, RealTimeShadow, ShadowCamera};
@@ -125,17 +124,6 @@ pub fn env_map_atomic_pool_new(this: GPtr<u8>) -> GPtr<u8> {
        note = "writes the pool's flag array (heap)")]
 pub fn spec_map_material_pool_new(this: GPtr<u8>) -> GPtr<u8> {
     env_map_pool_new(this, 8)
-}
-
-/// `cb_RSNODENAME_RwFrame_Copy(void* dst, const void* src, int offset, int size)` (0x72F9F0, cdecl,
-/// the node-name frame plugin's copy callback): `strncpy(dst + gPluginOffset, src + gPluginOffset,
-/// 23)` with the plugin offset at 0xC87C5C; returns dst.
-///
-/// Not registered: 0x72F9F0 is hooked by sa-render rwplugins.rs (verified) (duplicate port left unregistered when STD-5 merged both).
-pub fn node_name_frame_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    let off = NODE_NAME_OFFSET.get() as isize;
-    crt_strncpy(dst.byte_add(off), src.byte_add(off), 0x17);
-    dst
 }
 
 /// `CPointLights::RemoveLightsAffectingObject()` (0x6FFFE0, cdecl): `RemoveExtraDirectionalLights

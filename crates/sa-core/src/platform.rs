@@ -1297,51 +1297,6 @@ pub fn rs_rw_initialize(display_id: GPtr<u8>) -> i32 {
     1
 }
 
-/// `CGamma::SetGamma(float gamma, bool force)` (0x747200, thiscall, `ret 8`). `gamma *= 0.7`
-/// ([0x858CB0], PC=24, stored back as f32); nothing when +0 (available) is 0; +0xC := gamma; when
-/// `gamma != +8` (or unordered) +8 := gamma, else only with `force`. With the device: `e = 1.0 - gamma + 0.2`
-/// ([0x858CC4]) as f32; on the first call (`0xC920C8` clear) the flag is set and the current
-/// ramp saved with `GetGammaRamp(0, 0xC8D4C8)`; then for i in 0..256 `ftol(pow((i + 1) / 256.0, e) *
-/// 65535.0)` (`fild`, `fmul [1/256]` at PC=24, CRT `pow` on doubles, `fmul qword [65535.0]`) into the
-/// three 256-word channels at 0xC8DEC8, 0xC8DCC8, 0xC8DAC8; `SetGammaRamp(0, 1, 0xC8DAC8)`.
-///
-/// Not registered: 0x747200 is hooked by sa-render mvpb_r1.rs (duplicate port left unregistered when STD-5 merged both).
-pub fn gamma_set_gamma(this: GPtr<u8>, gamma: f32, force: u32) {
-    let g = X87::from_f32(gamma).fmul_m(rdata::<f32>(0x858CB0).read()).to_f32();
-    if this.cast::<u32>().read() == 0 {
-        return;
-    }
-    let prev = this.byte_add(8).cast::<f32>();
-    this.byte_add(0xC).cast::<f32>().write(g);
-    if X87::from_f32(g).fcom(X87::from_f32(prev.read())).test_parity(0x44) {
-        prev.write(g);
-    } else if force as u8 == 0 {
-        return;
-    }
-    let dev = GPtr::<u32>::addr(call::rw_d3d9_get_current_d3d_device()) as u32;
-    if dev == 0 {
-        return;
-    }
-    let e = X87::one().fsub_m(g).fadd_m(rdata::<f32>(0x858CC4).read()).to_f32();
-    let changed = crate::game::GAMMA_CHANGED.ptr().cast::<u8>();
-    if changed.read() == 0 {
-        changed.write(1);
-        let d = GPtr::<u32>::addr(call::rw_d3d9_get_current_d3d_device()) as u32;
-        call::d3d_dev_get_gamma_ramp(GPtr::from_addr(d as usize), 0, crate::shared_globals::SAVED_GAMMA.ptr().cast());
-    }
-    let k = rdata::<f32>(0x859AA0).read();
-    let scale = rdata::<f64>(0x874B00).read();
-    for i in 0..0x100u32 {
-        let x = X87::from_i32(i as i32 + 1).fmul_m(k).to_f64();
-        let p = X87::from_f64_exact(call::crt_pow(x, e as f64));
-        let v = (p.fmul(X87::from_f64_exact(scale)).ftol() as u32) as u16;
-        for base in [0xC8DEC8usize, 0xC8DCC8, 0xC8DAC8] {
-            GPtr::<u16>::from_addr(base + 2 * i as usize).write(v);
-        }
-    }
-    call::d3d_dev_set_gamma_ramp(GPtr::from_addr(dev as usize), 0, 1, crate::shared_globals::GAMMA_TABLE.ptr().cast());
-}
-
 /// `CGamma::Init()` (0x747180, thiscall): `m_bNotAvailable`-style flag at +0 := 1, +4 := 0.5,
 /// +8 := -1000.0, +0xC := 1000.0; `RwD3D9GetCurrentD3DDevice()->GetDeviceCaps(&caps)` (result
 /// ignored); clears bit 7 of the dword at `RwD3D9GetCaps() + 0xEC` when set; the flag := 0 when

@@ -317,7 +317,7 @@
 22	crates/sa-core/src/exit_dtors.rs
 14	crates/sa-core/src/field.rs
 2	crates/sa-core/src/filemgr.rs
-28	crates/sa-core/src/gameinit.rs
+19	crates/sa-core/src/gameinit.rs
 1	crates/sa-core/src/general.rs
 2	crates/sa-core/src/inifile.rs
 11	crates/sa-core/src/input.rs
@@ -455,7 +455,7 @@
 7	crates/sa-render/src/cullzones.rs
 1	crates/sa-render/src/custompipes.rs
 23	crates/sa-render/src/data_callbacks.rs
-2	crates/sa-render/src/draw.rs
+1	crates/sa-render/src/draw.rs
 1	crates/sa-render/src/effect_2d_stream.rs
 10	crates/sa-render/src/fog_render.rs
 19	crates/sa-render/src/frontier_b2.rs
@@ -493,7 +493,7 @@
 11	crates/sa-render/src/motion_blur_streaks.rs
 28	crates/sa-render/src/mvpa_fx1.rs
 9	crates/sa-render/src/mvpa_fx2.rs
-79	crates/sa-render/src/mvpa_render1.rs
+70	crates/sa-render/src/mvpa_render1.rs
 39	crates/sa-render/src/mvpa_render2.rs
 24	crates/sa-render/src/mvpa_render3.rs
 50	crates/sa-render/src/mvpb_r1.rs
@@ -777,7 +777,6 @@
 9	crates/sa-world/src/collision/camera_collision_vehicles.rs
 4	crates/sa-world/src/collision/col_box_assign.rs
 192	crates/sa-world/src/collision/col_models.rs
-7	crates/sa-world/src/collision/misc.rs
 2	crates/sa-world/src/collision/mvpb_coll.rs
 87	crates/sa-world/src/collision/mvpc_coll1.rs
 25	crates/sa-world/src/collision/mvpd_coll.rs
@@ -873,7 +872,6 @@
 4	crates/sa-world/src/world/office_edge_desks.rs
 3	crates/sa-world/src/world/pickup_collectables.rs
 64	crates/sa-world/src/world/pickup_effects.rs
-3	crates/sa-world/src/world/pickup_generate.rs
 9	crates/sa-world/src/world/pickup_goodies.rs
 2	crates/sa-world/src/world/pickups.rs
 1	crates/sa-world/src/world/pickups_close_coors.rs

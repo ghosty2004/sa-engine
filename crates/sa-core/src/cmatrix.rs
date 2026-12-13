@@ -62,24 +62,6 @@ pub fn attach(this: GPtr<u8>, m: GPtr<u8>, owns: u8) {
     }
 }
 
-crate::orig! {
-    /// `RwMatrixDestroy(RwMatrix*)` (0x7F2A20)
-    fn cm_rw_matrix_destroy(m: GPtr<u8>) -> i32 = cdecl 0x7F2A20 => unported;
-}
-
-/// `CMatrix::~CMatrix()` (0x59ACD0, thiscall): when the matrix owns its RW matrix (+0x44) and that
-/// pointer (+0x40) is set, `RwMatrixDestroy(+0x40)`.
-///
-/// Not registered: 0x59ACD0 is hooked by sa-world mvpa_math.rs (duplicate port left unregistered when STD-5 merged both).
-pub fn matrix_dtor(this: GPtr<u8>) {
-    if this.byte_add(0x44).cast::<u32>().read() != 0 {
-        let m = this.byte_add(0x40).cast::<u32>().read();
-        if m != 0 {
-            cm_rw_matrix_destroy(GPtr::from_addr(m as usize));
-        }
-    }
-}
-
 /// `CMatrix::ScaleAll(float s)` (0x45AF40, thiscall `ret 4`; FRONTIER-2 turn 7 lane B, batch `frontier2-b17`):
 /// every row's x, y, z (right, forward, up, pos) `= s * c` (f32 stores), the flag / pad words untouched. The body
 /// is `lea eax, [ecx + 8]; jmp 0x401BA5`, a protection fragment that sets the row counter (`mov ecx, 4`) and jumps

@@ -7,14 +7,10 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
-/// `CDraw::ms_fAspectRatio`.
-const ASPECT_RATIO: usize = 0xC3EFA4;
 
 use sa_core::field::gf as rdf;
 use crate::render_buffer_store::CAMERA_POSN;
-use sa_core::rdata;
 use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
-use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
 pub use sa_core::shared_globals::MENU_WIDESCREEN;
 
 sa_core::globals! {
@@ -23,23 +19,6 @@ sa_core::globals! {
 
 fn wrf(a: usize, v: f32) {
     GPtr::<f32>::from_addr(a).write(v);
-}
-
-/// `CDraw::CalculateAspectRatio` (0x6FF420, cdecl, result in ST0): 16:9 ([0x862CE4]) when the menu's
-/// widescreen option is on, else 5:4 ([0x8595F0]) when the camera's widescreen flag is set, else 4:3
-/// ([0x85F09C]); stored into `ms_fAspectRatio` with `fst` (the value stays in ST0).
-///
-/// Not registered: 0x6FF420 is hooked by sa-render mvpb_r1.rs (duplicate port left unregistered when STD-5 merged both).
-pub fn calculate_aspect_ratio() -> f32 {
-    let r = if MENU_WIDESCREEN.get() != 0 {
-        rdata::SIXTEEN_NINTHS.get()
-    } else if CAMERA_WIDE_SCREEN_ON.get() != 0 {
-        rdata::ONE_AND_A_QUARTER.get()
-    } else {
-        rdata::FOUR_THIRDS.get()
-    };
-    wrf(ASPECT_RATIO, r);
-    r
 }
 
 /// `(base, k)` → `round24(round24(base * k)^2)`: `fld base; fmul k; fld st0; fmul st1`.
