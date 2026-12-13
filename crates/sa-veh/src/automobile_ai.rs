@@ -12,7 +12,7 @@ use sa_core::view::View;
 use crate::views::{Automobile};
 use sa_world::views::{Vehicle};
 use sa_core::view::Value;
-use sa_core::abi::HookReg;
+use sa_core::abi::{Ax, HookReg};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::vector::CVector;
@@ -59,7 +59,7 @@ use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 orig! {
     fn scan_for_crimes(v: GPtr<u8>) = thiscall 0x6ADFF0 => crate::views::Automobile::scan_for_crimes_port;
     fn get_car_to_park_at_coors(v: GPtr<u8>, p: GPtr<u8>) -> f64 = cdecl 0x41D350 => unported;
-    fn rcbandit_check_hit_wheels(v: GPtr<u8>) -> u32 = thiscall 0x6B45E0 => crate::views::Automobile::rcbandit_check_hit_wheels_port;
+    fn rcbandit_check_hit_wheels(v: GPtr<u8>) -> Ax = thiscall 0x6B45E0 => crate::views::Automobile::rcbandit_check_hit_wheels_port;
     fn find_player_slot_with_remote_vehicle_pointer(v: GPtr<u8>) -> i32 = cdecl 0x563FD0 => unported;
     fn do_soft_ground_resistance(v: GPtr<u8>, flags: GPtr<u32>) = thiscall 0x6A4AF0 => unported;
     fn play_horn_if_necessary(v: GPtr<u8>) = thiscall 0x6A3820 => crate::views::Automobile::play_horn_if_necessary_port;
@@ -148,7 +148,7 @@ impl Automobile {
                 if self.model_index().read() == 0x1B9 && g::<u8>(0xC1_CC01).read() == 0 {
                     let mut p = [0f32; 3];
                     find_player_coors(GPtr::from_raw(p.as_mut_ptr()), -1);
-                    if rcbandit_check_hit_wheels(self.into()) & 0xFFFF != 0 || self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
+                    if rcbandit_check_hit_wheels(self.into()).0 != 0 || self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
                         take_remote_controlled_car_from_player(1);
                         v_blow_up_car(self.into(), find_player_ped(-1), 0);
                     }

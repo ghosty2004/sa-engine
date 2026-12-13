@@ -4,7 +4,7 @@
 
 use sa_core::view::View;
 use crate::views::{Automobile};
-use sa_core::abi::HookReg;
+use sa_core::abi::{Ax, HookReg};
 use sa_core::field::gf;
 use sa_core::mem::GPtr;
 use sa_core::bindings::{atexit, matrix_assign, matrix_invert, matrix_mul_vec};
@@ -49,7 +49,7 @@ impl Automobile {
     #[hook(addr = 0x6B3F70, conv = thiscall, name = "CAutomobile::RcbanditCheck1CarWheels", this = "CAutomobile",
            expect = "83 EC 40 53 55 56 57", route = "L2", hazards = "none",
            note = "marks the scan code of the vehicles it visits; writes the static matrix 0xC1C220; AX only")]
-    pub fn rcbandit_check_1_car_wheels(self, list: GPtr<u8>) -> u32 {
+    pub fn rcbandit_check_1_car_wheels(self, list: GPtr<u8>) -> Ax {
         let col = rd::<GPtr<u8>>(model_info(i32::from(self.model_index().read() as i16)), 0x14);
         let guard = g::<u32>(S_MATRIX_GUARD);
         if guard.read() & 1 == 0 {
@@ -89,11 +89,11 @@ impl Automobile {
                 let c = read_vec(matrix_mul_vec(vp(&mut t2), sm, w));
                 let mut sphere = [c.x, c.y, c.z, f32_of(x(rd::<f32>(mi, 0x40)).fmul_m(gf(K_QUARTER))), 0.0];
                 if test_sphere_box(GPtr::from_raw(sphere.as_mut_ptr()), col.cast()) != 0 {
-                    return 1;
+                    return Ax(1);
                 }
             }
         }
-        0
+        Ax(0)
     }
 }
 
@@ -120,7 +120,7 @@ impl Automobile {
     #[hook(addr = 0x6B45E0, conv = thiscall, name = "CAutomobile::RcbanditCheckHitWheels", this = "CAutomobile",
            expect = "55 8B EC 83 E4 F8", route = "L2", hazards = "none",
            note = "advances the world scan code; AX only (EAX bits 16..31 differ)")]
-    pub fn rcbandit_check_hit_wheels(self) -> u32 {
+    pub fn rcbandit_check_hit_wheels(self) -> Ax {
         let p = entity_pos(self.into());
         let r = gf(K_REACH);
         let x0v = x(rd::<f32>(p, 0)).fsub_m(r);
@@ -136,12 +136,12 @@ impl Automobile {
             for sx in sx0..=sx1 {
                 let cell = (sx & 15) + (sy & 15) * 16;
                 let list = GPtr::<u8>::from_addr(REPEAT_SECTORS + cell as usize * 12);
-                if self.rcbandit_check_1_car_wheels(list) & 0xFFFF != 0 {
-                    return 1;
+                if self.rcbandit_check_1_car_wheels(list).0 != 0 {
+                    return Ax(1);
                 }
             }
         }
-        0
+        Ax(0)
     }
 }
 
