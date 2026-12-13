@@ -30,14 +30,14 @@ use sa_world::bindings::leave_car_ctor;
 use sa_world::views::Vehicle;
 use crate::views::EventVehicleOnFire;
 use crate::views::EventSpecial;
+use crate::globals::FLEE_ENT_A;
+use crate::globals::FLEE_ENT_B;
+use crate::globals::FLEE_ENT_C;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
 
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
-const FLEE_TIME: usize = 0x86F674;
-const FLEE_PERIOD: usize = 0x86F678;
 const FLEE_SHIFT: usize = 0xC18CF0;
-const FLEE_ENT_A: usize = 0x86F660;
-const FLEE_ENT_B: usize = 0x86F664;
-const FLEE_ENT_C: usize = 0x86F668;
 
 use sa_core::field::gr32 as gu;
 
@@ -105,16 +105,16 @@ impl EventHandler {
                     return;
                 }
                 let flee = new_task(0x40, |t| {
-                    smart_flee_entity_ctor(t, veh, 0, f32::from_bits(0x4170_0000), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+                    smart_flee_entity_ctor(t, veh, 0, f32::from_bits(0x4170_0000), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
                 });
                 sequence_add_task(seq, flee);
                 set(self.ptr(), seq);
             }
             0x38F => set(self.ptr(), new_task(0x40, |t| {
-                smart_flee_entity_ctor(t, veh, 0, f32::from_bits(0x4170_0000), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+                smart_flee_entity_ctor(t, veh, 0, f32::from_bits(0x4170_0000), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
             })),
             0x38D => set(self.ptr(), new_task(0x3C, |t| {
-                flee_entity_ctor(t, veh, 0, 0x4170_0000, gu(FLEE_ENT_A), gu(FLEE_ENT_B), gu(FLEE_ENT_C))
+                flee_entity_ctor(t, veh, 0, 0x4170_0000, FLEE_ENT_A.get(), FLEE_ENT_B.get(), FLEE_ENT_C.get())
             })),
             0x2D6 => {
                 let p = ped(self.ptr());
@@ -124,7 +124,7 @@ impl EventHandler {
                 } else {
                     set(self.ptr(), new_task(0x40, |t| {
                         let own = rd::<GPtr<u8>>(ped(self.ptr()), 0x58C);
-                        smart_flee_entity_ctor(t, own, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+                        smart_flee_entity_ctor(t, own, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
                     }));
                 }
             }
@@ -181,7 +181,7 @@ impl EventHandler {
             0x38E => set(self.ptr(), new_task(0x44, |t| smart_flee_point_ctor(t, player_pos(), 0, 0x447A_0000, 100_000))),
             0x38F => set(self.ptr(), new_task(0x40, |t| {
                 let player = find_player_ped(-1);
-                smart_flee_entity_ctor(t, player, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+                smart_flee_entity_ctor(t, player, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
             })),
             0x3E8 => set(self.ptr(), new_task(0x38, |t| kill_ped_on_foot_ctor(t, find_player_ped(-1), -1, 0, 0, 0, 1))),
             0x44D => set(self.ptr(), new_task(0x24, |t| arrest_ped_ctor(t, find_player_ped(-1)))),

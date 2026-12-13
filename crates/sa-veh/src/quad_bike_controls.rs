@@ -3,12 +3,12 @@
 
 use crate::rdata::{HALF_871AC0, MINUS_SEVEN_TWO_THOUSANDTHS_871AD8, ONE_871AC4, ONE_871AC8, THREE_TWO_THOUSANDTHS_871ACC, ONE_HUNDREDTH_871AD4, FORTY_NINE_FIFTIETHS_871AE0, ZERO_POINT_995};
 use sa_core::rdata::{PI_OVER_180, MINUS_ONE, ONE, ONE_OVER_128, QUARTER, ONE_TENTH, ONE_FIFTH, THREE_TENTHS, NINE_TENTHS};
-use crate::views::{BikeHandlingData};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
+use crate::views::BikeHandlingData;
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
 use sa_core::view::View;
-use crate::views::{QuadBike};
-use sa_world::views::{Vehicle};
+use crate::views::QuadBike;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -30,6 +30,16 @@ use sa_core::timer::TIME_STEP;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_world::views::VehicleFlags;
 use sa_world::views::AutoPilotCarCtrlFlags;
+sa_core::globals! {
+    list GLOBALS;
+    /// `bDoQuadDamping`
+    pub(crate) static DO_QUAD_DAMPING @ 0x8D3450: u8 = 1;
+    /// `QUAD_HBSTEER_ANIM_MULT`
+    pub(crate) static QUAD_HBSTEER_ANIM_MULT @ 0x8D3454: f32 = -0.4;
+    /// `vecQuadResistance`
+    pub(crate) static VEC_QUAD_RESISTANCE @ 0x8D3458: f32 = 0.995;
+}
+
 fn mouse_state() -> GPtr<i32> {
     g::<i32>(0xC1_CC04)
 }
@@ -137,8 +147,8 @@ impl QuadBike {
         use sa_math::fpu::{ge_or_nan, le_or_nan};
         use sa_math::vector::CVector;
         use sa_world::bindings::{multiply3x3, multiply3x3_vm, physical_apply_turn_force};
-        if self.info().status().get() == 0 && g::<u8>(0x8D_3450).read() != 0 {
-            let res_x = g::<f32>(0x8D_3458).read();
+        if self.info().status().get() == 0 && DO_QUAD_DAMPING.get() != 0 {
+            let res_x = VEC_QUAD_RESISTANCE.get();
             let res_y = g::<f32>(0x8D_345C).read();
             let mut w = ONE_871AC4.get();
             let mut t = [0f32; 3];
@@ -391,7 +401,7 @@ impl QuadBike {
         }
         let f = self.car_nodes().at(17).read();
         if !f.is_none() {
-            spin(m, f.into(), f32_of(x(g::<f32>(0x8D_3454).read()).fmul_m(self.ride_anim_data().anim_lean_left().read())), matrix_set_rotate_z);
+            spin(m, f.into(), f32_of(x(QUAD_HBSTEER_ANIM_MULT.get()).fmul_m(self.ride_anim_data().anim_lean_left().read())), matrix_set_rotate_z);
         }
         matrix_dtor(m);
     }

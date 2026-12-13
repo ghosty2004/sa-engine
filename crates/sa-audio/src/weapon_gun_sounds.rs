@@ -6,7 +6,7 @@
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
-use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, wr, x, xi};
+use crate::common::{GPtr, X87, audio_engine, audio_hardware, rd, sound_manager, wr, x, xi};
 
 use crate::bindings::env_distance_attenuation_st0;
 use crate::bindings::sm_request_new_sound;
@@ -19,12 +19,11 @@ use crate::bindings::sound_initialise;
 use crate::views::AeWeaponAudioEntity;
 use crate::data::PLANE_FREQ_VARIATIONS;
 use sa_core::timer::TIME_MS;
+use crate::data::AUDIO_EVENT_VOLUMES;
 orig! {
     /// `CAEAudioEnvironment::GetPositionRelativeToCamera(CVector* out, CPlaceable*)` (0x4D8340)
     fn env_position_relative_to_camera(out: GPtr<u8>, placeable: GPtr<u8>) -> u32 = cdecl 0x4D8340 => unported;
 }
-/// `CAEAudioEntity::m_pAudioEventVolumes` (0xBD00F8, an `int8` per event)
-const EVENT_VOLUMES: usize = 0xBD_00F8;
 
 const AE_WEAPON_FIRE_PLANE: u32 = 0x95;
 const AE_WEAPON_FIRE_MINIGUN_AMMO: u32 = 0x96;
@@ -89,7 +88,7 @@ impl AeWeaponAudioEntity {
             return;
         }
         self.last_gun_fire_time_ms().write(now);
-        let def = g::<GPtr<i8>>(EVENT_VOLUMES).read().byte_add(event as isize).read();
+        let def = AUDIO_EVENT_VOLUMES.ptr().cast::<GPtr<i8>>().read().byte_add(event as isize).read();
         let volume = xi(i32::from(def)).fadd_m(volume_offset).to_f32();
         let mut speed = speed_arg;
         let roll_off: f32;

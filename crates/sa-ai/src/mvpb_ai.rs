@@ -12,13 +12,13 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_stream::views::C2dEffect;
 use crate::views::ConversationNode;
+use sa_core::gameinit::NUM_POINTS;
+use sa_math::x87::X87;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CCover::m_aPoints` (100 x 0x1C; +0 used flag, +0x10 entity)
 const COVER_POINTS: usize = 0xC197C8;
-/// `CCover::m_NumPoints`
-const COVER_NUM_POINTS: usize = 0xC197A4;
 /// `CConversations::m_aNodes` (0x18 each)
 const CONVERSATION_NODES: usize = 0x969570;
 
@@ -105,10 +105,10 @@ pub fn cover_remove_points_for_entity(e: GPtr<u8>) {
         if !ent.is_null() {
             clean_up_old_reference(ent.into(), pt.byte_add(0x10));
         }
-        let n = rd::<i32>(GPtr::from_addr(COVER_NUM_POINTS), 0);
+        let n = rd::<i32>(NUM_POINTS.ptr().cast(), 0);
         wr::<u8>(pt, 0, 0);
         wr::<u32>(pt, 0x10, 0);
-        wr::<i32>(GPtr::from_addr(COVER_NUM_POINTS), 0, n.wrapping_sub(1));
+        wr::<i32>(NUM_POINTS.ptr().cast(), 0, n.wrapping_sub(1));
     }
 }
 

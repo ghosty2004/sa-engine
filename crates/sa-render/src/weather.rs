@@ -15,6 +15,8 @@ use crate::common::{k, x};
 
 pub use sa_stream::modelinfo::vehicle::{NEW_WEATHER_TYPE, OLD_WEATHER_TYPE};
 pub use sa_world::collision::surface::WET_ROADS;
+use crate::globals::STREAM_AFTER_RAIN_TIMER;
+pub use sa_world::globals::WIND;
 
 sa_core::globals! {
     list GLOBALS;
@@ -28,8 +30,6 @@ sa_core::globals! {
     pub static LIGHTNING_START_X @ 0xC812B8: u32 = 0;
     /// `CWeather::WhenToPlayLightningSound`
     pub static WHEN_TO_PLAY_LIGHTNING_SOUND @ 0xC812C0: u32 = 0;
-    /// `CWeather::Wind`
-    pub static WIND @ 0xC812F0: f32 = 0.0;
     /// `CWeather::Sandstorm`
     pub static SANDSTORM @ 0xC812F4: f32 = 0.0;
     /// `CWeather::Foggyness_SF`
@@ -38,9 +38,6 @@ sa_core::globals! {
     pub static IN_TUNNELNESS @ 0xC81334: f32 = 0.0;
 }
 
-/// `CWeather::StreamAfterRainTimer` (0x8D5EAC, initial value 800 in `.data`; owner: CWeather, written
-/// by `Init`).
-const STREAM_AFTER_RAIN_TIMER: usize = 0x8D5EAC;
 /// The weather-type lists (64 i8 each): default 0x8D5EB0, then LA, SF, LV, desert at +0x40 steps.
 const WEATHER_LISTS: usize = 0x8D5EB0;
 
@@ -90,7 +87,7 @@ pub fn init() {
     IN_TUNNELNESS.set(0.0);
     LIGHTNING_START_X.set(0);
     LIGHTNING_START_Y.set(0);
-    crate::common::g::<i32>(STREAM_AFTER_RAIN_TIMER).write(0);
+    crate::common::g::<i32>(STREAM_AFTER_RAIN_TIMER.ptr().addr()).write(0);
 }
 
 /// `CWeather::ForceWeather(int16 type)` (0x72A4E0): `ForcedWeatherType = type`.

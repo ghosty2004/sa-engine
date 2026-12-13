@@ -4,14 +4,14 @@
 //! gta-reversed served as a structural guide only. Where they differ, the bytes win (noted inline).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use crate::rdata::{FIVE_THOUSAND, FOUR_HUNDRED_THOUSAND, MINUS_ONE_OVER_125, TWENTY_THOUSAND};
 use sa_core::rdata::{PI_OVER_180, FORTY, HALF, ONE, HUNDRED, ONE_OVER_32767, ONE_AND_ONE_FIFTH, ONE_AND_THREE_TENTHS, ONE_AND_TWO_FIFTHS, THOUSAND, QUARTER, ONE_FIFTIETH, ONE_TENTH};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
-use crate::views::{AutomobileFlags};
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
+use crate::views::AutomobileFlags;
 use sa_core::view::View;
-use crate::views::{Automobile};
+use crate::views::Automobile;
 use sa_core::views::{Entity, EntityFlags};
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
@@ -64,6 +64,7 @@ use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::physical_get_speed as get_speed;
 use crate::bindings::process_car_wheel_pair;
 use sa_core::game::G_HANDLING_DATA_MGR;
+use sa_world::globals::FORCE_PROCESS_CONTROL;
 orig! {
     fn process_auto_bus_doors(v: GPtr<u8>) = thiscall 0x6A38A0 => unported;
     fn update_passenger_list(v: GPtr<u8>) = thiscall 0x6D29E0 => crate::vehicle2::update_passenger_list;
@@ -235,7 +236,7 @@ impl Automobile {
             let e = rd::<GPtr<u8>>(self.ptr(), 0x8E8 + 4 * i);
             if !e.is_null() {
                 self.vehicle_flags2().byte_insert(VehicleFlags2::RESTING_ON_PHYSICAL);
-                if g::<u8>(0xB7_CD6E).read() == 0 && (rd::<u32>(e, 0x1C) >> 5) & 1 != 0 {
+                if FORCE_PROCESS_CONTROL.get() == 0 && (rd::<u32>(e, 0x1C) >> 5) & 1 != 0 {
                     Entity::from(self).flags().update(|f| f | EntityFlags::WAS_POSTPONED);
                     return;
                 }
@@ -881,9 +882,9 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
             }
         }
         if in_air_spin {
-            spin = x(spin).fadd_m(g::<f32>(0x8D_349C).read()).to_f32();
+            spin = x(spin).fadd_m(WHEELSPIN_INAIR_TARGET_RATE.get()).to_f32();
         } else if rd::<u32>(this, comp + 0x194) == 1 {
-            spin = x(spin).fadd_m(g::<f32>(0x8D_3498).read()).to_f32();
+            spin = x(spin).fadd_m(WHEELSPIN_TARGET_RATE.get()).to_f32();
         }
         wr::<u32>(this, comp + 0x10, rd::<u32>(this, comp));
         wr::<u32>(this, comp, 0x3F80_0000);
@@ -892,9 +893,9 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
     let rate = x(spin).fmul_m(if four { 0.25 } else { 0.5 });
     let spin_s = rate.to_f32();
     let rf = if ge(rate, ld(this, 0x4BC)) {
-        gf(0x8D_34A0)
+        X87::from_f32(WHEELSPIN_RISE_RATE.get())
     } else {
-        gf(0x8D_34A4)
+        X87::from_f32(WHEELSPIN_FALL_RATE.get())
     };
     let p = X87::from_f64_exact(sa_core::orig::x87_binary(
         0x82_2130,
@@ -1119,4 +1120,14 @@ fn rest_checks(this: GPtr<u8>, skip: bool) {
 
 pub const HOOKS: &[HookReg] = &[HOOK_AUTOMOBILE_PROCESS_CONTROL];
 
-pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `WHEELSPIN_TARGET_RATE`
+    pub(crate) static WHEELSPIN_TARGET_RATE @ 0x8D3498: f32 = 1.0;
+    /// `WHEELSPIN_INAIR_TARGET_RATE`
+    pub(crate) static WHEELSPIN_INAIR_TARGET_RATE @ 0x8D349C: f32 = 10.0;
+    /// `WHEELSPIN_RISE_RATE`
+    pub(crate) static WHEELSPIN_RISE_RATE @ 0x8D34A0: f32 = 0.95;
+    /// `WHEELSPIN_FALL_RATE`
+    pub(crate) static WHEELSPIN_FALL_RATE @ 0x8D34A4: f32 = 0.7;
+}

@@ -1,18 +1,18 @@
 //! `CPlane::VehicleDamage`. Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use sa_core::rdata::{FIVE, ONE};
 use sa_core::views::{Entity, MatrixLink};
 use sa_core::view::View;
-use crate::views::{Plane};
-use sa_world::views::{Vehicle};
+use crate::views::Plane;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 
-use crate::common::{f32_of, g, jne_mask, rd, x};
+use crate::common::{f32_of, jne_mask, rd, x};
 
 use crate::bindings::fx_set_vel_add;
 use crate::bindings::set_component_visibility;
@@ -39,6 +39,16 @@ orig! {
 }
 
 use sa_core::field::ptr_of as buf;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `PLANE_DAMAGE_THRESHHOLD`
+    pub(crate) static PLANE_DAMAGE_THRESHHOLD @ 0x8D33E4: f32 = 500.0;
+    /// `PLANE_DAMAGE_SCALE_MASS`
+    pub(crate) static PLANE_DAMAGE_SCALE_MASS @ 0x8D33E8: f32 = 10000.0;
+    /// `PLANE_DAMAGE_DESTROY_THRESHHOLD`
+    pub(crate) static PLANE_DAMAGE_DESTROY_THRESHHOLD @ 0x8D33EC: f32 = 5000.0;
+}
 
 #[hook]
 impl Plane {
@@ -69,13 +79,13 @@ impl Plane {
             return;
         }
         let mut scale = f32::from_bits(0x3EAA_7EFA);
-        let mut t1 = g::<f32>(0x8D_33E4).read();
-        let mut t2 = g::<f32>(0x8D_33EC).read();
+        let mut t1 = PLANE_DAMAGE_THRESHHOLD.get();
+        let mut t2 = PLANE_DAMAGE_DESTROY_THRESHHOLD.get();
         let amount: f32;
         let mut coors = coors;
         let mut weapon_hit = false;
         if x(intensity).fcom(x(0.0)) == Cmp::Equal {
-            let f = x(self.mass().read()).fdiv_m(g::<f32>(0x8D_33E8).read());
+            let f = x(self.mass().read()).fdiv_m(PLANE_DAMAGE_SCALE_MASS.get());
             amount = self.damage_intensity().read();
             scale = 1.0;
             let m = if !jne_mask(x(ONE.get()), f, 0x41) { x(ONE.get()) } else { f };

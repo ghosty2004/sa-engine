@@ -11,6 +11,7 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use crate::views::PlayerPed;
 use sa_stream::shared::TXD_POOL;
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
 
 const _: () = assert!(sa_core::layouts::size::CPedClothesDesc == 0x78);
 
@@ -479,7 +480,7 @@ pub fn get_default_player_motion_group() -> i32 {
     if m == 0x36 {
         return 0x36;
     }
-    let groups = g::<GPtr<u8>>(0xB4EA34).read();
+    let groups = ANIM_ASSOC_GROUPS.get();
     let block = rd::<GPtr<u8>>(groups, (m as isize).wrapping_mul(0x14));
     if block.is_null() || rd::<u8>(block, 0x10) == 0 {
         return 0x36;

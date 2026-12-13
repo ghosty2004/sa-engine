@@ -19,6 +19,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_render::globals::NUM_INTRO_TEXT_LINES;
+use sa_cam::globals::G_PLAYER_PED_VISIBLE;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -29,8 +30,6 @@ pub const PORTED: &[u16] = &[
 ];
 
 const CAM_MODES: usize = 0xB6F1A8;
-/// The player-visibility byte FindPlayerPed's SET_CHAR_VISIBLE writes (0x8CC380).
-const PLAYER_VISIBLE: usize = 0x8CC380;
 /// `CGarages::aGarages` (`CGarage`, 0xD8 bytes each) 0x96C048.
 const GARAGES: usize = 0x96C048;
 /// `CTheScripts::InvisibilitySettingArray` (20 `CEntity*`) 0xA449E0.
@@ -934,7 +933,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let ped = ped_at_ref(pool(PED_POOL), spi(0));
             if ped.addr() == find_player_ped(-1).addr() {
-                GPtr::<u8>::from_addr(PLAYER_VISIBLE).write(u8::from(sp(1) != 0));
+                G_PLAYER_PED_VISIBLE.set(u8::from(sp(1) != 0));
             }
             set_dword_flag(ped, 0x1C, 0x80, sp(1));
         }

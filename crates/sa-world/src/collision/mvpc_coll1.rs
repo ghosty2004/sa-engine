@@ -26,13 +26,11 @@ use sa_stream::views::ColTriangle;
 use crate::views::ColPoint;
 use sa_stream::views::ColModel;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_OVER_128;
+use sa_core::rdata::ZERO_POINT_00024414062;
 
 /// `g_surfaceInfos` (0xB79538)
 const SURFACE_INFOS: u32 = 0xB79538;
-/// `1.0f / 4096` (0x858BFC)
-const K_1_4096: u32 = 0x858BFC;
-/// `1.0f / 128` (0x858B88)
-const K_1_128: u32 = 0x858B88;
 
 use crate::bindings::col_line_ctor;
 use crate::bindings::multiply3x3 as multiply_3x3;
@@ -65,7 +63,6 @@ pub(crate) use sa_core::field::ptr_of as local;
 
 pub(crate) use sa_core::field::copy3;
 
-use sa_core::field::gfu as kf;
 use crate::collision::prim::PROCESS_LINE_NUM_CROSSINGS;
 
 /// First-call initialiser of a function-static `CMatrix` (guard bit 0 of the dword at `guard`):
@@ -414,8 +411,8 @@ pub fn process_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, pla
     min: GPtr<u8>, poly: GPtr<u8>) -> u8 {
     let col_triangle = ColTriangle::from(tri);
     let col_point = ColPoint::from(cp);
-    let q4096 = kf(K_1_4096);
-    let q128 = kf(K_1_128);
+    let q4096 = ZERO_POINT_00024414062.get();
+    let q128 = ONE_OVER_128.get();
     let zero = ZERO.get();
     let mut f = Fpu::new();
     let n = |f: &mut Fpu, o: isize| {

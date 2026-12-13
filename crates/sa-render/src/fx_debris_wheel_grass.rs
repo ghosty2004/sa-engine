@@ -10,6 +10,31 @@ use sa_core::hook;
 
 use sa_core::field::gu as g;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TEN;
+use sa_core::rdata::THREE_HUNDREDTHS;
+use sa_core::rdata::HALF;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::ONE_TWENTIETH;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::ONE_OVER_10000;
+use sa_core::rdata::THREE_TWENTIETHS;
+use sa_core::rdata::ONE_OVER_255;
+use sa_core::rdata::SIXTY_FOUR;
+use sa_core::rdata::SIX_HUNDRED_TWENTY_FIVE;
+use sa_core::rdata::FOUR_HUNDRED;
+use sa_core::rdata::MINUS_NINE_SIXTHS;
+use sa_core::rdata::MINUS_FORTY;
+use sa_core::timer::FRAME_COUNTER;
 fn gf(a: u32) -> f32 {
     g::<f32>(a).read()
 }
@@ -53,13 +78,13 @@ pub fn fx_add_debris(_this: GPtr<u8>, pos: GPtr<f32>, colour: GPtr<u8>, scale: f
     let dy = x(cam.wrapping_index(1).read()).fsub_m(pos.wrapping_index(1).read());
     let dz = x(cam.wrapping_index(2).read()).fsub_m(pos.wrapping_index(2).read());
     let d2 = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
-    if !d2.fcom(x(gf(0x85A6E8))).test_any(0x41) {
+    if !d2.fcom(x(SIX_HUNDRED_TWENTY_FIVE.get())).test_any(0x41) {
         return;
     }
     let mut mult = [0u32; 8];
     let mp: GPtr<u8> = GPtr::from_raw(mult.as_mut_ptr()).cast();
     fx_prt_mult_default_ctor(mp.addr() as u32);
-    let k255 = gf(0x859A3C);
+    let k255 = ONE_OVER_255.get();
     let c = |i: isize| i32::from(colour.byte_add(i).read());
     let mf = |o: isize, v: f32| mp.byte_add(o).cast::<f32>().write(v);
     mf(0, xi(c(0)).fmul_m(k255).to_f32());
@@ -72,32 +97,32 @@ pub fn fx_add_debris(_this: GPtr<u8>, pos: GPtr<f32>, colour: GPtr<u8>, scale: f
     mf(
         0x14,
         xi(r)
-            .fmul_m(gf(0x858FC4))
-            .fadd_m(gf(0x858624))
-            .fmul_m(gf(0x858B8C))
+            .fmul_m(ONE_OVER_10000.get())
+            .fadd_m(ONE.get())
+            .fmul_m(HALF.get())
             .to_f32(),
     );
-    let k = gf(0x858C7C);
+    let k = ONE_OVER_32767.get();
     let mut n = amount;
     while n > 0 {
         let vx = xi(rand_at(0x49_F855))
             .fmul_m(k)
-            .fmul_m(gf(0x858B8C))
-            .fmul_m(gf(0x858BA4))
-            .fsub_m(gf(0x858C80))
+            .fmul_m(HALF.get())
+            .fmul_m(TWENTY.get())
+            .fsub_m(FIVE.get())
             .to_f32();
         let vy = xi(rand_at(0x49_F87E))
             .fmul_m(k)
-            .fmul_m(gf(0x858B8C))
-            .fmul_m(gf(0x858BA4))
-            .fsub_m(gf(0x858C80))
+            .fmul_m(HALF.get())
+            .fmul_m(TWENTY.get())
+            .fsub_m(FIVE.get())
             .to_f32();
         let r3 = rand_at(0x49_F8A7);
         let sys = g::<GPtr<u8>>(0xA9AE0C).read();
         let vz = xi(r3)
             .fmul_m(k)
-            .fmul_m(gf(0x858FCC))
-            .fmul_m(gf(0x858BA4))
+            .fmul_m(THREE_TWENTIETHS.get())
+            .fmul_m(TWENTY.get())
             .fadd_m(gf(0x858CA0))
             .to_f32();
         let mut vel = [vx, vy, vz];
@@ -163,19 +188,19 @@ fn wheel_bits(veh: GPtr<u8>, p: [f32; 3], bright: f32, rgb: [u32; 3], site: u32)
     let dy = x(cam.wrapping_index(1).read()).fsub_m(py);
     let dz = x(cam.wrapping_index(2).read()).fsub_m(pz);
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-    if d2.fcom(x(gf(0x85A6E8))).test_parity(0x41) {
+    if d2.fcom(x(SIX_HUNDRED_TWENTY_FIVE.get())).test_parity(0x41) {
         return;
     }
     let tick = |mask: u8| {
         let id = veh.byte_add(0x22).read();
-        id.wrapping_add(g::<u32>(0xB7CB4C).read() as u8) & mask != 0
+        id.wrapping_add(FRAME_COUNTER.get() as u8) & mask != 0
     };
-    if !d2.fcom(x(gf(0x85A700))).test_any(0x41) {
+    if !d2.fcom(x(FOUR_HUNDRED.get())).test_any(0x41) {
         if tick(3) {
             return;
         }
     } else {
-        let far = !d2.fcom(x(gf(0x859A44))).test_any(0x41);
+        let far = !d2.fcom(x(SIXTY_FOUR.get())).test_any(0x41);
         if (far || pv.is_null()) && tick(1) {
             return;
         }
@@ -192,43 +217,43 @@ fn wheel_bits(veh: GPtr<u8>, p: [f32; 3], bright: f32, rgb: [u32; 3], site: u32)
         0.0,
         f32::from_bits(0x3D4C_CCCD),
     );
-    let k = gf(0x858C7C);
+    let k = ONE_OVER_32767.get();
     let mf = |o: isize, v: f32| mp.byte_add(o).cast::<f32>().write(v);
     for _ in 0..3 {
         mf(
             0x10,
             xi(rand_at(0x4A_0035 + site))
                 .fmul_m(k)
-                .fmul_m(gf(0x858B10))
-                .fadd_m(gf(0x858B10))
+                .fmul_m(THREE_HUNDREDTHS.get())
+                .fadd_m(THREE_HUNDREDTHS.get())
                 .to_f32(),
         );
         let sx = x(veh.byte_add(0x44).cast::<f32>().read())
-            .fmul_m(gf(0x85A704))
+            .fmul_m(MINUS_NINE_SIXTHS.get())
             .to_f32();
         let vx = xi(rand_at(0x4A_0065 + site)).fmul_m(k).fmul_m(sx).to_f32();
         let sy = x(veh.byte_add(0x48).cast::<f32>().read())
-            .fmul_m(gf(0x85A704))
+            .fmul_m(MINUS_NINE_SIXTHS.get())
             .to_f32();
         let vy = xi(rand_at(0x4A_008D + site)).fmul_m(k).fmul_m(sy).to_f32();
         let vz = xi(rand_at(0x4A_00A8 + site))
             .fmul_m(k)
-            .fmul_m(gf(0x858CE8))
+            .fmul_m(ONE_AND_A_HALF.get())
             .fadd_m(gf(0x858CA0))
             .to_f32();
         let p0 = xi(rand_at(0x4A_00DF + site))
             .fmul_m(k)
-            .fmul_m(gf(0x858EE8))
+            .fmul_m(TWO_FIFTHS.get())
             .fadd_m(px)
-            .fsub_m(gf(0x858CC4))
+            .fsub_m(ONE_FIFTH.get())
             .to_f32();
         let r6 = rand_at(0x4A_0106 + site);
         let sys = g::<GPtr<u8>>(0xA9AE3C).read();
         let p1 = xi(r6)
             .fmul_m(k)
-            .fmul_m(gf(0x858EE8))
+            .fmul_m(TWO_FIFTHS.get())
             .fadd_m(py)
-            .fsub_m(gf(0x858CC4))
+            .fsub_m(ONE_FIFTH.get())
             .to_f32();
         let mut pos = [p0, p1, pz];
         let mut vel = [vx, vy, vz];
@@ -267,26 +292,26 @@ pub fn fx_add_wheel_spray(_this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz: 
     let dy = x(cam.wrapping_index(1).read()).fsub_m(py);
     let dz = x(cam.wrapping_index(2).read()).fsub_m(pz);
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-    if d2.fcom(x(gf(0x85A6E8))).test_parity(0x41) {
+    if d2.fcom(x(SIX_HUNDRED_TWENTY_FIVE.get())).test_parity(0x41) {
         return;
     }
     let tick = |mask: u8| {
         let id = veh.byte_add(0x22).read();
-        id.wrapping_add(g::<u32>(0xB7CB4C).read() as u8) & mask != 0
+        id.wrapping_add(FRAME_COUNTER.get() as u8) & mask != 0
     };
-    if !d2.fcom(x(gf(0x85A700))).test_any(0x41) {
+    if !d2.fcom(x(FOUR_HUNDRED.get())).test_any(0x41) {
         if tick(3) {
             return;
         }
     } else {
-        let far = !d2.fcom(x(gf(0x859A44))).test_any(0x41);
+        let far = !d2.fcom(x(SIXTY_FOUR.get())).test_any(0x41);
         if (far || pv.is_null()) && tick(1) {
             return;
         }
     }
     let mv = |o: isize| veh.byte_add(0x44 + o).cast::<f32>().read();
     let speed = || x(mv(0)).fmul_m(mv(0)).fadd(x(mv(4)).fmul_m(mv(4))).fadd(x(mv(8)).fmul_m(mv(8))).fsqrt();
-    if speed().fabs().fcom(x(gf(0x858C58))).test_any(0x41) && spin == 0 {
+    if speed().fabs().fcom(x(ONE_HUNDREDTH.get())).test_any(0x41) && spin == 0 {
         return;
     }
     let mut mult = [0u32; 8];
@@ -296,23 +321,23 @@ pub fn fx_add_wheel_spray(_this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz: 
         1.0
     } else {
         let s2 = speed().fdouble();
-        if s2.fcom(x(gf(0x858624))).test_any(0x41) { s2.to_f32() } else { 1.0 }
+        if s2.fcom(x(ONE.get())).test_any(0x41) { s2.to_f32() } else { 1.0 }
     };
     let mf = |o: isize, v: f32| mp.byte_add(o).cast::<f32>().write(v);
-    let f1 = || x(f).fadd_m(gf(0x858624));
+    let f1 = || x(f).fadd_m(ONE.get());
     mf(0xC, f1().fmul_m(gf(if water != 0 { 0x858CC4 } else { 0x858FCC })).to_f32());
     mf(0x18, f32::from_bits(0x3DA3_D70A));
-    mf(0x10, f1().fmul_m(gf(0x858CC4)).to_f32());
-    let a = f1().fmul_m(gf(0x85862C)).to_f32();
-    let b = x(gf(0x858CA4)).fsub_m(a).to_f32();
-    let k = gf(0x858C7C);
-    let s = xi(rand_at(0x49_FD2A)).fmul_m(k).fmul(x(a).fadd_m(gf(0x858CA4)).fsub_m(b)).fadd_m(b);
+    mf(0x10, f1().fmul_m(ONE_FIFTH.get()).to_f32());
+    let a = f1().fmul_m(TEN.get()).to_f32();
+    let b = x(THIRTY.get()).fsub_m(a).to_f32();
+    let k = ONE_OVER_32767.get();
+    let s = xi(rand_at(0x49_FD2A)).fmul_m(k).fmul(x(a).fadd_m(THIRTY.get()).fsub_m(b)).fadd_m(b);
     let vel = [s.fmul_m(mv(0)).to_f32(), s.fmul_m(mv(4)).to_f32(), s.fmul_m(mv(8)).to_f32()];
     let ts = gf(0xB7CB5C);
     let step = |o: isize| x(ts).fmul_m(mv(o));
     let (sx, sy, sz) = (step(0), step(4), step(8));
     let n = ftol32(sz.fmul(sz).fadd(sy.fmul(sy)).fadd(sx.fmul(sx)).fsqrt()).max(1);
-    let inv = xi(n).fdivr_m(gf(0x858624)).to_f32();
+    let inv = xi(n).fdivr_m(ONE.get()).to_f32();
     for i in 0..n {
         let ox = x(inv).fmul_m(mv(0));
         let oy = x(inv).fmul_m(mv(4));
@@ -324,7 +349,7 @@ pub fn fx_add_wheel_spray(_this: GPtr<u8>, veh: GPtr<u8>, px: f32, py: f32, pz: 
         let pzs = x(pz).fsub_m(oz).to_f32();
         let mut pos = [x(px).fsub_m(ox).to_f32(), x(py).fsub_m(oy).to_f32(), x(pzs).fadd_m(gf(0x858C84)).to_f32()];
         let r = rand_at(0x49_FEAA);
-        let mut v = [vel[0], vel[1], xi(r).fmul_m(k).fadd_m(gf(0x858624)).fmul_m(f).fadd_m(vel[2]).to_f32()];
+        let mut v = [vel[0], vel[1], xi(r).fmul_m(k).fadd_m(ONE.get()).fmul_m(f).fadd_m(vel[2]).to_f32()];
         fx_add_particle(
             g::<GPtr<u8>>(0xA9AE04).read(),
             GPtr::from_raw(pos.as_mut_ptr()).cast(),
@@ -401,13 +426,13 @@ fn wheel_cloud(this: GPtr<u8>, veh: GPtr<u8>, p: [f32; 3], spin: u8, bright: f32
     let dy = x(cam.wrapping_index(1).read()).fsub_m(p[1]);
     let dz = x(cam.wrapping_index(2).read()).fsub_m(p[2]);
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).to_f32();
-    if x(d2).fcom(x(gf(0x85A6E8))).test_parity(0x41) {
+    if x(d2).fcom(x(SIX_HUNDRED_TWENTY_FIVE.get())).test_parity(0x41) {
         return;
     }
     let q = this.byte_add(0x54).cast::<i32>().read();
     let tick = (i32::from(veh.byte_add(0x22).cast::<i16>().read()) as u32)
-        .wrapping_add(g::<u32>(0xB7CB4C).read()) as u8;
-    let near_with_vehicle = || x(d2).fcom(x(gf(0x859A44))).test_any(0x41) && !pv.is_null();
+        .wrapping_add(FRAME_COUNTER.get()) as u8;
+    let near_with_vehicle = || x(d2).fcom(x(SIXTY_FOUR.get())).test_any(0x41) && !pv.is_null();
     let skip = if q >= 1 {
         tick & 1 != 0 || (!near_with_vehicle() && tick & 3 != 0)
     } else if q != 0 {
@@ -438,21 +463,21 @@ fn wheel_cloud(this: GPtr<u8>, veh: GPtr<u8>, p: [f32; 3], spin: u8, bright: f32
         let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt();
         s.fadd(s)
     };
-    let one = x(gf(0x858624));
+    let one = x(ONE.get());
     // spinning, or 2|v| > 1 (fcomp 1.0; test ah, 0x41; jne recomputes): 1.0
     let f = if spin != 0 || !speed2().fcom(one).test_any(0x41) { one } else { speed2() };
     let life = if dust {
-        x(gf(0x858C28)).fmul(f).fadd_m(gf(0x858B1C))
+        x(ONE_TWENTIETH.get()).fmul(f).fadd_m(gf(0x858B1C))
     } else {
         one.fadd(f).fmul_m(gf(0x858B1C))
     };
     mf(0x18, life.to_f32());
-    let s = x(gf(0x858C20)).fmul(f).fadd_m(gf(0x858B1C)).to_f32();
+    let s = x(NINE_TENTHS.get()).fmul(f).fadd_m(gf(0x858B1C)).to_f32();
     let ty = veh.byte_add(0x594).cast::<i32>().read();
     let (m, size) = match ty {
         0xA => (x(gf(0x858CA0)), x(s).fmul_m(gf(0x858C84))),
-        9 | 2 => (x(gf(0x858CA0)), x(s).fmul_m(gf(0x858B8C))),
-        _ => (x(gf(0x858CE8)), x(s).fmul_m(gf(0x858CB0))),
+        9 | 2 => (x(gf(0x858CA0)), x(s).fmul_m(HALF.get())),
+        _ => (x(ONE_AND_A_HALF.get()), x(s).fmul_m(SEVEN_TENTHS.get())),
     };
     mf(0x10, size.to_f32());
     let ts = gf(0xB7CB5C);
@@ -462,21 +487,21 @@ fn wheel_cloud(this: GPtr<u8>, veh: GPtr<u8>, p: [f32; 3], spin: u8, bright: f32
     let vzt = vzt_x.to_f32();
     let len = vzt_x.fmul_m(vzt).fadd(x(vyt).fmul_m(vyt)).fadd(x(vxt).fmul_m(vxt)).fsqrt();
     let n = ftol32(len.fmul(m)).max(1);
-    let z = f.fadd_m(gf(0x858C98)).fsub_m(gf(0x858CC4)).to_f32();
+    let z = f.fadd_m(FOUR_FIFTHS.get()).fsub_m(ONE_FIFTH.get()).to_f32();
     let nf = xi(n).to_f32();
-    let k = gf(0x858C7C);
+    let k = ONE_OVER_32767.get();
     for i in 0..n {
-        let fx_ = x(gas).fmul_m(vf(0x44)).fmul_m(gf(0x85A708)).to_f32();
+        let fx_ = x(gas).fmul_m(vf(0x44)).fmul_m(MINUS_FORTY.get()).to_f32();
         let vx = xi(rand_at(0x4A_08A9 + site)).fmul_m(k).fmul_m(fx_).to_f32();
-        let fy_ = x(gas).fmul_m(vf(0x48)).fmul_m(gf(0x85A708)).to_f32();
+        let fy_ = x(gas).fmul_m(vf(0x48)).fmul_m(MINUS_FORTY.get()).to_f32();
         let vy = xi(rand_at(0x4A_08DB + site)).fmul_m(k).fmul_m(fy_).to_f32();
         let vz = xi(rand_at(0x4A_08F9 + site))
             .fmul_m(k)
             .fmul_m(z)
-            .fadd_m(gf(0x858CC4))
+            .fadd_m(ONE_FIFTH.get())
             .to_f32();
         let sys = SYS_DUST.get();
-        let t = xi(i).fdiv_m(nf).fsubr_m(gf(0x858624));
+        let t = xi(i).fdiv_m(nf).fsubr_m(ONE.get());
         let ox = x(vxt).fmul(t);
         let oy = x(vyt).fmul(t).to_f32();
         let oz = x(vzt).fmul(t).to_f32();

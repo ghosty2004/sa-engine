@@ -41,6 +41,8 @@ use sa_core::views::Entity;
 use sa_core::views::EntityFlags;
 use sa_stream::views::C2dEffect;
 use sa_core::views::Vector;
+use crate::globals::REC_POS;
+use crate::globals::REC_BASE;
 orig! {
     /// `CCustomRoadsignMgr::RenderRoadsignAtomic(RpAtomic*, const CVector&)` (0x6FF350, cdecl)
     fn render_roadsign_atomic(a: GPtr<u8>, cam: GPtr<u8>) = cdecl 0x6FF350 => unported;
@@ -165,11 +167,11 @@ fn record_deleted(e: GPtr<u8>, ty: u8, pool: usize, size: i32) {
     if REPLAY_MODE.get() != 0 {
         return;
     }
-    let pos = g::<u32>(0x97FB70);
+    let pos = REC_POS.ptr();
     if pos.read().wrapping_add(4) > 0x18690 {
         replay_go_to_next_block();
     }
-    let base = g::<u32>(0x97FB74);
+    let base = REC_BASE.ptr();
     let b: GPtr<u8> = GPtr::from_addr(base.read().wrapping_add(pos.read()) as usize);
     wr::<u8>(b, 0, ty);
     let objs = rd::<u32>(g::<GPtr<u8>>(pool).read(), 0);

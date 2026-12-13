@@ -15,6 +15,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_pop::globals::WANDER_ARG;
+use crate::globals::I_NO_OF_PLAYER_KILLS;
 
 /// `CPedGroups::ms_groups`
 const GROUPS: usize = 0xC09920;
@@ -293,7 +295,7 @@ pub fn groups_process() {
         }
     }
     let was = g::<u8>(0xC098E8);
-    let count = g::<u32>(0xC098EC);
+    let count = I_NO_OF_PLAYER_KILLS.ptr();
     let v: Option<u32> = 'v: {
         if scripts_is_player_on_a_mission() != 0 && was.read() == 0 {
             count.write(0);
@@ -611,7 +613,7 @@ impl PedGroupDefaultTaskAllocatorFollowLimited {
         } else {
             let rnd = sa_core::orig::at_site(0x5F6D47, rand) & 0xFFFF;
             let dir = X87::from_i32(rnd).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::EIGHT.get()).ftol() as u32 as i32;
-            wander_gang_ctor_alloc(t, 4, dir, 5000, 1, g::<u32>(0x86FCB0).read())
+            wander_gang_ctor_alloc(t, 4, dir, 5000, 1, WANDER_ARG.get())
         };
         wr::<GPtr<u8>>(group, 0x2AC, r);
     }

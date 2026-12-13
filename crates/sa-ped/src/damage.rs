@@ -13,6 +13,12 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_damageFactor`
+    pub(crate) static DAMAGE_FACTOR @ 0x8A6260: f32 = 5555.55;
+}
+
 const _: () = assert!(sa_core::layouts::size::CPedDamageResponseCalculator == 0x14);
 
 pub use sa_world::bindings::are_friends;
@@ -152,7 +158,7 @@ pub fn compute_will_force_death(this: GPtr<u8>, ped: GPtr<u8>, _resp: GPtr<u8>) 
 #[hook(addr = 0x4AD430, conv = thiscall, name = "CPedDamageResponseCalculator::AccountForPedDamageStats", expect = "53 56 8B F1 D9 46 04", this = "CPedDamageResponseCalculator")]
 pub fn account_for_ped_damage_stats(this: GPtr<u8>, ped: GPtr<u8>, _resp: GPtr<u8>) {
     // [0x8A6260] is a .data f32 (5555.55, the instant-kill damage)
-    let kill = !x(rd::<f32>(this, 4)).fcom(x(g::<f32>(0x8A6260).read())).test_parity(0x44);
+    let kill = !x(rd::<f32>(this, 4)).fcom(x(DAMAGE_FACTOR.get())).test_parity(0x44);
     let d = if ped_is_player(ped) != 0 {
         x(rd::<f32>(this, 4)).fmul_m(f32::from_bits(0x3EA8_F5C3))
     } else {

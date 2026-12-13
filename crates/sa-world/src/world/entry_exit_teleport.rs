@@ -6,10 +6,11 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use super::common::{g, rd, wr, x, xi};
+use super::common::{rd, wr, x, xi};
 
 use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 use crate::bindings::world_test_sphere_against_world as test_sphere_against_world;
+use crate::globals::SPAWN_POINT;
 
 /// 0.35 (0x3EB33333): the test sphere radius.
 const RADIUS: u32 = 0x3EB3_3333;
@@ -28,7 +29,7 @@ fn blocked(p: [u32; 3]) -> bool {
        route = "L2", hazards = "x87-transcendental",
        note = "fsin/fcos of the angles; the original keeps the loop index in its argument slot")]
 pub fn find_valid_teleport_point(_this: GPtr<u8>, out: GPtr<u8>) {
-    let sp = g::<GPtr<u8>>(0x96_A7C0).read();
+    let sp = SPAWN_POINT.get();
     wr::<u32>(out, 0, rd::<u32>(sp, 0x20));
     wr::<f32>(out, 4, x(rd::<f32>(sp, 0x24)).to_f32());
     wr::<f32>(out, 8, x(rd::<f32>(sp, 0x28)).to_f32());

@@ -28,6 +28,21 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::light::CLOCK_HOURS;
 use sa_core::shared_globals::FIRE_MANAGER;
 use sa_core::shared_globals::THE_TEXT;
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
+use sa_core::timer::TIME_SCALE;
+use sa_core::shared_globals::NUM_MENUS_IN_USE;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `s_bHungryMessageShown`
+    pub(crate) static HUNGRY_MESSAGE_SHOWN @ 0xB9B8F0: u8 = 0;
+    /// `s_LastHungryState`
+    pub(crate) static LAST_HUNGRY_STATE @ 0xB9B8F1: u8 = 0;
+    /// `s_lastTimeHungryStateProcessed`
+    pub(crate) static LAST_TIME_HUNGRY_STATE_PROCESSED @ 0xB9B8F2: u8 = 0;
+    /// `s_lastTimeHungryStateProcessedInitialized`
+    pub(crate) static LAST_TIME_HUNGRY_STATE_PROCESSED_INITIALIZED @ 0xB9B8F4: u32 = 0;
+}
 
 /// `CCamera TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
@@ -264,17 +279,17 @@ pub fn work_out_energy_from_hunger(this: GPtr<u8>) {
     if g::<u8>(0x969174).read() != 0 {
         return;
     }
-    let guard = g::<u32>(0xB9B8F4);
-    let last_hour = g::<u8>(0xB9B8F2);
-    let hungry = g::<u8>(0xB9B8F1);
-    let shown = g::<u8>(0xB9B8F0);
+    let guard = LAST_TIME_HUNGRY_STATE_PROCESSED_INITIALIZED.ptr();
+    let last_hour = LAST_TIME_HUNGRY_STATE_PROCESSED.ptr();
+    let hungry = LAST_HUNGRY_STATE.ptr();
+    let shown = HUNGRY_MESSAGE_SHOWN.ptr();
     let hour = CLOCK_HOURS.ptr();
     if guard.read() & 1 == 0 {
         guard.write(guard.read() | 1);
         last_hour.write(hour.read());
     }
     if rd::<u16>(get_pad(0), 0x10E) != 0
-        || g::<u8>(0xBA82E3).read() != 0
+        || NUM_MENUS_IN_USE.get() != 0
         || CAMERA_WIDE_SCREEN_ON.get() != 0
         || CUTSCENE_RUNNING.get() != 0
         || is_coop_game_going_on() != 0
@@ -590,7 +605,7 @@ fn weapon_group_block(grp: i32) -> i32 {
 
 /// The anim block of assoc group `id` (`ms_aAnimAssocGroups` at [0xB4EA34], 20 bytes each, +0).
 fn group_anim_block(id: i32) -> GPtr<u8> {
-    let t = g::<u32>(0xB4EA34).read();
+    let t = ANIM_ASSOC_GROUPS.ptr().cast::<u32>().read();
     g::<GPtr<u8>>(t.wrapping_add((id as u32).wrapping_mul(20)) as usize).read()
 }
 
@@ -897,7 +912,7 @@ fn player_group(this: GPtr<u8>, off: u32) -> GPtr<u8> {
 pub fn set_initial_state(this: GPtr<u8>, group_created: u32) {
     let player_ped = PlayerPed::from(this);
     clear_drunk_blur();
-    g::<f32>(0xB7CB64).write(1.0);
+    TIME_SCALE.set(1.0);
     let f1c = player_ped.flags().read().bits() | 1;
     let f40 = player_ped.physical_flags().read().bits() | 2;
     player_ped.flags().write(EntityFlags::from_bits_retain(f1c));

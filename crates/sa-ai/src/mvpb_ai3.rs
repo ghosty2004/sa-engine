@@ -27,6 +27,7 @@ use sa_world::bindings::go_to_point_and_stand_still_ctor;
 use sa_world::bindings::physical_get_speed;
 use sa_world::bindings::stand_still_ctor;
 use sa_core::views::Vector;
+use sa_core::rdata::ONE_AT_86FC2C;
 orig! {
     /// `FUN_00664770(CVector* out, CPed*)` (0x664770, `ret 8`): the lean target position
     fn go_to_vehicle_and_lean_target(t: GPtr<u8>, out: GPtr<f32>, ped: Ped) -> GPtr<f32> = thiscall 0x664770 => unported;
@@ -299,7 +300,7 @@ pub fn walk_alongside_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
             let t = if t.is_null() {
                 GPtr::NULL
             } else {
-                let r = f32_of(x(rd::<f32>(g::<u8>(0x86FC2C), 0)).fmul_m(0.5));
+                let r = f32_of(x(rd::<f32>(ONE_AT_86FC2C.ptr().cast::<u8>(), 0)).fmul_m(0.5));
                 seek_entity_xy_offset_ctor(
                     t,
                     rd::<GPtr<u8>>(this, 0xC),

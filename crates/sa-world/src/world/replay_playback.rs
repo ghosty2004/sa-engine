@@ -8,21 +8,31 @@ use sa_core::{hook, orig};
 
 use super::common::{find_player_vehicle, g, rd};
 use sa_core::shared_globals::FIRE_MANAGER;
+use crate::globals::REPLAY_ENABLED;
+use crate::globals::DO_LOAD_SCENE_WHEN_DONE;
+use crate::globals::FRAMES_ACTIVE;
+use crate::globals::ALLOW_LOOK_AROUND;
+use crate::globals::REINIT_WHEN_DONE;
+use crate::globals::STORED_CAM;
+use crate::globals::FIXED_Z;
+use crate::globals::FIXED_Y;
+use crate::globals::FIXED_X;
+use crate::globals::PLAYBACK;
+use sa_core::save::CURR_LEVEL;
+use sa_core::shared_globals::INTERPOLATION_VALUE;
 
 sa_core::globals! {
     list GLOBALS;
+    /// `OldRadioStation`
+    pub(crate) static OLD_RADIO_STATION @ 0x97FABC: i32 = 0;
+    /// `LoadScene`
+    pub(crate) static LOAD_SCENE @ 0x97FAC0: u32 = 0;
+    /// `WeatherInterpolationValue`
+    pub(crate) static WEATHER_INTERPOLATION_VALUE @ 0x97FAE4: u32 = 0;
 }
 
 pub const MODE_RECORD: u8 = 0;
 pub const MODE_PLAYBACK: u8 = 1;
-/// `CReplay::bDoLoadSceneWhenDone` (u8) and the three dwords of the load-scene position (0x97FAC0..)
-const DO_LOAD_SCENE_WHEN_DONE: usize = 0x97FACC;
-/// The byte that asks for `Init` + `MarkEverythingAsNew` after playback (0x97FAE1)
-const REINIT_WHEN_DONE: usize = 0x97FAE1;
-/// The radio station saved when the replay started (0x97FABC)
-const OLD_RADIO_STATION: usize = 0x97FABC;
-/// `CGame::currLevel`, `CGame::currArea`
-const CURR_LEVEL: usize = 0xB7290C;
 const CURR_AREA: usize = 0xB7_2914;
 /// `TheCamera`, `gFireManager`, `AudioEngine`
 const THE_CAMERA: usize = 0xB6F028;
@@ -82,8 +92,6 @@ const PLAYER_INFO_CLEARED: [usize; 4] = [4, 8, 0xC, 0x184];
 /// `CWorld::Players[0]` and its saved copy.
 const PLAYER_INFO: usize = 0xB7_CD98;
 const STORED_PLAYER_INFO: usize = 0xA4_30B0;
-/// `CReplay::pStoredCam`.
-const STORED_CAM: usize = 0x97_FAF8;
 /// The size of `TheCamera` in dwords.
 const CAMERA_DWORDS: usize = 0x35E;
 
@@ -102,17 +110,17 @@ pub fn finish_playback() {
         return;
     }
     restore_stuff_from_mem();
-    let load = g::<u8>(DO_LOAD_SCENE_WHEN_DONE).read();
+    let load = DO_LOAD_SCENE_WHEN_DONE.get();
     REPLAY_MODE.set(MODE_RECORD);
     if load != 0 {
-        let mut v = [g::<u32>(0x97FAC8).read(), g::<u32>(0x97FAC4).read(), g::<u32>(0x97FAC0).read()];
+        let mut v = [g::<u32>(0x97FAC8).read(), g::<u32>(0x97FAC4).read(), LOAD_SCENE.get()];
         let p = GPtr::from_raw(v.as_mut_ptr());
-        g::<u32>(CURR_LEVEL).write(get_level_from_position(p.cast::<f32>()) as u32);
+        CURR_LEVEL.set(get_level_from_position(p.cast::<f32>()) as u32);
         sort_out_collision_after_load();
         load_scene(p);
     }
-    let reinit = g::<u8>(REINIT_WHEN_DONE).read();
-    g::<u8>(DO_LOAD_SCENE_WHEN_DONE).write(0);
+    let reinit = REINIT_WHEN_DONE.get();
+    DO_LOAD_SCENE_WHEN_DONE.set(0);
     if reinit != 0 {
         replay_init();
         mark_everything_as_new();
@@ -129,7 +137,7 @@ pub fn finish_playback() {
     if !find_player_vehicle(-1, 0).is_null() {
         let veh = find_player_vehicle(-1, 0);
         turn_on_radio_for_vehicle(veh.byte_add(0x138));
-        audio_retune_radio(ae, u32::from(g::<u8>(OLD_RADIO_STATION).read()));
+        audio_retune_radio(ae, u32::from(OLD_RADIO_STATION.ptr().cast::<u8>().read()));
     }
 }
 
@@ -137,7 +145,7 @@ pub fn finish_playback() {
 #[hook(addr = 0x45B160, conv = cdecl, name = "CReplay::EnableReplays", expect = "E9 5B DA 10 01",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn enable_replays() {
-    g::<u8>(0x8A6160).write(1);
+    REPLAY_ENABLED.set(1);
 }
 
 /// `CReplay::RestoreStuffFromMem()` (0x45ECD0, cdecl). Every pool ped (stride 0x7C4) and vehicle (0xA18) made for the
@@ -173,12 +181,12 @@ pub fn replay_restore_stuff_from_mem() {
             i += 1;
         }
     }
-    let stored = g::<GPtr<u32>>(STORED_CAM).read();
+    let stored = STORED_CAM.get();
     for k in 0..CAMERA_DWORDS {
         g::<u32>(THE_CAMERA + 4 * k).write(stored.wrapping_index(k as i32).read());
     }
     crt_free_8214bd(stored.cast());
-    g::<u32>(STORED_CAM).write(0);
+    STORED_CAM.ptr().cast::<u32>().write(0);
     super::frontier_c::player_info_assign(GPtr::from_addr(PLAYER_INFO), GPtr::from_addr(STORED_PLAYER_INFO));
     for (live, stored) in TIMER_CELLS.into_iter().chain(POPULATION_CELLS) {
         g::<u32>(live).write(g::<u32>(stored).read());
@@ -192,7 +200,7 @@ pub fn replay_restore_stuff_from_mem() {
     set_game_clock(u32::from(hours), u32::from(minutes), 0);
     OLD_WEATHER_TYPE.set((g::<u16>(0x97_FAEC).read()) as i16);
     NEW_WEATHER_TYPE.set((g::<u16>(0x97_FAE8).read()) as i16);
-    g::<u32>(0xC8_130C).write(g::<u32>(0x97_FAE4).read());
+    INTERPOLATION_VALUE.ptr().cast::<u32>().write(WEATHER_INTERPOLATION_VALUE.get());
     sa_core::game::CURR_AREA.set((u32::from(g::<u8>(0x97_FAB8).read())) as i32);
 }
 
@@ -207,7 +215,7 @@ pub fn replay_restore_stuff_from_mem() {
 pub fn replay_store_stuff_in_mem() {
     use sa_core::bindings::crt_new_821195;
     let stored = crt_new_821195((CAMERA_DWORDS * 4) as u32).cast::<u32>();
-    g::<GPtr<u32>>(STORED_CAM).write(stored);
+    STORED_CAM.set(stored);
     for k in 0..CAMERA_DWORDS {
         stored.wrapping_index(k as i32).write(g::<u32>(THE_CAMERA + 4 * k).read());
     }
@@ -224,7 +232,7 @@ pub fn replay_store_stuff_in_mem() {
     g::<u8>(0x97_FAEE).write(CLOCK_MINUTES.get());
     g::<u16>(0x97_FAEC).write(OLD_WEATHER_TYPE.get() as u16);
     g::<u16>(0x97_FAE8).write(NEW_WEATHER_TYPE.get() as u16);
-    g::<u32>(0x97_FAE4).write(g::<u32>(0xC8_130C).read());
+    WEATHER_INTERPOLATION_VALUE.set(INTERPOLATION_VALUE.ptr().cast::<u32>().read());
 }
 
 /// `CReplay::TriggerPlayback(eReplayCamMode mode, CVector fixedCamPos, bool loadScene)` (stub 0x4600F0 → 0x156D320,
@@ -265,17 +273,17 @@ pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     special_fx_replay_started();
     g::<u8>(0x97_FB30).write(mode as u8);
     REPLAY_MODE.set(MODE_PLAYBACK);
-    g::<f32>(0x97_FB2C).write(x);
-    g::<f32>(0x97_FB28).write(y);
-    g::<f32>(0x97_FB24).write(z);
-    g::<u8>(REINIT_WHEN_DONE).write(0);
-    g::<u8>(0x97_FAE0).write(1);
-    g::<u32>(0x97_FAD0).write(0);
+    FIXED_X.set(x);
+    FIXED_Y.set(y);
+    FIXED_Z.set(z);
+    REINIT_WHEN_DONE.set(0);
+    ALLOW_LOOK_AROUND.set(1);
+    FRAMES_ACTIVE.set(0);
     if find_player_vehicle(-1, 0).is_null() {
-        g::<u32>(OLD_RADIO_STATION).write(0);
+        OLD_RADIO_STATION.ptr().cast::<u32>().write(0);
     } else {
         let station = radio_get_current_radio_station_id_call(GPtr::from_addr(0x8C_B6F8));
-        g::<i32>(OLD_RADIO_STATION).write(i32::from(station as i8));
+        OLD_RADIO_STATION.set(i32::from(station as i8));
         audio_stop_radio(GPtr::from_addr(AUDIO_ENGINE), 0, 0);
     }
     g::<u8>(0x97_FAB8).write(g::<u8>(CURR_AREA).read());
@@ -286,7 +294,7 @@ pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     }
     g::<u8>(0x97_FB6C).write(slot as u8);
     g::<u32>(0x97_FB68).write((BUFFERS + BUFFER_SIZE * slot as usize) as u32);
-    g::<u32>(0x97_FB64).write(0);
+    PLAYBACK.set(0);
     object_delete_all_temp_objects_in_area(0.0, 0.0, 0.0, f32::from_bits(0x4974_23FE));
     replay_store_stuff_in_mem();
     initialise_ped_pool_conversion_table();
@@ -296,20 +304,20 @@ pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     replay_stream_all_necessary_cars_and_peds();
     PLAYER0_PED.set(create_player_ped());
     if keep_scene as u8 == 0 {
-        g::<u8>(DO_LOAD_SCENE_WHEN_DONE).write(1);
+        DO_LOAD_SCENE_WHEN_DONE.set(1);
         let matrix = g::<GPtr<u8>>(THE_CAMERA + 0x14).read();
         let pos = if matrix.is_null() { GPtr::<u8>::from_addr(THE_CAMERA + 4) } else { matrix.byte_add(0x30) };
         g::<u32>(0x97_FAC8).write(rd::<u32>(pos, 0));
         g::<u32>(0x97_FAC4).write(rd::<u32>(pos, 4));
-        g::<u32>(0x97_FAC0).write(rd::<u32>(pos, 8));
+        LOAD_SCENE.set(rd::<u32>(pos, 8));
         let mut focus = [0u32; 3];
         let p = GPtr::from_raw(focus.as_mut_ptr());
         super::replay_setup::find_first_focus_coordinate(p.cast());
-        g::<u32>(CURR_LEVEL).write(get_level_from_position(p.cast::<f32>()) as u32);
+        CURR_LEVEL.set(get_level_from_position(p.cast::<f32>()) as u32);
         sort_out_collision_after_load();
         load_scene(p);
     } else {
-        g::<u8>(DO_LOAD_SCENE_WHEN_DONE).write(0);
+        DO_LOAD_SCENE_WHEN_DONE.set(0);
     }
     weapon_effects_clear_cross_hairs();
     explosion_clear_all();

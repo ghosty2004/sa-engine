@@ -6,9 +6,8 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use crate::globals::ON_A_MISSION_FLAG;
 
-/// `CTheScripts::OnAMissionFlag` (offset into the script space) and `CTheScripts::ScriptSpace`
-const ON_A_MISSION_FLAG: usize = 0xA476AC;
 const SCRIPT_SPACE: usize = 0xA49960;
 const PLAYERS: usize = 0xB7CD98;
 
@@ -20,7 +19,7 @@ orig! {
 }
 
 fn mission_flag_cell() -> GPtr<u32> {
-    GPtr::from_addr(SCRIPT_SPACE + GPtr::<u32>::from_addr(ON_A_MISSION_FLAG).read() as usize)
+    GPtr::from_addr(SCRIPT_SPACE + ON_A_MISSION_FLAG.get() as usize)
 }
 
 /// `CRunningScript::DoDeathArrestCheck()` (stub 0x485A50 → body 0x1564F00, thiscall). Nothing unless
@@ -36,7 +35,7 @@ fn mission_flag_cell() -> GPtr<u32> {
 #[hook(addr = 0x485A50, conv = thiscall, name = "CRunningScript::DoDeathArrestCheck", expect = "E9 AB F4 0D 01",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn do_death_arrest_check(this: GPtr<u8>) {
-    if this.byte_add(0xD3).read() == 0 || GPtr::<u32>::from_addr(ON_A_MISSION_FLAG).read() == 0 {
+    if this.byte_add(0xD3).read() == 0 || ON_A_MISSION_FLAG.get() == 0 {
         return;
     }
     if mission_flag_cell().read() != 1 {

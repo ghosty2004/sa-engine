@@ -20,6 +20,33 @@ use sa_core::rdata::FOUR_FIFTHS;
 use sa_core::rdata::ONE_FIFTH;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TEN;
+use sa_core::rdata::THREE;
+use sa_core::rdata::SIX;
+use sa_core::rdata::FIVE_HUNDRED;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::TWELVE;
+use sa_core::rdata::MINUS_ONE_TENTH;
+use sa_core::rdata::THREE_QUARTERS;
+use sa_core::rdata::ONE_OVER_10000;
+use sa_core::rdata::MINUS_HUNDRED;
+use sa_core::rdata::ONE_AND_A_QUARTER;
+use sa_core::rdata::ONE_THOUSAND_SIX_HUNDRED;
+use sa_core::rdata::NINETY;
+use sa_core::rdata::MINUS_FIFTY;
+use sa_core::rdata::FOUR_THIRDS;
+use sa_core::rdata::ONE_SIXTH;
+use sa_core::rdata::ZERO_POINT_0055555557;
+use crate::data::MINUS_ONE_HUNDRED;
+use crate::data::MINUS_ONE_HUNDRED_8AE600;
+use crate::data::TWO_8AE610;
+use crate::data::ZERO_POINT_FOUR;
+use sa_world::globals::MI_GRASSHOUSE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -122,11 +149,11 @@ fn clamp_below(v: X87, k: f32) -> X87 {
 /// intermediate) and the speed term `max'(v, [0x858F34])` (`v` kept only when greater; the caller
 /// multiplies it by [0x858C98]). `flag` multiplies `v` by [0x85F0A0] first.
 fn loop_volume_and_speed(v: X87, flag: u32) -> (f32, X87) {
-    let v = if flag as u8 != 0 { v.fmul_m(c(0x85F0A0)) } else { v };
-    let w = clamp_below(x(c(0x85F09C)).fmul(v), c(0x858624));
-    let vol = f32_of(X87::lg2().fyl2x(w).fmul_m(c(0x858BA4)).fadd(xi(volume_offset())));
-    let v = if v.fcom(x(c(0x858F34))).test_any(0x41) {
-        x(c(0x858F34))
+    let v = if flag as u8 != 0 { v.fmul_m(ONE_SIXTH.get()) } else { v };
+    let w = clamp_below(x(FOUR_THIRDS.get()).fmul(v), ONE.get());
+    let vol = f32_of(X87::lg2().fyl2x(w).fmul_m(TWENTY.get()).fadd(xi(volume_offset())));
+    let v = if v.fcom(x(THREE_QUARTERS.get())).test_any(0x41) {
+        x(THREE_QUARTERS.get())
     } else {
         v
     };
@@ -182,11 +209,11 @@ impl AeCollisionAudioEntity {
             LoopSpeed::None => x(ZERO.get()),
         };
         let k = xi(surface_row_i32(a, 0xC)).fmul(xi(surface_row_i32(b, 0xC)));
-        let v = clamp_below(v.fmul(k).fmul_m(c(0x858FC4)).fmul_m(c(0x858B3C)), c(0x858624));
+        let v = clamp_below(v.fmul(k).fmul_m(ONE_OVER_10000.get()).fmul_m(THREE.get()), ONE.get());
         let (vol, v) = loop_volume_and_speed(v, flag);
         let spd = f32_of(v.fmul_m(FOUR_FIFTHS.get()));
         let snd: GPtr<u8> = g(sound as usize);
-        approach(snd, 0x14, vol, c(0x858624));
+        approach(snd, 0x14, vol, ONE.get());
         approach(snd, 0x1C, spd, c(0x858B1C));
         let pv = Vector::from(g::<u8>(posn as usize));
         sound_set_position(snd.addr() as u32, pv.x().read().to_bits(), pv.y().read().to_bits(), pv.z().read().to_bits());
@@ -241,12 +268,12 @@ impl AeCollisionAudioEntity {
             LoopSpeed::None => None,
         };
         let mut vol = f32::from_bits(0xC2C8_0000); // -100.0
-        let floor = x(c(0x858F34));
+        let floor = x(THREE_QUARTERS.get());
         let v = match speed {
             Some(sp) if sp.fcom(x(ZERO.get())).test_parity(0x44) => {
                 let k = xi(surface_row_i32(a, 0xC)).fmul(xi(surface_row_i32(b, 0xC)));
                 let v = clamp_below(
-                    sp.fmul(k).fmul_m(c(0x858FC4)).fsqrt().fmul_m(c(0x858B3C)),
+                    sp.fmul(k).fmul_m(ONE_OVER_10000.get()).fsqrt().fmul_m(THREE.get()),
                     THREE_TENTHS.get(),
                 );
                 let (vl, v) = loop_volume_and_speed(v, flag);
@@ -326,7 +353,7 @@ impl AeCollisionAudioEntity {
                 if audio_hardware().is_sound_bank_loaded(0x128, 0x1D) == 0 {
                     break;
                 }
-                impulse = f32_of(x(impulse).fmul_m(c(0x858C80)));
+                impulse = f32_of(x(impulse).fmul_m(rdata::FIVE.get()));
             } else {
                 if sb == 0xC0 {
                     break;
@@ -349,11 +376,11 @@ impl AeCollisionAudioEntity {
             if id as u16 == 0xFFFF {
                 continue;
             }
-            let mut v = xi(surface_row_i32(sb, 0xC)).fmul_m(impulse).fmul_m(c(0x858C58));
+            let mut v = xi(surface_row_i32(sb, 0xC)).fmul_m(impulse).fmul_m(ONE_HUNDREDTH.get());
             if sa == 0xBC && sb == 0x3E {
-                v = v.fmul_m(c(0x85862C));
+                v = v.fmul_m(TEN.get());
             }
-            let v = v.fmul_m(c(0x858B58));
+            let v = v.fmul_m(FIVE_HUNDRED.get());
             let vf = f32_of(v);
             let first = x87_floor_ftol(v.to_f64()) as u16 as i16;
             let n: i32 = if first > 100 {
@@ -367,13 +394,13 @@ impl AeCollisionAudioEntity {
             }
             let level = surface_row_i32(sa, 8);
             let d = pos as u16 as i16 as i32;
-            let mut vol = xi(volume_offset()).fsub_m(c(0x858B3C));
+            let mut vol = xi(volume_offset()).fsub_m(THREE.get());
             if d > level {
                 let ratio = xi(100i32.wrapping_sub(d)).fdiv(xi(100i32.wrapping_sub(level)));
                 pos = level as u16 as u32;
-                vol = vol.fadd(X87::lg2().fyl2x(ratio).fmul_m(c(0x858BA4)));
+                vol = vol.fadd(X87::lg2().fyl2x(ratio).fmul_m(TWENTY.get()));
             }
-            if !vol.fcom(x(c(0x859014))).test_parity(0x41) {
+            if !vol.fcom(x(MINUS_HUNDRED.get())).test_parity(0x41) {
                 continue;
             }
             let pv = Vector::from(g::<u8>(posn as usize));
@@ -426,7 +453,7 @@ fn report_surface(e: GPtr<u8>, other: u32, normal: u32, cur: u8, fric_surface: u
                 .fmul_m(n.z().read())
                 .fadd(fl(m, 0x24).fmul_m(n.y().read()))
                 .fadd(fl(m, 0x20).fmul_m(n.x().read()));
-            if !d.fcom(x(c(0x858CC8))).test_any(0x41) {
+            if !d.fcom(x(THREE_FIFTHS.get())).test_any(0x41) {
                 if bike {
                     return 0xBC;
                 }
@@ -449,7 +476,7 @@ fn report_surface(e: GPtr<u8>, other: u32, normal: u32, cur: u8, fric_surface: u
         0xC1
     } else if m == g::<u16>(0x8CD77C).read() as i32 {
         0xC2
-    } else if m == g::<u16>(0x8CD6F4).read() as i32 {
+    } else if m == MI_GRASSHOUSE.get() as i32 {
         0xAF
     } else if m == g::<u16>(0x8CD780).read() as i32 {
         0x2B
@@ -530,7 +557,7 @@ fn magnitude_at(e: GPtr<u8>, off: isize) -> X87 {
 /// -> 1.0 (the literal 0x3F800000), `0.0 > v` -> 0, otherwise (NaN included) unchanged. The third
 /// compare of the longer variants repeats the first one and cannot change the result.
 fn clamp01(v: f32) -> f32 {
-    if x(c(0x858624)).fcom(x(v)) == sa_math::x87::Cmp::Less {
+    if x(ONE.get()).fcom(x(v)) == sa_math::x87::Cmp::Less {
         f32::from_bits(0x3F80_0000)
     } else if !x(ZERO.get()).fcom(x(v)).test_any(0x41) {
         0.0
@@ -584,7 +611,7 @@ impl AePedAudioEntity {
 
 /// `AudioLog10(v) * [0x858BA4] + base` and `[k] * v + [add]`, both stored (one wind-rush source).
 fn wind_volume_speed(v: f32, base: f32, k: usize, add: usize) -> (f32, f32) {
-    let vol = f32_of(crate::utility::audio_log10(v).fmul_m(c(0x858BA4)).fadd_m(base));
+    let vol = f32_of(crate::utility::audio_log10(v).fmul_m(TWENTY.get()).fadd_m(base));
     (vol, f32_of(x(c(k)).fmul_m(v).fadd_m(c(add))))
 }
 
@@ -661,7 +688,7 @@ impl AePedAudioEntity {
             };
             (vol, speed) = wind_volume_speed(s, base, 0xB613C0, 0x8AE668);
         }
-        let speed = f32_of(x(HALF_8AE644.get()).fmul_m(a1).fadd_m(c(0x858624)).fmul_m(speed));
+        let speed = f32_of(x(HALF_8AE644.get()).fmul_m(a1).fadd_m(ONE.get()).fmul_m(speed));
         let t = x(FOUR.get())
             .fmul_m(a1)
             .fadd_m(vol)
@@ -681,7 +708,7 @@ impl AePedAudioEntity {
             self.field_158().write(f32_of(t));
         }
         let v = self.field_158().read();
-        if !x(v).fcom(x(c(0x859014))).test_parity(0x41) {
+        if !x(v).fcom(x(MINUS_HUNDRED.get())).test_parity(0x41) {
             self.twin_loop_sound_entity().stop_sound_and_forget();
             return;
         }
@@ -701,9 +728,6 @@ orig! {
     }
 }
 
-/// `CAEWeatherAudioEntity::m_sfRainVolume` (0x8CC30C) and `m_snLastRainDropSoundID` (0x8CC310, int16)
-const RAIN_VOLUME: usize = 0x8CC30C;
-const LAST_RAIN_DROP_ID: usize = 0x8CC310;
 /// The two rain twin loops (`m_sfRainTwinLoopSoundEntity` and its neighbour, 0xA8 bytes each).
 const RAIN_TWIN_1: usize = 0xB6BB18;
 const RAIN_TWIN_2: usize = 0xB6BBC0;
@@ -774,7 +798,7 @@ fn weather_rain_drop(this: GPtr<u8>, local: &mut StackSound, a: [u32; 3], b: [u3
     );
     wr::<u16>(sp, 0x56, 3);
     sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, sp.addr() as u32);
-    g::<u16>(LAST_RAIN_DROP_ID).write(id as u16);
+    SN_LAST_RAIN_DROP_SOUND_ID.ptr().cast::<u16>().write(id as u16);
 }
 
 /// One rain twin loop: not playing (+0x88 == 0) -> bank 0x69 in slot 6 or `LoadSoundBank(0x69, 6)` and
@@ -792,7 +816,7 @@ fn weather_rain_twin(
     drop_alt: [u32; 3],
 ) -> bool {
     let tw = g::<u8>(twin);
-    let vol = g::<u32>(RAIN_VOLUME).read();
+    let vol = SF_RAIN_VOLUME.ptr().cast::<u32>().read();
     if rd::<u16>(tw, 0x88) == 0 {
         if audio_hardware().is_sound_bank_loaded(0x69, 6) == 0 {
             audio_hardware().load_sound_bank(0x69, 6);
@@ -872,7 +896,7 @@ impl AeWeatherAudioEntity {
             && g::<u32>(CURR_AREA).read() == 0;
         let t = if raining {
             if x(SF_RAIN_VOLUME.get())
-                .fcom(x(c(0x859B60)))
+                .fcom(x(MINUS_FIFTY.get()))
                 .test_any(0x41)
             {
                 SF_RAIN_VOLUME.set(f32::from_bits(0xC248_0000));
@@ -881,11 +905,11 @@ impl AeWeatherAudioEntity {
             if v.fcom(x(ZERO.get())).test_any(0x41) {
                 v = x(ZERO.get());
             }
-            let v = v.fmul_m(c(0x8595F0));
+            let v = v.fmul_m(ONE_AND_A_QUARTER.get());
             let off = rd::<i8>(g(AUDIO_EVENT_VOLUMES.get() as usize), 0x8F) as i32;
-            xi(off).fadd(X87::lg2().fyl2x(v).fmul_m(c(0x858BA4)))
+            xi(off).fadd(X87::lg2().fyl2x(v).fmul_m(TWENTY.get()))
         } else {
-            x(c(0x859014))
+            x(MINUS_HUNDRED.get())
         };
         let cur = SF_RAIN_VOLUME.get();
         let step = HALF.get();
@@ -900,12 +924,12 @@ impl AeWeatherAudioEntity {
             let v = if !n.fcom(t).test_parity(0x05) { n } else { t };
             SF_RAIN_VOLUME.set(f32_of(v));
         }
-        if !t.fcom(x(c(0x859014))).test_parity(0x44)
+        if !t.fcom(x(MINUS_HUNDRED.get())).test_parity(0x44)
             && !x(SF_RAIN_VOLUME.get())
-                .fcom(x(c(0x859B60)))
+                .fcom(x(MINUS_FIFTY.get()))
                 .test_parity(0x41)
         {
-            g::<u32>(RAIN_VOLUME).write(0xC2C8_0000);
+            SF_RAIN_VOLUME.ptr().cast::<u32>().write(0xC2C8_0000);
             if g::<u16>(RAIN_TWIN_1 + 0x88).read() != 0 {
                 AeTwinLoopSoundEntity::from(S_RAIN_SOUND_L.ptr()).stop_sound_and_forget();
             }
@@ -935,8 +959,8 @@ impl AeWeatherAudioEntity {
 /// `CAEPedAudioEntity::HandlePedHit` (0x4E1FE5, 0x4E2077).
 #[hook(addr = 0x4DA510, conv = cdecl, name = "FUN_004da510", expect = "0F B6 44 24 04 C1 E0 04")]
 pub fn collision_surface_volume(surface: u32) -> X87 {
-    let v = xi(surface_row_i32(surface as u8, 0xC)).fmul_m(c(0x858C58));
-    X87::lg2().fyl2x(v).fmul_m(c(0x858BA4))
+    let v = xi(surface_row_i32(surface as u8, 0xC)).fmul_m(ONE_HUNDREDTH.get());
+    X87::lg2().fyl2x(v).fmul_m(TWENTY.get())
 }
 
 orig! {
@@ -986,7 +1010,7 @@ fn too_far_from_camera(ped: GPtr<u8>) -> bool {
     let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
     vector_sub(dp, entity_position(ped), camera_position());
     let m = X87::from_f64_exact(vector_magnitude_sqr_st0(dp.cast::<u8>()).to_f64());
-    !m.fcom(x(c(0x859600))).test_any(0x41)
+    !m.fcom(x(ONE_THOUSAND_SIX_HUNDRED.get())).test_any(0x41)
 }
 
 /// The conversation context of a ped by its type (+0x598 0x16 or 5 -> `female`, else `male`).
@@ -1499,12 +1523,12 @@ impl AeCollisionAudioEntity {
             } else if surface_is_audio_water(si, su) != 0 {
                 let id = bullet_hit_id(self.into(), 0x10, 0x12);
                 max_distance = 0x4000_0000;
-                vol = f32_of(x(vol).fadd_m(c(0x858B44)));
+                vol = f32_of(x(vol).fadd_m(SIX.get()));
                 id
             } else if surface_is_audio_wood(si, su) != 0 {
                 bullet_hit_id(self.into(), 0x13, 0x15)
             } else if surface_is_audio_metal(si, su) != 0 {
-                let p = f32_of(x(c(0x85991C)).fsub_m(f32::from_bits(angle)).fmul_m(c(0x85F0AC)));
+                let p = f32_of(x(NINETY.get()).fsub_m(f32::from_bits(angle)).fmul_m(ZERO_POINT_0055555557.get()));
                 if ae_resolve_probability(p) != 0 {
                     bullet_hit_id(self.into(), 0xA, 0xC)
                 } else {
@@ -1582,12 +1606,12 @@ use sa_render::weather::RAIN;
 fn splash_volume_term(phys: GPtr<u8>) -> X87 {
     let term = || {
         let inline = magnitude_at(phys, 0x44);
-        let m = if !inline.fcom(x(c(0x858CC8))).test_parity(0x05) {
+        let m = if !inline.fcom(x(THREE_FIFTHS.get())).test_parity(0x05) {
             X87::from_f64_exact(vector_magnitude_st0(GPtr::<u8>::cast::<u32>(phys.byte_add(0x44))))
         } else {
-            x(c(0x858CC8))
+            x(THREE_FIFTHS.get())
         };
-        X87::lg2().fyl2x(m.fmul_m(ONE_AND_TWO_THIRDS.get())).fmul_m(c(0x858BA4))
+        X87::lg2().fyl2x(m.fmul_m(ONE_AND_TWO_THIRDS.get())).fmul_m(TWENTY.get())
     };
     if !term().fcom(x(MINUS_EIGHTEEN.get())).test_any(0x41) {
         term()
@@ -1612,8 +1636,8 @@ impl AeCollisionAudioEntity {
         let phys: GPtr<u8> = g(physical as usize);
         let force = force as u8 != 0;
         let vol_arg = f32::from_bits(volume);
-        let rising = !x(rd::<f32>(phys, 0x4C)).fcom(x(c(0x858EF4))).test_any(0x41);
-        let check_playing = if rising && !x(vol_arg).fcom(x(c(0x859014))).test_parity(0x44) {
+        let rising = !x(rd::<f32>(phys, 0x4C)).fcom(x(MINUS_ONE_TENTH.get())).test_any(0x41);
+        let check_playing = if rising && !x(vol_arg).fcom(x(MINUS_HUNDRED.get())).test_parity(0x44) {
             if !force {
                 return;
             }
@@ -1646,14 +1670,14 @@ impl AeCollisionAudioEntity {
                 if !force || GPtr::<u8>::addr(intelligence_get_task_swim(g(rd::<u32>(phys, 0x47C) as usize))) as u32 != 0 {
                     return;
                 }
-                base = f32_of(x(base).fsub_m(c(0x858B44)));
+                base = f32_of(x(base).fsub_m(SIX.get()));
             } else {
-                base = f32_of(x(base).fsub_m(c(0x858CCC)));
+                base = f32_of(x(base).fsub_m(TWELVE.get()));
             }
             time = time.wrapping_add(0xA6);
             (0x3FA1_47AE, 2)
         };
-        let v = if !x(vol_arg).fcom(x(c(0x859014))).test_any(0x41) {
+        let v = if !x(vol_arg).fcom(x(MINUS_HUNDRED.get())).test_any(0x41) {
             x(base).fadd_m(vol_arg)
         } else {
             splash_volume_term(phys).fadd_m(base)
@@ -1703,7 +1727,7 @@ impl AeCollisionAudioEntity {
         self.temp_sound().event().write(event as i32);
         let mut t = xi(time as i32);
         if (time as i32) < 0 {
-            t = t.fadd_m(c(0x858C54));
+            t = t.fadd_m(TWO_TO_THE_32.get());
         }
         self.temp_sound().client_variable().write(f32_of(t));
         sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, s.ptr().addr() as u32);
@@ -1716,7 +1740,7 @@ impl AeCollisionAudioEntity {
 /// negative, stored as f32.
 fn u32_to_f32(v: u32) -> f32 {
     let t = xi(v as i32);
-    f32_of(if (v as i32) < 0 { t.fadd_m(c(0x858C54)) } else { t })
+    f32_of(if (v as i32) < 0 { t.fadd_m(TWO_TO_THE_32.get()) } else { t })
 }
 
 /// One ped-audio sound through the member sound (+8): `Initialise(slot, id, this, ped position,
@@ -1854,7 +1878,7 @@ impl AeWeaponAudioEntity {
             return;
         }
         let vol = volume_offset_at(event as i32 as isize) as f32;
-        weapon_physical_sound(self.into(), physical, 5, 0x51, f32_of(x(vol).fsub_m(c(0x858B44))), 0xD);
+        weapon_physical_sound(self.into(), physical, 5, 0x51, f32_of(x(vol).fsub_m(SIX.get())), 0xD);
         if !bank_ready_or_load(0x27, 2) {
             return;
         }
@@ -1992,11 +2016,11 @@ impl AePedAudioEntity {
         {
             return;
         }
-        self.volume2().write(f32::from_bits(g::<u32>(0x8AE5F0).read()));
-        self.volume1().write(f32::from_bits(g::<u32>(0x8AE600).read()));
+        self.volume2().write(f32::from_bits(MINUS_ONE_HUNDRED.ptr().cast::<u32>().read()));
+        self.volume1().write(f32::from_bits(MINUS_ONE_HUNDRED_8AE600.ptr().cast::<u32>().read()));
         self.jet_pack_playing().write(true);
-        self.volume3().write(f32::from_bits(g::<u32>(0x8AE610).read()));
-        self.jet_pack_sound_speed_mult().write(f32::from_bits(g::<u32>(0x8AE618).read()));
+        self.volume3().write(f32::from_bits(TWO_8AE610.ptr().cast::<u32>().read()));
+        self.jet_pack_sound_speed_mult().write(f32::from_bits(ZERO_POINT_FOUR.ptr().cast::<u32>().read()));
         for (slot, id, off) in [(0x13u32, 0x1Au32, 0x9Cisize), (5, 0xA, 0xA0), (0, 0, 0xA4)] {
             let p = Vector::from(entity_position(g(self.ped().bits().read() as usize)));
             let s = self.temp_sound();

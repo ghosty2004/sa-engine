@@ -25,6 +25,13 @@ use crate::views::TaskComplexMedicTreatInjuredPed;
 use crate::views::TaskComplexKillPedGroupOnFoot;
 use crate::views::TaskComplexArrestPed;
 use sa_core::views::EntityFlags;
+use sa_core::rdata::FIFTY_FOUR;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
+use sa_core::rdata::ONE_EIGHTH_AT_86F444;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_core::rdata::TWO_AT_86FC88;
 orig! {
     /// `CTaskComplexTreatAccident::Constructor(CAccident*)` (0x658AB0, `ret 4`)
     fn treat_accident_ctor(t: GPtr<u8>, accident: u32) -> GPtr<u8> = thiscall 0x658AB0 => unported;
@@ -77,7 +84,7 @@ pub fn cop_in_car_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8>
                     (0x2B, xi(find_police_car_speed(veh())).to_f32())
                 }
             } else {
-                let speed = x(rd::<f32>(rd::<GPtr<u8>>(veh(), 0x384), 0x88)).fmul_m(g::<f32>(0x858C94).read()).to_f32();
+                let speed = x(rd::<f32>(rd::<GPtr<u8>>(veh(), 0x384), 0x88)).fmul_m(FIFTY_FOUR.get()).to_f32();
                 if in_vehicle(target()) {
                     let r = (sa_core::crt::rand_at(0x68CC57) & 3) as i8;
                     (if r < 2 { 4 } else { 2 }, speed)
@@ -121,7 +128,7 @@ pub fn medic_treat_injured_ped_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<
         0x2C6 => new_task(0x3C, |m| drive_to_point_ctor(m, veh(), this.byte_add(0x1C), 0x41F00000, 0, u32::MAX, 0xBF800000, 2)),
         0x2C7 => new_task(0x24, |m| car_drive_wander_ctor(m, veh(), 2, 30.0)),
         0x387 => new_task(0x28, |m| {
-            let (r, s) = (g::<f32>(0x86F444).read(), g::<f32>(0x86FC88).read());
+            let (r, s) = (ONE_EIGHTH_AT_86F444.get(), TWO_AT_86FC88.get());
             go_to_point_and_stand_still_ctor(m, 6, this.byte_add(0x1C).cast(), r, s, 0, 0)
         }),
         0x390 => new_task(0x28, |m| {
@@ -180,7 +187,7 @@ impl TaskComplexEvasiveCower {
         match ty {
             0x386 => new_task(0x18, |m| {
                 let h = general_get_radian_angle_between_points(-self.pos().x().read(), -self.pos().y().read(), 0.0, 0.0);
-                achieve_heading_ctor(m, h.to_f32(), 0x40000000, g::<u32>(0x86FC80).read())
+                achieve_heading_ctor(m, h.to_f32(), 0x40000000, HEADING_B.get())
             }),
             0x19C => new_task(0x20, |m| {
                 run_anim_ctor2(m, 0, 0x8F, 0x40800000, 0x19C, 0x85A0F8, 0);
@@ -235,7 +242,7 @@ pub fn arrest_ped_create_sub_task(this: GPtr<u8>, ty: i32, ped: GPtr<u8>) -> GPt
             let r = if rd::<u8>(suspect(), 0x474) & 0x40 != 0 { 0x870980 } else { 0x87097C };
             let radius = g::<f32>(r).read();
             new_task(0x4C, |m| {
-                let (a, b) = (g::<u32>(0x859E30).read(), g::<u32>(0x859E34).read());
+                let (a, b) = (SEEK_B.get(), SEEK_C.get());
                 seek_entity_standard_ctor(m, suspect(), 0xC350, 0x3E8, radius, a, b, 1, 1)
             })
         }
@@ -276,7 +283,7 @@ impl TaskComplexWaitForBackup {
             }
             0x386 => {
                 let h = heading_to(ped, self.aggressor().get().ptr());
-                new_task(0x18, |m| achieve_heading_ctor(m, h, g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read()))
+                new_task(0x18, |m| achieve_heading_ctor(m, h, HEADING_A.get(), HEADING_B.get()))
             }
             0x3FC => new_task(0x3C, |m| task_gun_control_ctor(m, self.aggressor().get().ptr(), GPtr::NULL, 0, 1, 100, 0x7D0)),
             _ => GPtr::NULL,
@@ -395,7 +402,7 @@ impl TaskComplexEnterCarAsPassengerWait {
             0xF4 => {
                 let seq = new_task(0x40, sequence_ctor);
                 let turn = new_task(0x28, |m| {
-                    turn_to_face_entity_ctor(m, veh(), g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read())
+                    turn_to_face_entity_ctor(m, veh(), HEADING_A.get(), HEADING_B.get())
                 });
                 sequence_add_task(seq, turn);
                 let stand = new_task(0x20, |m| stand_still_ctor(m, 0x3E8, 0, 0, 8.0));
@@ -418,14 +425,14 @@ impl TaskComplexEnterCarAsPassengerWait {
                 let pp = sa_core::field::vec3f_ptr(&mut p);
                 if compute_closest_surface_point_ped(ped, veh(), pp) as u8 != 0 {
                     new_task(0x28, |m| {
-                        go_to_point_and_stand_still_ctor(m, self.move_state().read() as u32, pp.cast(), 1.5, g::<f32>(0x86FC88).read(), 0, 0)
+                        go_to_point_and_stand_still_ctor(m, self.move_state().read() as u32, pp.cast(), 1.5, TWO_AT_86FC88.get(), 0, 0)
                     })
                 } else {
                     let mi = g::<GPtr<u8>>(0xA9B0C8 + rd::<i16>(veh(), 0x22) as isize as usize * 4).read();
                     let r = x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x24)).fadd_m(rdata::ONE_AND_A_HALF.get()).to_f32();
                     new_task(0x28, |m| {
                         let pos = entity_pos(veh());
-                        go_to_point_and_stand_still_ctor(m, self.move_state().read() as u32, pos.cast(), r, g::<f32>(0x86FC88).read(), 0, 0)
+                        go_to_point_and_stand_still_ctor(m, self.move_state().read() as u32, pos.cast(), r, TWO_AT_86FC88.get(), 0, 0)
                     })
                 }
             }
@@ -483,7 +490,7 @@ impl TaskComplexReactToGunAimedAt {
             0x2C0 => new_task(0x34, |m| leave_car_ctor(m, ped.vehicle().get().ptr(), 0, 0, 1, 0)),
             0x386 => {
                 let h = heading_to(ped, aimer());
-                new_task(0x18, |m| achieve_heading_ctor(m, h, g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read()))
+                new_task(0x18, |m| achieve_heading_ctor(m, h, HEADING_A.get(), HEADING_B.get()))
             }
             0x38F => new_task(0x40, |m| {
                 let f = |a: usize| g::<u32>(a).read();

@@ -5,12 +5,12 @@
 
 use crate::rdata::{THREE_HUNDRED_871DD4, ONE_OVER_50000, FIFTEEN_AND_FIFTEEN_SIXTEENTHS, MINUS_ONE_POINT_1};
 use sa_core::rdata::{EIGHT, HALF, MINUS_ONE_FIFTIETH, MINUS_ONE_TENTH, MINUS_ONE_FIFTH, MINUS_FOUR_FIFTHS, MINUS_NINE_TENTHS, ONE, ONE_OVER_32767, ONE_SIXTEENTH, ONE_THIRTIETH, THOUSAND, QUARTER, SIXTEEN, SIXTEEN_AND_TWO_THIRDS, THIRTY_TWO, TWO_HUNDRED_FIFTY, ZERO, ONE_OVER_2500, ONE_FIFTIETH, ONE_TWENTIETH, TWO_FIFTHS, FOUR_FIFTHS};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
-use sa_world::views::{VehicleRenderLightsFlags};
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
+use sa_world::views::VehicleRenderLightsFlags;
 use sa_core::view::View;
 use sa_core::views::{Entity, EntityFlags, PhysicalFlags};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -39,6 +39,10 @@ use sa_stream::views::BaseModelInfo;
 use sa_core::views::Vector;
 use sa_world::views::AutoPilotCarCtrlFlags;
 use sa_stream::shared::TXD_POOL;
+use sa_world::globals::DN_BALANCE;
+use sa_pop::carctrl::CAR_COUNTS;
+use sa_stream::modelinfo::vehicle::COMPS_USED;
+use sa_stream::modelinfo::vehicle::REMAP_TEXTURE;
 orig! {
     pub fn set_dirt_textures(mi: GPtr<u8>, level: i32) = cdecl 0x5D5DB0 => unported;
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -49,7 +53,6 @@ orig! {
 
 const VEHICLE_POOL: usize = 0xB74494;
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-const NUM_LAW_ENFORCER_CARS: usize = 0x969098;
 
 fn mi_of(v: Vehicle) -> GPtr<u8> {
     g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (i32::from(v.model_index().read() as i16) as u32 as usize)).read()
@@ -156,7 +159,7 @@ pub fn uses_siren(v: Vehicle) -> u8 {
 #[hook(addr = 0x6D2330, conv = thiscall, name = "CVehicle::ChangeLawEnforcerState", expect = "8A 44 24 04 84 C0", this = "CVehicle")]
 pub fn change_law_enforcer_state(v: Vehicle, on: u32) {
     let f = rd::<u8>(v.ptr(), 0x428);
-    let n = g::<i32>(NUM_LAW_ENFORCER_CARS);
+    let n = CAR_COUNTS.ptr().cast::<i32>();
     if on as u8 != 0 {
         if f & 1 == 0 {
             wr::<u8>(v.ptr(), 0x428, f | 1);
@@ -561,7 +564,7 @@ pub fn can_be_driven(v: Vehicle) -> u8 {
 pub fn set_model_index(v: Vehicle, model: u32) {
     entity_set_model_index(v.into(), model);
     custom_car_plate_texture_create_o(v.into(), g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * model as usize).read());
-    v.extras().at(0).write(g::<u8>(0xB4E478).read());
+    v.extras().at(0).write(COMPS_USED.ptr().cast::<u8>().read());
     v.extras().at(1).write(g::<u8>(0xB4E479).read());
     let n = vmi_max_passengers_from_doors(model);
     v.max_passengers().write(n);
@@ -809,7 +812,7 @@ pub fn calculate_lighting_from_collision(v: Vehicle) {
     let one = ONE.get();
     let mut sum: Option<X87> = None;
     for i in 0..4 {
-        let d = x(g::<f32>(0x8D12C0).read());
+        let d = x(DN_BALANCE.get());
         let byte = rd::<u8>(v.ptr(), 0x574 + i);
         let lo = xi(i32::from(byte & 0xF)).fmul_m(k);
         let a = lo.fmul(x(one).fsub(d));
@@ -934,7 +937,7 @@ pub fn setup_render(v: Vehicle) {
         u32::from(v.quaternary_color().read()),
     );
     vmi_setup_light_flags(v.into());
-    g::<u32>(0xB4E47C).write(v.remap_texture().bits().read());
+    REMAP_TEXTURE.ptr().cast::<u32>().write(v.remap_texture().bits().read());
     vmi_set_editable_materials(v.rw_object().read());
 }
 

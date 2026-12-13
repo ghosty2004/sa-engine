@@ -28,6 +28,7 @@ use sa_core::bindings::vector_normalise as normalise;
 use sa_world::world::common::CAM_VECTOR;
 use crate::views::ActiveOccluder;
 use sa_core::shared_globals::CAM_ENTITY;
+use crate::occlusion::OCCLUDER_BOUNDS;
 orig! {
     /// `COccluder::ProcessLineSegment(int corner1, int corner2, CActiveOccluder*)` (0x71e130)
     fn process_line_segment(this: GPtr<u8>, c1: i32, c2: i32, occl: GPtr<u8>) -> u8 = thiscall 0x71e130 => crate::occlusion::process_line_segment;
@@ -38,8 +39,6 @@ const CENTER_ON_SCREEN: usize = 0xc7_9940;
 const OCCLUDER_COORS: usize = 0xc7_98e0;
 const OCCLUDER_COORS_ON_SCREEN: usize = 0xc7_9950;
 const OCCLUDER_COORS_VALID: usize = 0xc7_3cb0;
-/// `MaxYInOccluder`, `MinYInOccluder`, `MaxXInOccluder`, `MinXInOccluder`.
-const MAX_Y: usize = 0xc7_3ca0;
 const MIN_Y: usize = 0xc7_3ca4;
 const MAX_X: usize = 0xc7_3ca8;
 const MIN_X: usize = 0xc7_3cac;
@@ -169,7 +168,7 @@ pub fn process_one_occluder(this: GPtr<u8>, out: GPtr<u8>) -> u8 {
     matrix_dtor(mp(&mut t1));
     g::<u32>(MIN_Y).write(0x4974_23fe);
     g::<u32>(MIN_X).write(0x4974_23fe);
-    g::<u32>(MAX_Y).write(0xc974_23fe);
+    OCCLUDER_BOUNDS.ptr().cast::<u32>().write(0xc974_23fe);
     g::<u32>(MAX_X).write(0xc974_23fe);
 
     let zero = |v: X87| !jp(v, x(0.0), 0x44);
@@ -292,7 +291,7 @@ fn boxed(this: GPtr<u8>, out: GPtr<u8>, md: &mut [u32; 18], c: V3) -> bool {
         }
     }
     // 0.15 (0x858FCC), 0.1 (0x858B1C)
-    if !big_enough(MAX_X, MIN_X, 0xc1_7044, k(0x3e19_999a)) || !big_enough(MAX_Y, MIN_Y, 0xc1_7048, k(0x3dcc_cccd)) {
+    if !big_enough(MAX_X, MIN_X, 0xc1_7044, k(0x3e19_999a)) || !big_enough(OCCLUDER_BOUNDS.ptr().addr(), MIN_Y, 0xc1_7048, k(0x3dcc_cccd)) {
         return false;
     }
     wr::<u8>(out, 0x7b, 0);
@@ -354,7 +353,7 @@ fn planar(this: GPtr<u8>, out: GPtr<u8>, md: &mut [u32; 18], c: V3) -> bool {
         }
     }
     // 0.1 (0x858B1C), 0.07 (0x858CA8)
-    if !big_enough(MAX_X, MIN_X, 0xc1_7044, k(0x3dcc_cccd)) || !big_enough(MAX_Y, MIN_Y, 0xc1_7048, k(0x3d8f_5c29)) {
+    if !big_enough(MAX_X, MIN_X, 0xc1_7044, k(0x3dcc_cccd)) || !big_enough(OCCLUDER_BOUNDS.ptr().addr(), MIN_Y, 0xc1_7048, k(0x3d8f_5c29)) {
         return false;
     }
     let mut rr = r;

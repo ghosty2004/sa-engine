@@ -14,6 +14,10 @@ use sa_world::bindings::event_attractor_ctor;
 use sa_world::bindings::event_attractor_dtor;
 use crate::bindings::add_effect;
 use crate::bindings::attractor_scanner_clear;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::FIFTEEN_AT_86C52C;
+use sa_core::shared_globals::RAIN;
 orig! {
     /// `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -39,12 +43,7 @@ const SCRIPTED_USERS: u32 = 0xC3A200;
 const SCRIPTED_EFFECTS: u32 = 0xC3AB00;
 /// `CEventScriptedAttractor` vtable (0x86C9F0)
 const SCRIPTED_ATTRACTOR_VTABLE: u32 = 0x86C9F0;
-/// The scan radius (0x86C52C), 1/50 (0x858B38), 60 (0x858B34): `GetSectorX/Y`
-const K_RADIUS: usize = 0x86C52C;
-const K_SECTOR_SCALE: usize = 0x858B38;
-const K_SECTOR_OFFSET: usize = 0x858B34;
 
-use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 
 /// `_ftol(floor(v))` of the register value stored as a double (CRT `floor` 0x8219F0, `_ftol` 0x821B40).
@@ -112,7 +111,7 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: Ped) {
     wr::<u8>(this, 0xC, 1);
     attractor_scanner_clear(this);
 
-    let (r, s, o) = (k(K_RADIUS), k(K_SECTOR_SCALE), k(K_SECTOR_OFFSET));
+    let (r, s, o) = (FIFTEEN_AT_86C52C.get(), ONE_FIFTIETH.get(), SIXTY.get());
     let lo = |c: isize| floor_ftol(x(rd::<f32>(entity_pos(ped.ptr()), c)).fsub_m(r).fmul_m(s).fadd_m(o));
     let hi = |c: isize| floor_ftol(x(r).fadd_m(rd::<f32>(entity_pos(ped.ptr()), c)).fmul_m(s).fadd_m(o));
     let x0 = lo(0).max(0);
@@ -201,8 +200,6 @@ orig! {
     pub(crate) fn attractor_manager_is_approachable(effect: GPtr<u8>, m: GPtr<u8>, unused: u32, ped: GPtr<u8>) -> u8 = cdecl 0x5EA220 => unported;
 }
 
-/// `CWeather::Rain` (0xC81324) and the rain level (0x858CC4) from which only shelter attractors (type 4) count
-const WEATHER_RAIN: usize = 0xC81324;
 /// `CScripted2dEffects` radius per scripted effect (0xC39EE0)
 const SCRIPTED_RADII: u32 = 0xC39EE0;
 
@@ -221,7 +218,7 @@ const SCRIPTED_RADII: u32 = 0xC39EE0;
        route = "L2", hazards = "stack-residue,heap-writes", recs = "grove-walk",
        note = "writes the ped's attractor scanner (ped object); the matrix lives on the Rust stack; the effect argument slot holds f32(d2)")]
 pub fn attractor_scanner_add_effect(this: GPtr<u8>, effect: GPtr<u8>, entity: GPtr<u8>, ped: GPtr<u8>) {
-    let rain_low = || x(g::<f32>(WEATHER_RAIN).read()).fcom(x(rdata::ONE_FIFTH.get())).c0();
+    let rain_low = || x(RAIN.get()).fcom(x(rdata::ONE_FIFTH.get())).c0();
     let first = rain_low();
     let t = rd::<u8>(effect, 0x34) as isize;
     if first {

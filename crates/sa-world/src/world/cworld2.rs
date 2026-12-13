@@ -14,6 +14,8 @@ use sa_math::x87::X87;
 use super::common::{g, rd, wr, x};
 use super::cworld::{CURRENT_SCAN_CODE, PLAYERS, PLAYER_INFO_SIZE, PLAYER_IN_FOCUS};
 use sa_core::views::Entity;
+use crate::globals::CUR_CAM_COL_VARS;
+use sa_core::timer::SKIP_PROCESS_THIS_FRAME;
 
 sa_core::globals! {
     list GLOBALS;
@@ -22,8 +24,6 @@ sa_core::globals! {
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB74494;
 const VEHICLE_SIZE: u32 = 0xA18;
-/// `gCurCamColVars` (owner: CCamera)
-const CUR_CAM_COL_VARS: usize = 0x8CCB80;
 
 pub use crate::bindings::ped_can_be_deleted;
 pub use crate::bindings::physical_add_to_moving_list as add_to_moving_list;
@@ -79,7 +79,7 @@ pub fn camera_to_ignore_this_object(e: GPtr<u8>) -> u8 {
     if super::garages::is_model_index_a_door(i32::from(entity.model_index().read() as i16)) != 0 {
         return 0;
     }
-    let below = (g::<u8>(CUR_CAM_COL_VARS).read() < 10) as u8;
+    let below = (CUR_CAM_COL_VARS.get() < 10) as u8;
     match rd::<u8>(rd::<GPtr<u8>>(e, 0x160), 0x1E) {
         1 => (below == 0) as u8,
         2 => 0,
@@ -323,7 +323,7 @@ pub fn remove(e: GPtr<u8>) {
 /// `CPedIntelligence::ProcessAfterPreRender` of every ped (type 3) in the moving list (0xB9ACC8).
 #[hook(addr = 0x563430, conv = cdecl, name = "CWorld::ProcessPedsAfterPreRender", expect = "A0 89 CB B7 00")]
 pub fn process_peds_after_pre_render() {
-    if g::<u8>(0xB7CB89).read() != 0 {
+    if SKIP_PROCESS_THIS_FRAME.ptr().cast::<u8>().read() != 0 {
         return;
     }
     let mut n = MOVING_LIST_HEAD.get();

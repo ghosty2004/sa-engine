@@ -31,6 +31,11 @@ use sa_core::light::CLOCK_SECONDS;
 use sa_core::light::CORONAS_LIGHTS_MULT;
 use sa_core::light::TC_DIRN_LIGHT_TO_SUN;
 use crate::views::ColourSet;
+pub use sa_pop::globals::LA_RIOTS_LIGHT_MULT;
+pub use sa_world::globals::VECTOR_TO_SUN;
+use sa_core::shared_globals::NEW_WEATHER_TYPE;
+use sa_core::shared_globals::OLD_WEATHER_TYPE;
+use crate::weather::IN_TUNNELNESS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -38,14 +43,10 @@ sa_core::globals! {
     pub static NUM_BOXES @ 0xB7C480: u32 = 0;
     /// `CTimeCycle::m_aBoxes[20]` (`CTimeCycleBox`, 0x28 bytes)
     pub static BOXES @ 0xB7C550: [u8; 20 * 0x28] = [0; 20 * 0x28];
-    /// `gfLaRiotsLightMult` (initially 1.0)
-    pub static LA_RIOTS_LIGHT_MULT @ 0x8CD060: f32 = 1.0;
     /// `CTimeCycle::m_BelowHorizonGrey` (RwRGBA)
     pub static BELOW_HORIZON_GREY @ 0xB7CB10: [u8; 4] = [0; 4];
     /// `CTimeCycle::m_FogReduction`
     pub static FOG_REDUCTION @ 0xB79E48: i32 = 0;
-    /// `CTimeCycle::m_VectorToSun[16]`
-    pub static VECTOR_TO_SUN @ 0xB7CA50: [f32; 48] = [0.0; 48];
     /// The old weather type `CalcColoursForPoint` used (word copy of `CWeather::OldWeatherType`)
     pub static CURRENT_OLD_WEATHER @ 0xB7CB20: i16 = 0;
     /// The new weather type `CalcColoursForPoint` used (word copy of `CWeather::NewWeatherType`)
@@ -110,9 +111,6 @@ const K_100: u32 = 0x42C8_0000;
 /// `TimeSamples` (0x8CDECC, 9 bytes), `GreyValuesDuringDay` (0x8CDED8, 8 bytes), `TunnelWeather` (0x8CDEE0)
 const TIME_TABLE: u32 = 0x8CDECC;
 const HORIZON_TABLE: u32 = 0x8CDED8;
-const OLD_WEATHER: usize = 0xC81320;
-const NEW_WEATHER: usize = 0xC8131C;
-const IN_TUNNELNESS: usize = 0xC81334;
 /// The extra-colour box blend: sky words, then the float groups before / after far clip and fog start.
 const CALC_BOX_WORDS: [(isize, u32); 6] =
     [(0x24, 0xB7BF78), (0x26, 0xB7BEC0), (0x28, 0xB7BE08), (0x2A, 0xB7BD50), (0x2C, 0xB7BC98), (0x2E, 0xB7BBE0)];
@@ -531,8 +529,8 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
     let ti = f32_of(time.fsub(xi(i32::from(t0))).fdiv(xi(i32::from(t1) - i32::from(t0))));
     let omti = f32_of(x(k(K_ONE)).fsub_m(ti));
     let wiv = INTERPOLATION_VALUE.ptr().cast::<u32>().read();
-    let old_w = g::<i16>(OLD_WEATHER).read();
-    let new_w = g::<i16>(NEW_WEATHER).read();
+    let old_w = OLD_WEATHER_TYPE.get();
+    let new_w = NEW_WEATHER_TYPE.get();
     CURRENT_OLD_WEATHER.set(old_w);
     CURRENT_NEW_WEATHER.set(new_w);
     let (mut box_weather, mut box_hour) = (0i32, 0i32);
@@ -724,7 +722,7 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
         colour_set_interpolate_call(out, out, p1, fa.to_bits(), UNDER_WATERNESS.ptr().cast::<u32>().read(), 0);
     }
     // tunnel
-    let tn = g::<f32>(IN_TUNNELNESS).read();
+    let tn = IN_TUNNELNESS.get();
     if !jne(x(tn), x(0.0), 0x41) {
         let fa = f32_of(x(k(K_ONE)).fsub_m(tn));
         let val = TUNNEL_EXTRA_COLOUR.get();
@@ -735,7 +733,7 @@ pub fn calc_colours_for_point_port(px: u32, py: u32, pz: u32, out: GPtr<u8>) {
         let i = ec.wrapping_mul(0x17).wrapping_add(ew) as u32;
         // EAX still holds the constructor's return value (the set's address) when AL is set
         let arg = (pold.addr() as u32 & 0xFFFF_FF00) | sky_top_zero(i);
-        colour_set_interpolate_call(out, out, pold, fa.to_bits(), g::<u32>(IN_TUNNELNESS).read(), arg);
+        colour_set_interpolate_call(out, out, pold, fa.to_bits(), IN_TUNNELNESS.ptr().cast::<u32>().read(), arg);
     }
     for o in [0x0, 0x4, 0x8, 0xC, 0x10, 0x14] {
         let q = ftol32(x(rd::<f32>(out, o)));

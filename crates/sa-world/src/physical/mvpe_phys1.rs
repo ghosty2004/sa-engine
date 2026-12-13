@@ -27,6 +27,8 @@ use sa_core::view::View;
 use sa_core::views::Physical;
 use crate::views::Object;
 use sa_core::views::EntityFlags;
+use crate::physical::attach::SECOND_SHIFT;
+use crate::physical::collide::NO_MORE_COLLISION_TORQUE;
 
 /// `CWorld::ms_aSectors` (0xB7D0B8)
 pub const SECTORS: usize = 0xB7D0B8;
@@ -937,10 +939,6 @@ pub fn get_adhesion_group_port(si: Ent, id: u32) -> u32 {
 const TEMP_COL_PTS: usize = 0xB73710;
 /// The function-static guard byte of `ProcessCollisionSectorList` (0xB73C90)
 const SECTOR_LIST_GUARD: usize = 0xB73C90;
-/// `CWorld::bSecondShift`
-const SECOND_SHIFT: usize = 0xB7CD6C;
-/// `CWorld::bNoMoreCollisionTorque`
-const NO_MORE_COLLISION_TORQUE: usize = 0xB7CD72;
 
 /// The locals of `ProcessCollisionSectorList` the contact loops share (S+0x14 / S+0x1C damages, S+0x34
 /// / S+0x2C their maxima, S+0x18 the soft-contact count, S+0x13 the soft flag).
@@ -1244,7 +1242,7 @@ fn pcsl_alt(this: Ent, e: Ent, s: &mut PcslState, result: &mut u8) -> Option<u8>
         f.fadd_m(rf(this, base + 8));
         wf(this, base + 8, f.fstp());
     }
-    if GPtr::<u8>::from_addr(NO_MORE_COLLISION_TORQUE).read() == 0
+    if NO_MORE_COLLISION_TORQUE.get() == 0
         && rb(this, TYPE) & 0xF8 == 0
         && etype(this) == ty::VEHICLE
     {
@@ -1286,7 +1284,7 @@ fn pcsl_alt(this: Ent, e: Ent, s: &mut PcslState, result: &mut u8) -> Option<u8>
             object_damage(e, max_alt, GPtr::from_addr(TEMP_COL_PTS), GPtr::from_addr(TEMP_COL_PTS + 0x10), this, 0x37);
         }
     }
-    if GPtr::<u8>::from_addr(SECOND_SHIFT).read() != 0 {
+    if SECOND_SHIFT.get() != 0 {
         *result = 1;
         return None;
     }
@@ -1453,7 +1451,7 @@ pub fn process_collision_sector_list(this: Ent, x: i32, y: i32) -> u8 {
                     switch_vehicle_to_real_physics(e);
                 }
             }
-            if GPtr::<u8>::from_addr(SECOND_SHIFT).read() != 0 {
+            if SECOND_SHIFT.get() != 0 {
                 result = 1;
                 continue;
             }

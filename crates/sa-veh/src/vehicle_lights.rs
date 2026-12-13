@@ -2,14 +2,14 @@
 //! headlight coronas and the light point lights. Ported from the 1.0 US bytes; gta-reversed as a
 //! structural guide only.
 
-use crate::views::{HandlingData};
-use sa_world::views::{HandlingFlags};
+use crate::views::HandlingData;
+use sa_world::views::HandlingFlags;
 use crate::rdata::{ONE_HUNDRED_NINETY_FIVE, ONE_HUNDREDTH_871E2C};
 use sa_core::rdata::{FOUR, HALF, ONE, ONE_HUNDRED_FIFTY, ONE_OVER_150, TWO_HUNDRED_FIFTY_FIVE, THREE_TENTHS};
-use crate::views::{Automobile};
-use sa_world::views::{VehicleRenderLightsFlags};
+use crate::views::Automobile;
+use sa_world::views::VehicleRenderLightsFlags;
 use sa_core::view::View;
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -28,6 +28,7 @@ use sa_core::bindings::matrix_mul_vec as matrix_mul_vector;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_world::bindings::max_f;
 use sa_world::views::VehicleFlags;
+use sa_core::mvpa_game2::FORCE_VEHICLE_LIGHTS_OFF;
 orig! {
     fn get_vehicle_lights_status(v: GPtr<u8>) -> u8 = thiscall 0x6D55C0 => crate::vehicle2::get_vehicle_lights_status;
     fn do_tail_light_effect(v: GPtr<u8>, id: i32, m: GPtr<u8>, right: u8, forced_off: u8, flags: u32, on: u8) -> u8 = thiscall 0x6E1780 => crate::mvpb_a2::do_tail_light_effect;
@@ -82,7 +83,7 @@ use sa_core::views::MatrixLink;
        recs = "driving,car-ai,grove-walk",
        note = "fsin/fcos of the heading without a matrix via X87; the DoTailLightEffect/DoHeadLightReflection bool dwords carry register / stack residue above the byte in the original (zero-extended here)")]
 pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
-    if g::<u8>(0xC1_CC18).read() != 0 {
+    if FORCE_VEHICLE_LIGHTS_OFF.get() != 0 {
         return;
     }
     let on = get_vehicle_lights_status(this.into());

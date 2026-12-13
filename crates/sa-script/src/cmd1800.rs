@@ -16,6 +16,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use crate::globals::NUM_SCRIPT_RECTS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -35,8 +36,6 @@ const K_DEG2RAD: u32 = 0x3C8E_FA35;
 const K_HALF: u32 = 0x3F00_0000;
 const K_INV_640: u32 = 0x3ACC_CCCD;
 const K_INV_448: u32 = 0x3B12_4925;
-/// `CTheScripts::NumberOfIntroRectanglesThisFrame` (u16) 0xA44B5C and `IntroRectangles[0]` (0x3C bytes) 0xA92D68.
-const NUM_SCRIPT_RECTS: usize = 0xA44B5C;
 const INTRO_RECTANGLES: u32 = 0xA92D68;
 /// The patrol route (`CTheScripts` patrol route, count dword first) 0xC18DB8.
 const PATROL_ROUTE: usize = 0xC18DB8;
@@ -1021,7 +1020,7 @@ fn draw_sprite_with_rotation(s: Scr) {
     collect(s, 10);
     let x = X87::from_f32(spf(1));
     let y = X87::from_f32(spf(2));
-    let idx = GPtr::<u16>::from_addr(NUM_SCRIPT_RECTS);
+    let idx = NUM_SCRIPT_RECTS.ptr();
     let n = u32::from(idx.read());
     let w2 = X87::from_f32(spf(3)).fmul_m(f(K_HALF));
     let r = GPtr::<u8>::from_addr(INTRO_RECTANGLES.wrapping_add(n * 0x3C) as usize);

@@ -49,6 +49,21 @@ use sa_world::views::PedFlags4;
 use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_OVER_32767;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::SEVEN_TWENTIETHS;
+use sa_core::rdata::ONE_SIXTEENTH_AT_86F140;
+use sa_core::rdata::NINE_TENTHS_AT_86F144;
+use sa_core::rdata::SIXTEEN_AT_86F150;
+use sa_core::rdata::ONE_SIXTEENTH_AT_86F15C;
+use sa_core::rdata::NINE_TENTHS_AT_86F160;
+use sa_core::rdata::ZERO_AT_86F420;
+use sa_core::rdata::ZERO_AT_86F424;
+use sa_core::rdata::HALF_AT_86FC84;
+use sa_core::rdata::TWO_AT_86FC88;
+use crate::globals::K_ROUTE_RADIUS;
+use sa_world::globals::PED_NOMINAL_RADIUS;
 
 /// The shared body of the two `CreateRouteTask`s: null for an empty route (+0x20), else a
 /// `CTaskComplexFollowPointRoute(ms, route, 0, [0x86FC98], 0, true, false, false)`.
@@ -60,7 +75,7 @@ fn create_route_task(this: GPtr<u8>, ms: u32) -> GPtr<u8> {
     if t.is_null() {
         return t;
     }
-    follow_point_route_ctor(t, ms, rd::<GPtr<u8>>(this, 0x20), 0, g::<u32>(0x86FC98).read(), 0, 1, 0, 0)
+    follow_point_route_ctor(t, ms, rd::<GPtr<u8>>(this, 0x20), 0, K_ROUTE_RADIUS.get(), 0, 1, 0, 0)
 }
 
 #[hook]
@@ -122,8 +137,8 @@ impl TaskComplexWalkRoundCar {
             let b = x(self.veh_pos().y().read()).fsub_m(rd::<f32>(p, 4));
             let c = x(self.veh_pos().z().read()).fsub_m(rd::<f32>(p, 8));
             let d2 = c.fmul(c).fadd(b.fmul(b)).fadd(a.fmul(a));
-            if d2.fcom(x(g::<f32>(0x86F140).read())) != Cmp::Greater {
-                let k = x(g::<f32>(0x86F144).read());
+            if d2.fcom(x(ONE_SIXTEENTH_AT_86F140.get())) != Cmp::Greater {
+                let k = x(NINE_TENTHS_AT_86F144.get());
                 let d1 = x(m.forward().z().read())
                     .fmul_m(self.veh_mat_fwd().z().read())
                     .fadd(x(m.forward().y().read()).fmul_m(self.veh_mat_fwd().y().read()))
@@ -257,7 +272,7 @@ impl TaskComplexWalkRoundObject {
                 if t.is_null() {
                     return t;
                 }
-                go_to_point_and_stand_still_ctor(t, 4, lp.cast::<u32>(), f32::from_bits(g::<u32>(0x86FC84).read()), f32::from_bits(g::<u32>(0x86FC88).read()), 0, 0)
+                go_to_point_and_stand_still_ctor(t, 4, lp.cast::<u32>(), f32::from_bits(HALF_AT_86FC84.ptr().cast::<u32>().read()), f32::from_bits(TWO_AT_86FC88.ptr().cast::<u32>().read()), 0, 0)
             }
             _ => GPtr::NULL,
         }
@@ -297,7 +312,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
             let b = x(rd::<f32>(lp, 4)).fsub_m(self.target_pos().y().read());
             let c = x(rd::<f32>(lp, 8)).fsub_m(self.target_pos().z().read());
             let d2 = c.fmul(c).fadd(b.fmul(b)).fadd(a.fmul(a));
-            if d2.fcom(x(g::<f32>(0x86F150).read())) == Cmp::Greater {
+            if d2.fcom(x(SIXTEEN_AT_86F150.get())) == Cmp::Greater {
                 self.flags_49().write(TaskComplexWalkRoundBuildingAttemptFlags::from_bits_retain(self.flags_49().read().bits() | 0x10));
                 return self.create_sub_task(0xCB, Ped::from(GPtr::<u8>::NULL));
             }
@@ -466,10 +481,10 @@ impl TaskComplexWalkRoundObject {
         let dy = x(rd::<f32>(self.ptr(), 0x34)).fsub_m(rd::<f32>(p, 4));
         let dz = x(rd::<f32>(self.ptr(), 0x38)).fsub_m(rd::<f32>(p, 8));
         let dsq = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-        if !dsq.fcom(x(g::<f32>(0x86F15C).read())).test_any(0x41) {
+        if !dsq.fcom(x(ONE_SIXTEENTH_AT_86F15C.get())).test_any(0x41) {
             return abort(ped);
         }
-        let k = x(g::<f32>(0x86F160).read());
+        let k = x(NINE_TENTHS_AT_86F160.get());
         let fwd = x(m.forward().z().read())
             .fmul_m(rd::<f32>(self.ptr(), 0x44))
             .fadd(x(m.forward().y().read()).fmul_m(rd::<f32>(self.ptr(), 0x40)))
@@ -614,7 +629,7 @@ impl TaskComplexWalkRoundCar {
         if !self.veh().get().vehicle_flags().byte_intersects(VehicleFlags::IS_BIG)
             && gt(mag, thr)
             && gt(dist, thr)
-            && gt(dot, g::<f32>(0x86F424).read())
+            && gt(dot, ZERO_AT_86F424.get())
         {
             return self.create_route_task_port(ped.into());
         }
@@ -712,7 +727,7 @@ impl TaskComplexWalkRoundObject {
         });
         if !x(mag).fcom(thr).test_any(0x41)
             && !x(dist).fcom(thr).test_any(0x41)
-            && !dot.fcom(x(g::<f32>(0x86F420).read())).test_any(0x41)
+            && !dot.fcom(x(ZERO_AT_86F420.get())).test_any(0x41)
         {
             return object_create_route_task_orig(self.into(), ped.into());
         }
@@ -735,11 +750,6 @@ use sa_world::bindings::process_line_of_sight as world_process_line_of_sight;
 
 use sa_world::world::common::entity_pos as entity_pos_ptr;
 
-/// 1.0 (0x858624)
-const K_ONE_F: usize = 0x858624;
-/// 0.35 (0x858F9C): the minimum free distance and the step back from the hit
-const K_CRAP_ROUTE_MARGIN: usize = 0x858F9C;
-
 #[hook]
 impl TaskComplexWalkRoundBuildingAttempt {
     /// `CTaskComplexWalkRoundBuildingAttempt::ComputeCrapRoute(const CPed&)` (0x656F80, thiscall, `ret 4`). x87; two direct
@@ -758,7 +768,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
            note = "rand() through at_site (0x656F8E, 0x65701C)")]
     pub fn compute_crap_route(self, ped: Ped) {
         let k_rand = ONE_OVER_32767.get();
-        let k_one = g::<f32>(K_ONE_F).read();
+        let k_one = ONE.get();
         let r1 = sa_core::orig::at_site(0x656F8E, rand);
         let f = X87::from_i32(r1).fmul_m(k_rand).fadd_m(k_one);
         let n = self.ptr().byte_add(0x2C);
@@ -800,7 +810,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
                 x(hp[1]).fsub_m(start[1]).to_f32(),
                 x(hp[2]).fsub_m(start[2]).to_f32(),
             ];
-            let k = g::<f32>(K_CRAP_ROUTE_MARGIN).read();
+            let k = SEVEN_TWENTIETHS.get();
             let mag = vector_normalise_and_mag(GPtr::from_raw(d.as_mut_ptr()).cast()).to_f64();
             if X87::from_f64_exact(mag).fcom(x(k)).c0() {
                 return;
@@ -831,11 +841,6 @@ use crate::views::{PedIntelligence, TaskComplexWalkRoundBuildingAttempt, TaskCom
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
-
-/// 0.4 (0x858EE8) and 0.2 (0x858CC4): the random spread of the step around the building
-const K_ROUTE_SPREAD: usize = 0x858EE8;
-/// 0.7 (0x858CB0): the probe length along the normalised offset
-const K_ROUTE_PROBE: usize = 0x858CB0;
 
 /// Appends `p` (three dwords) to a point route (count +0, 12-byte points +4) when it holds fewer than 8.
 fn route_push(route: GPtr<u8>, p: &[f32; 3]) {
@@ -887,8 +892,8 @@ impl TaskComplexWalkRoundBuildingAttempt {
             x(self.normal().z().read()).fdouble().to_f32(),
         ];
         let k_rand = ONE_OVER_32767.get();
-        let k_margin = g::<f32>(K_CRAP_ROUTE_MARGIN).read();
-        let k_probe = g::<f32>(K_ROUTE_PROBE).read();
+        let k_margin = SEVEN_TWENTIETHS.get();
+        let k_probe = SEVEN_TENTHS.get();
         let half = HALF.get();
         let target = self.ptr().byte_add(0x14);
         let mut i: i32 = 1;
@@ -898,7 +903,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
             let r = sa_core::orig::at_site(0x657C47, rand);
             let f = X87::from_i32(r)
                 .fmul_m(k_rand)
-                .fmul_m(g::<f32>(K_ROUTE_SPREAD).read())
+                .fmul_m(TWO_FIFTHS.get())
                 .fsub_m(ONE_FIFTH.get())
                 .fadd(X87::from_i32(i32::from(self.attempts().read())));
             let dxf = x(d[0]).fmul(f);
@@ -973,11 +978,11 @@ fn set_vec3(p: GPtr<u8>, v: [u32; 3]) {
 
 /// `ComputeClosestSurfacePoint(pos, vehicle, out)` (0x5F36F0) with the nominal radius [0x8D22B0] set to 0.7 for the call.
 fn closest_from_pos(pos: GPtr<u8>, veh: GPtr<u8>) -> [u32; 3] {
-    let saved = g::<u32>(0x8D_22B0).read();
-    g::<u32>(0x8D_22B0).write(0x3F33_3333);
+    let saved = PED_NOMINAL_RADIUS.get();
+    PED_NOMINAL_RADIUS.set(0x3F33_3333);
     let mut out = [0u32; 3];
     compute_closest_surface_point_pos(pos, veh, GPtr::from_raw(out.as_mut_ptr()).cast());
-    g::<u32>(0x8D_22B0).write(saved);
+    PED_NOMINAL_RADIUS.set(saved);
     out
 }
 
@@ -998,23 +1003,23 @@ impl TaskComplexWalkRoundCar {
         let s1 = compute_entity_hit_side_ped(ped.into(), veh.into());
         let s2 = compute_entity_hit_side(target, self.veh().read().into()) as i32;
         let last = if s1 == s2 {
-            let saved = g::<u32>(0x8D_22B0).read();
-            g::<u32>(0x8D_22B0).write(0x3F33_3333);
+            let saved = PED_NOMINAL_RADIUS.get();
+            PED_NOMINAL_RADIUS.set(0x3F33_3333);
             let mut a = [0u32; 3];
             let mut b = [0u32; 3];
             compute_closest_surface_point_ped(ped.into(), self.veh().read().into(), GPtr::from_raw(a.as_mut_ptr()).cast());
             compute_closest_surface_point_pos(target, self.veh().read().into(), GPtr::from_raw(b.as_mut_ptr()).cast());
-            g::<u32>(0x8D_22B0).write(saved);
+            PED_NOMINAL_RADIUS.set(saved);
             route_add(self.route().read(), a);
             b
         } else {
-            let saved = g::<u32>(0x8D_22B0).read();
-            g::<u32>(0x8D_22B0).write(0x3F33_3333);
+            let saved = PED_NOMINAL_RADIUS.get();
+            PED_NOMINAL_RADIUS.set(0x3F33_3333);
             let mut c = [0u32; 3];
             let mut d = [0u32; 3];
             compute_closest_surface_point_ped(ped.into(), self.veh().read().into(), GPtr::from_raw(c.as_mut_ptr()).cast());
             compute_closest_surface_point_pos(target, self.veh().read().into(), GPtr::from_raw(d.as_mut_ptr()).cast());
-            g::<u32>(0x8D_22B0).write(saved);
+            PED_NOMINAL_RADIUS.set(saved);
             let ped_pos = vec3(ent_pos(ped.into()));
             set_vec3(ent_pos(ped.into()), c);
             let old_target = vec3(target);

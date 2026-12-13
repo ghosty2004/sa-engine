@@ -28,11 +28,8 @@ use sa_world::bindings::run_anim_ctor;
 use sa_world::bindings::ik_look_at;
 use crate::views::TaskManager;
 use sa_world::views::Ped;
-
-/// `"gangs"` (0x86F92C)
-const GANGS: usize = 0x86_F92C;
-/// `g_ikChainMan` (0xC15448)
-const IK_MAN: usize = 0xC1_5448;
+use crate::globals::STR_GANGS;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
 /// `CTaskComplexStareAtPed::~CTaskComplexStareAtPed()` (0x660310, SEH frame, no `delete`): vtable 0x86FA2C,
 /// `CleanUpOldReference(&+0x10)` with a target, the "gangs" anim block reference released when held (+0x25),
@@ -47,7 +44,7 @@ pub fn stare_at_ped_dtor(this: GPtr<u8>) {
         entity_clean_up_old_reference(t.into(), this.byte_add(0x10));
     }
     if rd::<u8>(this, 0x25) != 0 {
-        anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(GANGS)) as u32);
+        anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
         wr::<u8>(this, 0x25, 0);
     }
     task_complex_dtor(this);
@@ -79,7 +76,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     }
     if rd::<u8>(this, 0x25) == 0 {
         if gang_should_load_gang_anims() != 0 {
-            let idx = anim_get_block_index(GPtr::from_addr(GANGS));
+            let idx = anim_get_block_index(STR_GANGS.ptr().cast());
             let loaded = g::<u8>((0xB5_D4A0u32).wrapping_add((idx as u32).wrapping_shl(5)) as usize + 0x10).read();
             if loaded != 1 {
                 streaming_request_model(idx.wrapping_add(0x63E7), 8);
@@ -89,10 +86,10 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             }
         }
     } else if gang_should_load_gang_anims() == 0 {
-        anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(GANGS)) as u32);
+        anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
         wr::<u8>(this, 0x25, 0);
     }
-    let ik: GPtr<u8> = GPtr::from_addr(IK_MAN);
+    let ik: GPtr<u8> = G_IK_CHAIN_MAN.ptr().cast();
     let fail = || {
         if ik_is_looking(ik, ped.into()) != 0 {
             ik_abort_look_at(ik, ped.into(), 0x1F4);

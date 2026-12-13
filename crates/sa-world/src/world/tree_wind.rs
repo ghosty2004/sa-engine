@@ -16,11 +16,18 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_FIFTH;
 use sa_core::timer::CODE_PAUSE;
 use sa_core::timer::USER_PAUSE;
+use sa_core::rdata::ONE;
+use sa_core::rdata::THREE_HUNDREDTHS;
+use sa_core::rdata::ONE_OVER_200;
+use sa_core::rdata::ZERO_POINT_00024414062;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::ZERO_POINT_015;
+use sa_core::rdata::ONE_OVER_125;
+use sa_core::rdata::ZERO_POINT_0015332032;
+use crate::globals::WIND;
+use crate::globals::WIND_DIR_Y;
 
-/// `CWeather::Wind` (0xC812F0), `CWeather::WindDir` x/y (0xC813E0, 0xC813E4)
-const WEATHER_WIND: usize = 0xC812F0;
 const WEATHER_WIND_DIR_X: usize = 0xC813E0;
-const WEATHER_WIND_DIR_Y: usize = 0xC813E4;
 /// The 16 tree sway steps (0x8CCF30, f32)
 const TREE_SWAY_TABLE: usize = 0x8CCF30;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
@@ -32,9 +39,10 @@ use sa_core::view::View;
 use sa_core::views::Entity;
 
 /// `fild` of a dword, + 2^32 when negative (the unsigned conversion the original emits).
-fn fild_unsigned(v: u32) -> X87 {
+#[inline]
+pub fn fild_unsigned(v: u32) -> X87 {
     let f = X87::from_i32(v as i32);
-    if (v as i32) < 0 { f.fadd_m(k(0x858C54)) } else { f }
+    if (v as i32) < 0 { f.fadd_m(TWO_TO_THE_32.get()) } else { f }
 }
 
 /// `CEntity::ModifyMatrixForTreeInWind()` (0x534E90, thiscall). x87 (FSIN). Nothing while paused (user or code) or
@@ -63,30 +71,30 @@ pub fn entity_modify_matrix_for_tree_in_wind(this: Entity) {
     if m.is_null() {
         return;
     }
-    let wind = k(WEATHER_WIND);
+    let wind = WIND.get();
     let now = TIME_MS.get();
     let at = m.byte_add(0x20);
     let v = if !x(wind).fcom(x(HALF.get())).test_parity(5) {
         let t = now.wrapping_add(this.ptr().addr() as u32) & 0xFFF;
-        let amp = if !x(wind).fcom(x(ONE_FIFTH.get())).test_parity(5) { k(0x858B4C) } else { k(0x863984) };
-        fild_unsigned(t).fmul_m(k(0x863988)).fsin().fmul_m(amp)
+        let amp = if !x(wind).fcom(x(ONE_FIFTH.get())).test_parity(5) { ONE_OVER_200.get() } else { ONE_OVER_125.get() };
+        fild_unsigned(t).fmul_m(ZERO_POINT_0015332032.get()).fsin().fmul_m(amp)
     } else {
         let i = (u32::from(this.random_seed().read()).wrapping_add(now << 3)) & 0xFFFF;
         let s = ((i >> 12) & 0xF) as usize;
-        let f = fild_unsigned(i & 0xFFF).fmul_m(k(0x858BFC));
+        let f = fild_unsigned(i & 0xFFF).fmul_m(ZERO_POINT_00024414062.get());
         let t = |n: usize| g::<f32>(TREE_SWAY_TABLE + 4 * n).read();
-        let a = x(k(0x858624)).fsub(f).fmul_m(t(s));
+        let a = x(ONE.get()).fsub(f).fmul_m(t(s));
         let b = f.fmul_m(t((s + 1) & 0xF));
-        a.fadd(b).fadd_m(k(0x858624)).fmul_m(wind).fmul_m(k(0x859F00))
+        a.fadd(b).fadd_m(ONE.get()).fmul_m(wind).fmul_m(ZERO_POINT_015.get())
     };
     wr::<f32>(at, 0, v.to_f32());
     let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * ((this.model_index().read() as i16) as isize as usize)).read();
     if rd::<u16>(mi, 0x12) & 0x7800 == 0x1000 {
-        wr::<f32>(at, 0, x(k(WEATHER_WIND)).fmul_m(k(0x858B10)).fadd_m(rd::<f32>(at, 0)).to_f32());
+        wr::<f32>(at, 0, x(WIND.get()).fmul_m(THREE_HUNDREDTHS.get()).fadd_m(rd::<f32>(at, 0)).to_f32());
     }
     wr::<u32>(at, 4, rd::<u32>(at, 0));
     wr::<f32>(at, 0, x(k(WEATHER_WIND_DIR_X)).fmul_m(rd::<f32>(at, 0)).to_f32());
-    wr::<f32>(at, 4, x(k(WEATHER_WIND_DIR_Y)).fmul_m(rd::<f32>(at, 4)).to_f32());
+    wr::<f32>(at, 4, x(WIND_DIR_Y.get()).fmul_m(rd::<f32>(at, 4)).to_f32());
     let mat = this.matrix().get();
     let pos = if mat.is_null() { this.ptr().byte_add(4) } else { mat.ptr().byte_add(0x30) };
     wind_modifiers_find(rd::<u32>(pos, 0), rd::<u32>(pos, 4), rd::<u32>(pos, 8), GPtr::<f32>::cast::<u8>(at.cast()), GPtr::<f32>::cast::<u8>(at.byte_add(4).cast()));

@@ -27,12 +27,12 @@ use sa_core::timer::SNAPSHOT_ACTIVE;
 use sa_core::timer::TIME_SCALE;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::timer::FRAME_COUNTER;
+pub use sa_world::globals::VIDEO_CAM;
+pub use sa_world::globals::LIFT_CAM;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CSpecialFX::bVideoCam`, `bLiftCam`, `bSnapShotActive`, `SnapShotFrames`.
-    pub static VIDEO_CAM @ 0xC7C70C: u8 = 0;
-    pub static LIFT_CAM @ 0xC7C70D: u8 = 0;
 }
 
 orig! {
@@ -44,7 +44,6 @@ orig! {
 
 /// `CSprite2d::maVertices` (4 x `RwIm2DVertex`).
 const SPRITE2D_VERTICES: usize = 0xc8_0468;
-const FRAME_COUNTER: usize = 0xb7_cb4c;
 const TIME_MS: usize = 0xb7_cb84;
 /// `gString`, `"%d"`, `gGxtString`.
 const G_STRING: usize = 0xb7_1670;
@@ -153,7 +152,7 @@ pub fn render_2d_fxs() {
         let c = rgba(0, 0xff, 0, 0xc8);
         font_set_color(u32::from_le_bytes(c));
         font_set_font_style(1);
-        sprintf1(GPtr::from_addr(G_STRING), FORMAT_INT.ptr().cast(), g::<u32>(FRAME_COUNTER).read() & 0x3f);
+        sprintf1(GPtr::from_addr(G_STRING), FORMAT_INT.ptr().cast(), FRAME_COUNTER.get() & 0x3f);
         ascii_to_gxt_char(GPtr::from_addr(G_STRING), GPtr::from_addr(G_GXT_STRING));
         let py = xi(RS_MAXIMUM_HEIGHT.get().wrapping_mul(8) / 10).to_f32();
         let px = xi(RS_MAXIMUM_WIDTH.get().wrapping_mul(8) / 10).to_f32();

@@ -8,16 +8,23 @@
 //! Exception frames (`new` + constructor pairs) are not modelled: no constructor here throws.
 
 use sa_core::abi::{HookReg, NativeReg};
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::port4_hw::{com_query_interface, com_release, ds_create_sound_buffer, ds_get_caps, ds_get_speaker_config, ds_set_cooperative_level, operator_new, r16, r32, r8, w16, w32, w8, xf, xi};
+use sa_core::shared_globals::AUDIO_HARDWARE;
+use crate::data::WMV_CORE_MODULE;
+use crate::data::UNKNOWN_B6BAD8;
+use crate::data::AUDIO_EVENT_VOLUMES;
+use sa_core::platform::RS_PS;
 
-/// No globals of its own.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `quickTimeInitialized`
+    pub(crate) static QUICK_TIME_INITIALIZED @ 0xB61D70: u8 = 0;
+}
 
-const HW: u32 = 0xB5F8B8;
 const SMOOTH_FADE: u32 = 0xB608D0;
 
 use crate::bindings::track_ctor;
@@ -124,7 +131,7 @@ pub fn loading_screen_pause_native() {}
        route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
 pub fn audio_engine_initialise(this: u32) -> bool {
     loading_screen_pause();
-    if !hw_initialise(HW) {
+    if !hw_initialise(AUDIO_HARDWARE.ptr().addr() as u32) {
         return false;
     }
     let mut slot: u32 = 0xFFFF_FFFF;
@@ -169,12 +176,12 @@ pub fn audio_engine_initialise(this: u32) -> bool {
         return false;
     }
     let ev = GPtr::<u8>::addr(operator_new_array(0xB159)) as u32;
-    w32(0xBD00F8, ev);
+    AUDIO_EVENT_VOLUMES.set(ev);
     let f = GPtr::<u8>::addr(file_open(GPtr::from_addr(0x86A440), GPtr::from_addr(0x85A53C))) as u32;
     if f == 0 {
         return false;
     }
-    if file_read(GPtr::from_addr(f as usize), GPtr::from_addr(r32(0xBD00F8) as usize), 0xB159) != 0xB159 {
+    if file_read(GPtr::from_addr(f as usize), GPtr::from_addr(AUDIO_EVENT_VOLUMES.get() as usize), 0xB159) != 0xB159 {
         file_close(GPtr::from_addr(f as usize));
         return false;
     }
@@ -233,7 +240,7 @@ pub fn audio_hardware_initialise(this: u32) -> bool {
     }
     w32(this + 0xDAC, 0x60);
     ds_get_caps(r32(this + 0xDA0), this + 0xDAC);
-    let hwnd = r32(r32(0xC17054));
+    let hwnd = r32(RS_PS.ptr().cast::<u32>().read());
     if ds_set_cooperative_level(r32(this + 0xDA0), hwnd, 2) < 0 {
         return false;
     }
@@ -715,13 +722,13 @@ pub fn get_dvd_game_path_port() -> u32 {
 #[hook(addr = 0x5B9690, conv = thiscall, name = "CAESoundManager::Initialise", expect = "6A FF 68 7B D5 83 00",
        route = "L3-only", hazards = "heap-writes", note = "one-time start-up")]
 pub fn sound_manager_initialise_port(this: u32) -> bool {
-    let n = hw_get_num_available_channels(HW) as u16;
+    let n = hw_get_num_available_channels(AUDIO_HARDWARE.ptr().addr() as u32) as u16;
     if n <= 10 {
         return false;
     }
     let n = if n < 0x12C { n } else { 0x12C };
     w16(this, n);
-    let got = hw_allocate_channels(HW, n as u32) as u16;
+    let got = hw_allocate_channels(AUDIO_HARDWARE.ptr().addr() as u32, n as u32) as u16;
     w16(this + 2, got);
     if got == 0xFFFF {
         return false;
@@ -880,23 +887,23 @@ impl AeWmaDecoder {
     #[hook(addr = 0x502B80, conv = cdecl, name = "CAEWMADecoder::InitLibrary", expect = "51 A1 D8 BA B6 00",
            route = "L3-only", hazards = "none", note = "OS library probe")]
     pub fn init_library() -> bool {
-        if r32(0xB6BAD8) != 0 {
+        if UNKNOWN_B6BAD8.get() != 0 {
             return true;
         }
         let h = load_library_a(0x862DC4);
-        w32(0xB6BAD4, h);
+        WMV_CORE_MODULE.set(h);
         if h == 0xFFFF_FFFF {
             return false;
         }
         let f = get_proc_address(h, 0x862DB0);
-        w32(0xB6BAD8, f);
+        UNKNOWN_B6BAD8.set(f);
         if f == 0 {
-            free_library(r32(0xB6BAD4));
+            free_library(WMV_CORE_MODULE.get());
             return false;
         }
         let mut reader: u32 = 0;
         if call_create_sync_reader(f, 0, 0, local(&mut reader)) < 0 {
-            w32(0xB6BAD8, 0);
+            UNKNOWN_B6BAD8.set(0);
             return false;
         }
         com_release_raw(GPtr::from_addr(reader as usize));
@@ -919,13 +926,13 @@ impl AeMfDecoder {
            route = "L3-only", hazards = "none", note = "OS library probe")]
     pub fn init_library() -> bool {
         let mut r: u32 = 0;
-        if r8(0xB61D70) == 0 {
+        if QUICK_TIME_INITIALIZED.get() == 0 {
             r = mf_startup(0);
             if r as u16 == 0 {
                 r = mf_startup2();
             }
             if r as u16 == 0 {
-                w8(0xB61D70, 1);
+                QUICK_TIME_INITIALIZED.set(1);
                 r = 0;
             }
         }

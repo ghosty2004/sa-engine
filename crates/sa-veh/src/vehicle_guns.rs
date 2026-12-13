@@ -5,10 +5,10 @@
 
 use sa_core::rdata::{ONE, ZERO};
 use crate::views::{Plane, PlaneFlags};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
 use sa_core::views::{Entity, EntityFlags};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::bindings::matrix_mul_vec;
@@ -37,12 +37,14 @@ use sa_world::bindings::pick_target_for_heat_seeking_missile;
 use sa_world::bindings::report_weapon_event;
 use sa_world::bindings::weapon_effects_mark_target;
 use sa_world::world::common::entity_pos;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::ZERO_POINT_015;
+use sa_stream::modelinfo::weapon::STR_GUNFLASH;
 
 const TIME_MS: usize = 0xB7_CB84;
 const AUDIO_ENGINE: usize = 0xB6_BC90;
 const FX_MAN: usize = 0xA9_AE80;
-/// "gunflash"
-const S_GUNFLASH: usize = 0x85_A728;
 
 fn spread(site: u32) -> X87 {
     xi((rand_at(site) & 0xFF) - 0x80)
@@ -58,10 +60,10 @@ fn fire_gun(this: Vehicle, offset: [f32; 3], end_xy: impl Fn(CVector) -> (f32, f
     let (ex, ey) = end_xy(start);
     let r1 = rand_at(sites[0]);
     let r2 = rand_at(sites[1]);
-    let k = gf(0x85_9F00);
+    let k = ZERO_POINT_015.get();
     let ox = f32_of(xi((r2 & 0xFF) - 0x80).fmul_m(k));
     let oy = f32_of(xi((r1 & 0xFF) - 0x80).fmul_m(k));
-    let oz = spread(sites[2]).fmul_m(gf(0x85_8B38));
+    let oz = spread(sites[2]).fmul_m(ONE_FIFTIETH.get());
     let mut end = CVector::new(f32_of(x(ox).fadd_m(ex)), f32_of(x(ey).fadd_m(oy)), f32_of(x(start.z).fadd(oz)));
     do_tank_doom_aiming(this.into(), this.driver().get().ptr(), vp(&mut start), vp(&mut end));
     weapon_fire_one_instant_hit_round(vp(&mut start).cast(), vp(&mut end).cast(), 15);
@@ -90,7 +92,7 @@ pub fn fire_fixed_machine_guns(this: Vehicle) {
     this.gun_firing_time().write(now);
     let dx = f32_of(inv.fmul(fx));
     let dy = f32_of(inv.fmul(fy));
-    let sixty = gf(0x85_8B34);
+    let sixty = SIXTY.get();
     let dx60 = x(dx).fmul_m(sixty);
     let dy60 = x(dy).fmul_m(sixty);
     let (dx60f, dy60f) = (f32_of(dx60), f32_of(dy60));
@@ -320,7 +322,7 @@ pub fn do_plane_gun_fire_fx(this: Vehicle, weapon: GPtr<u8>, particle: GPtr<u8>,
         let e = |this: Vehicle| rd::<GPtr<u8>>(this.into(), slot).byte_add(4 * idx as isize);
         if rd::<GPtr<u8>>(e(this), 0).is_null() {
             let mut zero = CVector::default();
-            let fx = fx_create_system(GPtr::from_addr(FX_MAN), GPtr::from_addr(S_GUNFLASH), vp(&mut zero), get_modelling_matrix(this.into()), 0);
+            let fx = fx_create_system(GPtr::from_addr(FX_MAN), STR_GUNFLASH.ptr().cast(), vp(&mut zero), get_modelling_matrix(this.into()), 0);
             wr::<GPtr<u8>>(e(this), 0, fx);
         }
         if !rd::<GPtr<u8>>(e(this), 0).is_null() {

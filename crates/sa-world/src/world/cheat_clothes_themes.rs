@@ -18,14 +18,13 @@ use sa_stream::bindings::reclassify_loaded_cars;
 use sa_stream::bindings::stream_peds_into_random_slots;
 use crate::bindings::beach_party_cheat as beach_party_cheat_call;
 use crate::bindings::funhouse_cheat as funhouse_cheat_call;
+use crate::globals::HEAT_HAZE_FX;
 
 /// `CCheat::m_aCheatsActive[...]`: beach party (0x969159), funhouse (0x969176), countryside
 /// invasion (0x96917B), and the two flags the countryside cheat clears (0x96915E, 0x96915F).
 const BEACH_PARTY_ON: usize = 0x96_9159;
 const FUNHOUSE_ON: usize = 0x96_9176;
 const COUNTRYSIDE_ON: usize = 0x96_917B;
-/// The funhouse post effect flag (0xC402BA).
-const FUNHOUSE_FX: usize = 0xC4_02BA;
 
 /// Toggles a cheat's state byte (`test dl, dl; sete al`), returning the new state.
 fn toggle(addr: usize) -> bool {
@@ -87,7 +86,7 @@ pub fn beach_party_cheat() {
        recs = "world-cheats")]
 pub fn funhouse_cheat() {
     if !toggle(FUNHOUSE_ON) {
-        g::<u8>(FUNHOUSE_FX).write(0);
+        HEAT_HAZE_FX.set(0);
         return;
     }
     stream_peds([0xA7, 0xCD, 0x108, -2, -2, -2, -2, -2]);
@@ -100,7 +99,7 @@ pub fn funhouse_cheat() {
     handle_special_cheats(0x46);
     reclassify_loaded_cars();
     force_weather_now(0);
-    g::<u8>(FUNHOUSE_FX).write(1);
+    HEAT_HAZE_FX.set(1);
 }
 
 /// `CCheat::CountrysideInvasionCheat()` (0x439F60): toggles the cheat; on: streams models 196..198,

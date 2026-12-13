@@ -23,6 +23,7 @@ use crate::manager::{
     uncompress_animation_call,
 };
 use crate::sequence::{crt_free, eh_vector_ctor, get_uppercase_key, operator_new};
+use sa_core::shared_globals::LAST_POSITION_SEARCHED;
 
 sa_core::globals! {
     list GLOBALS;
@@ -273,7 +274,7 @@ impl AnimBlendAssocGroup {
                 k += 1;
             }
             if found != -1 {
-                g::<u32>(0xAAE948).write(0);
+                LAST_POSITION_SEARCHED.ptr().cast::<u32>().write(0);
                 let obj = obj_names.byte_add((found as u32).wrapping_mul(stride) as i32 as isize);
                 let mi = get_model_info_by_name(obj, GPtr::NULL);
                 if !mi.is_null() {

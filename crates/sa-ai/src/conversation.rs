@@ -23,14 +23,24 @@ use sa_core::rdata::ZERO;
 use sa_math::x87::X87;
 use sa_core::rdata::HALF;
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::SEVEN;
+use sa_core::rdata::EIGHT_HUNDRED;
+pub use sa_pop::globals::P2P_PED;
+use crate::globals::NUM_TEMP_NODES;
+use crate::globals::CONVERSATIONS;
+use crate::globals::TEMP_NODES;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use sa_world::globals::WIND;
 
 sa_core::globals! {
     list GLOBALS;
     /// `CPedToPlayerConversations::m_State` (0 inactive, 1 ped has opened, 2 waiting for final word, 3 waiting to
     /// finish)
     pub static P2P_STATE @ 0x969A20: u32 = 0;
-    /// `CPedToPlayerConversations::m_pPed` (registered reference)
-    pub static P2P_PED @ 0x9691C0: GPtr<u8> = GPtr::NULL;
     /// `CPedToPlayerConversations::m_Topic`
     pub static P2P_TOPIC @ 0x9691BC: i32 = 0;
     /// `CPedToPlayerConversations::m_TimeOfLastPlayerConversation`
@@ -49,14 +59,10 @@ sa_core::globals! {
 const NODES: usize = 0x969570;
 /// `gString` (owned by the file loader).
 const G_STRING: usize = 0xB71670;
-/// `g_ikChainMan` (owned by IKChainManager_c).
-const IK_CHAIN_MAN: usize = 0xC15448;
 /// `CPools::ms_pPedPool`
 const PED_POOL: usize = 0xB74490;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CWeather::Wind`
-const WIND: usize = 0xC812F0;
 /// 1.0f as the dword the original pushes.
 const ONE_F: u32 = 0x3F80_0000;
 
@@ -160,7 +166,7 @@ impl ConversationForPed {
         let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
         let dz = x(rd::<f32>(c, 8)).fsub_m(rd::<f32>(p, 8));
         let dist = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
-        if !dist.fcom(cf(0x858B90)).test_any(0x41) {
+        if !dist.fcom(X87::from_f32(FOUR.get())).test_any(0x41) {
             return 0;
         }
         let pm = GPtr::<u8>::from(self.ped().get().matrix().read());
@@ -176,7 +182,7 @@ impl ConversationForPed {
         let sx = x(rd::<f32>(pl, 0x44));
         let sy = x(rd::<f32>(pl, 0x48));
         let speed = sx.fmul(sx).fadd(sy.fmul(sy)).fsqrt();
-        if !speed.fcom(cf(0x858C58)).test_any(0x41) {
+        if !speed.fcom(X87::from_f32(ONE_HUNDREDTH.get())).test_any(0x41) {
             return 0;
         }
         let ped = self.ped().get().ptr();
@@ -326,8 +332,8 @@ fn p2p_wait_to_finish() {
 fn p2p_null_ped(player: GPtr<u8>) {
     P2P_STATE.set(0);
     release_player_conversation();
-    if ik_is_looking(g(IK_CHAIN_MAN), player) != 0 {
-        ik_abort_look_at(g(IK_CHAIN_MAN), player, 250);
+    if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), player) != 0 {
+        ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), player, 250);
     }
 }
 
@@ -401,7 +407,7 @@ fn p2p_topic_opening(ped: Ped) -> Opening {
             let d = vector_sub(local(&mut buf), vp, pp);
             let dy = x(rd::<f32>(d, 4));
             let dx = x(rd::<f32>(d, 0));
-            if dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt().fcom(cf(0x858BA4)).test_parity(5) {
+            if dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt().fcom(X87::from_f32(TWENTY.get())).test_parity(5) {
                 return Opening::Skip;
             }
             let model = rd::<i16>(v, 0x22) as i32;
@@ -413,7 +419,7 @@ fn p2p_topic_opening(ped: Ped) -> Opening {
             match VEHICLE_CLASS_CASE[c as usize] {
                 0 => p2p_open(ped.ptr(), 0, 0x30),
                 1 => {
-                    if x(rd::<f32>(v, 0x4C0)).fcom(cf(0x8594DC)).test_any(0x41) {
+                    if x(rd::<f32>(v, 0x4C0)).fcom(X87::from_f32(EIGHT_HUNDRED.get())).test_any(0x41) {
                         Opening::Skip
                     } else {
                         p2p_open(ped.ptr(), 1, 0x39)
@@ -440,7 +446,7 @@ fn p2p_topic_opening(ped: Ped) -> Opening {
             if s > 500 {
                 return p2p_open(ped.ptr(), 1, 0x3B);
             }
-            if s >= 150 && X87::from_f64_exact(stats_get_stat_value(0x1F)).fcom(cf(0x858C80)).test_parity(5) {
+            if s >= 150 && X87::from_f64_exact(stats_get_stat_value(0x1F)).fcom(X87::from_f32(FIVE.get())).test_parity(5) {
                 return Opening::Skip;
             }
             p2p_open(ped.ptr(), 0, 0x32)
@@ -490,13 +496,13 @@ fn p2p_topic_opening(ped: Ped) -> Opening {
             }
         }
         7 => {
-            if !cf(WIND).fcom(cf(0x858B1C)).test_parity(5) {
+            if !X87::from_f32(WIND.get()).fcom(cf(0x858B1C)).test_parity(5) {
                 let h = sa_core::light::CLOCK_HOURS.get();
                 if h >= 20 || h <= 6 {
                     return Opening::Skip;
                 }
                 p2p_open(ped.ptr(), 1, 0x40)
-            } else if cf(WIND).fcom(X87::from_f32(HALF.get())).test_any(0x41) {
+            } else if X87::from_f32(WIND.get()).fcom(X87::from_f32(HALF.get())).test_any(0x41) {
                 Opening::Skip
             } else {
                 p2p_open(ped.ptr(), 0, 0x37)
@@ -541,7 +547,7 @@ fn p2p_is_candidate(ped: Ped, player: GPtr<u8>) -> bool {
     let (mut coors, mut sub) = ([0u32; 3], [0u32; 3]);
     let c = GPtr::<f32>::cast::<u8>(find_player_coors(GPtr::<u8>::cast::<f32>(local(&mut coors)), -1));
     let d = vector_sub(local(&mut sub), pp, c);
-    !X87::from_f64_exact(vector_magnitude(d.cast::<u32>())).fcom(cf(0x858F48)).test_parity(5)
+    !X87::from_f64_exact(vector_magnitude(d.cast::<u32>())).fcom(X87::from_f32(SEVEN.get())).test_parity(5)
 }
 
 /// State 0 (0x43B15E): look for a ped that opens a conversation with the player.
@@ -593,8 +599,8 @@ fn p2p_state_inactive(player: GPtr<u8>) {
                 P2P_TIME_OF_LAST.set(t);
                 P2P_START_TIME.set(t);
                 ped_disable_ped_speech(ped, 0);
-                ik_look_at(g(IK_CHAIN_MAN), GPtr::from_addr(0x8594C4), ped, player, 100000, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 500, 8, 0);
-                ik_look_at(g(IK_CHAIN_MAN), GPtr::from_addr(0x8594AC), player, ped, 100000, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 500, 8, 0);
+                ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(0x8594C4), ped, player, 100000, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 500, 8, 0);
+                ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(0x8594AC), player, ped, 100000, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 500, 8, 0);
                 return;
             }
             Opening::Skip => {
@@ -626,11 +632,11 @@ fn p2p_state_opened(player: GPtr<u8>) {
         P2P_STATE.set(0);
         release_player_conversation();
         ped_enable_ped_speech(P2P_PED.get());
-        if ik_is_looking(g(IK_CHAIN_MAN), player) != 0 {
-            ik_abort_look_at(g(IK_CHAIN_MAN), player, 250);
+        if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), player) != 0 {
+            ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), player, 250);
         }
-        if ik_is_looking(g(IK_CHAIN_MAN), P2P_PED.get()) != 0 {
-            ik_abort_look_at(g(IK_CHAIN_MAN), P2P_PED.get(), 250);
+        if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), P2P_PED.get()) != 0 {
+            ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), P2P_PED.get(), 250);
             if P2P_POSITIVE_OPENING.get() != 0 {
                 ped_say(P2P_PED.get(), 0x38, 0, f32::from_bits(ONE_F), 0, 0, 0);
             }
@@ -732,15 +738,6 @@ pub fn p2p_update() {
     }
 }
 
-/// Every registration of this module.
-/// `CConversations::m_aPedsTalking` (0x9691D8, 14 `CConversationForPed` of 0x1C bytes; +8 the ped)
-const PEDS_TALKING: usize = 0x9691D8;
-/// `CConversations::m_SettingUpConversationNumNodes` (0x9691C8)
-const SETUP_NUM_NODES: usize = 0x9691C8;
-/// `CConversations::m_aTempNodes` (0x969360, 0x2C each: +0 name char[8], +8 yes name, +0x10 no name, +0x20
-/// speech, +0x24 speech yes, +0x28 speech no)
-const TEMP_NODES: usize = 0x969360;
-
 use sa_core::bindings::crt_strncpy;
 use sa_core::bindings::make_upper_case;
 use crate::bindings::conv_is_player_in_position as conv_is_player_in_position_eax;
@@ -758,7 +755,7 @@ use sa_world::views::Ped;
 pub fn conversations_is_player_in_position(ped: GPtr<u8>, random: u32) -> u8 {
     let mut c = GPtr::<u8>::NULL;
     for i in 0..14 {
-        let e = g::<u8>(PEDS_TALKING).byte_add(i * 0x1C);
+        let e = CONVERSATIONS.ptr().byte_add(i * 0x1C);
         if rd::<GPtr<u8>>(e, 8) == ped {
             c = e;
             break;
@@ -778,7 +775,7 @@ pub fn conversations_is_player_in_position(ped: GPtr<u8>, random: u32) -> u8 {
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "the third strncpy count comes from the no-CD VM 0xCB73E0 (assumed 6)")]
 pub fn conversations_set_up_conversation_node(name: GPtr<u8>, yes: GPtr<u8>, no: GPtr<u8>, speech: u32, speech_yes: u32, speech_no: u32) {
-    let node = || g::<u8>(TEMP_NODES).byte_add(g::<i32>(SETUP_NUM_NODES).read() as isize * 0x2C);
+    let node = || TEMP_NODES.ptr().byte_add(NUM_TEMP_NODES.get() as isize * 0x2C);
     crt_strncpy(node(), name, 6);
     make_upper_case(node());
     let n = node();
@@ -797,8 +794,8 @@ pub fn conversations_set_up_conversation_node(name: GPtr<u8>, yes: GPtr<u8>, no:
     } else {
         wr::<u8>(node(), 0x10, 0);
     }
-    let c = g::<i32>(SETUP_NUM_NODES).read();
-    g::<i32>(SETUP_NUM_NODES).write(c + 1);
+    let c = NUM_TEMP_NODES.get();
+    NUM_TEMP_NODES.set(c + 1);
 }
 
 /// `CPedToPlayerConversations::EndConversation()` (0x43AB10, its body at .HOODLUM 0x1566F50): state 0, the player
@@ -815,12 +812,12 @@ pub fn end_conversation() {
     if !P2P_PED.get().is_null() {
         ped_enable_ped_speech(P2P_PED.get());
     }
-    if ik_is_looking(g(IK_CHAIN_MAN), player) != 0 {
-        ik_abort_look_at(g(IK_CHAIN_MAN), player, 250);
+    if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), player) != 0 {
+        ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), player, 250);
     }
     let partner = P2P_PED.get();
-    if !partner.is_null() && ik_is_looking(g(IK_CHAIN_MAN), partner) != 0 {
-        ik_abort_look_at(g(IK_CHAIN_MAN), P2P_PED.get(), 250);
+    if !partner.is_null() && ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), partner) != 0 {
+        ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), P2P_PED.get(), 250);
     }
 }
 

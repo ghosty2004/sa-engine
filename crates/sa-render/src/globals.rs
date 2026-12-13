@@ -18,4 +18,6 @@ sa_core::globals! {
     pub static MSG_FORMAT_FLAG @ 0xA44B66: u8 = 0;
     /// `NumberOfIntroTextLinesThisFrame`
     pub static NUM_INTRO_TEXT_LINES @ 0xA44B68: u16 = 0;
+    /// `StreamAfterRainTimer`
+    pub static STREAM_AFTER_RAIN_TIMER @ 0x8D5EAC: i32 = 0x320;
 }

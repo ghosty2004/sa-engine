@@ -30,12 +30,12 @@ pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_si
 pub use sa_world::bindings::weapon_effects_mark_target;
 pub use sa_world::bindings::pick_target_for_heat_seeking_missile;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use crate::data::MOUSE_ACCEL_VERTICAL;
 orig! {
     /// `CPad::LookAroundLeftRight(CPed*)` / `LookAroundUpDown(CPed*)` (0x540BD0 / 0x540CC0, AX)
     pub fn pad_look_around_left_right(pad: GPtr<u8>, ped: GPtr<u8>) -> i16 = thiscall 0x540BD0 => unported;
     pub fn pad_look_around_up_down(pad: GPtr<u8>, ped: GPtr<u8>) -> i16 = thiscall 0x540CC0 => unported;
 }
-const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const TIME_STEP: usize = 0xB7CB5C;
@@ -149,7 +149,7 @@ impl Cam {
             f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
             f.fmulp(1);
             f.fld(rd(b, 0x14));
-            f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
+            f.fmul_m(d(MOUSE_ACCEL_VERTICAL.ptr().addr()));
             f.fmul_m(rd(b, 0x10));
         } else {
             let ped = self.cam_target_entity().get();

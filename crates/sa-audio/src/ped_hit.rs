@@ -5,16 +5,15 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::bindings::{sm_request_new_sound, sound_initialise, sound_register_with_physical_entity, sound_set_flags};
-use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, wr, x, xi};
+use crate::common::{GPtr, X87, audio_engine, audio_hardware, rd, sound_manager, wr, x, xi};
 use sa_world::bindings::{ae_random_int, engine_is_loading_tune_active, report_collision};
 use sa_world::world::common::entity_pos;
 use crate::views::AePedAudioEntity;
 use sa_core::views::Vector;
 use sa_core::view::View;
 use sa_core::timer::TIME_MS;
-
-/// The per-event volume table pointer (`[0xBD00F8]`, one int8 per event).
-const EVENT_VOLUMES: usize = 0xBD_00F8;
+use sa_core::rdata::TWO_TO_THE_32;
+use crate::data::AUDIO_EVENT_VOLUMES;
 
 orig! {
     /// The surface volume 0x4DA510 (cdecl, ST0)
@@ -69,7 +68,7 @@ impl AePedAudioEntity {
             audio_hardware().load_sound_bank(0x8F, 5);
             return;
         }
-        let base = g::<GPtr<i8>>(EVENT_VOLUMES).read().byte_add(event as isize).read();
+        let base = AUDIO_EVENT_VOLUMES.ptr().cast::<GPtr<i8>>().read().byte_add(event as isize).read();
         let vol = xi(i32::from(base)).fadd_m(f32::from_bits(volume)).to_f32();
         let w = rd::<u32>(weapon, 0);
         let mut hit: i32 = match w {
@@ -233,7 +232,7 @@ impl AePedAudioEntity {
                 let t = TIME_MS.get().wrapping_add(max_volume);
                 let mut f = xi(t as i32);
                 if (t as i32) < 0 {
-                    f = f.fadd_m(g::<f32>(0x85_8C54).read());
+                    f = f.fadd_m(TWO_TO_THE_32.get());
                 }
                 wr(self.into(), 0x18, f.to_f32());
                 self.temp_sound().event().write(event as i32);

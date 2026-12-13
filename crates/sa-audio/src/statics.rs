@@ -13,8 +13,13 @@ use sa_math::x87::X87;
 
 use crate::common::{audio_engine, audio_hardware, g, sound_manager, x};
 use crate::data::{CRZ_COUNT_LIMIT, DUMMY_IDLE_FREQ_BASE, DUMMY_IDLE_FREQ_RANGE, DUMMY_IDLE_VOL_BASE, DUMMY_IDLE_VOL_RANGE, DUMMY_REV_FREQ_BASE, DUMMY_REV_FREQ_RANGE, DUMMY_REV_VOL_BASE, DUMMY_REV_VOL_RANGE, ONE_FIFTH_8CBCB0, ZERO_POINT_FOUR_8CBCB4, ZERO_POINT_FOUR_8CBD64, HALF_8AE69C, ZERO_POINT_SIX_EIGHT, THREE_QUARTERS, THREE_QUARTERS_8CC028, ZERO_POINT_EIGHT, ZERO_POINT_EIGHT_FOUR, ZERO_POINT_EIGHT_FIVE, ZERO_POINT_EIGHT_FIVE_8CBFD0, ZERO_POINT_EIGHT_8AE668, ZERO_POINT_EIGHT_8CBF08, ZERO_POINT_EIGHT_8CBF2C, ZERO_POINT_EIGHT_8CBFB4, ZERO_POINT_EIGHT_8CC038, ZERO_POINT_NINE_THREE, ZERO_POINT_NINE_FIVE, ZERO_POINT_NINE_8CBF24, ZERO_POINT_NINE_8CC000, ZERO_POINT_NINE_8CC014, ONE, ONE_POINT_ZERO_FIVE, ONE_POINT_ONE, ONE_POINT_ONE_FIVE, ONE_POINT_ONE_8CBF20, ONE_POINT_ONE_8CC004, ONE_POINT_TWO, ONE_POINT_TWO_FIVE_8CBC98, ONE_POINT_TWO_8CBBFC, ONE_POINT_TWO_8CBF04, ONE_POINT_TWO_8CBF28, ONE_POINT_TWO_8CBFD4, ONE_POINT_TWO_8CC018, ONE_POINT_THREE_8CBED0, ONE_AND_A_HALF, ONE_AND_A_HALF_8CBC74, ONE_POINT_SIX, ONE_8CBF48, ONE_8CC03C, TWO_8CC024, MINUS_TWELVE_8CBFAC, MINUS_EIGHTEEN_8CC010, MINUS_ONE_AND_A_HALF, MINUS_TWENTY_ONE, MINUS_TWENTY_FOUR, MINUS_TWENTY_FOUR_8CC00C, MINUS_THIRTY_SIX, MINUS_SIX_8CBFB0, MINUS_SIX_8CC020, MINUS_NINE_8CC034, PE_VOL_BASE_1, PE_VOL_BASE_2, PE_VOL_RANGE_1, PE_VOL_RANGE_2, PE_VOL_RANGE_3, PE_VOL_RANGE_4, UNKNOWN_B613B0, UNKNOWN_B613BC, UNKNOWN_B613C0, UNKNOWN_B613CC, UNKNOWN_B6B9CC, UNKNOWN_B6B9D0, UNKNOWN_B6B9DC, UNKNOWN_B6BA34, UNKNOWN_B6BA40, UNKNOWN_B6BA48, UNKNOWN_B6BA4C, UNKNOWN_B6BA50, UNKNOWN_B6BA58, UNKNOWN_B6BA5C, UNKNOWN_B6BA68, UNKNOWN_B6BA6C, UNKNOWN_B6BA70, UNKNOWN_B6BA74, UNKNOWN_B6BA78, UNKNOWN_B6BA80, UNKNOWN_B6BA84, UNKNOWN_B6BA88, UNKNOWN_B6BA90, UNKNOWN_B6BA94, UNKNOWN_B6BA9C, UNKNOWN_B6BAA0, UNKNOWN_B6BAA4, UNKNOWN_B6BAA8, UNKNOWN_B6BAAC, UNKNOWN_B6BAB0, UNKNOWN_B6BAB4, UNKNOWN_B6BAB8, UNKNOWN_B6BABC};
-use sa_core::rdata::{ONE_OVER_150};
+use sa_core::rdata::ONE_OVER_150;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata;
+use sa_core::rdata::THREE_FIFTHS;
+use crate::data::PE_VOL_BASE_4;
+use crate::data::ONE_8CBC6C;
+use crate::data::PE_VOL_SINGLE_GEAR;
 
 /// No globals of its own (the constructed objects and the derived constants belong to their classes).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -120,7 +125,7 @@ pub fn init_g_b613c0() {
 /// `__init_g_b613cc` (0x84C8C0): `[0xB613CC] = [0x858624] - [0x8AE69C]`.
 #[hook(addr = 0x84C8C0, conv = cdecl, name = "__init_g_b613cc", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b613cc() {
-    let v = x(g::<f32>(0x858624).read()).fsub_m(HALF_8AE69C.get());
+    let v = x(rdata::ONE.get()).fsub_m(HALF_8AE69C.get());
     UNKNOWN_B613CC.set(v.to_f32());
 }
 
@@ -162,7 +167,7 @@ pub fn init_g_b6ba38() {
 /// `__init_g_b6ba3c` (0x84CF10): `[0xB6BA3C] = [0x8CBC68]` (a 32-bit copy).
 #[hook(addr = 0x84CF10, conv = cdecl, name = "__init_g_b6ba3c", expect = "A1 68 BC 8C 00")]
 pub fn init_g_b6ba3c() {
-    g::<u32>(0xB6BA3C).write(g::<u32>(0x8CBC68).read());
+    PE_VOL_SINGLE_GEAR.ptr().cast::<u32>().write(PE_VOL_BASE_4.ptr().cast::<u32>().read());
 }
 
 /// `__init_g_b6ba40` (0x84CF20): `[0xB6BA40] = [0x8CBC74] - [0x8CBC70]`.
@@ -189,7 +194,7 @@ pub fn init_g_b6ba50() {
 /// `__init_g_b6ba58` (0x84CFE0): `[0xB6BA58] = [0x8CBC6C]` (a 32-bit copy).
 #[hook(addr = 0x84CFE0, conv = cdecl, name = "__init_g_b6ba58", expect = "A1 6C BC 8C 00")]
 pub fn init_g_b6ba58() {
-    UNKNOWN_B6BA58.set(g::<u32>(0x8CBC6C).read());
+    UNKNOWN_B6BA58.set(ONE_8CBC6C.ptr().cast::<u32>().read());
 }
 
 /// `__init_g_b6ba5c` (0x84CFF0): `[0xB6BA5C] = [0x8CBC98] - [0x8CBC94]`.
@@ -230,7 +235,7 @@ pub fn init_g_b6ba70() {
 /// `__init_g_b6ba74` (0x84D0B0): `[0xB6BA74] = [0x8CBED0] - [0x858CC8]`.
 #[hook(addr = 0x84D0B0, conv = cdecl, name = "__init_g_b6ba74", expect = "D9 05 D0 BE 8C 00")]
 pub fn init_g_b6ba74() {
-    let v = x(ONE_POINT_THREE_8CBED0.get()).fsub_m(g::<f32>(0x858CC8).read());
+    let v = x(ONE_POINT_THREE_8CBED0.get()).fsub_m(THREE_FIFTHS.get());
     UNKNOWN_B6BA74.set(v.to_f32());
 }
 

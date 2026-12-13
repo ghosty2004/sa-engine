@@ -31,14 +31,16 @@ use crate::bindings::place_furniture;
 use sa_core::bindings::general_random_int_in_range as random_in_range;
 use sa_core::bindings::get_animation_block_index;
 
-/// `g_furnitureMan` (0xBAB380).
-const FURNITURE_MAN: usize = 0xBA_B380;
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static OFFICE_LATCH @ 0xBB3DC8: u8 = 0;
+}
+
 /// `1 / 32768` (0x858B14).
 use super::interior_shop_furnishing::INV_32768;
+use crate::globals::FURNITURE_MAN;
 /// `CAnimManager::ms_aAnimBlocks[i].bLoaded` (0xB5D4B0 + i * 0x20).
 const ANIM_BLOCK_LOADED: usize = 0xB5_D4B0;
-/// The "office edge filler placed" latch (0xBB3DC8).
-const OFFICE_LATCH: usize = 0xBB_3DC8;
 
 use sa_core::field::ptr_of as p;
 
@@ -72,7 +74,7 @@ pub fn place_furniture_on_wall(this: GPtr<u8>, group: i32, sub: i32, id: i32, he
                                out_a: GPtr<i32>, out_b: GPtr<i32>) -> i32 {
     let info = || rd::<GPtr<u8>>(this, 0x14);
     let wealth = u32::from(rd::<u8>(info(), 0x1F));
-    let f = get_furniture(g(FURNITURE_MAN), group, sub, id, wealth);
+    let f = get_furniture(FURNITURE_MAN.ptr().cast(), group, sub, id, wealth);
     let tries = if wall != -1 && offset != -1 { 1 } else { 100 };
     if f.is_null() {
         return 0;
@@ -169,18 +171,18 @@ pub fn office_place_edge_fillers(this: GPtr<u8>, furniture_id: i32, tx: i32, ty:
     let mut rot = dir;
     let f;
     if furniture_id != -1 {
-        f = get_furniture(g(FURNITURE_MAN), 1, furniture_id, -1, wealth());
-    } else if r > 90 && g::<u8>(OFFICE_LATCH).read() == 0 {
-        f = get_furniture(g(FURNITURE_MAN), 1, 2, -1, wealth());
+        f = get_furniture(FURNITURE_MAN.ptr().cast(), 1, furniture_id, -1, wealth());
+    } else if r > 90 && OFFICE_LATCH.get() == 0 {
+        f = get_furniture(FURNITURE_MAN.ptr().cast(), 1, 2, -1, wealth());
         if !f.is_null() {
             add_interior_info(this, 7, xi(nx).to_f32(), xi(ny).to_f32(), ((dir - 2) & 3) as u32, 0);
         }
-        g::<u8>(OFFICE_LATCH).write(1);
+        OFFICE_LATCH.set(1);
     } else if r > 75 {
         rot = random_in_range(0, 5);
-        f = get_furniture(g(FURNITURE_MAN), 8, 0, -1, wealth());
+        f = get_furniture(FURNITURE_MAN.ptr().cast(), 8, 0, -1, wealth());
     } else if r > 25 {
-        f = get_furniture(g(FURNITURE_MAN), 1, 3, -1, wealth());
+        f = get_furniture(FURNITURE_MAN.ptr().cast(), 1, 3, -1, wealth());
         if !f.is_null() {
             add_interior_info(this, 7, xi(nx).to_f32(), xi(ny).to_f32(), ((dir - 2) & 3) as u32, 0);
         }

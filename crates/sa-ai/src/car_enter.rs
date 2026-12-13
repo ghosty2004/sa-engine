@@ -71,6 +71,7 @@ use sa_world::views::VehicleFlags;
 use sa_core::views::PhysicalFlags;
 use sa_anim::views::AnimFlags;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::FOUR_POINT_4;
 orig! {
     // ---- CVehicle virtual slots ----
     /// `CVehicle::OpenDoor(CPed*, int32 component, eDoors door, float ratio, bool playSound)` (vtable +0x6C)
@@ -113,6 +114,14 @@ orig! {
     fn close_outside_start_anim_orig(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x64B080 => unported;
     /// `CTaskSimpleCarGetIn::StartAnim(CPed*)` (0x64B2D0)
     fn get_in_start_anim_orig(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x64B2D0 => unported;
+}
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `flt_8D2ED0`
+    pub(crate) static FLT_8_D2_ED0 @ 0x8D2ED0: f32 = 0.01;
+    /// `flt_8D2ED4`
+    pub(crate) static FLT_8_D2_ED4 @ 0x8D2ED4: f32 = 10.0;
 }
 
 /// The vehicle's anim group record: `0xC1CDC0 + 0x94 * (byte +0xDE of the model info +0x384)`.
@@ -414,7 +423,7 @@ impl TaskSimpleCarAlign {
         if !dz.fcom(x(zero)).test_parity(5) {
             dz = x(zero);
         }
-        let high = !dz.fcom(x(g::<f32>(0x86EC44).read())).test_any(0x41);
+        let high = !dz.fcom(x(FOUR_POINT_4.get())).test_any(0x41);
         let door = self.door().read() as i32;
         let anim = if door == 0xA || door == 0xB {
             if high { 0x161 } else { 0x15F }
@@ -827,13 +836,13 @@ impl TaskSimpleCarGetIn {
         if !matches!(AnimBlendAssociation::from(a).anim_id().read() as u16, 0x167..=0x16A) {
             return 0;
         }
-        let lim = x(g::<f32>(0x8D2ED4).read()).fmul_m(rdata::ONE_THIRTIETH.get());
+        let lim = x(FLT_8_D2_ED4.get()).fmul_m(rdata::ONE_THIRTIETH.get());
         if lim.fcom(x(AnimBlendAssociation::from(a).current_time().read())).test_parity(5) {
             return 0;
         }
         let f = x(TIME_STEP.get())
             .fmul_m(Vehicle::from(veh).mass().read())
-            .fmul_m(g::<f32>(0x8D2ED0).read());
+            .fmul_m(FLT_8_D2_ED0.get());
         let mut out = [0u32; 3];
         let r = vector_scale(
             slot(&mut out),

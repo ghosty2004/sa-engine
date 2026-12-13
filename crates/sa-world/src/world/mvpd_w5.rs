@@ -27,6 +27,12 @@ use crate::views::PickupFlags;
 use crate::views::Pickup;
 use crate::views::Vehicle;
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::rdata::NINE_FIFTHS;
+use sa_core::rdata::HALF_AT_86FC84;
+use sa_core::rdata::TWO_AT_86FC88;
+use crate::globals::F2_PLAYER_START_HEADING;
+use crate::globals::VEC2_PLAYER_START_LOCATION;
+use crate::globals::EDITOR_DEBUG_TEXT;
 orig! {
     /// `CSetPiece::GetSpawnCoord1(CVector2D* out)` (0x4997A0, `ret 4`); returns `out`
     fn set_piece_get_spawn_coord1(sp: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> = thiscall 0x4997A0 => unported;
@@ -47,6 +53,18 @@ orig! {
     fn entity_vdelete(e: GPtr<u8>, flag: u32) = thiscall vslot 0x0 => unported;
 }
 
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `StaticCamStartTime`
+    pub(crate) static STATIC_CAM_START_TIME @ 0x978618: u32 = 0;
+    /// `pPlayerVehicle`
+    pub(crate) static PLAYER_VEHICLE @ 0x97861C: GPtr<u8> = GPtr::NULL;
+    /// `bPickUpcamActivated`
+    pub(crate) static PICK_UPCAM_ACTIVATED @ 0x978620: u8 = 0;
+    /// `StaticCamCoors`
+    pub(crate) static STATIC_CAM_COORS @ 0x97D660: u32 = 0;
+}
 
 fn now() -> u32 {
     TIME_MS.get()
@@ -166,7 +184,7 @@ fn setup_cop(sp: GPtr<u8>, cop: GPtr<u8>, z_off: isize, xy_off: isize) {
         let y = coord(sp, xy_off + 2);
         let xx = coord(sp, xy_off);
         let mut v = [xx, y, z];
-        go_to_point_and_stand_still_ctor(t, 6, GPtr::<u8>::cast::<u32>(GPtr::from_raw(&mut v).cast()), f32::from_bits(g::<u32>(0x86FC84).read()), f32::from_bits(g::<u32>(0x86FC88).read()), 0, 0)
+        go_to_point_and_stand_still_ctor(t, 6, GPtr::<u8>::cast::<u32>(GPtr::from_raw(&mut v).cast()), f32::from_bits(HALF_AT_86FC84.ptr().cast::<u32>().read()), f32::from_bits(TWO_AT_86FC88.ptr().cast::<u32>().read()), 0, 0)
     };
     let t = task_new(0x50);
     let task = if t.is_null() { GPtr::NULL } else { task_complex_be_cop_ctor(t, 4, 0, inner) };
@@ -381,7 +399,7 @@ fn near_enough(player: GPtr<u8>, obj: GPtr<u8>) -> bool {
     }
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(op, 4));
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(op, 0));
-    !dy.fmul(dy).fadd(dx.fmul(dx)).fcom(x(g::<f32>(0x859BB4).read())).test_parity(5)
+    !dy.fmul(dy).fadd(dx.fmul(dx)).fcom(x(NINE_FIFTHS.get())).test_parity(5)
 }
 
 /// `GiveDelayedWeapon` with the pickup's ammo (+8; when 0: 0 with flag bit 1, else `AmmoForWeapon_OnStreet`
@@ -643,13 +661,13 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
                     frontend_audio(6);
                 } else if mi() == mi_g(0x8CD5D8) && !vehicle.is_null() {
                     frontend_audio(0xB);
-                    g::<u8>(0x978620).write(1);
-                    g::<GPtr<u8>>(0x97861C).write(find_player_vehicle(-1, 0));
+                    PICK_UPCAM_ACTIVATED.set(1);
+                    PLAYER_VEHICLE.set(find_player_vehicle(-1, 0));
                     let p = ent_pos(obj());
-                    g::<u32>(0x97D660).write(rd(p, 0));
+                    STATIC_CAM_COORS.set(rd(p, 0));
                     g::<u32>(0x97D664).write(rd(p, 4));
                     g::<u32>(0x97D668).write(rd(p, 8));
-                    g::<u32>(0x978618).write(now());
+                    STATIC_CAM_START_TIME.set(now());
                 }
             }
             let n = now();
@@ -745,18 +763,18 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
         }
         21 => {
             if pad_get_touched_time_delta(get_pad(1)) < 0x1F4 {
-                g::<u8>(0xBAA45D).write(1);
+                EDITOR_DEBUG_TEXT.set(1);
                 frontend_audio(7);
                 *removed = 1;
                 pickup_remove(pk);
                 hud_set_help_message(GPtr::NULL, 1, 0, 0);
                 let mut c = [0f32; 3];
                 let p = find_player_coors(GPtr::from_raw(&mut c).cast(), -1).cast::<u8>();
-                g::<u32>(0x96A9AC).write(rd(p, 0));
+                VEC2_PLAYER_START_LOCATION.ptr().cast::<u32>().write(rd(p, 0));
                 g::<u32>(0x96A9B0).write(rd(p, 4));
                 g::<u32>(0x96A9B4).write(rd(p, 8));
                 let h = placeable_get_heading(find_player_ped(-1));
-                g::<f32>(0x96A840).write(X87::from_f64_exact(h).to_f32());
+                F2_PLAYER_START_HEADING.set(X87::from_f64_exact(h).to_f32());
             } else {
                 let f = rd::<u8>(pk, 0x1D);
                 if f & 4 != 0 {

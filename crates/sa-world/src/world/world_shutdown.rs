@@ -16,15 +16,13 @@ use crate::world::replay_playback::player_ped_data_deallocate;
 use sa_core::bindings::ptr_list_double_link_flush as flush_double;
 use sa_core::pools::call::delete_entity;
 use sa_stream::fileloader::G_STRING;
+pub use sa_stream::globals::SECTORS;
+pub use sa_stream::globals::LOD_PTR_LISTS;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CWorld::ms_aSectors` (120 x 120: buildings `CPtrListSingleLink`, dummies `CPtrListDoubleLink`)
-    pub static SECTORS @ 0xB7D0B8: [[GPtr<u8>; 2]; 14400] = [[GPtr::NULL; 2]; 14400];
     /// `CWorld::ms_aRepeatSectors` (16 x 16: vehicles, peds, objects)
     pub static REPEAT_SECTORS @ 0xB992B8: [[GPtr<u8>; 3]; 256] = [[GPtr::NULL; 3]; 256];
-    /// `CWorld::ms_aLodPtrLists` (30 x 30 single-link lists)
-    pub static LOD_PTR_LISTS @ 0xB99EB8: [GPtr<u8>; 900] = [GPtr::NULL; 900];
     /// "Building overlap list %d,%d not empty\n"
     pub static MSG_BUILDING_LIST @ 0x864F30: [u8; 39] = *b"Building overlap list %d,%d not empty\n\0";
     /// "Dummy overlap list %d,%d not empty\n"

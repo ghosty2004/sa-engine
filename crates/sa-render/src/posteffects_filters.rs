@@ -22,6 +22,11 @@ use sa_core::rdata;
 use sa_core::rdata::ZERO;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::rdata::ONE;
+use sa_core::rdata::HALF;
+use crate::posteffects::IN_CUTSCENE;
+use crate::posteffects::DARKNESS_FILTER;
+use crate::posteffects::RASTER_FRONT_BUFFER;
 
 sa_core::globals! {
     list GLOBALS;
@@ -46,12 +51,9 @@ orig! {
     fn store_and_set_lights_for_infrared_heat_objects() = cdecl 0x735E70 => sa_core::light::store_and_set_lights_for_infrared_vision_heat_objects;
 }
 
-/// `CPostEffects::m_bDarknessFilter` (byte 0xC402C4), `m_DarknessFilterAlpha` (0x8D5204) and its default (0x8D50F4).
-const DARKNESS_FILTER: usize = 0xC4_02C4;
 /// `CTimer::ms_fTimeStep` (0xB7CB5C), `m_FrameCounter` (0xB7CB84).
 const TIME_STEP: usize = 0xB7_CB5C;
 const FRAME_COUNTER: usize = 0xB7_CB84;
-const K_ONE: usize = 0x85_8624;
 
 fn gf(a: usize) -> f32 {
     g::<f32>(a).read()
@@ -74,7 +76,7 @@ pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
     let cell = SPEED_FX_MANUAL.ptr().cast::<f32>();
     if !jp(x(v), x(gf(ZERO.ptr().addr())), 5) {
         cell.write(0.0);
-    } else if !x(v).fcom(x(gf(K_ONE))).test_any(0x41) {
+    } else if !x(v).fcom(x(ONE.get())).test_any(0x41) {
         cell.write(1.0);
     } else {
         cell.write(v);
@@ -86,7 +88,7 @@ pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
 #[hook(addr = 0x701170, conv = cdecl, name = "CPostEffects::ScriptDarknessFilterSwitch",
        expect = "8A 44 24 04 A2 C4 02 C4 00", route = "L2", hazards = "none")]
 pub fn script_darkness_filter_switch(on: u32, alpha: i32) {
-    g::<u8>(DARKNESS_FILTER).write(on as u8);
+    DARKNESS_FILTER.set(on as u8);
     let a = DARKNESS_ALPHA.ptr();
     if alpha == -1 {
         a.write(DARKNESS_ALPHA_DEFAULT.get());
@@ -148,7 +150,7 @@ pub fn night_vision(_col: u32) {
 #[hook(addr = 0x701320, conv = cdecl, name = "CPostEffects::InfraredVisionStoreAndSetLightsForHeatObjects",
        expect = "51 A0 B9 02 C4 00", route = "L2", hazards = "none")]
 pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
-    if g::<u8>(0xC4_02B9).read() == 0 || g::<u8>(0xC4_02B7).read() != 0 {
+    if g::<u8>(0xC4_02B9).read() == 0 || IN_CUTSCENE.get() != 0 {
         return;
     }
     let c4 = gu(0x8D_50C4);
@@ -165,7 +167,7 @@ pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
         }
         g::<u32>(0x8D_50C0).write(0);
         g::<f32>(0x8D_50C4).write(x(gf(0x8D_50C4)).fadd(t).to_f32());
-        if !x(gf(0x8D_50C4)).fcom(x(gf(K_ONE))).test_any(0x41) {
+        if !x(gf(0x8D_50C4)).fcom(x(ONE.get())).test_any(0x41) {
             g::<u32>(0x8D_50C4).write(0x3F80_0000);
         }
     }
@@ -188,7 +190,7 @@ pub fn cctv() {
     rw_render_state_set(2, 3);
     let cam = g::<GPtr<u8>>(0xC1_703C);
     rw_camera_end_update(cam.read());
-    rw_raster_push_context(g::<GPtr<u8>>(0xC4_02D8).read());
+    rw_raster_push_context(RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read());
     rw_raster_render_fast(sa_core::field::rd(cam.read(), 0x60), 0, 0);
     rw_raster_pop_context();
     rs_camera_begin_update(cam.read());
@@ -203,7 +205,7 @@ pub fn cctv() {
     rw_render_state_set(0xE, 0);
     rw_render_state_set(6, 1);
     rw_render_state_set(8, 0);
-    rw_render_state_set(1, gu(0xC4_02D8));
+    rw_render_state_set(1, RASTER_FRONT_BUFFER.get());
     rw_render_state_set(0xC, 1);
     rw_render_state_set(0xA, 5);
     rw_render_state_set(0xB, 6);
@@ -214,7 +216,7 @@ pub fn cctv() {
         while count > 0 {
             let col = CCTV_COLOUR.get();
             let b = u32::from(g::<u8>(0x8D_50FE).read());
-            draw_quad(0, xi(y).to_f32().to_bits(), fild_f32(RS_MAXIMUM_WIDTH.ptr().addr()), h, col, (col >> 8) & 0xFF, b, 0xFF, gu(0xC4_02D8));
+            draw_quad(0, xi(y).to_f32().to_bits(), fild_f32(RS_MAXIMUM_WIDTH.ptr().addr()), h, col, (col >> 8) & 0xFF, b, 0xFF, RASTER_FRONT_BUFFER.get());
             y = y.wrapping_add(step);
             count -= 1;
         }
@@ -236,7 +238,7 @@ pub fn post_fog() {
     im_render_states_store();
     rs_set_immediate();
     rw_render_state_set(9, 2);
-    let half = gf(0x85_8B8C);
+    let half = HALF.get();
     let w = xi(RS_MAXIMUM_WIDTH.get());
     let l4 = x(half).fmul(w).to_f32();
     let h = xi(RS_MAXIMUM_HEIGHT.get());
@@ -359,7 +361,7 @@ pub fn set_filter_main_colour(_raster: u32, colour: u32) {
     rw_render_state_set(0xE, 0);
     rw_render_state_set(6, 0);
     rw_render_state_set(8, 0);
-    rw_render_state_set(1, gu(0xC4_02D8));
+    rw_render_state_set(1, RASTER_FRONT_BUFFER.get());
     rw_render_state_set(0xC, 1);
     let [r, gg, b, a] = colour.to_le_bytes();
     let col = (u32::from(a) << 24) | (u32::from(r) << 16) | (u32::from(gg) << 8) | u32::from(b);

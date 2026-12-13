@@ -122,15 +122,26 @@ use crate::views::Object;
 use sa_core::views::Entity;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_stream::globals::RENDERER_LOADING_PRIORITY;
+use crate::globals::SPAWN_POINT;
+use sa_core::shared_globals;
+use sa_core::shared_globals::THE_CAMERA_RW;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_bWarping`
+    pub(crate) static WARPING @ 0x96A7B8: u8 = 0;
+    /// `ms_pDoor`
+    pub(crate) static DOOR @ 0x96A7BC: GPtr<u8> = GPtr::NULL;
+}
 
 /// `CEntryExit::ms_spawnPoint` (0x96A7C0).
 fn spawn_point() -> GPtr<GPtr<u8>> {
-    g::<GPtr<u8>>(0x96_A7C0)
+    SPAWN_POINT.ptr()
 }
 
 /// `CEntryExit::ms_bWarping` (0x96A7B8).
 fn warping() -> GPtr<u8> {
-    g::<u8>(0x96_A7B8)
+    WARPING.ptr()
 }
 
 /// Adds `CEventScriptCommand(3, task, false)` to the ped's event group (intelligence +0x68) through a
@@ -210,7 +221,7 @@ pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         return 0;
     }
     wr::<u8>(this, 0x31, rd::<u8>(this, 0x31) | 0x20);
-    g::<u32>(0x96_A7BC).write(0);
+    DOOR.ptr().cast::<u32>().write(0);
     wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) & 0xFBFF_FFFF);
     let ten = x(10.0);
     if rd::<u16>(this, 0x30) & 0x202 != 0 || in_vehicle() {
@@ -230,7 +241,7 @@ pub fn entry_exit_transition_started(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             let mem = task_new(0x38);
             let task = if mem.is_null() { mem } else { task_goto_door_ctor_door(mem, door) };
             add_script_command_keep(ped.into(), task, |ep| {
-                g::<GPtr<u8>>(0x96_A7BC).write(door);
+                DOOR.set(door);
                 let mtx = GPtr::<u8>::from(Object::from(door).matrix().read());
                 let dp = if mtx.is_null() { door.byte_add(4) } else { mtx.byte_add(0x30) };
                 let mut out = [0u32; 3];
@@ -300,7 +311,7 @@ fn add_script_command_keep(ped: Ped, task: GPtr<u8>, between: impl FnOnce(GPtr<u
 
 /// `CEntryExitManager::ms_exitEnterState` (0x96A7CC).
 fn state() -> GPtr<u32> {
-    g::<u32>(0x96_A7CC)
+    shared_globals::EXIT_ENTER_STATE.ptr().cast::<u32>()
 }
 
 /// `CGame::currArea` (0xB72914).
@@ -483,7 +494,7 @@ fn transition_finish(this: GPtr<u8>, ped: GPtr<u8>, pos: &mut [u32; 3]) -> u8 {
     timer_suspend();
     if curr_area().read() == 0 {
         let far = f32_of(X87::from_f64_exact(find_far_clip_for_coors(pos[0], pos[1], pos[2])));
-        rw_camera_set_far_clip_plane(g::<GPtr<u8>>(0xB6_F97C).read(), far);
+        rw_camera_set_far_clip_plane(THE_CAMERA_RW.get(), far);
     }
     entry_exit_request_objects_in_frustum(spawn_point().read());
     streaming_load_scene(GPtr::<u8>::cast::<u32>(buf(pos)));

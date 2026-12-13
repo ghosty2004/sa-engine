@@ -19,16 +19,13 @@ use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::intel_get_task_fighting;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
+use sa_core::gameinit::AWKWARD_SAY_STATUS;
+use crate::globals::CONVERSATIONS;
+use crate::globals::TEMP_NODES;
 orig! {
     /// `CConversationForPed::Update()` (0x43C190)
     fn conversation_for_ped_update(c: GPtr<u8>) = thiscall 0x43C190 => unported;
 }
-
-/// `CConversations::m_AwkwardSayStatus` (0x9691C4: 0 inactive, 1 loading, 2 playing)
-const AWKWARD_SAY_STATUS: usize = 0x9691C4;
-/// `CConversations::m_Conversations` (0x9691D8, 14 x 0x1C, end 0x969360)
-const CONVERSATIONS: usize = 0x9691D8;
-const CONVERSATIONS_END: usize = 0x969360;
 
 /// `CPed::PedIsReadyForConversation(bool checkPlayerWanted)` (stub 0x43ABA0 → 0x156CAE0, thiscall, `ret 4`), AL.
 ///
@@ -90,7 +87,7 @@ pub fn ped_is_ready_for_conversation(this: GPtr<u8>, check_wanted: u32) -> u8 {
        note = "assumed no-CD VM value: the VM call 0x4BAB in the playing branch sets m_AwkwardSayStatus (0x9691C4) to 0")]
 pub fn conversations_update() {
     let engine: GPtr<u8> = sa_world::world::common::AUDIO_ENGINE.ptr().cast();
-    let status = g::<i32>(AWKWARD_SAY_STATUS);
+    let status = AWKWARD_SAY_STATUS.ptr().cast::<i32>();
     match status.read() {
         1 => {
             if audio_get_mission_audio_loading_status(engine, 0) == 1 {
@@ -107,8 +104,8 @@ pub fn conversations_update() {
         }
         _ => {}
     }
-    let mut c = CONVERSATIONS;
-    while c < CONVERSATIONS_END {
+    let mut c = CONVERSATIONS.ptr().addr();
+    while c < TEMP_NODES.ptr().addr() {
         conversation_for_ped_update(GPtr::from_addr(c));
         c += 0x1C;
     }

@@ -25,6 +25,7 @@ use sa_core::gameinit::THE_PATHS;
 use sa_render::globals::MSG_FORMAT_X;
 use sa_render::globals::MSG_FORMAT_WIDTH;
 use sa_render::globals::MSG_FORMAT_FLAG;
+use crate::globals::NUM_SCRIPT_RECTS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -58,8 +59,6 @@ const PED_GROUPS: u32 = 0xC09924;
 const SEARCHLIGHT_CLIP: u32 = 0xA94D69;
 /// `CGarages::aGarages[0]` (0xD8 bytes) byte +0x4E (0x96C096): bit 7 respray free.
 const GARAGE_FLAGS: u32 = 0x96C096;
-/// `CTheScripts::NumberOfIntroRectanglesThisFrame` (u16) 0xA44B5C; `IntroRectangles[0]` (0x3C bytes) 0xA92D68.
-const NUM_SCRIPT_RECTS: usize = 0xA44B5C;
 const INTRO_RECTANGLES: u32 = 0xA92D68;
 /// `.rdata` 0x859520: 1/640; 0x859524: 1/448; 0x8595EC: pi/180 (0x3C8EFA35); 0x858B8C: 0.5f; 0x858B50: 0.0f
 const K_1_640: u32 = 0x3ACC_CCCD;
@@ -316,7 +315,7 @@ fn draw_window(s: Scr) {
         }
     }
     collect(s, 1);
-    let n = GPtr::<u16>::from_addr(NUM_SCRIPT_RECTS);
+    let n = NUM_SCRIPT_RECTS.ptr();
     let r = GPtr::<u8>::from_addr(INTRO_RECTANGLES.wrapping_add(u32::from(n.read()) * 0x3C) as usize);
     let a = X87::from_i32(sa_core::platform::RS_MAXIMUM_WIDTH.get()).fmul_m(f(K_1_640));
     r.cast::<u32>().write(2);

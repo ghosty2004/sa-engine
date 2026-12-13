@@ -21,9 +21,7 @@ orig! {
     fn advance_slot_call(force_all: u32) = cdecl 0x5D6830 => advance_update_slot;
 }
 
-const EXT_OFFSET: usize = 0x8D12BC;
 
-use sa_core::field::g;
 
 use sa_core::field::rd;
 use crate::custompipes::BUILDING_DN_PIPE;
@@ -31,11 +29,11 @@ use sa_core::light::CLOCK_HOURS;
 use sa_core::light::CLOCK_MINUTES;
 use sa_core::light::CLOCK_SECONDS;
 use sa_core::rdata;
+use crate::rwplugins::EXTRA_VERT_COLOUR_OFFSET;
+pub use sa_world::globals::DN_BALANCE;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CCustomBuildingDNPipeline::m_fDNBalanceParam`, the DN pipeline, the update slot and "update all".
-    pub static DN_BALANCE @ 0x8D12C0: f32 = 1.0;
     pub static UPDATE_SLOT @ 0xC02C14: u32 = 0;
     pub static UPDATE_ALL @ 0xC02C18: u32 = 0;
 }
@@ -56,7 +54,7 @@ pub fn advance_update_slot(force_all: u32) {
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn nvc_pipeline_process(atomic: GPtr<u8>, balance: f32) {
     let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
-    let ext = geom.byte_add(g::<i32>(EXT_OFFSET).read() as isize);
+    let ext = geom.byte_add(EXTRA_VERT_COLOUR_OFFSET.get() as isize);
     ext.byte_add(8).cast::<f32>().write(balance);
     let night = GPtr::<u8>::from_addr(rd::<u32>(ext, 0) as usize);
     let n = rd::<i32>(geom, 0x14);
@@ -85,7 +83,7 @@ pub fn pre_render_update_atomic(atomic: GPtr<u8>, force: u32) {
         return;
     }
     let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
-    let stored = rd::<f32>(geom, g::<i32>(EXT_OFFSET).read() as isize + 8);
+    let stored = rd::<f32>(geom, EXTRA_VERT_COLOUR_OFFSET.get() as isize + 8);
     let diff = X87::from_f32(stored).fsub_m(DN_BALANCE.get()).fabs();
     let d = diff.to_f32();
     let big = matches!(diff.fcom(X87::from_f32(0.01)), Cmp::Greater);

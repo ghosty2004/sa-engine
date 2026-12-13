@@ -12,6 +12,44 @@ use sa_math::x87::X87;
 use super::common::{g, rd, wr, x};
 use sa_core::views::Entity;
 use sa_core::save::LAST_MISSION_PASSED_NAME;
+use crate::globals::REPLAY_ENABLED;
+use sa_core::gameinit::DISABLED;
+use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
+use crate::globals::MP_ACTIVE;
+use crate::globals::DO_LOAD_SCENE_WHEN_DONE;
+use crate::globals::FRAMES_ACTIVE;
+use crate::globals::REINIT_WHEN_DONE;
+use crate::globals::STORED_CAM;
+use crate::globals::PLAYBACK;
+use crate::globals::REC_POS;
+use crate::globals::REC_BASE;
+use crate::globals::NUM_PRICES;
+use crate::globals::NUM_PRICE_MODIFIERS;
+use crate::globals::NUM_TAGS;
+use sa_stream::modelinfo::vehicle::REMAP_TEXTURE;
+use crate::globals::G_BUILDINGS;
+use crate::globals::TOTAL_NUM_STAT_MESSAGES;
+use crate::globals::STAT_UPDATE_MESSAGE_DISPLAYED;
+use crate::physical::shared::MOVING_LIST_HEAD;
+use crate::globals::CURR_FURNITURE_ID;
+use crate::globals::CURR_SUB_GROUP_ID;
+use crate::globals::FURNITURE_MAN;
+use crate::globals::FREE_ITEMS;
+use sa_core::gameinit::INTERIOR_MAN;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `pRadarBlips`
+    pub(crate) static RADAR_BLIPS @ 0x97FAF4: u32 = 0;
+    /// `pWorld1`
+    pub(crate) static WORLD1 @ 0x97FB00: u32 = 0;
+    /// `pEmptyReferences`
+    pub(crate) static EMPTY_REFERENCES @ 0x97FB04: u32 = 0;
+    /// `pReferences`
+    pub(crate) static REFERENCES @ 0x97FB0C: u32 = 0;
+    /// `StatMessage`
+    pub(crate) static STAT_MESSAGE @ 0xB78200: u8 = 0;
+}
 
 /// `CPools::ms_pPedPool`
 const PED_POOL: usize = 0xB74490;
@@ -172,26 +210,26 @@ pub fn mark_everything_as_new() {
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn replay_init() {
     g::<u32>(0x97FB7C).write(0); // BufferStatus[0..4] (dword)
-    g::<u32>(0x97FB70).write(0); // Record.m_nOffset
-    g::<u32>(0x97FB64).write(0); // Playback.m_nOffset
+    REC_POS.set(0); // Record.m_nOffset
+    PLAYBACK.set(0); // Playback.m_nOffset
     g::<u32>(0x97FB68).write(0); // Playback.m_pBase
     g::<u8>(0x97FB6C).write(0); // Playback.m_bSlot
     REPLAY_MODE.set(0); // Mode
-    g::<u32>(0x97FB0C).write(0); // pReferences
+    REFERENCES.set(0); // pReferences
     g::<u32>(0x97FB08).write(0); // pPickups
-    g::<u32>(0x97FB04).write(0); // pEmptyReferences
-    g::<u32>(0x97FB00).write(0); // pWorld1
-    g::<u32>(0x97FAF8).write(0); // pStoredCam
-    g::<u32>(0x97FAF4).write(0); // pRadarBlips
+    EMPTY_REFERENCES.set(0); // pEmptyReferences
+    WORLD1.set(0); // pWorld1
+    STORED_CAM.ptr().cast::<u32>().write(0); // pStoredCam
+    RADAR_BLIPS.set(0); // pRadarBlips
     g::<u32>(0x97FB80).write(0); // BufferStatus[4..8] (dword)
     g::<u8>(0x97FB78).write(0); // Record.m_bSlot
-    g::<u32>(0x97FB74).write(0x97FB88); // Record.m_pBase = Buffers[0]
+    REC_BASE.set(0x97FB88); // Record.m_pBase = Buffers[0]
     g::<u8>(0x97FB7C).write(2); // BufferStatus[0] = REPLAYBUFFER_RECORD
     g::<u8>(0x97FB88).write(0); // Buffers[0][0] = REPLAYPACKET_END
-    g::<u8>(0x97FAE1).write(0); // bPlayingBackFromFile
-    g::<u8>(0x97FACC).write(0); // bDoLoadSceneWhenDone
-    g::<u32>(0x97FAD0).write(0); // FramesActiveLookAroundCam
-    g::<u8>(0x8A6160).write(1); // bReplayEnabled
+    REINIT_WHEN_DONE.set(0); // bPlayingBackFromFile
+    DO_LOAD_SCENE_WHEN_DONE.set(0); // bDoLoadSceneWhenDone
+    FRAMES_ACTIVE.set(0); // FramesActiveLookAroundCam
+    REPLAY_ENABLED.set(1); // bReplayEnabled
     replay_mark_everything_as_new();
 }
 
@@ -206,10 +244,10 @@ pub fn empty_replay_buffer() {
         return;
     }
     g::<u32>(0x97FB7C).write(0);
-    g::<u32>(0x97FB70).write(0);
+    REC_POS.set(0);
     g::<u32>(0x97FB80).write(0);
     g::<u8>(0x97FB78).write(0);
-    g::<u32>(0x97FB74).write(0x97FB88);
+    REC_BASE.set(0x97FB88);
     g::<u8>(0x97FB7C).write(2);
     g::<u8>(0x97FB88).write(0);
     replay_mark_everything_as_new();
@@ -228,8 +266,8 @@ pub fn shopping_init() {
     for i in 0..0x8C {
         g::<u32>(0xA972A0 + 4 * i).write(0);
     }
-    g::<u32>(0xA9A7CC).write(0);
-    g::<u32>(0xA9A7D0).write(0);
+    NUM_PRICES.ptr().cast::<u32>().write(0);
+    NUM_PRICE_MODIFIERS.ptr().cast::<u32>().write(0);
     NUM_BUYABLE_ITEMS.set(0);
     CLOTHES_STORED.set(0);
     shopping_load_stats();
@@ -282,7 +320,7 @@ pub fn interior_manager_exit(this: GPtr<u8>) {
     list_remove_all(this.byte_add(0x428C));
     list_remove_all(this.byte_add(0x3CA0));
     list_remove_all(this.byte_add(0x4298));
-    furniture_manager_exit(g::<u8>(0xBAB380));
+    furniture_manager_exit(FURNITURE_MAN.ptr());
 }
 
 /// `CEntryExitManager::GetEntryExitIndex(const char* name, uint16 enabledFlags, uint16 disabledFlags)`
@@ -396,7 +434,7 @@ pub fn object_render(this: Object) {
     }
     let model = this.ref_model_index().read();
     if model != -1 && this.object_type().raw().read() == 3 && (flags as u8 as i8) < 0 {
-        g::<u32>(0xB4E47C).write(this.remap_texture().bits().read());
+        REMAP_TEXTURE.ptr().cast::<u32>().write(this.remap_texture().bits().read());
         let mi = model_info(i32::from(model));
         vmi_set_vehicle_colour(
             mi,
@@ -429,7 +467,7 @@ pub fn tag_manager_setup_atomic(e: GPtr<u8>) {
     if atomic.is_null() {
         return;
     }
-    let mut n = g::<u32>(0xA9AD70).read();
+    let mut n = NUM_TAGS.ptr().cast::<u32>().read();
     while n != 0 {
         let ent = g::<GPtr<u8>>(0xA9A8B8usize.wrapping_add(8 * n as usize)).read();
         n -= 1;
@@ -513,7 +551,7 @@ pub fn entity_create_rw_object(this: GPtr<u8>) {
         return;
     }
     if entity.info().kind().get() == 1 {
-        g::<i32>(0xB71804).write(g::<i32>(0xB71804).read().wrapping_add(1));
+        G_BUILDINGS.set(G_BUILDINGS.get().wrapping_add(1));
     }
     let m = GPtr::<u8>::from(entity.matrix().read());
     if m.is_null() {
@@ -543,7 +581,7 @@ pub fn entity_create_rw_object(this: GPtr<u8>) {
             if !link.is_null() {
                 wr::<GPtr<u8>>(link, 0, this);
             }
-            link_insert(link, g::<u8>(0xB9ACC8));
+            link_insert(link, MOVING_LIST_HEAD.ptr().cast::<u8>());
         }
         let lod = rd::<GPtr<u8>>(this, 0x30);
         if !lod.is_null() {
@@ -708,7 +746,7 @@ pub fn stats_init() {
     for i in 0..0x52usize {
         g::<u32>(0xB79380 + 4 * i).write(0);
     }
-    g::<u8>(0xB794D4).write(0);
+    STAT_UPDATE_MESSAGE_DISPLAYED.set(0);
     TIME_MS.set(0);
     for i in 0..0xDFusize {
         g::<u32>(0xB79000 + 4 * i).write(0);
@@ -777,9 +815,9 @@ pub fn load_stat_update_conditions() {
     let fp = GPtr::<u8>::from_raw(frame.as_mut_ptr());
     file_set_dir(g::<u8>(0x858B54));
     let f = file_open(g::<u8>(0x863F80), g::<u8>(0x859C6C));
-    g::<u32>(0xB794D0).write(0);
+    TOTAL_NUM_STAT_MESSAGES.set(0);
     let mut count: u32 = 0;
-    let mut e = g::<u8>(0xB78200);
+    let mut e = STAT_MESSAGE.ptr();
     loop {
         let line = load_line(f);
         if line.is_null() {
@@ -811,7 +849,7 @@ pub fn load_stat_update_conditions() {
         count = count.wrapping_add(1);
         e = e.byte_add(0x10);
     }
-    g::<u32>(0xB794D0).write(count);
+    TOTAL_NUM_STAT_MESSAGES.set(count);
     file_close(f);
 }
 
@@ -831,7 +869,7 @@ pub fn interior_manager_init(this: GPtr<u8>) -> u32 {
     wr::<u8>(this, 0x4752, 1);
     let mut p = this;
     for _ in 0..8 {
-        interior_return_to_pool(g::<u8>(0xBAF670), p);
+        interior_return_to_pool(INTERIOR_MAN.ptr().cast::<u8>(), p);
         p = p.byte_add(0x794);
     }
     let mut p = this.byte_add(0x3CAC);
@@ -840,11 +878,11 @@ pub fn interior_manager_init(this: GPtr<u8>) -> u32 {
         list_add_item(this.byte_add(0x4298), p);
         p = p.byte_add(0xBC);
     }
-    g::<u16>(0xBAB37C).write(0);
-    g::<u16>(0xBAB378).write(0);
+    CURR_SUB_GROUP_ID.set(0);
+    CURR_FURNITURE_ID.set(0);
     let mut a = 0xBAB3ECusize;
     while a < 0xBAD3EC {
-        list_add_item(g::<u8>(0xBAD3EC), g::<u8>(a));
+        list_add_item(FREE_ITEMS.ptr(), g::<u8>(a));
         a += 0x10;
     }
     let mut gp = 0xBAB380usize;
@@ -852,7 +890,7 @@ pub fn interior_manager_init(this: GPtr<u8>) -> u32 {
         furniture_group_init(g::<u8>(gp));
         gp += 0xC;
     }
-    furniture_load_furniture(g::<u8>(0xBAB380));
+    furniture_load_furniture(FURNITURE_MAN.ptr());
     wr::<u32>(this, 0x473C, 0);
     wr::<u32>(this, 0x42A4, 0);
     wr::<u32>(this, 0x43A8, 0);
@@ -887,7 +925,7 @@ pub fn entry_exit_shutdown_for_restart() {
             continue;
         }
         let Some(obj) = pool_slot(pool, i, 0x3C) else { continue };
-        quad_tree_delete_item(g::<GPtr<u8>>(0x96A7D0).read(), obj);
+        quad_tree_delete_item(ENTRY_EXIT_QUAD_TREE.get(), obj);
         let pool = POOL_ENTRY_EXITS.get();
         let idx = (obj.addr() as u32).wrapping_sub(rd::<u32>(pool, 0)) as i32 / 0x3C;
         let m = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize);
@@ -897,13 +935,13 @@ pub fn entry_exit_shutdown_for_restart() {
         }
     }
     enable_burglary_houses(0);
-    if g::<u32>(0x96A7D4).read() != 0 {
+    if MP_ACTIVE.get() != 0 {
         reset_area_code_for_visible_objects();
         EXIT_ENTER_STATE.set(0);
-        g::<u32>(0x96A7D4).write(0);
+        MP_ACTIVE.set(0);
     }
     ENTRY_EXIT_STACK_POSN.set(0);
-    g::<u8>(0x96A7C8).write(0);
+    DISABLED.set(0);
 }
 
 /// `CWorld::ClearForRestart()` (0x564360): `CCutsceneMgr::DeleteCutsceneData()` when the cutscene state

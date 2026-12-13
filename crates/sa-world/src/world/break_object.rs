@@ -49,6 +49,18 @@ orig! {
 }
 
 use sa_core::crt::rand_at;
+use crate::globals::SYS_SMOKE;
+use sa_core::shared_globals::BREAKABLE_OFFSET;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `velocityScaling`
+    pub(crate) static VELOCITY_SCALING @ 0x8D0A10: f32 = 0.8;
+    /// `timestepScaling`
+    pub(crate) static TIMESTEP_SCALING @ 0x8D0A14: f32 = 0.05;
+    /// `dotMultiplier`
+    pub(crate) static DOT_MULTIPLIER @ 0x8D0A18: f32 = 0.85;
+}
 
 /// `fild` of a `rand()` result times 1/RAND_MAX (0x858C7C, 3.0518509e-05).
 pub fn rand_unit(site: u32) -> X87 {
@@ -310,7 +322,7 @@ pub fn break_object_do_collision_response(this: GPtr<u8>, grp: GPtr<u8>, ts: f32
         .fmul_m(nx)
         .fadd(vy.fmul_m(ny))
         .fadd(x(vz).fmul_m(nz))
-        .fmul_m(g::<f32>(0x8D_0A18).read())
+        .fmul_m(DOT_MULTIPLIER.get())
         .fdouble();
     let kf = f32_of(k);
     let mut new = [0u32; 3];
@@ -322,7 +334,7 @@ pub fn break_object_do_collision_response(this: GPtr<u8>, grp: GPtr<u8>, ts: f32
         rnd[j] = f32_of(rand_unit(site).fdouble().fsub_m(1.0)).to_bits();
     }
     rw_v3d_normalize(buf(&mut rnd), buf(&mut rnd));
-    let sc = x(g::<f32>(0x8D_0A14).read()).fmul_m(ts);
+    let sc = x(TIMESTEP_SCALING.get()).fmul_m(ts);
     for r in rnd.iter_mut() {
         *r = f32_of(x(f32::from_bits(*r)).fmul(sc)).to_bits();
     }
@@ -336,7 +348,7 @@ pub fn break_object_do_collision_response(this: GPtr<u8>, grp: GPtr<u8>, ts: f32
     }
     wr::<u32>(grp, 0x60, 0);
     for (j, o) in [(0usize, 0x40isize), (1, 0x44), (2, 0x48)] {
-        wr::<f32>(grp, o, f32_of(x(g::<f32>(0x8D_0A10).read()).fmul_m(f32::from_bits(new[j]))));
+        wr::<f32>(grp, o, f32_of(x(VELOCITY_SCALING.get()).fmul_m(f32::from_bits(new[j]))));
     }
     wr::<f32>(grp, 0x38, f32_of(x(ground_z).fadd_m(rd::<f32>(grp, 0x5C))));
     let just_faces = rd::<u8>(this, 0) != 0;
@@ -362,7 +374,7 @@ pub fn break_object_do_collision_response(this: GPtr<u8>, grp: GPtr<u8>, ts: f32
         let mut v = [0u32; 3];
         v[0] = f32_of(rand_unit(sites[2]).fmul_m(f32::from_bits(0x3E99_999A)).fsub_m(f32::from_bits(0x3E19_999A))).to_bits();
         v[1] = f32_of(rand_unit(sites[3]).fmul_m(f32::from_bits(0x3E99_999A)).fsub_m(f32::from_bits(0x3E19_999A))).to_bits();
-        let sys = g::<GPtr<u8>>(0xA9_AE24).read();
+        let sys = SYS_SMOKE.get();
         fx_add_particle(sys, buf(&mut p), buf(&mut v), f32::from_bits(0).to_bits(), mp, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
     }
     if rd::<u8>(this, 2) != 0 {
@@ -560,7 +572,7 @@ pub fn break_object_init(this: GPtr<u8>, obj: Object, vel: GPtr<u8>, vel_rand: f
     if rw.is_null() || rd::<u8>(rw, 0) != 1 {
         return 0;
     }
-    let slot = rd::<GPtr<u8>>(rw, 0x18).byte_add(g::<i32>(0xBB_4238).read() as isize);
+    let slot = rd::<GPtr<u8>>(rw, 0x18).byte_add(BREAKABLE_OFFSET.get() as isize);
     let info = rd::<GPtr<u8>>(slot, 0);
     if info.is_null() {
         return 0;

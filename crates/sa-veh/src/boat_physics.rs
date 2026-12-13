@@ -9,8 +9,8 @@
 use crate::rdata::{THREE_HUNDRED_871DD4, ZERO_POINT_000080000005, HALF_871DEC, MINUS_SEVENTEEN_OVER_100000, MINUS_HALF_871DD0, ONE_871DE4, THREE_871DE8, TWO_AND_THREE_FIFTHS, ZERO_POINT_00080000004, ONE_OVER_125, THREE_FORTIETHS_871DE0, TWO_FIFTHS_871DD8, ELEVEN_TWENTIETHS};
 use sa_core::rdata::{EIGHTY, FIVE, HALF, MINUS_ONE, MINUS_ONE_HUNDREDTH, MINUS_ONE_TENTH, MINUS_THREE_QUARTERS, ONE, ONE_HUNDRED_TWENTY_EIGHT, ONE_OVER_255, ONE_AND_ONE_FIFTH, ONE_THIRTIETH, THOUSAND, TEN, TEN_THOUSAND, THREE_QUARTERS, ZERO, ONE_THOUSANDTH, ONE_HUNDREDTH, ONE_TENTH, ONE_FIFTH, THREE_TENTHS};
 use sa_core::view::View;
-use sa_core::views::{PhysicalFlags};
-use sa_world::views::{Vehicle};
+use sa_core::views::PhysicalFlags;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{
@@ -37,6 +37,7 @@ use sa_world::world::common::entity_pos;
 use crate::views::Boat;
 use sa_world::views::VehicleFlags;
 use sa_world::views::Ped;
+use sa_core::timer::FRAME_COUNTER;
 
 orig! {
     fn process_buoyancy_boat(b: GPtr<u8>, v: GPtr<u8>, buoyancy: f32, turn: GPtr<u8>, force: GPtr<u8>, under: u32) -> u8
@@ -499,7 +500,7 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
         return;
     }
     let cruise = this.auto_pilot().car_mission().read() == 1;
-    if cruise && g::<u8>(0xB7_CB4C).read() & 2 != 0 {
+    if cruise && FRAME_COUNTER.ptr().cast::<u8>().read() & 2 != 0 {
         return;
     }
     let mut d = [0f32; 3];

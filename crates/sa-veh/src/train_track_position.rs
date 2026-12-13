@@ -5,9 +5,9 @@
 //! 0x5C0]` (the track index) and jumps straight back to 0x6F6CCE.
 
 use sa_core::rdata::{HALF, ONE_EIGHTH, ZERO};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Train};
+use crate::views::Train;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -17,6 +17,7 @@ use crate::common::{f32_of, g, jne_mask, jp5, model_info, rd, x, xi};
 
 use crate::bindings::get_lighting_from_collision as train_node_get_lighting;
 use crate::views::TrainFlags;
+use sa_world::globals::DN_BALANCE;
 
 fn num_nodes(track: usize) -> i32 {
     g::<i32>(0xC3_8014 + 4 * track).read()
@@ -35,7 +36,7 @@ fn coord(node: GPtr<u8>, o: isize) -> f32 {
 
 fn node_light(node: GPtr<u8>) -> X87 {
     let l = train_node_get_lighting(node);
-    let mix = x(g::<f32>(0x8D_12C0).read());
+    let mix = x(DN_BALANCE.get());
     let c = f32::from_bits(0x3D08_8889);
     let lo = xi(i32::from(l & 0xF)).fmul_m(c);
     let hi = xi(i32::from(l >> 4)).fmul_m(c);

@@ -17,11 +17,10 @@ use crate::views::ScriptResourceManager;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
+use sa_core::rdata::FIVE_AT_859D9C;
 
 /// `CTheScripts::EntitiesWaitingForScriptBrain` (0xA476B0, 0x96 entries of 8 bytes)
 const WAITING_FOR_BRAIN: usize = 0xA476B0;
-/// The default script-brain activation radius (0x859D9C, f32 read as a dword).
-const BRAIN_RADIUS: usize = 0x859D9C;
 
 use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
 use sa_stream::bindings::set_mission_doesnt_require_model;
@@ -92,7 +91,7 @@ pub fn remove_from_waiting_for_script_brain_array(entity: GPtr<u8>, model_index:
 pub fn scripts_for_brains_init(this: GPtr<u8>) {
     for i in 0..0x46isize {
         let e = this.byte_add(0x14 * i);
-        let radius = ga::<u32>(BRAIN_RADIUS).read();
+        let radius = FIVE_AT_859D9C.ptr().cast::<u32>().read();
         at::<u16>(e, 0).write(0xFFFF);
         at::<u16>(e, 0xC).write(0);
         at::<u16>(e, 0xE).write(0);
@@ -127,7 +126,7 @@ pub fn add_new_streamed_script_brain_for_code_use(this: GPtr<u8>, index: u32, na
             break;
         }
     }
-    let radius = ga::<u32>(BRAIN_RADIUS).read();
+    let radius = FIVE_AT_859D9C.ptr().cast::<u32>().read();
     at::<u8>(e, 2).write(attach as u8);
     at::<u8>(e, 3).write(0xFF);
     at::<u8>(e, 4).write(1);

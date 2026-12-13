@@ -12,6 +12,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{ftol32, g, jne, k, rd, wr, x, xi};
+use sa_world::globals::WIND;
 
 pub mod info;
 pub mod regular;
@@ -39,7 +40,6 @@ const TANK_FIRE_NAME: usize = 0x85A734;
 /// The wind vector / strength `Fx_c::Init` hands to `SetWindData` (`CWeather::WindDir` 0xC813E0,
 /// `CWeather::Wind` 0xC812F0).
 const WEATHER_WIND_DIR: usize = 0xC813E0;
-const WEATHER_WIND: usize = 0xC812F0;
 /// The debug format of `FindFxSystemBP`'s failure `sprintf` (0x85A99C).
 const FIND_BP_FMT: usize = 0x85A99C;
 /// `FxEmitter_c` vtable (0x85A7A4).
@@ -603,7 +603,7 @@ impl Fx {
     pub fn init(self) -> u8 {
         fx_manager_init(g(FX_MAN));
         FxManager::from(g::<u8>(FX_MAN)).load_fx_project(g(FX_PROJECT_PATH));
-        set_wind_data(g(FX_MAN), WEATHER_WIND_DIR as u32, WEATHER_WIND as u32);
+        set_wind_data(g(FX_MAN), WEATHER_WIND_DIR as u32, WIND.ptr().addr() as u32);
         init_static_systems(self.into());
         self.randomizer().write(0);
         1

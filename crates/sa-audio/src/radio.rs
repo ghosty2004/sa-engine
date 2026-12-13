@@ -14,6 +14,9 @@ use sa_core::shared_globals::REPLAY_MODE;
 use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::shared_globals::DAY;
+use sa_core::shared_globals::MONTH;
+use sa_core::game::MENU_FIELD_E9;
 
 sa_core::globals! {
     list GLOBALS;
@@ -213,8 +216,6 @@ impl AeRadioTrackManager {
     }
 }
 
-/// `FrontEndMenuManager.m_bMenuActive` (0xBA6831)
-const MENU_ACTIVE: usize = 0xBA6831;
 /// `CAERadioTrackManager::m_nNumMusicTracks...` per-station track counts (0x8C9010, int32[])
 const STATION_TRACK_COUNTS: u32 = 0x8C9010;
 
@@ -761,8 +762,6 @@ impl AeRadioTrackManager {
     }
 }
 
-const CLOCK_DAYS: usize = 0xB70154;
-const CLOCK_MONTH: usize = 0xB70155;
 const DAYS_IN_MONTH: u32 = 0x8CCF24;
 
 #[hook]
@@ -814,9 +813,9 @@ fn retune_to_saved(this: AeRadioTrackManager, settings: GPtr<u8>) -> bool {
     if hour < 0 || day < 0 {
         return false;
     }
-    let mut d = i32::from(g::<u8>(CLOCK_DAYS).read()).wrapping_sub(i32::from(day));
+    let mut d = i32::from(DAY.get()).wrapping_sub(i32::from(day));
     if d < 0 {
-        let mut m = (g::<u8>(CLOCK_MONTH).read() as i8).wrapping_sub(1);
+        let mut m = (MONTH.get() as i8).wrapping_sub(1);
         if m < 0 {
             m = m.wrapping_add(12);
         }
@@ -863,7 +862,7 @@ impl AeAmbienceTrackManager {
     /// applied twice to channel 0 of slot (+4), as the bytes.
     #[hook(addr = 0x4D6DF0, conv = thiscall, name = "CAEAmbienceTrackManager::CheckForPause", expect = "51 A0 49 CB B7 00")]
     pub fn check_for_pause(self) {
-        let factor = if paused() || g::<u8>(MENU_ACTIVE).read() != 0 {
+        let factor = if paused() || MENU_FIELD_E9.ptr().cast::<u8>().read() != 0 {
             0
         } else {
             self.freq_factor().read().to_bits()
@@ -895,7 +894,7 @@ impl AeAmbienceTrackManager {
     #[hook(addr = 0x4D76C0, conv = thiscall, name = "CAEAmbienceTrackManager::Service", expect = "56 8B F1 57 B9 90 BC B6 00")]
     pub fn service(self, play_time: i32) {
         let engine = audio_engine();
-        if engine_is_cutscene_track_active(engine.into()) == 0 && !paused() && g::<u8>(MENU_ACTIVE).read() == 0 {
+        if engine_is_cutscene_track_active(engine.into()) == 0 && !paused() && MENU_FIELD_E9.ptr().cast::<u8>().read() == 0 {
             self.update_ambience_track_and_volume();
         }
         let hw = audio_hardware();

@@ -33,6 +33,10 @@ use crate::views::TaskAllocatorAttack;
 use sa_anim::views::AnimFlags;
 use sa_anim::views::AnimBlendAssociation;
 use crate::views::TaskSimpleHoldEntity;
+use sa_core::rdata::FIVE_HUNDRED_AT_86DB40;
+use sa_pop::globals::WANDER_ARG;
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
+use sa_core::shared_globals::NEW_WEATHER_TYPE;
 orig! {
     /// virtual `CEvent::GetEventType()` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -216,7 +220,7 @@ impl TaskComplexSunbathe {
 #[sa_core::native(addr = 0x658770, conv = thiscall, name = "CTaskComplexWanderMedic::CTaskComplexWanderMedic")]
 pub fn wander_medic_ctor(this: GPtr<u8>, move_state: u32, dir: u32, sensibly: u32) -> GPtr<u8> {
     let task_complex_wander_medic = TaskComplexWanderMedic::from(this);
-    wander_ctor(this, move_state, dir, sensibly, g::<u32>(0x86FCB0).read());
+    wander_ctor(this, move_state, dir, sensibly, WANDER_ARG.get());
     task_complex_wander_medic.vtable().write(0x86F48C);
     this
 }
@@ -231,7 +235,7 @@ pub fn sunbathe_can_sunbathe() -> u32 {
     if !(10..0x12).contains(&h) {
         return 0;
     }
-    let w = g::<u16>(0xC8131C).read();
+    let w = NEW_WEATHER_TYPE.ptr().cast::<u16>().read();
     if matches!(w, 1 | 3 | 0xE | 5 | 0xA | 0x12) || sunbathe_weather_ok(u32::from(w)) as u8 != 0 {
         1
     } else {
@@ -268,7 +272,7 @@ pub fn on_fire_compute_fire_damage(ped: Ped, response: GPtr<u8>) {
     let src = if fire.is_null() { 0 } else { rd::<u32>(fire, 0x14) };
     let dmg = x(TIME_STEP.get())
         .fmul_m(ped.fire_dmg_mult().read())
-        .fmul_m(g::<f32>(0x86DB40).read())
+        .fmul_m(FIVE_HUNDRED_AT_86DB40.get())
         .fmul_m(rdata::ONE_THOUSANDTH.get())
         .to_f32();
     let mut calc = [0u32; 5];
@@ -366,7 +370,7 @@ impl TaskSimpleGangDriveBy {
        route = "L2", hazards = "heap-writes,ax-al-return")]
 pub fn gang_drive_by_start_anim(this: GPtr<u8>, ped: Ped) -> u8 {
     let grp = rd::<u32>(this, 0x28);
-    let mut blk = g::<GPtr<u8>>(g::<u32>(0xB4EA34).read() as usize + grp as usize * 0x14).read();
+    let mut blk = g::<GPtr<u8>>(ANIM_ASSOC_GROUPS.ptr().cast::<u32>().read() as usize + grp as usize * 0x14).read();
     if blk.is_null() {
         blk = get_animation_block(anim_get_anim_block_name(grp));
     }

@@ -5,9 +5,10 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use super::common::{g, rd, xi};
+use super::common::{rd, xi};
 
 use crate::bindings::get_tile_centre;
+use crate::globals::PED_NOMINAL_RADIUS;
 orig! {
     /// `Interior_c::FindBoundingBox(int32 x, int32 y, int32* minX, int32* maxX, int32* minY, int32* maxY, int32* visited)` (0x5922C0)
     #[allow(clippy::too_many_arguments)]
@@ -39,7 +40,7 @@ pub fn get_bounding_box(this: GPtr<u8>, item: GPtr<u8>, corners: GPtr<u8>) -> u8
     let (mut a, mut b, mut c, mut d) = (tx, tx, tyy, tyy);
     find_bounding_box(this, tx, tyy, p(&mut a), p(&mut b), p(&mut c), p(&mut d),
                       GPtr::from_raw(&mut grid as *mut [i32; 900]).cast());
-    let m = g::<f32>(0x8D_22B0).read();
+    let m = PED_NOMINAL_RADIUS.ptr().cast::<f32>().read();
     let lo = |v: i32| xi(v).fsub_m(0.5).fsub_m(m).to_f32();
     let hi = |v: i32| xi(v).fadd_m(m).fadd_m(0.5).to_f32();
     get_tile_centre(this, lo(a), hi(d), corners);

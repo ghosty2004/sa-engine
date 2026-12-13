@@ -13,6 +13,7 @@ use crate::common::*;
 use sa_stream::modelinfo::vehicle::STR_NULL;
 use crate::weapon_info::AIM_OFFSETS;
 use crate::weapon_info::WEAPON_INFOS;
+use sa_core::rdata::FMT_S;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -25,7 +26,6 @@ const S_RB: u32 = 0x859C6C; // "rb"
 const F_MELEE: u32 = 0x86AA04; // "%s %s %s %f %f %d %d %d %s %d %x %s"
 const F_GUN: u32 = 0x86A9A8; // "%s %s %s %f %f %d %d %d %s %d %d %f %f %f %d %d %f %f %d %d %d %d %d %d %d %x %f %f %f %f"
 const F_AIM: u32 = 0x86A984; // "%s %s %f %f %f %f %d %d %d %d"
-const F_WORD: u32 = 0x85C714; // "%s"
 const S_END: u32 = 0x86A974; // "ENDWEAPONDATA"
 const K_1_30: u32 = 0x3D088889; // 0x858F10 (1/30)
 const K_50: u32 = 0x42480000; // 0x858B40
@@ -261,7 +261,7 @@ pub fn load_weapon_data() {
                     wh(o, 0x16, rh(base, 0x68));
                 }
                 _ => {
-                    sscanf1(line, ga(F_WORD), s(0xC0));
+                    sscanf1(line, FMT_S.ptr().cast(), s(0xC0));
                     if strncmp(s(0xC0), ga(S_END), 13) == 0 {
                         break;
                     }

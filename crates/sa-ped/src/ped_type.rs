@@ -10,6 +10,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::rdata::MODE_READ;
 
 sa_core::globals! {
     list GLOBALS;
@@ -212,7 +213,7 @@ pub fn ped_stats_initialise() {
 #[hook(addr = 0x5BB890, conv = cdecl, name = "CPedStats::LoadPedStats", expect = "83 EC 48 53 57",
        route = "L2", hazards = "uninit-locals", recs = "boot")]
 pub fn load_ped_stats() {
-    let f = GPtr::<u8>::addr(ps_open_file(g::<u8>(0x86A698), g::<u8>(0x85A53C))) as u32;
+    let f = GPtr::<u8>::addr(ps_open_file(g::<u8>(0x86A698), MODE_READ.ptr().cast::<u8>())) as u32;
     let mut v = [0u32; 10];
     let mut name = [0u8; 0x20];
     let mut index = 0u32;

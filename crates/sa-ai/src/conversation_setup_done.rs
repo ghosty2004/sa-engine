@@ -9,16 +9,12 @@ use sa_core::hook;
 use crate::common::*;
 
 use sa_world::bindings::entity_register_reference;
+use crate::globals::NUM_TEMP_NODES;
+use crate::globals::SETUP_PED;
+use sa_core::gameinit::SETTING_UP_CONVERSATION;
+use crate::globals::CONVERSATIONS;
+use crate::globals::TEMP_NODES;
 
-/// `CConversations::m_SettingUpConversationNumNodes`, `m_pSettingUpConversationPed`, `m_bSettingUpConversation`
-const NUM_TEMP_NODES: usize = 0x9691C8;
-const SETUP_PED: usize = 0x9691CC;
-const SETTING_UP: usize = 0x9691D0;
-/// `CConversations::m_aConversations` (14 x 0x1C; +8 the ped, the free test)
-const CONVERSATIONS: usize = 0x9691D8;
-/// `CConversations::m_aTempNodes` (0x2C each: +0 name, +8 yes name, +0x10 no name, +0x18 final index, +0x1C yes
-/// index (i16), +0x1E no index (i16), +0x20 / +0x24 / +0x28 speech)
-const TEMP_NODES: usize = 0x969360;
 /// `CConversations::m_aNodes` (50 x 0x18: +0 name (8), +8 yes (i16), +0xA no (i16), +0xC / +0x10 / +0x14 speech)
 const NODES: usize = 0x969570;
 
@@ -49,14 +45,14 @@ fn same_name(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 #[hook(addr = 0x43ADB0, conv = cdecl, name = "CConversations::DoneSettingUpConversation", expect = "51 53 8B 1D C8 91 96 00",
        route = "L2", hazards = "heap-writes", recs = "intro")]
 pub fn conversations_done_setting_up_conversation(suppress: u32) {
-    let n = g::<i32>(NUM_TEMP_NODES).read();
-    let temp = |i: i32| g::<u8>(TEMP_NODES).byte_add(i as isize * 0x2C);
+    let n = NUM_TEMP_NODES.get();
+    let temp = |i: i32| TEMP_NODES.ptr().byte_add(i as isize * 0x2C);
     for i in 0..n.max(0) {
         let t = temp(i);
         wr::<u16>(t, 0x1E, 0xFFFF);
         wr::<u16>(t, 0x1C, 0xFFFF);
         let mut k = 0;
-        while k < g::<i32>(NUM_TEMP_NODES).read() {
+        while k < NUM_TEMP_NODES.get() {
             if same_name(t.byte_add(8), temp(k)) {
                 wr::<u16>(t, 0x1C, k as u16);
             }
@@ -68,13 +64,13 @@ pub fn conversations_done_setting_up_conversation(suppress: u32) {
     }
     let mut conv = GPtr::<u8>::NULL;
     for c in 0..14 {
-        let p = g::<u8>(CONVERSATIONS).byte_add(c * 0x1C);
+        let p = CONVERSATIONS.ptr().byte_add(c * 0x1C);
         if rd::<u32>(p, 8) == 0 {
             conv = p;
             break;
         }
     }
-    let n = g::<i32>(NUM_TEMP_NODES).read();
+    let n = NUM_TEMP_NODES.get();
     if n > 0 {
         for i in 0..n {
             let mut f = 0u32;
@@ -89,7 +85,7 @@ pub fn conversations_done_setting_up_conversation(suppress: u32) {
             }
             wr::<u32>(temp(i), 0x18, f);
         }
-        let n = g::<i32>(NUM_TEMP_NODES).read();
+        let n = NUM_TEMP_NODES.get();
         for i in 0..n.max(0) {
             let t = temp(i);
             let node = g::<u8>(NODES).byte_add(rd::<i32>(t, 0x18) as isize * 0x18);
@@ -115,7 +111,7 @@ pub fn conversations_done_setting_up_conversation(suppress: u32) {
     let first = rd::<u32>(temp(0), 0x18);
     wr::<u32>(conv, 0, first);
     wr::<u32>(conv, 4, first);
-    let ped = g::<GPtr<u8>>(SETUP_PED).read();
+    let ped = SETUP_PED.get();
     wr::<GPtr<u8>>(conv, 8, ped);
     entity_register_reference(ped.into(), conv.byte_add(8));
     wr::<u32>(conv, 0xC, sa_core::timer::TIME_MS.get());
@@ -123,8 +119,8 @@ pub fn conversations_done_setting_up_conversation(suppress: u32) {
     wr::<u8>(conv, 0x18, 1);
     wr::<u8>(conv, 0x19, suppress as u8);
     wr::<u32>(conv, 0x14, 0);
-    g::<i32>(NUM_TEMP_NODES).write(0);
-    g::<u8>(SETTING_UP).write(0);
+    NUM_TEMP_NODES.set(0);
+    SETTING_UP_CONVERSATION.set(0);
 }
 
 /// This module's registrations.

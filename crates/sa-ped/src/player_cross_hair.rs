@@ -22,12 +22,14 @@ use sa_core::rdata::NINE_TENTHS;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::shared_globals::INVERT_LOOK_4_PAD;
+use sa_core::rdata::TWO_HUNDRED;
+use sa_core::rdata::MINUS_NINE_TENTHS;
+use sa_core::rdata::HALF_A_DEGREE;
+use sa_core::rdata::ZERO_POINT_00033333333;
+use sa_core::platform::ASPECT_RATIO;
 
 /// `CTimer::ms_fTimeStep` (0xB7CB5C)
 const TIME_STEP: usize = 0xB7CB5C;
-/// 1/3000 (0x865030): the crosshair speed
-const K_SPEED: usize = 0x865030;
-const K_MIN: usize = 0x858CAC;
 /// `TheCamera` (0xB6F028); its camera matrix rows (right 0xB6F99C, forward 0xB6F9AC, up 0xB6F9BC, position 0xB6F9CC);
 /// its placement matrix pointer (0xB6F03C) and placement position (0xB6F02C)
 const THE_CAMERA: usize = 0xB6F028;
@@ -35,12 +37,6 @@ const CAM_RIGHT: usize = 0xB6F99C;
 const CAM_FWD: usize = 0xB6F9AC;
 const CAM_UP: usize = 0xB6F9BC;
 const CAM_POS: usize = 0xB6F9CC;
-/// FOV degrees to the half-angle in radians (0x8631D4, 0.0087266462)
-const K_FOV: usize = 0x8631D4;
-/// `CDraw::ms_fAspectRatio` (0xC3EFA4)
-const ASPECT: usize = 0xC3EFA4;
-/// The ray length (0x858A48)
-const K_RANGE: usize = 0x858A48;
 
 use sa_core::field::gf as kf;
 fn tan(v: X87) -> X87 {
@@ -65,7 +61,7 @@ pub fn player_cross_hair_process(this: GPtr<u8>, player: i32, pad: GPtr<u8>) {
         return;
     }
     let ts = kf(TIME_STEP);
-    let k = kf(K_SPEED);
+    let k = ZERO_POINT_00033333333.get();
     let lr = pad_get_steering_left_right(pad);
     wr::<f32>(this, 4, xi(i32::from(lr)).fmul_m(ts).fmul_m(k).fadd_m(rd::<f32>(this, 4)).to_f32());
     let ts = kf(TIME_STEP);
@@ -77,7 +73,7 @@ pub fn player_cross_hair_process(this: GPtr<u8>, player: i32, pad: GPtr<u8>) {
         if !x(rd::<f32>(this, off)).fcom(x(NINE_TENTHS.get())).test_any(0x41) {
             wr::<u32>(this, off, 0x3F66_6666);
         }
-        if !x(rd::<f32>(this, off)).fcom(x(kf(K_MIN))).test_parity(5) {
+        if !x(rd::<f32>(this, off)).fcom(x(MINUS_NINE_TENTHS.get())).test_parity(5) {
             wr::<u32>(this, off, 0xBF66_6666);
         }
     }
@@ -86,14 +82,14 @@ pub fn player_cross_hair_process(this: GPtr<u8>, player: i32, pad: GPtr<u8>) {
     }
     let cam: GPtr<u8> = GPtr::from_addr(THE_CAMERA);
     camera_cam_shake_no_pos(cam, f32::from_bits(0x3E4C_CCCD));
-    let a = camera_find_cam_fov(cam).fmul_m(kf(K_FOV));
-    let t = tan(a).fdiv_m(kf(ASPECT)).fmul_m(rd::<f32>(this, 8));
+    let a = camera_find_cam_fov(cam).fmul_m(HALF_A_DEGREE.get());
+    let t = tan(a).fdiv_m(ASPECT_RATIO.get()).fmul_m(rd::<f32>(this, 8));
     let u = [
         x(kf(CAM_UP)).fmul(t).to_f32(),
         x(kf(CAM_UP + 4)).fmul(t).to_f32(),
         x(kf(CAM_UP + 8)).fmul(t).to_f32(),
     ];
-    let a2 = camera_find_cam_fov(cam).fmul_m(kf(K_FOV));
+    let a2 = camera_find_cam_fov(cam).fmul_m(HALF_A_DEGREE.get());
     let cx = x(rd::<f32>(this, 4));
     let r0 = x(kf(CAM_RIGHT)).fmul(cx).to_f32();
     let r1 = x(kf(CAM_RIGHT + 4)).fmul(cx).to_f32();
@@ -108,7 +104,7 @@ pub fn player_cross_hair_process(this: GPtr<u8>, player: i32, pad: GPtr<u8>) {
     let dx = ex.fsub_m(u[0]).to_f32();
     let dy = x(ey).fsub_m(u[1]).to_f32();
     let dz = x(ez).fsub_m(u[2]).to_f32();
-    let kr = kf(K_RANGE);
+    let kr = TWO_HUNDRED.get();
     let tx = x(dx).fmul_m(kr);
     let ty = x(dy).fmul_m(kr);
     let tz = x(dz).fmul_m(kr).to_f32();

@@ -9,10 +9,12 @@ use sa_core::hook;
 use crate::automobile2::{dm_get_door_status, dm_get_panel_status, dm_set_door_status, node_from_door_call, node_from_panel_call, set_component_visibility};
 use crate::common::{ftol32, model_info, rand_at, rand_frac, rd, xi};
 
-use sa_core::field::gf as k;
-
 use crate::bindings::dm_set_panel_status;
 use sa_world::views::Vehicle;
+use sa_core::rdata::THREE;
+use sa_core::rdata::SIX;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::MINUS_THREE;
 
 fn random_below(site: u32, m: Option<f32>) -> i32 {
     let f = rand_frac(rand_at(site));
@@ -61,11 +63,11 @@ pub fn set_random_damage(car: GPtr<u8>, remove_stuff: u32) {
         *p = u8::from(matches!(i, 2..=4));
     }
     let (n_doors, n_panels) = if remove_stuff as u8 != 0 {
-        let d = random_below(0x6A2576, Some(k(0x858B44)));
+        let d = random_below(0x6A2576, Some(SIX.get()));
         if d == 0 {
-            (d, 1 - random_below(0x6A25A1, Some(k(0x859024))))
+            (d, 1 - random_below(0x6A25A1, Some(MINUS_THREE.get())))
         } else {
-            (d, random_below(0x6A25D1, Some(k(0x858B90))))
+            (d, random_below(0x6A25D1, Some(FOUR.get())))
         }
     } else {
         let d = random_below(0x6A25F1, None);
@@ -116,7 +118,7 @@ pub fn set_total_damage(car: GPtr<u8>, randomness: u32) {
         if frame(node).is_null() {
             continue;
         }
-        if random && random_below(0x6A2827, Some(k(0x858B3C))) == 0 {
+        if random && random_below(0x6A2827, Some(THREE.get())) == 0 {
             dm_set_door_status(dm, door, 4);
             set_component_visibility(car, frame(node), 0);
         } else if dm_get_door_status(dm.into(), door as i32) == 0 && damageable(car.into(), node) {
@@ -129,7 +131,7 @@ pub fn set_total_damage(car: GPtr<u8>, randomness: u32) {
         if frame(node).is_null() {
             continue;
         }
-        if random && random_below(0x6A28EC, Some(k(0x858B3C))) == 0 {
+        if random && random_below(0x6A28EC, Some(THREE.get())) == 0 {
             dm_set_panel_status(dm.into(), panel, 3);
             set_component_visibility(car, frame(node), 0);
         } else if dm_get_panel_status(dm, panel) == 0 && damageable(car.into(), node) {

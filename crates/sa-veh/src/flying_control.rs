@@ -10,9 +10,9 @@
 //! where a value lives in a slot that more than one block reads.
 
 use sa_core::rdata::{EIGHT, FOUR, MINUS_FOUR, ONE, THOUSAND, SIX, TEN, THREE, ZERO};
-use sa_world::views::{Ped};
+use sa_world::views::Ped;
 use sa_core::view::View;
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::field::v3_ptr as vp;
 use sa_core::mem::GPtr;
@@ -39,9 +39,27 @@ use sa_core::timer::TIME_STEP;
 use sa_world::views::VehicleFlags;
 use sa_core::views::Matrix;
 use sa_core::views::Vector;
+use crate::globals::HARRIER_NOZZLE_ROTATE_LIMIT;
+use sa_world::globals::WIND_DIR_Y;
 
 orig! {
     pub(crate) fn height_above_ceiling(v: GPtr<u8>, h: f32, model: u32) -> X87 = reg("args = ecx stack stack; pop") 0x6D2600 => crate::vehicle2::height_above_ceiling;
+}
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `AUTOGYRO_ROTORSPIN_MULT`
+    pub(crate) static AUTOGYRO_ROTORSPIN_MULT @ 0x8D34D4: f32 = 0.006;
+    /// `AUTOGYRO_ROTORSPIN_MULTLIMIT`
+    pub(crate) static AUTOGYRO_ROTORSPIN_MULTLIMIT @ 0x8D34D8: f32 = 0.25;
+    /// `AUTOGYRO_ROTORSPIN_DAMP`
+    pub(crate) static AUTOGYRO_ROTORSPIN_DAMP @ 0x8D34DC: f32 = 0.997;
+    /// `AUTOGYRO_ROTORLIFT_MULT`
+    pub(crate) static AUTOGYRO_ROTORLIFT_MULT @ 0x8D34E0: f32 = 4.5;
+    /// `AUTOGYRO_ROTORLIFT_FALLOFF`
+    pub(crate) static AUTOGYRO_ROTORLIFT_FALLOFF @ 0x8D34E4: f32 = 0.75;
+    /// `AUTOGYRO_ROTORTILT_ANGLE`
+    pub(crate) static AUTOGYRO_ROTORTILT_ANGLE @ 0x8D34E8: f32 = 0.25;
 }
 
 const MARKER: f32 = f32::from_bits(0xC61C_3FF6);
@@ -138,7 +156,7 @@ pub fn vehicle_flying_control(this: Vehicle, model: u32, skid: f32, ud: f32, lr:
     } else {
         let m = x(rd::<f32>(fh, 0x38));
         let a = f32_of(x(g::<f32>(0xC8_13E0).read()).fmul(m));
-        let b = f32_of(x(g::<f32>(0xC8_13E4).read()).fmul(m));
+        let b = f32_of(x(WIND_DIR_Y.get()).fmul(m));
         let cz = f32_of(m.fmul_m(g::<f32>(0xC8_13E8).read()));
         wy = f32_of(x(b).fchs());
         wz = f32_of(x(cz).fchs());
@@ -344,7 +362,7 @@ fn plane(fc: &mut Fc) {
     let m = mat(this.into());
     let mut td = rv(m, 0x10);
     if id == 0x208 {
-        let limit = i32::from(g::<i16>(0x8D_33C4).read());
+        let limit = i32::from(HARRIER_NOZZLE_ROTATE_LIMIT.get());
         let ang = xi(i32::from(rd::<u16>(this, 0x86C))).fmul_m(pi2).fdiv(xi(limit));
         let cs = f32_of(ang.fcos());
         let sn = f32_of(ang.fsin());
@@ -473,7 +491,7 @@ fn plane(fc: &mut Fc) {
 /// The Hydra's thrust direction (0x6D8FFF / 0x6D9C10): the nozzle angle +0x86C over its limit
 /// 0x8D33C4 times pi / 2; `cos * forward + sin * up` through the original's vector operators.
 fn hydra_nozzle_dir(this: GPtr<u8>, m: GPtr<u8>) -> [f32; 3] {
-    let limit = i32::from(g::<i16>(0x8D_33C4).read());
+    let limit = i32::from(HARRIER_NOZZLE_ROTATE_LIMIT.get());
     let ang = xi(i32::from(rd::<u16>(this, 0x86C))).fmul_m(c(0x3FC9_0FDB)).fdiv(xi(limit));
     let cs = f32_of(ang.fcos());
     let sn = f32_of(ang.fsin());
@@ -557,7 +575,7 @@ fn heli(fc: &mut Fc) {
         let push = mul_l(mul_l(mul_l(rv(mat(this.into()), 0x10), p), mass), ts());
         mv(this, push);
         let m = mat(this.into());
-        let tf = scale(g::<f32>(0x8D_34E8).read(), m.byte_add(0x10));
+        let tf = scale(AUTOGYRO_ROTORTILT_ANGLE.get(), m.byte_add(0x10));
         let mut d = [0f32; 3];
         let mut tf = tf;
         let mut up = rv(m, 0x20);
@@ -568,16 +586,16 @@ fn heli(fc: &mut Fc) {
         let mrs = if Vehicle::from(this).kind().raw().read() as u32 != 0 {
             x(c(0x3E61_47AE))
         } else {
-            let nl = x(g::<f32>(0x8D_34D8).read()).fchs();
+            let nl = x(AUTOGYRO_ROTORSPIN_MULTLIMIT.get()).fchs();
             let xv = if le_or_nan(nl, x(rp)) { x(rp) } else { nl };
             if !ge_or_nan(x(ZERO.get()), xv) {
                 rp = 0.0;
             } else if !le_or_nan(nl, x(rp)) {
                 rp = f32_of(nl);
             }
-            let s = f32_of(x(rp).fmul_m(ts()).fmul_m(g::<f32>(0x8D_34D4).read()).fsubr_m(rd::<f32>(this, 0x84C)));
+            let s = f32_of(x(rp).fmul_m(ts()).fmul_m(AUTOGYRO_ROTORSPIN_MULT.get()).fsubr_m(rd::<f32>(this, 0x84C)));
             wr::<f32>(this, 0x84C, s);
-            let v2 = pow(x(g::<f32>(0x8D_34DC).read()), ts()).fmul_m(s);
+            let v2 = pow(x(AUTOGYRO_ROTORSPIN_DAMP.get()), ts()).fmul_m(s);
             wr::<f32>(this, 0x84C, f32_of(v2));
             if !le_or_nan(v2, x(c(0x3ECC_CCCD))) {
                 wr::<u32>(this, 0x84C, 0x3ECC_CCCD);
@@ -588,7 +606,7 @@ fn heli(fc: &mut Fc) {
         };
         let k8 = c(0x3C03_126F);
         let d8 = [f32_of(x(d[0]).fmul_m(k8)), f32_of(x(d[1]).fmul_m(k8)), f32_of(x(d[2]).fmul_m(k8))];
-        let s = f32_of(mrs.fmul_m(g::<f32>(0x8D_34E0).read()).fsub(x(rp).fmul_m(g::<f32>(0x8D_34E4).read())));
+        let s = f32_of(mrs.fmul_m(AUTOGYRO_ROTORLIFT_MULT.get()).fsub(x(rp).fmul_m(AUTOGYRO_ROTORLIFT_FALLOFF.get())));
         mul_l(mul_l(mul_l(d8, s), mass), ts())
     } else {
         let m = mat(this.into());

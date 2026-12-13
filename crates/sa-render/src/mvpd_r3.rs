@@ -46,6 +46,9 @@ use sa_rwcore::views::RwCamera;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::input::TC_DEFINED_STATE_RGB;
+use crate::posteffects::RASTER_FRONT_BUFFER;
+use sa_core::shared_globals::RAIN;
 
 const THE_CAMERA: usize = 0xB6F028;
 const TEMP_VERTS: usize = 0xC4D958;
@@ -171,7 +174,7 @@ pub fn motion_blur_streaks_render() {
             rs(8, 0);
             rs(0xC, 1);
             rs(0xE, 1);
-            let r = u32::from(g::<u16>(0xB7C4CA).read());
+            let r = u32::from(TC_DEFINED_STATE_RGB.ptr().cast::<u16>().read());
             let gg = u32::from(g::<u16>(0xB7C4CC).read());
             let b = u32::from(g::<u16>(0xB7C4CE).read());
             rs(0xF, ((((r | 0xFFFF_FF00) << 8) | gg) << 8) | b);
@@ -230,11 +233,11 @@ pub fn plane_trails_render() {
     let a = X87::one().fsub_m(g::<f32>(0xC81304).read());
     let b = X87::one().fsub_m(g::<f32>(0xC81300).read()).to_f32();
     let mut s = if jp(a, x(b), 5) { b } else { a.to_f32() };
-    let c = X87::one().fsub_m(g::<f32>(0xC81324).read());
+    let c = X87::one().fsub_m(RAIN.get());
     if jp(x(s), c, 5) {
         s = c.to_f32();
     }
-    let r = g::<u16>(0xB7C4CA).read();
+    let r = TC_DEFINED_STATE_RGB.ptr().cast::<u16>().read();
     let gg = g::<u16>(0xB7C4CC).read();
     let bb = g::<u16>(0xB7C4CE).read();
     let rg = if r > gg { r } else { gg };
@@ -532,7 +535,7 @@ pub fn colour_filter(pass1: u32, pass2: u32) {
     rs(0xE, 0);
     rs(6, 0);
     rs(8, 0);
-    rs(1, g::<u32>(0xC402D8).read());
+    rs(1, RASTER_FRONT_BUFFER.get());
     rs(0xC, 1);
     rs(0xA, 5);
     rs(0xB, 2);

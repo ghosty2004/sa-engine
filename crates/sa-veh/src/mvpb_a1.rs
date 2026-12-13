@@ -2,15 +2,15 @@
 //! the 1.0 US bytes; gta-reversed and docs/re/specs/VEH as reading aids. Where they differ, the bytes
 //! win.
 
-use crate::views::{HandlingData};
-use sa_world::views::{HandlingFlags};
+use crate::views::HandlingData;
+use sa_world::views::HandlingFlags;
 use crate::rdata::{MINUS_ONE_THOUSAND_SEVENTY_THREE, MINUS_SIX_HUNDRED_SEVENTY_FIVE};
 use sa_core::rdata::{FIFTY, FIVE_HUNDRED, FORTY, HALF, MINUS_HALF, ONE, ONE_OVER_500};
 use sa_core::view::View;
-use sa_world::views::{Ped};
+use sa_world::views::Ped;
 use crate::views::{Automobile, Train};
-use sa_core::views::{Physical};
-use sa_world::views::{Vehicle};
+use sa_core::views::Physical;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -56,6 +56,8 @@ orig! {
 use sa_world::world::common::task_manager;
 use crate::views::TrainFlags;
 use sa_world::views::AutoPilotCarCtrlFlags;
+use sa_stream::modelinfo::vehicle::LINKED_UPGRADES;
+use crate::train2::TOTAL_TRACK_LENGTH;
 
 fn set_respect(of: GPtr<u8>, with: GPtr<u8>) {
     if rd::<u8>(of, 0x484) != 2 {
@@ -226,7 +228,7 @@ pub fn add_vehicle_upgrade(this: Vehicle, model: i32) -> i32 {
     let (node, _) = upgrade_node(mi);
     let mut upgrade = model;
     if set_vehicle_upgrade_flags_call(this.into(), model, node, rp) == 0 {
-        let linked = find_other_upgrade(g::<u8>(0xB4E6D8), model as i16) as u16 as i16 as i32;
+        let linked = find_other_upgrade(LINKED_UPGRADES.ptr().cast::<u8>(), model as i16) as u16 as i16 as i32;
         let (node, repl) = upgrade_node(mi);
         if repl {
             rp.write((get_replacement_upgrade(this.into(), node) as u32) as i32);
@@ -374,7 +376,7 @@ impl Train {
         if (self.track_id().read() as u8) != 0 {
             return 0;
         }
-        let total = || g::<f32>(0xC37FEC).read();
+        let total = || TOTAL_TRACK_LENGTH.ptr().cast::<f32>().read();
         let hi = x(total()).fmul_m(HALF.get());
         let lo = x(total()).fmul_m(MINUS_HALF.get());
         let fwd = self.train_flags().byte_intersects(TrainFlags::CLOCKWISE_DIRECTION);

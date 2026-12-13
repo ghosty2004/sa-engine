@@ -5,7 +5,7 @@ use crate::views::Automobile;
 use crate::rdata::{FIVE_HUNDRED_SIXTY, MINUS_ONE_THOUSAND_SIX_HUNDRED_FIFTY_THREE, MINUS_TWO_THOUSAND_THREE_HUNDRED_TWENTY_TWO};
 use sa_core::rdata::{FIFTY, PI, TEN, TWENTY, TWO_HUNDRED, TWO_HUNDRED_FIFTY, ZERO_POINT_02453125, THIRTEEN_HUNDREDTHS};
 use crate::views::{Boat, Heli, Plane};
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
@@ -32,6 +32,7 @@ use sa_world::world::cworld::PLAYER_IN_FOCUS;
 use sa_world::world::object::NO_TEMP_OBJECTS;
 use sa_core::views::Entity;
 use sa_core::views::EntityFlags;
+use sa_stream::globals::USE_NEWS_HELI;
 
 fn player_blow_up_bonus(damager: GPtr<u8>, site: u32) {
     if damager == find_player_ped(-1) || damager == find_player_vehicle(-1, 0) {
@@ -172,7 +173,7 @@ impl Heli {
         }
         player_blow_up_bonus(damager, 0x6C_6DC8);
         if (self.model_index().read() as i16) == 0x1E8 {
-            g::<u8>(0xB7_CB8C).write(0);
+            USE_NEWS_HELI.set(0);
         }
         if self.info().status().get() == 0 {
             stop_physical(self.into());

@@ -30,14 +30,14 @@ use sa_core::view::View;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+pub use sa_world::globals::CAM_DIST_TO_WATER;
+use sa_core::timer::FRAME_COUNTER;
+pub use sa_world::globals::WATER_TIME_OFFSET;
+pub use sa_pop::globals::WATERCLEAR256_RASTER;
+pub use sa_world::globals::SUN_GLARE;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CWaterLevel::m_nWaterTimeOffset`
-    pub static WATER_TIME_OFFSET @ 0xC228A4: u32 = 0;
-    /// `waterclear256Raster`, `texWaterclear256`, `seabd32Raster`, `texSeabd32`, `waterwakeRaster`,
-    /// `texWaterwake`
-    pub static WATERCLEAR256_RASTER @ 0xC228A8: u32 = 0;
     pub static TEX_WATERCLEAR256 @ 0xC228AC: u32 = 0;
     pub static SEABD32_RASTER @ 0xC228B0: u32 = 0;
     pub static TEX_SEABD32 @ 0xC228B4: u32 = 0;
@@ -132,13 +132,10 @@ sa_core::globals! {
     pub static HD_GLARE_SHIFT_V @ 0xC21170: f32 = 0.0;
     pub static HD_GLARE_SHIFT_U @ 0xC21174: f32 = 0.0;
     pub static HD_NO_COUNT @ 0xC278E0: u8 = 0;
-    pub static SUN_GLARE @ 0xC812E0: f32 = 0.0;
     pub static WATER_FOG_FX @ 0xC81338: f32 = 0.0;
 }
 
 sa_core::global_parts! {
-    /// TheCamera +0xE4 / +0xE8 (distance to the nearest wavy water quad, that quad's z)
-    pub static CAM_DIST_TO_WATER @ 0xB6F10C: f32 = in sa_core::shared_globals::THE_CAMERA;
     pub static CAM_HEIGHT_OF_WATER @ 0xB6F110: u32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
@@ -176,8 +173,6 @@ const EIGHT: u32 = 0x4100_0000; // 0x859000
 const FIVE: u32 = 0x40A0_0000; // 0x858C80
 const P099: u32 = 0x3F7D_70A4; // 0x862CD0
 
-/// `CTimer::m_FrameCounter`, `CTimer::ms_fTimeStep`
-const FRAME_COUNTER: usize = 0xB7CB4C;
 const TIME_STEP: usize = 0xB7CB5C;
 /// 0.001 (0x858CDC), 500.0 (0x858B58)
 const FLOW_RATE: u32 = 0x3A83_126F;
@@ -1256,7 +1251,7 @@ pub fn pre_render_water() {
         return;
     }
     o_scan_through_blocks();
-    if g::<u32>(FRAME_COUNTER).read() & 0x1F == 0x1D {
+    if FRAME_COUNTER.get() & 0x1F == 0x1D {
         o_find_nearest_water_and_its_flow();
     }
     let step = x(g::<f32>(TIME_STEP).read()).fmul_m(k(FLOW_RATE));

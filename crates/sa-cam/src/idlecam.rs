@@ -7,12 +7,13 @@ use sa_core::mem::GPtr;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::{hook, orig};
 
-use crate::common::{Fpu, active_cam, ftol32, g, jne, rd, the_camera, wr, x, xi};
+use crate::common::{Fpu, active_cam, ftol32, jne, rd, the_camera, wr, x, xi};
 use crate::views::IdleCam;
 use sa_core::view::View;
 use crate::data::{IDLE_TICKER, LOOK_AT_PED_LOW_Z};
 use sa_core::views::Entity;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_core::mvpb_app::INTERESTING_EVENTS_FLAGS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -24,8 +25,6 @@ sa_core::globals! {
 pub fn idle_cam() -> crate::views::IdleCam {
     G_IDLE_CAM.place()
 }
-/// Byte whose bit 0 `IdleCamGeneralProcess` clears (0xC0B184, outside CAM).
-const FLAGS_C0B184: usize = 0xC0B184;
 
 pub use sa_core::bindings::find_player_ped;
 pub use sa_input::bindings::get_pad;
@@ -104,7 +103,7 @@ impl IdleCam {
     /// `this`).
     #[hook(addr = 0x50E690, conv = thiscall, name = "CIdleCam::IdleCamGeneralProcess", expect = "DB 81 94 00 00 00", this = "CIdleCam")]
     pub fn idle_cam_general_process(self) {
-        let fl = g::<u8>(FLAGS_C0B184);
+        let fl = INTERESTING_EVENTS_FLAGS.ptr();
         if jne(xi(self.idle_ticker_frames().read()), x(self.time_controls_idle_for_idle_to_kick_in().read()), 0x41) {
             fl.write(fl.read() & 0xFE);
         }

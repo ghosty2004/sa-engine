@@ -44,6 +44,9 @@ use sa_world::bindings::turn_to_face_entity_ctor as turn_to_face_ctor;
 use sa_core::views::Entity;
 use sa_core::rdata::ZERO;
 use sa_math::x87::X87;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_core::timer::FRAME_COUNTER;
 orig! {
     /// `FUN_0046fee0` (0x46FEE0, `ret 8`): the seek position into `out`; returns `out`
     fn std_seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x46FEE0 => unported;
@@ -335,7 +338,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
                 let t = if t.is_null() {
                     GPtr::NULL
                 } else {
-                    let (a, b) = (g::<u32>(0x86FC80).read(), g::<u32>(0x86FC7C).read());
+                    let (a, b) = (HEADING_B.get(), HEADING_A.get());
                     turn_to_face_ctor(t, GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read()), b, a)
                 };
                 sequence_add_task(s, t);
@@ -416,7 +419,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             if e.is_null() {
                 GPtr::NULL
             } else {
-                let (a, b) = (g::<u32>(0x86FC80).read(), g::<u32>(0x86FC7C).read());
+                let (a, b) = (HEADING_B.get(), HEADING_A.get());
                 turn_to_face_ctor(e, GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read()), b, a)
             }
         }
@@ -713,7 +716,7 @@ pub(crate) fn seek_control_sub_task_at(
         if membership_is_member(PedGroupMembership::from(gm), ped) as u8 != 0 {
             let ms = ped.move_state().read() as u32;
             if (5..=7).contains(&ms)
-                && u32::from(ped.random_seed().read()).wrapping_add(g::<u32>(0xB7CB4C).read()) & 0x3FFF == 0
+                && u32::from(ped.random_seed().read()).wrapping_add(FRAME_COUNTER.get()) & 0x3FFF == 0
             {
                 ped_say(ped.into(), 0x5B, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }

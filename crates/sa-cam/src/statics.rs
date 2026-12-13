@@ -3,16 +3,14 @@
 //! 0xB6FEC0 cam.rs); `TheCamera` and `gpCamColVars` (Camera.cpp) are addressed directly.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GlobalDesc;
 use sa_core::hook;
 
 use crate::common::{f32_of, g, k, the_camera, x};
 use crate::handshaker::{G_HAND_SHAKER, HAND_SHAKER_CTOR, HAND_SHAKER_DTOR};
 use crate::camfx::CUR_CAM_COL_VARS;
 use crate::data::CAM_COL_VARS;
-
-/// `gpCamColVars` (Camera.cpp, float*)
-const GP_CAM_COL_VARS: usize = 0xB6FE88;
+use crate::camfx::CAM_COL_VARS_PTR;
 
 /// The `_atexit` destructors (`__dtor_*`).
 const DTOR_G_HAND_SHAKER: u32 = 0x8563B0;
@@ -66,7 +64,7 @@ pub fn init_pre_mirror_mat() {
 pub fn init_gp_cam_col_vars() {
     let i = CUR_CAM_COL_VARS.get();
     let p = CAM_COL_VARS.ptr().byte_add(isize::from(i) * 0x18);
-    g::<GPtr<u8>>(GP_CAM_COL_VARS).write(p);
+    CAM_COL_VARS_PTR.set(p);
 }
 
 /// `__init_g_b6fec0` (0x84D770): `eh vector constructor iterator(0xB6FEC0, 0x9C, 1, 0x5173F0,

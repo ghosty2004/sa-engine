@@ -37,6 +37,11 @@ orig! {
 
 use crate::bindings::register_corona_6fc180 as register_corona_o;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_world::globals::CORONA_TEXTURES;
+use crate::coronas::NUM_CORONAS;
+use sa_core::platform::ASPECT_RATIO;
+use sa_world::globals::WIND;
+use crate::weather::IN_TUNNELNESS;
 
 // ------------------------------------------------------------------ CGamma ------------------------
 
@@ -106,7 +111,7 @@ pub fn calculate_aspect_ratio() -> X87 {
         0x3FAA_AAAB
     };
     let v = X87::from_f32(f(bits));
-    g::<f32>(0xC3EFA4).write(v.to_f32());
+    ASPECT_RATIO.set(v.to_f32());
     v
 }
 
@@ -284,7 +289,6 @@ pub fn return_real_time_shadow(this: GPtr<u8>, shadow: GPtr<u8>) {
 // ------------------------------------------------------------------ CCoronas ----------------------
 
 const CORONAS: u32 = 0xC3E058;
-const NUM_CORONAS: u32 = 0xC3E038;
 
 /// `CCoronas::RegisterCorona(..., eCoronaType type, ...)` (0x6FC580, cdecl): replaces the type argument
 /// with `gpCoronaTexture[type]` (0xC3E000) and jumps to the texture overload (0x6FC180). The port calls
@@ -294,7 +298,7 @@ const NUM_CORONAS: u32 = 0xC3E038;
        unverified = "mvpb-render-1-r", route = "L2", hazards = "none", recs = "grove-walk",
        note = "the original tail-jumps after rewriting its 10th argument slot; the port passes a fresh copy")]
 pub fn register_corona_by_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, a: u32, pos: GPtr<u8>, size: u32, range: u32, kind: u32, flare: u32, refl: u32, los: u32, trail: u32, normal_angle: u32, neon_fade: u32, pull: u32, full_bright: u32, fade_speed: u32, only_from_below: u32, refl_delay: u32) {
-    let tex = g::<u32>(0xC3E000).wrapping_index((kind as u8) as i32).read();
+    let tex = CORONA_TEXTURES.ptr().cast::<u32>().wrapping_index((kind as u8) as i32).read();
     register_corona_o(GPtr::<u8>::addr(GPtr::from_addr(id as usize)) as u32, attach, r, gg, b, a, pos, f32::from_bits(size).to_bits(), f32::from_bits(range).to_bits(), tex, flare, refl, los, trail, f32::from_bits(normal_angle).to_bits(), neon_fade, f32::from_bits(pull).to_bits(), full_bright, f32::from_bits(fade_speed).to_bits(), only_from_below, refl_delay);
 }
 
@@ -369,7 +373,7 @@ pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, 
     if i != 0x40 {
         c = slot(i);
         if g::<u8>(c + 0x30).read() == 0 && alpha == 0 {
-            g::<u32>(NUM_CORONAS).write(g::<u32>(NUM_CORONAS).read().wrapping_sub(1));
+            NUM_CORONAS.set(NUM_CORONAS.get().wrapping_sub(1));
             g::<u32>(c + 0xC).write(0);
             return;
         }
@@ -388,10 +392,10 @@ pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, 
         g::<u8>(c + 0x30).write(if full_bright as u8 != 0 { 0xFF } else { 0 });
         g::<u8>(c + 0x34).write(g::<u8>(c + 0x34).read() | 2);
         g::<u8>(c + 0x36).write(g::<u8>(c + 0x36).read() & 0xFB);
-        let n = g::<u32>(NUM_CORONAS).read().wrapping_add(1);
+        let n = NUM_CORONAS.get().wrapping_add(1);
         g::<u8>(c + 0x35).write(1);
         g::<u32>(c + 0xC).write(id);
-        g::<u32>(NUM_CORONAS).write(n);
+        NUM_CORONAS.set(n);
     }
     g::<u8>(c + 0x2C).write(r as u8);
     g::<u8>(c + 0x2D).write(gg as u8);
@@ -669,7 +673,7 @@ pub fn update_in_tunnelness() {
             target = v.to_f32();
         }
     }
-    let cur = g::<f32>(0xC81334);
+    let cur = IN_TUNNELNESS.ptr();
     let diff = X87::from_f32(target).fsub_m(cur.read());
     let step = X87::from_f32(g::<f32>(0xB7CB5C).read()).fmul_m(f(0x3C23_D70A)).to_f32();
     if !diff.fabs().fcom(X87::from_f32(step)).test_parity(0x05) {
@@ -865,7 +869,7 @@ fn wind_bending() -> X87 {
         let r = sa_core::orig::at_site(0x5DB3EB, crt_rand);
         RANDOM_SEED.set(r);
     }
-    let wind = g::<f32>(0xC812F0).read();
+    let wind = WIND.get();
     let now = g::<u32>(0xB7CB84).read();
     let w = X87::from_f32(wind);
     if !w.fcom(X87::from_f32(f(0x3F00_0000))).test_parity(0x05) {
@@ -1217,7 +1221,7 @@ pub fn registered_corona_update(c: GPtr<u8>) {
     }
     if c.byte_add(0x36).read() & 0x10 != 0 && c.byte_add(0x38).cast::<u32>().read() == 0 {
         c.byte_add(0xC).cast::<u32>().write(0);
-        g::<u32>(NUM_CORONAS).write(g::<u32>(NUM_CORONAS).read().wrapping_sub(1));
+        NUM_CORONAS.set(NUM_CORONAS.get().wrapping_sub(1));
         return;
     }
     let cam_pos = || {
@@ -1278,7 +1282,7 @@ pub fn registered_corona_update(c: GPtr<u8>) {
     }
     if c.byte_add(0x30).read() == 0 && c.byte_add(0x35).read() == 0 {
         id.write(0);
-        g::<u32>(NUM_CORONAS).write(g::<u32>(NUM_CORONAS).read().wrapping_sub(1));
+        NUM_CORONAS.set(NUM_CORONAS.get().wrapping_sub(1));
     }
     c.byte_add(0x35).write(0);
     c.byte_add(0x31).write(0);
@@ -1373,13 +1377,13 @@ pub fn coronas_do_sun_and_moon() {
         let size = X87::from_f32(g::<f32>(0xB7C4DC).read()).fmul_m(f(0x402E_F1AA)).to_f32().to_bits();
         register_corona_o(
             GPtr::<u8>::addr(GPtr::from_addr(1)) as u32, GPtr::NULL, b(0xB7C4D0), b(0xB7C4D2), b(0xB7C4D4), 0xFF, p, f32::from_bits(size).to_bits(), f32::from_bits(0x4974_23FE).to_bits(),
-            g::<u32>(0xC3E000).read(), 0, 0, 0, 0, f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3FC0_0000).to_bits(), 0, f32::from_bits(0x4170_0000).to_bits(), 0, 0,
+            CORONA_TEXTURES.ptr().cast::<u32>().read(), 0, 0, 0, 0, f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3FC0_0000).to_bits(), 0, f32::from_bits(0x4170_0000).to_bits(), 0, 0,
         );
         if sun_z(0x0000_0000) && g::<u32>(0xB72914).read() == 0 {
             let size = X87::from_f32(g::<f32>(0xB7C4DC).read()).fmul_m(f(0x40C0_0000)).to_f32().to_bits();
             register_corona_o(
                 GPtr::<u8>::addr(GPtr::from_addr(2)) as u32, GPtr::NULL, b(0xB7C4D6), b(0xB7C4D8), b(0xB7C4DA), 0xFF, p, f32::from_bits(size).to_bits(), f32::from_bits(0x4974_23FE).to_bits(),
-                g::<u32>(0xC3E000).read(), 1, 0, 1, 0, f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3FC0_0000).to_bits(), 0, f32::from_bits(0x4170_0000).to_bits(), 0, 0,
+                CORONA_TEXTURES.ptr().cast::<u32>().read(), 1, 0, 1, 0, f32::from_bits(0).to_bits(), 0, f32::from_bits(0x3FC0_0000).to_bits(), 0, f32::from_bits(0x4170_0000).to_bits(), 0, 0,
             );
         }
     }

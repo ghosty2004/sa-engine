@@ -9,20 +9,15 @@ use crate::common::{X87, rd, wr, x};
 
 use sa_core::bindings::vector_normalise;
 use sa_core::rdata::HALF;
+use sa_core::rdata::SEVEN_TENTHS;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
-/// `0.7f` (0x858CB0): the minimum 2D distance of the meeting point from either ped
-const MIN_DIST: u32 = 0x858CB0;
-/// `0.75f` (0x858F34)
-const PUSH_BASE: u32 = 0x858F34;
-
-use sa_core::field::gfu as kf;
-
 use sa_world::world::common::entity_pos3 as pos_of;
 use sa_world::views::Ped;
+use sa_core::rdata::THREE_QUARTERS;
 
 /// `sqrt(dx*dx + dy*dy)` of the x87 values `m - p` (`fsub m32`), as the loop computes it.
 fn dist2d(mx: X87, my: X87, px: f32, py: f32) -> X87 {
@@ -62,7 +57,7 @@ pub fn partner_compute_meeting_positions(this: GPtr<u8>, ped: Ped, out_ped: GPtr
     let mut my = x(s20);
     if v_task_type(this) != 0x4B4 {
         let mut mz = x(s24);
-        let (min, base) = (kf(MIN_DIST), kf(PUSH_BASE));
+        let (min, base) = (SEVEN_TENTHS.get(), THREE_QUARTERS.get());
         let mut pass = 0;
         loop {
             if pass > 10 {

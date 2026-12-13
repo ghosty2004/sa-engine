@@ -16,6 +16,8 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use crate::globals::SCRIPT_HAS_FADED_OUT;
+use crate::globals::ON_A_MISSION_FLAG;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -37,8 +39,6 @@ const K_MINUS_100: u32 = 0xC2C8_0000;
 const UPSIDE_DOWN_CARS: usize = 0xA4892C;
 /// `CUserDisplay::OnscnTimer` (`COnscreenTimer`) 0xBA1788.
 const ONSCN_TIMER: usize = 0xBA1788;
-/// `CTheScripts::OnAMissionFlag` 0xA476AC.
-const ON_A_MISSION_FLAG: usize = 0xA476AC;
 /// `.rdata` 0x859F00: 0.015f (CREATE_CAR_GENERATOR's z lift)
 const K_0_015: u32 = 0x3C75_C28F;
 /// `.rdata` 0x858CDC: 0.001f (DO_FADE's ms to s)
@@ -47,8 +47,6 @@ const K_0_001: u32 = 0x3A83_126F;
 const K_RAD2DEG: u32 = 0x4265_2EE0;
 /// `CTheCarGenerators::CarGeneratorArray` 0xC27AD0 (`CCarGenerator`, 0x20 bytes each).
 const CAR_GENERATORS: usize = 0xC27AD0;
-/// `CTheScripts::bScriptHasFadedOut` (byte) 0xA4448A.
-const SCRIPT_HAS_FADED_OUT: usize = 0xA4448A;
 
 use crate::bindings::add_clock;
 use sa_cam::bindings::camera_restore;
@@ -357,7 +355,7 @@ pub fn process_commands_300_to_399(s: Scr, command: u32) -> i8 {
             ip.write(p);
             let v = GPtr::<u16>::from_addr(p as usize).read();
             ip.write(p.wrapping_add(2));
-            GPtr::<u32>::from_addr(ON_A_MISSION_FLAG).write(u32::from(v));
+            ON_A_MISSION_FLAG.set(u32::from(v));
         }
         // 0184 IS_CHAR_HEALTH_GREATER (0x47CE23) / 0185 IS_CAR_HEALTH_GREATER (0x47CE71): no null check.
         // `fild P1; fcomp [health]` (ped +0x540, vehicle +0x4C0); `test ah,5; jnp` keeps flag 1 only for
@@ -519,7 +517,7 @@ pub fn process_commands_300_to_399(s: Scr, command: u32) -> i8 {
             let t = X87::from_i32(spi(0)).fmul_m(f(K_0_001)).to_f32().to_bits();
             camera_fade(GPtr::from_addr(THE_CAMERA), f32::from_bits(t), sp(1) & 0xFFFF);
             if uses_mission_cleanup(s) {
-                GPtr::<u8>::from_addr(SCRIPT_HAS_FADED_OUT).write(u8::from(sp(1) != 1));
+                SCRIPT_HAS_FADED_OUT.set(u8::from(sp(1) != 1));
             }
         }
         // 016F DRAW_SHADOW (0x47C9DF): CollectParameters(10). When the angle P4 == 0 (`test ah,0x44;

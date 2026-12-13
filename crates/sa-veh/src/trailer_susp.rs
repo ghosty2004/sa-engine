@@ -16,6 +16,9 @@ use sa_core::mem::GPtr;
 use crate::views::Trailer;
 use sa_core::views::RwFrame;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::MINUS_ONE;
 
 /// Otherwise the collision data gets six lines (allocated once, `CMemoryMgr::Malloc(0xC0, 0)`). The
 /// box min z takes line 0's end when lower; the sphere radius the larger corner magnitude when
@@ -95,14 +98,14 @@ pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
     };
     put(0x80, [min_x, max_y, max_z]);
     put(0x90, [min_x, max_y, min_z]);
-    let neg = x(f32::from_bits(min_x)).fmul_m(gf(0x85_8C1C)).to_f32().to_bits();
+    let neg = x(f32::from_bits(min_x)).fmul_m(MINUS_ONE.get()).to_f32().to_bits();
     put(0xA0, [neg, max_y, rd::<u32>(cm, 0x14)]);
     put(0xB0, [neg, max_y, rd::<u32>(cm, 8)]);
     let l = lines();
     let a = fabs(x(rd::<f32>(l, 0x84)));
     let ratio = a.fdiv(fabs(x(rd::<f32>(l, 0x24)).fadd_m(rd::<f32>(l, 4))).fmul_m(HALF.get()).fadd(a));
-    let c = x(rd::<f32>(handling(), 0xAC)).fmul_m(gf(0x85_8B90));
-    let one = gf(0x85_8624);
+    let c = x(rd::<f32>(handling(), 0xAC)).fmul_m(FOUR.get());
+    let one = ONE.get();
     let h = ratio
         .fdiv(c)
         .fsubr_m(one)

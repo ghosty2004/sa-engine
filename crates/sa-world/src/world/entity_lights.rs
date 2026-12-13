@@ -26,27 +26,25 @@ use crate::physical::shared::{lp, multiply3x3, pos_ptr, rv};
 use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
 use sa_stream::views::C2dEffect;
+use sa_core::shared_globals::CURRENT_STORED_VALUE;
+use crate::globals::SPRITE_BRIGHTNESS;
+use crate::globals::CORONA_TEXTURES;
+use crate::globals::SUN_GLARE;
+use sa_core::shared_globals::RAIN;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static SUN_CORE_RED @ 0xB7C4D0: u16 = 0;
+    pub(crate) static SUN_CORE_GREEN @ 0xB7C4D2: u16 = 0;
+    pub(crate) static SUN_CORE_BLUE @ 0xB7C4D4: u16 = 0;
+}
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `randomSeedRandomiser` (0x8D5028, uint16[8])
 const SEED_RANDOMISER: usize = 0x8D5028;
-/// `CWeather::SunGlare` (0xC812E0, float)
-const SUN_GLARE: usize = 0xC812E0;
-/// `CWeather::Rain` (0xC81324, float)
-const RAIN: usize = 0xC81324;
-/// `CTimeCycle::m_CurrentStoredValue` (0xB79FD0, int32)
-const CURRENT_STORED_VALUE: usize = 0xB79FD0;
 /// `CTimeCycle::m_VectorToSun` (0xB7CA50, CVector[16])
 const VECTOR_TO_SUN: usize = 0xB7CA50;
-/// `CTimeCycle::m_CurrentColours.m_nSunCoreRed` / Green / Blue (0xB7C4D0 / D2 / D4, int16)
-const SUN_CORE_RED: usize = 0xB7C4D0;
-const SUN_CORE_GREEN: usize = 0xB7C4D2;
-const SUN_CORE_BLUE: usize = 0xB7C4D4;
-/// `CTimeCycle::m_CurrentColours.m_fSpriteBrightness` (0xB7C4E4, float)
-const SPRITE_BRIGHTNESS: usize = 0xB7C4E4;
-/// `gpCoronaTexture[0]` (0xC3E000, the shiny star)
-const CORONA_TEX_STAR: usize = 0xC3E000;
 /// `MODEL_RCBARON`
 const MODEL_RCBARON: u16 = 0x1D0;
 
@@ -173,7 +171,7 @@ pub fn process_lights_for_entity(this: GPtr<u8>) {
         let seed = u32::from(g::<u16>(SEED_RANDOMISER + 2 * (c & 7) as usize).read() ^ entity.random_seed().read()); // +0x2C
         match C2dEffect::from(eff).type_().read() {
             4 => {
-                if !cmp(g::<f32>(SUN_GLARE).read(), cf(F_0)).jne(1) {
+                if !cmp(SUN_GLARE.get(), cf(F_0)).jne(1) {
                     sun_glare(this, eff, c);
                 }
             }
@@ -242,7 +240,7 @@ fn sun_glare(this: GPtr<u8>, eff: GPtr<u8>, c: i32) {
     h.fadd_m(sz);
     d.z = h.fstp();
     normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(lp(&mut d)));
-    let idx = g::<i32>(CURRENT_STORED_VALUE).read();
+    let idx = CURRENT_STORED_VALUE.ptr().cast::<i32>().read();
     let sun = g::<f32>(VECTOR_TO_SUN).wrapping_index(3 * idx);
     let mut f = Fpu::new();
     f.fld(d.y);
@@ -259,7 +257,7 @@ fn sun_glare(this: GPtr<u8>, eff: GPtr<u8>, c: i32) {
         return;
     }
     f.fsqrt();
-    let glare_k = g::<f32>(SUN_GLARE).read();
+    let glare_k = SUN_GLARE.get();
     f.fmul_m(glare_k);
     h.fld(sx);
     h.fadd_m(ep.x);
@@ -275,12 +273,12 @@ fn sun_glare(this: GPtr<u8>, eff: GPtr<u8>, c: i32) {
     h.fmul_m(glare_k);
     h.fmul_m(cf(F_0_5));
     let radius = h.fstp();
-    let b = scaled_byte(&mut f, i32::from(g::<u16>(SUN_CORE_BLUE).read()) + 0x1FE, cf(F_THIRD));
-    let gr = scaled_byte(&mut f, i32::from(g::<u16>(SUN_CORE_GREEN).read()) + 0x1FE, cf(F_THIRD));
-    let r = scaled_byte(&mut f, i32::from(g::<u16>(SUN_CORE_RED).read()) + 0x1FE, cf(F_THIRD));
+    let b = scaled_byte(&mut f, i32::from(SUN_CORE_BLUE.get()) + 0x1FE, cf(F_THIRD));
+    let gr = scaled_byte(&mut f, i32::from(SUN_CORE_GREEN.get()) + 0x1FE, cf(F_THIRD));
+    let r = scaled_byte(&mut f, i32::from(SUN_CORE_RED.get()) + 0x1FE, cf(F_THIRD));
     let id = (this.addr() as u32).wrapping_add(c as u32).wrapping_add(0x21);
     register_corona(GPtr::<u8>::addr(GPtr::from_addr(id as usize)) as u32, GPtr::NULL, r, gr, b, 0xFF, lp(&mut ep).cast(), radius.to_bits(), 120.0f32.to_bits(),
-        g::<u32>(CORONA_TEX_STAR).read(), 0, 0, 0, 0, 0.0f32.to_bits(), 0, 1.5f32.to_bits(), 0, 15.0f32.to_bits(), 0, 0);
+        CORONA_TEXTURES.ptr().cast::<u32>().read(), 0, 0, 0, 0, 0.0f32.to_bits(), 0, 1.5f32.to_bits(), 0, 15.0f32.to_bits(), 0, 0);
 }
 
 /// The light effect `c` (0x6FCA8D..0x6FD484).
@@ -363,7 +361,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
                 }
             }
             10 => {
-                let rain = g::<f32>(RAIN).read();
+                let rain = RAIN.get();
                 if !cmp(rain, cf(F_RAIN_MIN)).jne(0x41) {
                     time_fade = rain;
                     apply = true;
@@ -484,7 +482,7 @@ fn light(this: GPtr<u8>, eff: GPtr<u8>, c: i32, seed: u32, dnb: f32) {
                 f.fmul_m(cf(F_1_9));
                 size_mult = 2.0;
             }
-            f.fld(g::<f32>(SPRITE_BRIGHTNESS).read());
+            f.fld(SPRITE_BRIGHTNESS.get());
             f.fmul_st(1);
             f.fmul_m(cf(F_0_1));
             time_fade = f.fstp();

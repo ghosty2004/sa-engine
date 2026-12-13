@@ -13,13 +13,23 @@ use crate::views::TaskSimpleHoldEntity;
 use sa_anim::views::PedIkFlags;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::THREE;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ONE_AND_ONE_TENTH;
+use sa_core::rdata::THREE_QUARTERS;
+use sa_core::rdata::SIXTEEN;
+use sa_core::rdata::NINE_AT_85EED4;
+use sa_core::rdata::ZERO_POINT_99;
+use crate::globals::K_ROUTE_RADIUS;
+use crate::globals::K_ROUTE_SLOW;
+use sa_core::rdata::ZERO_POINT_61;
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
-/// `g_ikChainMan` (`IKChainManager_c`)
-const IK_CHAIN_MAN: usize = 0xC15448;
 
 use sa_anim::bindings::assoc_group_get_animation_4ce090 as assoc_group_get_animation;
 use crate::bindings::car_door_create_sub_task;
@@ -111,9 +121,7 @@ fn ped_intel(ped: Ped) -> GPtr<u8> {
     ped.intelligence().read()
 }
 
-fn ik() -> GPtr<u8> {
-    GPtr::from_addr(IK_CHAIN_MAN)
-}
+use sa_anim::ik::ik_chain_man as ik;
 
 /// The inlined `QuitIK` body: bit 0x10 of +0x1C set and the ped is looking → abort the look-at (250 ms).
 fn quit_ik_inline(this: GPtr<u8>, ped: Ped) {
@@ -198,7 +206,7 @@ impl TaskSimpleStandStill {
         }
         if self.use_anim_idle_stance().read_raw() != 0 {
             let a = clump_get_association(ped.rw_object().read(), 3);
-            if !a.is_null() && !x(rd::<f32>(a, 0x18)).fcom(gf(0x862CD0)).test_any(0x41) {
+            if !a.is_null() && !x(rd::<f32>(a, 0x18)).fcom(X87::from_f32(ZERO_POINT_99.get())).test_any(0x41) {
                 return 1;
             }
         }
@@ -264,7 +272,7 @@ fn look_at_walk_direction(ped: Ped, target: GPtr<u8>, purpose: usize) -> bool {
     let dp = buf(&mut d);
     vector_sub(dp, target, ent_pos(ped.into()));
     let m2 = X87::from_f64_exact(vector_magnitude_sqr(dp.cast::<u8>()).to_f64());
-    if m2.fcom(gf(0x85EED4)).test_any(0x41) {
+    if m2.fcom(X87::from_f32(NINE_AT_85EED4.get())).test_any(0x41) {
         return false;
     }
     vector_normalise(dp.cast::<[f32;3]>());
@@ -283,7 +291,7 @@ fn look_at_walk_direction(ped: Ped, target: GPtr<u8>, purpose: usize) -> bool {
     let vz2 = f32_of(x(vz).fadd(x(vz)));
     let nx = f32_of(x(vx).fadd(x(vx)).fadd_m(tx));
     let ny = f32_of(x(ty).fadd(x(vy).fadd(x(vy))));
-    let nz = f32_of(x(vz2).fadd(pz).fadd_m(g::<f32>(0x86FD40).read()));
+    let nz = f32_of(x(vz2).fadd(pz).fadd_m(ZERO_POINT_61.get()));
     let mut posn = [nx.to_bits(), ny.to_bits(), nz.to_bits()];
     ik_look_at(ik(), GPtr::from_addr(purpose), ped.into(), GPtr::NULL, 0x1388, -1, buf(&mut posn), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
     true
@@ -444,7 +452,7 @@ impl TaskSimpleGoToPoint {
             }
         }
         if check {
-            let grp = g::<GPtr<u8>>(0xB4EA34).read().byte_add((ped.anim_group().read().wrapping_mul(20)) as i32 as isize);
+            let grp = ANIM_ASSOC_GROUPS.get().byte_add((ped.anim_group().read().wrapping_mul(20)) as i32 as isize);
             let pd = ped.player_data().read();
             if rd::<u8>(pd, 0x84) == 0
                 && surface_cant_sprint_on(GPtr::from_addr(0xB79538), ped.contact_surface().read() as u32) == 0
@@ -453,7 +461,7 @@ impl TaskSimpleGoToPoint {
                 let a2 = rd::<u32>(assoc_group_get_animation(grp, 2), 0x10);
                 if a1 != a2 {
                     let s = X87::from_f64_exact(player_control_button_sprint(ped.into(), 0));
-                    if !s.fcom(gf(0x858624)).test_any(1) {
+                    if !s.fcom(X87::from_f32(ONE.get())).test_any(1) {
                         ped_set_move_state(ped.into(), 7);
                         sprint = true;
                     }
@@ -528,7 +536,7 @@ impl TaskSimpleGoToPoint {
         let dirp = buf(&mut dir);
         vector2d_normalise(dirp);
         if !intel_get_task_duck(ped_intel(ped), 0).is_null() {
-            let c = if (self.move_state().read() as u32) == 4 { gf(0x858F34) } else { gf(0x858F14) };
+            let c = if (self.move_state().read() as u32) == 4 { X87::from_f32(THREE_QUARTERS.get()) } else { X87::from_f32(ONE_AND_ONE_TENTH.get()) };
             let my = f32_of(c.fchs());
             let d = intel_get_task_duck(ped_intel(ped), 0);
             duck_control_duck_move(d, 0.0, my);
@@ -634,7 +642,7 @@ impl TaskSimpleAchieveHeading {
         let pos = ent_pos(ped.into());
         let px = f32_of(x(self.desired_heading_rad().read()).fsin().fdouble().fadd_m(rd::<f32>(pos, 0)));
         let py = f32_of(x(self.desired_heading_rad().read()).fcos().fdouble().fadd_m(rd::<f32>(pos, 4)));
-        let pz = f32_of(x(rd::<f32>(pos, 8)).fadd_m(g::<f32>(0x86FD40).read()));
+        let pz = f32_of(x(rd::<f32>(pos, 8)).fadd_m(ZERO_POINT_61.get()));
         let mut posn = [px.to_bits(), py.to_bits(), pz.to_bits()];
         ik_look_at(ik(), GPtr::from_addr(0x86FD98), ped.into(), GPtr::NULL, 0x1388, -1, buf(&mut posn), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
         self.flags_14().byte_insert(TaskSimpleAchieveHeadingFlags::IS_DOING_IK);
@@ -767,9 +775,9 @@ impl TaskComplexGoToPointAndStandStill {
                     let mut d = [0u32; 3];
                     let dp = vector_sub(buf(&mut d), self.ptr().byte_add(0x10), pos);
                     let dot = f32_of(X87::from_f64_exact(vector_dot_product(dp, fwd).to_f64()));
-                    let delta: f32 = if !x(ped.anim_moving_shift_local().y().read()).fcom(gf(0x858C58)).test_parity(5) {
+                    let delta: f32 = if !x(ped.anim_moving_shift_local().y().read()).fcom(X87::from_f32(ONE_HUNDREDTH.get())).test_parity(5) {
                         8.0
-                    } else if x(dot).fcom(gf(0x858C58)).test_any(0x41) {
+                    } else if x(dot).fcom(X87::from_f32(ONE_HUNDREDTH.get())).test_any(0x41) {
                         16.0
                     } else {
                         let t = x(ped.anim_moving_shift_local().y().read())
@@ -778,7 +786,7 @@ impl TaskComplexGoToPointAndStandStill {
                             .fsub_m(rdata::ONE.get())
                             .fmul_m(g::<f32>(TIME_STEP).read())
                             .fdivr_m(rdata::FIFTY.get());
-                        if t.fcom(gf(0x8599D0)).test_any(0x41) { f32_of(t) } else { 16.0 }
+                        if t.fcom(X87::from_f32(SIXTEEN.get())).test_any(0x41) { f32_of(t) } else { 16.0 }
                     };
                     let t = task_new(0x20);
                     if t.is_null() {
@@ -1037,7 +1045,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let (k2, k1) = (g::<u32>(0x86FC9C).read(), g::<u32>(0x86FC98).read());
+            let (k2, k1) = (K_ROUTE_SLOW.get(), K_ROUTE_RADIUS.get());
             let route = task_complex_go_to_car_door_and_stand_still.route_to_door().bits().read();
             follow_point_route_ctor(t, task_complex_go_to_car_door_and_stand_still.move_state().read() as u32, GPtr::from_addr(route as usize), 0, k1, k2, 0, 0, 0)
         }
@@ -1075,7 +1083,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
                 let pos = ent_pos(ped.into());
                 let s = self.sub_task().get();
                 if rd::<u8>(s.ptr(), 0x20) & 4 != 0
-                    && !fabs(x(rd::<f32>(s.ptr(), 0x14)).fsub_m(rd::<f32>(pos, 8))).fcom(gf(0x858B3C)).test_parity(5)
+                    && !fabs(x(rd::<f32>(s.ptr(), 0x14)).fsub_m(rd::<f32>(pos, 8))).fcom(X87::from_f32(THREE.get())).test_parity(5)
                 {
                     self.achieved_target_door().write_raw(1);
                 }

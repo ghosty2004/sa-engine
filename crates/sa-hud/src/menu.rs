@@ -7,6 +7,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 
 use crate::common::{g, rd, wr};
+pub use sa_core::shared_globals::NUM_MENUS_IN_USE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -16,8 +17,6 @@ sa_core::globals! {
     pub static MENU_IN_USE @ 0xBA82E0: [u8; 2] = [0; 2];
     /// `CMenuSystem::CurrentMenuInUse`
     pub static CURRENT_MENU_IN_USE @ 0xBA82E2: u8 = 0;
-    /// `CMenuSystem::num_menus_in_use`
-    pub static NUM_MENUS_IN_USE @ 0xBA82E3: u8 = 0;
 }
 
 /// `tMenuPanel` offsets used here.

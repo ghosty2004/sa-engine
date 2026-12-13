@@ -11,11 +11,18 @@ use sa_core::views::Vector;
 use sa_core::views::Entity;
 use sa_core::rdata::NINE_TENTHS;
 use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::ONE_OVER_200;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::NINETEEN_TWENTIETHS;
+use sa_core::rdata::TWENTY_FIVE;
+use sa_core::gameinit::NUM_POINTS;
 
 /// `CCover::m_aPoints` (100 x 0x1C; +0 type (int8), +0x10 entity) and `CCover::m_NumPoints`
 const COVER_POINTS: usize = 0xC197C8;
 const COVER_POINTS_END: usize = 0xC1A2B8;
-const COVER_NUM_POINTS: usize = 0xC197A4;
 /// `CCover::m_ListOfProcessedBuildings` (head of a `CPtrListDoubleLink`: node +0 item, +4 next, +8 prev)
 const PROCESSED_BUILDINGS: usize = 0xC1A2B8;
 const SECTORS: usize = 0xB7D0B8;
@@ -68,7 +75,7 @@ fn player_distance_2d(e: GPtr<u8>) -> X87 {
 /// (the double of the register value) decides; the result is `ftol(floor(f32 v))`, clamped to 0 below
 /// (`low`) or to 0x77 above.
 fn sector_bound(c: f32, low: bool) -> i32 {
-    let v = x(c).fmul_m(ldf(0x858B38)).fadd_m(ldf(0x858B34));
+    let v = x(c).fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get());
     let s = v.to_f32();
     let first = ftol32(X87::from_f64_exact(floor(v.to_f64())));
     let exact = || ftol32(X87::from_f64_exact(floor(f64::from(s))));
@@ -116,12 +123,12 @@ pub fn cover_update() {
                     !upz.fcom(x(NINE_TENTHS.get())).test_parity(5)
                 }
             }
-            2 => e.is_null() || !speed(e.byte_add(0x44)).fcom(x(ldf(0x858C58))).test_any(0x41),
+            2 => e.is_null() || !speed(e.byte_add(0x44)).fcom(x(ONE_HUNDREDTH.get())).test_any(0x41),
             3 => e.is_null(),
             _ => false,
         };
         if free {
-            let n = g::<u32>(COVER_NUM_POINTS);
+            let n = NUM_POINTS.ptr();
             wr::<u8>(pt, 0, 0);
             n.write(n.read().wrapping_sub(1));
         }
@@ -141,13 +148,13 @@ pub fn cover_update() {
                 if v.is_null() || rd::<u32>(v, 0x590) != 0 {
                     continue;
                 }
-                if speed(v.byte_add(0x44)).fcom(x(ldf(0x858B4C))).test_parity(5) {
+                if speed(v.byte_add(0x44)).fcom(x(ONE_OVER_200.get())).test_parity(5) {
                     continue;
                 }
                 if rd::<u8>(v, 0x42E) & 4 == 0 {
                     continue;
                 }
-                if player_distance_2d(v).fcom(x(ldf(0x858FE8))).test_parity(5) {
+                if player_distance_2d(v).fcom(x(TWENTY_FIVE.get())).test_parity(5) {
                     continue;
                 }
                 add_cover_point(2, v, GPtr::NULL, 0, 0xFF);
@@ -167,13 +174,13 @@ pub fn cover_update() {
                     continue;
                 }
                 let upz = x(rd::<f32>(rd::<GPtr<u8>>(o, 0x14), 0x28));
-                if upz.fcom(x(ldf(0x858EF0))).test_any(0x41) {
+                if upz.fcom(x(NINETEEN_TWENTIETHS.get())).test_any(0x41) {
                     continue;
                 }
                 if object_can_be_used_to_take_cover_behind(o) == 0 {
                     continue;
                 }
-                if player_distance_2d(o).fcom(x(ldf(0x858FE8))).test_parity(5) {
+                if player_distance_2d(o).fcom(x(TWENTY_FIVE.get())).test_parity(5) {
                     continue;
                 }
                 add_cover_point(1, o, GPtr::NULL, 0, 0xFF);
@@ -211,7 +218,7 @@ pub fn cover_update() {
     if !find_player_vehicle(-1, 0).is_null() {
         return;
     }
-    let margin = ldf(0x858CA4);
+    let margin = THIRTY.get();
     let coor = |i: isize| {
         let mut out = [0f32; 3];
         rd::<f32>(find_player_coors(GPtr::from_raw(out.as_mut_ptr()), -1).cast::<u8>(), i * 4)
@@ -287,7 +294,7 @@ pub fn cover_update() {
 pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, dir: u32) {
     let entity_view = Entity::from(entity);
     let vector = Vector::from(pos);
-    if g::<i32>(COVER_NUM_POINTS).read() >= 100 {
+    if NUM_POINTS.ptr().cast::<i32>().read() >= 100 {
         return;
     }
     let mut v = [0f32; 3];
@@ -347,7 +354,7 @@ pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, d
     wr::<u8>(pt, 1, usage as u8);
     wr::<u32>(pt, 0x14, 0);
     wr::<u32>(pt, 0x18, 0);
-    let n = g::<u32>(COVER_NUM_POINTS);
+    let n = NUM_POINTS.ptr();
     n.write(n.read().wrapping_add(1));
     wr::<u32>(pt, 0x10, entity.addr() as u32);
     if !entity.is_null() && !(entity_view.info().kind().get() == 1 && entity_view.ipl_index().read() == 0) {

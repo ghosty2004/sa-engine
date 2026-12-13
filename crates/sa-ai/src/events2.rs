@@ -88,6 +88,21 @@ use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
 use sa_core::rdata::ZERO;
 use sa_math::x87::X87;
+use sa_core::rdata::ONE;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::THREE;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::FORTY_FIVE;
+use sa_core::rdata::MINUS_HALF;
+use sa_core::rdata::SIX_AT_85AAE8;
+use sa_core::rdata::TWO_AT_85AAEC;
+use sa_core::rdata::ZERO_POINT_866;
+use sa_core::rdata::TWENTY_AT_85AB08;
+use sa_core::rdata::EIGHT_AT_85AB0C;
+use sa_core::rdata::MINUS_ZERO_POINT_422;
+use sa_core::rdata::ZERO_POINT_707_AT_86C8F4;
+use crate::globals::THRESHOLD_DOT_PRODUCT;
+use sa_core::mvpa_game2::S_DEAD_PED_WALKING_TIMER;
 orig! {
     /// `CInformFriendsEventQueue::Add(CEntity*, CEvent*)` (0x4AC1E0, cdecl)
     fn inform_friends_queue_add(ped: GPtr<u8>, e: GPtr<u8>) -> u8 = cdecl 0x4AC1E0 => unported;
@@ -152,6 +167,12 @@ orig! {
     fn task_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_fGunShotSenseRangeForRiot2`
+    pub(crate) static GUN_SHOT_SENSE_RANGE_FOR_RIOT2 @ 0x8A625C: f32 = -1.0;
+}
 
 /// The event pool (`CPools::ms_pEventPool`).
 fn event_pool() -> GPtr<u8> {
@@ -612,7 +633,7 @@ impl EventPedCollisionWithPed {
             }
         }
         let d = vector_dot_product(self.collision_impact_velocity().ptr(), ped.matrix().get().ptr().byte_add(0x10));
-        if !d.fcom(gf(0x858F40)).test_any(0x41) {
+        if !d.fcom(X87::from_f32(MINUS_HALF.get())).test_any(0x41) {
             return 0;
         }
         let mut t = GPtr::<u8>::from(TaskManager::from(intel(ped.ptr()).byte_add(4)).find_active_task_by_type(0x4B2));
@@ -661,7 +682,7 @@ impl EventBuildingCollision {
         if ped_is_player(ped.ptr()) != 0 || ped_is_alive(ped.ptr()) as u8 == 0 || self.move_state().read() as u16 == 1 {
             return 0;
         }
-        if !x(self.impact_normal().z().read()).fcom(gf(0x86C8F4)).test_any(0x41)
+        if !x(self.impact_normal().z().read()).fcom(X87::from_f32(ZERO_POINT_707_AT_86C8F4.get())).test_any(0x41)
             && rd::<u32>(self.building().read(), 0x1C) & 0x400000 == 0
         {
             return 0;
@@ -678,13 +699,13 @@ impl EventBuildingCollision {
             .fadd(x(rd::<f32>(vp, 8)).fmul_m(m.forward().z().read()))
             .fadd(x(rd::<f32>(vp, 0)).fmul_m(m.forward().x().read()));
         let d = f32_of(dot);
-        if !dot.fcom(gf(0x85AD28)).test_any(0x41) {
+        if !dot.fcom(X87::from_f32(MINUS_ZERO_POINT_422.get())).test_any(0x41) {
             return 0;
         }
         for ty in [6, 0x3C] {
             if handler_get_current_event_type(intel(ped.ptr()).byte_add(0x34)) == ty {
                 let ce = history_get_current_event(intel(ped.ptr()).byte_add(0x38));
-                if rd::<u32>(ce, 0x14) == self.building().bits().read() && !x(d).fcom(gf(0x858F40)).test_any(0x41) {
+                if rd::<u32>(ce, 0x14) == self.building().bits().read() && !x(d).fcom(X87::from_f32(MINUS_HALF.get())).test_any(0x41) {
                     return 0;
                 }
             }
@@ -738,7 +759,7 @@ impl EventSoundQuiet {
         }
         let l = event_get_sound_level(self.ptr(), GPtr::NULL, ent_pos(ped));
         let level = f32_of(l);
-        if !l.fcom(gf(0x858CA4)).test_parity(5) {
+        if !l.fcom(X87::from_f32(THIRTY.get())).test_parity(5) {
             return 0;
         }
         let o = history_get_current_event(intel(ped).byte_add(0x38));
@@ -753,12 +774,12 @@ impl EventSoundQuiet {
         let vp = buf(&mut v);
         vector_difference(vp, self.position().ptr(), o.byte_add(0x20));
         if (self.start_time_in_ms().read() as i32).wrapping_sub(rd::<i32>(o, 0x1C)) >= 0x7D0
-            && vector_magnitude_sqr(vp).fcom(gf(0x858624)).test_parity(5)
+            && vector_magnitude_sqr(vp).fcom(X87::from_f32(ONE.get())).test_parity(5)
         {
             return 1;
         }
         let ol = event_get_sound_level(o, GPtr::NULL, ent_pos(ped));
-        if ol.fsubr_m(level).fcom(gf(0x858B3C)).test_parity(5) {
+        if ol.fsubr_m(level).fcom(X87::from_f32(THREE.get())).test_parity(5) {
             return 1;
         }
         0
@@ -1307,18 +1328,18 @@ impl EventGunShot {
         let dy = x(rd::<f32>(a, 4)).fsub_m(rd::<f32>(b, 4));
         let dz = x(rd::<f32>(a, 8)).fsub_m(rd::<f32>(b, 8));
         let d2 = f32_of(dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)));
-        let gr = gf(0x8A625C);
+        let gr = X87::from_f32(GUN_SHOT_SENSE_RANGE_FOR_RIOT2.get());
         let two = ped.created_by().read() == 2;
         let r = if !gr.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             if two {
-                gf(0x8A625C)
+                X87::from_f32(GUN_SHOT_SENSE_RANGE_FOR_RIOT2.get())
             } else {
-                gf(0x858CB4)
+                X87::from_f32(FORTY_FIVE.get())
             }
         } else if two {
             intel_get_ped_fov_range(intel(ped.ptr()))
         } else {
-            gf(0x858CB4)
+            X87::from_f32(FORTY_FIVE.get())
         };
         if !x(d2).fcom(r.fmul(r)).test_any(0x41) {
             return 0;
@@ -1451,7 +1472,7 @@ impl EventDamage {
                     .fmul_m(m.forward().y().read())
                     .fadd(x(rd::<f32>(lp, 8)).fmul_m(m.forward().z().read()))
                     .fadd(x(rd::<f32>(lp, 0)).fmul_m(m.forward().x().read()));
-                if !dot.fcom(gf(0xC0B034)).test_parity(5) {
+                if !dot.fcom(X87::from_f32(THRESHOLD_DOT_PRODUCT.get())).test_parity(5) {
                     return 0;
                 }
             }
@@ -1529,12 +1550,12 @@ impl EventDeadPed {
             if !dot.fcom(X87::from_f32(ZERO.get())).test_parity(5) {
                 return 0;
             }
-            let a = gf(0x85AB0C).fmul_m(g::<f32>(0x85AB0C).read());
+            let a = X87::from_f32(EIGHT_AT_85AB0C.get()).fmul_m(EIGHT_AT_85AB0C.get());
             if !a.fcom(x(d2)).test_parity(5) {
                 return 0;
             }
         }
-        let b = gf(0x85AB08).fmul_m(g::<f32>(0x85AB08).read());
+        let b = X87::from_f32(TWENTY_AT_85AB08.get()).fmul_m(TWENTY_AT_85AB08.get());
         u8::from(!b.fcom(x(d2)).test_any(0x41))
     }
 }
@@ -1624,7 +1645,7 @@ impl EventVehicleOnFire {
         let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
         let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));
         let d2 = dx.fmul(dx).fadd(dz.fmul(dz)).fadd(dy.fmul(dy));
-        u8::from(d2.fcom(gf(0x858628)).test_any(0x41))
+        u8::from(d2.fcom(X87::from_f32(HUNDRED.get())).test_any(0x41))
     }
 }
 
@@ -1855,7 +1876,7 @@ impl EventBuildingCollision {
             .fmul_m(rd::<f32>(f, 4))
             .fadd(x(rd::<f32>(vp, 8)).fmul_m(rd::<f32>(f, 8)))
             .fadd(x(rd::<f32>(vp, 0)).fmul_m(rd::<f32>(f, 0)));
-        u8::from(!dot.fchs().fcom(gf(0x85AAF0)).test_any(0x41))
+        u8::from(!dot.fchs().fcom(X87::from_f32(ZERO_POINT_866.get())).test_any(0x41))
     }
 }
 
@@ -2049,9 +2070,9 @@ pub fn event_building_collision_can_treat_building_as_object_4b3120(b: GPtr<u8>)
     let dz = x(rd::<f32>(cm, 0x14)).fsub_m(rd::<f32>(cm, 8));
     let adx = fabs_f32(dx);
     let ady = fabs_f32(dy);
-    let lim = || gf(0x85AAE8);
+    let lim = || X87::from_f32(SIX_AT_85AAE8.get());
     let below = |v: f32| !x(v).fcom(lim()).test_parity(5);
-    if !dz.fcom(gf(0x85AAEC)).test_parity(5) && (below(adx) || below(ady)) {
+    if !dz.fcom(X87::from_f32(TWO_AT_85AAEC.get())).test_parity(5) && (below(adx) || below(ady)) {
         return 1;
     }
     u8::from(below(adx) && below(ady))
@@ -2183,13 +2204,13 @@ impl EventScanner {
         }
 
         if !x(ped.health().read()).fcom(X87::from_f32(ZERO.get())).test_parity(0x41) && ped_is_alive(ped.ptr()) as u8 != 0 {
-            if sa_core::timer::TIME_MS.get() <= g::<u32>(0xC0B038).read() {
+            if sa_core::timer::TIME_MS.get() <= S_DEAD_PED_WALKING_TIMER.get() {
                 return;
             }
             damage_ctor(e3, GPtr::NULL, 0, 0x37, 3, 0, 0, 0);
             if event_group_has_event_of_type(intel(ped.ptr()).byte_add(0x68), e3) == 0 {
                 weapon_generate_damage_event(ped.ptr(), GPtr::NULL, 0x36, 0xA, 3, 0);
-                g::<u32>(0xC0B038).write(sa_core::timer::TIME_MS.get().wrapping_add(0x7D0));
+                S_DEAD_PED_WALKING_TIMER.set(sa_core::timer::TIME_MS.get().wrapping_add(0x7D0));
             }
             damage_dtor(e3);
         }

@@ -52,6 +52,14 @@ use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
 use sa_core::views::RwMatrix;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::FORTY_FIVE;
+use sa_core::rdata::MINUS_NINETY;
+use sa_core::rdata::ZERO_POINT_85;
+use sa_core::rdata::ZERO_POINT_040000003;
+use crate::globals::ROUTE_SLOW_DOWN;
+use crate::globals::ROUTE_HEIGHT_CHANGE;
+use sa_pop::globals::WANDER_ARG;
+use sa_core::rdata::FIFTY_AT_86FD04;
 
 orig! {
     /// `CTaskComplexGoToPointAnyMeans::CreateSubTask(int32 type, CPed*)` (0x6705D0, `ret 8`)
@@ -313,7 +321,7 @@ pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> 
             if m.is_null() {
                 return GPtr::NULL;
             }
-            let (a, b, c) = (g::<u32>(0x86FCA0).read(), g::<u32>(0x86FCA4).read(), g::<u32>(0x86FCA8).read());
+            let (a, b, c) = (g::<u32>(0x86FCA0).read(), ROUTE_SLOW_DOWN.get(), ROUTE_HEIGHT_CHANGE.get());
             follow_node_route_ctor(m, ms(this), GPtr::from_raw(v.as_mut_ptr()).cast(), a, b, c, 0, 0xFFFF_FFFF, 1)
         }
         _ => GPtr::NULL,
@@ -440,7 +448,7 @@ pub fn should_load_sunbathe_anims() -> u8 {
     }
     let (vx, vy, vz) = (x(rd::<f32>(veh, 0x44)), x(rd::<f32>(veh, 0x48)), x(rd::<f32>(veh, 0x4C)));
     let sq = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
-    if le_or_nan(sq, x(g::<f32>(0x863244).read())) {
+    if le_or_nan(sq, x(ZERO_POINT_040000003.get())) {
         1
     } else {
         0
@@ -520,7 +528,7 @@ fn rotate_jet_ball(m: GPtr<u8>, pos: [u32; 3], rx: f32, ry: f32) {
 fn clamp_90(v: f32) -> f32 {
     if lt(x(rdata::NINETY.get()), x(v)) {
         rdata::NINETY.get()
-    } else if gt(x(g::<f32>(0x859CE8).read()), x(v)) {
+    } else if gt(x(MINUS_NINETY.get()), x(v)) {
         f32::from_bits(0xC2B4_0000)
     } else {
         v
@@ -597,13 +605,13 @@ impl TaskSimpleJetPack {
                 let t = fild_u32(g::<i32>(TIME_MS).read()).fdiv_m(g::<f32>(0x8D2F80).read());
                 let k = if left { 0x858CB4 } else { 0x87063C };
                 let rx = t.fsin().fmul_m(g::<f32>(k).read()).to_f32();
-                let ry = t.fcos().fmul_m(g::<f32>(0x858CB4).read()).to_f32();
+                let ry = t.fcos().fmul_m(FORTY_FIVE.get()).to_f32();
                 (rx, ry)
             } else {
                 let a = x(self.thrust_angle().read()).fmul_m(rdata::FIFTY_SEVEN_POINT_295776.get());
                 let v = if left { a.fadd_m(r) } else { a.fsub_m(r) }.to_f32();
                 let rx = clamp_90(v);
-                let y = x(self.thrust_strafe().read()).fmul_m(g::<f32>(0x858CB4).read());
+                let y = x(self.thrust_strafe().read()).fmul_m(FORTY_FIVE.get());
                 let zero = x(rdata::ZERO.get());
                 let ry = if left {
                     if le_or_nan(zero, y) { y.to_f32() } else { 0.0 }
@@ -777,7 +785,7 @@ impl PedGroupDefaultTaskAllocatorFollowAnyMeans {
             GPtr::NULL
         } else {
             let r = rand_at(0x5F6C12) & 0xFFFF;
-            let f = g::<u32>(0x86FCB0).read();
+            let f = WANDER_ARG.get();
             let dir = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::EIGHT.get()));
             wander_gang_ctor(mem, 4, dir, 5000, 1, f)
         };
@@ -827,7 +835,7 @@ impl TaskComplexGoToPointAnyMeans {
         let dy = x(rd::<f32>(p, 4)).fsub_m(self.pos().y().read());
         let dz = x(rd::<f32>(p, 8)).fsub_m(self.pos().z().read());
         let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-        let k = g::<f32>(0x86FD04).read();
+        let k = FIFTY_AT_86FD04.get();
         if ge_or_nan(x(k).fmul_m(k), d2) {
             return sub;
         }
@@ -869,7 +877,7 @@ impl TaskComplexUseMobilePhone {
             let a2 = clump_get_association(ped.rw_object().read(), 0x92);
             let k = X87::from_f64_exact(g::<f64>(0x86E4A0).read());
             if !a1.is_null() {
-                if !fcom_any(x(rd::<f32>(a1, 0x20)), x(g::<f32>(0x862E1C).read()), 1) {
+                if !fcom_any(x(rd::<f32>(a1, 0x20)), x(ZERO_POINT_85.get()), 1) {
                     add_weapon_model(ped.ptr(), 0x14A);
                 }
             } else if !a2.is_null() {

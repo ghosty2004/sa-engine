@@ -3,10 +3,10 @@
 //! (0x6C83A0, vtable +0x118). Ported from the 1.0 US bytes with docs/re/specs/VEH/CMonsterTruck.md as
 //! reading aid (gta-reversed has no body for either).
 
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{MonsterTruck};
-use sa_world::views::{Vehicle};
+use crate::views::MonsterTruck;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{memory_free, memory_malloc};
 use sa_core::field::gf;
@@ -26,6 +26,11 @@ use sa_world::bindings::apply_spring_collision_alt;
 use sa_world::bindings::apply_spring_dampening;
 use sa_world::bindings::physical_get_speed as get_speed;
 use sa_core::rdata::HALF;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::SEVEN_TWENTIETHS;
+use sa_core::rdata::ONE_AT_8717D4;
 
 orig! {
     fn col_disk_set(d: u32, radius: u32, centre: u32, axis: u32, thickness: u32, material: u32, piece: u32, lighting: u32) -> u32
@@ -69,7 +74,7 @@ impl MonsterTruck {
             let mut pos = CVector::default();
             get_wheel_posn(mi, i as i32, vptr(&mut pos), 0);
             axis.x = if i < 2 { -1.0 } else { 1.0 };
-            let thickness = f32_of(x(self.suspension_radius().read()).fmul_m(gf(0x85_8CC8)));
+            let thickness = f32_of(x(self.suspension_radius().read()).fmul_m(THREE_FIFTHS.get()));
             let disk = rd::<GPtr<u8>>(cd, 0x10).byte_add(0x24 * i);
             col_disk_set(
                 disk.addr() as u32,
@@ -96,7 +101,7 @@ impl MonsterTruck {
             wr::<f32>(self.ptr(), 0x888 + 4 * i, f32_of(x(pos.z).fadd_m(rd::<f32>(h, 0xBC))));
         }
         let h = Vehicle::from(self).handling_data().read();
-        let t = x(rd::<f32>(h, 0xAC)).fmul_m(gf(0x85_8B90)).fdivr_m(ONE).fsubr_m(ONE);
+        let t = x(rd::<f32>(h, 0xAC)).fmul_m(FOUR.get()).fdivr_m(ONE).fsubr_m(ONE);
         let u = x(self.suspension_spring_length().at(0).read()).fsub_m(self.suspension_line_length().at(0).read());
         let w = x(self.suspension_radius().read()).fsub_m(self.suspension_spring_length().at(0).read());
         let height = f32_of(u.fmul(t).fadd(w));
@@ -141,7 +146,7 @@ impl MonsterTruck {
     #[allow(clippy::too_many_lines)]
     pub fn process_suspension(self) {
         let m: MatrixLink = self.matrix().get();
-        let minus_one = gf(0x85_8C1C);
+        let minus_one = MINUS_ONE.get();
         let mut dir = [CVector::default(); 4];
         let mut pt = [CVector::default(); 4];
         let mut force = [0f32; 4];
@@ -191,7 +196,7 @@ impl MonsterTruck {
                 speed[u] = s;
             }
             let n = self.ptr().byte_add(0x734 + 0x2C * i);
-            if lt(x(rd::<f32>(self.ptr(), 0x7D4 + 4 * i)), x(gf(0x87_17D4))) && gt(x(rd::<f32>(n, 8)), x(gf(0x85_8F9C))) {
+            if lt(x(rd::<f32>(self.ptr(), 0x7D4 + 4 * i)), x(ONE_AT_8717D4.get())) && gt(x(rd::<f32>(n, 8)), x(SEVEN_TWENTIETHS.get())) {
                 let c = |k: isize| f32_of(x(rd::<f32>(n, 4 * k)).fchs());
                 dir[u] = CVector::new(c(0), c(1), c(2));
             }

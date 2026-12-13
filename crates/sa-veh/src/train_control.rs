@@ -3,10 +3,10 @@
 //! as a structural guide only (the node walk, the station flags and the buoyancy force slot differ;
 //! the bytes win).
 
-use crate::rdata::{ONE_OVER_125};
+use crate::rdata::ONE_OVER_125;
 use sa_core::rdata::{HALF, MINUS_ONE, MINUS_THIRTY, ONE, ONE_EIGHTH, ONE_OVER_256, ONE_THIRD, THIRTY, TWO_HUNDRED_FIFTY_FIVE, TWO_PI, ONE_OVER_500, THREE_FIVE_HUNDREDTHS, ONE_FIFTIETH, ONE_TWENTIETH, NINETEEN_TWENTIETHS};
 use sa_core::view::View;
-use crate::views::{Train};
+use crate::views::Train;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -47,6 +47,7 @@ use sa_world::bindings::max_f;
 use sa_world::bindings::min_f;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
+use sa_pop::globals::MODEL_VIEWER;
 orig! {
     fn find_num_carriages_pulled(t: GPtr<u8>) -> u32 = thiscall 0x6F5CD0 => crate::views::Train::find_num_carriages_pulled_port;
     fn calc_distance_to_forbidden_train_crossing(px: f32, py: f32, pz: f32, mx: f32, my: f32, mz: f32, ignore: u8, out: GPtr<u8>) -> f64 = cdecl 0x4418E0 => calc_distance_native;
@@ -182,7 +183,7 @@ impl Train {
     pub fn process_control(self) {
         self.vehicle_flags().byte_remove(VehicleFlags::WARNED_PEDS);
         audio_service(self.ptr().byte_add(0x138));
-        if g::<u8>(0xBA_6728).read() != 0 {
+        if MODEL_VIEWER.get() != 0 {
             return;
         }
         // L48..L40: old position, L68: old heading

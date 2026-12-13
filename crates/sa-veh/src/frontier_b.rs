@@ -6,7 +6,7 @@ use crate::rdata::{HALF_8710AC, MINUS_ONE_POINT_05, MINUS_HALF_87109C, MINUS_THR
 use sa_core::rdata::{HALF, ONE, ZERO, ONE_TWENTIETH, ONE_TENTH, FOUR_FIFTHS};
 use sa_core::view::View;
 use crate::views::{Automobile, QuadBike, Train};
-use sa_world::views::{VehicleKind};
+use sa_world::views::VehicleKind;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -22,6 +22,7 @@ use sa_rwcore::bindings::frame_get_ltm;
 use sa_stream::bindings::ped_is_player;
 use sa_world::views::Vehicle;
 use sa_core::views::Vector;
+use crate::globals::HOIST_DOWN_LIMIT;
 
 orig! {
     fn v_get_door_angle_open_ratio(v: GPtr<u8>, door: u32) -> f64 = thiscall vslot 0x78 => unported;
@@ -165,7 +166,7 @@ impl Automobile {
             1u8
         };
         let arm_z = || {
-            let a = xi(i32::from(self.misc_component_angle().read())).fdiv(xi(i32::from(g::<u16>(0x8D_313C).read())));
+            let a = xi(i32::from(self.misc_component_angle().read())).fdiv(xi(i32::from(HOIST_DOWN_LIMIT.get())));
             a.fsubr_m(ONE.get()).fmul_m(HALF_8710AC.get()).fadd_m(HALF.get())
         };
         if model == 0x20D || model == 0x213 {

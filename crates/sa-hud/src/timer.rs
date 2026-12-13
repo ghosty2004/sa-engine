@@ -17,11 +17,10 @@ use crate::common::{ftol32, g, rd, sprintf1, sprintf2, wr, x};
 use sa_core::rdata::FORMAT_INT;
 use sa_core::shared_globals::REPLAY_MODE;
 use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_world::globals::EDITOR_DEBUG_TEXT;
 
 /// `CTheScripts::ScriptSpace` (owned by sa-script)
 const SCRIPT_SPACE: u32 = 0xA49960;
-/// `CHud::m_Wants_To_Draw_Hud`
-const HUD_WANTS_TO_DRAW: usize = 0xBAA45D;
 /// `AudioEngine`
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// "%02d:%02d"
@@ -131,7 +130,7 @@ pub fn timer_init(this: GPtr<u8>) {
 /// `(t/1000/60) % 100`, `t/1000 % 60`) and the counters, setting the enabled / display flags.
 #[hook(addr = 0x44CC20, conv = thiscall, name = "COnscreenTimer::ProcessForDisplay", expect = "E9 AB D3 11 01")]
 pub fn process_for_display(this: GPtr<u8>) {
-    if g::<u8>(HUD_WANTS_TO_DRAW).read() == 0 {
+    if EDITOR_DEBUG_TEXT.get() == 0 {
         return;
     }
     wr::<u8>(this, 0x150, 0);

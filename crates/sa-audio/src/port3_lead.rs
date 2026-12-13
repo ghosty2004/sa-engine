@@ -8,6 +8,13 @@ use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
 use sa_core::timer::CODE_PAUSE;
 use sa_core::timer::USER_PAUSE;
+use crate::utility::AZ_ACTIVE_BOXES;
+use crate::utility::AZ_ACTIVE_SPHERES;
+use crate::utility::AZ_NUM_ACTIVE_BOXES;
+use crate::utility::AZ_NUM_ACTIVE_SPHERES;
+use sa_world::globals::CAM_DIST_TO_WATER;
+use sa_render::waterlevel::CAM_HEIGHT_OF_WATER;
+use sa_core::shared_globals::UNDER_WATERNESS;
 
 #[allow(unused_imports)]
 use crate::common::{
@@ -107,8 +114,6 @@ use sa_render::bindings::player_no_rain as cull_player_no_rain;
 use crate::bindings::position_relative_to_camera_vec as env_position_relative_to_camera;
 use sa_world::bindings::audio_get_current_radio_station_id as engine_get_current_radio_station_id;
 use sa_world::bindings::find_most_favorite_radio_station as stats_find_most_favorite_radio_station;
-/// `CWeather::UnderWaterness`
-const WEATHER_UNDER_WATERNESS: usize = 0xC8132C;
 /// `CGame::currArea`
 const GAME_CURR_AREA: usize = 0xB72914;
 
@@ -217,15 +222,15 @@ impl AeAmbienceTrackManager {
                 }
             }
             // the first active sphere / box zone (0x4D6EFC)
-            let (zone, pos): (i16, [u32; 3]) = if g::<i32>(0xB6DCC0).read() > 0 {
-                let e = g::<i32>(0xB6DC94).read().wrapping_mul(0x1C) as u32;
+            let (zone, pos): (i16, [u32; 3]) = if AZ_NUM_ACTIVE_SPHERES.ptr().cast::<i32>().read() > 0 {
+                let e = AZ_ACTIVE_SPHERES.ptr().cast::<i32>().read().wrapping_mul(0x1C) as u32;
                 let p = e.wrapping_add(0xB6EBB4) as usize;
                 (
                     g::<i16>(e.wrapping_add(0xB6EBB0) as usize).read(),
                     [g::<u32>(p).read(), g::<u32>(p + 4).read(), g::<u32>(p + 8).read()],
                 )
-            } else if g::<i32>(0xB6DCBC).read() > 0 {
-                let e = g::<i32>(0xB6DC6C).read().wrapping_mul(0x18) as u32;
+            } else if AZ_NUM_ACTIVE_BOXES.ptr().cast::<i32>().read() > 0 {
+                let e = AZ_ACTIVE_BOXES.ptr().cast::<i32>().read().wrapping_mul(0x18) as u32;
                 // the sphere-position local [esp+0x1C] = entry ESP - 0x18, never written on this path
                 let r = |off: i32| sa_core::abi::peek_stack(0x4D6E60, off).unwrap_or(0);
                 (
@@ -363,9 +368,9 @@ impl AeAmbienceTrackManager {
         }
         // no track: water / riots (0x4D72E0)
         let freq_target: f32;
-        let water = if x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0() {
-            let t = x(camera_pos_z()).fsub_m(g::<f32>(0xB6F110).read());
-            let d = g::<f32>(0xB6F10C).read();
+        let water = if x(UNDER_WATERNESS.get()).fcom(x(0.5)).c0() {
+            let t = x(camera_pos_z()).fsub_m(CAM_HEIGHT_OF_WATER.ptr().cast::<f32>().read());
+            let d = CAM_DIST_TO_WATER.get();
             let r = x(d)
                 .fmul_m(d)
                 .fadd(t.fmul(t))
@@ -389,7 +394,7 @@ impl AeAmbienceTrackManager {
                 self.requested_settings().track_id().write(0xAE);
                 self.ambience_status().write(0);
                 self.volume().write(-34.0);
-                let shallow = x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0();
+                let shallow = x(UNDER_WATERNESS.get()).fcom(x(0.5)).c0();
                 self.freq_factor().write(if shallow { 1.0 } else { 0.0625 });
             } else if self.requested_settings().track_id().read() != 0xAE {
                 amb_fade_out(self.into());

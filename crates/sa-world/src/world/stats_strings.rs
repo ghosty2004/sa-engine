@@ -15,7 +15,20 @@ use sa_core::bindings::text_get;
 use crate::bindings::find_criminal_rating_number;
 use crate::globals::STATS_CURRENT_ID;
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::rdata::ONE_SIXTIETH;
+use sa_core::rdata::FORMAT_INT;
+use sa_core::rdata::THREE_POINT_3333333;
+use sa_core::rdata::ZERO_POINT_4536;
+use crate::globals::TERRITORY_UNDER_CONTROL_PERCENTAGE;
+use crate::globals::NUM_TAGS;
+use crate::globals::NUM_TAGGED;
 
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `gString2`
+    pub(crate) static G_STRING2 @ 0xB71510: u8 = 0;
+}
 
 /// The non-negative rating bands: (rating below, GXT key address). The band below 0x514 and the one below
 /// 0x7A120 depend on a stat (see [`find_criminal_rating_string`]); their entries hold 0.
@@ -97,7 +110,7 @@ pub fn criminal_rating_key(r: i32) -> usize {
             return if stat > c { 0x864094 } else { 0x86409C };
         }
         // fild [0xB790C4]; fmul [0x863FD0]; fmul [0x859044]; _ftol; > 10 -> 0x863FC8
-        let v = xi(g::<i32>(0xB790C4).read()).fmul_m(g::<f32>(0x863FD0).read()).fmul_m(g::<f32>(0x859044).read());
+        let v = xi(g::<i32>(0xB790C4).read()).fmul_m(g::<f32>(0x863FD0).read()).fmul_m(ONE_SIXTIETH.get());
         return if ftol32(v) > 10 { 0x863FC8 } else { 0x863FD4 };
     }
     let focus = u32::from(PLAYER_IN_FOCUS.get());
@@ -171,15 +184,12 @@ orig! {
 
 /// `gString` / `gString2` / `gGxtString` / `gGxtString2`
 const G_STRING: usize = 0xB71670;
-const G_STRING2: usize = 0xB71510;
 const G_GXT_STRING: usize = 0xC1B100;
 const G_GXT_STRING2: usize = 0xC1AED8;
 /// `CStats::StatTypesFloat` (82 floats) / the int stats (`0xB78E20 + 4 * id`)
 const FLOATS: usize = 0xB79380;
 const INTS: usize = 0xB78E20;
 const F_PER_MINUTE: usize = 0x863FD0;
-const F_FEET: usize = 0x859F60;
-const F_KGS: usize = 0x863F0C;
 
 fn s(a: usize) -> GPtr<u8> {
     g(a)
@@ -210,27 +220,27 @@ fn std_tail() -> i32 {
     let t = text_get(THE_TEXT.ptr().cast(), s(G_STRING));
     gxt_char_strcpy(s(G_GXT_STRING), t);
     strip_tokens(s(G_GXT_STRING));
-    ascii_to_gxt_char(s(G_STRING2), s(G_GXT_STRING2));
+    ascii_to_gxt_char(G_STRING2.ptr(), s(G_GXT_STRING2));
     0
 }
 
 /// `gString2 = ""` then the STD tail (0x55B60D, the header line of a multi-line stat).
 fn hdr() -> i32 {
-    g::<u8>(G_STRING2).write(0);
+    G_STRING2.set(0);
     std_tail()
 }
 
 /// `INT(v)` (0x55B087 through the protection chunk 0x401240): `sprintf(gString2, "%d", v)`, STD tail.
 fn int_line(v: i32) -> i32 {
-    g::<u8>(G_STRING2).write(0);
-    sprintf_i(s(G_STRING2), s(0x859508), v);
+    G_STRING2.set(0);
+    sprintf_i(G_STRING2.ptr(), FORMAT_INT.ptr().cast::<u8>(), v);
     std_tail()
 }
 
 /// `sprintf(gString2, fmt, (double)v)` after `gString2[0] = 0` (0x55A8C0), STD tail.
 fn double_line(fmt: usize, v: f64) -> i32 {
-    g::<u8>(G_STRING2).write(0);
-    sprintf_d(s(G_STRING2), s(fmt), v);
+    G_STRING2.set(0);
+    sprintf_d(G_STRING2.ptr(), s(fmt), v);
     std_tail()
 }
 
@@ -251,9 +261,9 @@ fn sprintf_numbered(buf: usize, f00: usize, f0: usize, f: usize, v: i32, small: 
 /// The " %d %s %d" pair line (0x55AC1F): `A("FEST_OO")` built first, then `sprintf(gString2, " %d %s %d",
 /// first, A, second)`, STD tail.
 fn pair_line(first: i32, second: i32) -> i32 {
-    g::<u8>(G_STRING2).write(0);
+    G_STRING2.set(0);
     let a = gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863F50)), 0);
-    sprintf_isi(s(G_STRING2), s(0x863F24), first, a, second);
+    sprintf_isi(G_STRING2.ptr(), s(0x863F24), first, a, second);
     std_tail()
 }
 
@@ -289,8 +299,8 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
     if key.is_null() {
         return;
     }
-    g::<u8>(G_STRING2).write(0);
-    let buf = s(G_STRING2);
+    G_STRING2.set(0);
+    let buf = G_STRING2.ptr();
     let fest = || gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863F50)), 0);
     if ty == 1 {
         let (a, b) = (p1.cast::<i32>().read(), p2.cast::<i32>().read());
@@ -311,7 +321,7 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
     } else if !p1.is_null() && (0..=9).contains(&metrics) {
         match metrics {
             0 => {
-                sprintf_i(buf, s(0x859508), p1.cast::<i32>().read());
+                sprintf_i(buf, FORMAT_INT.ptr().cast::<u8>(), p1.cast::<i32>().read());
             }
             1 => {
                 sprintf_d(buf, s(0x863F1C), widen(p1));
@@ -328,7 +338,7 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
             5 => {
                 let w = p1.cast::<i32>().read();
                 if metric() != 0 {
-                    sprintf_d(buf, s(0x863F04), xi(w).fmul_m(g::<f32>(F_KGS).read()).to_f64());
+                    sprintf_d(buf, s(0x863F04), xi(w).fmul_m(ZERO_POINT_4536.get()).to_f64());
                 } else {
                     sprintf_i(buf, s(0x863EFC), w);
                 }
@@ -342,7 +352,7 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
                 sprintf_d(buf, s(0x863EEC), widen(p1));
             }
             8 => {
-                sprintf_d(buf, s(0x863EE4), x(p1.cast::<f32>().read()).fmul_m(g::<f32>(F_FEET).read()).to_f64());
+                sprintf_d(buf, s(0x863EE4), x(p1.cast::<f32>().read()).fmul_m(THREE_POINT_3333333.get()).to_f64());
             }
             _ => {
                 let v = p1.cast::<i32>().read();
@@ -354,7 +364,7 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
     let t = text_get(THE_TEXT.ptr().cast(), key);
     gxt_char_strcpy(s(G_GXT_STRING), t);
     strip_tokens(s(G_GXT_STRING));
-    ascii_to_gxt_char(s(G_STRING2), s(G_GXT_STRING2));
+    ascii_to_gxt_char(G_STRING2.ptr(), s(G_GXT_STRING2));
 }
 
 /// The stat tables of the 8 categories (6-byte entries `{i16 id, u8 type, u8 alwaysShow, u8 special, pad}`,
@@ -422,12 +432,12 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
             5 => {
                 line!();
                 let w = ftol32(sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)));
-                g::<u8>(G_STRING2).write(0);
+                G_STRING2.set(0);
                 if metric() == 0 {
-                    sprintf_i(s(G_STRING2), s(0x863EFC), w);
+                    sprintf_i(G_STRING2.ptr(), s(0x863EFC), w);
                 } else {
-                    let v = xi(w).fmul_m(g::<f32>(F_KGS).read()).to_f64();
-                    sprintf_d(s(G_STRING2), s(0x863F04), v);
+                    let v = xi(w).fmul_m(ZERO_POINT_4536.get()).to_f64();
+                    sprintf_d(G_STRING2.ptr(), s(0x863F04), v);
                 }
                 return Some(std_tail());
             }
@@ -438,8 +448,8 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
             4 => {
                 line!();
                 let v = ftol32(sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)));
-                g::<u8>(G_STRING2).write(0);
-                sprintf_i(s(G_STRING2), s(0x863F10), v);
+                G_STRING2.set(0);
+                sprintf_i(G_STRING2.ptr(), s(0x863F10), v);
                 return Some(std_tail());
             }
             9 => {
@@ -455,9 +465,9 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
             6 => {
                 line!();
                 let v = sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)).to_f32();
-                g::<u8>(G_STRING2).write(0);
+                G_STRING2.set(0);
                 let a = gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863EDC)), 0);
-                sprintf_ds(s(G_STRING2), s(0x863ED4), f64::from(v), a);
+                sprintf_ds(G_STRING2.ptr(), s(0x863ED4), f64::from(v), a);
                 return Some(std_tail());
             }
             7 => {
@@ -466,7 +476,7 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
                     return Some(double_line(0x863EEC, sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)).to_f64()));
                 }
                 line!();
-                let v = sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)).fmul_m(g::<f32>(F_FEET).read()).to_f64();
+                let v = sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)).fmul_m(THREE_POINT_3333333.get()).to_f64();
                 return Some(double_line(0x863EE4, v));
             }
             _ => {
@@ -566,7 +576,7 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
         }
         322 => {
             line!();
-            Some(pair_line(g::<i32>(0xA9AD74).read(), g::<i32>(0xA9AD70).read()))
+            Some(pair_line(NUM_TAGGED.get(), NUM_TAGS.get()))
         }
         323 => {
             let (mut best, mut gang) = (0u32, 0i32);
@@ -657,11 +667,11 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
                     2 => 0x8641A4,
                     _ => 0x8641AC,
                 };
-                sprintf_0(s(G_STRING2), s(key));
+                sprintf_0(G_STRING2.ptr(), s(key));
                 if *n == line {
                     let t = text_get(THE_TEXT.ptr().cast(), s(G_STRING));
                     gxt_char_strcpy(s(G_GXT_STRING), t);
-                    let t2 = text_get(THE_TEXT.ptr().cast(), s(G_STRING2));
+                    let t2 = text_get(THE_TEXT.ptr().cast(), G_STRING2.ptr());
                     gxt_char_strcpy(s(G_GXT_STRING2), t2);
                     return Some(0);
                 }
@@ -689,16 +699,16 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
             if gang < 0 {
                 return None;
             }
-            sprintf_i(s(G_STRING2), s(0x864190), gang);
+            sprintf_i(G_STRING2.ptr(), s(0x864190), gang);
             sprintf_i(s(G_STRING), s(0x864184), j);
             let lab = text_get(THE_TEXT.ptr().cast(), s(G_STRING));
             if *n == line {
                 gxt_char_strcpy(s(G_GXT_STRING), lab);
-                let t = text_get(THE_TEXT.ptr().cast(), s(G_STRING2));
+                let t = text_get(THE_TEXT.ptr().cast(), G_STRING2.ptr());
                 gxt_char_strcpy(s(G_GXT_STRING2), t);
                 return Some(0);
             }
-            sprintf_i(s(G_STRING), s(0x859508), val);
+            sprintf_i(s(G_STRING), FORMAT_INT.ptr().cast::<u8>(), val);
             *n += 1;
             ascii_to_gxt_char(s(G_STRING), s(G_GXT_STRING2));
             if *n == line {
@@ -722,7 +732,7 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
         }
         337 => {
             line!();
-            let v = x(g::<f32>(0x96AB9C).read()).fmul_m(HUNDRED.get()).to_f64();
+            let v = x(TERRITORY_UNDER_CONTROL_PERCENTAGE.get()).fmul_m(HUNDRED.get()).to_f64();
             Some(double_line(0x863F14, v))
         }
         _ => None,

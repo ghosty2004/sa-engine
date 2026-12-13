@@ -23,20 +23,21 @@ use sa_core::bindings::add_item as quad_tree_add_item;
 use sa_stream::bindings::rand;
 use sa_core::rdata::HALF;
 use sa_core::rdata::PI_OVER_180;
+use sa_core::rdata::ONE;
+use sa_core::rdata::MINUS_HALF;
+use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
 orig! {
     /// `CPool<CEntryExit>::New()` (0x43F7D0)
     fn pool_new(pool: GPtr<u8>) -> GPtr<u8> = thiscall 0x43F7D0 => unported;
 }
 
 const POOL: usize = 0x96A7D8;
-const QUAD_TREE: usize = 0x96A7D0;
 /// The return address of the `rand()` call (0x43FA7D).
 const RAND_SITE: u32 = 0x43FA82;
 
 fn f(p: GPtr<u8>, o: isize) -> GPtr<f32> {
     p.byte_add(o).cast()
 }
-use sa_core::field::gf as c;
 
 /// `CEntryExitManager::AddOne(centre x, y, z, angle, range x, y, z, exit x, y, z, exit angle, area,
 /// flags, sky colour, time on, time off, peds, name)` (0x43FA00): 0 without a free pool slot. Flag
@@ -106,7 +107,7 @@ pub fn add_one(
     f(e, 0x14).write(X87::from_f32(cy).fsub_m(hy).to_f32());
     f(e, 0x10).write(X87::from_f32(hx).fadd_m(cx).to_f32());
     f(e, 0xC).write(X87::from_f32(hy).fadd_m(cy).to_f32());
-    let one = c(0x858624);
+    let one = ONE.get();
     f(e, 0x18).write(X87::from_f32(cz).fadd_m(one).to_f32());
     f(e, 0x1C).write(X87::from_f32(angle).fmul_m(PI_OVER_180.get()).to_f32());
     f(e, 0x28).write(X87::from_f32(exit_z).fadd_m(one).to_f32());
@@ -115,7 +116,7 @@ pub fn add_one(
     } else {
         crt_strncpy(e, name, 8);
     }
-    let k = c(0x858F40);
+    let k = MINUS_HALF.get();
     // corners: v0 = (range x * k, range y * k, 0), v1 = (hx, hy, 0)
     let mut v = [
         X87::from_f32(range_x).fmul_m(k).to_f32(),
@@ -155,7 +156,7 @@ pub fn add_one(
         rect[3] = v[4];
     }
     quad_tree_add_item(
-        GPtr::from_addr(GPtr::<u32>::from_addr(QUAD_TREE).read() as usize),
+        GPtr::from_addr(ENTRY_EXIT_QUAD_TREE.ptr().cast::<u32>().read() as usize),
         e,
         GPtr::from_raw(rect.as_mut_ptr()).cast(),
     );

@@ -33,6 +33,8 @@ use sa_core::timer::TIME_MS;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::shared_globals::FIRE_MANAGER;
+use sa_core::rdata::TWENTY_AT_86C918;
+use sa_core::rdata::FOUR_AT_86C91C;
 
 /// `FUN_00603E70` (thiscall, `ret 4`; the nearby-fire scanner of `CEventScanner`, timer +0 start, +4 period, +8 set, +9
 /// reset): unset → (now, 0), set; reset → start = now; not `now >= start + period` (unsigned) → nothing; else (now, 100).
@@ -78,7 +80,7 @@ pub fn nearby_fire_scanner_scan(this: GPtr<u8>, ped: Ped) {
         dz = x(rd::<f32>(fp, 8)).fsub_m(rd::<f32>(p, 8)).to_f32();
         let v = dx.fmul(dx).fadd(dy.fmul(dy)).fadd(x(dz).fmul_m(dz));
         d2 = v.to_f32();
-        let r = k(0x86C918);
+        let r = TWENTY_AT_86C918.get();
         if !v.fcom(x(r).fmul_m(r)).test_parity(5) && !x(dz).fabs().fcom(x(k(0x858CA0))).test_parity(5) {
             let mut ev = [0u32; 0x10];
             let ev_p: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
@@ -94,7 +96,7 @@ pub fn nearby_fire_scanner_scan(this: GPtr<u8>, ped: Ped) {
     if s.is_null() || task_is_go_to_task(s) == 0 || fire.is_null() {
         return;
     }
-    let r = k(0x86C91C);
+    let r = FOUR_AT_86C91C.get();
     if x(r).fmul_m(r).fcom(x(d2)).test_any(0x41) {
         return;
     }

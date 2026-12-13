@@ -3,12 +3,12 @@
 
 use crate::views::{HandlingData, HandlingModelFlags};
 use sa_core::views::{EntityFlags, PhysicalFlags};
-use crate::rdata::{THOUSAND_871280};
+use crate::rdata::THOUSAND_871280;
 use sa_core::rdata::{PI_OVER_180, FOUR, HALF, MINUS_ONE, MINUS_QUARTER, ONE, ONE_OVER_32767, ONE_AND_ONE_TENTH, THOUSAND, QUARTER, THIRTY, TWO, TWO_TO_THE_32, ZERO, ONE_FIFTIETH, ONE_FIFTH, TWO_FIFTHS};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
 use crate::views::{Automobile, Bike};
-use sa_core::views::{Entity};
+use sa_core::views::Entity;
 use sa_world::views::{Vehicle, VehicleKind};
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
@@ -27,6 +27,7 @@ use sa_core::bindings::rw_matrix_transform;
 use sa_stream::bindings::choose_vehicle_colour;
 use sa_stream::bindings::fill_frame_array;
 use sa_core::bindings::matrix_assign;
+use sa_world::globals::SYS_SMOKE;
 orig! {
     pub fn ride_anim_data_ctor(r: GPtr<u8>) -> GPtr<u8> = thiscall 0x6D0B10 => crate::bike2::ride_anim_data_constructor;
     fn mi_get_anim_file_index(mi: GPtr<u8>) -> i32 = thiscall vslot 0x38 => unported;
@@ -392,7 +393,7 @@ impl Automobile {
                                 wr::<u32>(mp, 0x18, 0x3E99_999A);
                             }
                         }
-                        if g::<u8>(0xB7_CB4C).read() & 1 == 0 {
+                        if FRAME_COUNTER.ptr().cast::<u8>().read() & 1 == 0 {
                             let p = entity_pos(self.into());
                             let mut pos = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
                             let (v, z, o) = if rc { (0.5f32, 0.4f32, 0.7f32) } else { (1.5, 1.0, 2.0) };
@@ -634,7 +635,7 @@ pub fn vehicle_add_exhaust_particles(this: Vehicle) {
             wr::<u32>(mlt, 0x10, 0x3F19_999A);
             fx_add_particle(g::<GPtr<u8>>(0xA9_AE08).read(), pos, vp, f32::from_bits(0).to_bits(), mlt, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(bright), f32::from_bits(0x3F19_999A), 0);
         } else {
-            fx_add_particle(g::<GPtr<u8>>(0xA9_AE24).read(), pos, vp, f32::from_bits(0).to_bits(), mlt, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(bright), f32::from_bits(0x3F19_999A), 0);
+            fx_add_particle(SYS_SMOKE.get(), pos, vp, f32::from_bits(0).to_bits(), mlt, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(bright), f32::from_bits(0x3F19_999A), 0);
         }
     };
     for _ in 0..2 {

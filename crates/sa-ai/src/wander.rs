@@ -185,6 +185,28 @@ use crate::views::TaskComplexFollowNodeRouteFlags;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::ZERO;
 use sa_core::gameinit::THE_PATHS;
+use sa_core::rdata::ONE;
+use sa_core::rdata::THREE;
+use sa_core::rdata::FIFTY;
+use sa_core::rdata::NINE_AT_85EED4;
+use sa_core::rdata::ZERO_POINT_707;
+use sa_core::rdata::TWO_POINT_5;
+use sa_core::rdata::ZERO_POINT_923;
+use sa_core::rdata::ZERO_POINT_015625;
+use sa_core::rdata::HALF_AT_86FC78;
+use sa_core::rdata::THREE_AT_86FCBC;
+use sa_core::rdata::ONE_POINT_05;
+use sa_core::rdata::FIVE_AT_86FCD8;
+use sa_core::rdata::TEN_AT_86FCE8;
+use sa_core::rdata::TWENTY_AT_86FCEC;
+use sa_core::rdata::ZERO_POINT_61;
+use sa_core::rdata::ZERO_POINT_58582306;
+use sa_core::rdata::ONE_AT_870140;
+use sa_core::rdata::QUARTER_AT_870144;
+use sa_pop::pathfind::FORBIDDEN_NONE;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::gameinit::INTERIOR_MAN;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
 /// `fcomp` + `fnstsw` + `test ah, 0x41` + `jne` (taken unless ST0 > m).
 fn gt(a: X87, b: X87) -> bool {
@@ -293,7 +315,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
                 return t;
             }
             let flag = u32::from(task_complex_follow_point_route.flags_28().byte(0).read()) & 1;
-            go_to_point_ctor(t, task_complex_follow_point_route.move_state().read() as u32, fpr_point(this), g::<u32>(0x86FC78).read(), 0, flag as u8)
+            go_to_point_ctor(t, task_complex_follow_point_route.move_state().read() as u32, fpr_point(this), HALF_AT_86FC78.ptr().cast::<u32>().read(), 0, flag as u8)
         }
         0x387 => {
             let mut slow = task_complex_follow_point_route.slow_down_distance().bits().read();
@@ -325,7 +347,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
                 let p = fpr_point(this);
                 let (vx, vy, vz) = (rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
                 let r = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(task_complex_follow_point_route.move_state().read() as u32)));
-                go_to_point_fine_ctor(t, r.to_bits(), vx, vy, vz, g::<u32>(0x86FC78).read(), 0)
+                go_to_point_fine_ctor(t, r.to_bits(), vx, vy, vz, HALF_AT_86FC78.ptr().cast::<u32>().read(), 0)
             };
             if task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::SLOWING_DOWN) {
                 let sub = GPtr::<u8>::from(task_complex_follow_point_route.sub_task().read());
@@ -609,7 +631,7 @@ fn route_abort_widen_radius(this: GPtr<u8>, ped: Ped, event: GPtr<u8>) {
     let vy = x(rd::<f32>(ent, 0x48));
     let vx = x(rd::<f32>(ent, 0x44));
     let s2 = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
-    if !lt(s2, x(g::<f32>(0x86FC74).read())) {
+    if !lt(s2, x(ZERO_POINT_015625.get())) {
         return;
     }
     if is_entity_blocking_target(ent, sub.byte_add(0xC), rd::<u32>(sub, 0x18)) == 0 {
@@ -694,7 +716,7 @@ impl TaskComplexFollowNodeRoute {
                 if t.is_null() {
                     return t;
                 }
-                go_to_point_ctor(t, self.move_state().read() as u32, self.fnr_point(), g::<u32>(0x86FC78).read(), 0, 0)
+                go_to_point_ctor(t, self.move_state().read() as u32, self.fnr_point(), HALF_AT_86FC78.ptr().cast::<u32>().read(), 0, 0)
             }
             0x2C0 => {
                 let t = task_new(0x34);
@@ -724,7 +746,7 @@ impl TaskComplexFollowNodeRoute {
                 let p = self.fnr_point();
                 let (vx, vy, vz) = (rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
                 let r = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(self.move_state().read() as u32)));
-                go_to_point_fine_ctor(t, r.to_bits(), vx, vy, vz, g::<u32>(0x86FC78).read(), 0)
+                go_to_point_fine_ctor(t, r.to_bits(), vx, vy, vz, HALF_AT_86FC78.ptr().cast::<u32>().read(), 0)
             }
             _ => GPtr::NULL,
         }
@@ -816,7 +838,7 @@ impl TaskComplexWander {
                 slot[0] = a;
                 let node = path_node(a);
                 if !node.is_null() && rd::<u8>(node, 0x18) & 0xF >= 3 {
-                    let frame = g::<u32>(0xB7CB4C).read();
+                    let frame = FRAME_COUNTER.get();
                     if frame != self.last_update_dir_frame_count().read() && self.flags().read().bits() & 1 != 0 {
                         self.last_update_dir_frame_count().write(frame);
                         let v = u32::from(ped.random_seed().read()).wrapping_add(frame.wrapping_mul(3));
@@ -893,9 +915,6 @@ impl TaskComplexWander {
 // CTaskComplexAvoidOtherPedWhileWandering
 // =====================================================================================================
 
-/// `IKChainManager_c` singleton (0xC15448)
-const IK_CHAIN_MANAGER: usize = 0xC15448;
-
 #[hook]
 impl TaskComplexAvoidOtherPedWhileWandering {
     /// `CTaskComplexAvoidOtherPedWhileWandering::QuitIK(CPed*)` (0x66A230, `ret 4`): with bit 0 of +0x5C, aborts
@@ -905,7 +924,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         if self.flags_5c().byte(0).read() & 1 == 0 {
             return;
         }
-        let m = GPtr::from_addr(IK_CHAIN_MANAGER);
+        let m = G_IK_CHAIN_MAN.ptr().cast();
         if ik_is_looking(m, ped.into()) != 0 {
             ik_abort_look_at(m, ped.into(), 0xFA);
         }
@@ -1331,7 +1350,7 @@ impl TaskComplexWander {
         let dx = x(rd::<f32>(vp, 0)).fsub_m(rd::<f32>(p, 0));
         let dy = x(rd::<f32>(vp, 4)).fsub_m(rd::<f32>(p, 4));
         let d2 = dy.fmul(dy).fadd(dx.fmul(dx));
-        let k = g::<f32>(0x86FCBC).read();
+        let k = THREE_AT_86FCBC.get();
         if lt(x(k).fmul_m(k), d2) {
             return 0;
         }
@@ -1391,7 +1410,7 @@ impl TaskComplexWander {
             let mut l = [0u32; 3];
             let lp = buf(&mut l);
             self.compute_target_pos(ped, lp, self.ptr().byte_add(0x1C));
-            go_to_point_update_point(sub().into(), lp, f32::from_bits(g::<u32>(0x86FC78).read()), 0);
+            go_to_point_update_point(sub().into(), lp, f32::from_bits(HALF_AT_86FC78.ptr().cast::<u32>().read()), 0);
             ret = sub();
         } else {
             self.scan_for_blocked_nodes(ped);
@@ -1454,7 +1473,7 @@ impl TaskComplexWanderCop {
         let dy = x(rd::<f32>(vp, 4)).fsub_m(rd::<f32>(pp, 4));
         let dz = x(rd::<f32>(vp, 8)).fsub_m(rd::<f32>(pp, 8));
         let d2 = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
-        let k = g::<f32>(0x86FCEC).read();
+        let k = TWENTY_AT_86FCEC.get();
         if !gt(x(k).fmul_m(k), d2) {
             return;
         }
@@ -1673,11 +1692,11 @@ fn route_corner_blend(this: GPtr<u8>, ped: Ped, l: &BlendLayout) -> Option<()> {
     let dot = x(f(4)).fmul_m(f(0x10)).fadd(x(f(0)).fmul_m(f(0xC))).fadd(x(f(0x14)).fmul_m(f(8)));
     let one = rdata::ONE.get();
     let zero = rdata::ZERO.get();
-    if dot.fcom(x(g::<f32>(0x863C1C).read())) != Cmp::Less {
+    if dot.fcom(x(ZERO_POINT_707.get())) != Cmp::Less {
         wr::<u32>(this, l.flags, rd::<u32>(this, l.flags) & 0xFFFF_FFEF);
         return Some(());
     }
-    let mut s = dot.fadd_m(one).fmul_m(g::<f32>(0x8700A4).read()).fsubr_m(one);
+    let mut s = dot.fadd_m(one).fmul_m(ZERO_POINT_58582306.get()).fsubr_m(one);
     if s.fcom(x(zero)) == Cmp::Less {
         s = x(zero);
     } else if s.fcom(x(one)) == Cmp::Greater {
@@ -1776,7 +1795,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
             }
             let mut sp = [0u32; 5];
             let spp = buf(&mut sp);
-            col_sphere_set(spp, f32::from_bits(g::<u32>(0x86FCC0).read()).to_bits(), GPtr::<u8>::cast::<u32>(ent_pos(p)), 0, 0, 0xFF);
+            col_sphere_set(spp, f32::from_bits(ONE_POINT_05.ptr().cast::<u32>().read()).to_bits(), GPtr::<u8>::cast::<u32>(ent_pos(p)), 0, 0, 0xFF);
             if col_sphere_intersect_sphere(s, spp) == 0 {
                 continue;
             }
@@ -1797,7 +1816,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     #[hook(addr = 0x672080, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ComputeAvoidSphere", expect = "8B 44 24 04 81 EC 80 00 00 00")]
     pub fn compute_avoid_sphere(self, ped: Ped, s: GPtr<u8>) {
         let list = ped.intelligence().read().byte_add(0x130);
-        col_sphere_set(s, f32::from_bits(g::<u32>(0x86FCC0).read()).to_bits(), GPtr::<u8>::cast::<u32>(ent_pos(GPtr::<u8>::from(self.ped_to_avoid().read()))), 0, 0, 0xFF);
+        col_sphere_set(s, f32::from_bits(ONE_POINT_05.ptr().cast::<u32>().read()).to_bits(), GPtr::<u8>::cast::<u32>(ent_pos(GPtr::<u8>::from(self.ped_to_avoid().read()))), 0, 0, 0xFF);
         let mut a = [0u32; 16];
         let mut b = [0u32; 16];
         for (i, slot) in b.iter_mut().enumerate() {
@@ -1864,7 +1883,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         self.compute_avoid_sphere(ped, spp);
         if self.compute_route_round_sphere(ped, spp) as u8 == 0 {
             if self.flags_5c().byte(0).read() & 1 != 0 {
-                let ik = GPtr::from_addr(0xC15448);
+                let ik = G_IK_CHAIN_MAN.ptr().cast();
                 if ik_is_looking(ik, ped.into()) != 0 {
                     ik_abort_look_at(ik, ped.into(), 0xFA);
                 }
@@ -1877,7 +1896,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         let t = if t.is_null() {
             GPtr::NULL
         } else {
-            let r = g::<u32>(0x86FC78).read();
+            let r = HALF_AT_86FC78.ptr().cast::<u32>().read();
             go_to_point_ctor(t, self.move_state().read() as u32, self.ptr().byte_add(0x28), r, 0, 0)
         };
         self.dont_quit_yet_timer().start_time().write(g::<u32>(0xB7CB84).read());
@@ -1980,7 +1999,7 @@ impl TaskComplexWanderStandard {
             let dy = x(rd::<f32>(vp, 4)).fsub_m(rd::<f32>(pos, 4));
             let dz = x(rd::<f32>(vp, 8)).fsub_m(rd::<f32>(pos, 8));
             let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-            let c = g::<f32>(0x86FCD8).read();
+            let c = FIVE_AT_86FCD8.get();
             if x(c).fmul_m(c).fcom(d2).test_any(0x41) {
                 continue;
             }
@@ -2095,7 +2114,7 @@ impl TaskComplexWanderCop {
             let dy = x(rd::<f32>(ep, 4)).fsub_m(rd::<f32>(pos, 4));
             let dz = x(rd::<f32>(ep, 8)).fsub_m(rd::<f32>(pos, 8));
             let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-            let c = g::<f32>(0x86FCE8).read();
+            let c = TEN_AT_86FCE8.get();
             if x(c).fmul_m(c).fcom(d2).test_any(0x41) {
                 continue;
             }
@@ -2140,7 +2159,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         if entity_get_is_on_screen_ws(ped.into()) == 0 || self.flags_5c().byte(0).read() & 1 != 0 {
             return;
         }
-        let ik = GPtr::from_addr(0xC15448);
+        let ik = G_IK_CHAIN_MAN.ptr().cast();
         if GPtr::<u8>::addr(ik_get_look_at_entity_ws(ik, ped.into())) as u32 != 0 {
             return;
         }
@@ -2155,7 +2174,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         let dp = buf(&mut d);
         vector_sub(dp, self.ptr().byte_add(0x1C), ent_pos(ped.into()));
         let m2 = X87::from_f64_exact(vector_magnitude_sqr_ws(dp.cast::<u8>()).to_f64());
-        if m2.fcom(x(g::<f32>(0x85EED4).read())).test_any(0x41) {
+        if m2.fcom(x(NINE_AT_85EED4.get())).test_any(0x41) {
             return;
         }
         vector_normalise(dp.cast::<[f32;3]>());
@@ -2171,7 +2190,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         let vz2 = f32_of(x(vz).fadd(x(vz)));
         let nx = f32_of(x(vx).fadd(x(vx)).fadd_m(tx));
         let ny = f32_of(x(ty).fadd(x(vy).fadd(x(vy))));
-        let nz = f32_of(x(vz2).fadd(pz).fadd_m(g::<f32>(0x86FD40).read()));
+        let nz = f32_of(x(vz2).fadd(pz).fadd_m(ZERO_POINT_61.get()));
         let mut posn = [nx.to_bits(), ny.to_bits(), nz.to_bits()];
         ik_look_at_ws(ik, GPtr::from_addr(0x86FEF0), ped.into(), GPtr::NULL, 0x1388, -1, buf(&mut posn), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
         self.flags_5c().byte_insert(TaskComplexAvoidOtherPedWhileWanderingFlags::IS_DOING_IK);
@@ -2191,7 +2210,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     /// The original keeps D in its ped argument slot (a local here).
     #[hook(addr = 0x6721B0, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ControlSubTask", expect = "64 A1 00 00 00 00")]
     pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
-        let ik = GPtr::from_addr(0xC15448);
+        let ik = G_IK_CHAIN_MAN.ptr().cast();
         let flags = self.flags_5c().byte(0).read();
         let clear = |ped: GPtr<u8>| wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFF_FFBF);
         if rd::<u32>(self.ptr(), 0xC) == 0 {
@@ -2251,7 +2270,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
                 ped.matrix().get().ptr().byte_add(0x10),
                 rd::<GPtr<u8>>(o, 0x14).byte_add(0x10),
             ).to_f64());
-            if !dot.fcom(x(g::<f32>(0x86CD98).read())).test_any(1) {
+            if !dot.fcom(x(ZERO_POINT_923.get())).test_any(1) {
                 let mut a = [0u32; 3];
                 let mut b = [0u32; 3];
                 let (ap, bp) = (buf(&mut a), buf(&mut b));
@@ -2259,16 +2278,16 @@ impl TaskComplexAvoidOtherPedWhileWandering {
                 vector_mul_ws(bp, o.byte_add(0x44), 50.0);
                 wr::<u32>(ap, 8, 0);
                 wr::<u32>(bp, 8, 0);
-                let m1 = f32_of(X87::from_f64_exact(vector_magnitude_sqr_ws(bp.cast::<u8>()).to_f64()).fadd_m(g::<f32>(0x870144).read()));
+                let m1 = f32_of(X87::from_f64_exact(vector_magnitude_sqr_ws(bp.cast::<u8>()).to_f64()).fadd_m(QUARTER_AT_870144.get()));
                 let m2 = X87::from_f64_exact(vector_magnitude_sqr_ws(ap.cast::<u8>()).to_f64());
-                if !m2.fcom(x(m1)).test_parity(0x41) && !x(d).fcom(x(g::<f32>(0x870140).read())).test_any(0x41) {
+                if !m2.fcom(x(m1)).test_parity(0x41) && !x(d).fcom(x(ONE_AT_870140.get())).test_any(0x41) {
                     return quit(self, ped.into());
                 }
             }
         }
         let flag = g::<u32>(0xC18D28);
         if flag.read() & 1 == 0 {
-            let c = g::<f32>(0x86C8C0).read();
+            let c = TWO_POINT_5.get();
             let f = flag.read();
             let v = x(c).fmul_m(c);
             flag.write(f | 1);
@@ -2302,16 +2321,11 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         if self.compute_detour_target(ped) as u8 == 0 {
             return quit(self, ped.into());
         }
-        let r = g::<u32>(0x86FC78).read();
+        let r = HALF_AT_86FC78.ptr().cast::<u32>().read();
         goto_point_update_point_ws(self.sub_task().read().into(), self.ptr().byte_add(0x28), f32::from_bits(r), 0);
         self.sub_task().read().into()
     }
 }
-
-/// 1.05 (0x86FCC0): the margin added to the avoided group's sphere radius
-const K_AVOID_SPHERE_MARGIN: usize = 0x86FCC0;
-/// 1.0 (0x858624) and 0.0 (0x858B50)
-const K_AVOID_ONE: usize = 0x858624;
 
 use sa_world::world::common::entity_pos as avoid_entity_pos;
 
@@ -2340,7 +2354,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
                 *s = x(*s).fadd_m(rd::<f32>(p, 4 * k as isize)).to_f32();
             }
         }
-        let inv = X87::from_i32(count).fdivr_m(g::<f32>(K_AVOID_ONE).read());
+        let inv = X87::from_i32(count).fdivr_m(ONE.get());
         let mut centre = [x(sum[0]).fmul(inv).to_f32(), x(sum[1]).fmul(inv).to_f32(), x(sum[2]).fmul(inv).to_f32()];
         let mut max = x(ZERO.get());
         for i in 0..16isize {
@@ -2356,7 +2370,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
                 max = x(d2.to_f32());
             }
         }
-        let r = max.fsqrt().fadd_m(g::<f32>(K_AVOID_SPHERE_MARGIN).read()).to_f32();
+        let r = max.fsqrt().fadd_m(ONE_POINT_05.get()).to_f32();
         col_sphere_set(out, f32::from_bits(r.to_bits()).to_bits(), GPtr::<u8>::cast::<u32>(GPtr::from_raw(centre.as_mut_ptr()).cast()), 0, 0, 0xFF);
     }
 }
@@ -2388,15 +2402,6 @@ orig! {
 
 /// `ThePaths.m_pPathNodes[area]` (0x96F854)
 const ROUTE_PATH_NODES: usize = 0x96F854;
-/// `CPathFind` the last node address `ComputeRoute` used (0x8A5F44)
-const PATH_LAST_NODE: usize = 0x8A5F44;
-/// `g_interiorMan` (0xBAF670)
-const INTERIOR_MANAGER: usize = 0xBAF670;
-/// 3.0 (0x858B3C) and 50.0 (0x858B40): the route-drop margins
-const K_PN_MARGIN: usize = 0x858B3C;
-const K_PN_FAR: usize = 0x858B40;
-/// 1.0 (0x858624)
-const K_PN_ONE: usize = 0x858624;
 
 /// The `CPathNode` of a node address (area +0 u16, index +2 u16; 0x1C bytes per node), or None for area 0xFFFF or an
 /// unloaded area.
@@ -2444,12 +2449,12 @@ impl TaskComplexFollowNodeRoute {
         let gz = world_find_ground_z_for_3d_coord(
             self.target_pt().x().read(),
             self.target_pt().y().read(),
-            x(self.target_pt().z().read()).fadd_m(g::<f32>(K_PN_ONE).read()).to_f32(),
+            x(self.target_pt().z().read()).fadd_m(ONE.get()).to_f32(),
             GPtr::from_raw(&raw mut found),
             GPtr::NULL,
         );
         if found != 0 {
-            self.target_pt().z().write(X87::from_f64_exact(gz).fadd_m(g::<f32>(K_PN_ONE).read()).to_f32());
+            self.target_pt().z().write(X87::from_f64_exact(gz).fadd_m(ONE.get()).to_f32());
         }
         let target = self.ptr().byte_add(0xC);
         let max_dist = || PedIntelligence::from(ped.intelligence().read()).follow_node_threshold_distance().read().to_bits();
@@ -2457,7 +2462,7 @@ impl TaskComplexFollowNodeRoute {
         let md = max_dist();
         if self.can_go_straight_there(ped, avoid_entity_pos(ped.into()), target, md) == 0 {
             path_find_compute_route(paths, 1, avoid_entity_pos(ped.into()), target, self.ptr().byte_add(0x28), self.node_route().read());
-            wr::<u32>(self.ptr(), 0x28, g::<u32>(PATH_LAST_NODE).read());
+            wr::<u32>(self.ptr(), 0x28, FORBIDDEN_NONE.get());
         }
         // [S+0x18..0x20]: the node position local (uninitialised until written)
         let mut s18 = [0f32; 3];
@@ -2477,7 +2482,7 @@ impl TaskComplexFollowNodeRoute {
                     s24[2] = 0.0;
                     let m1 = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(GPtr::from_raw(s18.as_mut_ptr()).cast()))).to_f32();
                     let m2 = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(GPtr::from_raw(s24.as_mut_ptr()).cast())))
-                        .fadd_m(g::<f32>(K_PN_MARGIN).read());
+                        .fadd_m(THREE.get());
                     if !m2.fcom(x(m1)).test_parity(5) {
                         wr::<u32>(self.node_route().read(), 0, 0);
                     }
@@ -2491,13 +2496,13 @@ impl TaskComplexFollowNodeRoute {
                 let a = x(self.target_pt().x().read()).fsub_m(rd::<f32>(pp, 0));
                 let b = x(self.target_pt().y().read()).fsub_m(rd::<f32>(pp, 4));
                 let d1 = x(s18[0]).fmul_m(s18[0]).fadd(x(s18[1]).fmul_m(s18[1])).fsqrt();
-                let d2 = a.fmul(a).fadd(b.fmul(b)).fsqrt().fadd_m(g::<f32>(K_PN_FAR).read());
+                let d2 = a.fmul(a).fadd(b.fmul(b)).fsqrt().fadd_m(FIFTY.get());
                 if !d2.fcom(d1).test_parity(5) {
                     wr::<u32>(route, 0, 0);
                 }
             }
         }
-        let im = GPtr::from_addr(INTERIOR_MANAGER);
+        let im = INTERIOR_MAN.ptr().cast();
         if interior_get_peds_interior_group(im, ped.into()).is_null() {
             let mut i = 0;
             while i < rd::<i32>(self.node_route().read(), 0) {
@@ -2505,7 +2510,7 @@ impl TaskComplexFollowNodeRoute {
                 if let Some(node) = route_path_node(addr) {
                     path_node_get_coors(node, GPtr::from_raw(s18.as_mut_ptr()).cast());
                 }
-                s18[2] = x(s18[2]).fadd_m(g::<f32>(K_PN_ONE).read()).to_f32();
+                s18[2] = x(s18[2]).fadd_m(ONE.get()).to_f32();
                 let md = max_dist();
                 let ok = self.can_go_straight_there(ped, GPtr::from_raw(s18.as_mut_ptr()).cast(), target, md);
                 i += 1;
@@ -2523,7 +2528,7 @@ impl TaskComplexFollowNodeRoute {
                 if let Some(node) = route_path_node(n0) {
                     let ped_int = interior_get_peds_interior(im, ped);
                     path_node_get_coors(node, GPtr::from_raw(s18.as_mut_ptr()).cast());
-                    s18[2] = x(s18[2]).fadd_m(g::<f32>(K_PN_ONE).read()).to_f32();
+                    s18[2] = x(s18[2]).fadd_m(ONE.get()).to_f32();
                     let vec_int = interior_get_vectors_interior(im, GPtr::from_raw(s18.as_mut_ptr()).cast());
                     if !ped_int.is_null() {
                         if ped_int != vec_int

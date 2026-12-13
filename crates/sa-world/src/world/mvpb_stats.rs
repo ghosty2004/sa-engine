@@ -9,6 +9,19 @@ use sa_math::x87::{Cmp, X87};
 
 use super::common::{g, rd, wr, x, xi};
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use crate::globals::SHOW_UPDATE_STATS;
+use crate::globals::TERRITORY_UNDER_CONTROL_PERCENTAGE;
+use crate::globals::TOTAL_NUM_STAT_MESSAGES;
+use crate::globals::STAT_UPDATE_MESSAGE_DISPLAYED;
+use sa_core::shared_globals::NUM_MENUS_IN_USE;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `m_WeaponCounter`
+    pub(crate) static WEAPON_COUNTER @ 0xB79504: u32 = 0;
+    /// `m_LastWeaponTypeFired`
+    pub(crate) static LAST_WEAPON_TYPE_FIRED @ 0xB79514: u32 = 0;
+}
 
 /// `CStats::StatTypesFloat` (float stats 0..0x51)
 const STATS_FLOAT: usize = 0xB79380;
@@ -127,16 +140,16 @@ fn at16(inf: GPtr<u8>) -> GPtr<i16> {
        route = "L2", hazards = "none")]
 pub fn check_for_stats_message() {
     if rd::<u8>(pad_get_pad(0), 0x117) != 0
-        || g::<u8>(0x8CDE56).read() == 0
+        || SHOW_UPDATE_STATS.get() == 0
         || CAMERA_WIDE_SCREEN_ON.get() != 0
         || CUTSCENE_PROCESSING.get() != 0
         || hud_help_message_displayed() != 0
-        || g::<u8>(0xBA82E3).read() != 0
+        || NUM_MENUS_IN_USE.get() != 0
     {
         return;
     }
     let mut i = 0u32;
-    while i < g::<u32>(0xB794D0).read() {
+    while i < TOTAL_NUM_STAT_MESSAGES.get() {
         let e: GPtr<u8> = GPtr::from_addr(0xB78200 + 0x10 * i as usize);
         if rd::<u8>(e, 2) == 0 {
             let v = X87::from_f64_exact(get_stat_value((rd::<u16>(e, 0) as u32) as u16));
@@ -146,7 +159,7 @@ pub fn check_for_stats_message() {
                 wr::<u8>(e, 2, 1);
                 let s = text_get(GPtr::from_addr(0xC1B340), e.byte_add(8));
                 hud_set_help_message(s, 0, 0, 0);
-                g::<u8>(0xB794D4).write(1);
+                STAT_UPDATE_MESSAGE_DISPLAYED.set(1);
             }
         }
         i += 1;
@@ -243,7 +256,7 @@ pub fn update_respect_stat(reset: u8) {
     }
     let s1 = a.fadd(b.fdiv(c).fmul_m(kf(0x3EB8_51EC)));
     let s1 = s1.fadd(x(g::<f32>(0xB79484).read()).fmul_m(kf(0x3CF5_C28F)));
-    let mut e = x(g::<f32>(0x96AB9C).read()).fsub_m(kf(0x3E4C_CCCD));
+    let mut e = x(TERRITORY_UNDER_CONTROL_PERCENTAGE.get()).fsub_m(kf(0x3E4C_CCCD));
     if !X87::zero().fcom(e).test_any(0x41) {
         e = X87::zero();
     }
@@ -318,8 +331,8 @@ pub fn update_stats_when_weapon_hit(ty: i32) {
     let k = s.wrapping_sub(0x45);
     let reaction = g::<f32>(0xB78F40usize.wrapping_add(4usize.wrapping_mul(k as usize)));
     increment_stat_o(s, reaction.read());
-    let last = g::<u32>(0xB79514);
-    let counter = g::<u32>(0xB79504);
+    let last = LAST_WEAPON_TYPE_FIRED.ptr();
+    let counter = WEAPON_COUNTER.ptr();
     if last.read() != k {
         last.write(k);
         counter.write(0);

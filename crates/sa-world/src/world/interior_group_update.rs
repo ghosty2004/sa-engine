@@ -18,6 +18,7 @@ use sa_core::bindings::eh_vector_ctor;
 use sa_core::bindings::ped_is_alive;
 use sa_rwcore::bindings::rw_texture_destroy;
 use crate::bindings::add_interior_info as interior_add_interior_info;
+use crate::globals::SHELF_COUNTER;
 orig! {
     /// `InteriorGroup_c::CalcIsVisible()` (0x595200)
     fn ig_calc_is_visible(ig: GPtr<u8>) = thiscall 0x595200 => unported;
@@ -193,7 +194,7 @@ pub fn break_object_exit(this: GPtr<u8>) {
        route = "L2", hazards = "heap-writes",
        note = "rand site 0x59A152; AddInteriorInfo writes the interior's info list")]
 pub fn interior_shop_add_shelf_info(this: GPtr<u8>, px: i32, py: i32, dir: u32) {
-    let cnt = g::<i32>(0x8D_0948);
+    let cnt = SHELF_COUNTER.ptr();
     if cnt.read() > 1 {
         let r = sa_core::orig::at_site(0x59_A152, sa_core::crt::rand);
         let v = ftol32(xi(r & 0xFFFF).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(100.0));

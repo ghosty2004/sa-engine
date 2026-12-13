@@ -40,6 +40,16 @@ use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::shared_globals::THE_TEXT;
 use sa_stream::shared::TXD_POOL;
+use sa_core::shared_globals::EXIT_ENTER_STATE;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::shared_globals::NUM_MENUS_IN_USE;
+use sa_ped::globals::DONT_DISPLAY_AREA_NAME;
+use sa_ped::globals::DONT_DISPLAY_VEHICLE_NAME;
+use sa_anim::globals::BIG_MESSAGE_1;
+use sa_world::globals::BIG_MESSAGE_2;
+use sa_ped::globals::ITEM_TO_FLASH;
+use sa_stream::globals::CURR_ZONE_INFO;
+use sa_pop::globals::TAKE_PHOTO;
 
 sa_core::globals! {
     list GLOBALS_DECL;
@@ -70,27 +80,16 @@ sa_core::globals! {
 pub const GLOBALS: &[GlobalDesc] = GLOBALS_DECL;
 
 // Foreign globals (read by address).
-/// `CWeapon::ms_bTakePhoto`
-const TAKE_PHOTO: usize = 0xC8A7C1;
 /// `FrontEndMenuManager.m_bHudOn`
 const MENU_HUD_ON: usize = 0xBA6769;
-/// `CTimer::m_FrameCounter`
-const FRAME_COUNTER: usize = 0xB7CB4C;
-/// `CEntryExitManager::ms_exitEnterState`
-const EXIT_ENTER_STATE: usize = 0x96A7CC;
 /// `FrontEndMenuManager.m_nRadarMode` (1 = blips only, 2 = off)
 const MENU_RADAR_MODE: usize = 0xBA676C;
-/// `CHud::m_ItemToFlash` (int16)
-const ITEM_TO_FLASH: usize = 0xBAB1DC;
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
 /// `CHud::m_BigMessage[4][0]`
 const BIG_MESSAGE_4: usize = 0xBAAEC0;
 /// `CTheScripts::IntroTextLines[0x60]` (0x44 bytes each) + 4: the loop pointer starts at `Scale.y`
 const INTRO_TEXT_LINES_4: usize = 0xA913EC;
-/// `CHud::m_BigMessage[1]` (mission title) and `[2]` (busted / wasted)
-const BIG_MESSAGE_1: usize = 0xBAAD40;
-const BIG_MESSAGE_2: usize = 0xBAADC0;
 /// `CHud::BigMessageAlpha[1]`, `[2]`
 const BIG_MESSAGE_ALPHA_1: usize = 0xBAA3A8;
 const BIG_MESSAGE_ALPHA_2: usize = 0xBAA3AC;
@@ -123,8 +122,6 @@ const MENU_SHOW_SUBTITLES: usize = 0xBA678C;
 const SUBTITLES_WIDESCREEN: usize = 0xBAB214;
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `CPopCycle::m_pCurrZoneInfo`
-const CURR_ZONE_INFO: usize = 0xC0BC68;
 /// `CHud::m_ZoneToPrint`, `m_pLastZoneName`
 const ZONE_TO_PRINT: usize = 0xBAB1D0;
 const LAST_ZONE_NAME: usize = 0xBAB1D4;
@@ -158,18 +155,12 @@ const TIMER_COUNTER_WAS_DISPLAYED: usize = 0xBAA394;
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CPedGroups::ms_groups[0]` + 8 (`CPedGroupMembership`; 0x2D4 per group)
 const PED_GROUP_MEMBERSHIP: usize = 0xC09928;
-/// `CHud::bScriptDontDisplayAreaName`
-const DONT_DISPLAY_AREA_NAME: usize = 0xBAA3F8;
-/// `CHud::bScriptDontDisplayVehicleName`
-const DONT_DISPLAY_VEHICLE_NAME: usize = 0xBAA3F9;
 /// `CHud::bScriptDontDisplayRadar`
 const DONT_DISPLAY_RADAR: usize = 0xBAA3FB;
 /// `CHud::m_bDraw3dMarkers`
 const DRAW_3D_MARKERS: usize = 0xBAA45C;
 /// `CHud::m_BigMessage[STYLE_MIDDLE][0]` (first byte of the array)
 const BIG_MESSAGE_0: usize = 0xBAACC0;
-/// `CMenuSystem::num_menus_in_use`
-const NUM_MENUS_IN_USE: usize = 0xBA82E3;
 /// `CHud::Sprites[6]` (`CSprite2d`, 4 bytes each; [0] = fist)
 const SPRITES: usize = 0xBAB1FC;
 /// `CHud::Sprites[5]` (trip skip icon)
@@ -558,9 +549,9 @@ fn active_weapon(ped: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x58FAE0, conv = cdecl, name = "CHud::Draw", expect = "80 3D 88 30 A4 00 01")]
 pub fn draw() {
     if REPLAY_MODE.get() == 1
-        || b(TAKE_PHOTO) != 0
+        || TAKE_PHOTO.get() != 0
         || MENU_ACTIVATE_NEXT_FRAME.ptr().cast::<u8>().read() != 0
-        || CINEY_CAM_FRAME.get() == g::<u32>(FRAME_COUNTER).read()
+        || CINEY_CAM_FRAME.get() == FRAME_COUNTER.get()
     {
         return;
     }
@@ -583,7 +574,7 @@ pub fn draw() {
             draw_player_info_call();
             draw_wanted_call();
         }
-        if b(DONT_DISPLAY_VEHICLE_NAME) == 0 && enabled(Feature::VehicleNameOnHud) {
+        if DONT_DISPLAY_VEHICLE_NAME.get() == 0 && enabled(Feature::VehicleNameOnHud) {
             draw_vehicle_name_call();
         }
         draw_mission_timers_call();
@@ -622,7 +613,7 @@ pub fn draw() {
         return;
     }
     if b(BIG_MESSAGE_0) == 0 {
-        if b(NUM_MENUS_IN_USE) != 0 {
+        if NUM_MENUS_IN_USE.get() != 0 {
             menu_system_process(-99i32 as u32);
         }
         draw_script_text_call(1);
@@ -644,7 +635,7 @@ pub fn draw_after_fade() {
     rw_render_state_set(9, 1);
     rw_render_state_set(2, 3);
     rw_render_state_set(0xC, 0);
-    if USER_PAUSE.ptr().cast::<u8>().read() != 0 || REPLAY_MODE.get() == 1 || b(TAKE_PHOTO) != 0 {
+    if USER_PAUSE.ptr().cast::<u8>().read() != 0 || REPLAY_MODE.get() == 1 || TAKE_PHOTO.get() != 0 {
         return;
     }
     let fpv = || sa_world::world::common::find_player_vehicle(-1, 0);
@@ -653,7 +644,7 @@ pub fn draw_after_fade() {
         && CUTSCENE_PROCESSING.get() == 0
         && MENU_ACTIVE.ptr().cast::<u8>().read() == 0
         && CAMERA_WIDE_SCREEN_ON.get() == 0
-        && b(DONT_DISPLAY_AREA_NAME) == 0
+        && DONT_DISPLAY_AREA_NAME.get() == 0
     {
         draw_area_name_call();
     }
@@ -814,11 +805,11 @@ fn draw_rect(mut rect: [u8; 16], c: [u32; 4]) {
 /// the Vortex (gr: the Vortex test only for helis), or with a parachute; the disc rects are the original's.
 #[hook(addr = 0x58A330, conv = cdecl, name = "CHud::DrawRadar", expect = "A1 CC A7 96 00")]
 pub fn draw_radar() {
-    let ees = g::<u32>(EXIT_ENTER_STATE).read();
+    let ees = EXIT_ENTER_STATE.ptr().cast::<u32>().read();
     if ees == 1 || ees == 2 || g::<u32>(MENU_RADAR_MODE).read() == 2 {
         return;
     }
-    if g::<u16>(ITEM_TO_FLASH).read() == 8 && b(FRAME_COUNTER) & 8 == 0 {
+    if ITEM_TO_FLASH.get() == 8 && FRAME_COUNTER.ptr().cast::<u8>().read() & 8 == 0 {
         return;
     }
     rw_render_state_set(9, 2);
@@ -1086,7 +1077,7 @@ pub fn draw_wanted() {
         if level > i {
             let t = sa_core::timer::TIME_MS.get();
             let changed_at = Wanted::from(find_player_wanted(-1)).last_time_wanted_level_changed().read().wrapping_add(2000);
-            if t > changed_at || b(FRAME_COUNTER) & 4 != 0 {
+            if t > changed_at || FRAME_COUNTER.ptr().cast::<u8>().read() & 4 != 0 {
                 lit = true;
             }
         }
@@ -1103,7 +1094,7 @@ pub fn draw_wanted() {
                 yc
             };
             font_print_string(px, py, local(&mut star));
-        } else if parole > i && b(FRAME_COUNTER) & 4 != 0 {
+        } else if parole > i && FRAME_COUNTER.ptr().cast::<u8>().read() & 4 != 0 {
             let cb = ftol32(xi(i32::from(b(HUD_COLOUR + 6 * 4 + 2))).fmul_m(k(K_0_8))) as u32;
             let cg = ftol32(xi(i32::from(b(HUD_COLOUR + 6 * 4 + 1))).fmul_m(k(K_0_8))) as u32;
             let cr = ftol32(xi(i32::from(b(HUD_COLOUR + 6 * 4))).fmul_m(k(K_0_8))) as u32;
@@ -1137,7 +1128,7 @@ pub fn draw_wanted() {
 
 /// `m_ItemToFlash == item && !(frame & 8)`: the flashing HUD item is hidden this frame.
 fn flashed_off(item: u16) -> bool {
-    g::<u16>(ITEM_TO_FLASH).read() == item && b(FRAME_COUNTER) & 8 == 0
+    ITEM_TO_FLASH.get() == item && FRAME_COUNTER.ptr().cast::<u8>().read() & 8 == 0
 }
 
 
@@ -1195,8 +1186,8 @@ pub fn render_breath_bar(id: i32, px: i32, py: i32) {
 /// and right-aligned at `x + sx * 109 - (uint16)width`.
 #[hook(addr = 0x589270, conv = cdecl, name = "CHud::RenderHealthBar", expect = "83 EC 0C 66 83 3D DC B1 BA 00 04")]
 pub fn render_health_bar(id: i32, px: i32, py: i32) {
-    let frame = b(FRAME_COUNTER);
-    if g::<u16>(ITEM_TO_FLASH).read() == 4 && frame & 8 == 0 {
+    let frame = FRAME_COUNTER.ptr().cast::<u8>().read();
+    if ITEM_TO_FLASH.get() == 4 && frame & 8 == 0 {
         return;
     }
     let player = player(id);
@@ -1409,9 +1400,9 @@ pub fn re_initialise() {
     w16(0xBAA388, 0); // TimerMainCounterHideState
     w8(DONT_DISPLAY_RADAR, 0);
     w8(0xBAA3FA, 0); // bScriptForceDisplayWithCounters
-    w8(DONT_DISPLAY_VEHICLE_NAME, 0);
-    w8(DONT_DISPLAY_AREA_NAME, 0);
-    w16(ITEM_TO_FLASH, 0xFFFF);
+    DONT_DISPLAY_VEHICLE_NAME.set(0);
+    DONT_DISPLAY_AREA_NAME.set(0);
+    ITEM_TO_FLASH.set(0xFFFF);
     w32(0x8D0938, 0x4316_0000);
     ODD_JOB2_ON.set(0);
     w16(0xBAA3A0, 0); // OddJob2Timer
@@ -1500,7 +1491,7 @@ pub fn draw_script_text(before_fade: u32) {
 /// out; it is printed from the bottom with edge 2.
 #[hook(addr = 0x58D240, conv = cdecl, name = "CHud::DrawMissionTitle", expect = "51 A0 40 AD BA 00")]
 pub fn draw_mission_title() {
-    if b(BIG_MESSAGE_1) == 0 {
+    if BIG_MESSAGE_1.get() == 0 {
         g::<u32>(BIG_MESSAGE_X_1).write(0);
         return;
     }
@@ -1537,7 +1528,7 @@ pub fn draw_mission_title() {
         }
         if !x(g::<f32>(BIG_MESSAGE_ALPHA_1).read()).fcom(x(k(K_ZERO))).test_parity(0x41) {
             g::<u32>(BIG_MESSAGE_ALPHA_1).write(0);
-            g::<u8>(BIG_MESSAGE_1).write(0);
+            BIG_MESSAGE_1.set(0);
             g::<u32>(BIG_MESSAGE_X_1).write(0);
         }
     }
@@ -1553,7 +1544,7 @@ pub fn draw_mission_title() {
     let mw = max_w();
     let py = f32_of(mh.fmul_m(k(K_1_448)).fmul_m(k(K_115)).fsubr(mh));
     let px = f32_of(x(k(K_1_640)).fmul(mw).fmul_m(k(K_20)).fsubr(mw));
-    font_print_string_from_bottom(px, py, g(BIG_MESSAGE_1));
+    font_print_string_from_bottom(px, py, BIG_MESSAGE_1.ptr().cast());
     font_set_edge(0);
 }
 
@@ -1568,7 +1559,7 @@ fn busted_y() -> f32 {
 /// test compute the same value, as the bytes). The alpha rises by `0.4 * step` up to 255.
 #[hook(addr = 0x58CA50, conv = cdecl, name = "CHud::DrawBustedWastedMessage", expect = "51 A0 C0 AD BA 00")]
 pub fn draw_busted_wasted_message() {
-    if b(BIG_MESSAGE_2) == 0 {
+    if BIG_MESSAGE_2.get() == 0 {
         g::<u32>(BIG_MESSAGE_X_2).write(0);
         return;
     }
@@ -1613,7 +1604,7 @@ pub fn draw_busted_wasted_message() {
     font_set_color(rd::<u32>(c, 0));
     let py = g::<f32>(BUSTED_Y).read();
     let px = f32_of(xi(RS_MAXIMUM_WIDTH.get() / 2));
-    font_print_string_from_bottom(px, py, g(BIG_MESSAGE_2));
+    font_print_string_from_bottom(px, py, BIG_MESSAGE_2.ptr().cast());
 }
 
 /// `fmul qword [c]`: a double constant as a register operand (exact; one rounding to 24 bits).
@@ -1653,7 +1644,7 @@ pub fn draw_success_failed_message() {
             g::<f32>(SUCCESS_Y).write(f32_of(y));
             return;
         }
-        if b(BIG_MESSAGE_2) == 0 {
+        if BIG_MESSAGE_2.get() == 0 {
             let mw = RS_MAXIMUM_WIDTH.get();
             let ly = f32_of(success_y());
             let lx = f32_of(xi(mw / 2));
@@ -1802,7 +1793,7 @@ pub fn draw_subtitles() {
     if b(MESSAGE_0) == 0 {
         return;
     }
-    if b(BIG_MESSAGE_2) != 0 && is_coop_game_going_on() == 0 {
+    if BIG_MESSAGE_2.get() != 0 && is_coop_game_going_on() == 0 {
         return;
     }
     if crate::hud::VEHICLE_STATE.get() != 0 {
@@ -2014,7 +2005,7 @@ pub fn draw_area_name() {
     if name != last {
         match state {
             0 => {
-                let ees = g::<u32>(EXIT_ENTER_STATE).read();
+                let ees = EXIT_ENTER_STATE.ptr().cast::<u32>().read();
                 let start = (SCRIPTS_PLAYER_OFF_THE_MAP.get() == 0 && SCRIPTS_DISPLAY_HUD.get() != 0) || ees == 1 || ees == 2;
                 if start {
                     let vs = crate::hud::VEHICLE_STATE.get();
@@ -2116,7 +2107,7 @@ pub fn draw_area_name() {
     let c = rgba_ctor(local(&mut tmp), 0, 0, 0, a);
     font_set_drop_color(rd::<u32>(c, 0));
     font_set_font_style(0);
-    let zi = g::<GPtr<u8>>(CURR_ZONE_INFO).read();
+    let zi = CURR_ZONE_INFO.get();
     let colour = if GANG_WARS_ACTIVE.get() != 0
         && !zi.is_null()
         && rd::<u8>(zi, 0xB) != 0
@@ -2262,7 +2253,7 @@ fn odd_job_pos(c: u32) -> (f32, f32) {
 /// not used for printing, as the bytes. One `mov al, [0xBAAD40]` sits in a protection chunk (0x409704).
 #[hook(addr = 0x58CC80, conv = cdecl, name = "CHud::DrawOddJobMessage", expect = "A0 89 44 A4 00 53")]
 pub fn draw_odd_job_message(flag: u8) {
-    if flag == DRAW_ODDJOB_TITLE_BEFORE_FADE.get() && b(BIG_MESSAGE_1) == 0 && b(BIG_MESSAGE_4) != 0 {
+    if flag == DRAW_ODDJOB_TITLE_BEFORE_FADE.get() && BIG_MESSAGE_1.get() == 0 && b(BIG_MESSAGE_4) != 0 {
         odd_job_font(true, Some(K_0_6), K_1_35, K_350, 2, 6);
         let (px, py) = odd_job_pos(K_140);
         font_print_string_from_bottom(px, py, g(BIG_MESSAGE_4));
@@ -2330,7 +2321,7 @@ pub fn draw_odd_job_message(flag: u8) {
         }
         _ => {}
     }
-    if b(BIG_MESSAGE_1) != 0 {
+    if BIG_MESSAGE_1.get() != 0 {
         return;
     }
     odd_job_font(false, Some(K_0_6), K_1_35, K_500, 2, 4);
@@ -2427,7 +2418,7 @@ pub fn draw_mission_timers() {
         advance_hide_state(TIMER_MAIN_HIDE_STATE);
         let c = hud_colours_get_rgb(g(HUD_COLOUR), local(&mut tmp), 4);
         font_set_color(rd::<u32>(c, 0));
-        if b(FRAME_COUNTER) & 4 != 0 || g::<i16>(TIMER_MAIN_HIDE_STATE).read() == 0 {
+        if FRAME_COUNTER.ptr().cast::<u8>().read() & 4 != 0 || g::<i16>(TIMER_MAIN_HIDE_STATE).read() == 0 {
             let mut buf = [0u8; 0xC0];
             ascii_to_gxt_char(g(TIMER_CLOCK_TEXT), local(&mut buf));
             font_print_string(timers_text_x(), ya, local(&mut buf));
@@ -2460,7 +2451,7 @@ pub fn draw_mission_timers() {
         }
         w8(TIMER_COUNTER_WAS_DISPLAYED + i, 1);
         advance_hide_state(hide);
-        if b(FRAME_COUNTER) & 4 == 0 && g::<i16>(hide).read() != 0 {
+        if FRAME_COUNTER.ptr().cast::<u8>().read() & 4 == 0 && g::<i16>(hide).read() != 0 {
             continue;
         }
         let colour = u32::from(b(e + 0x3C));

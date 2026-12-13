@@ -10,6 +10,8 @@ use super::common::{g, rd, x};
 
 use sa_core::bindings::stricmp as crt_stricmp;
 use sa_core::game::CURR_AREA;
+use crate::globals::NUMBER_OF_PEDS_IN_USE_INTERIOR;
+use crate::globals::SPAWN_POINT;
 orig! {
     /// `CPopulation::CreateWaitingCoppers(CVector, float)` (0x6133F0)
     fn create_waiting_coppers(pos: CVector, angle: f32) = cdecl 0x6133F0 => unported;
@@ -30,8 +32,8 @@ pub fn generate_ambient_peds(this: GPtr<u8>, pos: GPtr<u8>) {
     g::<u8>(0xC0_FCB6).write(0);
     let p = CVector::new(rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
     if curr_area == 0 {
-        g::<i32>(0x8D_253C).write(0);
-        let active = g::<GPtr<u8>>(0x96_A7C0).read();
+        NUMBER_OF_PEDS_IN_USE_INTERIOR.ptr().cast::<i32>().write(0);
+        let active = SPAWN_POINT.get();
         let angle = x(rd::<f32>(active, 0x2C)).fmul_m(f32::from_bits(0x3C8E_FA35)).to_f32();
         create_waiting_coppers(p, angle);
         return;
@@ -44,7 +46,7 @@ pub fn generate_ambient_peds(this: GPtr<u8>, pos: GPtr<u8>) {
     }
     let link = rd::<GPtr<u8>>(this, 0x38);
     let area = i32::from(rd::<i8>(if link.is_null() { this } else { link }, 0x36));
-    g::<i32>(0x8D_253C).write(area);
+    NUMBER_OF_PEDS_IN_USE_INTERIOR.ptr().cast::<i32>().write(area);
     populate_interior(area, p);
 }
 

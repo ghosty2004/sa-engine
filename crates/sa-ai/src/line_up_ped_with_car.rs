@@ -41,6 +41,16 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TEN;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::MINUS_FOUR_FIFTHS;
+use sa_core::rdata::ELEVEN_AT_858FBC;
+use sa_core::rdata::ONE_SIXTH;
+use sa_core::rdata::ONE_OVER_125;
+use sa_core::rdata::ZERO_POINT_008333334;
+use sa_core::rdata::ZERO_POINT_0016666667;
+use sa_core::rdata::ZERO_POINT_0001984127;
 orig! {
     /// `FUN_0064e4b0(int32 animGroup, int32 animId)` (0x64E4B0, cdecl, ST0): the group's critical blend time
     fn veh_anim_critical_blend_time(group: u32, anim: u32) -> f64 = cdecl 0x64E4B0 => unported;
@@ -52,7 +62,6 @@ const TIME_MS: usize = 0xB7CB84;
 const TIME_STEP: usize = 0xB7CB5C;
 const MODEL_INFOS: usize = 0xA9B0C8;
 const VEH_ANIM_GROUPS: usize = 0xC1CDC0;
-const F_ONE: usize = 0x858624;
 
 use sa_core::field::gf;
 
@@ -141,7 +150,7 @@ pub fn line_up_get_local_position_to_open_car_door(this: GPtr<u8>, out: GPtr<u8>
     if blended {
         veh_anim_group_door_offsets(anim_group_ptr(group), p34, kind as i32);
         let b = rd::<f32>(assoc, 0x18);
-        let inv = x(gf(F_ONE)).fsub_m(b);
+        let inv = x(ONE.get()).fsub_m(b);
         let l1c = x(rd::<f32>(p34, 0)).fmul(inv).to_f32();
         let l20 = x(rd::<f32>(p34, 4)).fmul(inv).to_f32();
         let l24 = x(rd::<f32>(p34, 8)).fmul(inv).to_f32();
@@ -259,11 +268,11 @@ fn poly_sin(a: X87) -> X87 {
         .fmul(a2)
         .fadd_m(gf(0x86D2A8))
         .fmul(a2)
-        .fsub_m(gf(0x86D2A4))
+        .fsub_m(ZERO_POINT_0001984127.get())
         .fmul(a2)
-        .fadd_m(gf(0x864E0C))
+        .fadd_m(ZERO_POINT_008333334.get())
         .fmul(a2)
-        .fsub_m(gf(0x85F0A0))
+        .fsub_m(ONE_SIXTH.get())
         .fmul(a3);
     a.fadd(p)
 }
@@ -283,10 +292,10 @@ fn slerp(from: GPtr<u8>, to: GPtr<u8>, cache: GPtr<u8>, t: f32) -> [f32; 4] {
     if !x(t).fcom(x(ZERO.get())).test_parity(0x41) {
         return q(from);
     }
-    if !x(gf(F_ONE)).fcom(x(t)).test_parity(0x41) {
+    if !x(ONE.get()).fcom(x(t)).test_parity(0x41) {
         return q(to);
     }
-    let inv = x(gf(F_ONE)).fsub_m(t);
+    let inv = x(ONE.get()).fsub_m(t);
     let (f1, f0) = if rd::<u32>(cache, 0x24) != 0 {
         (x(t), inv)
     } else {
@@ -327,7 +336,7 @@ fn quat_to_rw_matrix(q: [f32; 4], rw: GPtr<u8>) {
     let yz = zs.fmul_m(qy).to_f32();
     let xz = xs.fmul_m(qz);
     let xy = x(ys).fmul_m(qx);
-    let one = gf(F_ONE);
+    let one = ONE.get();
     let w = |o: isize, v: X87| wr::<f32>(rw, o, v.to_f32());
     w(0, x(zz).fadd_m(yy).fsubr_m(one));
     w(4, x(wz).fadd(xy));
@@ -375,7 +384,7 @@ impl TaskUtilityLineUpPedWithCar {
         let vm = veh.matrix().get();
         let door = self.door_idx().read();
         let mut upside_down = false;
-        if !x(vm.up().z().read()).fcom(x(gf(0x858C9C))).test_parity(0x41) {
+        if !x(vm.up().z().read()).fcom(x(MINUS_FOUR_FIFTHS.get())).test_parity(0x41) {
             upside_down = true;
             let h = if door == 8 || door == 9 {
                 vehicle_heading(veh, vm.into()).fsub_m(PI.get())
@@ -408,7 +417,7 @@ impl TaskUtilityLineUpPedWithCar {
                     x(prog).fdiv_m(l10).to_f32()
                 }
             } else if c2.test_parity(0x05) {
-                x(prog).fsub_m(l10).fdiv(x(gf(F_ONE)).fsub_m(l10)).to_f32()
+                x(prog).fsub_m(l10).fdiv(x(ONE.get()).fsub_m(l10)).to_f32()
             } else {
                 0.0
             }
@@ -420,9 +429,9 @@ impl TaskUtilityLineUpPedWithCar {
                     l3c = 1.0;
                     let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
                     let l10 = r.fabs().to_f32();
-                    if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
-                        let r2 = r.fsub_m(gf(0x858FBC));
-                        let l10b = x(l10).fsub_m(gf(0x858FBC)).to_f32();
+                    if r.fabs().fcom(x(TEN.get())).test_parity(0x05) {
+                        let r2 = r.fsub_m(ELEVEN_AT_858FBC.get());
+                        let l10b = x(l10).fsub_m(ELEVEN_AT_858FBC.get()).to_f32();
                         let prog = anim_progress(assoc).to_f32();
                         l14 = ramp(r2, l10b, prog);
                     } else {
@@ -435,7 +444,7 @@ impl TaskUtilityLineUpPedWithCar {
                 0x163..=0x166 => {
                     l3c = 1.0;
                     let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
-                    l14 = if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
+                    l14 = if r.fabs().fcom(x(TEN.get())).test_parity(0x05) {
                         1.0
                     } else {
                         0.0
@@ -449,10 +458,10 @@ impl TaskUtilityLineUpPedWithCar {
                     l3c = anim_progress(assoc).to_f32();
                 }
                 0x167..=0x16B => {
-                    l3c = anim_progress(assoc).fsubr_m(gf(F_ONE)).to_f32();
+                    l3c = anim_progress(assoc).fsubr_m(ONE.get()).to_f32();
                     let r = X87::from_f64_exact(veh_anim_critical_blend_time(group, id as u32));
                     let l10 = r.fabs().to_f32();
-                    if r.fabs().fcom(x(gf(0x85862C))).test_parity(0x05) {
+                    if r.fabs().fcom(x(TEN.get())).test_parity(0x05) {
                         l14 = 1.0;
                     } else {
                         let prog = anim_progress(assoc).to_f32();
@@ -491,13 +500,13 @@ impl TaskUtilityLineUpPedWithCar {
                         if c2.test_parity(0x05) {
                             0.0
                         } else {
-                            x(prog).fdiv_m(l10).fsubr_m(gf(F_ONE)).to_f32()
+                            x(prog).fdiv_m(l10).fsubr_m(ONE.get()).to_f32()
                         }
                     } else if c2.test_parity(0x05) {
                         x(prog)
                             .fsub_m(l10)
-                            .fdiv(x(gf(F_ONE)).fsub_m(l10))
-                            .fsubr_m(gf(F_ONE))
+                            .fdiv(x(ONE.get()).fsub_m(l10))
+                            .fsubr_m(ONE.get())
                             .to_f32()
                     } else {
                         1.0
@@ -546,7 +555,7 @@ impl TaskUtilityLineUpPedWithCar {
             let rz2 = if m.is_null() { 0.0 } else { m.right().z().read() };
             let d4 = X87::from_f64_exact(v_vehicle_d4(veh.into()));
             let base = d4.fsubr_m(rd::<f32>(pos, 8));
-            let l18 = base.fadd(x(rz2).fmul_m(dot)).fadd_m(gf(F_ONE)).to_f32();
+            let l18 = base.fadd(x(rz2).fmul_m(dot)).fadd_m(ONE.get()).to_f32();
             let old_z = rd::<f32>(qp, 8);
             find_z_coor_for_ped(qp.cast::<f32>());
             if !x(l18)
@@ -557,7 +566,7 @@ impl TaskUtilityLineUpPedWithCar {
                 wr::<f32>(qp, 8, old_z);
             }
         } else if veh.kind().raw().read() == 5 && vehicle_is_upside_down(veh.into()) != 0 {
-            let z = x(rd::<f32>(qp, 8)).fadd_m(gf(F_ONE)).to_f32();
+            let z = x(rd::<f32>(qp, 8)).fadd_m(ONE.get()).to_f32();
             wr::<f32>(qp, 8, z);
         }
         let qz = rd::<f32>(qp, 8);
@@ -565,7 +574,7 @@ impl TaskUtilityLineUpPedWithCar {
         if pos_type() == 1 || pos_type() == 2 {
             let pp = pos_of(ped.into());
             let l18 = x(gf(TIME_STEP))
-                .fmul_m(gf(0x863984))
+                .fmul_m(ONE_OVER_125.get())
                 .fsubr_m(ped.move_speed().z().read());
             let sum = l18.fadd_m(rd::<f32>(pp, 8));
             if sum.fcom(x(qz)).test_parity(0x05) {
@@ -589,10 +598,10 @@ impl TaskUtilityLineUpPedWithCar {
             p[2] = blend_z(p[2]);
         } else {
             let f = match id {
-                0x175..=0x178 => x(gf(F_ONE)).fsub_m(l3c).to_f32(),
+                0x175..=0x178 => x(ONE.get()).fsub_m(l3c).to_f32(),
                 0x167..=0x16A => {
                     let p2 = anim_progress(assoc).fdouble();
-                    if x(gf(F_ONE)).fcom(p2).test_parity(0x05) {
+                    if x(ONE.get()).fcom(p2).test_parity(0x05) {
                         p2.to_f32()
                     } else {
                         1.0
@@ -604,7 +613,7 @@ impl TaskUtilityLineUpPedWithCar {
             let d4 = X87::from_f64_exact(v_vehicle_d4(veh.into()));
             p[2] = d4
                 .fsubr_m(rd::<f32>(pos, 8))
-                .fadd_m(gf(F_ONE))
+                .fadd_m(ONE.get())
                 .fsub_m(oz)
                 .fmul_m(f)
                 .fadd_m(oz)
@@ -619,9 +628,9 @@ impl TaskUtilityLineUpPedWithCar {
             let cur = ped.current_rotation().read();
             let mut k = xi(rem as i32);
             if (rem as i32) < 0 {
-                k = k.fadd_m(gf(0x858C54));
+                k = k.fadd_m(TWO_TO_THE_32.get());
             }
-            k = k.fmul_m(gf(0x865060));
+            k = k.fmul_m(ZERO_POINT_0016666667.get());
             if !k.fcom(x(ZERO.get())).test_parity(0x41) {
                 self.offset().x().write(0.0);
                 self.offset().y().write(0.0);
@@ -642,7 +651,7 @@ impl TaskUtilityLineUpPedWithCar {
                 lim = lim.fadd_m(TWO_PI.get());
             }
             let diff = x(cur).fsub(lim);
-            let d = diff.fmul(x(gf(F_ONE)).fsub(k));
+            let d = diff.fmul(x(ONE.get()).fsub(k));
             ped.current_rotation().write(x(cur).fsub(d).to_f32());
         } else {
             ped.current_rotation().write(ped.aiming_rotation().read());

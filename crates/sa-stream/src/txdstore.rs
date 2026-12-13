@@ -27,12 +27,12 @@ use sa_core::pool;
 use sa_core::{hook, orig};
 
 use crate::shared::{RESOURCE_ID_TXD, TXD_POOL, TxdDef, TxdPool, field, nonnull};
+pub use sa_core::rdata::FMT_S;
 
 sa_core::globals! {
     list GLOBALS;
     pub static NAME_TEX_DICTIONARY @ 0x872AF0: [u8; 14] = *b"TexDictionary\0";
     pub static NAME_STAR @ 0x872AEC: [u8; 2] = *b"*\0";
-    pub static FMT_S @ 0x85C714: [u8; 3] = *b"%s\0";
     /// `CTxdStore::defaultTxds` (int16[4])
     pub static DEFAULT_TXDS @ 0xC88004: [i16; 4] = [0; 4];
     /// `CTxdStore::ms_pStoredTxd`

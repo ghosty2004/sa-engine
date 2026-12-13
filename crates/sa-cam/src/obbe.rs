@@ -15,13 +15,12 @@ use sa_core::timer::TIME_MS;
 
 pub use sa_core::bindings::text_get;
 pub use sa_core::bindings::hud_set_help_message;
+use sa_core::save::CINEY_CAM_MESSAGE_DISPLAYED;
+use crate::camera::DID_WE_PROCESS_ANY_CINEMA_CAM;
 orig! {
     /// "active camera under water" (0x50B830, cdecl, AL)
     pub fn active_cam_under_water() -> u8 = cdecl 0x50B830 => active_cam_under_water_port;
 }
-
-const DID_CINEMA: usize = 0xB6EC2D;
-const MESSAGE_COUNT: usize = 0x8CC381;
 
 /// One selector's parameters (spec table).
 struct Row {
@@ -98,23 +97,23 @@ fn next(r: &Row) -> i32 {
 fn finish(this: GPtr<u8>, idx: i32) {
     let camera = Camera::from(this);
     camera.mode_obbe_cam_is_in_for_car().write(idx);
-    g::<u8>(DID_CINEMA).write(1);
+    DID_WE_PROCESS_ANY_CINEMA_CAM.ptr().cast::<u8>().write(1);
 }
 
 fn obbe(this: GPtr<u8>, r: &Row) {
     let camera = Camera::from(this);
     let now = || TIME_MS.get();
     let mut new_cam = false;
-    if g::<u8>(DID_CINEMA).read() == 0 {
+    if DID_WE_PROCESS_ANY_CINEMA_CAM.ptr().cast::<u8>().read() == 0 {
         g::<i32>(r.idx).write(-1);
-        if g::<i8>(MESSAGE_COUNT).read() > 0 && camera.cinema_camera().read_raw() == 0 {
-            let c = g::<i8>(MESSAGE_COUNT).read().wrapping_sub(1);
-            g::<i8>(MESSAGE_COUNT).write(c);
+        if CINEY_CAM_MESSAGE_DISPLAYED.ptr().cast::<i8>().read() > 0 && camera.cinema_camera().read_raw() == 0 {
+            let c = CINEY_CAM_MESSAGE_DISPLAYED.ptr().cast::<i8>().read().wrapping_sub(1);
+            CINEY_CAM_MESSAGE_DISPLAYED.ptr().cast::<i8>().write(c);
             let t = text_get(GPtr::from_addr(0xC1B340), GPtr::from_addr(0x863248));
             hud_set_help_message(t, 1, 0, 0);
         }
         BYTE_B6EC34.set(1);
-        if g::<u8>(DID_CINEMA).read() == 0 {
+        if DID_WE_PROCESS_ANY_CINEMA_CAM.ptr().cast::<u8>().read() == 0 {
             new_cam = true;
         }
     }

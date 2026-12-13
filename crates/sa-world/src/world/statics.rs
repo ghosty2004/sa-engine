@@ -14,6 +14,10 @@ pub use sa_core::bindings::atexit;
 pub use sa_core::bindings::eh_vector_ctor;
 pub use sa_core::bindings::eh_vector_dtor;
 pub use crate::bindings::clothes_desc_ctor as ped_clothes_desc_ctor;
+use crate::world::gamelogic::SAVED_WEAPONS;
+use crate::world::shopping::STORED_CLOTHES;
+use crate::physical::shared::MOVING_LIST_HEAD;
+use crate::world::object::OBJECTS_WITH_CONTROL_CODE;
 
 /// `__init_g_96a718` (0x849B20): `[0x96A718] = [0x96A714] * 10.0` (f32).
 #[hook(addr = 0x849B20, conv = cdecl, name = "__init_g_96a718", expect = "D9 05 14 A7 96 00")]
@@ -42,7 +46,7 @@ pub fn init_g_97d650() {
 /// `__init_CGameLogic__SavedWeapons` (0x849CE0): 13 `CWeapon` (0x1C) at 0x96A9B8.
 #[hook(addr = 0x849CE0, conv = cdecl, name = "__init_CGameLogic__SavedWeapons", expect = "68 A0 11 44 00")]
 pub fn init_saved_weapons() {
-    eh_vector_ctor(g(0x96A9B8), 0x1C, 0xD, 0x441E00, 0x4411A0);
+    eh_vector_ctor(SAVED_WEAPONS.ptr().cast(), 0x1C, 0xD, 0x441E00, 0x4411A0);
     atexit(0x856110);
 }
 
@@ -66,7 +70,7 @@ pub fn init_set_pieces() {
 /// `__init_gStoredClothesState` (0x84B2A0): `CPedClothesDesc` constructor on 0xA9A810 (tail jump).
 #[hook(addr = 0x84B2A0, conv = cdecl, name = "__init_gStoredClothesState", expect = "B9 10 A8 A9 00")]
 pub fn init_stored_clothes_state() -> GPtr<u8> {
-    ped_clothes_desc_ctor(g(0xA9A810))
+    ped_clothes_desc_ctor(STORED_CLOTHES.ptr().cast())
 }
 
 /// `__init_CWorld__Players` (0x84E980): 2 `CPlayerInfo` (0x190) at 0xB7CD98.
@@ -119,7 +123,7 @@ pub fn init_escalators() {
 /// `__dtor_CGameLogic__SavedWeapons` (0x856110).
 #[hook(addr = 0x856110, conv = cdecl, name = "__dtor_CGameLogic__SavedWeapons", expect = "68 A0 11 44 00")]
 pub fn dtor_saved_weapons() {
-    eh_vector_dtor(g(0x96A9B8), 0x1C, 0xD, 0x4411A0);
+    eh_vector_dtor(SAVED_WEAPONS.ptr().cast(), 0x1C, 0xD, 0x4411A0);
 }
 
 /// `__dtor_CGarages__aGarages` (0x856130).
@@ -137,13 +141,13 @@ pub fn dtor_lod_ptr_lists() {
 /// `__dtor_CWorld__ms_listMovingEntityPtrs` (0x8564E0): `CPtrListDoubleLink::Flush` (tail jump).
 #[hook(addr = 0x8564E0, conv = cdecl, name = "__dtor_CWorld__ms_listMovingEntityPtrs", expect = "B9 C8 AC B9 00")]
 pub fn dtor_list_moving_entity_ptrs() {
-    ptr_list_double_link_flush(g(0xB9ACC8));
+    ptr_list_double_link_flush(MOVING_LIST_HEAD.ptr().cast());
 }
 
 /// `__dtor_CWorld__ms_listObjectsWithControlCode` (0x8564F0): `CPtrListDoubleLink::Flush` (tail jump).
 #[hook(addr = 0x8564F0, conv = cdecl, name = "__dtor_CWorld__ms_listObjectsWithControlCode", expect = "B9 CC AC B9 00")]
 pub fn dtor_list_objects_with_control_code() {
-    ptr_list_double_link_flush(g(0xB9ACCC));
+    ptr_list_double_link_flush(OBJECTS_WITH_CONTROL_CODE.ptr().cast());
 }
 
 /// `__dtor_CWorld__Players` (0x856500).

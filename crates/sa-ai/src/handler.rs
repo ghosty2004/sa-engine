@@ -65,6 +65,10 @@ use sa_core::bindings::random_float_in_range as general_random_float_in_range;
 use crate::views::EventDamageFlags;
 use crate::views::Event;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_core::rdata::ZERO_POINT_025;
+use sa_core::rdata::ZERO_POINT_707_AT_86C8F4;
+use crate::globals::CLIMB_MIN_FOR_STRETCH_GRAB;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -110,6 +114,11 @@ orig! {
         /// `CEventKnockOffBike::CalcForcesAndAnims(CPed*)` (0x4B0020, `ret 4`; returns the anim id)
         pub fn calc_forces_and_anims(self, ped: Ped) -> u32 = thiscall 0x4B0020 => unported;
     }
+}
+
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static GANG_FOLLOWER_USE_CLIMBING @ 0x8D2EDC: u32 = 1;
 }
 
 /// `g_fx` (`Fx_c`)
@@ -486,7 +495,7 @@ impl EventHandler {
                 t
             } else {
                 let v = xi(ped.weapon_shooting_rate().read() as i32)
-                    .fmul_m(g::<f32>(0x859038).read())
+                    .fmul_m(ZERO_POINT_025.get())
                     .fdivr_m(rdata::THOUSAND.get());
                 fall_and_get_up_ctor(t, rd::<u32>(ev, 0x2C), rd::<u32>(ev, 0x28), ftol32(v) as u32)
             };
@@ -1168,16 +1177,8 @@ orig! {
     }
 }
 
-/// `g_ikChainMan` (0xC15448)
-const IK_CHAIN_MANAGER: usize = 0xC15448;
 /// "CompBldgCollResp" (0x85BA88)
 const S_COMP_BLDG_COLL_RESP: u32 = 0x85BA88;
-/// cos 45° (0x86C8F4): the standing ped's floor-like collision limit
-const K_BUILDING_COLLISION_FLOOR: usize = 0x86C8F4;
-/// `CTaskSimpleClimb::ms_fMinForStretchGrab` (0x8D2F34)
-const CLIMB_MIN_FOR_STRETCH_GRAB: usize = 0x8D2F34;
-/// `CTaskComplexGangFollower::ms_bUseClimbing` (0x8D2EDC, dword)
-const GANG_FOLLOWER_USE_CLIMBING: usize = 0x8D2EDC;
 
 use sa_world::world::common::entity_pos as entity_pos_ptr;
 use crate::views::{EventGroup, TaskManager};
@@ -1261,7 +1262,7 @@ impl EventHandler {
         let rare = (general_random_int_in_range(0, 0x400) & 0xF) == 0xF;
         let goto = if task_is_go_to_task(simplest) != 0 { simplest } else { GPtr::NULL };
         let ped = self.ped().get();
-        if rd::<u8>(ped.ptr(), 0x46C) & 1 != 0 && !x(event_building_collision.impact_normal().z().read()).fcom(x(g::<f32>(K_BUILDING_COLLISION_FLOOR).read())).test_any(0x41) {
+        if rd::<u8>(ped.ptr(), 0x46C) & 1 != 0 && !x(event_building_collision.impact_normal().z().read()).fcom(x(ZERO_POINT_707_AT_86C8F4.get())).test_any(0x41) {
             set(GPtr::NULL);
             return;
         }
@@ -1349,7 +1350,7 @@ impl EventHandler {
         if ent.is_null() {
             return;
         }
-        if g::<u32>(GANG_FOLLOWER_USE_CLIMBING).read() != 0 && ped_groups_is_in_players_group(self.ped().read().into()) != 0 {
+        if GANG_FOLLOWER_USE_CLIMBING.get() != 0 && ped_groups_is_in_players_group(self.ped().read().into()) != 0 {
             let mut climb_pos = [0f32; 3];
             let mut heading = seek.addr() as u32;
             let mut surface = (active.addr() as u32 & 0xFFFF_FF00) | u32::from(rare);
@@ -1362,7 +1363,7 @@ impl EventHandler {
             );
             if !climb_ent.is_null() {
                 let pz = rd::<f32>(entity_pos_ptr(self.ped().read().into()), 8);
-                let below = !x(climb_pos[2]).fsub_m(pz).fcom(x(g::<f32>(CLIMB_MIN_FOR_STRETCH_GRAB).read())).test_parity(5);
+                let below = !x(climb_pos[2]).fsub_m(pz).fcom(x(CLIMB_MIN_FOR_STRETCH_GRAB.get())).test_parity(5);
                 let height = (simplest.addr() as u32 & 0xFFFF_FF00) | if below { 2 } else { 1 };
                 let t = task_new(0x30);
                 set(if t.is_null() {
@@ -1375,8 +1376,8 @@ impl EventHandler {
         }
         if rd::<u8>(ent, 0x36) & 7 == 3 {
             let ped = self.ped().get();
-            if ik_is_looking(GPtr::from_addr(IK_CHAIN_MANAGER), ped.into()) == 0 {
-                ik_look_at(GPtr::from_addr(IK_CHAIN_MANAGER), GPtr::from_addr(S_COMP_BLDG_COLL_RESP as usize), self.ped().read().into(), ent, 3000, 5, GPtr::NULL, 1,
+            if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), ped.into()) == 0 {
+                ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_COMP_BLDG_COLL_RESP as usize), self.ped().read().into(), ent, 3000, 5, GPtr::NULL, 1,
                            f32::from_bits(0x3E80_0000), 500, 3, 0);
             }
             TaskManager::from(self.ped().get().intelligence().read().byte_add(4)).get_task_secondary(2);

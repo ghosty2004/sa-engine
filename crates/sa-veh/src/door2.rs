@@ -28,6 +28,26 @@ use sa_core::field::gf as k;
 use sa_core::view::View;
 use sa_world::views::Vehicle;
 use sa_world::world::common::CAMERA_WIDE_SCREEN_ON;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::MINUS_FOUR_FIFTHS;
+use sa_core::rdata::MINUS_NINE_TENTHS;
+use sa_core::rdata::MINUS_TWO_FIFTHS;
+use sa_core::rdata::ONE_OVER_125;
+use crate::rdata::ZERO_POINT_0016000001;
+use sa_core::rdata::ONE_THOUSANDTH_AT_872304;
+use sa_core::rdata::ZERO_POINT_97;
+use sa_core::rdata::ZERO_POINT_98_AT_872310;
+use sa_core::rdata::ZERO_POINT_92_AT_872314;
+use sa_core::rdata::ZERO_POINT_97_AT_872318;
+use sa_core::rdata::ZERO_POINT_98_AT_87231C;
+use sa_core::rdata::ZERO_POINT_95_AT_872320;
+use sa_core::rdata::THREE_FIFTIETHS;
+use sa_core::rdata::ZERO_POINT_025_AT_872328;
+use sa_core::rdata::ZERO_AT_87232C;
+use sa_core::rdata::ONE_FIFTIETH_AT_872330;
+use sa_core::rdata::ONE_TWENTIETH_AT_872334;
+use sa_core::rdata::ONE_HUNDREDTH_AT_872338;
+use sa_core::rdata::ONE_TENTH_AT_87233C;
 
 /// Clears the sign bit (of a NaN too).
 fn fabs(v: X87) -> X87 {
@@ -154,9 +174,9 @@ pub fn process(
     let ay = x(vel[1]).fsub_m(oy).to_f32();
     let ax = x(vel[0]).fsub_m(ox).to_f32();
     let grav = x(time_step()).fmul_m(if dirn & 0x20 != 0 {
-        k(0x87149C)
+        ZERO_POINT_0016000001.get()
     } else {
-        k(0x863984)
+        ONE_OVER_125.get()
     });
     let mut acc = [ax, ay, grav.fadd(az).to_f32()];
     let mut mat = [0u32; 0x12];
@@ -206,16 +226,16 @@ pub fn process(
     // widescreen, or an automobile (type 0) without contact wheels
     let slow = || CAMERA_WIDE_SCREEN_ON.get() != 0 || (vehicle.kind().raw().read() as u32 == 0 && rd::<u8>(veh, 0x960) == 0);
     if chassis {
-        let rate = if slow() { k(0x87232C) } else { k(0x872328) };
+        let rate = if slow() { ZERO_AT_87232C.get() } else { ZERO_POINT_025_AT_872328.get() };
         door.ang_vel().write(x(rate).fmul(ang).fadd_m(door.ang_vel().read()).to_f32(),);
-    } else if !jne_mask(fabs(ang), x(k(0x872304)), 0x41)
-        || !jne_mask(fabs(x(door.ang_vel().read())), x(k(0x872304)), 0x41)
+    } else if !jne_mask(fabs(ang), x(ONE_THOUSANDTH_AT_872304.get()), 0x41)
+        || !jne_mask(fabs(x(door.ang_vel().read())), x(ONE_THOUSANDTH_AT_872304.get()), 0x41)
     {
         door.ang_vel().write(ang.fadd_m(door.ang_vel().read()).to_f32());
     }
 
     if chassis {
-        let t = if slow() { k(0x872320) } else { k(0x87231C) };
+        let t = if slow() { ZERO_POINT_95_AT_872320.get() } else { ZERO_POINT_98_AT_87231C.get() };
         let p = X87::from_f64_exact(sa_core::orig::x87_binary(
             0x822130,
             x(t).to_f64(),
@@ -223,28 +243,28 @@ pub fn process(
         ));
         let v = p.fmul_m(door.ang_vel().read());
         door.ang_vel().write(v.to_f32());
-        let d = x(time_step()).fmul_m(door.angle().read()).fmul_m(k(0x872324));
+        let d = x(time_step()).fmul_m(door.angle().read()).fmul_m(THREE_FIFTIETHS.get());
         door.ang_vel().write(v.fsub(d).to_f32());
     } else if vehicle.kind().raw().read() as u32 == 5 {
-        door.ang_vel().write(x(k(0x872310)).fmul_m(door.ang_vel().read()).to_f32());
+        door.ang_vel().write(x(ZERO_POINT_98_AT_872310.get()).fmul_m(door.ang_vel().read()).to_f32());
     } else if vehicle.model_index().read() == 0x220 {
-        let v = x(k(0x872314)).fmul_m(door.ang_vel().read());
+        let v = x(ZERO_POINT_92_AT_872314.get()).fmul_m(door.ang_vel().read());
         door.ang_vel().write(v.to_f32());
-        let d = x(time_step()).fmul_m(door.angle().read()).fmul_m(k(0x872338));
+        let d = x(time_step()).fmul_m(door.angle().read()).fmul_m(ONE_HUNDREDTH_AT_872338.get());
         door.ang_vel().write(v.fsub(d).to_f32());
     } else {
         let f = if flags & 0x20 != 0 {
-            k(0x872318)
+            ZERO_POINT_97_AT_872318.get()
         } else {
-            k(0x87230C)
+            ZERO_POINT_97.get()
         };
         door.ang_vel().write(x(f).fmul_m(door.ang_vel().read()).to_f32());
     }
 
     let lim = if chassis {
-        k(0x872330)
+        ONE_FIFTIETH_AT_872330.get()
     } else if flags & 0x100 != 0 {
-        k(0x872334)
+        ONE_TWENTIETH_AT_872334.get()
     } else {
         k(0x8D3950)
     };
@@ -273,7 +293,7 @@ pub fn process(
     };
     let mut ret = 0u8;
     if at_open {
-        let v = x(door.ang_vel().read()).fmul_m(k(0x858C9C));
+        let v = x(door.ang_vel().read()).fmul_m(MINUS_FOUR_FIFTHS.get());
         door.angle().write(f32::from_bits(door.open_angle().read().to_bits()));
         door.ang_vel().write(v.to_f32());
         if !fixed {
@@ -281,15 +301,15 @@ pub fn process(
         }
     } else if at_closed {
         door.angle().write(f32::from_bits(door.closed_angle().read().to_bits()));
-        if flags & 0x10 != 0 && !fixed && !jne_mask(fabs(x(door.ang_vel().read())), x(k(0x87233C)), 0x41) {
+        if flags & 0x10 != 0 && !fixed && !jne_mask(fabs(x(door.ang_vel().read())), x(ONE_TENTH_AT_87233C.get()), 0x41) {
             door.ang_vel().write(0.0);
             door.door_state().write(4);
             ret = 1;
         } else {
             let f = if flags & 0x20 != 0 {
-                k(0x858CAC)
+                MINUS_NINE_TENTHS.get()
             } else {
-                k(0x858F0C)
+                MINUS_TWO_FIFTHS.get()
             };
             door.ang_vel().write(x(door.ang_vel().read()).fmul_m(f).to_f32());
             if !fixed {
@@ -304,7 +324,7 @@ pub fn process(
 /// Clamp as ProcessPanel inlines it: `m = (-L > v) ? -L : v`; `L < m` -> L, else `(-L > v) ? -L :
 /// v` (a NaN v stays).
 fn bounce_clamp(v: f32) -> X87 {
-    let l = x(k(0x8D395C));
+    let l = x(BOUNCE_VEL_CHANGE_LIMIT.get());
     let nl = l.fchs();
     let m = if jne_mask(nl, x(v), 0x41) { x(v) } else { nl };
     if !jp5(l, m) {
@@ -383,13 +403,13 @@ pub fn process_panel(
     }
 
     let ts = time_step();
-    let neg1 = x(k(0x858C1C));
+    let neg1 = x(MINUS_ONE.get());
     let (rm, dm) = if !jne_mask(x(ret_mult), neg1, 0x41) && !jne_mask(x(damp_mult), neg1, 0x41) {
         (ret_mult, damp_mult)
     } else if axis == 2 {
-        (k(0x8D3964), k(0x8D3960))
+        (BOUNCE_HANGING_RETURN_MULT.get(), BOUNCE_HANGING_DAMP_MULT.get())
     } else {
-        (k(0x8D3958), k(0x8D3954))
+        (BOUNCE_SPRING_RETURN_MULT.get(), BOUNCE_SPRING_DAMP_MULT.get())
     };
     let pz = x(rm).fmul_m(pn.rotation().z().read());
     let py = x(rm).fmul_m(pn.rotation().y().read());
@@ -437,4 +457,16 @@ pub fn process_panel(
 
 pub const HOOKS: &[HookReg] = &[HOOK_PROCESS_IMPACT, HOOK_PROCESS, HOOK_PROCESS_PANEL];
 
-pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `BOUNCE_SPRING_DAMP_MULT`
+    pub(crate) static BOUNCE_SPRING_DAMP_MULT @ 0x8D3954: f32 = 0.95;
+    /// `BOUNCE_SPRING_RETURN_MULT`
+    pub(crate) static BOUNCE_SPRING_RETURN_MULT @ 0x8D3958: f32 = 0.1;
+    /// `BOUNCE_VEL_CHANGE_LIMIT`
+    pub(crate) static BOUNCE_VEL_CHANGE_LIMIT @ 0x8D395C: f32 = 0.1;
+    /// `BOUNCE_HANGING_DAMP_MULT`
+    pub(crate) static BOUNCE_HANGING_DAMP_MULT @ 0x8D3960: f32 = 0.98;
+    /// `BOUNCE_HANGING_RETURN_MULT`
+    pub(crate) static BOUNCE_HANGING_RETURN_MULT @ 0x8D3964: f32 = 0.02;
+}

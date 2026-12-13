@@ -4,7 +4,7 @@
 
 use sa_core::abi::{Fp, HookReg, stack_footprint};
 use sa_core::rdata;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -17,6 +17,16 @@ use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_FIFTH;
 use sa_pop::globals::CINEY_CAM_FRAME;
 use sa_core::game::G_HANDLING_DATA_MGR;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::HALF_PI;
+use sa_core::rdata::MINUS_HALF_PI;
+use sa_core::rdata::NINE_AT_85EED4;
+use crate::camfx::CUR_DIST_FOR_CAM;
+use sa_pop::globals::SPEED_FX_USER_FRAME;
+use sa_world::globals::FIRST_PERSON_RUN;
+use sa_core::mvpb_app::CAMERA_BLUR_TYPE;
+use sa_core::mvpb_app::INTERESTING_EVENTS_FLAGS;
 
 /// `_CIpow` (0x822130: `st1 ^ st0`, both operands and the result on the x87 stack)
 const CI_POW: usize = 0x822130;
@@ -57,9 +67,6 @@ orig! {
 }
 /// `CTimeCycle::m_CurrentColours` water red / green / blue (0xB7C508 / 0xB7C50C / 0xB7C510).
 const WATER_R: usize = 0xB7C508;
-const UW_MODE: usize = 0xB6F0B8;
-/// Byte enabling the fixed camera's collision push (0xB6EC2C).
-const FIXED_CAM_COLLISION: usize = 0xB6EC2C;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8) and `gHandlingDataMgr` (0xC2B9C8)
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CWorld::pIgnoreEntity` (0xB7CD68)
@@ -331,9 +338,9 @@ impl Cam {
                 UW_B.set(ftol32(x(wb)));
             }
             UW_A.set(UW_ALPHA.get());
-            g::<i32>(UW_MODE).write(2);
+            CAMERA_BLUR_TYPE.ptr().cast::<i32>().write(2);
         }
-        if g::<u8>(FIXED_CAM_COLLISION).read() != 0 {
+        if FIXED_CAM_COLLISION.get() != 0 {
             let saved = g::<u32>(IGNORE_ENTITY).read();
             let mut dist = [1.0f32; 1];
             let mut tgt = [0u32; 3];
@@ -412,7 +419,7 @@ pub fn enter_car_camera_stick_modifier(
     // fild; fabs; fcomp 20.0; test ah, 0x41; je -> aiming
     let big = |v: i16| {
         !X87::from_i32(i32::from(v).abs())
-            .fcom(x(rc(0x858BA4)))
+            .fcom(x(TWENTY.get()))
             .test_any(0x41)
     };
     if big(aim_weapon_left_right(pad, ped.ptr())) || big(aim_weapon_up_down(pad, ped.ptr())) {
@@ -432,7 +439,7 @@ pub fn enter_car_camera_stick_modifier(
     } else {
         x(rd::<f32>(v, 0x10))
     };
-    let h0 = f32_of(h.fsub_m(rc(0x858FE4)));
+    let h0 = f32_of(h.fsub_m(HALF_PI.get()));
     let vp = if m.is_null() {
         v.byte_add(4)
     } else {
@@ -485,13 +492,13 @@ pub fn enter_car_camera_stick_modifier(
     let lat_pos = !x(lat).fcom(x(ZERO.get())).test_any(0x41);
     let negate = if lat_pos == (mode == 1) {
         // 0x63A5DB: fcom -pi/2; test ah, 0x41; jp skips
-        !t.fcom(x(rc(0x859998))).test_parity(0x41)
+        !t.fcom(x(MINUS_HALF_PI.get())).test_parity(0x41)
     } else {
         // 0x63A610: fcom pi/2; test ah, 1; jne skips
-        !t.fcom(x(rc(0x858FE4))).test_any(0x1)
+        !t.fcom(x(HALF_PI.get())).test_any(0x1)
     };
     if negate {
-        t = t.fmul_m(rc(0x858C1C));
+        t = t.fmul_m(MINUS_ONE.get());
     }
     let lim_at = 0x86E684 + 4 * usize::from(mode);
     let gain_at = 0x86E678 + 4 * usize::from(mode);
@@ -543,7 +550,7 @@ impl IdleCam {
         self.cam().bits().write(cam);
         let frame = sa_core::timer::FRAME_COUNTER.get();
         if self.last_frame_processed().read() < frame.wrapping_sub(1) {
-            let f = g::<u8>(0xC0B184);
+            let f = INTERESTING_EVENTS_FLAGS.ptr();
             f.write(f.read() | 1);
             self.reset(0);
             self.time_idle_cam_started().write(now);
@@ -672,17 +679,11 @@ use crate::data::{CAMERA_DIRECTION, CAMERA_MODE, CAM_DIRECTLY_BEHIND, CAM_DIRECT
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::platform::{RS_MAXIMUM_HEIGHT, RS_MAXIMUM_WIDTH};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
-/// `TheCamera` fields and other globals `CCam::Process` uses (see `docs/re/specs/CAM/CCam.md`).
-const IDLE_COUNTER: usize = 0xB6FE34;
 const CAMS_ABS: u32 = 0xB6F19C;
 const CAMERA_TARGET: usize = 0xB6F980;
-const G_CAMERA_DIRECTION: usize = 0x8CC384;
-const G_CUR_DIST_FOR_CAM: usize = 0x8CCB84;
 const TRANSITION_STATE: usize = 0xB6F080;
 const VEC_MOVE_LINEAR: usize = 0xB6FD08;
 const VEC_TRACK_LINEAR: usize = 0xB6FCA8;
-const SPEED_FX_USER_FLAG: usize = 0x8D5109;
-const FIRST_PERSON_RUN_THIS_FRAME: usize = 0xB6EC20;
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
 /// `.data` smoothing bases 0.6 / 0.8 / 0.9
@@ -725,8 +726,8 @@ impl Cam {
     )]
     pub fn process(self) {
         // 1. idle-camera bit and counter
-        let flags = g::<u8>(0xC0B184);
-        if X87::from_i32(g::<i32>(IDLE_COUNTER).read())
+        let flags = INTERESTING_EVENTS_FLAGS.ptr();
+        if X87::from_i32(IDLE_TICKER.ptr().cast::<i32>().read())
             .fcom(x(IDLE_THRESHOLD.get()))
             .test_any(0x41)
         {
@@ -788,7 +789,7 @@ impl Cam {
             }
         }
         // 4. look direction
-        self.direction_was_looking().write(g::<u32>(G_CAMERA_DIRECTION).read());
+        self.direction_was_looking().write(CAMERA_DIRECTION.ptr().cast::<u32>().read());
         let is_active = CAMS_ABS + 0x238 * u32::from(CAMERA_ACTIVE_CAM.get()) == self.ptr().addr() as u32;
         CAMERA_DIRECTION.set(3);
         if is_active {
@@ -843,7 +844,7 @@ impl Cam {
                 };
                 if ped_behind == Some(false) {
                     if (self.direction_was_looking().read() as i32) != 3 {
-                        g::<u32>(G_CUR_DIST_FOR_CAM).write(0x3F80_0000);
+                        CUR_DIST_FOR_CAM.ptr().cast::<u32>().write(0x3F80_0000);
                     }
                     CAMERA_DIRECTION.set(3);
                 }
@@ -851,14 +852,14 @@ impl Cam {
         }
         // 5. switch resets
         if JUST_SWITCHED.get() != 0 {
-            g::<u32>(G_CUR_DIST_FOR_CAM).write(0x3F80_0000);
+            CUR_DIST_FOR_CAM.ptr().cast::<u32>().write(0x3F80_0000);
             RESET_OLD_MATRIX.set(1);
         }
         let mode = self.mode().read() as i16;
         if !matches!(mode, 3 | 0x12 | 0x16 | 0x10 | 0x31) {
-            g::<u8>(SPEED_FX_USER_FLAG).write(0);
+            SPEED_FX_USER_FRAME.set(0);
         }
-        g::<u8>(FIRST_PERSON_RUN_THIS_FRAME).write(0);
+        FIRST_PERSON_RUN.set(0);
         // 6. dispatch
         let tp = vp(&mut tgt);
         let sv = self.speed_var().read().to_bits();
@@ -987,7 +988,7 @@ impl Cam {
                 }
                 _ => {}
             }
-            self.direction_was_looking().write(g::<u32>(G_CAMERA_DIRECTION).read());
+            self.direction_was_looking().write(CAMERA_DIRECTION.ptr().cast::<u32>().read());
         }
         // 9. script overrides
         if FOV_LERP_PROCESSED.get() != 0 {
@@ -1099,7 +1100,7 @@ fn process_player_target(this: GPtr<u8>, tgt: &mut [u32; 3]) -> u32 {
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
     let ts_bits = g::<u32>(TIME_STEP).read();
     let ts = f32::from_bits(ts_bits);
-    let smooth = d2.fcom(x(g::<f32>(0x85EED4).read())).test_any(0x41)
+    let smooth = d2.fcom(x(NINE_AT_85EED4.get())).test_any(0x41)
         && x(ts).fcom(x(ONE_FIFTH.get())).test_parity(0x5)
         && Cam::from(this).using_3rd_person_mouse_cam() == 0
         && CAM_DIRECTLY_BEHIND.get() == 0
@@ -1263,5 +1264,7 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_CAM_PROCESS,
 ];
 
-/// This module's globals (none).
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static FIXED_CAM_COLLISION @ 0xB6EC2C: u8 = 0;
+}

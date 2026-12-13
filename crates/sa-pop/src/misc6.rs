@@ -2,7 +2,7 @@
 //! and `docs/re/specs/POP/*.md` as reading aids.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -10,10 +10,15 @@ use crate::common::{ftol32, g, jne_mask, jp5, model_info, rd, x, xi};
 
 use crate::misc::{allocate_matrix, update_matrix};
 use sa_stream::views::C2dEffect;
+use sa_world::globals::SPRITE_BRIGHTNESS;
+use crate::globals::TRAFFIC_LIGHTS_BRIGHTNESS;
 
 
-/// Globals owned by this module: none.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `uiPedLightFlags`
+    pub(crate) static PED_LIGHT_FLAGS @ 0xA9ADE0: u32 = 0;
+}
 
 use sa_stream::bindings::get_2d_effect;
 use sa_world::bindings::add_light as point_lights_add_light;
@@ -73,7 +78,7 @@ fn row(m: GPtr<u8>, off: isize) -> [u32; 3] {
 
 /// `vec` guarded by bit `bit` of 0xA9ADE0 (a function-local static `CVector` initialised once with `init`).
 fn static_vec(addr: usize, bit: u32, init: [u32; 3]) -> [f32; 3] {
-    let flags = g::<u32>(0xA9ADE0);
+    let flags = PED_LIGHT_FLAGS.ptr();
     let f = flags.read();
     if f & bit == 0 {
         flags.write(f | bit);
@@ -170,7 +175,7 @@ pub fn display_actual_light(e: Entity) {
         if y_pos == same_dir || cs != state {
             continue;
         }
-        let bright = x(g::<f32>(0xB7C4E4).read()).fmul_m(f32::from_bits(0x3D8F_5C29));
+        let bright = x(SPRITE_BRIGHTNESS.get()).fmul_m(f32::from_bits(0x3D8F_5C29));
         let radius = x(g::<f32>(0xB7C4E0).read())
             .fmul_m(f32::from_bits(0x3E33_3333))
             .to_f32();
@@ -229,7 +234,7 @@ pub fn display_actual_light(e: Entity) {
             *c = x(*c).fmul(inv).to_f32();
         }
         if state < 3 {
-            let tlb = || x(g::<f32>(0xC812A8).read());
+            let tlb = || x(TRAFFIC_LIGHTS_BRIGHTNESS.get());
             if !jne_mask(tlb(), x(0.5), 0x41) {
                 let mult = f32::from_bits(0x3ACD_9A67);
                 let b = tb(state).max(50);
@@ -257,7 +262,7 @@ pub fn display_actual_light(e: Entity) {
                     ftol32(
                         xi(v)
                             .fmul_m(g::<f32>(0xB7C4F8).read())
-                            .fmul_m(g::<f32>(0xC812A8).read())
+                            .fmul_m(TRAFFIC_LIGHTS_BRIGHTNESS.get())
                             .fmul_m(f32::from_bits(0x3C4C_CCCD)),
                     ) as u32
                 };

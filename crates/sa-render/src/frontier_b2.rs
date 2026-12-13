@@ -15,6 +15,7 @@ use sa_world::world::common::cam_pos;
 use sa_core::rdata;
 use sa_core::views::Vector;
 use sa_core::rdata::ZERO;
+use crate::weather::FOGGYNESS_SF;
 
 /// `rand() * (1 / RAND_MAX)` (0x858C7C) at `site`, as the fog code computes it (`fild; fmul`).
 fn rand_unit(site: u32) -> X87 {
@@ -59,7 +60,7 @@ pub fn moving_fog_create(centre: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental", note = "FSQRT distance")]
 pub fn moving_fog_update() {
     let zero = ZERO.get();
-    if !x(g::<f32>(0xC8_12FC).read()).fcom(x(zero)).test_parity(0x44) {
+    if !x(FOGGYNESS_SF.get()).fcom(x(zero)).test_parity(0x44) {
         return;
     }
     let cp = cam_pos();

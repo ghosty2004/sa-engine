@@ -31,6 +31,8 @@ use sa_world::bindings::event_sound_quiet_ctor;
 use sa_world::bindings::world_test_sphere_against_world as world_test_sphere;
 use sa_anim::views::PedIkFlags;
 use sa_core::views::EntityFlags;
+use sa_core::rdata::ZERO_POINT_367;
+use sa_pop::globals::BLOOD_POOL_TEX;
 orig! {
     /// `CEntity::TestCollision(bool)` (vtable slot 0x34)
     fn entity_test_collision(e: GPtr<u8>, b: u32) -> u8 = thiscall vslot 0x34 => unported;
@@ -97,7 +99,7 @@ impl TaskSimpleJump {
         if !mv.is_null() && !x(rd::<f32>(mv, 0x18)).fcom(x(min)).test_any(0x41) {
             phase = x(rd::<f32>(mv, 0x20))
                 .fdiv_m(rd::<f32>(rd::<GPtr<u8>>(mv, 0x14), 0x10))
-                .fadd_m(g::<f32>(0x87_0634).read());
+                .fadd_m(ZERO_POINT_367.get());
             if !phase.fcom(x(1.0)).test_any(0x41) {
                 phase = phase.fsub_m(1.0);
             }
@@ -248,7 +250,7 @@ fn footprint(ped: Ped, bone_slot: isize, off_xy: [X87; 2], off_z: f32, front: [f
     wr::<f32>(vp, 0, off_xy[0].fadd_m(rd::<f32>(vp, 0)).to_f32());
     wr::<f32>(vp, 4, off_xy[1].fadd_m(rd::<f32>(vp, 4)).to_f32());
     wr::<f32>(vp, 8, x(off_z).fadd(z).to_f32());
-    let tex = g::<u32>(0xC4_0400).read();
+    let tex = BLOOD_POOL_TEX.get();
     shadows_add_permanent_shadow(1, tex, vp, front[0], front[1], side[0], side[1], 0xFF, 0xFF, 0, 0, 4.0, 0xBB8, 1.0);
 }
 

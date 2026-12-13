@@ -14,6 +14,7 @@ use crate::common::{ftol32, jp5, model_info, rand_at, rand_frac, rd, xi};
 
 use crate::population::{CURRENT_WORLD_ZONE, NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
 use sa_core::shared_globals::WEEKDAY;
+pub use sa_stream::globals::CURR_ZONE_INFO;
 
 
 pub const PERC_ROWS: usize = 12 * 2 * 20;
@@ -27,8 +28,6 @@ sa_core::globals! {
     pub static CURRENT_ZONE_DODGYNESS @ 0xC0BC60: f32 = 0.0;
     /// `CPopCycle::m_pCurrZone` (`CZone*`)
     pub static CURR_ZONE @ 0xC0BC64: GPtr<u8> = GPtr::NULL;
-    /// `CPopCycle::m_pCurrZoneInfo` (`CZoneInfo*`)
-    pub static CURR_ZONE_INFO @ 0xC0BC68: GPtr<u8> = GPtr::NULL;
     /// `CPopCycle::m_nCurrentZoneType`
     pub static CURRENT_ZONE_TYPE @ 0xC0BC6C: i32 = 0;
     /// `CPopCycle::m_nCurrentTimeOfWeek`

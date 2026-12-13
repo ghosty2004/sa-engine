@@ -13,6 +13,7 @@ use crate::common::{g, rd};
 
 use sa_core::bindings::deactivate_directional;
 use sa_core::bindings::set_ambient_colours;
+use crate::rwplugins::VIS_LISTS;
 orig! {
     /// A node's render callback (`void (*)(void* data, float distance)`, the distance as its dword)
     fn node_render(f: u32, data: u32, dist: u32) = cdecl dyn => unported;
@@ -26,7 +27,6 @@ orig! {
 /// `m_alphaBoatAtomicList` (0xC880C8), `m_alphaEntityList` (0xC88120)
 const UNDERWATER: usize = 0xC88178;
 const REALLY_LAST: usize = 0xC881D0;
-const ALPHA: usize = 0xC88070;
 const BOAT: usize = 0xC880C8;
 const ENTITIES: usize = 0xC88120;
 
@@ -65,7 +65,7 @@ pub fn render_really_draw_last_objects() {
 #[hook(addr = 0x733E90, conv = cdecl, name = "CVisibilityPlugins::RenderAlphaAtomics", expect = "56 8B 35 90 80 C8 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_alpha_atomics() {
-    render_ordered(ALPHA);
+    render_ordered(VIS_LISTS.ptr().addr());
 }
 
 /// `CVisibilityPlugins::RenderBoatAlphaAtomics()` (0x733EC0, cdecl): cull mode 1, the boat list, cull mode 2.

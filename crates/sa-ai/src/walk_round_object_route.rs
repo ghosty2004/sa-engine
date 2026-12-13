@@ -12,11 +12,9 @@ use crate::bindings::bbox_planes;
 use crate::bindings::compute_entity_hit_side as hit_side;
 use crate::bindings::geometry_compute_route_round_entity_bbox as route_round_entity_bbox;
 
-/// The bounding-box route expansion global (`[0x8D22B0]`, set to 0.7 for this one call).
-const ROUTE_EXPAND: usize = 0x8D22B0;
-
 use sa_world::world::common::entity_pos as pos_of;
 use sa_world::views::Ped;
+use sa_world::globals::PED_NOMINAL_RADIUS;
 
 /// `CTaskComplexWalkRoundObject::ComputeRoute(CPed* ped)` (0x6551D0, thiscall, `ret 4`, ST0). With [0x8D22B0]
 /// temporarily 0.7: `ComputeRouteRoundEntityBoundingBox(ped, object (+0x1C), &target (+0x10), route (+0x20), 0)`.
@@ -25,10 +23,10 @@ use sa_world::views::Ped;
 #[hook(addr = 0x6551D0, conv = thiscall, name = "(missed by ghidra: cat7-call)", expect = "83 EC 44 A1 B0 22 8D 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn walk_round_object_compute_route(this: GPtr<u8>, ped: Ped) -> X87 {
-    let saved = g::<u32>(ROUTE_EXPAND).read();
-    g::<u32>(ROUTE_EXPAND).write(0x3F33_3333);
+    let saved = PED_NOMINAL_RADIUS.get();
+    PED_NOMINAL_RADIUS.set(0x3F33_3333);
     route_round_entity_bbox(ped.into(), rd::<GPtr<u8>>(this, 0x1C), this.byte_add(0x10), rd::<GPtr<u8>>(this, 0x20), 0);
-    g::<u32>(ROUTE_EXPAND).write(saved);
+    PED_NOMINAL_RADIUS.set(saved);
     let mut normals = [0f32; 12];
     let mut d = [0f32; 4];
     bbox_planes(

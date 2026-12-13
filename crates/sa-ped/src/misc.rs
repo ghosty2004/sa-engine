@@ -9,17 +9,14 @@ use crate::common::*;
 use sa_world::views::Vehicle;
 use crate::views::PlayerPedData;
 use crate::views::PlayerInfo;
+use sa_world::world::gamelogic::TIME_OF_LAST_EVENT;
+use sa_world::world::gamelogic::GAME_STATE;
+pub use sa_pop::globals::SKIN_TXD_SLOT;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CPlayerSkin::m_txdSlot`
-    pub static SKIN_TXD_SLOT @ 0xC3F03C: i32 = 0;
 }
 
-/// `CTheScripts::FailCurrentMission` / `CGameLogic` restart globals written by
-/// `PlayerFailedCriticalMission` (byte 0x96A8B0 = 3, time 0x96A8AC)
-const MISSION_FAILED_STATE: usize = 0x96A8B0;
-const MISSION_FAILED_TIME: usize = 0x96A8AC;
 /// `CStreaming::ms_aInfoForModel[MODEL_GUN_PARA].m_nLoadState`
 const PARACHUTE_LOAD_STATE: usize = 0x8E69CC;
 
@@ -90,8 +87,8 @@ pub fn player_failed_critical_mission(this: GPtr<u8>) {
         return;
     }
     player_info.state().raw().write(3);
-    g::<u8>(MISSION_FAILED_STATE).write(3);
-    g::<u32>(MISSION_FAILED_TIME).write(sa_core::timer::TIME_MS.get());
+    GAME_STATE.set(3);
+    TIME_OF_LAST_EVENT.set(sa_core::timer::TIME_MS.get());
     darkel_reset_on_player_death();
 }
 

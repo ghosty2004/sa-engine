@@ -1,10 +1,10 @@
 //! CHeli and CPlane. Ported from the 1.0 US bytes; gta-reversed as a reading aid.
 
-use crate::rdata::{THOUSAND_871900};
-use sa_core::rdata::{HALF};
+use crate::rdata::THOUSAND_871900;
+use sa_core::rdata::HALF;
 use sa_core::view::View;
 use crate::views::{Heli, Plane};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -12,6 +12,7 @@ use sa_core::{hook, orig};
 use crate::common::{g, rd, wr, x};
 use sa_core::timer::TIME_MS;
 use sa_world::views::VehicleFlags;
+pub use sa_world::globals::PLANE_GEN_ACTIVE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -19,7 +20,6 @@ sa_core::globals! {
     pub static HELI_SEARCH_LIGHTS @ 0xC1C990: [[u32; 0x13]; 4] = [[0; 0x13]; 4];
     pub static POLICE_HELIS_ALLOWED @ 0x8D338C: u8 = 1;
     pub static PLANE_GEN @ 0xC1CADC: [u32; 2] = [0; 2];
-    pub static PLANE_GEN_ACTIVE @ 0x8D33BC: u8 = 1;
 }
 
 pub use crate::bindings::dm_reset_damage_status as reset_damage_status;

@@ -27,6 +27,8 @@ use crate::bindings::group_intelligence_add_event as pgi_add_event;
 use sa_world::bindings::la_riots_active_here;
 use crate::bindings::ped_groups_get_peds_group as get_peds_group;
 use sa_stream::views::C2dEffect;
+use sa_core::rdata::ZERO_DOUBLE;
+use crate::globals::THRESHOLD_DOT_PRODUCT;
 orig! {
     /// `FUN_00603af0` (0x603AF0, cdecl, AL): the riot gang-member test of two peds
     fn riot_peds_test(ped: Ped, other: GPtr<u8>) -> u8 = cdecl 0x603AF0 => unported;
@@ -93,7 +95,7 @@ pub fn acq_scanner_scan_entities(this: GPtr<u8>, ped: Ped, ty: i32, ents: GPtr<u
             .fmul_m(m.forward().z().read())
             .fadd(x(rd::<f32>(dp, 4)).fmul_m(m.forward().y().read()))
             .fadd(x(rd::<f32>(dp, 0)).fmul_m(m.forward().x().read()));
-        if dot.fcom(x(g::<f32>(0xC0B034).read())).test_any(0x41)
+        if dot.fcom(x(THRESHOLD_DOT_PRODUCT.get())).test_any(0x41)
             && ped.ped_flags().read().bits() & 0x100 == 0
             && rd::<u32>(other, 0x46C) & 0x100 == 0
         {
@@ -183,7 +185,7 @@ pub fn acq_scanner_probe(this: GPtr<u8>, ped: Ped, ty: i32, best: i32, other: GP
                 if !op.is_null() {
                     let added = acq_raise_o(this, ped, t, op);
                     let interval = if rd::<i32>(out_ty, 0) == 4
-                        && !x(light).fcom(X87::from_f64_exact(g::<f64>(0x859EF8).read())).test_parity(5)
+                        && !x(light).fcom(X87::from_f64_exact(ZERO_DOUBLE.get())).test_parity(5)
                     {
                         g::<u32>(0x8D2360).read()
                     } else {

@@ -12,6 +12,7 @@ use crate::common::{ftol32, k, rd, wr, x, xi};
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_world::world::common::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+pub use sa_core::shared_globals::CAM0_MODE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -21,7 +22,6 @@ sa_core::globals! {
 }
 
 sa_core::global_parts! {
-    pub static CAM0_MODE @ 0xB6F1A8: u8 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 /// `CBulletTraces::Update()` (0x723FB0): every existing trace whose age `TIME_MS - created` (unsigned)

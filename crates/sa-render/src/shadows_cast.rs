@@ -25,6 +25,7 @@ use crate::bindings::affect_colour_with_lighting;
 use sa_world::bindings::calculate_triangle_planes;
 use sa_world::bindings::get_triangle_point;
 use sa_core::views::Vector;
+use crate::shadows::EMPTY_BUNCH_LIST;
 
 /// The shadow quad in the entity's frame (4 x (x, y, -), 12 bytes apart).
 const QUAD: usize = 0xc4_b898;
@@ -41,8 +42,6 @@ const TEMP_VERTICES_STORED: usize = 0xc4_b950;
 const TEMP_BUFFER_INDICES: usize = 0xc4_b958;
 const TEMP_RENDER_VERTICES: usize = 0xc4_d958;
 const FAN_INDICES: usize = 0xc4_03a8;
-/// `CShadows::pEmptyBunchList`.
-const EMPTY_BUNCH_LIST: usize = 0xc4_03d8;
 
 use sa_core::field::gf;
 
@@ -316,11 +315,11 @@ fn one_triangle(
     }
     p_day_night.write(rd::<u8>(t, 7));
     if !pp_bunch.is_null() {
-        let bunch = g::<GPtr<u8>>(EMPTY_BUNCH_LIST).read();
+        let bunch = EMPTY_BUNCH_LIST.ptr().cast::<GPtr<u8>>().read();
         if bunch.is_null() {
             return;
         }
-        g::<u32>(EMPTY_BUNCH_LIST).write(rd::<u32>(bunch, 0x54));
+        EMPTY_BUNCH_LIST.set(rd::<u32>(bunch, 0x54));
         wr::<u32>(bunch, 0x54, pp_bunch.read());
         pp_bunch.write(bunch.addr() as u32);
         wr::<u16>(bunch, 0x58, n as u16);

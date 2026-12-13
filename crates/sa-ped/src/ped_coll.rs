@@ -22,17 +22,19 @@ use sa_core::views::Entity;
 use sa_world::views::ColPoint;
 use sa_stream::views::ColModel;
 use sa_core::gameinit::THE_PATHS;
+use sa_anim::globals::GUN_FLASH_AXIS;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static GUN_FLASH_BLEND_START @ 0x8D1370: u16 = 0x2710;
+    pub(crate) static GUN_FLASH_ALPHA_SCALE @ 0x8D21DC: i32 = 0x15E;
+    pub(crate) static HALF_SHOULDER_ROTATION @ 0x8D21E0: u8 = 1;
+}
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `aPedBoneOffsets` (CVector[], 12 bytes each; 0x8D13A8 as the bytes index it by bone tag)
 const PED_BONE_OFFSETS: usize = 0x8D13A8;
-/// gun-flash blend start (u16 10000, 0x8D1370)
-const GUN_FLASH_BLEND_START: usize = 0x8D1370;
-/// gun-flash alpha scale (int 350, 0x8D21DC)
-const GUN_FLASH_ALPHA_SCALE: usize = 0x8D21DC;
-/// The x axis `RwMatrixRotate` turns the gun flash around (0x8D232C)
-const GUN_FLASH_AXIS: u32 = 0x8D232C;
 /// `CWorld::m_aTempColPts` (CColPoint[32], 0xC102A0)
 const TEMP_COL_PTS: u32 = 0xC102A0;
 
@@ -204,7 +206,7 @@ pub fn do_gun_flash(this: GPtr<u8>, lifetime: i32, right: u32) -> u8 {
     if GPtr::<u8>::from(ped.weapon_object().read()).is_null() || GPtr::<u8>::from(ped.gunflash_object().read()).is_null() {
         return 0;
     }
-    let start = g::<u16>(GUN_FLASH_BLEND_START);
+    let start = GUN_FLASH_BLEND_START.ptr();
     let base: isize = if right & 0xFF != 0 { 0x508 } else { 0x504 };
     wr::<u16>(this, base, start.read());
     let step = i32::from(start.read()) / lifetime;
@@ -216,7 +218,7 @@ pub fn do_gun_flash(this: GPtr<u8>, lifetime: i32, right: u32) -> u8 {
         .fsub_m(f32::from_bits(0x43B4_0000))
         .to_f32();
     let frame = GPtr::<u8>::from(ped.gunflash_object().read()).byte_add(0x10);
-    rw_matrix_rotate(frame, GPtr::from_addr(GUN_FLASH_AXIS as usize), f32::from_bits(angle.to_bits()), 1);
+    rw_matrix_rotate(frame, GUN_FLASH_AXIS.ptr().cast(), f32::from_bits(angle.to_bits()), 1);
     1
 }
 
@@ -238,8 +240,8 @@ pub fn set_gun_flash_alpha(this: GPtr<u8>, right: u32) {
     }
     let atomic = get_first_object(obj);
     if !atomic.is_null() {
-        let div = i32::from(g::<u16>(GUN_FLASH_BLEND_START).read());
-        let v = i32::from(a).wrapping_mul(g::<i32>(GUN_FLASH_ALPHA_SCALE).read()) / div;
+        let div = i32::from(GUN_FLASH_BLEND_START.get());
+        let v = i32::from(a).wrapping_mul(GUN_FLASH_ALPHA_SCALE.get()) / div;
         let mut f = xi(v);
         let c = x(f32::from_bits(0x437F_0000));
         if !c.fcom(f).test_parity(5) {
@@ -737,9 +739,6 @@ pub fn position_attached_ped(this: GPtr<u8>) {
     matrix_dtor(m);
 }
 
-/// `bHalfShoulderRotation` (static bool, 1 in the shipped .data, 0x8D21E0)
-const HALF_SHOULDER_ROTATION: usize = 0x8D21E0;
-
 use sa_core::bindings::matrix_invert_59bdd0 as matrix_invert;
 use sa_core::bindings::matrix_mul;
 use sa_core::bindings::matrix_update_rw;
@@ -773,7 +772,7 @@ fn shoulder_side(a: GPtr<u8>, b: GPtr<u8>, c: GPtr<u8>, t: GPtr<u8>, first: bool
     let mut e = [0.0f32; 3];
     let ep = lp(&mut e).cast::<f32>();
     matrix_to_euler(a, ep, ep.wrapping_index(2), ep.wrapping_index(1), 0x15);
-    if g::<u8>(HALF_SHOULDER_ROTATION).read() != 0 {
+    if HALF_SHOULDER_ROTATION.get() != 0 {
         e[0] = x(e[0]).fmul_m(0.5).to_f32();
     }
     matrix_from_euler(a, e[0].to_bits(), e[2].to_bits(), e[1].to_bits(), 0x15);

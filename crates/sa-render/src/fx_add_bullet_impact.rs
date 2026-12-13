@@ -12,14 +12,14 @@ use sa_world::bindings::fx_prt_mult_ctor;
 use sa_world::bindings::fx_add_sparks;
 use sa_world::world::common::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+pub use sa_pop::globals::SYS_DUST;
+pub use sa_world::globals::SYS_SMOKE;
 
 sa_core::globals! {
     list GLOBALS;
 }
 
 sa_core::global_parts! {
-    pub static SYS_DUST @ 0xA9AE18: GPtr<u8> = in sa_core::gameinit::FX;
-    pub static SYS_SMOKE @ 0xA9AE24: GPtr<u8> = in sa_core::gameinit::FX;
 }
 
 orig! {

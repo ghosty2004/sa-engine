@@ -18,6 +18,7 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_core::orig;
 use sa_math::x87::X87;
+use sa_anim::globals::SKIP_B;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -35,8 +36,6 @@ const K_HALF: u32 = 0x3F00_0000;
 /// `ModelIndices` slots read as int16 by the property pickups: 0x8CD5E8 (locked), 0x8CD5EC (for sale).
 const MI_PROPERTY_LOCKED: usize = 0x8CD5E8;
 const MI_PROPERTY_FORSALE: usize = 0x8CD5EC;
-/// `CCutsceneMgr::ms_wasCutsceneSkipped` (byte) 0xB5F854.
-const WAS_CUTSCENE_SKIPPED: usize = 0xB5F854;
 /// Byte 0x96918B (`CCheat::m_aCheatsActive[0x5B]`, the taxi nitro cheat, cleared by 0572).
 const TAXI_NITRO_CHEAT: usize = 0x96918B;
 /// The Hunter gun offset `CVector` FIRE_HUNTER_GUN copies (`.data` 0x8D3394).
@@ -539,9 +538,9 @@ pub fn process_commands_1300_to_1399(s: Scr, command: u32) -> i8 {
             object_at_ref(pool(OBJECT_POOL), spi(0)).byte_add(0x2F).write(sp(1) as u8);
             0
         }
-        // 056A WAS_CUTSCENE_SKIPPED (0x48DA3C, gr: unregistered): no operands; flag = byte 0xB5F854 != 0.
+        // 056A SKIP_B.ptr().addr() (0x48DA3C, gr: unregistered): no operands; flag = byte 0xB5F854 != 0.
         0x056A => {
-            let b = GPtr::<u8>::from_addr(WAS_CUTSCENE_SKIPPED).read() != 0;
+            let b = SKIP_B.get() != 0;
             set_flag(s, b);
             0
         }

@@ -8,18 +8,16 @@ use sa_core::hook;
 
 use crate::common::{rd, wr};
 use sa_core::rdata::STR_PARTICLE;
+pub use sa_world::globals::CORONA_TEXTURES;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `gpCoronaTexture[10]` (RwTexture*)
-    pub static CORONA_TEXTURES @ 0xC3E000: [GPtr<u8>; 10] = [GPtr::NULL; 10];
     /// `CCoronas::NumCoronas`
     pub static NUM_CORONAS @ 0xC3E038: u32 = 0;
     /// `CCoronas::aCoronas[64]` (CRegisteredCorona)
     pub static CORONAS @ 0xC3E058: [u8; 64 * 0x3C] = [0; 64 * 0x3C];
 }
 
-const TEXTURES: usize = 0xC3E000;
 const CORONAS_BASE: usize = 0xC3E058;
 /// The corona texture names and masks (10 x 0x1A chars each) and "particle" (0x85C648).
 const TEX_NAMES: usize = 0x8D4950;
@@ -39,7 +37,7 @@ pub use sa_stream::bindings::set_current_txd;
 pub fn init() {
     push_current_txd();
     set_current_txd(find_txd_slot(STR_PARTICLE.ptr().cast()));
-    let tex = GPtr::<GPtr<u8>>::from_addr(TEXTURES);
+    let tex = CORONA_TEXTURES.ptr().cast::<GPtr<u8>>();
     let mut i = 0;
     while i < 10 {
         let slot = tex.wrapping_index(i);
@@ -62,7 +60,7 @@ pub fn init() {
 /// `CCoronas::Shutdown()` (0x6FAB00): destroys and clears every loaded corona texture.
 #[hook(addr = 0x6FAB00, conv = cdecl, name = "CCoronas::Shutdown", expect = "56 BE 00 E0 C3 00")]
 pub fn shutdown() {
-    let tex = GPtr::<GPtr<u8>>::from_addr(TEXTURES);
+    let tex = CORONA_TEXTURES.ptr().cast::<GPtr<u8>>();
     let mut i = 0;
     while i < 10 {
         let t = tex.wrapping_index(i).read();

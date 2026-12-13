@@ -3,19 +3,23 @@
 //! repeated value); objects nobody has named yet keep `UNKNOWN_<address>`.
 
 pub use sa_core::rdata::{ONE_HUNDRED_THOUSANDTH, ONE_OVER_448, THREE_HUNDRED_SIXTY};
+pub use sa_core::rdata::ONE_HUNDRED_TWENTY;
+pub use sa_core::rdata::MINUS_TWO_FIFTHS;
+pub use sa_core::rdata::TWO_OVER_PI;
+pub use sa_core::rdata::FOURTEEN;
+pub use sa_core::rdata::ONE_OVER_TWO_PI;
+pub use sa_core::rdata::ONE_HUNDRED_EIGHTY;
+pub use sa_core::rdata::HALF_A_DEGREE;
+pub use sa_core::rdata::TWO_THOUSAND;
+pub use sa_core::rdata::ZERO_POINT_040000003;
+pub use sa_core::rdata::FIVE_SIXTHS;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static ONE_HUNDRED_TWENTY @ 0x858BB0: f32 = 120.0;
-    pub static MINUS_TWO_FIFTHS @ 0x858F0C: f32 = -0.4;
     pub static TWENTY_TWO @ 0x858F8C: f32 = 22.0;
-    pub static TWO_OVER_PI @ 0x858FB8: f32 = 0.63661975;
-    pub static FOURTEEN @ 0x859030: f32 = 14.0;
     pub static TWO_HUNDRED_SEVENTY @ 0x859070: f32 = 270.0;
     pub static TEN_SEVENTHS @ 0x8594E8: f32 = 1.4285715;
     pub static ZERO_POINT_3333333 @ 0x8594EC: f32 = 0.3333333;
-    pub static ONE_OVER_TWO_PI @ 0x8594F0: f32 = 0.15915494;
-    pub static ONE_HUNDRED_EIGHTY @ 0x85A994: f32 = 180.0;
     pub static THREE_TWENTIETHS @ 0x862F54: f32 = 0.15;
     pub static ONE_FIFTH_862F58 @ 0x862F58: f32 = 0.2;
     pub static TWO_862F64 @ 0x862F64: f32 = 2.0;
@@ -37,13 +41,9 @@ sa_core::globals! {
     pub static ZERO_POINT_034285713 @ 0x8631C0: f32 = 0.034285713;
     pub static SIXTY_SEVEN_HUNDREDTHS @ 0x8631C8: f32 = 0.67;
     pub static MINUS_THIRTEEN_HUNDREDTHS @ 0x8631CC: f32 = -0.13;
-    pub static HALF_A_DEGREE @ 0x8631D4: f32 = 0.008726646;
     pub static ZERO_POINT_008726389 @ 0x8631D8: f32 = 0.008726389;
     pub static ONE_POINT_4142271 @ 0x8631E4: f32 = 1.4142271;
     pub static MINUS_ZERO_POINT_7071 @ 0x8631E8: f32 = f32::from_bits(0xBF35_0481);
-    pub static TWO_THOUSAND @ 0x8631F0: f32 = 2000.0;
-    pub static ZERO_POINT_040000003 @ 0x863244: f32 = 0.040000003;
-    pub static FIVE_SIXTHS @ 0x863278: f32 = 0.8333333;
     pub static MINUS_TWO_HUNDRED_FIFTY_FIVE @ 0x86327C: f32 = -255.0;
     pub static ZERO_POINT_00028 @ 0x863280: f32 = 0.00028;
     pub static ZERO_POINT_EIGHT_NINE_FIVE @ 0x863250: f32 = 0.895;

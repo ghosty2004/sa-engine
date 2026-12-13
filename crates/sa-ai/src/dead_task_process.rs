@@ -16,15 +16,15 @@ use sa_anim::views::PedIkFlags;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::ZERO_POINT_75000006;
+use sa_core::rdata::MINUS_ZERO_POINT_00015;
+use sa_core::rdata::ZERO_POINT_00015;
+use sa_pop::globals::BLOOD_POOL_TEX;
 
-/// -1.0f
-const K_MINUS_ONE: usize = 0x858C1C;
-/// 1.0f
-const K_ONE: usize = 0x858624;
 /// `_CIasin`
 const CI_ASIN: usize = 0x821E70;
-/// `gpBloodPoolTex`
-const BLOOD_POOL_TEX: usize = 0xC40400;
 
 use sa_world::bindings::anim_blend_animation;
 use crate::bindings::event_dead_ped_ctor;
@@ -55,19 +55,13 @@ orig! {
 
 use sa_core::field::ptr_of as local;
 
-use sa_core::field::gf as k;
-
 use sa_world::world::common::entity_pos as pos_of;
 use crate::views::EventGroup;
 use crate::views::{TaskSimpleDead, TaskSimpleDeadFlags};
 use sa_core::view::View;
 use sa_world::views::Ped;
 
-/// MSVC's u32 → x87: `fild dword` and + 2^32 (0x858C54) when the sign bit is set.
-fn x_of_u32(v: u32) -> X87 {
-    let r = xi(v as i32);
-    if (v as i32) < 0 { r.fadd_m(k(0x858C54)) } else { r }
-}
+use sa_world::world::tree_wind::fild_unsigned as x_of_u32;
 
 /// Whether player `i` (`FindPlayerPed`) is the ped whose +0x71C is `ped`.
 fn player_targets(ped: GPtr<u8>) -> bool {
@@ -80,9 +74,9 @@ fn player_targets(ped: GPtr<u8>) -> bool {
 /// `asin` of `v` clamped to [-1, 1] the original's way (`fld -1.0; fcomp`: `-1 > v` gives -1.0; else `fld 1.0;
 /// fcomp`: `1 < v` gives 1.0; else `v` through an f32 stack slot), stored as an f32.
 fn clamped_asin(v: X87) -> f32 {
-    let a = if !x(k(K_MINUS_ONE)).fcom(v).test_any(0x41) {
+    let a = if !x(MINUS_ONE.get()).fcom(v).test_any(0x41) {
         -1.0f32
-    } else if x(k(K_ONE)).fcom(v).test_parity(0x05) {
+    } else if x(ONE.get()).fcom(v).test_parity(0x05) {
         f32_of(v)
     } else {
         1.0
@@ -205,9 +199,9 @@ impl TaskSimpleDead {
         let r = if t < 2000 {
             x(ZERO.get())
         } else if t > 7000 {
-            x(k(0x85B900))
+            x(ZERO_POINT_75000006.get())
         } else {
-            x_of_u32(t - 2000).fmul_m(k(0x86DECC))
+            x_of_u32(t - 2000).fmul_m(ZERO_POINT_00015.get())
         };
         let r2 = r.fmul(r);
         let list = ped.intelligence().read().byte_add(0x130);
@@ -245,11 +239,11 @@ impl TaskSimpleDead {
         if self.flags_c().byte(0).read() & 4 != 0 || localisation_blood() == 0 {
             return;
         }
-        let tex = g::<u32>(BLOOD_POOL_TEX).read();
+        let tex = BLOOD_POOL_TEX.get();
         if t2 < 5000 {
             let v = x_of_u32(t2);
-            let side_y = f32_of(x(k(0x86DEC8)).fmul(v)).to_bits();
-            let front_x = f32_of(v.fmul_m(k(0x86DECC))).to_bits();
+            let side_y = f32_of(x(MINUS_ZERO_POINT_00015.get()).fmul(v)).to_bits();
+            let front_x = f32_of(v.fmul_m(ZERO_POINT_00015.get())).to_bits();
             shadows_store_static_shadow((self.ptr().addr() as u32).wrapping_add(0x11), 1, tex, local(&mut pos), f32::from_bits(front_x).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(side_y).to_bits(),
                                         0xFF, 200, 0, 0, f32::from_bits(0x4080_0000).to_bits(), f32::from_bits(0x3F80_0000).to_bits(), f32::from_bits(0x4220_0000).to_bits(), 0, f32::from_bits(0).to_bits());
         } else {

@@ -9,7 +9,7 @@ use sa_core::mem::GPtr;
 use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
-use super::common::{ftol32, g, rd, wr, xi};
+use super::common::{ftol32, rd, wr, xi};
 
 use sa_core::bindings::list_add_item;
 use sa_core::bindings::list_remove_item;
@@ -17,6 +17,8 @@ use crate::bindings::world_remove;
 use crate::bindings::furniture_group_init;
 use crate::bindings::furniture_load_furniture as load_furniture;
 use crate::world::object::NO_TEMP_OBJECTS;
+use crate::globals::CURR_FURNITURE_ID;
+use crate::globals::CURR_SUB_GROUP_ID;
 orig! {
     /// the deleting destructor (vtable +0)
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -30,8 +32,8 @@ orig! {
        route = "split", hazards = "heap-writes",
        note = "LoadFurniture reads furnitur.dat (file I/O): one-time initialiser")]
 pub fn furniture_manager_init(this: GPtr<u8>) -> i32 {
-    g::<u16>(0xBA_B37C).write(0);
-    g::<u16>(0xBA_B378).write(0);
+    CURR_SUB_GROUP_ID.set(0);
+    CURR_FURNITURE_ID.set(0);
     for k in 0..0x200 {
         list_add_item(this.byte_add(0x206C), this.byte_add(0x6C + 0x10 * k));
     }

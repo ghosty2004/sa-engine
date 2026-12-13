@@ -56,6 +56,14 @@ use sa_world::views::PedFlags;
 use sa_world::views::PedFlags3;
 use crate::views::{TaskComplexGoToPointAiming, TaskComplexGoToPointAimingFlags, TaskComplexGoToPointShooting, TaskComplexInWater, TaskComplexSeekCoverUntilTargetDead, TaskComplexUseClosestFreeScriptedAttractor, TaskComplexUseScriptedAttractor, TaskInteriorBeInHouse, TaskInteriorBeInOffice, TaskInteriorBeInShop, TaskInteriorShopKeeper, TaskSimpleAffectSecondaryBehaviour, TaskSimpleDrownInCar};
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ONE_AT_86FC2C;
+use sa_core::rdata::HALF_AT_86FC78;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_core::rdata::ONE_AT_870874;
+use sa_core::rdata::HALF_AT_870878;
+use crate::globals::CLIMB_MIN_FOR_STRETCH_GRAB;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CCarEnterExit::ComputeOppositeDoorFlag(const CVehicle*, int32 door, bool)` (0x64E610, AL)
     fn compute_opposite_door_flag(v: GPtr<u8>, door: i32, b: u32) -> u8 = cdecl 0x64E610 => unported;
@@ -81,6 +89,12 @@ orig! {
     fn go_to_point_aiming_create_sub_task(t: GPtr<u8>, ty: i32) -> GPtr<u8> = thiscall 0x6688D0 => unported;
     /// `CTaskComplexSeekCoverUntilTargetDead::GetTargetPed()` (0x622CC0)
     fn seek_cover_get_target_ped(t: GPtr<u8>) -> GPtr<u8> = thiscall 0x622CC0 => crate::group_scan_loops::seek_cover_until_target_dead_get_target_ped;
+}
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_LateralForceMagnitude`
+    pub(crate) static LATERAL_FORCE_MAGNITUDE @ 0x8D2F18: f32 = 6.0;
 }
 
 #[hook]
@@ -110,7 +124,7 @@ impl TaskComplexFollowLeaderInFormation {
                 let t = if m.is_null() {
                     GPtr::NULL
                 } else {
-                    let (r1, r2) = (g::<u32>(0x86FC2C).read(), g::<u32>(0x86FC30).read());
+                    let (r1, r2) = (ONE_AT_86FC2C.ptr().cast::<u32>().read(), g::<u32>(0x86FC30).read());
                     seek_entity_xy_offset_ctor(m, self.leader().get().ptr(), 0xC350, 0x3E8, r1, 0x40000000, r2, 0, 1)
                 };
                 for k in 0..3 {
@@ -138,7 +152,7 @@ impl TaskComplexFollowLeaderInFormation {
         if other == ped.ptr() {
             other = membership_get_leader(self.group().get().ptr().byte_add(8));
         }
-        let (rate, tol) = (|| g::<u32>(0x86FC7C).read(), || g::<u32>(0x86FC80).read());
+        let (rate, tol) = (|| HEADING_A.get(), || HEADING_B.get());
         if !other.is_null() && general_random_int_in_range(0, 0x32) == 0x14 {
             let mut a = [0f32; 3];
             let op = entity_pos(other).cast::<f32>();
@@ -242,7 +256,7 @@ impl TaskComplexSeekCoverUntilTargetDead {
         wr::<u32>(seek, 0x48, 0x4049_0FDB);
         sequence_add_task(seq, seek);
         let turn = new_task(0x28, |m| {
-            let (a, b) = (g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read());
+            let (a, b) = (HEADING_A.get(), HEADING_B.get());
             turn_to_face_entity_ctor(m, rd::<GPtr<u8>>(target_slot, 0), a, b)
         });
         sequence_add_task(seq, turn);
@@ -353,7 +367,7 @@ impl TaskInteriorBeInShop {
                     raise_use_info_event(ped.into(), info, interior);
                 } else {
                     ik_look_at(
-                        g::<u8>(0xC15448), g::<u8>(0x870280), ped, GPtr::NULL, 0xBB8, -1, interior.byte_add(4), 1, 0.25, 0x1F4,
+                        G_IK_CHAIN_MAN.ptr().cast::<u8>(), g::<u8>(0x870280), ped, GPtr::NULL, 0xBB8, -1, interior.byte_add(4), 1, 0.25, 0x1F4,
                         3, 0,
                     );
                 }
@@ -575,8 +589,8 @@ impl TaskSimpleSwim {
             let dy = x(self.pos().y().read()).fsub_m(p.wrapping_index(1).read());
             let dx = x(self.pos().x().read()).fsub_m(p.read());
             ped.aiming_rotation().write(dx.fchs().fpatan(dy).to_f32());
-            let far = g::<f32>(0x870874).read();
-            let thr = if ped_is_player(ped.ptr()) != 0 { g::<f32>(0x870878).read() } else { far };
+            let far = ONE_AT_870874.get();
+            let thr = if ped_is_player(ped.ptr()) != 0 { HALF_AT_870878.get() } else { far };
             if !self.target_dist_2d(ped.ptr()).fcom(x(thr)).test_any(0x41) {
                 self.swim_state().write(1);
                 let follow = self.ped().get().ptr();
@@ -1067,7 +1081,7 @@ impl TaskComplexInWater {
         }
         ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 0x200));
         let pz = entity_pos(ped.ptr()).cast::<f32>().wrapping_index(2).read();
-        let low = !x(rd::<f32>(sub, 0x44)).fsub_m(pz).fcom(x(g::<f32>(0x8D2F34).read())).test_parity(5);
+        let low = !x(rd::<f32>(sub, 0x44)).fsub_m(pz).fcom(x(CLIMB_MIN_FOR_STRETCH_GRAB.get())).test_parity(5);
         let height = (ped.ptr().addr() as u32 & 0xFFFF_FF00) | if low { 2 } else { 1 };
         new_task(0x30, |m| {
             climb_ctor(m, rd::<GPtr<u8>>(sub, 0x38), sub.byte_add(0x3C), rd::<u32>(sub, 0x48), u32::from(rd::<u8>(sub, 0x4C)), height, 0)
@@ -1095,7 +1109,7 @@ impl TaskComplexWalkRoundFire {
         let (mut new_target, mut detour) = ([0u32; 3], [0u32; 3]);
         let dp = GPtr::from_raw(detour.as_mut_ptr()).cast::<u8>();
         geom_compute_route_round_sphere(ped, sp, self.initial_ped_pos().ptr(), self.target_pos().ptr(), GPtr::from_raw(new_target.as_mut_ptr()).cast(), dp);
-        new_task(0x30, |m| go_to_point_ctor(m, self.move_state().read() as u32, dp, g::<u32>(0x86FC78).read(), 0, 0))
+        new_task(0x30, |m| go_to_point_ctor(m, self.move_state().read() as u32, dp, HALF_AT_86FC78.ptr().cast::<u32>().read(), 0, 0))
     }
 }
 
@@ -1231,7 +1245,7 @@ impl TaskComplexFallToDeath {
     #[hook(addr = 0x679120, conv = thiscall, name = "CTaskComplexFallToDeath::CreateFirstSubTask", expect = "6A FF 68 2B 60 84 00",
            route = "L2", hazards = "heap-writes")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        let k = || g::<f32>(0x8D2F18).read();
+        let k = || LATERAL_FORCE_MAGNITUDE.get();
         let fx = x(k()).fmul_m(self.posn().x().read()).to_f32();
         let fy = x(k()).fmul_m(self.posn().y().read()).to_f32();
         let fz = g::<f32>(if self.flags().read().bits() & 8 != 0 { 0x8D2F14 } else { 0x8D2F10 }).read();

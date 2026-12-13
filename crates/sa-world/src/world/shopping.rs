@@ -11,14 +11,17 @@ use sa_core::{hook, orig};
 
 use super::common::{ftol32, g, rd, wr, x, xi};
 use super::cworld::{PLAYERS, PLAYER_INFO_SIZE, PLAYER_IN_FOCUS};
+use sa_core::shared_globals::STR_SECTION_DELIMS;
+use sa_core::rdata::MODE_READ;
+use crate::globals::HAS_BOUGHT;
+use crate::globals::SECTION_LOADED;
+use crate::globals::NUM_PRICES;
+use crate::globals::NUM_PRICE_MODIFIERS;
+use crate::globals::SHOP_LOADED_NAME;
 
 const NUM_KEYS: i32 = 0x230;
-const KEYS: usize = 0xA97D90;
-const HAS_BOUGHT: usize = 0xA972A0;
 const PRICES: usize = 0xA986F0;
-const NUM_PRICES: usize = 0xA9A7CC;
 const SECTION_NAMES: usize = 0x8A61D8;
-const PRICE_MODIFIERS: usize = 0x8A6204;
 
 sa_core::globals! {
     list GLOBALS;
@@ -30,22 +33,26 @@ sa_core::globals! {
     pub static STORED_CLOTHES @ 0xA9A810: [u32; 30] = [0; 30];
     /// `CShopping::ms_numBuyableItems` (0xA9A310)
     pub static NUM_BUYABLE_ITEMS @ 0xA9A310: i32 = 0;
+    pub(crate) static STR_SECTION @ 0x85A514: u8 = 115;
+    pub(crate) static STR_STATS_DELIMS @ 0x85A51C: u8 = 32;
+    pub(crate) static STR_PRICES @ 0x85A520: u8 = 112;
+    pub(crate) static STR_SHOPPING_DAT @ 0x85A528: u8 = 100;
+    pub(crate) static STR_ITEM @ 0x85A540: u8 = 105;
+    pub(crate) static STR_TYPE @ 0x85A548: u8 = 116;
+    pub(crate) static STR_SHOPS @ 0x85A550: u8 = 115;
+    pub(crate) static STR_BOUGHT @ 0x85A558: u8 = 98;
+    /// `gPriceMultipliers`
+    pub(crate) static PRICE_MODIFIERS @ 0x8A6204: f32 = 1.0;
+    /// `ms_statModifiers`
+    pub(crate) static STAT_MODIFIERS @ 0xA974D0: i8 = 0;
+    /// `ms_keys`
+    pub(crate) static KEYS @ 0xA97D90: u32 = 0;
+    /// `ms_shopContents`
+    pub(crate) static SHOP_CONTENTS @ 0xA9A318: u32 = 0;
+    /// `ms_numItemsInShop`
+    pub(crate) static NUM_ITEMS_IN_SHOP @ 0xA9A7F0: i32 = 0;
 }
 
-/// `CShopping::ms_statModifiers` (0xA974D0): 4 bytes per buyable item (stat, change, stat, change).
-const STAT_MODIFIERS: usize = 0xA974D0;
-/// `"section"` (0x85A514)
-const STR_SECTION: usize = 0x85A514;
-/// `" \t"` (0x85A510): the section-line token delimiters
-const STR_SECTION_DELIMS: usize = 0x85A510;
-/// `" \t,"` (0x85A51C): the stats-line token delimiters
-const STR_STATS_DELIMS: usize = 0x85A51C;
-/// `"prices"` (0x85A520)
-const STR_PRICES: usize = 0x85A520;
-/// `"data\shopping.dat"` (0x85A528)
-const STR_SHOPPING_DAT: usize = 0x85A528;
-/// `"r"` (0x85A53C)
-const STR_MODE_R: usize = 0x85A53C;
 
 pub use sa_core::bindings::stricmp;
 use sa_core::bindings::atol;
@@ -65,7 +72,7 @@ fn is_end(line: GPtr<u8>) -> bool {
 
 fn key_index(key: u32) -> i32 {
     for i in 0..NUM_KEYS {
-        if g::<u32>(KEYS).wrapping_index(i).read() == key {
+        if KEYS.ptr().wrapping_index(i).read() == key {
             return i;
         }
     }
@@ -73,7 +80,7 @@ fn key_index(key: u32) -> i32 {
 }
 
 fn find_item_index(key: u32) -> i32 {
-    let n = g::<i32>(NUM_PRICES).read();
+    let n = NUM_PRICES.get();
     for i in 0..n.max(0) {
         if g::<u32>(PRICES + i as usize * 0x18).read() == key {
             return i;
@@ -139,7 +146,7 @@ pub fn find_item(key: u32) -> i32 {
 pub fn get_price(key: u32) -> i32 {
     let i = find_item_index(key);
     let lvl = super::zones::CURR_LEVEL.get();
-    let m = g::<f32>(PRICE_MODIFIERS).wrapping_index(lvl).read();
+    let m = PRICE_MODIFIERS.ptr().wrapping_index(lvl).read();
     ftol32(xi(rd::<i32>(item(i), 4)).fmul(x(m)))
 }
 
@@ -198,14 +205,14 @@ pub fn restore_clothes_state() {
 /// (an unknown key reads the byte before the table).
 #[hook(addr = 0x49B5E0, conv = cdecl, name = "CShopping::HasPlayerBought", expect = "E9 8B 01 0D 01")]
 pub fn has_player_bought(key: u32) -> u8 {
-    g::<u8>(HAS_BOUGHT).byte_add(key_index(key) as isize).read()
+    HAS_BOUGHT.ptr().byte_add(key_index(key) as isize).read()
 }
 
 /// `CShopping::SetPlayerHasBought(uint32 key)` (stub 0x49B610 → 0x156F3D0): bought byte = 1 (an unknown
 /// key writes the byte before the table, original).
 #[hook(addr = 0x49B610, conv = cdecl, name = "CShopping::SetPlayerHasBought", expect = "E9 BB 3D 0D 01")]
 pub fn set_player_has_bought(key: u32) {
-    g::<u8>(HAS_BOUGHT).byte_add(key_index(key) as isize).write(1);
+    HAS_BOUGHT.ptr().byte_add(key_index(key) as isize).write(1);
 }
 
 /// `CShopping::FindSection(FILESTREAM file, const char* name)` (stub 0x49AE70 → 0x15659E0, cdecl). Reads
@@ -223,11 +230,11 @@ pub fn find_section(file: GPtr<u8>, name: GPtr<u8>) -> u32 {
     while !line.is_null() {
         let c = line.read();
         if c != b'#' && c != 0 {
-            let r = strncmp(line, g::<u8>(STR_SECTION), 7);
+            let r = strncmp(line, STR_SECTION.ptr(), 7);
             if r == 0 {
                 depth += 1;
-                strtok(line, g::<u8>(STR_SECTION_DELIMS));
-                let tok = strtok(GPtr::NULL, g::<u8>(STR_SECTION_DELIMS));
+                strtok(line, STR_SECTION_DELIMS.ptr());
+                let tok = strtok(GPtr::NULL, STR_SECTION_DELIMS.ptr());
                 if depth == 1 && stricmp(name, tok) == 0 {
                     return 1;
                 }
@@ -256,9 +263,9 @@ pub fn get_next_section(file: GPtr<u8>) -> GPtr<u8> {
     while !line.is_null() {
         let c = line.read();
         if c != b'#' && c != 0 {
-            if strncmp(line, g::<u8>(STR_SECTION), 7) == 0 {
-                strtok(line, g::<u8>(STR_SECTION_DELIMS));
-                return strtok(GPtr::NULL, g::<u8>(STR_SECTION_DELIMS));
+            if strncmp(line, STR_SECTION.ptr(), 7) == 0 {
+                strtok(line, STR_SECTION_DELIMS.ptr());
+                return strtok(GPtr::NULL, STR_SECTION_DELIMS.ptr());
             }
             if is_end(line) {
                 break;
@@ -283,10 +290,10 @@ pub fn get_next_section(file: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "uninit-locals", recs = "grove-walk",
        note = "file I/O; one-time loader")]
 pub fn load_stats() {
-    let f = open_file(g::<u8>(STR_SHOPPING_DAT), g::<u8>(STR_MODE_R));
-    find_section(f, g::<u8>(STR_PRICES));
+    let f = open_file(STR_SHOPPING_DAT.ptr(), MODE_READ.ptr().cast::<u8>());
+    find_section(f, STR_PRICES.ptr());
     NUM_BUYABLE_ITEMS.set(0);
-    let d = || g::<u8>(STR_STATS_DELIMS);
+    let d = || STR_STATS_DELIMS.ptr();
     let mut key: u32 = 0;
     let mut name = get_next_section(f);
     while !name.is_null() {
@@ -315,8 +322,8 @@ pub fn load_stats() {
                     }
                 }
                 let n = NUM_BUYABLE_ITEMS.get();
-                g::<u32>(KEYS).wrapping_index(n).write(key);
-                g::<u8>(HAS_BOUGHT).byte_add(n as isize).write(0);
+                KEYS.ptr().wrapping_index(n).write(key);
+                HAS_BOUGHT.ptr().byte_add(n as isize).write(0);
                 strtok(GPtr::NULL, d());
                 if (4..=6).contains(&sec) {
                     strtok(GPtr::NULL, d());
@@ -328,7 +335,7 @@ pub fn load_stats() {
                 let b = strtok(GPtr::NULL, d());
                 let cc = strtok(GPtr::NULL, d());
                 let dd = strtok(GPtr::NULL, d());
-                let m = g::<u8>(STAT_MODIFIERS).byte_add(n as isize * 4);
+                let m = STAT_MODIFIERS.ptr().cast::<u8>().byte_add(n as isize * 4);
                 m.write(get_changing_stat_index(a) as u8);
                 m.byte_add(2).write(get_changing_stat_index(cc) as u8);
                 let bv = atol(b);
@@ -344,19 +351,7 @@ pub fn load_stats() {
     close_file(f);
 }
 
-/// `ms_priceSectionLoaded` (0xA9A7C8), `ms_numPriceModifiers` (0xA9A7D0), `ms_shopLoaded` (0xA9A7D8, a string),
-/// `ms_numItemsInShop` (0xA9A7F0), `ms_shopContents` (0xA9A318), `ms_priceModifiers` (0xA98650, key / price).
-const SECTION_LOADED: usize = 0xA9_A7C8;
-const NUM_PRICE_MODIFIERS: usize = 0xA9_A7D0;
-const SHOP_LOADED_NAME: usize = 0xA9_A7D8;
-const NUM_ITEMS_IN_SHOP: usize = 0xA9_A7F0;
-const SHOP_CONTENTS: usize = 0xA9_A318;
 const PRICE_MODIFIER_TABLE: usize = 0xA9_8650;
-/// `"shops"` (0x85A550), `"bought"` (0x85A558), `"type"` (0x85A548), `"item"` (0x85A540).
-const STR_SHOPS: usize = 0x85_A550;
-const STR_BOUGHT: usize = 0x85_A558;
-const STR_TYPE: usize = 0x85_A548;
-const STR_ITEM: usize = 0x85_A540;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8).
 const MODEL_INFOS: usize = 0xA9_B0C8;
 
@@ -453,22 +448,22 @@ pub fn is_valid_mod_for_vehicle(key: u32, veh: GPtr<u8>) -> u8 {
        note = "file I/O (shopping.dat), streams the section's animation block")]
 pub fn load_prices(name: GPtr<u8>) {
     let sec = get_price_section_from_name(name);
-    let loaded = g::<i32>(SECTION_LOADED).read();
+    let loaded = SECTION_LOADED.get();
     if sec == loaded {
         return;
     }
     if loaded != 0 {
         super::misc2::remove_loaded_prices();
     }
-    g::<i32>(SECTION_LOADED).write(sec);
-    g::<i32>(NUM_PRICES).write(0);
-    g::<i32>(NUM_ITEMS_IN_SHOP).write(0);
+    SECTION_LOADED.set(sec);
+    NUM_PRICES.set(0);
+    NUM_ITEMS_IN_SHOP.set(0);
     timer_suspend();
-    let f = open_file(g::<u8>(STR_SHOPPING_DAT), g::<u8>(STR_MODE_R));
-    if find_section(f, g::<u8>(STR_PRICES)) & 0xFF != 0 {
+    let f = open_file(STR_SHOPPING_DAT.ptr(), MODE_READ.ptr().cast::<u8>());
+    if find_section(f, STR_PRICES.ptr()) & 0xFF != 0 {
         find_section(f, name);
     }
-    let d = || g::<u8>(STR_STATS_DELIMS);
+    let d = || STR_STATS_DELIMS.ptr();
     let mut line = load_line(f);
     while !line.is_null() {
         let c = line.read();
@@ -477,12 +472,12 @@ pub fn load_prices(name: GPtr<u8>) {
                 break;
             }
             let tok = strtok(line, d());
-            let key = get_key_call(tok, g::<i32>(SECTION_LOADED).read());
-            let it = || item(g::<i32>(NUM_PRICES).read());
+            let key = get_key_call(tok, SECTION_LOADED.get());
+            let it = || item(NUM_PRICES.get());
             wr::<u32>(it(), 0, key);
             let tag = strtok(GPtr::NULL, d());
             crt_strncpy(it().byte_add(0x10), tag, 8);
-            match g::<i32>(SECTION_LOADED).read() {
+            match SECTION_LOADED.get() {
                 4 | 5 => {
                     let a = strtok(GPtr::NULL, d());
                     let b = strtok(GPtr::NULL, d());
@@ -508,19 +503,19 @@ pub fn load_prices(name: GPtr<u8>) {
             }
             let p = it();
             wr::<i32>(p, 4, atol(strtok(GPtr::NULL, d())));
-            let n = g::<i32>(NUM_PRICE_MODIFIERS).read();
+            let n = NUM_PRICE_MODIFIERS.get();
             for k in 0..n.max(0) as isize {
                 let m = g::<u8>(PRICE_MODIFIER_TABLE).byte_add(8 * k);
                 if rd::<u32>(p, 0) == rd::<u32>(m, 0) {
                     wr::<u32>(p, 4, rd::<u32>(m, 4));
                 }
             }
-            g::<i32>(NUM_PRICES).write(g::<i32>(NUM_PRICES).read().wrapping_add(1));
+            NUM_PRICES.set(NUM_PRICES.get().wrapping_add(1));
         }
         line = load_line(f);
     }
     close_file(f);
-    let sname = g::<GPtr<u8>>(SECTION_NAMES).wrapping_index(g::<i32>(SECTION_LOADED).read()).read();
+    let sname = g::<GPtr<u8>>(SECTION_NAMES).wrapping_index(SECTION_LOADED.get()).read();
     let b = get_animation_block_index(sname);
     if b != -1 {
         streaming_request_model(b.wrapping_add(0x63E7), 0x1A);
@@ -544,7 +539,7 @@ fn bytes_eq5(a: GPtr<u8>, b: GPtr<u8>) -> bool {
        route = "L2", hazards = "heap-writes",
        note = "file I/O (shopping.dat); the bought path leaves CTimer suspended (original)")]
 pub fn load_shop(name: GPtr<u8>) {
-    let shop = g::<u8>(SHOP_LOADED_NAME);
+    let shop = SHOP_LOADED_NAME.ptr();
     if stricmp(name, shop) == 0 {
         return;
     }
@@ -558,27 +553,27 @@ pub fn load_shop(name: GPtr<u8>) {
         i += 1;
     }
     timer_suspend();
-    g::<i32>(NUM_ITEMS_IN_SHOP).write(0);
-    if stricmp(name, g::<u8>(STR_BOUGHT)) == 0 {
-        let n = g::<i32>(NUM_PRICES).read();
+    NUM_ITEMS_IN_SHOP.set(0);
+    if stricmp(name, STR_BOUGHT.ptr()) == 0 {
+        let n = NUM_PRICES.get();
         if n > 0 {
-            let mut count = g::<i32>(NUM_ITEMS_IN_SHOP).read();
+            let mut count = NUM_ITEMS_IN_SHOP.get();
             for k in 0..n {
                 let key = rd::<u32>(item(k), 0);
-                if g::<u8>(HAS_BOUGHT).byte_add(key_index(key) as isize).read() != 0 {
-                    g::<u32>(SHOP_CONTENTS).wrapping_index(count).write(key);
+                if HAS_BOUGHT.ptr().byte_add(key_index(key) as isize).read() != 0 {
+                    SHOP_CONTENTS.ptr().wrapping_index(count).write(key);
                     count += 1;
                 }
             }
-            g::<i32>(NUM_ITEMS_IN_SHOP).write(count);
+            NUM_ITEMS_IN_SHOP.set(count);
         }
         return;
     }
-    let f = open_file(g::<u8>(STR_SHOPPING_DAT), g::<u8>(STR_MODE_R));
-    if find_section(f, g::<u8>(STR_SHOPS)) & 0xFF != 0 {
+    let f = open_file(STR_SHOPPING_DAT.ptr(), MODE_READ.ptr().cast::<u8>());
+    if find_section(f, STR_SHOPS.ptr()) & 0xFF != 0 {
         find_section(f, name);
     }
-    let d = || g::<u8>(STR_SECTION_DELIMS);
+    let d = || STR_SECTION_DELIMS.ptr();
     let mut line = load_line(f);
     while !line.is_null() {
         let c = line.read();
@@ -587,7 +582,7 @@ pub fn load_shop(name: GPtr<u8>) {
                 break;
             }
             let tok = strtok(line, d());
-            if bytes_eq5(g::<u8>(STR_TYPE), tok) {
+            if bytes_eq5(STR_TYPE.ptr(), tok) {
                 let t = strtok(GPtr::NULL, d());
                 let mut buf = [0u8; 0x100];
                 let mut k = 0usize;
@@ -600,15 +595,15 @@ pub fn load_shop(name: GPtr<u8>) {
                     k += 1;
                 }
                 load_prices_call(GPtr::from_raw(buf.as_mut_ptr()));
-            } else if bytes_eq5(g::<u8>(STR_ITEM), tok) {
+            } else if bytes_eq5(STR_ITEM.ptr(), tok) {
                 let t = strtok(GPtr::NULL, d());
-                let key = get_key_call(t, g::<i32>(SECTION_LOADED).read());
-                if g::<i32>(SECTION_LOADED).read() != 1
+                let key = get_key_call(t, SECTION_LOADED.get());
+                if SECTION_LOADED.get() != 1
                     || is_valid_mod_for_vehicle_call(key, find_player_vehicle(-1, 0)) != 0
                 {
-                    let n = g::<i32>(NUM_ITEMS_IN_SHOP).read();
-                    g::<u32>(SHOP_CONTENTS).wrapping_index(n).write(key);
-                    g::<i32>(NUM_ITEMS_IN_SHOP).write(n.wrapping_add(1));
+                    let n = NUM_ITEMS_IN_SHOP.get();
+                    SHOP_CONTENTS.ptr().wrapping_index(n).write(key);
+                    NUM_ITEMS_IN_SHOP.set(n.wrapping_add(1));
                 }
             }
         }
@@ -621,7 +616,7 @@ pub fn load_shop(name: GPtr<u8>) {
 
 /// Byte `k` of buyable item `index`'s stat modifiers (stat, change, stat, change), sign-extended.
 fn stat_modifier(index: i32, k: isize) -> i32 {
-    i32::from(g::<i8>(STAT_MODIFIERS).byte_add(index as isize * 4 + k).read())
+    i32::from(STAT_MODIFIERS.ptr().byte_add(index as isize * 4 + k).read())
 }
 
 /// `CShopping::UpdateStats(int32 index, bool increment)` (stub 0x49BEF0 -> 0x156B6F0, cdecl): both stat modifiers of
@@ -706,7 +701,7 @@ pub fn buy(key: u32, _extra_info: i32) {
     let budget = xi(price).to_f32().to_bits();
     let modify = |stat: u32, v: u32| super::stats::modify_stat(stat, v);
     modify(0x3E, budget);
-    g::<u8>(HAS_BOUGHT).byte_add(index as isize).write(1);
+    HAS_BOUGHT.ptr().byte_add(index as isize).write(1);
     let own_clothes = || rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x480), 4);
     let ty = || rd::<i32>(price_item, 0xC);
     let take_off_worn = || {
@@ -715,7 +710,7 @@ pub fn buy(key: u32, _extra_info: i32) {
             update_stats_call(get_item_index(worn_key), 0);
         }
     };
-    match g::<i32>(SECTION_LOADED).read() {
+    match SECTION_LOADED.get() {
         1 => {
             modify(0x37, budget);
             buy_car_mod_call(key);

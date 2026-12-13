@@ -26,6 +26,8 @@ use sa_core::view::View;
 use crate::views::TaskLeanOnVehicle;
 use sa_anim::views::AnimBlendAssociation;
 use sa_world::views::Ped;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -87,7 +89,7 @@ impl TaskGoToVehicleAndLean {
             if t.is_null() {
                 return GPtr::NULL;
             }
-            return achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read());
+            return achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), HEADING_A.get(), HEADING_B.get());
         }
         let ty = task_get_type(self.sub_task().get().ptr());
         if ty != 0x386 && task_get_type(self.sub_task().get().ptr()) != 0xCB {

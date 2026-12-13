@@ -29,10 +29,12 @@ use crate::assoc::CLUMP_OFFSET;
 use crate::common::{g, rd, wr, x};
 use crate::sequence::{crt_free, get_uppercase_key, operator_new, operator_new_array, stricmp};
 use crate::views::AnimAssocDefinition;
+use sa_core::rdata::FMT_S;
+use sa_core::rdata::STR_END;
+pub use sa_core::shared_globals::ANIM_BLOCK_TABLE;
 
 pub const ANIMATIONS: usize = 0xB4EA40;
 pub const ANIM_BLOCKS: usize = 0xB5D4A0;
-pub const ASSOC_DEFS: usize = 0x8AA5A8;
 pub const ANIM_CACHE: usize = 0xB5EB20;
 pub const USED_HEAD: usize = ANIM_CACHE;
 pub const USED_TAIL: usize = ANIM_CACHE + 0xC;
@@ -51,8 +53,8 @@ sa_core::globals! {
     pub static ANIM_ASSOC_GROUPS @ 0xB4EA34: GPtr<u8> = GPtr::NULL;
     /// `CAnimManager::ms_AnimCache` (the list heads and the link array pointer at +0x30)
     pub static ANIM_CACHE_LIST @ 0xB5EB20: [u32; 13] = [0; 13];
-    /// `CAnimManager::ms_aAnimBlocks`, 180 `CAnimBlock`s ([`anim_blocks`])
-    pub static ANIM_BLOCK_TABLE @ 0xB5D4A0: [u32; 0x5A0] = [0; 0x5A0];
+    /// `ms_aAnimAssocDefinitions`
+    pub(crate) static ASSOC_DEFS @ 0x8AA5A8: u8 = 100;
 }
 
 /// `CAnimManager::ms_aAnimBlocks` as its 180 blocks.
@@ -131,7 +133,7 @@ fn group(i: i32) -> GPtr<u8> {
 }
 #[inline]
 fn def(i: i32) -> GPtr<u8> {
-    g::<u8>(ASSOC_DEFS).byte_add(i as isize * 0x30)
+    ASSOC_DEFS.ptr().byte_add(i as isize * 0x30)
 }
 #[inline]
 fn clump_data(clump: GPtr<u8>) -> GPtr<u8> {
@@ -230,13 +232,13 @@ pub fn get_animation_hash(hash: u32, blk: AnimBlock) -> GPtr<u8> {
 /// `CAnimManager::GetAnimGroupName(int32)` (0x4D3A20): `&defs[i].groupName`.
 #[hook(addr = 0x4D3A20, conv = cdecl, name = "CAnimManager::GetAnimGroupName", expect = "8B 44 24 04 8D 04 40")]
 pub fn get_anim_group_name(i: i32) -> u32 {
-    (i.wrapping_mul(0x30) as u32).wrapping_add(ASSOC_DEFS as u32)
+    (i.wrapping_mul(0x30) as u32).wrapping_add(ASSOC_DEFS.ptr().addr() as u32)
 }
 
 /// `CAnimManager::GetAnimBlockName(int32)` (0x4D3A30): `&defs[i].blockName`.
 #[hook(addr = 0x4D3A30, conv = cdecl, name = "CAnimManager::GetAnimBlockName", expect = "8B 44 24 04 8D 04 40")]
 pub fn get_anim_block_name(i: i32) -> u32 {
-    (i.wrapping_mul(0x30) as u32).wrapping_add(ASSOC_DEFS as u32 + 0x10)
+    (i.wrapping_mul(0x30) as u32).wrapping_add(ASSOC_DEFS.ptr().addr() as u32 + 0x10)
 }
 
 /// `CAnimManager::CreateAnimAssociation(group, anim)` (0x4D3A40): `groups[group].CopyAnimation(anim)`.
@@ -751,7 +753,7 @@ pub fn blend_animation_id(clump: GPtr<u8>, grp: i32, id: i32, d: f32) -> GPtr<u8
 pub fn load_anim_files() {
     let mut buf = [0u8; 0x100];
     let b = GPtr::from_raw(buf.as_mut_ptr());
-    sprintf1(b, g(0x85C714), g(0x85C718));
+    sprintf1(b, FMT_S.ptr().cast(), g(0x85C718));
     let s = rw_stream_open(2, 1, b);
     load_anim_file(s, 1, GPtr::NULL);
     rw_stream_close(s, GPtr::NULL);
@@ -788,8 +790,8 @@ pub fn read_anim_association_definitions() {
                 sscanf4(line, g(0x86A7E8), f.byte_add(0x18), f.byte_add(0x38), f.byte_add(0x58), f.byte_add(0x10));
                 d = call_add_anim_assoc_definition(f.byte_add(0x18), f.byte_add(0x38), 7, rd::<u32>(f, 0x10), 0x8A7788);
                 in_def = true;
-            } else if sscanf1(line, g(0x85C714), f.byte_add(0x18)) == 1 {
-                if (0..4).all(|k| rd::<u8>(f, 0x18 + k) == rd::<u8>(g::<u8>(0x8671EC), k)) {
+            } else if sscanf1(line, FMT_S.ptr().cast(), f.byte_add(0x18)) == 1 {
+                if (0..4).all(|k| rd::<u8>(f, 0x18 + k) == rd::<u8>(STR_END.ptr().cast::<u8>(), k)) {
                     in_def = false;
                 } else {
                     call_add_anim_to_assoc_definition(d, f.byte_add(0x18));

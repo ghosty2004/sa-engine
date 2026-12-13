@@ -18,6 +18,8 @@ use crate::bindings::editable_response_ctor;
 use crate::bindings::editable_response_dtor;
 use sa_world::bindings::decision_maker_types_add;
 use crate::bindings::decision_maker_types_get_instance;
+use sa_core::rdata::MODE_READ;
+use sa_pop::globals::FMT_S_D;
 orig! {
     /// `CDecision::SetDefault` (0x600530)
     fn decision_set_default(d: GPtr<u8>) = thiscall 0x600530 => unported;
@@ -211,7 +213,7 @@ pub fn file_loader_load_decision_maker_ptr_port(name: u32, dm: GPtr<u8>) -> bool
     let fp = |o: usize| base.wrapping_add(o) as usize as u32;
     let fg = |o: usize| GPtr::<u8>::from_raw(base.wrapping_add(o));
     dm_set_dir(g::<u8>(0x86CEE4));
-    let file = GPtr::<u8>::addr(dm_open_file(GPtr::from_addr(name as usize), g::<u8>(0x85A53C))) as i32;
+    let file = GPtr::<u8>::addr(dm_open_file(GPtr::from_addr(name as usize), MODE_READ.ptr().cast::<u8>())) as i32;
     dm_set_dir(g::<u8>(0x858B54));
     if file <= 0 {
         return false;
@@ -336,7 +338,7 @@ pub fn load_event_index_file(indices: GPtr<u8>, file: u32) {
     }
     dm_set_dir(g::<u8>(0x858B54));
     dm_set_dir(g::<u8>(0x86A6B4));
-    let f = GPtr::<u8>::addr(dm_open_file(GPtr::from_addr(file as usize), g::<u8>(0x85A53C))) as i32;
+    let f = GPtr::<u8>::addr(dm_open_file(GPtr::from_addr(file as usize), MODE_READ.ptr().cast::<u8>())) as i32;
     dm_set_dir(g::<u8>(0x858B54));
     let mut buf = [0u8; 0x100];
     let mut name = [0u8; 0x100];
@@ -348,7 +350,7 @@ pub fn load_event_index_file(indices: GPtr<u8>, file: u32) {
         if c == 0 || c == b'\n' {
             continue;
         }
-        ei_sscanf(bp, g::<u8>(0x86A6AC), GPtr::from_raw(name.as_mut_ptr()), GPtr::from_raw(&raw mut event));
+        ei_sscanf(bp, FMT_S_D.ptr(), GPtr::from_raw(name.as_mut_ptr()), GPtr::from_raw(&raw mut event));
         wr::<u32>(indices, 4 * event as i32 as isize, n);
         n += 1;
     }

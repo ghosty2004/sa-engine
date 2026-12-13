@@ -40,6 +40,8 @@ use sa_core::bindings::matrix_force_up_vector;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::rdata::ONE;
+use sa_core::timer::FRAME_COUNTER;
 orig! {
     /// `CAudioEngine::ReportMissionAudioEvent(int32 event, CPhysical*, float, float)` (0x5073B0)
     fn report_mission_audio_event(engine: GPtr<u8>, event: u32, physical: u32, a3: u32, a4: u32) = thiscall 0x5073B0 => unported;
@@ -52,7 +54,6 @@ orig! {
 /// `CTimer::ms_fTimeStep`, `CTimer::m_snTimeInMilliseconds`, `CTimer::m_FrameCounter`
 const TIME_STEP: usize = 0xB7CB5C;
 const TIME_MS: usize = 0xB7CB84;
-const FRAME_COUNTER: usize = 0xB7CB4C;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CRT _CIpow`
@@ -146,7 +147,7 @@ fn shorten_after_pickup(rope: Rope, dz: X87) {
     if dz.fcom(x(ZERO.get())).test_any(0x41) {
         return;
     }
-    let inv = x(c(0x858624)).fdiv_m(rope.mass().read());
+    let inv = x(ONE.get()).fdiv_m(rope.mass().read());
     let t = dz.fmul(inv).fsubr_m(rope.segment_length().read()).fsub(inv.fmul_m(rope.total_length().read()));
     let v = if t.fcom(x(rdata::ONE_HUNDREDTH.get())).test_any(0x41) { rdata::ONE_HUNDREDTH.get() } else { f32_of(t) };
     rope.segment_length().write(v);
@@ -219,7 +220,7 @@ pub fn rope_update(rope: GPtr<u8>) {
         rope_view.segments().at(0).y().write(f32_of(vy.fadd_m(rope_view.segments().at(0).y().read())));
         rope_view.segments().at(0).z().write(f32_of(vz.fadd_m(rope_view.segments().at(0).z().read())));
     }
-    if flags & 4 != 0 && g::<u32>(FRAME_COUNTER).read() & 7 == 2 {
+    if flags & 4 != 0 && FRAME_COUNTER.get() & 7 == 2 {
         let z = find_ground_z_for_3d_coord(rd(rope, 0), rd(rope, 4), rd(rope, 8), GPtr::NULL, GPtr::NULL);
         rope_view.ground_z().write(f32_of(X87::from_f64_exact(z)));
     }
@@ -253,7 +254,7 @@ fn segments(rope: GPtr<u8>, fr: &mut Frame, ts: f32) {
     if n + 1 >= 32 {
         return;
     }
-    fr.setf(0x50, x(c(0x858624)).fsub(fr.x(0x60)));
+    fr.setf(0x50, x(ONE.get()).fsub(fr.x(0x60)));
     for k in n + 1..32 {
         let s = rope.byte_add(12 * k as isize);
         let v = rope.byte_add(0x180 + 12 * k as isize);
@@ -318,7 +319,7 @@ fn segments(rope: GPtr<u8>, fr: &mut Frame, ts: f32) {
         let mz = x(rd::<f32>(s, 8)).fsub_m(fr.f(0x2C));
         fr.setf(0x30, x(rd::<f32>(s, 4)).fsub_m(fr.f(0x28)));
         fr.setf(0x68, x(rd::<f32>(s, 0)).fsub_m(fr.f(0x24)));
-        let inv = x(c(0x858624)).fdiv_m(ts);
+        let inv = x(ONE.get()).fdiv_m(ts);
         fr.setf(0x10, inv);
         let sz = mz.fmul(inv);
         let sy = fr.x(0x10).fmul_m(fr.f(0x30));
@@ -460,7 +461,7 @@ fn hanging(rope: GPtr<u8>, fr: &mut Frame) {
             fr.setf(0x50, sz.fsub_m(rd::<f32>(sp, 8)));
             fr.setf(0x34, sy.fsub_m(rd::<f32>(sp, 4)));
             let dxs = sx.fsub_m(rd::<f32>(sp, 0));
-            let ow = x(c(0x858624)).fsub_m(fr.f(0x10));
+            let ow = x(ONE.get()).fsub_m(fr.f(0x10));
             fr.setf(0x30, fr.x(0x50).fmul(ow));
             fr.setf(0x64, fr.x(0x34).fmul(ow));
             fr.setf(0x68, dxs.fmul(ow));
@@ -782,7 +783,7 @@ fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
         if dzz.fcom(x(ZERO.get())).test_any(0x41) {
             return;
         }
-        let inv = x(c(0x858624)).fdiv_m(rd::<f32>(rope, 0x308));
+        let inv = x(ONE.get()).fdiv_m(rd::<f32>(rope, 0x308));
         let t = dzz.fmul(inv).fsubr_m(rd::<f32>(rope, 0x31C)).fsub(inv.fmul_m(rd::<f32>(rope, 0x30C)));
         let v = max_f(f32_of(t), rdata::ONE_HUNDREDTH.get()).to_f64();
         wr::<f32>(rope, 0x31C, f32_of(X87::from_f64_exact(v)));
@@ -874,7 +875,7 @@ pub fn rope_update_weight(rope: Rope, px: u32, py: u32, pz: u32, _a5: u32, out: 
             let mx = x(rd::<f32>(a, 0)).fsub_m(f32::from_bits(old[0]));
             let my = x(rd::<f32>(a, 4)).fsub_m(f32::from_bits(old[1]));
             let mz = f32_of(x(rd::<f32>(a, 8)).fsub_m(f32::from_bits(old[2])));
-            let inv = f32_of(x(c(0x858624)).fdiv_m(c(TIME_STEP)));
+            let inv = f32_of(x(ONE.get()).fdiv_m(c(TIME_STEP)));
             let sp = rope.ptr().byte_add(0x180 + 12 * (e as isize - 1));
             wr::<f32>(sp, 0, f32_of(x(inv).fmul(mx)));
             wr::<f32>(sp, 4, f32_of(my.fmul_m(inv)));

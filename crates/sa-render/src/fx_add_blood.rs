@@ -15,10 +15,12 @@ use crate::views::Fx;
 use sa_core::views::Vector;
 use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::SIX_HUNDRED_TWENTY_FIVE;
+pub use sa_pop::globals::BLOOD_POOL_TEX;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static BLOOD_POOL_TEX @ 0xC40400: u32 = 0;
 }
 
 
@@ -60,13 +62,13 @@ impl Fx {
         let dy = x(c(1)).fsub_m(pos_vector.y().read());
         let dz = x(c(2)).fsub_m(pos_vector.z().read());
         let sq = dx.fmul(dx).fadd(dz.fmul(dz)).fadd(dy.fmul(dy));
-        if !sq.fcom(x(g::<f32>(0x85_A6E8).read())).test_any(0x41) {
+        if !sq.fcom(x(SIX_HUNDRED_TWENTY_FIVE.get())).test_any(0x41) {
             return;
         }
         let mut mult = [0u32; 8];
         let mp: GPtr<u8> = GPtr::from_raw(mult.as_mut_ptr()).cast();
         fx_prt_mult_ctor(mp, 0.5, 0.0, 0.0, 1.0, f32::from_bits(0x3F4C_CCCD), 0.0, f32::from_bits(0x3F4C_CCCD));
-        let one = g::<f32>(0x85_8624).read();
+        let one = ONE.get();
         for _ in 0..amount.max(0) {
             let size = frac(0x49_EBA5)
                 .fmul_m(rdata::THREE_TENTHS.get())

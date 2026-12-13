@@ -85,6 +85,7 @@ use sa_world::views::Ped;
 use crate::views::{TaskComplexFleeAnyMeans, TaskComplexFleeShooting, TaskComplexSmartFleePoint};
 use sa_world::views::Vehicle;
 use sa_core::views::Entity;
+use sa_pop::globals::WANDER_ARG;
 /// `(dz·dz + dy·dy) + dx·dx` of `a - p` as the original's x87 sequence computes it (unrounded differences).
 pub(crate) fn dist2(a: GPtr<u8>, p: GPtr<u8>) -> X87 {
     let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(p, 0));
@@ -142,7 +143,7 @@ impl TaskComplexSmartFleePoint {
                 if t.is_null() {
                     return GPtr::NULL;
                 }
-                let k = g::<u32>(0x86FCB0).read();
+                let k = WANDER_ARG.get();
                 let ms = self.move_state().read() as u32;
                 let dir = self.flee_dir().read() as u32;
                 wander_ctor(t, ms, dir, 0, k);
@@ -378,7 +379,7 @@ pub fn flee_any_means_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
             }
             let r = general_get_random_number_in_range(0, 8) as u32;
             let dir = (ty & 0xFFFF_FF00) | (r & 0xFF);
-            wander_ctor(t, 7, dir, 0, g::<u32>(0x86_FCB0).read());
+            wander_ctor(t, 7, dir, 0, WANDER_ARG.get());
             wr::<u32>(t, 0, 0x86_F690);
             t
         }

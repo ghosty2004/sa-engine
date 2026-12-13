@@ -4,8 +4,8 @@
 #![allow(clippy::unreadable_literal)]
 
 use sa_core::view::View;
-use sa_core::views::{PhysicalFlags};
-use sa_world::views::{Vehicle};
+use sa_core::views::PhysicalFlags;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -21,11 +21,12 @@ use sa_world::bindings::entity_get_is_static;
 use sa_world::bindings::vector_sub;
 use sa_world::bindings::does_not_collide_with_flyers as entity_does_not_collide_with_flyers;
 
-use sa_core::field::gf as k;
 use sa_world::world::common::entity_type as ty;
 use sa_world::world::object_collision::uses_collision_recording as recording;
 use sa_core::views::Physical;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ZERO_POINT_66;
 fn set(p: GPtr<u8>) {
     p.write(1);
 }
@@ -135,7 +136,7 @@ pub fn vehicle_special_entity_pre_collision_stuff(
 fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, ignored: GPtr<u8>, stuck: GPtr<u8>) {
     let vehicle = Vehicle::from(this);
     let of = rd::<u32>(other, 0x140);
-    if of & 0x100 != 0 && !x(rd::<f32>(rd::<GPtr<u8>>(other, 0x14), 0x28)).fcom(x(k(0x85BA50))).test_parity(5) {
+    if of & 0x100 != 0 && !x(rd::<f32>(rd::<GPtr<u8>>(other, 0x14), 0x28)).fcom(x(ZERO_POINT_66.get())).test_parity(5) {
         set(disabled);
         wr::<GPtr<u8>>(other, 0x128, this);
         return;
@@ -158,7 +159,7 @@ fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, i
     }
     let col = entity_get_col_model(other);
     for o in [0xCisize, 0x10, 0x14] {
-        if x(rd::<f32>(col, o)).fcom(x(k(0x858624))).test_parity(5) {
+        if x(rd::<f32>(col, o)).fcom(x(ONE.get())).test_parity(5) {
             return;
         }
     }

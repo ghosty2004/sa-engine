@@ -13,6 +13,8 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::MINUS_ONE_THOUSAND_FIVE_HUNDRED;
+use crate::globals::I_NO_OF_PLAYER_KILLS;
 
 /// `CPedGroups::ms_activeGroups` (bool[8])
 const ACTIVE: usize = 0xC098E0;
@@ -110,7 +112,7 @@ impl TaskSimpleDuck {
         self.start_time().write(sa_core::timer::TIME_MS.get());
         if len > -1 {
             let r = sa_core::orig::at_site(0x6923C0, rand) & 0xFFFF;
-            let v = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x870BE8).read()));
+            let v = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(MINUS_ONE_THOUSAND_FIVE_HUNDRED.get()));
             self.shot_whizzing_counter().write((1000i32.wrapping_sub(v) as u16) as i16);
         }
         self.ptr()
@@ -214,7 +216,7 @@ impl TaskComplexSequence {
        route = "L2", hazards = "none")]
 pub fn groups_register_kill_by_player() {
     if g::<u8>(0xC098E8).read() != 0 {
-        let c = g::<u32>(0xC098EC);
+        let c = I_NO_OF_PLAYER_KILLS.ptr();
         c.write(c.read().wrapping_add(1));
     }
 }

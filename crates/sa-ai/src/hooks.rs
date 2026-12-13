@@ -267,6 +267,21 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::event_damage_anim::GLOBALS,
     crate::conversation::GLOBALS,
     crate::collscan::GLOBALS,
+    crate::globals::GLOBALS,
+    crate::event_responses_simple::GLOBALS,
+    crate::events2::GLOBALS,
+    crate::intelrest::GLOBALS,
+    crate::hand_signal_anim_tasks::GLOBALS,
+    crate::fighthelp::GLOBALS,
+    crate::car_enter::GLOBALS,
+    crate::handler::GLOBALS,
+    crate::fall::GLOBALS,
+    crate::task_in_air_process_ped::GLOBALS,
+    crate::frontier_a_t5::GLOBALS,
+    crate::frontier_a_t7::GLOBALS,
+    crate::player_on_foot::GLOBALS,
+    crate::event_global_group::GLOBALS,
+    crate::attractor_registry::GLOBALS,
 ];
 
 use sa_core::hooks::total;

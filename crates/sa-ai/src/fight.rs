@@ -12,6 +12,8 @@ use sa_core::view::View;
 use sa_anim::views::AnimBlendAssociation;
 use sa_core::views::Entity;
 use sa_anim::views::AnimFlags;
+use sa_core::rdata::ZERO_POINT_99;
+use sa_core::rdata::THREE_FIFTHS_AT_870A90;
 
 /// `CAnimBlendAssociation` finish/delete callback that does nothing (`CDefaultAnimCallback::DefaultAnimCB`).
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
@@ -485,9 +487,9 @@ impl TaskSimpleDuck {
             return;
         };
         // fld [0x870A90]; fcomp st(1); test ah, 0x41; jne keep: the limit replaces the speed when greater.
-        let lim = x(g::<f32>(0x870A90).read());
+        let lim = x(THREE_FIFTHS_AT_870A90.get());
         let v = if !lim.fcom(speed).test_any(0x41) {
-            x(g::<f32>(0x870A90).read())
+            x(THREE_FIFTHS_AT_870A90.get())
         } else {
             speed
         };
@@ -585,7 +587,7 @@ impl TaskSimpleDuck {
                 }
             }
         } else if !x(AnimBlendAssociation::from(a).blend_amount().read())
-            .fcom(x(g::<f32>(0x862CD0).read()))
+            .fcom(x(ZERO_POINT_99.get()))
             .test_any(0x41)
         {
             let ct = self.duck_control_type().read();

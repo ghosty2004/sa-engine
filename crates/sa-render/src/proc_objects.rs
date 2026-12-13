@@ -5,7 +5,6 @@
 //! differs from 1 (not both).
 
 use sa_core::abi::HookReg;
-use sa_core::field::gf;
 use sa_core::bindings::{
     cross_product, entity_update_rw_frame, list_add_item, list_remove_head, list_remove_item, matrix_ctor_rw,
     matrix_dtor, matrix_update_rw, matrix_update_rw_matrix, object_ctor_5a1d70, object_new, vector_normalise,
@@ -26,6 +25,7 @@ use sa_world::world::common::cam_pos;
 use crate::common::{ftol32, g, rd, wr, x, xi};
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
 
 /// `g_procObjMan.m_ObjectsList` (the free `ProcObjectListItem` list).
 const OBJECTS_LIST: usize = 0xBB_C8B8;
@@ -306,7 +306,7 @@ impl ProcSurfaceInfo {
         world_add(rd::<GPtr<u8>>(item, 8));
         list_add_item(self.ptr().byte_add(0x3C), item);
         if !is_object {
-            let one = x(gf(0x85_8624));
+            let one = x(ONE.get());
             if fcom_parity(x(xy), one, 0x44) || fcom_parity(x(zs), one, 0x44) {
                 let o = rd::<GPtr<u8>>(item, 8);
                 let rw = rd::<GPtr<u8>>(o, 0x18);
@@ -391,7 +391,7 @@ impl ProcSurfaceInfo {
             let min_y = min3(v(4), v(0x10), v(0x1C));
             let max_x = max3(v(0), v(0xC), v(0x18));
             let max_y = max3(v(4), v(0x10), v(0x1C));
-            let step = x(gf(0x85_8624)).fdiv_m(spacing());
+            let step = x(ONE.get()).fdiv_m(spacing());
             let snap = |i: i32| ftol32(xi(i).fmul_m(spacing()));
             let xs = snap(ftol32(x(min_x).fmul(step)));
             let xe = snap(ftol32(x(max_x).fmul(step)).wrapping_add(1));
@@ -446,7 +446,7 @@ impl ProcSurfaceInfo {
             return count;
         }
         let k = rdata::ONE_OVER_32767.get();
-        let one = gf(0x85_8624);
+        let one = ONE.get();
         loop {
             let cut = if ge_or_nan(x(density), x(one)) { x(one) } else { xi(rand_at(0x5A_3CBE)).fmul_m(k) };
             if lt(cut, x(density)) {

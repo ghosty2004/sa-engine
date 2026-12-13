@@ -22,6 +22,12 @@ use sa_world::bindings::intel_get_task_fighting;
 use sa_world::bindings::kill_ped_on_foot_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
 use crate::views::EventDeadPed;
+use sa_core::rdata::ZERO_POINT_5625001;
+use crate::globals::FLEE_ENT_A;
+use crate::globals::FLEE_ENT_B;
+use crate::globals::FLEE_ENT_C;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
 orig! {
     /// `CEvent::GetSourceEntity` (vtable +0x28)
     fn v_event_source(e: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x28 => unported;
@@ -34,16 +40,9 @@ orig! {
 
 /// "CompDeadPedResp"-style look-at name
 const S_DEAD_PED: u32 = 0x85B9E4;
-/// The squared distance below which a player looks at a dead ped
-const K_DEAD_PED_LOOK_DIST2: usize = 0x85B9F4;
 const CAMS: usize = 0xB6F19C;
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
-const FLEE_TIME: usize = 0x86F674;
-const FLEE_PERIOD: usize = 0x86F678;
 const FLEE_SHIFT: usize = 0xC18CF0;
-const FLEE_ENT_A: usize = 0x86F660;
-const FLEE_ENT_B: usize = 0x86F664;
-const FLEE_ENT_C: usize = 0x86F668;
 
 use sa_core::field::gr32 as gu;
 
@@ -69,7 +68,7 @@ fn set(this: GPtr<u8>, t: GPtr<u8>) {
 }
 
 fn smart_flee(other: GPtr<u8>, b: u32) -> GPtr<u8> {
-    new_task(0x40, |t| smart_flee_entity_ctor(t, other, b, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))
+    new_task(0x40, |t| smart_flee_entity_ctor(t, other, b, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT)))
 }
 
 #[hook]
@@ -96,7 +95,7 @@ impl EventHandler {
         let dy = x(rd::<f32>(mp, 4)).fsub_m(rd::<f32>(dp, 4));
         let d2 = f32_of(dy.fmul(dy).fadd(dx.fmul(dx)));
         if ped_is_player(p) != 0 {
-            if x(d2).fcom(x(g::<f32>(K_DEAD_PED_LOOK_DIST2).read())).test_parity(0x05) {
+            if x(d2).fcom(x(ZERO_POINT_5625001.get())).test_parity(0x05) {
                 return;
             }
             if !intel_get_task_fighting(rd::<GPtr<u8>>(ped(self.ptr()), 0x47C)).is_null() {
@@ -187,8 +186,8 @@ impl EventHandler {
         }
         match i32::from(rd::<i16>(e, 0xE)) {
             0x1AB => set(self.ptr(), new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
-            0x38D => set(self.ptr(), new_task(0x3C, |t| flee_entity_ctor(t, threat, 1, 0x4234_0000, gu(FLEE_ENT_A), gu(FLEE_ENT_B), gu(FLEE_ENT_C)))),
-            0x38F => set(self.ptr(), new_task(0x40, |t| smart_flee_entity_ctor(t, threat, 1, f32::from_bits(0x4234_0000), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))),
+            0x38D => set(self.ptr(), new_task(0x3C, |t| flee_entity_ctor(t, threat, 1, 0x4234_0000, FLEE_ENT_A.get(), FLEE_ENT_B.get(), FLEE_ENT_C.get()))),
+            0x38F => set(self.ptr(), new_task(0x40, |t| smart_flee_entity_ctor(t, threat, 1, f32::from_bits(0x4234_0000), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT)))),
             _ => {}
         }
     }

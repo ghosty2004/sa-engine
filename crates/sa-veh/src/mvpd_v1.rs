@@ -3,10 +3,10 @@
 
 use crate::rdata::{BURST_BIKE_TYRE_MOD, ONE_TENTH_870FF4};
 use sa_core::rdata::{HALF, MINUS_ONE, ONE, ONE_OVER_32767, QUARTER, TWO_HUNDRED, ZERO, ONE_TENTH, ONE_FIFTH, THREE_FIFTHS};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Automobile};
-use sa_world::views::{Vehicle};
+use crate::views::Automobile;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -187,8 +187,8 @@ pub fn vehicle_process_wheel(
         right = r;
         if wheel_status as u16 == 1 {
             let right_m = f32_of(r);
-            let max = if x(csf).fcom(x(gf(0x8D_34B8))).test_parity(0x05) { gf(0x8D_34B8) } else { csf };
-            let m = gf(0x8D_34B4);
+            let max = if x(csf).fcom(x(BURST_SPEED_MAX.get())).test_parity(0x05) { BURST_SPEED_MAX.get() } else { csf };
+            let m = BURST_TYRE_MOD.get();
             let neg = f32_of(x(m).fmul_m(MINUS_ONE.get()));
             let rnd = rand_at(0x6D_6D7B);
             right = xi(rnd).fmul_m(ONE_OVER_32767.get()).fmul(x(m).fsub_m(neg)).fadd_m(neg).fmul_m(max).fadd_m(right_m);
@@ -248,7 +248,7 @@ pub fn vehicle_process_wheel(
     let slip_m = f32_of(slip);
     if !slip.fcom(x(adh).fmul_m(adh)).test_any(0x41) {
         if state.read() != 3 {
-            let mut lim = x(gf(0x8D_34C0));
+            let mut lim = x(WS_TRAC_FRAC_LIMIT.get());
             if !x(csf).fcom(x(f32::from_bits(0x3E19_999A))).test_any(0x41) {
                 let id = wheel_id as u8;
                 if id == 0 || id == 2 {
@@ -395,8 +395,8 @@ pub fn vehicle_process_bike_wheel(
             right = r;
             if wheel_status as u16 == 1 {
                 let right_m = f32_of(r);
-                let max = if x(csf).fcom(x(gf(0x8D_34CC))).test_parity(0x05) { gf(0x8D_34CC) } else { csf };
-                let m = gf(0x8D_34C8);
+                let max = if x(csf).fcom(x(BURST_BIKE_SPEED_MAX.get())).test_parity(0x05) { BURST_BIKE_SPEED_MAX.get() } else { csf };
+                let m = BURST_BIKE_TYRE_MOD.get();
                 let neg = f32_of(x(m).fmul_m(MINUS_ONE.get()));
                 let rnd = rand_at(0x6D_7548);
                 right = xi(rnd).fmul_m(ONE_OVER_32767.get()).fmul(x(m).fsub_m(neg)).fadd_m(neg).fmul_m(max).fadd_m(right_m);
@@ -494,7 +494,7 @@ pub fn vehicle_process_bike_wheel(
         let q = x(rc).fmul_m(vf(mat.into(), 1));
         let r = f32_of(x(rc).fmul_m(vf(mat.into(), 2)));
         let fx = f32_of(x(tf[0]).fsub(p));
-        let k = gf(0x8D_34D0);
+        let k = TWEAK_BIKE_WHEEL_TURN_FORCE.get();
         let force = CVector::new(
             f32_of(x(fx).fmul_m(k)),
             f32_of(x(tf[1]).fsub(q).fmul_m(k)),
@@ -713,4 +713,16 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_AUTOMOBILE_PROCESS_SUSPENSION,
 ];
 
-pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `fBurstTyreMod`
+    pub(crate) static BURST_TYRE_MOD @ 0x8D34B4: f32 = 0.13;
+    /// `fBurstSpeedMax`
+    pub(crate) static BURST_SPEED_MAX @ 0x8D34B8: f32 = 0.3;
+    /// `WS_TRAC_FRAC_LIMIT`
+    pub(crate) static WS_TRAC_FRAC_LIMIT @ 0x8D34C0: f32 = 0.3;
+    /// `fBurstBikeSpeedMax`
+    pub(crate) static BURST_BIKE_SPEED_MAX @ 0x8D34CC: f32 = 0.12;
+    /// `fTweakBikeWheelTurnForce`
+    pub(crate) static TWEAK_BIKE_WHEEL_TURN_FORCE @ 0x8D34D0: f32 = 2.0;
+}

@@ -7,6 +7,8 @@ use sa_core::mem::GlobalDesc;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr};
+use crate::cargen::NUM_OF_CAR_GENERATORS;
+use crate::cargen::SPECIAL_PLATE_COUNT;
 
 
 /// Globals owned by this module: none.
@@ -157,7 +159,7 @@ pub fn car_generators_save() -> u8 {
             save_data(generator(i), 0x20);
         }
     }
-    save_data(g::<u8>(0xC27AC8), 4);
+    save_data(SPECIAL_PLATE_COUNT.ptr().cast::<u8>(), 4);
     for k in 0..15 {
         save_data(g::<u8>(0xC279D8 + k * 0x10), 0x10);
     }
@@ -170,7 +172,7 @@ pub fn car_generators_save() -> u8 {
 #[hook(addr = 0x5D39B0, conv = cdecl, name = "CTheCarGenerators::Load", expect = "51 56 57 E8 B8 F8 11 00")]
 pub fn car_generators_load() -> u8 {
     car_generators_init();
-    load_data(g::<u8>(0xC279D4), 4);
+    load_data(NUM_OF_CAR_GENERATORS.ptr().cast::<u8>(), 4);
     load_data(crate::cargen::COUNTERS.ptr().cast::<u8>().wrapping_index(1), 1);
     load_data(crate::cargen::COUNTERS.ptr().cast::<u8>(), 1);
     let mut i: u16 = 0;
@@ -182,7 +184,7 @@ pub fn car_generators_load() -> u8 {
         }
         i = i.wrapping_add(1);
     }
-    load_data(g::<u8>(0xC27AC8), 4);
+    load_data(SPECIAL_PLATE_COUNT.ptr().cast::<u8>(), 4);
     for k in 0..15 {
         load_data(g::<u8>(0xC279D8 + k * 0x10), 0x10);
     }

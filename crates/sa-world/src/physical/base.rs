@@ -24,6 +24,7 @@ pub use sa_core::bindings::entity_destructor as entity_dtor;
 pub use sa_core::bindings::matrix_set_unity;
 pub use sa_stream::bindings::allocate_static_matrix;
 pub use crate::bindings::physical_apply_move_force_5429f0 as apply_move_force_call;
+use sa_core::game::RT_SHADOW_INITIALISED;
 orig! {
     /// `CEntity::CEntity()` (0x532A90, thiscall, returns this)
     pub fn entity_ctor(e: Ent) -> Ent = thiscall 0x532A90 => unported;
@@ -68,8 +69,6 @@ sa_core::globals! {
     pub static TC_CURRENT_RGB2 @ 0xB7C528: [f32; 3] = [0.0; 3];
 }
 
-/// `CRealTimeShadowManager g_realTimeShadowMan` (0xC40350)
-const REAL_TIME_SHADOW_MAN: usize = 0xC40350;
 /// `CPhysical`'s vtable (0x863BA0)
 const VTABLE: u32 = 0x863BA0;
 /// `CWorld::ms_aRepeatSectors` (0xB992B8, 16x16 `CRepeatSector` of 0xC bytes)
@@ -155,7 +154,7 @@ pub fn destructor(this: Physical) -> u32 {
     this.vtable().write(VTABLE);
     let shadow = this.shadow_data().read();
     if !shadow.is_null() && sa_core::options::enabled(sa_core::options::Feature::RealTimeShadows) {
-        return_real_time_shadow(GPtr::from_addr(REAL_TIME_SHADOW_MAN), shadow);
+        return_real_time_shadow(RT_SHADOW_INITIALISED.ptr().cast(), shadow);
     }
     entry_info_list_flush(this.ptr().byte_add(COLLISION_LIST).cast());
     entity_dtor(this.into())

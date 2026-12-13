@@ -79,6 +79,25 @@ use sa_core::timer::PREV_TIME_MS;
 use sa_core::timer::TIME_MS;
 use crate::world::gamelogic::GAME_STATE;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::rdata::EIGHTY_FIVE;
+use crate::globals::LIMIT_PLAYER_DISTANCE;
+use crate::globals::MAX_PLAYER_DISTANCE;
+use crate::globals::TWO_PLAYER_PED_IN_FOCUS;
+use crate::globals::COUNT_DOWN_TO_CARS_AT_START;
+use crate::globals::F2_PLAYER_START_HEADING;
+use crate::globals::VEC2_PLAYER_START_LOCATION;
+use crate::globals::BIG_MESSAGE_2;
+use crate::globals::COUNT_DOWN_TO_PEDS_AT_START;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `bPenaltyForDeathApplies`
+    pub(crate) static PENALTY_FOR_DEATH_APPLIES @ 0x8A5E48: u8 = 1;
+    /// `bPenaltyForArrestApplies`
+    pub(crate) static PENALTY_FOR_ARREST_APPLIES @ 0x8A5E49: u8 = 1;
+    /// `lastPlayerDistance`
+    pub(crate) static LAST_PLAYER_DISTANCE @ 0x96AB24: f32 = 0.0;
+}
 
 /// The fade-out the three resurrection states start 3 s after the event, while the previous frame was still
 /// within those 3 s (`CTimer::m_snPreviousTimeInMilliseconds` 0xB7CB78).
@@ -144,8 +163,8 @@ fn resurrect(hospital: bool, pass_time: bool, clear_144: bool) {
         restart_find_closest_police(v[0], v[1], v[2], GPtr::from_raw(&mut r).cast(), GPtr::from_raw(&mut heading).cast());
     }
     if !PLAYER0_PED.get().is_null() && !g::<GPtr<u8>>(0xB7CF28).read().is_null() {
-        heading = x(g::<f32>(0x96A840).read()).fmul_m(FIFTY_SEVEN_POINT_295776.get()).to_f32();
-        r = [g::<f32>(0x96A9AC).read(), g::<f32>(0x96A9B0).read(), g::<f32>(0x96A9B4).read()];
+        heading = x(F2_PLAYER_START_HEADING.get()).fmul_m(FIFTY_SEVEN_POINT_295776.get()).to_f32();
+        r = [VEC2_PLAYER_START_LOCATION.get(), g::<f32>(0x96A9B0).read(), g::<f32>(0x96A9B4).read()];
         game_logic_restore_peds_weapons(find_player_ped(0));
     }
     game_logic_remove_2nd_player_if_present();
@@ -169,8 +188,8 @@ fn resurrect(hospital: bool, pass_time: bool, clear_144: bool) {
     camera_set_motion_blur(GPtr::from_addr(0xB6F028), 0, 0, 0, 0, 0);
     pad_stop_shaking(pad_get_pad(0), 0);
     references_remove_references_to_player();
-    g::<u8>(0x9690C0).write(10);
-    g::<u8>(0xC0EC23).write(10);
+    COUNT_DOWN_TO_CARS_AT_START.set(10);
+    COUNT_DOWN_TO_PEDS_AT_START.set(10);
     let pad = pad_get_pad(((PLAYER_IN_FOCUS.get() as i32) as u32) as i32);
     wr::<u16>(pad, 0x10E, 0);
 }
@@ -225,18 +244,18 @@ pub fn game_logic_update() {
                 }
                 break 'msg;
             }
-            let k85 = g::<f32>(0x85989C).read();
+            let k85 = EIGHTY_FIVE.get();
             if !x(d).fcom(x(k85)).test_any(0x41)
-                && !x(g::<f32>(0x96AB24).read()).fcom(x(k85)).test_parity(0x41)
+                && !x(LAST_PLAYER_DISTANCE.get()).fcom(x(k85)).test_parity(0x41)
             {
                 hud_set_help_message(text_get(text, GPtr::from_addr(0x859894)), 0, 0, 0);
                 break 'msg;
             }
-            let kfar = g::<f32>(0x8A5E4C).read();
+            let kfar = MAX_PLAYER_DISTANCE.get();
             if x(d).fcom(x(kfar)).test_any(0x41) || PRINT_FOCUS_HELP_COUNTER.get() >= 5 {
                 break 'msg;
             }
-            if !x(g::<f32>(0x96AB24).read()).fcom(x(kfar)).test_parity(0x41) {
+            if !x(LAST_PLAYER_DISTANCE.get()).fcom(x(kfar)).test_parity(0x41) {
                 if now() <= help_timer.read() {
                     break 'msg;
                 }
@@ -252,10 +271,10 @@ pub fn game_logic_update() {
             let c = PRINT_FOCUS_HELP_COUNTER.ptr();
             c.write(c.read().wrapping_add(1));
         }
-        if g::<u32>(0x8A5E50).read() != 2 && help_timer.read() != 0 {
+        if TWO_PLAYER_PED_IN_FOCUS.ptr().cast::<u32>().read() != 2 && help_timer.read() != 0 {
             help_timer.write(now().wrapping_add(0x7530));
         }
-        g::<f32>(0x96AB24).write(d);
+        LAST_PLAYER_DISTANCE.set(d);
     }
 
     for i in 0..2usize {
@@ -280,7 +299,7 @@ pub fn game_logic_update() {
             ped_say(rd::<GPtr<u8>>(info, 0), 0xF, 0x8FC, 1.0, 1, 1, 1);
             GAME_STATE.set(2);
             TIME_OF_LAST_EVENT.set(now());
-            if i == 1 && g::<u8>(0xBAADC0).read() == 0 {
+            if i == 1 && BIG_MESSAGE_2.get() == 0 {
                 messages_add_big_message(text_get(text, GPtr::from_addr(0x85987C)), 0x1388, 2);
             }
         }
@@ -297,7 +316,7 @@ pub fn game_logic_update() {
                 break 'w;
             }
             let p0 = PLAYER0_PED.get();
-            if (p0.is_null() || g::<GPtr<u8>>(0xB7CF28).read().is_null()) && g::<u8>(0x8A5E48).read() != 0 {
+            if (p0.is_null() || g::<GPtr<u8>>(0xB7CF28).read().is_null()) && PENALTY_FOR_DEATH_APPLIES.get() != 0 {
                 if g::<u8>(0xB7CEEA).read() != 0 {
                     g::<u8>(0xB7CEEA).write(0);
                 } else {
@@ -353,7 +372,7 @@ pub fn game_logic_update() {
                     6 => 1500,
                     _ => 100,
                 };
-                if g::<u8>(0x8A5E49).read() != 0 {
+                if PENALTY_FOR_ARREST_APPLIES.get() != 0 {
                     if g::<u8>(0xB7CEE9).read() != 0 {
                         g::<u8>(0xB7CEE9).write(0);
                     } else {
@@ -397,7 +416,7 @@ pub fn game_logic_update() {
         _ => {}
     }
 
-    if g::<u8>(0x8A5E4A).read() == 0 {
+    if LIMIT_PLAYER_DISTANCE.get() == 0 {
         return;
     }
     let p0 = PLAYER0_PED.get();
@@ -410,7 +429,7 @@ pub fn game_logic_update() {
     let dy = x(rd::<f32>(a, 4)).fsub_m(rd::<f32>(b, 4));
     let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(b, 0));
     let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
-    if d.fcom(x(g::<f32>(0x8A5E4C).read())).test_any(0x41) {
+    if d.fcom(x(MAX_PLAYER_DISTANCE.get())).test_any(0x41) {
         return;
     }
     let mut dir = [

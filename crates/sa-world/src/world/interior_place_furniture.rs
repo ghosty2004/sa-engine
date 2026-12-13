@@ -30,6 +30,8 @@ use sa_stream::bindings::building_ctor;
 use sa_stream::bindings::building_new;
 use crate::bindings::check_tiles_empty;
 use sa_core::bindings::matrix_rotate_z as m_set_rotate_z;
+use crate::globals::FREE_ITEMS;
+use sa_core::gameinit::INTERIOR_MAN;
 orig! {
     /// `CEntity::SetModelIndex(uint32)` (vtable +0x18)
     fn v_set_model_index(e: GPtr<u8>, mi: u32) = thiscall vslot 0x18 => unported;
@@ -39,8 +41,6 @@ orig! {
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
 }
 
-/// The free furniture item list (0xBAD3EC).
-const FREE_ITEMS: usize = 0xBA_D3EC;
 /// `0.5` (0x858B8C), degrees to radians (0x8595EC), `pi / 2` (0x858FE4).
 const F_0_5: f32 = 0.5;
 const DEG2RAD: f32 = f32::from_bits(0x3C8E_FA35);
@@ -76,7 +76,7 @@ pub fn place_furniture(this: GPtr<u8>, f: GPtr<u8>, tx: i32, ty: i32, height: f3
         out_d.write(0);
         GPtr::NULL
     };
-    if (list_num_items(GPtr::from_addr(FREE_ITEMS)) as i32) <= 0 {
+    if (list_num_items(FREE_ITEMS.ptr().cast()) as i32) <= 0 {
         return fail();
     }
     let fc = i32::from(rd::<u8>(f, 0xC));
@@ -156,7 +156,7 @@ pub fn place_furniture(this: GPtr<u8>, f: GPtr<u8>, tx: i32, ty: i32, height: f3
     m_assign(m(&mut m7), b);
     m_dtor(m(&mut t2));
     m_dtor(m(&mut t1));
-    let item = list_remove_head(GPtr::from_addr(FREE_ITEMS));
+    let item = list_remove_head(FREE_ITEMS.ptr().cast());
     if item.is_null() {
         m_dtor(m(&mut m7));
         m_dtor(m(&mut m6));
@@ -192,9 +192,6 @@ pub fn place_furniture(this: GPtr<u8>, f: GPtr<u8>, tx: i32, ty: i32, height: f3
     ret
 }
 
-/// The interior manager (`g_interiorMan`, 0xBAF670) and its stealable records (count 0xBB3A18, then 0x1C
-/// each from 0xBB3A1C: +0 object, +4 model, +8 interior id, +0xC position, +0x18 stolen flag).
-const INTERIOR_MAN: usize = 0xBA_F670;
 const STEAL_COUNT: usize = 0xBB_3A18;
 const STEAL_RECORDS: usize = 0xBB_3A1C;
 
@@ -221,7 +218,7 @@ pub fn place_object(this: GPtr<u8>, stealable: u32, f: GPtr<u8>, ox: f32, oy: f3
     let px = xi(-i32::from(rd::<u8>(info, 2))).fmul_m(F_0_5).fadd_m(ox).to_f32();
     let py = xi(-i32::from(rd::<u8>(info, 3))).fmul_m(F_0_5).fadd_m(oy).to_f32();
     let pz = xi(-i32::from(rd::<u8>(info, 4))).fmul_m(F_0_5).fadd_m(oz).fsub_m(min_z).to_f32();
-    if (list_num_items(GPtr::from_addr(FREE_ITEMS)) as i32) <= 0 {
+    if (list_num_items(FREE_ITEMS.ptr().cast()) as i32) <= 0 {
         return GPtr::NULL;
     }
     let mut ma: Mat = [0; 0x12]; // [esp+0xBC]
@@ -243,7 +240,7 @@ pub fn place_object(this: GPtr<u8>, stealable: u32, f: GPtr<u8>, ox: f32, oy: f3
         m_dtor(m(mb));
         m_dtor(m(ma));
     };
-    let item = list_remove_head(GPtr::from_addr(FREE_ITEMS));
+    let item = list_remove_head(FREE_ITEMS.ptr().cast());
     if item.is_null() {
         dtors(&mut mc, &mut mb, &mut ma);
         return GPtr::NULL;
@@ -264,7 +261,7 @@ pub fn place_object(this: GPtr<u8>, stealable: u32, f: GPtr<u8>, ox: f32, oy: f3
     if stealable as u8 != 0 {
         let o = rd::<GPtr<u8>>(item, 8);
         wr::<u32>(o, 0x140, rd::<u32>(o, 0x140) | 0x2000);
-        let man = GPtr::from_addr(INTERIOR_MAN);
+        let man = INTERIOR_MAN.ptr().cast();
         let model = || u32::from(rd::<u16>(f, 8));
         if has_steal_data(man, this) != 0 {
             let id = find_stealable(man, rd::<u32>(this, 8), model(), px, py, pz);
@@ -276,7 +273,7 @@ pub fn place_object(this: GPtr<u8>, stealable: u32, f: GPtr<u8>, ox: f32, oy: f3
                 }
                 wr::<u32>(item, 8, 0);
                 list_remove_item(this.byte_add(0x5C), item);
-                list_add_item(GPtr::from_addr(FREE_ITEMS), item);
+                list_add_item(FREE_ITEMS.ptr().cast(), item);
                 dtors(&mut mc, &mut mb, &mut ma);
                 return GPtr::NULL;
             }

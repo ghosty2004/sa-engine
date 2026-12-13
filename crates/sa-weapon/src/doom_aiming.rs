@@ -9,7 +9,7 @@ use sa_core::view::View;
 use sa_core::views::Vector;
 use sa_core::views::PhysicalFlags;
 use sa_core::abi::HookReg;
-use sa_core::field::{gf, rd};
+use sa_core::field::rd;
 use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::fpu::{f32_of, ge_or_nan, gt, lt, x};
@@ -20,8 +20,7 @@ use sa_world::world::hand_object::model_info;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::THREE_TENTHS;
 use sa_core::rdata::NINE_THOUSAND;
-
-const K_THREE: usize = 0x85_8B3C;
+use sa_core::rdata::THREE;
 
 /// `CWeapon::DoTankDoomAiming(CEntity* vehicle, CEntity* owner, CVector* start, CVector* end)` (0x73D1E0, cdecl,
 /// plain `ret`; entry `nop; jmp 0x40A181`, the frame set-up detour).
@@ -87,7 +86,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, en
             let h = f32_of(x(d2).fmul_m(dzn));
             let v = x(h).fadd_m(cm.pos().z().read()).fsubr_m(vm.pos().z().read());
             let az = if ge_or_nan(v, x(ZERO.get())) { f32_of(v) } else { f32_of(v.fchs()) };
-            if lt(x(az).fmul_m(gf(K_THREE)), x(d2)) {
+            if lt(x(az).fmul_m(THREE.get()), x(d2)) {
                 let p = Vector::from(entity_pos(c.ptr()));
                 let mut pc = [p.x().read(), p.y().read(), 0.0f32];
                 let col = BaseModelInfo::from(model_info((c.model_index().read() as i16) as i32)).col_model().read();
@@ -97,7 +96,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, en
                     GPtr::from_raw(e2.as_mut_ptr()).cast(),
                     GPtr::from_raw(pc.as_mut_ptr()).cast(),
                 );
-                if gt(x(rad).fmul_m(gf(K_THREE)), dl) {
+                if gt(x(rad).fmul_m(THREE.get()), dl) {
                     let d = x(az).fmul_m(az).fadd(x(d2).fmul_m(d2)).fsqrt();
                     if lt(d, x(closest)) {
                         closest = f32_of(d);

@@ -74,6 +74,13 @@ use crate::bindings::t_wait_until_ped_out;
 use sa_core::views::EntityFlags;
 use sa_world::views::PedFlags;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::MINUS_HALF;
+use sa_core::rdata::TWO_HUNDRED_FIFTY_FIVE;
+use sa_core::rdata::ONE_TENTH_AT_86F104;
+use sa_core::rdata::ONE_FIFTH_AT_86F108;
+use sa_core::save::HAS_DISPLAYED_PLAYER_QUIT_ENTER_CAR_HELP_TEXT;
 orig! {
     /// `CTaskComplex::CreateFirstSubTask` (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -136,7 +143,7 @@ fn lu(t: GPtr<u8>) -> u32 {
 use sa_core::field::gf as kf;
 use sa_world::world::cworld::in_vehicle;
 use crate::views::EventGroup;
-use crate::views::{TaskComplexEnterCar};
+use crate::views::TaskComplexEnterCar;
 use sa_core::view::View;
 use sa_anim::ik::G_IK_CHAIN_MAN;
 use sa_input::pad::PADS_ARRAY;
@@ -193,10 +200,10 @@ fn too_fast(ped: GPtr<u8>, v: GPtr<u8>) -> bool {
         let (vx, vy) = (rd::<f32>(v, 0x44), rd::<f32>(v, 0x48));
         x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).fsqrt()
     };
-    if ped_is_player(ped) == 0 && !speed().fcom(x(kf(0x86F104))).test_any(0x41) {
+    if ped_is_player(ped) == 0 && !speed().fcom(x(ONE_TENTH_AT_86F104.get())).test_any(0x41) {
         return true;
     }
-    ped_is_player(ped) != 0 && !speed().fcom(x(kf(0x86F108))).test_any(0x41)
+    ped_is_player(ped) != 0 && !speed().fcom(x(ONE_FIFTH_AT_86F108.get())).test_any(0x41)
 }
 
 /// The cruise speed write: `veh +0x3D0 = (u8)_ftol(+0x48)` unless +0x48 < 0.
@@ -428,8 +435,8 @@ impl TaskComplexEnterCar {
             0x32C => new_task(0x1C, |t| t_set_in_driver(t, v, GPtr::from_addr(lu(self.ptr()) as usize))),
             0x330 => new_task(0x18, |t| t_set_ped_out(t, v, d, 1)),
             0x334 => {
-                if !ped.is_null() && ped_is_player(ped) != 0 && g::<u8>(0xC0BC15).read() == 0 {
-                    g::<u8>(0xC0BC15).write(1);
+                if !ped.is_null() && ped_is_player(ped) != 0 && HAS_DISPLAYED_PLAYER_QUIT_ENTER_CAR_HELP_TEXT.get() == 0 {
+                    HAS_DISPLAYED_PLAYER_QUIT_ENTER_CAR_HELP_TEXT.set(1);
                     let s = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x86EA90))) as u32;
                     hud_set_help_message(GPtr::from_addr(s as usize), 0, 0, 0);
                 }
@@ -441,7 +448,7 @@ impl TaskComplexEnterCar {
                 let m = rd::<GPtr<u8>>(v, 0x14);
                 let mut r = [rd::<f32>(m, 0), rd::<f32>(m, 4), rd::<f32>(m, 8)];
                 if (10..=11).contains(&door(self.ptr())) {
-                    let k = kf(0x858C1C);
+                    let k = MINUS_ONE.get();
                     for c in &mut r {
                         *c = x(*c).fmul_m(k).to_f32();
                     }
@@ -825,7 +832,7 @@ impl TaskComplexEnterCar {
             && !matches!(rd::<u32>(v, 0x594), 3 | 4)
         {
             let pad = PADS_ARRAY.ptr().cast();
-            let full = kf(0x859AAC);
+            let full = TWO_HUNDRED_FIFTY_FIVE.get();
             let floored = !xi(i32::from(pad_get_accelerate(pad) as i16)).fcom(x(full)).c0()
                 || !xi(i32::from(pad_get_brake(pad) as i16)).fcom(x(full)).c0();
             if floored {
@@ -1005,7 +1012,7 @@ impl TaskComplexEnterCar {
         let m = rd::<GPtr<u8>>(v, 0x14);
         let rz = x(rd::<f32>(m, 8));
         if rz.fcom(x(HALF.get())).test_parity(0x05)
-            || rz.fcom(x(kf(0x858F40))).test_any(0x41)
+            || rz.fcom(x(MINUS_HALF.get())).test_any(0x41)
             || x(rd::<f32>(m, 0x28)).fcom(x(0.0)).test_any(0x41)
         {
             return (sub(self.ptr(), 0x324, ped), true);
@@ -1030,7 +1037,7 @@ impl TaskComplexEnterCar {
                 (sites.0, 0x86EAA8, 6000)
             };
             let r = at_site(site, rand) & 0xFFFF;
-            let v = ftol32(xi(r).fmul_m(kf(0x858B14)).fmul_m(kf(k)));
+            let v = ftol32(xi(r).fmul_m(ONE_OVER_32768.get()).fmul_m(kf(k)));
             ped_chat_say(
                 G_IK_CHAIN_MAN.ptr().cast(),
                 GPtr::from_addr(0x86EA98),

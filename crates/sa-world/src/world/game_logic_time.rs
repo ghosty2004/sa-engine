@@ -28,6 +28,8 @@ use sa_core::light::CLOCK_MINUTES;
 use sa_core::pools::PLAYER0_PED;
 use sa_core::views::Vector;
 use sa_core::shared_globals::WEEKDAY;
+use crate::globals::TWO_PLAYER_PED_IN_FOCUS;
+use sa_core::shared_globals::THE_CAMERA_RW;
 orig! {
     /// `CPickups::PassTime(uint32)` (0x455200)
     fn pickups_pass_time(ms: u32) = cdecl 0x455200 => unported;
@@ -82,7 +84,7 @@ pub fn sort_out_streaming_and_memory(pos: GPtr<u8>, angle: u32) {
     timer_stop();
     let far = X87::from_f64_exact(find_far_clip_for_coors(vector.x().bits().read(), vector.y().bits().read(), vector.z().bits().read()))
         .to_f32();
-    rw_camera_set_far_clip_plane(g::<GPtr<u8>>(0xB6_F97C).read(), far);
+    rw_camera_set_far_clip_plane(THE_CAMERA_RW.get(), far);
     flush_request_list();
     if sa_core::options::enabled(sa_core::options::Feature::DeathModelCleanup) {
         delete_rw_objects_after_death(pos);
@@ -115,7 +117,7 @@ pub fn remove_2nd_player_if_present() {
         let p0 = PLAYER0_PED.get();
         wr::<u32>(p0, 0x474, rd::<u32>(p0, 0x474) & 0xE7FF_FFFF);
     }
-    g::<u32>(0x8A_5E50).write(2);
+    TWO_PLAYER_PED_IN_FOCUS.ptr().cast::<u32>().write(2);
 }
 
 /// This module's registrations.

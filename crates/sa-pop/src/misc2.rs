@@ -3,7 +3,7 @@
 //! reading aids.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -17,10 +17,26 @@ use crate::population::TRANSLATION_ARRAY;
 use sa_core::views::RpAtomic;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
 use sa_core::shared_globals::THE_TEXT;
+use crate::population::ALL_RANDOM_PEDS_THIS_TYPE;
+use crate::misc::TIME_OF_FRENZY_START;
+use crate::misc::DARKEL_PREVIOUS_TIME;
+use crate::misc::DARKEL_TIME_LIMIT;
+use crate::misc::KILLS_NEEDED;
+use crate::misc::DARKEL_STATUS;
+use crate::globals::TIME_TILL_NEXT_ATTACK;
+use crate::gangs::STATE2;
+use crate::gangs::STATE;
+use crate::gangs::GANG1;
+use crate::gangs::ZONE_INFO_TO_FIGHT_OVER;
+use crate::misc::NUM_ROAD_BLOCKS;
 
 
-/// Globals owned by this module: none (they belong to the classes declared in gangs.rs and friends).
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `bCanTriggerGangWarWhenOnAMission`
+    pub(crate) static AKP_FLAG @ 0x96AB93: u8 = 0;
+    pub(crate) static PICK_STREAMED_INDEX @ 0x96ABD4: i32 = 0;
+}
 
 use sa_core::bindings::atexit;
 use sa_core::bindings::eh_vector_ctor;
@@ -40,20 +56,6 @@ orig! {
     pub(crate) fn make_enemy_gain_influence_in_zone_o(gang: i32, amount: i32) = cdecl 0x445FD0 => unported;
 }
 
-/// `CGangWars::TimeTillNextAttack` (0x96AB48)
-const TIME_TILL_NEXT_ATTACK: usize = 0x96AB48;
-/// `CGangWars::State2` (attack state, 0x96AB4C)
-const STATE2: usize = 0x96AB4C;
-/// `CGangWars::State` (0x96AB64)
-const STATE: usize = 0x96AB64;
-/// `CGangWars::Gang1` (0x96AB84)
-const GANG1: usize = 0x96AB84;
-/// `CGangWars::pZoneInfoToFightOver` (0x96AB8C)
-const ZONE_INFO_TO_FIGHT_OVER: usize = 0x96AB8C;
-/// `CGangWars::bPlayerIsCloseby` area byte read by AddKillToProvocation (0x96AB93)
-const AKP_FLAG: usize = 0x96AB93;
-/// `PickStreamedInPedForThisGang`'s rolling index (0x96ABD4)
-const PICK_STREAMED_INDEX: usize = 0x96ABD4;
 /// `CPopulation::m_nNumPedsInGroup` (i16 per group, 0xC0ECC0)
 const NUM_PEDS_IN_GROUP: usize = 0xC0ECC0;
 /// `CPopulation::m_PedGroups` (u16[21] per group, 0xC0F358)
@@ -151,7 +153,7 @@ pub fn dtor_gangs_gang() {
 /// `CGangWars::GangWarGoingOn()` (0x443AA0): `State != 0 || State2 != 0`, full EAX 0/1.
 #[hook(addr = 0x443AA0, conv = cdecl, name = "CGangWars::GangWarGoingOn", expect = "A1 64 AB 96 00")]
 pub fn gang_war_going_on() -> u32 {
-    u32::from(g::<i32>(STATE).read() != 0 || g::<i32>(STATE2).read() != 0)
+    u32::from(STATE.get() != 0 || STATE2.get() != 0)
 }
 
 /// The "player controls the zone" test of a `CZoneInfo` (gang densities: +0 gang 0, +1 gang 1 (the
@@ -191,7 +193,7 @@ pub fn set_gang_wars_active(b: u8) {
     }
     fill_zones_with_gang_colours(u32::from(b == 0) as u8);
     let t = time_till_next_attack(rand_at(0x446591));
-    store_u32_as_f32(TIME_TILL_NEXT_ATTACK, t as u32);
+    store_u32_as_f32(TIME_TILL_NEXT_ATTACK.ptr().addr(), t as u32);
     if b == 0 {
         end_gang_war_o(0);
     }
@@ -208,7 +210,7 @@ pub fn switch_gang_wars_active() {
 /// when one of them has a nonzero density of that type (byte `zoneinfo + type + 9`).
 #[hook(addr = 0x443950, conv = cdecl, name = "CGangWars::AddKillToProvocation", expect = "A0 93 AB 96 00")]
 pub fn add_kill_to_provocation(pt: i32) {
-    if g::<u8>(AKP_FLAG).read() == 0 && is_player_on_a_mission() != 0 {
+    if AKP_FLAG.get() == 0 && is_player_on_a_mission() != 0 {
         return;
     }
     if pt != 7 && pt != 9 {
@@ -274,14 +276,14 @@ pub fn pick_streamed_in_ped_for_this_gang(gang: i32, out: GPtr<i32>) -> u8 {
     if n <= 0 {
         return 0;
     }
-    let mut idx = g::<i32>(PICK_STREAMED_INDEX).read();
+    let mut idx = PICK_STREAMED_INDEX.get();
     let mut k = 0;
     loop {
         idx = idx.wrapping_add(1).wrapping_rem(n);
         let m = g::<u16>(PED_GROUPS.wrapping_add((grp.wrapping_mul(21).wrapping_add(idx) * 2) as u32 as usize)).read();
         out.write(i32::from(m));
         if model_loaded(u32::from(m)) {
-            g::<i32>(PICK_STREAMED_INDEX).write(idx);
+            PICK_STREAMED_INDEX.set(idx);
             return 1;
         }
         grp = gang_group(gang);
@@ -291,14 +293,14 @@ pub fn pick_streamed_in_ped_for_this_gang(gang: i32, out: GPtr<i32>) -> u8 {
             break;
         }
     }
-    g::<i32>(PICK_STREAMED_INDEX).write(idx);
+    PICK_STREAMED_INDEX.set(idx);
     0
 }
 
 /// `CGangWars::MakeEnemyGainInfluenceInZone(int32 gang, int32 amount)` (0x445FD0).
 #[hook(addr = 0x445FD0, conv = cdecl, name = "CGangWars::MakeEnemyGainInfluenceInZone", expect = "A1 8C AB 96 00")]
 pub fn make_enemy_gain_influence_in_zone(gang: i32, amount: i32) {
-    let z = g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+    let z = ZONE_INFO_TO_FIGHT_OVER.get();
     let before = player_controls(z);
     let sum = i32::from(rd::<u8>(z, 0)) + i32::from(rd::<u8>(z, 1)) + i32::from(rd::<u8>(z, 2));
     if sum == 0 {
@@ -309,7 +311,7 @@ pub fn make_enemy_gain_influence_in_zone(gang: i32, amount: i32) {
     if !before {
         return;
     }
-    let z = g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+    let z = ZONE_INFO_TO_FIGHT_OVER.get();
     if !player_controls(z) {
         increment_stat(0xEB, 1.0);
     }
@@ -320,7 +322,7 @@ pub fn make_enemy_gain_influence_in_zone(gang: i32, amount: i32) {
 /// enemy density is left.
 #[hook(addr = 0x445E80, conv = cdecl, name = "CGangWars::MakePlayerGainInfluenceInZone", expect = "83 EC 08 55 57")]
 pub fn make_player_gain_influence_in_zone(removal: f32) -> u32 {
-    let mut z = g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+    let mut z = ZONE_INFO_TO_FIGHT_OVER.get();
     let before = player_controls(z);
     let mut acc: i32 = 0;
     for i in 0..10isize {
@@ -330,14 +332,14 @@ pub fn make_player_gain_influence_in_zone(removal: f32) -> u32 {
         let b = rd::<u8>(z, i);
         let v = x(1.0).fsub_m(removal).fmul(xi(i32::from(b)));
         wr::<u8>(z, i, v.ftol() as u8);
-        let mut z2 = g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+        let mut z2 = ZONE_INFO_TO_FIGHT_OVER.get();
         if rd::<u8>(z2, i) < 4 {
             wr::<u8>(z2, i, 0);
-            z2 = g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+            z2 = ZONE_INFO_TO_FIGHT_OVER.get();
         }
         let c = rd::<u8>(z2, i);
         wr::<u8>(z2, 1, rd::<u8>(z2, 1).wrapping_add(b.wrapping_sub(c)));
-        z = g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+        z = ZONE_INFO_TO_FIGHT_OVER.get();
         acc = acc.wrapping_add(i32::from(rd::<u8>(z, i)));
     }
     if !before && player_controls(z) {
@@ -376,14 +378,14 @@ pub fn release_cars_in_attack_wave() {
 // A phase B native (STD-8).
 #[sa_core::native(addr = 0x4464C0, conv = cdecl, name = "CGangWars::EndGangWar")]
 pub fn end_gang_war(b: u32) {
-    let s2 = g::<i32>(STATE2).read();
-    g::<i32>(STATE).write(0);
+    let s2 = STATE2.get();
+    STATE.set(0);
     if s2 != 0 {
-        g::<i32>(STATE2).write(0);
+        STATE2.set(0);
         let t = time_till_next_attack(rand_at(0x4464E3));
-        store_u32_as_f32(TIME_TILL_NEXT_ATTACK, t as u32);
+        store_u32_as_f32(TIME_TILL_NEXT_ATTACK.ptr().addr(), t as u32);
         let n = release_peds_in_attack_wave(1, 0);
-        make_enemy_gain_influence_in_zone_o(g::<i32>(GANG1).read(), n.wrapping_mul(3));
+        make_enemy_gain_influence_in_zone_o(GANG1.get(), n.wrapping_mul(3));
     }
     PROVOCATION.set(0.0);
     fill_zones_with_gang_colours(0);
@@ -510,7 +512,7 @@ pub fn do_stuff_when_player_victorious() {
     release_peds_in_attack_wave(1, 0);
     release_cars_in_attack_wave_o2();
     cheer_victory();
-    g::<i32>(STATE).write(0);
+    STATE.set(0);
     let t = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x85992C))) as u32;
     add_message_q(GPtr::from_addr(t as usize), 0x1194, 1, 1);
     let t = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x85992C))) as u32;
@@ -519,11 +521,11 @@ pub fn do_stuff_when_player_victorious() {
     tell_gang_members_to(1);
     increment_stat(0x44, 45.0);
     fill_zones_with_gang_colours(0);
-    let v = x(g::<f32>(TIME_TILL_NEXT_ATTACK).read()).fsub_m(240_000.0);
+    let v = x(TIME_TILL_NEXT_ATTACK.get()).fsub_m(240_000.0);
     if crate::common::jne_mask(v, x(30_000.0), 0x41) {
-        g::<f32>(TIME_TILL_NEXT_ATTACK).write(30_000.0);
+        TIME_TILL_NEXT_ATTACK.set(30_000.0);
     } else {
-        g::<f32>(TIME_TILL_NEXT_ATTACK).write(v.to_f32());
+        TIME_TILL_NEXT_ATTACK.set(v.to_f32());
     }
 }
 
@@ -545,29 +547,17 @@ orig! {
     pub fn this_vehicle_should_be_killed_for_frenzy(veh: GPtr<u8>) -> u8 = cdecl 0x43D350 => unported;
 }
 
-/// `CDarkel::Status` (int16)
-const D_STATUS: usize = 0x96A704;
-/// `CDarkel::TimeOfFrenzyStart`
-const D_START: usize = 0x96A6E0;
-/// `CDarkel::PreviousTime` (seconds shown)
-const D_PREV: usize = 0x96A6E4;
-/// `CDarkel::TimeLimit`
-const D_LIMIT: usize = 0x96A6E8;
-/// `CDarkel::KillsNeeded`
-const D_KILLS_NEEDED: usize = 0x96A6EC;
 /// `CDarkel::ModelToKill[4]` (in the order the bytes test them)
 const D_MODELS: [usize; 4] = [0x96A6FC, 0x96A6F8, 0x96A6F4, 0x96A6F0];
 /// `CDarkel::RegisteredKills[800][2]` (int16)
 const D_KILLS: usize = 0x969A50;
-/// `CPopulation::m_AllRandomPedsThisType`
-const ALL_RANDOM_PEDS_THIS_TYPE: usize = 0x8D2534;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 /// `AudioEngine`
 const AUDIO_ENGINE: usize = 0xB6BC90;
 
 fn d_status() -> u16 {
-    g::<u16>(D_STATUS).read()
+    DARKEL_STATUS.get()
 }
 
 /// `CDarkel::CalcFade(uint32 t, uint32 begin, uint32 end)` (0x43D740): 0 outside, ramps over 500 ms at both
@@ -613,9 +603,9 @@ pub fn fail_kill_frenzy() {
     let st = d_status();
     if st == 1 || st == 4 {
         let now = g::<u32>(TIME_MS).read();
-        g::<u16>(D_STATUS).write(3);
-        g::<i32>(ALL_RANDOM_PEDS_THIS_TYPE).write(-1);
-        g::<u32>(D_START).write(now);
+        DARKEL_STATUS.set(3);
+        ALL_RANDOM_PEDS_THIS_TYPE.set(-1);
+        TIME_OF_FRENZY_START.set(now);
         deal_with_weapon_change_at_end_of_frenzy();
     }
 }
@@ -683,7 +673,7 @@ pub fn register_kill_not_by_player(ped: Ped) {
 #[hook(addr = 0x43DF20, conv = cdecl, name = "CDarkel::RegisterCarBlownUpByPlayer", expect = "56 8B 74 24 08 56")]
 pub fn register_car_blown_up_by_player(veh: Vehicle, player: i32) {
     if this_vehicle_should_be_killed_for_frenzy(veh.into()) != 0 {
-        let k = g::<i32>(D_KILLS_NEEDED);
+        let k = KILLS_NEEDED.ptr();
         k.write(k.read().wrapping_sub(1));
         report_frontend_audio_event(g(AUDIO_ENGINE), 0x2B, 0.0, 1.0);
     }
@@ -717,46 +707,46 @@ pub fn darkel_update() {
         return;
     }
     let mut now = g::<u32>(TIME_MS).read();
-    let limit = g::<i32>(D_LIMIT).read();
-    let rem = g::<i32>(D_START).read().wrapping_sub(now as i32).wrapping_add(limit);
+    let limit = DARKEL_TIME_LIMIT.get();
+    let rem = TIME_OF_FRENZY_START.ptr().cast::<i32>().read().wrapping_sub(now as i32).wrapping_add(limit);
     let timed_out = if rem > 0 || limit < 0 { bx == 4 && g::<i32>(0xB7CF28).read() == 0 } else { true };
     if timed_out {
         if bx == 4 {
             sa_world::world::gamelogic::GAME_STATE.set(3);
             sa_world::world::gamelogic::TIME_OF_LAST_EVENT.set(now);
         }
-        g::<u16>(D_STATUS).write(3);
-        g::<i32>(ALL_RANDOM_PEDS_THIS_TYPE).write(-1);
-        g::<u32>(D_START).write(now);
+        DARKEL_STATUS.set(3);
+        ALL_RANDOM_PEDS_THIS_TYPE.set(-1);
+        TIME_OF_FRENZY_START.set(now);
         deal_with_weapon_change_at_end_of_frenzy();
         bx = d_status();
         now = g::<u32>(TIME_MS).read();
     } else {
         let secs = rem / 1000;
-        let prev = g::<i32>(D_PREV).read();
+        let prev = DARKEL_PREVIOUS_TIME.get();
         if secs != prev {
             if prev < 12 {
                 report_frontend_audio_event(g(AUDIO_ENGINE), 0x21, 0.0, 1.0);
                 bx = d_status();
                 now = g::<u32>(TIME_MS).read();
             }
-            g::<i32>(D_PREV).write(secs);
+            DARKEL_PREVIOUS_TIME.set(secs);
         }
     }
-    if g::<i32>(D_KILLS_NEEDED).read() > 0 {
+    if KILLS_NEEDED.get() > 0 {
         return;
     }
     if bx == 4 {
         sa_world::world::gamelogic::GAME_STATE.set(bx as u8);
         sa_world::world::gamelogic::TIME_OF_LAST_EVENT.set(now);
     }
-    g::<u16>(D_STATUS).write(2);
-    g::<i32>(ALL_RANDOM_PEDS_THIS_TYPE).write(-1);
+    DARKEL_STATUS.set(2);
+    ALL_RANDOM_PEDS_THIS_TYPE.set(-1);
     if crate::misc::PROPER_KILL_FRENZY.get() != 0 {
         increment_stat(0xA8, 1.0);
         now = g::<u32>(TIME_MS).read();
     }
-    g::<u32>(D_START).write(now);
+    TIME_OF_FRENZY_START.set(now);
     set_wanted_level(find_player_ped(-1), 0);
     deal_with_weapon_change_at_end_of_frenzy();
 }
@@ -1546,7 +1536,7 @@ pub fn road_blocks_init() {
     }
     crate::misc::GENERATE_DYNAMIC_ROAD_BLOCKS.set(0);
     let f = GPtr::<u8>::addr(file_open(GPtr::from_addr(0x859CBC), GPtr::from_addr(0x859C6C))) as i32;
-    file_read(GPtr::from_addr(f as usize), g(0xA43580), 4);
+    file_read(GPtr::from_addr(f as usize), NUM_ROAD_BLOCKS.ptr().cast(), 4);
     file_read(GPtr::from_addr(f as usize), g(0xA435A0), 0x514);
     file_close(GPtr::from_addr(f as usize));
     for k in 0..16 {

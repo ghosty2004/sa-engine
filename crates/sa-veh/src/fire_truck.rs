@@ -4,9 +4,9 @@
 //!
 //! Fields: +0x94C cannon heading (relative to the vehicle), +0x950 cannon pitch, +0x698 the cannon's frame.
 
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Automobile};
+use crate::views::Automobile;
 use sa_core::abi::HookReg;
 use sa_core::field::{gf as fc, rd3f as v3, v3_ptr as ptr};
 use sa_core::mem::GPtr;
@@ -26,6 +26,17 @@ use sa_core::rdata::THREE_TENTHS;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::THREE_TWENTIETHS;
+use sa_core::rdata::ONE_OVER_128;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::ONE_THOUSANDTH;
+use sa_core::rdata::ZERO_POINT_0015332032;
+use sa_core::rdata::ZERO_POINT_34906587_AT_872A30;
+use sa_core::rdata::MINUS_ZERO_POINT_34906587;
+use sa_core::rdata::ZERO_POINT_61086524_AT_872A3C;
+use sa_core::rdata::MINUS_ZERO_POINT_17453294;
+use sa_core::rdata::ONE_TWENTIETH_AT_872A48;
+use sa_core::rdata::ONE_FIFTIETH_AT_872A4C;
 
 orig! {
     fn water_cannons_update_one(id: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) = cdecl 0x728CB0 => unported;
@@ -75,7 +86,7 @@ impl Automobile {
                 let target_pitch = f32_of(x(base).fadd(pitch));
                 let h = wrap_near(heading, self.doom_vertical_rotation().read());
                 let d = h.fsub_m(self.doom_vertical_rotation().read());
-                let step = f32_of(x(ts()).fmul_m(fc(0x872A48)));
+                let step = f32_of(x(ts()).fmul_m(ONE_TWENTIETH_AT_872A48.get()));
                 let nh = if gt(d, x(step)) {
                     x(step).fadd_m(self.doom_vertical_rotation().read())
                 } else if !ge_or_nan(d, x(step).fchs()) {
@@ -85,7 +96,7 @@ impl Automobile {
                 };
                 self.doom_vertical_rotation().write(f32_of(nh));
                 let d = x(target_pitch).fsub_m(self.doom_horizontal_rotation().read());
-                let step = f32_of(x(ts()).fmul_m(fc(0x872A4C)));
+                let step = f32_of(x(ts()).fmul_m(ONE_FIFTIETH_AT_872A4C.get()));
                 if gt(d, x(step)) {
                     self.doom_horizontal_rotation().write(f32_of(x(step).fadd_m(self.doom_horizontal_rotation().read())));
                 } else if !ge_or_nan(d, x(step).fchs()) {
@@ -95,19 +106,19 @@ impl Automobile {
                 }
             } else {
                 let lr = get_car_gun_left_right(get_pad(0)) as i16;
-                let v = xi(i32::from(lr)).fmul_m(ts()).fmul_m(fc(0x872A48)).fmul_m(fc(0x858B88));
+                let v = xi(i32::from(lr)).fmul_m(ts()).fmul_m(ONE_TWENTIETH_AT_872A48.get()).fmul_m(ONE_OVER_128.get());
                 self.doom_vertical_rotation().write(f32_of(v.fsubr_m(self.doom_vertical_rotation().read())));
                 let ud = get_car_gun_up_down(get_pad(0));
-                let v = xi(i32::from(ud)).fmul_m(ts()).fmul_m(fc(0x872A4C)).fmul_m(fc(0x858B88));
+                let v = xi(i32::from(ud)).fmul_m(ts()).fmul_m(ONE_FIFTIETH_AT_872A4C.get()).fmul_m(ONE_OVER_128.get());
                 self.doom_horizontal_rotation().write(f32_of(v.fadd_m(self.doom_horizontal_rotation().read())));
             }
             let h = self.doom_vertical_rotation().read();
-            if !ge_or_nan(x(h), x(fc(0x858CC0))) {
+            if !ge_or_nan(x(h), x(MINUS_PI.get())) {
                 self.doom_vertical_rotation().write(f32_of(x(h).fadd_m(TWO_PI.get())));
             } else if gt(x(h), x(PI.get())) {
                 self.doom_vertical_rotation().write(f32_of(x(self.doom_vertical_rotation().read()).fsub_m(TWO_PI.get())));
             }
-            let (lo, hi) = if swat { (fc(0x872A40), fc(0x872A3C)) } else { (fc(0x872A34), fc(0x872A30)) };
+            let (lo, hi) = if swat { (MINUS_ZERO_POINT_17453294.get(), ZERO_POINT_61086524_AT_872A3C.get()) } else { (MINUS_ZERO_POINT_34906587.get(), ZERO_POINT_34906587_AT_872A30.get()) };
             if gt(x(lo), x(self.doom_horizontal_rotation().read())) {
                 self.doom_horizontal_rotation().write(lo);
             } else if gt(x(self.doom_horizontal_rotation().read()), x(hi)) {
@@ -137,7 +148,7 @@ impl Automobile {
             };
             let rel = wrap_near(a.fsub(vh), self.doom_vertical_rotation().read());
             let f = f32_of(rel.fsub_m(self.doom_vertical_rotation().read()));
-            let step = f32_of(x(ts()).fmul_m(fc(0x858C58)));
+            let step = f32_of(x(ts()).fmul_m(ONE_HUNDREDTH.get()));
             let nh = if lt(fabs(x(f)), x(step)) {
                 rel
             } else if le_or_nan(x(f), x(0.0)) {
@@ -147,7 +158,7 @@ impl Automobile {
             };
             self.doom_vertical_rotation().write(f32_of(nh));
             let t = (TIME_MS.get() & 0xFFF) as i32;
-            self.doom_horizontal_rotation().write(f32_of(xi(t).fmul_m(fc(0x863988)).fsin().fmul_m(THREE_TWENTIETHS.get())));
+            self.doom_horizontal_rotation().write(f32_of(xi(t).fmul_m(ZERO_POINT_0015332032.get()).fsin().fmul_m(THREE_TWENTIETHS.get())));
         }
         let frame = self.car_nodes().at(20).read();
         let mut w = [0f32; 3];
@@ -190,7 +201,7 @@ impl Automobile {
             p[2] = f32_of(x(sz).fadd_m(p[2]));
         }
         let r = rand_at(0x72A1C9) & 0xF;
-        let z = xi(r).fmul_m(fc(0x858CDC)).fadd_m(d[2]);
+        let z = xi(r).fmul_m(ONE_THOUSANDTH.get()).fadd_m(d[2]);
         let s = x(fc(if swat { 0x872A5C } else { 0x872A58 }));
         let dxs = x(d[0]).fmul(s);
         d[1] = f32_of(x(d[1]).fmul(s));

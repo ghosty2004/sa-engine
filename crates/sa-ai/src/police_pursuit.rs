@@ -13,6 +13,9 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::SIXTEEN;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
 
 /// `CWorld::Players[0].m_pPed` / `CWorld::Players[1].m_pPed`
 const PLAYER0_PED: usize = 0xB7CD98;
@@ -21,8 +24,6 @@ const PLAYER1_PED: usize = 0xB7CF28;
 const MODEL_INFOS: usize = 0xA9B0C8;
 /// The pursuit range² (0x863A3C)
 const K_PURSUIT_RANGE_SQ: usize = 0x863A3C;
-/// The player vehicle speed² · distance² above which a cop does not join (0x8599D0)
-const K_SPEED_DIST: usize = 0x8599D0;
 
 use crate::bindings::event_vehicle_to_steal_ctor;
 use crate::bindings::event_vehicle_to_steal_dtor;
@@ -90,7 +91,7 @@ fn too_fast(player: GPtr<u8>, d: f32) -> bool {
     let v = rd::<GPtr<u8>>(player, 0x58C);
     let (vx, vy, vz) = (x(rd::<f32>(v, 0x44)), x(rd::<f32>(v, 0x48)), x(rd::<f32>(v, 0x4C)));
     let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fmul_m(d);
-    s.fcom(x(g::<f32>(K_SPEED_DIST).read())).test_parity(0x05)
+    s.fcom(x(SIXTEEN.get())).test_parity(0x05)
 }
 
 #[hook]
@@ -263,8 +264,8 @@ pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr
             let mi = g::<GPtr<u8>>(MODEL_INFOS + veh.model_index().read() as i16 as isize as usize * 4).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
             let radius = x(rd::<f32>(col, 0x24)).fadd_m(rdata::ONE.get()).to_f32();
-            seek_entity_standard_ctor(t, veh.into(), 0xC350, 0x3E8, f32::from_bits(radius.to_bits()), g::<u32>(0x859E30).read(),
-                                      g::<u32>(0x859E34).read(), 1, 1)
+            seek_entity_standard_ctor(t, veh.into(), 0xC350, 0x3E8, f32::from_bits(radius.to_bits()), SEEK_B.get(),
+                                      SEEK_C.get(), 1, 1)
         }
         0x44D => {
             if !task_complex_police_pursuit.pursued().is_some() {

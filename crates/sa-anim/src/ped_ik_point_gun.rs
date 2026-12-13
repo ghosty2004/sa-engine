@@ -15,6 +15,7 @@ use sa_core::bindings::rw_matrix_create;
 use sa_core::bindings::general_limit_radian_angle as limit_radian_angle;
 use sa_core::bindings::rt_quat_rotate;
 use sa_core::bindings::rw_matrix_destroy;
+use crate::globals::GUN_FLASH_AXIS;
 orig! {
     /// `CPedIK::MoveLimb(LimbOrientation&, float yaw, float pitch, LimbMovementInfo&)` (0x5FDA60, `ret 0x10`). The
     /// original's caller sets ECX, which the callee never reads: declared as the port is registered (stdcall), so the
@@ -27,7 +28,6 @@ orig! {
 
 /// `CPedIK::ms_torsoInfo` (0x8D22E4), `XaxisIK` (0x8D232C), the radians-to-degrees factor 0x859878 (57.2958f).
 const TORSO_INFO: u32 = 0x8D_22E4;
-const X_AXIS_IK: usize = 0x8D_232C;
 const RAD_TO_DEG: u32 = 0x4265_2EE0;
 
 /// `CPedIK::PointGunInDirection(float zAngle, float distance, bool flag, float normalize)` (0x5FDC00, thiscall,
@@ -82,7 +82,7 @@ pub fn ped_ik_point_gun_in_direction(this: GPtr<u8>, z_angle: f32, distance: u32
     let q = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x48C), 0x10);
     let k = f32::from_bits(RAD_TO_DEG);
     rt_quat_rotate(q, GPtr::from_raw(axis.as_mut_ptr()).cast(), X87::from_f32(rd::<f32>(this, 8)).fmul_m(k).to_f32(), 2);
-    rt_quat_rotate(q, GPtr::from_addr(X_AXIS_IK), X87::from_f32(rd::<f32>(torso, 0)).fmul_m(k).to_f32(), 2);
+    rt_quat_rotate(q, GUN_FLASH_AXIS.ptr().cast(), X87::from_f32(rd::<f32>(torso, 0)).fmul_m(k).to_f32(), 2);
     let pf = ped.byte_add(0x470).cast::<u32>();
     pf.write(pf.read() | 0x4000);
     result

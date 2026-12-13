@@ -23,19 +23,18 @@ use sa_core::view::View;
 use sa_stream::views::ColModel;
 use sa_world::views::VehicleFlags2;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_world::globals::SHADOW_STRENGTH;
+pub use sa_world::globals::TEX_HELI;
 
 sa_core::globals! {
     list GLOBALS;
     /// `gpShadowCarTex`, `gpShadowBikeTex`, `gpShadowHeliTex`, `gpShadowBaronTex` / plane shadow texture.
     pub static TEX_CAR @ 0xC403E0: u32 = 0;
-    pub static TEX_HELI @ 0xC403E8: u32 = 0;
     pub static TEX_BIKE @ 0xC403EC: u32 = 0;
     pub static TEX_PLANE @ 0xC403F0: u32 = 0;
 }
 
 
-/// `CTimeCycle::m_CurrentColours.m_nShadowStrength` (the dword the original reads).
-const SHADOW_STRENGTH: usize = 0xb7_c4e8;
 const TIME_STEP: usize = 0xb7_cb5c;
 
 /// The per-model size tweak (the jump tables at 0x70C46C / 0x70C4B8): `(scale, length mult, width mult,
@@ -100,7 +99,7 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
         return;
     }
     let mut tex = TEX_CAR.get();
-    let mut strength = g::<u32>(SHADOW_STRENGTH).read();
+    let mut strength = SHADOW_STRENGTH.get();
     if strength as u16 == 0 {
         return;
     }
@@ -190,7 +189,7 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
         }
         3 | 5 => {
             tex = TEX_PLANE.get();
-            strength = g::<u32>(SHADOW_STRENGTH).read();
+            strength = SHADOW_STRENGTH.get();
             if veh == find_player_vehicle(-1, 0) {
                 zdist = 0x4248_0000;
             }

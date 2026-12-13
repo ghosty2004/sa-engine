@@ -19,6 +19,8 @@ use sa_world::bindings::stand_still_ctor;
 use crate::views::{PedIntelligence, TaskSimpleRunNamedAnim, TaskSimpleSlideToCoord, TaskSimpleSlideToCoordFlags};
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::rdata::ONE_TWENTIETH_AT_86FD10;
+use sa_core::rdata::ONE_TENTH_AT_86FD14;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int, const CEvent*)` (vtable +0x18)
     fn v_make_abortable(t: GPtr<u8>, ped: Ped, pri: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -73,7 +75,7 @@ impl TaskSimpleSlideToCoord {
         let dx = x(rd::<f32>(pos, 0)).fsub_m(self.slide_to_pos().x().read());
         let dy = x(rd::<f32>(pos, 4)).fsub_m(self.slide_to_pos().y().read());
         let sum = dy.fmul(dy).fadd(dx.fmul(dx));
-        let k = g::<f32>(0x86FD10).read();
+        let k = ONE_TWENTIETH_AT_86FD10.get();
         let kk = x(k).fmul_m(k);
         if sum.fcom(kk).c0() {
             ped.anim_moving_shift_local().x().write(0.0);
@@ -107,7 +109,7 @@ impl TaskSimpleSlideToCoord {
         }
         let d = x(ped.current_rotation().read()).fsub_m(ped.aiming_rotation().read()).to_f32();
         let a = X87::from_f64_exact(limit_radian_angle(f32::from_bits(d.to_bits()))).fabs();
-        u8::from(!a.fcom(x(g::<f32>(0x86FD14).read())).test_parity(0x05))
+        u8::from(!a.fcom(x(ONE_TENTH_AT_86FD14.get())).test_parity(0x05))
     }
 }
 

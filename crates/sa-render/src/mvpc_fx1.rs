@@ -32,6 +32,7 @@ pub use sa_stream::bindings::pop_current_txd as txd_pop_current;
 pub use sa_stream::bindings::push_current_txd as txd_push_current;
 pub use sa_stream::bindings::set_current_txd as txd_set_current;
 pub use sa_stream::bindings::txd_add_ref;
+use sa_pop::globals::FMT_S_D;
 orig! {
     /// thunk 0x4AB240 → `CFileMgr::OpenFile`
     pub fn fx_open_file(path: GPtr<u8>, mode: GPtr<u8>) -> GPtr<u8> = cdecl 0x4AB240 => thunk_open_file;
@@ -75,8 +76,6 @@ orig! {
 
 /// `"%s %s"` (0x869860).
 const FMT_S_S: usize = 0x869860;
-/// `"%s %d"` (0x86A6AC).
-const FMT_S_D: usize = 0x86A6AC;
 /// `"%s %f"` (0x86AA68).
 const FMT_S_F: usize = 0x86AA68;
 
@@ -122,7 +121,7 @@ impl Rd {
     /// `"%s %d"` into a local int.
     fn int(&mut self) -> i32 {
         let mut v = 0i32;
-        self.field2(FMT_S_D, lp(&mut v));
+        self.field2(FMT_S_D.ptr().addr(), lp(&mut v));
         v
     }
     /// `"%s %f"` into a local float.
@@ -479,7 +478,7 @@ impl FxInfoManager {
     pub fn load(self, f: GPtr<u8>, version: i32) {
         let mut r = Rd::new(f);
         r.line();
-        r.field2(FMT_S_D, self.into());
+        r.field2(FMT_S_D.ptr().addr(), self.into());
         self.movement_offset().write(-1);
         self.render_offset().write(-1);
         let infos = pool_get_mem(GPtr::from_addr(FX_POOL), (self.num_infos().read() << 2) as u32, 4);
@@ -491,7 +490,7 @@ impl FxInfoManager {
             r.skip();
             if let Some(&(_, _, ty, prt)) = INFO_NAMES.iter().find(|(a, n, _, _)| field_is(&r.field, *a, *n)) {
                 if prt && version >= 1 {
-                    r.field2(FMT_S_D, lp(&mut time_mode));
+                    r.field2(FMT_S_D.ptr().addr(), lp(&mut time_mode));
                 }
                 let p = add_fx_info_call(self.into(), ty);
                 rd::<GPtr<GPtr<u8>>>(self.into(), 4).wrapping_index(i).write(p);

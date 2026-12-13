@@ -54,6 +54,12 @@ use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
 use sa_core::rdata::TEN;
 use sa_core::view::View;
 use sa_core::views::Vector;
+use crate::globals::COUNT_DOWN_TO_CARS_AT_START;
+use crate::globals::ALLOW_LOOK_AROUND;
+use crate::globals::REINIT_WHEN_DONE;
+use crate::globals::REC_POS;
+use crate::globals::REC_BASE;
+use crate::globals::COUNT_DOWN_TO_PEDS_AT_START;
 
 /// `AudioEngine` (0xB6BC90).
 fn audio_engine() -> GPtr<u8> {
@@ -169,8 +175,8 @@ pub fn pickup_extract_ammo_from_pickup(this: Pickup, ped: GPtr<u8>) {
 #[hook(addr = 0x45E2A0, conv = cdecl, name = "CReplay::GoToNextBlock", expect = "A1 74 FB 97 00",
        route = "L2", hazards = "heap-writes")]
 pub fn replay_go_to_next_block() {
-    let buf = g::<u32>(0x97_FB74);
-    let off = g::<u32>(0x97_FB70);
+    let buf = REC_BASE.ptr();
+    let off = REC_POS.ptr();
     GPtr::<u8>::from_addr(off.read().wrapping_add(buf.read()) as usize).write(0);
     let slot = g::<u8>(0x97_FB78);
     g::<u8>(0x97_FB7C + slot.read() as usize).write(1);
@@ -416,8 +422,8 @@ pub fn replay_play_replay_from_hd() {
     file_close(f);
     file_set_dir(GPtr::from_addr(0x85_8B54));
     replay_trigger_playback(0, 0.0, 0.0, 0.0, 0);
-    g::<u8>(0x97_FAE1).write(1);
-    g::<u8>(0x97_FAE0).write(1);
+    REINIT_WHEN_DONE.set(1);
+    ALLOW_LOOK_AROUND.set(1);
     replay_stream_all_necessary_cars_and_peds();
     file_set_dir(GPtr::from_addr(0x85_8B54));
 }
@@ -483,8 +489,8 @@ pub fn game_logic_reset_stuff_upon_resurrection() {
     camera_set_motion_blur(GPtr::from_addr(0xB6_F028), 0, 0, 0, 0, 0);
     pad_stop_shaking(get_pad(0), 0);
     references_remove_references_to_player();
-    g::<u8>(0x96_90C0).write(10);
-    g::<u8>(0xC0_EC23).write(10);
+    COUNT_DOWN_TO_CARS_AT_START.set(10);
+    COUNT_DOWN_TO_PEDS_AT_START.set(10);
     wr::<u16>(get_pad(i32::from(PLAYER_IN_FOCUS.get())), 0x10E, 0);
     ped_clear_weapons(rd::<GPtr<u8>>(info, 0));
     GAME_STATE.set(0);

@@ -44,6 +44,7 @@ use crate::views::PedIntelligence;
 use crate::views::PedGroupIntelligence;
 use sa_world::views::PedFlags;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use crate::globals::ROUTE_HEIGHT_CHANGE;
 
 orig! {
     /// `CPedList::Empty()` (0x699DB0)
@@ -797,7 +798,7 @@ impl TaskComplexTrackEntity {
             return GPtr::NULL;
         }
         let pos = entity_pos(self.to_track().get().ptr());
-        follow_node_route_ctor(t, 6, pos, 0x3F00_0000, 0x3E4C_CCCD, g::<u32>(0x86FCA8).read(), 0, u32::MAX, 1)
+        follow_node_route_ctor(t, 6, pos, 0x3F00_0000, 0x3E4C_CCCD, ROUTE_HEIGHT_CHANGE.get(), 0, u32::MAX, 1)
     }
 }
 

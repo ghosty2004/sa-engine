@@ -1,7 +1,7 @@
 //! `CBoat::Render`. Ported from the 1.0 US bytes; gta-reversed as a
 //! reading aid (the bytes win).
 
-use crate::views::{Boat};
+use crate::views::Boat;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -15,6 +15,7 @@ use sa_world::bindings::rw_im3d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_transform;
 use sa_core::timer::TIME_MS;
 use sa_core::view::View;
+use sa_pop::globals::WATERCLEAR256_RASTER;
 orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
@@ -89,7 +90,7 @@ impl Boat {
         }
         let Some(c) = quad_corners(model) else { return };
         set_corners(c);
-        let raster = g::<u32>(0xC2_28A8).read();
+        let raster = WATERCLEAR256_RASTER.get();
         set_uvs();
         rw_render_state_set(1, raster);
         rw_render_state_set(0xC, 1);

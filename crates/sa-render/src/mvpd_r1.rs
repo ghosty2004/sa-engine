@@ -55,6 +55,9 @@ use sa_core::views::RwRaster;
 use sa_core::views::Physical;
 use sa_stream::views::ColModel;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_world::globals::SHADOW_STRENGTH;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::shared_globals::NUM_LIGHTS;
 orig! {
     /// `CShadowCamera::Im2DRenderQuad` (0x705A20)
     #[allow(clippy::too_many_arguments)]
@@ -687,9 +690,9 @@ pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a
     let d = x(d2f).fsqrt();
     let h = x(g::<f32>(0x8D5240).read()).fmul_m(k(K_HALF_B));
     let strength: i16 = if !jp(d, h, 5) {
-        g::<u32>(0xB7C4E8).read() as i16
+        SHADOW_STRENGTH.get() as i16
     } else {
-        let s = i32::from(g::<i16>(0xB7C4E8).read());
+        let s = i32::from(SHADOW_STRENGTH.ptr().cast::<i16>().read());
         let v = d.fsub(h).fdiv(h).fsubr_m(k(K_ONE)).fmul(X87::from_i32(s));
         v.ftol() as u32 as i16
     };
@@ -1060,7 +1063,7 @@ pub fn update_permanent_shadows() {
             wr::<u8>(b, 0x32, 0);
         }
     }
-    if g::<u32>(0xB7CB4C).read() & 3 != 0 {
+    if FRAME_COUNTER.get() & 3 != 0 {
         return;
     }
     let ent = |i: isize| g::<u8>(PERM_SHADOWS).byte_add(i * 0x38);
@@ -1432,11 +1435,11 @@ pub fn render_extra_player_shadows() {
     if sub == 9 || sub == 8 || sub == 5 {
         return;
     }
-    if g::<i32>(0xC3F0D0).read() <= 0 {
+    if NUM_LIGHTS.get() <= 0 {
         return;
     }
     let mut i = 0i32;
-    while i < g::<i32>(0xC3F0D0).read() {
+    while i < NUM_LIGHTS.get() {
         let l = g::<u8>(0xC3F0E0).byte_add(i as isize * 0x30);
         i += 1;
         if rd::<u8>(l, 0x2C) != 0 || rd::<u8>(l, 0x2E) == 0 {

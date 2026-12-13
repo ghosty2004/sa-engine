@@ -46,6 +46,28 @@ use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::rdata::FOUR_FIFTHS;
 use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::TEN;
+use sa_core::rdata::THREE;
+use sa_core::rdata::SIX;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::TWELVE;
+use sa_core::rdata::ONE_THOUSANDTH;
+use sa_core::rdata::THREE_QUARTERS;
+use sa_core::rdata::TWENTY_THREE;
+use sa_core::rdata::THREE_THOUSAND;
+use sa_core::rdata::EIGHT_THOUSAND;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
+use sa_core::rdata::FOUR_HUNDRED;
+use sa_core::rdata::HALF_AT_86FC84;
+use sa_core::rdata::TWO_AT_86FC88;
 
 orig! {
     /// `CPed::ReleaseCoverPoint()` (0x5E0270)
@@ -118,10 +140,10 @@ impl TaskComplexKillPedOnFootArmed {
         let tslot = isize::from(rd::<i8>(tg, 0x718));
         let not_melee = weapon_is_type_melee(tg.byte_add(0x5A0 + tslot * 0x1C)) == 0;
         if ped.ped_flags().read().bits() & 0x200000 == 0 && rand_at(0x62BFDC) & 1 != 0 && self.competence().read() > 0 {
-            let go = if gt(x(dist), x(fc(0x858CA4))) {
+            let go = if gt(x(dist), x(THIRTY.get())) {
                 true
             } else {
-                !le_or_nan(x(dist), x(fc(0x858B44))) && not_melee
+                !le_or_nan(x(dist), x(SIX.get())) && not_melee
             };
             if go {
                 release_cover_point(ped);
@@ -131,7 +153,7 @@ impl TaskComplexKillPedOnFootArmed {
                     let mut cover = [0f32; 3];
                     let cv: GPtr<u8> = GPtr::from_raw(cover.as_mut_ptr()).cast();
                     find_coordinates_cover_point(cp, ped, entity_pos(target(self.into())), cv);
-                    wr::<f32>(cv, 8, f32_of(x(rd::<f32>(cv, 8)).fadd_m(fc(0x858624))));
+                    wr::<f32>(cv, 8, f32_of(x(rd::<f32>(cv, 8)).fadd_m(ONE.get())));
                     if world_get_is_line_of_sight_clear(cv, entity_pos(ped.into()), 1, 1, 0, 0, 0, 0, 0) != 0 {
                         intel_set_task_duck_secondary(ped.intelligence().read(), 6000);
                         let t = task_new(0x30);
@@ -168,7 +190,7 @@ fn seek(this: GPtr<u8>, radius: f32) -> GPtr<u8> {
     if t.is_null() {
         return GPtr::NULL;
     }
-    seek_entity_standard_ctor(t, target(this), 50000, 1000, radius, g::<u32>(0x859E30).read(), g::<u32>(0x859E34).read(), 1, 1)
+    seek_entity_standard_ctor(t, target(this), 50000, 1000, radius, SEEK_B.get(), SEEK_C.get(), 1, 1)
 }
 
 /// A `CTaskComplexGoToPointAndStandStill(run, pos, [0x86FC84], [0x86FC88], false, false)` (0x28 bytes).
@@ -177,7 +199,7 @@ fn go_to(pos: GPtr<u8>) -> GPtr<u8> {
     if t.is_null() {
         return GPtr::NULL;
     }
-    go_to_point_and_stand_still_ctor(t, 6, pos.cast(), fc(0x86FC84), fc(0x86FC88), 0, 0)
+    go_to_point_and_stand_still_ctor(t, 6, pos.cast(), HALF_AT_86FC84.get(), TWO_AT_86FC88.get(), 0, 0)
 }
 
 #[hook]
@@ -215,14 +237,14 @@ impl TaskComplexKillPedOnFootArmed {
                     let d = now().wrapping_sub(started) as i32;
                     let mut v = xi(d);
                     if d < 0 {
-                        v = v.fadd_m(fc(0x858C54));
+                        v = v.fadd_m(TWO_TO_THE_32.get());
                     }
                     let tf = f32_of(v);
-                    if !ge_or_nan(v, x(fc(0x859A94))) {
+                    if !ge_or_nan(v, x(THREE_THOUSAND.get())) {
                         break 'pick seek(self.into(), 6.0);
                     }
-                    if le_or_nan(x(tf), x(fc(0x859C38))) {
-                        let r = f32_of(x(tf).fsub_m(fc(0x859A94)).fmul_m(fc(0x858CDC)).fsubr_m(fc(0x858B44)));
+                    if le_or_nan(x(tf), x(EIGHT_THOUSAND.get())) {
+                        let r = f32_of(x(tf).fsub_m(THREE_THOUSAND.get()).fmul_m(ONE_THOUSANDTH.get()).fsubr_m(SIX.get()));
                         break 'pick seek(self.into(), r);
                     }
                     let (o, t) = (pos3(ped.into()), pos3(target(self.into())));
@@ -439,7 +461,7 @@ impl TaskComplexKillPedOnFootArmed {
         {
             let mut tmp = [0f32; 3];
             let d = vector_sub(GPtr::from_raw(tmp.as_mut_ptr()).cast(), entity_pos(tg), entity_pos(ped.into()));
-            if !ge_or_nan(vector_magnitude_sqr(d), x(fc(0x85A700)))
+            if !ge_or_nan(vector_magnitude_sqr(d), x(FOUR_HUNDRED.get()))
                 && (random_in_range(0, 100) as u32) < self.duck_chance_perc().read()
             {
                 intel_set_task_duck_secondary(intel(ped), len());
@@ -469,7 +491,7 @@ impl TaskComplexKillPedOnFootArmed {
                 let half_late = !ge_or_nan(x(range).fmul_m(HALF.get()), x(d2))
                     && !staying()
                     && now() > self.last_attack_time().read().wrapping_add(2500);
-                let timer_out = !le_or_nan(x(d2), x(fc(0x858B90))) && !staying() && now() > self.shoot_timer().read();
+                let timer_out = !le_or_nan(x(d2), x(FOUR.get())) && !staying() && now() > self.shoot_timer().read();
                 let fire = gt(dist, x(range)) || half_late || timer_out || self.line_of_sight_clear_for_attack(ped) == 0;
                 if fire {
                     let sub = self.sub_task().get();
@@ -495,7 +517,7 @@ impl TaskComplexKillPedOnFootArmed {
                         3 => strafe = [0.0, 1.0],
                         _ => {}
                     }
-                } else if !ge_or_nan(x(d2), x(fc(0x858B90))) && !staying() {
+                } else if !ge_or_nan(x(d2), x(FOUR.get())) && !staying() {
                     strafe = [0.0, 1.0];
                 } else if self.strafe_back().read_raw() != 0 {
                     let dir = self.strafe_dir().read();
@@ -592,7 +614,7 @@ impl TaskComplexKillPedOnFootArmed {
         wr::<f32>(ap, 0, f32_of(x(rd::<f32>(cp, 0)).fsub_m(rd::<f32>(pp, 0))));
         wr::<f32>(ap, 4, f32_of(x(rd::<f32>(cp, 4)).fsub_m(rd::<f32>(pp, 4))));
         wr::<f32>(ap, 8, 0.0);
-        if ge_or_nan(vector_magnitude_sqr(ap), x(fc(0x858B90))) {
+        if ge_or_nan(vector_magnitude_sqr(ap), x(FOUR.get())) {
             return 0;
         }
         vector_difference(cp, tpos(), lp);
@@ -605,7 +627,7 @@ impl TaskComplexKillPedOnFootArmed {
             return 0;
         }
         vector_difference(bp, entity_pos(ped.into()), lp);
-        if ge_or_nan(vector_magnitude_sqr(bp), x(fc(0x858628))) {
+        if ge_or_nan(vector_magnitude_sqr(bp), x(HUNDRED.get())) {
             return 0;
         }
         1
@@ -754,19 +776,19 @@ impl TaskComplexKillPedOnFootArmed {
         if flags & 0x200000 != 0 {
             return pause_now(self.into(), Ped::from(ped));
         }
-        if lt(x(dist), x(fc(0x858B3C))) {
+        if lt(x(dist), x(THREE.get())) {
             return gun_or_pause(self.into(), Ped::from(ped));
         }
         let mut lim = x(range).fmul_m(FOUR_FIFTHS.get());
-        if !lt(lim, x(fc(0x858F84))) {
-            lim = x(fc(0x858F84));
+        if !lt(lim, x(TWENTY_THREE.get())) {
+            lim = x(TWENTY_THREE.get());
         }
         if gt(x(dist), lim) {
             if flags & 0x400000 != 0 {
                 return pause_now(self.into(), Ped::from(ped));
             }
-            let l2 = x(range).fmul_m(fc(0x858CC8));
-            let radius = if lt(l2, x(fc(0x858BA4))) { f32_of(l2) } else { 20.0 };
+            let l2 = x(range).fmul_m(THREE_FIFTHS.get());
+            let radius = if lt(l2, x(TWENTY.get())) { f32_of(l2) } else { 20.0 };
             let r = seek(self.into(), radius);
             return if r.is_null() { pause_now(self.into(), Ped::from(ped)) } else { r };
         }
@@ -796,13 +818,13 @@ impl TaskComplexKillPedOnFootArmed {
             }
             let mut d = [0f32; 3];
             let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
-            let near = lt(len2d(vector_sub(dp, entity_pos(ped), cv)), x(fc(0x858F34)));
+            let near = lt(len2d(vector_sub(dp, entity_pos(ped), cv)), x(THREE_QUARTERS.get()));
             let task = 'pick: {
                 if !near {
                     break 'pick GPtr::NULL;
                 }
                 if rd::<u8>(cover_point(Ped::from(ped)), 1) == 0 {
-                    if !lt(x(dist), x(fc(0x858CCC))) || rd::<u8>(ped, 0x46F) & 1 != 0 || rand_at(0x62C6F6) & 3 != 0 {
+                    if !lt(x(dist), x(TWELVE.get())) || rd::<u8>(ped, 0x46F) & 1 != 0 || rand_at(0x62C6F6) & 3 != 0 {
                         break 'pick GPtr::NULL;
                     }
                     if TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(1).is_some() {
@@ -837,7 +859,7 @@ impl TaskComplexKillPedOnFootArmed {
             release_cover_point(Ped::from(ped));
         }
         // 2. a new cover point (0x62C849)
-        if self.competence().read() > 0 && gt(x(dist), x(fc(0x858B44))) && not_melee && rand_at(0x62C876) & 1 != 0 {
+        if self.competence().read() > 0 && gt(x(dist), x(SIX.get())) && not_melee && rand_at(0x62C876) & 1 != 0 {
             release_cover_point(Ped::from(ped));
             let cp = find_and_reserve_cover_point(Ped::from(ped), entity_pos(target(self.into())), u32::from((self.competence().read() as u8) == 2));
             wr::<GPtr<u8>>(ped, 0x788, cp);
@@ -845,11 +867,11 @@ impl TaskComplexKillPedOnFootArmed {
                 let mut cov = [0f32; 3];
                 let cv: GPtr<u8> = GPtr::from_raw(cov.as_mut_ptr()).cast();
                 find_coordinates_cover_point(cp, Ped::from(ped), entity_pos(target(self.into())), cv);
-                wr::<f32>(cv, 8, f32_of(x(rd::<f32>(cv, 8)).fadd_m(fc(0x858624))));
+                wr::<f32>(cv, 8, f32_of(x(rd::<f32>(cv, 8)).fadd_m(ONE.get())));
                 let mut d = [0f32; 3];
                 let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
                 let len = len2d(vector_sub(dp, cv, entity_pos(target(self.into()))));
-                if gt(x(range).fmul_m(fc(0x858F34)), len) && world_get_is_line_of_sight_clear(cv, entity_pos(ped), 1, 1, 0, 0, 0, 0, 0) != 0 {
+                if gt(x(range).fmul_m(THREE_QUARTERS.get()), len) && world_get_is_line_of_sight_clear(cv, entity_pos(ped), 1, 1, 0, 0, 0, 0, 0) != 0 {
                     if peds_group(ped.addr() as u32) != 0 {
                         say(ped, 0x41, 0);
                     }
@@ -866,10 +888,10 @@ impl TaskComplexKillPedOnFootArmed {
         }
         // 3. (0x62C9E5)
         let mut res = GPtr::NULL;
-        if gt(x(dist), x(fc(0x85862C))) {
+        if gt(x(dist), x(TEN.get())) {
             match rand_at(0x62C9FF) & 3 {
                 0 if rd::<u32>(ped, 0x46C) & 0x400000 == 0 => {
-                    let radius = f32_of(x(dist).fsub_m(fc(0x858B90)));
+                    let radius = f32_of(x(dist).fsub_m(FOUR.get()));
                     say(ped, 0x90, 0);
                     res = seek(self.into(), radius);
                 }
@@ -881,7 +903,7 @@ impl TaskComplexKillPedOnFootArmed {
             }
         }
         // 4. (0x62CACA)
-        if gt(x(dist), x(fc(0x858C80))) && rand_at(0x62CAE4) & 3 == 0 {
+        if gt(x(dist), x(FIVE.get())) && rand_at(0x62CAE4) & 3 == 0 {
             self.strafe_dir().write(0);
             if rand_at(0x62CAF5) & 1 != 0 {
                 self.strafe_dir().write(1);

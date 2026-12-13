@@ -16,6 +16,7 @@ use sa_core::save::KEY_ITBEG;
 use sa_core::save::LAST_MISSION_PASSED_NAME;
 use sa_world::globals::STATS_CURRENT_ID;
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::rdata::FMT_S;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -36,8 +37,6 @@ const K_CRIMRA: usize = 0x865E14;
 /// The page titles of the eight stat pages (jump table 0x57E21C): `FES_PLA`, `FES_MON`, `FES_WEA`,
 /// `FES_GAN`, `FES_CRI`, `FES_ACH`, `FES_MIS`, `FES_MSC`
 const PAGE_KEYS: [usize; 8] = [0x865C0C, 0x865C04, 0x865BFC, 0x865BF4, 0x865BEC, 0x865BE4, 0x865BDC, 0x865BD4];
-/// `"%s"`, `" "`, `"%0.0f%%"`
-const F_S: usize = 0x85C714;
 const F_SPACE: usize = 0x865A24;
 const F_PERCENT: usize = 0x865990;
 /// The fixed HTML lines (format strings without arguments), in the order the bytes print them
@@ -153,7 +152,7 @@ fn write_stats(f: GPtr<u8>, date: GPtr<u8>, mission: GPtr<u8>) {
         let page_arg = page as u32;
         let lines = stats_construct_stat_line(99999, page_arg);
         PAGE_HEAD.iter().for_each(|&s| put(s));
-        fprintf1(f, p(F_S), text_ascii(key).addr() as u32);
+        fprintf1(f, FMT_S.ptr().cast::<u8>(), text_ascii(key).addr() as u32);
         put(PAGE_TITLE_END);
         for i in 0..lines.max(0) {
             stats_construct_stat_line(i, page_arg);
@@ -163,7 +162,7 @@ fn write_stats(f: GPtr<u8>, date: GPtr<u8>, mission: GPtr<u8>) {
             }
             put(LINE_HEAD);
             if name.read() != 0 {
-                fprintf1(f, p(F_S), name.addr() as u32);
+                fprintf1(f, FMT_S.ptr().cast::<u8>(), name.addr() as u32);
             } else {
                 put(F_SPACE);
             }
@@ -185,7 +184,7 @@ fn write_stats(f: GPtr<u8>, date: GPtr<u8>, mission: GPtr<u8>) {
                 }
                 q = q.byte_add(1);
             }
-            fprintf1(f, p(F_S), value.addr() as u32);
+            fprintf1(f, FMT_S.ptr().cast::<u8>(), value.addr() as u32);
         }
     }
     TAIL.iter().for_each(|&s| put(s));

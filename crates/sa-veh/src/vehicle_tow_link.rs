@@ -3,16 +3,16 @@
 //! `UpdateVehicleLinkImpl` is a reading aid only (it multiplies by `max(1, timeStep)` where the bytes divide, and
 //! its trailer path breaks the link in cases the bytes merely return from).
 
-use sa_core::rdata::{ONE};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
+use sa_core::rdata::ONE;
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
 use sa_core::view::View;
-use crate::views::{Automobile};
-use sa_world::views::{Vehicle};
+use crate::views::Automobile;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{cross_product, vector_dot_product, vector_normalise};
-use sa_core::field::{gf, gr16u, ptr_of as vp};
+use sa_core::field::{gf, ptr_of as vp};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::fpu::{le_or_nan, lt};
@@ -37,6 +37,17 @@ use sa_pop::bindings::{fabsf, get_car_gun_up_down};
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::{find_objects_in_range, get_pad_from_player};
 use sa_core::rdata::ZERO;
+use sa_core::rdata::TEN;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::MINUS_THREE_TENTHS;
+use sa_core::rdata::HALF_AT_871094;
+use sa_core::rdata::ONE_AT_871098;
+use sa_core::rdata::ONE_AT_871DF0;
+use sa_core::rdata::THREE_TENTHS_AT_871DF4;
+use sa_core::rdata::HALF_AT_871DF8;
+use sa_core::rdata::ONE_TENTH_AT_871DFC;
+use crate::globals::HOIST_DOWN_LIMIT;
+use crate::globals::HOIST_UP_LIMIT;
 
 orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
@@ -46,13 +57,8 @@ orig! {
 }
 
 const TIME_STEP: usize = 0xB7_CB5C;
-const HOIST_DOWN_LIMIT: u32 = 0x8D_313C;
-const HOIST_UP_LIMIT: u32 = 0x8D_3140;
-const K_DEAD_ZONE: usize = 0x85_862C;
 const K_DOWN_SPEED: usize = 0x87_1090;
 const K_UP_SPEED: usize = 0x87_108C;
-const K_HITCH_2D: usize = 0x87_1094;
-const K_HITCH_Z: usize = 0x87_1098;
 
 fn sub3(a: CVector, b: CVector) -> CVector {
     CVector::new(f32_of(x(a.x).fsub_m(b.x)), f32_of(x(a.y).fsub_m(b.y)), f32_of(x(a.z).fsub_m(b.z)))
@@ -66,7 +72,7 @@ fn speed_at(e: GPtr<u8>, point: CVector) -> CVector {
 fn hoist_up(v: GPtr<u8>) -> bool {
     let vehicle = Vehicle::from(v);
     let m = vehicle.model_index().read();
-    (m == 0x20D || m == 0x213) && i32::from(rd::<u16>(v, 0x86C)) > i32::from(gr16u(HOIST_DOWN_LIMIT)) - 0x64
+    (m == 0x20D || m == 0x213) && i32::from(rd::<u16>(v, 0x86C)) > i32::from(HOIST_DOWN_LIMIT.get()) - 0x64
 }
 
 /// `sd = (k * d) / max(1.0, timeStep)` through the temporaries the bytes use (`d` is overwritten
@@ -131,10 +137,10 @@ pub fn update_trailer_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
     d.z = f32_of(dz);
     let sq = f32_of(dz.fmul_m(d.z).fadd(x(d.y).fmul_m(d.y)).fadd(x(d.x).fmul_m(d.x)));
     let ts = gf(TIME_STEP);
-    let seven = gf(0x85_8CB0);
+    let seven = SEVEN_TENTHS.get();
     let t = if le_or_nan(x(ts), x(seven)) { x(seven) } else { x(ts) };
     // fld 1.0; fmul st(2); fcompp against the root: `test ah, 5; jnp` breaks when 1.0 * t < |d|
-    if lt(x(gf(0x87_1DF0)).fmul(t), x(sq).fsqrt()) {
+    if lt(x(ONE_AT_871DF0.get()).fmul(t), x(sq).fsqrt()) {
         v_break_tow_link(this.into());
         return;
     }
@@ -145,7 +151,7 @@ pub fn update_trailer_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
         .fmul_m(m.forward().z().read())
         .fadd(x(rd::<f32>(tm, 0x14)).fmul_m(m.forward().y().read()))
         .fadd(x(rd::<f32>(tm, 0x10)).fmul_m(m.forward().x().read()));
-    if lt(fwd, x(gf(0x85_8EE4))) || lt(vector_dot_product(tm.byte_add(0x20), m.ptr().byte_add(0x20)), x(0.0)) {
+    if lt(fwd, x(MINUS_THREE_TENTHS.get())) || lt(vector_dot_product(tm.byte_add(0x20), m.ptr().byte_add(0x20)), x(0.0)) {
         v_break_tow_link(this.into());
         return;
     }
@@ -158,7 +164,7 @@ pub fn update_trailer_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
     let s2 = speed_at(GPtr::<u8>::from(this.towing_vehicle().read()), bar);
     let mut sd = sub3(s2, s1);
     if apply_full as u8 == 0 && apply_dist as u8 != 0 {
-        sd = dist_speed(&mut d, gf(0x87_1DF4));
+        sd = dist_speed(&mut d, THREE_TENTHS_AT_871DF4.get());
     }
     if (this.sub_kind().read().into_raw() as u32) == 0xB && crate::vehicle2::field_9ec_is_minus_1000(this) != 0 {
         drop_up_component(this.into(), &mut sd);
@@ -206,10 +212,10 @@ pub fn update_tractor_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
             .fadd_m(this.mass().read())
             .fdivr_m(this.mass().read())
             .fsubr_m(ONE.get())
-            .fmul_m(gf(0x87_1DF8));
+            .fmul_m(HALF_AT_871DF8.get());
         sd = CVector::new(f32_of(x(sd.x).fmul(k)), f32_of(x(sd.y).fmul(k)), f32_of(x(sd.z).fmul(k)));
         if apply_dist as u8 != 0 {
-            sd = dist_speed(&mut d, gf(0x87_1DFC));
+            sd = dist_speed(&mut d, ONE_TENTH_AT_871DFC.get());
         }
     }
     let tw: Vehicle = this.vehicle_being_towed().get();
@@ -244,21 +250,21 @@ impl Automobile {
             return;
         }
         let ud = || xi(i32::from(get_car_gun_up_down(pad)));
-        if !le_or_nan(ud().fabs(), x(gf(K_DEAD_ZONE))) {
+        if !le_or_nan(ud().fabs(), x(TEN.get())) {
             let ts = gf(TIME_STEP);
             let step = |k: usize| ftol32(ud().fmul_m(gf(k)).fmul_m(ts)) as i16 as i32;
             let angle = || i32::from(self.misc_component_angle().read());
             if !le_or_nan(ud(), x(ZERO.get())) {
-                let floor = if self.vehicle_being_towed().is_some() { i32::from(gr16u(HOIST_UP_LIMIT)) } else { 0 };
+                let floor = if self.vehicle_being_towed().is_some() { i32::from(HOIST_UP_LIMIT.get()) } else { 0 };
                 let a = if floor > angle() - step(K_DOWN_SPEED) { floor } else { angle() - step(K_DOWN_SPEED) };
                 self.misc_component_angle().write(a as u16);
-            } else if self.misc_component_angle().read() < gr16u(HOIST_DOWN_LIMIT) {
-                let limit = i32::from(gr16u(HOIST_DOWN_LIMIT));
+            } else if self.misc_component_angle().read() < HOIST_DOWN_LIMIT.get() {
+                let limit = i32::from(HOIST_DOWN_LIMIT.get());
                 let a = if limit < angle() - step(K_UP_SPEED) { limit } else { angle() - step(K_UP_SPEED) };
                 self.misc_component_angle().write(a as u16);
             }
         }
-        if self.misc_component_angle().read() != gr16u(HOIST_DOWN_LIMIT) || self.vehicle_being_towed().is_some() {
+        if self.misc_component_angle().read() != HOIST_DOWN_LIMIT.get() || self.vehicle_being_towed().is_some() {
             return;
         }
         let mut bar = CVector::default();
@@ -291,10 +297,10 @@ impl Automobile {
             let dx = x(hitch.x).fsub_m(bar.x);
             let dy = x(hitch.y).fsub_m(bar.y);
             let dz = f32_of(x(hitch.z).fsub_m(bar.z));
-            if ge_or_nan(dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt(), x(gf(K_HITCH_2D))) {
+            if ge_or_nan(dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt(), x(HALF_AT_871094.get())) {
                 continue;
             }
-            if !ge_or_nan(X87::from_f64_exact(fabsf(dz)), x(gf(K_HITCH_Z))) {
+            if !ge_or_nan(X87::from_f64_exact(fabsf(dz)), x(ONE_AT_871098.get())) {
                 v_set_tow_link(c, self.into(), 0);
                 self.misc_component_angle().write(self.misc_component_angle().read().wrapping_add(0xFF9C));
                 return;

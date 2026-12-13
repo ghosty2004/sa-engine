@@ -62,6 +62,7 @@ use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
 use sa_core::views::MatrixLink;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::ONE_POINT_7;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18)
     fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -96,8 +97,6 @@ orig! {
 const VEH_ANIM_GROUPS: usize = 0xC1CDC0;
 /// `CCarEnterExit::ms_vecPedGetUpAnimOffset` (CVector)
 const PED_GET_UP_ANIM_OFFSET: usize = 0xC18C3C;
-/// The be-dragged-out time after which the line-up utility stops (1.7)
-const BE_DRAGGED_OUT_LINE_UP_TIME: usize = 0x859B58;
 /// `TARGET_DOOR_DRIVER` / `TARGET_DOOR_FRONT_RIGHT`
 const DOOR_DRIVER: u32 = 10;
 const DOOR_FRONT_RIGHT: u32 = 8;
@@ -293,7 +292,7 @@ impl TaskSimpleCarSlowBeDraggedOut {
         if ped.ped_flags().read().bits() & 0x100 == 0 {
             return 1;
         }
-        if x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(g::<f32>(BE_DRAGGED_OUT_LINE_UP_TIME).read())) == Cmp::Greater {
+        if x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(ONE_POINT_7.get())) == Cmp::Greater {
             wr::<u32>(self.line_up_utility().read().into(), 0x14, 2);
         }
         if self.is_dragged_by_self().read() {

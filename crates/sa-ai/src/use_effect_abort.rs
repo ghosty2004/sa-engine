@@ -13,6 +13,7 @@ use sa_world::bindings::get_ped_attractor_manager;
 use sa_world::bindings::vector_magnitude_sqr as vector_magnitude;
 use sa_core::bindings::vector_difference as vector_sub;
 use crate::views::TaskComplexUseEffect;
+use sa_core::rdata::TWO_POINT_25;
 orig! {
     /// `CTask::MakeAbortable(CPed*, eAbortPriority, const CEvent*)` (vtable +0x18), AL
     fn v_make_abortable(t: GPtr<u8>, ped: Ped, prio: u32, event: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -40,9 +41,6 @@ pub fn car_drive_subclass_dtor(this: GPtr<u8>) {
     task_complex_use_effect.vtable().write(0x0086_E9DC);
     task_car_drive_dtor(this);
 }
-
-/// 2.25f (0x86E104)
-const K_RANGE: usize = 0x86E104;
 
 use sa_world::world::common::entity_pos;
 use sa_world::views::Ped;
@@ -75,7 +73,7 @@ pub fn use_effect_make_abortable(this: GPtr<u8>, ped: Ped, prio: u32, event: GPt
     let pos = entity_pos(ped.into());
     let dx = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(target, 0)).to_f32();
     let dy = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(target, 4)).to_f32();
-    let k = g::<f32>(K_RANGE).read();
+    let k = TWO_POINT_25.get();
     if x(dx).fmul_m(dx).fadd(x(dy).fmul_m(dy)).fcom(x(k)).test_parity(5) {
         return 1;
     }

@@ -19,6 +19,12 @@ use sa_world::bindings::pad_start_shake;
 use crate::bindings::player_no_rain;
 use crate::bindings::update_weather_region;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::timer::FRAME_COUNTER;
+pub use sa_pop::globals::TRAFFIC_LIGHTS_BRIGHTNESS;
+use sa_world::globals::WIND;
+use sa_core::shared_globals::NEW_WEATHER_TYPE;
+use sa_core::shared_globals::OLD_WEATHER_TYPE;
+use sa_core::shared_globals::RAIN;
 orig! {
     /// `CWeather::FindWeatherTypesList()` (0x72A520)
     fn find_weather_types_list() -> GPtr<u8> = cdecl 0x72A520 => unported;
@@ -34,11 +40,7 @@ orig! {
     fn weather_audio_service(this: GPtr<u8>) = thiscall 0x5052F0 => unported;
 }
 
-const OLD: usize = 0xC81320;
-const NEW: usize = 0xC8131C;
-const RAIN: usize = 0xC81324;
 const TIME_MS: usize = 0xB7CB84;
-const FRAME: usize = 0xB7CB4C;
 const ONE: u32 = 0x3F80_0000;
 
 const RAINY: &[i16] = &[0x10, 8];
@@ -110,7 +112,7 @@ use sa_core::crt::rand_at;
        recs = "grove-walk",
        note = "FCOS wind waves; rand sites 0x72B9E0, 0x72BA5A, 0x72BA8D, 0x72C0BE")]
 pub fn weather_update() {
-    if g::<u8>(FRAME).read() & 0xF == 0 {
+    if FRAME_COUNTER.ptr().cast::<u8>().read() & 0xF == 0 {
         update_weather_region(GPtr::NULL);
     }
     if REPLAY_MODE.get() != 1 {
@@ -122,11 +124,11 @@ pub fn weather_update() {
             INTERPOLATION_VALUE.set(f);
         } else {
             update_weather_region(GPtr::NULL);
-            let new = g::<i16>(NEW).read();
+            let new = NEW_WEATHER_TYPE.get();
             let forced = FORCED_WEATHER_TYPE.get();
-            g::<i16>(OLD).write(new);
+            OLD_WEATHER_TYPE.set(new);
             if forced >= 0 {
-                g::<i16>(NEW).write(forced);
+                NEW_WEATHER_TYPE.set(forced);
                 INTERPOLATION_VALUE.set(f);
             } else {
                 let cm = CAM_ENTITY.get();
@@ -137,7 +139,7 @@ pub fn weather_update() {
                     let idx = (WEATHER_TYPE_IN_LIST.get() + 1) % 64;
                     WEATHER_TYPE_IN_LIST.set(idx);
                     let list = find_weather_types_list();
-                    g::<i16>(NEW).write(i16::from(list.byte_add(idx as isize).cast::<i8>().read()));
+                    NEW_WEATHER_TYPE.set(i16::from(list.byte_add(idx as isize).cast::<i8>().read()));
                     INTERPOLATION_VALUE.set(f);
                 }
             }
@@ -146,7 +148,7 @@ pub fn weather_update() {
     let burst = LIGHTNING_BURST.ptr();
     let flash = WEATHER_LIGHTNING_FLASH.ptr().cast::<u8>();
     let when = WHEN_TO_PLAY_LIGHTNING_SOUND.ptr();
-    let both_rainy = RAINY.contains(&g::<i16>(NEW).read()) && RAINY.contains(&g::<i16>(OLD).read());
+    let both_rainy = RAINY.contains(&NEW_WEATHER_TYPE.get()) && RAINY.contains(&OLD_WEATHER_TYPE.get());
     if both_rainy
         && cam_no_rain() == 0
         && player_no_rain() == 0
@@ -155,7 +157,7 @@ pub fn weather_update() {
     {
         if burst.read() != 0 {
             if rand_at(0x72_B9E0) & 0xFF < 0x18 {
-                let diff = g::<u32>(FRAME).read().wrapping_sub(LIGHTNING_START.get());
+                let diff = FRAME_COUNTER.get().wrapping_sub(LIGHTNING_START.get());
                 burst.write(0);
                 let d = if diff > 0x14 { 0x14 } else { diff };
                 LIGHTNING_DURATION.set(d);
@@ -176,7 +178,7 @@ pub fn weather_update() {
         } else {
             let r = rand_at(0x72_BA8D) & 0xFFFF;
             if r < 0xC8 {
-                LIGHTNING_START.set(g::<u32>(FRAME).read());
+                LIGHTNING_START.set(FRAME_COUNTER.get());
                 LIGHTNING_FLASH_LAST_CHANGE.set(g::<u32>(TIME_MS).read());
                 burst.write(1);
                 flash.write(1);
@@ -196,8 +198,8 @@ pub fn weather_update() {
         pad_start_shake(pad_get_pad(0), d.wrapping_mul(40).wrapping_add(0x64), freq, 0);
         when.write(0);
     }
-    let old = g::<i16>(OLD).read();
-    let new = g::<i16>(NEW).read();
+    let old = OLD_WEATHER_TYPE.get();
+    let new = NEW_WEATHER_TYPE.get();
     let wet = WET_ROADS.ptr();
     if RAINY.contains(&old) {
         wet.write(if RAINY.contains(&new) { 1.0 } else { one_minus_interp() });
@@ -219,7 +221,7 @@ pub fn weather_update() {
     let inten = fild_u32((now >> 13) & 3).fmul_m(k(0x3DCC_CCCD)).fadd_m(k(0x3F33_3333)).to_f32();
     let rtarget = x(inten).fmul(rt).to_f32();
     let step = x(g::<f32>(0xB7CB5C).read()).fmul_m(k(0x3BA3_D70A));
-    step_to(RAIN, rtarget, step);
+    step_to(RAIN.ptr().addr(), rtarget, step);
     let st = blend(&[0x13]);
     let starget = x(inten).fmul(st).to_f32();
     step_to(0xC812F4, starget, step);
@@ -335,7 +337,7 @@ pub fn weather_update() {
     }
     let wind_t = |i: i16| g::<f32>(0x8D5E50).byte_add(isize::from(i) * 4).read();
     let wind = x(wind_t(old)).fmul(X87::one().fsub_m(interp())).fadd(x(wind_t(new)).fmul_m(interp())).to_f32();
-    g::<f32>(0xC812F0).write(wind);
+    WIND.set(wind);
     let wc = WIND_CLIPPED.ptr();
     if jp(X87::one(), x(wind), 5) {
         wc.write(wind);
@@ -380,8 +382,8 @@ pub fn weather_update() {
         RW_WAVYNESS.set(1.0);
     }
     let cap = X87::one().fsub_m(UNDER_WATERNESS.get());
-    if jp(x(g::<f32>(RAIN).read()), cap, 5) {
-        g::<f32>(RAIN).write(cap.to_f32());
+    if jp(x(RAIN.get()), cap, 5) {
+        RAIN.set(cap.to_f32());
     }
     let hours = CLOCK_HOURS.get();
     let night = TRAFFIC_LIGHTS_BRIGHTNESS.ptr();
@@ -396,7 +398,7 @@ pub fn weather_update() {
         night.write(minf().fsubr_m(k(ONE)).to_f32());
     }
     let fog = || g::<f32>(0xC81300).read();
-    let rain = || g::<f32>(RAIN).read();
+    let rain = || RAIN.get();
     let mx = if x(fog()).fcom(x(rain())).test_any(0x41) { rain() } else { fog() };
     if jp(X87::one(), x(mx), 5) {
         let v = if x(fog()).fcom(x(rain())).test_any(0x41) { rain() } else { fog() };
@@ -404,7 +406,7 @@ pub fn weather_update() {
     } else {
         HEADLIGHTS_SPECTRUM.set(1.0);
     }
-    for src in [0xC81308usize, 0xC81300, RAIN] {
+    for src in [0xC81308usize, 0xC81300, RAIN.ptr().addr()] {
         if x(night.read()).fcom(x(g::<f32>(src).read())).test_any(0x41) {
             night.write(g::<f32>(src).read());
         }
@@ -418,10 +420,10 @@ pub fn weather_update() {
             talking = true;
         }
     }
-    if SUNNY_OR_EXTRA.contains(&g::<i16>(NEW).read())
+    if SUNNY_OR_EXTRA.contains(&NEW_WEATHER_TYPE.get())
         && g::<i32>(0xB72914).read() == 0
         && CUTSCENE_RUNNING.get() == 0
-        && g::<u8>(FRAME).read() & 7 == 0
+        && FRAME_COUNTER.ptr().cast::<u8>().read() & 7 == 0
         && talking
     {
         find_player_ped(-1);
@@ -659,7 +661,6 @@ sa_core::globals! {
     pub static HEAT_HAZE_FX_FADE_SPEED @ 0x8D50DC: u32 = 0x3d4ccccd;
     pub static HEAT_HAZE_FX_INSIDE_BUILDING_FADE_SPEED @ 0x8D50E0: u32 = 0x3f000000;
     pub static HEAT_HAZE_FX_LAST_MINUTE @ 0x8D6078: u32 = 0xffffffff;
-    pub static TRAFFIC_LIGHTS_BRIGHTNESS @ 0xC812A8: f32 = 0.0;
     pub static LIGHTNING_FLASH_LAST_CHANGE @ 0xC812BC: u32 = 0;
     pub static LIGHTNING_DURATION @ 0xC812C4: u32 = 0;
     pub static LIGHTNING_START @ 0xC812C8: u32 = 0;

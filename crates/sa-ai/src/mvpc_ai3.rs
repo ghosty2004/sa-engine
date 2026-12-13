@@ -37,6 +37,9 @@ use crate::views::TaskSimpleCarDriveFlags;
 use crate::views::TaskComplexSequence;
 use crate::views::TaskComplexCarDrive;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_core::rdata::ONE_SIXTIETH;
+use crate::be_hit::CAR_PUSH_BACK;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CTask::Clone` (vtable +4)
     fn v_clone(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x4 => unported;
@@ -115,7 +118,7 @@ pub fn ik_chain_dtor(this: GPtr<u8>) {
     wr::<u32>(this, 0, 0x86DB48);
     let c = rd::<GPtr<u8>>(this, 0x10);
     if !c.is_null() {
-        ik_manager_remove_ik_chain(g::<u8>(0xC15448), c);
+        ik_manager_remove_ik_chain(G_IK_CHAIN_MAN.ptr().cast::<u8>(), c);
     }
     let e = rd::<GPtr<u8>>(this, 0x28);
     if !e.is_null() {
@@ -254,10 +257,10 @@ impl TaskSimpleCarDrive {
             let a = ftol32(
                 X87::from_i32(r)
                     .fmul_m(rdata::ONE_OVER_32768.get())
-                    .fmul_m(g::<f32>(0x86EBC4).read()),
+                    .fmul_m(CAR_PUSH_BACK.get()),
             );
             let v = X87::from_i32(60i32.wrapping_sub(a))
-                .fmul_m(g::<f32>(0x859044).read())
+                .fmul_m(ONE_SIXTIETH.get())
                 .fdivr_m(rdata::ONE.get())
                 .fmul_m(rdata::THOUSAND.get());
             self.bopping_end_time().write(ftol32(v));

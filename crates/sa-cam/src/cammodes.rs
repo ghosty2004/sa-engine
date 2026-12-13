@@ -16,6 +16,8 @@ use sa_world::world::cworld::{IGNORE_ENTITY, PLAYER_IN_FOCUS};
 use crate::common::{ftol32, g, jp, k, rd, the_camera, wr, x};
 use sa_core::views::Matrix;
 use sa_stream::views::ColModel;
+use sa_core::mvpb_app::CAMERA_BLUR_TYPE;
+use sa_world::globals::EDITOR_DEBUG_TEXT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -354,7 +356,6 @@ impl Cam {
 const CAMERA_ATTACHED_OFFSET: usize = 0xB6F960;
 const CAMERA_ATTACHED_LOOK_AT: usize = 0xB6F96C;
 const CAMERA_ATTACHED_ENTITY: usize = 0xB6F984;
-const CAMERA_BLUR_TYPE: usize = 0xB6F0B8;
 /// `CTimeCycle::m_CurrentColours` water red / green / blue (owner: timecycle).
 const WATER_R: usize = 0xB7C508;
 /// 0.017453292 (0x8595EC), 0.3 (0x858C24)
@@ -418,7 +419,7 @@ fn underwater_blur(src: GPtr<u8>) {
         };
         UW_A.set(UW_ALPHA.get());
         UW_B.set(blue);
-        g::<u32>(CAMERA_BLUR_TYPE).write(2);
+        CAMERA_BLUR_TYPE.set(2);
     }
 }
 
@@ -679,7 +680,6 @@ orig! {
     /// `CEntity::Teleport(CVector, bool)` (vslot 14)
     fn v_teleport(e: GPtr<u8>, x: u32, y: u32, z: u32, reset: u32) = thiscall vslot 0x38 => unported;
 }
-const EDITOR_DEBUG_TEXT: usize = 0xBA_A45D;
 const SHADOW_EXPLOSION_TEX: usize = 0xC4_03F4;
 const PLAYERS: usize = 0xB7_CD98;
 
@@ -824,7 +824,7 @@ impl Cam {
                 0x4140_0000, 0, 0, 0xC140_0000, 0x80, 0x80, 0x80, 0x80, 0x447A_0000, 0, 0x3F80_0000, GPtr::NULL, 0,
             );
         }
-        if g::<u8>(EDITOR_DEBUG_TEXT).read() != 0 {
+        if EDITOR_DEBUG_TEXT.get() != 0 {
             let mut buf = [0u8; 0xD8];
             let b = GPtr::from_raw(buf.as_mut_ptr());
             let d = |v: X87| {

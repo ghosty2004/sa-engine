@@ -19,6 +19,7 @@ use sa_rwcore::bindings::frame_get_ltm;
 use sa_core::views::RpAtomic;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ONE_FIFTH;
+use crate::rwplugins::VIS_LISTS;
 
 /// `gVehicleAngleToCamera`, `gVehicleDistanceFromCamera`, `ms_vehicleLod0Dist`... (`CVisibilityPlugins`):
 /// the small-vehicle LOD distance (0xC8802C), the big-vehicle LOD0 distance (0xC88038), `ms_vehicleLod1Dist`
@@ -28,7 +29,6 @@ const DISTANCE_FROM_CAMERA: usize = 0xC8_8024;
 const LOD_SMALL_DIST: usize = 0xC8_802C;
 const BIG_VEHICLE_LOD0_DIST: usize = 0xC8_8038;
 const LOD1_DIST: usize = 0xC8_8044;
-const ALPHA_ATOMIC_LIST: usize = 0xC8_8070;
 const K_TENTH: usize = 0x85_8B1C;
 /// `CVisibilityPlugins::RenderAtomic` (0x732B30), the render function stored in the alpha list entries.
 const RENDER_ATOMIC: u32 = 0x73_2B30;
@@ -153,7 +153,7 @@ pub fn render_train_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
         dist().fadd_m(dot).to_f32().to_bits()
     };
     let mut info = [atomic.addr() as u32, RENDER_ATOMIC, key];
-    if alpha_list_insert_sorted(g::<u8>(ALPHA_ATOMIC_LIST), GPtr::from_raw(info.as_mut_ptr()).cast()).is_null() {
+    if alpha_list_insert_sorted(VIS_LISTS.ptr().cast::<u8>(), GPtr::from_raw(info.as_mut_ptr()).cast()).is_null() {
         atomic_default_render(atomic);
     }
     atomic

@@ -21,6 +21,7 @@ use crate::data::{ARREST_MODE, ONE_TENTH_8CC7EC, ONE_TENTH_8CC800, START_TIME, T
 use sa_core::rdata::{ONE_TENTH, ONE_TWENTIETH};
 use sa_core::timer::TIME_STEP;
 use sa_core::views::Vector;
+use sa_world::globals::BIG_MESSAGE_2;
 
 orig! {
     /// `CCam` helper 0x515D80 (`CEntity* target, CPed* cop, const CVector& P, CVector& out`, AL)
@@ -189,7 +190,7 @@ impl Cam {
                 }
                 _ => return 0,
             }
-            if g::<u8>(0xBA_ADC0).read() == 0 {
+            if BIG_MESSAGE_2.get() == 0 {
                 let s = text_get(GPtr::from_addr(0xC1_B340), GPtr::from_addr(0x85_987C));
                 add_big_message(s, 5000, 2);
             }

@@ -28,6 +28,16 @@ use sa_core::rdata::FOUR_FIFTHS;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::MINUS_TEN;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static MAX_CHAIN @ 0x8D2E48: i32 = 2;
+    pub(crate) static FACE_RANGE @ 0x8D2E8C: f32 = 2.0;
+}
 
 /// The fight anim callback (`FUN_0061dae0`), passed as the original address.
 const FIGHT_ANIM_CB: u32 = 0x61DAE0;
@@ -39,12 +49,6 @@ const MODEL_INFO_PTRS: u32 = 0xA9B0C8;
 const TEMP_COL_PTS: u32 = 0xB9ACD0;
 /// The `CColModel` the fight collision is set up in (`FightSetUpCol` 0x61D5F0).
 const FIGHT_COL_MODEL: u32 = 0xC17824;
-/// `.data` tunable read by 0x624710: maximum chain count (initial value 2).
-const MAX_CHAIN: usize = 0x8D2E48;
-/// `.data` tunable read by 0x624710: facing search range (initial value 2.0).
-const FACE_RANGE: usize = 0x8D2E8C;
-
-use sa_core::field::gf as c;
 
 use sa_math::fpu::fabs;
 
@@ -312,7 +316,7 @@ fn start_anim_idle(this: GPtr<u8>, ped: Ped) {
         let a = anim_blend_animation(GPtr::from_addr(clump as usize), combo_group(set), 0xDF, f32::from_bits(0x4100_0000));
         wr::<GPtr<u8>>(this, 0x20, a);
         anim_set_delete_callback(a, FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-    } else if !x(rd::<f32>(idle, 0x18)).fcom(x(c(0x858624))).test_parity(5)
+    } else if !x(rd::<f32>(idle, 0x18)).fcom(x(ONE.get())).test_parity(5)
         && !x(rd::<f32>(idle, 0x1C)).fcom(x(ZERO.get())).test_parity(0x41)
     {
         // blend amount < 1.0 and blend delta <= 0.0 (each `jp` leaves on NaN)
@@ -692,7 +696,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
                 let mut same = cn == cl;
                 if !same {
                     let chain = rd::<i8>(this, 0x15);
-                    if i32::from(chain) > g::<i32>(MAX_CHAIN).read() {
+                    if i32::from(chain) > MAX_CHAIN.get() {
                         same = true;
                     } else {
                         wr::<i8>(this, 0x15, chain.wrapping_add(1));
@@ -755,8 +759,8 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
             let dy = x(rd::<f32>(qp, 4)).fsub_m(rd::<f32>(pp, 4));
             let dz = x(rd::<f32>(qp, 8)).fsub_m(rd::<f32>(pp, 8));
             let sum = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-            let range = g::<f32>(FACE_RANGE).read();
-            let rr = x(range).fmul_m(g::<f32>(FACE_RANGE).read());
+            let range = FACE_RANGE.get();
+            let rr = x(range).fmul_m(FACE_RANGE.get());
             // fcompp (ST0 = R*R); test ah, 0x41; jne: next unless R*R > sum
             if rr.fcom(sum).test_any(0x41) {
                 continue;
@@ -769,7 +773,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
             let mut diff = a.fsub_m(ped.current_rotation().read());
             if !diff.fcom(x(PI.get())).test_any(0x41) {
                 diff = diff.fsub_m(TWO_PI.get());
-            } else if !diff.fcom(x(c(0x858CC0))).test_parity(5) {
+            } else if !diff.fcom(x(MINUS_PI.get())).test_parity(5) {
                 diff = diff.fadd_m(TWO_PI.get());
             }
             let ad = fabs(diff);
@@ -778,7 +782,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
                 best = f32_of(a);
             }
         }
-        if !x(best).fcom(x(c(0x859004))).test_any(0x41) {
+        if !x(best).fcom(x(MINUS_TEN.get())).test_any(0x41) {
             ped.aiming_rotation().write(best);
         }
     }
@@ -806,7 +810,7 @@ pub fn fight_choose_attack_ai(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
             && rd::<u8>(t, 0x36) & 7 == 3
             && rd::<u32>(t, 0x480) != 0
             && player_get_wanted_level(t) > 0
-            && !x(rd::<f32>(t, 0x540)).fcom(x(c(0x858BA4))).test_any(0x41);
+            && !x(rd::<f32>(t, 0x540)).fcom(x(TWENTY.get())).test_any(0x41);
         if !wanted_target {
             return 2;
         }

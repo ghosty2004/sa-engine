@@ -21,6 +21,7 @@ use crate::bindings::{
 use sa_stream::bindings::{get_default_cop_car_model, simple_transform_update_matrix};
 use crate::views::Object;
 use sa_core::view::View;
+use crate::globals::SYS_SMOKE;
 
 orig! {
     /// `CVehicle::GetHeightAboveRoad()` (vtable +0xD4, ST0)
@@ -31,8 +32,6 @@ orig! {
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
-/// `g_fx.m_SmokeII3expand` (0xA9AE24)
-const FX_SMOKE_II3_EXPAND: usize = 0xA9_AE24;
 /// 0x858C28 1/20, 0x858C7C 1/RAND_MAX
 const F_20TH: f32 = f32::from_bits(0x3D4C_CCCD);
 const F_RAND: f32 = f32::from_bits(0x3800_0100);
@@ -68,7 +67,7 @@ pub fn object_do_burn_effect(this: Object) {
         fx_prt_mult_ctor(p(&mut mult), 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, f32::from_bits(0x3ECC_CCCD));
         let mut vel = [0.0f32, 0.0, f32::from_bits(0x3CA3_D70A)];
         fx_add_particle(
-            g::<GPtr<u8>>(FX_SMOKE_II3_EXPAND).read(),
+            SYS_SMOKE.get(),
             p(&mut pos),
             p(&mut vel),
             0,

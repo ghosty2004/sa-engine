@@ -17,6 +17,8 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::HUNDRED;
 use sa_core::rdata::ONE_OVER_32768;
 use sa_core::timer::TIME_MS;
+use sa_core::rdata::MINUS_FORTY;
+use sa_core::rdata::MINUS_FIFTEEN;
 
 /// `(rand() & 0xFFFF) * [0x858B14]` at `site` (`fild; fmul`), the interiors' random fraction.
 fn rand_frac(site: u32) -> X87 {
@@ -57,7 +59,7 @@ pub fn interior_add_pickups(this: GPtr<u8>) {
         get_tile_centre(this, xi(tx).to_f32(), xi(ty).to_f32(), pp);
         let hundred = HUNDRED.get();
         if ftol32(rand_frac(0x59_208C).fmul_m(hundred)) < 0x4B {
-            let ammo = 10 - ftol32(rand_frac(0x59_20B4).fmul_m(g::<f32>(0x85_A708).read()));
+            let ammo = 10 - ftol32(rand_frac(0x59_20B4).fmul_m(MINUS_FORTY.get()));
             let model = u32::from(g::<u16>(0x8C_D59C).read());
             generate_new_one(rd(pp, 0), rd(pp, 4), rd(pp, 8), model, 8, ammo as u32, 0, 0, GPtr::NULL);
         } else {
@@ -72,7 +74,7 @@ pub fn interior_add_pickups(this: GPtr<u8>) {
             } else {
                 4
             };
-            let ammo = 3 - ftol32(rand_frac(0x59_216F).fmul_m(g::<f32>(0x86_6D14).read()));
+            let ammo = 3 - ftol32(rand_frac(0x59_216F).fmul_m(MINUS_FIFTEEN.get()));
             pickups_generate_new_one_weapon_type(rd::<u32>(pp, 0), rd::<u32>(pp, 4), rd::<u32>(pp, 8), weapon, 3, ammo, 0, 0);
         }
         placed += 1;

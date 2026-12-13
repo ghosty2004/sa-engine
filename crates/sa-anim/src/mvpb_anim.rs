@@ -12,11 +12,15 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::globals::ANIM_BLEND_CLUMP;
+use crate::globals::FOUND_FRAME;
+use crate::globals::CUTSCENE_TIMER;
+use crate::globals::OBJ_COUNT;
+use crate::globals::HIDDEN_COUNT;
+use crate::globals::DATA_FILE_LOADED;
 
 /// `RpAnimBlendClumpDataOffset` (the clump plugin offset of `CAnimBlendClumpData*`)
 const CLUMP_DATA_OFFSET: usize = 0xB5F878;
-/// the frame `ForAllFramesF` callbacks store the match in
-const FOUND_FRAME: usize = 0xB5F87C;
 
 use crate::bindings::camera_get_cut_scene_finish_time;
 use sa_core::bindings::convert_ped_node_2_bone_tag;
@@ -147,7 +151,7 @@ pub fn rp_anim_blend_node_update_key_frames(frames: GPtr<u8>, n: i32) {
         let hier = rd::<GPtr<u8>>(a, 0x14);
         for k in 0..n.max(0) {
             let off = 0x18 * k as isize;
-            if rd::<u8>(frames, off) & 8 != 0 && rd::<u32>(g::<GPtr<u8>>(0xB4EA0C).read(), 0xC) != 0 {
+            if rd::<u8>(frames, off) & 8 != 0 && rd::<u32>(ANIM_BLEND_CLUMP.get(), 0xC) != 0 {
                 continue;
             }
             let node = rd::<GPtr<u8>>(list, 0).byte_add(off);
@@ -167,7 +171,7 @@ pub fn rp_anim_blend_node_update_key_frames(frames: GPtr<u8>, n: i32) {
 pub fn for_all_frames_find_bone_name(fd: GPtr<u8>, key: u32) {
     let name = convert_bone_tag_2_bone_name_o(rd::<i32>(fd, 0x14));
     if name != 0 && get_uppercase_key(GPtr::from_addr(name as usize)) == key {
-        g::<GPtr<u8>>(FOUND_FRAME).write(fd);
+        FOUND_FRAME.ptr().cast::<GPtr<u8>>().write(fd);
     }
 }
 
@@ -178,7 +182,7 @@ pub fn for_all_frames_find_bone_name(fd: GPtr<u8>, key: u32) {
 pub fn for_all_frames_find_node_name(fd: GPtr<u8>, key: u32) {
     let name = GPtr::<u8>::addr(get_frame_node_name(rd::<GPtr<u8>>(fd, 0x10))) as u32;
     if get_uppercase_key(GPtr::from_addr(name as usize)) == key {
-        g::<GPtr<u8>>(FOUND_FRAME).write(fd);
+        FOUND_FRAME.ptr().cast::<GPtr<u8>>().write(fd);
     }
 }
 
@@ -231,13 +235,13 @@ pub fn convert_bone_tag_2_bone_name(tag: i32) -> u32 {
        route = "L2", hazards = "heap-writes")]
 pub fn cutscene_mgr_finish_cutscene() {
     let cam: GPtr<u8> = GPtr::from_addr(0xB6F028);
-    if g::<u8>(0xBC4006).read() != 0 {
+    if DATA_FILE_LOADED.get() != 0 {
         let t = camera_get_cut_scene_finish_time(cam);
         let mut v = xi(t as i32);
         if (t as i32) < 0 {
             v = v.fadd_m(4294967296.0);
         }
-        g::<f32>(0xBC3F08).write(v.fmul_m(f32::from_bits(0x3A83_126F)).to_f32());
+        CUTSCENE_TIMER.set(v.fmul_m(f32::from_bits(0x3A83_126F)).to_f32());
         camera_finish_cutscene(cam);
     }
     let p = find_player_ped(-1);
@@ -253,7 +257,7 @@ pub fn cutscene_mgr_finish_cutscene() {
 #[hook(addr = 0x5AFAD0, conv = cdecl, name = "CCutsceneMgr::HideRequestedObjects", expect = "A1 F8 3F BC 00",
        route = "L2", hazards = "heap-writes")]
 pub fn cutscene_mgr_hide_requested_objects() {
-    let num = g::<i32>(0xBC3FF8);
+    let num = HIDDEN_COUNT.ptr().cast::<i32>();
     let n = num.read();
     num.write(0);
     for k in 0..n.max(0) {
@@ -320,7 +324,7 @@ pub fn cutscene_mgr_create_cutscene_object(id: i32) -> GPtr<u8> {
     let o = object_new(0x19C);
     let o = if o.is_null() { GPtr::NULL } else { cutscene_object_ctor_o(o) };
     v_set_model_index(o, id);
-    let n = g::<i32>(0xBC3FE4);
+    let n = OBJ_COUNT.ptr().cast::<i32>();
     let k = n.read();
     wr(GPtr::from_addr(0xBC3F18 + 4 * k as usize), 0, o);
     n.write(k.wrapping_add(1));

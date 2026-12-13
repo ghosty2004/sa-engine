@@ -7,14 +7,20 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::world::common::{find_player_vehicle, g, rd, wr, x};
+use crate::world::common::{find_player_vehicle, rd, wr, x};
 
 use sa_core::bindings::compress_from_full_matrix as compressed_matrix_compress_from_full;
-
-/// `CReplay` "player vehicle recorded without its siren" byte (0xB6EC20)
-const PLAYER_VEHICLE_FLAG: usize = 0xB6EC20;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::FIFTY;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWENTY_POINT_222929;
+use sa_core::rdata::FORTY_POINT_764328;
+use sa_core::rdata::EIGHT_THOUSAND;
+use sa_core::rdata::MINUS_FOUR;
 
 use sa_core::field::gf as kf;
+use crate::globals::FIRST_PERSON_RUN;
 fn byte_of(v: X87) -> u8 {
     v.ftol() as u8
 }
@@ -23,7 +29,7 @@ use sa_math::fpu::lt as less;
 /// A move-speed component clamped as the original branches: `!(hi < c) && lo > c` → `lo`, else `hi < c` → `hi`, else
 /// `c`; then `_ftol(v * 127)` (0x859C38) as a byte.
 fn speed_byte(c: f32) -> u8 {
-    let (hi, lo) = (x(kf(0x858B90)), x(kf(0x859C3C)));
+    let (hi, lo) = (x(FOUR.get()), x(MINUS_FOUR.get()));
     let cv = x(c);
     let v = if !less(hi, cv) && !lo.fcom(cv).test_any(0x41) {
         lo
@@ -32,7 +38,7 @@ fn speed_byte(c: f32) -> u8 {
     } else {
         cv
     };
-    byte_of(v.fmul_m(kf(0x859C38)))
+    byte_of(v.fmul_m(EIGHT_THOUSAND.get()))
 }
 
 /// `tReplayVehicleBlock::MakeVehicleUpdateData(CVehicle*, uint8 poolRef)` (0x45B730, thiscall on the block, `ret 8`).
@@ -52,10 +58,10 @@ pub fn make_vehicle_update_data(this: GPtr<u8>, veh: GPtr<u8>, pool_ref: u32) {
     wr::<u8>(this, 1, pool_ref as u8);
     compressed_matrix_compress_from_full(this.byte_add(4), rd::<GPtr<u8>>(veh, 0x14));
     let pedal = x(rd::<f32>(veh, 0x4C0));
-    let k = x(kf(0x858C4C));
+    let k = x(THOUSAND.get());
     let p = if less(k, pedal) { k } else { pedal };
     wr::<u8>(this, 2, byte_of(p.fmul_m(kf(0x858C84))));
-    wr::<u8>(this, 3, byte_of(x(rd::<f32>(veh, 0x49C)).fmul_m(kf(0x858628))));
+    wr::<u8>(this, 3, byte_of(x(rd::<f32>(veh, 0x49C)).fmul_m(HUNDRED.get())));
     let automobile = rd::<u32>(veh, 0x590) == 0;
     wr::<u32>(this, 0x1C, if automobile { rd::<u32>(veh, 0x5B4) } else { 0 });
     wr::<u8>(this, 0x20, speed_byte(rd::<f32>(veh, 0x44)));
@@ -72,22 +78,22 @@ pub fn make_vehicle_update_data(this: GPtr<u8>, veh: GPtr<u8>, pool_ref: u32) {
     wr::<u8>(this, 0x2F, b);
     b = (b & !8) | ((((rd::<u32>(veh, 0x1C) >> 31) as u8) << 3) & 8);
     wr::<u8>(this, 0x2F, b);
-    if find_player_vehicle(-1, 0) == veh && g::<u8>(PLAYER_VEHICLE_FLAG).read() != 0 {
+    if find_player_vehicle(-1, 0) == veh && FIRST_PERSON_RUN.get() != 0 {
         wr::<u8>(this, 0x2F, rd::<u8>(this, 0x2F) & 0xFD);
     }
     let v23 = if rd::<u16>(veh, 0x22) == 0x1B0 {
-        x(rd::<f32>(veh, 0x94C)).fmul_m(kf(0x859C34))
+        x(rd::<f32>(veh, 0x94C)).fmul_m(FORTY_POINT_764328.get())
     } else {
-        x(rd::<f32>(veh, 0x494)).fmul_m(kf(0x858B40))
+        x(rd::<f32>(veh, 0x494)).fmul_m(FIFTY.get())
     };
     wr::<u8>(this, 0x23, byte_of(v23));
     if rd::<u32>(veh, 0x590) == 0 {
         for w in 0..4isize {
-            wr::<u8>(this, 0x24 + w, byte_of(x(rd::<f32>(veh, 0x7D4 + 4 * w)).fmul_m(kf(0x858B40))));
-            wr::<u8>(this, 0x28 + w, byte_of(x(rd::<f32>(veh, 0x828 + 4 * w)).fmul_m(kf(0x859C34))));
+            wr::<u8>(this, 0x24 + w, byte_of(x(rd::<f32>(veh, 0x7D4 + 4 * w)).fmul_m(FIFTY.get())));
+            wr::<u8>(this, 0x28 + w, byte_of(x(rd::<f32>(veh, 0x828 + 4 * w)).fmul_m(FORTY_POINT_764328.get())));
         }
-        wr::<u8>(this, 0x18, byte_of(x(rd::<f32>(veh, 0x5F4)).fmul_m(kf(0x859C30))));
-        wr::<u8>(this, 0x19, byte_of(x(rd::<f32>(veh, 0x60C)).fmul_m(kf(0x859C30))));
+        wr::<u8>(this, 0x18, byte_of(x(rd::<f32>(veh, 0x5F4)).fmul_m(TWENTY_POINT_222929.get())));
+        wr::<u8>(this, 0x19, byte_of(x(rd::<f32>(veh, 0x60C)).fmul_m(TWENTY_POINT_222929.get())));
         wr::<u8>(this, 0x2C, 0);
         for (k, bit) in [1u8, 2, 4, 8, 0x10, 0x20].iter().enumerate() {
             if rd::<u8>(veh, 0x5A9 + k as isize) == 4 {

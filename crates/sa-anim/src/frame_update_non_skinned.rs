@@ -9,6 +9,7 @@ use crate::views::AnimBlendNode;
 use sa_core::view::View;
 use crate::views::AnimBlendFrameDataFlags;
 use crate::views::AnimBlendFrameData;
+use crate::views::AnimBlendClumpData;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -16,9 +17,6 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use crate::views::AnimBlendSequenceFlags;
 use crate::views::AnimBlendSequence;
-
-/// `gpAnimBlendClump`
-const ANIM_BLEND_CLUMP: usize = 0xB4EA0C;
 
 use crate::bindings::node_get_current_translation;
 use crate::bindings::node_get_current_translation_compressed;
@@ -39,6 +37,7 @@ orig! {
 }
 
 use sa_core::field::rdata_one as one;
+use crate::globals::ANIM_BLEND_CLUMP;
 /// `FrameUpdateCallBackNonSkinned(AnimBlendFrameData* fd, void* data)` (0x4D30A0, cdecl). With frame flag bit 3
 /// and the clump's ped position (`gpAnimBlendClump` +0xC): the 3D (flag bit 4, 0x4D2450) or planar (0x4D2100)
 /// velocity-extraction variant (`data` in EAX). Otherwise, with the frame's matrix `m` = `fd->frame + 0x10`: when
@@ -54,7 +53,7 @@ use sa_core::field::rdata_one as one;
        note = "writes the frame's matrix; the original keeps the partial sum in its fd argument slot")]
 pub fn frame_update_non_skinned(fd: AnimBlendFrameData, data: GPtr<u8>) {
     let flags = fd.flags().read().bits();
-    if flags & 8 != 0 && rd::<u32>(g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read(), 0xC) != 0 {
+    if flags & 8 != 0 && AnimBlendClumpData::from(ANIM_BLEND_CLUMP.get()).ped_position().bits().read() != 0 {
         if flags & 0x10 != 0 {
             non_skinned_with_3d_velocity(data, fd.ptr());
         } else {
@@ -72,7 +71,7 @@ pub fn frame_update_non_skinned(fd: AnimBlendFrameData, data: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "intro",
        note = "writes the frame's matrix (the intro's objects)")]
 pub fn frame_update_compressed_non_skinned(fd: AnimBlendFrameData, data: GPtr<u8>) {
-    if fd.flags().read().contains(AnimBlendFrameDataFlags::HAS_VELOCITY) && rd::<u32>(g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read(), 0xC) != 0 {
+    if fd.flags().read().contains(AnimBlendFrameDataFlags::HAS_VELOCITY) && AnimBlendClumpData::from(ANIM_BLEND_CLUMP.get()).ped_position().bits().read() != 0 {
         compressed_non_skinned_with_velocity(data, fd.ptr());
         return;
     }
@@ -302,7 +301,7 @@ pub fn frame_update_non_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrame
         quat_get(qp, m);
     }
     if !fd.flags().read().contains(AnimBlendFrameDataFlags::KEY_FRAMES_IGNORE_NODE_TRANSLATION) {
-        let clump = g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read();
+        let clump = ANIM_BLEND_CLUMP.get();
         wr::<f32>(rd::<GPtr<u8>>(clump, 0xC), 0, x(delta[0]).fsub_m(curr[0]).to_f32());
         wr::<f32>(rd::<GPtr<u8>>(clump, 0xC), 4, x(delta[1]).fsub_m(curr[1]).to_f32());
         if any_looped != 0 {
@@ -423,7 +422,7 @@ fn non_skinned_velocity_3d(data: GPtr<u8>, fd: AnimBlendFrameData, compressed: b
         quat_get(qp, m);
     }
     if !fd.flags().read().contains(AnimBlendFrameDataFlags::KEY_FRAMES_IGNORE_NODE_TRANSLATION) {
-        let clump = g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read();
+        let clump = ANIM_BLEND_CLUMP.get();
         let ped = rd::<GPtr<u8>>(clump, 0xC);
         for i in 0..3 {
             wr::<f32>(ped, 4 * i as isize, x(delta[i]).fsub_m(curr[i]).to_f32());

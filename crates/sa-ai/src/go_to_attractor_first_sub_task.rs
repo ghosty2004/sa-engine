@@ -20,14 +20,12 @@ use sa_world::bindings::stand_still_ctor;
 use crate::views::TaskComplexGoToAttractor;
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::rdata::HALF_AT_86FC84;
+use sa_core::rdata::TWO_AT_86FC88;
 orig! {
     /// `CPedAttractor::GetType()` (vtable slot 0)
     fn attractor_get_type(a: GPtr<u8>) -> u32 = thiscall vslot 0x0 => unported;
 }
-
-/// `0.5f` and `2.0f` (0x86FC84 / 0x86FC88)
-const RADIUS: usize = 0x86FC84;
-const MS_RADIUS: usize = 0x86FC88;
 
 #[hook]
 impl TaskComplexGoToAttractor {
@@ -74,8 +72,8 @@ impl TaskComplexGoToAttractor {
                 t,
                 ms,
                 GPtr::<u8>::cast::<u32>(self.attr_posn().ptr()),
-                f32::from_bits(g::<u32>(RADIUS).read()),
-                f32::from_bits(g::<u32>(MS_RADIUS).read()),
+                f32::from_bits(HALF_AT_86FC84.ptr().cast::<u32>().read()),
+                f32::from_bits(TWO_AT_86FC88.ptr().cast::<u32>().read()),
                 0,
                 0,
             )

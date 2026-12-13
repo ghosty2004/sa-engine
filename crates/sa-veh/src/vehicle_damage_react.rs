@@ -2,7 +2,7 @@
 //! ped who damaged the car (or at each other). Ported from the 1.0 US bytes. Unverified (docs/verify/HOWTO.md).
 #![allow(clippy::unreadable_literal)]
 
-use sa_core::rdata::{MINUS_THREE_THOUSAND};
+use sa_core::rdata::MINUS_THREE_THOUSAND;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -11,12 +11,12 @@ use crate::common::{ftol32, rand_at, rand_frac};
 
 use sa_world::bindings::ik_look_at;
 use sa_world::views::Vehicle;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
-const IK_CHAIN_MAN: usize = 0xC15448;
 const NAME: u32 = 0x871E68;
 
 fn look(ped: GPtr<u8>, target: GPtr<u8>, time: i32) {
-    ik_look_at(GPtr::from_addr(IK_CHAIN_MAN), GPtr::from_addr(NAME as usize), ped, target, (time as u32) as i32, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 500, 3, 0);
+    ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(NAME as usize), ped, target, (time as u32) as i32, 5, GPtr::NULL, 0, f32::from_bits(0x3E80_0000), 500, 3, 0);
 }
 
 #[hook(addr = 0x6D5490, conv = thiscall, name = "CVehicle::ReactToVehicleDamage", expect = "51 53 56 57 8B F1 E8",

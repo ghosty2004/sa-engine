@@ -3,10 +3,10 @@
 //! differs, the bytes are followed: the on-a-string camera snaps the turret's heading to its target when within a
 //! step, and the shell's offsets keep the bytes' rounding).
 
-use sa_core::rdata::{ONE};
+use sa_core::rdata::ONE;
 use sa_core::view::View;
-use sa_world::views::{Ped};
-use crate::views::{Automobile};
+use sa_world::views::Ped;
+use crate::views::Automobile;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{get_pad, matrix_mul_vec};
 use sa_core::field::{gf, gr32, gr8, ptr_of as vp};
@@ -31,6 +31,21 @@ use sa_core::bindings::fire_instant_hit;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
 use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_OVER_128;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::ONE_OVER_25;
+use sa_core::rdata::HALF_PI;
+use sa_core::rdata::ONE_AND_THREE_TENTHS;
+use sa_core::rdata::MINUS_HALF_PI;
+use sa_core::rdata::ZERO_POINT_2617994_AT_871068;
+use sa_core::rdata::ZERO_POINT_015_AT_87106C;
+use sa_core::rdata::FIVE_THOUSANDTHS_AT_871070;
+use sa_core::rdata::ZERO_POINT_61086524;
+use sa_core::rdata::MINUS_ZERO_POINT_12217305;
+use sa_core::rdata::MINUS_ZERO_POINT_05235988;
+use sa_core::rdata::MINUS_ONE_TENTH_AT_871080;
+use sa_world::world::gamelogic::GAME_STATE;
 
 orig! {
     fn fx_trigger_tank_fire(fx: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) = thiscall 0x4A0FA0 => unported;
@@ -38,8 +53,6 @@ orig! {
 
 const TIME_MS: usize = 0xB7_CB84;
 const TIME_STEP: usize = 0xB7_CB5C;
-/// The turret's lowest elevation, -7 degrees.
-const H_MIN: usize = 0x87_1078;
 
 fn rc_tiger(this: Automobile) {
     if car_gun_just_down(get_pad(0)) == 0 {
@@ -74,7 +87,7 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
     let fd = read_vec(multiply3x3_vm(vp(&mut out), vp(&mut front), GPtr::<u8>::from(automobile.matrix().read())));
     let mut v = x(fd.x).fchs().fpatan(x(fd.y));
     let m2d = x(fd.x).fmul_m(fd.x).fadd(x(fd.y).fmul_m(fd.y)).fsqrt();
-    let hf = f32_of(x(fd.z).fpatan(m2d).fadd_m(gf(0x87_1068)));
+    let hf = f32_of(x(fd.z).fpatan(m2d).fadd_m(ZERO_POINT_2617994_AT_871068.get()));
     let f = || automobile.doom_vertical_rotation().read();
     // `fcompp; test ah, 0x41; jne`: above f + pi wraps down; else below f - pi (`test ah, 5; jp`) wraps up
     if gt(v, x(f()).fadd_m(PI.get())) {
@@ -83,7 +96,7 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
         v = v.fadd_m(TWO_PI.get());
     }
     let d = v.fsub_m(f());
-    let t = f32_of(x(gf(TIME_STEP)).fmul_m(gf(0x87_106C)));
+    let t = f32_of(x(gf(TIME_STEP)).fmul_m(ZERO_POINT_015_AT_87106C.get()));
     let nv = if gt(d, x(t)) {
         x(t).fadd_m(f())
     } else if lt(d, x(t).fchs()) {
@@ -93,7 +106,7 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
     };
     automobile.doom_vertical_rotation().write(f32_of(nv));
     let hd = x(hf).fsub_m(automobile.doom_horizontal_rotation().read());
-    let t2 = f32_of(x(gf(TIME_STEP)).fmul_m(gf(0x87_1070)));
+    let t2 = f32_of(x(gf(TIME_STEP)).fmul_m(FIVE_THOUSANDTHS_AT_871070.get()));
     if gt(hd, x(t2)) {
         automobile.doom_horizontal_rotation().write(f32_of(x(t2).fadd_m(automobile.doom_horizontal_rotation().read())));
     } else if lt(hd, x(t2).fchs()) {
@@ -105,7 +118,7 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
 
 /// In the bytes' order (`fild`, three `fmul`).
 fn stick(v: i16, k: usize) -> X87 {
-    xi(i32::from(v)).fmul_m(gf(TIME_STEP)).fmul_m(gf(k)).fmul_m(gf(0x85_8B88))
+    xi(i32::from(v)).fmul_m(gf(TIME_STEP)).fmul_m(gf(k)).fmul_m(ONE_OVER_128.get())
 }
 
 /// The heading wrap to (-pi, pi] and the elevation limits: at most 35 degrees; with the turret over
@@ -113,26 +126,26 @@ fn stick(v: i16, k: usize) -> X87 {
 /// else at least -7.
 fn limit_turret(this: Automobile) {
     let f = x(this.doom_vertical_rotation().read());
-    if lt(f, x(gf(0x85_8CC0))) {
+    if lt(f, x(MINUS_PI.get())) {
         this.doom_vertical_rotation().write(f32_of(f.fadd_m(TWO_PI.get())));
     } else if gt(f, x(PI.get())) {
         this.doom_vertical_rotation().write(f32_of(f.fsub_m(TWO_PI.get())));
     }
     let g = x(this.doom_horizontal_rotation().read());
-    if gt(g, x(gf(0x87_1074))) {
-        this.doom_horizontal_rotation().write(f32::from_bits(gr32(0x87_1074)));
+    if gt(g, x(ZERO_POINT_61086524.get())) {
+        this.doom_horizontal_rotation().write(f32::from_bits(ZERO_POINT_61086524.ptr().cast::<u32>().read()));
         return;
     }
     let f = x(this.doom_vertical_rotation().read());
-    if gt(f, x(gf(0x85_8FE4))) || lt(f, x(gf(0x85_9998))) {
-        let c = f32_of(f.fcos().fmul_m(gf(0x85_9918)));
-        let k = x(gf(0x87_107C)).fsub_m(gf(H_MIN));
-        let val = max_f(-1.0, c).fmul(k).fsubr_m(gf(H_MIN));
+    if gt(f, x(HALF_PI.get())) || lt(f, x(MINUS_HALF_PI.get())) {
+        let c = f32_of(f.fcos().fmul_m(ONE_AND_THREE_TENTHS.get()));
+        let k = x(MINUS_ZERO_POINT_05235988.get()).fsub_m(MINUS_ZERO_POINT_12217305.get());
+        let val = max_f(-1.0, c).fmul(k).fsubr_m(MINUS_ZERO_POINT_12217305.get());
         if gt(val, x(this.doom_horizontal_rotation().read())) {
             this.doom_horizontal_rotation().write(f32_of(val));
         }
-    } else if lt(g, x(gf(H_MIN))) {
-        this.doom_horizontal_rotation().write(f32::from_bits(gr32(H_MIN)));
+    } else if lt(g, x(MINUS_ZERO_POINT_12217305.get())) {
+        this.doom_horizontal_rotation().write(f32::from_bits(MINUS_ZERO_POINT_12217305.ptr().cast::<u32>().read()));
     }
 }
 
@@ -176,11 +189,11 @@ fn fire_cannon(this: Automobile) {
     }
     let mut rel = CVector::default();
     let dist = read_vec(vector_sub(vp(&mut rel), vp(&mut t), entity_pos(this.into())));
-    let k = f32_of(x(gf(0x87_1080)).fmul_m(this.mass().read()));
+    let k = f32_of(x(MINUS_ONE_TENTH_AT_871080.get()).fmul_m(this.mass().read()));
     let mut fo = CVector::default();
     let force = read_vec(vector_scale(vp(&mut fo), k, vp(&mut dir)));
     apply_force(this.into(), force, dist, 1);
-    let sixty = gf(0x85_8B34);
+    let sixty = SIXTY.get();
     let dz60 = f32_of(x(dir.z).fmul_m(sixty));
     let mut end = CVector::new(
         f32_of(x(dir.x).fmul_m(sixty).fadd_m(t.x)),
@@ -195,7 +208,7 @@ fn fire_cannon(this: Automobile) {
     GPtr::<u32>::from_addr(0xB7_CD68).write(0);
     if !hit.is_null() {
         let c = [f32::from_bits(cp[0]), f32::from_bits(cp[1]), f32::from_bits(cp[2])];
-        let k4 = gf(0x85_8CEC);
+        let k4 = ONE_OVER_25.get();
         let dx4 = f32_of(x(c[0]).fsub_m(t.x).fmul_m(k4));
         let dy4 = x(c[1]).fsub_m(t.y).fmul_m(k4);
         let dz4 = x(f32_of(x(c[2]).fsub_m(t.z))).fmul_m(k4);
@@ -223,7 +236,7 @@ impl Automobile {
             rc_tiger(self);
             return;
         }
-        if self.info().status().get() != 0 || model != 0x1B0 || gr8(0x96_A8B0) != 0 {
+        if self.info().status().get() != 0 || model != 0x1B0 || GAME_STATE.get() != 0 {
             return;
         }
         let driver: Ped = self.driver().get();

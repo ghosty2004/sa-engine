@@ -13,15 +13,14 @@ use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, rd};
 use sa_core::rdata::HALF;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::FIFTY;
 
 /// `Pads[0].NewState.RightStickX` / `RightStickY`, the invert-look flag.
 const RIGHT_STICK_X: usize = 0xB7345C;
 const RIGHT_STICK_Y: usize = 0xB7345E;
 /// `TheCamera.m_aCams[0]`.
 const CAM0: usize = 0xB6F19C;
-/// The floats 100.0 (0x858628), 50.0 (0x858B40), 0.5 (0x858B8C).
-const K100: usize = 0x858628;
-const K50: usize = 0x858B40;
 
 /// The direct-stick branch is skipped while the controls are enabled and R3 is held.
 fn r3_look(pad: GPtr<u8>) -> bool {
@@ -32,7 +31,6 @@ fn mouse_cam() -> bool {
     Cam::from(GPtr::<u8>::from_addr(CAM0)).using_3rd_person_mouse_cam() != 0
 }
 
-use sa_core::field::gf;
 use crate::views::Cam;
 use sa_input::pad::INVERT_LOOK_4_PAD;
 
@@ -40,18 +38,18 @@ use sa_input::pad::INVERT_LOOK_4_PAD;
 pub fn pad_look_x(pad: GPtr<u8>) -> i16 {
     let s = X87::from_f32(f32::from(g::<i16>(RIGHT_STICK_X).read()));
     let neg = s.to_f32() <= 0.0;
-    if s.to_f32().abs() > gf(K100) && !r3_look(pad) {
+    if s.to_f32().abs() > HUNDRED.get() && !r3_look(pad) {
         let v = if neg {
-            s.fadd_m(gf(K100)).fsub_m(gf(K50))
+            s.fadd_m(HUNDRED.get()).fsub_m(FIFTY.get())
         } else {
-            s.fsub_m(gf(K100)).fadd_m(gf(K50))
+            s.fsub_m(HUNDRED.get()).fadd_m(FIFTY.get())
         };
         return ftol32(v) as i16;
     }
-    if !mouse_cam() || s.to_f32().abs() <= gf(K50) {
+    if !mouse_cam() || s.to_f32().abs() <= FIFTY.get() {
         return 0;
     }
-    let v = if neg { s.fadd_m(gf(K50)) } else { s.fsub_m(gf(K50)) };
+    let v = if neg { s.fadd_m(FIFTY.get()) } else { s.fsub_m(FIFTY.get()) };
     ftol32(v.fmul_m(HALF.get())) as i16
 }
 

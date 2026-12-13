@@ -2,11 +2,10 @@
 //! `CStuckCarCheck` and other small checks. Ported from the 1.0 US bytes; gta-reversed and
 //! docs/re/specs/VEH as reading aids.
 
-use sa_core::rdata::{TWO_OVER_32767, FIVE_HUNDRED, HALF, ONE, TWO_TO_THE_32, ZERO, ONE_OVER_127};
+use sa_core::rdata::{TWO_OVER_32767, FIVE_HUNDRED, HALF, ONE, ZERO, ONE_OVER_127};
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
-use sa_math::x87::X87;
 
 use crate::checks::{PLAYBACK_BUFFER, PLAYBACK_GOING_ON, PLAYBACK_PAUSED, VEHICLE_FOR_PLAYBACK};
 use crate::common::{g, jne_mask, jp5, rd, wr, x, xi};
@@ -71,14 +70,7 @@ use sa_world::world::replay_playback::REPLAY_MODE;
 use sa_world::views::VehicleFlags;
 use sa_world::views::Vehicle;
 use sa_core::views::PhysicalFlags;
-fn fild_u(v: u32) -> X87 {
-    let r = xi(v as i32);
-    if (v as i32) < 0 {
-        r.fadd_m(TWO_TO_THE_32.get())
-    } else {
-        r
-    }
-}
+use sa_world::world::tree_wind::fild_unsigned as fild_u;
 
 // ---------------------------------------------------------------------------------------------
 // CAutoPilot

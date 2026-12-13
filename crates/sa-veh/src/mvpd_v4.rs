@@ -1,11 +1,11 @@
 //! Vehicle light and particle effects. Ported from the
 //! 1.0 US bytes; gta-reversed as a reading aid. Where they differ, the bytes win.
 
-use crate::rdata::{THREE_87104C};
+use crate::rdata::THREE_87104C;
 use sa_core::rdata::{HALF, MINUS_HALF_PI, ONE, THIRTY_TWO, THREE, TWO, THREE_TWENTIETHS, THREE_TENTHS, SEVEN_TENTHS};
 use sa_core::view::View;
-use crate::views::{Automobile};
-use sa_world::views::{Vehicle};
+use crate::views::Automobile;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -22,6 +22,8 @@ use sa_world::bindings::rw_im3d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_transform;
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise as normalise;
+use sa_pop::globals::SYS_DUST;
+use sa_pop::globals::TEMP_INDICES_STORED;
 orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
@@ -29,7 +31,6 @@ orig! {
 const TEMP_VERTS: usize = 0xC4_D958;
 const TEMP_INDICES: usize = 0xC4_B958;
 const TEMP_NUM_VERTS: usize = 0xC4_B950;
-const TEMP_NUM_INDICES: usize = 0xC4_B954;
 
 fn vf(p: GPtr<u8>, i: isize) -> f32 {
     rd::<f32>(p, 4 * i)
@@ -149,7 +150,7 @@ pub fn vehicle_do_head_light_beam(this: Vehicle, light_id: u32, mat: GPtr<u8>, i
     for (k, idx) in [0u16, 1, 4, 1, 3, 4, 2, 3, 4, 0, 2, 4].into_iter().enumerate() {
         g::<u16>(TEMP_INDICES + 2 * k).write(idx);
     }
-    put(TEMP_NUM_INDICES, 12);
+    TEMP_INDICES_STORED.set(12);
     put(vb + 0x18, colour);
     put(vb + 0x24 + 0x18, colour);
     put(vb + 0x90 + 4, v4[1].to_bits());
@@ -157,7 +158,7 @@ pub fn vehicle_do_head_light_beam(this: Vehicle, light_id: u32, mat: GPtr<u8>, i
     put(vb + 0x90 + 0x18, colour);
     put(TEMP_NUM_VERTS, 5);
     if GPtr::<u8>::addr(rw_im3d_transform(GPtr::from_addr(vb), 5, GPtr::NULL, 0x18)) as u32 != 0 {
-        rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_INDICES), g::<i32>(TEMP_NUM_INDICES).read());
+        rw_im3d_render_indexed_primitive(3, GPtr::from_addr(TEMP_INDICES), TEMP_INDICES_STORED.ptr().cast::<i32>().read());
         rw_im3d_end();
     }
     for (s, v) in [(1, 0), (8, 1), (6, 1), (0xA, 5), (0xB, 6), (0xC, 0), (0x14, 2)] {
@@ -434,7 +435,7 @@ fn water_particles(this: Automobile, wheel: isize, side: f32) {
         let mut m2 = [0u32; 8];
         let m2p = GPtr::from_raw(m2.as_mut_ptr()).cast::<u8>();
         fx_prt_mult_ctor(m2p, f32::from_bits(0x3F4F_5C29), f32::from_bits(0x3F2B_851F), f32::from_bits(0x3F11_EB85), f32::from_bits(0x3EB3_3333), f32::from_bits(0x3F00_0000), f32::from_bits(0), f32::from_bits(0x3D4C_CCCD));
-        fx_add_particle(g::<GPtr<u8>>(0xA9_AE18).read(), pp, vp, f32::from_bits(0).to_bits(), m2p, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
+        fx_add_particle(SYS_DUST.get(), pp, vp, f32::from_bits(0).to_bits(), m2p, f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
     }
 }
 

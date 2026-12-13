@@ -16,7 +16,7 @@ pub const MODULES: &[&[HookReg]] =
 pub const NATIVES: &[sa_core::abi::NativeReg] = ccm::NATIVES;
 
 /// Every module's globals (initial values checked against the exe image by a test).
-pub const GLOBALS: &[&[GlobalDesc]] = &[pad::GLOBALS, ccm::GLOBALS, statics::GLOBALS];
+pub const GLOBALS: &[&[GlobalDesc]] = &[pad::GLOBALS, ccm::GLOBALS, statics::GLOBALS, crate::globals::GLOBALS];
 
 use sa_core::hooks::total;
 

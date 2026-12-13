@@ -21,9 +21,20 @@ use crate::common::*;
 use sa_core::views::Vector;
 use sa_core::views::Entity;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ZERO_DOUBLE;
+use sa_core::rdata::ONE_SIXTEENTH_AT_86C940;
+use sa_core::mvpb_app::LOAD_MONITOR;
+use sa_core::pools::PED_INTELLIGENCE_POOL;
 
-/// `CLoadMonitor` instance the AI process functions time themselves with.
-const LOAD_MONITOR: usize = 0xB72978;
+sa_core::globals! {
+    list GLOBALS;
+    /// `LIGHT_AI_LEVEL_MAX`
+    pub(crate) static LIGHT_AI_LEVEL_MAX @ 0x8D2380: f32 = 0.3;
+    /// `flt_8D2384`
+    pub(crate) static FLT_8_D2384 @ 0x8D2384: f32 = 30.0;
+    /// `flt_8D2388`
+    pub(crate) static FLT_8_D2388 @ 0x8D2388: f32 = 50.0;
+}
 
 use crate::bindings::attractor_scanner_clear;
 use crate::bindings::eh_handle_events;
@@ -151,7 +162,7 @@ impl PedIntelligence {
 }
 
 fn lm() -> GPtr<u8> {
-    GPtr::from_addr(LOAD_MONITOR)
+    LOAD_MONITOR.ptr().cast()
 }
 
 use sa_world::world::common::entity_pos;
@@ -165,7 +176,7 @@ use sa_core::rdata;
 /// (0xB744C0; tail jump, the size is not used).
 // Hooked by sa-ped (ped_life.rs, PED-2); kept here as a plain function for callers in this crate.
 pub fn intel_operator_new(_size: u32) -> GPtr<u8> {
-    intel_pool_new(GPtr::from_addr((g::<u32>(0xB744C0).read()) as usize))
+    intel_pool_new(GPtr::from_addr((PED_INTELLIGENCE_POOL.ptr().cast::<u32>().read()) as usize))
 }
 
 #[hook]
@@ -688,7 +699,7 @@ impl PedIntelligence {
         let dy = x(rd::<f32>(pos, 4)).fsub_m(self.last_ped_pos_during_damage_entity().y().read());
         let dz = x(rd::<f32>(pos, 8)).fsub_m(self.last_ped_pos_during_damage_entity().z().read());
         let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-        if !d2.fcom(x(g::<f32>(0x86C940).read())).test_parity(5) {
+        if !d2.fcom(x(ONE_SIXTEENTH_AT_86C940.get())).test_parity(5) {
             self.another_static_counter().write(((self.another_static_counter().read() as u32).wrapping_add(1)) as i32);
             return;
         }
@@ -847,7 +858,7 @@ impl PedIntelligence {
     #[hook(addr = 0x605550, conv = thiscall, name = "CPedIntelligence::CanSeeEntityWithLights", expect = "56 57 8B 7C 24 0C")]
     pub fn can_see_entity_with_lights(self, e: GPtr<u8>, _b: u32) -> X87 {
         let entity = Entity::from(e);
-        let c = || x(g::<f32>(0x8D2380).read());
+        let c = || x(LIGHT_AI_LEVEL_MAX.get());
         if entity.info().kind().get() != 3 || ped_is_player(e) == 0 {
             return c();
         }
@@ -862,13 +873,13 @@ impl PedIntelligence {
         let dz = x(rd::<f32>(ep, 8)).fsub_m(rd::<f32>(pp, 8));
         let dist = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy)).fsqrt();
         let m = f32_of(dist.fsub_m(rdata::SEVEN_TENTHS.get()));
-        let k = X87::from_f64_exact(g::<f64>(0x859EF8).read());
-        let cm = g::<f32>(0x8D2380).read();
-        let r1 = v.fmul(v).fsub(x(m).fdiv_m(g::<f32>(0x8D2384).read()).fmul_m(cm).fmul_m(cm));
+        let k = X87::from_f64_exact(ZERO_DOUBLE.get());
+        let cm = LIGHT_AI_LEVEL_MAX.get();
+        let r1 = v.fmul(v).fsub(x(m).fdiv_m(FLT_8_D2384.get()).fmul_m(cm).fmul_m(cm));
         if !r1.fcom(k).test_any(0x41) {
             return r1;
         }
-        let r2 = r1.fmul(r1).fsub(x(m).fdiv_m(g::<f32>(0x8D2388).read()).fmul_m(cm).fmul_m(cm));
+        let r2 = r1.fmul(r1).fsub(x(m).fdiv_m(FLT_8_D2388.get()).fmul_m(cm).fmul_m(cm));
         if r2.fcom(k).test_any(0x41) {
             return x(ZERO.get());
         }

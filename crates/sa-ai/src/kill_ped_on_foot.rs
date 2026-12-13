@@ -53,6 +53,7 @@ use sa_world::bindings::ped_set_current_weapon_slot;
 use sa_world::bindings::signal_at_ped_ctor;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::FIVE;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -71,7 +72,6 @@ orig! {
 }
 
 const SLOW_SPEED: usize = 0x858B1C;
-const GANG_GUN_DIST: usize = 0x858C80;
 
 use sa_world::world::garage_update::now;
 use sa_core::field::ptr_of as buf;
@@ -571,7 +571,7 @@ impl TaskComplexKillPedOnFoot {
                 let (tp, pp) = (pos_ptr(target(self.into())), pos_ptr(ped.into()));
                 let d: [f32; 3] = core::array::from_fn(|k| f32_of(x(rd::<f32>(tp, k as isize * 4)).fsub_m(rd::<f32>(pp, k as isize * 4))));
                 self.maybe_arm(ped.into(), player, false, || {
-                    x(d[2]).fmul_m(d[2]).fadd(x(d[1]).fmul_m(d[1])).fadd(x(d[0]).fmul_m(d[0])).fsqrt().fcom(x(g::<f32>(GANG_GUN_DIST).read()))
+                    x(d[2]).fmul_m(d[2]).fadd(x(d[1]).fmul_m(d[1])).fadd(x(d[0]).fmul_m(d[0])).fsqrt().fcom(x(FIVE.get()))
                 });
                 by_weapon(self)
             }
@@ -608,7 +608,7 @@ impl TaskComplexKillPedOnFoot {
             if ped.vehicle().bits().read() != 0 && in_vehicle(ped) {
                 break 'ty 0x2C0;
             }
-            self.maybe_arm(ped.into(), player, true, || x(dist).fcom(x(g::<f32>(GANG_GUN_DIST).read())));
+            self.maybe_arm(ped.into(), player, true, || x(dist).fcom(x(FIVE.get())));
             let t = target(self.into());
             let v = rd::<GPtr<u8>>(t, 0x58C);
             if !in_vehicle(t)

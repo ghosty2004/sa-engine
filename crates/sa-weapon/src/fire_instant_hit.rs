@@ -59,6 +59,7 @@ use sa_stream::bindings::animate_ped_col_model_skinned as ped_mi_animate_col_mod
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_world::world::cworld::WEAPON_SPREAD_RATE;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_world::world::cworld;
 orig! {
     /// `CWeapon::DoDoomAiming(CEntity* owner, CVector* start, CVector* end)` (0x73CDC0)
     fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) = cdecl 0x73CDC0 => crate::aiming::do_doom_aiming;
@@ -86,7 +87,6 @@ sa_core::globals! {
 /// `CWorld::pIgnoreEntity` (0xB7CD68) and the line-test options `bIncludeDeadPeds` (0xB7CD6F),
 /// `bIncludeBikers` (0xB7CD70), `bIncludeCarTyres` (0xB7CD71).
 const IGNORE_ENTITY: usize = 0xB7_CD68;
-const INCLUDE_DEAD_PEDS: usize = 0xB7_CD6F;
 const INCLUDE_BIKERS: usize = 0xB7_CD70;
 const INCLUDE_CAR_TYRES: usize = 0xB7_CD71;
 /// `g_fx` (0xA9AE00), `AudioEngine` (0xB6BC90), `g_InterestingEvents` (0xC0B058), `TheCamera` (0xB6F028).
@@ -332,7 +332,7 @@ pub fn fire_instant_hit(
                     g::<GPtr<u8>>(IGNORE_ENTITY).write(att.ptr());
                 }
             }
-            g::<u8>(INCLUDE_DEAD_PEDS).write(1);
+            cworld::INCLUDE_BIKERS.set(1);
             shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
             break 'paths;
         }
@@ -425,7 +425,7 @@ pub fn fire_instant_hit(
             if ped_is_player(ped.ptr()) != 0 {
                 g::<u8>(INCLUDE_CAR_TYRES).write(1);
             }
-            g::<u8>(INCLUDE_DEAD_PEDS).write(1);
+            cworld::INCLUDE_BIKERS.set(1);
             shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
             break 'paths;
         }
@@ -488,7 +488,7 @@ pub fn fire_instant_hit(
                 }
                 g::<u8>(INCLUDE_CAR_TYRES).write(1);
                 g::<u8>(INCLUDE_BIKERS).write(1);
-                g::<u8>(INCLUDE_DEAD_PEDS).write(1);
+                cworld::INCLUDE_BIKERS.set(1);
                 shoot_line(fptr(&mut cam_target), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
                 if hit.is_null() {
                     break 'paths;
@@ -565,7 +565,7 @@ pub fn fire_instant_hit(
             }
         }
         if !vehicle_line {
-            g::<u8>(INCLUDE_DEAD_PEDS).write(1);
+            cworld::INCLUDE_BIKERS.set(1);
         }
         shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
     }

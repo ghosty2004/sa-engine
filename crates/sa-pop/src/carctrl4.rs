@@ -10,6 +10,30 @@ use crate::common::{ftol32, g, model_info, rand_at, rd, wr, x, xi};
 use sa_core::rdata::FOUR_FIFTHS;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
+use sa_core::rdata::TEN;
+use sa_core::rdata::FORTY;
+use sa_core::rdata::ONE_HUNDRED_FIFTY;
+use sa_core::rdata::TWO_HUNDRED;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::THREE;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::ONE_TWENTIETH;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::SEVEN_HUNDREDTHS;
+use sa_core::rdata::MINUS_NINE_TENTHS;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::FORTY_FIVE;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::ELEVEN_AT_858FBC;
+use sa_core::rdata::FIVE_HUNDRED_FIFTY;
+use sa_core::rdata::FORTY_FOUR;
+use sa_core::rdata::NINETY_THOUSAND;
+use sa_core::rdata::ONE_POINT_4580001;
+use sa_core::rdata::ONE_SIXTIETH;
+use sa_core::rdata::NINE_THOUSANDTHS;
 
 
 /// Globals owned by this module: none.
@@ -855,7 +879,7 @@ pub fn pick_next_node_to_chase_car(veh: Vehicle, dx: f32, dy: f32, dz: f32, _tar
             let mut chosen = 0xFFFF | (lo << 16);
             let mut best = 10.0f32;
             let mut best_k = 0;
-            let (pi, two_pi, neg_pi) = (PI.get(), TWO_PI.get(), kf(0x858CC0));
+            let (pi, two_pi, neg_pi) = (PI.get(), TWO_PI.get(), MINUS_PI.get());
             let mut k: i32 = 0;
             while (k as i16 as i32) < n {
                 let l = node_link_at(s_area, base.wrapping_add(k));
@@ -1298,16 +1322,16 @@ pub fn mellow_out_chase_speed(veh: Vehicle) {
         let pp = crate::common::find_player_coors(lp(&mut p), -1);
         let d = dist3(entity_pos(veh.into()), pp).to_f32();
         let s = if !find_player_vehicle(-1, 0).is_null() {
-            if lt_k(x(d), kf(0x85862C)) {
+            if lt_k(x(d), TEN.get()) {
                 t[0]
-            } else if lt_k(x(d), kf(0x858BA4)) {
+            } else if lt_k(x(d), TWENTY.get()) {
                 t[1]
             } else {
                 t[2]
             }
-        } else if lt_k(x(d), kf(0x858BA4)) {
+        } else if lt_k(x(d), TWENTY.get()) {
             t[3]
-        } else if lt_k(x(d), kf(0x858A10)) {
+        } else if lt_k(x(d), FORTY.get()) {
             t[4]
         } else {
             t[5]
@@ -1324,12 +1348,12 @@ pub fn mellow_out_chase_speed(veh: Vehicle) {
         x(ped.move_speed().z().read()),
     );
     let speed = sx.fmul(sx).fadd(sy.fmul(sy)).fadd(sz.fmul(sz)).fsqrt();
-    if !lt_k(speed, kf(0x858CA8)) {
+    if !lt_k(speed, SEVEN_HUNDREDTHS.get()) {
         return;
     }
     let mut p = [0f32; 3];
     let pp = crate::common::find_player_coors(lp(&mut p), -1);
-    if !lt_k(dist3(pp, entity_pos(veh.into())), kf(0x858CA4)) {
+    if !lt_k(dist3(pp, entity_pos(veh.into())), THIRTY.get()) {
         return;
     }
     let c = veh.auto_pilot().cruise_speed().read();
@@ -1402,7 +1426,7 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
         if !dz.fcom(x(0.0)).test_parity(0x05) {
             dz = dz.fchs();
         }
-        if !lt_k(dz, kf(0x858C80)) {
+        if !lt_k(dz, FIVE.get()) {
             continue;
         }
         let dx = x(vp.read()).fsub_m(sp.read()).to_f32();
@@ -1412,8 +1436,8 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
         let dist = x(dy).fmul_m(dy).fadd(x(dx).fmul_m(dx)).fsqrt().to_f32();
         // fcomp dist; test ah, 0x41; jne: only `speed * k + 40 > dist` goes on
         if x(speed)
-            .fmul_m(kf(0x858CB4))
-            .fadd_m(kf(0x858A10))
+            .fmul_m(FORTY_FIVE.get())
+            .fadd_m(FORTY.get())
             .fcom(x(dist))
             .test_any(0x41)
         {
@@ -1425,7 +1449,7 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
             .fmul_m(vvy)
             .fadd(x(vvx).fmul_m(vvx))
             .fsqrt()
-            .fcom(x(kf(0x858C28)))
+            .fcom(x(ONE_TWENTIETH.get()))
             .test_any(0x41)
         {
             continue;
@@ -1456,7 +1480,7 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
             .fmul_m(m.forward().y().read())
             .fadd(x(dirx).fmul_m(m.forward().x().read()))
             .to_f32();
-        let crossing = x(f).fcom(x(kf(0x858CB0))).test_any(0x41) && !lt_k(x(f), kf(0x858CAC));
+        let crossing = x(f).fcom(x(SEVEN_TENTHS.get())).test_any(0x41) && !lt_k(x(f), MINUS_NINE_TENTHS.get());
         if crossing {
             if towards() {
                 wait(4000);
@@ -1608,7 +1632,7 @@ orig! {
 
 /// The jitter `((v & 7) - 3) * 0.009` / `(((v >> 3) & 7) - 3) * 0.009` of a seed + link sum.
 fn jitter(v: i32, shift: u32) -> X87 {
-    xi(((v >> shift) & 7) - 3).fmul_m(kf(0x859048))
+    xi(((v >> shift) & 7) - 3).fmul_m(NINE_THOUSANDTHS.get())
 }
 
 /// `CCarCtrl::UpdateCarOnRails(CVehicle*)` (0x436540): `StopCarIfNodesAreInvalid` (its result unused: the
@@ -1660,7 +1684,7 @@ pub fn update_car_on_rails(veh: Vehicle) {
     let diff = t_now.wrapping_sub(veh.auto_pilot().curve_start_time().read() as u32) as i32;
     let mut tv = xi(diff);
     if diff < 0 {
-        tv = tv.fadd_m(kf(0x858C54));
+        tv = tv.fadd_m(TWO_TO_THE_32.get());
     }
     let t = tv.fdiv(xi(veh.auto_pilot().speed_scale_factor().read() as i32)).to_f32();
     let cur = veh.auto_pilot().current_path_node_info().packed().read();
@@ -1682,8 +1706,8 @@ pub fn update_car_on_rails(veh: Vehicle) {
         .fmul_m(k54)
         .to_f32();
     if veh.sub_kind().read().into_raw() == 10 {
-        lo1 = x(lo1).fadd_m(kf(0x859010)).to_f32();
-        lo2 = x(lo2).fadd_m(kf(0x859010)).to_f32();
+        lo1 = x(lo1).fadd_m(ONE_POINT_4580001.get()).to_f32();
+        lo2 = x(lo2).fadd_m(ONE_POINT_4580001.get()).to_f32();
     }
     let seed = i32::from(veh.random_seed().read());
     let a = seed + i32::from(cur);
@@ -1725,7 +1749,7 @@ pub fn update_car_on_rails(veh: Vehicle) {
     coor[2] = 15.0;
     drag_car_to_point(veh.into(), lp(&mut coor));
     for s in speed.iter_mut() {
-        *s = x(*s).fmul_m(kf(0x859044)).to_f32();
+        *s = x(*s).fmul_m(ONE_SIXTIETH.get()).to_f32();
     }
     if veh.auto_pilot().current_path_node_info().packed().read() != veh.auto_pilot().next_path_node_info().packed().read() {
         for (i, s) in speed.iter().enumerate() {
@@ -1742,7 +1766,7 @@ use crate::bindings::slow_car_down_for_peds_sector_list;
 /// `_ftol(floor(v))` of the sector coordinate `v * 0.02 + 60` (the `GetSector` shape); the clamp test and the
 /// value use the same number (the stored f32 equals the x87 value).
 fn sector_of(v: f32) -> i32 {
-    let t = x(v).fmul_m(kf(0x858B38)).fadd_m(kf(0x858B34));
+    let t = x(v).fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get());
     ftol32(X87::from_f64_exact(crt_floor(t.to_f64())))
 }
 
@@ -1754,9 +1778,9 @@ fn sector_of(v: f32) -> i32 {
 #[hook(addr = 0x42CE40, conv = cdecl, name = "CCarCtrl::ScanForPedDanger", expect = "83 EC 24 53 55 56 57")]
 pub fn scan_for_ped_danger(veh: Vehicle) {
     let r = if veh == find_player_vehicle(-1, 0) {
-        kf(0x858FF8)
+        FORTY_FOUR.get()
     } else {
-        kf(0x858FBC)
+        ELEVEN_AT_858FBC.get()
     };
     let saved = (veh.auto_pilot().car_ctrl_flags().read().bits() >> 1) & 1;
     let p = entity_pos(veh.into());
@@ -2054,8 +2078,8 @@ pub fn find_nodes_this_car_is_nearest_to(veh: Vehicle, out_node: GPtr<u32>, out_
         .to_f32();
     let fy = x(entity_pos(veh.into()).wrapping_index(1).read())
         .fsub(X87::from_f64_exact(find_y_coors_for_region(paths, yr)));
-    let k200 = kf(0x858A48);
-    let k550 = kf(0x858FF0);
+    let k200 = TWO_HUNDRED.get();
+    let k550 = FIVE_HUNDRED_FIFTY.get();
     let x0 = if lt_k(x(fx), k200) { xr - 1 } else { xr }.max(0);
     let y0 = if lt_k(fy, k200) { yr - 1 } else { yr }.max(0);
     let x1 = if !x(fx).fcom(x(k550)).test_any(0x41) {
@@ -2087,7 +2111,7 @@ pub fn find_nodes_this_car_is_nearest_to(veh: Vehicle, out_node: GPtr<u32>, out_
                 let dy = c8(n.into(), 0xA).fsub_m(p.wrapping_index(1).read());
                 let dz = x(nz).fsub_m(p.wrapping_index(2).read());
                 let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(x(dx).fmul_m(dx)).fsqrt();
-                if lt_k(d, kf(0x858A28)) {
+                if lt_k(d, ONE_HUNDRED_FIFTY.get()) {
                     let links = i32::from(rd::<u8>(n.into(), 0x18) & 0xF);
                     for k in 0..links {
                         let l = node_link_at(area, i32::from(n.base_link_id().read()) + k);
@@ -2095,7 +2119,7 @@ pub fn find_nodes_this_car_is_nearest_to(veh: Vehicle, out_node: GPtr<u32>, out_
                             continue;
                         }
                         let ln = path_node(l);
-                        let three = kf(0x858B3C);
+                        let three = THREE.get();
                         let mut a = node_pos(n.into());
                         let mut b = node_pos(ln);
                         let p = entity_pos(veh.into());
@@ -2116,7 +2140,7 @@ pub fn find_nodes_this_car_is_nearest_to(veh: Vehicle, out_node: GPtr<u32>, out_
                             .fmul_m(m.forward().z().read())
                             .fadd(x(dir[1]).fmul_m(m.forward().y().read()))
                             .fadd(x(dir[0]).fmul_m(m.forward().x().read()));
-                        let score = dot.fsubr_m(1.0).fmul_m(kf(0x858C80)).fadd_m(dl);
+                        let score = dot.fsubr_m(1.0).fmul_m(FIVE.get()).fadd_m(dl);
                         if lt_k(score, best_score) {
                             best_score = score.to_f32();
                             best = (area & 0xFFFF) | ((i as u32 & 0xFFFF) << 16);
@@ -2233,7 +2257,7 @@ pub fn reconsider_route(veh: Vehicle) {
         water,
         0,
     );
-    if !lt_k(x(dist[0]), kf(0x85900C)) || count[0] < 2 {
+    if !lt_k(x(dist[0]), NINETY_THOUSAND.get()) || count[0] < 2 {
         return reset();
     }
     wr(veh.into(), 0x390, n1);

@@ -8,6 +8,10 @@ use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_core::hook;
 
 use crate::common::{Fpu, g, rd, wr, x};
+use crate::globals::G_PLAYER_PED_VISIBLE;
+use sa_core::save::CINEY_CAM_MESSAGE_DISPLAYED;
+use crate::data::CAMERA_DIRECTION;
+use crate::data::CAMERA_MODE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -41,12 +45,6 @@ sa_core::globals! {
     /// The function-local statics' guard bits (1 source, 2 target, 4 up, 8 beta, 0x10 alpha, 0x20 fov)
     pub static KTS_GUARD @ 0xB6FF8C: u32 = 0;
 }
-/// Camera.cpp globals `CCam::Init` writes: `gPlayerPedVisible`, its neighbour byte, `gCameraDirection`,
-/// `gCameraMode`, `gLastTime2PlayerCameraWasOK`, `gLastTime2PlayerCameraCollided`, byte 0xB6FD18.
-const G_PLAYER_PED_VISIBLE: usize = 0x8CC380;
-const G_8CC381: usize = 0x8CC381;
-const G_CAMERA_DIRECTION: usize = 0x8CC384;
-const G_CAMERA_MODE: usize = 0x8CC388;
 const G_B6FD18: usize = 0xB6FD18;
 
 /// pi (0x858CB8), 2 pi (0x858CBC), -pi (0x858CC0), 0.0 (0x858B50), 10.0 (0x85862C)
@@ -330,10 +328,10 @@ impl Cam {
             w(v + 8, 0);
         }
         w(0x218, 0);
-        g::<u8>(G_PLAYER_PED_VISIBLE).write(1);
-        g::<u8>(G_8CC381).write(2);
-        g::<u32>(G_CAMERA_DIRECTION).write(3);
-        g::<u32>(G_CAMERA_MODE).write(0xFFFF_FFFF);
+        G_PLAYER_PED_VISIBLE.set(1);
+        CINEY_CAM_MESSAGE_DISPLAYED.set(2);
+        CAMERA_DIRECTION.ptr().cast::<u32>().write(3);
+        CAMERA_MODE.ptr().cast::<u32>().write(0xFFFF_FFFF);
         LAST_TIME2_PLAYER_CAMERA_WAS_OK.set(0);
         LAST_TIME2_PLAYER_CAMERA_COLLIDED.set(0);
         g::<u8>(G_B6FD18).write(0);

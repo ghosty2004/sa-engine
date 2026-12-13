@@ -7,10 +7,10 @@
 use crate::views::{HandlingData, HandlingModelFlags};
 use crate::rdata::{MINUS_ONE_OVER_10000, ONE_OVER_5000, THREE_FIVE_THOUSANDTHS, ONE_FIFTIETH_871054};
 use sa_core::rdata::{HALF, MINUS_ONE, ONE, ONE_HUNDRED_FIFTY, ONE_AND_A_HALF, PI, TEN, THREE_QUARTERS, ZERO, ONE_HUNDREDTH, ONE_TENTH};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Automobile};
-use sa_world::views::{Vehicle};
+use crate::views::Automobile;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -55,6 +55,9 @@ use sa_world::bindings::{fx_add_particle, fx_prt_mult_ctor, get_triangle_point};
 use crate::common::{f32_of, rand_at};
 use crate::mvpd_v1::read_vec;
 use sa_core::field::ptr_of as vp;
+use crate::globals::HOIST_DOWN_LIMIT;
+use sa_world::globals::SPRITE_BRIGHTNESS;
+use sa_core::shared_globals::RAIN;
 orig! {
     pub(crate) fn get_looking_forward_first_person(cam: GPtr<u8>) -> u8 = thiscall 0x50AED0 => unported;
     fn process_swinging_door(v: GPtr<u8>, node: i32, door: i32) = thiscall 0x6A9D70 => crate::views::Automobile::process_swinging_door_port;
@@ -186,7 +189,7 @@ impl Automobile {
         if cam_no_rain() == 0
             && player_no_rain() == 0
             && !ge(x(fwd_speed).fabs(), c(0x41A0_0000))
-            && !le(x(g::<f32>(0xC8_1324).read()), c(0x3CA3_D70A))
+            && !le(x(RAIN.get()), c(0x3CA3_D70A))
             && (CURR_AREA.get() as u32) == 0
         {
             add_water_splash_particles(self.into());
@@ -419,7 +422,7 @@ fn model_lights(this: Automobile, model: u16) {
             let mut w = CVector::default();
             let wp = matrix_mul_vector(GPtr::from_raw(&mut w).cast(), this.matrix().get().ptr(), lp);
             let world = rv(wp, 0);
-            let b = ftol32(x(g::<f32>(0xB7_C4E4).read()).fmul_m(TEN.get())) as u32;
+            let b = ftol32(x(SPRITE_BRIGHTNESS.get()).fmul_m(TEN.get())) as u32;
             register_corona(
                 (this.ptr().addr() as u32).wrapping_add(0x11),
                 this.into(),
@@ -600,7 +603,7 @@ fn light_bar(this: Automobile, model: u16) {
         1,
         GPtr::NULL,
     );
-    let gb = g::<f32>(0xB7_C4E4).read();
+    let gb = SPRITE_BRIGHTNESS.get();
     let br = |v: u8| ftol32(xi(i32::from(v)).fmul_m(gb).fmul_m(ONE_TENTH.get())) as u8;
     let r144 = br(c144);
     let zero = ftol32(x(gb).fmul_m(ZERO.get())) as u8;
@@ -886,7 +889,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
         0x213 => {
             let a = u86c()
                 .fmul_m(g::<f32>(0x8D_3144).read())
-                .fdiv(xi(i32::from(g::<u16>(0x8D_313C).read())))
+                .fdiv(xi(i32::from(HOIST_DOWN_LIMIT.get())))
                 .to_f32();
             set_component_rotation(this, frame(this, 0x14), 0, a, 1);
         }
@@ -930,7 +933,7 @@ fn tow_arm(this: Automobile, l100: &mut StackMatrix) {
     // L144: the arm angle
     let mut a = xi(i32::from(this.misc_component_angle().read()))
         .fmul_m(g::<f32>(0x8D_3144).read())
-        .fdiv(xi(i32::from(g::<u16>(0x8D_313C).read())))
+        .fdiv(xi(i32::from(HOIST_DOWN_LIMIT.get())))
         .to_f32();
     set_component_rotation(this.into(), frame(this.into(), 0x14), 0, a, 1);
     let trailer = this.vehicle_being_towed().get();
@@ -1119,7 +1122,6 @@ impl Automobile {
     }
 }
 
-const RAIN: usize = 0xC8_1324;
 const FX_SPLASH: usize = 0xA9_AE30;
 const CAMERA: usize = 0xB6_F028;
 const K_SPLASH_RANGE_SQ: f64 = 100.0;
@@ -1164,7 +1166,7 @@ pub fn add_water_splash_particles(this: Vehicle) {
         let sub = |a: f32, b: f32| f32_of(x(a).fsub_m(b));
         let e1 = CVector::new(sub(v1.x, v0.x), sub(v1.y, v0.y), sub(v1.z, v0.z));
         let e2 = CVector::new(sub(v2.x, v1.x), sub(v2.y, v1.y), sub(v2.z, v1.z));
-        let count = 1i32.wrapping_sub(ftol32(x(g::<f32>(RAIN).read()).fmul_m(MINUS_TWO.get())));
+        let count = 1i32.wrapping_sub(ftol32(x(RAIN.get()).fmul_m(MINUS_TWO.get())));
         let mut left = count;
         while left > 0 {
             let k = ONE_OVER_32767.get();

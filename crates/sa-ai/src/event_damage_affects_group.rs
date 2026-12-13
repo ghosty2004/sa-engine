@@ -23,6 +23,7 @@ use sa_core::view::View;
 use sa_core::rdata;
 use sa_world::views::Ped;
 use sa_core::views::Entity;
+use crate::globals::THRESHOLD_DOT_PRODUCT;
 
 #[hook]
 impl EventDamage {
@@ -75,7 +76,7 @@ impl EventDamage {
                 .fmul_m(rd::<f32>(f, 8))
                 .fadd(x(d[1]).fmul_m(rd::<f32>(f, 4)))
                 .fadd(x(d[0]).fmul_m(rd::<f32>(f, 0)));
-            if !dot.fcom(x(g::<f32>(0xC0B034).read())).test_any(0x41) {
+            if !dot.fcom(x(THRESHOLD_DOT_PRODUCT.get())).test_any(0x41) {
                 return 1;
             }
         }

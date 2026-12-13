@@ -14,15 +14,14 @@ use sa_core::bindings::find_player_ped;
 use sa_world::bindings::membership_get_member;
 use sa_world::bindings::count_members_excluding_leader as membership_count_excluding_leader;
 use sa_world::views::Ped;
+use sa_ai::globals::LAST_MISSION_PASSED_TIME;
+use crate::ped::CJ_BASIC_MOOD;
 orig! {
     /// `CAEPedSpeechAudioEntity::IsCJDressedInForGangSpeech()` (0x4E4270, static)
     fn is_cj_dressed_in_for_gang_speech() -> u8 = cdecl 0x4E4270 => unported;
 }
 /// `CPedGroups::ms_groups[0].m_groupMembership` (0x2D4 bytes per group)
 const GROUP_MEMBERSHIPS: usize = 0xC09928;
-/// The mood time stamp (−1 = none)
-const MOOD_STAMP: usize = 0xA476A8;
-const OVERRIDE_MOOD: usize = 0xB613DC;
 
 use sa_world::world::pickup_collectables::stat;
 use crate::views::AePedSpeechAudioEntity;
@@ -96,11 +95,11 @@ impl AePedSpeechAudioEntity {
         } else if level > 1 {
             1
         } else {
-            let stamp = g::<u32>(MOOD_STAMP).read();
+            let stamp = LAST_MISSION_PASSED_TIME.get();
             if stamp == u32::MAX {
                 5
             } else if now < stamp {
-                g::<u32>(MOOD_STAMP).write(now);
+                LAST_MISSION_PASSED_TIME.set(now);
                 5
             } else if now < stamp.wrapping_add(180_000) {
                 9
@@ -110,7 +109,7 @@ impl AePedSpeechAudioEntity {
         };
         let (mut gang_b, mut fat_b, mut dressed_b) = (u8::from(gang), u8::from(fat), u8::from(dressed));
         if CJ_MOOD_OVERRIDE_TIME.get() > now {
-            let m = g::<u32>(OVERRIDE_MOOD).read();
+            let m = CJ_BASIC_MOOD.ptr().cast::<u32>().read();
             if m as u16 != 0xFFFF {
                 mood = m;
             }

@@ -5,15 +5,13 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use crate::common::{g, wr};
+use crate::common::wr;
 
 use sa_rwcore::bindings::stream_read;
 use crate::bindings::spec_mat_pool_new as spec_pool_new;
 use sa_rwcore::bindings::rw_texture_read as texture_read;
 use crate::rwplugins::SPEC_MAT_POOL;
-
-/// `CCustomCarEnvMapPipeline::ms_specularMapPluginOffset` and the specular-material pool pointer.
-const SPEC_OFFSET: usize = 0x8D12CC;
+use crate::rwplugins::SPEC_MAP_OFFSET;
 
 /// `CCustomCarEnvMapPipeline::pluginSpecMatStreamReadCB(stream, length, material, offset, size)`
 /// (0x5D9880): reads `length` bytes into a stack record {specularity f32, texture name}; a specularity
@@ -24,7 +22,7 @@ const SPEC_OFFSET: usize = 0x8D12CC;
        route = "L2", hazards = "heap-writes,uninit-locals", recs = "new-game",
        note = "the record is a 0x1C-byte stack buffer read without a bound (a longer chunk overruns it in the original)")]
 pub fn spec_mat_stream_read(s: GPtr<u8>, len: u32, material: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let slot = material.byte_add(g::<i32>(SPEC_OFFSET).read() as isize);
+    let slot = material.byte_add(SPEC_MAP_OFFSET.get() as isize);
     let mut rec = [0u8; 0x100];
     let n = len.min(rec.len() as u32);
     stream_read(s, GPtr::from_raw(rec.as_mut_ptr()), n);

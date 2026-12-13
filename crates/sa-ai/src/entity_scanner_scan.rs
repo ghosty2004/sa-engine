@@ -10,6 +10,8 @@ use sa_core::hook;
 
 use crate::common::*;
 use crate::views::EntityScanner;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
 
 const REPEAT_SECTORS: usize = 0xB992B8;
 
@@ -26,7 +28,7 @@ use sa_core::view::View;
 
 /// `ftol(floor(double((c ± r) * k + b)))` (k `[0x858B38]`, b `[0x858B34]`; x87, the double of the register).
 fn sector_of(v: X87) -> i32 {
-    ftol32(X87::from_f64_exact(floor(v.fmul_m(ldf(0x858B38)).fadd_m(ldf(0x858B34)).to_f64())))
+    ftol32(X87::from_f64_exact(floor(v.fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get()).to_f64())))
 }
 
 /// `CEntityScanner::ScanForEntitiesInRange(int32 type, const CPed& ped)` (0x5FFA20, thiscall, `ret 8`). The

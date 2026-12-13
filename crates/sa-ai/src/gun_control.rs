@@ -27,6 +27,13 @@ use sa_world::views::PedFlags4;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::SIX;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::ONE_OVER_25;
+use sa_core::rdata::THREE_QUARTERS;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -114,7 +121,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if gunstand {
         let a = clump_get_association(ped.rw_object().read(), 0xBE);
         let blend = a.is_null()
-            || (!ge_or_nan(x(rd::<f32>(a, 0x18)), x(gf(0x85_8624)))
+            || (!ge_or_nan(x(rd::<f32>(a, 0x18)), x(ONE.get()))
                 && !x(rd::<f32>(a, 0x1C)).fcom(x(ZERO.get())).test_parity(0x41));
         if blend {
             anim_blend_animation(ped.rw_object().read(), 0, 0xBE, 4.0);
@@ -196,7 +203,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     }
     let leisure = rd::<i32>(this, 0x28);
     if leisure > -1 {
-        let t = ftol32(x(gf(TIME_STEP)).fmul_m(gf(0x85_8B38)).fmul_m(gf(0x85_8C4C)));
+        let t = ftol32(x(gf(TIME_STEP)).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
         let c = leisure.wrapping_sub(t);
         wr(this, 0x28, if c < 0 { 0 } else { c });
     }
@@ -230,12 +237,12 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         }
         let r = rand_at(0x62_573E);
         let n = rd::<u32>(this, 0x34);
-        let a = xi(r).fmul_m(ONE_OVER_32767.get()).fmul_m(HALF.get()).fadd_m(gf(0x85_8F34));
+        let a = xi(r).fmul_m(ONE_OVER_32767.get()).fmul_m(HALF.get()).fadd_m(THREE_QUARTERS.get());
         let mut b = xi(n as i32);
         if (n as i32) < 0 {
-            b = b.fadd_m(gf(0x85_8C54));
+            b = b.fadd_m(TWO_TO_THE_32.get());
         }
-        let c = xi(i32::from(ped.weapon_shooting_rate().read())).fmul_m(rd::<f32>(this, 0x30)).fmul_m(gf(0x85_8CEC));
+        let c = xi(i32::from(ped.weapon_shooting_rate().read())).fmul_m(rd::<f32>(this, 0x30)).fmul_m(ONE_OVER_25.get());
         let t = ftol32(a.fmul(b).fdiv(c));
         wr(this, 0x34, (t as u32).wrapping_add(g::<u32>(TIME_MS).read()));
     }
@@ -279,7 +286,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     wr(ped.into(), 0x55C, x(d[0]).fchs().fpatan(x(d[1])).to_f32());
     let sq = x(d[2]).fmul_m(d[2]).fadd(x(d[0]).fmul_m(d[0])).fadd(x(d[1]).fmul_m(d[1])).to_f32();
     if !ug.is_null() {
-        let near = !ge_or_nan(x(sq), x(gf(0x85_8B44)));
+        let near = !ge_or_nan(x(sq), x(SIX.get()));
         let fire_still = TaskSimpleUseGun::from(ug).last_cmd().read() == 3 && (rd::<u32>(winfo, 0x18) >> 5) & 1 == 0;
         let moves = (near && !fire_still) || blocked;
         if moves && ped.ped_flags().read().bits() & 0x20_0000 == 0 {

@@ -19,6 +19,8 @@
 use sa_core::abi::{HookReg, footprint_residue_u8};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use sa_ai::globals::LAST_MISSION_PASSED_TIME;
+use crate::globals::ON_A_MISSION_FLAG;
 
 const SCRIPT_SPACE: u32 = 0xA49960;
 /// `CPools::ms_pBuildingPool` / `ms_pObjectPool` / `ms_pDummyPool`
@@ -96,8 +98,8 @@ pub fn the_scripts_save() -> u8 {
     for k in 0..70usize {
         save_data(g(0xA90CF0 + 0x14 * k), 0x14);
     }
-    save_data(g(0xA476AC), 4);
-    save_data(g(0xA476A8), 4);
+    save_data(ON_A_MISSION_FLAG.ptr().cast(), 4);
+    save_data(LAST_MISSION_PASSED_TIME.ptr().cast(), 4);
     for k in 0..25usize {
         let e = g::<u32>(0xA44A30 + 0xC * k).read();
         if e != 0 {
@@ -221,8 +223,8 @@ pub fn the_scripts_load() -> u32 {
     for k in 0..70usize {
         load_data(g(0xA90CF0 + 0x14 * k), 0x14);
     }
-    load_data(g(0xA476AC), 4);
-    load_data(g(0xA476A8), 4);
+    load_data(ON_A_MISSION_FLAG.ptr().cast(), 4);
+    load_data(LAST_MISSION_PASSED_TIME.ptr().cast(), 4);
     for k in 0..25usize {
         load_data(p8(&mut ty), 4);
         load_data(p8(&mut idx), 4);

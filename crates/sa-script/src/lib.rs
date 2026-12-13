@@ -9,6 +9,7 @@
 #![recursion_limit = "1024"]
 
 /// The `orig!` bindings this crate declares for the whole workspace (generated, ADR-003 §3.2).
+pub mod globals;
 pub mod bindings;
 /// The typed views of the classes this crate owns (generated, ADR-006).
 pub mod views;

@@ -4,15 +4,15 @@
 
 use sa_core::views::{EntityFlags, PhysicalFlags};
 use sa_core::rdata::{HALF, ONE, THIRTY_TWO, TWO_AND_A_HALF, ONE_OVER_10000, ONE_FIFTH, THREE_TENTHS, FOUR_FIFTHS};
-use sa_core::views::{Entity};
-use sa_world::views::{Vehicle};
+use sa_core::views::Entity;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::vector::CVector;
 use sa_world::world::common::{find_player_ped, find_player_vehicle};
 
-use crate::common::{ftol32, g, rand_at, rd, x, xi};
+use crate::common::{ftol32, rand_at, rd, x, xi};
 
 use sa_core::bindings::vector_magnitude;
 use sa_world::bindings::fx_prt_mult_ctor;
@@ -31,6 +31,7 @@ use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_core::views::Vector;
 use sa_world::views::ColPoint;
 use sa_world::views::VehicleFlags2;
+use sa_world::globals::SYS_SMOKE;
 orig! {
     fn make_dirty(v: GPtr<u8>, cp: GPtr<u8>) = thiscall 0x6D2BF0 => crate::vehicle2::make_dirty;
     fn add_wheel_dirt_and_water(v: GPtr<u8>, cp: GPtr<u8>, below: u32, band: u32, in_water: u32) -> u32 = thiscall 0x6D2D50 => crate::vehicle2::add_wheel_dirt_and_water;
@@ -270,7 +271,7 @@ fn spin_smoke(this: Vehicle, from: GPtr<u8>) {
     set_pm(mp, 1, gg.to_f32());
     set_pm(mp, 0, gg.to_f32());
     fx_add_particle(
-        g::<GPtr<u8>>(0xA9_AE24).read(),
+        SYS_SMOKE.get(),
         from,
         GPtr::from_raw(&mut vel).cast(),
         0.0f32.to_bits(),
@@ -335,7 +336,7 @@ fn skid_smoke(this: Vehicle, from: GPtr<u8>, ts: f32) {
         let pp = GPtr::from_raw(&mut p).cast::<u8>();
         vector_sub(pp, from, sp);
         fx_add_particle(
-            g::<GPtr<u8>>(0xA9_AE24).read(),
+            SYS_SMOKE.get(),
             pp,
             GPtr::from_raw(&mut vel).cast(),
             f32::from_bits(0x3E99_999A).to_bits(),

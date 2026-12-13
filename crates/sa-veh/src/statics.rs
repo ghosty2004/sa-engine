@@ -10,6 +10,7 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 
 use crate::common::{g, x};
+use sa_pop::globals::WAKE_LIFETIME;
 
 /// (fld/fmul/fstp).
 fn mul10(dst: usize, src: usize) {
@@ -60,7 +61,7 @@ pub fn init_g_c1cb54() {
 
 #[hook(addr = 0x8540B0, conv = cdecl, name = "__init_fTimeMult", expect = "D9 05 08 8F 85 00")]
 pub fn init_f_time_mult() {
-    let v = x(ONE_AND_ONE_FIFTH.get()).fdiv_m(g::<f32>(0x8D3940).read());
+    let v = x(ONE_AND_ONE_FIFTH.get()).fdiv_m(WAKE_LIFETIME.get());
     crate::boat::TIME_MULT.set(v.to_f32());
 }
 

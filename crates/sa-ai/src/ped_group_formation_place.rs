@@ -23,6 +23,9 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_OVER_32767;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::FORTY_TWO_POINT_5;
 use sa_world::bindings::{
     be_in_group_ctor, camera_is_sphere_visible, choose_gang_occupation, find_ground_z_for_3d_coord,
     is_position_clear_for_ped, membership_add_follower, ped_groups_add_group, placeable_set_posn, set_clump_alpha,
@@ -36,9 +39,6 @@ const MODEL_INFOS: usize = 0xA9B0C8;
 const GROUPS: u32 = 0xC09920;
 const FORMATION_ALLOCATOR: usize = 0xC09908;
 const OFFSETS: usize = 0xC196E8;
-/// 1.0 (0x858624), the creation distance factor (0x86C850)
-const K_ONE: usize = 0x858624;
-const K_CREATE_DIST: usize = 0x86C850;
 
 /// `ChooseGangOccupation(type - 7)` and whether its model info has an RW object (+0x1C).
 fn gang_model(ped_type: u32) -> (i32, bool) {
@@ -63,7 +63,7 @@ fn seen_near_player(origin: GPtr<u8>, radius: f32) -> bool {
     let dy = x(rd::<f32>(origin, 4)).fsub_m(rd::<f32>(pp, 4));
     let dx = x(rd::<f32>(origin, 0)).fsub_m(rd::<f32>(pp, 0));
     let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt().to_f32();
-    let lim = population_ped_creation_dist_multiplier().fmul_m(g::<f32>(K_CREATE_DIST).read());
+    let lim = population_ped_creation_dist_multiplier().fmul_m(FORTY_TWO_POINT_5.get());
     gt(lim, x(d))
 }
 
@@ -118,7 +118,7 @@ pub fn place_formation_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPt
     if is_position_clear_for_ped(origin, 3.0, -1, GPtr::NULL, 1, 1, 1) == 0 {
         return 0;
     }
-    let one = g::<f32>(K_ONE).read();
+    let one = ONE.get();
     let mut found = [0u8; 4];
     let gz_arg = x(rd::<f32>(origin, 8)).fadd_m(one).to_f32();
     let gz = find_ground_z_for_3d_coord(rd::<f32>(origin, 0), rd::<f32>(origin, 4), gz_arg,
@@ -186,11 +186,10 @@ pub fn place_formation_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPt
 /// The chat group task allocator (0xC09910), 2pi (0x858CBC), 0.5 (0x858B8C), 1 / 32767 (0x858C7C), 0.4 (0x858EE8),
 /// 0.2 (0x858CC4).
 const CHAT_ALLOCATOR: usize = 0xC09910;
-const K_JITTER: usize = 0x858EE8;
 
 /// `(rand() / 32767 * 0.4 - 0.2) * scale`, the rand call returning to `site`.
 fn chat_jitter(site: u32, scale: f32) -> X87 {
-    xi(rand_at(site)).fmul_m(ONE_OVER_32767.get()).fmul_m(g::<f32>(K_JITTER).read())
+    xi(rand_at(site)).fmul_m(ONE_OVER_32767.get()).fmul_m(TWO_FIFTHS.get())
         .fsub_m(ONE_FIFTH.get()).fmul_m(scale)
 }
 
@@ -224,7 +223,7 @@ pub fn place_chat_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u8>
     }
     let step80 = xi(n).fdivr_m(TWO_PI.get());
     let step = step80.to_f32();
-    let one = g::<f32>(K_ONE).read();
+    let one = ONE.get();
     let r = step80.fcos().fsubr_m(one).fdivr_m(HALF.get()).fsqrt().to_f32();
     if seen_near_player(origin, r) {
         return 0;

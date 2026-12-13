@@ -23,6 +23,7 @@ use crate::views::Marker3d;
 use sa_core::view::View;
 use sa_core::views::Entity;
 use sa_core::views::RpAtomic;
+pub use sa_core::rdata::STR_BACKSLASH;
 
 sa_core::globals! {
     list GLOBALS;
@@ -42,7 +43,6 @@ sa_core::globals! {
     pub static USER_MARKERS @ 0xC80258: [u8; 5 * 0x1C] = [0; 5 * 0x1C];
     /// `C3dMarkers::ms_directionArrows[5]` (0x30 bytes)
     pub static DIRECTION_ARROWS @ 0xC802E8: [u8; 5 * 0x30] = [0; 5 * 0x30];
-    pub static STR_BACKSLASH @ 0x859F7C: [u8; 2] = *b"\\\0";
     /// The alpha byte `PlaceMarkerCone` substitutes (0x8D5D8B, initially 0xFF; `.data`, owned here).
     pub static CONE_ALPHA @ 0x8D5D8B: u8 = 255;
     /// The alpha of the last rendered marker (0x8D5E44, `.data`, initially 0xFF).

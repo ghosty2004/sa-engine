@@ -68,13 +68,27 @@ use crate::views::EventPotentialWalkIntoPed;
 use crate::views::EventHandler;
 use crate::views::EventAcquaintancePedHate;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::NINE_SIXTHS;
+use sa_core::rdata::ZERO_POINT_33;
+use sa_core::rdata::ZERO_POINT_66;
+use crate::globals::FLEE_ENT_A;
+use crate::globals::FLEE_ENT_B;
+use crate::globals::FLEE_ENT_C;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
+use crate::globals::FLEE_ANY_A;
+use crate::globals::FLEE_ANY_B;
+use crate::globals::FLEE_ANY_C;
+use sa_core::rdata::EIGHT_AT_86F828;
+use crate::globals::K_ROUTE_RADIUS;
+use crate::globals::K_ROUTE_SLOW;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
 }
 
-/// `g_ikChainMan` (`IKChainManager_c`)
-const IK_CHAIN_MANAGER: usize = 0xC15448;
 /// "CompPedCollPedResp"
 const S_COMP_PED_COLL_PED_RESP: u32 = 0x85BA54;
 /// "CompPotPedCollResp"
@@ -83,33 +97,12 @@ const S_COMP_POT_PED_COLL_RESP: u32 = 0x85BAD0;
 const TASK_SEQUENCES: usize = 0xC17900;
 /// 0.25
 const K_LOOK_CHANCE: usize = 0x858C84;
-/// 0.33
-const K_LOOK_ONLY: usize = 0x85AD74;
-/// 0.66
-const K_SAY: usize = 0x85BA50;
 /// 0.1, added to the follower distance for the seek radius
 const K_RADIUS_PAD: usize = 0x858B1C;
-/// 8.0, the follower's catch-up distance
-const K_FOLLOW_DIST: usize = 0x86F828;
-/// 1.5, the stat (+0x2C of `CPedStat`) above which a ped knocks another over
-const K_SHOVE_STAT: usize = 0x85AAE0;
-/// `CTaskComplexFollowPointRoute`'s default target radius (0.5) and slow-down distance (5.0)
-const K_ROUTE_RADIUS: usize = 0x86FC98;
-const K_ROUTE_SLOW: usize = 0x86FC9C;
-/// 5.0, added to the FOV range for the drive-by range
-const K_FOV_PAD: usize = 0x858C80;
 /// The flee tasks' default arguments (static-initialised / data globals, passed as the original reads them).
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
-const FLEE_TIME: usize = 0x86F674;
-const FLEE_PERIOD: usize = 0x86F678;
 const FLEE_SHIFT: usize = 0xC18CF0;
-const FLEE_ANY_A: usize = 0x86F684;
-const FLEE_ANY_B: usize = 0x86F688;
-const FLEE_ANY_C: usize = 0x86F68C;
 const FLEE_ENT_DIST: usize = 0xC18CE4;
-const FLEE_ENT_A: usize = 0x86F660;
-const FLEE_ENT_B: usize = 0x86F664;
-const FLEE_ENT_C: usize = 0x86F668;
 
 use sa_core::field::gr32 as gu;
 
@@ -133,7 +126,7 @@ fn new_task(size: u32, ctor: impl FnOnce(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
 }
 
 fn look_at_ped(p: GPtr<u8>, other: GPtr<u8>) {
-    ik_look_at(GPtr::from_addr(IK_CHAIN_MANAGER), GPtr::from_addr(S_COMP_PED_COLL_PED_RESP as usize), p, other, 2000, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
+    ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_COMP_PED_COLL_PED_RESP as usize), p, other, 2000, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
 }
 
 fn new_say() -> GPtr<u8> {
@@ -155,7 +148,7 @@ fn evasive_step(p: GPtr<u8>, other: GPtr<u8>) -> GPtr<u8> {
 /// 1.5 (x87 compares, `test ah, 0x41` / `jne`: not greater = no).
 fn knocks_over(p: GPtr<u8>, other: GPtr<u8>) -> bool {
     let mine = rd::<f32>(rd::<GPtr<u8>>(p, 0x59C), 0x2C);
-    let k = x(gf(K_SHOVE_STAT));
+    let k = x(NINE_SIXTHS.get());
     let gt = |a: f32, b: X87| !x(a).fcom(b).test_any(0x41);
     if gt(mine, k) {
         let theirs = rd::<f32>(rd::<GPtr<u8>>(other, 0x59C), 0x2C);
@@ -267,9 +260,9 @@ pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: 
                 // not below 0.25: nothing more here
             } else {
                 let r = X87::from_f64_exact(general_random_float_in_range(0.0, 1.0).to_f64());
-                if !r.fcom(x(gf(K_LOOK_ONLY))).test_parity(0x05) {
+                if !r.fcom(x(ZERO_POINT_33.get())).test_parity(0x05) {
                     look_at_ped(ped(this), other);
-                } else if !r.fcom(x(gf(K_SAY))).test_parity(0x05) {
+                } else if !r.fcom(x(ZERO_POINT_66.get())).test_parity(0x05) {
                     set_say(new_say());
                 }
             }
@@ -292,7 +285,7 @@ pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: 
                         wr::<f32>(t384, 0x18, f32_of(x(dist).fadd_m(gf(K_RADIUS_PAD))));
                     }
                     seek_set_move_state_radius(seek, f32_of(x(dist).fadd_m(gf(K_RADIUS_PAD))));
-                    if !x(dist).fcom(x(gf(K_FOLLOW_DIST))).test_parity(0x05) {
+                    if !x(dist).fcom(x(EIGHT_AT_86F828.get())).test_parity(0x05) {
                         for (i, c) in v.iter().enumerate() {
                             wr::<u32>(follower, 0x20 + 4 * i as isize, *c);
                         }
@@ -317,7 +310,7 @@ fn route_round(this: GPtr<u8>, other: GPtr<u8>, simplest: GPtr<u8>) -> GPtr<u8> 
     let mut route = [0u32; 25];
     let rp: GPtr<u8> = GPtr::from_raw(route.as_mut_ptr()).cast();
     geometry_compute_route_round_entity_bbox(ped(this), other, simplest.byte_add(0xC), rp, 0);
-    new_task(0x3C, |t| follow_point_route_ctor(t, 4, rp, 0, gu(K_ROUTE_RADIUS), gu(K_ROUTE_SLOW), 0, 1, 1))
+    new_task(0x3C, |t| follow_point_route_ctor(t, 4, rp, 0, K_ROUTE_RADIUS.get(), K_ROUTE_SLOW.get(), 0, 1, 1))
 }
 
 /// The no-group half of `ComputePedCollisionWithPedResponse` (see the hook's doc comment); `result` is the
@@ -471,14 +464,14 @@ pub fn event_handler_compute_potential_ped_collide_response(this: GPtr<u8>, e: G
 
 /// `CTaskComplexSmartFleeEntity(other, false, <defaults>)` (0x40 bytes) with the original's default-argument globals.
 fn smart_flee(other: GPtr<u8>) -> GPtr<u8> {
-    new_task(0x40, |t| smart_flee_entity_ctor(t, other, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))
+    new_task(0x40, |t| smart_flee_entity_ctor(t, other, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT)))
 }
 
 /// `CTaskComplexFleeAnyMeans(other, true, <defaults>)` (0x54 bytes).
 fn flee_any_means(other: GPtr<u8>) -> GPtr<u8> {
     new_task(0x54, |t| {
-        flee_any_means_ctor(t, other, 1, gu(FLEE_SAFE_DIST), gu(FLEE_TIME), gu(FLEE_ANY_A), gu(FLEE_ANY_B), gu(FLEE_ANY_C),
-                            gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+        flee_any_means_ctor(t, other, 1, gu(FLEE_SAFE_DIST), FLEE_TIME.get(), FLEE_ANY_A.get(), FLEE_ANY_B.get(), FLEE_ANY_C.get(),
+                            FLEE_PERIOD.get(), gu(FLEE_SHIFT))
     })
 }
 
@@ -571,7 +564,7 @@ pub fn event_handler_compute_ped_threat_response(this: GPtr<u8>, e: GPtr<u8>, _a
             set(new_task(0x34, |t| leave_car_ctor(t, rd::<GPtr<u8>>(p(), 0x58C), 0, 0, 0, 1)));
         }
         0x38D => set(new_task(0x3C, |t| {
-            flee_entity_ctor(t, other, 0, gu(FLEE_ENT_DIST), gu(FLEE_ENT_A), gu(FLEE_ENT_B), gu(FLEE_ENT_C))
+            flee_entity_ctor(t, other, 0, gu(FLEE_ENT_DIST), FLEE_ENT_A.get(), FLEE_ENT_B.get(), FLEE_ENT_C.get())
         })),
         0x38F => {
             if wanted_and_cop(p(), other) {
@@ -651,7 +644,7 @@ pub fn event_handler_compute_ped_threat_response(this: GPtr<u8>, e: GPtr<u8>, _a
             }
             let mut range = rd::<u32>(weapon_info_get(weapon_type() as i32, 1), 4);
             let pd = p();
-            let fov = X87::from_f64_exact(intel_get_ped_fov_range(intel(pd))).fadd_m(gf(K_FOV_PAD));
+            let fov = X87::from_f64_exact(intel_get_ped_fov_range(intel(pd))).fadd_m(FIVE.get());
             if x(f32::from_bits(range)).fcom(fov).test_any(0x41) {
                 range = f32_of(fov).to_bits();
             }

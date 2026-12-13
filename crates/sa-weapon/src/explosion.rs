@@ -19,6 +19,7 @@ use crate::bindings::explosion_clear_all;
 use crate::common::*;
 use sa_core::shared_globals::FIRE_MANAGER;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_world::globals::TEX_HELI;
 
 pub const EXPLOSION_SIZE: usize = 0x7C;
 pub const NUM_EXPLOSIONS: usize = 16;
@@ -658,7 +659,7 @@ impl Explosion {
             }
         }
         let mut sp = [pos[0], pos[1], x(pos[2]).fadd_m(5.0).to_f32()];
-        add_permanent_shadow(1, g::<u32>(0xC403E8).read(), lp(&mut sp).cast(), 8.0, 0.0, 0.0, -8.0, 0xC8, 0, 0, 0, 10.0, 0x7530, 1.0);
+        add_permanent_shadow(1, TEX_HELI.get(), lp(&mut sp).cast(), 8.0, 0.0, 0.0, -8.0, 0xC8, 0, 0, 0, 10.0, 0x7530, 1.0);
         let mut f = Fpu::new();
         f.fld(e.visible_distance().read());
         f.fcomp_m(0.0);

@@ -4,9 +4,9 @@
 //! differs in the dumper test (the bytes check the vehicle subclass +0x594 == 1) and reads
 //! the pad's up/down only once per step; the bytes call `GetCarGunUpDown` again for the clamp and are followed.
 
-use crate::rdata::{THREE_FIVE_THOUSANDTHS};
-use sa_core::views::{MatrixLink};
-use crate::views::{Automobile};
+use crate::rdata::THREE_FIVE_THOUSANDTHS;
+use sa_core::views::MatrixLink;
+use crate::views::Automobile;
 use sa_core::abi::HookReg;
 use sa_core::bindings::cross_product;
 use sa_core::field::ptr_of as vp;
@@ -27,6 +27,13 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::world::gamelogic::GAME_STATE;
 use sa_world::views::Vehicle;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::TEN;
+use sa_core::rdata::ONE_OVER_128;
+use sa_core::rdata::ONE_HUNDRED_TWENTY_EIGHT;
+use sa_core::rdata::MINUS_TEN;
+use sa_core::rdata::TEN_AT_871008;
+use sa_core::rdata::MINUS_TEN_AT_871018;
+use sa_core::rdata::MINUS_TWENTY_AT_87101C;
 
 orig! {
     fn remove_triangle_planes(cm: GPtr<u8>) = cdecl 0x4185A0 => unported;
@@ -43,7 +50,7 @@ const SPECIAL_HYDRAULICS: usize = 0xC1_CB68;
        route = "L2", hazards = "none")]
 pub fn compress_vector(dst: GPtr<u8>, src: GPtr<u8>) {
     for k in 0..3isize {
-        wr(dst, 2 * k, ftol32(x(rd::<f32>(src, 4 * k)).fmul_m(gf(0x85_8BF4))) as u16);
+        wr(dst, 2 * k, ftol32(x(rd::<f32>(src, 4 * k)).fmul_m(ONE_HUNDRED_TWENTY_EIGHT.get())) as u16);
     }
 }
 
@@ -83,7 +90,7 @@ pub fn get_special_col_model(this: GPtr<u8>) -> u8 {
 }
 
 fn pad_step(v: i16, ts: f32, mult: f32) -> i16 {
-    ftol32(xi(i32::from(v)).fmul_m(ts).fmul_m(mult).fmul_m(gf(0x85_8B88))) as i16
+    ftol32(xi(i32::from(v)).fmul_m(ts).fmul_m(mult).fmul_m(ONE_OVER_128.get())) as i16
 }
 
 fn has_misc(m: u16) -> bool {
@@ -133,10 +140,10 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
             return 0;
         }
         let v = get_car_gun_up_down(pad);
-        if lt(xi(i32::from(v)), x(gf(0x85_9004))) {
+        if lt(xi(i32::from(v)), x(MINUS_TEN.get())) {
             let ts = gf(0xB7_CB5C);
             let v2 = get_car_gun_up_down(pad);
-            let t = ftol32(xi(i32::from(v2) * 2).fmul_m(ts).fmul_m(gf(0x87_1008)).fmul_m(gf(0x85_8B88))) as i16;
+            let t = ftol32(xi(i32::from(v2) * 2).fmul_m(ts).fmul_m(TEN_AT_871008.get()).fmul_m(ONE_OVER_128.get())) as i16;
             let a = i32::from(automobile.misc_component_angle().read()) - i32::from(t);
             let r = min_f(xi(i32::from(limit())).to_f32().to_bits(), xi(a).to_f32().to_bits());
             wr(this, 0x86C, ftol32(r) as u16);
@@ -146,7 +153,7 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
             }
             let ts = gf(0xB7_CB5C);
             let v2 = get_car_gun_up_down(pad);
-            let t = ftol32(xi(i32::from(v2) + 100).fmul_m(ts).fmul_m(gf(0x87_1008)).fmul_m(gf(0x85_8B88))) as i16;
+            let t = ftol32(xi(i32::from(v2) + 100).fmul_m(ts).fmul_m(TEN_AT_871008.get()).fmul_m(ONE_OVER_128.get())) as i16;
             let a = i32::from(automobile.misc_component_angle().read()) - i32::from(t);
             let r = max_f(0.0, xi(a).to_f32());
             wr(this, 0x86C, ftol32(r) as u16);
@@ -162,7 +169,7 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
     let scm = g::<u8>(SPECIAL_MODELS + 0x30 * i32::from(automobile.vehicle_special_col_index().read()) as usize);
     let scd = rd::<GPtr<u8>>(scm, 0x2C);
     if x(angle).fcom(zero).test_any(0x01)
-        && (pad.is_null() || !gt(fabs(xi(i32::from(get_car_gun_up_down(pad)))), x(gf(0x85_862C)))) {
+        && (pad.is_null() || !gt(fabs(xi(i32::from(get_car_gun_up_down(pad)))), x(TEN.get()))) {
         wr(this, 0x86E, automobile.misc_component_angle().read());
         return 0;
     }
@@ -170,9 +177,9 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
     if !x(angle).fcom(zero).test_any(0x01) {
         wr(this, 0x86C, ftol32(xi(i32::from(limit())).fmul_m(angle)) as u16);
     } else {
-        let mut mult = gf(0x87_1008);
+        let mut mult = TEN_AT_871008.get();
         if automobile.model_index().read() == 0x212 {
-            mult = if !lt(xi(i32::from(get_car_gun_up_down(pad))), zero) { gf(0x87_101C) } else { gf(0x87_1018) };
+            mult = if !lt(xi(i32::from(get_car_gun_up_down(pad))), zero) { MINUS_TWENTY_AT_87101C.get() } else { MINUS_TEN_AT_871018.get() };
         }
         let ts = gf(0xB7_CB5C);
         let s = pad_step(get_car_gun_up_down(pad), ts, mult);

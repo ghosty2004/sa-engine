@@ -13,6 +13,9 @@ use crate::common::*;
 use sa_world::world::common::entity_pos;
 use sa_core::views::Vector;
 use sa_core::views::Entity;
+use sa_core::rdata::TWO_OVER_PI;
+use sa_core::rdata::FIVE_AT_86C6A4;
+use sa_world::globals::PED_NOMINAL_RADIUS;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -142,10 +145,6 @@ pub fn lies_inside_bounding_box(ped: Ped, pos: GPtr<f32>, e: GPtr<u8>) -> u8 {
 
 /// `FLT_MAX` (0x863A3C)
 const K_FLT_MAX: usize = 0x863A3C;
-/// 0.35f (0x8D22B0): the clipping epsilon / clear-target margin and step
-const K_CLEAR_MARGIN: usize = 0x8D22B0;
-/// 5.0f (0x86C6A4): the scanner-entity and clear-target radius
-const K_CLEAR_RADIUS: usize = 0x86C6A4;
 /// `CWorld::ms_iProcessLineNumCrossings` (0xB7CD60)
 const PROCESS_LINE_NUM_CROSSINGS: usize = 0xB7CD60;
 
@@ -355,7 +354,7 @@ pub fn get_is_line_of_sight_clear_ped(ped: Ped, target: GPtr<f32>, e: GPtr<u8>, 
     compute_entity_bounding_box_corners_uncached(f32::from_bits(z), e, fp(&mut corners));
     compute_entity_bounding_box_planes_uncached(z, fp(&mut corners), fp(&mut normals), fp(&mut ds));
     dist.cast::<u32>().write(0);
-    let eps = g::<f32>(K_CLEAR_MARGIN).read();
+    let eps = PED_NOMINAL_RADIUS.ptr().cast::<f32>().read();
     let (mut ax, mut ay, mut az) = (x(p[0]), x(p[1]), x(p[2]));
     for i in 0..4 {
         let n = [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]];
@@ -417,7 +416,7 @@ pub fn get_is_line_of_sight_clear_ped(ped: Ped, target: GPtr<f32>, e: GPtr<u8>, 
 /// ped: u = normalised f32(out - ped), s = 0.35 + dist; out.x = f32(out.x - u.x*s), out.y/z less the f32
 /// products.
 fn clear_target_pass(ped: GPtr<u8>, pp: GPtr<f32>, list: GPtr<GPtr<u8>>, out: GPtr<f32>, dist: &mut f32) {
-    let r = g::<f32>(K_CLEAR_RADIUS).read();
+    let r = FIVE_AT_86C6A4.get();
     for k in 0..16 {
         let e = list.wrapping_index(k).read();
         if e.is_null() {
@@ -443,7 +442,7 @@ fn clear_target_pass(ped: GPtr<u8>, pp: GPtr<f32>, list: GPtr<GPtr<u8>>, out: GP
             x(out.wrapping_index(2).read()).fsub_m(pp.wrapping_index(2).read()).to_f32(),
         ];
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(fp(&mut u)));
-        let s = x(g::<f32>(K_CLEAR_MARGIN).read()).fadd_m(*dist);
+        let s = x(PED_NOMINAL_RADIUS.ptr().cast::<f32>().read()).fadd_m(*dist);
         let sx = x(u[0]).fmul(s);
         let sy = x(u[1]).fmul(s).to_f32();
         let sz = x(u[2]).fmul(s).to_f32();
@@ -537,11 +536,11 @@ pub fn compute_clear_target(ped: Ped, target: GPtr<f32>, out: GPtr<f32>) {
         x(pp.wrapping_index(2).read()).fsub_m(out.wrapping_index(2).read()).to_f32(),
     ];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(fp(&mut u)));
-    let m = g::<f32>(K_CLEAR_MARGIN).read();
+    let m = PED_NOMINAL_RADIUS.ptr().cast::<f32>().read();
     for v in &mut u {
         *v = x(*v).fmul_m(m).to_f32();
     }
-    let r = g::<f32>(K_CLEAR_RADIUS).read();
+    let r = FIVE_AT_86C6A4.get();
     let steps = ftol32(x(r).fdiv_m(m)).wrapping_add(1);
     let mut cp = [0u32; 0x2C / 4];
     let mut ent = 0u32;
@@ -588,7 +587,7 @@ pub fn compute_ped_shot_side(ped: Ped, pos: GPtr<u8>) -> i32 {
     if !a.fcom(x(rdata::ZERO.get())).test_parity(0x05) {
         a = a.fadd_m(rdata::TWO_PI.get());
     }
-    ftol32(a.fmul_m(g::<f32>(0x85_8FB8).read()))
+    ftol32(a.fmul_m(TWO_OVER_PI.get()))
 }
 
 /// `CPedGeometryAnalyser::ComputePedHitSide(const CPed& ped, const CPhysical& physical)` (0x5F3640, cdecl;

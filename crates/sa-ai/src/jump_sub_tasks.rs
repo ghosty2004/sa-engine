@@ -31,6 +31,7 @@ use sa_world::world::common::entity_pos as pos;
 use crate::views::{TaskComplexJump, TaskSimpleClimb, TaskSimpleJump};
 use sa_world::views::{Ped, PedFlags};
 use sa_core::view::View;
+use crate::globals::CLIMB_MIN_FOR_STRETCH_GRAB;
 
 #[hook]
 impl TaskComplexJump {
@@ -73,7 +74,7 @@ impl TaskComplexJump {
                     let mut stage: u32 = 1;
                     if !x(rd::<f32>(sub.ptr(), 0x10))
                         .fsub_m(rd::<f32>(pos(ped.into()), 8))
-                        .fcom(x(g::<f32>(0x8D_2F34).read()))
+                        .fcom(x(CLIMB_MIN_FOR_STRETCH_GRAB.get()))
                         .test_parity(0x05)
                     {
                         stage = 2;

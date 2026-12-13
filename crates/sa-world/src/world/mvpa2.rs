@@ -11,6 +11,9 @@ use super::common::{g, rd, wr, x};
 use sa_core::views::Vector2D;
 use sa_core::views::Matrix;
 use crate::views::Vehicle;
+use crate::globals::PLANE_GEN_ACTIVE;
+use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
+use sa_core::pools::POINT_ROUTE_POOL;
 
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB74494;
@@ -178,7 +181,7 @@ pub fn special_plate_handler_add(this: GPtr<u8>, id: i32, text: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "deletes vehicles (pool frees)")]
 pub fn switch_ambient_planes(on: u32) {
-    if g::<u8>(0x8D33BC).read() != 0 && on as u8 == 0 {
+    if PLANE_GEN_ACTIVE.get() != 0 && on as u8 == 0 {
         let pool = g::<GPtr<u8>>(VEHICLE_POOL).read();
         let mut i = rd::<i32>(pool, 8);
         while i != 0 {
@@ -197,7 +200,7 @@ pub fn switch_ambient_planes(on: u32) {
             }
         }
     }
-    g::<u8>(0x8D33BC).write(on as u8);
+    PLANE_GEN_ACTIVE.set(on as u8);
 }
 
 /// `CEntryExitManager::FindNearestEntryExit(const CVector2D& pos, float range, int32 ignoreArea)`
@@ -222,7 +225,7 @@ pub fn find_nearest_entry_exit(pos: GPtr<u8>, range: f32, ignore_area: i32) -> i
     rect[2] = x(px).fadd_m(range).to_f32();
     rect[1] = x(py).fadd_m(range).to_f32();
     let mut best = x(range).fadd(x(range)).to_f32();
-    quad_tree_get_all_matching_rect(g::<GPtr<u8>>(0x96A7D0).read(), GPtr::<f32>::from_raw(rect.as_mut_ptr()).cast(), lp);
+    quad_tree_get_all_matching_rect(ENTRY_EXIT_QUAD_TREE.get(), GPtr::<f32>::from_raw(rect.as_mut_ptr()).cast(), lp);
     let mut found = GPtr::<u8>::NULL;
     let mut node = rd::<GPtr<u8>>(lp, 0);
     while !node.is_null() {
@@ -277,7 +280,7 @@ pub fn pool_clear(this: GPtr<u8>) {
 #[hook(addr = 0x41B7D0, conv = cdecl, name = "CPointRoute::operator delete", expect = "E9 FB 97 14 01",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn point_route_delete(p: GPtr<u8>) {
-    let pool = g::<GPtr<u8>>(0xB744B0).read();
+    let pool = POINT_ROUTE_POOL.ptr().cast::<GPtr<u8>>().read();
     let idx = (p.addr() as u32).wrapping_sub(rd::<u32>(pool, 0)) as i32 / 0x64;
     let m = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize);
     m.write(m.read() | 0x80);
@@ -291,7 +294,7 @@ pub fn point_route_delete(p: GPtr<u8>) {
 #[hook(addr = 0x41B7C0, conv = cdecl, name = "CPointRoute::operator new", expect = "90 E9 27 E3 FE FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn point_route_new(_size: u32) -> GPtr<u8> {
-    point_route_pool_new(g::<GPtr<u8>>(0xB744B0).read())
+    point_route_pool_new(POINT_ROUTE_POOL.ptr().cast::<GPtr<u8>>().read())
 }
 
 /// Every registration of this module.

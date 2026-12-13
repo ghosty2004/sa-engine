@@ -20,6 +20,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_ai::globals::ACTIVE_SEQUENCE;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -247,9 +248,6 @@ const K_50: u32 = 0x4248_0000;
 
 const CAM0_FRONT: u32 = 0xB6F32C;
 const CAM0_SOURCE: u32 = 0xB6F338;
-/// `CTaskSequences::ms_iActiveSequence` 0x8D2E98 and the `m_bRepeatSequence` dword of sequence 0 at
-/// 0xC17920 (0x40 bytes per sequence).
-const ACTIVE_SEQUENCE: usize = 0x8D2E98;
 const SEQ_REPEAT: u32 = 0xC17920;
 /// The 36-byte script attractor entries at 0xC3A200.
 const SCRIPT_ATTRACTORS: u32 = 0xC3A200;
@@ -451,7 +449,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let i = get_actual_script_thing_index(spi(0) as u32, 4);
             if (0..0x40).contains(&i) {
-                let a = GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).read();
+                let a = ACTIVE_SEQUENCE.get();
                 GPtr::<u32>::from_addr(SEQ_REPEAT.wrapping_add(a << 6) as usize).write(sp(1));
             }
         }
@@ -663,7 +661,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
             if spi(0) == -1 {
                 let mem = task_new(8);
                 let t = if mem.is_null() { GPtr::NULL } else { clear_look_at_ctor(mem) };
-                let a = GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).read();
+                let a = ACTIVE_SEQUENCE.get();
                 sequence_add_task(GPtr::from_addr(TASK_SEQUENCES.wrapping_add(a << 6) as usize), t);
             } else {
                 let ped = ped_at_ref(pool(PED_POOL), spi(0));
@@ -856,7 +854,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
                 } else {
                     trigger_look_at_ctor(mem, obj, time, u32::MAX, 0, 0, 0, 1, 0x3E80_0000, 0x3E8, 3)
                 };
-                let a = GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).read();
+                let a = ACTIVE_SEQUENCE.get();
                 sequence_add_task(GPtr::from_addr(TASK_SEQUENCES.wrapping_add(a << 6) as usize), t);
             }
         }
@@ -925,7 +923,7 @@ pub fn process_commands_1600_to_1699(s: Scr, command: u32) -> i8 {
             } else {
                 let mem = task_new(0xC);
                 let t = if mem.is_null() { GPtr::NULL } else { threat_scanner_ctor(mem, a, b, c) };
-                let seq = GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).read();
+                let seq = ACTIVE_SEQUENCE.get();
                 sequence_add_task(GPtr::from_addr(TASK_SEQUENCES.wrapping_add(seq << 6) as usize), t);
             }
         }

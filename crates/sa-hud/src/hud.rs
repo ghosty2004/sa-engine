@@ -9,6 +9,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr, x, xi};
+pub use sa_ped::globals::HELP_MESSAGE_TO_PRINT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -40,8 +41,6 @@ sa_core::globals! {
     pub static HELP_MESSAGE_FADE_TIMER @ 0xBAA478: u32 = 0;
     /// `CHud::m_nHelpMessageTimer`
     pub static HELP_MESSAGE_TIMER @ 0xBAA47C: u32 = 0;
-    /// `CHud::m_pHelpMessageToPrint[400]`
-    pub static HELP_MESSAGE_TO_PRINT @ 0xBAA480: [u8; 400] = [0; 400];
     /// `CHud::m_pLastHelpMessage[400]`
     pub static LAST_HELP_MESSAGE @ 0xBAA610: [u8; 400] = [0; 400];
     /// `CHud::m_pHelpMessage[400]`

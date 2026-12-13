@@ -26,6 +26,9 @@ use crate::bindings::sprite_flush_sprite_buffer as flush_sprite_buffer;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 use sa_core::bindings::vector_normalise;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::timer::FRAME_COUNTER;
+use sa_world::globals::CORONA_TEXTURES;
+use sa_world::globals::WIND;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -42,14 +45,11 @@ const VECTOR_TO_SUN: usize = 0xB7_CA50;
 /// `* 0.5 + 0.1`).
 const WEATHER_A: usize = 0xC8_1304;
 const WEATHER_B: usize = 0xC8_1300;
-const WEATHER_C: usize = 0xC8_12F0;
 /// `CTimer::m_snTimeInMilliseconds`.
 const TIME_MS: usize = 0xB7_CB84;
 
 /// `CCoronas::aCoronas`.
 const CORONAS: usize = 0xC3_E058;
-/// `CTimer::m_FrameCounter`.
-const FRAME_COUNTER: usize = 0xB7_CB4C;
 /// `Scene.camera`.
 const SCENE_CAMERA: usize = 0xC1_703C;
 
@@ -138,7 +138,7 @@ pub fn render_reflections() {
             wr::<f32>(c, 0x24, x(pos[2]).fsub_m(gz).to_f32());
         };
         if rd::<u8>(c, 0x36) & 4 != 0 {
-            if g::<u32>(FRAME_COUNTER).read().wrapping_add(i) & 0xF == 0 && line(&mut pos, &mut col_point, &mut ent) {
+            if FRAME_COUNTER.get().wrapping_add(i) & 0xF == 0 && line(&mut pos, &mut col_point, &mut ent) {
                 store(&pos, &col_point);
             }
         } else if line(&mut pos, &mut col_point, &mut ent) {
@@ -262,7 +262,7 @@ pub fn render_sun_reflection() {
         .fmul_m(k(0x4055_4FDF))
         .fmul(one_minus(WEATHER_A))
         .fmul(one_minus(WEATHER_B))
-        .fmul(one_minus(WEATHER_C));
+        .fmul(one_minus(WIND.ptr().addr()));
     if inten.fcom(x(0.0)).test_any(0x41) {
         return;
     }
@@ -293,7 +293,7 @@ pub fn render_sun_reflection() {
     let px = sx.fadd_m(rd::<f32>(cp, 0)).to_f32(); // [esp+0x28]
     let py = sy.fadd_m(rd::<f32>(cp, 4)).to_f32(); // [esp+0x2c]
     let mut dir = [sun(0), sun(1), 0.0]; // [esp+0x34]
-    let zb = fbits(x(g::<f32>(WEATHER_C).read()).fmul_m(0.5).fadd_m(k(0x3DCC_CCCD))); // [esp+0x30]
+    let zb = fbits(x(WIND.get()).fmul_m(0.5).fadd_m(k(0x3DCC_CCCD))); // [esp+0x30]
     vector_normalise(GPtr::<f32>::cast::<[f32;3]>(GPtr::from_raw(dir.as_mut_ptr())));
     let (dx, dy) = (dir[0], dir[1]);
     let a30 = x(dy).fmul_m(30.0);
@@ -403,8 +403,6 @@ const CR_CURR_AREA: usize = 0xB7_2914;
 /// r/g/b and intensity multiplier as int16, sprite int16 at +0x10; a zero sprite ends the list).
 const SUN_FLARE_DEF: usize = 0x8D_4B68;
 const HEADLIGHTS_FLARE_DEF: usize = 0x8D_4D88;
-/// `gpCoronaTexture[0]` (RwTexture*).
-const CR_STAR_TEX: usize = 0xC3_E000;
 
 fn cr_rs(state: u32, value: u32) {
     rw_render_state_set(state, value);
@@ -620,7 +618,7 @@ pub fn coronas_render() {
             .fmul(xi(i32::from(rd::<u8>(c, 0x30))))
             .fmul_m(k(0x3780_0000))
             .to_f32();
-        cr_rs(1, rd::<u32>(g::<GPtr<u8>>(CR_STAR_TEX).read(), 0));
+        cr_rs(1, rd::<u32>(CORONA_TEXTURES.ptr().cast::<GPtr<u8>>().read(), 0));
         let mut def = table;
         while g::<i16>(def + 0x10).read() != 0 {
             let ch = |o: usize, m: usize| {

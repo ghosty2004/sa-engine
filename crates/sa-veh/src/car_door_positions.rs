@@ -39,6 +39,12 @@ use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_FIFTH;
 use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::NINETEEN_TWENTIETHS;
+use sa_core::rdata::SIXTH_PI;
+use sa_core::rdata::SEVEN_TWENTIETHS;
 orig! {
     fn vehicle_vslot_d4(v: GPtr<u8>) -> f64 = thiscall vslot 0xD4 => unported;
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -137,7 +143,7 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
         let mut b = [bx, f(x(a[1]).fsub_m(c[1])), f(x(a[2]).fsub_m(c[2]))];
         let sub = rd::<u32>(veh, 0x594);
         if sub == 1 || (rd::<u8>(hd, 0xCC) & 8 != 0 && sub != 4) {
-            b[2] = f(X87::from_f64_exact(vehicle_vslot_d4(veh)).fsubr_m(kf(0x858EF0)));
+            b[2] = f(X87::from_f64_exact(vehicle_vslot_d4(veh)).fsubr_m(NINETEEN_TWENTIETHS.get()));
         }
         let mut r = [0f32; 3];
         multiply3x3(vp(&mut r), mat, vp(&mut b));
@@ -174,7 +180,7 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
     let right = door == 9 || door == 8;
     if vtype == 9 {
         if right {
-            c[0] = f(x(c[0]).fmul_m(kf(0x858C1C)));
+            c[0] = f(x(c[0]).fmul_m(MINUS_ONE.get()));
         }
         let mut b = [0f32; 3];
         let [ox, oy, oz] = c.map(f32::to_bits);
@@ -185,7 +191,7 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
     }
     let seat = x(rd::<f32>(hd, 0xD4));
     if right {
-        c[0] = f(x(c[0]).fmul_m(kf(0x858C1C)));
+        c[0] = f(x(c[0]).fmul_m(MINUS_ONE.get()));
         a[0] = f(x(a[0]).fadd(seat));
     } else {
         a[0] = f(x(a[0]).fsub(seat));
@@ -256,11 +262,11 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     let mut l = if vtype == 9 {
         t[2] = f(x(t[2]).fadd_m(ONE_FIFTH.get()));
         let lz = t[2];
-        t[2] = f(x(t[2]).fadd_m(kf(0x858F9C)));
+        t[2] = f(x(t[2]).fadd_m(SEVEN_TWENTIETHS.get()));
         [t[0], t[1], lz]
     } else {
         let len = dy.fmul(dy).fadd(x(dx).fmul_m(dx)).fsqrt();
-        let s = x(kf(0x858F9C)).fadd(len).fdiv(len);
+        let s = x(SEVEN_TWENTIETHS.get()).fadd(len).fdiv(len);
         let lx = f(x(dx).fmul(s).fadd_m(q[0]));
         let ly = f(x(f(dy.fmul(s))).fadd_m(q[1]));
         [lx, ly, t[2]]
@@ -286,7 +292,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     let ground = f32::from_bits(cp[2]);
     if down != 0
         && !jne_mask(x(ground), x(t[2]), 0x41)
-        && !jne_mask(x(t[2]).fadd_m(kf(0x858CC8)), x(ground), 0x41)
+        && !jne_mask(x(t[2]).fadd_m(THREE_FIFTHS.get()), x(ground), 0x41)
     {
         return 0;
     }
@@ -464,10 +470,10 @@ fn bike_side_entry(ped: Ped, veh: Vehicle, door: GPtr<u8>) -> bool {
     let pi = x(PI.get());
     if !d.fcom(pi).test_any(0x41) {
         d = d.fsub_m(TWO_PI.get());
-    } else if !d.fcom(x(kf(0x858CC0))).test_parity(0x05) {
+    } else if !d.fcom(x(MINUS_PI.get())).test_parity(0x05) {
         d = d.fadd_m(TWO_PI.get());
     }
-    if jp5(d.fabs(), x(kf(0x858F20))) {
+    if jp5(d.fabs(), x(SIXTH_PI.get())) {
         return false;
     }
     let want = rd::<i32>(door, 0);

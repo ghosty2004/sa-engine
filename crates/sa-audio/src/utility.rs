@@ -11,6 +11,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, rd, wr, x, xi};
+use sa_core::shared_globals::UNDER_WATERNESS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -356,8 +357,6 @@ pub fn register_audio_box(
 const DIST_ATTENUATION_TABLE: u32 = 0x8AC270;
 /// `gAudioZoneToReverbEnvironmentMap` (0x8AD670, 8 bytes per zone id: env u8 +0, depth i32 +4)
 const REVERB_ENV_MAP: u32 = 0x8AD670;
-/// `CWeather::UnderWaterness` (owned by the weather)
-const UNDER_WATERNESS: usize = 0xC8132C;
 /// `CGame::currArea`
 const CURR_AREA: usize = 0xB72914;
 
@@ -515,7 +514,7 @@ pub fn get_directional_mike_attenuation(dir: Vector) -> X87 {
 /// zone id 14 inside an interior, else 23 / -100.
 #[hook(addr = 0x4D8010, conv = cdecl, name = "CAEAudioEnvironment::GetReverbEnvironmentAndDepth", expect = "D9 05 2C 13 C8 00")]
 pub fn get_reverb_environment_and_depth(env: GPtr<u8>, depth: GPtr<i32>) {
-    if !x(g::<f32>(UNDER_WATERNESS).read()).fcom(x(0.5)).c0() {
+    if !x(UNDER_WATERNESS.get()).fcom(x(0.5)).c0() {
         env.write(0x16);
         depth.write(-12);
         return;

@@ -24,6 +24,7 @@ use sa_world::world::cworld::IGNORE_ENTITY;
 use crate::common::{active_cam, f32_of, g, jne, jp, k, rd, the_camera, wr, x, xi};
 use sa_stream::views::ColModel;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use sa_world::collision::misc::CAM_COLLIDE_WITH_PEDS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -71,12 +72,12 @@ sa_core::globals! {
     pub static FOLLOW_CAR_BLEND @ 0xB7011C: f32 = 0.0;
     /// The target point of the last `Process_FollowCar_SA` (the CVector just before `TheCamera`)
     pub static FOLLOW_CAR_TARGET @ 0xB6F018: [u32; 3] = [0; 3];
+    /// `HARRIER_NOZZLE_SWITCH_LIMIT`
+    pub(crate) static HARRIER_NOZZLE_SWITCH_LIMIT @ 0x8D33C8: i16 = 0xBB8;
 }
 
 /// `.data` addresses inside [`FOLLOW_CAR_K`] / [`CAR_HELI_FOV`].
 const K_BETA_EPS: usize = 0x8CCEA4;
-const LAST_BETA: usize = 0x8CCEA8;
-const LAST_ALPHA: usize = 0x8CCEB0;
 const K_HELI_UP: usize = 0x8CC53C;
 
 /// `TheCamera` fields / CCamera statics used here.
@@ -87,8 +88,6 @@ const MOUSE_MOVED_Y: usize = 0xB73428;
 /// `CVehicle::m_bEnableMouseSteering` / `m_bEnableMouseFlying`
 const ENABLE_MOUSE_STEERING: usize = 0xC1CC02;
 const ENABLE_MOUSE_FLYING: usize = 0xC1CC03;
-/// `CPlane::HARRIER_NOZZLE_SWITCH_LIMIT` (i16)
-const HARRIER_NOZZLE_SWITCH_LIMIT: usize = 0x8D33C8;
 
 /// `.rdata` constants: 1.0 (0x858624), 0.0 (0x858B50), 0.5 (0x858B8C), PI (0x858CB8), 2PI (0x858CBC),
 /// -PI (0x858CC0), PI/2 (0x858FE4), 70 (0x858CE0), 100 (0x858628), 0.65 (0x858F50), 0.02 (0x858B38),
@@ -227,7 +226,7 @@ impl Cam {
                 3 => 2,
                 4 if model == 0x208
                     && i32::from(rd::<u16>(v.ptr(), 0x86C))
-                        >= i32::from(g::<i16>(HARRIER_NOZZLE_SWITCH_LIMIT).read()) =>
+                        >= i32::from(HARRIER_NOZZLE_SWITCH_LIMIT.get()) =>
                 {
                     2
                 }
@@ -790,10 +789,10 @@ impl Cam {
         }
 
         // jitter filter
-        if !jp(x(d(LAST_ALPHA)).fsub_m(alpha()).fabs(), x(ONE_TEN_THOUSANDTH_8CCEAC.get()), 0x05) {
+        if !jp(x(LAST_ALPHA_8CCEB0.ptr().cast::<f32>().read()).fsub_m(alpha()).fabs(), x(ONE_TEN_THOUSANDTH_8CCEAC.get()), 0x05) {
             self.vertical_angle().write(f32::from_bits(LAST_ALPHA_8CCEB0.get()));
         }
-        let lb = x(d(LAST_BETA)).fsub_m(beta());
+        let lb = x(LAST_BETA_8CCEA8.ptr().cast::<f32>().read()).fsub_m(beta());
         LAST_ALPHA_8CCEB0.set(self.vertical_angle().read().to_bits());
         if !jp(lb.fabs(), x(d(K_BETA_EPS)), 0x05) {
             self.horizontal_angle().write(f32::from_bits(LAST_BETA_8CCEA8.get()));
@@ -1287,7 +1286,7 @@ impl Cam {
             }
             g::<u8>(0x8A5B14).write(1);
             g::<u8>(0x8A5B15).write(1);
-            g::<u8>(0x8A5B17).write(1);
+            CAM_COLLIDE_WITH_PEDS.ptr().cast::<u8>().write(1);
             Camera::camera_col_det_and_react(source.ptr(), vp(&mut p));
             sub3(front.into(), vp(&mut p), source.into());
             self.get_vectors_ready_for_rw();

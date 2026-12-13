@@ -11,6 +11,11 @@ use crate::common::{jne_mask, jp5, model_info, rd, x};
 
 use sa_world::views::Ped;
 use sa_world::views::PedFlags3;
+pub use sa_anim::globals::PED_DENSITY_MULTIPLIER;
+pub use sa_world::globals::NUMBER_OF_PEDS_IN_USE_INTERIOR;
+pub use sa_stream::globals::LOADED_CAR_GROUPS;
+pub use sa_world::globals::COUNT_DOWN_TO_PEDS_AT_START;
+pub use sa_stream::globals::NUM_PEDS_IN_GROUP;
 
 pub const CAR_GROUPS_N: usize = 34;
 pub const PED_GROUPS_N: usize = 57;
@@ -19,12 +24,8 @@ pub const LOADED_GROUP_STRIDE: usize = 0x2E;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CPopulation::PedDensityMultiplier`
-    pub static PED_DENSITY_MULTIPLIER @ 0x8D2530: f32 = 1.0;
     /// `CPopulation::m_AllRandomPedsThisType`
     pub static ALL_RANDOM_PEDS_THIS_TYPE @ 0x8D2534: i32 = -1;
-    /// `CPopulation::NumberOfPedsInUseInterior`
-    pub static NUMBER_OF_PEDS_IN_USE_INTERIOR @ 0x8D253C: u32 = 40;
     /// `CPopulation::m_TranslationArray` (`int32[33][3]`: the ped groups of the 18 popcycle groups and the gangs per world zone)
     pub static TRANSLATION_ARRAY @ 0x8D2540: [i32; 99] = [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 10, 10, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
@@ -32,21 +33,14 @@ sa_core::globals! {
         42, 42, 42, 43, 43, 43, 44, 44, 44, 45, 45, 45, 46, 46, 46, 47, 47, 47, 48, 48, 48, 49, 49, 49, 50, 50, 50,
         51, 51, 51, 52, 52, 52, 53, 53, 53, 54, 54, 54, 55, 55, 55, 56, 56, 56,
     ];
-    /// `m_LoadedBoats` (0xC0E998), `m_InAppropriateLoadedCars` (0xC0E9C8), `m_AppropriateLoadedCars`
-    /// (0xC0E9F8) and the 11 `m_LoadedGangCars` (0xC0EA28, stride 0x2E) up to `bZoneChangeHasHappened`
-    pub static LOADED_CAR_GROUPS @ 0xC0E998: [u8; 0x28A] = [0; 0x28A];
     /// `CPopulation::bZoneChangeHasHappened`
     pub static ZONE_CHANGE_HAS_HAPPENED @ 0xC0EC22: u8 = 0;
-    /// `CPopulation::m_CountDownToPedsAtStart`
-    pub static COUNT_DOWN_TO_PEDS_AT_START @ 0xC0EC23: u8 = 0;
     /// `ms_nTotalMissionPeds` 0xC0EC24, `ms_nTotalPeds` +4, `ms_nTotalGangPeds` +8, `ms_nTotalCivPeds` +0xC,
     /// `ms_nTotalCarPassengerPeds` +0x10, `ms_nNumDealers` +0x14, `ms_nNumGang[10]` +0x18,
     /// `ms_nNumEmergency` +0x40, `ms_nNumCop` +0x44, `ms_nNumCivFemale` +0x48, `ms_nNumCivMale` +0x4C
     pub static PED_COUNTS @ 0xC0EC24: [u32; 20] = [0; 20];
     /// `CPopulation::m_nNumCarsInGroup`
     pub static NUM_CARS_IN_GROUP @ 0xC0EC78: [u16; CAR_GROUPS_N] = [0; CAR_GROUPS_N];
-    /// `CPopulation::m_nNumPedsInGroup` (57 used, 3 padding words up to `m_CarGroups`)
-    pub static NUM_PEDS_IN_GROUP @ 0xC0ECC0: [u16; 60] = [0; 60];
     /// `CPopulation::m_CarGroups` (`int16[34][23]`)
     pub static CAR_GROUPS @ 0xC0ED38: [u16; CAR_GROUPS_N * 23] = [0; CAR_GROUPS_N * 23];
     /// `CPopulation::m_PedGroups` (`int16[57][21]`)

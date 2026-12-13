@@ -37,6 +37,19 @@ use sa_world::bindings::event_group_add;
 use sa_world::bindings::is_steep_slope;
 use sa_world::bindings::placeable_get_heading as get_heading;
 use sa_core::bindings::vector_normalise as normalise;
+use sa_core::rdata::ZERO_POINT_33_AT_86C290;
+use sa_core::rdata::MINUS_QUARTER_AT_86C294;
+use sa_core::rdata::HUNDRED_AT_86C298;
+use sa_core::rdata::FOUR_HUNDRED_AT_86C29C;
+use sa_core::rdata::MINUS_THREE_FIFTHS_AT_86C2A0;
+use sa_core::rdata::MINUS_ONE_HUNDREDTH;
+use sa_core::rdata::MINUS_ZERO_POINT_99;
+use sa_core::rdata::MINUS_ZERO_POINT_016;
+use sa_core::rdata::THREE_EIGHTHS;
+use sa_core::rdata::NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_99;
+use sa_core::rdata::MINUS_ZERO_POINT_867;
+use sa_core::rdata::MINUS_THREE_TWENTIETHS;
+use sa_world::globals::DN_BALANCE;
 orig! {
     /// `SurfaceInfos_c::IsSoftLanding(uint32)` (0x55E690)
     fn is_soft_landing(si: Ent, id: u32) -> u32 = thiscall 0x55e690 => is_soft_landing_port;
@@ -56,9 +69,6 @@ pub fn is_soft_landing_port(si: Ent, id: u32) -> u32 {
 const SURFACE_INFOS: usize = 0xB79538;
 /// The ped's static ground-hit col model used while aiming in the first person look (0x968E20).
 const STATIC_PED_COL_MODEL: usize = 0x968E20;
-/// `CPed` landing / fall damage tweakables (.data): horizontal and vertical speed limits.
-const FALL_SPEED_XY: usize = 0x86C290;
-const FALL_SPEED_Z: usize = 0x86C294;
 
 use sa_core::field::gf as kf;
 
@@ -125,7 +135,7 @@ fn fall_damage_event(this: Ent, e: Ent, dir: u32, damage: u32) {
 pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
     let mut f = Fpu::new();
     f.fld(sa_core::timer::TIME_STEP.get());
-    f.fmul_m(kf(0x86C330));
+    f.fmul_m(MINUS_THREE_TWENTIETHS.get());
     let ts_k = f.fstp();
     let mut ratios: [f32; 2] = [1.0, 1.0];
     let model = rh(this, MODEL_INDEX) as i16 as i32;
@@ -251,14 +261,14 @@ pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
                 ground_contact(this, e, cps, n, lcp, b43, top, ratios[1], &mut nvec);
             }
             // 0x5E2D06: the landing
-            let mut lim_xy = kf(FALL_SPEED_XY);
-            let mut lim_z = kf(FALL_SPEED_Z);
+            let mut lim_xy = ZERO_POINT_33_AT_86C290.get();
+            let mut lim_z = MINUS_QUARTER_AT_86C294.get();
             if ru(this, 0x530) == 1 {
                 let mut g = Fpu::new();
-                g.fld(kf(FALL_SPEED_XY));
+                g.fld(ZERO_POINT_33_AT_86C290.get());
                 g.fadd_st(0);
                 lim_xy = g.fstp();
-                g.fld(kf(FALL_SPEED_Z));
+                g.fld(MINUS_QUARTER_AT_86C294.get());
                 g.fmul_m(cf(0x3FC0_0000));
                 lim_z = g.fstp();
             }
@@ -286,9 +296,9 @@ pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
                 let fast_xy = !f.jne(0x41) && ru(this, 0x470) & 0x0800_0000 == 0;
                 if (fast_xy || lt(sp[2], lim_z)) && rp(this, IGNORED_COLLISION) != e && rp(this, 0x58C) != e {
                     hit = true;
-                    let mut l20 = kf(FALL_SPEED_Z);
+                    let mut l20 = MINUS_QUARTER_AT_86C294.get();
                     if is_soft_landing(GPtr::from_addr(SURFACE_INFOS), u32::from(rb(lcp, 0x23))) as u8 != 0 {
-                        f.fld(kf(0x86C324));
+                        f.fld(THREE_EIGHTHS.get());
                         let mut g = Fpu::new();
                         g.fld(l20);
                         g.fmul_m(cf(0x3FC0_0000));
@@ -306,19 +316,19 @@ pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
                         }
                     };
                     clamp0(&mut f);
-                    f.fmul_m(kf(0x86C298));
+                    f.fmul_m(HUNDRED_AT_86C298.get());
                     f.fld(l20);
                     f.fsub_m(sp[2]);
                     clamp0(&mut f);
-                    f.fmul_m(kf(0x86C29C));
+                    f.fmul_m(FOUR_HUNDRED_AT_86C29C.get());
                     f.fadd_st(1);
                     let mut damage = f.fstp();
                     f.fstp_st(0);
-                    if lt(sp[2], kf(0x86C2A0)) {
+                    if lt(sp[2], MINUS_THREE_FIFTHS_AT_86C2A0.get()) {
                         damage = cf(0x43FA_0000);
                     }
                     let mut dir: u32 = 0x3E80_0002;
-                    let k310 = kf(0x86C310);
+                    let k310 = MINUS_ONE_HUNDREDTH.get();
                     if gt(sp[0], cf(0x3C23_D70A)) || lt(sp[0], k310) || gt(sp[1], cf(0x3C23_D70A)) || lt(sp[1], k310) {
                         let mut g = Fpu::new();
                         g.fld(sp[1]);
@@ -337,7 +347,7 @@ pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
             if !hit && !falling && !fall_anim.is_null() {
                 let mut g = Fpu::new();
                 g.fld(sa_core::timer::TIME_STEP.get());
-                g.fmul_m(kf(0x86C320));
+                g.fmul_m(MINUS_ZERO_POINT_016.get());
                 g.fcomp_m(sp[2]);
                 if !g.jne(0x41) && rp(this, 0x58C) != e {
                     fall_damage_event(this, e, 2, 0x4170_0000);
@@ -441,7 +451,7 @@ pub fn ped_process_entity_collision(this: Ent, e: Ent, cps: Ent) -> i32 {
             let nrm = cps.byte_add(0x2C * k as isize + 0x10);
             let mut v = rv(nrm, 0);
             let pt = ru(this, 0x598);
-            if lt(v[2], kf(0x86C314)) && rb(nrm, 0x11) == 2 && (pt == 0 || pt == 1) {
+            if lt(v[2], MINUS_ZERO_POINT_99.get()) && rb(nrm, 0x11) == 2 && (pt == 0 || pt == 1) {
                 let mut g = Fpu::new();
                 g.fld(rf(this, MOVE_SPEED + 4));
                 g.fld(rf(this, MOVE_SPEED));
@@ -563,7 +573,7 @@ fn cam_mode() -> u16 {
 fn ground_contact(this: Ent, e: Ent, cps: Ent, n: i32, lcp: Ent, b43: u8, top: f32, r1: f32, nvec: &mut [f32; 3]) {
     let mut steep = false;
     for k in 0..n.max(0) {
-        if lt(rf(cps, 0x2C * k as isize + 0x18), kf(0x86C32C)) {
+        if lt(rf(cps, 0x2C * k as isize + 0x18), MINUS_ZERO_POINT_867.get()) {
             steep = true;
         }
     }
@@ -580,7 +590,7 @@ fn ground_contact(this: Ent, e: Ent, cps: Ent, n: i32, lcp: Ent, b43: u8, top: f
     f.fmul_m(k30);
     f.fild((light >> 4) as i32);
     f.fmul_m(k30);
-    f.fld(kf(0x8D12C0));
+    f.fld(DN_BALANCE.get());
     f.fld(cf(0x3F80_0000));
     f.fsub_st(1);
     f.fmul_st(3);
@@ -664,7 +674,7 @@ fn ground_contact(this: Ent, e: Ent, cps: Ent, n: i32, lcp: Ent, b43: u8, top: f
     }
     if take && !steep {
         f.fld(rf(this, 0x588));
-        f.fcomp_m(kf(0x86C328));
+        f.fcomp_m(NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_99.get());
         f.fld(rf(lcp, 8));
         if f.jp(5) {
             f.fadd_m(cf(0x3F80_0000));

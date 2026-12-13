@@ -18,19 +18,18 @@ use crate::bindings::cam_no_rain;
 use crate::bindings::player_no_rain;
 use sa_world::bindings::rw_im3d_end;
 use sa_core::bindings::crt_new_821195 as operator_new;
+use sa_world::globals::WIND;
+use sa_core::shared_globals::RAIN;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-const RAIN: usize = 0xC8_1324;
 const CURR_AREA: usize = 0xB7_2914;
 /// The streak arrays (heap, allocated on first use): x, y, z (int32[32]) and alpha (u8[32]).
 const STREAK_X: usize = 0xC8_1420;
 const STREAK_Y: usize = 0xC8_141C;
 const STREAK_Z: usize = 0xC8_1418;
-/// The wind strength and direction (`CWeather`), the camera front vector (`TheCamera` +0x984..).
-const WIND: usize = 0xC8_12F0;
 const WIND_DIR: usize = 0xC8_13E0;
 const CAM_FRONT: usize = 0xB6_F9AC;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
@@ -99,7 +98,7 @@ pub fn render_rain_streaks() {
         return;
     }
     let a = x(64.0).fsub(xi(FOG_REDUCTION.get()));
-    let n = ftol32(x(g::<f32>(RAIN).read()).fmul_m(110.0));
+    let n = ftol32(x(RAIN.get()).fmul_m(110.0));
     let target = ftol32(a.fmul(xi(n)).fmul_m(k(0x3C80_0000)));
     let mut c = CURRENT_RAIN_PARTICLE_STRENGTH.ptr().cast::<i32>().read();
     if c < target {
@@ -153,8 +152,8 @@ pub fn render_rain_streaks() {
             arr(STREAK_Z, i).write(respawn_axis(0x72_B248, CAM_FRONT + 8, 2));
             alpha_at(i).write(fresh_alpha());
         }
-        let wind = x(g::<f32>(WIND).read());
-        let rain = g::<f32>(RAIN).read();
+        let wind = x(WIND.get());
+        let rain = RAIN.get();
         let tail = |a: usize, d: usize| {
             let w = x(g::<f32>(WIND_DIR + 4 * d).read()).fmul(wind);
             let w = if i & 1 != 0 { w } else { w.fmul_m(rain) };

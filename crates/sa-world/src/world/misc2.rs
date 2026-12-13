@@ -18,6 +18,19 @@ use sa_core::view::Value;
 use crate::views::Vehicle;
 use sa_core::views::Entity;
 use sa_stream::views::C2dEffect;
+use sa_core::gameinit::BURGLARY_HOUSES_ENABLED;
+use crate::globals::SPAWN_POINT;
+use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
+use crate::globals::HAS_BOUGHT;
+use crate::globals::SECTION_LOADED;
+use crate::globals::NUM_PRICES;
+use crate::globals::NUM_PRICE_MODIFIERS;
+use crate::globals::SHOP_LOADED_NAME;
+use sa_core::save::LA_RIOTS;
+use crate::world::stats::FAVORITE_RADIO_STATIONS;
+use crate::globals::CURR_FURNITURE_ID;
+use crate::globals::CURR_SUB_GROUP_ID;
+use sa_core::gameinit::INTERIOR_MAN;
 
 sa_core::globals! {
     list GLOBALS;
@@ -29,10 +42,15 @@ sa_core::globals! {
     pub static NUM_VISIBLE_ENTITIES @ 0x96A7DC: u32 = 0;
     /// `CEntryExitManager::ms_oldAreaCode` (written as a dword, read as a byte)
     pub static OLD_AREA_CODE @ 0x96A734: u32 = 0;
+    /// `ms_visibleEntityList`
+    pub(crate) static VISIBLE_ENTITY_LIST @ 0x96A738: GPtr<u8> = GPtr::NULL;
+    /// `aSetPieces`
+    pub(crate) static SET_PIECES @ 0xA95818: u8 = 0;
+    /// `m_DeathCounter`
+    pub(crate) static DEATH_COUNTER @ 0xB79508: i32 = 0;
+    /// `g_subGroupStore`
+    pub(crate) static SUB_GROUP_STORE @ 0xBAD3F8: u8 = 0;
 }
-
-/// `CEntryExitManager::ms_visibleEntityList` (`CEntity*[32]`)
-const VISIBLE_ENTITY_LIST: usize = 0x96A738;
 
 pub use crate::bindings::get_engine_status;
 pub use crate::bindings::get_task_jet_pack;
@@ -200,7 +218,7 @@ pub fn reset_area_code_for_visible_objects() {
             let n = NUM_VISIBLE_ENTITIES.get().wrapping_sub(1);
             let area = OLD_AREA_CODE.get() as u8;
             NUM_VISIBLE_ENTITIES.set(n);
-            let e = g::<GPtr<u8>>(VISIBLE_ENTITY_LIST).wrapping_index(n as i32).read();
+            let e = VISIBLE_ENTITY_LIST.ptr().wrapping_index(n as i32).read();
             wr::<u8>(e, 0x2F, area);
             if n == 0 {
                 break;
@@ -220,7 +238,7 @@ pub fn entry_exit_delete_one(i: i32) {
         return;
     }
     let e = rd::<GPtr<u8>>(pool, 0).byte_add(i.wrapping_mul(0x3C) as isize);
-    quad_tree_delete_item(g::<GPtr<u8>>(0x96A7D0).read(), e);
+    quad_tree_delete_item(ENTRY_EXIT_QUAD_TREE.get(), e);
     let pool = POOL_ENTRY_EXITS.get();
     let idx = ((e.addr() as i32).wrapping_sub(rd::<GPtr<u8>>(pool, 0).addr() as i32)) / 0x3C;
     let f = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize);
@@ -249,7 +267,7 @@ pub fn set_area_code_for_visible_objects() {
         }
         let e = arr.wrapping_index(k).read();
         if u32::from(rd::<u8>(e, 0x2F)) == area && e != player {
-            g::<GPtr<u8>>(VISIBLE_ENTITY_LIST).wrapping_index(cnt as i32).write(e);
+            VISIBLE_ENTITY_LIST.ptr().wrapping_index(cnt as i32).write(e);
             NUM_VISIBLE_ENTITIES.set(cnt + 1);
             wr::<u8>(e, 0x2F, 13);
             cnt = NUM_VISIBLE_ENTITIES.get();
@@ -314,22 +332,19 @@ pub fn remove_unnecessary_pickups(pos: GPtr<f32>, radius: f32) {
 
 // ---- CShopping ----
 
-/// `CShopping::ms_shopLoaded` (index into the section names at 0x8A61D8)
-const SHOP_LOADED: usize = 0xA9A7C8;
 /// `CShopping::ms_priceModifiers` (key, modifier; 8 bytes each) and their count
 const PRICE_MODIFIERS: usize = 0xA98650;
-const NUM_PRICE_MODIFIERS: usize = 0xA9A7D0;
 
 /// `CShopping::RemoveLoadedPrices` (0x49AC90): the animation block named by the loaded shop's section
 /// becomes deletable (`+0x63E7`, the IFP ids), then `ms_shopLoaded` = 0.
 #[hook(addr = 0x49AC90, conv = cdecl, name = "CShopping::RemoveLoadedPrices", expect = "A1 C8 A7 A9 00 8B 04 85")]
 pub fn remove_loaded_prices() {
-    let name = g::<GPtr<u8>>(0x8A61D8).wrapping_index(g::<i32>(SHOP_LOADED).read()).read();
+    let name = g::<GPtr<u8>>(0x8A61D8).wrapping_index(SECTION_LOADED.get()).read();
     let b = get_animation_block_index(name);
     if b != -1 {
         set_model_is_deletable(b.wrapping_add(0x63E7));
     }
-    g::<u32>(SHOP_LOADED).write(0);
+    SECTION_LOADED.ptr().cast::<u32>().write(0);
 }
 
 /// `CShopping` price-modifier removal (stub 0x49ACD0 → 0x156AC70, `RemovePriceModifier(uint32 key)`):
@@ -337,7 +352,7 @@ pub fn remove_loaded_prices() {
 /// to 0 or below).
 #[hook(addr = 0x49ACD0, conv = cdecl, name = "thunk_FUN_0156ac70", expect = "E9 9B FF 0C 01")]
 pub fn remove_price_modifier(key: u32) {
-    let mut n = g::<i32>(NUM_PRICE_MODIFIERS).read();
+    let mut n = NUM_PRICE_MODIFIERS.get();
     let m = g::<u32>(PRICE_MODIFIERS);
     let mut i = 0;
     if n > 0 {
@@ -352,7 +367,7 @@ pub fn remove_price_modifier(key: u32) {
         return;
     }
     n -= 1;
-    g::<i32>(NUM_PRICE_MODIFIERS).write(n);
+    NUM_PRICE_MODIFIERS.set(n);
     if n <= 0 {
         return;
     }
@@ -365,17 +380,17 @@ pub fn remove_price_modifier(key: u32) {
 /// 0xA972A0) cleared, `ms_shopLoaded` and the price-modifier count = 0.
 #[hook(addr = 0x49B640, conv = cdecl, name = "CShopping::ShutdownForRestart", expect = "E9 8B 6E 0C 01")]
 pub fn shopping_shutdown_for_restart() {
-    let name = g::<GPtr<u8>>(0x8A61D8).wrapping_index(g::<i32>(SHOP_LOADED).read()).read();
-    g::<u8>(0xA9A7D8).write(0);
+    let name = g::<GPtr<u8>>(0x8A61D8).wrapping_index(SECTION_LOADED.get()).read();
+    SHOP_LOADED_NAME.set(0);
     let b = get_animation_block_index(name);
     if b != -1 {
         set_model_is_deletable(b.wrapping_add(0x63E7));
     }
     for i in 0..0x8C {
-        g::<u32>(0xA972A0).wrapping_index(i).write(0);
+        HAS_BOUGHT.ptr().cast::<u32>().wrapping_index(i).write(0);
     }
-    g::<u32>(SHOP_LOADED).write(0);
-    g::<u32>(NUM_PRICE_MODIFIERS).write(0);
+    SECTION_LOADED.ptr().cast::<u32>().write(0);
+    NUM_PRICE_MODIFIERS.ptr().cast::<u32>().write(0);
 }
 
 /// `CShopping::IncrementStat2(int32 id, int32 value)` (0x49AFD0): nothing for -1; ×10 for stats 0x42 and
@@ -818,7 +833,7 @@ pub fn find_safe_house_index_for_garage_type(ty: i32) -> i32 {
 /// (+0x30, burglary house) flag 0x4000 (enabled) = the argument.
 #[hook(addr = 0x43F180, conv = cdecl, name = "CEntryExitManager::EnableBurglaryHouses", expect = "E9 4B D5 12 01")]
 pub fn enable_burglary_houses(on: u8) {
-    g::<u8>(0x96A730).write(on);
+    BURGLARY_HOUSES_ENABLED.set(on);
     let mut i = rd::<u32>(POOL_ENTRY_EXITS.get(), 8);
     while i != 0 {
         let pool = POOL_ENTRY_EXITS.get();
@@ -843,7 +858,7 @@ pub fn enable_burglary_houses(on: u8) {
 #[hook(addr = 0x49BDD0, conv = cdecl, name = "FUN_0049bdd0", expect = "8B 0D D0 A7 A9 00")]
 pub fn add_price_modifier(key: u32, modifier: u32) -> i32 {
     let m = g::<u32>(PRICE_MODIFIERS);
-    let n = g::<i32>(NUM_PRICE_MODIFIERS).read();
+    let n = NUM_PRICE_MODIFIERS.get();
     let mut i = 0;
     if n > 0 {
         loop {
@@ -860,9 +875,9 @@ pub fn add_price_modifier(key: u32, modifier: u32) -> i32 {
     if i == n {
         m.wrapping_index(n * 2).write(key);
         m.wrapping_index(n * 2 + 1).write(modifier);
-        g::<i32>(NUM_PRICE_MODIFIERS).write(n + 1);
+        NUM_PRICE_MODIFIERS.set(n + 1);
     }
-    let np = g::<i32>(0xA9A7CC).read();
+    let np = NUM_PRICES.get();
     if np <= 0 {
         return 0;
     }
@@ -1029,12 +1044,12 @@ pub fn water_creature_manager_init(this: GPtr<u8>) -> u8 {
 #[hook(addr = 0x5910E0, conv = thiscall, name = "FurnitureGroup_c::AddSubGroup", expect = "66 8B 15 7C B3 BA 00", this = "FurnitureGroup_c")]
 #[allow(clippy::too_many_arguments)]
 pub fn furniture_group_add_sub_group(this: GPtr<u8>, id: u32, _a2: u32, _a3: u32, _a4: u32, _a5: u32, b6: u8, b7: u8, b8: u8) -> u8 {
-    let n = g::<u16>(0xBAB37C).read();
+    let n = CURR_SUB_GROUP_ID.get();
     if n >= 0x80 {
         return 0;
     }
-    let sg = g::<u8>(0xBAD3F8).byte_add(n as isize * 0x1C);
-    g::<u16>(0xBAB37C).write(n + 1);
+    let sg = SUB_GROUP_STORE.ptr().byte_add(n as isize * 0x1C);
+    CURR_SUB_GROUP_ID.set(n + 1);
     wr::<u32>(sg, 8, id);
     wr::<u8>(sg, 0x18, b6);
     wr::<u8>(sg, 0x19, b7);
@@ -1134,20 +1149,20 @@ pub fn furniture_manager_get_furniture(this: GPtr<u8>, group: i32, sub: u32, id:
 /// 0xA9A7D8 = 0 after the section name is read.
 #[hook(addr = 0x49AE30, conv = cdecl, name = "CShopping::RemoveLoadedShop", expect = "E9 BB 75 0C 01")]
 pub fn remove_loaded_shop() {
-    let name = g::<GPtr<u8>>(0x8A61D8).wrapping_index(g::<i32>(SHOP_LOADED).read()).read();
-    g::<u8>(0xA9A7D8).write(0);
+    let name = g::<GPtr<u8>>(0x8A61D8).wrapping_index(SECTION_LOADED.get()).read();
+    SHOP_LOADED_NAME.set(0);
     let b = get_animation_block_index(name);
     if b != -1 {
         set_model_is_deletable(b.wrapping_add(0x63E7));
     }
-    g::<u32>(SHOP_LOADED).write(0);
+    SECTION_LOADED.ptr().cast::<u32>().write(0);
 }
 
 /// `CEntryExit::RequestObjectsInFrustum` (0x43E690, thiscall): `CRenderer::RequestObjectsInDirection`
 /// with a copy of the vector at +0x20 of `[0x96A7C0]`, this +0x2C and 0x20.
 #[hook(addr = 0x43E690, conv = thiscall, name = "CEntryExit::RequestObjectsInFrustum", expect = "83 EC 0C A1 C0 A7 96 00", this = "CEntryExit")]
 pub fn entry_exit_request_objects_in_frustum(this: GPtr<u8>) {
-    let src = g::<GPtr<u8>>(0x96A7C0).read();
+    let src = SPAWN_POINT.get();
     let mut v = [0f32; 3];
     v[0] = rd::<f32>(src, 0x20);
     v[1] = x(rd::<f32>(src, 0x24)).to_f32();
@@ -1183,21 +1198,21 @@ pub fn water_creature_manager_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// and the update message shown.
 #[hook(addr = 0x55CFC0, conv = cdecl, name = "CStats::UpdateStatsOnRespawn", expect = "51 A1 08 95 B7 00")]
 pub fn update_stats_on_respawn() {
-    let t = g::<i32>(0xB79508).read();
+    let t = DEATH_COUNTER.get();
     let mut v = xi(t);
     if t < 0 {
         v = v.fadd_m(f32::from_bits(0x4F80_0000));
     }
     // test ah,0x41 / jne: unless Greater the counter is incremented instead
     if v.fcom(x(g::<f32>(0xB78FF4).read())).test_any(0x41) {
-        g::<i32>(0xB79508).write(t.wrapping_add(1));
+        DEATH_COUNTER.set(t.wrapping_add(1));
         return;
     }
     if !x(g::<f32>(0xB793E0).read()).fcom(x(400.0)).test_any(0x41) {
         increment_stat(0x18, f32::from_bits(g::<u32>(0xB78F74).read()));
         display_script_stat_update_message(0, 0x18, f32::from_bits(g::<u32>(0xB78F74).read()));
     }
-    g::<u32>(0xB79508).write(0);
+    DEATH_COUNTER.ptr().cast::<u32>().write(0);
 }
 
 /// `InteriorGroup_c::CalcIsVisible` (0x595200, thiscall): +0x35 = +0x34; +0x34 = 1 when any of the
@@ -1259,14 +1274,14 @@ pub fn entry_exit_process_stealable_objects(_this: GPtr<u8>, ped: GPtr<u8>) {
     }
     let t = rd::<u8>(o, 0x13C);
     if t != 2 && t != 6 {
-        let im = g::<u8>(0xBAF670);
-        if rd::<u8>(g::<GPtr<u8>>(0x96A7C0).read(), 0x32) == 0 {
+        let im = INTERIOR_MAN.ptr().cast::<u8>();
+        if rd::<u8>(SPAWN_POINT.get(), 0x32) == 0 {
             interior_manager_set_stealable_object_stolen(im, o, 1);
         } else if interior_manager_find_stealable_object_id(im, o) != -1 {
             interior_manager_set_stealable_object_stolen(im, o, 0);
         }
     }
-    Entity::from(o).area_code().write(rd::<u8>(g::<GPtr<u8>>(0x96A7C0).read(), 0x32));
+    Entity::from(o).area_code().write(rd::<u8>(SPAWN_POINT.get(), 0x32));
 }
 
 // ---- batch 15: interiors ----
@@ -1810,7 +1825,7 @@ pub fn furniture_get_sub_group_id(_this: GPtr<u8>, name: GPtr<u8>) -> i32 {
 #[hook(addr = 0x5C00C0, conv = thiscall, name = "FurnitureSubGroup_c::AddFurniture", expect = "83 EC 18 57 8B F9", this = "FurnitureSubGroup_c",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn sub_group_add_furniture(this: GPtr<u8>, model: u32, id: u32, wealth_min: u32, wealth_max: u32, max_ang: u32) -> u8 {
-    let count = g::<u16>(0xBAB378);
+    let count = CURR_FURNITURE_ID.ptr();
     let n = count.read();
     if n >= 0x100 {
         return 0;
@@ -1878,7 +1893,7 @@ pub fn set_pieces_add_one(
     if n >= 0xD2 {
         return;
     }
-    let r = g::<u8>(0xA95818).byte_add(n as isize * 0x20);
+    let r = SET_PIECES.ptr().byte_add(n as isize * 0x20);
     wr::<u8>(r, 0x1C, ty as u8);
     let min = |a: f32, b: f32| if !x(a).fcom(x(b)).test_parity(0x05) { a } else { b };
     let max = |a: f32, b: f32| if !x(a).fcom(x(b)).test_any(0x41) { a } else { b };
@@ -1925,7 +1940,7 @@ pub fn la_riots_active_here() -> u8 {
     if g::<u8>(0x969175).read() != 0 {
         return 1;
     }
-    if g::<u8>(0xB72958).read() == 0 {
+    if LA_RIOTS.get() == 0 {
         return 0;
     }
     find_player_coors(GPtr::from_raw(b.as_mut_ptr()), -1);
@@ -1944,7 +1959,7 @@ pub fn populate_favorite_radio_station_list() -> u8 {
     let mut all_zero = 1;
     for i in 0..14 {
         let v = src.wrapping_index(i).read();
-        g::<u32>(0xB78E58).wrapping_index(i).write(v);
+        FAVORITE_RADIO_STATIONS.ptr().cast::<u32>().wrapping_index(i).write(v);
         if v != 0 {
             all_zero = 0;
         }

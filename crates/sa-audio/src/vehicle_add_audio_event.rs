@@ -14,9 +14,13 @@ use sa_core::hook;
 use crate::common::{GPtr, audio_hardware, g, rd, sound_manager, wr, x};
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata;
+use sa_core::rdata::THREE;
+use sa_core::rdata::SIX;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::ONE_HUNDRED_THOUSANDTH;
+use sa_core::shared_globals::UNDER_WATERNESS;
 
-/// The per-event volume table pointer (`[0xBD00F8]`, one int8 per event).
-const EVENT_VOLUMES: usize = 0xBD00F8;
 /// 1.0f as bits
 const ONE: u32 = 0x3F80_0000;
 /// 2.0f / 1.5f as bits
@@ -41,7 +45,7 @@ use sa_core::timer::TIME_MS;
 
 /// `(float)(int8)[[0xBD00F8] + event]` (`movsx; fild; fstp dword`), exact in f32.
 fn event_volume(event: u32) -> f32 {
-    let table = g::<GPtr<u8>>(EVENT_VOLUMES).read();
+    let table = AUDIO_EVENT_VOLUMES.ptr().cast::<GPtr<u8>>().read();
     f32::from(rd::<i8>(table, event as isize))
 }
 
@@ -66,8 +70,8 @@ fn ped_event_volume(this: GPtr<u8>, event: u32) -> f32 {
     let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
     let v = event_volume(event);
     match ae_vehicle_audio_entity.au_settings().vehicle_audio_type().read() as i8 {
-        1 => x(v).fsub_m(gf(0x858B3C)).to_f32(),
-        2 => x(v).fsub_m(gf(0x858B44)).to_f32(),
+        1 => x(v).fsub_m(THREE.get()).to_f32(),
+        2 => x(v).fsub_m(SIX.get()).to_f32(),
         _ => v,
     }
 }
@@ -337,19 +341,19 @@ fn boat_hit_wave(snd: GPtr<u8>, this: GPtr<u8>, p1: f32) {
     let q = x(p1).fdiv_m(EIGHT_HUNDRED.get());
     let mut t = q.to_f32();
     // fcomp 1.0 on the full-width quotient; jp skips the 0.0 test when not below
-    if !q.fcom(x(gf(0x858624))).test_parity(5) && !x(ZERO.get()).fcom(x(t)).test_any(0x41) {
+    if !q.fcom(x(rdata::ONE.get())).test_parity(5) && !x(ZERO.get()).fcom(x(t)).test_any(0x41) {
         return;
     }
-    if x(t).fcom(x(gf(0x858624))).test_parity(5) {
+    if x(t).fcom(x(rdata::ONE.get())).test_parity(5) {
         t = f32::from_bits(ONE);
-    } else if x(t).fcom(x(gf(0x858C14))).test_any(0x41) {
+    } else if x(t).fcom(x(ONE_HUNDRED_THOUSANDTH.get())).test_any(0x41) {
         return;
     }
-    if x(gf(0xC8132C)).fcom(x(HALF.get())).test_parity(5) {
+    if x(UNDER_WATERNESS.get()).fcom(x(HALF.get())).test_parity(5) {
         return;
     }
     let v = crate::utility::call_audio_log10(t)
-        .fmul_m(gf(0x858BA4))
+        .fmul_m(TWENTY.get())
         .fadd_m(UNKNOWN_B6B9C8.get())
         .fadd_m(vol)
         .to_f32();

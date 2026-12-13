@@ -2,12 +2,12 @@
 //! 1.0 US bytes with docs/re/specs/VEH/CAutomobile.deviations.md and gta-reversed as reading aids (the bytes win).
 //! Unverified (docs/verify/HOWTO.md).
 
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Automobile};
+use crate::views::Automobile;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{matrix_mul_vec, object_ctor_5a1d70, object_new, world_add};
-use sa_core::field::{gf, gr16u, gr32, ptr_of as vp};
+use sa_core::field::{gf, gr16u, ptr_of as vp};
 use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_math::fpu::{ge_or_nan, le_or_nan, xi};
@@ -30,24 +30,23 @@ use sa_world::bindings::{
 use sa_world::world::object::NO_TEMP_OBJECTS;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::ONE_TWENTIETH;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::ONE_OVER_25;
+use sa_core::rdata::MINUS_ONE_TENTH;
+use sa_core::rdata::TWO_TWENTY_FIFTHS;
+use sa_world::globals::MI_GRASSHOUSE;
+use sa_stream::streaming::STREAM_HARVESTER_MODELS_THIS_FRAME;
+use sa_world::globals::SYS_SMOKE;
+use sa_core::timer::FRAME_COUNTER;
 
-const STREAM_HARVESTER: usize = 0x8E_4B9D;
-const FRAME_COUNTER: usize = 0xB7_CB4C;
 const PED_POOL: usize = 0xB7_4490;
 const OBJECT_POOL: usize = 0xB7_449C;
-const FX_SMOKE_II3_EXPAND: usize = 0xA9_AE24;
 const MI_BODY_PART: [u32; 4] = [0x8C_D6E4, 0x8C_D6E8, 0x8C_D6EC, 0x8C_D6F0];
-const MI_GRASS_HOUSE: u32 = 0x8C_D6F4;
 const MI_GRASS_PLANT: u32 = 0x8C_D6F8;
-/// 0.01, 4.0, 5.0, 0.0, -0.1, 1/32767, 0.1, 0.05, 0.08, 0.04.
-const K_MIN_SPEED: usize = 0x85_8C58;
-const K_FOUR: usize = 0x85_8B90;
-const K_FIVE: usize = 0x85_8C80;
-const K_BACK: usize = 0x85_8EF4;
 const K_TENTH: usize = 0x85_8B1C;
-const K_HALF_TENTH: usize = 0x85_8C28;
-const K_TURN_SCALE: usize = 0x85_9018;
-const K_TURN_OFFSET: usize = 0x85_8CEC;
 
 /// As the bytes take it: `fcom 0.0; test ah, 5; jp` keeps `v` when `v >= 0` (or NaN), else `fchs`.
 fn abs_x(v: X87) -> X87 {
@@ -63,16 +62,16 @@ fn in_cutter(this: GPtr<u8>, m: GPtr<u8>, e: GPtr<u8>) -> bool {
     let dy = f32_of(x(rd::<f32>(ep, 4)).fsub_m(rd::<f32>(tp, 4)));
     let dx = f32_of(x(rd::<f32>(ep, 0)).fsub_m(rd::<f32>(tp, 0)));
     let dot = |o: isize| x(dy).fmul_m(rd::<f32>(m, o + 4)).fadd(x(dz).fmul_m(rd::<f32>(m, o + 8))).fadd(x(dx).fmul_m(rd::<f32>(m, o)));
-    let four = x(gf(K_FOUR));
+    let four = x(FOUR.get());
     let f = dot(0x10);
-    if le_or_nan(f, four) || ge_or_nan(f, x(gf(K_FIVE))) {
+    if le_or_nan(f, four) || ge_or_nan(f, x(FIVE.get())) {
         return false;
     }
     !ge_or_nan(abs_x(dot(0)), four) && !ge_or_nan(abs_x(dot(0x20)), four)
 }
 
 fn jitter(site: u32, v: f32) -> f32 {
-    f32_of(xi(rand_at(site)).fmul_m(ONE_OVER_32767.get()).fmul_m(gf(K_TENTH)).fadd_m(v).fsub_m(gf(K_HALF_TENTH)))
+    f32_of(xi(rand_at(site)).fmul_m(ONE_OVER_32767.get()).fmul_m(gf(K_TENTH)).fadd_m(v).fsub_m(ONE_TWENTIETH.get()))
 }
 
 #[hook]
@@ -96,12 +95,12 @@ impl Automobile {
         if self.info().status().get() != 0 {
             return;
         }
-        g::<u8>(STREAM_HARVESTER).write(1);
+        STREAM_HARVESTER_MODELS_THIS_FRAME.ptr().cast::<u8>().write(1);
         let m: MatrixLink = self.matrix().get();
         let sx = x(self.move_speed().x().read());
         let sy = x(self.move_speed().y().read());
-        if !le_or_nan(sx.fmul(sx).fadd(sy.fmul(sy)).fsqrt(), x(gf(K_MIN_SPEED))) {
-            if gr32(FRAME_COUNTER) & 1 != 0 {
+        if !le_or_nan(sx.fmul(sx).fadd(sy.fmul(sy)).fsqrt(), x(ONE_HUNDREDTH.get())) {
+            if FRAME_COUNTER.get() & 1 != 0 {
                 let pool = g::<GPtr<u8>>(PED_POOL).read();
                 let mut i = rd::<i32>(pool, 8);
                 while i != 0 {
@@ -130,7 +129,7 @@ impl Automobile {
                         continue;
                     }
                     let mi = i32::from(rd::<i16>(o, 0x22));
-                    if mi != i32::from(gr16u(MI_GRASS_HOUSE)) && mi != i32::from(gr16u(MI_GRASS_PLANT)) {
+                    if mi != i32::from(MI_GRASSHOUSE.get()) && mi != i32::from(gr16u(MI_GRASS_PLANT)) {
                         continue;
                     }
                     let flags = rd::<u32>(o, 0x1C);
@@ -147,7 +146,7 @@ impl Automobile {
         let mut off = CVector::new(f32::from_bits(0xBF99_999A), f32::from_bits(0xC073_3333), 1.5);
         let mut out = CVector::default();
         let mut pos = read_vec(matrix_mul_vec(vp(&mut out), m.into(), vp(&mut off)));
-        let back = gf(K_BACK);
+        let back = MINUS_ONE_TENTH.get();
         let vz = f32_of(x(m.forward().z().read()).fmul_m(back));
         let vy = f32_of(x(m.forward().y().read()).fmul_m(back));
         let vx = f32_of(x(m.forward().x().read()).fmul_m(back));
@@ -170,7 +169,7 @@ impl Automobile {
             wr::<f32>(limb, 0x48, vel.y);
             wr::<f32>(limb, 0x4C, vel.z);
             let k = ONE_OVER_32767.get();
-            let (scale, offset) = (gf(K_TURN_SCALE), gf(K_TURN_OFFSET));
+            let (scale, offset) = (TWO_TWENTY_FIFTHS.get(), ONE_OVER_25.get());
             let a = f32_of(xi(rand_at(0x6A_9B2A)).fmul_m(k));
             let t4 = xi(rand_at(0x6A_9B41)).fmul_m(k);
             let za = f32_of(x(a).fmul_m(scale).fsub_m(offset));
@@ -192,7 +191,7 @@ impl Automobile {
             fx_prt_mult_default_ctor(pp.addr() as u32);
             fx_prt_mult_set_up(pp, f32::from_bits(0x3E19_999A), 0.0, 0.0, 1.0, 1.0, 0.0, 1.0);
             fx_add_particle(
-                g::<GPtr<u8>>(FX_SMOKE_II3_EXPAND).read(),
+                SYS_SMOKE.get(),
                 vp(&mut pos),
                 vp(&mut vel),
                 0,

@@ -16,6 +16,7 @@ use sa_render::globals::NUM_INTRO_TEXT_LINES;
 use sa_core::input::FRONT_END_MENU_MANAGER;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::rdata::FMT_S;
 
 /// This module's globals (none of its own: `CFont::m_Details`, `PS2Symbol`, `m_NewLine` and the render
 /// state are `crate::font`'s; the buffers below are reached by address).
@@ -1393,7 +1394,7 @@ pub fn load_font_values() {
     while !line.is_null() {
         let c = b(line, 0);
         if c != b'#' && c != 0 {
-            sscanf1(line, g(0x85C714), wp);
+            sscanf1(line, FMT_S.ptr().cast(), wp);
             let base = FONT_DATA + usize::from(font) * 0xD2;
             if word_is(wp, 0x8728FC, 0xE) {
                 read_int(f);

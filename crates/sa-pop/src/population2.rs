@@ -20,6 +20,12 @@ use sa_world::views::DummyObject;
 use sa_world::views::Dummy;
 use sa_stream::views::C2dEffect;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::rdata::STR_BACKSLASH;
+use sa_core::rdata::MODE_READ;
+use sa_core::gameinit::STR_DATA;
+use crate::globals::LA_RIOTS_LIGHT_MULT;
+use sa_world::globals::DN_BALANCE;
+use sa_core::shared_globals::RAIN;
 
 
 sa_core::globals! {
@@ -788,8 +794,8 @@ use sa_core::views::{EntityFlags, PhysicalFlags};
 /// original runs on past it for a last line without a newline).
 fn load_groups(file: usize, mut counts: GPtr<u16>, groups: GPtr<u16>, slots: i32, peds: bool) {
     change_dir(s(0x86A91C));
-    let f = open_file(s(file), s(0x85A53C));
-    change_dir(s(0x859F7C));
+    let f = open_file(s(file), MODE_READ.ptr().cast());
+    change_dir(STR_BACKSLASH.ptr().cast());
     let mut line = [0u8; 0x402];
     let mut name = [0u8; 0x402];
     let mut idx: i32 = 0;
@@ -898,7 +904,7 @@ pub fn popcycle_initialise() {
         CURR_ZONE_INFO, CURRENT_TIME_INDEX, CURRENT_TIME_OF_WEEK, CURRENT_ZONE_TYPE, PERC_OTHER, PERC_TYPE_GROUP,
     };
 
-    set_dir(s(0x86A784));
+    set_dir(STR_DATA.ptr().cast());
     let f = open_file(s(0x86A7D8), s(0x859C6C));
     set_dir(s(0x858B54));
     let mut v = [0i32; 24];
@@ -1099,8 +1105,8 @@ pub fn update_percentages() {
     if la_riots_active_here() != 0 && max_peds <= 20 {
         max_peds = 20;
     }
-    let q = x(1.0).fsub_m(g::<f32>(0x8D12C0).read()).to_f32();
-    let mult = g::<f32>(0x8CD060);
+    let q = x(1.0).fsub_m(DN_BALANCE.get()).to_f32();
+    let mult = LA_RIOTS_LIGHT_MULT.ptr();
     if la_riots_active_here() != 0 && !jne_mask(x(q), x(0.5), 0x41) {
         let m = x(mult.read()).fsub_m(k01);
         mult.write(m.to_f32());
@@ -1523,7 +1529,7 @@ pub fn choose_civilian_occupation(
                 continue;
             }
             // fld WetRoads; fcomp 0.1; test ah, 5; jnp -> take it (WetRoads < 0.1)
-            if !jp5(x(g::<f32>(0xC81324).read()), x(f32::from_bits(0x3DCC_CCCD))) || is_sunbather_call(m) == 0 {
+            if !jp5(x(RAIN.get()), x(f32::from_bits(0x3DCC_CCCD))) || is_sunbather_call(m) == 0 {
                 return m;
             }
         }

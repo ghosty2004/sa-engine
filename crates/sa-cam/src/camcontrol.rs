@@ -57,6 +57,13 @@ use sa_core::rdata::PI_OVER_180;
 use sa_core::shared_globals::REPLAY_MODE;
 use sa_core::timer::CODE_PAUSE;
 use sa_core::timer::USER_PAUSE;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::TWO_POINT_1;
+use crate::globals::G_PLAYER_PED_VISIBLE;
+use sa_pop::globals::SPEED_FX_USER_FRAME;
+use crate::camera::DID_WE_PROCESS_ANY_CINEMA_CAM;
+use sa_pop::globals::MODEL_VIEWER;
 orig! {
     /// `CPad` 0x5404A0 (cycle-camera "just down", AL)
     pub fn pad_cycle_camera_down(pad: GPtr<u8>) -> u8 = thiscall 0x5404A0 => unported;
@@ -75,11 +82,6 @@ orig! {
     /// `CPed::CanWeRunAndFireWithWeapon()` (0x5E88E0, AL)
     pub fn cc_can_run_and_fire(ped: GPtr<u8>) -> u8 = thiscall 0x5E88E0 => unported;
 }
-const ARREST_MODE: usize = 0xB70134;
-const MODEL_VIEWER: usize = 0xBA6728;
-const DID_CINEMA: usize = 0xB6EC2D;
-const SPEED_FX_USER: usize = 0x8D5109;
-const PLAYER_PED_VISIBLE: usize = 0x8CC380;
 const AUDIO_ENGINE: usize = 0xB6BC90;
 const PLAYER1_PED: usize = 0xB7CF28;
 
@@ -264,7 +266,7 @@ use sa_core::views::Vector;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
 use crate::data::{ARREST_LATCH, ARREST_MODE_B70134, BYTE_B6EC34, FORCED_CAR_MODE, FOUR_8CCF04, HALF_8CCF14, MINUS_ZERO_POINT_SIX_FIVE, PED_ZOOM_SMOOTHED, PREV_PED_STATE, REQ, SEVENTEEN_POINT_FIVE, SYPHON_LATCH, THIRTY, THREE_POINT_ONE, THREE_POINT_SEVEN_FIVE, TWO_THOUSAND_EIGHT_HUNDRED_FIFTY, UNKNOWN_8CCF08};
-use sa_core::rdata::{ONE_AND_THREE_TWENTIETHS};
+use sa_core::rdata::ONE_AND_THREE_TWENTIETHS;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 
@@ -503,7 +505,7 @@ pub fn cam_control_in(this: Camera, l90: i32) {
         cam(this.ptr()).reset_statics().write(true);
         set_req(di);
     } else if st == 0x3F {
-        di = g::<u16>(ARREST_MODE).read();
+        di = ARREST_MODE_B70134.ptr().cast::<u16>().read();
         set_req(di);
     }
     // 4d. dead player
@@ -540,7 +542,7 @@ pub fn cam_control_in(this: Camera, l90: i32) {
         this.doing_special_interp().write(false);
     }
     // 4f.
-    if g::<u8>(MODEL_VIEWER).read() != 0 {
+    if MODEL_VIEWER.get() != 0 {
         set_req(9);
     }
     // 5. cinema cameras
@@ -601,7 +603,7 @@ pub fn cam_control_in(this: Camera, l90: i32) {
     if this.obbe_cinematic_ped_cam_on().read() && l12 {
         // straight to block 6
     } else if this.obbe_cinematic_car_cam_on().read() && l12 {
-        g::<u8>(SPEED_FX_USER).write(0);
+        SPEED_FX_USER_FRAME.set(0);
         let t = tgt(this.ptr());
         if etype(t) == 2 {
             let sub = rd::<i32>(t, 0x594);
@@ -623,7 +625,7 @@ pub fn cam_control_in(this: Camera, l90: i32) {
             l10 = true;
         }
         l12 = false;
-        g::<u8>(DID_CINEMA).write(0);
+        DID_WE_PROCESS_ANY_CINEMA_CAM.ptr().cast::<u8>().write(0);
     }
     // 6 / 7. mode decision
     if this.looking_at_player().read_raw() == 1 {
@@ -1248,7 +1250,7 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
             cc_normalise(dvp.cast::<[f32;3]>());
             if !stairs.is_null() {
                 let n = zone_extent(stairs);
-                let k2 = xi(n).fmul_m(kd(0x858CB0)).fadd_m(THREE_POINT_SEVEN_FIVE.get()).to_f32().to_bits();
+                let k2 = xi(n).fmul_m(SEVEN_TENTHS.get()).fadd_m(THREE_POINT_SEVEN_FIVE.get()).to_f32().to_bits();
                 cc_vec_s_mul(vbuf(&mut l24), f32::from_bits(k2), dvp);
                 let mut r = [0u32; 3];
                 cc_vec_add(vbuf(&mut r), vbuf(&mut l50), vbuf(&mut l24));
@@ -1276,7 +1278,7 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
     if (this.ped_zoom().read() as i32) == 4 && !l11 {
         l30 = l50;
         let pz = rd::<f32>(pos(ped0()), 8);
-        let mut z = x(f(l50[2])).fadd_m(pz).fadd_m(kd(0x859974)).to_f32().to_bits();
+        let mut z = x(f(l50[2])).fadd_m(pz).fadd_m(TWO_POINT_1.get()).to_f32().to_bits();
         let gar = this.to_garage_we_are_in().read();
         if !gar.is_none() && !tjne(x(f(z)), x(rd::<f32>(GPtr::<u8>::from(gar), 0x2C)), 0x41) {
             z = rd::<u32>(GPtr::<u8>::from(gar), 0x2C);
@@ -1338,7 +1340,7 @@ fn dead_player_mode(this: GPtr<u8>) -> u16 {
             let mut d = [0u32; 3];
             let r = cc_vec_sub(vbuf(&mut d), pos(e), pos(t));
             let m = st0(cc_magnitude(r.cast::<u32>()));
-            if tjnp(m, x(kd(0x858B90)), 0x05) {
+            if tjnp(m, x(FOUR.get()), 0x05) {
                 cam(this).reset_statics().write(true);
                 return 0x20;
             }
@@ -1716,7 +1718,7 @@ fn tail(this: Camera, l12: bool, l90: i32) {
     if cam_mode(this.ptr()) == 0xF {
         let p = ped0();
         let f = rd::<u32>(p, 0x1C);
-        let v = u32::from(g::<u8>(PLAYER_PED_VISIBLE).read()) << 7;
+        let v = u32::from(G_PLAYER_PED_VISIBLE.get()) << 7;
         wr::<u32>(p, 0x1C, f ^ ((v ^ f) & 0x80));
     }
     let mut bl = false;

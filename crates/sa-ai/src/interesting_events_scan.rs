@@ -15,6 +15,8 @@ use crate::bindings::interesting_events_add;
 use crate::views::InterestingEvents;
 use sa_core::views::Vector;
 use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::mvpb_app::INTERESTING_EVENTS_FLAGS;
 
 /// `CWorld::ms_aRepeatSectors` (0xB992B8, 16 x 16 x 3 lists)
 const REPEAT_SECTORS: usize = 0xB9_92B8;
@@ -59,7 +61,7 @@ fn next_scan_code() -> u16 {
        note = "CRT floor; scan codes; adds interesting events")]
 pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
     let interesting_events = InterestingEvents::from(this);
-    if g::<u8>(0xC0_B184).read() & 1 == 0 {
+    if INTERESTING_EVENTS_FLAGS.get() & 1 == 0 {
         return;
     }
     let now = g::<u32>(0xB7_CB84).read();
@@ -68,7 +70,7 @@ pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
     }
     interesting_events.last_scan_time_update().write(now);
     let player = find_player_ped(-1);
-    let frame = g::<u32>(0xB7_CB4C).read();
+    let frame = FRAME_COUNTER.get();
     if interesting_events.current_frame_counter().read() != frame {
         interesting_events.current_frame_counter().write(frame);
         let active = u32::from(CAMERA_ACTIVE_CAM.get());

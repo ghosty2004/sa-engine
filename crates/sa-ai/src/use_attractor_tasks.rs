@@ -25,6 +25,7 @@ use sa_world::views::{Ped, PedFlags3};
 use sa_core::view::View;
 use sa_core::rdata;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_core::rdata::MINUS_FIFTY;
 orig! {
     /// `CPedAttractor::GetType()` (vtable slot 0)
     fn attractor_get_type(a: GPtr<u8>) -> u32 = thiscall vslot 0x0 => unported;
@@ -121,7 +122,7 @@ pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
     match attractor_get_type(a) {
         0 => {
             let r = at_site(0x632773, rand) & 0xFFFF;
-            let v = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x859B60).read()));
+            let v = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(MINUS_FIFTY.get()));
             let d = 20i32.wrapping_sub(v.wrapping_mul(20));
             ped.money_count().write(((ped.money_count().read() as u16).wrapping_add(d as u16)) as i16);
         }

@@ -20,6 +20,7 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GameData};
 use sa_core::{hook, orig};
+pub use sa_anim::globals::BIG_MESSAGE_1;
 
 /// A `CRunningScript*`.
 pub type Scr = GPtr<u8>;
@@ -39,8 +40,6 @@ sa_core::globals! {
     pub static MISSION_LOCALS @ 0xA48960: [u32; 1024] = [0; 1024];
     /// `CTheScripts::ScriptSpace` (MAIN.SCM, then the mission block)
     pub static SCRIPT_SPACE @ 0xA49960: [u8; SCRIPT_SPACE_SIZE] = [0; SCRIPT_SPACE_SIZE];
-    /// `CHud::m_BigMessage[1][0]` (cleared when a cutscene is skipped)
-    pub static BIG_MESSAGE_1 @ 0xBAAD40: u8 = 0;
     /// `CRunningScript::s_OriginalCommandHandlerTable`: the 27 `ProcessCommandsXToY` switches
     pub static COMMAND_HANDLERS @ 0x8A6168: [u32; 27] = [
         0x465E60, 0x466DE0, 0x469390, 0x47C100, 0x47D210, 0x47E090, 0x47F370, 0x47FA30, 0x481300,

@@ -23,6 +23,7 @@ use crate::data::{NEAR_MIN, SECOND_LOS};
 pub use sa_world::bindings::placeable_get_matrix;
 pub use sa_world::bindings::process_line_of_sight;
 use sa_core::shared_globals::MENU_WIDESCREEN;
+use sa_core::platform::ASPECT_RATIO;
 
 /// `CWorld::pIgnoreEntity` (0xB7CD68).
 const IGNORE_ENTITY: usize = 0xB7CD68;
@@ -32,7 +33,6 @@ const TEMP_SPHERE_COL_POINT: usize = 0xB9B250;
 const AVOID_VALUE: u32 = 0xB6EC38;
 const AVOID_SPEED: u32 = 0xB6EC3C;
 const TIME_STEP: usize = 0xB7CB5C;
-const ASPECT_RATIO: usize = 0xC3EFA4;
 /// `.data` tweak values: near-clip margin 0.5 (0x8CC38C), minimum near clip 0.15 (0x8CC390), the
 /// smoothing base 0.9 (0x8CC81C) and the sphere scale 1.15 (0x8CC820).
 const NEAR_MARGIN: usize = 0x8CC38C;
@@ -253,7 +253,7 @@ impl Camera {
         f.fptan();
         wr::<u32>(b, 0x10, 0);
         f.fstp_st(0);
-        f.fmul_m(d(ASPECT_RATIO));
+        f.fmul_m(d(ASPECT_RATIO.ptr().addr()));
         f.fmul_m(d(SPHERE_SCALE));
         f.fld(rd(cam, 0x80));
         f.fld_st(0);

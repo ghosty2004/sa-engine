@@ -19,6 +19,8 @@ use crate::radar::RADAR_RANGE;
 use crate::radar::RADAR_ORIGIN;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_pop::globals::CAM_HEADING;
+use sa_core::timer::FRAME_COUNTER;
 
 sa_core::globals! {
     list GLOBALS;
@@ -37,8 +39,6 @@ sa_core::globals! {
 const MENU_DRAWING_MAP: usize = 0xBA67A1;
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `TheCamera.m_placement.m_fHeading` (+0x10) and `TheCamera.m_matrix` (+0x14)
-const CAMERA_HEADING: usize = 0xB6F038;
 /// `TheCamera.m_aCams[i]` fields (stride 0x238): `Mode` (+0xC, u16), `Source` (+0x1A8),
 /// `CamTargetEntity` (+0x21C)
 const CAM_STRIDE: usize = 0x238;
@@ -103,7 +103,7 @@ pub fn calculate_cached_sin_cos() {
         if !m.is_null() {
             x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
         } else {
-            x(g::<f32>(CAMERA_HEADING).read())
+            x(CAM_HEADING.get())
         }
     } else {
         let i = usize::from(CAMERA_ACTIVE_CAM.get());
@@ -720,8 +720,6 @@ pub use crate::bindings::set_coord_blip as set_coord_blip_call;
 const AIRSTRIP_TABLE: usize = 0x8D06E0;
 /// `"CODEAIR"` (.rdata), the blip's script name
 const CODEAIR: usize = 0x866B90;
-/// `CTimer::m_FrameCounter`
-const FRAME_COUNTER: usize = 0xB7CB4C;
 
 /// The player vehicle's position: matrix position, or the placement without a matrix.
 fn player_vehicle_pos() -> GPtr<f32> {
@@ -758,7 +756,7 @@ pub fn setup_airstrip_blips() {
         return;
     }
     let mut create = true;
-    if g::<u32>(FRAME_COUNTER).read() & 4 != 0 {
+    if FRAME_COUNTER.get() & 4 != 0 {
         let mut d = [0f32; 4];
         for (k, dk) in d.iter_mut().enumerate() {
             let a = player_vehicle_pos();

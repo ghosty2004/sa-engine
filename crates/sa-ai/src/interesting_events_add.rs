@@ -18,11 +18,10 @@ use crate::views::InterestingEventsFlags;
 use crate::views::InterestingEvents;
 use sa_core::views::Vector;
 use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::FRAME_COUNTER;
 
 /// `TheCamera.Cams[0]` (0x238 bytes each; the source position first)
 const CAMS: usize = 0xB6F338;
-/// `CTimer::m_FrameCounter`
-const FRAME_COUNTER: usize = 0xB7CB4C;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 
@@ -51,7 +50,7 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
     }
     let cam = GPtr::<u8>::from_addr(CAMS + usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238);
     let mut c = [rd::<f32>(cam, 0), rd::<f32>(cam, 4), rd::<f32>(cam, 8)];
-    let frame = g::<u32>(FRAME_COUNTER).read();
+    let frame = FRAME_COUNTER.get();
     if interesting_events.current_frame_counter().read() != frame {
         interesting_events.current_frame_counter().write(frame);
         let player = find_player_ped(-1);

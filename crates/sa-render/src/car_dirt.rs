@@ -17,9 +17,8 @@ use sa_rwcore::bindings::rw_raster_lock as raster_lock;
 use sa_rwcore::bindings::rw_texture_read as texture_read;
 use sa_rwcore::bindings::rw_texture_set_name as texture_set_name;
 use crate::bindings::copy_texture as copy_texture_call;
+use sa_stream::modelinfo::vehicle::STR_VEHICLE;
 
-/// "vehicle" (0x86982C), the dirt texture's name "vehiclegrunge256" (0x86BB28).
-const VEHICLE_TXD: u32 = 0x86982C;
 const DIRT_NAME: u32 = 0x86BB28;
 /// `CCarFXRenderer::ms_aDirtTextures` (0xC02BD0, 16).
 pub(crate) const DIRT_TEXTURES: usize = 0xC02BD0;
@@ -33,7 +32,7 @@ use sa_core::field::rd32;
 #[hook(addr = 0x5D5BC0, conv = cdecl, name = "CCarFXRenderer::InitialiseDirtTexture", expect = "83 EC 28 53 55 56 57 68 2C 98",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn initialise_dirt_texture() -> u32 {
-    let slot = txd_find_slot(GPtr::from_addr(VEHICLE_TXD as usize));
+    let slot = txd_find_slot(STR_VEHICLE.ptr().cast());
     txd_push_current();
     txd_set_current(slot);
     let tex = texture_read(GPtr::from_addr(DIRT_NAME as usize), GPtr::NULL);

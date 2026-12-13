@@ -17,6 +17,7 @@ use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
 use sa_world::views::PedFlags4;
+use sa_world::world::gamelogic::GAME_STATE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -34,6 +35,8 @@ sa_core::globals! {
     pub static RADIUS_SHOTGUN @ 0x8D24E0: f32 = 1.0;
     pub static RADIUS_ACC @ 0x8D24E4: f32 = 0.5;
     pub static RADIUS_RANGE @ 0x8D24E8: f32 = 15.0;
+    /// `gPlayIdlesAnimBlockIndex`
+    pub(crate) static PLAYIDLES_BLOCK @ 0xC0BC10: i32 = 0;
 }
 
 /// `CCamera TheCamera`
@@ -210,7 +213,7 @@ pub fn get_pad_from_player(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x609590, conv = thiscall, name = "CPlayerPed::CanPlayerStartMission", expect = "A0 B0 A8 96 00", this = "CPlayerPed")]
 pub fn can_player_start_mission(this: GPtr<u8>) -> u8 {
     let player_ped = PlayerPed::from(this);
-    if g::<u8>(0x96A8B0).read() != 0 || is_coop_game_going_on() != 0 {
+    if GAME_STATE.get() != 0 || is_coop_game_going_on() != 0 {
         return 0;
     }
     if ped_is_in_control(this) == 0 && player_ped.ped_state().read() != 0x32 {
@@ -612,8 +615,6 @@ orig! {
 const PLAYER_PED_VTABLE: u32 = 0x86D168;
 /// `CWorld::Players[0].m_PlayerData` (0x190-byte `CPlayerInfo`)
 const PLAYER0_DATA: u32 = 0xB7CD9C;
-/// The global the "playidles" anim block index goes to (0xC0BC10)
-const PLAYIDLES_BLOCK: usize = 0xC0BC10;
 /// `CPedGroups::ms_groups` (0x2D4 each)
 const PED_GROUPS: u32 = 0xC09920;
 
@@ -645,7 +646,7 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     }
     player_ped.targeted_object().clear();
     ped_set_ped_state(this, 1);
-    g::<i32>(PLAYIDLES_BLOCK).write(get_animation_block_index(sa_core::options::player_idles_block_name()));
+    PLAYIDLES_BLOCK.set(get_animation_block_index(sa_core::options::player_idles_block_name()));
     if group_created as u8 == 0 {
         let d = player_ped.player_data().get();
         d.player_group().write((ped_groups_add_group() as i32) as u32);

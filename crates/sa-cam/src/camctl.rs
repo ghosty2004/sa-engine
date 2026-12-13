@@ -20,6 +20,11 @@ use sa_world::views::Vehicle;
 use sa_core::views::Rect;
 use sa_pop::globals::CHAIR_MULT_Y;
 use sa_pop::globals::CHAIR_MULT_X;
+use sa_world::globals::REL_VEL_CAM_COLLISION_VEHICLES_SQR;
+use crate::globals::G_PLAYER_PED_VISIBLE;
+use sa_core::game::MENU_START_GAME_LOADING;
+use sa_pop::globals::FAR_CLIP_Z;
+use sa_pop::globals::NEAR_CLIP_Z;
 
 sa_core::globals! {
     list GLOBALS;
@@ -40,14 +45,6 @@ sa_core::globals! {
     pub static PREV_RW_ROWS_GUARD @ 0xB6FFC0: u32 = 0;
 }
 
-/// `CDraw::ms_fNearClipZ` (0xC3EFA0, owner: RENDER)
-const NEAR_CLIP_Z: usize = 0xC3EFA0;
-/// `CDraw::ms_fFarClipZ` (0xC3EF9C, owner: RENDER)
-const FAR_CLIP_Z: usize = 0xC3EF9C;
-/// `CCollision::relVelCamCollisionVehiclesSqr` (0x8A5B18, owner: COLL)
-const REL_VEL_CAM_COLLISION_VEHICLES_SQR: usize = 0x8A5B18;
-/// `FrontEndMenuManager` byte 0xBA67A5 (+0x5D, tested by `CCamera::Init`)
-const MENU_REINIT: usize = 0xBA67A5;
 pub use sa_core::bindings::crt_free_8214bd as crt_free;
 pub use sa_core::bindings::eh_vector_ctor;
 pub use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
@@ -227,14 +224,14 @@ pub fn is_sphere_visible_with_matrix(this: GPtr<u8>, c: Vector, r: f32, m: GPtr<
     // p.y + r < near: not visible (`test ah,5; jnp`)
     f.fld(py);
     f.fadd_m(r);
-    f.fcomp_m(g::<f32>(NEAR_CLIP_Z).read());
+    f.fcomp_m(NEAR_CLIP_Z.get());
     if !f.jp(0x05) {
         return 0;
     }
     // p.y - r > far (`test ah,0x41; je`)
     f.fld(py);
     f.fsub_m(r);
-    f.fcomp_m(g::<f32>(FAR_CLIP_Z).read());
+    f.fcomp_m(FAR_CLIP_Z.get());
     if !f.jne(0x41) {
         return 0;
     }
@@ -399,12 +396,12 @@ impl Camera {
         f.fcompp();
         let fast = !f.jp(0x05);
         if fast {
-            g::<u32>(REL_VEL_CAM_COLLISION_VEHICLES_SQR).write(0x3F80_0000);
+            REL_VEL_CAM_COLLISION_VEHICLES_SQR.ptr().cast::<u32>().write(0x3F80_0000);
             CAM_COLLIDE_WITH_VEHICLES.set(GBool::TRUE);
             CAM_COLLIDE_WITH_PEDS.set(GBool::FALSE);
             CAM_COLLIDE_WITH_OBJECTS.set(GBool::FALSE);
         } else {
-            g::<u32>(REL_VEL_CAM_COLLISION_VEHICLES_SQR).write(0x3C23_D70B);
+            REL_VEL_CAM_COLLISION_VEHICLES_SQR.ptr().cast::<u32>().write(0x3C23_D70B);
             CAM_COLLIDE_WITH_VEHICLES.set(GBool::TRUE);
             CAM_COLLIDE_WITH_PEDS.set(GBool::TRUE);
             CAM_COLLIDE_WITH_OBJECTS.set(GBool::TRUE);
@@ -1346,7 +1343,7 @@ impl Camera {
                 (0x120, 4, 0),
             ],
         );
-        if g::<u8>(MENU_REINIT).read() == 0 {
+        if MENU_START_GAME_LOADING.ptr().cast::<u8>().read() == 0 {
             self.fading().write(false);
             g::<u8>(0xC3EFAB).write(0);
             self.fade_alpha().write(0.0);
@@ -1355,7 +1352,7 @@ impl Camera {
             self.effects_fader_scaling_factor().write(0.0);
             MOUSE_ACCEL_VERTICAL.set(0x3AC4_9BA6);
         }
-        if g::<u8>(MENU_REINIT).read() == 1 {
+        if MENU_START_GAME_LOADING.ptr().cast::<u8>().read() == 1 {
             self.time_to_fade_music().write(0.0);
         }
         apply(
@@ -1418,7 +1415,7 @@ impl Camera {
         CHAIR_MULT_Y.ptr().cast::<u32>().write(0x3ECC_CCCD);
         self.avoid_the_geometry_probs_timer().write(0.0);
         self.avoid_the_geometry_probs_dirn().write(0);
-        g::<u8>(0x8CC380).write(1);
+        G_PLAYER_PED_VISIBLE.set(1);
         self.reset_old_matrix().write(true);
     }
 

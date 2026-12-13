@@ -43,6 +43,10 @@ use sa_core::shared_globals::REPLAY_MODE;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
 use crate::globals::RENDERER_FLAG_B745C1;
 use crate::globals::RENDERER_LOADING_PRIORITY;
+use crate::globals::USE_NEWS_HELI;
+use crate::globals::CURR_ZONE_INFO;
+use crate::globals::LOADED_CAR_GROUPS;
+use crate::globals::WEATHER_REGION;
 
 /// `tStreamingFileDesc` (0x30).
 #[repr(C)]
@@ -276,17 +280,12 @@ const SECTORS: usize = 0xB7D0B8;
 const REPEAT_SECTOR_OBJECTS: usize = 0xB992C0;
 /// `CWorld::ms_aLodPtrLists` (30 × 30 × 4) at 0xB99EB8
 const LOD_LISTS: usize = 0xB99EB8;
-/// `CPopulation::m_pCurrZoneInfo` (0xC0BC68)
-const POP_CURR_ZONE_INFO: usize = 0xC0BC68;
 /// `CPopulation::m_nNumPedsInGroup` (i16, 0xC0ECC0), `m_PedGroups` (u16 × 21, 0xC0F358)
 const PED_GROUP_COUNT: usize = 0xC0ECC0;
 const PED_GROUPS: usize = 0xC0F358;
 /// `CPopulation::m_nNumCarsInGroup` (i16, 0xC0EC9C), `m_CarGroups` (u16 × 23, 0xC0F074)
 const CAR_GROUP_COUNT: usize = 0xC0EC9C;
 const CAR_GROUPS: usize = 0xC0F074;
-/// `CPopulation::m_LoadedBoats` / `m_InAppropriateLoadedCars` / `m_AppropriateLoadedCars` /
-/// `m_LoadedGangCars[10]` (stride 0x2E)
-const LOADED_BOATS: usize = 0xC0E998;
 const INAPPROPRIATE_LOADED_CARS: usize = 0xC0E9C8;
 const APPROPRIATE_LOADED_CARS: usize = 0xC0E9F8;
 const LOADED_GANG_CARS_GROUPS: usize = 0xC0EA28;
@@ -1877,7 +1876,7 @@ fn peds_loaded(i: i32) -> GPtr<i32> {
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "the entry fragment 0x40145A computes the CPopCycle::m_pCurrZoneInfo address as ror([0x1560638], [0x727B61]); the port reads 0xC0BC68 (assumed no-CD VM value, as the image resolves it)")]
 pub fn stream_zone_models(_pos: GPtr<f32>) {
-    let zi = g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read();
+    let zi = CURR_ZONE_INFO.get();
     if zi.is_null() || cheat_is_zone_streaming_allowed() != 0 {
         return;
     }
@@ -1893,7 +1892,7 @@ pub fn stream_zone_models(_pos: GPtr<f32>) {
             }
         }
         NUM_PEDS_LOADED.set(0);
-        CURRENT_ZONE_TYPE.set((g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().byte_add(0xF).read() & 0x1F) as i32);
+        CURRENT_ZONE_TYPE.set((CURR_ZONE_INFO.get().byte_add(0xF).read() & 0x1F) as i32);
         let n = old.max(4);
         for i in 0..n {
             let m = pop_cycle_pick_ped_mi_to_stream_in_for_current_zone();
@@ -1985,7 +1984,7 @@ pub fn stream_zone_models(_pos: GPtr<f32>) {
 /// loaded gang (`ms_loadedGangs`).
 #[hook(addr = 0x40AA10, conv = cdecl, name = "CStreaming::StreamZoneModels_Gangs", expect = "A1 68 BC C0 00")]
 pub fn stream_zone_models_gangs(_pos: GPtr<f32>) {
-    let zi = g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read();
+    let zi = CURR_ZONE_INFO.get();
     if zi.is_null() {
         return;
     }
@@ -2148,7 +2147,7 @@ pub fn remove_loaded_zone_model() -> bool {
 #[hook(addr = 0x40B3A0, conv = cdecl, name = "CStreaming::RemoveInappropriatePedModels", expect = "E9 8B 16 16 01")]
 pub fn remove_inappropriate_ped_models() {
     let peds = PEDS_LOADED.ptr().cast::<i32>();
-    if !g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().is_null() {
+    if !CURR_ZONE_INFO.get().is_null() {
         for i in 0..8 {
             let s = peds.wrapping_index(i);
             if s.read() >= 0 && popcycle_is_ped_appropriate_for_current_zone(s.read()) == 0 {
@@ -2194,7 +2193,7 @@ pub fn set_mission_doesnt_require_anim(slot: i32) {
 /// (result unused), `ChooseCarModelToLoad(PickARandomGroupOfOtherPeds())`, request (8) when >= 0.
 #[hook(addr = 0x40B4B0, conv = cdecl, name = "CStreaming::LoadZoneVehicle", expect = "A1 68 BC C0 00")]
 pub fn load_zone_vehicle(pos: GPtr<f32>) {
-    if g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().is_null() {
+    if CURR_ZONE_INFO.get().is_null() {
         return;
     }
     zones_get_zone_info(pos, GPtr::NULL);
@@ -2216,7 +2215,7 @@ pub fn load_zone_vehicle(pos: GPtr<f32>) {
 /// `LoadSpecificDriverModelsForCar`.
 #[hook(addr = 0x40B4F0, conv = cdecl, name = "CStreaming::StreamOneNewCar", expect = "E9 3B 86 15 01")]
 pub fn stream_one_new_car() {
-    if g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().is_null() {
+    if CURR_ZONE_INFO.get().is_null() {
         return;
     }
     let cheats: [(usize, i32); 6] =
@@ -2232,7 +2231,7 @@ pub fn stream_one_new_car() {
     }
     let mut model = -1;
     if BOATS_NEEDED.get().get() {
-        let boats = g::<u8>(LOADED_BOATS);
+        let boats = LOADED_CAR_GROUPS.ptr().cast::<u8>();
         let want = car_group_count_members(boats) < 2
             || (car_group_count_members(boats) <= 2 && sa_core::orig::at_site(0x1563BF7, rand) & 7 == 3);
         if want {
@@ -2298,10 +2297,10 @@ pub fn stream_vehicles_and_peds_always(pos: GPtr<f32>) {
         call_stream_one_new_car();
     }
     call_stream_zone_models_gangs(pos);
-    let zi = g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read();
+    let zi = CURR_ZONE_INFO.get();
     if !zi.is_null() && (zi.byte_add(0xF).read() & 0x1F) as i32 != LAST_ZONE_POPULATION_TYPE.get() {
         call_reclassify_loaded_cars();
-        LAST_ZONE_POPULATION_TYPE.set((g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().byte_add(0xF).read() & 0x1F) as i32);
+        LAST_ZONE_POPULATION_TYPE.set((CURR_ZONE_INFO.get().byte_add(0xF).read() & 0x1F) as i32);
     }
 }
 
@@ -2355,7 +2354,7 @@ pub fn stream_vehicles_and_peds() {
     } else {
         call_request_model(0x1F1, 2);
         let w = find_player_wanted(-1);
-        if wanted_num_of_helis_required(w) < 2 || g::<u8>(0xB7CB8C).read() == 0 {
+        if wanted_num_of_helis_required(w) < 2 || USE_NEWS_HELI.get() == 0 {
             call_set_model_is_deletable(0x1E8);
         } else {
             call_request_model(0x1E8, 2);
@@ -2363,10 +2362,10 @@ pub fn stream_vehicles_and_peds() {
     }
     let mut pick = -1;
     if !x(g::<f32>(0xC0E978).read()).fcom(x(k(0x3CF5_C28F))).test_any(0x41) {
-        if g::<i32>(0xC81314).read() == 2 {
+        if WEATHER_REGION.ptr().cast::<i32>().read() == 2 {
             pick = 3;
         } else {
-            let zi = g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read();
+            let zi = CURR_ZONE_INFO.get();
             if !zi.is_null() {
                 let f = zi.byte_add(0x10).read();
                 pick = if f & 1 != 0 { 0 } else { 2 - ((f & 2) != 0) as i32 };
@@ -2385,7 +2384,7 @@ pub fn stream_vehicles_and_peds() {
     }
     if FRAMES_BEFORE_NEXT_NEW_CAR.get() < 0 {
         if car_group_count_members(VEHICLES_LOADED.ptr().cast()) <= DESIRED_NUM_VEHICLES_LOADED.get()
-            && !g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().is_null()
+            && !CURR_ZONE_INFO.get().is_null()
         {
             call_stream_one_new_car();
             FRAMES_BEFORE_NEXT_NEW_CAR.set(0x15E);
@@ -2569,7 +2568,7 @@ pub fn remove_loaded_vehicle() -> bool {
         return true;
     }
     let keep = if BOATS_NEEDED.get().get() { 2 } else { 0 };
-    if keep < car_group_count_members(g(LOADED_BOATS)) && remove_first_removable(g(LOADED_BOATS)) {
+    if keep < car_group_count_members(LOADED_CAR_GROUPS.ptr().cast()) && remove_first_removable(LOADED_CAR_GROUPS.ptr().cast()) {
         return true;
     }
     let mut copy = g::<[u16; 23]>(APPROPRIATE_LOADED_CARS).read();
@@ -3792,7 +3791,7 @@ pub fn load_scene(pos: GPtr<f32>) {
             let b = zones_get_zone_info(GPtr::from_raw(player_pos.as_mut_ptr()), GPtr::NULL);
             if a != b {
                 for _ in 0..5 {
-                    if !g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read().is_null() {
+                    if !CURR_ZONE_INFO.get().is_null() {
                         zones_get_zone_info(pos, GPtr::NULL);
                         let grp = popcycle_pick_a_random_group_of_other_peds();
                         let m = car_ctrl_choose_car_model_to_load(grp);
@@ -3975,7 +3974,7 @@ pub fn add_to_loaded_vehicles_list(model: i32) -> bool {
     let mut grp = 0usize;
     for i in 0..n.max(0) {
         if g::<u16>(0xC0F26E).wrapping_index(i).read() as i32 == model {
-            grp = LOADED_BOATS;
+            grp = LOADED_CAR_GROUPS.ptr().addr();
             break;
         }
     }
@@ -4005,7 +4004,7 @@ pub fn add_to_loaded_vehicles_list(model: i32) -> bool {
 /// `CPopulation::RemoveSpecificDriverModelsForCar`.
 #[hook(addr = 0x4080F0, conv = cdecl, name = "CStreaming::RemoveCarModel", expect = "E9 AB 3F 16 01")]
 pub fn remove_car_model(model: i32) {
-    car_group_remove_member(g(LOADED_BOATS), model);
+    car_group_remove_member(LOADED_CAR_GROUPS.ptr().cast(), model);
     car_group_remove_member(g(APPROPRIATE_LOADED_CARS), model);
     car_group_remove_member(g(INAPPROPRIATE_LOADED_CARS), model);
     for gang in 0..10 {
@@ -4024,7 +4023,7 @@ pub fn remove_car_model(model: i32) {
 /// 18, the only value consistent with the `[esi + ebx - 0x12]` density read and the `< 10` bound).
 #[hook(addr = 0x407DD0, conv = cdecl, name = "CStreaming::IsCarModelNeededInCurrentZone", expect = "E9 CB 86 16 01")]
 pub fn is_car_model_needed_in_current_zone(model: i32) -> bool {
-    let zi = g::<GPtr<u8>>(POP_CURR_ZONE_INFO).read();
+    let zi = CURR_ZONE_INFO.get();
     if zi.is_null() {
         return false;
     }

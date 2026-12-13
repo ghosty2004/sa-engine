@@ -52,6 +52,12 @@ use sa_world::views::Object;
 use sa_core::views::EntityFlags;
 use sa_world::views::Vehicle;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::ZERO_POINT_99;
+use sa_core::rdata::ZERO_POINT_85;
+use sa_core::rdata::TWO_HUNDRED_THOUSAND;
+use sa_core::rdata::TWO_AT_86F44C;
+use sa_core::rdata::THREE_THOUSANDTHS_AT_86F450;
+use sa_core::rdata::MINUS_ONE_TWENTIETH_AT_86F458;
 
 
 orig! {
@@ -133,7 +139,7 @@ pub fn kill_ped_with_car_shake_pad(this: GPtr<u8>) {
         return;
     }
     let inv = x(rdata::ONE.get()).fdiv_m(rd::<f32>(car, 0x8C)).to_f32();
-    let sum = || magnitude(car.byte_add(0x44)).fmul_m(inv).fmul_m(g::<f32>(0x86C688).read()).fadd_m(rdata::EIGHTY.get());
+    let sum = || magnitude(car.byte_add(0x44)).fmul_m(inv).fmul_m(TWO_HUNDRED_THOUSAND.get()).fadd_m(rdata::EIGHTY.get());
     let cap = rdata::TWO_HUNDRED_FIFTY.get();
     let v = if le_or_nan(sum(), x(cap)) { sum() } else { x(cap) };
     let f = ftol32(v) as u8;
@@ -195,9 +201,9 @@ impl TaskSimpleKillPedWithCar {
         };
         let mut weapon = 0x31;
         let dir: u32;
-        if !ge_or_nan(x(max_x).fmul_m(g::<f32>(0x862CD0).read()), x(lx).fabs()) {
+        if !ge_or_nan(x(max_x).fmul_m(ZERO_POINT_99.get()), x(lx).fabs()) {
             dir = if gt(x(lx), zero) { 3 } else { 1 };
-            let lim = x(if moving_fwd { max_y } else { min_y }).fmul_m(g::<f32>(0x862E1C).read()).fabs();
+            let lim = x(if moving_fwd { max_y } else { min_y }).fmul_m(ZERO_POINT_85.get()).fabs();
             if !ge_or_nan(x(ly).fabs(), lim) {
                 weapon = 0x32;
                 run_over(ped);
@@ -318,16 +324,16 @@ impl TaskComplexUseSwatRope {
         }
         let mut ground: [f32; 3] = core::array::from_fn(|i| rd::<f32>(entity_pos(ped), 4 * i as isize));
         ped_placement_find_z_coor_for_ped(GPtr::from_raw(ground.as_mut_ptr()));
-        let low = !x(rd::<f32>(entity_pos(ped), 8)).fsub_m(g::<f32>(0x86F44C).read()).fcom(x(ground[2])).test_parity(5);
+        let low = !x(rd::<f32>(entity_pos(ped), 8)).fsub_m(TWO_AT_86F44C.get()).fcom(x(ground[2])).test_parity(5);
         if !low {
             let ts = TIME_STEP.get();
-            let t = x(ts).fmul_m(g::<f32>(0x86F450).read()).fadd_m(self.coor_along_rope().read()).to_f32();
+            let t = x(ts).fmul_m(THREE_THOUSANDTHS_AT_86F450.get()).fadd_m(self.coor_along_rope().read()).to_f32();
             self.coor_along_rope().write(t);
             let mut p = [0f32; 3];
             if ropes_find_coors_along_rope(self.rope_id().read(), t, GPtr::from_raw(p.as_mut_ptr()), GPtr::NULL) != 0 {
                 placeable_set_posn(ped, GPtr::from_raw(p.as_mut_ptr()));
                 let ts = TIME_STEP.get();
-                ped_view.aiming_rotation().write(x(ts).fmul_m(g::<f32>(0x86F458).read()).fadd_m(ped_view.current_rotation().read()).to_f32());
+                ped_view.aiming_rotation().write(x(ts).fmul_m(MINUS_ONE_TWENTIETH_AT_86F458.get()).fadd_m(ped_view.current_rotation().read()).to_f32());
                 ped_view.move_speed().z().bits().write(g::<u32>(0x86F454).read());
                 ped_say(ped, 0xB1, 0, 1.0, 0, 0, 0);
                 return s;

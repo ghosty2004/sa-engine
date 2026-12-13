@@ -10,6 +10,7 @@ use super::common::{g, rd, wr};
 use crate::views::{Ped, PedFlags};
 pub use sa_core::pools::PLAYER_SLOTS;
 pub use sa_core::shared_globals::PLAYER_IN_FOCUS;
+pub use sa_core::shared_globals::CURRENT_SCAN_CODE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -23,8 +24,6 @@ sa_core::globals! {
     pub static INCLUDE_CAR_TYRES @ 0xB7CD70: u8 = 0;
     /// `CWorld::bIncludeDeadPeds`
     pub static INCLUDE_DEAD_PEDS @ 0xB7CD71: u8 = 0;
-    /// `CWorld::ms_nCurrentScanCode`
-    pub static CURRENT_SCAN_CODE @ 0xB7CD78: u16 = 0;
 }
 
 /// The address and slot size of `CWorld::Players` as numbers, for code that indexes the slots by hand.

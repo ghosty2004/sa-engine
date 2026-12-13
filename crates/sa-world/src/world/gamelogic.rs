@@ -8,6 +8,9 @@ use sa_math::x87::{Cmp, X87};
 
 use super::common::{g, rd, wr, x};
 use super::cworld::{PLAYERS, PLAYER_INFO_SIZE, PLAYER_IN_FOCUS};
+use crate::globals::LIMIT_PLAYER_DISTANCE;
+use crate::globals::MAX_PLAYER_DISTANCE;
+use crate::globals::TWO_PLAYER_PED_IN_FOCUS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -43,12 +46,6 @@ sa_core::globals! {
 
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `CGameLogic::bLimitPlayerDistance` (u8)
-const LIMIT_PLAYER_DISTANCE: usize = 0x8A5E4A;
-/// `CGameLogic::MaxPlayerDistance` (f32)
-const MAX_PLAYER_DISTANCE: usize = 0x8A5E4C;
-/// `CGameLogic::n2PlayerPedInFocus` (u32)
-const PLAYER_PED_IN_FOCUS_2: usize = 0x8A5E50;
 /// `CWorld::Players[0].m_pPed` / `Players[1].m_pPed` (0x190-byte `CPlayerInfo`)
 const PLAYER0_PED: usize = 0xB7CD98;
 const PLAYER1_PED: usize = 0xB7CF28;
@@ -210,11 +207,11 @@ fn ped_pos(cell: usize) -> GPtr<f32> {
 pub fn is_player_allowed_to_go_in_this_direction(ped: GPtr<u8>, dir_x: f32, dir_y: f32, dir_z: f32, limit: f32) -> u8 {
     if g::<u32>(PLAYER0_PED).read() == 0
         || g::<u32>(PLAYER1_PED).read() == 0
-        || g::<u8>(LIMIT_PLAYER_DISTANCE).read() == 0
+        || LIMIT_PLAYER_DISTANCE.get() == 0
     {
         return 1;
     }
-    let focus = g::<u32>(PLAYER_PED_IN_FOCUS_2).read();
+    let focus = TWO_PLAYER_PED_IN_FOCUS.ptr().cast::<u32>().read();
     if focus < 2 {
         let fp = g::<u32>((PLAYER0_PED as u32).wrapping_add(focus.wrapping_mul(0x190)) as usize).read();
         if ped.addr() as u32 == fp {
@@ -238,7 +235,7 @@ pub fn is_player_allowed_to_go_in_this_direction(ped: GPtr<u8>, dir_x: f32, dir_
     let dx = x(p0.read()).fsub_m(p1.read());
     let dx2 = x(p0.read()).fsub_m(p1.read()).fmul(dx);
     let dist = dy2.fadd(dx2).fsqrt();
-    let max = x(g::<f32>(MAX_PLAYER_DISTANCE).read()).fadd_m(limit);
+    let max = x(MAX_PLAYER_DISTANCE.get()).fadd_m(limit);
     if matches!(max.fcom(dist), Cmp::Greater) {
         return 1;
     }
@@ -268,7 +265,7 @@ pub fn is_player_use_2player_controls(ped: GPtr<u8>) -> u8 {
     if g::<u32>(PLAYER0_PED).read() == 0 || g::<u32>(PLAYER1_PED).read() == 0 {
         return 0;
     }
-    let focus = g::<u32>(PLAYER_PED_IN_FOCUS_2).read();
+    let focus = TWO_PLAYER_PED_IN_FOCUS.ptr().cast::<u32>().read();
     if focus == 2 {
         return 1;
     }

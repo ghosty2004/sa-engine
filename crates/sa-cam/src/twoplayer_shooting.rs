@@ -16,12 +16,12 @@ use sa_core::views::Matrix;
 use sa_core::view::View;
 use crate::data::{FOV_DECAY, FOV_SPEED_THRESHOLD, RAISE_OFFSET, RAISE_PITCH, SHOT_SHAKE};
 use sa_core::timer::TIME_STEP;
+use crate::followcar::CAR_CAM_SETTINGS;
+use sa_core::platform::ASPECT_RATIO;
 
 
-const ASPECT_RATIO: usize = 0xC3EFA4;
 /// `.data` tunables, read at run time: 0.6, 0.4, 0.98, 1.3, 0.4, 0.03, 0.3.
 const HELI_RAISE: usize = 0x8CC53C;
-const RAISE_SCALE: usize = 0x8CC600;
 
 const K_HALF_PI: Global<f32> = sa_core::rdata::HALF_PI;
 const K_PI: Global<f32> = sa_core::rdata::PI;
@@ -410,7 +410,7 @@ impl Cam {
             f.fadd_m(fr.f(P + 8));
             fr.s(P + 8, f.fstp());
         } else {
-            f.fld(g::<f32>(RAISE_SCALE).read());
+            f.fld(CAR_CAM_SETTINGS.ptr().cast::<f32>().read());
             f.fmul_m(max_z);
             f.fsub_m(RAISE_OFFSET.get());
             f.fcom_m(0.0);
@@ -633,7 +633,7 @@ impl Cam {
             let tan_h = tan(f.pop()).to_f32();
             fr.s(HEADING, tan_h);
             let tan_v = tan(X87::from_f32(half))
-                .fdiv(X87::from_f32(g::<f32>(ASPECT_RATIO).read()))
+                .fdiv(X87::from_f32(ASPECT_RATIO.get()))
                 .fmul(X87::from_f32(self.y_targetting().read()))
                 .to_f32();
             let t1 = vector_mul_scalar(fr.p(0x84), up.ptr(), tan_v);

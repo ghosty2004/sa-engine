@@ -25,23 +25,21 @@ use sa_world::views::PedFlags;
 use sa_core::views::Entity;
 use sa_world::views::VehicleFlags;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::FORTY_FIVE;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::shared_globals::RAIN;
 orig! {
     /// `CVehicle::ClearWindowOpenFlag(uint8)` (0x6D30B0, `ret 4`)
     fn vehicle_clear_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D30B0 => unported;
 }
 
-/// The bopping switch value (0xC81324, float): above 0 every window closes and nothing bops
-const BOPPING_BLOCK: usize = 0xC81324;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFOS: usize = 0xA9B0C8;
 /// The vehicle anim group data (0xC1CDC8, 0x94 bytes per group; flags +0)
 const VEHICLE_ANIM_GROUPS: usize = 0xC1CDC8;
-/// 0.4 / 0.44 (low-rider groups, flag bit 3) and 0.39 / 0.46 (others): the seat height window for bopping
-const K_BOP_LOW_MIN: usize = 0x858EE8;
 const K_BOP_LOW_MAX: usize = 0x86EBF4;
 const K_BOP_MIN: usize = 0x86EBF0;
 const K_BOP_MAX: usize = 0x86EBEC;
-const K_BOP_ANGLE_SCALE: usize = 0x858CB4;
 /// The rotation axis (0x86EBE0)
 const BOP_AXIS: u32 = 0x86EBE0;
 
@@ -76,7 +74,7 @@ impl TaskSimpleCarDrive {
         }
         let mut enable = enable;
         let veh = ped.vehicle().get().ptr();
-        if !x(g::<f32>(BOPPING_BLOCK).read()).fcom(x(rdata::ZERO.get())).test_any(0x41) {
+        if !x(RAIN.get()).fcom(x(rdata::ZERO.get())).test_any(0x41) {
             for door in [10, 8, 11, 9] {
                 vehicle_clear_window_open_flag(ped.vehicle().get().ptr(), door);
             }
@@ -118,7 +116,7 @@ impl TaskSimpleCarDrive {
                 let angle = if x(beat).fcom(x(min)).c0() {
                     x(rdata::ZERO.get())
                 } else {
-                    x(beat).fsub_m(min).fmul_m(g::<f32>(K_BOP_ANGLE_SCALE).read())
+                    x(beat).fsub_m(min).fmul_m(FORTY_FIVE.get())
                 };
                 let frame = rd::<GPtr<u8>>(ped.ptr(), if anim == 0xA2 { 0x49C } else { 0x4A0 });
                 rt_quat_rotate(rd::<GPtr<u8>>(frame, 0x10), GPtr::from_addr(BOP_AXIS as usize), angle.fchs().to_f32(), 1);
@@ -155,7 +153,7 @@ impl TaskSimpleCarDrive {
             let h = x(seat[2]).fsub_m(rd::<f32>(data, 0x38));
             let group = usize::from(rd::<u8>(v.handling_data().read(), 0xDE));
             let low = (GPtr::<u32>::from_addr(VEHICLE_ANIM_GROUPS + group * 0x94).read() >> 3) & 1 != 0;
-            let (lo, hi) = if low { (K_BOP_LOW_MIN, K_BOP_LOW_MAX) } else { (K_BOP_MIN, K_BOP_MAX) };
+            let (lo, hi) = if low { (TWO_FIFTHS.ptr().addr(), K_BOP_LOW_MAX) } else { (K_BOP_MIN, K_BOP_MAX) };
             if !h.fcom(x(g::<f32>(lo).read())).test_parity(5) {
                 return;
             }

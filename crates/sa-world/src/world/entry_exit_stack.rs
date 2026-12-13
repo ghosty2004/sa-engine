@@ -14,6 +14,7 @@ use sa_stream::bindings::stream_peds_into_random_slots;
 use crate::bindings::find_objects_in_range;
 use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
 use sa_core::game::CURR_AREA;
+use crate::globals::SPAWN_POINT;
 orig! {
     /// `CStreaming::RemoveDodgyPedsFromRandomSlots()` (0x40BE60)
     fn remove_dodgy_peds_from_random_slots() = cdecl 0x40BE60 => unported;
@@ -21,8 +22,6 @@ orig! {
 
 /// `CEntryExitManager::ms_entryExitStack` (0x96A720, `CEntryExit*[]`).
 const STACK: usize = 0x96_A720;
-/// `CEntryExitManager::ms_spawnPoint` (0x96A7C0): the entry-exit the player is in.
-const SPAWN_POINT: usize = 0x96_A7C0;
 
 fn stack_at(k: i32) -> GPtr<GPtr<u8>> {
     g::<GPtr<u8>>(STACK.wrapping_add((k as usize).wrapping_mul(4)))
@@ -59,7 +58,7 @@ pub fn add_entry_exit_to_stack(ee: GPtr<u8>) {
        route = "L2", hazards = "none",
        note = "the stack count is read through [0x547B21] ^ [0x156054C] = 0x96A7C4 (protection-obfuscated address)")]
 pub fn get_entry_exit_to_display_name_of(this: GPtr<u8>) -> GPtr<u8> {
-    let sp = g::<GPtr<u8>>(SPAWN_POINT).read();
+    let sp = SPAWN_POINT.get();
     if rd::<u8>(sp, 0x32) == 0 || rd::<u8>(this, 0) == 0 {
         return GPtr::from_addr(0);
     }

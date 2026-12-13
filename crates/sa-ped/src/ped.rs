@@ -26,11 +26,10 @@ use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_anim::views::AnimBlendAssociation;
 use sa_core::shared_globals::REPLAY_MODE;
+use sa_pop::globals::P2P_PED;
 
 const _: () = assert!(sa_core::layouts::size::CPed == 0x79C);
 
-/// `CPedChat` global: the ped in conversation (0x9691C0)
-const CONV_PED: usize = 0x9691C0;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 
@@ -100,7 +99,7 @@ fn weapon(p: GPtr<u8>, slot: i32) -> GPtr<u8> {
 /// `CPed::PedIsInvolvedInConversation` (0x43AB90, AL): `this == CPedChat ped`.
 #[hook(addr = 0x43AB90, conv = thiscall, name = "CPed::PedIsInvolvedInConversation", expect = "3B 0D C0 91 96 00", this = "CPed")]
 pub fn ped_is_involved_in_conversation(this: GPtr<u8>) -> u8 {
-    (this == g::<GPtr<u8>>(CONV_PED).read()) as u8
+    (this == P2P_PED.get()) as u8
 }
 
 /// `CPed::IsWearingGoggles` (0x479D10, EAX)

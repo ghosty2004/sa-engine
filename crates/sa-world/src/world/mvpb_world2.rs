@@ -33,6 +33,9 @@ use crate::bindings::garage_is_point_inside_r;
 use sa_core::bindings::matrix_mul_vec;
 use crate::bindings::position_attached_entity;
 use sa_core::gameinit::THE_PATHS;
+use crate::globals::REC_POS;
+use crate::globals::REC_BASE;
+use crate::globals::FIRST_PERSON_RUN;
 orig! {
     /// `CEntity::Add` (vtable +0x8)
     fn v_add(e: GPtr<u8>) = thiscall vslot 0x8 => unported;
@@ -314,7 +317,7 @@ pub fn garage_tidy_up_garage(this: Garage) {
        route = "L2", hazards = "heap-writes")]
 pub fn replay_store_ped_update(ped: GPtr<u8>, idx: i32) {
     let ped_view = Ped::from(ped);
-    let b: GPtr<u8> = GPtr::from_addr(g::<u32>(0x97FB70).read().wrapping_add(g::<u32>(0x97FB74).read()) as usize);
+    let b: GPtr<u8> = GPtr::from_addr(REC_POS.get().wrapping_add(REC_BASE.get()) as usize);
     wr::<u8>(b, 1, idx as u8);
     wr::<u8>(b, 0, 4);
     wr::<u8>(b, 2, x(ped_view.current_rotation().read()).fmul_m(f32::from_bits(0x4223_0EAC)).ftol() as u8);
@@ -330,7 +333,7 @@ pub fn replay_store_ped_update(ped: GPtr<u8>, idx: i32) {
     let f = ped_view.flags().read().bits();
     let a = (a & !4) | (((f >> 31) as u8) << 2 & 4);
     wr::<u8>(b, 0x31, a);
-    if ped.addr() == find_player_ped(-1).addr() && g::<u8>(0xB6EC20).read() != 0 {
+    if ped.addr() == find_player_ped(-1).addr() && FIRST_PERSON_RUN.get() != 0 {
         wr::<u8>(b, 0x31, rd::<u8>(b, 0x31) & 0xFE);
     }
     let veh = ped_view.vehicle().bits().read();
@@ -345,7 +348,7 @@ pub fn replay_store_ped_update(ped: GPtr<u8>, idx: i32) {
     }
     wr::<u16>(b, 0x2C, rd::<u16>(ped, 0x740));
     replay_store_ped_animation(ped, b.byte_add(4));
-    let p = g::<u32>(0x97FB70);
+    let p = REC_POS.ptr();
     p.write(p.read().wrapping_add(0x34));
 }
 

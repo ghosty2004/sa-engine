@@ -38,6 +38,7 @@ use crate::views::{TaskComplexGoToCarDoorAndStandStill, TaskComplexGotoDoorAndOp
 use sa_core::view::View;
 use sa_world::views::Ped;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
 
 #[hook]
 impl TaskComplexGotoDoorAndOpen {
@@ -250,7 +251,7 @@ pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: Ped) {
         return;
     }
     let s = x(rd::<f32>(pd, 0x10)).fabs().fadd(x(rd::<f32>(pd, 0xC)).fabs());
-    let inv = s.fdivr_m(k(0x858624));
+    let inv = s.fdivr_m(ONE.get());
     let nx = f32_of(inv.fmul_m(rd::<f32>(pd, 0xC)));
     let ny = f32_of(inv.fmul_m(rd::<f32>(pd, 0x10)));
     let zero = x(ZERO.get());

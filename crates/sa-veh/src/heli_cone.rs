@@ -19,10 +19,11 @@ use sa_world::bindings::rw_im3d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_transform;
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise as normalise;
+use sa_world::globals::DN_BALANCE;
+use sa_pop::globals::TEMP_INDICES_STORED;
 
 /// / `TempBufferIndicesStored`.
 const NUM_VERTS: usize = 0xC4B950;
-const NUM_IDX: usize = 0xC4B954;
 /// (u16) / `TempVertexBuffer` (36-byte `RxObjSpace3DVertex`).
 const IDX_BUF: usize = 0xC4B958;
 const VERT_BUF: usize = 0xC4D958;
@@ -100,7 +101,7 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
 
     let mut maxv = 0f32;
     let nv_g = g::<u32>(NUM_VERTS);
-    let ni_g = g::<u32>(NUM_IDX);
+    let ni_g = TEMP_INDICES_STORED.ptr();
     ni_g.write(0);
     nv_g.write(0);
     let mut wv = [0f32; 82];
@@ -182,7 +183,7 @@ pub fn search_light_cone(id: u32, ox: f32, oy: f32, oz: f32, tx: f32, ty: f32, t
             let c = f32_of(x(n[2]).fmul_m(HUNDRED.get()));
             h = [f32_of(a.fadd_m(px)), f32_of(b.fadd_m(py)), f32_of(x(c).fadd_m(pz))];
         }
-        let near_alpha = f32_of(x(g::<f32>(0x8D12C0).read()).fmul_m(THREE_TWENTIETHS.get())
+        let near_alpha = f32_of(x(DN_BALANCE.get()).fmul_m(THREE_TWENTIETHS.get())
             .fadd_m(ONE_TENTH.get()));
         let nv = nv_g.read() as usize;
         let vb = GPtr::<f32>::from_addr(VERT_BUF + nv * 0x24);

@@ -19,6 +19,7 @@ use crate::bindings::render_atomic_with_alpha as render_alpha_atomic;
 use sa_core::views::RpAtomic;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ONE_FIFTH;
+use crate::rwplugins::VIS_LISTS;
 
 /// `CVisibilityPlugins` globals: angle to camera 0xC88020, distance from camera 0xC88024, the big-vehicle near
 /// distance 0xC88028, `ms_bigVehicleLod0Dist` 0xC88038, the boat LOD distance 0xC88040, `ms_vehicleLod1Dist`
@@ -30,7 +31,6 @@ const NEAR_DIST: usize = 0xC8_8028;
 const BIG_VEHICLE_LOD0_DIST: usize = 0xC8_8038;
 const BOAT_LOD_DIST: usize = 0xC8_8040;
 const LOD1_DIST: usize = 0xC8_8044;
-const ALPHA_ATOMIC_LIST: usize = 0xC8_8070;
 const ALPHA_BOAT_LIST: usize = 0xC8_80C8;
 const UNDERWATER_LIST: usize = 0xC8_8178;
 const K_TENTH: usize = 0x85_8B1C;
@@ -192,7 +192,7 @@ pub fn render_heli_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let s = X87::from_f32(rd::<f32>(m, 0x24)).fmul(dy).fadd(X87::from_f32(rd::<f32>(m, 0x20)).fmul(dx))
         .fadd(X87::from_f32(rd::<f32>(m, 0x28)).fmul(dz));
     let key = s.fmul_m(rdata::TWENTY.get()).fadd_m(kf(DISTANCE_FROM_CAMERA)).to_f32();
-    if insert(ALPHA_ATOMIC_LIST, atomic, RENDER_ATOMIC, key.to_bits()).is_null() {
+    if insert(VIS_LISTS.ptr().addr(), atomic, RENDER_ATOMIC, key.to_bits()).is_null() {
         atomic_default_render(atomic);
     }
     atomic
@@ -213,7 +213,7 @@ pub fn render_heli_tail_rotor_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let s1 = f(4).fmul(dy).fadd(dx.fmul(f(0))).fadd(f(8).fmul(dz)).fchs();
     let s2 = f(0x14).fmul(dy).fadd(f(0x10).fmul(dx)).fadd(f(0x18).fmul(dz));
     let key = s1.fsub(s2).fadd_m(kf(DISTANCE_FROM_CAMERA)).to_f32();
-    if insert(ALPHA_ATOMIC_LIST, atomic, RENDER_ATOMIC, key.to_bits()).is_null() {
+    if insert(VIS_LISTS.ptr().addr(), atomic, RENDER_ATOMIC, key.to_bits()).is_null() {
         atomic_default_render(atomic);
     }
     atomic
@@ -249,7 +249,7 @@ pub fn render_vehicle_hi_detail_alpha_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u
         }
     }
     let key = if id & 0x40 != 0 { dist().fsub_m(rdata::ONE_OVER_10000.get()) } else { dist().fadd_m(dot) };
-    if insert(ALPHA_ATOMIC_LIST, atomic, RENDER_ATOMIC, key.to_f32().to_bits()).is_null() {
+    if insert(VIS_LISTS.ptr().addr(), atomic, RENDER_ATOMIC, key.to_f32().to_bits()).is_null() {
         atomic_default_render(atomic);
     }
     atomic

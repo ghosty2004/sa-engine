@@ -16,6 +16,7 @@ use crate::views::StencilShadowObject;
 use sa_world::views::Object;
 use sa_core::view::View;
 use sa_core::views::Entity;
+use sa_world::globals::SHADOW_STRENGTH;
 
 sa_core::globals! {
     list GLOBALS;
@@ -314,9 +315,6 @@ orig! {
     pub fn stencil_render(rgba: GPtr<u8>) = cdecl 0x710D50 => unported;
 }
 
-/// `CTimeCycle::m_CurrentColours.m_nShadowStrength` as the dword this code reads.
-const SHADOW_STRENGTH: usize = 0xB7C4E8;
-
 /// `RwRenderStateSet` over a list of (state, value) pairs, in order.
 fn states(list: &[(u32, u32)]) {
     for &(s, v) in list {
@@ -385,7 +383,7 @@ pub fn render_stencil_shadows() -> u8 {
     sprite2d_init_per_frame();
     rgba_ctor(rp, 0, 0, 0, 0x32);
     let w = X87::from_i32(RS_MAXIMUM_WIDTH.get()).to_f32();
-    let a = g::<i32>(SHADOW_STRENGTH)
+    let a = SHADOW_STRENGTH.ptr().cast::<i32>()
         .read()
         .wrapping_mul(i32::from(rp.wrapping_index(3).read()))
         >> 8;

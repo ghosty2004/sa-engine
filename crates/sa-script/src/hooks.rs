@@ -106,7 +106,7 @@ pub const PARTIAL: &[(u16, &[u16])] = &[
 ];
 
 /// Every module's globals (initial values checked against the exe image by a test).
-pub const GLOBALS: &[&[GlobalDesc]] = &[vm::GLOBALS, cmd0::GLOBALS];
+pub const GLOBALS: &[&[GlobalDesc]] = &[vm::GLOBALS, cmd0::GLOBALS, crate::globals::GLOBALS, crate::cmd2600::GLOBALS, crate::script_registries::GLOBALS, crate::search_lights_checkpoints::GLOBALS, crate::script_init::GLOBALS, crate::script_process::GLOBALS];
 
 use sa_core::hooks::total;
 

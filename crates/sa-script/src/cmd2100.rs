@@ -16,6 +16,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use sa_core::gameinit::INTERIOR_MAN;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -35,8 +36,6 @@ const K_50: u32 = 0x4248_0000;
 const K_DEG2RAD: u32 = 0x3C8E_FA35;
 const K_ZERO: u32 = 0;
 const EMPTY_STR: usize = 0x858B54;
-/// `g_interiorMan` 0xBAF670.
-const INTERIOR_MAN: usize = 0xBAF670;
 
 use crate::bindings::add_brain_for_code_use;
 use sa_world::bindings::clump_get_association;
@@ -323,7 +322,7 @@ pub fn process_commands_2100_to_2199(s: Scr, command: u32) -> i8 {
         // 084D ACTIVATE_INTERIOR_PEDS (0x470F77): `g_interiorMan.ActivatePeds(P0 != 0)`.
         0x084D => {
             collect(s, 1);
-            interior_activate_peds(GPtr::from_addr(INTERIOR_MAN), u32::from(sp(0) != 0));
+            interior_activate_peds(INTERIOR_MAN.ptr().cast(), u32::from(sp(0) != 0));
         }
         // 084E SET_VEHICLE_CAN_BE_TARGETTED (0x470FAA): byte `VEH(P0)+0x42D` bit 2 = P1 != 0.
         0x084E => {
@@ -472,7 +471,7 @@ pub fn process_commands_2100_to_2199(s: Scr, command: u32) -> i8 {
             collect(s, 1);
             set_flag(
                 s,
-                interior_is_group_active(GPtr::from_addr(INTERIOR_MAN), sp(0)) != 0,
+                interior_is_group_active(INTERIOR_MAN.ptr().cast(), sp(0)) != 0,
             );
         }
         // 0871 SWITCH_START (0x47176C) / 0872 SWITCH_CONTINUED

@@ -74,6 +74,22 @@ use sa_stream::views::ColModel;
 use sa_core::views::Entity;
 use sa_anim::views::AnimFlags;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::MINUS_FIVE_AT_858FC8;
+use sa_core::rdata::ELEVEN_TWENTIETHS;
+use sa_core::rdata::MINUS_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_9;
+use sa_core::rdata::MINUS_EIGHTY_THOUSAND;
+use sa_core::rdata::TEN_AT_86F440;
+use sa_core::rdata::ONE_EIGHTH_AT_86F444;
+use sa_core::rdata::ONE_AT_86F448;
+use sa_core::rdata::HALF_AT_86FC78;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_core::rdata::HALF_AT_86FC84;
+use sa_core::rdata::TWO_AT_86FC88;
+use sa_core::rdata::ONE_FIFTH_AT_870A78;
+use sa_core::rdata::TWO_FIFTHS_AT_870A7C;
+use sa_pop::globals::CAM_ORIENTATION;
+use crate::globals::THRESHOLD_DOT_PRODUCT;
 
 // ------------------------------------------------------------------------------------------- medic
 
@@ -113,7 +129,7 @@ impl TaskComplexMedicTreatInjuredPed {
         let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
         vector_difference(dp, entity_pos(self.vehicle().get().ptr()), self.accident_position().ptr());
         let m = vector_magnitude_sqr(dp);
-        let r = g::<f32>(0x86F440).read();
+        let r = TEN_AT_86F440.get();
         gt(x(r).fmul_m(r), m)
     }
 }
@@ -145,7 +161,7 @@ impl TaskComplexMedicTreatInjuredPed {
                 let dx = x(rd::<f32>(p, 0)).fsub_m(self.accident_position().x().read());
                 let dy = x(rd::<f32>(p, 4)).fsub_m(self.accident_position().y().read());
                 let dz = x(rd::<f32>(p, 8)).fsub_m(self.accident_position().z().read()).to_f32();
-                if gt(hypot_x87(dy, dx), x(g::<f32>(0x86F448).read()))
+                if gt(hypot_x87(dy, dx), x(ONE_AT_86F448.get()))
                     || gt(x(dz).fabs(), x(rdata::TWO.get()))
                 {
                     self.deal_with_next(ped, self.accident().bits().read())
@@ -238,13 +254,13 @@ impl TaskComplexMedicTreatInjuredPed {
                 let intel = ped.intelligence().read();
                 for off in (0xE0..0x120).step_by(4) {
                     let e = rd::<GPtr<u8>>(intel, off);
-                    if !e.is_null() && crate::ped_geometry::is_entity_blocking_target(e, target, g::<f32>(0x86F444).read()) != 0 {
+                    if !e.is_null() && crate::ped_geometry::is_entity_blocking_target(e, target, ONE_EIGHTH_AT_86F444.get()) != 0 {
                         return self.deal_with_next(ped.ptr(), 0);
                     }
                 }
                 self.calc_target_pos(ped.ptr(), rd::<u32>(self.accident().read(), 0));
                 wr::<u32>(sub, 0xC, 4);
-                crate::views::TaskComplexGoToPointAndStandStill::from(sub).go_to_point_port(target, g::<u32>(0x86FC84).read(), g::<u32>(0x86FC88).read(), 0);
+                crate::views::TaskComplexGoToPointAndStandStill::from(sub).go_to_point_port(target, HALF_AT_86FC84.ptr().cast::<u32>().read(), TWO_AT_86FC88.ptr().cast::<u32>().read(), 0);
                 sub
             }
             0x2C5 => {
@@ -323,7 +339,7 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
                 if gt(top, x(pz)) {
                     wr::<u32>(this, 0x2C, 0x53);
                     speed = g::<u32>(0x870A88).read();
-                } else if lt(x(pz), x(g::<f32>(0x866CAC).read()).fadd(top)) {
+                } else if lt(x(pz), x(ELEVEN_TWENTIETHS.get()).fadd(top)) {
                     wr::<u32>(this, 0x2C, 0x52);
                     speed = g::<u32>(0x870A84).read();
                 }
@@ -417,7 +433,7 @@ pub fn go_pick_up_entity_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
             let task_ang = x(rd::<f32>(sub, 0x10)).fsub_m(rd::<f32>(pos, 0)).fchs()
                 .fpatan(x(rd::<f32>(sub, 0x14)).fsub_m(rd::<f32>(pos, 4))).to_f32();
             let mut ang = general_get_radian_angle_between_points(0.0, 0.0, lr.fchs().to_f32(), ud)
-                .fsub_m(g::<f32>(0xB6F178).read()).to_f32();
+                .fsub_m(CAM_ORIENTATION.get()).to_f32();
             let pi = rdata::PI.get();
             let two_pi = rdata::TWO_PI.get();
             if lt(x(task_ang).fadd_m(pi), x(ang)) {
@@ -463,7 +479,7 @@ pub fn go_pick_up_entity_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
     let mi = g::<GPtr<u8>>(0xA9B0C8 + (i32::from(rd::<i16>(ent, 0x22)) * 4) as usize).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
     wr::<u32>(this, 0x10, g::<u32>(0x870A74).read());
-    wr::<f32>(this, 0x14, x(rd::<f32>(col, 4)).fchs().fsub_m(g::<f32>(0x870A78).read()).to_f32());
+    wr::<f32>(this, 0x14, x(rd::<f32>(col, 4)).fchs().fsub_m(ONE_FIFTH_AT_870A78.get()).to_f32());
     wr::<f32>(this, 0x18, x(rd::<f32>(col, 8)).fchs().to_f32());
     let (min_x, min_y, min_z) = (rd::<f32>(col, 0), rd::<f32>(col, 4), rd::<f32>(col, 8));
     let (max_x, max_y) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));
@@ -496,7 +512,7 @@ pub fn go_pick_up_entity_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
     let r = x(dz).fmul_m(rd::<f32>(m, 8)).fadd(x(dy).fmul_m(rd::<f32>(m, 4))).fadd(x(dx).fmul_m(rd::<f32>(m, 0))).to_f32();
     let m = get_matrix(rd::<GPtr<u8>>(this, 0xC).into());
     let f = x(dz).fmul_m(rd::<f32>(m, 0x18)).fadd(x(dy).fmul_m(rd::<f32>(m, 0x14))).fadd(x(dx).fmul_m(rd::<f32>(m, 0x10)));
-    let off = g::<f32>(0x870A7C).read();
+    let off = TWO_FIFTHS_AT_870A7C.get();
     if gt(x(r), f.fabs()) {
         wr::<f32>(this, 0x1C, x(off).fadd_m(max_x).to_f32());
         wr::<u32>(this, 0x20, 0);
@@ -574,8 +590,8 @@ impl TaskComplexGoToPointAiming {
                 use_gun_control_gun_move(attack(), GPtr::from_raw(v.as_mut_ptr()).cast());
             }
             0x387 => {
-                crate::views::TaskComplexGoToPointAndStandStill::from(sub).go_to_point_port(self.move_pos().ptr(), g::<u32>(0x86FC84).read(),
-                    g::<u32>(0x86FC88).read(), 0);
+                crate::views::TaskComplexGoToPointAndStandStill::from(sub).go_to_point_port(self.move_pos().ptr(), HALF_AT_86FC84.ptr().cast::<u32>().read(),
+                    TWO_AT_86FC88.ptr().cast::<u32>().read(), 0);
                 if (rd::<u32>(wi, 0x18) >> 1) & 1 == 0 {
                     return sub;
                 }
@@ -776,7 +792,7 @@ impl TaskComplexKillPedOnFootStealth {
             let dot = x(d[2]).fmul_m(m.forward().z().read()).fadd(x(d[1]).fmul_m(m.forward().y().read()))
                 .fadd(x(d[0]).fmul_m(m.forward().x().read())).to_f32();
             let v = intel_can_see_entity_with_lights(ped.intelligence().read(), self.target().get().ptr(), 1);
-            if gt(st0(v), x(rdata::ZERO.get())) && gt(x(dot), x(g::<f32>(0xC0B034).read())) {
+            if gt(st0(v), x(rdata::ZERO.get())) && gt(x(dot), x(THRESHOLD_DOT_PRODUCT.get())) {
                 store_pos();
             }
         }
@@ -794,7 +810,7 @@ impl TaskComplexKillPedOnFootStealth {
         }
         ped_say(ped.ptr(), 0xCE, 0, 1.0, 0, 0, 0);
         let range = x(self.target_pos().z().read());
-        let lim = x(g::<f32>(0x86DB14).read());
+        let lim = x(MINUS_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_9.get());
         if gt(range, lim) && !sub().is_null() && task_get_type(sub()) != 0x3A7 && abortable() {
             return crate::common::new_task(0x1C, |m| {
                 investigate_disturbance_ctor(m, self.target_pos().ptr(), self.target().get().ptr())
@@ -970,7 +986,7 @@ impl TaskComplexSunbathe {
         if self.block_loaded(0x24) {
             let r = rand_at(0x639DD1) & 0xFFFF;
             self.bathing_timer().start_time().write(sa_core::timer::TIME_MS.get());
-            let t = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x86E668).read()));
+            let t = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(MINUS_EIGHTY_THOUSAND.get()));
             self.bathing_timer().interval().write(20000 - t);
             self.bathing_timer().started().write(true);
             self.bathing().write(true);
@@ -1275,7 +1291,7 @@ impl TaskSimpleGoToPointFine {
            preserve = "ecx", route = "L2", hazards = "none",
            note = "TrackEntity::ControlSubTask reads ECX (this) after the call (0x66376C)")]
     pub fn set_target_pos(self, px: f32, py: f32, pz: f32) {
-        let c = x(g::<f32>(0x86FC78).read());
+        let c = x(HALF_AT_86FC78.get());
         let ne = |off: isize, v: X87| fcom_ne(x(rd::<f32>(self.ptr(), off)), v);
         if ne(0xC, x(px)) || ne(0x10, x(py)) || ne(0x14, x(pz)) || ne(0x18, c) {
             self.radius().write(c.to_f32());
@@ -1575,7 +1591,7 @@ pub fn hit_reaction_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
                 x(rd::<f32>(sp, 4)).fsub_m(rd::<f32>(pp, 4)).to_f32(),
             ];
             vector2d_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
-            let k = g::<f32>(0x858FC8).read();
+            let k = MINUS_FIVE_AT_858FC8.get();
             let f = CVector { x: x(v[0]).fmul_m(k).to_f32(), y: x(v[1]).fmul_m(k).to_f32(), z: 5.0 };
             ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & !1));
             physical_apply_move_force_5429f0(ped.ptr(), f);
@@ -1754,12 +1770,12 @@ impl PedGroupDefaultTaskAllocatorChat {
         for &i in &list[..n] {
             let m = rd::<GPtr<u8>>(group, 0xC + i as isize * 4);
             let go = crate::common::new_task(0x28, |t| {
-                let (a, b) = (g::<f32>(0x86FC84).read(), g::<f32>(0x86FC88).read());
+                let (a, b) = (HALF_AT_86FC84.get(), TWO_AT_86FC88.get());
                 go_to_point_and_stand_still_ctor(t, 4, entity_pos(m).cast(), a, b, 0, 0)
             });
             sequence_add_task(seq(i), go);
             let h = crate::common::new_task(0x18, |t| {
-                achieve_heading_ctor(t, rd::<f32>(m, 0x558), g::<u32>(0x86FC7C).read(), g::<u32>(0x86FC80).read())
+                achieve_heading_ctor(t, rd::<f32>(m, 0x558), HEADING_A.get(), HEADING_B.get())
             });
             sequence_add_task(seq(i), h);
             wr::<u32>(seq(i), 0x30, 1);

@@ -17,6 +17,7 @@ use crate::views::{AeCollisionAudioEntity, AeDoorAudioEntity, AeExplosionAudioEn
 use sa_ped::views::AeSound;
 use sa_core::view::View;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -52,8 +53,6 @@ orig! {
 /// `CAECollisionAudioEntity` sound-id ranges per surface: 16-byte rows `{ .., +0 min, +4 max, .. }` at
 /// 0x8AD908 (`.data`).
 const COLLISION_SOUND_RANGES: usize = 0x8AD908;
-/// 1.0f (`.rdata`)
-const FLT_1: usize = 0x858624;
 
 /// Stops and forgets the `CAESound*` stored at `this + off` and clears it.
 pub fn stop_sound_field(this: GPtr<u8>, off: isize) {
@@ -428,7 +427,7 @@ impl AeExplosionAudioEntity {
         if v.fcom(x(zero)).test_any(0x41) {
             return;
         }
-        let t = v.fsub_m(g::<f32>(FLT_1).read());
+        let t = v.fsub_m(ONE.get());
         let r = if t.fcom(x(zero)).test_any(0x41) {
             zero
         } else {

@@ -15,11 +15,10 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::views::TaskComplexFollowNodeRouteFlags;
+use sa_pop::pathfind::FORBIDDEN_NONE;
 
 /// `CTaskComplexFollowNodeRoute` vtable (0x8700A8).
 const VT_FOLLOW_NODE_ROUTE: u32 = 0x8700A8;
-/// The dword the constructor copies into +0x28 (0x8A5F44, an empty-node-address constant).
-const EMPTY_NODE_ADDRESS: usize = 0x8A5F44;
 
 use crate::bindings::point_route_new;
 use crate::bindings::task_complex_ctor;
@@ -92,7 +91,7 @@ impl TaskComplexFollowNodeRoute {
         }
         self.node_route().write(nr);
         self.curr_node().area_id().write(0xFFFF);
-        wr::<u32>(self.ptr(), 0x28, g::<u32>(EMPTY_NODE_ADDRESS).read());
+        wr::<u32>(self.ptr(), 0x28, FORBIDDEN_NONE.get());
         self.into()
     }
 }

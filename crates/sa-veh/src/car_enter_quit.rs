@@ -8,7 +8,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, rd, x, xi};
+use crate::common::{rd, x, xi};
 
 use sa_world::bindings::get_pad_from_player;
 use sa_world::bindings::pad_get_ped_walk_left_right;
@@ -18,6 +18,7 @@ use sa_core::bindings::general_get_radian_angle_between_points as get_radian_ang
 use sa_world::views::Vehicle;
 use sa_input::views::Pad;
 use sa_core::views::MatrixLink;
+use sa_pop::globals::CAM_ORIENTATION;
 orig! {
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
@@ -117,7 +118,7 @@ pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GP
     let ud = xi(i32::from(pad_get_ped_walk_up_down(pad))).to_f32();
     let lr = xi(i32::from(pad_get_ped_walk_left_right(pad))).to_f32();
     let mut ang = X87::from_f64_exact(get_radian_angle_between_points(0.0, 0.0, x(lr).fchs().to_f32(), ud).to_f64())
-        .fsub_m(g::<f32>(0xB6_F178).read());
+        .fsub_m(CAM_ORIENTATION.get());
     let mag = x(ud).fmul_m(ud).fadd(x(lr).fmul_m(lr)).fsqrt().fmul_m(ONE_OVER_128.get());
     if !ang.fcom(x(a).fadd_m(f(PI))).test_any(0x41) {
         ang = ang.fsub_m(f(TWO_PI));

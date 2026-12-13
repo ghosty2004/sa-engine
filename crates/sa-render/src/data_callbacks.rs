@@ -12,24 +12,30 @@ use crate::common::{g, rd, wr};
 use sa_core::bindings::crt_strncpy;
 use sa_rwcore::bindings::{frame_get_ltm, rp_geometry_lock, rp_geometry_unlock, rw_stream_write};
 use sa_core::views::RpClump;
+use crate::render_buffer_store::CAMERA_POSN;
 
 orig! {
     /// A pipeline's instance callback `(object, instance data, reinstance)`
     fn call_instance_cb(f: u32, obj: GPtr<u8>, data: GPtr<u8>, reinstance: u32) -> u32 = cdecl dyn => unported;
 }
 
-/// The memory destination of `JPegCompressScreenToBuffer`: the caller's buffer pointer, its size and the bytes
-/// copied so far.
-const MEM_BUFFER: usize = 0xC0_2B78;
-const MEM_BUFFER_SIZE: usize = 0xC0_2B7C;
-const MEM_PROCESSED: usize = 0xC0_2B80;
+sa_core::globals! {
+    list GLOBALS;
+    /// `Buffer`
+    pub(crate) static MEM_BUFFER @ 0xC02B78: u32 = 0;
+    /// `BufferSize`
+    pub(crate) static MEM_BUFFER_SIZE @ 0xC02B7C: u32 = 0;
+    /// `TotalProcessed`
+    pub(crate) static MEM_PROCESSED @ 0xC02B80: u32 = 0;
+}
+
 /// The libjpeg work buffer shared with the file destination (0xBD0B78) and its size.
 const WORK_BUFFER: usize = 0xBD_0B78;
 const WORK_SIZE: u32 = 0x3_2000;
 
 /// The caller's buffer at the bytes copied so far.
 fn mem_cursor() -> GPtr<u8> {
-    GPtr::from_addr(g::<u32>(g::<u32>(MEM_BUFFER).read() as usize).read().wrapping_add(g::<u32>(MEM_PROCESSED).read()) as usize)
+    GPtr::from_addr(g::<u32>(MEM_BUFFER.get() as usize).read().wrapping_add(MEM_PROCESSED.get()) as usize)
 }
 
 fn copy_from_work(dst: GPtr<u8>, n: u32) {
@@ -45,8 +51,8 @@ fn copy_from_work(dst: GPtr<u8>, n: u32) {
 #[hook(addr = 0x5D0280, conv = cdecl, name = "FUN_005d0280", expect = "A1 80 2B C0 00 56 8B 35 7C 2B C0 00",
        unverified = "frontier2-game1", route = "L2", hazards = "heap-writes")]
 pub fn jpeg_mem_empty_output_buffer(cinfo: GPtr<u8>) -> u8 {
-    let done = g::<u32>(MEM_PROCESSED);
-    if done.read().wrapping_add(WORK_SIZE) < g::<u32>(MEM_BUFFER_SIZE).read() {
+    let done = MEM_PROCESSED.ptr();
+    if done.read().wrapping_add(WORK_SIZE) < MEM_BUFFER_SIZE.get() {
         copy_from_work(mem_cursor(), WORK_SIZE);
         done.write(done.read().wrapping_add(WORK_SIZE));
     }
@@ -62,8 +68,8 @@ pub fn jpeg_mem_empty_output_buffer(cinfo: GPtr<u8>) -> u8 {
        unverified = "frontier2-game1", route = "L2", hazards = "heap-writes")]
 pub fn jpeg_mem_term_destination(cinfo: GPtr<u8>) {
     let n = rd::<u32>(GPtr::from_addr(rd::<u32>(cinfo, 0x18) as usize), 0).wrapping_sub(WORK_BUFFER as u32);
-    let done = g::<u32>(MEM_PROCESSED);
-    if done.read().wrapping_add(n) < g::<u32>(MEM_BUFFER_SIZE).read() {
+    let done = MEM_PROCESSED.ptr();
+    if done.read().wrapping_add(n) < MEM_BUFFER_SIZE.get() {
         copy_from_work(mem_cursor(), n);
         done.write(done.read().wrapping_add(WORK_SIZE));
     }
@@ -141,7 +147,7 @@ pub fn spec_mat_stream_write(s: GPtr<u8>, len: u32, material: GPtr<u8>, _offset:
 pub fn vehicle_visibility_cb(clump: GPtr<u8>) -> u32 {
     let rp_clump = RpClump::from(clump);
     let ltm = frame_get_ltm(rp_clump.object().parent().read());
-    let cam = GPtr::<u8>::from_addr(g::<u32>(CAMERA_POSN).read() as usize);
+    let cam = GPtr::<u8>::from_addr(CAMERA_POSN.ptr().cast::<u32>().read() as usize);
     let dx = x(rd::<f32>(ltm, 0x30)).fsub_m(rd::<f32>(cam, 0));
     let dy = x(rd::<f32>(ltm, 0x34)).fsub_m(rd::<f32>(cam, 4));
     let dz = x(rd::<f32>(ltm, 0x38)).fsub_m(rd::<f32>(cam, 8));
@@ -152,7 +158,6 @@ pub fn vehicle_visibility_cb(clump: GPtr<u8>) -> u32 {
     crate::visibility_access::frustum_sphere_cb(clump)
 }
 
-const CAMERA_POSN: usize = 0xC8_8050;
 const VEHICLE_DRAW_DIST_SQ: usize = 0xC8_803C;
 
 /// The geometry flag that marks a tristrip geometry, and the flag of native geometries.

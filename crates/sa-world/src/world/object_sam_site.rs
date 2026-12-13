@@ -45,9 +45,14 @@ orig! {
     fn v_set_is_static(e: GPtr<u8>, v: u8) = thiscall vslot 0x10 => unported;
 }
 
-/// `bAircraftCarrierSamSiteDisabled` (0x8D0A24) and `bArea51SamSiteDisabled` (0xBB4A72), bytes.
-const SAM_CARRIER_OFF: usize = 0x8D_0A24;
-const SAM_AREA51_OFF: usize = 0xBB_4A72;
+sa_core::globals! {
+    list GLOBALS;
+    /// `bAircraftCarrierSamSiteDisabled`
+    pub(crate) static SAM_CARRIER_OFF @ 0x8D0A24: u8 = 1;
+    /// `bArea51SamSiteDisabled`
+    pub(crate) static SAM_AREA51_OFF @ 0xBB4A72: u8 = 0;
+}
+
 /// `g_fxMan`
 const FX_MAN: usize = 0xA9_AE80;
 
@@ -94,9 +99,9 @@ pub fn object_process_sam_site_behaviour(this: Object) {
     }
     let me = pos(this.into());
     let off = if !x(rd::<f32>(me, 0)).fcom(x(F_M1000)).test_parity(0x05) {
-        g::<u8>(SAM_CARRIER_OFF).read()
+        SAM_CARRIER_OFF.get()
     } else {
-        g::<u8>(SAM_AREA51_OFF).read()
+        SAM_AREA51_OFF.get()
     };
     if off != 0 {
         return;

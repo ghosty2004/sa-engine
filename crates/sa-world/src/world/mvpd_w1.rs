@@ -30,6 +30,27 @@ use sa_core::shared_globals::CUTSCENE_PROCESSING;
 use sa_core::timer::CODE_PAUSE;
 use sa_core::timer::USER_PAUSE;
 use sa_core::game::MENU_ACTIVE;
+use sa_core::rdata::TWO_HUNDRED_THIRTY;
+use sa_core::rdata::ONE_OVER_640;
+use sa_core::rdata::ONE_OVER_448;
+use sa_core::rdata::EIGHTY_FIVE;
+use sa_core::rdata::ONE_HUNDRED_FIFTY_FIVE;
+use sa_core::rdata::THREE_THOUSAND;
+use sa_core::rdata::ONE_HUNDRED_TWENTY_SEVEN_POINT_5;
+use sa_core::rdata::SIXTY_THREE_POINT_75;
+use crate::globals::REPLAY_ENABLED;
+use crate::globals::REC_POS;
+use crate::globals::REC_BASE;
+use sa_core::mvpb_app::LOAD_MONITOR;
+use sa_anim::globals::PROCESS_CUTSCENE_ONLY;
+use crate::globals::FORCE_PROCESS_CONTROL;
+use crate::physical::shared::MOVING_LIST_HEAD;
+use crate::world::object::OBJECTS_WITH_CONTROL_CODE;
+use crate::globals::VIDEO_CAM;
+use crate::globals::LIFT_CAM;
+use sa_core::shared_globals::INTERPOLATION_VALUE;
+use sa_core::shared_globals::NEW_WEATHER_TYPE;
+use sa_core::shared_globals::OLD_WEATHER_TYPE;
 orig! {
     /// `CEventGlobalGroup::AddEventsToPed(CPed*)` (0x4AB9C0, `ret 4`)
     fn add_events_to_ped(grp: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x4AB9C0 => unported;
@@ -73,12 +94,11 @@ orig! {
     fn world_remove_fallen_cars() = cdecl 0x565E80 => unported;
 }
 
-/// `CWorld::ms_listMovingEntityPtrs` head (0xB9ACC8)
-const MOVING_LIST: usize = 0xB9ACC8;
-/// `CWorld::ms_listObjectsWithControlCode` head (0xB9ACCC)
-const CONTROL_CODE_LIST: usize = 0xB9ACCC;
-/// `g_LoadMonitor` (0xB72978)
-const LOAD_MONITOR: usize = 0xB72978;
+sa_core::globals! {
+    list GLOBALS;
+    /// `s_FrameRecordCounter`
+    pub(crate) static FRAME_RECORD_COUNTER @ 0x97FB40: u32 = 0;
+}
 
 use crate::world::common::entity_type as ent_type;
 
@@ -164,7 +184,7 @@ fn process_control_or_remove(e: GPtr<u8>) {
        route = "L3-only", hazards = "heap-writes",
        recs = "grove-walk", note = "drives the whole frame: every call is a nested catalogued function")]
 pub fn world_process() {
-    walk(MOVING_LIST, |e| {
+    walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
         if ent_type(e) == 3 {
             let grp = get_event_global_group();
             add_events_to_ped(grp, e);
@@ -184,7 +204,7 @@ pub fn world_process() {
         prune_all_references_in_world();
     }
 
-    if g::<u8>(0xB7CD6D).read() != 0 && CUTSCENE_RUNNING.get() != 0 {
+    if PROCESS_CUTSCENE_ONLY.get() != 0 && CUTSCENE_RUNNING.get() != 0 {
         for i in 0..50usize {
             let e = g::<GPtr<u8>>(0xBC3F18 + 4 * i).read();
             if e.is_null() || rd::<u32>(e, 0xB0) == 0 {
@@ -198,21 +218,21 @@ pub fn world_process() {
         return;
     }
 
-    walk(MOVING_LIST, |e| {
+    walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
         if rd::<u32>(e, 0x1C) & 0x800 == 0 {
             entity_update_anim(e);
         }
     });
-    walk(MOVING_LIST, process_control_or_remove);
-    g::<u8>(0xB7CD6E).write(1);
-    walk(MOVING_LIST, |e| {
+    walk(MOVING_LIST_HEAD.ptr().addr(), process_control_or_remove);
+    FORCE_PROCESS_CONTROL.set(1);
+    walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
         if (rd::<u32>(e, 0x1C) >> 6) & 1 != 0 {
             process_control_or_remove(e);
         }
     });
-    g::<u8>(0xB7CD6E).write(0);
-    walk(CONTROL_CODE_LIST, object_process_control_logic);
-    load_monitor_start_timer(GPtr::from_addr(LOAD_MONITOR), 1);
+    FORCE_PROCESS_CONTROL.set(0);
+    walk(OBJECTS_WITH_CONTROL_CODE.ptr().addr(), object_process_control_logic);
+    load_monitor_start_timer(LOAD_MONITOR.ptr().cast(), 1);
 
     let not_skipped = |e: GPtr<u8>| (rd::<u32>(e, 0x1C) >> 5) & 1 == 0;
     let mark_10 = |e: GPtr<u8>| {
@@ -225,13 +245,13 @@ pub fn world_process() {
         }
     };
     if REPLAY_MODE.get() == 1 {
-        walk(MOVING_LIST, |e| {
+        walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
             wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) | 0x20);
             update_rw_matrix_and_frame(e);
         });
     } else {
         NO_MORE_COLLISION_TORQUE.set(0);
-        walk(MOVING_LIST, |e| {
+        walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
             if not_skipped(e) {
                 v_process_collision(e);
                 update_rw_matrix_and_frame(e);
@@ -239,14 +259,14 @@ pub fn world_process() {
         });
         NO_MORE_COLLISION_TORQUE.set(1);
         for _ in 0..4 {
-            walk(MOVING_LIST, |e| {
+            walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
                 if not_skipped(e) {
                     v_process_collision(e);
                     update_rw_matrix_and_frame(e);
                 }
             });
         }
-        walk(MOVING_LIST, |e| {
+        walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
             if mark_10(e) {
                 v_process_collision(e);
                 update_rw_matrix_and_frame(e);
@@ -254,7 +274,7 @@ pub fn world_process() {
             }
         });
         SECOND_SHIFT.set(0);
-        walk(MOVING_LIST, |e| {
+        walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
             if not_skipped(e) {
                 v_process_shift(e);
                 update_rw_matrix_and_frame(e);
@@ -262,7 +282,7 @@ pub fn world_process() {
             }
         });
         SECOND_SHIFT.set(1);
-        walk(MOVING_LIST, |e| {
+        walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
             if !not_skipped(e) {
                 return;
             }
@@ -283,12 +303,12 @@ pub fn world_process() {
             physical_apply_turn_speed(e);
         });
     }
-    load_monitor_end_timer(GPtr::from_addr(LOAD_MONITOR), 1);
+    load_monitor_end_timer(LOAD_MONITOR.ptr().cast(), 1);
     vehicle_recording_save_or_retrieve();
     let dt = x(TIME_STEP.get()).fmul_m(ONE_FIFTIETH.get()).to_f32();
     ik_chain_manager_update(GPtr::from_addr(0xC15448), dt);
     world_process_attached_entities();
-    walk(MOVING_LIST, |e| {
+    walk(MOVING_LIST_HEAD.ptr().addr(), |e| {
         if ent_type(e) != 3 {
             return;
         }
@@ -364,10 +384,6 @@ orig! {
     fn clump_get_main_partial_association(c: GPtr<u8>) -> GPtr<u8> = cdecl 0x4D69A0 => unported;
 }
 
-/// `CReplay::Record.m_nOffset` (0x97FB70): write position in the current buffer
-const REC_POS: usize = 0x97FB70;
-/// `CReplay::Record.m_pBase` (0x97FB74): the current buffer
-const REC_BASE: usize = 0x97FB74;
 /// `ControlsManager` (0xB70198)
 const CONTROLS_MANAGER: usize = 0xB70198;
 
@@ -394,7 +410,7 @@ pub fn replay_update() {
     match REPLAY_MODE.get() {
         0 => {
             let now = TIME_MS.get();
-            let last = g::<u32>(0x97FB40);
+            let last = FRAME_RECORD_COUNTER.ptr();
             if now.wrapping_sub(last.read()) > 0x1A {
                 last.write(now);
                 replay_record_this_frame_o();
@@ -403,7 +419,7 @@ pub fn replay_update() {
         1 => replay_play_back_this_frame(),
         _ => {}
     }
-    if g::<u8>(0xC3EFAB).read() != 0 || g::<u8>(0x8A6160).read() == 0 {
+    if g::<u8>(0xC3EFAB).read() != 0 || REPLAY_ENABLED.get() == 0 {
         return;
     }
     let cm = GPtr::<u8>::from_addr(CONTROLS_MANAGER);
@@ -444,8 +460,8 @@ pub fn replay_display() {
     let w = RS_MAXIMUM_WIDTH.get();
     let h = RS_MAXIMUM_HEIGHT.get();
     let k = ONE_AND_A_HALF.get();
-    let sy = xi(h).fmul_m(g::<f32>(0x859524).read()).fmul_m(k).to_f32();
-    let sx = xi(w).fmul_m(g::<f32>(0x859520).read()).fmul_m(k).to_f32();
+    let sy = xi(h).fmul_m(ONE_OVER_448.get()).fmul_m(k).to_f32();
+    let sx = xi(w).fmul_m(ONE_OVER_640.get()).fmul_m(k).to_f32();
     font_set_scale(sx.to_bits(), sy.to_bits());
     font_set_orientation(1);
     font_set_background(0, 0);
@@ -466,12 +482,12 @@ pub fn replay_display() {
 
 /// The replay buffer byte pointer at the current write position.
 fn rec_ptr() -> GPtr<u8> {
-    GPtr::from_addr(g::<u32>(REC_BASE).read().wrapping_add(g::<u32>(REC_POS).read()) as usize)
+    GPtr::from_addr(REC_BASE.get().wrapping_add(REC_POS.get()) as usize)
 }
 
 /// Advances the write position.
 fn rec_advance(n: u32) {
-    let p = g::<u32>(REC_POS);
+    let p = REC_POS.ptr();
     p.write(p.read().wrapping_add(n));
 }
 
@@ -547,7 +563,7 @@ pub fn replay_record_this_frame() {
             size += 0x1C;
         }
     }
-    let pos = g::<u32>(REC_POS).read();
+    let pos = REC_POS.get();
     if pos.wrapping_add(size).wrapping_add(0x14) > 0x18690 {
         wr::<u8>(rec_ptr(), 0, 0);
         let slot = g::<u8>(0x97FB78);
@@ -557,8 +573,8 @@ pub fn replay_record_this_frame() {
         slot.write(next);
         g::<u8>(0x97FB7C + next as usize).write(2);
         let base = 0x97FB88u32 + 0x186A0 * next as u32;
-        g::<u32>(REC_BASE).write(base);
-        g::<u32>(REC_POS).write(0);
+        REC_BASE.set(base);
+        REC_POS.set(0);
         g::<u8>(base as usize).write(0);
         replay_mark_everything_as_new();
     }
@@ -584,9 +600,9 @@ pub fn replay_record_this_frame() {
     // block 7
     let b = rec_ptr();
     wr::<u8>(b, 0, 7);
-    wr::<u8>(b, 1, g::<u8>(0xC81320).read());
-    wr::<u8>(b, 2, g::<u8>(0xC8131C).read());
-    wr::<u32>(b, 4, g::<u32>(0xC8130C).read());
+    wr::<u8>(b, 1, OLD_WEATHER_TYPE.ptr().cast::<u8>().read());
+    wr::<u8>(b, 2, NEW_WEATHER_TYPE.ptr().cast::<u8>().read());
+    wr::<u32>(b, 4, INTERPOLATION_VALUE.ptr().cast::<u32>().read());
     rec_advance(8);
     // block 9: time
     let b = rec_ptr();
@@ -688,9 +704,9 @@ pub fn replay_record_this_frame() {
     wr::<u8>(b, 0, 0xC);
     wr::<u32>(b, 4, g::<u32>(0xB6F084).read());
     wr::<u32>(b, 8, g::<u32>(0xB6F154).read());
-    let f = (rd::<u8>(b, 0xD) & !1) | (g::<u8>(0xC7C70C).read() & 1);
+    let f = (rd::<u8>(b, 0xD) & !1) | (VIDEO_CAM.get() & 1);
     wr::<u8>(b, 0xD, f);
-    let f = (f & !2) | ((g::<u8>(0xC7C70D).read() << 1) & 2);
+    let f = (f & !2) | ((LIFT_CAM.get() << 1) & 2);
     wr::<u8>(b, 0xD, f);
     wr::<u8>(b, 0xC, g::<u8>(0xB72914).read());
     rec_advance(0x10);
@@ -732,9 +748,9 @@ pub fn replay_store_ped_animation(ped: Ped, st: GPtr<u8>) {
     let two = TWO.get();
     let three = THREE.get();
     let four = FOUR.get();
-    let kt = g::<f32>(0x859C20).read();
-    let ks = g::<f32>(0x85989C).read();
-    let kb = g::<f32>(0x859C1C).read();
+    let kt = SIXTY_THREE_POINT_75.get();
+    let ks = EIGHTY_FIVE.get();
+    let kb = ONE_HUNDRED_TWENTY_SEVEN_POINT_5.get();
     if a.is_null() {
         wr::<u16>(st, 0, 3);
         wr::<u8>(st, 2, 0);
@@ -838,15 +854,15 @@ pub fn garages_print_messages() {
         MESSAGE_ID_STRING.ptr().cast::<u8>().write(0);
         return;
     }
-    let sw = g::<f32>(0x859520).read();
-    let sh = g::<f32>(0x859524).read();
+    let sw = ONE_OVER_640.get();
+    let sh = ONE_OVER_448.get();
     let sy = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(sh).fmul_m(ONE_AND_TWO_FIFTHS.get()).to_f32();
     let sx = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(sw).fmul_m(HALF.get()).to_f32();
     font_set_scale(sx.to_bits(), sy.to_bits());
     font_set_proportional(1);
     font_set_background(0, 0);
     let w = xi(RS_MAXIMUM_WIDTH.get());
-    font_set_centre_size(w.fsub(x(sw).fmul(w).fmul_m(g::<f32>(0x858F80).read())).to_f32());
+    font_set_centre_size(w.fsub(x(sw).fmul(w).fmul_m(TWO_HUNDRED_THIRTY.get())).to_f32());
     font_set_orientation(0);
     font_set_font_style(2);
     let mut tmp = 0u32;
@@ -870,7 +886,7 @@ pub fn garages_print_messages() {
     } else {
         text_get(text, key)
     };
-    let py = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(sh).fmul_m(g::<f32>(0x859990).read()).to_f32();
+    let py = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(sh).fmul_m(ONE_HUNDRED_FIFTY_FIVE.get()).to_f32();
     let px = xi(RS_MAXIMUM_WIDTH.get() / 2).to_f32();
     font_print_string(px, py, s);
 }
@@ -879,7 +895,7 @@ pub fn garages_print_messages() {
 /// below -3000 become -3000, [2] not below 3000 becomes 2999, [1] above 3000 becomes 2999 (NaN kept).
 fn clamp_world_rect(r: &mut [f32; 4]) {
     let lo = MINUS_THREE_THOUSAND.get();
-    let hi = g::<f32>(0x859A94).read();
+    let hi = THREE_THOUSAND.get();
     if !x(r[0]).fcom(x(lo)).test_parity(5) {
         r[0] = f32::from_bits(0xC53B_8000);
     }

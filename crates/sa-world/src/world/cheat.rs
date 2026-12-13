@@ -19,6 +19,9 @@ use sa_core::timer::TIME_SCALE;
 
 pub use sa_core::shared_globals::{CHEATS_ACTIVE, NUM_CHEATS};
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::shared_globals::CHEAT_FUNCTIONS;
+use crate::globals::WIND;
+use sa_core::shared_globals::RAIN;
 /// "I do as I please": no crime is reported while it is on.
 pub const NEVER_WANTED: usize = 0x41;
 
@@ -26,16 +29,14 @@ sa_core::globals! {
     list GLOBALS;
     /// `CCheat::m_CheatString`
     pub static CHEAT_STRING @ 0x969110: [u8; 30] = [0; 30];
+    /// `m_aCheatHashKeys`
+    pub(crate) static CHEAT_HASH_KEYS @ 0x8A5CC8: u32 = 0xDE4B237D;
 }
 
 pub fn is_active(cheat: usize) -> bool {
     CHEATS_ACTIVE.place::<Array<Field<u8>, NUM_CHEATS>>().at(cheat).read() != 0
 }
 
-/// `CCheat::m_aCheatFunctions` (.data, filled by the image: addresses of the cheat functions)
-const CHEAT_FUNCTIONS: usize = 0x8A5B58;
-/// `CCheat::m_aCheatHashKeys`
-const CHEAT_HASH_KEYS: usize = 0x8A5CC8;
 /// `CPad::NewKeyState.standardKeys` / `OldKeyState.standardKeys` (int16[256])
 const NEW_STANDARD_KEYS: usize = 0xB731A8;
 const OLD_STANDARD_KEYS: usize = 0xB72F38;
@@ -91,7 +92,7 @@ pub fn is_zone_streaming_allowed() -> u8 {
 /// `CCheat::ApplyCheat(eCheats)` (0x438370): the cheat's function (tail jump) or a toggle.
 #[hook(addr = 0x438370, conv = cdecl, name = "CCheat::ApplyCheat", expect = "8B 44 24 04 8B 0C 85 58 5B 8A 00")]
 pub fn apply_cheat(i: i32) {
-    let f = g::<u32>(CHEAT_FUNCTIONS).wrapping_index(i).read();
+    let f = CHEAT_FUNCTIONS.ptr().cast::<u32>().wrapping_index(i).read();
     if f != 0 {
         call_cheat_fn(f);
         return;
@@ -149,13 +150,13 @@ pub fn add_to_cheat_string(c: u8) {
     let mut e = len;
     while e >= 6 {
         let key = key_gen_get_key(tp);
-        if let Some(i) = (0..NUM_CHEATS as i32).find(|&i| g::<u32>(CHEAT_HASH_KEYS).wrapping_index(i).read() == key) {
+        if let Some(i) = (0..NUM_CHEATS as i32).find(|&i| CHEAT_HASH_KEYS.ptr().wrapping_index(i).read() == key) {
             let active = CHEATS_ACTIVE.ptr().cast::<u8>().byte_add(i as isize);
             let label = if active.read() == 0 { 0x859080 } else { 0x859088 };
             let t = GPtr::<u8>::cast::<u16>(text_get(THE_TEXT.ptr().cast(), g(label)));
             hud_set_help_message(t.cast::<u8>(), 1, 0, 0);
             stats_increment_stat(0x89, f32::from_bits(0x3F80_0000));
-            let f = g::<u32>(CHEAT_FUNCTIONS).wrapping_index(i).read();
+            let f = CHEAT_FUNCTIONS.ptr().cast::<u32>().wrapping_index(i).read();
             HAS_PLAYER_CHEATED.set(1);
             if f != 0 {
                 call_cheat_fn(f);
@@ -281,8 +282,8 @@ pub fn dusk_cheat() {
 #[hook(addr = 0x439570, conv = cdecl, name = "CCheat::StormCheat", expect = "6A 10 E8 79 0F 2F 00")]
 pub fn storm_cheat() {
     weather_force_weather_now(0x10);
-    g::<u32>(0xC81324).write(0x3F80_0000);
-    g::<u32>(0xC812F0).write(0x3F80_0000);
+    RAIN.ptr().cast::<u32>().write(0x3F80_0000);
+    WIND.ptr().cast::<u32>().write(0x3F80_0000);
 }
 
 /// `CCheat::SandstormCheat` (0x439590): `ForceWeatherNow(19)`.

@@ -50,6 +50,14 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::players::GLOBALS,
     crate::clothes::GLOBALS,
     crate::misc::GLOBALS,
+    crate::damage::GLOBALS,
+    crate::ped_control::GLOBALS,
+    crate::clothes_builder::GLOBALS,
+    crate::ped_coll::GLOBALS,
+    crate::ped_kill_with_car::GLOBALS,
+    crate::player_target::GLOBALS,
+    crate::globals::GLOBALS,
+    crate::player_ctrl::GLOBALS,
 ];
 
 use sa_core::hooks::total;

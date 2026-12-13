@@ -17,23 +17,17 @@ use sa_world::bindings::placeable_allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::SIX_AT_86C6A8;
+use sa_world::globals::PED_NOMINAL_RADIUS;
+use sa_core::gameinit::INTERIOR_MAN;
 orig! {
     /// `InteriorManager_c::GetBoundingBox(CEntity*, CVector* corners)` (0x598090, `ret 8`)
     fn interior_manager_get_bounding_box(m: GPtr<u8>, e: GPtr<u8>, corners: GPtr<u8>) -> u8 = thiscall 0x598090 => unported;
 }
 
-/// `g_interiorMan` (`InteriorManager_c`)
-const INTERIOR_MANAGER: usize = 0xBAF670;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// 6.0: the bounding-box height above which an object's boxes and spheres are used
-const K_TALL: usize = 0x86C6A8;
-/// 1.0: the height band around `zPos`
-const K_BAND: usize = 0x858624;
-/// `CPedGeometryAnalyser::ms_fPedNominalRadius` (0.35)
-const PED_NOMINAL_RADIUS: usize = 0x8D22B0;
-
-use sa_core::field::gf;
 
 use sa_core::field::rd3f as v3;
 
@@ -88,7 +82,7 @@ fn x87_abs(v: X87) -> X87 {
 pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPtr<u8>, corners: GPtr<u8>) -> u8 {
     if rd::<u8>(entity, 0x36) & 7 == 1
         && rd::<u32>(entity, 0x1C) & 0x40_0000 != 0
-        && interior_manager_get_bounding_box(GPtr::from_addr(INTERIOR_MANAGER), entity, corners) != 0
+        && interior_manager_get_bounding_box(INTERIOR_MAN.ptr().cast(), entity, corners) != 0
     {
         for i in 0..4 {
             wr::<f32>(corners, 8 + 0xC * i, z_pos);
@@ -102,15 +96,15 @@ pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPt
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (i32::from(rd::<i16>(entity, 0x22)) as usize)).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
     let data = rd::<GPtr<u8>>(col, 0x2C);
-    let tall = !x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8)).fcom(x(gf(K_TALL))).test_any(0x41);
+    let tall = !x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 8)).fcom(x(SIX_AT_86C6A8.get())).test_any(0x41);
     let m = rd::<GPtr<u8>>(entity, 0x14);
     let mut min: [f32; 3];
     let mut max: [f32; 3];
     let n_boxes = || i32::from(rd::<i16>(data, 2));
     let n_spheres = || i32::from(rd::<i16>(data, 0));
     if rd::<u8>(entity, 0x36) & 7 == 4 && !data.is_null() && tall && (n_boxes() != 0 || n_spheres() != 0) {
-        let zmin = f32_of(x(z_pos).fsub_m(gf(K_BAND)));
-        let zmax = f32_of(x(z_pos).fadd_m(gf(K_BAND)));
+        let zmin = f32_of(x(z_pos).fsub_m(ONE.get()));
+        let zmax = f32_of(x(z_pos).fadd_m(ONE.get()));
         min = [f32::MAX; 3];
         max = [-f32::MAX; 3];
         let mut o1 = [0f32; 3];
@@ -163,7 +157,7 @@ pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPt
     }
 
     // 0x5F23D3: the nominal radius; min.x / min.y and max.x stay on the x87 stack.
-    let pr = gf(PED_NOMINAL_RADIUS);
+    let pr = PED_NOMINAL_RADIUS.ptr().cast::<f32>().read();
     let a = x(min[0]).fsub_m(pr);
     let b = x(min[1]).fsub_m(pr);
     min[2] = f32_of(x(min[2]).fsub_m(pr));

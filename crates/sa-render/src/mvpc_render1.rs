@@ -17,6 +17,14 @@ pub use crate::bindings::effect_2d_init as effect_pairs_reset_call;
 use sa_core::field::g;
 use sa_core::rdata::STR_PARTICLE;
 use sa_world::world::common::cam_pos as camera_pos;
+use sa_core::gameinit::STR_GRASS_PC;
+use sa_world::globals::SHADOW_STRENGTH;
+use sa_core::shared_globals;
+use sa_core::shared_globals::CHARSET_PIXELS;
+use sa_core::shared_globals::NUM_LIGHTS;
+use crate::shadows::EMPTY_BUNCH_LIST;
+pub use sa_world::globals::SHADOW_PED_TEX;
+use crate::pointlights::NUM_BRIGHT_LIGHTS;
 
 /// `CDraw::SetFOV(float)` (0x6FF410, cdecl): `CDraw::ms_fFOV` (0x8D5038) = fov. The store sits in a
 /// SecuROM fragment (0x401025, the target address de-obfuscated from `[0x15605DC] ^ [0x419F03]`);
@@ -167,7 +175,7 @@ orig! {
 #[hook(addr = 0x5DB940, conv = cdecl, name = "CPlantMgr::Shutdown", expect = "8B 0D 9C 39 C0 00",
        unverified = "frontier-rest-2", route = "split", hazards = "heap-writes", note = "exit path")]
 pub fn plant_mgr_shutdown() {
-    let mut e = g::<GPtr<u8>>(0xC0399C).read();
+    let mut e = shared_globals::CLOSE_HEAD.get();
     while !e.is_null() {
         let next = rd::<GPtr<u8>>(e, 0xC);
         crate::mvpb_r1::plant_col_ent_entry_release_entry(e);
@@ -198,7 +206,7 @@ pub fn plant_mgr_shutdown() {
             }
         }
     }
-    let txd = sa_core::bindings::find_txd_slot(g(0x86BF14));
+    let txd = sa_core::bindings::find_txd_slot(STR_GRASS_PC.ptr().cast());
     if txd != -1 {
         sa_core::bindings::remove_txd_slot(txd);
     }
@@ -219,8 +227,8 @@ pub fn custom_roadsign_mgr_shutdown() {
         g::<u32>(0xC3EF8C).write(0);
         sa_rwcore::bindings::rw_raster_unlock_palette(raster);
     }
-    if g::<u32>(0xC3EF88).read() != 0 {
-        g::<u32>(0xC3EF88).write(0);
+    if CHARSET_PIXELS.get() != 0 {
+        CHARSET_PIXELS.set(0);
         sa_rwcore::bindings::rw_raster_unlock(raster);
     }
     sa_rwcore::bindings::rw_texture_destroy(tex.read());
@@ -269,7 +277,7 @@ pub fn shadows_init() {
         g::<u32>(a).write(0);
         a += 0x40;
     }
-    g::<u32>(0xC403D8).write(0xC40DF0);
+    EMPTY_BUNCH_LIST.set(0xC40DF0);
     let mut a = 0xC40E44usize;
     while a < 0xC4A01C {
         g::<u32>(a).write((a + 0x14) as u32);
@@ -323,7 +331,7 @@ pub fn special_fx_init() {
         g::<u32>(a).write(0);
         a += 0x54;
     }
-    g::<u32>(0xC7C6FC).write(0);
+    NUM_BRIGHT_LIGHTS.set(0);
     NUM_SHINY_TEXTS.ptr().cast::<u32>().write(0);
     markers_init();
     checkpoints_init();
@@ -371,7 +379,7 @@ pub fn bright_lights_register_one(
     colour: u32, a: u32, b: u32, c: u32,
 ) {
     let col = colour as u8;
-    let n = g::<i32>(0xC7C6FC).read();
+    let n = NUM_BRIGHT_LIGHTS.ptr().cast::<i32>().read();
     if col == 0 || n >= 0x20 {
         return;
     }
@@ -388,7 +396,7 @@ pub fn bright_lights_register_one(
     e.num_lod_children_rendered().write((a as u8) as i8);
     wr::<u8>(e.into(), 0x36, b as u8);
     wr::<u8>(e.into(), 0x37, c as u8);
-    g::<i32>(0xC7C6FC).write(n + 1);
+    NUM_BRIGHT_LIGHTS.ptr().cast::<i32>().write(n + 1);
 }
 
 /// `CShinyTexts::RegisterOne(CVector c0, c1, c2, c3, float u0, v0, u1, v1, u2, v2, u3, v3, u8 type, u8
@@ -466,7 +474,6 @@ sa_core::globals! {
     pub static TEX_FINISH_FLAG @ 0x872A04: [u8; 11] = *b"finishFlag\0";
     /// `RpClumpGetBoundingSphere`'s "use the LTM" flag (byte 0x8D60BC).
     pub static SPHERE_USE_LTM @ 0x8D60BC: u8 = 1;
-    pub static SHADOW_PED_TEX @ 0xC403E4: u32 = 0;
     pub static NUM_SHINY_TEXTS @ 0xC7C6F8: i32 = 0;
 }
 
@@ -779,9 +786,9 @@ pub fn shadows_store_shadow_for_ped_object(ped: GPtr<u8>, disp_x: u32, disp_y: u
     let dist = X87::from_f32(d2f).fsqrt();
     let half = X87::from_f32(g::<f32>(0x8D5240).read()).fmul_m(f32::from_bits(0x3F00_0000));
     let i = if !crate::common::jp(dist, half, 5) {
-        g::<u32>(0xB7C4E8).read()
+        SHADOW_STRENGTH.get()
     } else {
-        let w = X87::from_i32(i32::from(g::<i16>(0xB7C4E8).read()));
+        let w = X87::from_i32(i32::from(SHADOW_STRENGTH.ptr().cast::<i16>().read()));
         crate::common::ftol32(dist.fsub(half).fdiv(half).fsubr_m(f32::from_bits(0x3F80_0000)).fmul(w)) as u32
     };
     let px = X87::from_f32(crate::common::rd::<f32>(pp, 0)).fadd_m(f32::from_bits(disp_x)).to_f32();
@@ -814,7 +821,7 @@ pub fn point_lights_generate_lights_affecting_object(pos: GPtr<f32>, total: GPtr
     let mut result = f32::from_bits(0x3F80_0000);
     let kf = |b: u32| f32::from_bits(b);
     let mut i: i16 = 0;
-    while i32::from(i) < g::<i32>(0xC3F0D0).read() {
+    while i32::from(i) < NUM_LIGHTS.get() {
         let l = g::<u8>(0xC3F0E0).byte_add(isize::from(i) * 0x30);
         i = i.wrapping_add(1);
         let lf = |o: isize| crate::common::rd::<f32>(l, o);

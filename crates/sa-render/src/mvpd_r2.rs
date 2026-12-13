@@ -21,6 +21,10 @@ use sa_core::bindings::world_get_is_line_of_sight_clear as is_line_of_sight_clea
 use crate::bindings::create_number_of_birds as create_number_of_birds_o;
 use sa_core::bindings::random_float_in_range;
 use sa_core::shared_globals::CAM_ENTITY;
+use crate::globals::STREAM_AFTER_RAIN_TIMER;
+use sa_core::timer::FRAME_COUNTER;
+use sa_world::globals::WIND;
+use sa_core::shared_globals::RAIN;
 
 const BIRDS: usize = 0xC6A8B0;
 
@@ -189,7 +193,7 @@ pub fn birds_update() {
         if hour >= 0x16 || hour <= 5 {
             break 'spawn;
         }
-        if g::<u32>(0xB7CB4C).read() & 0x1FF != 6 {
+        if FRAME_COUNTER.get() & 0x1FF != 6 {
             break 'spawn;
         }
         let mut n = random_int_in_range(1, 7 - nb);
@@ -243,7 +247,7 @@ pub fn birds_update() {
         let ty = x(f32::from_bits(f[1])).fmul_m(k(0x4100_0000)).fadd_m(c[1]).to_f32().to_bits();
         create_number_of_birds_o(px, py, height.to_bits(), tx, ty, height.to_bits(), (n as u32) as i32, (kind as u32) as i32, 1);
     }
-    let i = (g::<u32>(0xB7CB4C).read() % 6) as isize;
+    let i = (FRAME_COUNTER.get() % 6) as isize;
     let b = g::<u8>(BIRDS).byte_add(i * 0x44);
     if rd::<u8>(b, 0x3F) == 1 {
         let dy = x(rd::<f32>(b, 4)).fsub_m(c[1]);
@@ -514,9 +518,6 @@ orig! {
     fn car_has_roof(v: GPtr<u8>) -> u8 = thiscall 0x6D25D0 => unported;
 }
 
-/// `CWeather::Rain` (f32)
-const RAIN: usize = 0xC81324;
-
 /// `CWeather::AddRain()` (0x72A9A0). Nothing under a no-rain cull zone (camera or player), with
 /// `[0xC8132C] > 0`, inside an interior (current area or the player ped's area), with the camera above
 /// 900, or when looking left/right/back in first person from a car with a roof. The rain flag
@@ -559,8 +560,8 @@ pub fn add_rain() {
         }
     }
     let flag = RAINED_RECENTLY.ptr();
-    let hold = g::<i32>(0x8D5EAC);
-    if !x(g::<f32>(RAIN).read()).fcom(X87::zero()).test_any(0x41) {
+    let hold = STREAM_AFTER_RAIN_TIMER.ptr();
+    if !x(RAIN.get()).fcom(X87::zero()).test_any(0x41) {
         flag.write(1);
         hold.write(800);
     } else if flag.read() != 0 {
@@ -571,22 +572,22 @@ pub fn add_rain() {
             hold.write(800);
         }
     }
-    if !x(g::<f32>(0xC812F0).read()).fcom(x(k(0x3F81_47AE))).test_any(0x41)
+    if !x(WIND.get()).fcom(x(k(0x3F81_47AE))).test_any(0x41)
         && cam_no_rain() == 0
         && player_no_rain() == 0
         && !x(UNDER_WATERNESS.get()).fcom(X87::zero()).test_parity(0x41)
     {
         add_sand_storm_particles();
     }
-    if x(g::<f32>(RAIN).read()).fcom(x(k(0x3DCC_CCCD))).test_any(0x41) && !jp(x(RAIN_HAZE_ALPHA.get()), X87::zero(), 0x44) {
+    if x(RAIN.get()).fcom(x(k(0x3DCC_CCCD))).test_any(0x41) && !jp(x(RAIN_HAZE_ALPHA.get()), X87::zero(), 0x44) {
         return;
     }
-    let mut cols = X87::from_f32(g::<f32>(RAIN).read()).fmul_m(k(0x40A0_0000)).ftol() as u32 as i32;
-    let mut r = x(g::<f32>(RAIN).read()).fmul_m(k(0x4120_0000));
+    let mut cols = X87::from_f32(RAIN.get()).fmul_m(k(0x40A0_0000)).ftol() as u32 as i32;
+    let mut r = x(RAIN.get()).fmul_m(k(0x4120_0000));
     if !x(k(0x4220_0000)).fcom(r).test_any(0x41) {
         r = x(k(0x4220_0000));
     }
-    let splashes = 15 - (x(g::<f32>(RAIN).read()).fmul_m(k(0xC000_0000)).ftol() as u32 as i32);
+    let splashes = 15 - (x(RAIN.get()).fmul_m(k(0xC000_0000)).ftol() as u32 as i32);
     if cols > 0 {
         let dist = r.fmul_m(k(0x3F00_0000)).to_f32().to_bits();
         let mut prt = [0u8; 0x40];
@@ -630,7 +631,7 @@ pub fn add_rain() {
         }
     }
     let mut v = x(RAIN_HAZE_ALPHA.get());
-    let t = x(g::<f32>(RAIN).read()).fmul_m(k(0x3E4C_CCCD));
+    let t = x(RAIN.get()).fmul_m(k(0x3E4C_CCCD));
     if !jp(v, t, 5) {
         v = v.fadd_m(k(0x3B23_D70A));
     }

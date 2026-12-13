@@ -186,4 +186,19 @@ crate::globals! {
     pub static STORED_CLOCK_HOURS @ 0xB7014B: u8 = 0;
     /// `CClock::ms_Stored_nGameClockMinutes`
     pub static STORED_CLOCK_MINUTES @ 0xB7014A: u8 = 0;
+    pub static STR_SECTION_DELIMS @ 0x85A510: u8 = 32;
+    /// `CModelInfo::ms_lastPositionSearched`
+    pub static LAST_POSITION_SEARCHED @ 0xAAE948: i32 = 0;
+    /// `CAnimManager::ms_aAnimBlocks`, 180 `CAnimBlock`s (sa-anim's `anim_blocks()` is the typed view)
+    pub static ANIM_BLOCK_TABLE @ 0xB5D4A0: [u32; 0x5A0] = [0; 0x5A0];
+    /// `gString` (common.h)
+    pub static G_STRING @ 0xB71670: [u8; 352] = [0; 352];
+    /// `CWorld::ms_nCurrentScanCode`
+    pub static CURRENT_SCAN_CODE @ 0xB7CD78: u16 = 0;
+    /// `CMenuSystem::num_menus_in_use`
+    pub static NUM_MENUS_IN_USE @ 0xBA82E3: u8 = 0;
+}
+
+crate::global_parts! {
+    pub static CAM0_MODE @ 0xB6F1A8: u8 = in THE_CAMERA;
 }

@@ -6,9 +6,9 @@
 
 use crate::rdata::{THOUSAND_871900, THREE_TWO_THOUSANDTHS_871908, ONE_FIFTIETH_871904, THREE_TWENTIETHS_87190C, SEVEN_TWENTY_FIFTHS, NINETY_NINE_HUNDREDTHS};
 use sa_core::rdata::{PI_OVER_180, HALF, MINUS_ONE, ONE, ONE_OVER_128, ONE_OVER_255, ONE_AND_A_HALF, ONE_TENTH, ONE_FIFTH};
-use sa_core::views::{MatrixLink};
-use crate::views::{Plane};
-use sa_world::views::{Vehicle};
+use sa_core::views::MatrixLink;
+use crate::views::Plane;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
@@ -32,6 +32,13 @@ use sa_pop::bindings::get_car_gun_up_down as pad_get_car_gun_up_down;
 use sa_pop::carctrl3::time_step as ts;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_world::views::VehicleFlags;
+use crate::globals::HARRIER_NOZZLE_ROTATE_LIMIT;
+sa_core::globals! {
+    list GLOBALS;
+    /// `HARRIER_NOZZLE_ROTATERATE`
+    pub(crate) static HARRIER_NOZZLE_ROTATERATE @ 0x8D33DC: f32 = 25.0;
+}
+
 fn decay() -> X87 {
     X87::from_f64_exact(sa_core::orig::x87_binary(
         0x822130,
@@ -267,12 +274,12 @@ fn thrust(this: Plane, id: i32) {
         this.misc_component_angle_prev().write(this.misc_component_angle().read());
         let delta = || {
             let ud = pad_get_car_gun_up_down(pad_get_pad((id as u32) as i32));
-            let d = ftol32(xi(i32::from(ud)).fmul_m(ts()).fmul_m(g::<f32>(0x8D_33DC).read()).fmul_m(ONE_OVER_128.get()));
+            let d = ftol32(xi(i32::from(ud)).fmul_m(ts()).fmul_m(HARRIER_NOZZLE_ROTATERATE.get()).fmul_m(ONE_OVER_128.get()));
             i32::from(d as i16) + i32::from(this.misc_component_angle().read())
         };
         let v = if delta() < 0 { 0 } else { delta() };
         this.misc_component_angle().write(v as u16);
-        let cap = g::<i16>(0x8D_33C4).read();
+        let cap = HARRIER_NOZZLE_ROTATE_LIMIT.get();
         if i32::from(v as u16) > i32::from(cap) {
             this.misc_component_angle().write(cap as u16);
         }

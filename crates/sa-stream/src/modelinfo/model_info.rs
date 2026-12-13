@@ -29,6 +29,7 @@ use sa_core::{hook, orig};
 use super::base::{f, vcall_get_model_type, vcall_init, MiPtr};
 use crate::shared::{mi, model_info, model_info_slot, NUM_MODEL_INFOS};
 pub use crate::streaming::STR_GENERIC;
+pub use sa_core::shared_globals::LAST_POSITION_SEARCHED;
 
 /// `CStore<T, N>` with element size `S`.
 #[repr(C)]
@@ -47,8 +48,6 @@ impl<const S: usize, const N: usize> Store<S, N> {
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CModelInfo::ms_lastPositionSearched`
-    pub static LAST_POSITION_SEARCHED @ 0xAAE948: i32 = 0;
     /// `CModelInfo::ms_atomicModelInfoStore` (0x20 × 14000)
     pub static ATOMIC_STORE @ 0xAAE950: Store<0x20, 14000> = Store::ZERO;
     /// `CModelInfo::ms_damageAtomicModelInfoStore` (0x24 × 70)

@@ -26,9 +26,8 @@ use sa_world::bindings::process_line_of_sight;
 use crate::bindings::bbox_corners_uncached as corners_uncached;
 use crate::bindings::bbox_segment_planes_uncached as segment_planes_uncached;
 use crate::bindings::entity_hit_side_2 as hit_side;
+use sa_world::globals::PED_NOMINAL_RADIUS;
 
-/// `CPedGeometryAnalyser::ms_fPedNominalRadius`
-const PED_NOMINAL_RADIUS: usize = 0x8D22B0;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 
@@ -217,7 +216,7 @@ fn route_length(pts: &[V3; 8], count: i32) -> X87 {
        recs = "grove-walk", note = "writes the caller's CPointRoute (task memory) and restores ms_fPedNominalRadius")]
 pub fn compute_route_round_entity_bounding_box(ped: Ped, from: GPtr<u8>, e: GPtr<u8>, to: GPtr<u8>, route: GPtr<u8>, force: i32) -> i32 {
     wr::<u32>(route, 0, 0);
-    let radius = g::<u32>(PED_NOMINAL_RADIUS);
+    let radius = PED_NOMINAL_RADIUS.ptr();
     let saved = radius.read();
     radius.write(0x3E33_3333);
     let ped_pos = || {

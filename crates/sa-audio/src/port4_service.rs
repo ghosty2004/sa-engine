@@ -16,19 +16,20 @@ use sa_math::x87::X87;
 
 use crate::port4_hw::{ftol, p, r16, r32, r8, rf, w16, w32, w8, xf, xi};
 use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::shared_globals::CUTSCENE_RUNNING;
+use sa_core::shared_globals::AUDIO_HARDWARE;
+use crate::vehicle::VEHICLE_AUDIO_SETTINGS_FOR_RADIO;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::FRAME_COUNTER;
+use crate::data::AUDIO_EVENT_VOLUMES;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-const HW: u32 = 0xB5F8B8;
 const SM: u32 = 0xB62CB0;
 /// `CTimer::m_snTimeInMilliseconds`, `m_snTimeInMillisecondsPauseMode`, `m_FrameCounter`.
 const TIME_MS: u32 = 0xB7CB84;
-const FRAME_COUNTER: u32 = 0xB7CB4C;
-/// `CTimer::m_UserPause` / `m_CodePause`.
-fn game_paused() -> bool {
-    r8(0xB7CB49) != 0 || r8(0xB7CB48) != 0
-}
+use sa_core::timer::any_pause as game_paused;
 
 use sa_core::bindings::is_foreground_app;
 use sa_core::bindings::timer_get_is_slow_motion_active as timer_is_slow_motion_active;
@@ -121,16 +122,13 @@ pub fn floor_of_float(v: u32) -> f64 {
     libm::floor(f32::from_bits(v) as f64)
 }
 
-/// `~[0x15607EC] ^ [0x727253]`.
-const PLAYER_VEHICLE_AUDIO_SETTINGS: u32 = 0xB6_B99C;
-
 /// `CAEVehicleAudioEntity::StaticGetPlayerVehicleAudioSettingsForRadio()` (0x4F4ED0): the entry
 /// jumps into the protection chunk 0x405B0E, which returns `*(~[0x15607EC] ^ [0x727253])` (a
 /// `.HOODLUM` dword and a `.text` dword, both static: the address of the player's vehicle settings,
 /// 0xB6B99C). `#[native]`.
 #[sa_core::native(addr = 0x4F4ED0, conv = cdecl, name = "CAEVehicleAudioEntity::StaticGetPlayerVehicleAudioSettingsForRadio")]
 pub fn vehicle_get_player_settings_for_radio() -> u32 {
-    r32(PLAYER_VEHICLE_AUDIO_SETTINGS)
+    VEHICLE_AUDIO_SETTINGS_FOR_RADIO.get()
 }
 
 /// `CAEAudioHardware::SetChannelVolume(int16 slot, uint16 channel, float volume, int8)` (0x4D8870,
@@ -403,7 +401,7 @@ pub fn sound_manager_request_new_sound(this: u32, src: u32) -> u32 {
                 w32(src + 8, 0);
             }
             sound_new_vpsl_entry(s);
-            hw_request_virtual_channel_sound_info(HW, i, r16(s + 2) as u32, r16(s) as u32);
+            hw_request_virtual_channel_sound_info(AUDIO_HARDWARE.ptr().addr() as u32, i, r16(s + 2) as u32, r16(s) as u32);
             return s;
         }
         i += 1;
@@ -422,7 +420,7 @@ fn sound_frequency(s: u32) -> f32 {
     let f = f.to_f32();
     let slomo = if r8(s + 0x56) & 0x10 == 0
         && timer_is_slow_motion_active() != 0
-        && r16(0xB6F1A8 + r8(0xB6F081) as u32 * 0x238) != 0x2E
+        && r16(0xB6F1A8 + CAMERA_ACTIVE_CAM.get() as u32 * 0x238) != 0x2E
     {
         rf(0x8CBA6C)
     } else {
@@ -488,9 +486,9 @@ pub fn sound_manager_service(this: u32) {
         w32(this + 0x8CB0, t);
         w8(this + 0x8CB4, 1);
     }
-    hw_get_channel_play_times(HW, r16(this + 2) as u32, r32(this + 0x87F8));
-    hw_get_virtual_channel_sound_lengths(HW, this + 0x8800);
-    hw_get_virtual_channel_sound_loop_start_times(HW, this + 0x8A58);
+    hw_get_channel_play_times(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, r32(this + 0x87F8));
+    hw_get_virtual_channel_sound_lengths(AUDIO_HARDWARE.ptr().addr() as u32, this + 0x8800);
+    hw_get_virtual_channel_sound_loop_start_times(AUDIO_HARDWARE.ptr().addr() as u32, this + 0x8A58);
     for i in 0..0x12Cu32 {
         let s = snd(i);
         if r16(s + 0x58) != 0 && r16(s + 0x5A) != 0 && r8(s + 0x56) & 0x20 != 0 {
@@ -688,11 +686,11 @@ pub fn sound_manager_service(this: u32) {
                 let pausable = (bit(0) != 0 && f & 0x10 != 0) as u32;
                 let flags = bit(0) | bit(9) << 1 | bit(8) << 2 | bit(5) << 3 | bit(6) << 4 | bit(10) << 6 | bit(11) << 7
                     | bit(12) << 8 | pausable << 9;
-                hw_play_sound(HW, r16(this + 2) as u32, ch, r16(s + 2) as u32, r16(s) as u32, r16(s + 0x5C) as u32, flags, r32(s + 0x1C));
-                hw_set_channel_volume(HW, r16(this + 2) as u32, ch, r32(s + 0x60), 0);
+                hw_play_sound(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, ch, r16(s + 2) as u32, r16(s) as u32, r16(s + 0x5C) as u32, flags, r32(s + 0x1C));
+                hw_set_channel_volume(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, ch, r32(s + 0x60), 0);
                 let mut pos = [0u32; 3];
                 sound_position(s, &mut pos);
-                hw_set_channel_position(HW, r16(this + 2) as u32, ch, local_arr(&mut pos), 0);
+                hw_set_channel_position(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, ch, local_arr(&mut pos), 0);
                 audio_hardware().set_channel_frequency_scaling_factor(r16(this + 2) as u32, ch, freq.to_bits());
                 chn = chn.wrapping_add(1);
             }
@@ -706,21 +704,21 @@ pub fn sound_manager_service(this: u32) {
             let s = s_of(r);
             if r16(s + 0x58) != 0 {
                 if !sm_paused() || r8(s + 0x56) & 0x10 != 0 {
-                    hw_set_channel_volume(HW, r16(this + 2) as u32, c, r32(s + 0x60), 0);
+                    hw_set_channel_volume(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, c, r32(s + 0x60), 0);
                     let freq = sound_frequency(s);
                     audio_hardware().set_channel_frequency_scaling_factor(r16(this + 2) as u32, c, freq.to_bits());
                 } else {
-                    hw_set_channel_volume(HW, r16(this + 2) as u32, c, 0xC2C8_0000, 0);
+                    hw_set_channel_volume(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, c, 0xC2C8_0000, 0);
                     audio_hardware().set_channel_frequency_scaling_factor(r16(this + 2) as u32, c, 0);
                 }
                 let mut pos = [0u32; 3];
                 sound_position(s, &mut pos);
-                hw_set_channel_position(HW, r16(this + 2) as u32, c, local_arr(&mut pos), 0);
+                hw_set_channel_position(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 2) as u32, c, local_arr(&mut pos), 0);
             }
         }
         c = (c as u16).wrapping_add(1) as i16 as i32 as u32;
     }
-    hw_service(HW);
+    hw_service(AUDIO_HARDWARE.ptr().addr() as u32);
     for i in 0..0x12Cu32 {
         let s = snd(i);
         if r16(s + 0x58) == 0 {
@@ -759,7 +757,7 @@ pub fn audio_engine_service(this: u32) {
         frontend_add_audio_event_call(this + 0xB4, 0x24, 0, 0x3F80_0000);
     }
     let pt = audio_hardware().get_track_play_time();
-    hw_get_channel_play_times(HW, r16(this + 4) as u32, 0);
+    hw_get_channel_play_times(AUDIO_HARDWARE.ptr().addr() as u32, r16(this + 4) as u32, 0);
     if r8(this) != 0 && pt == -4 {
         w8(this + 1, 1);
     } else if r8(this + 1) != 0 && pt == -6 {
@@ -780,7 +778,7 @@ pub fn audio_engine_service(this: u32) {
         audio_hardware().set_music_fader_scaling_factor(0x3F80_0000);
         audio_hardware().set_effects_fader_scaling_factor(0x3F80_0000);
         audio_hardware().set_stream_fader_scaling_factor(0x3F80_0000);
-    } else if r8(0xB5F851) != 0 {
+    } else if CUTSCENE_RUNNING.get() != 0 {
         audio_hardware().set_stream_fader_scaling_factor(0);
     } else {
         audio_hardware().set_stream_fader_scaling_factor(0x3F80_0000);
@@ -847,12 +845,12 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
     let ur: [u32; 3] = [0x3DCC_CCCD, ONE, 0];
     let lr: [u32; 3] = [0x3DCC_CCCD, 0xBF80_0000, 0];
     let ll: [u32; 3] = [0xBDCC_CCCD, 0xBF80_0000, 0];
-    let evvol = r8(r32(0xBD00F8).wrapping_add(event)) as i8 as i32;
+    let evvol = r8(AUDIO_EVENT_VOLUMES.get().wrapping_add(event)) as i8 as i32;
     let vol = xi(evvol).fadd(xf(f32::from_bits(boost))).to_f32().to_bits();
     let mut sd = EvSound { s: [0; 0x1D] };
     let loaded = |bank: u32, slot: u32| audio_hardware().is_sound_bank_loaded(bank, slot) != 0;
     let frame_ok = |off: u32| {
-        let fr = r32(FRAME_COUNTER);
+        let fr = FRAME_COUNTER.get();
         if fr < r32(this + off).wrapping_add(5) {
             return false;
         }
@@ -950,7 +948,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
         }
         0x1B..=0x1E => {
             let bank = r16(this + 0x82) as u32;
-            if !loaded(bank, 0x2A) || r32(FRAME_COUNTER) < r32(this + 0x8C).wrapping_add(5) {
+            if !loaded(bank, 0x2A) || FRAME_COUNTER.get() < r32(this + 0x8C).wrapping_add(5) {
                 return end(&mut sd);
             }
             if r16(this + 0x80) as i16 > 10 {
@@ -971,7 +969,7 @@ pub fn frontend_add_audio_event(this: u32, event: u32, boost: u32, speed: u32) {
                 0x1D => lr,
                 _ => ur,
             };
-            w32(this + 0x8C, r32(FRAME_COUNTER));
+            w32(this + 0x8C, FRAME_COUNTER.get());
             let sfx = ae_random_int(0, 2) as u32;
             sd.init(0x2A, sfx, ent, pos, vol, ONE, ONE, ONE);
             sd.set32(0xC, event);
@@ -1200,7 +1198,7 @@ mod image_constant_tests {
     #[test]
     fn protection_values_equal_the_original_derivations() {
         if let (Some(a), Some(b)) = (sa_testkit::image_u32(0x15607EC), sa_testkit::image_u32(0x727253)) {
-            assert_eq!(!a ^ b, super::PLAYER_VEHICLE_AUDIO_SETTINGS);
+            assert_eq!(!a ^ b, super::VEHICLE_AUDIO_SETTINGS_FOR_RADIO.addr());
         }
         if let (Some(a), Some(b)) = (sa_testkit::image_u32(0x1560628), sa_testkit::image_u32(0x563470)) {
             assert_eq!(a.wrapping_add(b), super::SERVICE_FIRST_EVENT_SPEED);

@@ -24,6 +24,8 @@ use sa_core::rdata;
 use crate::views::FxSystemBp;
 use crate::views::FxManager;
 use sa_core::view::View;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::SIX_HUNDRED_TWENTY_FIVE;
 
 orig! {
     /// a `ForAllParticles` callback `(particle, 0, &data)` through its pointer
@@ -43,15 +45,9 @@ orig! {
 /// `"water_splash"` (0x85A754) and `"water_splsh_sml"` (0x85A764): the two splash systems.
 const BULLET_SPLASH_NAME: usize = 0x85A754;
 const FOOT_SPLASH_NAME: usize = 0x85A764;
-/// 625.0 (0x85A6E8): the squared camera distance limit of the `Fx_c` effects.
-const K_625: usize = 0x85A6E8;
 /// `g_fx` +0x24 (the tyre-burst system), +0 (the wood system).
 const FX_TYRE_BURST: isize = 0x24;
 const FX_WOOD: isize = 0;
-
-fn gf(a: usize) -> f32 {
-    g::<f32>(a).read()
-}
 
 /// The `Fx_c` effects' camera test: `TheCamera`'s position (its matrix +0x30, or the placement +4 without one)
 /// minus `pos`, `dx² + dz² + dy²` on the x87 stack, compared with 625.0: true (create) when below or equal or
@@ -62,7 +58,7 @@ fn near_camera(pos: GPtr<u8>) -> bool {
     let dy = x(rd(c, 4)).fsub_m(rd(pos, 4));
     let dz = x(rd(c, 8)).fsub_m(rd(pos, 8));
     let s = dx.fmul(dx).fadd(dz.fmul(dz)).fadd(dy.fmul(dy));
-    s.fcom(x(gf(K_625))).test_any(0x41)
+    s.fcom(x(SIX_HUNDRED_TWENTY_FIVE.get())).test_any(0x41)
 }
 
 /// `Fx_c::~Fx_c()` (0x49E630): the entity-system list (+0x44) destroyed (`List_c` destructor, a tail jump).
@@ -233,7 +229,7 @@ pub fn fx_create_mat_from_vec(_this: GPtr<u8>, m: GPtr<u8>, pos: GPtr<u8>, dir: 
     }
     let up = m.byte_add(0x10);
     rw_v3d_normalize(up, up);
-    let k0 = gf(0x858B50);
+    let k0 = ZERO.get();
     let km1 = rdata::MINUS_ONE.get();
     let f = |o: isize| rd::<f32>(m, o);
     let mut s = Fpu::new();

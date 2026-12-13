@@ -11,7 +11,7 @@
 //! parent item, items of 0x12 from +0xA: +0 action, +1 text[8], ..., +0xA target screen).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -32,6 +32,7 @@ use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::platform::RS_PS;
 use sa_core::shared_globals::THE_TEXT;
+use sa_input::globals::INVERT_MOUSE_Y;
 
 sa_core::globals! {
     list GLOBALS;
@@ -640,7 +641,7 @@ pub fn set_default_preferences(this: GPtr<u8>, scr: u32) {
         }
         33 => {
             wr::<u8>(this, 0xD0, 0);
-            g::<u8>(0xBA6745).write(0);
+            INVERT_MOUSE_Y.set(0);
             g::<u8>(0xC1CC02).write(0);
             MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(0x3B23_D70A);
             USE_MOUSE_3RD_PERSON.set(1);
@@ -672,7 +673,7 @@ pub fn save_settings(this: GPtr<u8>) {
         w(g(0x865588), 4);
         ccm_save_settings(g(CONTROLS_MANAGER), f);
         w(MOUSE_ACCEL_HORZNTL.ptr().cast(), 4);
-        w(g(0xBA6745), 1);
+        w(INVERT_MOUSE_Y.ptr().cast(), 1);
         w(g(0xC1CC02), 1);
         w(g(0xC1CC03), 1);
         for (o, n) in [(0x4F, 1), (0x50, 1), (0x52, 1), (0x4D, 1), (0x51, 1), (0x3C, 4), (0xC4, 1), (0xC5, 1), (0xC8, 4)] {
@@ -848,7 +849,7 @@ pub fn load_settings(this: GPtr<u8>) {
         return;
     }
     let old_lang = i32::from(b8(this, 0x84) as i8);
-    g::<u8>(0xBA6745).write(1);
+    INVERT_MOUSE_Y.set(1);
     let mut checks = [0u8; 4];
     let cp = local(&mut checks);
     let mut version: i32 = 0;
@@ -868,7 +869,7 @@ pub fn load_settings(this: GPtr<u8>) {
     }
     if valid {
         r(MOUSE_ACCEL_HORZNTL.ptr().cast(), 4);
-        r(g(0xBA6745), 1);
+        r(INVERT_MOUSE_Y.ptr().cast(), 1);
         r(g(0xC1CC02), 1);
         r(g(0xC1CC03), 1);
         for (o, n) in [(0x4F, 1), (0x50, 1), (0x52, 1), (0x4D, 1), (0x51, 1), (0x3C, 4), (0xC4, 1), (0xC5, 1), (0xCC, 4)] {
@@ -1920,7 +1921,7 @@ pub fn process_pc_menu_options_port(this: GPtr<u8>, lr: u32, accept: u32) -> u8 
             wr(this, 0xF0, this.byte_add(0x38));
         }
         46 => {
-            toggle(g(0xBA6745), 0);
+            toggle(INVERT_MOUSE_Y.ptr().cast(), 0);
             save();
         }
         47..=52 => {

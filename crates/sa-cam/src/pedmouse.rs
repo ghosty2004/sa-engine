@@ -24,12 +24,12 @@ use crate::data::{CAMERA_37, CAMERA_ORIENTATION, CAM_DIRECTLY_BEHIND, CAM_DIRECT
 use sa_core::views::Vector;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 use sa_core::shared_globals::MENU_WIDESCREEN;
+use crate::data::MOUSE_ACCEL_VERTICAL;
+use sa_core::platform::ASPECT_RATIO;
 
 const IGNORE_ENTITY: usize = 0xB7CD68;
 const TEMP_SPHERE_COL_POINT: usize = 0xB9B250;
 const TIME_STEP: usize = 0xB7CB5C;
-const ASPECT_RATIO: usize = 0xC3EFA4;
-const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const CAMERA_TARGET: usize = 0xB6F980;
@@ -187,7 +187,7 @@ impl Cam {
                 f.fmul_st(3);
                 wr::<f32>(b, 0x14, f.fstp());
                 f.fmul_st(1);
-                f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
+                f.fmul_m(d(MOUSE_ACCEL_VERTICAL.ptr().addr()));
                 wr::<f32>(b, 0x10, f.fstp());
                 f.fstp_st(0);
             } else {
@@ -500,7 +500,7 @@ fn sphere_near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fmul_m(K_0_5.get());
     f.fptan();
     f.fstp_st(0);
-    f.fld(d(ASPECT_RATIO));
+    f.fld(d(ASPECT_RATIO.ptr().addr()));
     f.fmul_st(1);
     f.fmul_m(K_1_1.get());
     wr::<f32>(b, 0x10, f.fstp());
@@ -640,7 +640,7 @@ fn sphere_near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         f.fmul_m(K_0_5.get());
         f.fptan();
         f.fstp_st(0);
-        f.fmul_m(d(ASPECT_RATIO));
+        f.fmul_m(d(ASPECT_RATIO.ptr().addr()));
         f.fmul_m(rd(b, 0x14));
         f.fmul_m(K_1_1.get());
         wr::<f32>(b, 0x10, f.fstp());

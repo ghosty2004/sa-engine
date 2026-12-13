@@ -27,15 +27,14 @@ use sa_stream::views::ColSphere;
 use sa_stream::views::ColModel;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
-
-/// `1.0f / 4096` (0x858BFC)
-const K_1_4096: usize = 0x858BFC;
-/// `1.0f / 128` (0x858B88)
-const K_1_128: usize = 0x858B88;
-
-use sa_core::field::gf as kf;
+use sa_core::rdata::ONE_OVER_128;
 
 use sa_core::field::rd3f as v3;
+use sa_core::rdata::ZERO_POINT_00024414062;
+use sa_core::rdata::ONE_TWENTIETH;
+use crate::globals::COL_CACHE;
+use crate::globals::COL_CACHE_COUNT;
+use crate::globals::CAST_BACKFACES;
 
 fn bits3(v: [f32; 3]) -> [u32; 3] {
     [v[0].to_bits(), v[1].to_bits(), v[2].to_bits()]
@@ -314,8 +313,8 @@ fn vertex(f: &mut Fpu, verts: GPtr<u8>, tri: GPtr<u8>, k: isize, q128: f32) -> [
        note = "AL result; the early false returns leave AH = the fnstsw status")]
 pub fn sphere_cast_versus_vs_poly(a: GPtr<u8>, b: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>, verts: GPtr<u8>) -> u8 {
     let a_col_sphere = ColSphere::from(a);
-    let q4096 = kf(K_1_4096);
-    let q128 = kf(K_1_128);
+    let q4096 = ZERO_POINT_00024414062.get();
+    let q128 = ONE_OVER_128.get();
     let zero = ZERO.get();
     let mut f = Fpu::new();
     let ac = v3(a);
@@ -486,21 +485,13 @@ pub fn sphere_cast_versus_vs_poly(a: GPtr<u8>, b: GPtr<u8>, tri: GPtr<u8>, plane
 
 /// `TheCamera` (0xB6F028)
 const THE_CAMERA: usize = 0xB6F028;
-/// `CCollision::ms_colCache` entries pointer (0x9655CC; 16-byte entries)
-const COL_CACHE: usize = 0x9655CC;
-/// `CCollision::ms_iColCacheCount` (0x9655D8)
-const COL_CACHE_COUNT: usize = 0x9655D8;
-/// Byte flag at 0x9655E4: also cast backwards against near-vertical triangles.
-const CAST_BACKFACES: usize = 0x9655E4;
-/// f32 threshold at 0x858C28 (`|n.z|` below it selects the backwards cast).
-const K_BACKFACE_NZ: usize = 0x858C28;
 
 /// One cache record (the block at 0x41A110 and its copies): `count >= 0x63` → full (the caller
 /// returns true). Otherwise the entry `cache + count*16` gets type 0, then the entity at +4 for the
 /// first record of the call (`hit` set) or 0; the count is re-read, incremented, and that entry gets
 /// the index word at `field` and the type.
 fn record(cache: GPtr<u8>, hit: &mut u8, entity: GPtr<u8>, ty: u8, field: isize, idx: u16) -> bool {
-    let cnt = g::<i32>(COL_CACHE_COUNT);
+    let cnt = COL_CACHE_COUNT.ptr();
     let n = cnt.read();
     if n >= 0x63 {
         return true;
@@ -525,9 +516,9 @@ fn record(cache: GPtr<u8>, hit: &mut u8, entity: GPtr<u8>, ty: u8, field: isize,
 fn near_vertical(plane: GPtr<u8>) -> bool {
     let mut f = Fpu::new();
     f.fild(rd::<i16>(plane, 4) as i32);
-    f.fmul_m(kf(K_1_4096));
+    f.fmul_m(ZERO_POINT_00024414062.get());
     f.fabs();
-    f.fcomp_m(kf(K_BACKFACE_NZ));
+    f.fcomp_m(ONE_TWENTIETH.get());
     !f.jp(5)
 }
 
@@ -634,7 +625,7 @@ pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 {
     if sphere_cast_vs_bbox(sa.cast(), sb.cast(), bx.cast()) == 0 {
         return 0;
     }
-    let cache = g::<GPtr<u8>>(COL_CACHE).read();
+    let cache = COL_CACHE.get();
     // spheres, last first
     let mut i = rd::<i16>(cd, 0) as i32 - 1;
     while i >= 0 {
@@ -644,7 +635,7 @@ pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 {
         }
         i -= 1;
     }
-    let backfaces = g::<u8>(CAST_BACKFACES).read() != 0;
+    let backfaces = CAST_BACKFACES.get() != 0;
     let cd2 = GPtr::<u8>::from(ColModel::from(cm).col_data().read());
     if !cd2.is_null() {
         calculate_triangle_planes(cd2.cast());

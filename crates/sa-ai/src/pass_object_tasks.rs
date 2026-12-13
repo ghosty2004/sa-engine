@@ -19,6 +19,8 @@ use sa_world::bindings::ped_get_held_entity as ped_get_entity_held;
 use sa_world::bindings::turn_to_face_entity_ctor;
 use crate::bindings::task_new as task_new_c;
 use sa_world::bindings::hold_entity_ctor;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
 orig! {
     /// `CTaskComplexPassObject::AbortIK(CPed*)` (0x661290)
     fn pass_object_abort_ik(t: GPtr<u8>, ped: Ped) = thiscall 0x661290 => unported;
@@ -97,7 +99,7 @@ pub fn pass_object_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if t.is_null() {
         return t;
     }
-    turn_to_face_entity_ctor(t, rd::<GPtr<u8>>(this, 0xC), g::<u32>(0x86_FC7C).read(), g::<u32>(0x86_FC80).read())
+    turn_to_face_entity_ctor(t, rd::<GPtr<u8>>(this, 0xC), HEADING_A.get(), HEADING_B.get())
 }
 
 /// `CTaskComplexPassObject::ControlSubTask(CPed* ped)` (0x661570, `ret 4`, SEH frame).

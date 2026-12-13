@@ -7,6 +7,7 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 
 use crate::common::{rd, wr, x};
+pub use sa_world::globals::MI_GRASSHOUSE;
 
 /// Node links of the sorted lists of 0x733910/0x733F40: prev +0xC, next +0x10.
 fn unlink(n: GPtr<u8>) {
@@ -90,8 +91,6 @@ sa_core::globals! {
 }
 
 sa_core::global_parts! {
-    /// `MI_GRASSHOUSE` (int16 model index at 0x8CD6F4)
-    pub static MI_GRASSHOUSE @ 0x8CD6F4: u16 = in sa_stream::modelinfo::model_indices::MODEL_INDICES_A;
 }
 
 

@@ -20,12 +20,29 @@ use sa_core::views::Entity;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+use crate::globals::CUTSCENE_DIR;
+use crate::globals::ANIM_LOADED;
+use crate::globals::B5F853;
+use crate::globals::SKIP_B;
+use crate::globals::APPEND_COUNT;
+use crate::globals::EVERYTHING_REMOVED;
+use crate::globals::BIG_MESSAGE_1;
+use crate::globals::CUTSCENE_TIMER;
+use crate::globals::BC3FE0;
+use crate::globals::UNCOMPRESSED_COUNT;
+use crate::globals::BC4005;
+use crate::globals::DATA_FILE_LOADED;
 
 sa_core::globals! {
     list GLOBALS;
     /// `CCutsceneMgr::ms_cutsceneAssociations` (`CAnimBlendAssocGroup`, 0x14)
     pub static CUTSCENE_ASSOCIATIONS @ 0xBC4020: [u8; 0x14] = [0; 0x14];
     pub static CUTSCENE_LOAD_STATUS @ 0xB5F84C: i32 = 0;
+    pub(crate) static AUDIO_TRACKS @ 0x8D0AA8: u8 = 144;
+    /// `ms_colModelCutObj`
+    pub(crate) static CUTOBJ_COLMODELS @ 0x968A30: u8 = 0;
+    /// `ms_hasFileInfo`
+    pub(crate) static HAS_FILE_IO_STARTED @ 0xB5F855: u8 = 0;
 }
 
 /// `CCutsceneMgr::ms_cutsceneAssociations` (0xBC4020).
@@ -34,31 +51,14 @@ pub fn cutscene_associations() -> GPtr<u8> {
 }
 
 // CCutsceneMgr globals (byte addresses)
-const PCUTSCENE_DIR: usize = 0xB5F848; // ms_pCutsceneDir
 const LOAD_STATUS: usize = 0xB5F84C; // ms_cutsceneLoadStatus (int32)
-const ANIM_LOADED: usize = 0xB5F850; // ms_animLoaded
-const WAS_SKIPPED: usize = 0xB5F854; // ms_wasCutsceneSkipped
-const HAS_FILE_IO_STARTED: usize = 0xB5F855; // ms_hasFileInfo...
-const B5F853: usize = 0xB5F853; // ms_useLodMultiplier
-const NUM_APPENDED: usize = 0xB5F858; // ms_numAppendObjectNames
-const RESTORE_EVERYTHING: usize = 0xB5F85C; // restoreEverythingAfterCutscene
 const APPEND_ANIM_NAMES: usize = 0xB5EBC8; // ms_cAppendAnimName[][32]
 const APPEND_OBJECT_NAMES: usize = 0xB5F208; // ms_cAppendObjectName[][32]
 const UNCOMPRESSED_ANIMS: usize = 0xBC2CC0; // ms_aUncompressedCutsceneAnims[][32]
-const NUM_UNCOMPRESSED: usize = 0xBC3FF4; // ms_numUncompressedCutsceneAnims
-const CUTSCENE_TIMER: usize = 0xBC3F08; // ms_cutsceneTimer (float)
 const CUTSCENE_NAME: usize = 0xBC3F0C; // ms_cutsceneName[8]
-const DATA_FILE_LOADED: usize = 0xBC4006; // dataFileLoaded
-const BC4005: usize = 0xBC4005; // the "keep zone models" flag LoadCutsceneData_overlay tests
-const BC3FE0: usize = 0xBC3FE0; // ms_cutscenePlayStatus... set to 1 by StartCutscene
 const CUT_OFFSET: usize = 0xBC4034; // ms_cutsceneOffset
 const CAMERA: usize = 0xB6F028; // TheCamera
-const BAAD40: usize = 0xBAAD40; // cleared by SkipCutscene
 const CUTS_DIR: usize = 0x85EEB0; // "ANIM\\CUTS.DIR"
-const AUDIO_TRACKS: usize = 0x8D0AA8; // {name, trackId}[], null-terminated
-/// `CTempColModels::ms_colModelCutObj` radius of model 300 (`+0x24` of the 0x30-byte models at
-/// 0x968A30 - 300 * 0x30 ... indexed by model id).
-const CUTOBJ_COLMODELS: usize = 0x968A30;
 const ANIM_CLUMP_OFFSET: usize = 0xB5F878; // the RpAnimBlendClumpData plugin offset
 
 pub use crate::bindings::cutscene_finish_cutscene as finish_cutscene;
@@ -140,24 +140,24 @@ fn strcpy(dst: GPtr<u8>, src: GPtr<u8>) {
 pub fn initialise() {
     g::<u32>(LOAD_STATUS).write(0);
     CUTSCENE_RUNNING.set(0);
-    g::<u8>(ANIM_LOADED).write(0);
+    ANIM_LOADED.set(0);
     CUTSCENE_PROCESSING.set(0);
-    g::<u8>(B5F853).write(0);
-    g::<u8>(WAS_SKIPPED).write(0);
-    g::<u8>(HAS_FILE_IO_STARTED).write(0);
+    B5F853.set(0);
+    SKIP_B.set(0);
+    HAS_FILE_IO_STARTED.set(0);
     let p = operator_new2(0x10);
     let d = if p.is_null() { GPtr::NULL } else { GPtr::<sa_core::directory::CDirectory>::cast::<u8>(directory_ctor(p.cast::<sa_core::directory::CDirectory>(), 0x200)) };
-    g::<u32>(PCUTSCENE_DIR).write(d.addr() as u32);
+    CUTSCENE_DIR.ptr().cast::<u32>().write(d.addr() as u32);
 }
 
 /// `CCutsceneMgr::LoadAnimationUncompressed(name)` (0x4D5AB0): copy the name into
 /// `ms_aUncompressedCutsceneAnims[n++]` and clear the first byte of the next entry.
 #[hook(addr = 0x4D5AB0, conv = cdecl, name = "CCutsceneMgr::LoadAnimationUncompressed", expect = "8B 44 24 04 56")]
 pub fn load_animation_uncompressed(name: GPtr<u8>) {
-    let n = g::<i32>(NUM_UNCOMPRESSED).read();
+    let n = UNCOMPRESSED_COUNT.get();
     strcpy(g::<u8>(UNCOMPRESSED_ANIMS).byte_add((n << 5) as isize), name);
     let n = n + 1;
-    g::<i32>(NUM_UNCOMPRESSED).write(n);
+    UNCOMPRESSED_COUNT.set(n);
     wr::<u8>(g(UNCOMPRESSED_ANIMS), (n << 5) as isize, 0);
 }
 
@@ -203,16 +203,16 @@ pub fn is_cutscene_skip_button_being_pressed() -> u8 {
 /// into slot `ms_numAppendObjectNames`, then increment it (EAX = the new count).
 #[hook(addr = 0x4D5DB0, conv = cdecl, name = "CCutsceneMgr::AppendToNextCutscene", expect = "8B 44 24 04 56")]
 pub fn append_to_next_cutscene(object: GPtr<u8>, anim: GPtr<u8>) -> i32 {
-    let n = g::<i32>(NUM_APPENDED).read();
+    let n = APPEND_COUNT.get();
     let d = g::<u8>(APPEND_OBJECT_NAMES).byte_add((n << 5) as isize);
     strcpy(d, object);
     crt_strlwr(d);
-    let n = g::<i32>(NUM_APPENDED).read();
+    let n = APPEND_COUNT.get();
     let d = g::<u8>(APPEND_ANIM_NAMES).byte_add((n << 5) as isize);
     strcpy(d, anim);
     crt_strlwr(d);
-    let n = g::<i32>(NUM_APPENDED).read() + 1;
-    g::<i32>(NUM_APPENDED).write(n);
+    let n = APPEND_COUNT.get() + 1;
+    APPEND_COUNT.set(n);
     n
 }
 
@@ -241,7 +241,7 @@ pub fn remove_cutscene_player() {
 /// `CCutsceneMgr::Shutdown()` (0x4D5E60): `delete ms_pCutsceneDir` (the pointer is not cleared).
 #[hook(addr = 0x4D5E60, conv = cdecl, name = "CCutsceneMgr::Shutdown", expect = "8B 0D 48 F8 B5 00")]
 pub fn shutdown() {
-    let d = g::<GPtr<u8>>(PCUTSCENE_DIR).read();
+    let d = CUTSCENE_DIR.get();
     if !d.is_null() {
         directory_dtor(d.cast::<sa_core::directory::CDirectory>());
         crt_free2(d);
@@ -253,7 +253,7 @@ pub fn shutdown() {
 #[hook(addr = 0x4D5E80, conv = cdecl, name = "CCutsceneMgr::LoadCutsceneData", expect = "56 6A FF E8 88 83 09 00")]
 pub fn load_cutscene_data(name: GPtr<u8>) {
     rebuild_player();
-    let d = g::<GPtr<u8>>(PCUTSCENE_DIR).read();
+    let d = CUTSCENE_DIR.get();
     if rd::<u32>(d, 8) == 0 {
         directory_read_dir_file(d, g(CUTS_DIR));
     }
@@ -267,7 +267,7 @@ pub fn load_cutscene_data(name: GPtr<u8>) {
 pub fn delete_cutscene_data() {
     delete_cutscene_data_overlay();
     streaming_set_mission_doesnt_require_model(1);
-    if g::<u8>(RESTORE_EVERYTHING).read() != 0 {
+    if EVERYTHING_REMOVED.get() != 0 {
         load_everything_because_cutscene_deleted_all_of_it();
     }
 }
@@ -277,7 +277,7 @@ pub fn delete_cutscene_data() {
 /// 0xFFFF` over the table's null terminator).
 #[hook(addr = 0x5AFA50, conv = cdecl, name = "FindCutsceneAudioTrackId", expect = "A1 A8 0A 8D 00")]
 pub fn find_cutscene_audio_track_id(name: GPtr<u8>) -> u32 {
-    let mut e = g::<u8>(AUDIO_TRACKS);
+    let mut e = AUDIO_TRACKS.ptr();
     loop {
         let s = rd::<GPtr<u8>>(e, 0);
         if s.is_null() {
@@ -325,7 +325,7 @@ pub fn calculate_bounding_sphere_radius_cb(atomic: GPtr<u8>, data: GPtr<f32>) ->
 /// keeps the start radius in its `modelId` argument slot: stack only.)
 #[hook(addr = 0x5B01E0, conv = cdecl, name = "CCutsceneMgr::UpdateCutsceneObjectBoundingBox", expect = "83 EC 10 8B 44 24 18")]
 pub fn update_cutscene_object_bounding_box(clump: GPtr<u8>, model: i32) {
-    let cm = g::<u8>(CUTOBJ_COLMODELS).byte_add((model.wrapping_mul(0x30).wrapping_sub(0x3840)) as isize);
+    let cm = CUTOBJ_COLMODELS.ptr().byte_add((model.wrapping_mul(0x30).wrapping_sub(0x3840)) as isize);
     let mut r = rd::<f32>(cm, 0x24);
     let mut slot = r;
     rp_clump_for_all_atomics(clump, 0x5B0130, GPtr::<u8>::addr(GPtr::from_raw(&mut r as *mut f32).cast()) as u32);
@@ -436,14 +436,14 @@ pub fn attach_object_to_parent(attachment: GPtr<u8>, object: GPtr<u8>) {
 /// 1000.0)` (EDX:EAX).
 #[hook(addr = 0x5B0550, conv = cdecl, name = "CCutsceneMgr::GetCutsceneTimeInMilleseconds", expect = "D9 05 08 3F BC 00")]
 pub fn get_cutscene_time_in_milleseconds() -> u64 {
-    x(g::<f32>(CUTSCENE_TIMER).read()).fmul_m(1000.0).ftol()
+    x(CUTSCENE_TIMER.get()).fmul_m(1000.0).ftol()
 }
 
 /// `CCutsceneMgr::HasCutsceneFinished()` (0x5B0570): without a loaded data file true; else
 /// `TheCamera.GetPositionAlongSpline() == 1.0` exactly. AL.
 #[hook(addr = 0x5B0570, conv = cdecl, name = "CCutsceneMgr::HasCutsceneFinished", expect = "A0 06 40 BC 00")]
 pub fn has_cutscene_finished() -> u8 {
-    if g::<u8>(DATA_FILE_LOADED).read() == 0 {
+    if DATA_FILE_LOADED.get() == 0 {
         return 1;
     }
     let p = X87::from_f64_exact(camera_get_position_along_spline(g(CAMERA)));
@@ -457,15 +457,15 @@ pub fn has_cutscene_finished() -> u8 {
 #[hook(addr = 0x5B13F0, conv = cdecl, name = "CCutsceneMgr::LoadCutsceneData_overlay", expect = "E8 DB 05 FB FF")]
 pub fn load_cutscene_data_overlay(name: GPtr<u8>) {
     timer_suspend();
-    let keep = g::<u8>(BC4005).read();
+    let keep = BC4005.get();
     CUTSCENE_PROCESSING.set(1);
-    g::<u8>(WAS_SKIPPED).write(0);
+    SKIP_B.set(0);
     if keep == 0 {
         streaming_remove_current_zones_models();
     }
-    let d = g::<GPtr<u8>>(PCUTSCENE_DIR).read();
+    let d = CUTSCENE_DIR.get();
     wr::<u32>(d, 8, 0);
-    directory_read_dir_file(g::<GPtr<u8>>(PCUTSCENE_DIR).read(), g(CUTS_DIR));
+    directory_read_dir_file(CUTSCENE_DIR.get(), g(CUTS_DIR));
     streaming_remove_unused_models_in_loaded_list();
     game_drastic_tidy_up_memory(1);
     strcpy(g(CUTSCENE_NAME), name);
@@ -478,8 +478,8 @@ pub fn load_cutscene_data_overlay(name: GPtr<u8>) {
 /// camera position.
 #[hook(addr = 0x5B1460, conv = cdecl, name = "CCutsceneMgr::StartCutscene", expect = "A0 06 40 BC 00")]
 pub fn start_cutscene() {
-    let loaded = g::<u8>(DATA_FILE_LOADED).read();
-    g::<u32>(BC3FE0).write(1);
+    let loaded = DATA_FILE_LOADED.get();
+    BC3FE0.set(1);
     if loaded == 0 {
         return;
     }
@@ -496,8 +496,8 @@ pub fn start_cutscene() {
 /// tail-jump `FinishCutscene`.
 #[hook(addr = 0x5B1700, conv = cdecl, name = "CCutsceneMgr::SkipCutscene", expect = "C6 05 40 AD BA 00 00")]
 pub fn skip_cutscene() {
-    g::<u8>(BAAD40).write(0);
-    g::<u8>(WAS_SKIPPED).write(1);
+    BIG_MESSAGE_1.set(0);
+    SKIP_B.set(1);
     finish_cutscene();
 }
 

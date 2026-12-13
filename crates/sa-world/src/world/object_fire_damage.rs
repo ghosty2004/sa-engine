@@ -19,6 +19,8 @@ use sa_core::timer::TIME_MS;
 use sa_core::view::View;
 use sa_core::views::EntityFlags;
 use sa_core::views::PhysicalFlags;
+use crate::globals::MI_GRASSHOUSE;
+use crate::globals::TEX_HELI;
 orig! {
     /// virtual slot +0x20 (`CEntity::DeleteRwObject`)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -38,7 +40,7 @@ orig! {
 pub fn object_fire_damage(this: Object, damage: f32, damager: GPtr<u8>) {
     let mi = i32::from(this.model_index().read() as i16);
     let a = i32::from(g::<u16>(0x8C_D6F8).read());
-    if mi != a && mi != i32::from(g::<u16>(0x8C_D6F4).read()) {
+    if mi != a && mi != i32::from(MI_GRASSHOUSE.get()) {
         return;
     }
     let h = x(this.health().read()).fsub_m(damage);
@@ -75,7 +77,7 @@ pub fn object_fire_damage(this: Object, damage: f32, damager: GPtr<u8>) {
             let mut pos = [rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8)];
             add_permanent_shadow(
                 1,
-                g::<u32>(0xC4_03E8).read(),
+                TEX_HELI.get(),
                 GPtr::from_raw(&mut pos as *mut [u32; 3]).cast(),
                 f32::from_bits(0x4040_0000),
                 f32::from_bits(0),

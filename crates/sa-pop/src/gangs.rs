@@ -8,6 +8,7 @@ use sa_core::{hook, orig};
 use crate::common::{find_player_coors, jp5, rd, x};
 
 use crate::population::{CURRENT_WORLD_ZONE, NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
+pub use sa_world::globals::TERRITORY_UNDER_CONTROL_PERCENTAGE;
 
 
 sa_core::globals! {
@@ -48,8 +49,6 @@ sa_core::globals! {
     pub static PLAYER_IS_CLOSEBY @ 0x96AB92: u8 = 0;
     /// `CGangWars::RadarBlip`
     pub static RADAR_BLIP @ 0x96AB98: i32 = 0;
-    /// `CGangWars::TerritoryUnderControlPercentage`
-    pub static TERRITORY_UNDER_CONTROL_PERCENTAGE @ 0x96AB9C: f32 = 0.0;
 }
 
 /// `m_TranslationArray[18 + gang]` row (the gang popcycle groups).

@@ -14,13 +14,11 @@ use sa_stream::bindings::load_line;
 use sa_core::bindings::open_file as file_open;
 use crate::bindings::find_ped_type;
 use sa_core::bindings::crt_new_821195 as operator_new;
+use crate::ped_type::PED_TYPES;
 orig! {
     /// `CPedType::LoadPedData()` (0x608B30)
     fn load_ped_data_call() = cdecl 0x608b30 => load_ped_data;
 }
-
-/// `CPedType::ms_apPedTypes` (0xC0BBE8)
-const PED_TYPES: usize = 0xC0BBE8;
 
 /// `CPedType::Initialise()` (0x608E40, SEH frame for the `new[]`): `operator new(0x284)`; when it
 /// succeeds the array cookie 0x20 is stored and the 32 `CPedType`s (0x14 bytes) at +4 are constructed
@@ -40,10 +38,10 @@ pub fn ped_type_initialise() {
         eh_vector_constructor_iterator(a, 0x14, 0x20, 0x608AE0, 0x608780);
         a
     };
-    GPtr::<GPtr<u8>>::from_addr(PED_TYPES).write(arr);
+    PED_TYPES.set(arr);
     let mut off = 0isize;
     while off < 0x280 {
-        let e = GPtr::<GPtr<u8>>::from_addr(PED_TYPES).read().byte_add(off);
+        let e = PED_TYPES.get().byte_add(off);
         for k in 0..5 {
             e.byte_add(4 * k).cast::<u32>().write(0);
         }
@@ -87,7 +85,7 @@ pub fn load_ped_data() {
                     flags |= if ty < 0x20 { 1u32 << (ty & 31) } else { 0 };
                     t = strtok(GPtr::NULL, delim);
                 }
-                let arr = GPtr::<GPtr<u8>>::from_addr(PED_TYPES).read();
+                let arr = PED_TYPES.get();
                 arr.byte_add(cur as isize * 0x14 + off).cast::<u32>().write(flags);
             } else {
                 cur = find_ped_type(bp);

@@ -38,6 +38,12 @@ use sa_core::common::DRAW_FOV;
 use sa_core::timer::TIME_MS;
 use sa_pop::globals::LOD_DIST_SCALE;
 use sa_core::shared_globals::CUTSCENE_RUNNING;
+use sa_anim::globals::B5F853;
+use sa_pop::globals::FAR_CLIP_Z;
+use sa_pop::globals::NEAR_CLIP_Z;
+use sa_pop::globals::DRUNKNESS;
+use sa_core::shared_globals::UNDER_WATERNESS;
+use sa_pop::globals::WEATHER_WATER_DEPTH;
 orig! {
     /// `CCollision::ResetMadeInvisibleObjects()` (0x415540)
     fn reset_made_invisible_objects() = cdecl 0x415540 => unported;
@@ -274,7 +280,7 @@ impl Camera {
             }
         }
         // 14.
-        let drunk = g::<f32>(0xC73C58);
+        let drunk = DRUNKNESS.ptr().cast::<f32>();
         if !x(drunk.read()).fcom(x(K_0.get())).test_any(0x41) {
             let phase = UNKNOWN_B6EC30.ptr();
             let kd = x(drunk.read()).fmul_m(K_DRUNK_SRC.get());
@@ -356,7 +362,7 @@ impl Camera {
         copy3(self.game_cam_pos().into(), self.camera_matrix().pos().into());
         self.update_sound_distances();
         // 19.
-        if CUTSCENE_RUNNING.get() != 0 && g::<u8>(0xB5F853).read() == 0 {
+        if CUTSCENE_RUNNING.get() != 0 && B5F853.get() == 0 {
             self.lod_dist_multiplier().write(1.0);
         } else {
             self.lod_dist_multiplier().write(x(K_70.get()).fdiv_m(DRAW_FOV.get()).to_f32());
@@ -368,9 +374,9 @@ impl Camera {
         let far = X87::from_i32(ftol32(x(rd(sc, 0x84)).fmul_m(K_100.get()))).fmul_m(K_001.get());
         rw_camera_set_far_clip_plane(sc, f32::from_bits(far.to_f32().to_bits()));
         let rw: GPtr<u8> = rd(self.ptr(), 0x954);
-        g::<f32>(0xC3EFA0).write(rd(rw, 0x80));
+        NEAR_CLIP_Z.set(rd(rw, 0x80));
         let rw: GPtr<u8> = rd(self.ptr(), 0x954);
-        g::<f32>(0xC3EF9C).write(rd(rw, 0x84));
+        FAR_CLIP_Z.set(rd(rw, 0x84));
         // 21.
         if self.just_initialized().read_raw() == 1 || self.just_switched().read_raw() == 1 {
             copy3(self.previous_camera_position().into(), self.camera_matrix().pos().into());
@@ -437,7 +443,7 @@ impl Camera {
         set(0x14, fy.fadd_m(rd(pos, 4)));
         set(0x18, x(f(0x74)).fadd_m(rd(pos, 8)));
         let qz = f(0x18);
-        let under = g::<f32>(0xC8132C);
+        let under = UNDER_WATERNESS.ptr();
         if get_water_level(f32::from_bits(rd(b, 0x10)), f32::from_bits(rd(b, 0x14)), f32::from_bits(rd(b, 0x18)), p(0x68), 1, GPtr::NULL) == 0
             || !x(qz).fsub_m(K_06.get()).fcom(x(f(0x68))).test_any(0x41)
         {
@@ -446,7 +452,7 @@ impl Camera {
         }
         let lvl = f(0x68);
         let depth = x(lvl).fsub_m(qz);
-        let wd = g::<f32>(0xC81330);
+        let wd = WEATHER_WATER_DEPTH.ptr();
         if x(K_0.get()).fcom(depth).test_any(0x41) {
             wd.write(depth.to_f32());
         } else {

@@ -17,10 +17,11 @@ use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::matrix_set_translate;
 use crate::views::Bird;
 pub use sa_core::shared_globals::NUM_BIRDS;
+pub use sa_pop::globals::TEMP_INDICES_STORED;
+use crate::clouds::CLOUD_MASK_TEX;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static TEMP_INDICES_STORED @ 0xC4B954: u32 = 0;
 }
 
 orig! {
@@ -40,8 +41,6 @@ const BIRD_INDICES: usize = 0x8D_52F8;
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
 const TEMP_BUFFER_INDICES: usize = 0xC4_B958;
 const TEMP_RENDER_VERTICES: usize = 0xC4_D958;
-/// `gpCloudMaskTex` (its raster is the birds' texture).
-const BIRD_TEX: usize = 0xC6_AA7C;
 
 /// The vertex model's offset vector for vertex `k` (the original's jump table at 0x712E18): 0, 1, 7 →
 /// (0, y, 0) in colour 1; 2, 3 → (0.5 cos a1, y, 0.5 sin a1) colour 1; 4, 5 → the sums with the second
@@ -150,7 +149,7 @@ pub fn birds_render() {
     rw_render_state_set(2, 3);
     rw_render_state_set(14, 0);
     rw_render_state_set(12, 1);
-    rw_render_state_set(1, rd::<u32>(g::<GPtr<u8>>(BIRD_TEX).read(), 0));
+    rw_render_state_set(1, rd::<u32>(CLOUD_MASK_TEX.get(), 0));
     bright_lights_render_out_geometry_buffer();
 }
 

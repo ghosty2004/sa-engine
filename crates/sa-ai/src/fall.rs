@@ -20,6 +20,25 @@ use crate::views::TaskComplex;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::THREE_TENTHS;
 use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::THREE;
+use sa_core::rdata::FIFTY;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::THREE_QUARTERS;
+use sa_core::rdata::ONE_OVER_125;
+use crate::globals::HEADING_B;
+use sa_core::rdata::ZERO_AT_87039C;
+use sa_core::rdata::HALF_AT_8703A4;
+use sa_core::rdata::SEVEN_TWENTIETHS_AT_8703AC;
+use crate::globals::MAX_SLOW_FALL_FRAMES;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `m_nMaxPlayerDownTime`
+    pub(crate) static MAX_PLAYER_DOWN_TIME @ 0x8D2EF4: u32 = 0x1F4;
+}
 
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
@@ -414,7 +433,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     let task_simple_in_air = TaskSimpleInAir::from(this);
     let m = ped.matrix().get().ptr();
     let mut pos = [MatrixLink::from(m).pos().x().bits().read(), f32_of(x(MatrixLink::from(m).pos().y().read())).to_bits(), f32_of(x(MatrixLink::from(m).pos().z().read())).to_bits()];
-    let z_end = f32_of(x(MatrixLink::from(m).pos().z().read()).fsub_m(gm(0x858B90)));
+    let z_end = f32_of(x(MatrixLink::from(m).pos().z().read()).fsub_m(FOUR.get()));
     let clump = ped.rw_object().bits().read();
     if task_simple_in_air.timer().started().read_raw() != 0 {
         if task_simple_in_air.timer().stopped().read_raw() != 0 {
@@ -424,7 +443,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         let end = (task_simple_in_air.timer().interval().read() as u32).wrapping_add(task_simple_in_air.timer().start_time().read());
         if time_ms() >= end
             && (ped.ped_state().read() as u32) != 0x27
-            && !x(ped.move_speed().z().read()).fmul_m(gm(0x858B40)).fcom(gf(0x870644)).test_parity(0x41)
+            && !x(ped.move_speed().z().read()).fmul_m(FIFTY.get()).fcom(gf(0x870644)).test_parity(0x41)
         {
             let id = if ped_is_player(ped.ptr()) != 0 { 0x166 } else { 0x15A };
             ped_say(ped.ptr(), id, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
@@ -476,7 +495,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
                 && (!x(AnimBlendAssociation::from(a).blend_amount().read()).fcom(gf(0x858624)).test_any(1)
                     || !x(AnimBlendAssociation::from(a).blend_delta().read()).fcom(gf(0x858B50)).test_any(0x41))
             {
-                let f = gf(TIME_STEP).fmul_m(ped.mass().read()).fmul_m(gm(0x8703AC)).fmul_m(gm(0x863984));
+                let f = gf(TIME_STEP).fmul_m(ped.mass().read()).fmul_m(SEVEN_TWENTIETHS_AT_8703AC.get()).fmul_m(ONE_OVER_125.get());
                 physical_apply_move_force(ped.ptr(), 0.0, 0.0, f32_of(f));
                 break 'body;
             }
@@ -509,7 +528,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
                     .fadd(x(ped.move_speed().y().read()).fmul_m(Vector::from(fwd).y().read()))
                     .fadd(x(ped.move_speed().x().read()).fmul_m(Vector::from(fwd).x().read())),
             );
-            let k = f32_of(gf(0x8703B0).fmul_m(gm(0x8703A4)));
+            let k = f32_of(gf(0x8703B0).fmul_m(HALF_AT_8703A4.get()));
             if x(dot).fcom(x(k)).test_parity(5) || task_simple_in_air.process_counter().read() as i32 >= 0x3E8 {
                 break 'body;
             }
@@ -518,7 +537,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             let op = buf(&mut out);
             vector_mul(op, fwd, f);
             physical_apply_move_force_vec(ped.ptr(), sa_math::vector::CVector::new(f32::from_bits(out[0]), f32::from_bits(out[1]), f32::from_bits(out[2])));
-            let n = ftol32(gf(TIME_STEP).fmul_m(gm(0x858B38)).fmul_m(gm(0x858C4C)));
+            let n = ftol32(gf(TIME_STEP).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
             task_simple_in_air.process_counter().write(((task_simple_in_air.process_counter().read() as i32).wrapping_add(n)) as u32);
             break 'body;
         }
@@ -541,7 +560,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             if !vz.fcom(gf(0x858B50)).test_parity(0x41) && !x(ped.move_speed().z().read()).fcom(gf(0x8D2EFC)).test_any(0x41) {
                 let n = (task_simple_in_air.process_counter().read() as i32).wrapping_add(1);
                 task_simple_in_air.process_counter().write(n as u32);
-                if n > g::<i32>(0x8D2EF8).read() {
+                if n > MAX_SLOW_FALL_FRAMES.get() {
                     // 0x680A3D: only the slow-fall counter marks the ped standing (+0x46C bit 0)
                     ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 1));
                     if let Some(r) = in_air_landed(this, ped, hit_z) {
@@ -631,7 +650,7 @@ impl TaskSimpleGetUp {
         let a = self.anim().get().ptr();
         let early = a.is_null() || {
             let cur = x(AnimBlendAssociation::from(a).current_time().read());
-            let part = x(rd::<f32>(GPtr::<u8>::from(AnimBlendAssociation::from(a).hierarchy().read()), 0x10)).fmul_m(gm(0x858F34));
+            let part = x(rd::<f32>(GPtr::<u8>::from(AnimBlendAssociation::from(a).hierarchy().read()), 0x10)).fmul_m(THREE_QUARTERS.get());
             !part.fcom(cur).test_any(0x41)
         };
         if early {
@@ -665,7 +684,7 @@ impl TaskSimpleFall {
         ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
         ped_view.ped_flags3().update(|f| f | PedFlags3::FALLEN_DOWN);
         let landed = self.is_finished().read_raw();
-        let step = || ftol32(gf(TIME_STEP).fmul_m(gm(0x858B38)).fmul_m(gm(0x858C4C))) as u32;
+        let step = || ftol32(gf(TIME_STEP).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get())) as u32;
         if landed != 0 && (rd::<u8>(ped, 0x46C) & 1 != 0 || ped_view.ped_flags2().read().contains(PedFlags2::IS_DROWNING)) {
             let n = step();
             let t = self.current_down_time().read();
@@ -675,7 +694,7 @@ impl TaskSimpleFall {
             }
             let t = t - n;
             self.current_down_time().write(t);
-            if t > g::<u32>(0x8D2EF4).read()
+            if t > MAX_PLAYER_DOWN_TIME.get()
                 && ped_is_player(ped) != 0
                 && !ped_view.ped_flags3().byte_intersects(PedFlags3::IS_BEING_ARRESTED)
                 && ped_view.ped_state().read() as u32 != 0x3F
@@ -683,7 +702,7 @@ impl TaskSimpleFall {
                 && rd::<u16>(player_get_pad(ped), 0x10E) == 0
             {
                 let n = step();
-                self.current_down_time().write(g::<u32>(0x8D2EF4).read().wrapping_sub(n));
+                self.current_down_time().write(MAX_PLAYER_DOWN_TIME.get().wrapping_sub(n));
             }
             return 0;
         }
@@ -715,7 +734,7 @@ impl TaskComplexEvasiveStep {
                 let y = f32_of(x(self.pos().y().read()).fchs());
                 let xx = f32_of(x(self.pos().x().read()).fchs());
                 let h = f32_of(X87::from_f64_exact(general_get_radian_angle_between_points(xx, y, 0.0, 0.0).to_f64()));
-                let k = g::<u32>(0x86FC80).read();
+                let k = HEADING_B.get();
                 achieve_heading_ctor(t, f32::from_bits(h.to_bits()), 0x4000_0000, k)
             }
             _ => GPtr::NULL,
@@ -739,7 +758,7 @@ impl TaskSimpleEvasiveStep {
 /// `fild` of a dword the original treats as unsigned (`fild`, then `fadd [0x858C54]` = 2^32 when negative).
 pub(crate) fn fild_u32(v: i32) -> X87 {
     let f = xi(v);
-    if v < 0 { f.fadd_m(gm(0x858C54)) } else { f }
+    if v < 0 { f.fadd_m(TWO_TO_THE_32.get()) } else { f }
 }
 
 #[hook]
@@ -775,8 +794,8 @@ impl TaskSimpleGetUp {
                     flag = true;
                 } else {
                     let d = fild_u32(sa_core::timer::TIME_MS.get().wrapping_sub(rd::<u32>(ev, 0x18)) as i32);
-                    let n = ftol32(gf(TIME_STEP).fmul_m(gm(0x858B38)).fmul_m(gm(0x858C4C)));
-                    let f = fild_u32(n).fmul_m(gm(0x858B3C));
+                    let n = ftol32(gf(TIME_STEP).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()));
+                    let f = fild_u32(n).fmul_m(THREE.get());
                     if !f.fcom(d).test_parity(5) {
                         keep = true;
                     }
@@ -982,7 +1001,7 @@ impl TaskSimpleFall {
             {
                 return;
             }
-            assoc_set_current_time(up, gm(0x87039C));
+            assoc_set_current_time(up, ZERO_AT_87039C.get());
             wr::<u16>(up, 0x2E, rd::<u16>(up, 0x2E) | 1);
             return;
         }

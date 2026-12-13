@@ -78,6 +78,12 @@ use crate::views::EventAcquaintancePedHateBadlyLit;
 use crate::views::EventAcquaintancePed;
 use sa_core::views::Entity;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
+use crate::globals::SEEK_A;
+use crate::globals::FLEE_POINT_A;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -103,20 +109,17 @@ orig! {
     fn extinguish_fires_ctor(t: GPtr<u8>) -> GPtr<u8> = thiscall 0x6975C0 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static FLEE_POINT_B @ 0x86F64C: u32 = 0xF4240;
+    pub(crate) static SMART_FLEE_POINT_B @ 0x86F66C: u32 = 0xF4240;
+}
+
 const PLAYERS: usize = 0xB7CD98;
 /// The flee tasks' default arguments (data / static-initialised globals, passed as the original reads them).
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
-const FLEE_TIME: usize = 0x86F674;
-const FLEE_PERIOD: usize = 0x86F678;
 const FLEE_SHIFT: usize = 0xC18CF0;
-const FLEE_POINT_A: usize = 0x86F648;
-const FLEE_POINT_B: usize = 0x86F64C;
 const SMART_FLEE_POINT_A: usize = 0xC18CE8;
-const SMART_FLEE_POINT_B: usize = 0x86F66C;
-/// `CTaskComplexSeekEntity` defaults read by `ComputePedToChaseResponse`
-const SEEK_A: usize = 0x85BACC;
-const SEEK_B: usize = 0x859E30;
-const SEEK_C: usize = 0x859E34;
 /// Vtables of the constructors the original inlines
 const VT_SAY_LIKE: u32 = 0x85A1DC;
 const VT_ATTRACTOR_RUN: u32 = 0x85B904;
@@ -157,7 +160,7 @@ fn set(this: GPtr<u8>, t: GPtr<u8>) {
 }
 
 fn smart_flee_default(other: GPtr<u8>) -> GPtr<u8> {
-    new_task(0x40, |t| smart_flee_entity_ctor(t, other, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))
+    new_task(0x40, |t| smart_flee_entity_ctor(t, other, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT)))
 }
 
 fn kill_on_foot(other: GPtr<u8>) -> GPtr<u8> {
@@ -298,7 +301,7 @@ impl EventHandler {
             return;
         }
         ped_say(ped(self.ptr()), 0x45, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
-        set(self.ptr(), new_task(0x40, |t| smart_flee_entity_ctor(t, other, 1, f32::from_bits(0x42C8_0000), u32::MAX, gu(FLEE_PERIOD), gu(FLEE_SHIFT))));
+        set(self.ptr(), new_task(0x40, |t| smart_flee_entity_ctor(t, other, 1, f32::from_bits(0x42C8_0000), u32::MAX, FLEE_PERIOD.get(), gu(FLEE_SHIFT))));
     }
 
     /// `CEventHandler::ComputeAttractorResponse` (0x4B9BE0): event +0x14 the effect, +0x18 the entity. An event of type
@@ -474,7 +477,7 @@ impl EventHandler {
             0x1AB => set(self.ptr(), new_task(0x28, |t| duck_ctor(t, 0, 0xE0FF, -1i32 as u32))),
             0x38F => set(self.ptr(), new_task(0x40, |t| {
                 let player = find_player_ped(-1);
-                smart_flee_entity_ctor(t, player, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+                smart_flee_entity_ctor(t, player, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
             })),
             0x3E8 => set(self.ptr(), new_task(0x38, |t| {
                 let player = find_player_ped(-1);
@@ -665,8 +668,8 @@ impl EventHandler {
         match task_type(e) {
             200 => set(self.ptr(), GPtr::NULL),
             0x202 => set(self.ptr(), new_task(0x38, |t| walk_round_fire_ctor(t, ms, pos, radius, target))),
-            0x38C => set(self.ptr(), new_task(0x3C, |t| flee_point_ctor(t, pos, 0, gu(FLEE_POINT_A), gu(FLEE_POINT_B)))),
-            0x38E => set(self.ptr(), new_task(0x44, |t| smart_flee_point_ctor(t, pos, 0, gu(SMART_FLEE_POINT_A), gu(SMART_FLEE_POINT_B)))),
+            0x38C => set(self.ptr(), new_task(0x3C, |t| flee_point_ctor(t, pos, 0, FLEE_POINT_A.get(), FLEE_POINT_B.get()))),
+            0x38E => set(self.ptr(), new_task(0x44, |t| smart_flee_point_ctor(t, pos, 0, gu(SMART_FLEE_POINT_A), SMART_FLEE_POINT_B.get()))),
             _ => {}
         }
     }
@@ -782,7 +785,7 @@ impl EventHandler {
         if src.is_null() {
             return;
         }
-        let flee = || new_task(0x40, |t| smart_flee_entity_ctor(t, src, 1, f32::from_bits(0x47C3_5000), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)));
+        let flee = || new_task(0x40, |t| smart_flee_entity_ctor(t, src, 1, f32::from_bits(0x47C3_5000), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT)));
         match task_type(e) {
             0x2D6 => {
                 let p = ped(self.ptr());
@@ -838,7 +841,7 @@ impl EventHandler {
         if other.is_null() {
             return;
         }
-        set(self.ptr(), new_task(0x4C, |t| seek_entity_standard_ctor(t, other, 30000, 1000, f32::from_bits(gu(SEEK_A)), gu(SEEK_B), gu(SEEK_C), 1, 1)));
+        set(self.ptr(), new_task(0x4C, |t| seek_entity_standard_ctor(t, other, 30000, 1000, f32::from_bits(SEEK_A.get()), SEEK_B.get(), SEEK_C.get(), 1, 1)));
     }
 }
 

@@ -7,19 +7,23 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_render::globals::NUM_INTRO_TEXT_LINES;
+use crate::globals::NUM_SCRIPT_RECTS;
+use crate::globals::USE_TEXT_COMMANDS;
 
-const SCRIPTS_UPDATED: usize = 0xA447F8;
+sa_core::globals! {
+    list GLOBALS;
+    /// `ScriptsUpdated`
+    pub(crate) static SCRIPTS_UPDATED @ 0xA447F8: u16 = 0;
+}
+
 /// `CTheScripts::UpsideDownCars`, `StuckCars`, `MissionCleanUp`
 const UPSIDE_DOWN_CARS: usize = 0xA4892C;
 const STUCK_CARS: usize = 0xA90AB0;
 const MISSION_CLEANUP: usize = 0xA90850;
-/// `CTheScripts::UseTextCommands` (u8)
-const USE_TEXT_COMMANDS: usize = 0xA44B67;
 /// `CTheScripts::IntroTextLines` (0x60 of 0x44) and `NumberOfIntroTextLinesThisFrame` (u16)
 const INTRO_TEXT_LINES: usize = 0xA913E8;
 /// `CTheScripts::IntroRectangles` (0x80 of 0x3C) and `NumberOfIntroRectanglesThisFrame` (u16)
 const INTRO_RECTANGLES: usize = 0xA92D68;
-const NUM_INTRO_RECTANGLES: usize = 0xA44B5C;
 /// The two mission timers (`LocalVariablesForCurrentMission` slots 32 / 33)
 const MISSION_TIMER_A: usize = 0xA489E0;
 const MISSION_TIMER_B: usize = 0xA489E4;
@@ -88,7 +92,7 @@ pub fn the_scripts_process() {
         .fmul_m(f32::from_bits(0x3CA3_D70A))
         .fmul_m(1000.0);
     crate::vm::COMMANDS_EXECUTED.ptr().write(0);
-    ga::<u16>(SCRIPTS_UPDATED).write(0);
+    SCRIPTS_UPDATED.set(0);
     let ms = step.ftol() as u32;
     upside_down_update_timers(GPtr::from_addr(UPSIDE_DOWN_CARS));
     stuck_car_check_process(GPtr::from_addr(STUCK_CARS));
@@ -101,7 +105,7 @@ pub fn the_scripts_process() {
     if v > 0 {
         c.write(v - 1);
     }
-    if ga::<u8>(USE_TEXT_COMMANDS).read() != 0 {
+    if USE_TEXT_COMMANDS.get() != 0 {
         for i in 0..0x60usize {
             let e = GPtr::<u8>::from_addr(INTRO_TEXT_LINES + i * 0x44);
             let w32 = |o: isize, v: u32| e.byte_add(o).cast::<u32>().write(v);
@@ -136,10 +140,10 @@ pub fn the_scripts_process() {
             r.cast::<u32>().write(0);
             r.byte_add(4).write(0);
         }
-        let one = ga::<u8>(USE_TEXT_COMMANDS).read() == 1;
-        ga::<u16>(NUM_INTRO_RECTANGLES).write(0);
+        let one = USE_TEXT_COMMANDS.get() == 1;
+        NUM_SCRIPT_RECTS.set(0);
         if one {
-            ga::<u8>(USE_TEXT_COMMANDS).write(0);
+            USE_TEXT_COMMANDS.set(0);
         }
     }
     let a = ga::<u32>(MISSION_TIMER_A).read().wrapping_add(ms);
@@ -149,7 +153,7 @@ pub fn the_scripts_process() {
     ga::<u32>(MISSION_TIMER_B).write(b);
     loading_screen_new_chunk_loaded();
     while !s.is_null() {
-        let n = ga::<u16>(SCRIPTS_UPDATED);
+        let n = SCRIPTS_UPDATED.ptr();
         n.write(n.read().wrapping_add(1));
         let t1 = s.byte_add(0xC0).cast::<u32>();
         let t0 = s.byte_add(0xBC).cast::<u32>();

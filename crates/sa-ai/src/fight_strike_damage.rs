@@ -17,6 +17,7 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::stats_get_fat_and_muscle_modifier;
 use sa_anim::views::AnimFlags;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::TWO_POINT_8;
 
 /// `float CTaskSimpleFight::<strike damage>(CPed* ped)` (0x61C740, `ret 4`, ST0).
 ///
@@ -197,7 +198,7 @@ impl TaskSimpleFight {
                 if (e as i32) < 0 {
                     v = v.fadd_m(rdata::TWO_TO_THE_32.get());
                 }
-                let t = ftol32(v.fmul_m(g::<f32>(0x86_D6A8).read())) as u32;
+                let t = ftol32(v.fmul_m(TWO_POINT_8.get())) as u32;
                 ped_audio_add_audio_event(audio, sound(0x5C, idx()), 0.0, 1.0, victim, 0, 0, t);
             } else {
                 ped_audio_add_audio_event(audio, sound(0x5C, idx()), 0.0, 1.0, victim, 0, 0, 0);

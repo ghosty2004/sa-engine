@@ -42,6 +42,10 @@ use sa_rwcore::bindings::set_render_state;
 use sa_rwcore::bindings::set_transform;
 use sa_rwcore::bindings::set_tss;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
+use crate::rwplugins::ENV_MAP_OFFSET;
+use crate::rwplugins::SPEC_MAP_OFFSET;
+use crate::rwplugins::ENV_ATM_POOL;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -59,11 +63,6 @@ orig! {
 
 /// `gSpecIntensity`-like factor (0x8D12D0) and the specular scale 1.85 (0x86BEA4).
 const SPEC_BASE: usize = 0x8D_12D0;
-/// The material / atomic plugin offsets: environment map (material), environment map (atomic), specular map.
-const ENV_MAT_OFFSET: usize = 0x8D_12C4;
-const SPEC_MAT_OFFSET: usize = 0x8D_12CC;
-/// The environment-map atomic data pool pointer.
-const ENV_ATM_POOL: usize = 0xC0_2D2C;
 /// `g_fx` (`Fx_c`), the specular light (`D3DLIGHT9`).
 const G_FX: usize = 0xA9_AE00;
 /// The two texture-transform matrices (`D3DMATRIX`): environment camera and environment wave.
@@ -73,8 +72,6 @@ const WAVE_MATRIX: usize = 0xC0_2D38;
 const MATERIAL: usize = 0x8D_12D8;
 /// `AmbientLightColour` r, g, b (`RwRGBAReal`, 0x8E2418).
 const AMBIENT_LIGHT: usize = 0x8E_2418;
-/// `.rdata` constants: 1.0, 100.0, 0.0, 0.1, 0.125, 50.0, 1/255, 254.0, 24.0.
-const K_ONE: usize = 0x85_8624;
 const K_TENTH: usize = 0x85_8B1C;
 
 use sa_core::field::gf as k;
@@ -132,7 +129,7 @@ pub fn env_cam_uv(env: GPtr<u8>, atomic: GPtr<u8>, out: GPtr<u8>) -> u32 {
     let ltm = atomic_or_clump_ltm(atomic);
     let (px, py) = (rd::<f32>(ltm, 0x30), rd::<f32>(ltm, 0x34));
     let axis = |p: f32, s: f32| {
-        let inv = kx(K_ONE).fdiv_m(s);
+        let inv = kx(ONE.ptr().addr()).fdiv_m(s);
         let n = ftol32(x(p).fmul(inv));
         xi(n).fmul_m(s).fsubr_m(p).fmul(inv).fchs().to_f32()
     };
@@ -144,7 +141,7 @@ pub fn env_cam_uv(env: GPtr<u8>, atomic: GPtr<u8>, out: GPtr<u8>) -> u32 {
 /// `|(n * s - p) * inv|` (`fild n; fmul s; fsub p; fmul inv; fabs`), mirrored to `1 - t` for an even `n`.
 fn wave_coord(n: i32, s: f32, p: X87, inv: f32) -> X87 {
     let t = xi(n).fmul_m(s).fsub(p).fmul_m(inv).fabs();
-    if n & 1 == 0 { t.fsubr_m(k(K_ONE)) } else { t }
+    if n & 1 == 0 { t.fsubr_m(ONE.get()) } else { t }
 }
 
 /// The environment-wave UV helper (0x5D8590; catalogue `FUN_005d8590`, inlined in gta-reversed). ECX = atomic,
@@ -174,10 +171,10 @@ pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>
     let mut off_u = rd::<f32>(atm, 0);
     if rd::<u16>(env, 6) != frame {
         wr::<u16>(env, 6, frame);
-        let inv_y = kx(K_ONE).fdiv_m(tsy);
+        let inv_y = kx(ONE.ptr().addr()).fdiv_m(tsy);
         let inv_y32 = inv_y.to_f32();
         let ny = ftol32(inv_y.fmul_m(pos_y));
-        let inv_x = kx(K_ONE).fdiv_m(tsx);
+        let inv_x = kx(ONE.ptr().addr()).fdiv_m(tsx);
         let inv_x32 = inv_x.to_f32();
         let nx = ftol32(inv_x.fmul_m(pos_x));
         let cx = wave_coord(nx, tsx, x(pos_x), inv_x32);
@@ -202,10 +199,10 @@ pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>
         let diff = x(prev_sum).fsub_m(curr_sum).fabs();
         let u = if backwards {
             let t = diff.fsubr_m(off_u);
-            if !t.fcom(zero).test_parity(5) { t.fadd_m(k(K_ONE)) } else { t }
+            if !t.fcom(zero).test_parity(5) { t.fadd_m(ONE.get()) } else { t }
         } else {
             let t = diff.fadd_m(off_u);
-            if !t.fcom(kx(K_ONE)).c0() { t.fsub_m(k(K_ONE)) } else { t }
+            if !t.fcom(kx(ONE.ptr().addr())).c0() { t.fsub_m(ONE.get()) } else { t }
         };
         off_u = u.to_f32();
         wr::<f32>(atm, 0, off_u);
@@ -220,7 +217,7 @@ pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>
         v = kx(ZERO.ptr().addr());
     }
     if !x(at_z).fcom(kx(ZERO.ptr().addr())).test_parity(5) {
-        v = v.fsubr_m(k(K_ONE));
+        v = v.fsubr_m(ONE.get());
     }
     wr::<f32>(out, 0, x(off_u).fchs().to_f32());
     wr::<f32>(out, 4, v.to_f32());
@@ -377,17 +374,17 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: Object, ty: u32, flags: u3
     for _ in 0..n.max(0) {
         let mat = rd::<GPtr<u8>>(inst, 8);
         let mflags = rd::<u32>(mat, 0x10);
-        let env = rd::<GPtr<u8>>(mat, g::<i32>(ENV_MAT_OFFSET).read() as isize);
+        let env = rd::<GPtr<u8>>(mat, ENV_MAP_OFFSET.get() as isize);
         let env_cam = mflags & 1 != 0 && !no_reflections;
         let env_wave = mflags & 2 != 0 && !no_reflections && (geo_flags >> 7) & 1 != 0;
         let use_spec = if get_fx_quality(g::<u8>(G_FX)) as i32 >= 2 { (mflags >> 2) & 1 != 0 } else { mflags & 4 != 0 && !no_reflections };
         let (spec, power) = if use_spec && lighting != 0 {
-            let sp = rd::<GPtr<u8>>(mat, g::<i32>(SPEC_MAT_OFFSET).read() as isize);
+            let sp = rd::<GPtr<u8>>(mat, SPEC_MAP_OFFSET.get() as isize);
             set_light(1, CAR_ENV_MAP_STATE.ptr().cast::<u8>());
             enable_light(1, 1);
             let s = x(spec_intensity).fmul_m(rd::<f32>(sp, 0));
             let s = s.fadd(s);
-            let spec = if s.fcom(kx(K_ONE)).test_any(0x41) { s.to_f32().to_bits() } else { 0x3F80_0000 };
+            let spec = if s.fcom(kx(ONE.ptr().addr())).test_any(0x41) { s.to_f32().to_bits() } else { 0x3F80_0000 };
             let power = x(rd::<f32>(sp, 0)).fmul_m(rdata::HUNDRED.get()).to_f32().to_bits();
             set_render_state(0x1D, 1);
             set_render_state(0x8E, 0);
@@ -425,7 +422,7 @@ pub fn car_env_map_render_cb(entry: GPtr<u8>, object: Object, ty: u32, flags: u3
             let mut atm = slot.read();
             let mut uv = [0u32; 2];
             if atm.is_null() {
-                let p = env_atm_pool_new(g::<GPtr<u8>>(ENV_ATM_POOL).read());
+                let p = env_atm_pool_new(ENV_ATM_POOL.get());
                 slot.write(p);
                 if !p.is_null() {
                     atm = p;

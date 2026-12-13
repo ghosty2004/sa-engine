@@ -19,6 +19,7 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_math::x87::X87;
+pub use sa_pop::globals::TAKE_PHOTO;
 
 pub const WEAPON_SIZE: usize = 0x1C;
 const _: () = assert!(WEAPON_SIZE == sa_core::layouts::size::CWeapon);
@@ -30,8 +31,6 @@ sa_core::globals! {
     list GLOBALS;
     /// `CWeapon::bPhotographHasBeenTaken`
     pub static PHOTOGRAPH_HAS_BEEN_TAKEN @ 0xC8A7C0: u8 = 0;
-    /// `CWeapon::ms_bTakePhoto`
-    pub static TAKE_PHOTO @ 0xC8A7C1: u8 = 0;
 }
 
 pub use crate::bindings::get_weapon_reload_time_call;

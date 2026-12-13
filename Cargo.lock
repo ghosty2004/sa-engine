@@ -2632,6 +2632,7 @@ dependencies = [
 name = "sa-cam"
 version = "0.1.0"
 dependencies = [
+ "sa-anim",
  "sa-core",
  "sa-input",
  "sa-macros",
@@ -2727,6 +2728,7 @@ dependencies = [
 name = "sa-hud"
 version = "0.1.0"
 dependencies = [
+ "sa-anim",
  "sa-core",
  "sa-input",
  "sa-macros",

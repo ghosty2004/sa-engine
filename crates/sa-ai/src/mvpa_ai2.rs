@@ -51,6 +51,9 @@ use sa_core::rdata::ZERO;
 use sa_math::x87::X87;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::rdata::HALF_AT_86FC78;
+use crate::globals::K_ROUTE_RADIUS;
+use sa_core::timer::FRAME_COUNTER;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -171,7 +174,7 @@ pub fn walk_round_building_attempt_create_sub_task(this: GPtr<u8>, ty: i32, ped:
             if t.is_null() {
                 return GPtr::NULL;
             }
-            go_to_point_ctor(t, ms as u32, this.byte_add(0x14), g::<u32>(0x86FC78).read(), 0, 0)
+            go_to_point_ctor(t, ms as u32, this.byte_add(0x14), HALF_AT_86FC78.ptr().cast::<u32>().read(), 0, 0)
         }
         902 => {
             let p = pos(ped.into());
@@ -195,7 +198,7 @@ pub fn walk_round_building_attempt_create_sub_task(this: GPtr<u8>, ty: i32, ped:
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let r = g::<u32>(0x86FC98).read();
+            let r = K_ROUTE_RADIUS.get();
             follow_point_route_ctor(t, ms as u32, task_complex_walk_round_building_attempt.route().read(), 0, r, r, 0, 0, 1)
         }
         _ => GPtr::NULL,
@@ -611,7 +614,7 @@ impl TaskSimplePlayerOnFoot {
         self.dword_14().write(0);
         self.timer().write(0);
         self.looking_at_entity().clear();
-        self.frame_counter().write(g::<u32>(0xB7CB4C).read());
+        self.frame_counter().write(FRAME_COUNTER.get());
         self.into()
     }
 }

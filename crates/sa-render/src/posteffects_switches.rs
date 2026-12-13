@@ -9,6 +9,8 @@ use crate::common::g;
 use crate::posteffects::immediate_mode_filter_stuff_initialize_call;
 use crate::bindings::heat_haze_fx_init;
 use crate::building_dn::DN_BALANCE;
+use crate::posteffects::IN_CUTSCENE;
+use sa_world::globals::HEAT_HAZE_FX;
 
 sa_core::globals! {
     list GLOBALS;
@@ -20,8 +22,6 @@ sa_core::globals! {
 /// `CPostEffects::m_bNightVision`, `m_bInfraredVision`, `m_bHeatHazeFX`, `m_bDisableAllPostEffect`.
 const NIGHT_VISION: usize = 0xC4_02B8;
 const INFRARED_VISION: usize = 0xC4_02B9;
-const HEAT_HAZE_FX: usize = 0xC4_02BA;
-const DISABLE_ALL: usize = 0xC4_02B7;
 
 orig! {
     /// `Light::SetLightsForNightVision()` (0x735F70)
@@ -64,14 +64,14 @@ pub fn script_infrared_vision_switch(on: u32) {
 #[hook(addr = 0x701160, conv = cdecl, name = "CPostEffects::ScriptHeatHazeFXSwitch", expect = "8A 44 24 04 A2 BA 02 C4 00",
        route = "L2", hazards = "none")]
 pub fn script_heat_haze_fx_switch(on: u32) {
-    g::<u8>(HEAT_HAZE_FX).write(on as u8);
+    HEAT_HAZE_FX.set(on as u8);
 }
 
 /// `CPostEffects::NightVisionSetLights()` (0x7012E0): with night vision on and post effects not disabled.
 #[hook(addr = 0x7012E0, conv = cdecl, name = "CPostEffects::NightVisionSetLights", expect = "A0 B8 02 C4 00 84 C0 74",
        route = "L2", hazards = "none")]
 pub fn night_vision_set_lights() {
-    if flag(NIGHT_VISION) != 0 && flag(DISABLE_ALL) == 0 {
+    if flag(NIGHT_VISION) != 0 && IN_CUTSCENE.get() == 0 {
         set_lights_for_night_vision();
     }
 }
@@ -80,7 +80,7 @@ pub fn night_vision_set_lights() {
 #[hook(addr = 0x701410, conv = cdecl, name = "CPostEffects::InfraredVisionRestoreLightsForHeatObjects",
        expect = "A0 B9 02 C4 00 84 C0 74", route = "L2", hazards = "none")]
 pub fn infrared_vision_restore_lights_for_heat_objects() {
-    if flag(INFRARED_VISION) != 0 && flag(DISABLE_ALL) == 0 {
+    if flag(INFRARED_VISION) != 0 && IN_CUTSCENE.get() == 0 {
         restore_lights_for_infrared_heat_objects();
     }
 }
@@ -89,7 +89,7 @@ pub fn infrared_vision_restore_lights_for_heat_objects() {
 #[hook(addr = 0x701430, conv = cdecl, name = "CPostEffects::InfraredVisionSetLightsForDefaultObjects",
        expect = "A0 B9 02 C4 00 84 C0 74", route = "L2", hazards = "none")]
 pub fn infrared_vision_set_lights_for_default_objects() {
-    if flag(INFRARED_VISION) != 0 && flag(DISABLE_ALL) == 0 {
+    if flag(INFRARED_VISION) != 0 && IN_CUTSCENE.get() == 0 {
         set_lights_for_infrared_default_objects();
     }
 }
@@ -99,7 +99,7 @@ pub fn infrared_vision_set_lights_for_default_objects() {
 /// Registered for phase B only (`#[native]`): the no-CD chunk at 0x4084D2 reads the entry's jmp as a key.
 #[sa_core::native(addr = 0x7034B0, conv = cdecl, name = "CPostEffects::FilterFX_StoreAndSetDayNightBalance")]
 pub fn filter_fx_store_and_set_day_night_balance() {
-    if flag(DISABLE_ALL) == 0 {
+    if IN_CUTSCENE.get() == 0 {
         let b = DN_BALANCE.ptr().cast::<u32>().read();
         let f = FILTER_BALANCE.get();
         SAVED_BALANCE.set(b);
@@ -111,7 +111,7 @@ pub fn filter_fx_store_and_set_day_night_balance() {
 #[hook(addr = 0x7034D0, conv = cdecl, name = "CPostEffects::FilterFX_RestoreDayNightBalance", expect = "A0 B7 02 C4 00 84 C0 75",
        route = "L2", hazards = "none")]
 pub fn filter_fx_restore_day_night_balance() {
-    if flag(DISABLE_ALL) == 0 {
+    if IN_CUTSCENE.get() == 0 {
         DN_BALANCE.ptr().cast::<u32>().write(SAVED_BALANCE.get());
     }
 }

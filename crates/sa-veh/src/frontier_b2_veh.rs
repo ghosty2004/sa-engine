@@ -3,19 +3,19 @@
 //! (docs/verify/HOWTO.md).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use crate::rdata::{ONE_870FD0};
+use crate::rdata::ONE_870FD0;
 use sa_core::rdata::{MINUS_THOUSAND, MINUS_TWO, ONE_HUNDREDTH, THREE_TWENTIETHS};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
 use sa_core::view::View;
 use crate::views::{Automobile, Trailer, Train};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::vector::CVector;
 
-use crate::common::{g, model_info, rd, wr, x};
+use crate::common::{model_info, rd, wr, x};
 use crate::mvpd_v6::horn_just_down;
 use sa_core::field::addr32;
 use crate::common::rand_at;
@@ -43,6 +43,7 @@ use sa_world::world::replay_playback::REPLAY_MODE;
 use sa_core::views::RwFrame;
 use sa_core::views::RpAtomic;
 use sa_world::views::PedFlags4;
+use crate::globals::HOIST_UP_LIMIT;
 
 orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, always: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
@@ -381,7 +382,7 @@ impl Automobile {
         let hp = GPtr::from_raw(hitch.as_mut_ptr()).cast::<u8>();
         let model = vehicle.model_index().read() as i16;
         if model == 0x20D || model == 0x213 {
-            wr::<u16>(self.towing_vehicle().get().ptr(), 0x86C, g::<u16>(0x8D_3140).read());
+            wr::<u16>(self.towing_vehicle().get().ptr(), 0x86C, HOIST_UP_LIMIT.get());
         }
         copy_heading(self, tractor);
         if v_get_tow_hitch_pos(self.into(), hp, 1, self.into()) == 0 || v_get_tow_bar_pos(tractor, bp, 1, self.into()) == 0 {

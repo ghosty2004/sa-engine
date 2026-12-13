@@ -62,6 +62,20 @@ use crate::views::EventGunAimedAt;
 use sa_core::views::Entity;
 use sa_core::rdata::ZERO;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ONE_THOUSANDTH;
+use sa_core::rdata::ONE_TWENTIETH_AT_85AAD0;
+use sa_core::rdata::TWENTY_AT_85AAD4;
+use crate::globals::FLEE_ENT_A;
+use crate::globals::FLEE_ENT_B;
+use crate::globals::FLEE_ENT_C;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
+use crate::globals::FLEE_ANY_A;
+use crate::globals::FLEE_ANY_B;
+use crate::globals::FLEE_ANY_C;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
 orig! {
     fn scream_in_car_then_leave_ctor(t: GPtr<u8>, veh: GPtr<u8>, a: i32) -> GPtr<u8> = thiscall 0x63C240 => unported;
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -79,34 +93,14 @@ orig! {
 }
 
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
-const FLEE_TIME: usize = 0x86F674;
-const FLEE_PERIOD: usize = 0x86F678;
 const FLEE_SHIFT: usize = 0xC18CF0;
 /// `CTaskSequences::ms_taskSequence` (0x40 bytes each; +0 the first task)
 const TASK_SEQUENCES: usize = 0xC17900;
 /// The look-at name of the vehicle collision response
 const S_VEHICLE_COLLISION: u32 = 0x85BA3C;
-/// The vehicle speed above which a collision is a hit (0x85AAD0) and the slower threshold (0x858CDC)
-const K_HIT_SPEED: usize = 0x85AAD0;
-const K_HIT_SPEED_SLOW: usize = 0x858CDC;
-/// A player's impulse cap
-const K_PLAYER_IMPULSE_CAP: usize = 0x85AAD4;
-/// The height gap below which a ped jumps the vehicle it stands against
-const K_JUMP_GAP: usize = 0x858C58;
 const FLEE_ENT_DIST: usize = 0xC18CE4;
-const FLEE_ENT_A: usize = 0x86F660;
-const FLEE_ENT_B: usize = 0x86F664;
-const FLEE_ENT_C: usize = 0x86F668;
-const FLEE_ANY_A: usize = 0x86F684;
-const FLEE_ANY_B: usize = 0x86F688;
-const FLEE_ANY_C: usize = 0x86F68C;
-/// `CTaskComplexTurnToFaceEntityOrCoord` defaults
-const TURN_A: usize = 0x86FC7C;
-const TURN_B: usize = 0x86FC80;
 
 use sa_core::field::gr32 as gu;
-
-use sa_core::field::gf;
 
 fn ped(this: GPtr<u8>) -> GPtr<u8> {
     let event_handler = EventHandler::from(this);
@@ -124,7 +118,7 @@ fn set(this: GPtr<u8>, t: GPtr<u8>) {
 }
 
 fn smart_flee(other: GPtr<u8>, b: u32) -> GPtr<u8> {
-    new_task(0x40, |t| smart_flee_entity_ctor(t, other, b, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT)))
+    new_task(0x40, |t| smart_flee_entity_ctor(t, other, b, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT)))
 }
 
 use sa_world::world::cworld::in_vehicle;
@@ -142,7 +136,7 @@ impl EventHandler {
         }
         new_task(0x40, |t| {
             let own = rd::<GPtr<u8>>(ped(self.ptr()), 0x58C);
-            smart_flee_entity_ctor(t, own, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+            smart_flee_entity_ctor(t, own, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
         })
     }
 }
@@ -179,7 +173,7 @@ pub fn handler_compute_shot_fired_response(this: GPtr<u8>, e: GPtr<u8>, _active:
         0x1AB => set(this, new_task(0x28, |t| duck_ctor(t, 0, 0x967F, -1i32 as u32))),
         0x2D6 => set(this, EventHandler::from(this).flee_scene_or_own_vehicle()),
         0x38F => set(this, smart_flee(shooter, 1)),
-        0x398 => set(this, new_task(0x28, |t| turn_to_face_entity_ctor(t, shooter, gu(TURN_A), gu(TURN_B)))),
+        0x398 => set(this, new_task(0x28, |t| turn_to_face_entity_ctor(t, shooter, HEADING_A.get(), HEADING_B.get()))),
         0x404 => set(this, new_task(0x48, |t| kill_ped_on_foot_stealth_ctor(t, shooter))),
         0x3E8 => {
             if !other_kind(this) {
@@ -229,14 +223,14 @@ pub fn handler_compute_shot_fired_response(this: GPtr<u8>, e: GPtr<u8>, _active:
 
 /// `CTaskComplexFleeEntity(other, false, <defaults>)` (0x3C bytes) with the original's default-argument globals.
 fn flee_entity_default(other: GPtr<u8>) -> GPtr<u8> {
-    new_task(0x3C, |t| flee_entity_ctor(t, other, 0, gu(FLEE_ENT_DIST), gu(FLEE_ENT_A), gu(FLEE_ENT_B), gu(FLEE_ENT_C)))
+    new_task(0x3C, |t| flee_entity_ctor(t, other, 0, gu(FLEE_ENT_DIST), FLEE_ENT_A.get(), FLEE_ENT_B.get(), FLEE_ENT_C.get()))
 }
 
 /// `CTaskComplexFleeAnyMeans(other, true, <defaults>)` (0x54 bytes).
 fn flee_any_means(other: GPtr<u8>) -> GPtr<u8> {
     new_task(0x54, |t| {
-        flee_any_means_ctor(t, other, 1, gu(FLEE_SAFE_DIST), gu(FLEE_TIME), gu(FLEE_ANY_A), gu(FLEE_ANY_B), gu(FLEE_ANY_C),
-                            gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+        flee_any_means_ctor(t, other, 1, gu(FLEE_SAFE_DIST), FLEE_TIME.get(), FLEE_ANY_A.get(), FLEE_ANY_B.get(), FLEE_ANY_C.get(),
+                            FLEE_PERIOD.get(), gu(FLEE_SHIFT))
     })
 }
 
@@ -475,7 +469,7 @@ impl EventHandler {
         vehicle_is_driver(rd::<GPtr<u8>>(p, 0x58C), p);
         if rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE) == 0xF {
             set(self.ptr(), new_task(0x40, |t| {
-                smart_flee_entity_ctor(t, intruder, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+                smart_flee_entity_ctor(t, intruder, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
             }));
             return;
         }
@@ -566,7 +560,7 @@ impl EventHandler {
             self.anger_check(veh.into());
             return;
         }
-        if !x(speed).fcom(x(gf(K_HIT_SPEED))).test_any(0x41) {
+        if !x(speed).fcom(x(ONE_TWENTIETH_AT_85AAD0.get())).test_any(0x41) {
             let p = ped(self.ptr());
             if ped_is_player(p) != 0 && rd::<u8>(ped(self.ptr()), 0x46C) & 1 != 0 {
                 let p = ped(self.ptr());
@@ -579,8 +573,8 @@ impl EventHandler {
                 }
             }
             let t = if ped_is_player(ped(self.ptr())) != 0 {
-                if !x(f32::from_bits(impulse)).fcom(x(gf(K_PLAYER_IMPULSE_CAP))).test_any(0x41) {
-                    impulse = gu(K_PLAYER_IMPULSE_CAP);
+                if !x(f32::from_bits(impulse)).fcom(x(TWENTY_AT_85AAD4.get())).test_any(0x41) {
+                    impulse = TWENTY_AT_85AAD4.ptr().cast::<u32>().read();
                 }
                 new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, impulse))
             } else {
@@ -603,7 +597,7 @@ impl EventHandler {
             let p = ped(self.ptr());
             if veh == rd::<GPtr<u8>>(p, 0x568) {
                 let gap = x(rd::<f32>(p, 0x558)).fsub_m(rd::<f32>(p, 0x55C)).fabs();
-                if gap.fcom(x(gf(K_JUMP_GAP))).test_parity(0x05) || geometry_can_ped_jump_obstacle_los(p, veh) == 0 {
+                if gap.fcom(x(ONE_HUNDREDTH.get())).test_parity(0x05) || geometry_can_ped_jump_obstacle_los(p, veh) == 0 {
                     self.anger_check(veh.into());
                     return;
                 }
@@ -647,7 +641,7 @@ impl EventHandler {
             self.anger_check(veh.into());
             return;
         }
-        if !x(speed).fcom(x(gf(K_HIT_SPEED_SLOW))).test_any(0x41) {
+        if !x(speed).fcom(x(ONE_THOUSANDTH.get())).test_any(0x41) {
             set(self.ptr(), new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, event_vehicle_collision.damage_intensity().bits().read())));
         }
         self.anger_check(veh.into());
@@ -700,7 +694,7 @@ impl EventHandler {
         let own_veh = || rd::<GPtr<u8>>(ped(self.ptr()), 0x58C);
         let flee_scene = || new_task(0x2C, |t| car_drive_mission_flee_scene_ctor(t, own_veh()));
         let flee_own = || new_task(0x40, |t| {
-            smart_flee_entity_ctor(t, own_veh(), 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+            smart_flee_entity_ctor(t, own_veh(), 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
         });
         match i32::from(event_vehicle_damage.task_id().read() as i16) {
             0xF4 => {

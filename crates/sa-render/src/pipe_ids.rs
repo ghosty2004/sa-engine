@@ -6,20 +6,17 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{g};
+use crate::common::g;
 
 use crate::bindings::get_extra_vert_colour_ptr as get_extra_vert_colour_ptr_call;
 use sa_core::views::RpAtomic;
 use sa_core::views::RpGeometry;
+use crate::rwplugins::EXTRA_VERT_COLOUR_OFFSET;
+use crate::rwplugins::PIPELINE_OFFSET;
 orig! {
     /// `PipelinePlugin::GetPipelineID(atomic)` (0x72FC40)
     fn get_pipeline_id_call(atomic: GPtr<u8>) -> u32 = cdecl 0x72FC40 => get_pipeline_id;
 }
-
-/// `PipelinePlugin` offset in RpAtomic (`[0x8D6080]`) and the DN pipeline's extra vertex colour
-/// offset in RpGeometry (`[0x8D12BC]`).
-const PIPELINE_OFFSET: usize = 0x8D6080;
-const EXTRA_VERT_COLOUR_OFFSET: usize = 0x8D12BC;
 
 fn field(obj: GPtr<u8>, off_global: usize) -> GPtr<u32> {
     obj.byte_add(g::<i32>(off_global).read() as isize).cast()
@@ -29,21 +26,21 @@ fn field(obj: GPtr<u8>, off_global: usize) -> GPtr<u32> {
 #[hook(addr = 0x72FC40, conv = cdecl, name = "PipelinePlugin::GetPipelineID", expect = "8B 44 24 04 8B 0D 80 60 8D 00",
        route = "L1-pure", hazards = "none")]
 pub fn get_pipeline_id(atomic: GPtr<u8>) -> u32 {
-    field(atomic, PIPELINE_OFFSET).read()
+    field(atomic, PIPELINE_OFFSET.ptr().addr()).read()
 }
 
 /// `PipelinePlugin::SetPipelineID(atomic, id)` (0x72FC50).
 #[hook(addr = 0x72FC50, conv = cdecl, name = "PipelinePlugin::SetPipelineID", expect = "8B 44 24 08 8B 4C 24 04 8B 15 80 60 8D 00",
        route = "L1-pure", hazards = "none")]
 pub fn set_pipeline_id(atomic: GPtr<u8>, id: u32) {
-    field(atomic, PIPELINE_OFFSET).write(id);
+    field(atomic, PIPELINE_OFFSET.ptr().addr()).write(id);
 }
 
 /// `CCustomBuildingDNPipeline::GetExtraVertColourPtr(geometry)` (0x5D6E90): the night colours.
 #[hook(addr = 0x5D6E90, conv = cdecl, name = "CCustomBuildingDNPipeline::GetExtraVertColourPtr", expect = "8B 44 24 04 8B 0D BC 12 8D 00 8B 04",
        route = "L1-pure", hazards = "none")]
 pub fn get_extra_vert_colour_ptr(geom: GPtr<u8>) -> u32 {
-    field(geom, EXTRA_VERT_COLOUR_OFFSET).read()
+    field(geom, EXTRA_VERT_COLOUR_OFFSET.ptr().addr()).read()
 }
 
 /// `CCustomBuildingRenderer::IsCBPCPipelineAttached(atomic)` (0x5D7F40; the second compare lives in

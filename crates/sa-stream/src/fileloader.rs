@@ -41,6 +41,7 @@ use sa_core::mvpa_game::LS_TITLE;
 use crate::globals::COL_MODEL_WEAPON;
 use sa_core::gameinit::THE_PATHS;
 use sa_core::game::G_HANDLING_DATA_MGR;
+pub use sa_core::shared_globals::G_STRING;
 
 sa_core::globals! {
     list GLOBALS;
@@ -51,8 +52,6 @@ sa_core::globals! {
     /// LoadCollisionFile(filename) data buffer (32 KB)
     pub static COL_FILE_BUFFER @ 0xBC40D8: [u8; 0x8000] = [0; 0x8000];
     // foreign (owner: sa-core memory/common, not declared there as globals)
-    /// `gString` (common.h)
-    pub static G_STRING @ 0xB71670: [u8; 352] = [0; 352];
 }
 
 use sa_core::field::p8 as s;

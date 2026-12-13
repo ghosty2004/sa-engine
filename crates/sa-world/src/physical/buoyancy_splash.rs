@@ -22,12 +22,12 @@ use crate::bindings::fx_add_particle;
 use crate::bindings::fx_prt_mult_ctor;
 use crate::bindings::ped_audio_add_audio_event as ped_audio_add_event;
 
-/// The speed cap 0.1 (0x8D3388, `.data`).
-const SPEED_CAP: usize = 0x8D_3388;
-
-use sa_core::field::gf;
-
 use sa_core::field::ptr_of as p3;
+
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static SPEED_CAP @ 0x8D3388: f32 = 0.1;
+}
 
 /// `cBuoyancy::AddSplashParticles(CPhysical* e, CVector from, CVector to, CVector dir, uint8 reduce)` (0x6C34E0,
 /// thiscall `ret 0x2C`; `this` unused; entry `nop; jmp` into the chunk 0x401C83, which does the `sub esp,
@@ -61,15 +61,15 @@ pub fn add_splash_particles(_this: GPtr<u8>, e: GPtr<u8>, fx: f32, fy: f32, fz: 
     let mm = x(s[2]).fmul_m(s[2]).fadd(x(s[1]).fmul_m(s[1])).fadd(x(s[0]).fmul_m(s[0])).fsqrt();
     let mut m = mm.to_f32();
     let mut mcmp = mm;
-    if !mm.fcom(x(gf(SPEED_CAP))).test_any(0x41) {
+    if !mm.fcom(x(SPEED_CAP.get())).test_any(0x41) {
         let inv = mm.fdivr_m(1.0);
         let sx = x(s[0]).fmul(inv);
         let sy = x(s[1]).fmul(inv).to_f32();
         let sz = x(s[2]).fmul(inv).to_f32();
-        s[0] = sx.fmul_m(gf(SPEED_CAP)).to_f32();
-        s[1] = x(sy).fmul_m(gf(SPEED_CAP)).to_f32();
-        s[2] = x(sz).fmul_m(gf(SPEED_CAP)).to_f32();
-        mcmp = x(gf(SPEED_CAP));
+        s[0] = sx.fmul_m(SPEED_CAP.get()).to_f32();
+        s[1] = x(sy).fmul_m(SPEED_CAP.get()).to_f32();
+        s[2] = x(sz).fmul_m(SPEED_CAP.get()).to_f32();
+        mcmp = x(SPEED_CAP.get());
         m = mcmp.to_f32();
     }
     if mcmp.fcom(x(f32::from_bits(0x3D4C_CCCD))).test_any(0x41) {

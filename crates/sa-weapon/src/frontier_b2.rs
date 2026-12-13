@@ -19,6 +19,7 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_FIFTEENTH;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::rdata::ONE;
 
 /// The pool walk of `FindNearestTargetEntityWithScreenCoors` for one pool (from the last slot down): each candidate
 /// `ok` accepts whose position projects on screen (`CSprite::CalcScreenCoors(pos, &s, &w, &h, true, true)`) with a
@@ -60,8 +61,8 @@ fn scan(pool: GPtr<u8>, stride: u32, ok: &dyn Fn(GPtr<u8>) -> bool, sx: f32, sy:
         *best = (d.to_f32(), e);
         if !out_x.is_null() {
             let half = |a: usize| xi(g::<i32>(a).read()).fmul_m(HALF.get());
-            out_x.write(half(0xC1_7044).fdivr_m(sp.read()).fsub_m(g::<f32>(0x85_8624).read()).to_f32());
-            out_y.write(half(0xC1_7048).fdivr_m(sp.byte_add(4).read()).fsub_m(g::<f32>(0x85_8624).read()).to_f32());
+            out_x.write(half(0xC1_7044).fdivr_m(sp.read()).fsub_m(ONE.get()).to_f32());
+            out_y.write(half(0xC1_7048).fdivr_m(sp.byte_add(4).read()).fsub_m(ONE.get()).to_f32());
         }
     }
 }
@@ -80,7 +81,7 @@ pub fn weapon_find_nearest_target_entity_with_screen_coors(sx: f32, sy: f32, ran
     let w = xi(RS_MAXIMUM_WIDTH.get());
     let maxd = x(ONE_FIFTEENTH.get()).fmul(w).to_f32();
     let half = HALF.get();
-    let one = g::<f32>(0x85_8624).read();
+    let one = ONE.get();
     let sx = x(sx).fadd_m(one).fmul(w).fmul_m(half).to_f32();
     let sy = x(sy).fadd_m(one).fmul(xi(RS_MAXIMUM_HEIGHT.get())).fmul_m(half).to_f32();
     let p = [px, py, pz];

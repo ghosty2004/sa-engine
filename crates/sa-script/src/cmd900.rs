@@ -16,6 +16,11 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_core::gameinit::THE_PATHS;
 use sa_render::globals::NUM_INTRO_TEXT_LINES;
+use crate::globals::HELP_GATE_B;
+use crate::globals::NUM_SCRIPT_RECTS;
+use sa_anim::globals::PROCESS_CUTSCENE_ONLY;
+use sa_render::postfx_render::MENU_SAVE_DONE;
+use sa_ped::globals::ITEM_TO_FLASH;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -29,18 +34,11 @@ pub const PORTED: &[u16] = &[
 
 /// Byte 0xBA18D9 (FREEZE_ONSCREEN_TIMER's flag, `CUserDisplay::OnscnTimer` + 0x151).
 const ONSCN_TIMER_FROZEN: usize = 0xBA18D9;
-/// `CWorld::bProcessCutsceneOnly` (byte) 0xB7CD6D.
-const PROCESS_CUTSCENE_ONLY: usize = 0xB7CD6D;
 /// `CTheScripts::StuckCars` (`CStuckCarCheck`) 0xA90AB0.
 const STUCK_CARS: usize = 0xA90AB0;
-const SAVE_BUSY_B: usize = 0xBA67A7;
 /// `CTheScripts::IntroTextLines` (0x44 bytes each) 0xA913E8.
 const INTRO_TEXT_LINES: u32 = 0xA913E8;
-/// u16 index 0xA44B5C and the 0x3C-byte array whose byte +0 starts at 0xA92D6C (SET_SPRITES_DRAW_BEFORE_FADE).
-const NUM_SCRIPT_RECTS: usize = 0xA44B5C;
 const SCRIPT_RECTS_DRAW_BEFORE_FADE: u32 = 0xA92D6C;
-/// `CHud::m_ItemToFlash` (int16) 0xBAB1DC.
-const ITEM_TO_FLASH: usize = 0xBAB1DC;
 
 
 use crate::bindings::play_preloaded_beat_track;
@@ -165,9 +163,6 @@ const ADD_NEXT_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// The two PRINT_HELP gates 0xA444A7 / 0xA444A8 (`CTheScripts::bMiniGameInProgress` /
 /// `bDisplayNonMiniGameHelpMessages`) and the script's +0xC8 byte (`m_bIsActive`... as read).
 const HELP_GATE_A: usize = 0xA444A7;
-const HELP_GATE_B: usize = 0xA444A8;
-/// Byte 0xBA67A7 (ACTIVATE_SAVE_MENU's request flag).
-const SAVE_MENU_REQUEST: usize = 0xBA67A7;
 /// `.rdata` 0x858B38: 0.02f
 const K_0_02: u32 = 0x3CA3_D70A;
 /// `.rdata` 0x858FE4: pi/2
@@ -194,7 +189,7 @@ const K_INV_448: u32 = 0x3B12_4925;
 /// the same rectangle = 0.
 #[allow(clippy::too_many_arguments)]
 fn script_rect(ty: u32, sprite: u16, x: u32, y: u32, w: u32, h: u32, c: [u32; 4]) {
-    let idx = GPtr::<u16>::from_addr(NUM_SCRIPT_RECTS);
+    let idx = NUM_SCRIPT_RECTS.ptr();
     let r = GPtr::<u8>::from_addr(INTRO_RECTANGLES.wrapping_add(u32::from(idx.read()) * 0x3C) as usize);
     let (x, y) = (X87::from_f32(f(x)), X87::from_f32(f(y)));
     let w2 = X87::from_f32(f(w)).fmul_m(f(K_HALF));
@@ -401,7 +396,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         // 03B7 SWITCH_WORLD_PROCESSING (0x4849CC): CWorld::bProcessCutsceneOnly = P0 == 0.
         0x03B7 => {
             collect(s, 1);
-            GPtr::<u8>::from_addr(PROCESS_CUTSCENE_ONLY).write(u8::from(sp(0) == 0));
+            PROCESS_CUTSCENE_ONLY.set(u8::from(sp(0) == 0));
         }
         // 03BD REMOVE_SPHERE (0x484B77)
         0x03BD => {
@@ -478,7 +473,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         // 03D9 HAS_SAVE_GAME_FINISHED (0x48548A): flag = byte 0xBA67A4 == 0 && byte 0xBA67A7 == 0.
         0x03D9 => {
             let b = sa_core::game::MENU_ACTIVE.ptr().cast::<u8>().read() == 0
-                && GPtr::<u8>::from_addr(SAVE_BUSY_B).read() == 0;
+                && MENU_SAVE_DONE.get() == 0;
             set_flag(s, b);
         }
         // 03DE SET_PED_DENSITY_MULTIPLIER (0x485516): raw dword copy.
@@ -496,14 +491,14 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         // 03E3 SET_SPRITES_DRAW_BEFORE_FADE (0x485574): byte [0xA92D6C + u16[0xA44B5C] * 0x3C] = P0 != 0.
         0x03E3 => {
             collect(s, 1);
-            set_indexed_byte(NUM_SCRIPT_RECTS, SCRIPT_RECTS_DRAW_BEFORE_FADE, 0x3C, sp(0));
+            set_indexed_byte(NUM_SCRIPT_RECTS.ptr().addr(), SCRIPT_RECTS_DRAW_BEFORE_FADE, 0x3C, sp(0));
         }
         // 03E6 CLEAR_HELP (0x48566A): CHud::SetHelpMessage(nullptr, true, false, false).
         0x03E6 => set_help_message(GPtr::NULL, 1, 0, 0),
         // 03E7 FLASH_HUD_OBJECT (0x48567E): CHud::m_ItemToFlash = (u16)P0.
         0x03E7 => {
             collect(s, 1);
-            GPtr::<u16>::from_addr(ITEM_TO_FLASH).write(sp(0) as u16);
+            ITEM_TO_FLASH.set(sp(0) as u16);
         }
         // 0384 PRINT_STRING_IN_STRING_NOW (0x483C11): two labels (8) read into the same buffer, each through
         // `TheText.Get`; `CollectParameters(2)`; AddMessageJumpQWithString(text1, P0, (u16)P1, text2, byte
@@ -1005,7 +1000,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             if !find_player_ped(-1).is_null()
                 && find_player_ped(-1).byte_add(0x46C).cast::<u32>().read() & 0x100 == 0
             {
-                GPtr::<u8>::from_addr(SAVE_MENU_REQUEST).write(1);
+                MENU_SAVE_DONE.set(1);
                 physical_set_velocity(find_player_ped(-1), 0, 0, 0);
                 physical_45afb0(find_player_ped(-1), 0, 0, 0);
             }
@@ -1032,7 +1027,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             let t = text(b);
             if GPtr::<u8>::from_addr(HELP_GATE_A).read() != 0
                 || s.byte_add(0xC8).read() != 0
-                || GPtr::<u8>::from_addr(HELP_GATE_B).read() == 0
+                || HELP_GATE_B.get() == 0
             {
                 set_help_message(t, 0, 0, 0);
                 if GPtr::<u8>::from_addr(ADD_NEXT_TO_PREVIOUS_BRIEFS).read() != 0 {

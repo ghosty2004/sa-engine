@@ -20,6 +20,10 @@ use crate::common::*;
 use sa_core::bindings::crt_free_8214bd as crt_free;
 use sa_core::bindings::crt_new as crt_operator_new;
 use sa_core::bindings::file_set_dir as file_mgr_set_dir;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::ONE_THOUSANDTH;
+use sa_core::rdata::FORTY_FOUR;
 orig! {
     /// KERNEL32 `CreateFileA` (IAT 0x8580A0)
     fn create_file_a(name: GPtr<u8>, access: u32, share: u32, sec: u32, disp: u32, flags: u32, tmpl: u32) -> u32 = stdcall cell 0x8580A0 => unported;
@@ -69,11 +73,7 @@ orig! {
 const STREAM_TRANSFORMER: usize = 0xB612D8;
 /// 1000.0 (double, 0x85A318): seconds to milliseconds
 const K_MS_PER_S: f64 = 1000.0;
-/// 2^32 (0x858C54) and 0.001 (0x858CDC): `SetCursor`'s unsigned-to-seconds conversion
-const K_TWO_32: usize = 0x858C54;
-const K_S_PER_MS: usize = 0x858CDC;
 
-use sa_core::field::gf as k;
 use crate::views::{AeDataStream, AeStreamingDecoder, AeTrackLoader, AeVorbisDecoder, AeWaveDecoder};
 use sa_core::view::View;
 
@@ -297,9 +297,9 @@ impl AeVorbisDecoder {
         }
         let mut v = X87::from_i32(ms);
         if ms < 0 {
-            v = v.fadd_m(k(K_TWO_32));
+            v = v.fadd_m(TWO_TO_THE_32.get());
         }
-        let s = v.fmul_m(k(K_S_PER_MS));
+        let s = v.fmul_m(ONE_THOUSANDTH.get());
         ov_time_seek(self.vorbis_file_handle().read(), s.to_f64());
     }
 
@@ -679,24 +679,16 @@ impl AeStreamingDecoder {
 
 /// `CAEWaveDecoder`'s vtable.
 const WAVE_DECODER_VTABLE: u32 = 0x862DE8;
-/// 1000.0 (float, 0x858C4C): seconds to milliseconds
-const K_MS_PER_S_F32: usize = 0x858C4C;
-/// 44.0 (0x858FF8): the RIFF header's size, added to `SetCursor`'s byte offset
-const K_HEADER_SIZE: usize = 0x858FF8;
 
 
-/// An unsigned dword as the original loads it: `fild` of the signed value, 2^32 added when the sign is set.
-fn fild_u32(v: u32) -> X87 {
-    let x = X87::from_i32(v as i32);
-    if (v as i32) < 0 { x.fadd_m(k(K_TWO_32)) } else { x }
-}
+use sa_world::world::tree_wind::fild_unsigned as fild_u32;
 
 /// Milliseconds of `bytes` of 16-bit stereo at the header's rate: `_ftol(bytes / (rate * 4) * 1000.0)` (x87, both
 /// operands loaded unsigned).
 fn wave_ms(this: GPtr<u8>, bytes: u32) -> i32 {
     let ae_wave_decoder = AeWaveDecoder::from(this);
     let frame_bytes = fild_u32(ae_wave_decoder.sample_rate().read().wrapping_shl(2));
-    ftol32(fild_u32(bytes).fdiv(frame_bytes).fmul_m(k(K_MS_PER_S_F32)))
+    ftol32(fild_u32(bytes).fdiv(frame_bytes).fmul_m(THOUSAND.get()))
 }
 
 #[hook]
@@ -805,7 +797,7 @@ impl AeWaveDecoder {
             return;
         }
         let frame_bytes = fild_u32(self.sample_rate().read().wrapping_shl(2));
-        let n = ftol32(fild_u32(ms).fmul_m(k(K_S_PER_MS)).fmul(frame_bytes).fadd_m(k(K_HEADER_SIZE)));
+        let n = ftol32(fild_u32(ms).fmul_m(ONE_THOUSANDTH.get()).fmul(frame_bytes).fadd_m(FORTY_FOUR.get()));
         self.data_stream_copy().get().data_stream_seek(n.wrapping_add(n.wrapping_rem(2)) as u32, 0);
     }
 

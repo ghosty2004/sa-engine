@@ -21,6 +21,8 @@ use sa_core::{hook, orig};
 use super::fpu::Fpu;
 use super::mvpc_coll1::local;
 use crate::world::common::{g, rd, wr};
+use sa_core::rdata::ZERO_POINT_00024414062;
+use sa_core::rdata::SEVEN_TWENTIETHS_AT_858C0C;
 
 const GUARD: usize = 0x9689D0;
 const MAT_A_TO_B: usize = 0x968988;
@@ -777,8 +779,8 @@ fn disk_pass(cda: GPtr<u8>, cdb: GPtr<u8>, cmb: GPtr<u8>, tb: GPtr<u8>, sphere_c
     let mut cp = sphere_cps.byte_add(n_cps as isize * CP);
     let mut depth = cp.byte_add(0x28);
     let k_half = HALF.get();
-    let k_rise = g::<f32>(0x858C0C).read();
-    let k_plane = g::<f32>(0x858BFC).read();
+    let k_rise = SEVEN_TWENTIETHS_AT_858C0C.get();
+    let k_plane = ZERO_POINT_00024414062.get();
     let k_nz = THREE_TENTHS.get();
     let k_atz = NINE_TENTHS.get();
     let mut i = 0i32;

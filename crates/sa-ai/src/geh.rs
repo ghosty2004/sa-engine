@@ -24,6 +24,10 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
 
 type P = GPtr<u8>;
 
@@ -513,8 +517,8 @@ fn rand_scaled(site: u32, k: usize) -> i32 {
 fn new_flee_vehicle(veh: P) -> P {
     new_task(0x40, |t| {
         let a = g::<u32>(0xC18CF0).read();
-        let b = g::<u32>(0x86F678).read();
-        let c = g::<u32>(0x86F674).read();
+        let b = FLEE_PERIOD.get();
+        let c = FLEE_TIME.get();
         flee_entity_ctor(t, veh, 0, f32::from_bits(0x4170_0000), c, b, a)
     })
 }
@@ -707,8 +711,8 @@ pub fn geh_compute_response_gather(_e: P, pg: P, orig: P) -> P {
         if m.is_null() {
             continue;
         }
-        let a = g::<u32>(0x859E34).read();
-        let b = g::<u32>(0x859E30).read();
+        let a = SEEK_C.get();
+        let b = SEEK_B.get();
         let mut lt = Local::new();
         let t = lt.ptr();
         seek_entity_ctor(t, orig, 50000, 1000, f32::from_bits(0x40F0_0000), b, a, 1, 1);
@@ -1017,7 +1021,7 @@ pub fn geh_compute_flee_ped_response(pg: P, threat: P, _orig: P, _flag: u32) -> 
         }
         at_site(0x5FA1E5, rand);
         let a = g::<u32>(0xC18CF0).read();
-        let b = g::<u32>(0x86F678).read();
+        let b = FLEE_PERIOD.get();
         let mut lt = Local::new();
         let t = lt.ptr();
         flee_entity_ctor(t, threat, 0, f32::from_bits(0x4270_0000), 10000, b, a);

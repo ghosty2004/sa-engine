@@ -41,6 +41,18 @@ use sa_core::bindings::rp_skin_geometry_get_skin;
 use sa_core::shared_globals::CUTSCENE_RUNNING;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::shared_globals::THE_TEXT;
+use crate::globals::SKIP_B;
+use crate::globals::BIG_MESSAGE_1;
+use crate::globals::FINISHING;
+use crate::globals::ATTACH_COUNT;
+use crate::globals::CUTSCENE_TIMER;
+use crate::globals::BC3FE0;
+use crate::globals::OBJ_COUNT;
+use crate::globals::MODEL_COUNT;
+use crate::globals::TEXT_COUNT;
+use crate::globals::TEXT_CURR;
+use crate::globals::FX_COUNT;
+use crate::globals::DATA_FILE_LOADED;
 orig! {
     /// `CCutsceneMgr::LoadCutsceneData_loading()` (0x5B11C0)
     fn call_load_cutscene_data_loading() = cdecl 0x5B11C0 => crate::cutscene_update::cutscene_load_cutscene_data_loading;
@@ -66,34 +78,19 @@ const K_TRANS: usize = 0x85C6D4;
 /// 0xBC1CF8)
 const OFFSET: usize = 0xBC4034;
 const LOAD_STATUS: usize = 0xB5F84C;
-const PLAY_STATUS: usize = 0xBC3FE0;
-const TIMER: usize = 0xBC3F08;
 const NAME: usize = 0xBC3F0C;
-const DATA_FILE_LOADED: usize = 0xBC4006;
-const FINISHING: usize = 0xBC1CF8;
 /// The finale's name ("finale", 0x8689B4)
 const FINALE: usize = 0x8689B4;
-/// Particle effects: count (0xBC3FFC), array (0xBC1D90, 0x6C each: +0 system, +4 start, +8 end, +0x48 playing, +0x49
-/// stopped)
-const FX_COUNT: usize = 0xBC3FFC;
 const FX: u32 = 0xBC1D90;
-/// Texts: current (0xBC3FF0), count (0xBC3FEC), start times (0xBC2EC0), durations (0xBC2DC0), keys (0xBC2FC0, 8 each)
-const TEXT_CURR: usize = 0xBC3FF0;
-const TEXT_COUNT: usize = 0xBC3FEC;
 const TEXT_START: u32 = 0xBC2EC0;
 const TEXT_DURATION: u32 = 0xBC2DC0;
 const TEXT_KEYS: u32 = 0xBC2FC0;
-/// Cutscene objects: count (0xBC3FE4), array (0xBC3F18)
-const OBJ_COUNT: usize = 0xBC3FE4;
 const OBJS: u32 = 0xBC3F18;
 /// `AudioEngine` (0xB6BC90), `TheText` (0xC1B340), `TheCamera` (0xB6F028), active cam (u8 0xB6F081), cam mode (u16
 /// 0xB6F1A8 + 0x238 * active)
 const AUDIO_ENGINE: usize = 0xB6BC90;
 const THE_CAMERA: usize = 0xB6F028;
 const CAM_MODE: u32 = 0xB6F1A8;
-/// `CPad` skip flags written when the skip button finishes the cutscene (0xBAAD40, 0xB5F854)
-const SKIP_A: usize = 0xBAAD40;
-const SKIP_B: usize = 0xB5F854;
 
 use sa_core::field::g32 as gu32;
 use sa_core::field::pa as gu8;
@@ -125,7 +122,7 @@ pub fn cutscene_update_overlay() {
         2 => {}
         _ => return,
     }
-    let ps = gu32(PLAY_STATUS);
+    let ps = BC3FE0.ptr();
     match ps.read() {
         1 => {
             call_setup_cutscene_to_start();
@@ -145,14 +142,14 @@ pub fn cutscene_update_overlay() {
     if CUTSCENE_RUNNING.get() == 0 {
         return;
     }
-    let tm = GPtr::<f32>::from_addr(TIMER);
+    let tm = CUTSCENE_TIMER.ptr();
     let s = X87::from_f32(sa_core::timer::TIME_STEP_NON_CLIPPED.get())
         .fmul_m(sa_core::rdata::ONE_FIFTIETH.get())
         .fadd_m(tm.read());
     tm.write(s.to_f32());
     let t = s.fmul_m(sa_core::rdata::THOUSAND.get()).ftol() as u32;
     let mut i = 0u32;
-    while (i as i32) < gu32(FX_COUNT).read() as i32 {
+    while (i as i32) < FX_COUNT.get() as i32 {
         let fx = GPtr::<u8>::from_addr((FX + i * 0x6C) as usize);
         let sys = fx.cast::<GPtr<u8>>().read();
         let start = fx.byte_add(4).cast::<u32>().read();
@@ -173,15 +170,15 @@ pub fn cutscene_update_overlay() {
         }
         i += 1;
     }
-    let curr = gu32(TEXT_CURR).read();
-    if (curr as i32) < gu32(TEXT_COUNT).read() as i32 && t > gu32((TEXT_START + curr * 4) as usize).read() {
+    let curr = TEXT_CURR.get();
+    if (curr as i32) < TEXT_COUNT.get() as i32 && t > gu32((TEXT_START + curr * 4) as usize).read() {
         let text = text_get(THE_TEXT.ptr().cast(), GPtr::from_addr((TEXT_KEYS + curr * 8) as usize));
-        let c = gu32(TEXT_CURR).read();
+        let c = TEXT_CURR.get();
         messages_add_message_jump(text, gu32((TEXT_DURATION + c * 4) as usize).read(), 1, 1);
-        gu32(TEXT_CURR).write(gu32(TEXT_CURR).read().wrapping_add(1));
+        TEXT_CURR.set(TEXT_CURR.get().wrapping_add(1));
     }
     let mut k = 0u32;
-    while (k as i32) < gu32(OBJ_COUNT).read() as i32 {
+    while (k as i32) < OBJ_COUNT.get() as i32 {
         let obj = gu32((OBJS + k * 4) as usize).read();
         let o = GPtr::<u8>::from_addr(obj as usize);
         let model = i32::from(o.byte_add(0x22).cast::<i16>().read());
@@ -190,7 +187,7 @@ pub fn cutscene_update_overlay() {
         }
         k += 1;
     }
-    if gu8(DATA_FILE_LOADED).read() == 0 || crt_stricmp(GPtr::from_addr(NAME), GPtr::from_addr(FINALE)) == 0 {
+    if DATA_FILE_LOADED.get() == 0 || crt_stricmp(GPtr::from_addr(NAME), GPtr::from_addr(FINALE)) == 0 {
         return;
     }
     let active = u32::from(CAMERA_ACTIVE_CAM.get());
@@ -199,13 +196,13 @@ pub fn cutscene_update_overlay() {
     }
     let cam: GPtr<u8> = GPtr::from_addr(THE_CAMERA);
     let finish = camera_get_cut_scene_finish_time(cam);
-    if t.wrapping_add(1000) > finish && gu8(FINISHING).read() == 0 {
-        gu8(FINISHING).write(1);
+    if t.wrapping_add(1000) > finish && FINISHING.get() == 0 {
+        FINISHING.set(1);
         camera_fade(cam, 1.0, 0);
     }
     if cutscene_is_skip_button_being_pressed() != 0 {
-        gu8(SKIP_A).write(0);
-        gu8(SKIP_B).write(1);
+        BIG_MESSAGE_1.set(0);
+        SKIP_B.set(1);
         cutscene_finish_cutscene();
     }
 }
@@ -231,7 +228,7 @@ pub fn cutscene_setup_cutscene_to_start() {
     let off = GPtr::<u8>::from_addr(OFFSET);
     let rf = |o: isize| off.byte_add(o).cast::<f32>().read();
     wf(off, 8, X87::from_f32(rf(8)).fadd_m(sa_core::rdata::ONE.get()).to_f32());
-    let mut i = gu32(OBJ_COUNT).read();
+    let mut i = OBJ_COUNT.get();
     while i != 0 {
         let first = GPtr::<u8>::from_addr(gu32((OBJS + (i - 1) * 4) as usize).read() as usize);
         i -= 1;
@@ -305,19 +302,14 @@ pub fn cutscene_setup_cutscene_to_start() {
     }
     timer_update();
     timer_update();
-    gu32(TIMER).write(0);
+    CUTSCENE_TIMER.ptr().cast::<u32>().write(0);
     CUTSCENE_RUNNING.set(1);
 }
 
-/// Cutscene models: count (0xBC3FE8), model ids (0xBC31C0), "no new object" flags (0xBC2A34), animation names
-/// (0xBC3288, 0x20 each); `CStreaming::ms_aInfoForModel` load state (0x8E4CD0 + 0x14 * model)
-const MODEL_COUNT: usize = 0xBC3FE8;
 const MODELS: u32 = 0xBC31C0;
 const SHARED_FLAGS: u32 = 0xBC2A34;
 const ANIM_NAMES: u32 = 0xBC3288;
 const STREAM_INFO_STATE: u32 = 0x8E4CD0;
-/// Attachments: count (0xBC2A30), entries (0xBC2A68, 0xC: object, attached-to object, bone id)
-const ATTACH_COUNT: usize = 0xBC2A30;
 const ATTACHES: u32 = 0xBC2A68;
 /// `g_fx` (Fx_c, 0xA9AE00) and `g_fxMan` (FxManager_c, 0xA9AE80)
 const G_FX: usize = 0xA9AE00;
@@ -340,7 +332,7 @@ const FX_ENTRIES: u32 = 0xBC1D70;
        route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk",
        note = "the current object starts as an uninitialised local in the original (NULL here); the effect matrix lives on the Rust stack")]
 pub fn cutscene_load_cutscene_data_loading() {
-    let n = gu32(MODEL_COUNT).read() as i32;
+    let n = MODEL_COUNT.get() as i32;
     for i in 0..n.max(0) {
         let m = gu32((MODELS + i as u32 * 4) as usize).read() as i32;
         if (0x12C..=0x13F).contains(&m) && gu8((STREAM_INFO_STATE as i32 + m * 0x14) as usize).read() != 1 {
@@ -350,7 +342,7 @@ pub fn cutscene_load_cutscene_data_loading() {
     cutscene_load_cutscene_data_postload();
     let mut current: u32 = 0;
     let mut i = 0u32;
-    while (i as i32) < gu32(MODEL_COUNT).read() as i32 {
+    while (i as i32) < MODEL_COUNT.get() as i32 {
         if gu8((SHARED_FLAGS + i) as usize).read() == 0 {
             current = cutscene_create_cutscene_object(gu32((MODELS + i * 4) as usize).read() as i32);
         }
@@ -361,7 +353,7 @@ pub fn cutscene_load_cutscene_data_loading() {
         i += 1;
     }
     let mut k = 0u32;
-    while (k as i32) < gu32(FX_COUNT).read() as i32 {
+    while (k as i32) < FX_COUNT.get() as i32 {
         let e = GPtr::<u8>::from_addr((FX_ENTRIES + k * 0x6C) as usize);
         let rq = |o: isize| e.byte_add(o).cast::<u32>().read();
         let mut pos = [rq(0x50), rq(0x54), X87::from_f32(f32::from_bits(rq(0x58))).to_f32().to_bits()];
@@ -371,7 +363,7 @@ pub fn cutscene_load_cutscene_data_loading() {
         fx_create_mat_from_vec(GPtr::from_addr(G_FX), mp, GPtr::from_raw(pos.as_mut_ptr()).cast(), GPtr::from_raw(dir.as_mut_ptr()).cast());
         let mut attach: u32 = 0;
         let idx = rq(0x2C) as i32;
-        if idx > 0 && idx < gu32(OBJ_COUNT).read() as i32 + 1 {
+        if idx > 0 && idx < OBJ_COUNT.get() as i32 + 1 {
             let obj = gu32((OBJS as i32 + (idx - 1) * 4) as usize).read();
             let clump = GPtr::<u32>::from_addr(obj as usize + 0x18).read();
             let atomic = get_first_atomic(GPtr::from_addr(clump as usize));
@@ -393,7 +385,7 @@ pub fn cutscene_load_cutscene_data_loading() {
         k += 1;
     }
     let mut a = 0u32;
-    while (a as i32) < gu32(ATTACH_COUNT).read() as i32 {
+    while (a as i32) < ATTACH_COUNT.get() as i32 {
         let en = GPtr::<u32>::from_addr((ATTACHES + a * 0xC) as usize);
         let parent = gu32((OBJS + en.read() * 4) as usize).read();
         let child = gu32((OBJS + en.byte_add(4).read() * 4) as usize).read();

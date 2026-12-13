@@ -17,6 +17,7 @@ pub use sa_core::shared_globals::STORED_CLOCK_MONTHS;
 pub use sa_core::shared_globals::STORED_CLOCK_DAYS;
 pub use sa_core::shared_globals::STORED_CLOCK_HOURS;
 pub use sa_core::shared_globals::STORED_CLOCK_MINUTES;
+use sa_core::save::CLOCK_HAS_BEEN_STORED;
 
 sa_core::globals! {
     list GLOBALS;
@@ -24,7 +25,6 @@ sa_core::globals! {
 }
 
 
-const STORED: usize = 0xB70144;
 /// `CTimer::m_snTimeInMilliseconds`; the days per month (.data, 1-based by month).
 const TIME_MS: usize = 0xB7CB84;
 const DAYS_IN_MONTH: usize = 0x8CCF23;
@@ -42,7 +42,7 @@ pub fn clock_initialise(ms_per_minute: u32) {
     CLOCK_HOURS.set(0xC);
     CLOCK_MINUTES.set(0);
     CLOCK_SECONDS.set(0);
-    g::<u8>(STORED).write(0);
+    CLOCK_HAS_BEEN_STORED.set(0);
     WEEKDAY.set(4);
 }
 
@@ -69,7 +69,7 @@ pub fn store_clock() {
     STORED_CLOCK_HOURS.set(CLOCK_HOURS.get());
     STORED_CLOCK_MINUTES.set(CLOCK_MINUTES.get());
     STORED_CLOCK_SECONDS.set(CLOCK_SECONDS.get());
-    g::<u8>(STORED).write(1);
+    CLOCK_HAS_BEEN_STORED.set(1);
 }
 
 /// `CClock::RestoreClock()` (0x52D070): the saved values back.

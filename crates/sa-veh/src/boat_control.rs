@@ -5,12 +5,12 @@
 
 use crate::rdata::{ZERO_POINT_000008000001, ZERO_POINT_0064000003};
 use sa_core::rdata::{FIVE, HALF, ONE, ONE_SIXTH, THOUSAND, ONE_TWELFTH, QUARTER, TWENTY_FIVE, ZERO, ONE_FIFTIETH, NINETEEN_TWENTIETHS};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
 use sa_core::view::View;
-use crate::views::{Boat};
+use crate::views::Boat;
 use sa_core::views::{Entity, PhysicalFlags};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::field::{ptr_of as buf, v3_ptr as vp};
 use sa_core::mem::GPtr;
@@ -27,7 +27,6 @@ use crate::bindings::{
 use crate::common::{f32_of, ftol32, g, rd, wr, x};
 use crate::mvpb_a1::flying_control;
 use sa_core::bindings::{find_player_ped, find_player_vehicle, fx_play, matrix_rotate_z};
-use sa_core::field::gf;
 use sa_pop::bindings::{steer_ai_car_with_physics, update_car_ai};
 use sa_pop::carctrl3::{time_ms, time_step as ts};
 use sa_world::bindings::{
@@ -39,6 +38,10 @@ use sa_world::world::common::entity_pos;
 use sa_world::world::entity::get_heading as heading;
 use sa_world::world::stats_travel::speed_sq;
 use sa_world::views::VehicleFlags;
+use crate::globals::PLANE_MIN_PROP_SPEED;
+use crate::globals::PLANE_STD_PROP_SPEED;
+use crate::globals::PLANE_MAX_PROP_SPEED;
+use crate::globals::PLANE_ROC_PROP_SPEED;
 
 orig! {
     fn prune_wake_trail(b: GPtr<u8>) = thiscall 0x6F0E20 => crate::wake_locks_component_rotation::boat_prune_wake_trail;
@@ -149,18 +152,18 @@ impl Boat {
         let status = self.info().status().get();
         // the engine (propeller) speed
         if status == 0 || status == 8 || status == 3 {
-            let mut roc = gf(0x8D_33D8);
+            let mut roc = PLANE_ROC_PROP_SPEED.get();
             let mut target = x(ZERO.get());
             let gas = || x(self.gas_pedal().read());
             if self.model_index().read() == 0x1CC {
-                target = x(gf(0x8D_33D0));
+                target = x(PLANE_STD_PROP_SPEED.get());
             } else if gas().fcom(x(ZERO.get())).test_parity(0x44) {
-                roc = f32_of(x(gf(0x8D_33D8)).fmul_m(FIVE.get()));
+                roc = f32_of(x(PLANE_ROC_PROP_SPEED.get()).fmul_m(FIVE.get()));
             }
             if gt(gas(), x(ZERO.get())) {
-                target = x(gf(0x8D_33D4)).fsub_m(gf(0x8D_33D0)).fmul_m(self.gas_pedal().read()).fadd_m(gf(0x8D_33D0));
+                target = x(PLANE_MAX_PROP_SPEED.get()).fsub_m(PLANE_STD_PROP_SPEED.get()).fmul_m(self.gas_pedal().read()).fadd_m(PLANE_STD_PROP_SPEED.get());
             } else if !ge_or_nan(gas(), x(ZERO.get())) {
-                target = x(gf(0x8D_33D0)).fsub_m(gf(0x8D_33CC)).fmul_m(self.gas_pedal().read()).fadd_m(gf(0x8D_33D0));
+                target = x(PLANE_STD_PROP_SPEED.get()).fsub_m(PLANE_MIN_PROP_SPEED.get()).fmul_m(self.gas_pedal().read()).fadd_m(PLANE_STD_PROP_SPEED.get());
             }
             let e = target.fsub_m(self.engine_speed().read()).fmul_m(ts()).fmul_m(roc).fadd_m(self.engine_speed().read());
             self.engine_speed().write(f32_of(e));
@@ -244,7 +247,7 @@ impl Boat {
         process_boat_control(self.into(), GPtr::<u8>::from(self.boat_handling().read()), self.ptr().byte_add(0x640), hit_wall, post);
         let marker = f32::from_bits(NO_HEADING);
         if self.model_index().read() == 0x1CC {
-            if gt(x(self.engine_speed().read()), x(gf(0x8D_33CC))) || gt(speed_sq(self.into()), X87::from_f64_exact(0.05)) {
+            if gt(x(self.engine_speed().read()), x(PLANE_MIN_PROP_SPEED.get())) || gt(speed_sq(self.into()), X87::from_f64_exact(0.05)) {
                 flying_control(self.into(), 3, marker, marker, marker, marker);
             }
         } else if g::<u8>(0x96_9153).read() != 0 {

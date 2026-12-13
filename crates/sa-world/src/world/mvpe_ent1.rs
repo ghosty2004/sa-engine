@@ -19,6 +19,12 @@ use crate::views::Object;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
 use sa_stream::views::C2dEffect;
+use sa_core::rdata::MINUS_ONE_TWENTIETH_AT_866F48;
+use sa_core::rdata::ONE_FIFTH_AT_866F4C;
+use sa_core::rdata::ZERO_POINT_0001;
+use sa_core::rdata::ZERO_POINT_0001_AT_866F54;
+use sa_core::rdata::ZERO_POINT_5235988;
+use sa_core::shared_globals::DAY;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -166,7 +172,7 @@ fn create_enex(this: GPtr<u8>, eff: GPtr<u8>) {
     wr::<u32>(ep, 8, rz);
     if rd::<u8>(eff, 0x3A) & 4 != 0 {
         let off = rd::<u8>(eff, 0x39);
-        let mut h = u32::from(g::<u8>(0xB70154).read());
+        let mut h = u32::from(DAY.get());
         if rd::<u8>(eff, 0x38) > off && CLOCK_HOURS.get() < off {
             h = h.wrapping_sub(1);
         }
@@ -438,7 +444,7 @@ pub fn object_process_control(this: GPtr<u8>) {
             y: f32_of(x(m.forward().y().read()).fchs()),
             z: f32_of(x(m.forward().z().read()).fchs()),
         };
-        let k = x(g::<f32>(0x866F48).read()).fmul_m(object.turn_mass().read());
+        let k = x(MINUS_ONE_TWENTIETH_AT_866F48.get()).fmul_m(object.turn_mass().read());
         let f = CVector {
             x: f32_of(k.fmul_m(object.move_speed().x().read())),
             y: f32_of(k.fmul_m(object.move_speed().y().read())),
@@ -447,7 +453,7 @@ pub fn object_process_control(this: GPtr<u8>) {
         apply_turn_force(this, f, p);
         let (vx, vy, vz) = (object.move_speed().x().read(), object.move_speed().y().read(), object.move_speed().z().read());
         let s = x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).fadd(x(vz).fmul_m(vz));
-        let b = s.fmul_m(g::<f32>(0x866F4C).read()).fsubr_m(ONE.get());
+        let b = s.fmul_m(ONE_FIFTH_AT_866F4C.get()).fsubr_m(ONE.get());
         let f2 = ci_pow(b, TIME_STEP.get());
         for o in [0x44, 0x48, 0x4C] {
             wr::<f32>(this, o, f32_of(f2.fmul_m(rd::<f32>(this, o))));
@@ -501,10 +507,10 @@ fn attach_to_damager(this: GPtr<u8>, zero: f32) {
     let mut sp = [0u32; 3];
     let s = physical_get_speed(d, local(&mut sp).cast(), cv(rp));
     vector_sub(rp, this.byte_add(0x44), s.cast());
-    if X87::from_f64_exact(vector_sq_mag(rp.cast::<u8>()).to_f64()).fcom(x(g::<f32>(0x866F50).read())).test_parity(5) {
+    if X87::from_f64_exact(vector_sq_mag(rp.cast::<u8>()).to_f64()).fcom(x(ZERO_POINT_0001.get())).test_parity(5) {
         return;
     }
-    if X87::from_f64_exact(vector_sq_mag(this.byte_add(0x50)).to_f64()).fcom(x(g::<f32>(0x866F54).read())).test_parity(5) {
+    if X87::from_f64_exact(vector_sq_mag(this.byte_add(0x50)).to_f64()).fcom(x(ZERO_POINT_0001_AT_866F54.get())).test_parity(5) {
         return;
     }
     attach_quat(this, d, GPtr::NULL, GPtr::NULL);
@@ -524,7 +530,7 @@ fn swing_door(this: GPtr<u8>, zero: f32) {
         h = h.fadd_m(two_pi);
     }
     let mut d = f32_of(x(tgt).fsub(h));
-    if gt(x(d).fabs(), x(g::<f32>(0x866F58).read())) {
+    if gt(x(d).fabs(), x(ZERO_POINT_5235988.get())) {
         object.object_flags().update(|f| f | ObjectFlags::IS_DOOR_OPEN);
     }
     let lim = g::<f32>(0x8D0A34).read();

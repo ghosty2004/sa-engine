@@ -27,13 +27,10 @@ use sa_stream::views::ColSphere;
 use crate::views::ColPoint;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
-
-/// `1.0f / 4096` (0x858BFC)
-const K_1_4096: u32 = 0x858BFC;
-/// `1.0f / 128` (0x858B88)
-const K_1_128: u32 = 0x858B88;
-/// `1.0f` (0x858624)
-const K_1: u32 = 0x858624;
+use sa_core::rdata::ONE;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::ONE_OVER_128;
 
 use crate::bindings::camera_to_ignore_this_object;
 use crate::bindings::crt_floor;
@@ -88,6 +85,23 @@ orig! {
 }
 
 use sa_core::field::gfu as kf;
+use sa_core::rdata::ZERO_POINT_00024414062;
+use crate::globals::REL_VEL_CAM_COLLISION_VEHICLES_SQR;
+use crate::globals::SITTING_FRAMES;
+use crate::globals::COL_CACHE;
+use crate::globals::COL_CACHE_COUNT;
+use crate::globals::CAST_BACKFACES;
+use crate::globals::SITTING_TIME_OUT;
+use crate::globals::LAST_SITTING_ON;
+use crate::globals::LAST_RADIUS_USED_IN_COLLISION_PREVENTION;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `bCamCollideWithBuildings`
+    pub(crate) static CAM_COLLIDE_WITH_BUILDINGS @ 0x8A5B16: u8 = 1;
+    /// `gpColCache2`
+    pub(crate) static GP_COL_CACHE2 @ 0x9655C8: GPtr<u8> = GPtr::NULL;
+}
 
 /// `fild word-as-dword; fmul [k]; fstp` of the i16 at `p + o`.
 fn scaled(f: &mut Fpu, p: GPtr<u8>, o: isize, k: f32) -> f32 {
@@ -152,7 +166,7 @@ struct TriFrame {
 /// `(e2y*dy + e2x*dx) + e2z*dz` and `(e2x*px + pz*e2z) + py*e2y`, the centre as
 /// `(cx*dx + cz*dz) + cy*dy` and `(cx*px + cz*pz) + cy*py`, then the three edge-side tests.
 fn tri_frame(f: &mut Fpu, e1: [X87; 3], v0: [f32; 3], v2: [f32; 3], c: [f32; 3], n: [f32; 3]) -> TriFrame {
-    let one = kf(K_1);
+    let one = ONE.get();
     let zero = ZERO.get();
     // on entry: nothing on the stack; e1 = (x, y, z) unrounded register values, z already stored
     f.push(e1[0]);
@@ -288,10 +302,10 @@ fn tri_frame(f: &mut Fpu, e1: [X87; 3], v0: [f32; 3], v2: [f32; 3], c: [f32; 3],
        note = "FSQRT results compared bit-exactly against the radius")]
 pub fn test_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>) -> u8 {
     let col_sphere = ColSphere::from(sphere);
-    let q4096 = kf(K_1_4096);
-    let q128 = kf(K_1_128);
+    let q4096 = ZERO_POINT_00024414062.get();
+    let q128 = ONE_OVER_128.get();
     let zero = ZERO.get();
-    let one = kf(K_1);
+    let one = ONE.get();
     let mut f = Fpu::new();
     let nx = scaled(&mut f, plane, 0, q4096);
     let ny = scaled(&mut f, plane, 2, q4096);
@@ -477,10 +491,10 @@ pub fn process_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>,
     let col_sphere = ColSphere::from(sphere);
     let col_triangle = ColTriangle::from(tri);
     let col_point = ColPoint::from(cp);
-    let q4096 = kf(K_1_4096);
-    let q128 = kf(K_1_128);
+    let q4096 = ZERO_POINT_00024414062.get();
+    let q128 = ONE_OVER_128.get();
     let zero = ZERO.get();
-    let one = kf(K_1);
+    let one = ONE.get();
     let mut f = Fpu::new();
     let nx = scaled(&mut f, plane, 0, q4096);
     let ny = scaled(&mut f, plane, 2, q4096);
@@ -740,7 +754,7 @@ fn proc_tail(f: &mut Fpu, dist2: f32) -> f32 {
 /// `(x*x + z*z) + y*y` (`fld st1; fmul st2; fld [z]; fmul [z]; faddp; fld st1; fmul st2; faddp`) and
 /// the v2 projection `(e2x*dx + e2z*dz) + e2y*dy`. Returns the frame and `v2 - v0` (stored f32).
 fn process_frame(f: &mut Fpu, e1: [X87; 3], v0: [f32; 3], v2: [f32; 3], c: [f32; 3], n: [f32; 3]) -> (TriFrame, [f32; 3]) {
-    let one = kf(K_1);
+    let one = ONE.get();
     let zero = ZERO.get();
     f.push(e1[0]);
     f.push(e1[1]);
@@ -922,7 +936,7 @@ fn line_box_face(f: &mut Fpu, s: [f32; 3], e: [f32; 3], bmin: [f32; 3], bmax: [f
     }
     f.fld(t);
     if first {
-        f.fcomp_m(kf(K_1));
+        f.fcomp_m(ONE.get());
     } else {
         f.fcomp_st(1);
     }
@@ -1009,7 +1023,7 @@ pub fn process_line_box(line: GPtr<u8>, bx: GPtr<u8>, cp: GPtr<u8>, min: GPtr<u8
         wr::<u32>(min, 0, 0);
         return 1;
     }
-    f.fld(kf(K_1));
+    f.fld(ONE.get());
     // point (edx, edi, ebx) and normal locals; never written unless a face hits
     let mut p = [0f32; 3];
     let mut n = [0f32; 3];
@@ -1212,10 +1226,6 @@ pub fn check_camera_collision_buildings(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr
     hit
 }
 
-/// The vehicle the camera's ignore entity sits on (0x9689D8) and its countdown (0x9689D4).
-const SIT_VEH: usize = 0x9689D8;
-const SIT_COUNT: usize = 0x9689D4;
-
 /// `CCollision::CheckCameraCollisionVehicles(int32 x, int32 y, const CColBox& bbSpAB,
 /// const CColSphere& spS, const CColSphere& spA, const CColSphere& spB, const CVector* plyrVehVel)`
 /// (0x41A990, AL). Repeat sector `((y & 15) << 4) + (x & 15)` vehicle list (0xB992B8 + 12*i). Per
@@ -1254,15 +1264,15 @@ pub fn check_camera_collision_vehicles(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr<
 /// The body of [`check_camera_collision_vehicles`] for one vehicle.
 fn camera_vehicle(v: GPtr<u8>, ign: GPtr<u8>, sps: GPtr<u8>, spa: GPtr<u8>, spb: GPtr<u8>, vel: GPtr<u8>, hit: &mut u8) {
     if is_this_vehicle_sitting_on_me(ign, v) != 0 {
-        g::<GPtr<u8>>(SIT_VEH).write(v);
-        g::<u32>(SIT_COUNT).write(g::<u32>(0x8A5B1C).read());
+        LAST_SITTING_ON.set(v);
+        SITTING_TIME_OUT.ptr().cast::<u32>().write(SITTING_FRAMES.ptr().cast::<u32>().read());
         return;
     }
-    if g::<GPtr<u8>>(SIT_VEH).read() == v {
-        let c = g::<i32>(SIT_COUNT).read();
-        g::<i32>(SIT_COUNT).write(c.wrapping_sub(1));
+    if LAST_SITTING_ON.get() == v {
+        let c = SITTING_TIME_OUT.get();
+        SITTING_TIME_OUT.set(c.wrapping_sub(1));
         if c == 0 {
-            g::<u32>(SIT_VEH).write(0);
+            LAST_SITTING_ON.ptr().cast::<u32>().write(0);
         }
         return;
     }
@@ -1280,7 +1290,7 @@ fn camera_vehicle(v: GPtr<u8>, ign: GPtr<u8>, sps: GPtr<u8>, spa: GPtr<u8>, spb:
         f.fld_st(3);
         f.fmul_st(4);
         f.faddp(1);
-        f.fcomp_m(kf(0x8A5B18));
+        f.fcomp_m(REL_VEL_CAM_COLLISION_VEHICLES_SQR.get());
         if f.jp(5) {
             return;
         }
@@ -1332,7 +1342,7 @@ fn sector_floor(v: X87) -> i32 {
 
 /// `x * 0.02 + 60` (0x858B38, 0x858B34) as the x87 computes it; the f32 the original `fst`s too.
 fn sector_coord(x: f32) -> (X87, f32) {
-    let s = X87::from_f32(x).fmul_m(kf(0x858B38)).fadd_m(kf(0x858B34));
+    let s = X87::from_f32(x).fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get());
     (s, s.to_f32())
 }
 
@@ -1420,10 +1430,10 @@ pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
         CURRENT_SCAN_CODE.set(CURRENT_SCAN_CODE.get().wrapping_add(1));
     }
     let do_veh = g::<u8>(0x8A5B14).read();
-    let do_bld = g::<u8>(0x8A5B16).read();
+    let do_bld = CAM_COLLIDE_WITH_BUILDINGS.get();
     let do_obj = g::<u8>(0x8A5B15).read();
     let saved = IGNORE_ENTITY.get();
-    g::<u32>(0x9655D8).write(0);
+    COL_CACHE_COUNT.ptr().cast::<u32>().write(0);
     let mut result = 0u8;
     if saved.is_null() {
         let ped = find_player_ped(0);
@@ -1449,11 +1459,11 @@ pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
         let mut x = left;
         while x <= right {
             if do_bld != 0 {
-                g::<u8>(0x9655E4).write(1);
+                CAST_BACKFACES.set(1);
                 if check_camera_collision_buildings_call(x, y, bb, sps, spa, spb) != 0 {
                     result = 1;
                 }
-                g::<u8>(0x9655E4).write(0);
+                CAST_BACKFACES.set(0);
             }
             if do_veh != 0 && check_camera_collision_vehicles_call(x, y, bb, sps, spa, spb, vel) != 0 {
                 result = 1;
@@ -1506,8 +1516,8 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
     let mut cache_b = [0u32; 0x190];
     let mut cur = local(&mut cache_a);
     let mut scratch = local(&mut cache_b);
-    g::<GPtr<u8>>(0x9655CC).write(cur);
-    g::<GPtr<u8>>(0x9655C8).write(scratch);
+    COL_CACHE.set(cur);
+    GP_COL_CACHE2.set(scratch);
     let ok = build_cache_of_camera_collision_call(spa, spb);
     if ok == 0 {
         return 0;
@@ -1517,13 +1527,13 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
     let d: [f32; 3] = core::array::from_fn(|k| X87::from_f32(bv[k]).fsub_m(a[k]).to_f32());
     let radius = spa_col_sphere.radius().read();
     let eps = kf(0x8A5B10);
-    let mut count = g::<i32>(0x9655D8).read();
+    let mut count = COL_CACHE_COUNT.get();
     let mut lo = min_dist;
-    let mut hi = kf(K_1);
+    let mut hi = ONE.get();
     let mut mid;
     let mut sph_r;
     let mut f = Fpu::new();
-    f.fld(kf(K_1));
+    f.fld(ONE.get());
     f.fsub_m(min_dist);
     loop {
         f.fmul_m(HALF.get());
@@ -1554,7 +1564,7 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
         }
     }
     wr::<f32>(dist, 0, mid);
-    g::<f32>(0xB6EC6C).write(sph_r);
+    LAST_RADIUS_USED_IN_COLLISION_PREVENTION.set(sph_r);
     ok
 }
 

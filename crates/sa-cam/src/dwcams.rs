@@ -686,7 +686,7 @@ impl Cam {
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(b.byte_add(0x3C)));
         for o in [0x3C, 0x40, 0x44] {
             f.fld(m(b, o));
-            f.fmul_m(g::<f32>(0x8CCDB4).read());
+            f.fmul_m(UNKNOWN_8CCDB4.ptr().cast::<f32>().read());
             st(b, o, f.fstp());
         }
         let kd = |a: usize| g::<f32>(a).read();
@@ -1646,7 +1646,7 @@ impl Cam {
         IGNORE_ENTITY.set(GPtr::NULL);
         if clear {
             g::<i32>(COUNTER).write(c.wrapping_add(1));
-            let mx = g::<i32>(0x8CCD58).read();
+            let mx = UNKNOWN_8CCD58.ptr().cast::<i32>().read();
             if c > mx {
                 g::<i32>(COUNTER).write(mx);
             }
@@ -2620,7 +2620,7 @@ impl Cam {
             }
         } else {
             g::<i32>(COUNTER).write(c.wrapping_add(1));
-            let mx = g::<i32>(0x8CCD74).read();
+            let mx = UNKNOWN_8CCD74.ptr().cast::<i32>().read();
             if c > mx {
                 g::<i32>(COUNTER).write(mx);
             }

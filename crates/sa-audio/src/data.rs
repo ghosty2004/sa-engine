@@ -1,6 +1,7 @@
 //! Values in the original's data sections that only the audio code uses. Anonymous compiler constants are
 //! named after their value in words (`HALF`, `ONE_HUNDREDTH`, `TWO_PI`; `_F64` for doubles, `_<address>` on a
 //! repeated value); objects nobody has named yet keep `UNKNOWN_<address>`.
+pub use sa_ai::globals::CONVERSATION_LENGTH;
 
 sa_core::globals! {
     list GLOBALS;
@@ -356,7 +357,6 @@ sa_core::globals! {
     pub static UNKNOWN_B613C4 @ 0xB613C4: f32 = 0.0;
     pub static UNKNOWN_B613C8 @ 0xB613C8: f32 = 0.0;
     pub static UNKNOWN_B613CC @ 0xB613CC: f32 = 0.0;
-    pub static CONVERSATION_LENGTH @ 0xB613E8: u16 = 0;
     pub static UNKNOWN_B61C10 @ 0xB61C10: u32 = 0;
     pub static UNKNOWN_B61C1C @ 0xB61C1C: f32 = 0.0;
     pub static UNKNOWN_B61C20 @ 0xB61C20: f32 = 0.0;

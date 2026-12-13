@@ -6,8 +6,12 @@ use sa_core::hook;
 
 use crate::common::*;
 
-/// The global event group singleton pointer
-const EVENT_GLOBAL_GROUP: usize = 0xA9AF6C;
+sa_core::globals! {
+    list GLOBALS;
+    /// `globalEvents`
+    pub(crate) static EVENT_GLOBAL_GROUP @ 0xA9AF6C: GPtr<u8> = GPtr::NULL;
+}
+
 /// `CEventGlobalGroup` vtable
 const VTABLE: u32 = 0x85AAB4;
 
@@ -19,7 +23,7 @@ use sa_core::bindings::crt_new as operator_new;
 #[hook(addr = 0x4ABA50, conv = cdecl, name = "RwHelper::GetEventGlobalGroup", expect = "A1 6C AF A9 00 85 C0",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn get_event_global_group() -> GPtr<u8> {
-    let cell = g::<GPtr<u8>>(EVENT_GLOBAL_GROUP);
+    let cell = EVENT_GLOBAL_GROUP.ptr();
     let cur = cell.read();
     if !cur.is_null() {
         return cur;

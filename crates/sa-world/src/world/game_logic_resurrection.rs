@@ -53,6 +53,8 @@ use sa_core::views::PhysicalFlags;
 use crate::world::entryexit::ENTRY_EXIT_STACK_POSN;
 use crate::world::gamelogic::SKIP_STATE;
 use sa_core::game::CURR_AREA;
+use crate::globals::CAM_DIST_TO_WATER;
+use crate::globals::WATER_ENABLE;
 orig! {
     /// `CStats::UpdateStatsOnRespawn()` (0x55CFC0)
     fn stats_update_stats_on_respawn() = cdecl 0x55CFC0 => unported;
@@ -175,7 +177,7 @@ pub fn restore_player_stuff_during_resurrection(player: Ped, px: u32, py: u32, p
     world_add(player.into());
     hud_reset_wasted_text();
     stream_zone_models(pp);
-    g::<u8>(0xC4_02D3).write(0);
+    WATER_ENABLE.set(0);
     time_cycle_stop_extra_colour(0);
     post_effects_script_reset_for_effects();
     let cd = rd::<GPtr<u8>>(player.player_data().read(), 4);
@@ -188,7 +190,7 @@ pub fn restore_player_stuff_during_resurrection(player: Ped, px: u32, py: u32, p
     audio_zones_update(1, pos[0], pos[1], pos[2]);
     audio_engine_stop_police_scanner(GPtr::from_addr(0xB6_BC90), 1);
     water_level_find_nearest_water_and_its_flow();
-    g::<u32>(0xB6_F10C).write(0x47C3_4FF3);
+    CAM_DIST_TO_WATER.ptr().cast::<u32>().write(0x47C3_4FF3);
 }
 
 /// This module's registrations.

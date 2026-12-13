@@ -23,9 +23,8 @@ use crate::views::AnimBlendSequenceFlags;
 use crate::views::AnimBlendSequence;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::TWO_AND_A_HALF;
-
-/// `gpAnimBlendClump`
-const ANIM_BLEND_CLUMP: usize = 0xB4EA0C;
+use sa_core::rdata::MINUS_FOUR_FIFTHS;
+use sa_core::rdata::MINUS_TWO_FIFTHS;
 
 use crate::bindings::node_get_current_translation;
 use crate::bindings::node_get_current_translation_compressed;
@@ -34,6 +33,7 @@ use crate::bindings::node_get_end_translation_compressed;
 use crate::bindings::node_update;
 use crate::bindings::node_update_compressed;
 use crate::bindings::quat_normalise;
+use crate::globals::ANIM_BLEND_CLUMP;
 orig! {
     /// `FrameUpdateCallBackSkinnedWithVelocityExtraction(c, fd)` (0x4D1680, `c` in EAX) and the 3D variant (0x4D1A50)
     fn skinned_with_velocity(c: GPtr<u8>, fd: GPtr<u8>) = reg("args = eax stack") 0x4D1680 => frame_update_skinned_with_velocity;
@@ -67,7 +67,7 @@ pub fn quaternion_normalise(q: GPtr<u8>) {
 /// The velocity-extraction dispatch shared by the callbacks: frame flag bit 3 and the clump's ped position
 /// (`gpAnimBlendClump` +0xC) set.
 fn wants_velocity(fd: AnimBlendFrameData) -> bool {
-    fd.flags().read().contains(AnimBlendFrameDataFlags::HAS_VELOCITY) && rd::<u32>(g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read(), 0xC) != 0
+    fd.flags().read().contains(AnimBlendFrameDataFlags::HAS_VELOCITY) && rd::<u32>(ANIM_BLEND_CLUMP.get(), 0xC) != 0
 }
 
 /// `FrameUpdateCallBackSkinned(AnimBlendFrameData* fd, void* data)` (0x4D2B90, cdecl). With velocity
@@ -306,7 +306,7 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
     if fd.flags().read().contains(AnimBlendFrameDataFlags::KEY_FRAMES_IGNORE_NODE_TRANSLATION) {
         return;
     }
-    let clump = g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read();
+    let clump = ANIM_BLEND_CLUMP.get();
     let ped = rd::<GPtr<u8>>(clump, 0xC);
     wr::<f32>(ped, 0, x(delta[0]).fsub_m(curr[0]).to_f32());
     let ped = rd::<GPtr<u8>>(clump, 0xC);
@@ -321,9 +321,9 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
     RpHAnimBlendInterpFrame::from(kf).t().y().write(x(tsum[1]).fsub_m(delta[1]).to_f32());
     RpHAnimBlendInterpFrame::from(kf).t().z().write(tsum[2]);
     let z = x(RpHAnimBlendInterpFrame::from(kf).t().z().read());
-    if z.fcom(x(g::<f32>(0x858C9C).read())).test_parity(5) {
+    if z.fcom(x(MINUS_FOUR_FIFTHS.get())).test_parity(5) {
         let bz = fd.bone_pos().z().read();
-        let v = if z.fcom(x(g::<f32>(0x858F0C).read())).test_parity(5) {
+        let v = if z.fcom(x(MINUS_TWO_FIFTHS.get())).test_parity(5) {
             x(bz)
         } else {
             z.fmul_m(TWO_AND_A_HALF.get()).fadd_m(g::<f32>(0x858CA0).read()).fmul_m(bz)
@@ -468,7 +468,7 @@ fn velocity_3d(data: GPtr<u8>, fd: AnimBlendFrameData, compressed: bool) {
     if fd.flags().read().contains(AnimBlendFrameDataFlags::KEY_FRAMES_IGNORE_NODE_TRANSLATION) {
         return;
     }
-    let clump = g::<GPtr<u8>>(ANIM_BLEND_CLUMP).read();
+    let clump = ANIM_BLEND_CLUMP.get();
     let ped = rd::<GPtr<u8>>(clump, 0xC);
     for i in 0..3 {
         wr::<f32>(ped, 4 * i as isize, x(delta[i]).fsub_m(curr[i]).to_f32());

@@ -15,6 +15,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_render::globals::NUM_INTRO_TEXT_LINES;
+use crate::vm::FAIL_CURRENT_MISSION;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -41,8 +42,6 @@ const PICKUPS: usize = 0x9788C0;
 /// `ModelIndices::MI_MONEY` 0x8CD59C / `MI_PICKUP_REVENUE`-slot (int16) 0x8CD5E0 as CREATE_PROTECTION_PICKUP reads it.
 const MI_PROTECTION_PICKUP: usize = 0x8CD5E0;
 
-/// `CTheScripts::FailCurrentMission` (byte) 0xA444B0.
-const FAIL_CURRENT_MISSION: usize = 0xA444B0;
 /// `.rdata` 0x858628: 100.0f
 const K_100: u32 = 0x42C8_0000;
 /// `TheCamera` fields read by the debug camera commands: 0xB6F79C..0xB6F7A4 and 0xB6F7A8..0xB6F7B0.
@@ -154,8 +153,8 @@ pub fn process_commands_1100_to_1199(s: Scr, command: u32) -> i8 {
             set_sp(1, y);
             store(s, 3);
         }
-        // 045C FAIL_CURRENT_MISSION (0x48A70D): CTheScripts::FailCurrentMission = 2.
-        0x045C => GPtr::<u8>::from_addr(FAIL_CURRENT_MISSION).write(2),
+        // 045C FAIL_CURRENT_MISSION.ptr().addr() (0x48A70D): CTheScripts::FailCurrentMission = 2.
+        0x045C => FAIL_CURRENT_MISSION.set(2),
         // 0460 SET_INTERPOLATION_PARAMETERS (0x48A723): TheCamera.SetParametersForScriptInterpolation(P0,
         // `100.0 - P0` (x87, memory operand P0), P1).
         0x0460 => {

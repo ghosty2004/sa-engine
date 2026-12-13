@@ -18,15 +18,13 @@ use crate::bindings::sphere_cast_vs_entity;
 use crate::bindings::test_sphere_sphere;
 use crate::world::cworld::CURRENT_SCAN_CODE;
 use crate::world::cworld::IGNORE_ENTITY;
+use crate::globals::REL_VEL_CAM_COLLISION_VEHICLES_SQR;
+use crate::globals::SITTING_FRAMES;
+use crate::globals::SITTING_TIME_OUT;
+use crate::globals::LAST_SITTING_ON;
 
 /// `CWorld::ms_aRepeatSectors` vehicle lists (0xB992B8, 12 bytes per sector)
 const REPEAT_SECTOR_VEHICLES: usize = 0xB992B8;
-/// `gpLastSittingOnEntity`, `gFramesSittingOnTimeOut`, `gFramesToConsiderSittingOnStillTrue` (30)
-const LAST_SITTING_ON: usize = 0x9689D8;
-const SITTING_TIME_OUT: usize = 0x9689D4;
-const SITTING_FRAMES: usize = 0x8A5B1C;
-/// `relVelCamCollisionVehiclesSqr` (f32)
-const REL_VEL_SQR: usize = 0x8A5B18;
 
 /// `CCollision::CheckCameraCollisionVehicles(int32 x, int32 y, const CColBox&, const CColSphere& spS, const CColSphere&
 /// spA, const CColSphere& spB, const CVector* plyrVehVel)` (0x41A990, cdecl, AL).
@@ -55,20 +53,20 @@ pub fn check_camera_collision_vehicles(x: i32, y: i32, _bb: GPtr<u8>, sps: GPtr<
             let ignore = IGNORE_ENTITY.get();
             if ignore != v {
                 if is_this_vehicle_sitting_on_me(ignore, v) != 0 {
-                    g::<GPtr<u8>>(LAST_SITTING_ON).write(v);
-                    g::<i32>(SITTING_TIME_OUT).write(g::<i32>(SITTING_FRAMES).read());
-                } else if g::<GPtr<u8>>(LAST_SITTING_ON).read() == v {
-                    let t = g::<i32>(SITTING_TIME_OUT).read();
-                    g::<i32>(SITTING_TIME_OUT).write(t.wrapping_sub(1));
+                    LAST_SITTING_ON.set(v);
+                    SITTING_TIME_OUT.set(SITTING_FRAMES.get());
+                } else if LAST_SITTING_ON.get() == v {
+                    let t = SITTING_TIME_OUT.get();
+                    SITTING_TIME_OUT.set(t.wrapping_sub(1));
                     if t == 0 {
-                        g::<u32>(LAST_SITTING_ON).write(0);
+                        LAST_SITTING_ON.ptr().cast::<u32>().write(0);
                     }
                 } else {
                     let fast = !vel.is_null() && {
                         let d = |k: isize| X87::from_f32(rd::<f32>(vel, k)).fsub_m(rd::<f32>(v, 0x44 + k));
                         let (dx, dy, dz) = (d(0), d(4), d(8));
                         let s = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-                        s.fcom(X87::from_f32(g::<f32>(REL_VEL_SQR).read())).test_parity(5)
+                        s.fcom(X87::from_f32(REL_VEL_CAM_COLLISION_VEHICLES_SQR.get())).test_parity(5)
                     };
                     if !fast {
                         let mut sb = [0u32; 5];

@@ -33,18 +33,16 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::g;
+use crate::channel_teardown::SOUND_CHANNELS_USED;
+use sa_ped::globals::USER_RADIO_TRACK_MANAGER;
 
 /// No globals of its own (singletons are addressed directly).
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 /// `AESmoothFadeThread` (`CAESmoothFadeThread`, 0xB608D0).
 pub const SMOOTH_FADE: u32 = 0xB608D0;
-/// `g_numSoundChannelsUsed` (the count of live DirectSound buffers).
-const CHANNELS_USED: u32 = 0xB5F898;
 /// `CTimer::m_snTimeInMilliseconds`.
 const TIME_MS: u32 = 0xB7CB84;
-/// `AEUserRadioTrackManager` (0xB6B970).
-const USER_RADIO: u32 = 0xB6B970;
 
 // ------------------------------------------------------------------ raw access --------------------
 
@@ -493,7 +491,7 @@ pub fn static_channel_service(this: u32) {
         return;
     }
     if r32(this + 8) != 0 {
-        w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_sub(1));
+        SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_sub(1));
     }
     let b = r32(this + 8);
     if b != 0 {
@@ -605,7 +603,7 @@ pub fn static_channel_stop(this: u32) {
 /// Releases +8 (counting it off `g_numSoundChannelsUsed`) and +0xC, clearing both.
 fn release_buffers(this: u32) {
     if r32(this + 8) != 0 {
-        w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_sub(1));
+        SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_sub(1));
     }
     let b = r32(this + 8);
     if b != 0 {
@@ -687,7 +685,7 @@ pub fn static_channel_set_audio_buffer(this: u32, data: u32, size: u32, id0: u32
     if ds_create_sound_buffer(r32(this + 4), GPtr::<u32>::from_raw(desc.as_mut_ptr()).addr() as u32, this + 8, 0) < 0 {
         return false;
     }
-    w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_add(1));
+    SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_add(1));
     if buf_lock(
         r32(this + 8),
         0,
@@ -748,7 +746,7 @@ pub fn static_channel_set_audio_buffer(this: u32, data: u32, size: u32, id0: u32
 /// buffer's release; +0xC cleared by the caller's later store).
 fn release_buffers_counted(this: u32) {
     if r32(this + 8) != 0 {
-        w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_sub(1));
+        SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_sub(1));
     }
     let b = r32(this + 8);
     if b != 0 {
@@ -1487,7 +1485,7 @@ pub fn smooth_fade_request_fade(this: u32, buf: u32, vol: u32, time: u32, stop: 
             return true;
         }
     } else {
-        w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_add(1));
+        SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_add(1));
         com_add_ref(buf);
         w32(s, buf);
     }
@@ -1590,7 +1588,7 @@ pub fn smooth_fade_service(this: u32) {
                         buf_stop(r32(s));
                     }
                 }
-                w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_sub(1));
+                SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_sub(1));
                 let b = r32(s);
                 if b != 0 {
                     com_release(b);
@@ -1607,7 +1605,7 @@ pub fn smooth_fade_service(this: u32) {
                 buf_set_volume(b, lv);
             }
         } else if state == 2 {
-            w32(CHANNELS_USED, r32(CHANNELS_USED).wrapping_sub(1));
+            SOUND_CHANNELS_USED.set(SOUND_CHANNELS_USED.get().wrapping_sub(1));
             let b = r32(s);
             if b != 0 {
                 com_release(b);
@@ -1734,7 +1732,7 @@ fn stream_thread_cache(this: u32) {
 /// `CAEVorbisDecoder` over the track loader's data stream); one that fails `Initialise` is deleted.
 fn stream_thread_load_decoder(this: u32, user: bool, track: u32) -> u32 {
     if user {
-        user_radio_load_user_track(USER_RADIO, track)
+        user_radio_load_user_track(USER_RADIO_TRACK_MANAGER.ptr().addr() as u32, track)
     } else {
         let m = GPtr::<u8>::addr(operator_new(0x28)) as u32;
         if m != 0 {

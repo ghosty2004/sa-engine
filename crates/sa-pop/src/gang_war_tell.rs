@@ -17,13 +17,12 @@ use sa_world::bindings::{
     kill_ped_on_foot_ctor, simple_car_drive_ctor,
 };
 use sa_world::views::Ped;
+use crate::globals::WANDER_ARG;
 
 /// `CPools::ms_pPedPool` (0xB74490)
 const PED_POOL: usize = 0xB74490;
 /// `CPed` size in the pool
 const PED_SIZE: u32 = 0x7C4;
-/// The wander-gang task's float argument (0x86FCB0)
-const WANDER_ARG: usize = 0x86FCB0;
 /// The value the no-CD VM (0xCB73E0, descriptor 0x155FFB0) leaves in EBX at the function's start, whatever EBX held
 /// (evaluated with tools/re/vm_eval.py 1568E37 1568E4F): -1, the player index of `FindPlayerPed` and the kill task's
 /// time, and the SEH state the original stores after each event construction.
@@ -112,7 +111,7 @@ pub fn tell_gang_members_to(arg: u32) {
                 let t = if mem.is_null() {
                     GPtr::NULL
                 } else {
-                    let f = g::<u32>(WANDER_ARG).read();
+                    let f = WANDER_ARG.get();
                     let dir = general_random_int_in_range(0, 8);
                     wander_gang_ctor(mem, 4, dir, 5000, 1, f)
                 };

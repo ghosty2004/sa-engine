@@ -12,6 +12,7 @@ use crate::common::{ftol32, g, rd, x, xi};
 use crate::bindings::render_atomic_with_alpha;
 use crate::bindings::render_one_non_road;
 use sa_rwcore::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
+use sa_core::rdata::ONE;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -32,7 +33,6 @@ const CURR_AREA: usize = 0xB72914;
 /// `CVisibilityPlugins::RenderAtomicWithAlphaCB` (0x732660)
 const RENDER_ATOMIC_WITH_ALPHA_CB: u32 = 0x732660;
 
-use sa_core::field::gf as c;
 use crate::renderer::LOW_LOD_DIST_SCALE;
 use sa_core::rdata;
 use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
@@ -68,8 +68,8 @@ pub fn calculate_fading_atomic_alpha(mi: BaseModelInfo, e: Entity, dist: u32) ->
         a = a.fmul_m(LOW_LOD_DIST_SCALE.get());
     }
     let mut t = a.fadd_m(rdata::TWENTY.get()).fsub_m(f32::from_bits(dist)).fdiv_m(range);
-    if !t.fcom(x(c(0x858624))).test_any(0x41) {
-        t = x(c(0x858624));
+    if !t.fcom(x(ONE.get())).test_any(0x41) {
+        t = x(ONE.get());
     }
     ftol32(xi(i32::from(mi.alpha().read())).fmul(t))
 }

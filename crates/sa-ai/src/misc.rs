@@ -14,6 +14,13 @@ use crate::views::InterestingEventsFlags;
 use crate::views::InterestingEvents;
 use crate::views::EventScanner;
 use crate::views::AttractorScanner;
+use sa_core::pools::PED_ATTRACTOR_POOL;
+use sa_core::timer::FRAME_COUNTER;
+use sa_world::world::object::NO_TEMP_OBJECTS;
+use crate::climb_scan::CLIMB_COL_MODEL;
+use crate::climb_scan::STAND_UP_COL_MODEL;
+use crate::climb_scan::VAULT_COL_MODEL;
+use crate::climb_scan::FIND_EDGE_COL_MODEL;
 
 sa_core::globals! {
     list GLOBALS;
@@ -130,28 +137,28 @@ pub fn init_col1() -> i32 {
 /// `__init_ms_ClimbColModel` (0x852A10): `CColModel` ctor at 0xC19518, registers 0x856960.
 #[hook(addr = 0x852A10, conv = cdecl, name = "__init_ms_ClimbColModel", expect = "B9 18 95 C1 00")]
 pub fn init_ms_climb_col_model() -> i32 {
-    col_model_ctor(g(0xC19518));
+    col_model_ctor(CLIMB_COL_MODEL.ptr().cast());
     atexit(0x856960)
 }
 
 /// `__init_ms_StandUpColModel` (0x852A30): `CColModel` ctor at 0xC19548, registers 0x856970.
 #[hook(addr = 0x852A30, conv = cdecl, name = "__init_ms_StandUpColModel", expect = "B9 48 95 C1 00")]
 pub fn init_ms_stand_up_col_model() -> i32 {
-    col_model_ctor(g(0xC19548));
+    col_model_ctor(STAND_UP_COL_MODEL.ptr().cast());
     atexit(0x856970)
 }
 
 /// `__init_ms_VaultColModel` (0x852A50): `CColModel` ctor at 0xC19578, registers 0x856980.
 #[hook(addr = 0x852A50, conv = cdecl, name = "__init_ms_VaultColModel", expect = "B9 78 95 C1 00")]
 pub fn init_ms_vault_col_model() -> i32 {
-    col_model_ctor(g(0xC19578));
+    col_model_ctor(VAULT_COL_MODEL.ptr().cast());
     atexit(0x856980)
 }
 
 /// `__init_ms_FindEdgeColModel` (0x852A70): `CColModel` ctor at 0xC195A8, registers 0x856990.
 #[hook(addr = 0x852A70, conv = cdecl, name = "__init_ms_FindEdgeColModel", expect = "B9 A8 95 C1 00")]
 pub fn init_ms_find_edge_col_model() -> i32 {
-    col_model_ctor(g(0xC195A8));
+    col_model_ctor(FIND_EDGE_COL_MODEL.ptr().cast());
     atexit(0x856990)
 }
 
@@ -581,8 +588,6 @@ orig! {
     }
 }
 
-/// `CPools::ms_pPedAttractorPool` (slot 0xC4)
-const PED_ATTRACTOR_POOL: usize = 0xB744C4;
 /// `CPedGroups::ms_groups` (8 × 0x2D4)
 const GROUPS: u32 = 0xC09920;
 /// `CPedGroups::ms_activeGroups` (`bool[8]`)
@@ -594,7 +599,7 @@ const ACTIVE_GROUPS: usize = 0xC098E0;
 pub fn ped_step_attractor_sdd_5eec40(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
     step_attractor_dtor(this);
     if flags & 1 != 0 {
-        crate::events::pool_delete_inline(PED_ATTRACTOR_POOL, this, 0xC4);
+        crate::events::pool_delete_inline(PED_ATTRACTOR_POOL.ptr().addr(), this, 0xC4);
     }
     this
 }
@@ -863,7 +868,7 @@ pub fn fun_0061aeb0(this: GPtr<u8>) {
         if !o.is_null() {
             entity_delete(o, 1);
         }
-        let c = g::<u16>(0xBB4A70);
+        let c = NO_TEMP_OBJECTS.ptr();
         c.write(c.read().wrapping_sub(1));
     }
     task_simple_anim_dtor(this);
@@ -1307,7 +1312,7 @@ pub fn interesting_events_ctor_6023a0(this: GPtr<u8>) -> GPtr<u8> {
     interesting_events.interesting_event().write(-1);
     interesting_events.last_scan_time_update().write(0);
     interesting_events.radius().write(30.0);
-    interesting_events.current_frame_counter().write(g::<u32>(0xB7CB4C).read().wrapping_sub(1));
+    interesting_events.current_frame_counter().write(FRAME_COUNTER.get().wrapping_sub(1));
     for i in 0..8 {
         for k in 0..3 {
             wr::<u32>(this, 0xC * i + 4 * k, 0);

@@ -22,12 +22,10 @@ use sa_core::view::View;
 use sa_world::views::PedFlags;
 use sa_core::views::Vector;
 use sa_world::views::Vehicle;
+pub use sa_world::globals::LAST_RADIUS_USED_IN_COLLISION_PREVENTION;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `gLastRadiusUsedInCollisionPreventionOfCamera` (written by `CameraColDetAndReact`, read by
-    /// `ImproveNearClip`)
-    pub static LAST_RADIUS_USED_IN_COLLISION_PREVENTION @ 0xB6EC6C: f32 = 0.0;
     /// `CameraColDetAndReact`'s static previous source (set to 0 once, under bit 0 of 0xB700E8)
     pub static COL_DET_PREV_SOURCE @ 0xB700DC: [u32; 3] = [0; 3];
     /// its guard word

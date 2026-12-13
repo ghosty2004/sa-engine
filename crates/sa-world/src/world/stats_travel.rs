@@ -19,6 +19,20 @@ use crate::bindings::stats_increment_stat;
 use crate::world::stats::u32_as_x87 as u2f;
 use sa_core::timer::TIME_STEP;
 use crate::views::Vehicle;
+sa_core::globals! {
+    list GLOBALS;
+    /// `m_CycleStaminaCounter`
+    pub(crate) static CYCLE_STAMINA_COUNTER @ 0xB794DC: i32 = 0;
+    /// `m_CycleSkillCounter`
+    pub(crate) static CYCLE_SKILL_COUNTER @ 0xB794E0: i32 = 0;
+    /// `m_SwimStaminaCounter`
+    pub(crate) static SWIM_STAMINA_COUNTER @ 0xB794E4: i32 = 0;
+    /// `m_SwimUnderWaterCounter`
+    pub(crate) static SWIM_UNDER_WATER_COUNTER @ 0xB794E8: i32 = 0;
+    /// `m_FlyingCounter`
+    pub(crate) static FLYING_COUNTER @ 0xB794F0: u32 = 0;
+}
+
 /// `ftol(CTimer::ms_fTimeStep * 0.02 * 1000)`: the frame time in ms.
 fn frame_ms() -> i32 {
     ftol32(x(TIME_STEP.get()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0))
@@ -70,14 +84,14 @@ pub fn update_stats_when_cycling(pedalling: u8, bmx: GPtr<u8>) {
     };
     if let Some(s) = src {
         update_fat_and_muscle_stats(ftol32(x(g::<f32>(s).read())));
-        let c = g::<u32>(0xB7_94DC).read();
+        let c = CYCLE_STAMINA_COUNTER.ptr().cast::<u32>().read();
         if due(u2f(c), 0xB7_8F94) {
             raise(0xB7_94DC, 0x16, 0xB7_8F10);
         } else {
-            g::<i32>(0xB7_94DC).write((c as i32).wrapping_add(frame_ms()));
+            CYCLE_STAMINA_COUNTER.set((c as i32).wrapping_add(frame_ms()));
         }
     }
-    if due(u2f(g::<u32>(0xB7_94E0).read()), 0xB7_8FAC) {
+    if due(u2f(CYCLE_SKILL_COUNTER.ptr().cast::<u32>().read()), 0xB7_8FAC) {
         raise(0xB7_94E0, 0xE6, 0xB7_8F28);
         return;
     }
@@ -100,7 +114,7 @@ pub fn update_stats_when_cycling(pedalling: u8, bmx: GPtr<u8>) {
     let t = frame_ms() as u32;
     let v = u2f(t).fmul_m(f);
     let r = ftol32(X87::from_f64_exact(crt_ceil(v.to_f64())));
-    g::<i32>(0xB7_94E0).write(g::<i32>(0xB7_94E0).read().wrapping_add(r));
+    CYCLE_SKILL_COUNTER.set(CYCLE_SKILL_COUNTER.get().wrapping_add(r));
 }
 
 /// `CStats::UpdateStatsWhenSwimming(bool, bool)` (0x55C990): fat/muscle from 0xB78F84 (either flag)
@@ -112,21 +126,21 @@ pub fn update_stats_when_cycling(pedalling: u8, bmx: GPtr<u8>) {
 pub fn update_stats_when_swimming(underwater: u8, fast: u8) {
     let s = if underwater != 0 || fast != 0 { 0xB7_8F84 } else { 0xB7_8F80 };
     update_fat_and_muscle_stats(ftol32(x(g::<f32>(s).read())));
-    let c = g::<u32>(0xB7_94E4).read();
+    let c = SWIM_STAMINA_COUNTER.ptr().cast::<u32>().read();
     if due(u2f(c), 0xB7_8F98) {
         raise(0xB7_94E4, 0x16, 0xB7_8F14);
     } else {
-        g::<i32>(0xB7_94E4).write((c as i32).wrapping_add(frame_ms()));
+        SWIM_STAMINA_COUNTER.set((c as i32).wrapping_add(frame_ms()));
     }
     if underwater == 0 {
         return;
     }
-    let c = g::<u32>(0xB7_94E8).read();
+    let c = SWIM_UNDER_WATER_COUNTER.ptr().cast::<u32>().read();
     if due(u2f(c), 0xB7_8FC0) {
         raise(0xB7_94E8, 0xE1, 0xB7_8F38);
         return;
     }
-    g::<i32>(0xB7_94E8).write((c as i32).wrapping_add(frame_ms()));
+    SWIM_UNDER_WATER_COUNTER.set((c as i32).wrapping_add(frame_ms()));
 }
 
 /// The motor-vehicle counters: `counter` (as an f32, stored) -> `stat` when due; else by the 3D
@@ -188,7 +202,7 @@ pub fn update_stats_when_flying(v: GPtr<u8>) {
     if vehicle.kind().raw().read() as u32 != 0 {
         return;
     }
-    let cf = u2f(g::<u32>(0xB7_94F0).read()).to_f32();
+    let cf = u2f(FLYING_COUNTER.get()).to_f32();
     if due(x(cf), 0xB7_8FA8) {
         raise(0xB7_94F0, 0xDF, 0xB7_8F24);
         return;

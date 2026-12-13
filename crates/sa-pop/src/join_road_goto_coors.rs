@@ -7,7 +7,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use crate::common::{g, rd, wr, x};
+use crate::common::{rd, wr, x};
 
 
 use crate::bindings::get_position as node_get_position;
@@ -21,12 +21,11 @@ use sa_core::gameinit::THE_PATHS;
 
 
 
-/// `CNodeAddress` "empty" (0x8A5F44, 0xFFFF in the image)
-const EMPTY_NODE_ADDRESS: usize = 0x8A5F44;
 
 use sa_world::world::common::entity_pos;
 use sa_core::view::View;
 use sa_world::views::{AutoPilot, Vehicle};
+use crate::pathfind::FORBIDDEN_NONE;
 
 /// `CPathFind::RemoveBadStartNode(CVector pos, CNodeAddress* nodes, int16* count)` (0x44E4F0, thiscall, `ret 0x14`;
 /// not in the catalogue: its only caller is 0x156A596 below, with `this` from the VM).
@@ -93,7 +92,7 @@ pub fn join_car_with_road_system_goto_coors(veh: Vehicle, coors: GPtr<u32>, _unu
     let p = entity_pos(veh.into());
     let water = (for_boats & 0xFFFF_FF00) | u32::from(veh.model_index().read() == 0x21B);
     let one_side = u32::from((veh.auto_pilot().car_ctrl_flags().read().bits() >> 6) & 1);
-    let empty = g::<u32>(EMPTY_NODE_ADDRESS).read();
+    let empty = FORBIDDEN_NONE.get();
     let far = f32::from_bits(0x4974_23FE);
     do_path_search(
         THE_PATHS.ptr().cast(),
@@ -113,7 +112,7 @@ pub fn join_car_with_road_system_goto_coors(veh: Vehicle, coors: GPtr<u32>, _unu
         GPtr::NULL,
         far,
         one_side,
-        g::<u32>(EMPTY_NODE_ADDRESS).read(),
+        FORBIDDEN_NONE.get(),
         water,
         for_boats,
     );

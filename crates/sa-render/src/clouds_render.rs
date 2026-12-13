@@ -21,6 +21,20 @@ use sa_world::bindings::get_right_direction;
 use crate::bindings::player_no_rain;
 use sa_world::bindings::rw_im3d_end;
 use sa_core::shared_globals::CAM_ENTITY;
+pub use sa_pop::globals::CAM_HEADING;
+use sa_core::input::TC_DEFINED_STATE_RGB;
+use sa_world::globals::CORONA_TEXTURES;
+pub use sa_pop::globals::FAR_CLIP_Z;
+use crate::clouds::VC_MAX_DISTANCE;
+use crate::clouds::VC_USED_NUM;
+use crate::clouds::MOON_MASK;
+use crate::clouds::CLOUD_TEX;
+use crate::clouds::CLOUD_MASK_TEX;
+use sa_world::globals::WIND;
+use crate::weather::FOGGYNESS_SF;
+use sa_core::shared_globals::NEW_WEATHER_TYPE;
+use sa_core::shared_globals::OLD_WEATHER_TYPE;
+pub use sa_world::globals::WIND_DIR_Y;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -28,12 +42,8 @@ orig! {
     fn moving_fog_update() = cdecl 0x716B10 => unported;
 }
 
-/// `CWeather::Foggyness_SF`.
-const FOGGYNESS_SF: usize = 0xC8_12FC;
 /// `CGame::currArea`.
 const CURR_AREA: usize = 0xB7_2914;
-/// `CTimeCycle::m_CurrentColours` fog red / green / blue words.
-const FOG_RED: usize = 0xB7_C4CA;
 const FOG_GREEN: usize = 0xB7_C4CC;
 const FOG_BLUE: usize = 0xB7_C4CE;
 /// `ms_mf` fields: slot flags, positions (CVector), sizes, intensities, primitive indices (6 dwords).
@@ -69,7 +79,7 @@ const TIME_STEP: usize = 0xB7_CB5C;
        recs = "grove-walk",
        note = "writes TempBufferRenderVertices 0xC4D958.. (2046 x 0x24) and the fade 0x8D5798; tail-calls MovingFog_Update 0x716B10")]
 pub fn moving_fog_render() {
-    let fog = || x(g::<f32>(FOGGYNESS_SF).read());
+    let fog = || x(FOGGYNESS_SF.get());
     let zero = x(0.0);
     if !jp(fog(), zero, 0x44) {
         return;
@@ -112,12 +122,12 @@ pub fn moving_fog_render() {
     rs_store();
     rs_set_immediate();
     rw_render_state_set(6, 1);
-    let mask = g::<GPtr<u8>>(0xC6_AA7C).read();
+    let mask = CLOUD_MASK_TEX.get();
     rw_render_state_set(1, rd::<u32>(mask, 0));
     rw_render_state_set(9, 2);
 
     let chan = |a: usize| (u32::from(g::<u16>(a).read()) + 0x84).min(0xFF);
-    let (red, green, blue) = (chan(FOG_RED), chan(FOG_GREEN), chan(FOG_BLUE));
+    let (red, green, blue) = (chan(TC_DEFINED_STATE_RGB.ptr().addr()), chan(FOG_GREEN), chan(FOG_BLUE));
     let mut n: u32 = 0; // esi
     // the corner temporaries [esp+0x1C..0x2C] (x, y, z, u, v)
     let (mut cx, mut cy, mut cz, mut cu, mut cv) = (0f32, 0f32, 0f32, 0f32, 0f32);
@@ -218,14 +228,7 @@ orig! {
 /// `CWeather::Foggyness`, `CWeather::CloudCoverage`, `CWeather::ExtraSunnyness`, `CWeather::Rainbow`.
 const FOGGYNESS: usize = 0xC8_1300;
 const CLOUD_COVERAGE: usize = 0xC8_1304;
-/// `CWeather::OldWeatherType`, `CWeather::NewWeatherType` (int16).
-const OLD_WEATHER_TYPE: usize = 0xC8_1320;
-const NEW_WEATHER_TYPE: usize = 0xC8_131C;
-/// `gpCoronaTexture[0]` (star), `[2]` (moon), `gpMoonMask`, `gpCloudTex` (RwTexture*, raster at +0).
-const CORONA_TEX_STAR: usize = 0xC3_E000;
 const CORONA_TEX_MOON: usize = 0xC3_E008;
-const MOON_MASK_TEX: usize = 0xC6_AA74;
-const CLOUD_TEX: usize = 0xC6_AA78;
 /// The R* logo star tables (9 floats each, `.data`): y and z offsets, sizes.
 const STAR_Y: usize = 0x8D_55EC;
 const STAR_Z: usize = 0x8D_5610;
@@ -371,7 +374,7 @@ pub fn clouds_render() {
                 let rhw = bits(one().fdiv_m(f(far())));
                 render_one_xlu_sprite(f32::from_bits(out[0]), f32::from_bits(out[1]), f32::from_bits(far()), f32::from_bits(bits(ms.fmul_m(w))), f32::from_bits(bits(x(h).fmul(ms))), 0, 0, 0, 0xFF, f32::from_bits(rhw), 0xFF, 0, 0);
 
-                rs(1, raster_of(MOON_MASK_TEX));
+                rs(1, raster_of(MOON_MASK.ptr().addr()));
                 rs(10, 5);
                 rs(11, 2);
                 let ms = moon_size();
@@ -414,7 +417,7 @@ pub fn clouds_render() {
         };
         if t != 0 {
             let lc = ftol32(one().fsub(pick_larger(CLOUD_COVERAGE, FOGGYNESS)).fmul(xi(t)));
-            rs(1, raster_of(CORONA_TEX_STAR));
+            rs(1, raster_of(CORONA_TEXTURES.ptr().addr()));
             for i in 0..11usize {
                 let offx: f32 = if i >= 9 { -100.0 } else { 100.0 };
                 inp[0] = bits(x(offx).fadd_m(cam(0)));
@@ -458,7 +461,7 @@ pub fn clouds_render() {
     let cr = ftol32(xi(i32::from(LOW_CLOUDS_RED.get())).fmul(inv)) as u8;
     let cg = ftol32(xi(i32::from(LOW_CLOUDS_GREEN.get())).fmul(inv)) as u8;
     let cb = ftol32(xi(i32::from(LOW_CLOUDS_BLUE.get())).fmul(inv)) as u8;
-    rs(1, raster_of(CLOUD_TEX));
+    rs(1, raster_of(CLOUD_TEX.ptr().addr()));
     let m = CAM_ENTITY.get();
     let roll = if m.is_null() {
         x(0.0)
@@ -491,7 +494,7 @@ pub fn clouds_render() {
     // ---- rainbow (0x71422F..0x71438C)
     let rb = || RAINBOW.get();
     if jp(x(rb()), x(0.0), 0x44) {
-        rs(1, raster_of(CORONA_TEX_STAR));
+        rs(1, raster_of(CORONA_TEXTURES.ptr().addr()));
         for i in 0..6usize {
             // 1.5 (0x858CE8)
             let ox = xi(i as i32).fmul_m(1.5).to_f32();
@@ -519,7 +522,7 @@ pub fn clouds_render() {
         return;
     }
     let sunny = |t: i16| matches!(t, 0 | 2 | 0xD | 6 | 0xB | 0x11);
-    if !sunny(g::<i16>(OLD_WEATHER_TYPE).read()) || !sunny(g::<i16>(NEW_WEATHER_TYPE).read()) {
+    if !sunny(OLD_WEATHER_TYPE.get()) || !sunny(NEW_WEATHER_TYPE.get()) {
         return;
     }
     let tms = g::<u32>(TIME_IN_MS).read();
@@ -572,9 +575,6 @@ pub fn clouds_render() {
 const BELOW_HORIZON_GREY: usize = 0xB7_CB10;
 /// `CTimeCycle::m_CurrentColours` sky top / bottom red, green, blue words (read as words or low bytes).
 const SKY_TOP_RED: usize = 0xB7_C4C4;
-const SKY_TOP_GREEN: usize = 0xB7_C4C6;
-const SKY_TOP_BLUE: usize = 0xB7_C4C8;
-const SKY_BOTTOM_RED: usize = 0xB7_C4CA;
 const SKY_BOTTOM_GREEN: usize = 0xB7_C4CC;
 const SKY_BOTTOM_BLUE: usize = 0xB7_C4CE;
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
@@ -639,7 +639,7 @@ pub fn render_sky_polys() {
         ftol32(xi(gc as i32).fmul(omf).fadd(xi(i32::from(g::<u16>(sky).read())).fmul(fb))) as u8
     };
     let grey = [
-        mix(grey_rgba & 0xFF, SKY_BOTTOM_RED),
+        mix(grey_rgba & 0xFF, TC_DEFINED_STATE_RGB.ptr().addr()),
         mix((grey_rgba >> 8) & 0xFF, SKY_BOTTOM_GREEN),
         mix(u32::from(g::<u8>(BELOW_HORIZON_GREY + 2).read()), SKY_BOTTOM_BLUE),
     ];
@@ -653,8 +653,8 @@ pub fn render_sky_polys() {
     rs(20, 1);
     TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    let top = (g::<u8>(SKY_TOP_RED).read(), g::<u8>(SKY_TOP_GREEN).read(), g::<u8>(SKY_TOP_BLUE).read());
-    let bot = (g::<u8>(SKY_BOTTOM_RED).read(), g::<u8>(SKY_BOTTOM_GREEN).read(), g::<u8>(SKY_BOTTOM_BLUE).read());
+    let top = (g::<u8>(SKY_TOP_RED).read(), SKY_TOP_GREEN.get(), SKY_TOP_BLUE.get());
+    let bot = (TC_DEFINED_STATE_RGB.ptr().cast::<u8>().read(), g::<u8>(SKY_BOTTOM_GREEN).read(), g::<u8>(SKY_BOTTOM_BLUE).read());
     // 1.4 (0x859994), 30 (0x858CA4), 0.5 (0x858B8C), 0.1 (0x858B1C), 0.3 (0x858C24)
     const K1_4: f32 = 1.4;
     const K30: f32 = 30.0;
@@ -834,10 +834,6 @@ pub fn render_sky_polys() {
     bright_lights_render_out_geometry_buffer();
 }
 
-/// `CWeather::Wind`.
-const WIND: usize = 0xC8_12F0;
-/// `gpCloudMaskTex`.
-const CLOUD_MASK_TEX: usize = 0xC6_AA7C;
 /// The cloud-bottom height table (80 floats, `.data`) and the fluffy sprites' x / y offsets (30 each).
 const BOTTOM_HEIGHTS: usize = 0x8D_5658;
 const FLUFFY_X: usize = 0x8D_5818;
@@ -919,7 +915,7 @@ pub fn render_bottom_from_height() {
         high = h.fadd_m(190.0).to_f32();
     }
     // 0.25 (0x858C84)
-    let ws = x(g::<f32>(TIME_STEP).read()).fmul_m(g::<f32>(WIND).read()).fmul_m(0.25).fadd_m(WIND_SHIFT.get());
+    let ws = x(g::<f32>(TIME_STEP).read()).fmul_m(WIND.get()).fmul_m(0.25).fadd_m(WIND_SHIFT.get());
     WIND_SHIFT.set(ws.to_f32());
     rs(8, 0);
     rs(6, 1);
@@ -927,7 +923,7 @@ pub fn render_bottom_from_height() {
     rs(14, 0);
     rs(10, 5);
     rs(11, 6);
-    rs(1, raster_of(CLOUD_MASK_TEX));
+    rs(1, raster_of(CLOUD_MASK_TEX.ptr().addr()));
     let base = ftol32(x(CLOUD_ALPHA.get()));
     let f = f32::from_bits;
     if base != 0 {
@@ -1106,8 +1102,6 @@ sa_core::globals! {
     pub static CLOUD_ALPHA @ 0xB7C538: f32 = 0.0;
     /// `CCoronas::SunBlockedByClouds` (bool).
     pub static SUN_BLOCKED_BY_CLOUDS @ 0xC3E030: u8 = 0;
-    /// `CDraw::ms_fFarClipZ`.
-    pub static FAR_CLIP_Z @ 0xC3EF9C: f32 = 0.0;
     /// `CClouds::ms_cameraRoll`.
     pub static CAMERA_ROLL @ 0xC6AA64: f32 = 0.0;
     /// The bottom-cloud wind shift (float, `.bss`).
@@ -1118,12 +1112,11 @@ sa_core::globals! {
     pub static VC_GUARD @ 0xC6E974: u32 = 0;
     pub static RAINBOW @ 0xC812E4: f32 = 0.0;
     pub static EXTRA_SUNNYNESS @ 0xC812F8: f32 = 0.0;
-    pub static WIND_DIR_Y @ 0xC813E4: f32 = 0.0;
+    pub(crate) static SKY_TOP_GREEN @ 0xB7C4C6: u8 = 0;
+    pub(crate) static SKY_TOP_BLUE @ 0xB7C4C8: u8 = 0;
 }
 
 sa_core::global_parts! {
-    /// `TheCamera.m_placement.m_fHeading`.
-    pub static CAM_HEADING @ 0xB6F038: f32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 orig! {
@@ -1144,9 +1137,6 @@ fn max_distance_port() -> f64 {
 const CURR_AREA_V: usize = 0xB7_2914;
 /// `g_fx` (Fx_c).
 const G_FX: usize = 0xA9_AE00;
-/// `CClouds::m_VolumetricCloudsUsedNum`, `CClouds::m_fVolumetricCloudMaxDistance`.
-const VC_USED_NUM: usize = 0xC6_AA5C;
-const VC_MAX_DISTANCE: usize = 0xC6_AA58;
 const VC_OLD_CAM: usize = 0xC6_E964;
 const VC_OLD_PLAYER: usize = 0xC6_E958;
 /// `ms_vc`: slot flags, "just created" flags, positions (CVector), sizes (CVector), alphas (int32).
@@ -1212,14 +1202,14 @@ pub fn volumetric_clouds_render() {
     }
     // 180 (0x85A994)
     let n = ftol32(x(VC_QUALITY.ptr().cast::<f32>().read()).fmul_m(180.0));
-    g::<i32>(VC_USED_NUM).write(n);
+    VC_USED_NUM.ptr().cast::<i32>().write(n);
     if n <= 0 {
         return;
     }
     if n > 0xB4 {
-        g::<i32>(VC_USED_NUM).write(0xB4);
+        VC_USED_NUM.ptr().cast::<i32>().write(0xB4);
     }
-    g::<f32>(VC_MAX_DISTANCE).write(X87::from_f64_exact(volumetric_clouds_get_max_distance()).to_f32());
+    VC_MAX_DISTANCE.set(X87::from_f64_exact(volumetric_clouds_get_max_distance()).to_f32());
     let cp = sa_world::world::common::cam_pos().cast::<u8>();
     let mut cam = [rd::<u32>(cp, 0), rd::<u32>(cp, 4), rd::<u32>(cp, 8)];
     let f = f32::from_bits;
@@ -1274,7 +1264,7 @@ pub fn volumetric_clouds_render() {
     g::<u32>(VC_OLD_PLAYER + 8).write(player[2]);
     if moved {
         // 200 (0x858A48)
-        let dist = bits(x(g::<f32>(VC_MAX_DISTANCE).read()).fadd_m(200.0));
+        let dist = bits(x(VC_MAX_DISTANCE.get()).fadd_m(200.0));
         let mut v = [0u32; 3];
         let mut tmp = [0u32; 3];
         let ptmp = GPtr::<u32>::from_raw(tmp.as_mut_ptr()).cast::<f32>();
@@ -1298,14 +1288,14 @@ pub fn volumetric_clouds_render() {
         volumetric_clouds_create(GPtr::<u32>::from_raw(v.as_mut_ptr()).cast());
     }
 
-    let sum = [SKY_BOTTOM_GREEN, SKY_BOTTOM_BLUE, SKY_BOTTOM_RED, SKY_TOP_BLUE, SKY_TOP_GREEN, SKY_TOP_RED]
+    let sum = [SKY_BOTTOM_GREEN, SKY_BOTTOM_BLUE, TC_DEFINED_STATE_RGB.ptr().addr(), SKY_TOP_BLUE.ptr().addr(), SKY_TOP_GREEN.ptr().addr(), SKY_TOP_RED]
         .iter()
         .fold(0i32, |s, &a| s.wrapping_add(i32::from(g::<u16>(a).read())));
     let c = (sum / 6 + 0x40).min(0xFF) as u8;
     let mut nv: u32 = 0;
-    let max_d = || g::<f32>(VC_MAX_DISTANCE).read();
+    let max_d = || VC_MAX_DISTANCE.get();
     let mut i: usize = 0;
-    while (i as i32) < g::<i32>(VC_USED_NUM).read() {
+    while (i as i32) < VC_USED_NUM.ptr().cast::<i32>().read() {
         let slot = i;
         i += 1;
         if g::<u8>(VC_SLOTS + slot).read() == 0 {

@@ -11,6 +11,11 @@ use sa_core::{hook, orig};
 
 use super::common::{g, x};
 use super::statics::{atexit, eh_vector_ctor};
+use crate::globals::FURNITURE_MAN;
+use sa_core::gameinit::INTERIOR_MAN;
+use sa_core::game::BREAK_MAN;
+use sa_core::shared_globals::PROC_OBJ_MAN;
+use sa_core::shared_globals::WATER_CREATURE_MANAGER;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1256,35 +1261,35 @@ orig! {
 /// `__init_g_furnitureMan` (0x84F300): constructor on 0xBAB380, `atexit(0x856640)`.
 #[hook(addr = 0x84F300, conv = cdecl, name = "__init_g_furnitureMan", expect = "B9 80 B3 BA 00")]
 pub fn init_g_furniture_man() {
-    furniture_manager_ctor(g(0xBAB380));
+    furniture_manager_ctor(FURNITURE_MAN.ptr().cast());
     atexit(0x856640);
 }
 
 /// `__init_g_interiorMan` (0x84F740): constructor on 0xBAF670, `atexit(0x856650)`.
 #[hook(addr = 0x84F740, conv = cdecl, name = "__init_g_interiorMan", expect = "B9 70 F6 BA 00")]
 pub fn init_g_interior_man() {
-    interior_manager_ctor(g(0xBAF670));
+    interior_manager_ctor(INTERIOR_MAN.ptr().cast());
     atexit(0x856650);
 }
 
 /// `__init_g_breakMan` (0x84FA80): constructor on 0xBB4240, `atexit(0x856660)`.
 #[hook(addr = 0x84FA80, conv = cdecl, name = "__init_g_breakMan", expect = "B9 40 42 BB 00")]
 pub fn init_g_break_man() {
-    break_manager_ctor(g(0xBB4240));
+    break_manager_ctor(BREAK_MAN.ptr().cast());
     atexit(0x856660);
 }
 
 /// `__init_g_procObjMan` (0x84FDC0): constructor on 0xBB7CB0, `atexit(0x856670)`.
 #[hook(addr = 0x84FDC0, conv = cdecl, name = "__init_g_procObjMan", expect = "B9 B0 7C BB 00")]
 pub fn init_g_proc_obj_man() {
-    proc_object_man_ctor(g(0xBB7CB0));
+    proc_object_man_ctor(PROC_OBJ_MAN.ptr().cast());
     atexit(0x856670);
 }
 
 /// `__init_g_waterCreatureMan` (0x853F10): constructor on 0xC1DF30, `atexit(0x856A80)`.
 #[hook(addr = 0x853F10, conv = cdecl, name = "__init_g_waterCreatureMan", expect = "B9 30 DF C1 00")]
 pub fn init_g_water_creature_man() {
-    water_creature_manager_ctor(g(0xC1DF30));
+    water_creature_manager_ctor(WATER_CREATURE_MANAGER.ptr().cast());
     atexit(0x856A80);
 }
 

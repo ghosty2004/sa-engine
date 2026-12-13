@@ -115,6 +115,8 @@ use crate::views::TaskComplexWanderCriminal;
 use crate::views::TaskComplexObserveTrafficLightsAndAchieveHeading;
 use crate::views::TaskComplexCarDriveWander;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ONE_AT_86FC2C;
+use sa_pop::globals::WANDER_ARG;
 orig! {
     // ---- virtual slots (CTask / CTaskComplex vtable layout) ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -487,7 +489,7 @@ impl TaskComplexGoToAttractor {
 #[hook(addr = 0x48E610, conv = thiscall, name = "CTaskComplexWanderCriminal::CTaskComplexWanderCriminal", expect = "E9 EB 0C 0E 01")]
 pub fn wander_criminal_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
     let task_complex_wander_criminal = TaskComplexWanderCriminal::from(this);
-    let k = g::<u32>(0x86FCB0).read();
+    let k = WANDER_ARG.get();
     wander_ctor_66f450(this, a0, a1, a2, k);
     task_complex_wander_criminal.vtable().write(0x85A23C);
     task_complex_wander_criminal.task_timer().start_time().write(0);
@@ -1314,7 +1316,7 @@ impl TaskComplexWanderStandard {
         if t.is_null() {
             return GPtr::NULL;
         }
-        let k = g::<u32>(0x86FCB0).read();
+        let k = WANDER_ARG.get();
         let a2 = u32::from(self.flags().read().bits()) & 0xFFFF_FF01;
         let a1 = u32::from(self.dir().read());
         wander_ctor_66f450(t, self.move_state().read() as u32, a1, a2, k);
@@ -2181,7 +2183,7 @@ impl TaskGangHasslePed {
             return GPtr::NULL;
         }
         let c30 = g::<u32>(0x86FC30).read();
-        let radius = f32_of(x(g::<f32>(0x86FC2C).read()).fmul_m(f)).to_bits();
+        let radius = f32_of(x(ONE_AT_86FC2C.get()).fmul_m(f)).to_bits();
         let c28 = g::<u32>(0x86FC28).read();
         seek_entity_standard_ctor(t, GPtr::<u8>::from(self.ped().read()), 0xF423F, 0x3E8, f32::from_bits(radius), c28, c30, 0, 1)
     }

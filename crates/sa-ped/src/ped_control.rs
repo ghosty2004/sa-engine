@@ -37,9 +37,37 @@ use sa_core::gameinit::THE_PATHS;
 use sa_core::shared_globals::REPLAY_MODE;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::PREV_TIME_MS;
+use sa_anim::globals::GUN_FLASH_AXIS;
+use sa_world::globals::SYS_SMOKE;
+use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use sa_core::shared_globals::CURRENT_STORED_VALUE;
+use sa_world::globals::SHADOW_STRENGTH;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::timer::SLOW_MOTION_ACTIVE;
+use sa_core::timer::SKIP_PROCESS_THIS_FRAME;
+use sa_world::globals::FORCE_PROCESS_CONTROL;
+use crate::ped_type::PED_STATS;
+use sa_core::game::RT_SHADOW_INITIALISED;
+use sa_world::globals::SHADOW_PED_TEX;
+use sa_pop::globals::BLOOD_POOL_TEX;
+use sa_core::shared_globals::M_TYPE;
+use sa_core::shared_globals::RENDERING_REFLECTION;
+use sa_core::shared_globals::RAIN;
 
-/// `CTimer::m_FrameCounter`
-const FRAME_COUNTER: usize = 0xB7CB4C;
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static CHASE_NEAR_NODE @ 0x8CDF20: u8 = 1;
+    pub(crate) static CHASE_MOVED @ 0x8CDF21: u8 = 1;
+    pub(crate) static SHALLOW_SPLASH_K @ 0x8D21E8: f32 = -0.2;
+    pub(crate) static SHALLOW_SPLASH_Z @ 0x8D21EC: f32 = 0.3;
+    pub(crate) static WOBBLE_FACTOR @ 0x8D21F0: f32 = 5.0;
+    /// `bPlayersCanBeInSeparateCars`
+    pub(crate) static PLAYERS_CAN_BE_IN_SEPARATE_CARS @ 0x96A8B3: u8 = 0;
+    pub(crate) static NO_FOOT_DUST @ 0xB72C70: u8 = 0;
+    pub(crate) static CHASE_SAVED @ 0xB9B994: f32 = 0.0;
+    pub(crate) static CHASE_INIT @ 0xB9B9A0: u32 = 0;
+}
+
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
 /// `CTimer::m_snTimeInMilliseconds`
@@ -48,8 +76,6 @@ const TIME_MS: usize = 0xB7CB84;
 const CURR_AREA: usize = 0xB72914;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CWorld::bForceProcessControl`
-const FORCE_PROCESS_CONTROL: usize = 0xB7CD6E;
 /// `g_fxMan` (FxManager_c)
 const G_FX_MAN: usize = 0xA9AE80;
 /// `"molotov_flame"` (.rdata)
@@ -58,8 +84,6 @@ const MOLOTOV_FLAME: u32 = 0x85AA44;
 const COL_POINTS: u32 = 0xC092A8;
 /// `CPedGroups::ms_groups` membership of group 0 (`0xC09920 + 8`, 0x2D4 per group)
 const GROUP_MEMBERSHIP_0: usize = 0xC09928;
-/// `gpBloodPoolTex`
-const BLOOD_POOL_TEX: usize = 0xC40400;
 /// `TheCamera` (CCamera; +0x14 matrix, +4 placement position)
 const THE_CAMERA: usize = 0xB6F028;
 /// pi and 2pi as .rdata 0x858CB8 / 0x858CBC hold them
@@ -67,25 +91,11 @@ const PI: f32 = f32::from_bits(0x4049_0FDB);
 const TWO_PI: f32 = f32::from_bits(0x40C9_0FDB);
 /// `g_surfaceInfos`
 const SURFACE_INFOS: usize = 0xB79538;
-/// `CTimer::bSlowMotionActive`
-const SLOW_MOTION: usize = 0xB7CB88;
 /// 99999.992f, the "no ground" value of +0x588
 const NO_GROUND_Z: u32 = 0x47C3_4FFF;
 /// `g_fx` (Fx_c) and its `m_Splash` (+0x30) / `m_SmokeII3expand` (+0x24) systems
 const G_FX: usize = 0xA9AE00;
 const FX_SPLASH: usize = 0xA9AE30;
-const FX_SMOKE_II3_EXPAND: usize = 0xA9AE24;
-/// byte 0xB72C70 (catalogue "gHorZ+0x4"): set = no foot dust particle
-const NO_FOOT_DUST: usize = 0xB72C70;
-/// `gpShadowPedTex`
-const SHADOW_PED_TEX: usize = 0xC403E4;
-/// `CWeather::Rain`
-const WEATHER_RAIN: usize = 0xC81324;
-/// .data floats of DoFootLanded's shallow-water splash: z offset 0.3f and top-direction factor -0.2f
-const SHALLOW_SPLASH_Z: usize = 0x8D21EC;
-const SHALLOW_SPLASH_K: usize = 0x8D21E8;
-/// `CPedStats::ms_apPedStats` (pointer)
-const PED_STATS_PTRS: usize = 0xC0BBEC;
 /// `TheCamera.m_aCams` (0x238 each) and `TheCamera.m_nActiveCam` (byte)
 const CAMERA_CAMS: usize = 0xB6F19C;
 /// `AudioEngine` (CAudioEngine)
@@ -93,31 +103,15 @@ const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CPedGroups::ms_groups` (0x2D4 each; +4 m_bMembersEnterLeadersVehicle, +8 membership)
 const PED_GROUPS: usize = 0xC09920;
 
-/// PreRenderAfterTest globals: `CTimer::bSkipProcessThisFrame`, "minigun2", `CPedIK::XaxisIK`, the time cycle's
-/// shadow strength word, `MAX_DISTANCE_PED_SHADOWS_SQR`, `g_realTimeShadowMan`, `CTimeCycle::m_CurrentStoredValue`,
-/// "vest" / "torso", the breathing scale factors and the wobble factor (.data), `CWeather::Earthquake`,
-/// `g_fx.m_WaterSplash` (+0x38).
-const SKIP_PROCESS_THIS_FRAME: usize = 0xB7CB89;
 const MINIGUN2: u32 = 0x86C34C;
-const XAXIS_IK: usize = 0x8D232C;
-const SHADOW_STRENGTH: usize = 0xB7C4E8;
 const MAX_PED_SHADOW_DIST_SQR: usize = 0xC4B6B0;
-const REALTIME_SHADOW_MAN: usize = 0xC40350;
-const TIMECYC_CURRENT_STORED: usize = 0xB79FD0;
 const STR_VEST: u32 = 0x86C344;
 const STR_TORSO: u32 = 0x8590CC;
 const BREATH_K1: usize = 0x8D1378;
 const BREATH_K2: usize = 0x8D137C;
 const BREATH_K3: usize = 0x8D1380;
-const WOBBLE_FACTOR: usize = 0x8D21F0;
 const WEATHER_EARTHQUAKE: usize = 0xC81340;
 const FX_WATER_SPLASH: usize = 0xA9AE38;
-
-const PLAYERS_CAN_BE_IN_SEPARATE_CARS: usize = 0x96A8B3;
-const CHASE_INIT: usize = 0xB9B9A0;
-const CHASE_SAVED: usize = 0xB9B994;
-const CHASE_MOVED: usize = 0x8CDF21;
-const CHASE_NEAR_NODE: usize = 0x8CDF20;
 
 use sa_pop::bindings::population_update_ped_count as update_ped_count;
 use sa_core::bindings::camera_process;
@@ -474,7 +468,7 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 4. reference pruning
-    let fc = g::<u32>(FRAME_COUNTER).read();
+    let fc = FRAME_COUNTER.get();
     if (u32::from(rd::<u8>(this, 0x20)).wrapping_add(fc)) & 0x1F == 0 {
         prune_references(this.into());
     }
@@ -579,7 +573,7 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 14. standing on something processed later: postpone
-    if ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) && g::<u8>(FORCE_PROCESS_CONTROL).read() == 0 {
+    if ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) && FORCE_PROCESS_CONTROL.get() == 0 {
         let s = GPtr::<u8>::from(ped_view.standing_on_entity().read());
         if !s.is_null()
             && ((Entity::from(s).flags().read().bits() >> 5) & 1 != 0 || (Entity::from(s).info().kind().get() == 2 && rd::<u32>(s, 0x594) == 6))
@@ -655,7 +649,7 @@ pub fn process_control(this: GPtr<u8>) {
         if n != 0 {
             ped_view.field_72_f().write(n - 1);
         }
-        if g::<u8>(FRAME_COUNTER).read() & 3 == 0 {
+        if FRAME_COUNTER.ptr().cast::<u8>().read() & 3 == 0 {
             let cam = g::<u8>(THE_CAMERA);
             let cm = rd::<GPtr<u8>>(cam, 0x14);
             let cpos = if cm.is_null() { cam.byte_add(4) } else { cm.byte_add(0x30) };
@@ -679,7 +673,7 @@ pub fn process_control(this: GPtr<u8>) {
                 let mut p = [px, py, pz];
                 add_permanent_shadow(
                     1,
-                    g::<u32>(BLOOD_POOL_TEX).read(),
+                    BLOOD_POOL_TEX.get(),
                     lp(&mut p).cast(),
                     f32::from_bits(size.to_bits()),
                     f32::from_bits(0),
@@ -710,7 +704,7 @@ pub fn process_control(this: GPtr<u8>) {
     }
 
     // 22. drugged speech
-    let fc = g::<u32>(FRAME_COUNTER).read();
+    let fc = FRAME_COUNTER.get();
     if (u32::from(ped_view.random_seed().read()).wrapping_add(fc)) & 0x3FFF == 0 && ped_view.ped_flags4().read().contains(PedFlags4::DRUGGED_UP) {
         ped_say(this, 0x51, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     }
@@ -773,7 +767,7 @@ pub fn cop_process_control(this: GPtr<u8>) {
         v_flag_to_destroy(this);
         return;
     }
-    let fc = g::<u32>(FRAME_COUNTER).read();
+    let fc = FRAME_COUNTER.get();
     if (u32::from(ped.random_seed().read()).wrapping_add(fc)) & 0x1F != 0x11 {
         return;
     }
@@ -1039,7 +1033,7 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
     let wy = f32_of(w.fmul_m(m.right().y().read()));
     ped.anim_moving_shift().x().write(f32_of(wx.fadd_m(ped.anim_moving_shift().x().read())));
     ped.anim_moving_shift().y().write(f32_of(x(wy).fadd_m(ped.anim_moving_shift().y().read())));
-    if x(ts.read()).fcom(x(f32c(0x3C23_D70A))) == Cmp::Less && g::<u8>(SLOW_MOTION).read() == 0 {
+    if x(ts.read()).fcom(x(f32c(0x3C23_D70A))) == Cmp::Less && SLOW_MOTION_ACTIVE.ptr().cast::<u8>().read() == 0 {
         ped.anim_moving_shift().x().write(f32_of(x(ped.anim_moving_shift().x().read()).fmul_m(f32c(0x3C23_D70A))));
         ped.anim_moving_shift().y().write(f32_of(x(ped.anim_moving_shift().y().read()).fmul_m(f32c(0x3C23_D70A))));
     } else {
@@ -1153,8 +1147,8 @@ pub fn foot_dust_particles(ped: GPtr<u8>, pos: GPtr<f32>, count: i32, _unused: u
         let vx = f32_of(rand_scaled(0x5E38C9, f32c(0x3E99_999A)).fsub_m(f32c(0x3E19_999A)));
         let vy = f32_of(rand_scaled(0x5E38EC, f32c(0x3E99_999A)).fsub_m(f32c(0x3E19_999A)));
         let mut v = [vx, vy, 0.0];
-        if g::<u8>(NO_FOOT_DUST).read() == 0 {
-            fx_add_particle(g::<GPtr<u8>>(FX_SMOKE_II3_EXPAND).read(), lp(&mut p).cast(), lp(&mut v).cast(), f32::from_bits(0).to_bits(), lp(&mut mult).cast(), f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
+        if NO_FOOT_DUST.get() == 0 {
+            fx_add_particle(SYS_SMOKE.get(), lp(&mut p).cast(), lp(&mut v).cast(), f32::from_bits(0).to_bits(), lp(&mut mult).cast(), f32::from_bits(0xBF80_0000).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
         }
         n -= 1;
         if n == 0 {
@@ -1192,7 +1186,7 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
     if ped.ped_flags().read().contains(PedFlags::DO_BLOODY_FOOTPRINTS) && localisation_blood() != 0 {
         add_permanent_shadow(
             1,
-            g::<u32>(BLOOD_POOL_TEX).read(),
+            BLOOD_POOL_TEX.get(),
             pp,
             f32::from_bits(f32_of(x(f[0]).fmul_m(f32c(0x3E85_1EB8))).to_bits()),
             f32::from_bits(f32_of(x(f[1]).fmul_m(f32c(0x3E85_1EB8))).to_bits()),
@@ -1227,7 +1221,7 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
             let time = if ty == 0 || ty == 1 { 5000 } else { 2000 };
             add_permanent_shadow(
                 1,
-                g::<u32>(SHADOW_PED_TEX).read(),
+                SHADOW_PED_TEX.get(),
                 pp,
                 f32::from_bits(f32_of(x(f[0]).fmul_m(f32c(0xBE85_1EB8))).to_bits()),
                 f32::from_bits(f32_of(x(f[1]).fmul_m(f32c(0xBE85_1EB8))).to_bits()),
@@ -1244,7 +1238,7 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
         }
     }
 
-    if x(g::<f32>(WEATHER_RAIN).read()).fcom(x(f32c(0x3DCC_CCCD))) == Cmp::Greater
+    if x(RAIN.get()).fcom(x(f32c(0x3DCC_CCCD))) == Cmp::Greater
         && cam_no_rain() == 0
         && player_no_rain() == 0
         && g::<i32>(CURR_AREA).read() == 0
@@ -1283,10 +1277,10 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
         }
         s[0] = p[0];
         s[1] = p[1];
-        s[2] = f32_of(x(g::<f32>(SHALLOW_SPLASH_Z).read()).fadd_m(p[2]));
+        s[2] = f32_of(x(SHALLOW_SPLASH_Z.get()).fadd_m(p[2]));
         let mut top = [0f32; 3];
         let t = GPtr::<f32>::cast::<u8>(get_top_direction(this, GPtr::<u8>::cast::<f32>(lp(&mut top).cast()))).cast::<f32>();
-        let k = g::<f32>(SHALLOW_SPLASH_K);
+        let k = SHALLOW_SPLASH_K.ptr();
         let a = x(k.read()).fmul_m(t.read());
         let b2 = x(k.read()).fmul_m(t.wrapping_index(1).read());
         let c2 = f32_of(x(k.read()).fmul_m(t.wrapping_index(2).read()));
@@ -1340,7 +1334,7 @@ pub fn play_foot_steps(this: GPtr<u8>) {
     let ped = Ped::from(this);
     let first = clump_get_first_association(ped.rw_object().read());
     let wrs = u32::from(matches!(rd::<i16>(first, 0x2C), 0..=2));
-    let skater = ped.stats().bits().read() == g::<u32>(PED_STATS_PTRS).read().wrapping_add(0x820);
+    let skater = ped.stats().bits().read() == PED_STATS.ptr().cast::<u32>().read().wrapping_add(0x820);
     let f1 = ped.ped_flags().read().bits();
     if f1 & 0x1000_0000 != 0 {
         let n = ped.death_time_ms().read() as u32;
@@ -1907,7 +1901,7 @@ pub fn player_process_control(this: GPtr<u8>) {
     }
 
     // group "keep up" chatter
-    if g::<u8>(FRAME_COUNTER).read() & 0x7F == 0 && find_player_vehicle(-1, 0).is_none() {
+    if FRAME_COUNTER.ptr().cast::<u8>().read() & 0x7F == 0 && find_player_vehicle(-1, 0).is_none() {
         let grp = |this: GPtr<u8>| g::<u8>(PED_GROUPS).byte_add(rd::<i32>(rd::<GPtr<u8>>(this, 0x480), 0x38).wrapping_mul(0x2D4) as isize);
         if rd::<u8>(grp(this), 4) != 0 {
             let n = group_count_members_excluding_leader(grp(this).byte_add(8)) as i32;
@@ -1959,7 +1953,7 @@ pub fn render(this: GPtr<u8>) {
     if ped.ped_flags3().byte_intersects(PedFlags3::DONT_RENDER) {
         return;
     }
-    if (rd::<u8>(this, 0x1C) as i8) >= 0 && (g::<u8>(0xC7C728).read() == 0 || g::<u32>(0xC7C724).read() == 2) {
+    if (rd::<u8>(this, 0x1C) as i8) >= 0 && (RENDERING_REFLECTION.get() == 0 || M_TYPE.get() == 2) {
         return;
     }
     if ped.ped_flags().read().contains(PedFlags::IN_VEHICLE)
@@ -1977,7 +1971,7 @@ pub fn render(this: GPtr<u8>) {
             let dv = vector_sub(lp(&mut tmp).cast(), pos_ptr(this), camera_pos().cast());
             let d2 = X87::from_f64_exact(magnitude_sqr(dv.cast::<u8>()).to_f64());
             let k = if vt == 5 { 40.0 } else { 25.0 };
-            let lk = x(g::<f32>(0xB6F118).read()).fmul_m(k);
+            let lk = x(LOD_DIST_MULTIPLIER.get()).fmul_m(k);
             if d2.fcom(lk.fmul(lk)) == Cmp::Greater {
                 return;
             }
@@ -2091,19 +2085,19 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     entity_update_rp_hanim(this);
 
     // minigun barrel spin
-    if g::<u8>(SKIP_PROCESS_THIS_FRAME).read() == 0 {
+    if SKIP_PROCESS_THIS_FRAME.ptr().cast::<u8>().read() == 0 {
         let obj = GPtr::<u8>::from(ped_view.weapon_object().read());
         if !obj.is_null() && !ped_view.player_data().read().is_null() && rd::<i32>(active_weapon(this), 0) == 0x26 {
             let f = clump_get_frame_from_name(obj, GPtr::from_addr(MINIGUN2 as usize));
             if !f.is_null() {
                 let a = x(g::<f32>(TIME_STEP).read()).fmul_m(rd::<f32>(ped_view.player_data().read(), 0x64)).fmul_m(f32c(0x4265_2EE0));
-                rw_matrix_rotate(f.byte_add(0x10), g::<u8>(XAXIS_IK), f32::from_bits(f32_of(a).to_bits()), 1);
+                rw_matrix_rotate(f.byte_add(0x10), GUN_FLASH_AXIS.ptr(), f32::from_bits(f32_of(a).to_bits()), 1);
             }
         }
     }
 
     // shadows
-    if (rd::<u8>(this, 0x1C) as i8) < 0 && g::<u16>(SHADOW_STRENGTH).read() != 0 {
+    if (rd::<u8>(this, 0x1C) as i8) < 0 && SHADOW_STRENGTH.ptr().cast::<u16>().read() != 0 {
         let mut enter_task = GPtr::<u8>::NULL;
         let mut leave = false;
         let tm = intel().byte_add(4);
@@ -2150,13 +2144,13 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
                     ped_view.ped_flags().read().contains(PedFlags::IS_DUCKING)
                 };
                 if draw {
-                    realtime_shadow_do_shadow_this_frame(g::<u8>(REALTIME_SHADOW_MAN), this);
+                    realtime_shadow_do_shadow_this_frame(RT_SHADOW_INITIALISED.ptr().cast::<u8>(), this);
                     dummy = ped_view.shadow_data().bits().read() == 0;
                 }
             }
         }
         if dummy && (!ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) || leave) {
-            let i = g::<i32>(TIMECYC_CURRENT_STORED).read();
+            let i = CURRENT_STORED_VALUE.ptr().cast::<i32>().read();
             let rdv = |base: usize| g::<u32>(base).wrapping_index(i).read();
             shadows_store_shadow_for_ped_object(this, rdv(0xB79E90), rdv(0xB79E50), rdv(0xB79F90), rdv(0xB79F50), rdv(0xB79F10), rdv(0xB79ED0));
         }
@@ -2234,7 +2228,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     // wobble
     let mut axis = [0u32, 0, 0x3F80_0000];
     if x(ped_view.wobble().read()).fcom(X87::zero()) == Cmp::Greater {
-        let angle = f32_of(x(ped_view.wobble().read()).fsin().fmul_m(g::<f32>(WOBBLE_FACTOR).read()).fchs()).to_bits();
+        let angle = f32_of(x(ped_view.wobble().read()).fsin().fmul_m(WOBBLE_FACTOR.get()).fchs()).to_bits();
         let w = x(g::<f32>(TIME_STEP).read()).fmul_m(ped_view.wobble_speed().read()).fsubr_m(ped_view.wobble().read());
         ped_view.wobble().write(f32_of(w));
         let ty = ped_view.ped_type().read();
@@ -2260,7 +2254,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
         && ped_view.bodypart_to_remove().read() as u8 == 2
         && ped_view.ped_state().read() != 0x37
         && !ped_view.ped_flags4().byte_intersects(PedFlags4::IS_DYING_STUCK)
-        && (g::<u32>(FRAME_COUNTER).read() & 7) as u8 > 3
+        && (FRAME_COUNTER.get() & 7) as u8 > 3
     {
         let h2 = get_anim_hierarchy_from_skin_clump(ped_view.rw_object().read());
         let m = bone_matrix(h2, 5);
@@ -2271,7 +2265,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     }
 
     // rain splashes on the ped's col spheres
-    if x(g::<f32>(WEATHER_RAIN).read()).fcom(x(f32c(0x3E99_999A))) == Cmp::Greater
+    if x(RAIN.get()).fcom(x(f32c(0x3E99_999A))) == Cmp::Greater
         && x(g::<f32>(THE_CAMERA + 0x158).read()).fcom(x(15.0)) == Cmp::Greater
         && !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE)
         && g::<i32>(CURR_AREA).read() == 0
@@ -2742,7 +2736,7 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
             return true;
         }
     }
-    if !g::<GPtr<u8>>(PLAYERS + 0x190).read().is_null() && g::<u8>(PLAYERS_CAN_BE_IN_SEPARATE_CARS).read() == 0 {
+    if !g::<GPtr<u8>>(PLAYERS + 0x190).read().is_null() && PLAYERS_CAN_BE_IN_SEPARATE_CARS.get() == 0 {
         let other = g::<u8>(PLAYERS).byte_add(((player_index.wrapping_add(1)) % 2 * 0x190) as isize);
         let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(other, 0), 0x47C);
         let td = rd::<GPtr<u8>>(intel, 0x14);
@@ -2861,7 +2855,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     }
 
     // block 3: road density
-    if g::<u8>(FRAME_COUNTER).read() & 0xF == 0 {
+    if FRAME_COUNTER.ptr().cast::<u8>().read() & 0xF == 0 {
         let ped = GPtr::<u8>::from(player_info.ped().read());
         let e = if PlayerPed::from(ped).ped_flags().read().bits() & 0x100 != 0 { GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read()) } else { ped };
         let p = pos_ptr(e).cast::<u32>();
@@ -2922,7 +2916,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     }
 
     // block 8: upside down
-    if g::<u8>(FRAME_COUNTER).read() & 0x1F == 0 {
+    if FRAME_COUNTER.ptr().cast::<u8>().read() & 0x1F == 0 {
         let ok = !fpv().is_null()
             && player_info.ped().get().ped_flags().read().contains(PedFlags::IN_VEHICLE)
             && x(rd::<f32>(rd::<GPtr<u8>>(fpv(), 0x14), 0x28)).fcom(X87::zero()) == Cmp::Less
@@ -3003,7 +2997,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     if rd::<u32>(w, 0x2C) == 0 || scripts_is_player_on_a_mission() != 0 {
         player_info.current_chase_value().write(0.0);
     } else {
-        let f = g::<u32>(CHASE_INIT);
+        let f = CHASE_INIT.ptr();
         if f.read() & 1 == 0 {
             f.write(f.read() | 1);
         }
@@ -3011,18 +3005,18 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
         if PREV_TIME_MS.get() / 20000 != now() / 20000 {
             let mut c = [0u32; 3];
             let p = find_player_coors(lp(&mut c).cast(), -1);
-            let saved = g::<f32>(CHASE_SAVED);
-            g::<u8>(CHASE_MOVED).write(0);
+            let saved = CHASE_SAVED.ptr();
+            CHASE_MOVED.set(0);
             let dx = x(saved.read()).fsub_m(p.read());
             let dy = x(saved.wrapping_index(1).read()).fsub_m(p.wrapping_index(1).read());
             let dz = x(saved.wrapping_index(2).read()).fsub_m(p.wrapping_index(2).read());
             let d = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
             if d.fcom(x(10.0)) != Cmp::Less {
-                g::<u8>(CHASE_MOVED).write(1);
+                CHASE_MOVED.set(1);
             }
             let mut c2 = [0u32; 3];
             let p = find_player_coors(lp(&mut c2).cast(), -1).cast::<u32>();
-            let s = g::<u32>(CHASE_SAVED);
+            let s = CHASE_SAVED.ptr().cast::<u32>();
             s.write(p.read());
             s.wrapping_index(1).write(p.wrapping_index(1).read());
             s.wrapping_index(2).write(p.wrapping_index(2).read());
@@ -3043,7 +3037,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
                 0,
                 0,
             );
-            g::<u8>(CHASE_NEAR_NODE).write(u8::from(node[0] != 0xFFFF));
+            CHASE_NEAR_NODE.set(u8::from(node[0] != 0xFFFF));
         }
         let pd = GPtr::<u8>::from(player_info.ped().get().player_data().read());
         let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
@@ -3059,8 +3053,8 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
         let delta_x = target.fsub_m(player_info.current_chase_value().read()).fmul_m(g::<f32>(TIME_STEP).read()).fmul_m(f32c(0x38D1_B717));
         let delta = f32_of(delta_x);
         if delta_x.fcom(X87::zero()) == Cmp::Less
-            || (g::<u8>(CHASE_MOVED).read() != 0
-                && g::<u8>(CHASE_NEAR_NODE).read() != 0
+            || (CHASE_MOVED.get() != 0
+                && CHASE_NEAR_NODE.get() != 0
                 && cull_zones_no_police() == 0
                 && cull_zones_police_abandon_cars() == 0
                 && g::<i32>(CURR_AREA).read() == 0)

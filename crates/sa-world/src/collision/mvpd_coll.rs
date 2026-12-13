@@ -13,7 +13,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::world::common::{g, rd, wr, x, xi};
+use crate::world::common::{rd, wr, x, xi};
 
 use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise;
@@ -22,6 +22,7 @@ use sa_core::rdata::ZERO;
 use sa_core::views::Vector;
 use crate::views::ColPoint;
 use sa_stream::views::ColLine;
+use sa_core::rdata::ZERO_POINT_00024414062;
 
 /// The values the six-way switch puts in place for the shared 2D test: the first vertex's two coordinates in
 /// ST0/ST1 (`a`, `b`) and six stack slots.
@@ -101,7 +102,7 @@ fn intersect(nx: X87, ny: f32, nz: f32, d: f32, s: [f32; 3], e: [f32; 3], pxs: f
        note = "overwrites its line/plane argument slots; dir > 5 reads two uninitialised locals")]
 pub fn test_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane: GPtr<u8>) -> u8 {
     let col_line = ColLine::from(line);
-    let k1 = g::<f32>(0x858BFC).read();
+    let k1 = ZERO_POINT_00024414062.get();
     let k2 = ONE_OVER_128.get();
     let zero = ZERO.get();
     let nx = xi(rd::<i16>(plane, 0) as i32).fmul_m(k1);

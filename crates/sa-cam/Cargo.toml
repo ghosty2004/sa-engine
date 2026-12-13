@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+sa-anim = { path = "../sa-anim" }
 sa-rwcore = { path = "../sa-rwcore" }
 sa-input = { path = "../sa-input" }
 sa-core = { path = "../sa-core" }

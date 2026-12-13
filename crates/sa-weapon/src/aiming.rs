@@ -8,7 +8,6 @@ use sa_world::views::PedFlags;
 use sa_core::views::{Entity, Matrix};
 use sa_core::abi::HookReg;
 use sa_core::field::rd3f;
-use sa_core::field::gf;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
@@ -26,6 +25,7 @@ use sa_core::rdata::TWO_AND_A_HALF;
 use sa_core::rdata::THREE_TWENTIETHS;
 use sa_core::rdata::PI_OVER_180;
 use sa_core::rdata::NINE_THOUSAND;
+use sa_core::rdata::FIVE;
 
 orig! {
     /// `CPed::CanSeeEntity(CEntity*, float threshold)` (0x5E0730, AL)
@@ -37,7 +37,6 @@ orig! {
 /// 10000.0 (immediate 0x461C4000), 9000.0 (0x872C30), 0.0 (0x858B50), 1.5 (0x858CE8), 0.3 (0x858C24), 0.8 (0x858C98),
 /// 0.15 (0x858FCC), 5.0 (0x858C80), 0.5 (0x858B8C), pi / 180 (0x8595EC), 2.5 (0x858FA0).
 const K_FAR: u32 = 0x461C_4000;
-const K_5: usize = 0x85_8C80;
 
 
 
@@ -189,8 +188,8 @@ pub fn do_drive_by_auto_aiming(owner: Entity, veh: Vehicle, start: GPtr<u8>, end
         let score = match veh.sub_kind().ptr().cast::<u32>().read() {
             3 | 4 => {
                 let vp = || rd3f(entity_pos(veh.ptr()));
-                if !dist_zyx(cpos(), vp()).fcom(x(gf(K_5))).test_parity(0x05) {
-                    dl.fdiv(x(gf(K_5)))
+                if !dist_zyx(cpos(), vp()).fcom(x(FIVE.get())).test_parity(0x05) {
+                    dl.fdiv(x(FIVE.get()))
                 } else {
                     dl.fdiv(dist_zyx(cpos(), vp()))
                 }

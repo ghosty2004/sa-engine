@@ -10,6 +10,7 @@ use sa_core::{hook, orig};
 use super::common::{rd, wr, x, xi};
 use super::interior_room_items::{place_centred, place_object};
 use super::interior_shop_furnishing::rand_scaled;
+use crate::globals::FURNITURE_MAN;
 
 use crate::bindings::{
     add_goto_pt, add_interior_info, get_furniture, get_random_id, get_tile_status, place_furniture, set_tiles_status,
@@ -38,8 +39,6 @@ orig! {
     pub(crate) fn place_furniture_on_wall(this: GPtr<u8>, group: i32, sub: i32, id: i32, z: u32, a5: i32, wall: i32, offset: i32, depth: i32, out_wall: GPtr<i32>, out_offset: GPtr<i32>, out_x: GPtr<i32>, out_y: GPtr<i32>, out_w: GPtr<i32>, out_d: GPtr<i32>) -> i32 = thiscall 0x593120 => super::interior_wall_fillers::place_furniture_on_wall;
 }
 
-/// `g_furnitureMan`.
-const FURNITURE_MAN: usize = 0xBA_B380;
 const F_HALF: f32 = 0.5;
 const F_1_5: f32 = 1.5;
 /// The worktop clutter height (immediate 0x3F866666).
@@ -49,7 +48,7 @@ const ONE_BITS: u32 = 0x3F80_0000;
 const CLUTTER_Z: f32 = f32::from_bits(0x3D4C_CCCD);
 
 fn man() -> GPtr<u8> {
-    GPtr::from_addr(FURNITURE_MAN)
+    FURNITURE_MAN.ptr().cast()
 }
 
 fn info(this: GPtr<u8>) -> GPtr<u8> {

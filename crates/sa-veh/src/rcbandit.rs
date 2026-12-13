@@ -3,7 +3,7 @@
 //! reading aid. Unverified (docs/verify/HOWTO.md).
 
 use sa_core::view::View;
-use crate::views::{Automobile};
+use crate::views::Automobile;
 use sa_core::abi::{Ax, HookReg};
 use sa_core::field::gf;
 use sa_core::mem::GPtr;
@@ -24,16 +24,16 @@ use crate::common::{f32_of, g, model_info, rd, wr, x};
 use crate::mvpd_v1::read_vec;
 use sa_world::world::cworld::CURRENT_SCAN_CODE;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TEN;
+use sa_core::rdata::SIXTY;
+use sa_core::rdata::ONE_FIFTIETH;
 
 const K_REACH: usize = 0x85_8CA0;
-const K_SECTOR_SCALE: usize = 0x85_8B38;
-const K_SECTOR_OFFSET: usize = 0x85_8B34;
 const REPEAT_SECTORS: usize = 0xB9_92B8;
 
 const S_MATRIX: usize = 0xC1_C220;
 const S_MATRIX_GUARD: usize = 0xC1_C268;
-const K_NEAR: usize = 0x85_862C;
-const K_ONE: usize = 0x85_8624;
 const K_QUARTER: usize = 0x85_8C84;
 
 /// As the bytes take it (`fcomp 0.0; test ah, 5; jp` keeps the difference when `>= 0` or NaN, else
@@ -70,13 +70,13 @@ impl Automobile {
             wr::<u16>(v, 0x2C, code);
             let tp = entity_pos(self.into());
             let op = entity_pos(v);
-            let near = x(gf(K_NEAR));
+            let near = x(TEN.get());
             if ge_or_nan(abs_diff(rd::<f32>(tp, 0), rd::<f32>(op, 0)), near) || ge_or_nan(abs_diff(rd::<f32>(tp, 4), rd::<f32>(op, 4)), near) {
                 continue;
             }
             let mi = model_info(i32::from(rd::<i16>(v, 0x22)));
             for i in 0..4 {
-                let compressed = !ge_or_nan(x(rd::<f32>(v, 0x7E4 + 4 * i)), x(gf(K_ONE)));
+                let compressed = !ge_or_nan(x(rd::<f32>(v, 0x7E4 + 4 * i)), x(ONE.get()));
                 if !compressed && rd::<u8>(v, 0x36) & 0xF8 != 0x10 {
                     continue;
                 }
@@ -101,7 +101,7 @@ impl Automobile {
 /// unrounded `s`) is tested against the limit (`> 0` for a lower bound, `< 119` for an upper one);
 /// inside it the bound is `_ftol(floor(f32 s))`, else the limit.
 fn bound(v: X87, lower: bool) -> i32 {
-    let s = v.fmul_m(gf(K_SECTOR_SCALE)).fadd_m(gf(K_SECTOR_OFFSET));
+    let s = v.fmul_m(ONE_FIFTIETH.get()).fadd_m(SIXTY.get());
     let sf = f32_of(s);
     let first = ftol32(X87::from_f64_exact(crt_floor(s.to_f64())));
     let inside = if lower { first > 0 } else { first < 0x77 };

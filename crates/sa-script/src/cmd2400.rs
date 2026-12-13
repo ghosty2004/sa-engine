@@ -18,6 +18,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 use sa_core::gameinit::THE_PATHS;
+use sa_ped::globals::DONT_DISPLAY_AREA_NAME;
+use sa_ped::globals::DONT_DISPLAY_VEHICLE_NAME;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -31,10 +33,6 @@ pub const PORTED: &[u16] = &[
     0x09BB, 0x09BC, 0x09BD, 0x09BE, 0x09BF, 0x09C0, 0x09C1, 0x09C2, 0x09C3,
 ];
 
-/// `CHud::bScriptDontDisplayAreaName` 0xBAA3F8 / `bScriptDontDisplayVehicleName` 0xBAA3F9 (owned by the HUD; written
-/// by address as the original does).
-const SCRIPT_DONT_DISPLAY_AREA_NAME: usize = 0xBAA3F8;
-const SCRIPT_DONT_DISPLAY_VEHICLE_NAME: usize = 0xBAA3F9;
 /// `CClumpModelInfo::SetAtomicRendererCB` (0x4C5280), passed as a callback
 const SET_ATOMIC_RENDERER_CB: u32 = 0x4C5280;
 /// `CVisibilityPlugins::RenderFadingClumpCB` (0x733630), passed as the callback data
@@ -1022,7 +1020,7 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         // / `bScriptDontDisplayAreaName` = SP0 == 0
         0x09B9 | 0x09BA => {
             collect(s, 1);
-            let a = if command == 0x09B9 { SCRIPT_DONT_DISPLAY_VEHICLE_NAME } else { SCRIPT_DONT_DISPLAY_AREA_NAME };
+            let a = if command == 0x09B9 { DONT_DISPLAY_VEHICLE_NAME.ptr().addr() } else { DONT_DISPLAY_AREA_NAME.ptr().addr() };
             GPtr::<u8>::from_addr(a).write(u8::from(sp(0) == 0));
         }
         // 09BB IS_CAR_DOOR_DAMAGED (0x47972B): flag = `VEH(SP0)->m_damageManager (+0x5A0).GetDoorStatus(SP1) != 0`

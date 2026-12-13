@@ -29,14 +29,13 @@ use sa_world::bindings::shake_fist_ctor;
 use sa_world::bindings::smart_flee_entity_ctor;
 use crate::bindings::drag_ped_from_car_ctor;
 use sa_world::bindings::leave_car_ctor;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
 
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
-const FLEE_TIME: usize = 0x86F674;
-const FLEE_PERIOD: usize = 0x86F678;
 const FLEE_SHIFT: usize = 0xC18CF0;
-/// `CTaskSimpleAchieveHeading` defaults (rate, tolerance)
-const HEADING_A: usize = 0x86FC7C;
-const HEADING_B: usize = 0x86FC80;
 
 use sa_core::field::gr32 as gu;
 
@@ -72,7 +71,7 @@ impl EventHandler {
                 f32::from_bits(rd::<u32>(dp, 0)), f32::from_bits(rd::<u32>(dp, 4)), f32::from_bits(rd::<u32>(pp, 0)), f32::from_bits(rd::<u32>(pp, 4)),
             ).to_f64()));
             let heading = f32_of(X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(a.to_bits()))));
-            let t = new_task(0x18, |t| achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), gu(HEADING_A), gu(HEADING_B)));
+            let t = new_task(0x18, |t| achieve_heading_ctor(t, f32::from_bits(heading.to_bits()), HEADING_A.get(), HEADING_B.get()));
             sequence_add_task(seq, t);
             sequence_add_task(seq, new_task(0x10, shake_fist_ctor));
         } else {
@@ -118,7 +117,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
     }
     if rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE) == 0xF {
         set(this, new_task(0x40, |t| {
-            smart_flee_entity_ctor(t, dragger, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+            smart_flee_entity_ctor(t, dragger, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
         }));
         return;
     }
@@ -131,7 +130,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
     set(this, GPtr::NULL);
     let flee = |this: GPtr<u8>| {
         set(this, new_task(0x40, |t| {
-            smart_flee_entity_ctor(t, dragger, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), gu(FLEE_TIME), gu(FLEE_PERIOD), gu(FLEE_SHIFT))
+            smart_flee_entity_ctor(t, dragger, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
         }));
     };
     let say = |this: GPtr<u8>| {

@@ -13,6 +13,9 @@ use crate::common::{ftol32, g, k, rd, wr, xi};
 use sa_core::views::RwRaster;
 use sa_core::views::RpAtomic;
 use sa_core::views::RpMaterial;
+use sa_stream::modelinfo::vehicle::STR_VEHICLE;
+use sa_core::gameinit::STR_DATA;
+use sa_core::gameinit::STR_THE_END;
 
 sa_core::globals! {
     list GLOBALS;
@@ -31,17 +34,11 @@ sa_core::globals! {
     pub static CURRENT_PLATE_TYPE @ 0xC3EF80: u8 = 0;
 }
 
-/// Strings of the exe: "vehicle" (0x86982C), "platecharset" (0x872560), "plateback1".."3" (0x872554,
-/// 0x872548, 0x87253C), "carplate" (0x872584), "carpback" (0x872578).
-const S_VEHICLE: u32 = 0x86982C;
 const S_PLATECHARSET: u32 = 0x872560;
 const S_PLATEBACK: [u32; 3] = [0x872554, 0x872548, 0x87253C];
 const S_CARPLATE: u32 = 0x872584;
 const S_CARPBACK: u32 = 0x872578;
-/// "DATA" (0x86A784), "r" (0x85A53C), "" (0x858B54), ";the end" (0x86A958, 9 bytes with the NUL).
-const S_DATA: u32 = 0x86A784;
 const S_EMPTY: u32 = 0x858B54;
-const S_THE_END: u32 = 0x86A958;
 /// The callbacks the original passes by address.
 const MATERIAL_SET_CB: u32 = 0x6FE060;
 const ATOMIC_SET_CB: u32 = 0x6FE0D0;
@@ -105,7 +102,7 @@ fn region_design() -> u8 {
 /// raster locked (level 0, read mode 2); returns `locked != null`.
 #[hook(addr = 0x6FD500, conv = cdecl, name = "CCustomCarPlateMgr::Initialise", expect = "53 56 68 2C 98 86 00")]
 pub fn initialise() -> u8 {
-    let slot = find_txd_slot(GPtr::from_addr(S_VEHICLE as usize));
+    let slot = find_txd_slot(STR_VEHICLE.ptr().cast());
     push_current_txd();
     set_current_txd(slot);
     let t = rw_texture_read(GPtr::from_addr(S_PLATECHARSET as usize), GPtr::NULL);
@@ -143,7 +140,7 @@ pub fn shutdown() {
             e.write(0);
         }
     }
-    let slot = find_txd_slot(GPtr::from_addr(S_VEHICLE as usize));
+    let slot = find_txd_slot(STR_VEHICLE.ptr().cast());
     if slot != -1 {
         remove_txd(slot);
     }
@@ -421,7 +418,7 @@ pub fn setup_clump_after_vehicle_upgrade(c: GPtr<u8>, plate: u32, design: u32) -
 /// slot (stack only).
 #[hook(addr = 0x6FDC00, conv = cdecl, name = "CCustomCarPlateMgr::LoadPlatecharsetDat", expect = "83 EC 08 53 55")]
 pub fn load_platecharset_dat(file: u32, out: GPtr<u32>) -> u8 {
-    file_mgr_set_dir(GPtr::from_addr(S_DATA as usize));
+    file_mgr_set_dir(STR_DATA.ptr().cast());
     let f = GPtr::<u8>::addr(file_mgr_open_file(GPtr::from_addr(file as usize), MODE_READ.ptr().cast())) as u32;
     file_mgr_set_dir(GPtr::from_addr(S_EMPTY as usize));
     let mut out = out;
@@ -430,7 +427,7 @@ pub fn load_platecharset_dat(file: u32, out: GPtr<u32>) -> u8 {
     let dp = GPtr::<u8>::from_raw(delims.as_mut_ptr());
     let mut line = load_line(GPtr::from_addr(f as usize));
     while !line.is_null() {
-        let end = (0..9).all(|i| line.wrapping_index(i).read() == g::<u8>(S_THE_END as usize + i as usize).read());
+        let end = (0..9).all(|i| line.wrapping_index(i).read() == g::<u8>((STR_THE_END.ptr().addr() as u32) as usize + i as usize).read());
         if end {
             break;
         }

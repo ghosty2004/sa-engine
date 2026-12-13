@@ -12,10 +12,10 @@ use crate::common::*;
 use crate::views::AnimFlags;
 use crate::views::AnimBlendHierarchy;
 use sa_core::rdata::ZERO;
+use crate::globals::ANIM_BLEND_CLUMP;
 
 /// `RpAnimBlendClumpDataOffset`, `gpAnimBlendClump`
 const CLUMP_DATA_OFFSET: usize = 0xB5F878;
-const ANIM_BLEND_CLUMP: usize = 0xB4EA0C;
 /// The frame update callbacks passed to `ForAllFrames`
 const CB_COMPRESSED_SKINNED: u32 = 0x4D2E40;
 const CB_COMPRESSED_NON_SKINNED: u32 = 0x4D32D0;
@@ -69,7 +69,7 @@ fn is_skinned(clump: GPtr<u8>) -> bool {
        route = "L2", hazards = "uninit-locals,heap-writes", recs = "grove-walk")]
 pub fn rp_anim_blend_clump_update_animations(clump: GPtr<u8>, step: f32, on_screen: u8) {
     let data = rd::<GPtr<u8>>(clump, g::<i32>(CLUMP_DATA_OFFSET).read() as isize);
-    g::<GPtr<u8>>(ANIM_BLEND_CLUMP).write(data);
+    ANIM_BLEND_CLUMP.set(data);
     let mut link = rd::<GPtr<u8>>(data, 0);
     if link.is_null() {
         return;

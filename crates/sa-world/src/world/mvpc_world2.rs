@@ -13,6 +13,10 @@ use crate::collision::mvpc_coll1::local;
 use crate::views::ObjectFlags;
 use crate::views::Object;
 use sa_stream::views::C2dEffect;
+use crate::globals::DN_BALANCE;
+use sa_core::gameinit::BURGLARY_HOUSES_ENABLED;
+use sa_core::gameinit::DISABLED;
+use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -228,7 +232,7 @@ pub fn object_pre_render(this: GPtr<u8>) {
         let b = rd::<u8>(this, 0x149);
         let k = ONE_THIRTIETH.get();
         let mut f = Fpu::new();
-        f.fld(g::<f32>(0x8D12C0).read());
+        f.fld(DN_BALANCE.get());
         f.fild((b & 0xF) as i32);
         f.fmul_m(k);
         f.fld(ONE.get());
@@ -284,11 +288,11 @@ pub fn entry_exit_manager_init() {
     let mut rect = [0xC53B_8000u32, 0x453B_8000, 0x453B_8000, 0xC53B_8000];
     let n = quad_tree_new(0x28);
     let root = if n.is_null() { GPtr::NULL } else { quad_tree_ctor(n, local(&mut rect), 4) };
-    g::<GPtr<u8>>(0x96A7D0).write(root);
+    ENTRY_EXIT_QUAD_TREE.set(root);
     EXIT_ENTER_STATE.set(0);
-    g::<u8>(0x96A7C8).write(0);
+    DISABLED.set(0);
     ENTRY_EXIT_STACK_POSN.set(0);
-    g::<u8>(0x96A730).write(0);
+    BURGLARY_HOUSES_ENABLED.set(0);
     let p = crt_new(0x14);
     let pool = if p.is_null() { GPtr::NULL } else { entry_exit_pool_ctor(p, 0x190, 0x8595F4) };
     POOL_ENTRY_EXITS.set(pool);

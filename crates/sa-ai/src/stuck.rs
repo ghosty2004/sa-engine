@@ -16,11 +16,16 @@ use crate::views::PedStuckChecker;
 use sa_core::views::EntityFlags;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::ONE;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::FOUR_THOUSANDTHS;
+use sa_core::rdata::FIVE_THOUSAND_ONE;
+use sa_core::rdata::FIVE_THOUSAND;
+use sa_core::timer::FRAME_COUNTER;
 
 /// `CTimer::ms_fTimeStep` (owned by CTimer).
 const TIME_STEP: usize = 0xB7CB5C;
-/// `CTimer::m_FrameCounter` (owned by CTimer).
-const FRAME_COUNTER: usize = 0xB7CB4C;
 
 use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_core::bindings::general_limit_radian_angle;
@@ -62,10 +67,10 @@ fn fv(b: &[u32], i: usize) -> f32 {
 
 /// `t = (0.01f > ms_fTimeStep) ? 0.01f : ms_fTimeStep` (`fld [0.01]; fcomp [step]; test ah, 0x41; jne`).
 fn time_step() -> X87 {
-    if cf(0x858C58).fcom(cf(TIME_STEP)).test_any(0x41) {
+    if X87::from_f32(ONE_HUNDREDTH.get()).fcom(cf(TIME_STEP)).test_any(0x41) {
         cf(TIME_STEP)
     } else {
-        cf(0x858C58)
+        X87::from_f32(ONE_HUNDREDTH.get())
     }
 }
 
@@ -77,7 +82,7 @@ fn stuck_vertically(cnt: f32, dz: f32) -> bool {
         return false;
     }
     let adz = x(f32::from_bits(dz.to_bits() & 0x7FFF_FFFF)); // fld; fabs
-    !x(cnt).fmul_m(g::<f32>(0x859CE0).read()).fcom(adz).test_any(0x41)
+    !x(cnt).fmul_m(FOUR_THOUSANDTHS.get()).fcom(adz).test_any(0x41)
 }
 
 /// "Hit by a ped going up": damage intensity > 0, a damage entity that is a ped (type 3) and an impact velocity z
@@ -106,7 +111,7 @@ enum Next {
 /// than 1.0 below, or hit upwards by a ped), and the ped becomes standing; on the other frames the state is 1.
 fn stuck(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
     let ped_stuck_checker = PedStuckChecker::from(this);
-    let fc = g::<u32>(FRAME_COUNTER).read();
+    let fc = FRAME_COUNTER.get();
     let seed = rd::<u8>(ped, 0x20) as u32;
     if seed.wrapping_add(fc).wrapping_add(3) & 7 != 0 {
         let _ = rd::<u32>(ped, 0x480); // dead store into a local (0x602FC1)
@@ -170,14 +175,14 @@ fn push_out(this: GPtr<u8>, ped: Ped, cnt: f32, d: &[u32; 3]) -> Next {
     let mut ent = [0u32; 1];
     let z1 = x(f32::from_bits(probe(ped.into(), &mut v, &mut cp1, &mut ent, true, 0x459C_4800)));
     let z2 = x(f32::from_bits(probe(ped.into(), &mut v, &mut cp2, &mut ent, false, 0x459C_5000)));
-    let choice: i16 = if !z1.fcom(cf(0x86CD78)).test_any(0x41) && !z2.fcom(cf(0x86CD78)).test_any(0x41) {
+    let choice: i16 = if !z1.fcom(X87::from_f32(FIVE_THOUSAND.get())).test_any(0x41) && !z2.fcom(X87::from_f32(FIVE_THOUSAND.get())).test_any(0x41) {
         -1
     } else if !x(rd::<f32>(pos(ped.into()), 8)).fsub_m(one()).fcom(z1).test_parity(5)
-        && !z1.fcom(cf(0x86CD78)).test_parity(5)
-        && (!z2.fcom(cf(0x86CD74)).test_parity(5) || !z1.fcom(z2).test_parity(5))
+        && !z1.fcom(X87::from_f32(FIVE_THOUSAND.get())).test_parity(5)
+        && (!z2.fcom(X87::from_f32(FIVE_THOUSAND_ONE.get())).test_parity(5) || !z1.fcom(z2).test_parity(5))
     {
         1
-    } else if !x(rd::<f32>(pos(ped.into()), 8)).fsub_m(one()).fcom(z2).test_parity(5) && !z2.fcom(cf(0x86CD74)).test_parity(5) {
+    } else if !x(rd::<f32>(pos(ped.into()), 8)).fsub_m(one()).fcom(z2).test_parity(5) && !z2.fcom(X87::from_f32(FIVE_THOUSAND_ONE.get())).test_parity(5) {
         2
     } else {
         0
@@ -252,7 +257,7 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
     }
     let t = time_step();
     let cnt = ped_stuck_checker.radius().read() as f32; // fild; fstp dword (exact)
-    let q = cf(0x858B90).fmul(t).fdivr_m(rdata::FIFTY.get());
+    let q = X87::from_f32(FOUR.get()).fmul(t).fdivr_m(rdata::FIFTY.get());
     if !x(cnt).fcom(q).test_any(0x41) {
         let m = X87::from_f64_exact(vector_squared_magnitude(local(&mut d)).to_f64());
         if !x(cnt).fmul_m(rdata::ONE_HUNDREDTH.get()).fcom(m).test_any(0x41) {
@@ -300,7 +305,7 @@ pub fn test_ped_stuck(this: GPtr<u8>, ped: Ped, events: GPtr<u8>) -> u8 {
     }
     if !event_group_get_event_of_type(events, 0x42).is_null() {
         let e = event_group_get_event_of_type(events, 0x42);
-        if !x(rd::<f32>(e, 0xC)).fcom(cf(0x858624)).test_any(0x41) {
+        if !x(rd::<f32>(e, 0xC)).fcom(X87::from_f32(ONE.get())).test_any(0x41) {
             ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FFFE));
             return 0;
         }

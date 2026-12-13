@@ -9,7 +9,7 @@
 //! `stretch_y_call`, ST0 kept at x87 precision).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -21,6 +21,9 @@ use sa_core::timer::TIME_MS_PAUSE_MODE;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::shared_globals::THE_TEXT;
+use sa_ped::globals::USER_RADIO_TRACK_MANAGER;
+use sa_core::timer::FRAME_COUNTER;
+use sa_input::globals::INVERT_MOUSE_Y;
 
 sa_core::globals! {
     list GLOBALS;
@@ -49,7 +52,6 @@ const SLOT_STATES: usize = 0xC16EBC;
 const G_STRING: usize = 0xB71670;
 const G_GXT_STRING: usize = 0xC1B100;
 const G_GXT_STRING2: usize = 0xC1AED8;
-const INVERT_MOUSE_Y: usize = 0xBA6745;
 const MOUSE_STEERING: usize = 0xC1CC02;
 const MOUSE_FLYING: usize = 0xC1CC03;
 /// The two `.HOODLUM` data dwords the no-CD chunk 0x409B33 combines (`[a] - [b] - 1`, carry set) into the
@@ -548,7 +550,7 @@ fn draw_item(this: GPtr<u8>, i: i32, has_label: bool, draw_items: bool, item_y_p
                 memory_free(buf);
             }
         }
-        0x2E => right = on_off(u8::from(g::<u8>(INVERT_MOUSE_Y).read() == 0)),
+        0x2E => right = on_off(u8::from(INVERT_MOUSE_Y.get() == 0)),
         0x2F..=0x34 => right = toggle(0xB1 + isize::from(action - 0x2F)),
         0x38 => {
             let list = GPtr::<u8>::cast::<GPtr<u8>>(get_video_mode_list());
@@ -826,9 +828,7 @@ const BG_GUARD: usize = 0xBA8294;
 const BG_ERROR_START: usize = 0xBA8290;
 const BG_ERROR_RESET: usize = 0xBA828C;
 const BG_SCAN_START: usize = 0xBA8288;
-const FRAME_COUNTER: usize = 0xB7CB4C;
 const SCENE_CAMERA: usize = 0xC1703C;
-const USER_RADIO_TRACKS: usize = 0xB6B970;
 const USER_RADIO_SCAN_STATE: usize = 0xB6B988;
 /// `CPad::NewKeyState.esc` / `OldKeyState.esc`, `NewMouseControllerState.lmb`
 const KEY_ESC: (usize, usize) = (0xB733A8, 0xB73138);
@@ -1086,7 +1086,7 @@ fn draw_scan_screen(this: GPtr<u8>) {
     if rs_camera_begin_update(GPtr::from_addr((g::<u32>(SCENE_CAMERA).read()) as usize)) != 0 {
         bg_message_screen(this, 0x865564);
     }
-    if g::<u8>(FRAME_COUNTER).read() & 4 != 0 {
+    if FRAME_COUNTER.ptr().cast::<u8>().read() & 4 != 0 {
         let p = BG_PROGRESS_POS.get().wrapping_sub(BG_PROGRESS_DIR.get());
         BG_PROGRESS_POS.set(p);
         if p >= 0x172 {
@@ -1120,7 +1120,7 @@ fn draw_scan_screen(this: GPtr<u8>) {
         g::<u32>(BG_SCAN_START).write(TIME_MS_PAUSE_MODE.get());
         BG_SCAN_RESTART.set(0);
     }
-    if u8::from(user_radio_scan_user_tracks(GPtr::<u8>::addr(g(USER_RADIO_TRACKS)) as u32)) == 0 {
+    if u8::from(user_radio_scan_user_tracks(GPtr::<u8>::addr(USER_RADIO_TRACK_MANAGER.ptr().cast()) as u32)) == 0 {
         get_pad(u32::from(b8(this, 0xEA)) as i32);
         if !esc_just_pressed() {
             return;
@@ -1141,7 +1141,7 @@ fn draw_scan_screen(this: GPtr<u8>) {
         if st == 2 {
             get_pad(u32::from(b8(this, 0xEA)) as i32);
             if is_esc_just_pressed_call() == 0 {
-                user_radio_initialise(g(USER_RADIO_TRACKS));
+                user_radio_initialise(USER_RADIO_TRACK_MANAGER.ptr().cast());
                 help = Some(5);
             }
         }

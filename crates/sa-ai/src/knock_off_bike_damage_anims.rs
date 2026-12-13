@@ -54,7 +54,6 @@ orig! {
 
 use sa_core::field::ptr_of as local;
 
-use sa_core::field::gf as k;
 
 use sa_world::world::common::entity_pos as pos_of;
 
@@ -64,6 +63,21 @@ use sa_world::views::{Ped, PedFlags, PedFlags2};
 use sa_core::view::View;
 use sa_core::rdata::PI;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::SIX;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::MINUS_FIVE_AT_858FC8;
+use sa_core::rdata::EIGHT;
+use sa_core::rdata::MINUS_SIX_AT_85A5C0;
+use sa_core::rdata::MINUS_THREE_TENTHS_AT_85AB10;
+use sa_core::rdata::MINUS_THREE_TENTHS_AT_85AB1C;
+use sa_core::rdata::MINUS_ONE_FIFTH_AT_85AB28;
+use sa_core::rdata::MINUS_EIGHT_AT_85B320;
+use sa_core::rdata::NINE_HUNDREDTHS;
+use sa_core::rdata::ZERO_POINT_014285714;
 
 /// `|v|^2` of the vector at `v` in the original's order (`x x + y y + z z`).
 fn mag_sq(v: GPtr<u8>) -> X87 {
@@ -132,7 +146,7 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
         0x36 => {
             copy3(ped.ptr().byte_add(0x44), this.byte_add(0xC));
             let z = f32_of(X87::from_f64_exact(general_random_float_in_range(f32::from_bits(g::<u32>(0x85AB14).read()), f32::from_bits(g::<u32>(0x85AB18).read())).to_f64()));
-            let (fx, fy) = impulse(x(k(0x85AB10)));
+            let (fx, fy) = impulse(x(MINUS_THREE_TENTHS_AT_85AB10.get()));
             physical_apply_move_force(ped.into(), f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(z.to_bits()));
             ped.entity_ignored_collision().write((GPtr::<u8>::from(event_knock_off_bike.vehicle().read())).into());
             let anim = match dir {
@@ -150,14 +164,14 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
         0x31 => {
             copy3(ped.ptr().byte_add(0x44), this.byte_add(0xC));
             let class10 = event_knock_off_bike.vehicle().get().sub_kind().raw().read() as u32 == 10;
-            let kk = if class10 { x(k(0x85AB28)) } else { x(k(0x85AB1C)) };
+            let kk = if class10 { x(MINUS_ONE_FIFTH_AT_85AB28.get()) } else { x(MINUS_THREE_TENTHS_AT_85AB1C.get()) };
             let (fx, fy) = impulse(kk);
             physical_apply_move_force(ped.into(), f32::from_bits(fx), f32::from_bits(fy), f32::from_bits(0));
             let class10 = event_knock_off_bike.vehicle().get().sub_kind().raw().read() as u32 == 10;
             let lo = g::<u32>(if class10 { 0x85AB2C } else { 0x85AB20 }).read();
             let hi = g::<u32>(if class10 { 0x85AB30 } else { 0x85AB24 }).read();
             let r = X87::from_f64_exact(general_random_float_in_range(f32::from_bits(lo), f32::from_bits(hi)).to_f64());
-            ped.move_speed().z().write(f32_of(r.fmul_m(k(0x85B328)).fadd_m(ped.move_speed().z().read())));
+            ped.move_speed().z().write(f32_of(r.fmul_m(ZERO_POINT_014285714.get()).fadd_m(ped.move_speed().z().read())));
             ped.entity_ignored_collision().write((GPtr::<u8>::from(event_knock_off_bike.vehicle().read())).into());
             let anim = match dir {
                 0 => 0x1A,
@@ -187,11 +201,11 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
         _ => {
             let vms = veh.byte_add(0x44);
             let m = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
-            let fast = || !mag_sq(vms).fcom(x(k(0x85B324))).test_any(0x41);
+            let fast = || !mag_sq(vms).fcom(x(NINE_HUNDREDTHS.get())).test_any(0x41);
             match dir {
                 0 => {
-                    if !mag_sq(vms).fcom(x(k(0x85B324))).test_parity(0x05) {
-                        apply_bike_force(ped, m, k(0x858C80), 0x10, k(0x85A5C0));
+                    if !mag_sq(vms).fcom(x(NINE_HUNDREDTHS.get())).test_parity(0x05) {
+                        apply_bike_force(ped, m, FIVE.get(), 0x10, MINUS_SIX_AT_85A5C0.get());
                     }
                     ped.entity_ignored_collision().write((GPtr::<u8>::from(event_knock_off_bike.vehicle().read())).into());
                     0x6A
@@ -199,22 +213,22 @@ pub fn knock_off_bike_calc_forces_and_anims(this: GPtr<u8>, ped: Ped) -> u32 {
                 1 | 2 => {
                     if fast() {
                         scaled_move_speed(ped, vms, THREE_TENTHS.get());
-                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), k(0x858C80), 0, k(0x858B44));
+                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), FIVE.get(), 0, SIX.get());
                         0x19
                     } else {
                         copy3(ped.ptr().byte_add(0x44), vms);
-                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), k(0x858B90), 0, k(0x859000));
+                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), FOUR.get(), 0, EIGHT.get());
                         0x16
                     }
                 }
                 3 => {
                     if fast() {
                         scaled_move_speed(ped, vms, THREE_TENTHS.get());
-                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), k(0x858C80), 0, k(0x85A5C0));
+                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), FIVE.get(), 0, MINUS_SIX_AT_85A5C0.get());
                         0x1B
                     } else {
                         copy3(ped.ptr().byte_add(0x44), vms);
-                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), k(0x858B90), 0, k(0x85B320));
+                        apply_bike_force(ped, GPtr::<u8>::from(event_knock_off_bike.vehicle().get().matrix().read()), FOUR.get(), 0, MINUS_EIGHT_AT_85B320.get());
                         0x17
                     }
                 }
@@ -314,7 +328,7 @@ impl EventDamage {
                         let pd = rd::<GPtr<u8>>(s.ptr(), 0x480);
                         if !pd.is_null() {
                             force = if rd::<u8>(pd, 0x34) & 2 != 0 {
-                                f32_of(x(force).fmul_m(k(0x858C80)))
+                                f32_of(x(force).fmul_m(FIVE.get()))
                             } else {
                                 f32_of(X87::from_f64_exact(stats_get_fat_and_muscle_modifier(4)).fmul_m(force))
                             };
@@ -362,7 +376,7 @@ impl EventDamage {
             }
         }
         if g::<u8>(0x969173).read() != 0 && matches!( self.weapon_type().read() as u32, 0 | 1 | 0x2E) {
-            force = f32_of(x(force).fmul_m(k(0x858BA4)));
+            force = f32_of(x(force).fmul_m(TWENTY.get()));
         }
         if x(force).fcom(x(ZERO.get())).test_any(0x41) {
             return;
@@ -378,7 +392,7 @@ impl EventDamage {
             f32_of(x(rd::<f32>(sp, 4)).fsub_m(rd::<f32>(pp, 4))).to_bits(),
         ];
         vector2d_normalise(local(&mut d));
-        let f = x(force).fmul_m(k(0x858FC8));
+        let f = x(force).fmul_m(MINUS_FIVE_AT_858FC8.get());
         ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FFFC));
         let fx = f32_of(x(f32::from_bits(d[0])).fmul(f)).to_bits();
         let fy = f32_of(f.fmul_m(f32::from_bits(d[1]))).to_bits();
@@ -434,7 +448,7 @@ pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: Ped) -> u8 {
             .fmul_m(pm.forward().z().read())
             .fadd(x(rd::<f32>(vf, 4)).fmul_m(pm.forward().y().read()))
             .fadd(x(rd::<f32>(vf, 0)).fmul_m(pm.forward().x().read()));
-        let s = d.fabs().fsubr_m(k(0x858624)).fmul_m(FOUR_FIFTHS.get());
+        let s = d.fabs().fsubr_m(ONE.get()).fmul_m(FOUR_FIFTHS.get());
         let off = [
             f32_of(s.fmul_m(pm.forward().x().read())),
             f32_of(s.fmul_m(pm.forward().y().read())),
@@ -473,7 +487,7 @@ pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: Ped) -> u8 {
             }
         }
     } else {
-        raise(k(0x858CC8));
+        raise(THREE_FIFTHS.get());
         ok = v_test_collision(ped.into(), 0) == 0 && clear();
         if !ok {
             let pm = ped.matrix().get();
@@ -482,7 +496,7 @@ pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: Ped) -> u8 {
                 wr::<u32>(p, 4 * i as isize, s);
             }
             let m = ped.matrix().get();
-            m.pos().z().write(f32_of(x(m.pos().z().read()).fsub_m(k(0x858CC8))));
+            m.pos().z().write(f32_of(x(m.pos().z().read()).fsub_m(THREE_FIFTHS.get())));
             ok = v_test_collision(ped.into(), 0) == 0 && clear();
             if !ok {
                 result = ped_position_ped_out_of_collision(ped.into(), i32::from(event_knock_off_bike.exit_door().read() as i8) as u32, veh(), flag);

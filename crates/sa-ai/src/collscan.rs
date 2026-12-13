@@ -19,6 +19,14 @@ use crate::common::*;
 use crate::bindings::compute_ped_hit_side;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::PI;
+use sa_core::rdata::FORTY;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::THIRTY;
+use sa_core::rdata::ONE_OVER_10000;
+use sa_core::rdata::ZERO_POINT_0025000002_AT_86C920;
+use sa_core::rdata::ZERO_POINT_0025000002_AT_86C924;
+use sa_core::rdata::ZERO_POINT_010000001;
 
 sa_core::globals! {
     list GLOBALS;
@@ -98,7 +106,6 @@ orig! {
 
 use sa_core::field::gx as cf;
 
-use sa_core::field::gf as fm;
 
 use sa_world::world::garage_update::now;
 use sa_world::world::common::entity_pos as pos;
@@ -160,7 +167,7 @@ fn attached_to_vehicle(v: GPtr<u8>) -> bool {
 /// (negated for a positive angle); a component > 0.1 kills the player with the clamped intensity `d`.
 fn vehicle_hits_player(v: GPtr<u8>, other: GPtr<u8>, sp: f32, d: f32) {
     let mut d = d;
-    if !x(d).fcom(cf(0x858BA4)).test_any(0x41) {
+    if !x(d).fcom(X87::from_f32(TWENTY.get())).test_any(0x41) {
         d = 20.0;
     }
     let h = f32_of(X87::from_f64_exact(placeable_get_heading(other)));
@@ -206,7 +213,7 @@ fn vehicle_hits_player(v: GPtr<u8>, other: GPtr<u8>, sp: f32, d: f32) {
         let right = rd::<GPtr<u8>>(other, 0x14);
         let dot = X87::from_f64_exact(vector_dot_product(right, mv).to_f64());
         let stored = f32_of(dot);
-        if !x(sp).fcom(cf(0x86CD7C)).test_any(0x41) && !dot.fcom(cf(0x858B1C)).test_parity(5) {
+        if !x(sp).fcom(X87::from_f32(ZERO_POINT_010000001.get())).test_any(0x41) && !dot.fcom(cf(0x858B1C)).test_parity(5) {
             // 0x6048B4: the right . victim-forward test only decides a dead store; the dot product is reloaded
             // from its f32 slot
             let _ = vector_dot_product(right, rd::<GPtr<u8>>(v, 0x14).byte_add(0x10)).to_f64();
@@ -227,13 +234,13 @@ fn vehicle_collision(this: GPtr<u8>, v: GPtr<u8>, other: GPtr<u8>, group: GPtr<u
         return;
     }
     let sp = f32_of(X87::from_f64_exact(vector_squared_magnitude(other.byte_add(0x44)).to_f64()));
-    let thr = if rd::<u32>(other, 0x4C4) != 0 { fm(0x86C924) } else { fm(0x86C920) };
+    let thr = if rd::<u32>(other, 0x4C4) != 0 { ZERO_POINT_0025000002_AT_86C924.get() } else { ZERO_POINT_0025000002_AT_86C920.get() };
     if rd::<i32>(other, 0x594) == 6
         && rd::<u8>(other, 0x40) & 4 != 0
         && (rd::<u32>(v, 0x1C) >> 4) & 1 != 0
         && rd::<u8>(v, 0x46C) & 1 != 0
         && rd::<u32>(v, 0x568) == 0
-        && !x(sp).fcom(cf(0x858FC4)).test_any(0x41)
+        && !x(sp).fcom(X87::from_f32(ONE_OVER_10000.get())).test_any(0x41)
     {
         ped_kill_ped_with_car(v, other, f32::from_bits(0x4170_0000), 0);
     }
@@ -334,7 +341,7 @@ fn ped_collision(v: GPtr<u8>, other: GPtr<u8>, group: GPtr<u8>, ms: u32) {
     if !rd::<GPtr<u8>>(other, 0xDC).is_null() {
         return;
     }
-    let m1 = fm(0x858C1C);
+    let m1 = MINUS_ONE.get();
     let mut mv = [0u32; 3];
     for (k, c) in mv.iter_mut().enumerate() {
         *c = f32_of(x(rd::<f32>(vel, 4 * k as isize)).fmul_m(m1)).to_bits();
@@ -435,9 +442,9 @@ fn balaclava_sound(v: GPtr<u8>) {
             return;
         }
         let r = if !x(rd::<f32>(v, 0xD8)).fcom(x(SCAN_LOUD_INTENSITY.get())).test_any(0x41) {
-            cf(0x858A10)
+            X87::from_f32(FORTY.get())
         } else {
-            cf(0x858CA4)
+            X87::from_f32(THIRTY.get())
         };
         range = f32_of(r).to_bits();
         SCAN_LAST_BUMP_SOUND.set(t);

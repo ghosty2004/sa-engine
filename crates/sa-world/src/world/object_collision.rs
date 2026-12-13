@@ -22,16 +22,16 @@ use sa_core::views::Physical;
 use crate::views::ObjectFlags;
 use sa_stream::views::ColModel;
 use sa_core::rdata::ZERO;
-
-/// 0.66 (0x85BA50): the "at" z below which an object flagged +0x140 bit 8 lets vehicles and peds through
-const K_TIPPED_AT_Z: usize = 0x85BA50;
-/// 10.0 (0x85862C): the mass ratio that makes another object unable to move this one
-const K_MASS_RATIO: usize = 0x85862C;
-/// 1.0 (0x858624), 0.0 (0x858B50)
-const K_ONE: usize = 0x858624;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TEN;
+use sa_core::rdata::THREE_POINT_3333333;
+use sa_core::rdata::NINE_HUNDREDTHS;
 
 use sa_core::field::gf as k;
 use crate::world::common::entity_type as ty;
+use sa_core::rdata::ZERO_POINT_66;
+use sa_core::rdata::SIX_AND_TWO_THIRDS;
+use sa_core::rdata::ZERO_POINT_0225;
 pub fn uses_collision_recording(e: GPtr<u8>) -> bool {
     (rd::<u32>(e, 0x1C) >> 4) & 1 != 0
 }
@@ -128,7 +128,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
     }
     let oflags = object.object_flags().read().bits();
     if oflags & 0x100 != 0 {
-        let low = !x(object.matrix().get().up().z().read()).fcom(x(k(K_TIPPED_AT_Z))).test_parity(5);
+        let low = !x(object.matrix().get().up().z().read()).fcom(x(ZERO_POINT_66.get())).test_parity(5);
         if (low || uses_collision_recording(this)) && matches!(ty(other), 2 | 3) {
             set(ignored);
             if ty(other) == 2 {
@@ -158,7 +158,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
             return true;
         }
         let col = entity_get_col_model(this);
-        let one = x(k(K_ONE));
+        let one = x(ONE.get());
         for o in [0xCisize, 0x10, 0x14] {
             if x(rd::<f32>(col, o)).fcom(one).test_parity(5) {
                 return true;
@@ -209,7 +209,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
         if of & 4 != 0 && of & 8 == 0 {
             return true;
         }
-        if !x(rd::<f32>(other, 0x8C)).fmul_m(k(K_MASS_RATIO)).fcom(x(object.mass().read())).test_any(0x41) {
+        if !x(rd::<f32>(other, 0x8C)).fmul_m(TEN.get()).fcom(x(object.mass().read())).test_any(0x41) {
             set(unable);
         }
     }
@@ -297,7 +297,7 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         if a.fcom(x(k(0x858B1C))).test_any(0x41) {
             return 1;
         }
-        return step_count(X87::from_f64_exact(crt_ceil(a.fmul_m(k(K_MASS_RATIO)).to_f64())));
+        return step_count(X87::from_f64_exact(crt_ceil(a.fmul_m(TEN.get()).to_f64())));
     }
     if fl & 0x40 != 0 {
         let col = entity_get_col_model(this);
@@ -308,10 +308,10 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         let s = GPtr::<sa_math::vector::CVector>::cast::<u8>(physical_get_speed(this, GPtr::<u8>::cast::<sa_math::vector::CVector>(GPtr::from_raw(sp.as_mut_ptr()).cast()), sa_math::vector::CVector::new(f32::from_bits(p[0]), f32::from_bits(p[1]), f32::from_bits(p[2]))));
         let v = [rd::<f32>(s, 0), rd::<f32>(s, 4), rd::<f32>(s, 8)];
         let m2 = x(v[2]).fmul_m(v[2]).fadd(x(v[1]).fmul_m(v[1])).fadd(x(v[0]).fmul_m(v[0])).fmul_m(ts()).fmul_m(ts());
-        if m2.fcom(x(k(0x866FC0))).c0() {
+        if m2.fcom(x(ZERO_POINT_0225.get())).c0() {
             return 1;
         }
-        return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x866FBC)).to_f32())));
+        return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(SIX_AND_TWO_THIRDS.get()).to_f32())));
     }
     if object.object_type().raw().read() == 3 && !object.object_flags().read().contains(ObjectFlags::IS_LIFTABLE) {
         return 1;
@@ -339,17 +339,17 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
         let mb = X87::from_f64_exact(vector_squared_magnitude(pb.cast::<u8>()).to_f64());
         let pick = if !mb.fcom(x(ma)).test_parity(5) { pa } else { pb };
         let m2 = X87::from_f64_exact(vector_squared_magnitude(pick.cast::<u8>()).to_f64()).fmul_m(ts()).fmul_m(ts());
-        if m2.fcom(x(k(0x85B324))).c0() {
+        if m2.fcom(x(NINE_HUNDREDTHS.get())).c0() {
             return 1;
         }
-        return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x859F60)).to_f32())));
+        return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(THREE_POINT_3333333.get()).to_f32())));
     }
     if !object.object_flags().read().contains(ObjectFlags::IS_LIFTABLE) && info_kind != 2 && info_kind != 4 {
         let m2 = X87::from_f64_exact(vector_squared_magnitude(ms.cast::<u8>()).to_f64()).fmul_m(ts()).fmul_m(ts());
-        if m2.fcom(x(k(0x85B324))).c0() {
+        if m2.fcom(x(NINE_HUNDREDTHS.get())).c0() {
             return 1;
         }
-        return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(k(0x859F60)).to_f32())));
+        return step_count(X87::from_f64_exact(ceil_of_float(m2.fsqrt().fmul_m(THREE_POINT_3333333.get()).to_f32())));
     }
     let col = entity_get_col_model(this);
     let dx = x(ColModel::from(col).bound_box().max().x().read()).fsub_m(ColModel::from(col).bound_box().min().x().read());

@@ -62,6 +62,7 @@ orig! {
 /// `1 / 32768` (0x858B14), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8).
 use super::interior_shop_furnishing::INV_32768;
 use sa_core::gameinit::THE_PATHS;
+use sa_stream::globals::CURR_ZONE_INFO;
 const MODEL_INFOS: usize = 0xA9_B0C8;
 
 use super::interior_shop_furnishing::rand_scaled;
@@ -480,7 +481,7 @@ pub fn interior_group_setup_house_peds(this: GPtr<u8>) {
     let roll = ftol32(xi(gang).fmul_m(INV_32768).fmul_m(100.0));
     let mut count = i32::from(roll <= 0x32) + 1;
     let mut gang_house = false;
-    if g::<u32>(0xC0_BC68).read() != 0 {
+    if CURR_ZONE_INFO.ptr().cast::<u32>().read() != 0 {
         gang = pick_gang_to_create_members_of();
         if gang != 0 && choose_gang_occupation(gang - 7) > -1 {
             gang_house = true;

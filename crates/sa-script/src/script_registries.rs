@@ -7,19 +7,24 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use sa_core::rdata::FIVE_AT_859D9C;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `NumberOfEntriesInSwitchTable`
+    pub(crate) static SWITCH_NUM_ENTRIES @ 0xA43F50: u16 = 0;
+    /// `SwitchDefaultAddress`
+    pub(crate) static SWITCH_DEFAULT_ADDRESS @ 0xA43F54: i32 = 0;
+    /// `SwitchDefaultExists`
+    pub(crate) static SWITCH_DEFAULT_EXISTS @ 0xA43F58: u8 = 0;
+    /// `ValueToCheckInSwitchStatement`
+    pub(crate) static SWITCH_VALUE @ 0xA43F5C: i32 = 0;
+    /// `NumberOfEntriesStillToReadForSwitch`
+    pub(crate) static SWITCH_ENTRIES_TO_READ @ 0xA43F60: u16 = 0;
+}
 
 /// `CTheScripts::SwitchJumpTable` (0xA43CF8, 75 of (int32 value, int32 offset))
 const SWITCH_JUMP_TABLE: usize = 0xA43CF8;
-/// `CTheScripts::NumberOfEntriesInSwitchTable` (0xA43F50, u16)
-const SWITCH_NUM_ENTRIES: usize = 0xA43F50;
-/// `CTheScripts::SwitchDefaultAddress` (0xA43F54)
-const SWITCH_DEFAULT_ADDRESS: usize = 0xA43F54;
-/// `CTheScripts::SwitchDefaultExists` (0xA43F58, u8)
-const SWITCH_DEFAULT_EXISTS: usize = 0xA43F58;
-/// `CTheScripts::ValueToCheckInSwitchStatement` (0xA43F5C)
-const SWITCH_VALUE: usize = 0xA43F5C;
-/// `CTheScripts::NumberOfEntriesStillToReadForSwitch` (0xA43F60, u16)
-const SWITCH_ENTRIES_TO_READ: usize = 0xA43F60;
 /// The connect-lod table (10 pairs of int32 object handles)
 const CONNECT_LODS: usize = 0xA44800;
 /// The special anim groups attached to char models (8 of 0x14: model int32 +0, group name char[] +4)
@@ -51,11 +56,11 @@ pub fn wipe_local_variable_memory_for_mission_script() {
 #[hook(addr = 0x470390, conv = cdecl, name = "CTheScripts::AddToSwitchJumpTable", expect = "66 8B 0D 50 3F A4 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn add_to_switch_jump_table(value: i32, offset: i32) {
-    let n = ga::<u16>(SWITCH_NUM_ENTRIES).read();
+    let n = SWITCH_NUM_ENTRIES.get();
     let e = ga::<i32>(SWITCH_JUMP_TABLE + usize::from(n) * 8);
     e.write(value);
     e.wrapping_index(1).write(offset);
-    ga::<u16>(SWITCH_NUM_ENTRIES).write(n.wrapping_add(1));
+    SWITCH_NUM_ENTRIES.set(n.wrapping_add(1));
 }
 
 /// `CTheScripts::UseSwitchJumpTable(int32* offset)` (stub 0x4703C0 → 0x1561B80). *offset = 0; a binary search
@@ -70,8 +75,8 @@ pub fn add_to_switch_jump_table(value: i32, offset: i32) {
        note = "writes a byte into its own argument slot")]
 pub fn use_switch_jump_table(offset: GPtr<i32>) {
     offset.write(0);
-    let mut hi = (ga::<u8>(SWITCH_NUM_ENTRIES).read()).wrapping_sub(1);
-    let value = ga::<i32>(SWITCH_VALUE).read();
+    let mut hi = (SWITCH_NUM_ENTRIES.ptr().cast::<u8>().read()).wrapping_sub(1);
+    let value = SWITCH_VALUE.get();
     let mut lo: u8 = 0;
     let ent = |i: u8| ga::<i32>(SWITCH_JUMP_TABLE + usize::from(i) * 8);
     let r = loop {
@@ -81,7 +86,7 @@ pub fn use_switch_jump_table(offset: GPtr<i32>) {
             } else if ent(lo).read() == value {
                 ent(lo).wrapping_index(1).read()
             } else {
-                ga::<i32>(SWITCH_DEFAULT_ADDRESS).read()
+                SWITCH_DEFAULT_ADDRESS.get()
             };
         }
         let mid = ((i32::from(hi) + i32::from(lo)) / 2) as u8;
@@ -96,11 +101,11 @@ pub fn use_switch_jump_table(offset: GPtr<i32>) {
         }
     };
     offset.write(r);
-    ga::<u16>(SWITCH_ENTRIES_TO_READ).write(0);
-    ga::<i32>(SWITCH_VALUE).write(0);
-    ga::<i32>(SWITCH_DEFAULT_ADDRESS).write(0);
-    ga::<u16>(SWITCH_NUM_ENTRIES).write(0);
-    ga::<u8>(SWITCH_DEFAULT_EXISTS).write(0);
+    SWITCH_ENTRIES_TO_READ.set(0);
+    SWITCH_VALUE.set(0);
+    SWITCH_DEFAULT_ADDRESS.set(0);
+    SWITCH_NUM_ENTRIES.set(0);
+    SWITCH_DEFAULT_EXISTS.set(0);
 }
 
 /// `FUN_004700E0(int32 index)` (cdecl): `CStreaming::SetMissionDoesntRequireModel(index + 0x6676)` (the
@@ -246,8 +251,6 @@ const ENTITIES_WAITING_FOR_BRAIN: usize = 0xA476B0;
 const PLAYERS: usize = 0xB7CD98;
 /// `CStreaming::ms_aInfoForModel[0x6676].m_nLoadState` (0x964E08; 0x14 per model)
 const SCRIPT_MODEL_LOAD_STATE: usize = 0x964E08;
-/// 5.0f (0x859D9C): the default brain activation radius
-const K_DEFAULT_BRAIN_RADIUS: usize = 0x859D9C;
 /// `CTheScripts::ScriptSpace` (0xA49960)
 const SCRIPT_SPACE: usize = 0xA49960;
 
@@ -300,7 +303,7 @@ pub fn scripts_for_brains_add_new_script_brain(this: GPtr<u8>, script: u32, mode
     b.byte_add(2).write(attach as u8);
     b.byte_add(4).write(1);
     let use_default = !sa_math::x87::X87::from_f32(radius).fcom(sa_math::x87::X87::zero()).test_parity(0x41);
-    let r = if use_default { ga::<f32>(K_DEFAULT_BRAIN_RADIUS).read() } else { radius };
+    let r = if use_default { FIVE_AT_859D9C.get() } else { radius };
     b.byte_add(8).cast::<f32>().write(r);
 }
 

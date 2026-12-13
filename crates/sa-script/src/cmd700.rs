@@ -19,6 +19,7 @@ use sa_math::x87::X87;
 use sa_render::globals::DBG_FLAG;
 use sa_core::gameinit::THE_PATHS;
 use sa_core::save::LAST_MISSION_PASSED_NAME;
+use sa_ai::globals::LAST_MISSION_PASSED_TIME;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -43,8 +44,6 @@ const PATH_NODES: usize = 0x96F854;
 const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// `CTheScripts::LastRandomPedId` 0xA476A4.
 const LAST_RANDOM_PED_ID: usize = 0xA476A4;
-/// `CTheScripts::LastMissionPassedTime` 0xA476A8.
-const LAST_MISSION_PASSED_TIME: usize = 0xA476A8;
 /// `ModelIndices::MI_MONEY` (int16) 0x8CD59C.
 const MI_MONEY: usize = 0x8CD59C;
 /// `CModelInfo::ms_modelInfoPtrs` 0xA9B0C8.
@@ -688,7 +687,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             let v = X87::from_f64_exact(get_stat_value(0xB0)).to_f32().to_bits();
             increment_stat(0xB1, f32::from_bits(v));
             set_stat_value(0xB0, f32::from_bits(0));
-            GPtr::<u32>::from_addr(LAST_MISSION_PASSED_TIME).write(sa_core::timer::TIME_MS.get());
+            LAST_MISSION_PASSED_TIME.set(sa_core::timer::TIME_MS.get());
         }
         // 031D HAS_CHAR_BEEN_DAMAGED_BY_WEAPON (0x480E14) / 031E HAS_CAR_BEEN_DAMAGED_BY_WEAPON (0x480E8A,
         // gr: unregistered): null -> 0; w = (int8)last damage weapon (ped +0x760, vehicle +0x508); P1 0x38

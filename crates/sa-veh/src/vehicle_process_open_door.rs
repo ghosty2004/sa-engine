@@ -18,6 +18,8 @@ orig! {
 
 use sa_core::field::gf as kf;
 use sa_world::views::Vehicle;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::THREE_POINT_3333333;
 
 fn fixed_group(group: u32, t1: bool) -> bool {
     let k = group.wrapping_sub(0x58);
@@ -98,9 +100,9 @@ pub fn process_open_door(this: GPtr<u8>, ped: GPtr<u8>, component: u32, group: u
             }
         }
         23 | 24 | 32 | 33 => {
-            let (a, b) = (kf(0x858B1C), kf(0x858EE8));
+            let (a, b) = (kf(0x858B1C), TWO_FIFTHS.get());
             if gt(a) && lt(b) {
-                open(t.fsub_m(a).fmul_m(kf(0x859F60)).to_f32(), 1);
+                open(t.fsub_m(a).fmul_m(THREE_POINT_3333333.get()).to_f32(), 1);
             } else if gt(b) {
                 open(1.0, 1);
             } else if lt(a) {

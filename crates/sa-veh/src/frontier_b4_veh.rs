@@ -1,16 +1,22 @@
 //! Monster truck, plane and boat virtuals. Ported from the 1.0 US
 //! bytes; gta-reversed as a reading aid only (the bytes win). Unverified (docs/verify/HOWTO.md).
 
-use crate::views::{MonsterTruck};
+use crate::views::MonsterTruck;
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::GPtr;
 
 use crate::automobile_render::set_transmission_rotation;
 use crate::bindings::set_component_rotation;
-use crate::common::{f32_of, g, rd, wr, xi};
+use crate::common::{f32_of, rd, wr, xi};
 use sa_math::fpu::le_or_nan;
 use sa_core::view::View;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `DUMPER_COL_ANGLEMULT`
+    pub(crate) static DUMPER_COL_ANGLEMULT @ 0x8D33A8: f32 = 0.0002;
+}
 
 #[hook]
 impl MonsterTruck {
@@ -45,7 +51,7 @@ impl MonsterTruck {
         if (self.model_index().read() as i16) == 0x196 {
             let bed = self.car_nodes().at(22).read();
             if !bed.is_none() {
-                let angle = f32_of(xi(i32::from(self.misc_component_angle().read())).fmul_m(g::<f32>(0x8D_33A8).read()));
+                let angle = f32_of(xi(i32::from(self.misc_component_angle().read())).fmul_m(DUMPER_COL_ANGLEMULT.get()));
                 set_component_rotation(self.into(), bed.into(), 0, angle, 1);
             }
         }

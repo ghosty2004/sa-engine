@@ -8,7 +8,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{g, rd};
+use crate::common::rd;
 
 use crate::bindings::alpha_list_insert_sorted;
 use crate::bindings::atomic_default_render;
@@ -19,13 +19,13 @@ use sa_core::views::RwMatrix;
 use sa_core::views::RpAtomic;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ONE_FIFTH;
+use crate::rwplugins::VIS_LISTS;
 
 const ANGLE_TO_CAMERA: usize = 0xC88020;
 const DISTANCE_FROM_CAMERA: usize = 0xC88024;
 const LOD_SMALL_DIST: usize = 0xC8802C;
 const LOD0_DIST: usize = 0xC88040;
 const LOD1_DIST: usize = 0xC88044;
-const ALPHA_ATOMIC_LIST: usize = 0xC88070;
 const K_TENTH: usize = 0x858B1C;
 
 use sa_core::field::gf as k;
@@ -207,7 +207,7 @@ pub fn render_vehicle_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     }
     let key = if id & 0x40 != 0 { dist().fsub_m(rdata::ONE_OVER_10000.get()) } else { dist().fadd_m(dot) };
     let mut info = [atomic.addr() as u32, 0x0073_2B30, key.to_f32().to_bits()];
-    if alpha_list_insert_sorted(g::<u8>(ALPHA_ATOMIC_LIST), GPtr::from_raw(info.as_mut_ptr()).cast()).is_null() {
+    if alpha_list_insert_sorted(VIS_LISTS.ptr().cast::<u8>(), GPtr::from_raw(info.as_mut_ptr()).cast()).is_null() {
         atomic_default_render(atomic);
     }
     atomic

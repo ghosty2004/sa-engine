@@ -26,6 +26,7 @@ use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::vector_sub;
 use sa_world::bindings::event_script_command_ctor;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_TENTH_AT_870A64;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -47,8 +48,6 @@ orig! {
 
 /// `CTimer::ms_fTimeStep` (0xB7CB5C)
 const TIME_STEP: usize = 0xB7CB5C;
-/// 0.1f (0x870A64): the pick-up approach scale
-const K_TENTH: usize = 0x870A64;
 
 use sa_world::world::common::entity_pos;
 use crate::views::{EventGroup, TaskManager};
@@ -198,7 +197,7 @@ impl TaskSimpleHoldEntity {
                 let pz = x(p[2]).fsub_m(rd::<f32>(pos, 8));
                 p[2] = pz.to_f32();
                 let ts = g::<f32>(TIME_STEP).read();
-                let tenth = g::<f32>(K_TENTH).read();
+                let tenth = ONE_TENTH_AT_870A64.get();
                 let sx = pz
                     .fmul_m(pm.right().z().read())
                     .fadd(x(p[1]).fmul_m(pm.right().y().read()))

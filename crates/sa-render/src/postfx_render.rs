@@ -34,6 +34,18 @@ use sa_core::bindings::fopen;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_pop::globals::LA_RIOTS_LIGHT_MULT;
+pub use sa_pop::globals::SPEED_FX_USER_FRAME;
+use crate::posteffects::IN_CUTSCENE;
+use sa_world::globals::HEAT_HAZE_FX;
+use crate::posteffects::DARKNESS_FILTER;
+use crate::posteffects::CCTV;
+use crate::posteffects::RAIN_ENABLE;
+pub use sa_world::globals::WATER_ENABLE;
+use crate::posteffects::RASTER_FRONT_BUFFER;
+use sa_core::shared_globals::RAIN;
+pub use sa_pop::globals::WEATHER_WATER_DEPTH;
+use sa_pop::globals::TAKE_PHOTO;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -72,27 +84,15 @@ orig! {
 const DISABLE_ALL: usize = 0xc4_02cf;
 const NIGHT_VISION: usize = 0xc4_02b8;
 const INFRARED_VISION: usize = 0xc4_02b9;
-const DARKNESS_FILTER: usize = 0xc4_02c4;
-const IN_CUTSCENE: usize = 0xc4_02b7;
-const RAIN_ENABLE: usize = 0xc4_02d1;
-const HEAT_HAZE_FX: usize = 0xc4_02ba;
-const CCTV: usize = 0xc4_02c5;
 const SPEED_FX: usize = 0x8d_5100;
-const LA_RIOTS_LIGHT_MULT: usize = 0x8c_d060;
 /// `CTimeCycle::m_fPostFx1Red` .. `m_fPostFx2Alpha` (8 floats).
 const POSTFX_COLOURS: usize = 0xb7_c518;
 /// `CTimer::ms_fTimeStep`.
 const TIME_STEP: usize = 0xb7_cb5c;
-/// `CWeather::Rain`, `UnderWaterness`, `WaterDepth`, `HeatHaze`, `HeatHazeFXControl`.
-const WEATHER_RAIN: usize = 0xc8_1324;
 /// `CGame::currArea`.
 const CURR_AREA: usize = 0xb7_2914;
 /// `Scene.m_pRwCamera`, `CPostEffects::pRasterFrontBuffer`, `TheCamera.m_pRwCamera`.
 const SCENE_CAMERA: usize = 0xc1_703c;
-const RASTER_FRONT_BUFFER: usize = 0xc4_02d8;
-/// `CWeapon::ms_bTakePhoto`, `FrontEndMenuManager.m_bIsSaveDone`, `.m_bSavePhotos`,
-/// `.m_bActivateMenuNextFrame`; `CSpecialFX::bSnapShotActive`, `SnapShotFrames`.
-const TAKE_PHOTO: usize = 0xc8_a7c1;
 /// `gString`, `"Gallery\\gallery%d.jpg"`, `"rb"`, `""`, `CVisibilityPlugins::ms_weaponPedsForPC`.
 const G_STRING: usize = 0xb7_1670;
 const GALLERY_FMT: usize = 0x87_2644;
@@ -123,7 +123,6 @@ pub use sa_core::shared_globals::THE_CAMERA_RW;
 sa_core::globals! {
     list GLOBALS;
     pub static SPEED_FX_USER @ 0x8D5108: u8 = 1;
-    pub static SPEED_FX_USER_FRAME @ 0x8D5109: u8 = 1;
     pub static FILTER_X_OFFSET @ 0x8D5130: f32 = 4.0;
     pub static FILTER_Y_OFFSET @ 0x8D5134: f32 = 24.0;
     pub static WATER_DEPTH_DARKNESS @ 0x8D5144: u8 = 1;
@@ -144,7 +143,6 @@ sa_core::globals! {
     pub static RADIOSITY @ 0xC402CC: u8 = 0;
     pub static RADIOSITY_BYPASS @ 0xC402CE: u8 = 0;
     pub static SAVE_PHOTO_FROM_SCRIPT @ 0xC402D0: u8 = 0;
-    pub static WATER_ENABLE @ 0xC402D3: u8 = 0;
     pub static SAVE_TO_GALLERY @ 0xC40320: u8 = 0;
     pub static WAIT_FOR_ONE_FRAME @ 0xC40321: u8 = 0;
     pub static WATER_GREEN @ 0xC40324: f32 = 0.0;
@@ -155,7 +153,38 @@ sa_core::globals! {
     pub static SNAPSHOT_FRAMES @ 0xC7C710: u32 = 0;
     pub static WEATHER_HEAT_HAZE_CONTROL @ 0xC812D8: u32 = 0;
     pub static WEATHER_HEAT_HAZE @ 0xC812DC: f32 = 0.0;
-    pub static WEATHER_WATER_DEPTH @ 0xC81330: f32 = 0.0;
+    /// `m_grainStrength`
+    pub(crate) static GRAIN_STRENGTH @ 0x8D5094: u32 = 64;
+    /// `m_NightVisionGrainStrength`
+    pub(crate) static NIGHT_VISION_GRAIN_STRENGTH @ 0x8D50A8: u32 = 48;
+    /// `m_NightVisionMainCol`
+    pub(crate) static NIGHT_VISION_MAIN_COL @ 0x8D50AC: u32 = 0xFF008200;
+    /// `m_fNightVisionSwitchOnFXTime`
+    pub(crate) static NIGHT_VISION_SWITCH_ON_FX_TIME @ 0x8D50B0: u32 = 0x42480000;
+    /// `m_InfraredVisionGrainStrength`
+    pub(crate) static INFRARED_VISION_GRAIN_STRENGTH @ 0x8D50B4: u32 = 64;
+    /// `m_InfraredVisionCol`
+    pub(crate) static INFRARED_VISION_COL @ 0x8D50CC: u32 = 0xFF3C286E;
+    /// `m_InfraredVisionMainCol`
+    pub(crate) static INFRARED_VISION_MAIN_COL @ 0x8D50D0: u32 = 0xFFC80064;
+    /// `m_DarknessFilterRadiosityIntensityLimit`
+    pub(crate) static DARKNESS_FILTER_RADIOSITY_INTENSITY_LIMIT @ 0x8D50F8: u32 = 45;
+    /// `m_RadiosityRenderPasses`
+    pub(crate) static RADIOSITY_RENDER_PASSES @ 0x8D510C: u32 = 2;
+    /// `m_RadiosityFilterPasses`
+    pub(crate) static RADIOSITY_FILTER_PASSES @ 0x8D5110: u32 = 1;
+    /// `m_RadiosityIntensityLimit`
+    pub(crate) static RADIOSITY_INTENSITY_LIMIT @ 0x8D5114: u32 = 220;
+    /// `m_RadiosityIntensity`
+    pub(crate) static RADIOSITY_INTENSITY @ 0x8D5118: u32 = 35;
+    /// `m_waterStrength`
+    pub(crate) static WATER_STRENGTH @ 0x8D512C: u32 = 64;
+    /// `m_waterSpeed`
+    pub(crate) static WATER_SPEED @ 0x8D5138: u32 = 0x3AC49BA6;
+    /// `m_waterFreq`
+    pub(crate) static WATER_FREQ @ 0x8D513C: u32 = 0x3D23D70A;
+    /// `m_waterCol`
+    pub(crate) static WATER_COL @ 0x8D5140: u32 = 0x40404040;
 }
 
 sa_core::global_parts! {
@@ -197,7 +226,7 @@ fn ftol8(v: X87) -> u8 {
 /// Then: `ColourFilter(pass1, pass2)` (`m_bColorEnable`); darkness filter + `Radiosity(limit, 0, 2,
 /// 255)` without night / infrared vision; speed FX (below); night vision (outside cutscenes) or the
 /// switch-on count reset; infrared vision; radiosity (bypass limit or the timecycle's); rain grain;
-/// grain; heat haze; underwater ripple; CCTV; the photo.
+/// grain; heat haze; underwater ripple; CCTV.ptr().addr(); the photo.
 ///
 /// Bytes over gta-reversed: the speed-FX nitro value `2 * dot * (gas + 1)` is capped at 1.0; with
 /// `m_bHeatHazeFX` set, or with heat haze / FX heat haze and underwaterness >= start,
@@ -216,7 +245,7 @@ pub fn post_effects_render() {
     rw_render_state_set(2, 3);
     let cam = g::<GPtr<u8>>(SCENE_CAMERA).read();
     rw_camera_end_update(cam);
-    rw_raster_push_context(g::<GPtr<u8>>(RASTER_FRONT_BUFFER).read());
+    rw_raster_push_context(RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read());
     let cam = g::<GPtr<u8>>(SCENE_CAMERA).read();
     rw_raster_render_fast(rd::<GPtr<u8>>(cam, 0x60), 0, 0);
     rw_raster_pop_context();
@@ -242,7 +271,7 @@ pub fn post_effects_render() {
         }
     }
     for b in &mut c[0..3] {
-        *b = ftol32(xi(i32::from(*b)).fmul_m(gf(LA_RIOTS_LIGHT_MULT))) as u8;
+        *b = ftol32(xi(i32::from(*b)).fmul_m(LA_RIOTS_LIGHT_MULT.get())) as u8;
     }
 
     let factor = if !find_player_ped(-1).is_null() {
@@ -276,7 +305,7 @@ pub fn post_effects_render() {
     if COLOR_ENABLE.get() != 0 {
         colour_filter(u32::from_le_bytes([c[0], c[1], c[2], c[3]]), u32::from_le_bytes([c[4], c[5], c[6], c[7]]));
     }
-    if gb(DARKNESS_FILTER) != 0 && gb(NIGHT_VISION) == 0 && gb(INFRARED_VISION) == 0 {
+    if DARKNESS_FILTER.get() != 0 && gb(NIGHT_VISION) == 0 && gb(INFRARED_VISION) == 0 {
         darkness_filter(DARKNESS_ALPHA.ptr().cast::<u32>().read());
         radiosity(gd(0x8d_50f8), 0, 2, 0xff);
     }
@@ -290,13 +319,13 @@ pub fn post_effects_render() {
     SPEED_FX_MANUAL.set(0);
     SPEED_FX_USER_FRAME.set(1);
     let in_cut = u8::from(CUTSCENE_RUNNING.get() != 0 || CUTSCENE_PROCESSING.get() != 0);
-    g::<u8>(IN_CUTSCENE).write(in_cut);
+    IN_CUTSCENE.set(in_cut);
     let mut in_cut = in_cut;
     if gb(NIGHT_VISION) != 0 {
         if in_cut == 0 {
             night_vision(gd(0x8d_50ac));
             grain(gd(0x8d_50a8), 1);
-            in_cut = gb(IN_CUTSCENE);
+            in_cut = IN_CUTSCENE.get();
         }
     } else {
         // m_fNightVisionSwitchOnFXCount = m_fNightVisionSwitchOnFXTime
@@ -306,7 +335,7 @@ pub fn post_effects_render() {
         infrared_vision(gd(0x8d_50cc), gd(0x8d_50d0));
         grain(gd(0x8d_50b4), 1);
     }
-    if RADIOSITY.get() != 0 && gb(DARKNESS_FILTER) == 0 {
+    if RADIOSITY.get() != 0 && DARKNESS_FILTER.get() == 0 {
         // CTimeCycle::m_CurrentColours.m_nHighLightMinIntensity (0xB7C53C) or m_RadiosityIntensityLimit
         let limit = if RADIOSITY_BYPASS.get() == 0 { gd(0xb7_c53c) } else { gd(0x8d_5114) };
         radiosity(limit, gd(0x8d_510c), gd(0x8d_5110), gd(0x8d_5118));
@@ -318,7 +347,7 @@ pub fn post_effects_render() {
     }
     heat_haze();
     under_water();
-    if gb(CCTV) != 0 {
+    if CCTV.get() != 0 {
         cctv();
     }
     photo();
@@ -366,11 +395,11 @@ fn speed_fx_block() {
 /// camera at z <= 900.
 fn rain_grain() {
     let mut cur = CURRENT_STRENGTH.get();
-    if gb(RAIN_ENABLE) == 0 && cur == 0 {
+    if RAIN_ENABLE.get() == 0 && cur == 0 {
         return;
     }
     // 128 (0x858BF4)
-    let r = x(gf(WEATHER_RAIN)).fmul_m(k(0x4300_0000));
+    let r = x(RAIN.get()).fmul_m(k(0x4300_0000));
     if !jp(xi(CURRENT_STRENGTH.get()), r, 0x5) {
         cur = cur.wrapping_add(1);
         CURRENT_STRENGTH.set(cur);
@@ -399,7 +428,7 @@ fn rain_grain() {
 fn heat_haze() {
     let start = || x(WATER_FX_START.get());
     let uw = || x(UNDER_WATERNESS.get());
-    if gb(HEAT_HAZE_FX) != 0 {
+    if HEAT_HAZE_FX.get() != 0 {
         heat_haze_fx(0x3f80_0000, 0);
         return;
     }
@@ -469,10 +498,10 @@ fn under_water() {
 /// `SetDir("")`; the timer resumed; the snapshot started unless the menu opens next frame; the three
 /// photo flags cleared.
 fn photo() {
-    let mut take = gb(TAKE_PHOTO);
+    let mut take = TAKE_PHOTO.get();
     if take != 0 && MENU_SAVE_DONE.get() != 0 {
         take = 0;
-        g::<u8>(TAKE_PHOTO).write(0);
+        TAKE_PHOTO.set(0);
         SAVE_PHOTO_FROM_SCRIPT.set(0);
     }
     if WAIT_FOR_ONE_FRAME.get() == 0 {
@@ -513,7 +542,7 @@ fn photo() {
         SNAPSHOT_FRAMES.set(0);
     }
     SAVE_TO_GALLERY.set(0);
-    g::<u8>(TAKE_PHOTO).write(0);
+    TAKE_PHOTO.set(0);
     SAVE_PHOTO_FROM_SCRIPT.set(0);
 }
 

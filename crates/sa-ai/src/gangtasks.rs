@@ -16,11 +16,16 @@ use sa_core::views::Entity;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::rdata::THREE;
+use sa_core::rdata::ZERO_POINT_040000003;
+use sa_core::rdata::NINE_AT_86F838;
+use crate::globals::STR_GANGS;
+use sa_core::rdata::ONE_AT_86FC2C;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
-/// `g_ikChainMan`
-const IK_CHAIN_MAN: usize = 0xC15448;
-/// `"gangs"` (anim block name)
-const STR_GANGS: u32 = 0x86F92C;
 /// `CAnimManager::ms_aAnimBlocks` +0x10 (`bLoaded`), stride 0x20.
 const ANIM_BLOCK_LOADED: u32 = 0xB5D4B0;
 
@@ -31,7 +36,7 @@ use sa_world::world::common::entity_pos as ent_pos;
 /// `(float)(rand() & 0xFFFF) * 3.0517578e-05f [0x858B14] * k` (fild, fmul, fmul) then `_ftol`.
 fn rand_scaled(site: u32, k_addr: usize) -> i32 {
     let r = at_site(site, rand) & 0xFFFF;
-    ftol32(xi(r).fmul_m(c(0x858B14)).fmul_m(c(k_addr)))
+    ftol32(xi(r).fmul_m(ONE_OVER_32768.get()).fmul_m(c(k_addr)))
 }
 
 use crate::bindings::be_in_couple_abort_arm_ik;
@@ -125,7 +130,7 @@ impl TaskComplexGangLeader {
         let sub = || self.sub_task().get().ptr();
         if !sub().is_null() && (v_task_type(sub()) == 0xCB || v_task_type(sub()) == 0x1AA) {
             let r = at_site(0x65E049, rand) & 0xFFFF;
-            let rk = xi(r).fmul_m(c(0x858B14));
+            let rk = xi(r).fmul_m(ONE_OVER_32768.get());
             let idx = ftol32(xi(n).fmul(rk));
             let m = membership_get_member(membership(), idx);
             if !m.is_null() {
@@ -133,8 +138,8 @@ impl TaskComplexGangLeader {
                 if mem.is_null() {
                     return GPtr::NULL;
                 }
-                let b = g::<u32>(0x86FC80).read();
-                let a = g::<u32>(0x86FC7C).read();
+                let b = HEADING_B.get();
+                let a = HEADING_A.get();
                 return turn_to_face_entity_ctor(mem, m, a, b);
             }
         }
@@ -202,7 +207,7 @@ pub fn gang_leader_should_load_gang_anims() -> u8 {
         let vy = x(rd::<f32>(v, 0x48));
         let vx = x(rd::<f32>(v, 0x44));
         let sum = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
-        if !sum.fcom(x(c(0x863244))).test_any(0x41) {
+        if !sum.fcom(x(ZERO_POINT_040000003.get())).test_any(0x41) {
             return 0;
         }
     }
@@ -267,10 +272,10 @@ impl TaskGangHasslePed {
         let hi = self.rnd_max().read();
         let lo = self.rnd_min().read();
         let k = xi(r1).fmul_m(ONE_OVER_32767.get());
-        let radius = f32_of(k.fdouble().fadd_m(c(0x858B3C)));
+        let radius = f32_of(k.fdouble().fadd_m(THREE.get()));
         let r2 = at_site(0x6643D2, rand) & 0xFFFF;
         let now = sa_core::timer::TIME_MS.get();
-        let f = xi(r2).fmul_m(c(0x858B14));
+        let f = xi(r2).fmul_m(ONE_OVER_32768.get());
         self.time().write(now as i32);
         let n = ftol32(xi(hi.wrapping_sub(lo)).fmul(f));
         self.some_random_shit().write(n.wrapping_add(lo));
@@ -280,7 +285,7 @@ impl TaskGangHasslePed {
             return GPtr::NULL;
         }
         let c30 = g::<u32>(0x86FC30).read();
-        let r = f32_of(x(c(0x86FC2C)).fmul_m(radius));
+        let r = f32_of(x(ONE_AT_86FC2C.get()).fmul_m(radius));
         let c28 = g::<u32>(0x86FC28).read();
         seek_entity_standard_ctor(
             mem,
@@ -428,7 +433,7 @@ impl TaskComplexSignalAtPed {
         }
         ped_stop_playing_hand_signal(ped);
         ik_look_at(
-            g(IK_CHAIN_MAN),
+            G_IK_CHAIN_MAN.ptr().cast(),
             GPtr::from_addr(0x86FAB8),
             ped,
             self.ped_to_signal_at().get().ptr(),
@@ -445,8 +450,8 @@ impl TaskComplexSignalAtPed {
         if mem.is_null() {
             return GPtr::NULL;
         }
-        let b = g::<u32>(0x86FC80).read();
-        let a = g::<u32>(0x86FC7C).read();
+        let b = HEADING_B.get();
+        let a = HEADING_A.get();
         turn_to_face_entity_ctor(mem, self.ped_to_signal_at().get().ptr(), a, b)
     }
 }
@@ -458,7 +463,7 @@ impl TaskComplexSignalAtPed {
     fn gang_anims_stream(self, off: isize) {
         if rd::<u8>(self.ptr(), off) == 0 {
             if should_load_gang_anims() != 0 {
-                let idx = anim_get_block_index(GPtr::from_addr(STR_GANGS as usize));
+                let idx = anim_get_block_index(STR_GANGS.ptr().cast());
                 if g::<u8>((idx as u32).wrapping_shl(5).wrapping_add(ANIM_BLOCK_LOADED) as usize).read() == 1 {
                     anim_add_block_ref(idx);
                     wr::<u8>(self.ptr(), off, 1);
@@ -467,7 +472,7 @@ impl TaskComplexSignalAtPed {
                 }
             }
         } else if should_load_gang_anims() == 0 {
-            anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+            anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
             wr::<u8>(self.ptr(), off, 0);
         }
     }
@@ -585,7 +590,7 @@ impl TaskComplexGangFollower {
             let dy = x(rd::<f32>(p, 4)).fsub_m(self.ped_posn().y().read());
             let dz = x(rd::<f32>(p, 8)).fsub_m(self.ped_posn().z().read());
             let sum = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-            let far = !sum.fcom(x(c(0x86F838))).test_any(0x41);
+            let far = !sum.fcom(x(NINE_AT_86F838.get())).test_any(0x41);
             if far || self.flags().read() & 0x10 == 0 {
                 let p = ent_pos(leader);
                 self.ped_posn().x().bits().write(rd::<u32>(p, 0));
@@ -645,7 +650,7 @@ impl TaskComplexGangFollower {
                 GPtr::NULL
             } else {
                 let c30 = g::<u32>(0x86FC30).read();
-                let r = x(c(0x86FC2C)).fmul_m(HALF.get());
+                let r = x(ONE_AT_86FC2C.get()).fmul_m(HALF.get());
                 let c830 = g::<u32>(0x86F830).read();
                 seek_entity_xy_offset_ctor(
                     mem,
@@ -801,8 +806,8 @@ pub fn partner_control_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
     }
     ped_drop_held_entity(ped, 1);
     v_partner_stream_required_anims(this);
-    if ik_is_looking(g(IK_CHAIN_MAN), ped) != 0 {
-        ik_abort_look_at(g(IK_CHAIN_MAN), ped, 0x1F4);
+    if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), ped) != 0 {
+        ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), ped, 0x1F4);
     }
     GPtr::<u8>::from(task_complex_partner.sub_task().read())
 }

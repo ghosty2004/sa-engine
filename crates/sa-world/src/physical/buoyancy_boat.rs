@@ -19,13 +19,17 @@ orig! {
     fn find_water_level_norm_call(b: GPtr<u8>, initial: GPtr<u8>, offset: GPtr<u8>, state: GPtr<u32>, normal: GPtr<u8>) = thiscall 0x6C28C0 => super::buoyancy::find_water_level_norm;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static NORMAL_BIAS @ 0x8D3384: f32 = 2.0;
+}
+
 /// `fPointVolMultiplier` tables (3x3 floats, `[y][x]`): speed boats 0x8D335C, dinghies 0x8D3338, the
 /// sail boat 0x8D3314, others 0x8D32CC; the normal's z bias 2.0 (0x8D3384, `.data`).
 const VOL_SPEED: usize = 0x8D_335C;
 const VOL_DINGHY: usize = 0x8D_3338;
 const VOL_SAIL: usize = 0x8D_3314;
 const VOL_DEFAULT: usize = 0x8D_32CC;
-const NORMAL_BIAS: usize = 0x8D_3384;
 
 use sa_core::field::gf;
 use crate::views::Vehicle;
@@ -78,13 +82,13 @@ pub fn process_buoyancy_boat(this: GPtr<u8>, veh: Vehicle, buoyancy: f32, turn_p
             let mut n = CVector { x: 0.0, y: 0.0, z: 1.0 };
             let mut state = 0u32;
             find_water_level_norm_call(this, this.byte_add(0x58), vp(&mut point), GPtr::from_raw(&mut state), vp(&mut n));
-            let bias = gf(NORMAL_BIAS);
+            let bias = NORMAL_BIAS.get();
             let a = x(bias).fmul_m(0.0);
             let a32 = a.to_f32();
             let nx = a.fadd_m(n.x);
             let ny = x(a32).fadd_m(n.y);
-            let nz = x(gf(NORMAL_BIAS)).fadd_m(n.z).to_f32();
-            let third = x(gf(NORMAL_BIAS)).fadd_m(1.0).fdivr_m(1.0).to_f32();
+            let nz = x(NORMAL_BIAS.get()).fadd_m(n.z).to_f32();
+            let third = x(NORMAL_BIAS.get()).fadd_m(1.0).fdivr_m(1.0).to_f32();
             n.x = nx.fmul_m(third).to_f32();
             n.y = ny.fmul_m(third).to_f32();
             n.z = x(nz).fmul_m(third).to_f32();

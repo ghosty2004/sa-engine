@@ -10,9 +10,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
-/// `g_ikChainMan` (0xC15448)
-const IK_CHAIN_MAN: usize = 0xC15448;
 /// `""` (0x858B54): the chain name
 const STR_EMPTY: usize = 0x858B54;
 
@@ -37,7 +36,7 @@ impl TaskSimpleIkLookAt {
     pub fn create_ik_chain(self, ped: Ped) -> u8 {
         self.pivot_bone().write(4);
         let c = ik_manager_add_ik_chain(
-            g::<u8>(IK_CHAIN_MAN),
+            G_IK_CHAIN_MAN.ptr().cast::<u8>(),
             g::<u8>(STR_EMPTY).addr() as u32,
             0,
             ped,
@@ -76,7 +75,7 @@ impl TaskSimpleIkPointArm {
         let idx = u32::from((self.arm().read() as u32) != 0) + 1;
         self.pivot_bone().write(4);
         let c = ik_manager_add_ik_chain(
-            g::<u8>(IK_CHAIN_MAN),
+            G_IK_CHAIN_MAN.ptr().cast::<u8>(),
             g::<u8>(STR_EMPTY).addr() as u32,
             idx,
             ped,
@@ -207,7 +206,7 @@ impl TaskSimpleIkChain {
             return 0;
         }
         if self.duration().read() != -1 && now > self.end_time().read() {
-            ik_manager_remove_ik_chain(g::<u8>(IK_CHAIN_MAN), chain);
+            ik_manager_remove_ik_chain(G_IK_CHAIN_MAN.ptr().cast::<u8>(), chain);
             self.ik_chain().clear();
             return 1;
         }
@@ -256,7 +255,7 @@ impl TaskSimpleIkChain {
            note = "the IK chain pool is heap memory")]
     pub fn create_ik_chain(self, ped: Ped) -> u32 {
         let c = ik_manager_add_ik_chain(
-            g::<u8>(IK_CHAIN_MAN),
+            G_IK_CHAIN_MAN.ptr().cast::<u8>(),
             g::<u8>(STR_EMPTY).addr() as u32,
             3,
             ped,

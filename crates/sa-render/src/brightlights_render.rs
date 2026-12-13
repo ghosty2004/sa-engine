@@ -19,6 +19,7 @@ use sa_world::bindings::rw_im3d_transform;
 use sa_core::bindings::little_test;
 use sa_world::bindings::rw_im3d_end;
 use crate::birds_render::TEMP_INDICES_STORED;
+use crate::pointlights::NUM_BRIGHT_LIGHTS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -31,8 +32,6 @@ orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// `CBrightLights::NumBrightLights` and the array.
-const NUM_LIGHTS: usize = 0xC7_C6FC;
 const LIGHTS: usize = 0xC7_CB58;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
@@ -69,7 +68,7 @@ fn wf(p: GPtr<u8>, off: isize, v: X87) {
        recs = "grove-walk",
        note = "fsin/fcos for the fans; rand at 0x724265; writes TempBufferRenderVertices / aTempBufferIndices")]
 pub fn render() {
-    if g::<u32>(NUM_LIGHTS).read() == 0 {
+    if NUM_BRIGHT_LIGHTS.get() == 0 {
         return;
     }
     rw_render_state_set(0xC, 1);
@@ -80,7 +79,7 @@ pub fn render() {
     rw_render_state_set(0x14, 1);
     TEMP_INDICES_STORED.set(0);
     g::<u32>(TEMP_VERTICES_STORED).write(0);
-    if (g::<u32>(NUM_LIGHTS).read() as i32) > 0 {
+    if (NUM_BRIGHT_LIGHTS.get() as i32) > 0 {
         let (mut red, mut green, mut blue) = (0u8, 0u8, 0u8); // bl, [esp+0x12], [esp+0x13]
         let mut i: i32 = 0;
         loop {
@@ -168,7 +167,7 @@ pub fn render() {
                 _ => {}
             }
             i += 1;
-            if i >= g::<i32>(NUM_LIGHTS).read() {
+            if i >= NUM_BRIGHT_LIGHTS.ptr().cast::<i32>().read() {
                 break;
             }
         }
@@ -183,7 +182,7 @@ pub fn render() {
         }
     }
     rw_render_state_set(0xC, 0);
-    g::<u32>(NUM_LIGHTS).write(0);
+    NUM_BRIGHT_LIGHTS.set(0);
 }
 
 /// This module's registrations.

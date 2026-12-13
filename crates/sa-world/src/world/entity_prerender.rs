@@ -14,20 +14,23 @@ use crate::collision::mvpc_coll1::local;
 use crate::physical::shared::pos_ptr;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
+use crate::globals::SHADOW_STRENGTH;
+use crate::globals::CORONA_TEXTURES;
+use crate::globals::SHADOW_PED_TEX;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `fDistToNearestTree`
+    pub(crate) static DIST_TO_NEAREST_TREE @ 0x8D0A20: f32 = 999999.9;
+}
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CObject::fDistToNearestTree` (0x8D0A20, f32)
-const DIST_TO_NEAREST_TREE: usize = 0x8D0A20;
 /// `TheCamera` + 0x974 (0xB6F99C): the camera vector the motion-blur streaks are offset by
 const CAM_VEC_B6F99C: u32 = 0xB6F99C;
-/// int16 at 0xB7C4E8: the shadow intensity of the 0x8CD638 model's shadow (low byte used as r/g/b)
-const SHADOW_STRENGTH: usize = 0xB7C4E8;
 /// shadow textures (`RwTexture*`) at 0xC403F4 (spot light) / 0xC403E4 (car-like) and the corona
 /// texture at 0xC3E000
 const TEX_SHADOW_LIGHT: usize = 0xC403F4;
-const TEX_SHADOW_CAR: usize = 0xC403E4;
-const TEX_CORONA: usize = 0xC3E000;
 
 // `.rdata` constants (bits)
 const K_1_16: u32 = 0x3D800000; // 0x858620
@@ -182,7 +185,7 @@ pub fn pre_render(this: GPtr<u8>) {
             let dy = x(rd::<f32>(c, 4)).fsub_m(rd::<f32>(p, 4));
             let dx = x(rd::<f32>(c, 0)).fsub_m(rd::<f32>(p, 0));
             let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
-            let gp = g::<f32>(DIST_TO_NEAREST_TREE);
+            let gp = DIST_TO_NEAREST_TREE.ptr();
             if x(gp.read()).fcom(d).test_parity(5) {
                 gp.write(d.to_f32());
             }
@@ -267,11 +270,11 @@ fn object_effects(this: GPtr<u8>) {
             return;
         }
         let mut pos = v3(pos_ptr(this));
-        let w = g::<u16>(SHADOW_STRENGTH).read();
+        let w = SHADOW_STRENGTH.ptr().cast::<u16>().read();
         let c = u32::from(w & 0xFF);
         // EAX = the position's z dword with its low word replaced by the strength
         let intensity = (pos[2] & 0xFFFF_0000) | u32::from(w);
-        store_shadow(1, GPtr::from_addr((g::<u32>(TEX_SHADOW_CAR).read()) as usize), local(&mut pos), F_0_4, 0, 0, F_M0_4, intensity, c, c, c, F_20, 0,
+        store_shadow(1, GPtr::from_addr((SHADOW_PED_TEX.get()) as usize), local(&mut pos), F_0_4, 0, 0, F_M0_4, intensity, c, c, c, F_20, 0,
             F_1, GPtr::NULL, 0);
         return;
     }
@@ -282,7 +285,7 @@ fn object_effects(this: GPtr<u8>) {
             return;
         }
         let mut pos = v3(pos_ptr(this));
-        store_shadow(1, GPtr::from_addr((g::<u32>(TEX_SHADOW_CAR).read()) as usize), local(&mut pos), F_2, 0, 0, F_M2, 0x80, 0x80, 0x80, 0x80,
+        store_shadow(1, GPtr::from_addr((SHADOW_PED_TEX.get()) as usize), local(&mut pos), F_2, 0, 0, F_M2, 0x80, 0x80, 0x80, 0x80,
             K_50, 0, F_1, GPtr::NULL, 0);
         return;
     }
@@ -307,7 +310,7 @@ fn missile_effects(this: GPtr<u8>) {
     let lb = bits(x(r).fmul_m(f32::from_bits(K_0_6)));
     let lg = bits(x(r).fmul_m(f32::from_bits(K_0_8)));
     add_light(0, f32::from_bits(pos[0]), f32::from_bits(pos[1]), f32::from_bits(pos[2]), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0), f32::from_bits(F_8), f32::from_bits(r.to_bits()), f32::from_bits(lg), f32::from_bits(lb), 0, 1, GPtr::NULL);
-    let ctex = g::<u32>(TEX_CORONA).read();
+    let ctex = CORONA_TEXTURES.ptr().cast::<u32>().read();
     let size = bits(x(r).fmul_m(f32::from_bits(K_6)));
     let cb = ftol32(x(r).fmul_m(f32::from_bits(K_190))) as u32;
     let cg = ftol32(x(r).fmul_m(f32::from_bits(K_220))) as u32;
@@ -331,7 +334,7 @@ fn flare_effects(this: GPtr<u8>) {
     let mb = m.to_bits();
     add_light(0, f32::from_bits(pos[0]), f32::from_bits(pos[1]), f32::from_bits(pos[2]), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0), f32::from_bits(F_32), f32::from_bits(mb), f32::from_bits(mb), f32::from_bits(mb), 0, 1, GPtr::NULL);
     let c = ftol32(x(m).fmul_m(f32::from_bits(K_255))) as u32;
-    let ctex = g::<u32>(TEX_CORONA).read();
+    let ctex = CORONA_TEXTURES.ptr().cast::<u32>().read();
     let size = bits(x(m).fmul_m(f32::from_bits(K_6)));
     register_corona(this.addr() as u32, GPtr::NULL, c, c, c, 0xFF, local(&mut pos), f32::from_bits(size).to_bits(), f32::from_bits(F_300).to_bits(), ctex, 0, 1, 0, 0, f32::from_bits(0).to_bits(), 0, f32::from_bits(F_1_5).to_bits(), 0, f32::from_bits(F_15).to_bits(), 0, 0);
 }

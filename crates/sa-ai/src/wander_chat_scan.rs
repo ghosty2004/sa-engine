@@ -21,6 +21,8 @@ use sa_world::bindings::vector_magnitude_sqr;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use crate::bindings::ctor_4aecd0 as event_chat_partner_ctor;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ZERO_POINT_040000003;
+use sa_core::rdata::TEN_AT_86FCD4;
 orig! {
     /// `SurfaceInfos_c::IsPavement(uint32 surface)` (0x55E7F0, `ret 4`)
     fn surface_is_pavement(si: GPtr<u8>, surface: u32) -> u8 = thiscall 0x55E7F0 => unported;
@@ -33,12 +35,7 @@ const SURFACE_INFOS: usize = 0xB79538;
 /// `CWorld::PlayerInFocus` (byte, 0xB7CD74) and `CWorld::Players[i].m_pPed` (0xB7CD98, stride 0x190)
 const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 const PLAYERS_PED: u32 = 0xB7CD98;
-/// The player vehicle speed² above which nobody starts chatting (0x863244)
-const K_PLAYER_SPEED_SQ: usize = 0x863244;
-/// The chat range (0x86FCD4; squared on the x87)
-const K_CHAT_RANGE: usize = 0x86FCD4;
 
-use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
 use crate::views::{PedIntelligence, TaskComplexWanderStandard};
@@ -80,7 +77,7 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u32>(player, 0x46C) & 0x100 != 0 && !veh.is_null() {
         let (vx, vy, vz) = (x(rd::<f32>(veh, 0x44)), x(rd::<f32>(veh, 0x48)), x(rd::<f32>(veh, 0x4C)));
         let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
-        if !s.fcom(x(k(K_PLAYER_SPEED_SQ))).test_any(0x41) {
+        if !s.fcom(x(ZERO_POINT_040000003.get())).test_any(0x41) {
             return 0;
         }
     }
@@ -123,7 +120,7 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
         let opos = entity_pos(other);
         vector_difference(d_p, opos, ped_pos);
         let m2 = X87::from_f64_exact(vector_magnitude_sqr(d_p.cast::<u8>()).to_f64());
-        let r = k(K_CHAT_RANGE);
+        let r = TEN_AT_86FCD4.get();
         if x(r).fmul_m(r).fcom(m2).test_any(0x41) {
             continue;
         }

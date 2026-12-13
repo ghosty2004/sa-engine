@@ -41,25 +41,23 @@ pub use sa_world::bindings::vec_mul_assign as vector_scale_assign;
 use sa_pop::globals::CHAIR_MULT_Y;
 use sa_pop::globals::CHAIR_MULT_X;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use sa_pop::globals::EXTINGUISHER_AIM_ANGLE;
+use crate::globals::DRIVEBY_TURN;
+use crate::globals::DRIVEBY_HEADING;
+use crate::data::MOUSE_ACCEL_VERTICAL;
+use sa_core::platform::ASPECT_RATIO;
 
 /// CRT `_CIacos` (0x822380): operand and result in ST0.
 const CI_ACOS: usize = 0x822380;
 /// The aim type table (7 f32 per row, `.data`): +0 baseDist, +4 distScale, +8 alphaDistMul,
 /// +0xC alphaDefault, +0x10 zOffset, +0x14 alphaMax, +0x18 alphaMin.
 const AT: usize = 0x8CC4C0;
-/// The script heading step (0xA44498) and its target (0xA4449C).
-const SCRIPT_STEP: usize = 0xA44498;
-const SCRIPT_HEADING: usize = 0xA4449C;
 /// `TheCamera` fields and other globals.
 const TRANSITION_STATE: usize = 0xB6F080;
 const CAMERA_TARGET: usize = 0xB6F980;
-const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
-const ASPECT_RATIO: usize = 0xC3EFA4;
 const TIME_STEP: usize = 0xB7CB5C;
-/// `CWeapon::ms_fExtinguisherAimAngle` (0x8D610C)
-const EXTINGUISHER_AIM_ANGLE: usize = 0x8D610C;
 
 /// `.rdata` constants (bits; the address in the comment).
 const K_1: u32 = 0x3F80_0000; // [0x858624], [0x862F1C]
@@ -273,7 +271,7 @@ impl Cam {
             f.fsub_m(d(CHAIR_MULT_Y.ptr().addr()));
             f.fadd_st(0);
             f.fld(k(K_1));
-            f.fdiv_m(d(ASPECT_RATIO));
+            f.fdiv_m(d(ASPECT_RATIO.ptr().addr()));
             f.fmulp(1);
             f.fmulp(1);
             f.fld1();
@@ -521,7 +519,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
             f.fsubr_m(rd(this, 0xAC));
             wr::<f32>(this, 0xAC, f.fst());
             if rd::<i32>(active_weapon(ped), 0) == 0x2A {
-                f.fadd_m(d(EXTINGUISHER_AIM_ANGLE));
+                f.fadd_m(d(EXTINGUISHER_AIM_ANGLE.ptr().addr()));
                 wr::<f32>(this, 0xAC, f.fstp());
             } else {
                 f.fstp_st(0);
@@ -532,13 +530,13 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
 
 /// 0x521BBB: the script's heading step (`[0xA44498]` per frame toward `[0xA4449C]`).
 fn script_heading_step(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
-    f.fld(d(SCRIPT_STEP));
+    f.fld(d(DRIVEBY_TURN.ptr().addr()));
     f.fcomp_m(K_0.get());
     if f.jne(0x41) {
         return;
     }
     f.fld(rd(this, 0xBC));
-    f.fsub_m(d(SCRIPT_HEADING));
+    f.fsub_m(d(DRIVEBY_HEADING.ptr().addr()));
     f.fcom_m(K_0.get());
     if !f.jp(0x5) {
         f.fadd_m(K_2PI.get());
@@ -546,26 +544,26 @@ fn script_heading_step(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(K_2PI.get());
     f.fsub_st(1);
     wr::<f32>(b, 0x28, f.fstp());
-    f.fcom_m(d(SCRIPT_STEP));
+    f.fcom_m(d(DRIVEBY_TURN.ptr().addr()));
     let snap = !f.jp(0x5) || {
         f.fld(rd(b, 0x28));
-        f.fcomp_m(d(SCRIPT_STEP));
+        f.fcomp_m(d(DRIVEBY_TURN.ptr().addr()));
         !f.jp(0x5)
     };
     if snap {
-        let h = g::<u32>(SCRIPT_HEADING).read();
+        let h = DRIVEBY_HEADING.get();
         f.fstp_st(0);
         wr::<u32>(this, 0xBC, h);
-        g::<u32>(SCRIPT_STEP).write(0);
+        DRIVEBY_TURN.set(0);
         return;
     }
     f.fcomp_m(rd(b, 0x28));
     if !f.jne(0x41) {
-        f.fld(d(SCRIPT_STEP));
+        f.fld(d(DRIVEBY_TURN.ptr().addr()));
         f.fadd_m(rd(this, 0xBC));
     } else {
         f.fld(rd(this, 0xBC));
-        f.fsub_m(d(SCRIPT_STEP));
+        f.fsub_m(d(DRIVEBY_TURN.ptr().addr()));
     }
     wr::<f32>(this, 0xBC, f.fstp());
 }
@@ -851,7 +849,7 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usi
         f.fmul_m(K_4.get());
         wr::<u32>(b, 0x2C, g::<u32>(MOUSE_X).read());
         f.fmul_st(1);
-        f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
+        f.fmul_m(d(MOUSE_ACCEL_VERTICAL.ptr().addr()));
         f.fld(rd(b, 0x2C));
         f.fmul_m(K_M2_5.get());
         f.fmul_st(2);
@@ -1383,7 +1381,7 @@ impl Camera {
         f.fadd_st(0);
         f.fmulp(1);
         f.fld(rdata::ONE.get());
-        f.fdiv_m(d(ASPECT_RATIO));
+        f.fdiv_m(d(ASPECT_RATIO.ptr().addr()));
         f.fmulp(1);
         f.fld1();
         fpatan(&mut f);
@@ -1421,7 +1419,7 @@ impl Camera {
         f.fsub_m(d(CHAIR_MULT_Y.ptr().addr()));
         f.fadd_st(0);
         f.fld(k(K_1));
-        f.fdiv_m(d(ASPECT_RATIO));
+        f.fdiv_m(d(ASPECT_RATIO.ptr().addr()));
         let src = out_source;
         let dir = out_target;
         copy3(src, cam.ptr().byte_add(0x19C));

@@ -35,6 +35,18 @@ use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
 use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::THREE;
+use sa_core::rdata::ONE_OVER_200;
+use sa_core::rdata::ONE_HUNDREDTH;
+use crate::globals::FRAMES_ACTIVE;
+use crate::globals::ALLOW_LOOK_AROUND;
+use crate::globals::FIXED_Z;
+use crate::globals::FIXED_Y;
+use crate::globals::FIXED_X;
+use sa_core::shared_globals::THE_CAMERA_RW;
+use crate::globals::VIDEO_CAM;
+use crate::globals::LIFT_CAM;
+use sa_core::shared_globals::INTERPOLATION_VALUE;
 
 orig! {
     /// `CBulletTraces::Init()` (0x721D50)
@@ -49,9 +61,24 @@ orig! {
     fn extract_train_update_data(block: GPtr<u8>, veh: GPtr<u8>, t: f32) = thiscall 0x45CDB0 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `bIsUsingRemoteCar`
+    pub(crate) static IS_USING_REMOTE_CAR @ 0x97F66D: u8 = 0;
+    /// `CameraFocus`
+    pub(crate) static FOCUS_Z @ 0x97F670: f32 = 0.0;
+    pub(crate) static FOCUS_Y @ 0x97F674: f32 = 0.0;
+    pub(crate) static FOCUS_X @ 0x97F678: f32 = 0.0;
+    /// `playerCameraDistance`
+    pub(crate) static LOOK_DISTANCE @ 0x97FAD4: f32 = 0.0;
+    /// `viewAngle`
+    pub(crate) static LOOK_VIEW_ANGLE @ 0x97FAD8: f32 = 0.0;
+    /// `playerCameraDirAngle`
+    pub(crate) static LOOK_DIR_ANGLE @ 0x97FADC: f32 = 0.0;
+}
+
 /// `TheCamera` and its `m_pRwCamera` (+0x954).
 const THE_CAMERA: usize = 0xB6_F028;
-const RW_CAMERA: usize = 0xB6_F97C;
 /// `TheCamera.m_mCameraMatrix` rows: right, forward, up, position.
 const CAM_RIGHT: usize = 0xB6_F99C;
 const CAM_FORWARD: usize = 0xB6_F9AC;
@@ -59,23 +86,13 @@ const CAM_UP: usize = 0xB6_F9BC;
 const CAM_POS: usize = 0xB6_F9CC;
 /// `TheCamera.m_vecGameCamPos`.
 const GAME_CAM_POS: usize = 0xB6_F930;
-/// `CReplay::CameraFocus` x / y / z (stored in that descending order).
-pub const FOCUS_X: usize = 0x97_F678;
-pub const FOCUS_Y: usize = 0x97_F674;
-pub const FOCUS_Z: usize = 0x97_F670;
-/// `CReplay::CameraFixed` x / y / z.
-const FIXED_X: usize = 0x97_FB2C;
-const FIXED_Y: usize = 0x97_FB28;
-const FIXED_Z: usize = 0x97_FB24;
 /// `CReplay::CameraMode` (u8; 1 top-down, 2 fixed).
 const CAMERA_MODE: usize = 0x97_FB30;
-/// `CReplay::bIsUsingRemoteCar`.
-pub const IS_USING_REMOTE_CAR: usize = 0x97_F66D;
 const FIFTEEN: usize = 0x85_8B48;
 
 /// The RW frame of `TheCamera.m_pRwCamera`.
 pub fn camera_frame() -> GPtr<u8> {
-    rd::<GPtr<u8>>(g::<GPtr<u8>>(RW_CAMERA).read(), 4)
+    rd::<GPtr<u8>>(THE_CAMERA_RW.get(), 4)
 }
 
 /// The camera matrix rows copied into the RW modelling matrix (`CMatrix` forward is RW's at, up is RW's up).
@@ -127,7 +144,7 @@ pub fn look_at_rows(to: [f32; 3], from: [f32; 3]) -> ([f32; 3], [f32; 3], [f32; 
 }
 
 fn focus() -> [f32; 3] {
-    [g::<f32>(FOCUS_X).read(), g::<f32>(FOCUS_Y).read(), g::<f32>(FOCUS_Z).read()]
+    [FOCUS_X.get(), FOCUS_Y.get(), FOCUS_Z.get()]
 }
 
 /// `CReplay::ProcessReplayCamera()` (0x45D060, cdecl). Top-down (mode 1): the camera 15 above the focus, forward
@@ -148,10 +165,10 @@ pub fn process_replay_camera() {
             camera_matrix_to_rw(frame.byte_add(0x10));
         }
         2 => {
-            for (dst, src) in [(CAM_POS, FIXED_X), (CAM_POS + 4, FIXED_Y), (CAM_POS + 8, FIXED_Z)] {
+            for (dst, src) in [(CAM_POS, FIXED_X.ptr().addr()), (CAM_POS + 4, FIXED_Y.ptr().addr()), (CAM_POS + 8, FIXED_Z.ptr().addr())] {
                 g::<u32>(dst).write(g::<u32>(src).read());
             }
-            let fixed = [g::<f32>(FIXED_X).read(), g::<f32>(FIXED_Y).read(), g::<f32>(FIXED_Z).read()];
+            let fixed = [FIXED_X.get(), FIXED_Y.get(), FIXED_Z.get()];
             let (forward, up, right) = look_at_rows(focus(), fixed);
             write3(CAM_FORWARD, forward);
             write3(CAM_UP, up);
@@ -341,7 +358,7 @@ pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, 
             7 => {
                 OLD_WEATHER_TYPE.set((u16::from(rd::<u8>(packet, 1))) as i16);
                 NEW_WEATHER_TYPE.set((u16::from(rd::<u8>(packet, 2))) as i16);
-                g::<u32>(0xC8_130C).write(rd::<u32>(packet, 4));
+                INTERPOLATION_VALUE.ptr().cast::<u32>().write(rd::<u32>(packet, 4));
                 advance(buffer, 8);
             }
             9 => {
@@ -363,8 +380,8 @@ pub fn play_back_this_frame_interpolation(buffer: GPtr<u8>, interpolation: f32, 
                 g::<u32>(0xB6_F084).write(rd::<u32>(packet, 4));
                 g::<u32>(0xB6_F154).write(rd::<u32>(packet, 8));
                 let bits = rd::<u8>(packet, 0xD);
-                g::<u8>(0xC7_C70C).write(bits & 1);
-                g::<u8>(0xC7_C70D).write((bits >> 1) & 1);
+                VIDEO_CAM.set(bits & 1);
+                LIFT_CAM.set((bits >> 1) & 1);
                 CURR_AREA.set((u32::from(rd::<u8>(packet, 0xC))) as i32);
                 advance(buffer, 0x10);
             }
@@ -425,22 +442,15 @@ fn play_back_camera_packet(buffer: GPtr<u8>, packet: GPtr<u8>, t: f32) {
     }
     matrix_add_assign(GPtr::from_addr(CAM_RIGHT), tmp);
     camera_matrix_to_rw(camera_frame().byte_add(0x10));
-    for (cell, o) in [(FOCUS_X, 0x4Cisize), (FOCUS_Y, 0x50), (FOCUS_Z, 0x54)] {
+    for (cell, o) in [(FOCUS_X.ptr().addr(), 0x4Cisize), (FOCUS_Y.ptr().addr(), 0x50), (FOCUS_Z.ptr().addr(), 0x54)] {
         let blended = x(t).fmul_m(rd::<f32>(packet, o)).fadd(x(g::<f32>(cell).read()).fmul_m(rest_f32));
         g::<f32>(cell).write(blended.to_f32());
     }
-    g::<u8>(IS_USING_REMOTE_CAR).write(u8::from(rd::<u8>(packet, 1) != 0));
+    IS_USING_REMOTE_CAR.set(u8::from(rd::<u8>(packet, 1) != 0));
     advance(buffer, 0x58);
     matrix_dtor(tmp);
 }
 
-/// `CReplay::FramesActiveLookAroundCam`, the look-around distance / view angle / direction angle and
-/// `CReplay::bAllowLookAroundCam`.
-const FRAMES_ACTIVE: usize = 0x97_FAD0;
-const LOOK_DISTANCE: usize = 0x97_FAD4;
-const LOOK_VIEW_ANGLE: usize = 0x97_FAD8;
-const LOOK_DIR_ANGLE: usize = 0x97_FADC;
-const ALLOW_LOOK_AROUND: usize = 0x97_FAE0;
 /// Pad 0's `NewMouseControllerState`: left / right button bytes, the x / y movement.
 const MOUSE_LEFT: usize = 0xB7_3418;
 const MOUSE_RIGHT: usize = 0xB7_3419;
@@ -451,7 +461,7 @@ const MOUSE_Y: usize = 0xB7_3428;
 fn moved(v: f32) -> bool {
     let v = x(v);
     let a = if ge_or_nan(v, x(ZERO.get())) { v } else { v.fchs() };
-    gt(a, x(k(0x85_8C58)))
+    gt(a, x(ONE_HUNDREDTH.get()))
 }
 
 /// The distance and direction from the player to the camera when the look-around starts: the distance (x87,
@@ -464,14 +474,14 @@ fn start_look_around() {
     let p = find_player_coors(out, -1);
     let d = [0, 1, 2].map(|i| x(p.wrapping_index(i).read()).fsub_m(rd::<f32>(cam, 4 * i as isize)));
     let dist = d[2].fmul(d[2]).fadd(d[1].fmul(d[1])).fadd(d[0].fmul(d[0])).fsqrt();
-    g::<f32>(LOOK_DISTANCE).write(dist.to_f32());
+    LOOK_DISTANCE.set(dist.to_f32());
     let clamped = if ge_or_nan(dist, x(k(FIFTEEN))) {
         k(FIFTEEN)
     } else {
-        let stored = g::<f32>(LOOK_DISTANCE).read();
-        if gt(x(stored), x(k(0x85_8B3C))) { stored } else { k(0x85_8B3C) }
+        let stored = LOOK_DISTANCE.get();
+        if gt(x(stored), x(THREE.get())) { stored } else { THREE.get() }
     };
-    g::<f32>(LOOK_DISTANCE).write(clamped);
+    LOOK_DISTANCE.set(clamped);
     let cam = entity_pos(GPtr::from_addr(THE_CAMERA));
     let p = find_player_coors(out, -1);
     let dy = x(rd::<f32>(cam, 4)).fsub_m(p.wrapping_index(1).read()).to_f32();
@@ -479,7 +489,7 @@ fn start_look_around() {
     let mut tmp2 = [0f32; 3];
     let p = find_player_coors(GPtr::from_raw(tmp2.as_mut_ptr()), -1);
     let dx = x(cam_x).fsub_m(p.read());
-    g::<f32>(LOOK_DIR_ANGLE).write(dx.fpatan(x(dy)).to_f32());
+    LOOK_DIR_ANGLE.set(dx.fpatan(x(dy)).to_f32());
 }
 
 /// The look-around step: both mouse buttons move the distance by `2 * dy` (clamped to 3..15, the upper bound
@@ -493,20 +503,20 @@ fn adjust_look_around(dy: f32) {
         right != 0
     };
     if both {
-        let d = x(dy).fdouble().fadd_m(g::<f32>(LOOK_DISTANCE).read());
-        g::<f32>(LOOK_DISTANCE).write(d.to_f32());
+        let d = x(dy).fdouble().fadd_m(LOOK_DISTANCE.get());
+        LOOK_DISTANCE.set(d.to_f32());
         if !lt(d, x(k(FIFTEEN))) {
-            g::<u32>(LOOK_DISTANCE).write(0x4170_0000);
-        } else if le_or_nan(x(g::<f32>(LOOK_DISTANCE).read()), x(k(0x85_8B3C))) {
-            g::<u32>(LOOK_DISTANCE).write(0x4040_0000);
+            LOOK_DISTANCE.ptr().cast::<u32>().write(0x4170_0000);
+        } else if le_or_nan(x(LOOK_DISTANCE.get()), x(THREE.get())) {
+            LOOK_DISTANCE.ptr().cast::<u32>().write(0x4040_0000);
         }
     } else {
-        let view = x(g::<f32>(LOOK_VIEW_ANGLE).read()).fadd_m(dy).to_f32();
-        g::<f32>(LOOK_VIEW_ANGLE).write(view);
+        let view = x(LOOK_VIEW_ANGLE.get()).fadd_m(dy).to_f32();
+        LOOK_VIEW_ANGLE.set(view);
         if !le_or_nan(x(k(0x85_8B1C)), x(view)) {
-            g::<u32>(LOOK_VIEW_ANGLE).write(0x3DCC_CCCD);
+            LOOK_VIEW_ANGLE.ptr().cast::<u32>().write(0x3DCC_CCCD);
         } else if !ge_or_nan(x(ONE_AND_A_HALF.get()), x(view)) {
-            g::<u32>(LOOK_VIEW_ANGLE).write(0x3FC0_0000);
+            LOOK_VIEW_ANGLE.ptr().cast::<u32>().write(0x3FC0_0000);
         }
     }
 }
@@ -515,9 +525,9 @@ fn adjust_look_around(dy: f32) {
 /// f32); when the line from the focus hits buildings (seeing through see-through and camera-ignoring objects), the
 /// hit point moved a quarter of the way back along the unit direction to the focus.
 fn look_around_position() -> [f32; 3] {
-    let view = x(g::<f32>(LOOK_VIEW_ANGLE).read());
-    let dir = x(g::<f32>(LOOK_DIR_ANGLE).read());
-    let dist = g::<f32>(LOOK_DISTANCE).read();
+    let view = x(LOOK_VIEW_ANGLE.get());
+    let dir = x(LOOK_DIR_ANGLE.get());
+    let dist = LOOK_DISTANCE.get();
     let cos_view = view.fcos();
     let off = [
         dir.fsin().fmul(cos_view).fmul_m(dist).to_f32(),
@@ -566,23 +576,23 @@ fn look_around_position() -> [f32; 3] {
 #[hook(addr = 0x45D760, conv = cdecl, name = "CReplay::ProcessLookAroundCam", expect = "A0 E0 FA 97 00",
        route = "L2", hazards = "heap-writes")]
 pub fn process_look_around_cam() {
-    if g::<u8>(ALLOW_LOOK_AROUND).read() != 0 {
+    if ALLOW_LOOK_AROUND.get() != 0 {
         get_pad(0);
-        let dx = x(k(MOUSE_X)).fmul_m(k(0x85_8B4C)).to_f32();
+        let dx = x(k(MOUSE_X)).fmul_m(ONE_OVER_200.get()).to_f32();
         get_pad(0);
-        let dy = x(k(MOUSE_Y)).fmul_m(k(0x85_8B4C)).to_f32();
+        let dy = x(k(MOUSE_Y)).fmul_m(ONE_OVER_200.get()).to_f32();
         if moved(dx) || moved(dy) {
-            if g::<u32>(FRAMES_ACTIVE).read() == 0 {
+            if FRAMES_ACTIVE.get() == 0 {
                 start_look_around();
             }
-            g::<u32>(FRAMES_ACTIVE).write(60);
+            FRAMES_ACTIVE.set(60);
         }
-        if g::<u8>(IS_USING_REMOTE_CAR).read() != 0 {
-            g::<u32>(FRAMES_ACTIVE).write(0);
-        } else if g::<u32>(FRAMES_ACTIVE).read() != 0 {
-            let frames = g::<u32>(FRAMES_ACTIVE).read();
-            g::<f32>(LOOK_DIR_ANGLE).write(x(g::<f32>(LOOK_DIR_ANGLE).read()).fadd_m(dx).to_f32());
-            g::<u32>(FRAMES_ACTIVE).write(frames.wrapping_sub(1));
+        if IS_USING_REMOTE_CAR.get() != 0 {
+            FRAMES_ACTIVE.set(0);
+        } else if FRAMES_ACTIVE.get() != 0 {
+            let frames = FRAMES_ACTIVE.get();
+            LOOK_DIR_ANGLE.set(x(LOOK_DIR_ANGLE.get()).fadd_m(dx).to_f32());
+            FRAMES_ACTIVE.set(frames.wrapping_sub(1));
             adjust_look_around(dy);
             let frame = camera_frame();
             let target = look_around_position();
@@ -596,7 +606,7 @@ pub fn process_look_around_cam() {
         }
     }
     rw_camera_set_near_clip_plane(SCENE_CAMERA.get(), 0.5);
-    if g::<u32>(FRAMES_ACTIVE).read() != 0 {
+    if FRAMES_ACTIVE.get() != 0 {
         if !find_player_ped(-1).is_null() {
             let ped = find_player_ped(-1);
             wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 0x80);

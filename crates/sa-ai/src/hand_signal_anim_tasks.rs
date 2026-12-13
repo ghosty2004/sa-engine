@@ -37,6 +37,9 @@ use crate::views::{TaskComplexPlayHandSignalAnim, TaskComplexPlayHandSignalAnimF
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
+use sa_core::rdata::MINUS_FIVE_AT_858FC8;
+use sa_world::world::object::NO_TEMP_OBJECTS;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -46,10 +49,12 @@ orig! {
     fn anim_add_animation(clump: u32, hier: u32, flags: u32) -> GPtr<u8> = cdecl 0x4D4330 => unported;
 }
 
-/// `g_ikChainMan`
-const IK_CHAIN_MAN: usize = 0xC15448;
-/// `CObject::nNoTempObjects` (u16)
-const NO_TEMP_OBJECTS: usize = 0xBB4A70;
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_animBlock`
+    pub(crate) static ANIM_BLOCK @ 0x8D2E38: i32 = -1;
+}
+
 /// `CTaskSimpleAnim::FinishRunAnimCB`
 const FINISH_RUN_ANIM_CB: u32 = 0x61A8A0;
 
@@ -58,8 +63,6 @@ fn load_state(id: usize) -> u8 {
     g::<u8>(0x8E4CD0 + 0x14 * id).read()
 }
 
-/// `CTaskComplexPlayHandSignalAnim::ms_animBlock` (-1 until looked up)
-const ANIM_BLOCK: usize = 0x8D2E38;
 /// `"ghands"`
 const GHANDS: usize = 0x86D608;
 
@@ -137,10 +140,10 @@ impl TaskComplexPlayHandSignalAnim {
         }
         let f = self.flags_14().byte(0).read();
         if f & 1 != 0 && f & 2 != 0 {
-            let mut idx = g::<i32>(ANIM_BLOCK).read();
+            let mut idx = ANIM_BLOCK.get();
             if idx == -1 {
                 idx = anim_get_block_index(GPtr::from_addr(GHANDS));
-                g::<i32>(ANIM_BLOCK).write(idx);
+                ANIM_BLOCK.set(idx);
             }
             if load_state((idx as usize).wrapping_add(0x63E7)) == 1 {
                 if self.flags_14().byte(0).read() & 4 == 0 {
@@ -178,12 +181,12 @@ impl TaskComplexPlayHandSignalAnim {
         }
         let f = self.flags_14().byte(0).read();
         if f & 4 != 0 {
-            anim_remove_block_ref((g::<i32>(ANIM_BLOCK).read()) as u32);
+            anim_remove_block_ref((ANIM_BLOCK.get()) as u32);
         } else {
             let (l, r) = if f & 8 != 0 { (0xA9B6F8, 0xA9B6FC) } else { (0xA9B6F0, 0xA9B6F4) };
             let both_used = rd::<u16>(mi(l), 8) != 0 && rd::<u16>(mi(r), 8) != 0;
             if !both_used {
-                let idx = g::<i32>(ANIM_BLOCK).read();
+                let idx = ANIM_BLOCK.get();
                 if idx != -1 && g::<u16>(0xB5D4B2usize.wrapping_add((idx as usize).wrapping_shl(5))).read() == 0 {
                     streaming_remove_model(idx.wrapping_add(0x63E7));
                 }
@@ -207,7 +210,7 @@ impl TaskSimplePlayHandSignalAnim {
         world_add(o);
         let a = anim_get_anim_association(group as i32, self.player_idles_anim_block_id().read() as u32 as i32);
         anim_add_animation(rd::<u32>(rd::<GPtr<u8>>(self.ptr(), slot), 0x18), rd::<u32>(a, 0x10), 0);
-        let n = g::<u16>(NO_TEMP_OBJECTS);
+        let n = NO_TEMP_OBJECTS.ptr();
         n.write(n.read().wrapping_add(1));
         true
     }
@@ -226,9 +229,9 @@ impl TaskSimplePlayHandSignalAnim {
            recs = "grove-walk", note = "rand() at 0x61AF80")]
     pub fn start_anim(self, ped: Ped) {
         let r = sa_core::orig::at_site(0x61AF80, rand) & 0xFFFF;
-        let anim = 0x140i32.wrapping_sub(ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x858FC8).read())));
+        let anim = 0x140i32.wrapping_sub(ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(MINUS_FIVE_AT_858FC8.get())));
         let one_hand = !ped_get_held_entity(ped.into()).is_null()
-            || ik_is_arm_pointing(GPtr::from_addr(IK_CHAIN_MAN), 0, ped.into()) != 0
+            || ik_is_arm_pointing(G_IK_CHAIN_MAN.ptr().cast(), 0, ped.into()) != 0
             || {
                 let slot = ped.active_weapon_slot().read() as i32;
                 rd::<u32>(ped.ptr(), (slot.wrapping_mul(0x1C) + 0x5A0) as isize) != 0

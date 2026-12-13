@@ -10,6 +10,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 
 use crate::common::{Fpu, g, k, rd, wr};
+use sa_core::platform::ASPECT_RATIO;
 
 /// `CWorld::Players[0].m_pPed`, `CWorld::Players[1].m_pPed`, `gCurCamColVars`.
 pub(crate) const PLAYER0_PED: usize = 0xB7CD98;
@@ -205,8 +206,6 @@ use crate::camfx::CUR_CAM_COL_VARS;
 use crate::data::{SEPARATE_BLEND_RATE, TOPDOWN_TILT};
 use sa_core::timer::TIME_STEP;
 
-/// `CDraw::ms_fAspectRatio`
-const ASPECT_RATIO: usize = 0xC3_EFA4;
 /// 0.5 * pi / 180 (0x8631D4)
 const K_HALF_DEG2RAD: u32 = 0x3C0E_FA35;
 
@@ -261,7 +260,7 @@ impl Cam {
             let up = self.up();
             cross_product(sa_core::field::v3_ptr(&mut r), front.into(), up.into());
             let t = x(self.fov().read()).fmul_m(f32::from_bits(K_HALF_DEG2RAD)).fptan().map_or(x(0.0), |(t, _)| t);
-            let a = t.fdiv(x(g::<f32>(ASPECT_RATIO).read())).fmul_m(self.y_targetting().read());
+            let a = t.fdiv(x(ASPECT_RATIO.get())).fmul_m(self.y_targetting().read());
             let ux = f32_of(a.fmul_m(up.x().read()));
             let uy = f32_of(a.fmul_m(up.y().read()));
             let uz = a.fmul_m(up.z().read());

@@ -28,12 +28,25 @@ use sa_world::views::PedFlags4;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_pop::globals::FLEE_PERIOD;
+use sa_pop::globals::CAM_HEADING;
+use sa_pop::globals::CAM_ORIENTATION;
+use sa_core::timer::FRAME_COUNTER;
+use sa_core::timer::TIME_STEP_NON_CLIPPED;
+use sa_core::timer::TIME_SCALE;
+use sa_world::world::cworld::INCLUDE_BIKERS;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `PLAYER_MAX_TARGET_VIEW_ANGLE`
+    pub(crate) static PLAYER_MAX_TARGET_VIEW_ANGLE @ 0x8D243C: f32 = 140.0;
+    /// `bPlayersCannotTargetEachOther`
+    pub(crate) static PLAYERS_CANNOT_TARGET_EACH_OTHER @ 0x96A8B2: u8 = 0;
+}
 
 /// `CPedGroups::ms_groups`
 const GROUPS: usize = 0xC09920;
 const GROUP_SIZE: usize = 0x2D4;
-/// `PLAYER_MAX_TARGET_VIEW_ANGLE` (.data, 140.0f)
-const PLAYER_MAX_TARGET_VIEW_ANGLE: usize = 0x8D243C;
 
 /// `.rdata` constants (read as memory operands by the original)
 const PI: f32 = f32::from_bits(0x4049_0FDB);
@@ -407,7 +420,7 @@ pub fn evaluate_neighbouring_target(this: GPtr<u8>, target: GPtr<u8>, out_target
 /// `CPlayerPed::EvaluateTarget(target, CEntity** outTarget, float* outScore, float maxDist, float baseHeading,
 /// bool)` (0x60D020, `ret 0x18`; the last argument is unused). Distance `d` (f32 stored) must be `<= maxDist`
 /// and the target must not have to be broken; `a = GetATanOfXY(target - this) - heading` wrapped into
-/// [-pi, pi]; `score = 1 - |a * 57.29578f| / PLAYER_MAX_TARGET_VIEW_ANGLE` (f32 stored into the target argument
+/// [-pi, pi]; `score = 1 - |a * 57.29578f| / PLAYER_MAX_TARGET_VIEW_ANGLE.ptr().addr()` (f32 stored into the target argument
 /// slot), divided by `sqrt(sqrt(d))` when `d > 1`, times `FindTargetPriority(target)`; taken when greater than
 /// `*outScore` and the line of sight is not blocked.
 #[hook(addr = 0x60D020, conv = thiscall, name = "CPlayerPed::EvaluateTarget", expect = "51 56 8B F1 8B 46 14", this = "CPlayerPed")]
@@ -429,7 +442,7 @@ pub fn evaluate_target(this: GPtr<u8>, target: GPtr<u8>, out_target: GPtr<GPtr<u
     if !a.fcom(x(0.0)).test_parity(5) {
         a = a.fchs();
     }
-    let mut sc = a.fdiv_m(g::<f32>(PLAYER_MAX_TARGET_VIEW_ANGLE).read()).fsubr_m(1.0).to_f32();
+    let mut sc = a.fdiv_m(PLAYER_MAX_TARGET_VIEW_ANGLE.get()).fsubr_m(1.0).to_f32();
     if !x(dl).fcom(x(1.0)).test_any(0x41) {
         sc = x(dl).fsqrt().fsqrt().fdivr_m(sc).to_f32();
     }
@@ -511,7 +524,7 @@ pub fn find_ped_to_attack(this: GPtr<u8>) -> GPtr<u8> {
 
 /// `(uint16)_ftol(CTimer::ms_fTimeStepNonClipped * 0.02f * 1000.0f)` (x87)
 fn step_ms() -> u16 {
-    ftol32(x(g::<f32>(0xB7CB58).read()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0)) as u16
+    ftol32(x(TIME_STEP_NON_CLIPPED.get()).fmul_m(f32::from_bits(0x3CA3_D70A)).fmul_m(1000.0)) as u16
 }
 
 /// `CPlayerPed::ProcessGroupBehaviour(CPad*)` (0x60D350, `ret 4`): see `CPlayerPed.md`. The forward hold
@@ -574,7 +587,7 @@ pub fn process_group_behaviour(this: GPtr<u8>, pad: GPtr<u8>) {
             wr::<u16>(pdata(this), 0x88, 0);
         }
     }
-    if g::<u32>(0xB7CB4C).read() & 0x1F != 6 {
+    if FRAME_COUNTER.get() & 0x1F != 6 {
         return;
     }
     let pool = g::<GPtr<u8>>(PED_POOL).read();
@@ -710,7 +723,7 @@ pub fn keep_area_around_player_clear(this: GPtr<u8>) {
             let mut t = task_operator_new(0x40);
             if !t.is_null() {
                 let a = g::<u32>(0xC18CF0).read();
-                let b = g::<u32>(0x86F678).read();
+                let b = FLEE_PERIOD.get();
                 t = task_smart_flee_entity_ctor(t, this, 0, 1000.0, 100000, b, a);
             }
             let mut ev = [0u32; 6];
@@ -1124,7 +1137,7 @@ pub fn compute_3rd_person_mouse_target(this: GPtr<u8>, use_cam: u32) {
         let mut hit = GPtr::<u8>::NULL;
         let mut cp = [0u32; 0xB];
         g::<GPtr<u8>>(0xB7CD68).write(this);
-        g::<u8>(0xB7CD6F).write(1);
+        INCLUDE_BIKERS.set(1);
         let r = world_process_line_of_sight(GPtr::<f32>::cast::<u8>(lp(&mut s).cast()), GPtr::<f32>::cast::<u8>(lp(&mut t).cast()), lp(&mut cp).cast(), GPtr::<GPtr<u8>>::cast::<u8>(lp(&mut hit)), 0, 0, 1, 0, 0, 0, 0, 0);
         if r != 0 && hit != this && ped_is_alive(hit) as u8 != 0 {
             tgt = hit;
@@ -1199,7 +1212,7 @@ fn ped_lock_on_excluded(this: GPtr<u8>, p: GPtr<u8>) -> bool {
         return true;
     }
     let pt = rd::<i32>(p, 0x598);
-    (pt == 0 || pt == 1) && g::<u8>(0x96A8B2).read() != 0
+    (pt == 0 || pt == 1) && PLAYERS_CANNOT_TARGET_EACH_OTHER.get() != 0
 }
 
 /// `CPlayerPed::FindNextWeaponLockOnTarget(CEntity* curTarget, bool leftSide)` (0x60E530, `ret 8`, AL; entry
@@ -1348,7 +1361,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         let ud = xi(i32::from(pad_get_ped_walk_up_down(pad))).to_f32();
         let lr = xi(-i32::from(pad_get_ped_walk_left_right(pad))).to_f32();
         let a = X87::from_f64_exact(get_radian_angle_between_points(0.0, 0.0, lr, ud).to_f64());
-        let a = a.fsub_m(g::<f32>(0xB6F178).read()).fadd_m(f32::from_bits(0x3FC9_0FDB)).to_f32();
+        let a = a.fsub_m(CAM_ORIENTATION.get()).fadd_m(f32::from_bits(0x3FC9_0FDB)).to_f32();
         h = X87::from_f64_exact(limit_radian_angle(a)).to_f32();
     }
     if rd::<i32>(active_weapon(this), 0) == 0x29 {
@@ -1424,7 +1437,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         let sp = ent_pos(this);
         let ay = x(pp.wrapping_index(1).read()).fsub_m(sp.wrapping_index(1).read()).to_f32();
         let ax = x(pp.read()).fsub_m(sp.read()).to_f32();
-        if !view(PLAYER_MAX_TARGET_VIEW_ANGLE, X87::from_f64_exact(get_atan_of_xy(ax, ay)).fsub_m(h)) {
+        if !view(PLAYER_MAX_TARGET_VIEW_ANGLE.ptr().addr(), X87::from_f64_exact(get_atan_of_xy(ax, ay)).fsub_m(h)) {
             continue;
         }
         let mut nf = vec3(GPtr::<u8>::from(player_ped.matrix().read()).byte_add(0x10).cast());
@@ -1550,7 +1563,7 @@ pub fn draw_triangle_for_mouse_recruit_ped(this: GPtr<u8>) {
     let (rx, ry, rz) = if !cm.is_null() {
         (x(rd::<f32>(cm, 0)), x(rd::<f32>(cm, 4)), rd::<f32>(cm, 8))
     } else {
-        let h = g::<f32>(0xB6F038).read();
+        let h = CAM_HEADING.get();
         (x(h).fcos(), x(h).fsin(), 0.0)
     };
     let rv = [rx.fmul(s).to_f32(), ry.fmul(s).to_f32(), x(rz).fmul(s).to_f32()];
@@ -1861,10 +1874,10 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
     if rd::<u32>(pd, 0x34) & 2 != 0 {
         let s: f32 = if g::<u32>(0xB7CB84).read() > rd::<u32>(pd, 0x3C) && g::<u8>(0x969177).read() == 0 {
             wr::<u32>(pd, 0x34, rd::<u32>(pd, 0x34) & 0xFFFF_FFFD);
-            g::<f32>(0xB7CB64).write(1.0);
+            TIME_SCALE.set(1.0);
             1.0
         } else {
-            g::<u32>(0xB7CB64).write(0x3EAA_AAAB);
+            TIME_SCALE.ptr().cast::<u32>().write(0x3EAA_AAAB);
             2.0
         };
         for a in [walk_start, walk, run] {

@@ -25,6 +25,11 @@ use sa_core::bindings::matrix_ctor_rw;
 use sa_core::field::gf as k;
 use crate::views::Bike;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::THREE_QUARTERS;
+use crate::rdata::ZERO_POINT_333;
+use sa_core::rdata::ZERO_POINT_667;
 
 /// A local `CMatrix` (0x48 bytes) with its attach pointer and owner flag zeroed (as the original's
 /// constructor-less stack matrices start).
@@ -147,11 +152,11 @@ pub fn fix_hands_to_bars(bike: GPtr<u8>, ped: Ped) {
         p = [k(base), k(base + 4), k(base + 8)];
     }
     if bike_view.fix_right_hand().read() != 0 {
-        hand(bars.p(), &mut p, hier, ped.into(), [0x18, 0x19, 0x1A, 0x17, 0x16, 0x12D], k(0x871488), k(0x864E30));
+        hand(bars.p(), &mut p, hier, ped.into(), [0x18, 0x19, 0x1A, 0x17, 0x16, 0x12D], ZERO_POINT_667.get(), ZERO_POINT_333.get());
     }
     if bike_view.fix_left_hand().read() != 0 {
-        p[0] = x(p[0]).fmul_m(k(0x858C1C)).to_f32();
-        hand(bars.p(), &mut p, hier, ped.into(), [0x22, 0x23, 0x24, 0x21, 0x20, 0x12E], k(0x858F34), k(0x858EE8));
+        p[0] = x(p[0]).fmul_m(MINUS_ONE.get()).to_f32();
+        hand(bars.p(), &mut p, hier, ped.into(), [0x22, 0x23, 0x24, 0x21, 0x20, 0x12E], THREE_QUARTERS.get(), TWO_FIFTHS.get());
     }
     bike_view.fix_left_hand().write(0);
     bike_view.fix_right_hand().write(0);

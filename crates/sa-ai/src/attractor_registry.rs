@@ -44,11 +44,14 @@ orig! {
     fn event_attractor_is_effect_active(e: GPtr<u8>, fx: GPtr<u8>) -> u8 = cdecl 0x4AF460 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static TASKS_FIRST @ 0xC09860: u32 = 0;
+    pub(crate) static TASKS_LAST @ 0xC09864: u32 = 0;
+}
+
 /// `CScripted2dEffects::ms_effects` (64 entries of 0x40 bytes)
 const SCRIPTED_EFFECTS: u32 = 0xC3AB00;
-/// The global `std::vector<CTask*>` of attractor tasks handed out (first 0xC09860, last 0xC09864)
-const TASKS_FIRST: usize = 0xC09860;
-const TASKS_LAST: usize = 0xC09864;
 
 /// Element count of a `std::vector` of pointers whose first / last are at `v + 4` / `v + 8` (0 when first is null).
 fn count4(v: GPtr<u8>) -> i32 {
@@ -263,8 +266,8 @@ pub fn attractor_get_task_for_ped(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
         if rd::<GPtr<u8>>(entry, 0) == ped {
             let task = rd::<u32>(entry, 4);
             if rd::<u8>(entry, 0x10) == 0 {
-                let last = g::<u32>(TASKS_LAST).read();
-                let mut p = g::<u32>(TASKS_FIRST).read();
+                let last = TASKS_LAST.get();
+                let mut p = TASKS_FIRST.get();
                 while p != last {
                     if GPtr::<u32>::from_addr(p as usize).read() == task {
                         let mut q = p + 4;
@@ -273,7 +276,7 @@ pub fn attractor_get_task_for_ped(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
                                 .write(GPtr::<u32>::from_addr(q as usize).read());
                             q += 4;
                         }
-                        g::<u32>(TASKS_LAST).write(g::<u32>(TASKS_LAST).read().wrapping_sub(4));
+                        TASKS_LAST.set(TASKS_LAST.get().wrapping_sub(4));
                         break;
                     }
                     p += 4;

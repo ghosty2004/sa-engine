@@ -4,12 +4,12 @@
 //! the 1.0 US bytes (gta-reversed has no body for it).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use crate::rdata::{MINUS_ONE_TWENTIETH_871290, MINUS_ONE_TWENTIETH_8714C0, TWENTY_FIVE_POINT_5};
 use sa_core::rdata::{PI_OVER_180, HALF, MINUS_ONE, ONE, THREE_QUARTERS, ONE_FIFTIETH, ONE_OVER_25, ONE_TWENTIETH, SEVEN_HUNDREDTHS, FOUR_FIFTHS, NINE_TENTHS};
 use sa_core::view::View;
 use crate::views::{Bike, Bmx};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -46,6 +46,7 @@ use sa_world::bindings::multiply3x3;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::physical_get_speed as get_speed;
 use sa_stream::views::ColModel;
+use sa_world::globals::SPRITE_BRIGHTNESS;
 orig! {
     pub(crate) fn quaternion_set(q: GPtr<u8>, axis: GPtr<u8>, angle: f32) = thiscall 0x59C600 => unported;
     fn v_do_burst_and_soft_ground_ratios(v: GPtr<u8>) = thiscall vslot 0xD0 => unported;
@@ -346,7 +347,7 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
 fn police_lights(this: GPtr<u8>) {
     let t = (TIME_MS.get() & 0x1FF) as u8;
     let phase_low = TIME_MS.get() & 0x1FF < 0x100;
-    let b = ftol32(x(g::<f32>(0xB7_C4E4).read()).fmul_m(TWENTY_FIVE_POINT_5.get())) as u32;
+    let b = ftol32(x(SPRITE_BRIGHTNESS.get()).fmul_m(TWENTY_FIVE_POINT_5.get())) as u32;
     // L148: right lamp, L104: left lamp; L1a5 / bl: the two colour bytes
     let mut right_lamp = CVector::new(
         f32::from_bits(0x3E8F_5C29),

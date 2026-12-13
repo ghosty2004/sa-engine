@@ -11,11 +11,11 @@ use crate::views::{
     AeUserRadioTrackManager, AudioEngine,
 };
 use crate::data::{AE_AMBIENCE_TRACK_MANAGER, AE_CUTSCENE_TRACK_MANAGER, AE_RADIO_TRACK_MANAGER};
+pub use sa_ped::globals::USER_RADIO_TRACK_MANAGER;
 
 sa_core::globals! {
     list GLOBALS;
     pub static SOUND_MANAGER @ 0xB62CB0: [u8; 0x8CBC] = [0; 0x8CBC];
-    pub static USER_RADIO_TRACK_MANAGER @ 0xB6B970: [u8; 0x1C] = [0; 0x1C];
 }
 
 #[inline]

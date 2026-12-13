@@ -18,6 +18,7 @@ use sa_stream::bindings::sprite2d_delete;
 use sa_world::bindings::enter_car_dtor;
 use sa_ai::bindings::task_simple_ctor as task_ctor;
 use sa_core::bindings::find_txd_slot as txd_find_slot;
+use sa_core::mvpb_app::SCRIPT_NUM_SEARCHLIGHTS;
 orig! {
     /// CRT `sprintf(char*, const char*, ...)` (0x821BB5), called with the format only
     fn crt_sprintf(out: GPtr<u8>, fmt: u32) -> i32 = cdecl 0x821BB5 => unported;
@@ -521,8 +522,6 @@ use sa_world::bindings::get_actual_script_thing_index;
 
 /// `CTheScripts::ScriptSearchLightArray` (0xA94D68, 8 x 0x7C)
 const SEARCH_LIGHTS: usize = 0xA94D68;
-/// `CTheScripts::NumberOfScriptSearchLights` (0xA90830, int16)
-const NUM_SEARCH_LIGHTS: usize = 0xA90830;
 
 /// `CTheScripts::RemoveScriptSearchLight(int32 handle)` (0x493160, cdecl).
 ///
@@ -554,6 +553,6 @@ pub fn the_scripts_remove_script_search_light(handle: i32) {
         }
         slot.cast::<u32>().write(0);
     }
-    let n = GPtr::<i16>::from_addr(NUM_SEARCH_LIGHTS);
+    let n = SCRIPT_NUM_SEARCHLIGHTS.ptr().cast::<i16>();
     n.write(n.read().wrapping_sub(1));
 }

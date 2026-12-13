@@ -8,6 +8,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::pools::PED_ATTRACTOR_POOL;
 
 orig! {
     /// `CPedAttractorPool::New()` (0x5EA9F0) on `CPools::ms_pPedAttractorPool`
@@ -37,9 +38,6 @@ orig! {
     /// type 9 constructor (0x5EEBD0)
     fn ctor9(a: GPtr<u8>, fx: GPtr<u8>, e: GPtr<u8>, ms: u32) -> GPtr<u8> = thiscall 0x5EEBD0 => unported;
 }
-
-/// `CPools::ms_pPedAttractorPool`
-const ATTRACTOR_POOL: usize = 0xB744C4;
 
 /// `CPedAttractorManager::RegisterPed<CPedAttractor>(CPed*, C2dEffectPedAttractor*, CEntity*, eMoveState,
 /// SArray<CPedAttractor*>&)` (0x5EF980, thiscall, `ret 0x14`, SEH frame; `this` unused). The first attractor of the
@@ -81,7 +79,7 @@ pub fn register_ped_t(
         if t > 9 {
             return GPtr::NULL;
         }
-        let slot = attractor_pool_new(g::<GPtr<u8>>(ATTRACTOR_POOL).read());
+        let slot = attractor_pool_new(PED_ATTRACTOR_POOL.ptr().cast::<GPtr<u8>>().read());
         let mut made = if slot.is_null() {
             GPtr::NULL
         } else {

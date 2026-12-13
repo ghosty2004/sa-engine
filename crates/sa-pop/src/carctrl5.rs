@@ -3,16 +3,24 @@
 use sa_core::abi::HookReg;
 use crate::bindings::{find_police_boat_mission, find_police_car_mission, find_police_car_speed};
 
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, model_info, rand_at, rand_frac, rd, wr, x, xi};
 use sa_core::shared_globals::CAM_VECTOR;
+use crate::globals::CAM_FORWARD_X;
+use crate::globals::CAM_FORWARD_Y;
+use sa_core::save::LA_RIOTS;
+use sa_core::save::LA_RIOTS_NO_POLICE_CARS;
+use sa_stream::globals::LOADED_CAR_GROUPS;
 
 
-/// Globals owned by this module: none.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `ForceRandomCarModel`
+    pub(crate) static FORCE_RANDOM_CAR_MODEL @ 0xA4448C: i32 = 0;
+}
 
 use sa_core::bindings::boat_ctor;
 use sa_world::bindings::camera_is_sphere_visible;
@@ -211,7 +219,7 @@ pub fn choose_model(zone_type: GPtr<i32>) -> i32 {
         return choose_police_car_model(0);
     }
     zone_type.write(0);
-    let m = g::<i32>(0xA4448C).read();
+    let m = FORCE_RANDOM_CAR_MODEL.get();
     if m != -1 {
         return m;
     }
@@ -903,7 +911,7 @@ pub fn generate_one_random_car() {
         }
     }
     if la_riots_active_here() != 0
-        && g::<u8>(0xB72959).read() == 0
+        && LA_RIOTS_NO_POLICE_CARS.get() == 0
         && ((rand_at(0x43027A) & 0x7F) as i8) < 0x37
     {
         model = choose_police_car_model(0);
@@ -913,7 +921,7 @@ pub fn generate_one_random_car() {
     let mut top_down = false;
     let (dir_x, dir_y, dot_limit, want_ahead): (f32, f32, f32, u8);
     let frame = || sa_core::timer::FRAME_COUNTER.get();
-    let cam_dir = || (g::<f32>(0xB6F104).read(), g::<f32>(0xB6F108).read());
+    let cam_dir = || (CAM_FORWARD_X.get(), CAM_FORWARD_Y.get());
     let by_frame_parity = |d: (f32, f32)| {
         if frame() & 1 == 0 {
             (d.0, d.1, f32::from_bits(0x3F34_FDF4), 1u8)
@@ -1020,7 +1028,7 @@ pub fn generate_one_random_car() {
                 return;
             }
         } else {
-            model = pick_least_used_model(g(0xC0E998), 1);
+            model = pick_least_used_model(LOADED_CAR_GROUPS.ptr().cast(), 1);
             if model == -1 || g::<u8>((0x8E4CD0 + model * 20) as usize).read() != 1 {
                 return;
             }
@@ -1622,7 +1630,7 @@ pub fn generate_one_random_car() {
     } else if mad {
         let convoy_model = matches!(vm, 0x1CF | 0x1CD | 0x209 | 0x20A | 0x245 | 0x24A);
         if convoy_model
-            && g::<u8>(0xB72958).read() == 0
+            && LA_RIOTS.get() == 0
             && random_int_in_range(0, 7) == 0
             && create_convoy(veh.into(), t) != 0
         {

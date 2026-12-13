@@ -9,6 +9,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_world::views::Ped;
+use sa_stream::modelinfo::weapon::STR_GUNFLASH;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -16,8 +17,6 @@ const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 const FX_MAN: usize = 0xA9AE80;
 /// `CStreaming::ms_aInfoForModel` load state bytes (20 bytes per model, state at +0x10 of 0x8E4CC0)
 const MODEL_LOAD_STATE: usize = 0x8E4CD0;
-/// "gunflash" frame name (`.rdata`)
-const GUNFLASH_NAME: u32 = 0x85A728;
 /// the jetpack thrust FX name passed to `CreateFxSystem` (`.rdata`)
 const PARACHUTE_FX_NAME: u32 = 0x85AA44;
 
@@ -142,7 +141,7 @@ pub fn add_weapon_model(this: GPtr<u8>, model: i32) {
     if inst.is_null() {
         Ped::from(p).gunflash_object().clear();
     } else {
-        Ped::from(p).gunflash_object().set_raw(get_frame_from_name(inst, GPtr::from_addr(GUNFLASH_NAME as usize)));
+        Ped::from(p).gunflash_object().set_raw(get_frame_from_name(inst, STR_GUNFLASH.ptr().cast()));
     }
     model_info_add_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
     Ped::from(p).weapon_model_id().write(model);

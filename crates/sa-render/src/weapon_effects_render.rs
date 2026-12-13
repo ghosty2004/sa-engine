@@ -24,6 +24,7 @@ use sa_world::bindings::min_f;
 use sa_world::bindings::weapon_find_nearest_target_entity_with_screen_coors as find_nearest_target;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_pop::globals::TEXTURES;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -37,8 +38,6 @@ const CROSSHAIRS: usize = 0xc8_a838;
 const FLASH_DIST: usize = 0xc8_a8a0;
 /// `CWorld::Players[i].m_pPed` (0x190 apart).
 const PLAYERS: usize = 0xb7_cd98;
-/// `CWeaponEffects` textures: target, shadow ring, triangle / sniper dot.
-const TEX_TARGET: usize = 0xc8_a810;
 /// `CWeaponEffects::bFlash` (per player bytes), the arrow size, the radius factor.
 const FLASH_ON: usize = 0x8d_6144;
 const TIME_MS: usize = 0xb7_cb84;
@@ -56,11 +55,14 @@ sa_core::globals! {
     list GLOBALS;
     pub static ARROW_SIZE @ 0x8D6140: f32 = 15.0;
     pub static RADIUS_FACTOR @ 0x8D6148: f32 = 30.0;
-    pub static TEX_RING @ 0xC8A814: GPtr<u8> = GPtr::NULL;
-    pub static TEX_SNIPER @ 0xC8A818: GPtr<u8> = GPtr::NULL;
     pub static LAST_TARGET_TIME @ 0xC8A890: u32 = 0;
     /// The last aimed-at entity and when it changed.
     pub static LAST_TARGET @ 0xC8A894: u32 = 0;
+}
+
+sa_core::global_parts! {
+    pub static TEX_RING @ 0xC8A814: GPtr<u8> = in sa_pop::globals::TEXTURES;
+    pub static TEX_SNIPER @ 0xC8A818: GPtr<u8> = in sa_pop::globals::TEXTURES;
 }
 
 
@@ -172,7 +174,7 @@ fn target_sprite(ch: GPtr<u8>) {
     for (s, v) in [(8, 0), (6, 0), (12, 1), (10, 5), (11, 6)] {
         rs(s, v);
     }
-    rs(1, rd::<u32>(g::<GPtr<u8>>(TEX_TARGET).read(), 0));
+    rs(1, rd::<u32>(TEXTURES.ptr().cast::<GPtr<u8>>().read(), 0));
     // 0.95, 1.05; 20 (0x858BA4), 28 (0x859AD8), 1.8 (0x859BB4), 0.01
     let scales = [k(0x3f73_3333), k(0x3f86_6666)];
     let (c20, c28, k18) = (k(0x41a0_0000), k(0x41e0_0000), k(0x3fe6_6666));

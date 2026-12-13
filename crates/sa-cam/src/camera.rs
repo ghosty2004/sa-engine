@@ -14,13 +14,12 @@ use crate::common::{active_cam, cam_of, rd, wr, x};
 use crate::views::Camera;
 use sa_world::views::Ped;
 use sa_core::view::View;
+pub use sa_world::globals::TWO_PLAYER_PED_IN_FOCUS;
 
 sa_core::globals! {
     list GLOBALS;
     /// `CCamera::bDidWeProcessAnyCinemaCam`
     pub static DID_WE_PROCESS_ANY_CINEMA_CAM @ 0xB6EC2D: GBool = GBool::FALSE;
-    /// `CGameLogic::n2PlayerPedInFocus` (eFocusedPlayer, default NONE = 2)
-    pub static TWO_PLAYER_PED_IN_FOCUS @ 0x8A5E50: i32 = 2;
     /// `CCollision::bCamCollideWithVehicles`
     pub static CAM_COLLIDE_WITH_VEHICLES @ 0x8A5B14: GBool = GBool::TRUE;
     /// `CCollision::bCamCollideWithObjects`

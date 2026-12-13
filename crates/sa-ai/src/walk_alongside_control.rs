@@ -29,6 +29,10 @@ use crate::bindings::intel_get_move_state_from_go_to_task;
 use sa_world::bindings::vector_add_assign;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_SIXTEENTH;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::ONE_EIGHTIETH;
+use sa_core::rdata::HALF_AT_86FC78;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -37,11 +41,6 @@ orig! {
 }
 
 const K_TWO: usize = 0x858CA0;
-const K_QUARTER_SQ: usize = 0x858620;
-const K_SPEED_STEP: usize = 0x85A5C4;
-const K_FOUR: usize = 0x858B90;
-/// The go-to-point radius the walk-alongside task passes (0.5f, a global at 0x86FC78)
-const GO_TO_RADIUS: usize = 0x86FC78;
 /// Walk animation speed bounds and the approxEqual tolerance (immediates)
 const SPEED_MAX: f32 = 1.25;
 const SPEED_MIN: f32 = f32::from_bits(0x3F59999A);
@@ -62,7 +61,7 @@ fn set_move_anim_speed_flag(ped: Ped, on: bool) {
 /// `speed - 0.0125` / `speed + 0.0125` rounded to the f32 argument slot.
 fn step(speed: f32, up: bool) -> f32 {
     let s = X87::from_f32(speed);
-    if up { s.fadd_m(kf(K_SPEED_STEP)) } else { s.fsub_m(kf(K_SPEED_STEP)) }.to_f32()
+    if up { s.fadd_m(ONE_EIGHTIETH.get()) } else { s.fsub_m(ONE_EIGHTIETH.get()) }.to_f32()
 }
 
 /// The equal-distance branch for one walk animation: the old speed is kept, `SetMoveAnimSpeed(anim)` computes the
@@ -165,7 +164,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                             vector_scale(tmp, fwd, 2.0);
                             vector_add_assign(point, tmp);
                         }
-                        let c = X87::from_f32(m2).fcom(X87::from_f32(kf(K_QUARTER_SQ)));
+                        let c = X87::from_f32(m2).fcom(X87::from_f32(ONE_SIXTEENTH.get()));
                         if !c.test_parity(5) {
                             // Closer than 0.25: the ped slows down, the target speeds up.
                             let s = max_f(SPEED_MIN, step(rd::<f32>(ped_walk, 0x24), false)).to_f64();
@@ -197,10 +196,10 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                     }
                 }
             }
-            go_to_point_update_point(go_to, point, kf(GO_TO_RADIUS), 0);
+            go_to_point_update_point(go_to, point, HALF_AT_86FC78.get(), 0);
         }
         if counter_high
-            && !X87::from_f32(dist2).fcom(X87::from_f32(kf(K_FOUR))).test_parity(5)
+            && !X87::from_f32(dist2).fcom(X87::from_f32(FOUR.get())).test_parity(5)
             && v_task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.into(), 1, 0) != 0
         {
             wr::<f32>(this, 0x14, dx);

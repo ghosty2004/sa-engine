@@ -28,6 +28,8 @@ use sa_world::bindings::heli_search_light_cone;
 use sa_world::bindings::multiply3x3;
 use crate::bindings::get_new_unique_script_thing_index;
 use sa_core::rdata::HALF;
+use sa_core::rdata::MINUS_HUNDRED;
+use sa_core::mvpb_app::SCRIPT_NUM_SEARCHLIGHTS;
 orig! {
     /// `CCheckpoints::DeleteCP(uint32 id, uint16 type)` (0x722FC0, cdecl)
     fn checkpoints_delete_cp(id: u32, ty: u32) = cdecl 0x722FC0 => unported;
@@ -42,12 +44,15 @@ orig! {
         intensity: u32) = cdecl 0x70CCB0 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `NumberOfScriptCheckpoints`
+    pub(crate) static NUM_CHECKPOINTS @ 0xA44068: u16 = 0;
+}
+
 const SEARCH_LIGHTS: usize = 0xA9_4D68;
 const SEARCH_LIGHT_SIZE: usize = 0x7C;
-const NUM_SEARCH_LIGHTS: usize = 0xA9_0830;
 const CHECKPOINTS: usize = 0xA4_4070;
-const NUM_CHECKPOINTS: usize = 0xA4_4068;
-const K_MINUS_100: usize = 0x85_9014;
 const K_TWO: usize = 0x85_8CA0;
 const ONE: u32 = 0x3F80_0000;
 
@@ -96,7 +101,7 @@ pub fn highlight_important_area(id: u32, x1: f32, y1: f32, x2: f32, y2: f32, z: 
     let (min_y, max_y) = if !xf(y1).fcom(xf(y2)).test_any(0x41) { (y2, y1) } else { (y1, y2) };
     let cx = xf(max_x).fadd_m(min_x).fmul_m(kf(HALF.ptr().addr())).to_f32();
     let cy = xf(max_y).fadd_m(min_y).fmul_m(kf(HALF.ptr().addr())).to_f32();
-    let cz = if xf(z).fcom(xf(kf(K_MINUS_100))).test_parity(0x41) {
+    let cz = if xf(z).fcom(xf(kf(MINUS_HUNDRED.ptr().addr()))).test_parity(0x41) {
         z
     } else {
         X87::from_f64_exact(find_ground_z_for_coord(f32::from_bits(cx.to_bits()), f32::from_bits(cy.to_bits()))).fadd_m(kf(K_TWO)).to_f32()
@@ -145,7 +150,7 @@ pub fn highlight_important_angled_area(id: u32, x1: u32, y1: u32, x2: u32, y2: u
     }
     let cx = xf(max_x).fadd_m(min_x).fmul_m(half).to_f32();
     let cy = xf(max_y).fadd(xf(min_y)).fmul_m(half).to_f32();
-    let cz = if xf(f(z)).fcom(xf(kf(K_MINUS_100))).test_parity(0x41) {
+    let cz = if xf(f(z)).fcom(xf(kf(MINUS_HUNDRED.ptr().addr()))).test_parity(0x41) {
         f(z)
     } else {
         X87::from_f64_exact(find_ground_z_for_coord(cx, cy)).to_f32()
@@ -199,7 +204,7 @@ pub fn add_script_search_light(px: u32, py: u32, pz: u32, entity: GPtr<u8>, tx: 
     if !bulb.is_null() {
         clean_up_old_reference(bulb.into(), l.byte_add(0x54));
     }
-    let n = gp::<u16>(NUM_SEARCH_LIGHTS);
+    let n = SCRIPT_NUM_SEARCHLIGHTS.ptr();
     n.write(n.read().wrapping_add(1));
     wr::<u32>(l, 0x54, 0);
     get_new_unique_script_thing_index(slot as i32, 2)
@@ -264,7 +269,7 @@ pub fn add_script_checkpoint(x: u32, y: u32, z: u32, dx: u32, dy: u32, dz: u32, 
     }
     let cp = checkpoints_place_marker(id, ty, GPtr::from_raw(pos.as_mut_ptr()).cast(), GPtr::from_raw(dir.as_mut_ptr()).cast(),
         radius, r, g, b, a, 0x400, 0x3D99_999A, 0);
-    let n = gp::<u16>(NUM_CHECKPOINTS);
+    let n = NUM_CHECKPOINTS.ptr();
     n.write(n.read().wrapping_add(1));
     gp::<GPtr<u8>>(CHECKPOINTS + 4 + slot * 8).write(cp);
     id
@@ -288,7 +293,7 @@ pub fn remove_script_checkpoint(handle: i32) {
     if !cp.is_null() {
         checkpoints_delete_cp(rd::<u32>(cp, 4), u32::from(rd::<u16>(cp, 0)));
     }
-    let n = gp::<u16>(NUM_CHECKPOINTS);
+    let n = NUM_CHECKPOINTS.ptr();
     n.write(n.read().wrapping_sub(1));
     gp::<u32>(rec + 4).write(0);
 }

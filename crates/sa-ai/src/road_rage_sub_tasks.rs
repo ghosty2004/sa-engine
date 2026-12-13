@@ -22,6 +22,10 @@ use sa_world::bindings::ped_set_current_weapon;
 use sa_world::bindings::kill_ped_on_foot_ctor;
 use sa_world::bindings::seek_entity_standard_ctor;
 use sa_world::views::Ped;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -124,8 +128,8 @@ pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> 
                 return GPtr::NULL;
             }
             let r = x(radius).fadd_m(1.0).to_f32();
-            let c30 = g::<u32>(0x85_9E30).read();
-            let c34 = g::<u32>(0x85_9E34).read();
+            let c30 = SEEK_B.get();
+            let c34 = SEEK_C.get();
             seek_entity_standard_ctor(t, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x58C), 0x4E20, 0x3E8, r, c30, c34, 1, 1)
         }
         0x398 => {
@@ -133,7 +137,7 @@ pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> 
             if t.is_null() {
                 return GPtr::NULL;
             }
-            turn_to_face_entity_ctor(t, rd::<GPtr<u8>>(this, 0xC), g::<u32>(0x86_FC7C).read(), g::<u32>(0x86_FC80).read())
+            turn_to_face_entity_ctor(t, rd::<GPtr<u8>>(this, 0xC), HEADING_A.get(), HEADING_B.get())
         }
         0x3E8 => kill(this),
         0x3EB => {

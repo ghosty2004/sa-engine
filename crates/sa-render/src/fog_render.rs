@@ -20,6 +20,8 @@ use sa_anim::cutscene::CUTSCENE_RUNNING;
 use sa_world::world::common::CAM_VECTOR;
 use crate::views::PointLight;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::shared_globals::NUM_LIGHTS;
+use crate::clouds::CLOUD_TEX;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -30,10 +32,8 @@ orig! {
     fn render_buffered_one_xlu_sprite_rotate_aspect(px: u32, py: u32, pz: u32, w: u32, h: u32, r: u32, gg: u32, b: u32, intensity: u32, recip_z: u32, angle: u32, alpha: u32) = cdecl 0x70e780 => crate::mvpd_r5::render_buffered_one_xlu_sprite_rotate_aspect;
 }
 
-const NUM_LIGHTS: usize = 0xc3_f0d0;
 const LIGHTS: usize = 0xc3_f0e0;
 const FOGGYNESS: usize = 0xc8_1300;
-const FOG_TEX: usize = 0xc6_aa78;
 const TIME_MS: usize = 0xb7_cb84;
 const SIZE_FACTORS: usize = 0x8d_5068;
 
@@ -93,10 +93,10 @@ pub fn render_fog_effect() {
     for (s, v) in [(14, 0), (8, 0), (6, 1), (12, 1), (10, 2), (11, 2)] {
         rw_render_state_set(s, v);
     }
-    rw_render_state_set(1, rd::<u32>(g::<GPtr<u8>>(FOG_TEX).read(), 0));
+    rw_render_state_set(1, rd::<u32>(CLOUD_TEX.get(), 0));
     init_sprite_buffer();
     let mut n = 0;
-    while n < g::<i32>(NUM_LIGHTS).read() {
+    while n < NUM_LIGHTS.get() {
         let light = PointLight::from(GPtr::<u8>::from_addr(LIGHTS + 0x30 * n as usize));
         n += 1;
         let fog = light.fog_type().read();

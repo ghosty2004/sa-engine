@@ -25,22 +25,18 @@ pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_si
 pub use sa_world::bindings::vec_mul_assign as vector_scale_assign;
 use sa_core::views::Entity;
 use sa_core::views::Vector;
+use crate::data::UW_ALPHA;
+use crate::data::UW_COLOUR_CAP;
+use sa_world::globals::FIRST_PERSON_RUN;
+use crate::data::WATER_G;
+use crate::data::WATER_B;
 
-/// `CCam::m_bFirstPersonRunThisFrame`-ish byte (0xB6EC20), the upside-down rise (0xB7004C), the
-/// wheel-cam timer (0xB6F18C), the last wheel-cam time (0x8CCD14) and its 3000 ms interval (0x8CCD10).
-const FIRST_PERSON_RUN: usize = 0xB6EC20;
-const UPSIDE_RISE: usize = 0xB7004C;
-const WHEEL_LAST: usize = 0x8CCD14;
 const WHEEL_INTERVAL: usize = 0x8CCD10;
 const TIME_STEP: usize = 0xB7CB5C;
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CTimeCycle::m_CurrentColours` water red / green / blue and the under-water blur tweaks (cap 10.0,
 /// alpha 20).
 const WATER_R: usize = 0xB7C508;
-const WATER_G: usize = 0xB7C50C;
-const WATER_B: usize = 0xB7C510;
-const UW_COLOUR_CAP: usize = 0x8CC7A8;
-const UW_ALPHA: usize = 0x8CC7A4;
 
 const K_0: Global<f32> = sa_core::rdata::ZERO;
 const K_0_5: Global<f32> = sa_core::rdata::HALF;
@@ -72,7 +68,7 @@ impl Cam {
         let b = GPtr::<u32>::from_raw(fr.as_mut_ptr()).cast::<u8>();
         let mut fpu = Fpu::new();
         let f = &mut fpu;
-        g::<u8>(FIRST_PERSON_RUN).write(1);
+        FIRST_PERSON_RUN.set(1);
         let t = self.cam_target_entity().get();
         self.fov().write(f32::from_bits(0x428C_0000));
         if rd::<u32>(t.ptr(), 0x18) == 0 {
@@ -106,13 +102,13 @@ impl Cam {
             f.fadd_m(K_2P32.get());
         }
         wr::<f32>(b, 0xC, f.fstp());
-        f.fld(d(WHEEL_LAST));
+        f.fld(d(LAST_WHEELIE_TIME.ptr().addr()));
         f.fcomp_m(rd(b, 0xC));
         if !f.jne(0x41) {
             LAST_WHEELIE_TIME.set(0);
         }
         f.fld(rd(b, 0xC));
-        f.fsub_m(d(WHEEL_LAST));
+        f.fsub_m(d(LAST_WHEELIE_TIME.ptr().addr()));
         wr::<f32>(b, 0x10, f.fst());
         f.fcomp_m(d(WHEEL_INTERVAL));
         let try_wheel = !f.jp(0x5) || {
@@ -214,27 +210,27 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     }
     // 0x5182E8: the upside-down rise
     let up_down = vehicle_is_upside_down(GPtr::<u8>::from(cam.cam_target_entity().read()));
-    f.fld(d(UPSIDE_RISE));
+    f.fld(d(GROUND_FAULT_PROTECTION.ptr().addr()));
     if up_down != 0 {
         f.fcomp_m(K_0_5.get());
         if !f.jp(0x5) {
-            f.fld(d(UPSIDE_RISE));
+            f.fld(d(GROUND_FAULT_PROTECTION.ptr().addr()));
             f.fadd_m(K_0_03.get());
-            g::<f32>(UPSIDE_RISE).write(f.fstp());
+            GROUND_FAULT_PROTECTION.ptr().cast::<f32>().write(f.fstp());
         } else {
             GROUND_FAULT_PROTECTION.set(0x3F00_0000);
         }
     } else {
         f.fcomp_m(K_0.get());
         if !f.jp(0x5) {
-            f.fld(d(UPSIDE_RISE));
+            f.fld(d(GROUND_FAULT_PROTECTION.ptr().addr()));
             f.fsub_m(K_0_03.get());
-            g::<f32>(UPSIDE_RISE).write(f.fstp());
+            GROUND_FAULT_PROTECTION.ptr().cast::<f32>().write(f.fstp());
         } else {
             GROUND_FAULT_PROTECTION.set(0);
         }
     }
-    f.fld(d(UPSIDE_RISE));
+    f.fld(d(GROUND_FAULT_PROTECTION.ptr().addr()));
     f.fadd_m(rd(this, 0x1A4));
     cam.source().z().write(f.fstp());
     let m = rd::<GPtr<u8>>(b, 0x70);
@@ -305,33 +301,33 @@ fn bike_driver_eye(this: Cam, b: GPtr<u8>, veh: GPtr<u8>, f: &mut Fpu) {
 /// 0x518452: `SetMotionBlur(r, g, b, alpha, 2)` from the water colour, scaled by `10 / |c|` when
 /// `|c| > 10` (`fld b; fmul st, st(1)`, `fld g; fmul st, st(1)`, `fmul r` on the scale), each `_ftol2`.
 fn under_water_blur(f: &mut Fpu) {
-    f.fld(d(WATER_B));
-    f.fmul_m(d(WATER_B));
-    f.fld(d(WATER_G));
-    f.fmul_m(d(WATER_G));
+    f.fld(d(WATER_B.ptr().addr()));
+    f.fmul_m(d(WATER_B.ptr().addr()));
+    f.fld(d(WATER_G.ptr().addr()));
+    f.fmul_m(d(WATER_G.ptr().addr()));
     f.faddp(1);
     f.fld(d(WATER_R));
     f.fmul_m(d(WATER_R));
     f.faddp(1);
     f.fsqrt();
-    f.fcom_m(d(UW_COLOUR_CAP));
-    let alpha = g::<i32>(UW_ALPHA).read();
+    f.fcom_m(d(UW_COLOUR_CAP.ptr().addr()));
+    let alpha = UW_ALPHA.ptr().cast::<i32>().read();
     let (bi, gi, ri);
     if !f.jne(0x41) {
-        f.fdivr_m(d(UW_COLOUR_CAP));
-        f.fld(d(WATER_B));
+        f.fdivr_m(d(UW_COLOUR_CAP.ptr().addr()));
+        f.fld(d(WATER_B.ptr().addr()));
         f.fmul_st(1);
         bi = ftol32(f.pop());
-        f.fld(d(WATER_G));
+        f.fld(d(WATER_G.ptr().addr()));
         f.fmul_st(1);
         gi = ftol32(f.pop());
         f.fmul_m(d(WATER_R));
         ri = ftol32(f.pop());
     } else {
         f.fstp_st(0);
-        f.fld(d(WATER_B));
+        f.fld(d(WATER_B.ptr().addr()));
         bi = ftol32(f.pop());
-        f.fld(d(WATER_G));
+        f.fld(d(WATER_G.ptr().addr()));
         gi = ftol32(f.pop());
         f.fld(d(WATER_R));
         ri = ftol32(f.pop());

@@ -26,6 +26,13 @@ use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 use sa_core::gameinit::THE_PATHS;
 use sa_render::globals::NUM_INTRO_TEXT_LINES;
+use sa_pop::globals::FLEE_PERIOD;
+use sa_ai::globals::HEADING_A;
+use sa_ai::globals::HEADING_B;
+use sa_ai::globals::ROUTE_SLOW_DOWN;
+use sa_ai::globals::ROUTE_HEIGHT_CHANGE;
+use crate::globals::FOLLOW_ROUTE_DEFAULT_TIME;
+use sa_ai::globals::ACTIVE_SEQUENCE;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -46,14 +53,10 @@ const K_90: u32 = 0x42B4_0000;
 const K_360: u32 = 0x43B4_0000;
 const K_ZERO: u32 = 0;
 const K_DEG_TO_RAD: u32 = 0x3C8E_FA35;
-/// Task-constructor defaults read at run time as the original does: 0x86FCAC (int 50000, the follow-route time
-/// for -1), 0x86FCA0/A4/A8 (0.5f, 3.0f, 2.0f), 0xC18DB4, 0xC18CF0, 0x86F678 (int 1000), 0x86FC7C/0x86FC80.
-const FOLLOW_ROUTE_DEFAULT_TIME: usize = 0x86FCAC;
 /// `CTaskSequences::ms_taskSequence[0]` (`CTaskComplexSequence`, 0x40 bytes) 0xC178F0; `ms_bIsOpened[i]` 0xC17898;
 /// `ms_iActiveSequence` 0x8D2E98.
 const TASK_SEQUENCES: u32 = 0xC178F0;
 const SEQUENCE_OPENED: u32 = 0xC17898;
-const ACTIVE_SEQUENCE: usize = 0x8D2E98;
 /// `CPedGroups::ms_groups[0]` (`CPedGroup`, 0x2D4 bytes) 0xC09920: membership +8 (0xC09928), intelligence +0x30
 /// (0xC09950), byte +0x2D0 (0xC09BF0); `ms_activeGroups[i]` 0xC098E0.
 const PED_GROUPS: u32 = 0xC09920;
@@ -329,7 +332,7 @@ fn open_sequence_task(s: Scr) {
     if (0..0x40).contains(&i) {
         GPtr::<u8>::from_addr(SEQUENCE_OPENED.wrapping_add(i as u32) as usize).write(1);
         sequence_flush(GPtr::from_addr(TASK_SEQUENCES.wrapping_add((i as u32) << 6) as usize));
-        GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).write(i as u32);
+        ACTIVE_SEQUENCE.set(i as u32);
         let h = get_new_unique_script_thing_index((i as u32) as i32, 4) as u32;
         set_sp(0, h);
         if uses_mission_cleanup(s) {
@@ -683,7 +686,7 @@ fn task_stay_in_same_place(s: Scr) {
         return;
     }
     let t = new_task(0xC, |t| task_stay_in_same_place_ctor(t, u32::from(sp(1) != 0)));
-    let i = GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).read();
+    let i = ACTIVE_SEQUENCE.get();
     sequence_add_task(GPtr::from_addr(TASK_SEQUENCES.wrapping_add(i << 6) as usize), t);
 }
 
@@ -712,7 +715,7 @@ pub fn process_commands_1500_to_1599(s: Scr, command: u32) -> i8 {
             let range = X87::from_i32(spi(2)).to_f32().to_bits();
             let target = ped(sp(1));
             let t = new_task(0x40, |t| {
-                task_smart_flee_entity_ctor(t, target, 1, f32::from_bits(range), sp(3), dword(0x86F678), dword(0xC18CF0))
+                task_smart_flee_entity_ctor(t, target, 1, f32::from_bits(range), sp(3), FLEE_PERIOD.get(), dword(0xC18CF0))
             });
             give_ped_scripted_task(s, sp(0) as i32, t, command);
         }
@@ -769,14 +772,14 @@ pub fn process_commands_1500_to_1599(s: Scr, command: u32) -> i8 {
             collect(s, 6);
             let mut time = sp(5);
             if time == u32::MAX {
-                time = dword(FOLLOW_ROUTE_DEFAULT_TIME);
+                time = FOLLOW_ROUTE_DEFAULT_TIME.get();
             } else if time == 0xFFFF_FFFE {
                 time = u32::MAX;
             }
             let mut pos = [sp(1), sp(2), sp(3)];
             let pp = GPtr::from_raw(pos.as_mut_ptr());
             let t = new_task(0x60, |t| {
-                task_follow_node_route_ctor(t, sp(4), pp.cast::<u8>(), dword(0x86FCA0), dword(0x86FCA4), dword(0x86FCA8), 1, time, 1)
+                task_follow_node_route_ctor(t, sp(4), pp.cast::<u8>(), dword(0x86FCA0), ROUTE_SLOW_DOWN.get(), ROUTE_HEIGHT_CHANGE.get(), 1, time, 1)
             });
             give_ped_scripted_task(s, sp(0) as i32, t, command);
         }
@@ -888,7 +891,7 @@ pub fn process_commands_1500_to_1599(s: Scr, command: u32) -> i8 {
             let i = get_actual_script_thing_index(sp(0), 4);
             if (0..0x40).contains(&i) {
                 GPtr::<u8>::from_addr(SEQUENCE_OPENED.wrapping_add(i as u32) as usize).write(0);
-                GPtr::<u32>::from_addr(ACTIVE_SEQUENCE).write(u32::MAX);
+                ACTIVE_SEQUENCE.set(u32::MAX);
             }
         }
         // 0618 PERFORM_SEQUENCE_TASK (0x49194B): `i = GetActualScriptThingIndex(SP1, 4)`; 0 <= i < 64: `new
@@ -1026,7 +1029,7 @@ pub fn process_commands_1500_to_1599(s: Scr, command: u32) -> i8 {
         0x0639 => {
             collect(s, 2);
             let target = ped(sp(1));
-            let t = new_task(0x28, |t| task_turn_to_face_entity_ctor(t, target, dword(0x86FC7C), dword(0x86FC80)));
+            let t = new_task(0x28, |t| task_turn_to_face_entity_ctor(t, target, HEADING_A.get(), HEADING_B.get()));
             give_ped_scripted_task(s, sp(0) as i32, t, command);
         }
         _ => return -1,

@@ -1,7 +1,7 @@
 //! CGangWars, CRoadBlocks and CDarkel leftovers (WRITER-POP-4, helper B). Ported from the 1.0 US bytes; gta-reversed and `docs/re/specs/POP/*.md` as reading aids.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -13,10 +13,23 @@ use sa_world::views::VehicleFlags;
 use sa_core::gameinit::THE_PATHS;
 use sa_world::world::zones::TOTAL_NAV_ZONES;
 use sa_core::shared_globals::THE_TEXT;
+use crate::globals::WANDER_ARG;
+use crate::gangs::DRIVE_BY_CAR;
+use crate::globals::TIME_TILL_NEXT_ATTACK;
+use crate::gangs::STATE2;
+use crate::globals::GW_FEROCITY;
+use crate::gangs::STATE;
+use crate::gangs::GANG1;
+use crate::globals::GW_ZONE;
+use crate::gangs::ZONE_INFO_TO_FIGHT_OVER;
+use sa_world::globals::TERRITORY_UNDER_CONTROL_PERCENTAGE;
 
 
-/// Globals owned by this module: none.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `Gang2`
+    pub(crate) static GANG2 @ 0x96AB50: i32 = 0;
+}
 
 use crate::bindings::tell_gang_members_to;
 
@@ -46,24 +59,6 @@ orig! {
 const NAV_ZONES: usize = 0xBA3798;
 /// `CTheZones::ZoneInfoArray` (`CZoneInfo`, 0x11 each; +0..+9 gang densities)
 const ZONE_INFO: usize = 0xBA1DF0;
-/// `CGangWars::TimeTillNextAttack` (float)
-const TIME_TILL_NEXT_ATTACK: usize = 0x96AB48;
-/// `CGangWars::State2`
-const STATE2: usize = 0x96AB4C;
-/// `CGangWars::Gang2`
-const GANG2: usize = 0x96AB50;
-/// `CGangWars::WarFerocity`
-const WAR_FEROCITY: usize = 0x96AB58;
-/// `CGangWars::State`
-const STATE: usize = 0x96AB64;
-/// `CGangWars::Gang1`
-const GANG1: usize = 0x96AB84;
-/// `CGangWars::pZoneToFightOver` (`CZone*`)
-const ZONE_TO_FIGHT_OVER: usize = 0x96AB88;
-/// `CGangWars::pZoneInfoToFightOver` (`CZoneInfo*`)
-const ZONE_INFO_TO_FIGHT_OVER: usize = 0x96AB8C;
-/// `CGangWars::TerritoryUnderControlPercentage` (float)
-const TERRITORY_PERCENT: usize = 0x96AB9C;
 /// `CGangWars::CoorsOfPlayerAtStartOfWar` (CVector)
 const COORS_AT_START: usize = 0x96ABBC;
 /// `CGangWars::PointOfAttack` (CVector)
@@ -86,7 +81,7 @@ fn store_time_till_next_attack(r: i32) {
     if (t as i32) < 0 {
         f = f.fadd_m(4_294_967_296.0);
     }
-    g::<f32>(TIME_TILL_NEXT_ATTACK).write(f.to_f32());
+    TIME_TILL_NEXT_ATTACK.set(f.to_f32());
 }
 
 use sa_math::fpu::hypot_x87 as dist2d;
@@ -136,15 +131,15 @@ pub fn pick_zone_to_attack() -> u8 {
                 if jp5(d, x(10.0)) {
                     continue;
                 }
-                g::<u32>(ZONE_TO_FIGHT_OVER).write(z as u32);
-                g::<u32>(ZONE_INFO_TO_FIGHT_OVER).write((ZONE_INFO + ti) as u32);
+                GW_ZONE.ptr().cast::<u32>().write(z as u32);
+                ZONE_INFO_TO_FIGHT_OVER.ptr().cast::<u32>().write((ZONE_INFO + ti) as u32);
                 let d0 = g::<u8>(ZONE_INFO + si).read();
                 let gang = if g::<u8>(ZONE_INFO + si + 2).read() < d0 {
                     0
                 } else {
                     2
                 };
-                g::<i32>(GANG1).write(gang);
+                GANG1.set(gang);
                 let cx = xi(w(0x16).wrapping_add(w(0x10))).fmul_m(0.5).to_f32();
                 let cy = xi(w(0x18).wrapping_add(w(0x12))).fmul_m(0.5).to_f32();
                 g::<f32>(POINT_OF_ATTACK + 8).write(10.0);
@@ -188,7 +183,7 @@ pub fn cheer_victory() {
         return;
     }
     for (k, &label) in CHEER_LABELS.iter().enumerate() {
-        if stricmp(g::<GPtr<u8>>(ZONE_TO_FIGHT_OVER).read(), gp(label)) == 0 {
+        if stricmp(GW_ZONE.get(), gp(label)) == 0 {
             ped_say(nearest, 0xD0 + k as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             return;
         }
@@ -210,17 +205,17 @@ pub fn start_defensive_gang_war() {
         store_time_till_next_attack(rand_at(0x444453));
         return;
     }
-    crate::gangs::DIFFICULTY.set(g::<u32>(TERRITORY_PERCENT).read());
+    crate::gangs::DIFFICULTY.set(TERRITORY_UNDER_CONTROL_PERCENTAGE.ptr().cast::<u32>().read());
     let text = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859900))) as u32;
     hud_set_help_message(GPtr::from_addr(text as usize), 1, 0, 1);
-    g::<i32>(STATE2).write(1);
+    STATE2.set(1);
     let mut out = [0f32; 3];
     let p = find_player_coors(GPtr::from_raw(out.as_mut_ptr()), -1);
     let dx = x(p.read()).fsub_m(g::<f32>(POINT_OF_ATTACK).read());
     let dy = x(p.wrapping_index(1).read()).fsub_m(g::<f32>(POINT_OF_ATTACK + 4).read());
     let v = dist2d(dx, dy).fmul_m(200.0).fadd_m(240_000.0).ftol() as u32;
     crate::gangs::FIGHT_TIMER.set(v);
-    let gang = g::<i32>(GANG1).read() as usize;
+    let gang = GANG1.get() as usize;
     let colour = (u32::from(g::<u8>(0x8D1344usize.wrapping_add(gang)).read()) << 24)
         | (u32::from(g::<u8>(0x8D1350usize.wrapping_add(gang)).read()) << 16)
         | (u32::from(g::<u8>(0x8D135Cusize.wrapping_add(gang)).read()) << 8)
@@ -235,7 +230,7 @@ pub fn start_defensive_gang_war() {
         GPtr::from_addr(0x8598F4),
     );
     crate::gangs::RADAR_BLIP.set(blip);
-    let sprite = match g::<u32>(GANG1).read() {
+    let sprite = match GANG1.ptr().cast::<u32>().read() {
         0 => 0x3B,
         2 | 4 => 0x3C,
         3 => 0x3A,
@@ -249,7 +244,7 @@ pub fn start_defensive_gang_war() {
 /// The zone info of `pZoneInfoToFightOver`: flags +0xF bit 5 cleared and bit 6 set, colour +0xB..+0xE =
 /// FF 00 00 A0 (each write re-reads the pointer, as the original).
 fn mark_zone_info_under_attack() {
-    let zi = || g::<GPtr<u8>>(ZONE_INFO_TO_FIGHT_OVER).read();
+    let zi = || ZONE_INFO_TO_FIGHT_OVER.get();
     let z = zi();
     wr::<u8>(z, 0xF, (rd::<u8>(z, 0xF) & 0xDF) | 0x40);
     wr::<u8>(zi(), 0xB, 0xFF);
@@ -277,9 +272,9 @@ pub fn start_offensive_gang_war() {
     g::<u32>(COORS_AT_START).write(p.read());
     g::<u32>(COORS_AT_START + 4).write(p.wrapping_index(1).read());
     g::<u32>(COORS_AT_START + 8).write(p.wrapping_index(2).read());
-    let zi = get_zone_info(GPtr::<u32>::cast::<f32>(g::<u32>(COORS_AT_START)), gp(ZONE_TO_FIGHT_OVER));
-    g::<u32>(ZONE_INFO_TO_FIGHT_OVER).write(zi.addr() as u32);
-    crate::gangs::DIFFICULTY.set(g::<u32>(TERRITORY_PERCENT).read());
+    let zi = get_zone_info(GPtr::<u32>::cast::<f32>(g::<u32>(COORS_AT_START)), GW_ZONE.ptr().cast());
+    ZONE_INFO_TO_FIGHT_OVER.ptr().cast::<u32>().write(zi.addr() as u32);
+    crate::gangs::DIFFICULTY.set(TERRITORY_UNDER_CONTROL_PERCENTAGE.ptr().cast::<u32>().read());
     if can_player_start_a_gang_war_here(zi) == 0 {
         crate::gangs::PROVOCATION.ptr().cast::<i32>().write(0);
         return;
@@ -290,29 +285,29 @@ pub fn start_offensive_gang_war() {
     let mut second = 0;
     let mut gang1;
     if total > 0 {
-        g::<i32>(GANG2).write(g::<i32>(GANG1).read());
+        GANG2.set(GANG1.get());
         gang1 = 0;
-        g::<i32>(GANG1).write(0);
+        GANG1.set(0);
         best = d(0);
     } else {
-        gang1 = g::<i32>(GANG1).read();
+        gang1 = GANG1.get();
     }
     for i in 2..10 {
         let c = d(i as isize);
         total += c;
         if c > best {
-            g::<i32>(GANG2).write(gang1);
+            GANG2.set(gang1);
             gang1 = i;
             second = best;
-            g::<i32>(GANG1).write(i);
+            GANG1.set(i);
             best = c;
         } else if c > second {
             second = c;
-            g::<i32>(GANG2).write(i);
+            GANG2.set(i);
         }
     }
     crate::gangs::PROVOCATION.ptr().cast::<i32>().write(0);
-    if total <= 0 || (gang1 != 0 && gang1 != 2) || g::<i32>(STATE2).read() != 0 {
+    if total <= 0 || (gang1 != 0 && gang1 != 2) || STATE2.get() != 0 {
         return;
     }
     let text = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859920))) as u32;
@@ -320,27 +315,27 @@ pub fn start_offensive_gang_war() {
     let text = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859920))) as u32;
     add_to_previous_brief_array(GPtr::from_addr(text as usize), -1, -1, -1, -1, -1, -1, GPtr::NULL);
     crate::gangs::TIME_STARTED.set(g::<u32>(TIME_MS).read());
-    g::<i32>(STATE).write(1);
+    STATE.set(1);
     clear_the_streets();
     let q = total / 15;
-    g::<i32>(WAR_FEROCITY).write(2);
+    GW_FEROCITY.set(2);
     if q <= 2 {
-        g::<i32>(WAR_FEROCITY).write(q);
+        GW_FEROCITY.set(q);
     }
     let stat = X87::from_f64_exact(get_stat_value(0xB5));
     if !jp5(stat, x(0.0)) {
-        let t = || x(g::<f32>(TERRITORY_PERCENT).read());
+        let t = || x(TERRITORY_UNDER_CONTROL_PERCENTAGE.get());
         if !t().fcom(x(0.4)).test_parity(0x41) {
-            g::<i32>(WAR_FEROCITY).write(0);
+            GW_FEROCITY.set(0);
         } else if !t().fcom(x(0.5)).test_any(0x01) {
-            g::<i32>(WAR_FEROCITY).write(5);
+            GW_FEROCITY.set(5);
         }
     }
     if crate::gangs::TRAINING_MISSION.get() != 0 {
-        g::<i32>(WAR_FEROCITY).write(0);
+        GW_FEROCITY.set(0);
     }
     if best > second / 3 {
-        g::<i32>(GANG2).write(g::<i32>(GANG1).read());
+        GANG2.set(GANG1.get());
     }
     tell_gang_members_to(0);
     mark_zone_info_under_attack();
@@ -382,7 +377,7 @@ const DIFFICULTY: usize = 0x96AB80;
 /// The gang colour of `Gang1` as a blip colour (`r << 24 | g << 16 | b << 8 | 0xFF`, 0x8D1344 / 0x8D1350 /
 /// 0x8D135C).
 fn gang1_colour() -> u32 {
-    let gang = g::<i32>(GANG1).read() as usize;
+    let gang = GANG1.get() as usize;
     (u32::from(g::<u8>(0x8D1344usize.wrapping_add(gang)).read()) << 24)
         | (u32::from(g::<u8>(0x8D1350usize.wrapping_add(gang)).read()) << 16)
         | (u32::from(g::<u8>(0x8D135Cusize.wrapping_add(gang)).read()) << 8)
@@ -410,7 +405,7 @@ fn gang1_colour() -> u32 {
 #[hook(addr = 0x4453D0, conv = cdecl, name = "CGangWars::CreateDefendingGroup", expect = "64 A1 00 00 00 00 6A FF",
        route = "split", hazards = "heap-writes,x87-transcendental", recs = "grove,police-gang")]
 pub fn create_defending_group(_unused: i32) -> u8 {
-    let gang = g::<i32>(GANG1).read();
+    let gang = GANG1.get();
     if ped_streamed_in_for_this_gang(gang) == 0 {
         let grp = g::<i32>(0x8D2618usize.wrapping_add((gang.wrapping_mul(12)) as usize)).read();
         let m = g::<u16>(0xC0F358usize.wrapping_add(grp.wrapping_mul(0x2A) as usize)).read();
@@ -474,7 +469,7 @@ pub fn create_defending_group(_unused: i32) -> u8 {
     let mut i = 0;
     while i < n {
         let mut model = [0i32; 1];
-        if pick_streamed_in_ped_for_this_gang(g::<i32>(GANG1).read(), GPtr::from_raw(model.as_mut_ptr())) == 0
+        if pick_streamed_in_ped_for_this_gang(GANG1.get(), GPtr::from_raw(model.as_mut_ptr())) == 0
         {
             i += 1;
             continue;
@@ -507,7 +502,7 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         let ped = Ped::from(if p.is_null() {
             GPtr::NULL
         } else {
-            civilian_ped_ctor(p, (g::<i32>(GANG1).read() + 7) as u32, model[0] as u32)
+            civilian_ped_ctor(p, (GANG1.get() + 7) as u32, model[0] as u32)
         });
         let m = ped.matrix().get();
         if m.is_null() {
@@ -587,7 +582,7 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         if jne_mask(dist2d(dx, dy), x(25.0), 0x41) {
             continue;
         }
-        let model = pick_gang_car(g::<i32>(GANG1).read());
+        let model = pick_gang_car(GANG1.get());
         if model < 0 || g::<u8>(0x8E4CD0 + model as usize * 20).read() != 1 {
             continue;
         }
@@ -932,7 +927,7 @@ pub fn generate_road_block_peds_for_car(veh: Vehicle, pair: i32, ped_type: i32) 
             if !t.is_null() {
                 let r = rand_at(0x46165D) & 0xFFFF;
                 let dir = xi(r).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(8.0).ftol() as u32;
-                wander_ctor(t, 1, dir, 1, g::<u32>(0x86FCB0).read());
+                wander_ctor(t, 1, dir, 1, WANDER_ARG.get());
                 wr::<u32>(t, 0, 0x859C80);
                 for o in [0x28, 0x2C, 0x30, 0x38, 0x3C, 0x40, 0x44, 0x48] {
                     wr::<u32>(t, o, 0);
@@ -1302,18 +1297,18 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     if are_nodes_loaded_for_area(THE_PATHS.ptr().cast(), x0, x1, y0, y1) == 0 {
         return 0;
     }
-    let mut gang1 = g::<i32>(GANG1).read();
+    let mut gang1 = GANG1.get();
     if ped_streamed_in_for_this_gang(gang1) == 0 {
         let grp = g::<i32>(0x8D2618usize.wrapping_add(gang1.wrapping_mul(12) as usize)).read();
         let m = g::<u16>(0xC0F358usize.wrapping_add(grp.wrapping_mul(0x2A) as usize)).read();
         request_model(i32::from(m), 8);
-        gang1 = g::<i32>(GANG1).read();
+        gang1 = GANG1.get();
     }
-    let gang2 = g::<i32>(GANG2).read();
+    let gang2 = GANG2.get();
     if gang1 != gang2 && ped_streamed_in_for_this_gang(gang2) == 0 {
         let m = gang2_request_model_o(gang2 + 0x12, 0, 0);
         request_model(m, 8);
-        gang1 = g::<i32>(GANG1).read();
+        gang1 = GANG1.get();
     }
     *touched = true;
     let (mut m1, mut m2) = match ferocity {
@@ -1358,7 +1353,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
         request_model(m2, 0);
         return 0;
     }
-    if ped_streamed_in_for_this_gang(gang1) == 0 || ped_streamed_in_for_this_gang(g::<i32>(GANG2).read()) == 0
+    if ped_streamed_in_for_this_gang(gang1) == 0 || ped_streamed_in_for_this_gang(GANG2.get()) == 0
     {
         return 0;
     }
@@ -1369,9 +1364,9 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     let mut cur_gang = 0;
     for gi in 0..2 {
         if gi > 0 {
-            gang1 = g::<i32>(GANG1).read();
+            gang1 = GANG1.get();
         }
-        cur_gang = if gi == 0 { gang1 } else { g::<i32>(GANG2).read() };
+        cur_gang = if gi == 0 { gang1 } else { GANG2.get() };
         let mut found = false;
         let mut cand = [0f32; 3];
         let mut n1 = [0u32; 1];
@@ -1472,7 +1467,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
                 let ped = Ped::from(if p.is_null() {
                     GPtr::NULL
                 } else {
-                    civilian_ped_ctor(p, (g::<i32>(GANG1).read() + 7) as u32, model[0] as u32)
+                    civilian_ped_ctor(p, (GANG1.get() + 7) as u32, model[0] as u32)
                 });
                 placeable_set_posn(ped.into(), GPtr::from_raw(pos.as_mut_ptr()));
                 ped_set_char_created_by(ped.into(), 2);
@@ -1543,7 +1538,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     if crate::gangs::TRAINING_MISSION.get() != 0 || crate::gangs::DRIVE_BY_CAR.ptr().cast::<u32>().read() != 0 {
         return 1;
     }
-    let model = pick_gang_car(g::<i32>(GANG1).read());
+    let model = pick_gang_car(GANG1.get());
     if model < 0 || !streamed(model) {
         return 1;
     }
@@ -1559,7 +1554,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     if veh.is_null() {
         return 1;
     }
-    register_reference(veh.into(), gp(0x96AB28));
+    register_reference(veh.into(), DRIVE_BY_CAR.ptr().cast());
     let mut cbuf = [0f32; 3];
     let c = find_player_coors(GPtr::from_raw(cbuf.as_mut_ptr()), -1);
     let car = || crate::gangs::DRIVE_BY_CAR.get();
@@ -1573,7 +1568,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     wr::<u8>(car(), 0x36, (rd::<u8>(car(), 0x36) & 7) | 0x18);
     wr::<u8>(car(), 0x42C, rd::<u8>(car(), 0x42C) | 0x40);
     wr::<u8>(car(), 0x3DD, 0x1E);
-    set_up_driver_and_passengers_for_vehicle(car(), g::<i32>(GANG1).read() + 0xE, 1, 0, 0, 1);
+    set_up_driver_and_passengers_for_vehicle(car(), GANG1.get() + 0xE, 1, 0, 0, 1);
     let driver = Ped::from(rd::<GPtr<u8>>(car(), 0x460));
     if !driver.is_null() {
         set_ped_decision_maker_type(driver.intelligence().read(), -1);

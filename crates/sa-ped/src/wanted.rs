@@ -17,10 +17,10 @@ use sa_world::world::common::WEATHER_REGION;
 use crate::common::*;
 use crate::players::player_in_focus;
 use crate::views::{AePoliceScannerAudioEntity, CopPed, CrimeBeingQd, PlayerPed, Wanted, WantedFlags};
+pub use sa_stream::globals::USE_NEWS_HELI;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static USE_NEWS_HELI @ 0xB7CB8C: u8 = 0;
 }
 
 /// Any of these keeps the police away (cut-scenes, garages), and with it the helicopters and road blocks.

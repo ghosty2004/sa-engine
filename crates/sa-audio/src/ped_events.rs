@@ -6,10 +6,7 @@
 use sa_core::abi::HookReg;
 use sa_core::hook;
 
-use crate::common::{GPtr, audio_hardware, g, rd, sound_manager, wr, xi};
-
-/// The per-event volume table pointer (`[0xBD00F8]`, one int8 per event).
-const EVENT_VOLUMES: usize = 0xBD00F8;
+use crate::common::{GPtr, audio_hardware, rd, sound_manager, wr, xi};
 
 use sa_world::bindings::ae_random_int;
 use crate::bindings::sm_request_new_sound;
@@ -20,6 +17,7 @@ use sa_world::world::common::entity_pos_u as entity_pos;
 use crate::views::AePedAudioEntity;
 use sa_ped::views::AeSound;
 use sa_core::view::View;
+use crate::data::AUDIO_EVENT_VOLUMES;
 
 /// One of the two event-0x77 sounds: `Initialise(2, sfx, this, pos, volume, 1, 1, 1, 0, 0, 0, 0)`,
 /// +0x1C = `speed`, +0x20 = 0.06, +0x18 = 1.5, event +0xC = `event`, `RequestNewSound`.
@@ -68,7 +66,7 @@ impl AePedAudioEntity {
                 0x4A | 0x4B => self.handle_swim_splash(event),
                 0x4C => self.handle_swim_wake(event),
                 0x77 => {
-                    let table = g::<GPtr<u8>>(EVENT_VOLUMES).read();
+                    let table = AUDIO_EVENT_VOLUMES.ptr().cast::<GPtr<u8>>().read();
                     let v = xi(i32::from(rd::<i8>(table, 0x77))).fadd_m(f32::from_bits(vol)).to_f32().to_bits();
                     if audio_hardware().is_sound_bank_loaded(0x27, 2) != 0
                         && (sound_manager().are_sounds_of_this_event_playing_for_this_entity(0x77, self.ptr().addr() as u32) as u32) as u16 == 0

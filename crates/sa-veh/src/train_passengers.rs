@@ -1,7 +1,7 @@
 //! Train passengers: a random ped near a stopped carriage is sent to board it.
 #![allow(clippy::unreadable_literal)]
 
-use sa_core::rdata::{ZERO};
+use sa_core::rdata::ZERO;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -14,6 +14,7 @@ use sa_core::bindings::find_player_ped;
 use sa_world::world::common::entity_pos;
 use sa_world::world::cworld::in_vehicle;
 use crate::views::Train;
+use sa_core::rdata::ONE_AT_86FC2C;
 
 orig! {
     fn v_task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -152,7 +153,7 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
             this,
             50_000,
             1000,
-            g::<u32>(0x86_FC2C).read(),
+            ONE_AT_86FC2C.ptr().cast::<u32>().read(),
             g::<u32>(0x86_FC28).read(),
             g::<u32>(0x86_FC30).read(),
             1,

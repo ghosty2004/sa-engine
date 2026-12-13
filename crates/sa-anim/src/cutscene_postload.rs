@@ -31,6 +31,13 @@ orig! {
 }
 
 use sa_core::field::p8 as ga;
+use crate::globals::CAR_DENSITY_MULTIPLIER;
+use crate::globals::PED_DENSITY_MULTIPLIER;
+use crate::globals::CUTSCENE_DIR;
+use crate::globals::ANIM_LOADED;
+use crate::globals::CUTSCENE_TIMER;
+use crate::globals::DATA_FILE_LOADED;
+use crate::cutscene::CUTSCENE_ASSOCIATIONS;
 
 /// `CCutsceneMgr::LoadCutsceneData_postload()` (0x5AFBC0, cdecl). `ClearThisPrintBigNow(0)`; dwords 0x8D2530 and
 /// 0x8A5B20 and the byte 0x9654B0 cleared; `RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, "ANIM\\CUTS.IMG" 0x85EEB0)`;
@@ -48,13 +55,13 @@ use sa_core::field::p8 as ga;
        note = "reads anim\\cuts.img through RwStream and CFileMgr (file I/O): one run per OS state")]
 pub fn cutscene_load_data_postload() {
     messages_clear_this_print_big_now(0);
-    ga(0x8D2530).cast::<u32>().write(0);
-    ga(0x8A5B20).cast::<u32>().write(0);
+    PED_DENSITY_MULTIPLIER.ptr().cast::<u32>().write(0);
+    CAR_DENSITY_MULTIPLIER.ptr().cast::<u32>().write(0);
     ga(0x9654B0).write(0);
     let stream = rw_stream_open(2, 1, ga(0x85EEB0));
     let name = ga(0xB71670);
     sprintf_s(name, ga(0x8689AC), ga(0xBC3F0C));
-    let dir = || ga(0xB5F848).cast::<GPtr<u8>>().read();
+    let dir = || CUTSCENE_DIR.ptr().cast::<GPtr<u8>>().read();
     let mut offset = 0u32;
     let mut size = 0u32;
     let po = GPtr::from_raw(&mut offset as *mut u32);
@@ -64,11 +71,11 @@ pub fn cutscene_load_data_postload() {
         streaming_im_gonna_use_streaming_memory();
         rw_stream_skip(stream, offset << 11);
         load_anim_file(stream, 1, ga(0xBC2CC0));
-        group_create_associations_3(ga(0xBC4020), ga(0xBC3F0C), ga(0xBC3288), ga(0xBC38C8), 0x20);
+        group_create_associations_3(CUTSCENE_ASSOCIATIONS.ptr().cast(), ga(0xBC3F0C), ga(0xBC3288), ga(0xBC38C8), 0x20);
         streaming_i_have_used_streaming_memory();
-        ga(0xB5F850).write(1);
+        ANIM_LOADED.set(1);
     } else {
-        ga(0xB5F850).write(0);
+        ANIM_LOADED.set(0);
     }
     rw_stream_close(stream, GPtr::NULL);
     let f = GPtr::<u8>::addr(file_mgr_open_file(ga(0x85EEB0), ga(0x859C6C))) as u32;
@@ -78,13 +85,13 @@ pub fn cutscene_load_data_postload() {
         file_mgr_seek(GPtr::from_addr(f as usize), (offset << 11) as i32, 0);
         camera_load_path_splines(ga(0xB6F028), f);
         streaming_i_have_used_streaming_memory();
-        ga(0xBC4006).write(1);
+        DATA_FILE_LOADED.set(1);
     } else {
-        ga(0xBC4006).write(0);
+        DATA_FILE_LOADED.set(0);
     }
     file_mgr_close_file(GPtr::from_addr(f as usize));
     ga(0xB5F84C).cast::<u32>().write(2);
-    ga(0xBC3F08).cast::<u32>().write(0);
+    CUTSCENE_TIMER.ptr().cast::<u32>().write(0);
     let pd = find_player_ped(-1).byte_add(0x480).cast::<GPtr<u8>>().read();
     let wanted = if pd.is_null() { GPtr::NULL } else { pd.cast::<GPtr<u8>>().read() };
     wanted_clear_qd_crimes(wanted);

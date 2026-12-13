@@ -27,6 +27,9 @@ use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_core::views::EntityFlags;
 use sa_world::views::PedFlags4;
+use sa_anim::manager::ANIM_ASSOC_GROUPS;
+use sa_core::pools::PED_INTELLIGENCE_POOL;
+use crate::ped_type::PED_STATS;
 
 /// `CPed` vtable (0x86C358), `CCivilianPed` (0x86C0A8), `CCopPed` (0x86C120), `CEmergencyPed` (0x86C200),
 /// `CPlayerPed` (0x86D168).
@@ -35,12 +38,8 @@ const VT_CIVILIAN: u32 = 0x86C0A8;
 const VT_COP: u32 = 0x86C120;
 const VT_EMERGENCY: u32 = 0x86C200;
 const VT_PLAYER: u32 = 0x86D168;
-/// `CPools::ms_pPedIntelligencePool` (slot 0x294)
-const PED_INTEL_POOL: usize = 0xB744C0;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CPedStats::ms_apPedStats` (array base pointer, 0x34 each)
-const PED_STATS: usize = 0xC0BBEC;
 /// `CPopulation::ms_nTotalMissionPeds`-style counter decremented for peds with flag bit 0x10000 of +0x470
 const MISSION_PED_COUNT: usize = 0xC0FCB8;
 /// the "peds hate the player" switch the constructor tests (byte)
@@ -50,8 +49,6 @@ const CLUMP_ANIM_OFFSET: usize = 0xB5F878;
 /// `CStreaming::ms_aInfoForModel`-adjacent table the destructor reads (`CTheScripts` mission-ped model
 /// table, 20 bytes per entry, i16 model at +0)
 const SCRIPT_MODEL_TABLE: usize = 0xA90CF0;
-/// `CAnimManager::ms_aAnimAssocGroups`-style pointer (20 bytes per entry, block pointer at +0)
-const ANIM_ASSOC_GROUPS: usize = 0xB4EA34;
 /// `CAnimManager::ms_aAnimBlocks` (0x20 each)
 const ANIM_BLOCKS: u32 = 0xB5D4A0;
 /// `CAEAudioEntity` base vtable written back by the destructor (0x859988)
@@ -191,7 +188,7 @@ pub fn ped_new_at(_size: u32, handle: i32) -> GPtr<u8> {
 /// `CPedIntelligence::operator new(uint32)` (0x6074A0, cdecl): `ms_pPedIntelligencePool->New()`.
 #[hook(addr = 0x6074A0, conv = cdecl, name = "CPedIntelligence::operator new", expect = "8B 0D C0 44 B7 00")]
 pub fn ped_intelligence_new(_size: u32) -> GPtr<u8> {
-    intel_pool_new(g::<GPtr<u8>>(PED_INTEL_POOL).read())
+    intel_pool_new(PED_INTELLIGENCE_POOL.ptr().cast::<GPtr<u8>>().read())
 }
 
 /// `CPed::CPed(ePedType)` (0x5E8030, `ret 4`). The field initialisation in the original order (callees
@@ -512,7 +509,7 @@ fn release_player_anim_block(this: GPtr<u8>, off: isize) {
     let d = GPtr::<u8>::from(player_ped.player_data().read());
     let k = rd::<u32>(d, off);
     if k != 0 {
-        let groups = g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read();
+        let groups = ANIM_ASSOC_GROUPS.get();
         let blk = rd::<u32>(groups, (k.wrapping_mul(20)) as isize);
         remove_anim_block_ref(((blk.wrapping_sub(ANIM_BLOCKS) as i32) >> 5) as u32);
         wr::<u32>(GPtr::<u8>::from(player_ped.player_data().read()), off, 0);
@@ -628,7 +625,7 @@ pub fn ped_set_model_index(this: GPtr<u8>, model: u32) {
     anim_blend_clump_init(Ped::from(p).rw_object().read());
     anim_blend_clump_fill_frame_array(Ped::from(p).rw_object().read(), p.byte_add(0x488));
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (i32::from(Ped::from(p).model_index().read() as i16) as usize)).read();
-    let stats = g::<GPtr<u8>>(PED_STATS)
+    let stats = PED_STATS.ptr()
         .read()
         .byte_add((rd::<i32>(mi, 0x2C).wrapping_mul(0x34)) as isize);
     Ped::from(p).stats().write(stats);

@@ -2,19 +2,19 @@
 //! by value: the loads stay loads, as in the original.
 
 pub use sa_core::rdata::TWO_THIRDS;
+pub use sa_core::rdata::FOUR_AND_A_HALF;
+pub use sa_core::rdata::ONE_OVER_125;
+pub use sa_core::rdata::ELEVEN_TWENTIETHS;
+pub use sa_core::rdata::MINUS_FIFTEEN;
+pub use sa_core::rdata::SIX_AND_TWO_THIRDS;
+pub use sa_core::rdata::FIVE_THOUSAND;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static FOUR_AND_A_HALF @ 0x863214: f32 = 4.5;
     pub static NINETY_SIX @ 0x863218: f32 = 96.0;
-    pub static ONE_OVER_125 @ 0x863984: f32 = 0.008;
     pub static TWO_AND_THREE_FIFTHS @ 0x863A4C: f32 = 2.6;
     pub static TWO_HUNDRED_TEN @ 0x863B34: f32 = 210.0;
     pub static ZERO_POINT_333 @ 0x864E30: f32 = 0.333;
-    pub static ELEVEN_TWENTIETHS @ 0x866CAC: f32 = 0.55;
-    pub static MINUS_FIFTEEN @ 0x866D14: f32 = -15.0;
-    pub static SIX_AND_TWO_THIRDS @ 0x866FBC: f32 = 6.6666665;
-    pub static FIVE_THOUSAND @ 0x86CD78: f32 = 5000.0;
     pub static THOUSAND_870FCC @ 0x870FCC: f32 = 1000.0;
     pub static ONE_870FD0 @ 0x870FD0: f32 = 1.0;
     pub static THREE_TWENTIETHS_870FD8 @ 0x870FD8: f32 = 0.15;

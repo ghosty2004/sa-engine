@@ -79,6 +79,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::pedmouse::GLOBALS,
     crate::camcontrol::GLOBALS,
     crate::obbe::GLOBALS,
+    crate::globals::GLOBALS,
 ];
 
 use sa_core::hooks::total;

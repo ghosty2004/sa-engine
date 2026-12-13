@@ -20,6 +20,7 @@ use sa_core::field::gf;
 use sa_core::field::gw32 as su;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use crate::posteffects::RASTER_FRONT_BUFFER;
 fn sf(a: usize, v: f32) {
     GPtr::<f32>::from_addr(a).write(v)
 }
@@ -157,7 +158,7 @@ pub fn speed_fx(speed: f32) {
                 s[o / 4] = 0;
             }
         }
-        let raster = gu(0xC402D8);
+        let raster = RASTER_FRONT_BUFFER.get();
         let alpha = u32::from(SPEED_FX_ALPHA.get());
         let (u0, v0, u1, v1) = (0xC40164, 0xC40168, 0xC4016C, 0xC40170);
         sf(

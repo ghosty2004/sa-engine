@@ -34,6 +34,14 @@ use crate::bindings::find_ground_z_for_coord;
 use crate::bindings::placeable_set_heading;
 use crate::bindings::skip_can_be_activated as skip_can_be_activated_o;
 use sa_core::views::MatrixLink;
+use sa_core::rdata::HUNDRED_THOUSAND;
+use sa_core::rdata::FOURTEEN;
+use sa_core::rdata::ZERO_POINT_9090909;
+use sa_core::rdata::ZERO_POINT_48;
+use crate::globals::SHOW_UPDATE_STATS;
+use crate::world::gamelogic::SKIP_HEADING;
+use crate::globals::STAT_UPDATE_MESSAGE_DISPLAYED;
+use sa_core::shared_globals::NUM_MENUS_IN_USE;
 orig! {
     /// entity virtual +0x38 (`Teleport(CVector, bool)`)
     fn v_teleport(e: GPtr<u8>, x: f32, y: f32, z: f32, b: u32) = thiscall vslot 0x38 => unported;
@@ -167,7 +175,7 @@ pub fn game_logic_update_skip() {
                 clear_space_for_mission_entity(pos, find_player_vehicle(-1, 0));
                 let v = find_player_vehicle(-1, 0);
                 v_teleport(v, px, py, pz, 0);
-                let h = x(g::<f32>(0x96A8A4).read()).fmul_m(PI_OVER_180.get()).to_f32();
+                let h = x(SKIP_HEADING.ptr().cast::<f32>().read()).fmul_m(PI_OVER_180.get()).to_f32();
                 placeable_set_heading(find_player_vehicle(-1, 0), h);
                 if rd::<u32>(find_player_vehicle(-1, 0), 0x590) == 9 {
                     bike_place_on_road_properly(find_player_vehicle(-1, 0));
@@ -356,7 +364,7 @@ pub fn object_process_garage_door_behaviour(this: Object) {
     let door = rd::<f32>(gar, 0x38);
     let mat = this.matrix().get().ptr();
     if rd::<u8>(gar, 0x4E) & 8 != 0 {
-        MatrixLink::from(mat).pos().z().write(h.fmul_m(door).fmul_m(g::<f32>(0x8599A4).read()).fadd_m(bz).to_f32());
+        MatrixLink::from(mat).pos().z().write(h.fmul_m(door).fmul_m(ZERO_POINT_48.get()).fadd_m(bz).to_f32());
         let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * (this.garage_door_garage_index().read() as u8) as i8 as isize) as usize);
         let mut t = rd::<f32>(gar, 0x38);
         if rd::<u8>(gar, 0x4E) & 0x10 != 0 {
@@ -366,10 +374,10 @@ pub fn object_process_garage_door_behaviour(this: Object) {
     } else if rd::<u8>(gar, 0x4C) == 0x2C {
         MatrixLink::from(mat).pos().z().write(x(bz).fsub(h.fmul_m(door)).to_f32());
     } else if rd::<u8>(gar, 0x4C) == 0x2D {
-        let v = x(door).fmul_m(MatrixLink::from(mat).right().x().read()).fmul_m(g::<f32>(0x859030).read());
+        let v = x(door).fmul_m(MatrixLink::from(mat).right().x().read()).fmul_m(FOURTEEN.get());
         MatrixLink::from(mat).pos().x().write(x(bx).fsub(v).to_f32());
     } else {
-        MatrixLink::from(mat).pos().z().write(h.fmul_m(door).fmul_m(g::<f32>(0x8599A0).read()).fadd_m(bz).to_f32());
+        MatrixLink::from(mat).pos().z().write(h.fmul_m(door).fmul_m(ZERO_POINT_9090909.get()).fadd_m(bz).to_f32());
     }
     let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * (this.garage_door_garage_index().read() as u8) as i8 as isize) as usize);
     let bit = ((rd::<u8>(gar, 0x4E) as u32) >> 6) & 1;
@@ -397,13 +405,13 @@ pub fn object_process_garage_door_behaviour(this: Object) {
 #[hook(addr = 0x55B980, conv = cdecl, name = "CStats::DisplayScriptStatUpdateMessage", expect = "51 56 6A 00 E8 E7 41 FE FF",
        route = "L2", hazards = "none")]
 pub fn stats_display_script_stat_update_message(state: u32, stat: u32, change: f32) {
-    let flag = g::<u8>(0xB794D4);
+    let flag = STAT_UPDATE_MESSAGE_DISPLAYED.ptr();
     if rd::<u8>(pad_get_pad(0), 0x117) != 0
-        || g::<u8>(0x8CDE56).read() == 0
+        || SHOW_UPDATE_STATS.get() == 0
         || CAMERA_WIDE_SCREEN_ON.get() != 0
         || hud_help_message_displayed() != 0
         || flag.read() != 0
-        || g::<u8>(0xBA82E3).read() != 0
+        || NUM_MENUS_IN_USE.get() != 0
     {
         flag.write(0);
         return;
@@ -492,7 +500,7 @@ pub fn game_logic_calc_distance_to_forbidden_train_crossing(
     if X87::from_f64_exact(stats_get_stat_value(0xB5)).fcom(zero).test_parity(0x44) {
         // skipped: the stat is not 0
     } else {
-        cross(0x859834, 0x859830, x(g::<f32>(0x858EF8).read()), &mut min);
+        cross(0x859834, 0x859830, x(HUNDRED_THOUSAND.get()), &mut min);
     }
     if !X87::from_f64_exact(stats_get_stat_value(0xB5)).fcom(one).test_parity(0x44) {
         let bound = x(min);

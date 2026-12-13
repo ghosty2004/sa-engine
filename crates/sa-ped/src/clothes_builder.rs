@@ -23,25 +23,28 @@ use crate::common::*;
 use sa_core::views::RwTexture;
 use sa_core::views::RwRaster;
 use sa_stream::shared::TXD_POOL;
+use crate::clothes::CLOTHES_IMAGE_ID;
+use crate::clothes::NUM_RULE_TAGS;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_ratiosHaveChanged`
+    pub(crate) static RATIOS_CHANGED @ 0x8D0AA4: u8 = 1;
+    /// `ms_geometryHasChanged`
+    pub(crate) static GEOMETRY_CHANGED @ 0x8D0AA5: u8 = 1;
+    /// `ms_textureHasChanged`
+    pub(crate) static TEXTURE_CHANGED @ 0x8D0AA6: u8 = 1;
+    pub(crate) static LAST_OLD_DESC @ 0xBC1288: GPtr<u8> = GPtr::NULL;
+    /// `defaultTxdIdx`
+    pub(crate) static DEFAULT_TXD_ROTOR @ 0xBC12D0: i32 = 0;
+}
 
 /// `playerImg` (`CDirectory`)
 const PLAYER_IMG: usize = 0xBC12C0;
 /// `playerImgEntries` (0x226 `CDirectory::DirectoryInfo`)
 const PLAYER_IMG_ENTRIES: usize = 0xBBCDC8;
-/// `ms_ratiosHaveChanged`, `ms_geometryHasChanged`, `ms_textureHasChanged` (bytes)
-const RATIOS_CHANGED: usize = 0x8D0AA4;
-const GEOMETRY_CHANGED: usize = 0x8D0AA5;
-const TEXTURE_CHANGED: usize = 0x8D0AA6;
-/// The `oldClothes` argument of the last `CreateSkinnedClump` call
-const LAST_OLD_DESC: usize = 0xBC1288;
 /// `gBoneIndices` (`int16[10][64]`)
 const BONE_INDICES: usize = 0xBBC8C8;
-/// The default TXD rotor of `RequestTexture`
-const DEFAULT_TXD_ROTOR: usize = 0xBC12D0;
-/// `CClothes::ms_clothesImageId`
-const CLOTHES_IMAGE_ID: usize = 0xBC12F8;
-/// `CClothes::ms_numRuleTags`, `CClothes::ms_clothesRules`
-const NUM_RULE_TAGS: usize = 0xBC12FC;
 const CLOTHES_RULES: usize = 0xBC1300;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -194,7 +197,7 @@ pub fn request_geometry(model: i32, key: u32) {
     let mut offset = 0u32;
     let mut size = model as u32;
     directory_find_item(GPtr::from_addr(PLAYER_IMG), k, local(&mut offset).cast(), local(&mut size).cast());
-    request_file(model, offset, size, g::<i32>(CLOTHES_IMAGE_ID).read(), 0x12);
+    request_file(model, offset, size, CLOTHES_IMAGE_ID.get(), 0x12);
 }
 
 /// `CClothesBuilder::RequestTexture(uint32 key)` (0x5A4220, cdecl): takes default TXD slot
@@ -204,19 +207,19 @@ pub fn request_geometry(model: i32, key: u32) {
 #[hook(addr = 0x5A4220, conv = cdecl, name = "CClothesBuilder::RequestTexture", expect = "A1 D0 12 BC 00",
        route = "L2", hazards = "uninit-locals", recs = "boot")]
 pub fn request_texture(key: u32) -> i32 {
-    let slot = default_txd_slot(g::<i32>(DEFAULT_TXD_ROTOR).read());
+    let slot = default_txd_slot(DEFAULT_TXD_ROTOR.get());
     if key == 0 {
         return -1;
     }
-    let n = g::<i32>(DEFAULT_TXD_ROTOR).read().wrapping_add(1);
-    g::<i32>(DEFAULT_TXD_ROTOR).write(n);
+    let n = DEFAULT_TXD_ROTOR.get().wrapping_add(1);
+    DEFAULT_TXD_ROTOR.set(n);
     if n > 3 {
-        g::<i32>(DEFAULT_TXD_ROTOR).write(0);
+        DEFAULT_TXD_ROTOR.set(0);
     }
     let k = append_string_to_key(key, rdata(0x867158)); // ".TXD"
     let (mut size, mut offset) = (0u32, 0u32);
     directory_find_item(GPtr::from_addr(PLAYER_IMG), k, local(&mut offset).cast(), local(&mut size).cast());
-    request_file(slot.wrapping_add(TXD_INDEX), offset, size, g::<i32>(CLOTHES_IMAGE_ID).read(), 0x12);
+    request_file(slot.wrapping_add(TXD_INDEX), offset, size, CLOTHES_IMAGE_ID.get(), 0x12);
     slot
 }
 
@@ -289,7 +292,7 @@ pub fn preprocess_clothes_desc(desc: GPtr<u8>, cutscene: u8) {
     let (mut a, mut c, mut d) = (0u32, 0u32, 0u32);
     let rule = |i: u32| g::<u32>(CLOTHES_RULES + 4 * i as usize).read();
     let model = |p: u32| rd::<u32>(desc, (p as isize).wrapping_mul(4));
-    if g::<u32>(NUM_RULE_TAGS).read() == 0 {
+    if NUM_RULE_TAGS.ptr().cast::<u32>().read() == 0 {
         return;
     }
     let mut p: u32 = 0;
@@ -370,7 +373,7 @@ pub fn preprocess_clothes_desc(desc: GPtr<u8>, cutscene: u8) {
                 _ => {}
             }
         }
-        if p >= g::<u32>(NUM_RULE_TAGS).read() {
+        if p >= NUM_RULE_TAGS.ptr().cast::<u32>().read() {
             break;
         }
     }
@@ -558,7 +561,7 @@ pub fn construct_geometry_array(out: GPtr<u8>, keys: GPtr<u8>, normal: f32, fat:
         wr::<u8>(mi, 0x13, rd::<u8>(mi, 0x13) | 2);
         let k = append_string_to_key(key, rdata(0x867150)); // ".DFF"
         directory_find_item(GPtr::from_addr(PLAYER_IMG), k, local(&mut offset).cast(), local(&mut size).cast());
-        request_file(model, offset, size, g::<i32>(CLOTHES_IMAGE_ID).read(), 0x12);
+        request_file(model, offset, size, CLOTHES_IMAGE_ID.get(), 0x12);
         load_all_requested_models(1);
         if i + 1 < 10 {
             let next = rd::<u32>(keys, 4 * (i + 1) as isize);
@@ -1049,8 +1052,8 @@ pub fn create_skinned_clump(bones: GPtr<u8>, dict: GPtr<u8>, new_desc: GPtr<u8>,
             set_model_name(new_desc, g::<u32>(0x8D0A38 + 4 * part as usize).read(), part);
         }
     }
-    g::<GPtr<u8>>(LAST_OLD_DESC).write(old_desc);
-    let (ratios, geometry, texture) = (g::<u8>(RATIOS_CHANGED), g::<u8>(GEOMETRY_CHANGED), g::<u8>(TEXTURE_CHANGED));
+    LAST_OLD_DESC.set(old_desc);
+    let (ratios, geometry, texture) = (RATIOS_CHANGED.ptr(), GEOMETRY_CHANGED.ptr(), TEXTURE_CHANGED.ptr());
     if old_desc.is_null() {
         ratios.write(1);
         geometry.write(1);

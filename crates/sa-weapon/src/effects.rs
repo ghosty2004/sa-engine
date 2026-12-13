@@ -10,6 +10,7 @@ use sa_core::hook;
 
 use crate::common::*;
 use sa_core::rdata::STR_PARTICLE;
+pub use sa_pop::globals::TEXTURES;
 
 pub const CROSS_HAIR_SIZE: usize = 0x2C;
 pub const NUM_CROSS_HAIRS: usize = 2;
@@ -17,8 +18,6 @@ const _: () = assert!(CROSS_HAIR_SIZE == sa_core::layouts::size::CWeaponEffects)
 
 sa_core::globals! {
     list GLOBALS;
-    /// the three cross-hair textures (`RwTexture*`): 0xC8A810, 0xC8A814, 0xC8A818
-    pub static TEXTURES @ 0xC8A810: [GPtr<u8>; 3] = [GPtr::NULL; 3];
     /// `gCrossHair[2]`
     pub static CROSS_HAIRS @ 0xC8A838: [u8; NUM_CROSS_HAIRS * CROSS_HAIR_SIZE] = [0; NUM_CROSS_HAIRS * CROSS_HAIR_SIZE];
 }

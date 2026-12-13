@@ -24,6 +24,9 @@ use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::SEVEN_TWENTIETHS;
 orig! {
     pub(crate) fn automobile_pre_render(v: GPtr<u8>) = thiscall 0x6AAB50 => unported;
     pub(crate) fn automobile_process_ai(v: GPtr<u8>, flags: GPtr<u8>) -> u8 = thiscall 0x6B4800 => unported;
@@ -122,7 +125,7 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
             return 0;
         }
         vector.x().write(0.0);
-        wr(out, 4, x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x10)).fadd_m(gf(0x85_8624)).to_f32());
+        wr(out, 4, x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x10)).fadd_m(ONE.get()).to_f32());
         wr(out, 8, x(HALF.get()).fsub_m(trailer.front_height_above_road().read()).to_f32());
     }
     let mut t = [0u32; 3];
@@ -136,7 +139,7 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
 /// Of the trailer's matrix (`up * [0x858C1C]`, z first as the original loads it).
 fn down(this: GPtr<u8>) -> [f32; 3] {
     let m = rd::<GPtr<u8>>(this, 0x14);
-    let k = gf(0x85_8C1C);
+    let k = MINUS_ONE.get();
     let z = x(rd::<f32>(m, 0x28)).fmul_m(k);
     let y = x(rd::<f32>(m, 0x24)).fmul_m(k);
     let xx = x(rd::<f32>(m, 0x20)).fmul_m(k);
@@ -195,7 +198,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
         }
         let mut d = down(this);
         let n = this.byte_add(0x998 + 0x2C * i as isize);
-        if !le_or_nan(x(rd::<f32>(n, 8)), x(gf(0x85_8F9C))) {
+        if !le_or_nan(x(rd::<f32>(n, 8)), x(SEVEN_TWENTIETHS.get())) {
             d = [
                 x(rd::<f32>(n, 0)).fchs().to_f32(),
                 x(rd::<f32>(n, 4)).fchs().to_f32(),
@@ -250,7 +253,7 @@ pub fn trailer_pre_render(this: GPtr<u8>) {
             let l = rd::<GPtr<u8>>(cd, 0x10);
             let vr = x(py).fdiv_m(rd::<f32>(l, 0x84));
             let sd = x(rd::<f32>(l, 0x98)).fsub_m(rd::<f32>(l, 0x88)).fmul(s);
-            let t = sd.fadd_m(rd::<f32>(l, 0x88)).fmul(vr).fsub(x(gf(0x85_8624)).fsub(vr).fmul_m(trailer.front_height_above_road().read()));
+            let t = sd.fadd_m(rd::<f32>(l, 0x88)).fmul(vr).fsub(x(ONE.get()).fsub(vr).fmul_m(trailer.front_height_above_road().read()));
             let mut z = t.to_f32().to_bits();
             if !le_or_nan(t, x(trailer.height().read())) {
                 z = trailer.height().bits().read();

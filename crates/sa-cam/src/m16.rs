@@ -13,12 +13,12 @@ use sa_core::{hook, orig};
 use crate::camcol::set_near_clip_raw;
 use sa_world::collision::sphere_cast::ensure_matrix as inline_matrix;
 use crate::cammodes::ped_get_bone_position;
-use crate::camproc::{get_pad};
+use crate::camproc::get_pad;
 use crate::common::{Fpu, g, k, rd, wr};
 use crate::followped::{ci_asin, ci_pow, copy3, d, fcos, fpatan, fsin, ped_is_player, push_st0};
 use crate::pedonpc::{pad_sniper_zoom_in, pad_sniper_zoom_out};
 use crate::rocket::{entity_update_rp_h_anim, entity_update_rw_frame, get_is_line_of_sight_clear, matrix_update_rw_matrix, pad_look_around_left_right, pad_look_around_up_down, simple_transform_update_rw_matrix};
-use crate::bindings::{set_heli_orientation};
+use crate::bindings::set_heli_orientation;
 use sa_world::bindings::{placeable_get_heading, placeable_get_matrix, ped_position_attached_ped};
 use crate::views::Cam;
 use sa_core::view::View;
@@ -26,6 +26,13 @@ use crate::data::{ALPHA_LIMIT, MOUSE_WHEEL, SHAKE_DURATION, SHAKE_PERIOD, SMOOTH
 use sa_core::timer::TIME_MS;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use crate::globals::DRIVEBY_TURN;
+use crate::globals::DRIVEBY_HEADING;
+use crate::data::MOUSE_ACCEL_VERTICAL;
+use crate::data::UW_B;
+use crate::data::UW_G;
+use crate::data::UW_R;
+use sa_core::mvpb_app::CAMERA_BLUR_TYPE;
 
 orig! {
     /// `CControllerConfigManager::GetMouseButtonAssociatedWithAction(e_ControllerAction)` (0x52F580, `ret 4`)
@@ -37,12 +44,8 @@ orig! {
 const CONTROLS_MANAGER: usize = 0xB70198;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
-const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
 const TIME_STEP: usize = 0xB7CB5C;
 const CAMERA_TARGET: usize = 0xB6F980;
-/// The drive-by heading the reset takes (0xA4449C) and the heading still to turn (0xA44498).
-const DRIVEBY_HEADING: usize = 0xA4449C;
-const DRIVEBY_TURN: usize = 0xA44498;
 const SHAKE_DECAY: usize = 0x8CC47C;
 const SHAKE_SCALE: usize = 0x8CC480;
 const DUCK_FWD: usize = 0x8CC7BC;
@@ -159,14 +162,14 @@ impl Cam {
                 USE_MOUSE_3RD_PERSON.get() != 0 && rd::<GPtr<u8>>(self.cam_target_entity().get().ptr(), 0x71C).is_null();
             let set_alpha = if mouse_no_target {
                 if bl != 0 {
-                    self.horizontal_angle().write(f32::from_bits(g::<u32>(DRIVEBY_HEADING).read()));
+                    self.horizontal_angle().write(f32::from_bits(DRIVEBY_HEADING.get()));
                     true
                 } else {
                     false
                 }
             } else {
                 if bl != 0 {
-                    self.horizontal_angle().write(f32::from_bits(g::<u32>(DRIVEBY_HEADING).read()));
+                    self.horizontal_angle().write(f32::from_bits(DRIVEBY_HEADING.get()));
                 } else {
                     fl(f, self.cam_target_entity().get().ptr(), 0x558);
                     f.fsub_m(K_HALF_PI.get());
@@ -409,10 +412,10 @@ fn zoom(this: GPtr<u8>, f: &mut Fpu) {
             S_TARGET_FOV.set(low.get().to_bits());
         }
     }
-    g::<u32>(0xB6F0B4).write(0xB4);
-    g::<u32>(0xB6F0B0).write(0xFF);
-    g::<u32>(0xB6F0AC).write(0xB4);
-    g::<u32>(0xB6F0B8).write(1);
+    UW_R.ptr().cast::<u32>().write(0xB4);
+    UW_G.ptr().cast::<u32>().write(0xFF);
+    UW_B.ptr().cast::<u32>().write(0xB4);
+    CAMERA_BLUR_TYPE.set(1);
     UW_A.set(0x78);
 }
 
@@ -422,13 +425,13 @@ fn zoom(this: GPtr<u8>, f: &mut Fpu) {
 fn driveby_turn(this: GPtr<u8>, f: &mut Fpu) {
     let cam = Cam::from(this);
     // fcomp qword 0.0; test ah, 0x41; jne: only a positive turn
-    f.fld(d(DRIVEBY_TURN));
+    f.fld(d(DRIVEBY_TURN.ptr().addr()));
     f.fcomp_m(0.0);
     if f.jne(0x41) {
         return;
     }
     fl(f, this, 0xBC);
-    f.fsub_m(d(DRIVEBY_HEADING));
+    f.fsub_m(d(DRIVEBY_HEADING.ptr().addr()));
     f.fcom_m(K_0.get());
     if !f.jp(0x5) {
         f.fadd_m(K_2PI.get());
@@ -436,25 +439,25 @@ fn driveby_turn(this: GPtr<u8>, f: &mut Fpu) {
     f.fld(K_2PI.get());
     f.fsub_st(1);
     let rest = f.fstp();
-    f.fcom_m(d(DRIVEBY_TURN));
+    f.fcom_m(d(DRIVEBY_TURN.ptr().addr()));
     let done = !f.jp(0x5) || {
         f.fld(rest);
-        f.fcomp_m(d(DRIVEBY_TURN));
+        f.fcomp_m(d(DRIVEBY_TURN.ptr().addr()));
         !f.jp(0x5)
     };
     if done {
-        cam.horizontal_angle().bits().write(g::<u32>(DRIVEBY_HEADING).read());
+        cam.horizontal_angle().bits().write(DRIVEBY_HEADING.get());
         f.fstp_st(0);
-        g::<u32>(DRIVEBY_TURN).write(0);
+        DRIVEBY_TURN.set(0);
         return;
     }
     f.fcomp_m(rest);
     if !f.jne(0x41) {
-        f.fld(d(DRIVEBY_TURN));
+        f.fld(d(DRIVEBY_TURN.ptr().addr()));
         f.fadd_m(rd(this, 0xBC));
     } else {
         fl(f, this, 0xBC);
-        f.fsub_m(d(DRIVEBY_TURN));
+        f.fsub_m(d(DRIVEBY_TURN.ptr().addr()));
     }
     st(f, this, 0xBC);
 }
@@ -499,7 +502,7 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
         f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
         f.fmulp(1);
         fl(f, b, 0x60);
-        f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
+        f.fmul_m(d(MOUSE_ACCEL_VERTICAL.ptr().addr()));
         cam.alpha_speed().write(0.0);
         cam.beta_speed().write(0.0);
         f.fmul_m(rd(b, 0x20));

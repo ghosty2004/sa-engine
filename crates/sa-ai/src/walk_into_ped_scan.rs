@@ -26,7 +26,6 @@ orig! {
     fn col_sphere_intersect_edge(s: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>, p1: GPtr<u8>, p2: GPtr<u8>) -> u8 = thiscall 0x4100E0 => unported;
 }
 
-use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
 use crate::views::PedIntelligence;
@@ -34,6 +33,10 @@ use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::views::EntityFlags;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::TWO_POINT_5;
+use sa_core::rdata::ONE_AT_86CD90;
+use sa_core::rdata::QUARTER_AT_86CD94;
+use sa_core::rdata::ZERO_POINT_923;
 
 /// `FUN_00606580(CPed* ped, int32 enabled)` (thiscall, `ret 8`; `this` unused). Nothing when `enabled` is 0, the ped
 /// lacks flag +0x1C bit 0, its simplest active task is no go-to task, or the go-to move state is 1. `target` = that
@@ -58,7 +61,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
         return;
     }
     let target = task.byte_add(0xC);
-    let r = k(0x86C8C0);
+    let r = TWO_POINT_5.get();
     let mut best = x(r).fmul_m(r).to_f32();
     let mut closest = GPtr::<u8>::from_addr(0);
     let mut d = [0f32; 3];
@@ -106,7 +109,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
     if !s.is_null()
         && task_is_go_to_task(s) != 0
         && !X87::from_f64_exact(vector_dot_product(ped.matrix().get().ptr().byte_add(0x10), rd::<GPtr<u8>>(closest, 0x14).byte_add(0x10)).to_f64())
-            .fcom(x(k(0x86CD98)))
+            .fcom(x(ZERO_POINT_923.get()))
             .test_any(1)
     {
         let mut va = [0f32; 3];
@@ -118,8 +121,8 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
         wr::<f32>(va_p, 8, 0.0);
         wr::<f32>(vb_p, 8, 0.0);
         let a = X87::from_f64_exact(vector_magnitude_sqr(va_p.cast::<u8>()).to_f64()).to_f32();
-        let b = X87::from_f64_exact(vector_magnitude_sqr(vb_p.cast::<u8>()).to_f64()).fadd_m(k(0x86CD94)).to_f32();
-        if !x(best).fcom(x(k(0x86CD90))).test_any(0x41)
+        let b = X87::from_f64_exact(vector_magnitude_sqr(vb_p.cast::<u8>()).to_f64()).fadd_m(QUARTER_AT_86CD94.get()).to_f32();
+        if !x(best).fcom(x(ONE_AT_86CD90.get())).test_any(0x41)
             && approx_equal(f32::from_bits(b.to_bits()), f32::from_bits(0), f32::from_bits(0x3C23_D70A)) == 0
             && !x(b).fcom(x(a)).test_any(0x41)
         {

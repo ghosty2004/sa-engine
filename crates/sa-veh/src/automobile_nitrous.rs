@@ -5,11 +5,11 @@
 //! is the relocated `mov ecx, [esi + 0x460]` and jumps straight back to 0x6A3EB3, so it is ordinary code.
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use sa_core::rdata::{HALF, ONE, QUARTER};
-use sa_world::views::{Ped};
-use crate::views::{Automobile};
-use sa_world::views::{Vehicle};
+use sa_world::views::Ped;
+use crate::views::Automobile;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -25,7 +25,7 @@ use sa_world::bindings::get_pad_from_player;
 use sa_world::bindings::pad_get_car_gun_fired;
 use sa_core::bindings::{fx_play, fx_stop, matrix_mul_vec};
 use sa_world::bindings::{fx_create_system, fx_get_play_status, fx_set_const_time, fx_set_local_particles, get_water_level};
-use sa_core::field::{gf, ptr_of as vp};
+use sa_core::field::ptr_of as vp;
 use sa_math::vector::CVector;
 use crate::common::model_info;
 use crate::mvpd_v1::read_vec;
@@ -35,6 +35,7 @@ orig! {
 
 use sa_pop::carctrl3::time_step;
 use sa_core::view::View;
+use sa_core::rdata::MINUS_ONE;
 fn stop_nitro_effect(this: GPtr<u8>) {
     for o in [0x978, 0x97C] {
         let fx = rd::<GPtr<u8>>(this, o);
@@ -147,7 +148,6 @@ impl Automobile {
 /// This module's registrations. `g_fxMan` (FxManager_c), the string "nitro", -1.0f.
 const FX_MAN: usize = 0xA9_AE80;
 const S_NITRO: usize = 0x87_1114;
-const K_MINUS_ONE: usize = 0x85_8C1C;
 
 fn exhaust_under_water(this: Automobile, e: &mut CVector) -> bool {
     let mut out = CVector::default();
@@ -198,7 +198,7 @@ impl Automobile {
         let mut e2 = CVector::default();
         let mut wet2 = false;
         if double() {
-            e2 = CVector::new(f32_of(x(e1.x).fmul_m(gf(K_MINUS_ONE))), e1.y, e1.z);
+            e2 = CVector::new(f32_of(x(e1.x).fmul_m(MINUS_ONE.get())), e1.y, e1.z);
             if self.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER) {
                 wet2 = exhaust_under_water(self, &mut e2);
             }

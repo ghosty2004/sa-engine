@@ -16,7 +16,6 @@ use sa_math::x87::X87;
 
 use crate::common::*;
 use sa_core::bindings::{entity_register_reference, matrix_mul_vec, vector_normalise};
-use sa_core::field::gf;
 use sa_world::world::common::entity_pos as pos_of;
 use crate::bindings::{find_cover_points_behind_box_b, point_list_empty_b};
 use crate::views::PointList;
@@ -24,6 +23,12 @@ use sa_core::view::View;
 use sa_core::views::Vector;
 use crate::views::CoverPoint;
 use sa_core::views::Entity;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::THREE_QUARTERS;
+use sa_core::rdata::SEVEN;
+use sa_core::rdata::NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_9;
+use sa_core::rdata::ZERO_POINT_024543693;
+use sa_core::gameinit::NUM_POINTS;
 
 orig! {
     /// `CCover::FindVectorFromDir(uint8)` (0x698D60, cdecl, the vector returned through a hidden pointer)
@@ -31,7 +36,6 @@ orig! {
 }
 
 const POINTS: usize = 0xC1_97C8;
-const NUM_POINTS: usize = 0xC1_97A4;
 
 fn point(i: usize) -> GPtr<u8> {
     GPtr::from_addr(POINTS + 0x1C * i)
@@ -42,7 +46,7 @@ fn point(i: usize) -> GPtr<u8> {
 fn remove_if_entity_lost(cp: GPtr<u8>) {
     let t = rd::<i8>(cp, 0);
     if t > 0 && t <= 3 && rd::<u32>(cp, 0x10) == 0 {
-        g::<u32>(NUM_POINTS).write(g::<u32>(NUM_POINTS).read().wrapping_sub(1));
+        NUM_POINTS.set(NUM_POINTS.get().wrapping_sub(1));
         wr::<u8>(cp, 0, 0);
     }
 }
@@ -102,7 +106,7 @@ pub fn does_cover_point_still_provide_cover(cp: GPtr<u8>, x: f32, y: f32, z: f32
        note = "the position local of a point of type > 3 / < 0 is the previous point's (uninitialised for the first)")]
 pub fn find_and_reserve_cover_point(ped: GPtr<u8>, target: GPtr<u8>, closer: u32) -> GPtr<u8> {
     let vector = Vector::from(target);
-    let mut best = X87::from_f32(gf(0x85_999C));
+    let mut best = X87::from_f32(NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE_POINT_9.get());
     let mut best_i: i32 = -1;
     let mut p = [0f32; 3];
     let (tx, ty, tz) = (vector.x().read(), vector.y().read(), vector.z().read());
@@ -127,7 +131,7 @@ pub fn find_and_reserve_cover_point(ped: GPtr<u8>, target: GPtr<u8>, closer: u32
             let a = X87::from_f32(tx).fsub_m(rd::<f32>(cp, 4));
             let b = X87::from_f32(ty).fsub_m(rd::<f32>(cp, 8));
             let c = X87::from_f32(tz).fsub_m(rd::<f32>(cp, 0xC));
-            let ang = X87::from_i32(i32::from(rd::<u8>(cp, 2))).fmul_m(gf(0x85_9BBC));
+            let ang = X87::from_i32(i32::from(rd::<u8>(cp, 2))).fmul_m(ZERO_POINT_024543693.get());
             let nsin = ang.fsin().fchs();
             let cos = f32_of(ang.fcos());
             let dot = b.fmul_m(cos).fadd(nsin.fmul(a)).fadd(c.fmul_m(0.0));
@@ -244,7 +248,7 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(Entity::from(e).model_index().read() as i16)) as isize as usize)).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
             let (mx, my) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));
-            let r = f32_of(X87::from_f32(if gt(X87::from_f32(mx), X87::from_f32(my)) { mx } else { my }).fadd_m(gf(0x85_8EE8)));
+            let r = f32_of(X87::from_f32(if gt(X87::from_f32(mx), X87::from_f32(my)) { mx } else { my }).fadd_m(TWO_FIFTHS.get()));
             let ep = pos_of(e);
             let mut v = [0f32; 3];
             v[1] = f32_of(X87::from_f32(threat_vector.y().read()).fsub_m(rd::<f32>(ep, 4)));
@@ -283,7 +287,7 @@ pub fn find_cover_points_behind_box(out: GPtr<u8>, tx: u32, ty: u32, tz: u32, m:
     let (tx, ty, tz) = (f32::from_bits(tx), f32::from_bits(ty), f32::from_bits(tz));
     let h = X87::from_f32(tz).fsub_m(rd::<f32>(m, 0x38));
     let h = if lt(h, X87::zero()) { h.fchs() } else { h };
-    if !lt(h, X87::from_f32(gf(0x85_8F48))) {
+    if !lt(h, X87::from_f32(SEVEN.get())) {
         return;
     }
     let mut corners = [[0f32; 3]; 4];
@@ -324,7 +328,7 @@ pub fn find_cover_points_behind_box(out: GPtr<u8>, tx: u32, ty: u32, tz: u32, m:
         }
         let mut v = [f32_of(X87::from_f32(p[0]).fsub_m(tx)), f32_of(X87::from_f32(p[1]).fsub_m(ty)), 0.0];
         vector_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
-        let k75 = gf(0x85_8F34);
+        let k75 = THREE_QUARTERS.get();
         let az = f32_of(X87::from_f32(v[2]).fmul_m(k75));
         p[0] = f32_of(X87::from_f32(v[0]).fmul_m(k75).fadd_m(p[0]));
         p[1] = f32_of(X87::from_f32(v[1]).fmul_m(k75).fadd_m(p[1]));

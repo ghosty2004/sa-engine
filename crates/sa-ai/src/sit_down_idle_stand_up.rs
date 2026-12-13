@@ -33,6 +33,7 @@ use crate::bindings::task_simple_ctor;
 use sa_world::bindings::get_right_direction as placeable_get_right;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::stand_still_ctor;
+use sa_core::rdata::MINUS_FIVE_THOUSAND;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -53,8 +54,6 @@ orig! {
 const ATTRACTORS: usize = 0x86DF8C;
 /// `"TaskSitIdle"` (the look-at owner name)
 const TASK_SIT_IDLE: u32 = 0x86E624;
-/// `g_ikChainMan`
-const IK_CHAIN_MAN: usize = 0xC15448;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 /// `CAnimManager::ms_aAnimBlocks[0].bLoaded` (0x20-byte blocks)
@@ -62,9 +61,7 @@ const ANIM_BLOCK_LOADED: usize = 0xB5D4B0;
 /// `CDefaultAnimCallback::DefaultAnimCB`
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
 
-fn ik() -> GPtr<u8> {
-    GPtr::from_addr(IK_CHAIN_MAN)
-}
+use sa_anim::ik::ik_chain_man as ik;
 
 use sa_world::world::common::entity_pos as pos_of;
 use sa_world::views::Ped;
@@ -369,7 +366,7 @@ pub fn sit_idle_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             let scanner = ped.intelligence().read().byte_add(0x124);
             let other = scanner_closest_ped(scanner);
             let r = at_site(0x637AD0, rand) & 0xFFFF;
-            let t = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(g::<f32>(0x86E630).read()));
+            let t = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(MINUS_FIVE_THOUSAND.get()));
             let look_time = f32_of(xi(3000i32.wrapping_sub(t)));
             let mut buf = [0f32; 3];
             let out = GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>();

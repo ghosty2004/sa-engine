@@ -15,9 +15,6 @@ use sa_world::views::Ped;
 use sa_core::views::EntityFlags;
 use sa_world::views::PedFlags4;
 
-/// `CMBlur::Drunkness` (f32)
-const MBLUR_DRUNKNESS: usize = 0xC73C58;
-
 use crate::bindings::cover_point_release_for_ped;
 use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
 use sa_core::bindings::ped_clear_weapons;
@@ -47,6 +44,7 @@ orig! {
     fn pickups_try_to_merge_weapon_type(x: u32, y: u32, z: u32, ty: i32, pt: i32, ammo: i32, b: u32) -> u8 = cdecl 0x4555A0 => unported;
 }
 use sa_world::bindings::pickups_generate_new_one_weapon_type;
+use sa_pop::globals::DRUNKNESS;
 
 /// `CAEPedWeaponAudioEntity::Initialise(CPed*)` (0x4E6AA0): `+0xA4 = ped`, `CAEWeaponAudioEntity::Initialise()`,
 /// `+0xA0 = 1`.
@@ -97,11 +95,11 @@ pub fn say(this: GPtr<u8>, ctx: u32, off: u32, vol: u32, a: u32, b: u32, c: u32)
 pub fn mblur_set_drunk_blur(v: f32) {
     // fcomp 1.0f; test ah, 5; jnp: only Less goes on
     if x(v).fcom(x(1.0)) != Cmp::Less {
-        g::<u32>(MBLUR_DRUNKNESS).write(0x3F80_0000);
+        DRUNKNESS.set(0x3F80_0000);
     } else if x(v).fcom(X87::zero()) == Cmp::Greater {
-        g::<f32>(MBLUR_DRUNKNESS).write(v);
+        DRUNKNESS.ptr().cast::<f32>().write(v);
     } else {
-        g::<u32>(MBLUR_DRUNKNESS).write(0);
+        DRUNKNESS.set(0);
     }
 }
 

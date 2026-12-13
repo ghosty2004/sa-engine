@@ -135,6 +135,8 @@ pub use crate::bindings::ptr_list_double_link_flush as ptr_list_double_link_flus
 pub use crate::bindings::real_time_shadow_manager_init;
 pub use crate::bindings::rw_texture_read;
 pub use crate::bindings::water_creature_manager_init;
+use crate::rdata::ZERO_POINT_024543693;
+use crate::shared_globals::STR_SECTION_DELIMS;
 orig! {
     pub fn inform_friends_event_queue_flush() = cdecl 0x4AC2A0 => unported;
     pub fn inform_group_event_queue_flush() = cdecl 0x4AC410 => unported;
@@ -145,7 +147,7 @@ orig! {
 ///
 /// Not registered: 0x59AC90 is hooked by sa-world mvpa_math.rs (duplicate port left unregistered when STD-5 merged both).
 pub fn init_maths_tables() {
-    let c = g::<f32>(0x859BBC).read();
+    let c = ZERO_POINT_024543693.get();
     for i in 0..256i32 {
         let v = X87::from_i32(i).fmul_m(c).fsin();
         g::<f32>(0xBB3E00 + 4 * i as usize).write(v.to_f32());
@@ -804,7 +806,7 @@ pub fn plant_surf_prop_mgr_load_plants_dat(path: u32) -> u8 {
             break;
         }
         if line.read() != b';' {
-            let mut delim = [g::<u8>(0x85A510).read(), g::<u8>(0x85A511).read(), g::<u8>(0x85A512).read()];
+            let mut delim = [STR_SECTION_DELIMS.get(), g::<u8>(0x85A511).read(), g::<u8>(0x85A512).read()];
             let dp = GPtr::from_raw(delim.as_mut_ptr());
             let mut field: u32 = 0;
             let mut rec: u32 = 0;

@@ -15,6 +15,7 @@ use sa_core::bindings::ped_is_alive;
 use crate::bindings::membership_is_member;
 use crate::views::EventEditableResponse;
 use crate::views::EventHandler;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CEventAcquaintancePed::AffectsPed(CPed*)` (0x4AFA30)
     fn acquaintance_ped_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x4AFA30 => unported;
@@ -901,7 +902,7 @@ pub fn vt_85b0b0_affects_ped_4aef00(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
     if src.is_null() || ped_is_alive(src) as u8 == 0 {
         return 0;
     }
-    let ik = g::<u8>(0xC15448);
+    let ik = G_IK_CHAIN_MAN.ptr().cast::<u8>();
     if ik_is_looking(ik, ped) != 0 && GPtr::<u8>::addr(ik_get_look_at_entity(ik, ped)) as u32 == src.addr() as u32 {
         return 0;
     }

@@ -16,11 +16,10 @@ use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
 use sa_world::world::common::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::timer::FRAME_COUNTER;
 
 /// `CTimer::ms_fTimeStep` (0xB7CB5C)
 const TIME_STEP: u32 = 0xB7_CB5C;
-/// `CTimer::m_FrameCounter` (0xB7CB4C)
-const FRAME_COUNTER: u32 = 0xB7_CB4C;
 /// `rand() * (1 / 32767)` factor (0x858C7C)
 const RAND_UNIT: u32 = 0x3800_0100;
 
@@ -63,7 +62,7 @@ pub fn fx_add_sparks(
     if !d2.fcom(x(22500.0)).test_any(0x41) {
         return;
     }
-    if !d2.fcom(x(225.0)).test_any(0x41) && g::<u8>(FRAME_COUNTER).read() & 1 != 0 {
+    if !d2.fcom(x(225.0)).test_any(0x41) && FRAME_COUNTER.ptr().cast::<u8>().read() & 1 != 0 {
         return;
     }
     let mut mult = [0u32; 8];

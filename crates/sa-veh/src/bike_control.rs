@@ -2,16 +2,16 @@
 //! two-wheeler (bikes, BMX, quad-style subclasses calling it). Ported from the 1.0 US bytes
 //! (gta-reversed has no body for it), block by block with the x87 arithmetic through `X87`.
 
-use crate::views::{HandlingData};
-use sa_world::views::{HandlingFlags};
+use crate::views::HandlingData;
+use sa_world::views::HandlingFlags;
 use crate::rdata::{FIVE_THOUSAND, FOUR_HUNDRED_THOUSAND, MINUS_ONE_OVER_250, MINUS_SEVEN_FIFTIETHS, ZERO_POINT_17453294, TWENTY_THOUSAND, ZERO_POINT_0016000001, ONE_OVER_125, THREE_FORTIETHS_8714A8, TWO_FIFTHS_87128C};
 use sa_core::rdata::{PI_OVER_180, FORTY, FOUR, HALF, MINUS_ONE, MINUS_THREE_TENTHS, ONE, HUNDRED, THOUSAND, ZERO_POINT_2617994, QUARTER, ONE_OVER_500, ONE_OVER_200, ONE_FIFTIETH, ONE_TWENTIETH, ONE_TENTH, ONE_FIFTH, THREE_TENTHS, NINE_TENTHS, NINETEEN_TWENTIETHS};
-use sa_world::views::{Ped};
-use crate::views::{BikeFlags};
+use sa_world::views::Ped;
+use crate::views::BikeFlags;
 use sa_core::view::View;
-use crate::views::{Bike};
+use crate::views::Bike;
 use sa_core::views::{Entity, EntityFlags};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -68,6 +68,7 @@ use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::physical_get_speed as get_speed;
 use sa_stream::views::ColModel;
 use sa_core::views::Vector;
+use sa_world::globals::FORCE_PROCESS_CONTROL;
 orig! {
     fn activate_bomb_when_entered(v: GPtr<u8>) = thiscall 0x6D2570 => crate::vehicle2::activate_bomb_when_entered;
     fn bike_process_buoyancy(v: GPtr<u8>) = thiscall 0x6B5FB0 => crate::views::Bike::process_buoyancy_port;
@@ -249,7 +250,7 @@ impl Bike {
             let e = rd::<GPtr<u8>>(self.ptr(), 0x7C0 + 4 * i);
             if !e.is_null() {
                 self.vehicle_flags2().byte_insert(VehicleFlags2::RESTING_ON_PHYSICAL);
-                if g::<u8>(0xB7_CD6E).read() != 0 && (rd::<u32>(e, 0x1C) >> 5) & 1 != 0 {
+                if FORCE_PROCESS_CONTROL.get() != 0 && (rd::<u32>(e, 0x1C) >> 5) & 1 != 0 {
                     Entity::from(self).flags().update(|f| f | EntityFlags::WAS_POSTPONED);
                     return;
                 }

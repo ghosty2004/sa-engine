@@ -17,6 +17,7 @@ use sa_math::x87::X87;
 use crate::common::{Fpu, ftol32, g, k, rd, wr};
 use crate::weather::{FOGGYNESS_SF, WIND};
 use crate::birds_render::TEMP_INDICES_STORED;
+pub use sa_pop::globals::CAM_ORIENTATION;
 
 sa_core::globals! {
     list GLOBALS;
@@ -41,8 +42,6 @@ sa_core::globals! {
 }
 
 sa_core::global_parts! {
-    /// `TheCamera.m_fOrientation` (TheCamera +0x150).
-    pub static CAM_ORIENTATION @ 0xB6F178: f32 = in sa_core::shared_globals::THE_CAMERA;
 }
 
 const VC: usize = 0xC6AAB0;

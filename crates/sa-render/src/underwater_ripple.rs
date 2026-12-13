@@ -16,6 +16,7 @@ use sa_core::bindings::rw_camera_end_update;
 use sa_core::bindings::rw_im2d_render_primitive;
 use crate::bindings::im_render_states_store as rs_store;
 use crate::car_env_map_render::RW_ENGINE_INSTANCE;
+use crate::posteffects::RASTER_FRONT_BUFFER;
 orig! {
     /// `RwRenderStateSet` (`RwEngineInstance` 0xC97B24, slot 0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -24,7 +25,6 @@ orig! {
 /// `Scene.m_pRwCamera` (0xC1703C), `CPostEffects::pRasterFrontBuffer` (0xC402D8), `TempBufferVertices`
 /// (0xC5F958, `RwIm2DVertex` 0x1C each), `uiTempBufferVerticesStored` / `IndicesStored` (0xC4B950 / 0xC4B954).
 const CAMERA: usize = 0xC1_703C;
-const FRONT_BUFFER: usize = 0xC4_02D8;
 const VERTS: usize = 0xC5_F958;
 const STORED: usize = 0xC4_B950;
 
@@ -86,9 +86,9 @@ pub fn underwater_ripple(colour: u32, xoff: f32, yoff: f32, _strength: f32, spee
     g::<u32>(STORED + 4).write(0);
     rs_store();
     rs_set_immediate();
-    rw_render_state_set(1, g::<u32>(FRONT_BUFFER).read());
+    rw_render_state_set(1, RASTER_FRONT_BUFFER.get());
     let xoff2 = ftol32(x(xoff).fadd(x(xoff)));
-    let raster = g::<GPtr<u8>>(FRONT_BUFFER).read();
+    let raster = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
     let rgb = ((((r | 0xFFFF_FF00) << 8) | gg) << 8) | b;
     let mut y = 0i32;
     let mut h = raster.byte_add(0x10).cast::<i32>().read();

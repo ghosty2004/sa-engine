@@ -13,6 +13,23 @@ use sa_core::{hook, orig};
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::rdata::ONE_SIXTEENTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::TEN;
+use sa_core::rdata::ZERO_POINT_277778;
+use sa_core::rdata::ONE_OVER_200;
+use sa_core::rdata;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::ONE_THOUSANDTH;
+use sa_core::rdata::EIGHTEEN;
+use sa_core::rdata::MINUS_FORTY;
+use crate::data::UNKNOWN_8AE5F8;
+use crate::entities::PS_VOLUME_OFFSET;
+use crate::entities::PS_PLAYBACK_STATE;
+use crate::radio::RADIO_STATS;
+use sa_core::shared_globals::DAY;
+use sa_core::shared_globals::MONTH;
 
 use crate::common::{
     GPtr, ambience_track_manager, audio_engine, audio_hardware, cutscene_track_manager, g,
@@ -41,21 +58,21 @@ fn div_of_product(n: f32, a: f32, b: f32) -> f32 {
 /// `__init_g_b5f880` (0x84C0E0): `[0xB5F880] = [0x85EEC0] * [0x858620]`.
 #[hook(addr = 0x84C0E0, conv = cdecl, name = "__init_g_b5f880", expect = "D9 05 C0 EE 85 00")]
 pub fn init_g_b5f880() {
-    let v = x(ONE_OVER_200_85EEC0.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85EEC0.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B5F880.set(v.to_f32());
 }
 
 /// `__init_g_b5f884` (0x84C100): `[0xB5F884] = [0x858624] / [0x85EEC8]`.
 #[hook(addr = 0x84C100, conv = cdecl, name = "__init_g_b5f884", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b5f884() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85EEC8.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85EEC8.get());
     UNKNOWN_B5F884.set(v.to_f32());
 }
 
 /// `__init_g_b5f888` (0x84C120): `[0xB5F888] = [0x858628] / [0x85EEC4]`.
 #[hook(addr = 0x84C120, conv = cdecl, name = "__init_g_b5f888", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b5f888() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85EEC4.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85EEC4.get());
     UNKNOWN_B5F888.set(v.to_f32());
 }
 
@@ -63,7 +80,7 @@ pub fn init_g_b5f888() {
 #[hook(addr = 0x84C140, conv = cdecl, name = "__init_g_b5f88c", expect = "D9 05 C8 EE 85 00")]
 pub fn init_g_b5f88c() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85EEC8.get(),
         FIFTY_85EEC8.get(),
     );
@@ -73,14 +90,14 @@ pub fn init_g_b5f88c() {
 /// `__init_g_b5f890` (0x84C160): `[0xB5F890] = [0xB5F88C] * [0x85862C]`.
 #[hook(addr = 0x84C160, conv = cdecl, name = "__init_g_b5f890", expect = "D9 05 8C F8 B5 00")]
 pub fn init_g_b5f890() {
-    let v = x(UNKNOWN_B5F88C.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B5F88C.get()).fmul_m(TEN.get());
     UNKNOWN_B5F890.set(v.to_f32());
 }
 
 /// `__init_g_b5f894` (0x84C180): `[0xB5F894] = [0x858630] / [0x85EEC8]`.
 #[hook(addr = 0x84C180, conv = cdecl, name = "__init_g_b5f894", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b5f894() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85EEC8.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85EEC8.get());
     UNKNOWN_B5F894.set(v.to_f32());
 }
 
@@ -93,21 +110,21 @@ pub fn init_84c1a0() {
 /// `__init_g_b5f89c` (0x84C1B0): `[0xB5F89C] = [0x85F060] * [0x858620]`.
 #[hook(addr = 0x84C1B0, conv = cdecl, name = "__init_g_b5f89c", expect = "D9 05 60 F0 85 00")]
 pub fn init_g_b5f89c() {
-    let v = x(ONE_OVER_200_85F060.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F060.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B5F89C.set(v.to_f32());
 }
 
 /// `__init_g_b5f8a0` (0x84C1D0): `[0xB5F8A0] = [0x858624] / [0x85F068]`.
 #[hook(addr = 0x84C1D0, conv = cdecl, name = "__init_g_b5f8a0", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b5f8a0() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F068.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F068.get());
     UNKNOWN_B5F8A0.set(v.to_f32());
 }
 
 /// `__init_g_b5f8a4` (0x84C1F0): `[0xB5F8A4] = [0x858628] / [0x85F064]`.
 #[hook(addr = 0x84C1F0, conv = cdecl, name = "__init_g_b5f8a4", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b5f8a4() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F064.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F064.get());
     UNKNOWN_B5F8A4.set(v.to_f32());
 }
 
@@ -115,7 +132,7 @@ pub fn init_g_b5f8a4() {
 #[hook(addr = 0x84C210, conv = cdecl, name = "__init_g_b5f8a8", expect = "D9 05 68 F0 85 00")]
 pub fn init_g_b5f8a8() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F068.get(),
         FIFTY_85F068.get(),
     );
@@ -125,35 +142,35 @@ pub fn init_g_b5f8a8() {
 /// `__init_g_b5f8ac` (0x84C230): `[0xB5F8AC] = [0xB5F8A8] * [0x85862C]`.
 #[hook(addr = 0x84C230, conv = cdecl, name = "__init_g_b5f8ac", expect = "D9 05 A8 F8 B5 00")]
 pub fn init_g_b5f8ac() {
-    let v = x(UNKNOWN_B5F8A8.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B5F8A8.get()).fmul_m(TEN.get());
     UNKNOWN_B5F8AC.set(v.to_f32());
 }
 
 /// `__init_g_b5f8b0` (0x84C250): `[0xB5F8B0] = [0x858630] / [0x85F068]`.
 #[hook(addr = 0x84C250, conv = cdecl, name = "__init_g_b5f8b0", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b5f8b0() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F068.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F068.get());
     UNKNOWN_B5F8B0.set(v.to_f32());
 }
 
 /// `__init_g_b61290` (0x84C2B0): `[0xB61290] = [0x85F084] * [0x858620]`.
 #[hook(addr = 0x84C2B0, conv = cdecl, name = "__init_g_b61290", expect = "D9 05 84 F0 85 00")]
 pub fn init_g_b61290() {
-    let v = x(ONE_OVER_200_85F084.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F084.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B61290.set(v.to_f32());
 }
 
 /// `__init_g_b61294` (0x84C2D0): `[0xB61294] = [0x858624] / [0x85F08C]`.
 #[hook(addr = 0x84C2D0, conv = cdecl, name = "__init_g_b61294", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61294() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F08C.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F08C.get());
     UNKNOWN_B61294.set(v.to_f32());
 }
 
 /// `__init_g_b61298` (0x84C2F0): `[0xB61298] = [0x858628] / [0x85F088]`.
 #[hook(addr = 0x84C2F0, conv = cdecl, name = "__init_g_b61298", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61298() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F088.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F088.get());
     UNKNOWN_B61298.set(v.to_f32());
 }
 
@@ -161,7 +178,7 @@ pub fn init_g_b61298() {
 #[hook(addr = 0x84C310, conv = cdecl, name = "__init_g_b6129c", expect = "D9 05 8C F0 85 00")]
 pub fn init_g_b6129c() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F08C.get(),
         FIFTY_85F08C.get(),
     );
@@ -171,35 +188,35 @@ pub fn init_g_b6129c() {
 /// `__init_g_b612a0` (0x84C330): `[0xB612A0] = [0xB6129C] * [0x85862C]`.
 #[hook(addr = 0x84C330, conv = cdecl, name = "__init_g_b612a0", expect = "D9 05 9C 12 B6 00")]
 pub fn init_g_b612a0() {
-    let v = x(UNKNOWN_B6129C.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B6129C.get()).fmul_m(TEN.get());
     UNKNOWN_B612A0.set(v.to_f32());
 }
 
 /// `__init_g_b612a4` (0x84C350): `[0xB612A4] = [0x858630] / [0x85F08C]`.
 #[hook(addr = 0x84C350, conv = cdecl, name = "__init_g_b612a4", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b612a4() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F08C.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F08C.get());
     UNKNOWN_B612A4.set(v.to_f32());
 }
 
 /// `__init_g_b612a8` (0x84C370): `[0xB612A8] = [0x85F090] * [0x858620]`.
 #[hook(addr = 0x84C370, conv = cdecl, name = "__init_g_b612a8", expect = "D9 05 90 F0 85 00")]
 pub fn init_g_b612a8() {
-    let v = x(ONE_OVER_200_85F090.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F090.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B612A8.set(v.to_f32());
 }
 
 /// `__init_g_b612ac` (0x84C390): `[0xB612AC] = [0x858624] / [0x85F098]`.
 #[hook(addr = 0x84C390, conv = cdecl, name = "__init_g_b612ac", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b612ac() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F098.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F098.get());
     UNKNOWN_B612AC.set(v.to_f32());
 }
 
 /// `__init_g_b612b0` (0x84C3B0): `[0xB612B0] = [0x858628] / [0x85F094]`.
 #[hook(addr = 0x84C3B0, conv = cdecl, name = "__init_g_b612b0", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b612b0() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F094.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F094.get());
     UNKNOWN_B612B0.set(v.to_f32());
 }
 
@@ -207,7 +224,7 @@ pub fn init_g_b612b0() {
 #[hook(addr = 0x84C3D0, conv = cdecl, name = "__init_g_b612b4", expect = "D9 05 98 F0 85 00")]
 pub fn init_g_b612b4() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F098.get(),
         FIFTY_85F098.get(),
     );
@@ -217,35 +234,35 @@ pub fn init_g_b612b4() {
 /// `__init_g_b612b8` (0x84C3F0): `[0xB612B8] = [0xB612B4] * [0x85862C]`.
 #[hook(addr = 0x84C3F0, conv = cdecl, name = "__init_g_b612b8", expect = "D9 05 B4 12 B6 00")]
 pub fn init_g_b612b8() {
-    let v = x(UNKNOWN_B612B4.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B612B4.get()).fmul_m(TEN.get());
     UNKNOWN_B612B8.set(v.to_f32());
 }
 
 /// `__init_g_b612bc` (0x84C410): `[0xB612BC] = [0x858630] / [0x85F098]`.
 #[hook(addr = 0x84C410, conv = cdecl, name = "__init_g_b612bc", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b612bc() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F098.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F098.get());
     UNKNOWN_B612BC.set(v.to_f32());
 }
 
 /// `__init_g_b612c0` (0x84C430): `[0xB612C0] = [0x85F0B0] * [0x858620]`.
 #[hook(addr = 0x84C430, conv = cdecl, name = "__init_g_b612c0", expect = "D9 05 B0 F0 85 00")]
 pub fn init_g_b612c0() {
-    let v = x(ONE_OVER_200_85F0B0.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F0B0.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B612C0.set(v.to_f32());
 }
 
 /// `__init_g_b612c4` (0x84C450): `[0xB612C4] = [0x858624] / [0x85F0B8]`.
 #[hook(addr = 0x84C450, conv = cdecl, name = "__init_g_b612c4", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b612c4() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F0B8.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F0B8.get());
     UNKNOWN_B612C4.set(v.to_f32());
 }
 
 /// `__init_g_b612c8` (0x84C470): `[0xB612C8] = [0x858628] / [0x85F0B4]`.
 #[hook(addr = 0x84C470, conv = cdecl, name = "__init_g_b612c8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b612c8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F0B4.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F0B4.get());
     UNKNOWN_B612C8.set(v.to_f32());
 }
 
@@ -253,7 +270,7 @@ pub fn init_g_b612c8() {
 #[hook(addr = 0x84C490, conv = cdecl, name = "__init_g_b612cc", expect = "D9 05 B8 F0 85 00")]
 pub fn init_g_b612cc() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F0B8.get(),
         FIFTY_85F0B8.get(),
     );
@@ -263,14 +280,14 @@ pub fn init_g_b612cc() {
 /// `__init_g_b612d0` (0x84C4B0): `[0xB612D0] = [0xB612CC] * [0x85862C]`.
 #[hook(addr = 0x84C4B0, conv = cdecl, name = "__init_g_b612d0", expect = "D9 05 CC 12 B6 00")]
 pub fn init_g_b612d0() {
-    let v = x(UNKNOWN_B612CC.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B612CC.get()).fmul_m(TEN.get());
     UNKNOWN_B612D0.set(v.to_f32());
 }
 
 /// `__init_g_b612d4` (0x84C4D0): `[0xB612D4] = [0x858630] / [0x85F0B8]`.
 #[hook(addr = 0x84C4D0, conv = cdecl, name = "__init_g_b612d4", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b612d4() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F0B8.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F0B8.get());
     UNKNOWN_B612D4.set(v.to_f32());
 }
 
@@ -283,28 +300,28 @@ pub fn init_84c4f0() {
 /// `__init_g_b612e8` (0x84C520): `[0xB612E8] = [0x85F0F4] * [0x858620]`.
 #[hook(addr = 0x84C520, conv = cdecl, name = "__init_g_b612e8", expect = "D9 05 F4 F0 85 00")]
 pub fn init_g_b612e8() {
-    let v = x(ONE_OVER_200_85F0F4.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F0F4.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B612E8.set(v.to_f32());
 }
 
 /// `__init_g_b61300` (0x84C540): `[0xB61300] = [0x85F108] * [0x858620]`.
 #[hook(addr = 0x84C540, conv = cdecl, name = "__init_g_b61300", expect = "D9 05 08 F1 85 00")]
 pub fn init_g_b61300() {
-    let v = x(ONE_OVER_200_85F108.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F108.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B61300.set(v.to_f32());
 }
 
 /// `__init_g_b61304` (0x84C560): `[0xB61304] = [0x858624] / [0x85F110]`.
 #[hook(addr = 0x84C560, conv = cdecl, name = "__init_g_b61304", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61304() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F110.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F110.get());
     UNKNOWN_B61304.set(v.to_f32());
 }
 
 /// `__init_g_b61308` (0x84C580): `[0xB61308] = [0x858628] / [0x85F10C]`.
 #[hook(addr = 0x84C580, conv = cdecl, name = "__init_g_b61308", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61308() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F10C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F10C.get());
     UNKNOWN_B61308.set(v.to_f32());
 }
 
@@ -312,7 +329,7 @@ pub fn init_g_b61308() {
 #[hook(addr = 0x84C5A0, conv = cdecl, name = "__init_g_b6130c", expect = "D9 05 10 F1 85 00")]
 pub fn init_g_b6130c() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F110.get(),
         FIFTY_85F110.get(),
     );
@@ -322,35 +339,35 @@ pub fn init_g_b6130c() {
 /// `__init_g_b61310` (0x84C5C0): `[0xB61310] = [0xB6130C] * [0x85862C]`.
 #[hook(addr = 0x84C5C0, conv = cdecl, name = "__init_g_b61310", expect = "D9 05 0C 13 B6 00")]
 pub fn init_g_b61310() {
-    let v = x(UNKNOWN_B6130C.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B6130C.get()).fmul_m(TEN.get());
     UNKNOWN_B61310.set(v.to_f32());
 }
 
 /// `__init_g_b61314` (0x84C5E0): `[0xB61314] = [0x858630] / [0x85F110]`.
 #[hook(addr = 0x84C5E0, conv = cdecl, name = "__init_g_b61314", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b61314() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F110.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F110.get());
     UNKNOWN_B61314.set(v.to_f32());
 }
 
 /// `__init_g_b6136c` (0x84C600): `[0xB6136C] = [0x85F178] * [0x858620]`.
 #[hook(addr = 0x84C600, conv = cdecl, name = "__init_g_b6136c", expect = "D9 05 78 F1 85 00")]
 pub fn init_g_b6136c() {
-    let v = x(ONE_OVER_200_85F178.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F178.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6136C.set(v.to_f32());
 }
 
 /// `__init_g_b61370` (0x84C620): `[0xB61370] = [0x858624] / [0x85F180]`.
 #[hook(addr = 0x84C620, conv = cdecl, name = "__init_g_b61370", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61370() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F180.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F180.get());
     UNKNOWN_B61370.set(v.to_f32());
 }
 
 /// `__init_g_b61374` (0x84C640): `[0xB61374] = [0x858628] / [0x85F17C]`.
 #[hook(addr = 0x84C640, conv = cdecl, name = "__init_g_b61374", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61374() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F17C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F17C.get());
     UNKNOWN_B61374.set(v.to_f32());
 }
 
@@ -358,7 +375,7 @@ pub fn init_g_b61374() {
 #[hook(addr = 0x84C660, conv = cdecl, name = "__init_g_b61378", expect = "D9 05 80 F1 85 00")]
 pub fn init_g_b61378() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F180.get(),
         FIFTY_85F180.get(),
     );
@@ -368,35 +385,35 @@ pub fn init_g_b61378() {
 /// `__init_g_b6137c` (0x84C680): `[0xB6137C] = [0xB61378] * [0x85862C]`.
 #[hook(addr = 0x84C680, conv = cdecl, name = "__init_g_b6137c", expect = "D9 05 78 13 B6 00")]
 pub fn init_g_b6137c() {
-    let v = x(UNKNOWN_B61378.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B61378.get()).fmul_m(TEN.get());
     UNKNOWN_B6137C.set(v.to_f32());
 }
 
 /// `__init_g_b61380` (0x84C6A0): `[0xB61380] = [0x858630] / [0x85F180]`.
 #[hook(addr = 0x84C6A0, conv = cdecl, name = "__init_g_b61380", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b61380() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F180.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F180.get());
     UNKNOWN_B61380.set(v.to_f32());
 }
 
 /// `__init_g_b6138c` (0x84C6C0): `[0xB6138C] = [0x85F1CC] * [0x858620]`.
 #[hook(addr = 0x84C6C0, conv = cdecl, name = "__init_g_b6138c", expect = "D9 05 CC F1 85 00")]
 pub fn init_g_b6138c() {
-    let v = x(ONE_OVER_200_85F1CC.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F1CC.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6138C.set(v.to_f32());
 }
 
 /// `__init_g_b61390` (0x84C6E0): `[0xB61390] = [0x858624] / [0x85F1D4]`.
 #[hook(addr = 0x84C6E0, conv = cdecl, name = "__init_g_b61390", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61390() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F1D4.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F1D4.get());
     UNKNOWN_B61390.set(v.to_f32());
 }
 
 /// `__init_g_b61394` (0x84C700): `[0xB61394] = [0x858628] / [0x85F1D0]`.
 #[hook(addr = 0x84C700, conv = cdecl, name = "__init_g_b61394", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61394() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F1D0.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F1D0.get());
     UNKNOWN_B61394.set(v.to_f32());
 }
 
@@ -404,7 +421,7 @@ pub fn init_g_b61394() {
 #[hook(addr = 0x84C720, conv = cdecl, name = "__init_g_b61398", expect = "D9 05 D4 F1 85 00")]
 pub fn init_g_b61398() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F1D4.get(),
         FIFTY_85F1D4.get(),
     );
@@ -414,14 +431,14 @@ pub fn init_g_b61398() {
 /// `__init_g_b6139c` (0x84C740): `[0xB6139C] = [0xB61398] * [0x85862C]`.
 #[hook(addr = 0x84C740, conv = cdecl, name = "__init_g_b6139c", expect = "D9 05 98 13 B6 00")]
 pub fn init_g_b6139c() {
-    let v = x(UNKNOWN_B61398.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B61398.get()).fmul_m(TEN.get());
     UNKNOWN_B6139C.set(v.to_f32());
 }
 
 /// `__init_g_b613a0` (0x84C760): `[0xB613A0] = [0x858630] / [0x85F1D4]`.
 #[hook(addr = 0x84C760, conv = cdecl, name = "__init_g_b613a0", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b613a0() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F1D4.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F1D4.get());
     UNKNOWN_B613A0.set(v.to_f32());
 }
 
@@ -435,7 +452,7 @@ pub fn init_g_b613a4() {
 /// `__init_g_b613a8` (0x84C7A0): `[0xB613A8] = [0x8AE5FC] - [0x8AE5F8]`.
 #[hook(addr = 0x84C7A0, conv = cdecl, name = "__init_g_b613a8", expect = "D9 05 FC E5 8A 00")]
 pub fn init_g_b613a8() {
-    let v = x(ZERO_POINT_FIVE_SIX.get()).fsub_m(g::<f32>(0x8AE5F8).read());
+    let v = x(ZERO_POINT_FIVE_SIX.get()).fsub_m(UNKNOWN_8AE5F8.ptr().cast::<f32>().read());
     UNKNOWN_B613A8.set(v.to_f32());
 }
 
@@ -477,21 +494,21 @@ pub fn init_g_b613c8() {
 /// `__init_g_b61c1c` (0x84C8E0): `[0xB61C1C] = [0x85F258] * [0x858620]`.
 #[hook(addr = 0x84C8E0, conv = cdecl, name = "__init_g_b61c1c", expect = "D9 05 58 F2 85 00")]
 pub fn init_g_b61c1c() {
-    let v = x(ONE_OVER_200_85F258.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F258.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B61C1C.set(v.to_f32());
 }
 
 /// `__init_g_b61c20` (0x84C900): `[0xB61C20] = [0x858624] / [0x85F260]`.
 #[hook(addr = 0x84C900, conv = cdecl, name = "__init_g_b61c20", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61c20() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F260.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F260.get());
     UNKNOWN_B61C20.set(v.to_f32());
 }
 
 /// `__init_g_b61c24` (0x84C920): `[0xB61C24] = [0x858628] / [0x85F25C]`.
 #[hook(addr = 0x84C920, conv = cdecl, name = "__init_g_b61c24", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61c24() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F25C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F25C.get());
     UNKNOWN_B61C24.set(v.to_f32());
 }
 
@@ -499,7 +516,7 @@ pub fn init_g_b61c24() {
 #[hook(addr = 0x84C940, conv = cdecl, name = "__init_g_b61c28", expect = "D9 05 60 F2 85 00")]
 pub fn init_g_b61c28() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F260.get(),
         FIFTY_85F260.get(),
     );
@@ -509,35 +526,35 @@ pub fn init_g_b61c28() {
 /// `__init_g_b61c2c` (0x84C960): `[0xB61C2C] = [0xB61C28] * [0x85862C]`.
 #[hook(addr = 0x84C960, conv = cdecl, name = "__init_g_b61c2c", expect = "D9 05 28 1C B6 00")]
 pub fn init_g_b61c2c() {
-    let v = x(UNKNOWN_B61C28.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B61C28.get()).fmul_m(TEN.get());
     UNKNOWN_B61C2C.set(v.to_f32());
 }
 
 /// `__init_g_b61c30` (0x84C980): `[0xB61C30] = [0x858630] / [0x85F260]`.
 #[hook(addr = 0x84C980, conv = cdecl, name = "__init_g_b61c30", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b61c30() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F260.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F260.get());
     UNKNOWN_B61C30.set(v.to_f32());
 }
 
 /// `__init_g_b61ce0` (0x84C9D0): `[0xB61CE0] = [0x85F350] * [0x858620]`.
 #[hook(addr = 0x84C9D0, conv = cdecl, name = "__init_g_b61ce0", expect = "D9 05 50 F3 85 00")]
 pub fn init_g_b61ce0() {
-    let v = x(ONE_OVER_200_85F350.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F350.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B61CE0.set(v.to_f32());
 }
 
 /// `__init_g_b61ce4` (0x84C9F0): `[0xB61CE4] = [0x858624] / [0x85F358]`.
 #[hook(addr = 0x84C9F0, conv = cdecl, name = "__init_g_b61ce4", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61ce4() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F358.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F358.get());
     UNKNOWN_B61CE4.set(v.to_f32());
 }
 
 /// `__init_g_b61ce8` (0x84CA10): `[0xB61CE8] = [0x858628] / [0x85F354]`.
 #[hook(addr = 0x84CA10, conv = cdecl, name = "__init_g_b61ce8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61ce8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F354.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F354.get());
     UNKNOWN_B61CE8.set(v.to_f32());
 }
 
@@ -545,7 +562,7 @@ pub fn init_g_b61ce8() {
 #[hook(addr = 0x84CA30, conv = cdecl, name = "__init_g_b61cec", expect = "D9 05 58 F3 85 00")]
 pub fn init_g_b61cec() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F358.get(),
         FIFTY_85F358.get(),
     );
@@ -555,28 +572,28 @@ pub fn init_g_b61cec() {
 /// `__init_g_b61cf0` (0x84CA50): `[0xB61CF0] = [0xB61CEC] * [0x85862C]`.
 #[hook(addr = 0x84CA50, conv = cdecl, name = "__init_g_b61cf0", expect = "D9 05 EC 1C B6 00")]
 pub fn init_g_b61cf0() {
-    let v = x(UNKNOWN_B61CEC.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B61CEC.get()).fmul_m(TEN.get());
     UNKNOWN_B61CF0.set(v.to_f32());
 }
 
 /// `__init_g_b61cf4` (0x84CA70): `[0xB61CF4] = [0x858630] / [0x85F358]`.
 #[hook(addr = 0x84CA70, conv = cdecl, name = "__init_g_b61cf4", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b61cf4() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F358.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F358.get());
     UNKNOWN_B61CF4.set(v.to_f32());
 }
 
 /// `__init_g_b61d58` (0x84CA90): `[0xB61D58] = [0x858624] / [0x85F360]`.
 #[hook(addr = 0x84CA90, conv = cdecl, name = "__init_g_b61d58", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b61d58() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F360.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F360.get());
     UNKNOWN_B61D58.set(v.to_f32());
 }
 
 /// `__init_g_b61d5c` (0x84CAB0): `[0xB61D5C] = [0x858628] / [0x85F35C]`.
 #[hook(addr = 0x84CAB0, conv = cdecl, name = "__init_g_b61d5c", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b61d5c() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F35C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F35C.get());
     UNKNOWN_B61D5C.set(v.to_f32());
 }
 
@@ -584,7 +601,7 @@ pub fn init_g_b61d5c() {
 #[hook(addr = 0x84CAD0, conv = cdecl, name = "__init_g_b61d60", expect = "D9 05 60 F3 85 00")]
 pub fn init_g_b61d60() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F360.get(),
         FIFTY_85F360.get(),
     );
@@ -594,42 +611,42 @@ pub fn init_g_b61d60() {
 /// `__init_g_b61d64` (0x84CAF0): `[0xB61D64] = [0xB61D60] * [0x85862C]`.
 #[hook(addr = 0x84CAF0, conv = cdecl, name = "__init_g_b61d64", expect = "D9 05 60 1D B6 00")]
 pub fn init_g_b61d64() {
-    let v = x(UNKNOWN_B61D60.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B61D60.get()).fmul_m(TEN.get());
     UNKNOWN_B61D64.set(v.to_f32());
 }
 
 /// `__init_g_b61d68` (0x84CB10): `[0xB61D68] = [0x858630] / [0x85F360]`.
 #[hook(addr = 0x84CB10, conv = cdecl, name = "__init_g_b61d68", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b61d68() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F360.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F360.get());
     UNKNOWN_B61D68.set(v.to_f32());
 }
 
 /// `__init_g_b61d6c` (0x84CB30): `[0xB61D6C] = [0x85F364] * [0x858620]`.
 #[hook(addr = 0x84CB30, conv = cdecl, name = "__init_g_b61d6c", expect = "D9 05 64 F3 85 00")]
 pub fn init_g_b61d6c() {
-    let v = x(ONE_OVER_200_85F364.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F364.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B61D6C.set(v.to_f32());
 }
 
 /// `__init_g_b61d74` (0x84CB50): `[0xB61D74] = [0x85F36C] * [0x858620]`.
 #[hook(addr = 0x84CB50, conv = cdecl, name = "__init_g_b61d74", expect = "D9 05 6C F3 85 00")]
 pub fn init_g_b61d74() {
-    let v = x(ONE_OVER_200_85F36C.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F36C.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B61D74.set(v.to_f32());
 }
 
 /// `__init_g_b62c74` (0x84CB70): `[0xB62C74] = [0x858624] / [0x85F398]`.
 #[hook(addr = 0x84CB70, conv = cdecl, name = "__init_g_b62c74", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b62c74() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F398.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F398.get());
     UNKNOWN_B62C74.set(v.to_f32());
 }
 
 /// `__init_g_b62c78` (0x84CB90): `[0xB62C78] = [0x858628] / [0x85F394]`.
 #[hook(addr = 0x84CB90, conv = cdecl, name = "__init_g_b62c78", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b62c78() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F394.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F394.get());
     UNKNOWN_B62C78.set(v.to_f32());
 }
 
@@ -637,7 +654,7 @@ pub fn init_g_b62c78() {
 #[hook(addr = 0x84CBB0, conv = cdecl, name = "__init_g_b62c7c", expect = "D9 05 98 F3 85 00")]
 pub fn init_g_b62c7c() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F398.get(),
         FIFTY_85F398.get(),
     );
@@ -647,21 +664,21 @@ pub fn init_g_b62c7c() {
 /// `__init_g_b62c80` (0x84CBD0): `[0xB62C80] = [0xB62C7C] * [0x85862C]`.
 #[hook(addr = 0x84CBD0, conv = cdecl, name = "__init_g_b62c80", expect = "D9 05 7C 2C B6 00")]
 pub fn init_g_b62c80() {
-    let v = x(UNKNOWN_B62C7C.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B62C7C.get()).fmul_m(TEN.get());
     UNKNOWN_B62C80.set(v.to_f32());
 }
 
 /// `__init_g_b62c84` (0x84CBF0): `[0xB62C84] = [0x858630] / [0x85F398]`.
 #[hook(addr = 0x84CBF0, conv = cdecl, name = "__init_g_b62c84", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b62c84() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F398.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F398.get());
     UNKNOWN_B62C84.set(v.to_f32());
 }
 
 /// `__init_g_b62c88` (0x84CC10): `[0xB62C88] = [0x85F39C] * [0x858620]`.
 #[hook(addr = 0x84CC10, conv = cdecl, name = "__init_g_b62c88", expect = "D9 05 9C F3 85 00")]
 pub fn init_g_b62c88() {
-    let v = x(ONE_OVER_200_85F39C.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F39C.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B62C88.set(v.to_f32());
 }
 
@@ -674,21 +691,21 @@ pub fn init_84cc30() {
 /// `__init_g_b62c8c` (0x84CC40): `[0xB62C8C] = [0x85F3B8] * [0x858620]`.
 #[hook(addr = 0x84CC40, conv = cdecl, name = "__init_g_b62c8c", expect = "D9 05 B8 F3 85 00")]
 pub fn init_g_b62c8c() {
-    let v = x(ONE_OVER_200_85F3B8.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F3B8.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B62C8C.set(v.to_f32());
 }
 
 /// `__init_g_b62c90` (0x84CC60): `[0xB62C90] = [0x858624] / [0x85F3C0]`.
 #[hook(addr = 0x84CC60, conv = cdecl, name = "__init_g_b62c90", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b62c90() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_85F3C0.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_85F3C0.get());
     UNKNOWN_B62C90.set(v.to_f32());
 }
 
 /// `__init_g_b62c94` (0x84CC80): `[0xB62C94] = [0x858628] / [0x85F3BC]`.
 #[hook(addr = 0x84CC80, conv = cdecl, name = "__init_g_b62c94", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b62c94() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_AND_THREE_FIFTHS_85F3BC.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_AND_THREE_FIFTHS_85F3BC.get());
     UNKNOWN_B62C94.set(v.to_f32());
 }
 
@@ -696,7 +713,7 @@ pub fn init_g_b62c94() {
 #[hook(addr = 0x84CCA0, conv = cdecl, name = "__init_g_b62c98", expect = "D9 05 C0 F3 85 00")]
 pub fn init_g_b62c98() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_85F3C0.get(),
         FIFTY_85F3C0.get(),
     );
@@ -706,28 +723,28 @@ pub fn init_g_b62c98() {
 /// `__init_g_b62c9c` (0x84CCC0): `[0xB62C9C] = [0xB62C98] * [0x85862C]`.
 #[hook(addr = 0x84CCC0, conv = cdecl, name = "__init_g_b62c9c", expect = "D9 05 98 2C B6 00")]
 pub fn init_g_b62c9c() {
-    let v = x(UNKNOWN_B62C98.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B62C98.get()).fmul_m(TEN.get());
     UNKNOWN_B62C9C.set(v.to_f32());
 }
 
 /// `__init_g_b62ca0` (0x84CCE0): `[0xB62CA0] = [0x858630] / [0x85F3C0]`.
 #[hook(addr = 0x84CCE0, conv = cdecl, name = "__init_g_b62ca0", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b62ca0() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_85F3C0.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_85F3C0.get());
     UNKNOWN_B62CA0.set(v.to_f32());
 }
 
 /// `__init_g_b62ca8` (0x84CD00): `[0xB62CA8] = [0x85F3C8] * [0x858620]`.
 #[hook(addr = 0x84CD00, conv = cdecl, name = "__init_g_b62ca8", expect = "D9 05 C8 F3 85 00")]
 pub fn init_g_b62ca8() {
-    let v = x(ONE_OVER_200_85F3C8.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F3C8.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B62CA8.set(v.to_f32());
 }
 
 /// `__init_g_b6b96c` (0x84CD40): `[0xB6B96C] = [0x85F43C] * [0x858620]`.
 #[hook(addr = 0x84CD40, conv = cdecl, name = "__init_g_b6b96c", expect = "D9 05 3C F4 85 00")]
 pub fn init_g_b6b96c() {
-    let v = x(ONE_OVER_200_85F43C.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_OVER_200_85F43C.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6B96C.set(v.to_f32());
 }
 
@@ -740,21 +757,21 @@ pub fn init_84cd60() {
 /// `__init_g_b6ba08` (0x84CD70): `[0xB6BA08] = [0x860AE0] * [0x858620]`.
 #[hook(addr = 0x84CD70, conv = cdecl, name = "__init_g_b6ba08", expect = "D9 05 E0 0A 86 00")]
 pub fn init_g_b6ba08() {
-    let v = x(ONE_TWO_HUNDREDTH_860AE0.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_TWO_HUNDREDTH_860AE0.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6BA08.set(v.to_f32());
 }
 
 /// `__init_g_b6ba0c` (0x84CD90): `[0xB6BA0C] = [0x858624] / [0x860AE8]`.
 #[hook(addr = 0x84CD90, conv = cdecl, name = "__init_g_b6ba0c", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b6ba0c() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_860AE8.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_860AE8.get());
     UNKNOWN_B6BA0C.set(v.to_f32());
 }
 
 /// `__init_g_b6ba10` (0x84CDB0): `[0xB6BA10] = [0x858628] / [0x860AE4]`.
 #[hook(addr = 0x84CDB0, conv = cdecl, name = "__init_g_b6ba10", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b6ba10() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_860AE4.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_POINT_SIX_860AE4.get());
     UNKNOWN_B6BA10.set(v.to_f32());
 }
 
@@ -762,7 +779,7 @@ pub fn init_g_b6ba10() {
 #[hook(addr = 0x84CDD0, conv = cdecl, name = "__init_g_b6ba14", expect = "D9 05 E8 0A 86 00")]
 pub fn init_g_b6ba14() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_860AE8.get(),
         FIFTY_860AE8.get(),
     );
@@ -772,14 +789,14 @@ pub fn init_g_b6ba14() {
 /// `__init_g_b6ba18` (0x84CDF0): `[0xB6BA18] = [0xB6BA14] * [0x85862C]`.
 #[hook(addr = 0x84CDF0, conv = cdecl, name = "__init_g_b6ba18", expect = "D9 05 14 BA B6 00")]
 pub fn init_g_b6ba18() {
-    let v = x(UNKNOWN_B6BA14.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B6BA14.get()).fmul_m(TEN.get());
     UNKNOWN_B6BA18.set(v.to_f32());
 }
 
 /// `__init_g_b6ba1c` (0x84CE10): `[0xB6BA1C] = [0x858630] / [0x860AE8]`.
 #[hook(addr = 0x84CE10, conv = cdecl, name = "__init_g_b6ba1c", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b6ba1c() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_860AE8.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_860AE8.get());
     UNKNOWN_B6BA1C.set(v.to_f32());
 }
 
@@ -842,28 +859,28 @@ pub fn init_g_b6ba98() {
 /// `__init_g_b6badc` (0x84D330): `[0xB6BADC] = [0x862DE4] * [0x858620]`.
 #[hook(addr = 0x84D330, conv = cdecl, name = "__init_g_b6badc", expect = "D9 05 E4 2D 86 00")]
 pub fn init_g_b6badc() {
-    let v = x(ONE_TWO_HUNDREDTH_862DE4.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_TWO_HUNDREDTH_862DE4.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6BADC.set(v.to_f32());
 }
 
 /// `__init_g_b6bae0` (0x84D350): `[0xB6BAE0] = [0x862E08] * [0x858620]`.
 #[hook(addr = 0x84D350, conv = cdecl, name = "__init_g_b6bae0", expect = "D9 05 08 2E 86 00")]
 pub fn init_g_b6bae0() {
-    let v = x(ONE_TWO_HUNDREDTH_862E08.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_TWO_HUNDREDTH_862E08.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6BAE0.set(v.to_f32());
 }
 
 /// `__init_g_b6bae4` (0x84D370): `[0xB6BAE4] = [0x858624] / [0x862E10]`.
 #[hook(addr = 0x84D370, conv = cdecl, name = "__init_g_b6bae4", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b6bae4() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_862E10.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_862E10.get());
     UNKNOWN_B6BAE4.set(v.to_f32());
 }
 
 /// `__init_g_b6bae8` (0x84D390): `[0xB6BAE8] = [0x858628] / [0x862E0C]`.
 #[hook(addr = 0x84D390, conv = cdecl, name = "__init_g_b6bae8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b6bae8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_862E0C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_POINT_SIX_862E0C.get());
     UNKNOWN_B6BAE8.set(v.to_f32());
 }
 
@@ -871,7 +888,7 @@ pub fn init_g_b6bae8() {
 #[hook(addr = 0x84D3B0, conv = cdecl, name = "__init_g_b6baec", expect = "D9 05 10 2E 86 00")]
 pub fn init_g_b6baec() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_862E10.get(),
         FIFTY_862E10.get(),
     );
@@ -881,35 +898,35 @@ pub fn init_g_b6baec() {
 /// `__init_g_b6baf0` (0x84D3D0): `[0xB6BAF0] = [0xB6BAEC] * [0x85862C]`.
 #[hook(addr = 0x84D3D0, conv = cdecl, name = "__init_g_b6baf0", expect = "D9 05 EC BA B6 00")]
 pub fn init_g_b6baf0() {
-    let v = x(UNKNOWN_B6BAEC.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B6BAEC.get()).fmul_m(TEN.get());
     UNKNOWN_B6BAF0.set(v.to_f32());
 }
 
 /// `__init_g_b6baf4` (0x84D3F0): `[0xB6BAF4] = [0x858630] / [0x862E10]`.
 #[hook(addr = 0x84D3F0, conv = cdecl, name = "__init_g_b6baf4", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b6baf4() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_862E10.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_862E10.get());
     UNKNOWN_B6BAF4.set(v.to_f32());
 }
 
 /// `__init_g_b6bb00` (0x84D410): `[0xB6BB00] = [0x862E20] * [0x858620]`.
 #[hook(addr = 0x84D410, conv = cdecl, name = "__init_g_b6bb00", expect = "D9 05 20 2E 86 00")]
 pub fn init_g_b6bb00() {
-    let v = x(ONE_TWO_HUNDREDTH_862E20.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_TWO_HUNDREDTH_862E20.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6BB00.set(v.to_f32());
 }
 
 /// `__init_g_b6bb04` (0x84D430): `[0xB6BB04] = [0x858624] / [0x862E28]`.
 #[hook(addr = 0x84D430, conv = cdecl, name = "__init_g_b6bb04", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b6bb04() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_862E28.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_862E28.get());
     UNKNOWN_B6BB04.set(v.to_f32());
 }
 
 /// `__init_g_b6bb08` (0x84D450): `[0xB6BB08] = [0x858628] / [0x862E24]`.
 #[hook(addr = 0x84D450, conv = cdecl, name = "__init_g_b6bb08", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b6bb08() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_862E24.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_POINT_SIX_862E24.get());
     UNKNOWN_B6BB08.set(v.to_f32());
 }
 
@@ -917,7 +934,7 @@ pub fn init_g_b6bb08() {
 #[hook(addr = 0x84D470, conv = cdecl, name = "__init_g_b6bb0c", expect = "D9 05 28 2E 86 00")]
 pub fn init_g_b6bb0c() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_862E28.get(),
         FIFTY_862E28.get(),
     );
@@ -927,35 +944,35 @@ pub fn init_g_b6bb0c() {
 /// `__init_g_b6bb10` (0x84D490): `[0xB6BB10] = [0xB6BB0C] * [0x85862C]`.
 #[hook(addr = 0x84D490, conv = cdecl, name = "__init_g_b6bb10", expect = "D9 05 0C BB B6 00")]
 pub fn init_g_b6bb10() {
-    let v = x(UNKNOWN_B6BB0C.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B6BB0C.get()).fmul_m(TEN.get());
     UNKNOWN_B6BB10.set(v.to_f32());
 }
 
 /// `__init_g_b6bb14` (0x84D4B0): `[0xB6BB14] = [0x858630] / [0x862E28]`.
 #[hook(addr = 0x84D4B0, conv = cdecl, name = "__init_g_b6bb14", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b6bb14() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_862E28.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_862E28.get());
     UNKNOWN_B6BB14.set(v.to_f32());
 }
 
 /// `__init_g_b6bc78` (0x84D510): `[0xB6BC78] = [0x862E48] * [0x858620]`.
 #[hook(addr = 0x84D510, conv = cdecl, name = "__init_g_b6bc78", expect = "D9 05 48 2E 86 00")]
 pub fn init_g_b6bc78() {
-    let v = x(ONE_TWO_HUNDREDTH_862E48.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_TWO_HUNDREDTH_862E48.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_B6BC78.set(v.to_f32());
 }
 
 /// `__init_g_b6bc7c` (0x84D530): `[0xB6BC7C] = [0x858624] / [0x862E50]`.
 #[hook(addr = 0x84D530, conv = cdecl, name = "__init_g_b6bc7c", expect = "D9 05 24 86 85 00")]
 pub fn init_g_b6bc7c() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_862E50.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_862E50.get());
     UNKNOWN_B6BC7C.set(v.to_f32());
 }
 
 /// `__init_g_b6bc80` (0x84D550): `[0xB6BC80] = [0x858628] / [0x862E4C]`.
 #[hook(addr = 0x84D550, conv = cdecl, name = "__init_g_b6bc80", expect = "D9 05 28 86 85 00")]
 pub fn init_g_b6bc80() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_862E4C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_POINT_SIX_862E4C.get());
     UNKNOWN_B6BC80.set(v.to_f32());
 }
 
@@ -963,7 +980,7 @@ pub fn init_g_b6bc80() {
 #[hook(addr = 0x84D570, conv = cdecl, name = "__init_g_b6bc84", expect = "D9 05 50 2E 86 00")]
 pub fn init_g_b6bc84() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_862E50.get(),
         FIFTY_862E50.get(),
     );
@@ -973,35 +990,35 @@ pub fn init_g_b6bc84() {
 /// `__init_g_b6bc88` (0x84D590): `[0xB6BC88] = [0xB6BC84] * [0x85862C]`.
 #[hook(addr = 0x84D590, conv = cdecl, name = "__init_g_b6bc88", expect = "D9 05 84 BC B6 00")]
 pub fn init_g_b6bc88() {
-    let v = x(UNKNOWN_B6BC84.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_B6BC84.get()).fmul_m(TEN.get());
     UNKNOWN_B6BC88.set(v.to_f32());
 }
 
 /// `__init_g_b6bc8c` (0x84D5B0): `[0xB6BC8C] = [0x858630] / [0x862E50]`.
 #[hook(addr = 0x84D5B0, conv = cdecl, name = "__init_g_b6bc8c", expect = "D9 05 30 86 85 00")]
 pub fn init_g_b6bc8c() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_862E50.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_862E50.get());
     UNKNOWN_B6BC8C.set(v.to_f32());
 }
 
 /// `__init_g_bd00e0` (0x850200): `[0xBD00E0] = [0x868B34] * [0x858620]`.
 #[hook(addr = 0x850200, conv = cdecl, name = "__init_g_bd00e0", expect = "D9 05 34 8B 86 00")]
 pub fn init_g_bd00e0() {
-    let v = x(ONE_TWO_HUNDREDTH_868B34.get()).fmul_m(g::<f32>(0x858620).read());
+    let v = x(ONE_TWO_HUNDREDTH_868B34.get()).fmul_m(ONE_SIXTEENTH.get());
     UNKNOWN_BD00E0.set(v.to_f32());
 }
 
 /// `__init_g_bd00e4` (0x850220): `[0xBD00E4] = [0x858624] / [0x868B3C]`.
 #[hook(addr = 0x850220, conv = cdecl, name = "__init_g_bd00e4", expect = "D9 05 24 86 85 00")]
 pub fn init_g_bd00e4() {
-    let v = x(g::<f32>(0x858624).read()).fdiv_m(FIFTY_868B3C.get());
+    let v = x(ONE.get()).fdiv_m(FIFTY_868B3C.get());
     UNKNOWN_BD00E4.set(v.to_f32());
 }
 
 /// `__init_g_bd00e8` (0x850240): `[0xBD00E8] = [0x858628] / [0x868B38]`.
 #[hook(addr = 0x850240, conv = cdecl, name = "__init_g_bd00e8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_bd00e8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_868B38.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_POINT_SIX_868B38.get());
     UNKNOWN_BD00E8.set(v.to_f32());
 }
 
@@ -1009,7 +1026,7 @@ pub fn init_g_bd00e8() {
 #[hook(addr = 0x850260, conv = cdecl, name = "__init_g_bd00ec", expect = "D9 05 3C 8B 86 00")]
 pub fn init_g_bd00ec() {
     let v = div_of_product(
-        g::<f32>(0x858624).read(),
+        ONE.get(),
         FIFTY_868B3C.get(),
         FIFTY_868B3C.get(),
     );
@@ -1019,21 +1036,21 @@ pub fn init_g_bd00ec() {
 /// `__init_g_bd00f0` (0x850280): `[0xBD00F0] = [0xBD00EC] * [0x85862C]`.
 #[hook(addr = 0x850280, conv = cdecl, name = "__init_g_bd00f0", expect = "D9 05 EC 00 BD 00")]
 pub fn init_g_bd00f0() {
-    let v = x(UNKNOWN_BD00EC.get()).fmul_m(g::<f32>(0x85862C).read());
+    let v = x(UNKNOWN_BD00EC.get()).fmul_m(TEN.get());
     UNKNOWN_BD00F0.set(v.to_f32());
 }
 
 /// `__init_g_bd00f4` (0x8502A0): `[0xBD00F4] = [0x858630] / [0x868B3C]`.
 #[hook(addr = 0x8502A0, conv = cdecl, name = "__init_g_bd00f4", expect = "D9 05 30 86 85 00")]
 pub fn init_g_bd00f4() {
-    let v = x(g::<f32>(0x858630).read()).fdiv_m(FIFTY_868B3C.get());
+    let v = x(ZERO_POINT_277778.get()).fdiv_m(FIFTY_868B3C.get());
     UNKNOWN_BD00F4.set(v.to_f32());
 }
 
 /// `__init_g_c0b1d8` (0x851600): `[0xC0B1D8] = [0x858628] / [0x86CF0C]`.
 #[hook(addr = 0x851600, conv = cdecl, name = "__init_g_c0b1d8", expect = "D9 05 28 86 85 00")]
 pub fn init_g_c0b1d8() {
-    let v = x(g::<f32>(0x858628).read()).fdiv_m(THREE_POINT_SIX_86CF0C.get());
+    let v = x(HUNDRED.get()).fdiv_m(THREE_POINT_SIX_86CF0C.get());
     UNKNOWN_C0B1D8.set(v.to_f32());
 }
 
@@ -1043,8 +1060,6 @@ pub fn init_g_c0b1d8() {
 
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIMER_MS: usize = 0xB7CB84;
-/// `CAEPoliceScannerAudioEntity::s_nScannerPlaybackState` (0xB61D4C, int16)
-const PS_PLAYBACK_STATE: usize = 0xB61D4C;
 
 orig! {
     /// `CAEPoliceScannerAudioEntity::StopScanner(bool)` (0x4E6DC0)
@@ -1143,7 +1158,7 @@ impl AeRadioTrackManager {
         STATS_CITIES_PASSED.set(0);
         STATS_LAST_HIT_GAME_CLOCK_DAYS.set(0xFF);
         STATS_LAST_HIT_GAME_CLOCK_HOURS.set(0xFF);
-        g::<u8>(0xB62C58).write(0xFF);
+        RADIO_STATS.ptr().cast::<u8>().write(0xFF);
         for a in (0xB62C5B..=0xB62C70usize).rev() {
             g::<u8>(a).write(0);
         }
@@ -1156,7 +1171,7 @@ impl AeRadioTrackManager {
 #[hook(addr = 0x4E71B0, conv = cdecl, name = "CAEPoliceScannerAudioEntity::DisableScanner", expect = "8A 44 24 04 84 C0")]
 pub fn ps_disable_scanner(stop: u32, b: u32) {
     PS_SCANNER_DISABLED.set(1);
-    if stop as u8 != 0 && g::<i16>(PS_PLAYBACK_STATE).read() != 0 && PS_CONTROLLING.get() != 0 {
+    if stop as u8 != 0 && PS_PLAYBACK_STATE.ptr().cast::<i16>().read() != 0 && PS_CONTROLLING.get() != 0 {
         ps_stop_scanner(b);
     }
 }
@@ -1165,7 +1180,7 @@ pub fn ps_disable_scanner(stop: u32, b: u32) {
 /// dialogue time reached (unsigned), the byte 0xB6F065 clear and the scanner enabled.
 #[hook(addr = 0x4E6C00, conv = cdecl, name = "CAEPoliceScannerAudioEntity::CanWePlayNewScannerDialogue", expect = "66 83 3D 4C 1D B6 00 00")]
 pub fn ps_can_we_play_new_scanner_dialogue() -> u8 {
-    if g::<i16>(PS_PLAYBACK_STATE).read() != 0 {
+    if PS_PLAYBACK_STATE.ptr().cast::<i16>().read() != 0 {
         return 0;
     }
     if TIME_MS.get() < PS_NEXT_DIALOGUE_TIME.get() {
@@ -1380,7 +1395,7 @@ impl AeMp3BankLoader {
         }
         let rec = mp3_slot(self.into(), i32::from(slot as i16));
         let v = i32::from(rd::<i16>(rec, i32::from(sound as u16) as isize * 12 + 0x1E));
-        crate::common::xi(v).fmul_m(g::<f32>(0x858C58).read()).to_f32()
+        crate::common::xi(v).fmul_m(ONE_HUNDREDTH.get()).to_f32()
     }
 
     /// Initialised and the slot's `(int16)` bank word (+0x10) equals `bank`.
@@ -1464,7 +1479,6 @@ impl AeUserRadioTrackManager {
         r
     }
 }
-const PS_CF8: usize = 0xB61CF8; // dword
 const PS_SLOTS: usize = 0xB61D14; // int16[5..]
 const PS_LIST_A: usize = 0xB61D34; // 5 dwords (s_SlotState / bank-sound pairs)
 const PS_LIST_B: usize = 0xB61D20; // 5 dwords
@@ -1509,11 +1523,11 @@ pub fn ps_finished_playing_scanner_dialogue() {
     SLOT_STATE.set(0x10001);
     g::<u32>(PS_SLOTS + 4).write(0x10001);
     PS_NEXT_DIALOGUE_TIME.set(now.wrapping_add(delay));
-    g::<u16>(PS_PLAYBACK_STATE).write(0);
+    PS_PLAYBACK_STATE.set(0);
     PS_CONTROLLING.set(0);
     PS_CURRENT_SLOTS.set(0);
     PS_STOPPING_SCANNER.set(0);
-    g::<u32>(PS_CF8).write(0);
+    PS_VOLUME_OFFSET.set(0);
     g::<u16>(PS_SLOTS + 8).write(1);
     for i in 0..5usize {
         g::<u16>(PS_LIST_A + 2 + i * 4).write(0xFFFF);
@@ -1527,7 +1541,7 @@ pub fn ps_finished_playing_scanner_dialogue() {
 /// copies 5 dwords from `a` to 0xB61D34 and from `b` to 0xB61D20 (interleaved per index, as the bytes).
 #[hook(addr = 0x4E6B60, conv = cdecl, name = "CAEPoliceScannerAudioEntity::PopulateScannerDialogueLists", expect = "66 83 3D 4C 1D B6 00 00")]
 pub fn ps_populate_scanner_dialogue_lists(a: u32, b: u32) {
-    if g::<i16>(PS_PLAYBACK_STATE).read() != 0 {
+    if PS_PLAYBACK_STATE.ptr().cast::<i16>().read() != 0 {
         return;
     }
     for i in 0..5u32 {
@@ -1543,7 +1557,7 @@ pub fn ps_populate_scanner_dialogue_lists(a: u32, b: u32) {
 /// jump) runs it once more.
 #[hook(addr = 0x4E6E90, conv = cdecl, name = "CAEPoliceScannerAudioEntity::Reset", expect = "66 83 3D 4C 1D B6 00 00")]
 pub fn ps_reset() {
-    if g::<i16>(PS_PLAYBACK_STATE).read() != 0 {
+    if PS_PLAYBACK_STATE.ptr().cast::<i16>().read() != 0 {
         let sound = g::<GPtr<u8>>(PS_SOUND.addr() as usize).read();
         PS_STOPPING_SCANNER.set(1);
         if !sound.is_null() {
@@ -1561,7 +1575,7 @@ pub fn ps_reset() {
 /// before the calls).
 #[hook(addr = 0x4E6ED0, conv = thiscall, name = "CAEPoliceScannerAudioEntity::PlayPoliceScannerDialogue", expect = "66 83 3D 4C 1D B6 00 00")]
 pub fn ps_play_police_scanner_dialogue(this: GPtr<u8>, a: u32, b: u32) {
-    if g::<i16>(PS_PLAYBACK_STATE).read() != 0 {
+    if PS_PLAYBACK_STATE.ptr().cast::<i16>().read() != 0 {
         return;
     }
     let now = TIME_MS.get();
@@ -1578,7 +1592,7 @@ pub fn ps_play_police_scanner_dialogue(this: GPtr<u8>, a: u32, b: u32) {
     ps_prep_slots_call();
     let d0 = UNKNOWN_8C8144.get();
     let d1 = UNKNOWN_8C8148.get();
-    g::<u16>(PS_PLAYBACK_STATE).write(2);
+    PS_PLAYBACK_STATE.set(2);
     PLAYBACK_START_TIME.set(now.wrapping_add(d0));
     ABORT_PLAYBACK_TIME.set(now.wrapping_add(d1));
 }
@@ -1597,7 +1611,7 @@ pub fn ps_update_parameters(this: GPtr<u8>, sound: AeSound, pos: u32) {
             ps_play_loaded_dialogue(this);
             return;
         }
-        if g::<i16>(PS_PLAYBACK_STATE).read() == 0 {
+        if PS_PLAYBACK_STATE.ptr().cast::<i16>().read() == 0 {
             return;
         }
         PS_STOPPING_SCANNER.set(1);
@@ -1683,7 +1697,7 @@ pub fn sound_calculate_frequency(this: GPtr<u8>) {
     if !c1.test_any(0x41) {
         let c2 = x(var).fcom(x(rd::<f32>(this, 0x1C)));
         if !c2.test_parity(0x05) {
-            let lo = x(var).fmul_m(g::<f32>(0x858C1C).read()).to_f32();
+            let lo = x(var).fmul_m(rdata::MINUS_ONE.get()).to_f32();
             let r = ae_random_float(lo, var);
             let f = x(r).fadd_m(rd::<f32>(this, 0x1C));
             wr::<f32>(this, 0x64, f.to_f32());
@@ -1851,9 +1865,6 @@ impl AeRadioTrackManager {
     }
 }
 
-/// `CClock::ms_nGameClockDays` (0xB70154) and
-/// `CClock::ms_nGameClockHours` (0xB70153)
-const CLOCK_DAYS: usize = 0xB70154;
 
 #[hook]
 impl AeRadioTrackManager {
@@ -1889,7 +1900,7 @@ impl AeRadioTrackManager {
             wr::<i32>(self.into(), rec(0x120), -1);
             wr::<u8>(self.into(), rec(0x126), 6);
             wr::<u32>(self.into(), rec(0x110), TIME_MS.get());
-            wr::<u8>(self.into(), rec(0x127), g::<u8>(CLOCK_DAYS).read());
+            wr::<u8>(self.into(), rec(0x127), DAY.get());
             wr::<u8>(self.into(), rec(0x128), CLOCK_HOURS.get());
             let s = self.active_settings().station_id().read();
             let d = rd::<i32>(self.into(), rec(0x10C));
@@ -1987,7 +1998,7 @@ impl AeRadioTrackManager {
             && (self.stations_list_down().read() as u32) == 0;
         if !off {
             self.saved_time_ms().write(TIME_MS.get());
-            self.saved_game_clock_days().write(g::<u8>(CLOCK_DAYS).read());
+            self.saved_game_clock_days().write(DAY.get());
             self.saved_game_clock_hours().write(CLOCK_HOURS.get());
             self.saved_radio_station_id().write(i32::from(self.active_settings().station_id().read() as i8));
         }
@@ -2160,7 +2171,7 @@ pub fn ps_load_slots() {
         }
     }
     if done {
-        g::<u16>(PS_PLAYBACK_STATE).write(4);
+        PS_PLAYBACK_STATE.set(4);
     }
 }
 
@@ -2177,7 +2188,7 @@ orig! {
 /// 5 = (finish when stopping; at 0xB61D0C with a controller: state 7 and its `PlayLoadedDialogue`).
 #[hook(addr = 0x4E7630, conv = cdecl, name = "CAEPoliceScannerAudioEntity::Service", expect = "A0 65 F0 B6 00")]
 pub fn ps_service() {
-    let state = g::<i16>(PS_PLAYBACK_STATE).read();
+    let state = PS_PLAYBACK_STATE.ptr().cast::<i16>().read();
     let stopping = if CAMERA_WIDE_SCREEN_ON.get() != 0 && state != 0 {
         PS_STOPPING_SCANNER.set(1);
         1
@@ -2205,19 +2216,19 @@ pub fn ps_service() {
             } else {
                 UNKNOWN_8C815C.get()
             };
-            g::<u32>(PS_CF8).write(off);
+            PS_VOLUME_OFFSET.set(off);
             let engine = audio_engine();
             let v = x(UNKNOWN_B61D54.get())
-                .fadd_m(g::<f32>(PS_CF8).read())
+                .fadd_m(PS_VOLUME_OFFSET.ptr().cast::<f32>().read())
                 .to_f32();
             engine_report_frontend_audio_event(engine.into(), 0x31, f32::from_bits(v.to_bits()), f32::from_bits(0x3F80_0000));
             let v = x(MINUS_SIX_8C8158.get())
-                .fadd_m(g::<f32>(PS_CF8).read())
+                .fadd_m(PS_VOLUME_OFFSET.ptr().cast::<f32>().read())
                 .to_f32();
             engine_report_frontend_audio_event(engine.into(), 0x2F, f32::from_bits(v.to_bits()), f32::from_bits(0x3F80_0000));
             let t = TIME_MS.get().wrapping_add(UNKNOWN_8C8154.get());
             PLAYBACK_START_TIME.set(t);
-            g::<u16>(PS_PLAYBACK_STATE).write(5);
+            PS_PLAYBACK_STATE.set(5);
         }
         5 => {
             if stopping != 0 {
@@ -2231,7 +2242,7 @@ pub fn ps_service() {
             if c.is_null() {
                 return;
             }
-            g::<u16>(PS_PLAYBACK_STATE).write(7);
+            PS_PLAYBACK_STATE.set(7);
             ps_play_loaded_dialogue(c);
         }
         _ => {}
@@ -2285,9 +2296,9 @@ impl AeRadioTrackManager {
         const HOUR0: usize = 0xB62C59;
         const DURATION: usize = 0xB62C58;
         if g::<u8>(PENDING).read() != 3 {
-            let mut d = i32::from(g::<u8>(CLOCK_DAYS).read()) - i32::from(g::<i8>(DAY0).read());
+            let mut d = i32::from(DAY.get()) - i32::from(g::<i8>(DAY0).read());
             if d < 0 {
-                let mut m = g::<u8>(0xB70155).read().wrapping_sub(1) as i8;
+                let mut m = MONTH.get().wrapping_sub(1) as i8;
                 if m < 0 {
                     m = m.wrapping_add(12);
                 }
@@ -2299,7 +2310,7 @@ impl AeRadioTrackManager {
             }
         }
         let arm = |duration: u8, pending: u8, index: u8| {
-            g::<u8>(DAY0).write(g::<u8>(CLOCK_DAYS).read());
+            g::<u8>(DAY0).write(DAY.get());
             g::<u8>(HOUR0).write(CLOCK_HOURS.get());
             g::<u8>(DURATION).write(duration);
             g::<u8>(PENDING).write(pending);
@@ -2336,9 +2347,9 @@ use crate::bindings::queue_up_tracks_for_station as radio_queue_up_tracks_for_st
 /// Days since the stamp `day0` with the previous month's length (0x8CCF24) when the day number wrapped,
 /// as `CheckForMissionStatsChanges` / `TrackRadioStation` compute it.
 fn days_since(day0: i8) -> i32 {
-    let mut d = i32::from(g::<u8>(CLOCK_DAYS).read()) - i32::from(day0);
+    let mut d = i32::from(DAY.get()) - i32::from(day0);
     if d < 0 {
-        let mut m = g::<u8>(0xB70155).read().wrapping_sub(1) as i8;
+        let mut m = MONTH.get().wrapping_sub(1) as i8;
         if m < 0 {
             m = m.wrapping_add(12);
         }
@@ -3191,7 +3202,7 @@ impl AeScriptAudioEntity {
                 0x43E => {
                     if since(4500) {
                         let v = x(rd::<f32>(sound, 0x14));
-                        if v.fcom(x(g::<f32>(0x85A708).read())).test_any(0x41) {
+                        if v.fcom(x(MINUS_FORTY.get())).test_any(0x41) {
                             sound_stop_sound_and_forget(sound);
                             self.last_mini_game_loop_trigger_time_ms().write(0);
                         } else {
@@ -3200,7 +3211,7 @@ impl AeScriptAudioEntity {
                         let zero = x(ZERO.get());
                         let s = x(rd::<f32>(sound, 0x1C));
                         if !s.fcom(zero).test_any(0x41) {
-                            let t = s.fsub_m(g::<f32>(0x858CDC).read());
+                            let t = s.fsub_m(ONE_THOUSANDTH.get());
                             let r = if zero.fcom(t).test_any(0x41) { t } else { zero };
                             wr::<f32>(sound, 0x1C, r.to_f32());
                         }
@@ -3228,7 +3239,7 @@ impl AeScriptAudioEntity {
                             wr::<f32>(sound, 0x14, r.to_f32());
                         }
                     } else if mode == 0x4000_0000 {
-                        let target = x(target).fsub_m(g::<f32>(0x859008).read()).to_f32();
+                        let target = x(target).fsub_m(EIGHTEEN.get()).to_f32();
                         let s = x(rd::<f32>(sound, 0x14));
                         if s.fcom(x(target)).test_any(0x41) {
                             sound_stop_sound_and_forget(sound);
@@ -3272,7 +3283,7 @@ impl AeFrontendAudioEntity {
                 let xb: u32 = if ev <= 0x1C { 0xBDCC_CCCD } else { 0x3DCC_CCCD };
                 let v = crate::common::xi(i32::from(p)).fmul_m(ONE_OVER_350.get());
                 let v = v.fadd(v);
-                let c = g::<f32>(0x858624).read();
+                let c = ONE.get();
                 let z = if ev == 0x1B || ev == 0x1D {
                     v.fsub_m(c)
                 } else {
@@ -3343,7 +3354,7 @@ impl AudioEngine {
         let arg = x(f32::from_bits(volume));
         let mut out = volume;
         if !arg.fcom(f).test_any(0x41) {
-            let t = f.fadd_m(g::<f32>(0x858B4C).read());
+            let t = f.fadd_m(ONE_OVER_200.get());
             if !t.fcom(arg).test_parity(0x05) {
                 out = t.to_f32().to_bits();
             }
@@ -3773,7 +3784,7 @@ pub fn ps_play_loaded_dialogue_port(this: GPtr<u8>) {
     if let Some(i) = loaded {
         let v = i32::from(rd::<i8>(g::<u8>(AUDIO_EVENT_VOLUMES.get() as usize), 0xA4));
         let vol = crate::common::xi(v)
-            .fadd_m(g::<f32>(PS_CF8).read())
+            .fadd_m(PS_VOLUME_OFFSET.ptr().cast::<f32>().read())
             .to_f32()
             .to_bits();
         let list = PS_CURRENT_SLOTS.get();
@@ -3802,12 +3813,12 @@ pub fn ps_play_loaded_dialogue_port(this: GPtr<u8>) {
         PS_SOUND.set(got);
         if got != 0 {
             g::<u16>(PS_SLOTS + i * 2).write(5);
-            g::<u16>(PS_PLAYBACK_STATE).write(7);
+            PS_PLAYBACK_STATE.set(7);
         }
     } else {
         let engine = audio_engine();
         let v = x(UNKNOWN_B61D54.get())
-            .fadd_m(g::<f32>(PS_CF8).read())
+            .fadd_m(PS_VOLUME_OFFSET.ptr().cast::<f32>().read())
             .to_f32();
         engine_report_frontend_audio_event(engine.into(), 0x31, f32::from_bits(v.to_bits()), f32::from_bits(0x3F80_0000));
         engine_report_frontend_audio_event(engine.into(), 0x30, f32::from_bits(0), f32::from_bits(0x3F80_0000));
@@ -3824,7 +3835,7 @@ pub fn ps_play_loaded_dialogue_port(this: GPtr<u8>) {
             let t = TIME_MS.get().wrapping_add(UNKNOWN_8C8148.get());
             PLAYBACK_START_TIME.set(0);
             ABORT_PLAYBACK_TIME.set(t);
-            g::<u16>(PS_PLAYBACK_STATE).write(2);
+            PS_PLAYBACK_STATE.set(2);
         }
     }
     sound_dtor(sound.into());
@@ -4069,8 +4080,8 @@ impl AeRadioTrackManager {
         self.saved_radio_station_id().write(-1);
         self.radio_station_menu_request().write(-1);
         self.radio_station_script_request().write(-1);
-        g::<u8>(0xB62C73).write(3);
-        g::<u8>(0xB62C72).write(0xFF);
+        SPECIAL_DJ_BANTER_PENDING.ptr().cast::<u8>().write(3);
+        SPECIAL_DJ_BANTER_INDEX.ptr().cast::<u8>().write(0xFF);
         self.pause_mode().write(false);
         self.retune_just_started().write(false);
         self.radio_ducked_volume().write(0.0);
@@ -4080,7 +4091,7 @@ impl AeRadioTrackManager {
         }
         STATS_LAST_HIT_GAME_CLOCK_DAYS.set(0xFF);
         STATS_LAST_HIT_GAME_CLOCK_HOURS.set(0xFF);
-        g::<u8>(0xB62C58).write(0xFF);
+        RADIO_STATS.ptr().cast::<u8>().write(0xFF);
     }
 }
 use sa_input::bindings::get_pad as pad_get_pad;

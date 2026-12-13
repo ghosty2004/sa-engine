@@ -10,6 +10,8 @@ pub use sa_core::field::{at, g, rd, wr};
 pub use sa_math::fpu::x;
 pub use sa_math::fpu::xi;
 pub use sa_math::fpu::ftol32;
+pub use sa_anim::globals::ANIM_BLEND_CLUMP_OFFSET;
+pub use sa_stream::globals::WEATHER_REGION;
 /// The f32 a `fstp dword` stores.
 #[inline]
 pub fn f32_of(v: X87) -> f32 {
@@ -19,8 +21,6 @@ pub fn f32_of(v: X87) -> f32 {
 sa_core::globals! {
     list GLOBALS;
     // foreign (owner: CCamera / CWorld), declared here so the hosted L1 specs can set them
-    /// `CWeather::WeatherRegion`, which `CWanted::Update` reads too
-    pub static WEATHER_REGION @ 0xC81314: i16 = 0;
     pub static CAMERA_GARAGE_WE_ARE_IN @ 0xB6F844: GPtr<u8> = GPtr::NULL;
     pub static CAMERA_GARAGE_WE_ARE_IN_FOR_FIRST_PERSON @ 0xB6F848: GPtr<u8> = GPtr::NULL;
     pub static CAMERA_MIRROR_ACTIVE @ 0xB6F998: u8 = 0;
@@ -29,8 +29,6 @@ sa_core::globals! {
     /// `CTheScripts::ScriptsForBrains` (`CScriptsForBrains` is sa-script's; its 0x14-byte entries start with the
     /// streamed script index)
     pub static SCRIPTS_FOR_BRAINS @ 0xA90CF0: [u8; 4] = [0; 4];
-    /// `ClumpOffset`: the anim blend plugin's offset in an `RpClump` (sa-anim's)
-    pub static ANIM_BLEND_CLUMP_OFFSET @ 0xB5F878: u32 = 0;
 }
 
 sa_core::global_parts! {

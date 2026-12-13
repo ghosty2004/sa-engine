@@ -24,6 +24,8 @@ use sa_core::timer::TIME_STEP;
 use sa_core::view::View;
 use sa_core::views::MatrixLink;
 use sa_core::gameinit::THE_PATHS;
+use sa_core::rdata::ONE_HUNDRED_TWENTY;
+use sa_core::rdata::ONE_POINT_3508849;
 orig! {
     /// `CTrain::FindNearestTrain(CVector pos, bool enginesOnly)` (0x6F7090, cdecl, by value)
     fn find_nearest_train(px: f32, py: f32, pz: f32, engines_only: u32) -> GPtr<u8> = cdecl 0x6F7090 => unported;
@@ -59,7 +61,7 @@ pub fn object_process_train_crossing_behaviour(this: Object) {
             let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(me, 0));
             let dy = x(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(me, 4));
             let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
-            if !d.fcom(x(g::<f32>(0x85_8BB0).read())).test_parity(0x05) {
+            if !d.fcom(x(ONE_HUNDRED_TWENTY.get())).test_parity(0x05) {
                 this.object_flags().write(ObjectFlags::from_bits_retain(cleared | 0x800));
             }
         }
@@ -91,7 +93,7 @@ pub fn object_process_train_crossing_behaviour(this: Object) {
         if v.fcom(x(ZERO.get())).test_any(0x41) { 0.0 } else { v.to_f32() }
     } else {
         let v = a.fadd(s);
-        if v.fcom(x(g::<f32>(0x86_6FC8).read())).test_parity(0x05) { f32::from_bits(0x3FAC_E9CC) } else { v.to_f32() }
+        if v.fcom(x(ONE_POINT_3508849.get())).test_parity(0x05) { f32::from_bits(0x3FAC_E9CC) } else { v.to_f32() }
     };
     set_matrix_for_train_crossing(m, angle);
     let rw = this.rw_object().read();

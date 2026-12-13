@@ -3,13 +3,13 @@
 //! (gta-reversed only calls the original); docs/re/specs/VEH/CPlane.md was a reading aid (where it differs, the bytes
 //! win: the Hydra's hover call passes `-leftRight`, not `-upDown`). Unverified (docs/verify/HOWTO.md).
 
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use crate::rdata::{THREE_HUNDREDTHS_871928, ZERO_POINT_20000005, THREE_TENTHS_871924};
 use sa_core::rdata::{HALF, MINUS_ONE, ONE, THOUSAND, QUARTER, SIX_THOUSAND_FOUR_HUNDRED, TEN, THIRTY_TWO, THREE, THREE_QUARTERS, TWO_PI, ZERO, ONE_THOUSANDTH, THREE_THOUSANDTHS, ONE_FIFTIETH, ONE_OVER_25, ONE_TENTH, THREE_TWENTIETHS, NINE_TENTHS, NINETEEN_TWENTIETHS};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Plane};
-use sa_world::views::{Vehicle};
+use crate::views::Plane;
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::field::v3_ptr as vp;
 use sa_core::mem::GPtr;
@@ -50,11 +50,23 @@ use sa_core::field::gf;
 use sa_pop::carctrl3::time_step as ts;
 use sa_world::views::VehicleFlags;
 use sa_world::world::common::FX_SMOKE_HUGE;
+use crate::globals::PLANE_MIN_PROP_SPEED;
+use crate::globals::PLANE_STD_PROP_SPEED;
+use crate::globals::PLANE_MAX_PROP_SPEED;
+use crate::globals::PLANE_ROC_PROP_SPEED;
 
 orig! {
     fn placeable_get_roll(p: GPtr<u8>) -> X87 = reg("args = ecx") 0x420B30 => sa_world::world::entity::get_roll;
     fn v_slot_114(v: GPtr<u8>) = thiscall vslot 0x114 => unported;
     fn get_original_comp_position(mi: GPtr<u8>, out: GPtr<u8>, comp: i32) -> u8 = thiscall 0x4C7DD0 => unported;
+}
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `ANDROM_COL_ANGLE_MULT`
+    pub(crate) static ANDROM_COL_ANGLE_MULT @ 0x8D33C0: f32 = 0.00015;
+    /// `PLANE_DAMAGE_WAVE_COUNTER_VAR`
+    pub(crate) static PLANE_DAMAGE_WAVE_COUNTER_VAR @ 0x8D33E0: f32 = 0.75;
 }
 
 /// Of a value the original then fixes up with `+ 4294967296.0` when negative: the u32 as a float.
@@ -178,7 +190,7 @@ impl Plane {
             return;
         }
         // damage wave
-        let var = gf(0x8D_33E0);
+        let var = PLANE_DAMAGE_WAVE_COUNTER_VAR.get();
         let hi = f32_of(x(var).fadd(X87::from_f64_exact(1.0)));
         let lo = f32_of(x(ONE.get()).fsub_m(var));
         let r = rand01(0x6C_B805);
@@ -254,7 +266,7 @@ impl Plane {
                 self.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
                 return;
             }
-            let dec = if le_or_nan(x(self.prop_speed().read()), x(gf(0x8D_33D0))) {
+            let dec = if le_or_nan(x(self.prop_speed().read()), x(PLANE_STD_PROP_SPEED.get())) {
                 x(thr)
             } else {
                 x(ts()).fmul_m(THREE_THOUSANDTHS.get())
@@ -263,13 +275,13 @@ impl Plane {
             self.prop_speed().write(f32_of(x(self.prop_speed().read()).fsub(dec)));
             return;
         }
-        let std = gf(0x8D_33D0);
+        let std = PLANE_STD_PROP_SPEED.get();
         let mut target = std;
         let accel = x(self.acceleration_break_status().read());
         if gt(accel, x(ZERO.get())) {
-            target = f32_of(x(gf(0x8D_33D4)).fsub_m(std).fmul_m(self.acceleration_break_status().read()).fadd_m(std));
+            target = f32_of(x(PLANE_MAX_PROP_SPEED.get()).fsub_m(std).fmul_m(self.acceleration_break_status().read()).fadd_m(std));
         } else if lt(accel, x(ZERO.get())) {
-            target = f32_of(x(std).fsub_m(gf(0x8D_33CC)).fmul_m(self.acceleration_break_status().read()).fadd_m(std));
+            target = f32_of(x(std).fsub_m(PLANE_MIN_PROP_SPEED.get()).fmul_m(self.acceleration_break_status().read()).fadd_m(std));
         }
         if status == 0 || status == 8 {
             let fm = if self.model_index().read() != 0x1D0 { 3 } else { 1 };
@@ -286,7 +298,7 @@ impl Plane {
                 self.acceleration_break_status().write(f32_of(a));
             }
         }
-        let prop = x(target).fsub_m(self.prop_speed().read()).fmul_m(ts()).fmul_m(gf(0x8D_33D8)).fadd_m(self.prop_speed().read());
+        let prop = x(target).fsub_m(self.prop_speed().read()).fmul_m(ts()).fmul_m(PLANE_ROC_PROP_SPEED.get()).fadd_m(self.prop_speed().read());
         self.prop_speed().write(f32_of(prop));
         let drowning = self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING);
         if drowning {
@@ -305,7 +317,7 @@ impl Plane {
         if !engine_on() {
             return;
         }
-        if le_or_nan(x(self.prop_speed().read()), x(gf(0x8D_33CC))) && le_or_nan(speed_sq(self.into()), X87::from_f64_exact(0.05)) {
+        if le_or_nan(x(self.prop_speed().read()), x(PLANE_MIN_PROP_SPEED.get())) && le_or_nan(speed_sq(self.into()), X87::from_f64_exact(0.05)) {
             return;
         }
         if model == 0x208
@@ -588,7 +600,7 @@ impl Plane {
         // H: model specials
         let m = model();
         if m == 0x250 {
-            let a = xi(i32::from(self.misc_component_angle().read())).fmul_m(gf(0x8D_33C0));
+            let a = xi(i32::from(self.misc_component_angle().read())).fmul_m(ANDROM_COL_ANGLE_MULT.get());
             set_component_rotation(self.into(), node(24), 0, f32_of(a), 1);
         } else if m == 0x208 {
             hydra(self.into());

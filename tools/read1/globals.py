@@ -61,6 +61,16 @@ def crate_deps(crate):
     return set(re.findall(r'^(sa-[\w-]+)\s*=', deps.group(1) if deps else '', re.M))
 
 
+def ensure_dep(crate, dep):
+    """`crate` names `dep` directly: adds the path dependency when it only had it through another crate."""
+    if crate == dep or dep in crate_deps(crate):
+        return
+    toml = os.path.join(crates_dir(), crate, 'Cargo.toml')
+    text = open(toml).read()
+    m = re.search(r'^\[dependencies\]\n', text, re.M)
+    open(toml, 'w').write(text[:m.end()] + f'{dep} = {{ path = "../{dep}" }}\n' + text[m.end():])
+
+
 def all_deps(crate, memo={}):
     if crate not in memo:
         memo[crate] = set()
@@ -149,7 +159,21 @@ def type_size(t):
         return PRIM[t][1]
     if t.startswith('GPtr') or t.startswith('Option<') or t in ('GBool',):
         return 4 if t != 'GBool' else 1
-    return view_size(t)
+    return view_size(t) or layout_size(t)
+
+
+LAYOUT_SIZES = {}
+
+
+def layout_size(t):
+    """A gta-reversed class's size from catalog/layouts.csv (`CStreamingInfo` -> 0x14)."""
+    if not LAYOUT_SIZES:
+        for line in open(os.path.join(ROOT, 'catalog', 'layouts.csv')):
+            p = line.split(',')
+            if p[0] == 'size' and len(p) > 3 and re.fullmatch(r'0x[0-9A-Fa-f]+', p[3]):
+                LAYOUT_SIZES.setdefault(p[1], int(p[3], 16))
+        LAYOUT_SIZES['-'] = 0
+    return LAYOUT_SIZES.get(t)
 
 
 CONSTS = {}
@@ -301,14 +325,70 @@ CONST = re.compile(r'^((?:[ \t]*///[^\n]*\n)*)(pub(?:\([^)]*\))? )?const ([A-Z][
 TY = r'((?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)+?)'
 
 
+WRAPPER = re.compile(
+    r'\bfn (\w+)\(\s*(\w+): (?:usize|u32)\s*(?:,\s*(\w+): (\w+)\s*)?\)\s*(?:->\s*(\w+)\s*)?\{\s*'
+    r'(?:GPtr::<(\w+)>::from_addr|g::<(\w+)>)\(\s*\2(?: as usize)?\s*\)\.(read\(\)|write\(\s*\3\s*\))\s*;?\s*\}')
+WRAPPERS = {}
+PTR_WRAPPER = re.compile(
+    r'\bfn (\w+)\(\s*(\w+): (?:usize|u32)\s*\)\s*->\s*GPtr<(\w+)>\s*\{\s*'
+    r'(?:GPtr(?:::<\w+>)?::from_addr\(\s*\2(?: as usize)?\s*\)|g(?:::<\w+>)?\(\s*\2(?: as usize)?\s*\))\s*\}')
+
+
+def wrappers():
+    """{fn name: ('read'|'write', type)} of the one-line address readers / writers defined anywhere in the workspace
+    (`fn r32(a: usize) -> u32 { GPtr::<u32>::from_addr(a).read() }`); names defined differently are left out."""
+    if not WRAPPERS:
+        seen = {}
+        for f in all_rs():
+            for m in re.finditer(r'\bfn (\w+)\s*[<(]', open(f).read()):
+                seen.setdefault(m.group(1), set())
+            for m in WRAPPER.finditer(open(f).read()):
+                t = m.group(6) or m.group(7)
+                kind = 'read' if m.group(8).startswith('read') else 'write'
+                if kind == 'read' and m.group(5) != t or kind == 'write' and m.group(4) != t:
+                    continue
+                seen[m.group(1)].add((kind, t))
+        for f in all_rs():
+            for m in PTR_WRAPPER.finditer(open(f).read()):
+                seen.setdefault(m.group(1), set()).add(('ptr', m.group(3)))
+        # re-exported aliases of the shared readers / writers (`pub(crate) use sa_core::field::gr32u as r32;`)
+        base = {**{h: ('read', t) for h, t in READERS.items()}, **{h: ('write', t) for h, t in WRITERS.items()}}
+        for f in all_rs():
+            for m in re.finditer(r'\buse [\w:]*?\b(\w+) as (\w+)\s*;', open(f).read()):
+                if m.group(1) in base:
+                    seen.setdefault(m.group(2), set()).add(base[m.group(1)])
+        for n, ks in seen.items():
+            if len(ks) == 1 and next(iter(ks))[0] != 'other':
+                WRAPPERS[n] = next(iter(ks))
+        WRAPPERS['-'] = None
+    return WRAPPERS
+
+
 def helper_aliases(src):
     """{local name: helper} for `use ...::{p8 as p}` style imports of the address helpers."""
     out = {h: h for h in TYPED | PTRS | set(READERS) | set(WRITERS) | {'gx'}}
+    local = {}
+    for m in WRAPPER.finditer(src):
+        t = m.group(6) or m.group(7)
+        kind = 'read' if m.group(8).startswith('read') else 'write'
+        local[m.group(1)] = (kind, t) if (m.group(5) if kind == 'read' else m.group(4)) == t else None
+    for m in PTR_WRAPPER.finditer(src):
+        local[m.group(1)] = ('ptr', m.group(3))
+    for n, w in list(wrappers().items()) + list(local.items()):
+        # a reader / writer defined in this file or imported by name
+        if n in local:
+            w = local[n]
+            out.pop(n, None)
+        if w and (n in local or n not in out and re.search(r'^\s*(?:pub(?:\([^)]*\))? )?use [^;]*\b' + n + r'\b[^;]*;', src, re.M)):
+            out[n] = f'@{w[0]}:{w[1]}'
+            if w[0] != 'ptr':
+                (READERS if w[0] == 'read' else WRITERS)[out[n]] = w[1]
     for m in re.finditer(r'\b(\w+) as (\w+)\b', src):
         if m.group(1) in out:
-            out[m.group(2)] = m.group(1)
-    for n in re.findall(r'\bfn (\w+)\s*[<(]', src):
-        out.pop(n, None)
+            out[m.group(2)] = out[m.group(1)]
+    for n in re.findall(r'\bfn (\w+)\s*[<(]', src) + re.findall(r'\blet (?:mut )?(\w+)\s*(?::[^=]*)?=\s*(?:move\s*)?\|', src):
+        if n not in local:
+            out.pop(n, None)
     return out
 
 
@@ -338,6 +418,8 @@ def scan(path, addrs_of_consts=None):
         if a is None or not DATA[0] <= a < DATA[1]:
             continue
         t = m.group(2).strip() if m.group(2) else None
+        if h.startswith('@ptr:'):
+            h, t = 'g', h[5:]
         kind = 'typed' if h in TYPED else 'ptr' if h in PTRS else 'read' if h in READERS else 'write' if h in WRITERS else 'gx'
         t = t or READERS.get(h) or WRITERS.get(h) or ('f32' if h == 'gx' else None)
         out.setdefault(a, {'consts': {}, 'uses': []})['uses'].append((kind, t))
@@ -452,6 +534,8 @@ def rewrite(src, addr, consts, name, gtype):
         if h is None:
             return m.group(0)
         t = m.group(2).strip() if m.group(2) else None
+        if h.startswith('@ptr:'):
+            h, t = 'g', h[5:]
         if h in TYPED:
             if t is None:
                 return f'{name}.ptr().cast()' if gtype != 'u8' else f'{name}.ptr().cast()'
@@ -473,7 +557,9 @@ def rewrite(src, addr, consts, name, gtype):
         return f'{name}.set(' if WRITERS[h] == gtype else f'{name}.ptr().cast::<{WRITERS[h]}>().write('
     src = re.sub(r'(?<![\w:.])(\w+)\(\s*' + arg + r'\s*,\s*', wcall, src)
     src = re.sub(r'GPtr(?:::<' + TY + r'>)?::from_addr\(\s*' + arg + r'\s*\)',
-                 lambda m: f'{name}.ptr()' if (m.group(1) or '').strip() == gtype else f'{name}.ptr().cast()', src)
+                 lambda m: f'{name}.ptr()' if (m.group(1) or '').strip() == gtype else
+                 f'{name}.ptr().cast::<{m.group(1).strip()}>()' if m.group(1) else f'{name}.ptr().cast()', src)
+    src = src.replace(f'{name}.ptr().cast().cast::<', f'{name}.ptr().cast::<')
     src = re.sub(re.escape(name) + r'\.ptr\(\)\.read\(\)', f'{name}.get()', src)
     src = re.sub(re.escape(name) + r'\.ptr\(\)\.write\(', f'{name}.set(', src)
     # the remaining uses of the constants: its value as an address
@@ -510,7 +596,7 @@ def add_decl(path, name, addr, gtype, init, vis, doc):
     line = (f'    /// `{doc}`\n' if doc else '') + f'    {vis + " " if vis else ""}static {name} @ 0x{addr:X}: {gtype} = {init};\n'
     m = re.search(r'(?:sa_core|crate)::globals! \{\n\s*list (\w+);\n', src)
     new = m is None
-    empty = re.search(r'(?:^///[^\n]*\n)*^pub const GLOBALS: &\[GlobalDesc\] = &\[\];\n', src, re.M)
+    empty = re.search(r'(?:^///[^\n]*\n)*^pub const GLOBALS: &\[(?:sa_core::mem::)?GlobalDesc\] = &\[\];\n', src, re.M)
     if new and empty:
         mac = 'crate::globals!' if path.split('crates/')[1].startswith('sa-core/') else 'sa_core::globals!'
         src = src[:empty.start()] + f'{mac} {{\n    list GLOBALS;\n{line}}}\n' + src[empty.end():]
@@ -589,6 +675,12 @@ def move_down(decl, addr, owner, dry):
     if span is None:
         return None
     text = src[span[0]:span[1]]
+    plain = re.sub(r'b?"(?:[^"\\]|\\.)*"', '', re.sub(r'(?m)^[ \t]*///[^\n]*\n', '', text))
+    words = set(re.findall(r'(?<![\w])[A-Za-z_]\w*', plain.split(':', 1)[1])) - {'in'}
+    if not words <= {'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f32', 'f64', 'usize', 'isize', 'GPtr',
+                     'NULL', 'pub', 'static', 'crate'} and not re.search(r'=\s*in\s', plain):
+        note('its type or initial value is named in its crate', addr, f'{name} ({crate0} -> {owner})')
+        return None
     part = re.search(r'=\s*in\s+([\w:]+);', text)
     if part:
         # the object's path as the new home names it
@@ -609,6 +701,7 @@ def move_down(decl, addr, owner, dry):
         return owner, mod
     rest = src[:span[0]] + src[span[1]:]
     rest = add_use(rest, f'{owner.replace("-", "_")}::{mod}::{name}', vis0)
+    ensure_dep(crate0, owner)
     open(f, 'w').write(rest)
     hsrc = open(home).read()
     m = re.search(r'(?:sa_core|crate)::global_parts! \{\n', hsrc) if part else \
@@ -716,7 +809,7 @@ def main():
         # a declaration above some of its users moves down to a crate every user depends on
         if new is False and any(c != crate0 and crate0 not in all_deps(c) for c in mine):
             owner = 'sa-core' if RDATA[0] <= addr < RDATA[1] else common_owner(set(per_crate) | {crate0})
-            if owner and owner != crate0 and owner not in ('sa-rwcore',):
+            if owner and owner != crate0 and 'sa-rwcore' not in (owner, crate0):
                 moved = move_down(decl, addr, owner, a.dry)
                 if moved:
                     note('moved down', addr, f'{name}: {crate0} -> {owner}')
@@ -796,6 +889,8 @@ def main():
             out = remove_consts(out, consts)
             out = re.sub(r'(?<![\w>!?])\(([A-Z][A-Z0-9_]*\.ptr\(\)\.addr\(\) as u32)\)(?![\s]*[.\w(\[])', r'\1', out)
             here = module_of(f) == mod0 and c == crate0
+            if c != crate0 and (use_ or use_ is None):
+                ensure_dep(c, crate0)
             if use_:
                 out = add_use(out, use_)
             elif use_ is None and not here:

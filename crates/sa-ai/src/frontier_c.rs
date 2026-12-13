@@ -15,6 +15,7 @@ use sa_world::bindings::{entity_register_reference, task_complex_ctor};
 use crate::bindings::{intel_respects, is_gang_ped_type, ped_groups_get_peds_group};
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::membership_get_leader;
+use sa_pop::globals::WANDER_ARG;
 
 orig! {
     /// `CEventKnockOffBike::From(const CEventKnockOffBike&)` (0x4AFDD0, thiscall)
@@ -365,7 +366,7 @@ impl TaskComplexBeCop {
     #[hook(addr = 0x4993D0, conv = thiscall, name = "CTaskComplexBeCop::Constructor", expect = "E9 5B 55 0D 01",
            route = "L2", hazards = "heap-writes")]
     pub fn constructor(self, move_state: u32, dir: u32, task: GPtr<u8>) -> GPtr<u8> {
-        wander_ctor(self.ptr(), move_state, dir, 1, g::<u32>(0x86FCB0).read());
+        wander_ctor(self.ptr(), move_state, dir, 1, WANDER_ARG.get());
         self.scan_for_stuff_timer().start_time().write(0);
         self.scan_for_stuff_timer().interval().write(0);
         self.scan_for_stuff_timer().started().write(false);

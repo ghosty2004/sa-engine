@@ -14,11 +14,10 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{rd, wr};
+pub use sa_anim::globals::NODE_NAME_OFFSET;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `NodeNamePlugin` offset in RwFrame (`gPluginOffset`, .bss)
-    pub static NODE_NAME_OFFSET @ 0xC87C5C: i32 = 0;
     /// `PipelinePlugin` offset in RpAtomic (.data -1)
     pub static PIPELINE_OFFSET @ 0x8D6080: i32 = -1;
     /// `CVisibilityPlugins::ms_atomicPluginOffset` (.data -1)

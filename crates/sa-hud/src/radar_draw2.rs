@@ -26,6 +26,7 @@ use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_render::sprite2d::NEAR_SCREEN_Z;
 use sa_stream::shared::TXD_POOL;
+use sa_world::globals::TWO_PLAYER_PED_IN_FOCUS;
 
 /// This module's globals.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -47,8 +48,6 @@ const PLAYERS: usize = 0xB7CD98;
 const CURR_AREA: usize = 0xB72914;
 /// `FrontEndMenuManager.m_nRadarMode` (1 = blips only)
 const MENU_RADAR_MODE: usize = 0xBA676C;
-/// Co-op radar centre mode (.data int, 2 in the image): 0 player 0, 1 player 1, else the midpoint
-const COOP_RADAR_CENTRE: usize = 0x8A5E50;
 /// `gRadarTextures[12][12]` (TXD slots, -1 = none)
 const RADAR_TEXTURES: usize = 0xBA8478;
 /// `CSprite2d::maVertices` and the float `SetMaskVertices` takes for the corner arcs (0xC80460)
@@ -444,7 +443,7 @@ pub fn draw_map() {
     let (ox, oy) = if is_coop_game_going_on() == 0 {
         xy(find_player_centre_of_world_for_map(local(&mut c0), 0))
     } else {
-        match g::<i32>(COOP_RADAR_CENTRE).read() {
+        match TWO_PLAYER_PED_IN_FOCUS.get() {
             0 => xy(find_player_centre_of_world_for_map(local(&mut c0), 0)),
             1 => xy(find_player_centre_of_world_for_map(local(&mut c0), 1)),
             _ => {

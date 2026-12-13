@@ -15,6 +15,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_world::globals::SYS_SMOKE;
 
 pub const CANNON_SIZE: usize = 0x3CC;
 pub const NUM_CANNONS: usize = 3;
@@ -299,7 +300,7 @@ impl WaterCannon {
                 let mut mult = [0u32; 7];
                 let mp = lp(&mut mult).cast::<u8>();
                 fx_prt_mult_ctor(mp, 1.0, 1.0, 1.0, 0.6, 0.75, 0.0, 0.2);
-                let fx = g::<GPtr<u8>>(0xA9_AE24).read();
+                let fx = SYS_SMOKE.get();
                 fx_add_particle(fx, lp(&mut pos).cast(), lp(&mut v1).cast(), 0, mp, 0xBF80_0000, 1.2, 0.6, 0);
                 fx_add_particle(fx, lp(&mut pos).cast(), lp(&mut v2).cast(), 0, mp, 0xBF80_0000, 1.2, 0.6, 0);
                 event_hit_by_water_cannon_dtor(evp);
@@ -436,7 +437,7 @@ impl WaterCannon {
                             let ratio = xi(n).fdiv(tt).to_f32().to_bits();
                             let fx = g::<GPtr<u8>>(0xA9_AE38).read();
                             fx_add_particle(fx, cpp, lp(&mut vel).cast(), ratio, mp, 0xBF80_0000, 1.2, 0.6, 0);
-                            let fx = g::<GPtr<u8>>(0xA9_AE24).read();
+                            let fx = SYS_SMOKE.get();
                             fx_add_particle(fx, cpp, lp(&mut vel2).cast(), ratio, mp, 0xBF80_0000, 1.2, 0.6, 0);
                         }
                         let mag = x(vel[2]).fmul_m(vel[2]).fadd(x(vel[1]).fmul_m(vel[1])).fadd(x(vel[0]).fmul_m(vel[0])).fsqrt();

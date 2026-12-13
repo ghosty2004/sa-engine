@@ -11,6 +11,10 @@ use crate::views::MissionCleanup;
 use sa_core::{hook, orig};
 use sa_core::shared_globals::GANG_WARS_ACTIVE;
 use sa_core::gameinit::THE_PATHS;
+use sa_world::world::gamelogic::GAME_STATE;
+use sa_core::shared_globals::TRAINING_MISSION;
+use crate::globals::SCRIPT_HAS_FADED_OUT;
+use crate::globals::HELP_GATE_B;
 
 /// Number of entries.
 const ENTRIES: u16 = 0x4B;
@@ -254,9 +258,9 @@ impl MissionCleanup {
            this = "CMissionCleanup", route = "L2", hazards = "heap-writes",
            note = "the end-of-mission reset: many globals plus the player ped, its data, wanted, group and pad 0; runs only when a mission ends")]
     pub fn process(self) {
-        if r8(0xA4448A) != 0 {
+        if SCRIPT_HAS_FADED_OUT.get() != 0 {
             let st = r8(0xB7CE74);
-            w8(0xA4448A, 0);
+            SCRIPT_HAS_FADED_OUT.set(0);
             if st != 2 && st != 1 {
                 camera_fade(sa_cam::common::THE_CAMERA.ptr().cast(), 0.5, 1);
                 let b = get_pad(0).byte_add(0x10E);
@@ -268,9 +272,9 @@ impl MissionCleanup {
         plane_switch_ambient_planes(1);
         w32(0x8D2530, 0x3F80_0000);
         w32(0x8A5B20, 0x3F80_0000);
-        if r8(0x96AB91) != 0 {
+        if TRAINING_MISSION.get() != 0 {
             let b = u32::from(GANG_WARS_ACTIVE.get() == 0);
-            w8(0x96AB91, 0);
+            TRAINING_MISSION.set(0);
             zones_fill_zones_with_gang_colours(b as u8);
         }
         w32(0x8D2534, u32::MAX);
@@ -371,7 +375,7 @@ impl MissionCleanup {
         w8(0xC1CC00, 0);
         w8(0xC1CC01, 0);
         game_logic_clear_skip(1);
-        let st = r8(0x96A8B0);
+        let st = GAME_STATE.get();
         if st != 2
             && st != 1
             && world_find_player_ped(-1).byte_add(0x530).cast::<u32>().read() != 0x37
@@ -388,7 +392,7 @@ impl MissionCleanup {
             w32(0xA48930 + 8 * i, 0);
         }
         stuck_car_check_init(GPtr::from_addr(STUCK_CARS));
-        let keep_player = r8(0xA444A8);
+        let keep_player = HELP_GATE_B.get();
         w8(0x8CDE56, 1);
         w32(0x8A625C, 0xBF80_0000);
         w32(0x8D0934, 0x4348_0000);

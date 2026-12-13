@@ -14,6 +14,7 @@ use sa_world::collision::fpu::Fpu;
 use crate::common::{ftol32, g, rd, wr};
 use sa_world::views::VehicleFlags2;
 use sa_core::gameinit::THE_PATHS;
+use sa_core::rdata::ZERO_POINT_00625;
 
 
 /// Globals owned by this module: none.
@@ -1544,9 +1545,9 @@ fn steer_ram_player(veh: GPtr<u8>, steer: GPtr<f32>, gas: GPtr<f32>, brake: GPtr
             }
         } else {
             let n = xi_(i32::from(rd::<u8>(veh, 0x20)) - 0x80);
-            t[0] = n.fmul_m(right(0)).fmul_m(gf(0x859050)).fadd_m(t[0]).to_f32();
+            t[0] = n.fmul_m(right(0)).fmul_m(ZERO_POINT_00625.get()).fadd_m(t[0]).to_f32();
             let n = xi_(i32::from(rd::<u8>(veh, 0x20)) - 0x80);
-            t[1] = n.fmul_m(right(1)).fmul_m(gf(0x859050)).fadd_m(t[1]).to_f32();
+            t[1] = n.fmul_m(right(1)).fmul_m(ZERO_POINT_00625.get()).fadd_m(t[1]).to_f32();
         }
         if lt_(x_(fdot), x_(0.0)) {
             let s1 = GPtr::<u8>::cast::<f32>(find_player_speed(-1));

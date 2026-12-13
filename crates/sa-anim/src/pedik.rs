@@ -23,15 +23,32 @@ use crate::common::{g, rd, wr, x};
 use crate::ik::rt_quat_rotate;
 use sa_core::views::RwFrame;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::MINUS_ONE_HUNDREDTH;
+use sa_core::rdata::ZERO_POINT_5235988_AT_86C870;
+use sa_core::rdata::MINUS_ZERO_POINT_61086524;
+use sa_core::rdata::ONE_AT_86C878;
+use sa_core::rdata::ZERO_POINT_85_AT_86C87C;
+use sa_core::rdata::NINE_TENTHS_AT_86C880;
+use sa_core::rdata::ZERO_POINT_7853982;
+use sa_core::rdata::ZERO_POINT_5235988_AT_86C888;
+use sa_core::rdata::SIX_EIGHTHS;
+use sa_core::rdata::THREE_TENTHS_AT_86C890;
+use sa_core::rdata::HALF_AT_86C894;
+use sa_core::rdata::SIX_EIGHTHS_AT_86C898;
+use sa_core::rdata::MINUS_THIRTY_AT_86C89C;
+use sa_core::rdata::THIRTY_AT_86C8A0;
+use sa_core::rdata::MINUS_THIRTY_AT_86C8A4;
+use crate::globals::GUN_FLASH_AXIS;
 
 sa_core::globals! {
     list GLOBALS;
     /// `bRotateWithNeck` (1 in .data)
     pub static ROTATE_WITH_NECK @ 0x8D2354: u8 = 1;
+    pub(crate) static SLOPE_ABS_SWITCH @ 0xC0AFC0: u8 = 0;
 }
 
-/// `XaxisIK` (0x8D232C) and `ZaxisIK` (0x8D2344): the rotation axes (`CVector` in .data).
-const X_AXIS: usize = 0x8D232C;
 const Z_AXIS: usize = 0x8D2344;
 const RAD2DEG: f32 = f32::from_bits(0x4265_2EE0); // 0x859878
 const PI: f32 = f32::from_bits(0x4049_0FDB); // 0x858CB8
@@ -174,7 +191,7 @@ impl PedIk {
     pub fn rotate_torso(self, bone: GPtr<u8>, orient: GPtr<f32>, change_yaw: u8) {
         let q = rd::<GPtr<f32>>(bone, 0x10);
         let a = x(orient.read()).fmul_m(RAD2DEG).to_f32();
-        rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(g(X_AXIS)), a, i32::from(change_yaw != 0) as u32);
+        rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(GUN_FLASH_AXIS.ptr().cast()), a, i32::from(change_yaw != 0) as u32);
         let b = x(orient.wrapping_index(1).read()).fmul_m(RAD2DEG).to_f32();
         rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(g(Z_AXIS)), b, 1);
         let ped = self.ped().read();
@@ -220,11 +237,11 @@ impl PedIk {
         if ROTATE_WITH_NECK.get() != 0 {
             let half = d.fmul_m(0.5).to_f32();
             let q = rd::<GPtr<f32>>(rd::<GPtr<u8>>(ped.ptr(), 0x4CC), 0x10);
-            rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(g(X_AXIS)), x(half).fmul_m(RAD2DEG).to_f32(), 2);
+            rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(GUN_FLASH_AXIS.ptr().cast()), x(half).fmul_m(RAD2DEG).to_f32(), 2);
             d = x(half);
         }
         let q = rd::<GPtr<f32>>(rd::<GPtr<u8>>(ped.ptr(), 0x48C), 0x10);
-        rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(g(X_AXIS)), d.fmul_m(RAD2DEG).to_f32(), 2);
+        rt_quat_rotate(q.cast::<u8>(), GPtr::<f32>::cast::<u8>(GUN_FLASH_AXIS.ptr().cast()), d.fmul_m(RAD2DEG).to_f32(), 2);
     }
 }
 
@@ -248,13 +265,10 @@ orig! {
 
 /// The anim blend clump data plugin offset (0xB5F878)
 const CLUMP_DATA_OFFSET: usize = 0xB5F878;
-/// The "use the absolute bone slope" switch (0xC0AFC0, byte)
-const SLOPE_ABS_SWITCH: usize = 0xC0AFC0;
 
-use sa_core::field::gf as kf;
 /// Outside the dead zone (-0.01, 0.01): above 0.01 (`test ah, 0x41`), else below -0.01 (`test ah, 5`).
 fn outside_dead_zone(v: f32) -> bool {
-    !x(v).fcom(x(kf(0x858C58))).test_any(0x41) || !x(v).fcom(x(kf(0x86C310))).test_parity(5)
+    !x(v).fcom(x(ONE_HUNDREDTH.get())).test_any(0x41) || !x(v).fcom(x(MINUS_ONE_HUNDREDTH.get())).test_parity(5)
 }
 /// Clamps `this + off` to ±`limit` (f32 compares; the negative bound stored from the register negation).
 fn clamp_sym(this: GPtr<u8>, off: isize, limit: f32) {
@@ -284,10 +298,10 @@ fn pitch_leg(cd: GPtr<u8>, h: GPtr<u8>, pitch: f32, hip: i32, knee: i32, foot: i
     let idx = rp_hanim_id_get_index(h, hip as u32);
     let m = rp_hanim_hierarchy_get_matrix_array(h).byte_add(idx as isize * 0x40);
     let s = X87::from_f64_exact(sa_core::orig::x87_unary(0x821E70, f64::from(rd::<f32>(m, 0x18)))).to_f32();
-    let a1 = if g::<u8>(SLOPE_ABS_SWITCH).read() != 0 {
-        x(s).fabs().fmul_m(pitch).fmul_m(kf(0x86C8A0))
+    let a1 = if SLOPE_ABS_SWITCH.get() != 0 {
+        x(s).fabs().fmul_m(pitch).fmul_m(THIRTY_AT_86C8A0.get())
     } else {
-        x(kf(0x86C8A0)).fmul_m(pitch).fmul_m(s)
+        x(THIRTY_AT_86C8A0.get()).fmul_m(pitch).fmul_m(s)
     }
     .to_f32();
     let z = GPtr::<f32>::from_addr(Z_AXIS);
@@ -295,10 +309,10 @@ fn pitch_leg(cd: GPtr<u8>, h: GPtr<u8>, pitch: f32, hip: i32, knee: i32, foot: i
     let t = x(s).fmul_m(pitch).fchs();
     let zero = x(ZERO.get());
     let t = if !zero.fcom(t).test_any(0x41) { zero } else { t };
-    let a2 = t.fmul_m(kf(0x86C89C)).to_f32();
+    let a2 = t.fmul_m(MINUS_THIRTY_AT_86C89C.get()).to_f32();
     rt_quat_rotate(GPtr::<f32>::cast::<u8>(bone_quat(cd, h, knee)), z.cast::<u8>(), a2, 2);
     let u = if !zero.fcom(x(s)).test_any(0x41) { zero } else { x(s) };
-    let a3 = u.fmul_m(pitch).fmul_m(kf(0x86C8A4)).to_f32();
+    let a3 = u.fmul_m(pitch).fmul_m(MINUS_THIRTY_AT_86C8A4.get()).to_f32();
     rt_quat_rotate(GPtr::<f32>::cast::<u8>(bone_quat(cd, h, foot)), z.cast::<u8>(), a3, 2);
 }
 
@@ -343,15 +357,15 @@ impl PedIk {
         let st = rd::<u32>(ped.ptr(), 0x530);
         let dying = st == 0x36 || st == 0x37 || rd::<u32>(ped.ptr(), 0x474) & 0x10_0000 != 0;
         if outside_dead_zone(self.slope_pitch().read()) && st != 0x36 && st != 0x37 {
-            let f = if rd::<u32>(ped.ptr(), 0x534) == 4 { x(kf(0x86C87C)) } else { x(kf(0x86C878)) };
-            let k = kf(0x86C880);
-            let v = x(kf(0x858624)).fsub_m(k).fmul(f).fadd(x(k).fmul_m(self.slope_pitch_limit_mult().read())).to_f32();
+            let f = if rd::<u32>(ped.ptr(), 0x534) == 4 { x(ZERO_POINT_85_AT_86C87C.get()) } else { x(ONE_AT_86C878.get()) };
+            let k = NINE_TENTHS_AT_86C880.get();
+            let v = x(ONE.get()).fsub_m(k).fmul(f).fadd(x(k).fmul_m(self.slope_pitch_limit_mult().read())).to_f32();
             self.slope_pitch_limit_mult().write(v);
-            let hi = x(v).fmul_m(kf(0x86C870));
+            let hi = x(v).fmul_m(ZERO_POINT_5235988_AT_86C870.get());
             if !hi.fcom(x(self.slope_pitch().read())).test_parity(5) {
                 self.slope_pitch().write(hi.to_f32());
             } else {
-                let lo = x(v).fmul_m(kf(0x86C874));
+                let lo = x(v).fmul_m(MINUS_ZERO_POINT_61086524.get());
                 if !lo.fcom(x(self.slope_pitch().read())).test_any(0x41) {
                     self.slope_pitch().write(lo.to_f32());
                 }
@@ -359,10 +373,10 @@ impl PedIk {
         }
         let st = rd::<u32>(ped.ptr(), 0x530);
         if outside_dead_zone(self.slope_roll().read()) && st != 0x36 && st != 0x37 {
-            clamp_sym(self.ptr(), 0x14, kf(0x86C884));
+            clamp_sym(self.ptr(), 0x14, ZERO_POINT_7853982.get());
         }
         if outside_dead_zone(self.body_roll().read()) {
-            clamp_sym(self.ptr(), 0x18, kf(0x86C888));
+            clamp_sym(self.ptr(), 0x18, ZERO_POINT_5235988_AT_86C888.get());
         }
         if dying {
             let mut a = [0u32; 0x12];
@@ -374,7 +388,7 @@ impl PedIk {
             matrix_rotate_x(b_p, x(self.slope_pitch().read()).fchs().to_f32());
             matrix_rotate_y(b_p, self.slope_roll().read());
             matrix_mul_assign(a_p, b_p);
-            wr::<f32>(a_p, 0x38, x(rd::<f32>(a_p, 0x38)).fsub_m(kf(0x858624)).to_f32());
+            wr::<f32>(a_p, 0x38, x(rd::<f32>(a_p, 0x38)).fsub_m(ONE.get()).to_f32());
             matrix_update_rw(a_p);
             entity_update_rw_frame(self.ped().read());
             matrix_dtor(b_p);
@@ -391,7 +405,7 @@ impl PedIk {
                     let p = self.ped().read();
                     wr::<u32>(p, 0x470, rd::<u32>(p, 0x470) | 0x4000);
                 } else {
-                    let a = x(self.slope_pitch().read()).fchs().fmul_m(RAD2DEG).fmul_m(kf(0x86C898)).to_f32();
+                    let a = x(self.slope_pitch().read()).fchs().fmul_m(RAD2DEG).fmul_m(SIX_EIGHTHS_AT_86C898.get()).to_f32();
                     rt_quat_rotate(q.cast::<u8>(), z.cast::<u8>(), a, 1);
                     let p = self.ped().read();
                     wr::<u32>(p, 0x470, rd::<u32>(p, 0x470) | 0x4000);
@@ -404,14 +418,14 @@ impl PedIk {
                     let mut d = [0u32; 0x12];
                     let d_p: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
                     matrix_set_translate(d_p, f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));
-                    matrix_rotate_x(d_p, x(kf(0x86C894)).fmul_m(self.slope_pitch().read()).fchs().to_f32());
+                    matrix_rotate_x(d_p, x(HALF_AT_86C894.get()).fmul_m(self.slope_pitch().read()).fchs().to_f32());
                     matrix_mul_assign(c_p, d_p);
-                    let s = x(self.slope_pitch().read()).fsin().fmul_m(kf(0x86C88C));
+                    let s = x(self.slope_pitch().read()).fsin().fmul_m(SIX_EIGHTHS.get());
                     let m = rd::<GPtr<u8>>(self.ped().read(), 0x14);
                     let (sz, sy, sx) = (s.fmul_m(rd::<f32>(m, 0x18)), s.fmul_m(rd::<f32>(m, 0x14)), s.fmul_m(rd::<f32>(m, 0x10)));
                     wr::<f32>(c_p, 0x30, x(rd::<f32>(c_p, 0x30)).fadd(sx).to_f32());
                     wr::<f32>(c_p, 0x34, x(rd::<f32>(c_p, 0x34)).fadd(sy).to_f32());
-                    let k = kf(0x86C890);
+                    let k = THREE_TENTHS_AT_86C890.get();
                     let w = x(self.slope_roll().read()).fcos().fdivr_m(k).fsub_m(k);
                     wr::<f32>(c_p, 0x38, x(rd::<f32>(c_p, 0x38)).fadd(sz).fadd(w).to_f32());
                     matrix_update_rw(c_p);

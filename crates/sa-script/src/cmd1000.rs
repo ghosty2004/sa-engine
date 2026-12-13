@@ -15,6 +15,9 @@ use sa_core::shared_globals::CUTSCENE_PROCESSING;
 use sa_core::save::MISSION_PACK_GAME;
 use sa_core::input::FRONT_END_MENU_MANAGER;
 use sa_core::shared_globals::CREDITS_ON;
+use sa_core::rdata::STR_BACKSLASH;
+use crate::globals::NUM_EXCLUSIVE_MISSION_SCRIPTS;
+use crate::globals::USE_TEXT_COMMANDS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -24,8 +27,6 @@ pub const PORTED: &[u16] = &[
     0x0435, 0x0436, 0x043C, 0x043E, 0x043F, 0x0440, 0x0441, 0x0445, 0x0446, 0x0448, 0x0449, 0x044B,
 ];
 
-/// `CTheScripts::UseTextCommands` (byte) 0xA44B67.
-const USE_TEXT_COMMANDS: usize = 0xA44B67;
 /// Byte 0xB6F04D (`TheCamera` + 0x25; SET_MUSIC_DOES_FADE's flag).
 const MUSIC_DOES_FADE_OFF: usize = 0xB6F04D;
 /// The three car-cheat bytes ARE_ANY_CAR_CHEATS_ACTIVATED tests (0x96914C, 0x969152, 0x969153).
@@ -92,15 +93,10 @@ orig! {
     fn wipe_local_variable_memory_for_mission_script() = cdecl 0x464BB0 => unported;
 }
 
-/// `CTheScripts::NumberOfExclusiveMissionScripts` (int16) 0xA444B8.
-const NUM_EXCLUSIVE_MISSION_SCRIPTS: usize = 0xA444B8;
 /// `CTheScripts::MultiScriptArray[0]` 0xA444C8.
 const MULTI_SCRIPT_ARRAY: usize = 0xA444C8;
 /// `CTheScripts::MissionBlock` 0xA7A6A0 (69,000 = 0x10D88 bytes).
 const MISSION_BLOCK: usize = 0xA7A6A0;
-/// `.rdata` strings the cases pass: "\\" 0x859F7C, "MPACK//MPACK%d//" 0x859D78, "rb" 0x859C6C,
-/// "data\\script\\main.scm" 0x859F64, "" 0x858B54.
-const S_BACKSLASH: usize = 0x859F7C;
 const S_MPACK_FMT: usize = 0x859D78;
 const S_MAIN_SCM: usize = 0x859F64;
 const S_EMPTY: usize = 0x858B54;
@@ -192,10 +188,10 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
             make_player_safe(info, 1, f(K_10000));
             CUTSCENE_PROCESSING.set(1);
         }
-        // 03F0 USE_TEXT_COMMANDS (0x48961B): CTheScripts::UseTextCommands = (P0 != 0) + 1.
+        // 03F0 USE_TEXT_COMMANDS.ptr().addr() (0x48961B): CTheScripts::UseTextCommands = (P0 != 0) + 1.
         0x03F0 => {
             collect(s, 1);
-            GPtr::<u8>::from_addr(USE_TEXT_COMMANDS).write(u8::from(sp(0) != 0) + 1);
+            USE_TEXT_COMMANDS.set(u8::from(sp(0) != 0) + 1);
         }
         // 03F3 GET_CAR_COLOURS (0x48963E): no null check; P0, P1 = colour bytes +0x434, +0x435 (`movzx`).
         0x03F3 => {
@@ -289,7 +285,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
         // mission script. `CTimer::Resume()`. gr: the same calls (exe order kept).
         0x0417 => {
             collect(s, 1);
-            if GPtr::<i16>::from_addr(NUM_EXCLUSIVE_MISSION_SCRIPTS).read() > 0 {
+            if NUM_EXCLUSIVE_MISSION_SCRIPTS.ptr().cast::<i16>().read() > 0 {
                 if spi(0) <= 0xFFFC {
                     return 0;
                 }
@@ -297,7 +293,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
             }
             timer_suspend();
             let offset = GPtr::<u32>::from_addr(MULTI_SCRIPT_ARRAY).wrapping_index(spi(0)).read();
-            file_change_dir(GPtr::from_addr(S_BACKSLASH));
+            file_change_dir(STR_BACKSLASH.ptr().cast());
             let pack = MISSION_PACK_GAME.ptr();
             if pack.read() != 0 {
                 let mut n: i32 = 0;

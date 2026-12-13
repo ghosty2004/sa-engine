@@ -45,6 +45,23 @@ use sa_core::bindings::camera_delete_cut_scene_cam_data_memory;
 use sa_core::bindings::streaming_request_model;
 use sa_core::shared_globals::CUTSCENE_RUNNING;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use crate::globals::CAR_DENSITY_MULTIPLIER;
+use crate::globals::PED_DENSITY_MULTIPLIER;
+use crate::globals::ANIM_LOADED;
+use crate::globals::B5F853;
+use crate::globals::PROCESS_CUTSCENE_ONLY;
+use crate::globals::PREV_CAR_DENSITY;
+use crate::globals::PREV_PED_DENSITY;
+use crate::globals::OBJ_COUNT;
+use crate::globals::MODEL_COUNT;
+use crate::globals::UNCOMPRESSED_COUNT;
+use crate::globals::HIDDEN_COUNT;
+use crate::globals::FX_COUNT;
+use crate::globals::PREV_EXTRA;
+use crate::globals::PREV_EXTRA_ON;
+use crate::globals::BC4005;
+use crate::globals::DATA_FILE_LOADED;
+use crate::cutscene::CUTSCENE_ASSOCIATIONS;
 orig! {
     /// `CEntity::DeleteRwObject()` (vtable +0x20)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -62,39 +79,23 @@ orig! {
     fn streaming_force_layer_to_read(layer: i32) = cdecl 0x407A10 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_useCutsceneShadows`
+    pub(crate) static AFTER_CUTSCENE_FLAG @ 0x8AC158: u8 = 1;
+    pub(crate) static WEAPON_COUNT @ 0xBC1CFC: u32 = 0;
+}
+
 /// `CCutsceneMgr` state: load status (0xB5F84C), running (u8 0xB5F851), processing / LOD multiplier (u8 0xB5F852 /
 /// 0xB5F853), anim loaded (u8 0xB5F850), data file loaded (u8 0xBC4006), restore everything (u8 0xBC4005), name
 /// (0xBC3F0C), the finale's name (0x8689B4)
 const LOAD_STATUS: usize = 0xB5F84C;
-const USE_LOD_MULT: usize = 0xB5F853;
-const ANIM_LOADED: usize = 0xB5F850;
-const DATA_FILE_LOADED: usize = 0xBC4006;
-const RESTORE_EVERYTHING: usize = 0xBC4005;
 const NAME: usize = 0xBC3F0C;
 const FINALE: usize = 0x8689B4;
-/// Saved densities (0xBC1D6C ped, 0xBC1D68 car) and their targets `CPopulation::PedDensityMultiplier` (0x8D2530),
-/// `CCarCtrl::CarDensityMultiplier` (0x8A5B20); saved extra colour on (u8 0xBC4004) and index (0xBC4000)
-const PREV_PED_DENSITY: usize = 0xBC1D6C;
-const PREV_CAR_DENSITY: usize = 0xBC1D68;
-const PED_DENSITY: usize = 0x8D2530;
-const CAR_DENSITY: usize = 0x8A5B20;
-const PREV_EXTRA_ON: usize = 0xBC4004;
-const PREV_EXTRA: usize = 0xBC4000;
-/// Hidden entities: count (0xBC3FF8), array (0xBC2968); particle effects: count (0xBC3FFC), array (0xBC1D90, 0x6C
-/// each); cutscene objects: count (0xBC3FE4), array (0xBC3F18)
-const HIDDEN_COUNT: usize = 0xBC3FF8;
 const HIDDEN: usize = 0xBC2968;
-const FX_COUNT: usize = 0xBC3FFC;
 const FX: usize = 0xBC1D90;
-const OBJ_COUNT: usize = 0xBC3FE4;
 const OBJS: usize = 0xBC3F18;
-/// `CWorld::bProcessCutsceneOnly`-style flag set on teardown (u8 0x8AC158), the first uncompressed anim name byte
-/// (0xBC2CC0) and their count (0xBC3FF4)
-const AFTER_CUTSCENE_FLAG: usize = 0x8AC158;
 const UNCOMPRESSED_ANIMS: usize = 0xBC2CC0;
-const UNCOMPRESSED_COUNT: usize = 0xBC3FF4;
-/// The cutscene association group (0xBC4020), `g_fxMan` (0xA9AE80), `TheCamera` (0xB6F028), `AudioEngine` (0xB6BC90)
-const ASSOCS: usize = 0xBC4020;
 const FX_MAN: usize = 0xA9AE80;
 const THE_CAMERA: usize = 0xB6F028;
 const AUDIO_ENGINE: usize = 0xB6BC90;
@@ -103,15 +104,10 @@ const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 const PLAYERS: usize = 0xB7CD98;
 /// `CStreaming::ms_disableStreaming` (u8 0x9654B0), `CWorld::bProcessCutsceneOnly` (u8 0xB7CD6D)
 const DISABLE_STREAMING: usize = 0x9654B0;
-const PROCESS_CUTSCENE_ONLY: usize = 0xB7CD6D;
-/// Weapons taken from the player: count (0xBC1CFC), types (0xBC1D34), ammo (0xBC1D00)
-const WEAPON_COUNT: usize = 0xBC1CFC;
 const WEAPON_TYPES: usize = 0xBC1D34;
 const WEAPON_AMMO: usize = 0xBC1D00;
 /// `CStreaming::ms_aInfoForModel[].m_nFlags` (0x8E4CC6, 0x14 each)
 const MODEL_INFO_FLAGS: usize = 0x8E4CC6;
-/// Models the cutscene requested: count (0xBC3FE8), ids (0xBC31C0); `CTheScripts::ScriptResourceManager` (0xA485A8)
-const MODEL_COUNT: usize = 0xBC3FE8;
 const MODELS: usize = 0xBC31C0;
 const SCRIPT_RESOURCES: usize = 0xA485A8;
 
@@ -149,15 +145,15 @@ pub fn cutscene_delete_cutscene_data_overlay() {
         return;
     }
     timer_suspend();
-    gu32(PED_DENSITY).write(gu32(PREV_PED_DENSITY).read());
-    gu32(CAR_DENSITY).write(gu32(PREV_CAR_DENSITY).read());
-    if gu8(PREV_EXTRA_ON).read() != 0 {
-        time_cycle_start_extra_colour(gu32(PREV_EXTRA).read(), 0);
+    PED_DENSITY_MULTIPLIER.ptr().cast::<u32>().write(PREV_PED_DENSITY.get());
+    CAR_DENSITY_MULTIPLIER.ptr().cast::<u32>().write(PREV_CAR_DENSITY.get());
+    if PREV_EXTRA_ON.get() != 0 {
+        time_cycle_start_extra_colour(PREV_EXTRA.get(), 0);
     } else {
         time_cycle_stop_extra_colour(0);
     }
     let mut i = 0usize;
-    while (i as i32) < gu32(HIDDEN_COUNT).read() as i32 {
+    while (i as i32) < HIDDEN_COUNT.get() as i32 {
         let slot = p(HIDDEN + 4 * i);
         let e = rd::<GPtr<u8>>(slot, 0);
         if !e.is_null() {
@@ -167,9 +163,9 @@ pub fn cutscene_delete_cutscene_data_overlay() {
         }
         i += 1;
     }
-    gu32(HIDDEN_COUNT).write(0);
+    HIDDEN_COUNT.set(0);
     let mut i = 0usize;
-    while (i as i32) < gu32(FX_COUNT).read() as i32 {
+    while (i as i32) < FX_COUNT.get() as i32 {
         let slot = p(FX + 0x6C * i);
         let s = rd::<GPtr<u8>>(slot, 0);
         if !s.is_null() {
@@ -178,13 +174,13 @@ pub fn cutscene_delete_cutscene_data_overlay() {
         wr::<u32>(slot, 0, 0);
         i += 1;
     }
-    gu32(FX_COUNT).write(0);
+    FX_COUNT.set(0);
     messages_clear_messages(0);
     rubbish_set_visibility(1);
     gu8(CUTSCENE_PROCESSING.ptr().addr()).write(0);
-    gu8(USE_LOD_MULT).write(0);
-    gu8(AFTER_CUTSCENE_FLAG).write(1);
-    let count = gu32(OBJ_COUNT);
+    B5F853.set(0);
+    AFTER_CUTSCENE_FLAG.set(1);
+    let count = OBJ_COUNT.ptr();
     if count.read() != 0 {
         loop {
             let n = count.read().wrapping_sub(1);
@@ -206,15 +202,15 @@ pub fn cutscene_delete_cutscene_data_overlay() {
         }
     }
     count.write(0);
-    if gu8(ANIM_LOADED).read() != 0 {
+    if ANIM_LOADED.get() != 0 {
         anim_manager_remove_last_anim_file();
     }
-    gu8(ANIM_LOADED).write(0);
-    assoc_group_destroy_associations(p(ASSOCS));
+    ANIM_LOADED.set(0);
+    assoc_group_destroy_associations(CUTSCENE_ASSOCIATIONS.ptr().cast());
     gu8(UNCOMPRESSED_ANIMS).write(0);
-    gu32(UNCOMPRESSED_COUNT).write(0);
+    UNCOMPRESSED_COUNT.ptr().cast::<u32>().write(0);
     let cam = p(THE_CAMERA);
-    if gu8(DATA_FILE_LOADED).read() != 0 {
+    if DATA_FILE_LOADED.get() != 0 {
         camera_restore_with_jump_cut(cam);
         camera_set_wide_screen_off(cam);
         camera_delete_cut_scene_cam_data_memory(cam);
@@ -235,19 +231,19 @@ pub fn cutscene_delete_cutscene_data_overlay() {
         ped_speech_enable_all();
     }
     gu8(DISABLE_STREAMING).write(0);
-    gu8(PROCESS_CUTSCENE_ONLY).write(0);
-    if gu8(DATA_FILE_LOADED).read() != 0 {
+    PROCESS_CUTSCENE_ONLY.set(0);
+    if DATA_FILE_LOADED.get() != 0 {
         game_drastic_tidy_up_memory((camera_get_screen_fade_status(cam) as i32 == 2) as u32);
     }
     pad_clear(pad_get_pad(0), 0, 0);
-    if gu8(RESTORE_EVERYTHING).read() != 0 {
+    if BC4005.get() != 0 {
         streaming_load_initial_peds();
         streaming_load_initial_weapons();
         streaming_load_initial_vehicles();
-        gu8(RESTORE_EVERYTHING).write(0);
+        BC4005.set(0);
         let ped = find_player_ped(-1);
         let mut i = 0usize;
-        while (i as i32) < gu32(WEAPON_COUNT).read() as i32 {
+        while (i as i32) < WEAPON_COUNT.get() as i32 {
             let ty = gu32(WEAPON_TYPES + 4 * i).read();
             let model = rd::<i32>(weapon_info_get(ty as i32, 1), 0xC);
             let flags = gu8(MODEL_INFO_FLAGS + 0x14 * model as usize).read();
@@ -264,10 +260,10 @@ pub fn cutscene_delete_cutscene_data_overlay() {
             ped_give_weapon(ped, ((gu32(WEAPON_TYPES + 4 * i).read()) as i32) as u32, gu32(WEAPON_AMMO + 4 * i).read(), 1);
             i += 1;
         }
-        gu32(WEAPON_COUNT).write(0);
+        WEAPON_COUNT.set(0);
     }
     let mut i = 0usize;
-    while (i as i32) < gu32(MODEL_COUNT).read() as i32 {
+    while (i as i32) < MODEL_COUNT.get() as i32 {
         let id = g::<i32>(MODELS + 4 * i).read();
         if script_resource_has_been_requested(p(SCRIPT_RESOURCES), id, 2) == 0 {
             streaming_set_mission_doesnt_require_model(g::<i32>(MODELS + 4 * i).read());

@@ -18,6 +18,9 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::entity_get_bound_centre;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_world::bindings::vector_sub;
+use sa_core::rdata::ONE;
+use sa_core::rdata::SEVEN_POINT_5;
+use sa_core::rdata::HALF_AT_86C900;
 orig! {
     /// `CObjectScanner::CObjectScanner()` (0x606010)
     fn object_scanner_ctor(s: GPtr<u8>) -> GPtr<u8> = thiscall 0x606010 => unported;
@@ -37,14 +40,7 @@ const TIMER_TIME_MS: usize = 0xB7CB84;
 const MODEL_INFO_PTRS: u32 = 0xA9B0C8;
 /// `CEntityScanner` vtable (0x86CD40): the `CObjectScanner` destructor's base part
 const ENTITY_SCANNER_VTABLE: u32 = 0x86CD40;
-/// The scan range (0x86C8FC; squared on the x87)
-const K_RANGE: usize = 0x86C8FC;
-/// The minimum line-of-sight distance to the object (0x86C900)
-const K_MIN_DIST: usize = 0x86C900;
-/// 1.0 (0x858624): the ped's height band half-width
-const K_ONE: usize = 0x858624;
 
-use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
 use sa_world::views::Ped;
@@ -118,15 +114,15 @@ fn test_object(ped: Ped, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     let v_p: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
     vector_difference(v_p, entity_pos(ped.into()), entity_pos(obj));
     let m2 = X87::from_f64_exact(vector_magnitude_sqr(v_p.cast::<u8>()).to_f64());
-    let range = k(K_RANGE);
+    let range = SEVEN_POINT_5.get();
     if x(range).fmul_m(range).fcom(m2).test_any(0x41) {
         return;
     }
     let target = task.byte_add(0xC);
     let bc = entity_get_bound_centre(obj, v_p);
     let mut slot = rd::<f32>(bc, 8);
-    let low = x(rd::<f32>(entity_pos(ped.into()), 8)).fsub_m(k(K_ONE));
-    let high = x(rd::<f32>(entity_pos(ped.into()), 8)).fadd_m(k(K_ONE)).to_f32();
+    let low = x(rd::<f32>(entity_pos(ped.into()), 8)).fsub_m(ONE.get());
+    let high = x(rd::<f32>(entity_pos(ped.into()), 8)).fadd_m(ONE.get()).to_f32();
     let idx = i32::from(rd::<i16>(obj, 0x22));
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS.wrapping_add((idx as u32).wrapping_mul(4)) as usize).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
@@ -144,7 +140,7 @@ fn test_object(ped: Ped, task: GPtr<u8>, obj: GPtr<u8>, ms: u32) {
     if los_clear_ped(ped.into(), target, obj, slot_p) != 0 {
         return;
     }
-    if x(slot).fcom(x(k(K_MIN_DIST))).test_any(0x41) {
+    if x(slot).fcom(x(HALF_AT_86C900.get())).test_any(0x41) {
         return;
     }
     let mut down = [0f32, 0.0, 0.75];

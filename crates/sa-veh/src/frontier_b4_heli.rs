@@ -2,14 +2,14 @@
 //! 1.0 US bytes (gta-reversed only calls the original); unverified (docs/verify/HOWTO.md).
 
 use crate::views::{HandlingData, HandlingModelFlags};
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use crate::rdata::{SIX_AND_TWO_THIRDS, ELEVEN_OVER_20000};
 use sa_core::rdata::{FORTY, MINUS_THIRTY, ONE, HUNDRED, ONE_OVER_32767, TEN, THREE, ONE_THOUSANDTH, ONE_HUNDREDTH, ONE_FIFTIETH, ONE_TWENTIETH, ONE_TENTH};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{Ped};
+use sa_core::views::MatrixLink;
+use sa_world::views::Ped;
 use sa_core::view::View;
-use crate::views::{Heli};
-use sa_world::views::{Vehicle};
+use crate::views::Heli;
+use sa_world::views::Vehicle;
 use sa_core::abi::{HookReg, NativeReg};
 use sa_core::field::v3_ptr as vp;
 use sa_core::mem::GPtr;
@@ -38,6 +38,7 @@ use sa_pop::bindings::audio_say_pedless as say_pedless;
 use sa_core::timer::PREV_TIME_MS;
 use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
+use sa_core::mvpb_app::INTERESTING_EVENTS_FLAGS;
 orig! {
     fn send_down_swat(h: GPtr<u8>) -> u8 = thiscall 0x6C69C0 => crate::views::Heli::send_down_swat_port;
     fn task_use_swat_rope_ctor(t: GPtr<u8>, rope: GPtr<u8>, heli: GPtr<u8>) -> GPtr<u8> = thiscall 0x659470 => unported;
@@ -313,7 +314,7 @@ impl Heli {
         }
         vehicle_update_winch(self.into());
         vehicle_process_weapons(self.into());
-        if g::<u8>(0xC0_B184).read() & 1 != 0 {
+        if INTERESTING_EVENTS_FLAGS.get() & 1 != 0 {
             let mut chance = f32_of(x(time_step()).fmul_m(ONE_FIFTIETH.get()).fmul_m(ONE_TENTH.get()));
             if shoot {
                 chance = f32_of(x(chance).fadd(x(chance)));

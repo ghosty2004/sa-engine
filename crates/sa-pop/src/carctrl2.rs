@@ -11,6 +11,7 @@ use crate::common::{ftol32, g, jne_mask, jp5, rand_at, rd, wr, x, xi};
 use sa_world::views::AutoPilot;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::FIRE_MANAGER;
+use sa_stream::globals::LOADED_CAR_GROUPS;
 
 
 /// Globals owned by this module: none.
@@ -113,7 +114,7 @@ pub fn tell_car_to_follow_other_car(veh: Vehicle, target: GPtr<u8>, radius: f32)
 /// `CCarCtrl::ChooseBoatModel()` (0x421970): `m_LoadedBoats.PickLeastUsedModel(1)`.
 #[hook(addr = 0x421970, conv = cdecl, name = "CCarCtrl::ChooseBoatModel", expect = "6A 01 B9 98 E9 C0 00")]
 pub fn choose_boat_model() -> i32 {
-    loaded_car_group_pick_least_used_model(g(0xC0E998), 1)
+    loaded_car_group_pick_least_used_model(LOADED_CAR_GROUPS.ptr().cast(), 1)
 }
 
 /// `CCarCtrl::FindIntersection2Lines(x1, y1, dx1, dy1, x2, y2, dx2, dy2, float* ox, float* oy)` (0x4226F0):

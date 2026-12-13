@@ -13,6 +13,7 @@ use sa_core::rdata;
 use sa_core::timer::TIME_MS;
 use crate::views::Task;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::ZERO_POINT_4667;
 
 /// `CVehicleAnimGroupData::m_vehicleAnimGroups` (0x94 bytes each)
 const VEH_ANIM_GROUPS: u32 = 0xC1CDC0;
@@ -116,7 +117,7 @@ impl TaskSimplePickUpBike {
             return 0;
         }
         let id = AnimBlendAssociation::from(a).anim_id().read() as u16;
-        if (0x15F..=0x162).contains(&id) && !x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(g::<f32>(0x86F0DC).read())).test_any(0x41) {
+        if (0x15F..=0x162).contains(&id) && !x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(ZERO_POINT_4667.get())).test_any(0x41) {
             wr::<u8>(veh, 0x614, fl | 8);
         }
         0

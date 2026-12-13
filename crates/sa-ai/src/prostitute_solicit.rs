@@ -49,6 +49,14 @@ use sa_world::bindings::wanted_set_wanted_level;
 use sa_world::bindings::seek_entity_xy_offset_ctor as seek_entity_xy_ctor;
 use sa_core::rdata::ONE_FIFTEENTH;
 use sa_core::shared_globals::THE_TEXT;
+use sa_core::rdata::NINE_SIXTEENTHS;
+use sa_core::rdata::FOUR_HUNDRED_AT_86F850;
+use sa_core::rdata::FIFTY_SIX_POINT_25;
+use sa_core::rdata::SIXTEEN_AT_86F85C;
+use sa_core::rdata::ONE_AT_86FC2C;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_input::pad::PADS_ARRAY;
 orig! {
 }
 
@@ -175,7 +183,7 @@ impl TaskComplexProstituteSolicit {
                 if t.is_null() {
                     t
                 } else {
-                    turn_ctor_entity(t, self.client().read().into(), g::<u32>(0x86_FC7C).read(), g::<u32>(0x86_FC80).read())
+                    turn_ctor_entity(t, self.client().read().into(), HEADING_A.get(), HEADING_B.get())
                 }
             }
             0x38B => {
@@ -197,7 +205,7 @@ impl TaskComplexProstituteSolicit {
                         veh().into(),
                         50000,
                         1000,
-                        g::<u32>(0x86_FC2C).read(),
+                        ONE_AT_86FC2C.ptr().cast::<u32>().read(),
                         g::<u32>(0x86_FC28).read(),
                         g::<u32>(0x86_FC30).read(),
                         0,
@@ -214,9 +222,6 @@ impl TaskComplexProstituteSolicit {
         }
     }
 }
-
-/// The first pad (`CPad::Pads[0]`, 0xB73458)
-const PAD0: usize = 0xB7_3458;
 
 /// `TheText.Get(key)` added to the message queue (`AddMessageQ(text, time, 1, true)`).
 fn message(key: usize, time: u32) {
@@ -281,7 +286,7 @@ impl TaskComplexProstituteSolicit {
                 .fmul_m(rdata::ONE_FIFTIETH.get())
                 .fmul_m(rdata::THOUSAND.get()),
         );
-        let pad = g::<u8>(PAD0);
+        let pad = PADS_ARRAY.ptr().cast::<u8>();
 
         if self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::TASK_CAN_BE_FINISHED) {
             let c = self.current_timer().read() as u16;
@@ -331,7 +336,7 @@ impl TaskComplexProstituteSolicit {
             let dy = x(rd::<f32>(p, 4)).fsub_m(self.vehicle_posn().y().read());
             let dz = x(rd::<f32>(p, 8)).fsub_m(self.vehicle_posn().z().read());
             let sq = dx.fmul(dx).fadd(dz.fmul(dz)).fadd(dy.fmul(dy));
-            if !sq.fcom(x(g::<f32>(0x86_F85C).read())).test_any(0x41) {
+            if !sq.fcom(x(SIXTEEN_AT_86F85C.get())).test_any(0x41) {
                 set_fl(fl() | 4);
             }
             return sub().into();
@@ -352,7 +357,7 @@ impl TaskComplexProstituteSolicit {
         let mut v = [0u32; 3];
         let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
         vector_mul_scalar(vp, rd::<GPtr<u8>>(client().into(), 0x58C).byte_add(0x44), 50.0);
-        let slow = below(vector_magnitude_sqr_x(vp), g::<f32>(0x86_F84C).read());
+        let slow = below(vector_magnitude_sqr_x(vp), NINE_SIXTEENTHS.get());
         if !slow || self.flags_2c().byte_intersects(TaskComplexProstituteSolicitFlags::B08) {
             self.flags_2c().byte_remove(TaskComplexProstituteSolicitFlags::B08);
             self.last_saved_time().write(now as i32);
@@ -372,10 +377,10 @@ impl TaskComplexProstituteSolicit {
                 let dp: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
                 vector_sub(dp, pos(e), pos(ped.into()));
                 let sq = vector_magnitude_sqr_x(dp);
-                if below(sq, g::<f32>(0x86_F854).read()) {
+                if below(sq, FIFTY_SIX_POINT_25.get()) {
                     self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::PEDS_CAN_SEE_THIS);
                 }
-                if below(sq, g::<f32>(0x86_F850).read()) {
+                if below(sq, FOUR_HUNDRED_AT_86F850.get()) {
                     self.flags_2c().byte_insert(TaskComplexProstituteSolicitFlags::PEDS_CAN_POTENTIALLY_SEE_THIS);
                 }
                 if rd::<u32>(e, 0x598) != 6

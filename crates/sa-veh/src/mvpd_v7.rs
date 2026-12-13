@@ -6,8 +6,8 @@ use crate::views::{HandlingData, HandlingModelFlags};
 use crate::rdata::{MINUS_ONE_THOUSAND_SEVEN_HUNDRED_FIFTY, THOUSAND_870FCC, TWO_THOUSAND_TWO_HUNDRED_TWENTY_TWO, THREE_TWENTIETHS_870FD8};
 use sa_core::rdata::{PI_OVER_180, HALF, ONE_EIGHTH, ONE_OVER_32767, SIX, TWENTY, ONE_HUNDREDTH, ONE_TENTH};
 use sa_core::view::View;
-use crate::views::{Automobile};
-use sa_core::views::{PhysicalFlags};
+use crate::views::Automobile;
+use sa_core::views::PhysicalFlags;
 use sa_world::views::{Vehicle, VehicleKind};
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
@@ -86,25 +86,26 @@ use sa_math::fpu::le_or_nan as le;
 use sa_math::fpu::hypot_x87 as hyp;
 use sa_world::views::Ped;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use crate::heli::PLANE_GEN;
+use crate::train2::NUM_TRACK_NODES;
+use crate::train2::TRACK_NODES;
 // `CTrain` generation state (0xC37FFC..0xC38068).
 const GEN_TRACK: usize = 0xC3_7FFC;
 const GEN_CONFIG: usize = 0xC3_8000;
 const GEN_DIRECTION: usize = 0xC3_8004;
 const GEN_NODE: usize = 0xC3_8008;
 const GEN_STATUS: usize = 0xC3_800C;
-const NUM_TRACK_NODES: usize = 0xC3_8014;
-const TRACK_NODES: usize = 0xC3_8024;
 const GEN_CONFIG_COUNTER: usize = 0xC3_8064;
 const STATION_NEARBY: usize = 0xC3_8068;
 const STATION_COORS: usize = 0x8D_48F8;
 const TRAIN_CONFIGS: usize = 0x8D_44F8;
 
 fn track_nodes(track: i32) -> GPtr<u8> {
-    g::<GPtr<u8>>((TRACK_NODES as i32 + 4 * track) as u32 as usize).read()
+    g::<GPtr<u8>>((TRACK_NODES.ptr().addr() as i32 + 4 * track) as u32 as usize).read()
 }
 
 fn num_track_nodes(track: i32) -> i32 {
-    g::<i32>((NUM_TRACK_NODES as i32 + 4 * track) as u32 as usize).read()
+    g::<i32>((NUM_TRACK_NODES.ptr().addr() as i32 + 4 * track) as u32 as usize).read()
 }
 
 /// Steps the generation node one place in the direction `dir` (wrapping) and returns the new node's
@@ -375,13 +376,12 @@ fn gen_status_0(radius: f32) {
 
 // `CPlane` generation state.
 const PLANE_GEN_MODEL: usize = 0xC1_CAD8;
-const PLANE_GEN_STATUS: usize = 0xC1_CADC;
 const PLANE_GEN_TIME: usize = 0xC1_CAE0;
 
 use sa_world::world::garage_update::now as time_ms;
 fn plane_gen_set(model: u32) {
     g::<u32>(PLANE_GEN_MODEL).write(model);
-    g::<u32>(PLANE_GEN_STATUS).write(1);
+    PLANE_GEN.ptr().cast::<u32>().write(1);
 }
 
 /// The player's vehicle exists and `GetVehicleAppearance` is 3 or 5 (`FindPlayerVehicle(-1, false)`
@@ -434,7 +434,7 @@ pub fn plane_do_generation_and_removal() {
         return;
     }
     let count = count_planes_and_helis();
-    match g::<u32>(PLANE_GEN_STATUS).read() {
+    match PLANE_GEN.ptr().cast::<u32>().read() {
         0 => plane_gen_status_0(count),
         1 => plane_gen_status_1(count),
         _ => {}
@@ -565,7 +565,7 @@ fn plane_gen_status_1(count: i32) {
         set_model_txd_is_deletable(g::<i32>(PLANE_GEN_MODEL).read());
     }
     g::<u32>(PLANE_GEN_TIME).write(time_ms());
-    g::<u32>(PLANE_GEN_STATUS).write(0);
+    PLANE_GEN.ptr().cast::<u32>().write(0);
 }
 
 fn plane_gen_status_0(count: i32) {
@@ -594,7 +594,7 @@ fn plane_gen_status_0(count: i32) {
             plane_gen_set(0x208);
         }
     }
-    if count >= 1 || g::<u32>(PLANE_GEN_STATUS).read() != 0 {
+    if count >= 1 || PLANE_GEN.ptr().cast::<u32>().read() != 0 {
         return;
     }
     let sandstorm = || (OLD_WEATHER_TYPE.get() as u16) == 0x13 || (NEW_WEATHER_TYPE.get() as u16) == 0x13;
@@ -609,7 +609,7 @@ fn plane_gen_status_0(count: i32) {
             plane_gen_set(m);
             return;
         }
-        if g::<u32>(PLANE_GEN_STATUS).read() != 0 {
+        if PLANE_GEN.ptr().cast::<u32>().read() != 0 {
             return;
         }
     }
@@ -618,7 +618,7 @@ fn plane_gen_status_0(count: i32) {
             plane_gen_set(0x1F1);
             return;
         }
-        if g::<u32>(PLANE_GEN_STATUS).read() != 0 {
+        if PLANE_GEN.ptr().cast::<u32>().read() != 0 {
             return;
         }
     }
@@ -626,7 +626,7 @@ fn plane_gen_status_0(count: i32) {
         plane_gen_set(0x1F1);
         return;
     }
-    if g::<u32>(PLANE_GEN_STATUS).read() != 0 {
+    if PLANE_GEN.ptr().cast::<u32>().read() != 0 {
         return;
     }
     let region = WEATHER_REGION.get() as u16;

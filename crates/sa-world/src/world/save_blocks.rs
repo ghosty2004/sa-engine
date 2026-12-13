@@ -14,6 +14,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use sa_core::field::g;
+use sa_core::shared_globals;
+use crate::globals::NUM_PRICE_MODIFIERS;
 
 fn save(a: usize, n: i32) {
     save_data(g(a), n);
@@ -378,7 +380,7 @@ pub fn shopping_load() -> u8 {
 fn shopping_blocks(io: fn(usize, i32)) {
     io(0xA9A7D0, 4);
     let mut i = 0u32;
-    while i < g::<u32>(0xA9A7D0).read() {
+    while i < NUM_PRICE_MODIFIERS.ptr().cast::<u32>().read() {
         io(0xA98650 + 8 * i as usize, 8);
         i += 1;
     }
@@ -388,15 +390,12 @@ fn shopping_blocks(io: fn(usize, i32)) {
 
 // ---------------------------------------------------------------------- CStuntJumpManager ------
 
-/// `CStuntJumpManager::m_iNumJumps`
-const NUM_JUMPS: usize = 0xA9A89C;
-
 /// `CStuntJumpManager::Save()` (0x5D5570): `m_iNumJumps` (4), then every used pool slot (flag byte not
 /// negative; 256 slots) as 0x44 bytes (the pool pointer re-read after each write). AL = 1.
 #[hook(addr = 0x5D5570, conv = cdecl, name = "CStuntJumpManager::Save", expect = "56 57 6A 04 68 9C A8 A9 00",
        route = "split", hazards = "heap-writes", recs = "save-load")]
 pub fn stunt_jumps_save() -> u8 {
-    save(NUM_JUMPS, 4);
+    save(SJ_NUM_JUMPS.ptr().addr(), 4);
     for k in 0..0x100usize {
         let pool = POOL_STUNT_JUMPS.get();
         let flags = pool.byte_add(4).cast::<GPtr<u8>>().read();
@@ -428,8 +427,6 @@ pub fn stunt_jumps_load() -> u8 {
 
 // ---------------------------------------------------------------------- CEntryExitManager ------
 
-/// `CEntryExitManager::ms_numVisibleEntries`
-const NUM_VISIBLE_ENTRIES: usize = 0x96A7C4;
 /// `CEntryExitManager::ms_visibleEntryExits` (`CEntryExit*[]`)
 const VISIBLE_ENTRY_EXITS: usize = 0x96A720;
 /// `CEntryExitManager::mp_poolEntryExits` (`CPool<CEntryExit>*`, 0x190 x 0x3C)
@@ -464,7 +461,7 @@ fn entry_exit_at(idx: i32) -> u32 {
 pub fn entry_exits_save() -> u8 {
     let mut idx = [0i32; 2];
     let ip = GPtr::<u8>::from_raw(idx.as_mut_ptr().cast());
-    save(NUM_VISIBLE_ENTRIES, 4);
+    save(shared_globals::ENTRY_EXIT_STACK_POSN.ptr().addr(), 4);
     let mut i = 0i32;
     while i < ENTRY_EXIT_STACK_POSN.get() {
         let objects = g::<GPtr<u32>>(ENTRY_EXIT_POOL).read().read();
@@ -514,7 +511,7 @@ pub fn entry_exits_load() -> u8 {
     let mut flags = [0u16; 2];
     let mut link = [0u16; 2];
     let ip = GPtr::<u8>::from_raw(idx.as_mut_ptr().cast());
-    load(NUM_VISIBLE_ENTRIES, 4);
+    load(shared_globals::ENTRY_EXIT_STACK_POSN.ptr().addr(), 4);
     let mut i = 0i32;
     while i < ENTRY_EXIT_STACK_POSN.get() {
         load_data(ip, 2);

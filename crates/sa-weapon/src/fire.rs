@@ -22,6 +22,8 @@ use sa_core::shared_globals::REPLAY_MODE;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::timer::PREV_TIME_MS;
+use sa_world::globals::SYS_SMOKE;
+use sa_pop::globals::CAM_HEADING;
 
 pub const FIRE_SIZE: usize = 0x28;
 pub const NUM_FIRES: usize = 60;
@@ -590,10 +592,10 @@ impl FireManager {
                 0.0,
                 f32::from_bits(0x3ECC_CCCD),
             );
-            let smoke = g::<GPtr<u8>>(0xA9AE24).read();
+            let smoke = SYS_SMOKE.get();
             let pp = lp(&mut pos).cast();
             fx_add_particle(smoke, pp, lp(&mut vel).cast(), 0.0f32.to_bits(), lp(&mut mult).cast(), (-1.0f32).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
-            let smoke = g::<GPtr<u8>>(0xA9AE24).read();
+            let smoke = SYS_SMOKE.get();
             fx_add_particle(smoke, pp, lp(&mut vel2).cast(), 0.0f32.to_bits(), lp(&mut mult).cast(), (-1.0f32).to_bits(), f32::from_bits(0x3F99_999A), f32::from_bits(0x3F19_999A), 0);
             fi.flags().write(FireFlags::from_bits_retain(fi.flags().read().bits() | 8));
             let mut f = Fpu::new();
@@ -917,7 +919,6 @@ orig! {
     pub fn process_fire_call(fire: GPtr<u8>) = thiscall 0x53A570 => Fire::process_fire_port;
 }
 
-const CAM_HEADING: usize = 0xB6F038;
 const CAM_RIGHT: usize = 0xB6F99C;
 /// `gpShadowExplosionTex`
 const SHADOW_EXPLOSION_TEX: usize = 0xC403F4;
@@ -1077,7 +1078,7 @@ fn riot(this: GPtr<u8>) {
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(lp(&mut dir).cast()));
     let m = CAM_ENTITY.get();
     let fwd = if m.is_null() {
-        let h = g::<f32>(CAM_HEADING).read();
+        let h = CAM_HEADING.get();
         [x(h).fsin().fchs().to_f32(), x(h).fcos().to_f32(), 0.0]
     } else {
         rv(m, 0x10)

@@ -29,6 +29,8 @@ use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_core::views::Vector;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use sa_world::collision::misc::CAM_COLLIDE_WITH_PEDS;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
 /// CRT `_CIasin` (0x821E70) and `_CIpow` (0x822130): operands and result on the x87 stack.
 pub(crate) const CI_ASIN: usize = 0x821E70;
@@ -77,8 +79,6 @@ const MOUSE_Y: usize = 0xB73428;
 /// `CCollision::bCamCollideWithVehicles` / `...Objects` / `...Peds` (0x8A5B14 / 0x8A5B15 / 0x8A5B17).
 const CAM_COLLIDE_VEHICLES: usize = 0x8A5B14;
 const CAM_COLLIDE_OBJECTS: usize = 0x8A5B15;
-const CAM_COLLIDE_PEDS: usize = 0x8A5B17;
-const IK_CHAIN_MAN: usize = 0xC15448;
 const IK_PURPOSE: u32 = 0x863238;
 /// The ped camera table `0x8CC548 + interior * 0x3C` (15 f32 per row, `.data`).
 const PED_CAM_TABLE: usize = 0x8CC548;
@@ -396,7 +396,7 @@ fn train_follow(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
     let a = f.fstp().to_bits();
     push_st0(f, max_f(f32::from_bits(0), f32::from_bits(a)).to_f64());
     wr::<f32>(b, 0x20, f.fstp());
-    push_st0(f, max_f(f32::from_bits(g::<u32>(0x8CCEA0).read()), f32::from_bits(rd::<u32>(b, 0x3C))).to_f64());
+    push_st0(f, max_f(f32::from_bits(ONE_HUNDREDTH.ptr().cast::<u32>().read()), f32::from_bits(rd::<u32>(b, 0x3C))).to_f64());
     f.fdivr_m(rd(b, 0x20));
     let tsb = TIME_STEP.ptr().cast::<u32>().read();
     wr::<f32>(b, 0x3C, f.fstp());
@@ -1263,7 +1263,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         the_camera().camera_generic_mode_special_cases(ped);
         g::<u8>(CAM_COLLIDE_VEHICLES).write(1);
         g::<u8>(CAM_COLLIDE_OBJECTS).write(1);
-        g::<u8>(CAM_COLLIDE_PEDS).write(1);
+        CAM_COLLIDE_WITH_PEDS.ptr().cast::<u8>().write(1);
         Camera::camera_col_det_and_react(src, tp);
         the_camera().improve_near_clip(GPtr::NULL, ped, src, tp);
         round_vector_decimals(src, 4);
@@ -1344,7 +1344,7 @@ fn look_at_camera_top(b: GPtr<u8>, f: &mut Fpu) {
     vec_add(b.byte_add(0x68), entity_pos(p), b.byte_add(0x74));
     let p = rd::<GPtr<u8>>(b, 0x44);
     ik_look_at(
-        g::<u8>(IK_CHAIN_MAN),
+        G_IK_CHAIN_MAN.ptr().cast::<u8>(),
         GPtr::from_addr(IK_PURPOSE as usize),
         p,
         GPtr::NULL,

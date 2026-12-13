@@ -10,15 +10,11 @@ use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, k, rd, x, xi};
 use sa_core::shared_globals::CAM_ENTITY;
+use crate::clouds::VC_MAX_DISTANCE;
+use crate::clouds::VC_USED_NUM;
 
-/// `CClouds::m_VolumetricCloudsUsedNum` (slot count), `m_bVolumetricCloudsUsed[]`,
-/// `m_bVolumetricCloudsInsideFrustum[]` (bytes), `m_fVolumetricCloudDensity` (0xC6AA58),
-/// `m_VolumetricCloudsPosition[]` (CVector), `m_VolumetricCloudsSize[]` (CVector),
-/// `m_VolumetricCloudsMaxAlpha[]` (int).
-const USED_NUM: usize = 0xc6_aa5c;
 const USED: usize = 0xc6_aab0;
 const IN_FRUSTUM: usize = 0xc6_ab64;
-const DENSITY_RANGE: usize = 0xc6_aa58;
 const POSITION: usize = 0xc6_ac18;
 const SIZE: usize = 0xc6_b488;
 const MAX_ALPHA: usize = 0xc6_bcf8;
@@ -71,7 +67,7 @@ pub fn volumetric_clouds_create(pos: GPtr<f32>) -> i32 {
         let mut prev = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
         let s = ftol32(r.fmul_m(k(0x4040_0000)));
         for _ in 0..5 {
-            let n = g::<i32>(USED_NUM).read();
+            let n = VC_USED_NUM.ptr().cast::<i32>().read();
             let mut slot = 0;
             loop {
                 if slot >= n {
@@ -104,7 +100,7 @@ pub fn volumetric_clouds_create(pos: GPtr<f32>) -> i32 {
         }
         return -1;
     }
-    let d = g::<f32>(DENSITY_RANGE).read();
+    let d = VC_MAX_DISTANCE.get();
     // 0.25 (0x858C84)
     let q = x(d).fmul_m(k(0x3e80_0000)).to_f32();
     let m = CAM_ENTITY.get();

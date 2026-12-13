@@ -24,7 +24,6 @@ orig! {
 }
 
 use crate::world::mvpd_w5::mi_g as mi;
-use sa_core::field::gf as k;
 
 use crate::world::common::entity_pos as pos_of;
 use crate::world::common::CAM_ENTITY;
@@ -33,6 +32,19 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::light::CLOCK_HOURS;
 use sa_core::timer::TIME_MS;
 use sa_core::views::Entity;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::ONE_AND_ONE_FIFTH;
+use sa_core::rdata::FOURTEEN;
+use sa_core::rdata::TWO_HUNDRED_FIFTY_FIVE;
+use sa_core::rdata::ZERO_POINT_0030566407;
+use sa_core::rdata::ONE_FOURTEENTH;
+use sa_core::rdata::THREE_POINT_7;
+use sa_core::rdata::ONE_POINT_7;
+use sa_core::rdata::ZERO_POINT_0007666016;
+use sa_core::rdata::MINUS_FIFTY;
 
 /// `if (!m_matrix) { AllocateMatrix(); m_placement.UpdateMatrix(m_matrix); }` before each matrix store.
 fn ensure_matrix(e: GPtr<u8>) -> GPtr<u8> {
@@ -83,12 +95,12 @@ pub fn do_pick_up_effects(e: GPtr<u8>) {
             wr::<u32>(e, 0x140, rd::<u32>(e, 0x140) | INVIS);
             if CLOCK_HOURS.get() < 5 || is_vision_fx_active() != 0 {
                 let r = sa_core::orig::at_site(0x455798, sa_core::crt::rand);
-                let a = ftol32(xi(r & 0xFFFF).fmul_m(k(0x858B14)).fmul_m(k(0x859B60)));
+                let a = ftol32(xi(r & 0xFFFF).fmul_m(ONE_OVER_32768.get()).fmul_m(MINUS_FIFTY.get()));
                 let red = 100 - a;
                 let t = TIME_MS.get() & 0x1FFF;
-                let size = xi(t as i32).fmul_m(k(0x859B5C)).fsin().fadd_m(k(0x859B58)).fmul_m(k(0x859B54)).to_f32();
+                let size = xi(t as i32).fmul_m(ZERO_POINT_0007666016.get()).fsin().fadd_m(ONE_POINT_7.get()).fmul_m(THREE_POINT_7.get()).to_f32();
                 let pos = pos_of(e);
-                let gb = ftol32(xi(red).fmul_m(k(0x858CB0))) as u32;
+                let gb = ftol32(xi(red).fmul_m(SEVEN_TENTHS.get())) as u32;
                 let id = (slot.as_ptr() as u32).wrapping_sub(3);
                 register_corona(id, GPtr::NULL, red as u32, gb, gb, 0xFF, pos, f32::from_bits(size.to_bits()).to_bits(), f32::from_bits(0x42C8_0000).to_bits(), 1, 0, 0, 0, 0, f32::from_bits(0).to_bits(), 0,
                     f32::from_bits(0x3FC0_0000).to_bits(), 0, f32::from_bits(0x4170_0000).to_bits(), 0, 0);
@@ -138,7 +150,7 @@ fn message(e: GPtr<u8>, model: i32, ty: u32) {
     let dx = x(rd::<f32>(c, 0)).fsub_m(rd::<f32>(p, 0));
     let d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
     let df = d.to_f32();
-    if d.fcom(x(k(0x859030))).test_parity(0x05) {
+    if d.fcom(x(FOURTEEN.get())).test_parity(0x05) {
         return;
     }
     let n = NUM_MESSAGES.ptr();
@@ -146,7 +158,7 @@ fn message(e: GPtr<u8>, model: i32, ty: u32) {
         return;
     }
     let p = pos_of(e);
-    let mut inp = [rd::<f32>(p, 0), rd::<f32>(p, 4), x(rd::<f32>(p, 8)).fadd_m(k(0x858CB0)).to_f32()];
+    let mut inp = [rd::<f32>(p, 0), rd::<f32>(p, 4), x(rd::<f32>(p, 8)).fadd_m(SEVEN_TENTHS.get()).to_f32()];
     let mut out = [0f32; 3];
     let mut w = [0f32; 1];
     let mut h = [0f32; 1];
@@ -172,7 +184,7 @@ fn message(e: GPtr<u8>, model: i32, ty: u32) {
     wr::<u8>(m, 0x14, rd::<u8>(col, 0));
     wr::<u8>(m, 0x15, rd::<u8>(col, 1));
     wr::<u8>(m, 0x16, rd::<u8>(col, 2));
-    let a = ftol32(x(df).fmul_m(k(0x859B50)).fsubr_m(k(0x858624)).fmul_m(k(0x859AAC)));
+    let a = ftol32(x(df).fmul_m(ONE_FOURTEENTH.get()).fsubr_m(ONE.get()).fmul_m(TWO_HUNDRED_FIFTY_FIVE.get()));
     wr::<u8>(m, 0x17, a as u8);
     let fl = rd::<u8>(m, 0x18);
     wr::<u8>(m, 0x18, if rd::<u32>(e, 0x140) & 8 != 0 { fl | 1 } else { fl & 0xFE });
@@ -209,16 +221,16 @@ fn spin(e: GPtr<u8>) {
     let sz = x(rd::<f32>(bb, 0x14)).fsub_m(rd::<f32>(bb, 8)).to_f32();
     let max_yz = || if !x(sy).fcom(x(sz)).test_any(0x41) { x(sy) } else { x(sz) };
     let m = if sx.fcom(max_yz()).test_any(0x41) { max_yz() } else { sx };
-    let mut q = m.fdivr_m(k(0x858F08));
-    if !x(k(0x858624)).fcom(q).test_any(0x41) {
-        q = x(k(0x858624));
+    let mut q = m.fdivr_m(ONE_AND_ONE_FIFTH.get());
+    if !x(ONE.get()).fcom(q).test_any(0x41) {
+        q = x(ONE.get());
     }
-    let mut scale = q.fsub_m(k(0x858624)).fmul_m(k(0x858CC8)).fadd_m(k(0x858624)).to_f32();
+    let mut scale = q.fsub_m(ONE.get()).fmul_m(THREE_FIFTHS.get()).fadd_m(ONE.get()).to_f32();
     if model as u16 == 0x16A {
         scale = f32::from_bits(0x3F99_999A);
     }
     let t = TIME_MS.get() & 0x7FF;
-    let a: X87 = xi(t as i32).fmul_m(k(0x859B0C));
+    let a: X87 = xi(t as i32).fmul_m(ZERO_POINT_0030566407.get());
     let c = a.fcos().fmul_m(scale).to_f32();
     let s = a.fsin().fmul_m(scale).to_f32();
     wr::<f32>(ensure_matrix(e), 0, c);

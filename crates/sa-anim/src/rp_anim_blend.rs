@@ -45,6 +45,8 @@ use crate::bindings::assoc_start;
 use crate::bindings::clump_is_initialized as is_initialized_call;
 use sa_core::bindings::crt_new as operator_new;
 use crate::bindings::animation_create as animation_create_call;
+use crate::globals::FOUND_FRAME;
+use crate::globals::NODE_NAME_OFFSET;
 orig! {
     /// `CAnimBlendClumpData::CAnimBlendClumpData()` (0x4CF0E0)
     fn clump_data_ctor(this: GPtr<u8>) -> GPtr<u8> = thiscall 0x4CF0E0 => crate::views::AnimBlendClumpData::constructor_port;
@@ -58,9 +60,6 @@ orig! {
 
 /// `RpAnimBlend` clump plugin offset, the frame found by the `Find*` callbacks.
 const CLUMP_OFFSET: usize = 0xB5F878;
-const FOUND_FRAME: usize = 0xB5F87C;
-/// The node-name plugin offset (`[0xC87C5C]`).
-const NODE_NAME_OFFSET: usize = 0xC87C5C;
 /// RtAnim interpolation schemes (0x30 each, +0 type id, +8 key frame size, +0x2C custom data size) and
 /// their count; `G`.
 const SCHEMES: u32 = 0xC9B920;
@@ -134,7 +133,7 @@ pub fn rp_anim_blend_frame_set_name(frame: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8>
 #[hook(addr = 0x72FB00, conv = cdecl, name = "NodeNamePlugin::SetFrameNodeName", expect = "A1 5C 7C C8 00 85 C0",
        route = "L1-pure", hazards = "none")]
 pub fn set_frame_node_name(frame: GPtr<u8>, name: GPtr<u8>) {
-    let off = g::<i32>(NODE_NAME_OFFSET).read();
+    let off = NODE_NAME_OFFSET.get();
     if off > 0 {
         let p = frame.byte_add(off as isize);
         crt_strncpy(p, name, 0x17);
@@ -266,7 +265,7 @@ pub fn rp_anim_blend_create_animation_for_hierarchy(h: GPtr<u8>) -> GPtr<u8> {
 pub fn find_frame_by_bone_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
     let bn = GPtr::from_addr(convert_bone_tag_2_bone_name(rd::<i32>(f, 0x14)) as usize);
     if !bn.is_null() && crt_stricmp(name, bn) == 0 {
-        g::<u32>(FOUND_FRAME).write(a32(f));
+        FOUND_FRAME.set(a32(f));
     }
 }
 
@@ -276,7 +275,7 @@ pub fn find_frame_by_bone_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
 pub fn find_frame_by_node_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
     let nn = get_frame_node_name(p8(rd::<u32>(f, 0x10)));
     if crt_stricmp(name, nn) == 0 {
-        g::<u32>(FOUND_FRAME).write(a32(f));
+        FOUND_FRAME.set(a32(f));
     }
 }
 
@@ -286,10 +285,10 @@ pub fn find_frame_by_node_name_cb(f: GPtr<u8>, name: GPtr<u8>) {
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_anim_blend_clump_find_frame(clump: GPtr<u8>, name: GPtr<u8>) -> u32 {
     let d = clump_data(clump);
-    g::<u32>(FOUND_FRAME).write(0);
+    FOUND_FRAME.set(0);
     let cb = if has_skin(clump) { 0x4D6240 } else { 0x4D6270 };
     clump_data_for_all_frames(d, cb, a32(name));
-    g::<u32>(FOUND_FRAME).read()
+    FOUND_FRAME.get()
 }
 
 /// `RpAnimBlend::RpAnimBlendClumpFindFrameFromHashKey(clump, key)` (0x4D6370).
@@ -297,10 +296,10 @@ pub fn rp_anim_blend_clump_find_frame(clump: GPtr<u8>, name: GPtr<u8>) -> u32 {
        route = "L2", hazards = "none")]
 pub fn rp_anim_blend_clump_find_frame_from_hash_key(clump: GPtr<u8>, key: u32) -> u32 {
     let d = clump_data(clump);
-    g::<u32>(FOUND_FRAME).write(0);
+    FOUND_FRAME.set(0);
     let cb = if has_skin(clump) { 0x4D6310 } else { 0x4D6340 };
     clump_data_for_all_frames(d, cb, key);
-    g::<u32>(FOUND_FRAME).read()
+    FOUND_FRAME.get()
 }
 
 /// Bone-id frame search (0x4D63E0, `ForAllFrames` callback).
@@ -308,7 +307,7 @@ pub fn rp_anim_blend_clump_find_frame_from_hash_key(clump: GPtr<u8>, key: u32) -
        route = "L1-pure", hazards = "none")]
 pub fn find_bone_cb(f: GPtr<u8>, id: i32) {
     if id == rd::<i32>(f, 0x14) {
-        g::<u32>(FOUND_FRAME).write(a32(f));
+        FOUND_FRAME.set(a32(f));
     }
 }
 
@@ -317,9 +316,9 @@ pub fn find_bone_cb(f: GPtr<u8>, id: i32) {
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn rp_anim_blend_clump_find_bone(clump: GPtr<u8>, id: i32) -> u32 {
     let d = clump_data(clump);
-    g::<u32>(FOUND_FRAME).write(0);
+    FOUND_FRAME.set(0);
     clump_data_for_all_frames(d, 0x4D63E0, id as u32);
-    g::<u32>(FOUND_FRAME).read()
+    FOUND_FRAME.get()
 }
 
 /// Frame-array fill for a non-skinned clump (0x4D6430, `ForAllFrames` callback): `array[hierarchy id

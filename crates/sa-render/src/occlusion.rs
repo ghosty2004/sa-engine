@@ -20,6 +20,7 @@ use crate::views::ActiveOccluder;
 use sa_core::view::View;
 use crate::views::Occluder;
 use sa_core::shared_globals::CAM_ENTITY;
+pub use sa_world::globals::NUM_ACTIVE_OCCLUDERS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -35,8 +36,6 @@ sa_core::globals! {
     pub static LIST_WALK_THROUGH_FA @ 0x8D5D70: i16 = -1;
     /// `COcclusion::PreviousListWalkThroughFA`
     pub static PREVIOUS_LIST_WALK_THROUGH_FA @ 0x8D5D74: i16 = -1;
-    /// `COcclusion::NumActiveOccluders`
-    pub static NUM_ACTIVE_OCCLUDERS @ 0xC73CC0: i32 = 0;
     /// `COcclusion::MaxYInOccluder`, `MinYInOccluder`, `MaxXInOccluder`, `MinXInOccluder`
     pub static OCCLUDER_BOUNDS @ 0xC73CA0: [f32; 4] = [0.0; 4];
     /// Per occluder corner: nonzero when its projected `aCoors[i]` is used as is (bool)

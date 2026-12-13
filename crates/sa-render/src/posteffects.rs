@@ -10,13 +10,13 @@ use sa_math::x87::X87;
 use crate::common::{f32_of, ftol32, g, jne, k, rd, wr, x, xi};
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+pub use sa_world::globals::HEAT_HAZE_FX;
+use sa_core::shared_globals::RAIN;
 
 sa_core::globals! {
     list GLOBALS;
     /// `CPostEffects::m_bInCutscene`
     pub static IN_CUTSCENE @ 0xC402B7: u8 = 0;
-    /// `CPostEffects::m_bHeatHazeFX`
-    pub static HEAT_HAZE_FX @ 0xC402BA: u8 = 0;
     /// `CPostEffects::m_bDarknessFilter`
     pub static DARKNESS_FILTER @ 0xC402C4: u8 = 0;
     /// `CPostEffects::m_bCCTV`
@@ -60,8 +60,6 @@ const STR_ERROR_SUBRASTERING: usize = 0x872630;
 pub const NIGHT_VISION: usize = 0xC402B8;
 /// `CPostEffects::m_bInfraredVision` (0xC402B9).
 pub const INFRARED_VISION: usize = 0xC402B9;
-/// `CWeather::Rain` (0xC81324, owned by the weather port).
-const WEATHER_RAIN: usize = 0xC81324;
 /// 0.0 (0x858B50)
 const K_ZERO: u32 = 0;
 
@@ -107,7 +105,7 @@ pub fn is_vision_fx_active() -> u8 {
 /// buffer raster yet.
 #[hook(addr = 0x7046A0, conv = cdecl, name = "CPostEffects::Update", expect = "D9 05 24 13 C8 00")]
 pub fn update() {
-    let rain = x(g::<f32>(WEATHER_RAIN).read());
+    let rain = x(RAIN.get());
     RAIN_ENABLE.set(1);
     if jne(rain, x(k(K_ZERO)), 0x41) {
         RAIN_ENABLE.set(0);

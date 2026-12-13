@@ -15,6 +15,7 @@ use sa_world::bindings::{calculate_triangle_planes, entity_get_col_model, multip
 use sa_core::field::ptr_of;
 use crate::glass_break_physically::generate_panes_for_window as call_generate_panes_for_window;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::input::TC_DEFINED_STATE_RGB;
 
 sa_core::globals! {
     list GLOBALS;
@@ -46,8 +47,6 @@ const TEMP_INDICES: usize = 0xC4B958;
 const SHATTER_TEXTURE: usize = 0xC40408;
 const CRACKED_GLASS_TEXTURE: usize = 0xC403F4;
 const REFLECTION_TEXTURE: usize = 0xC403F8;
-/// `CTimeCycle::m_CurrentColours.m_nFogColor{Red,Green,Blue}` (uint16).
-const FOG_COLOUR: usize = 0xB7C4CA;
 
 pub use sa_world::bindings::rw_im3d_end;
 pub use sa_world::bindings::window_responds_to_collision;
@@ -426,7 +425,7 @@ pub fn render() {
     rw_render_state_set(8, 0);
     rw_render_state_set(9, 2);
     rw_render_state_set(0xE, 1);
-    let fc = g::<u16>(FOG_COLOUR);
+    let fc = TC_DEFINED_STATE_RGB.ptr().cast::<u16>();
     let (r, gg, b) = (
         u32::from(fc.read()),
         u32::from(fc.wrapping_index(1).read()),

@@ -13,7 +13,7 @@ use sa_core::msvc_vector::{self, Inst};
 use sa_core::{hook, orig};
 
 use crate::audio_data_stream::{lstrcat_a, lstrcpy_a, lstrlen_a};
-use crate::bindings::{vorbis_decoder_ctor};
+use crate::bindings::vorbis_decoder_ctor;
 use crate::common::{g, rd, wr};
 use crate::port4_init::co_initialize;
 use sa_core::bindings::{
@@ -25,6 +25,7 @@ use crate::views::{AeDataStream, AeMfDecoder, AeStreamingDecoder, AeUserRadioTra
 use sa_core::views::Vector;
 use sa_core::view::View;
 use crate::data::MENU_USER_TRACK_INDEX;
+use sa_core::rdata::STR_BACKSLASH;
 
 orig! {
     /// `vector<tUserTracksInfo*>::push_back(const T&)` (0x4F4620, `ret 4`)
@@ -78,7 +79,6 @@ const MODE_WB: usize = 0x860ADC;
 /// "\User Tracks\" (0x860ACC), "\*.*" (0x860AC4), "\" (0x859F7C), ".lnk" (0x860AA8)
 const USER_TRACKS_DIR: usize = 0x860ACC;
 const FIND_ALL: usize = 0x860AC4;
-const BACKSLASH: usize = 0x859F7C;
 const LNK: usize = 0x860AA8;
 /// `audioExtensionTypes` (0x8CBB28): 8 entries of 12 bytes, the extension (+0) and the decoder type (+8)
 const AUDIO_EXTENSION_TYPES: usize = 0x8CBB28;
@@ -282,7 +282,7 @@ impl AeUserRadioTrackManager {
 fn join_path(dir: GPtr<u8>, name: GPtr<u8>) -> GPtr<u8> {
     let p = crt_new_821195(lstrlen_a(dir).wrapping_add(lstrlen_a(name)).wrapping_add(2));
     lstrcpy_a(p, dir);
-    lstrcat_a(p, g(BACKSLASH));
+    lstrcat_a(p, STR_BACKSLASH.ptr().cast());
     lstrcat_a(p, name);
     p
 }

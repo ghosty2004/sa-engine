@@ -32,6 +32,7 @@ use sa_core::views::Entity;
 use sa_world::views::{Vehicle, VehicleFlags, VehicleFlags2};
 use sa_stream::views::ColModel;
 use sa_core::shared_globals::FIRE_MANAGER;
+use sa_world::world::object::NO_TEMP_OBJECTS;
 
 orig! {
     /// `CRoadBlocks::ClearSpaceForRoadBlockObject(CVector, CVector)` (0x461020, cdecl, both vectors by value, AL)
@@ -56,8 +57,6 @@ type V3 = [f32; 3];
 
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIME_MS: usize = 0xB7CB84;
-/// `CObject::nNoTempObjects` (0xBB4A70, int16)
-const NO_TEMP_OBJECTS: usize = 0xBB4A70;
 /// `ModelIndices::MI_ROADBLOCKFUCKEDCAR1`-style burning object of a gang block (0x8CD580, int16)
 const MI_GANG_BLOCK_OBJECT: usize = 0x8CD580;
 /// The cone model of a police block (0x8CD57C, int16)
@@ -416,7 +415,7 @@ fn new_object(model: i32, m: Mat) -> GPtr<u8> {
 
 /// `++nNoTempObjects`, the object temporary (+0x13C = 3) for 600 s, `CWorld::Add`.
 fn add_temp_object(o: GPtr<u8>) {
-    let n = g::<u16>(NO_TEMP_OBJECTS);
+    let n = NO_TEMP_OBJECTS.ptr();
     n.write(n.read().wrapping_add(1));
     wr::<u8>(o, 0x13C, 3);
     wr::<u32>(o, 0x150, g::<u32>(TIME_MS).read().wrapping_add(600_000));

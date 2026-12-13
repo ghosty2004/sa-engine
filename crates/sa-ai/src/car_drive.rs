@@ -30,6 +30,8 @@ use sa_core::rdata;
 use sa_world::views::Ped;
 use crate::views::TaskComplexCarDriveWander;
 use sa_world::views::Vehicle;
+use sa_core::rdata::THREE_AT_86E6A4;
+use sa_pop::carctrl::CAR_IS_BEING_CREATED;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -109,7 +111,7 @@ impl TaskComplexCarDriveWander {
     pub fn set_up_car(self) {
         let veh = self.veh().get().ptr();
         self.save_autopilot(veh);
-        if g::<u8>(0x9690CC).read() == 0 {
+        if CAR_IS_BEING_CREATED.get() == 0 {
             car_ctrl_join_car_with_road_system(veh);
             let v = self.veh().get().ptr();
             wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
@@ -395,7 +397,7 @@ impl TaskComplexDriveToPoint {
             Vehicle::from(veh).auto_pilot().car_mission().write(0);
             return finish();
         }
-        if !dist.fcom(x(g::<f32>(0x86E6A4).read())).test_parity(5) && Vehicle::from(veh).auto_pilot().car_mission().read() == 0 {
+        if !dist.fcom(x(THREE_AT_86E6A4.get())).test_parity(5) && Vehicle::from(veh).auto_pilot().car_mission().read() == 0 {
             return finish();
         }
         if Vehicle::from(veh).auto_pilot().cruise_speed().read() == 0 {

@@ -48,6 +48,25 @@ use sa_core::bindings::request_special_model as streaming_request_special_model;
 use sa_core::bindings::streaming_request_model;
 use sa_core::bindings::crt_new_821195 as operator_new;
 use sa_core::rdata::FORMAT_INT;
+use sa_core::rdata::STR_END;
+use crate::globals::CAR_DENSITY_MULTIPLIER;
+use crate::globals::PED_DENSITY_MULTIPLIER;
+use crate::globals::CUTSCENE_DIR;
+use crate::globals::APPEND_COUNT;
+use sa_core::shared_globals::EXTRA_COLOUR;
+use sa_core::shared_globals::EXTRA_COLOUR_ON;
+use crate::globals::FINISHING;
+use crate::globals::PREV_CAR_DENSITY;
+use crate::globals::PREV_PED_DENSITY;
+use crate::globals::ATTACH_COUNT;
+use crate::globals::MODEL_COUNT;
+use crate::globals::TEXT_COUNT;
+use crate::globals::TEXT_CURR;
+use crate::globals::UNCOMPRESSED_COUNT;
+use crate::globals::HIDDEN_COUNT;
+use crate::globals::FX_COUNT;
+use crate::globals::PREV_EXTRA;
+use crate::globals::PREV_EXTRA_ON;
 orig! {
     /// `FindCutsceneAudioTrackId(const char*)` (0x5AFA50), AX (the caller pushes all of EAX)
     fn find_cutscene_audio_track_id(name: GPtr<u8>) -> u32 = cdecl 0x5AFA50 => crate::cutscene::find_cutscene_audio_track_id;
@@ -69,26 +88,6 @@ const NAME: usize = 0xBC3F0C;
 const LOAD_STATUS: usize = 0xB5F84C;
 const OFFSET: usize = 0xBC4034;
 const FINALE: usize = 0x8689B4;
-/// Saved extra colour / on flag / densities and their sources
-const PREV_EXTRA: usize = 0xBC4000;
-const PREV_EXTRA_ON: usize = 0xBC4004;
-const PREV_CAR_DENSITY: usize = 0xBC1D68;
-const PREV_PED_DENSITY: usize = 0xBC1D6C;
-const EXTRA_COLOUR: usize = 0xB79E44;
-const EXTRA_COLOUR_ON: usize = 0xB7C484;
-const CAR_DENSITY: usize = 0x8A5B20;
-const PED_DENSITY: usize = 0x8D2530;
-/// Counters reset at the start: texts (0xBC3FEC), current text (0xBC3FF0), load objects (0xBC3FE8), uncompressed
-/// anims (0xBC3FF4), bone attachments (0xBC2A30), hidden entities (0xBC3FF8), particle effects (0xBC3FFC); the
-/// finishing flag (u8 0xBC1CF8)
-const TEXT_COUNT: usize = 0xBC3FEC;
-const TEXT_CURR: usize = 0xBC3FF0;
-const OBJ_NAME_COUNT: usize = 0xBC3FE8;
-const UNCOMPRESSED_COUNT: usize = 0xBC3FF4;
-const ATTACH_COUNT: usize = 0xBC2A30;
-const HIDDEN_COUNT: usize = 0xBC3FF8;
-const FX_COUNT: usize = 0xBC3FFC;
-const FINISHING: usize = 0xBC1CF8;
 /// Tables: uncompressed anim names (0xBC2CC0, 8 x 0x20), model indices (0xBC31C0, 50 dwords), load object names
 /// (0xBC38C8, 0x20 each), load anim names (0xBC3288, 0x20 each), repeat flags (u8 0xBC2A34), text keys (0xBC2FC0, 8
 /// each), text start times (0xBC2EC0), durations (0xBC2DC0), bone attachments (0xBC2A68, 12 each), hidden items
@@ -104,8 +103,6 @@ const TEXT_DURATION: usize = 0xBC2DC0;
 const ATTACHMENTS: usize = 0xBC2A68;
 const HIDDEN_ITEMS: usize = 0xBC20D0;
 const FX_ENTRIES: usize = 0xBC1D70;
-/// Objects appended by `AppendToNextCutscene`: count (0xB5F858), object names (0xB5F208), anim names (0xB5EBC8)
-const APPEND_COUNT: usize = 0xB5F858;
 const APPEND_OBJECTS: usize = 0xB5F208;
 const APPEND_ANIMS: usize = 0xB5EBC8;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8), `CStreaming::ms_aInfoForModel[].m_nLoadState` (0x8E4CC0 + 0x10)
@@ -118,7 +115,6 @@ const THE_CAMERA: usize = 0xB6F028;
 const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 const PLAYERS: usize = 0xB7CD98;
 const G_STRING: usize = 0xB71670;
-const CUTSCENE_DIR: usize = 0xB5F848;
 /// Strings: "&*%" (0x868A4C), "%s.CUT" (0x868A44), "ANIM\CUTS.IMG" (0x85EEB0), "end" (0x8671EC), section names
 /// ("info" 0x868A3C, "model" 0x868A34, "text" 0x862EE8, "uncompress" 0x868A28, "attach" 0x868A20, "remove" 0x868A18,
 /// "peffect" 0x868A10, "extracol" 0x868A04), "offset" (0x8689FC), "%d" (0x859508), "%f %f %f" (0x8689F0), " ,"
@@ -127,7 +123,6 @@ const CUTSCENE_DIR: usize = 0xB5F848;
 const S_BAD_KEY: usize = 0x868A4C;
 const S_CUT_FMT: usize = 0x868A44;
 const S_CUTS_IMG: usize = 0x85EEB0;
-const S_END: usize = 0x8671EC;
 const S_SECTIONS: [(usize, usize); 8] = [
     (0x868A3C, 1),
     (0x868A34, 2),
@@ -224,17 +219,17 @@ pub fn cutscene_load_cutscene_data_preload() {
         let k = get_uppercase_key(gp(S_BAD_KEY));
         wr::<u32>(mi, 4, k);
     }
-    gu32(PREV_EXTRA).write(gu32(EXTRA_COLOUR).read());
-    g::<u8>(PREV_EXTRA_ON).write(u8::from(gu32(EXTRA_COLOUR_ON).read() != 0));
-    gu32(PREV_CAR_DENSITY).write(gu32(CAR_DENSITY).read());
-    gu32(PREV_PED_DENSITY).write(gu32(PED_DENSITY).read());
+    PREV_EXTRA.set(EXTRA_COLOUR.ptr().cast::<u32>().read());
+    PREV_EXTRA_ON.set(u8::from(EXTRA_COLOUR_ON.get() != 0));
+    PREV_CAR_DENSITY.set(CAR_DENSITY_MULTIPLIER.ptr().cast::<u32>().read());
+    PREV_PED_DENSITY.set(PED_DENSITY_MULTIPLIER.ptr().cast::<u32>().read());
     for k in 0..3 {
         gu32(OFFSET + 4 * k).write(0);
     }
-    for c in [TEXT_COUNT, TEXT_CURR, OBJ_NAME_COUNT, UNCOMPRESSED_COUNT, ATTACH_COUNT, HIDDEN_COUNT, FX_COUNT] {
+    for c in [TEXT_COUNT.ptr().addr(), TEXT_CURR.ptr().addr(), MODEL_COUNT.ptr().addr(), UNCOMPRESSED_COUNT.ptr().addr(), ATTACH_COUNT.ptr().addr(), HIDDEN_COUNT.ptr().addr(), FX_COUNT.ptr().addr()] {
         gu32(c).write(0);
     }
-    g::<u8>(FINISHING).write(0);
+    FINISHING.set(0);
     for k in 0..8 {
         g::<u8>(UNCOMPRESSED_NAMES + 0x20 * k).write(0);
     }
@@ -255,7 +250,7 @@ pub fn cutscene_load_cutscene_data_preload() {
     crt_sprintf1(gp(G_STRING), gp(S_CUT_FMT), gp(NAME));
     let mut offset = 0u32;
     let mut size = 0u32;
-    if u8::from(directory_find_item(GPtr::<u8>::cast::<sa_core::directory::CDirectory>(g::<GPtr<u8>>(CUTSCENE_DIR).read()), gp(G_STRING), GPtr::from_raw(&mut offset),
+    if u8::from(directory_find_item(GPtr::<u8>::cast::<sa_core::directory::CDirectory>(CUTSCENE_DIR.get()), gp(G_STRING), GPtr::from_raw(&mut offset),
                            GPtr::from_raw(&mut size))) == 0
     {
         load_cutscene_data_postload();
@@ -274,22 +269,22 @@ pub fn cutscene_load_cutscene_data_preload() {
         time_cycle_stop_extra_colour(0);
     }
 
-    let appended = g::<i32>(APPEND_COUNT).read();
-    let mut count = g::<i32>(OBJ_NAME_COUNT).read();
+    let appended = APPEND_COUNT.get();
+    let mut count = MODEL_COUNT.ptr().cast::<i32>().read();
     if appended > 0 {
         let first = count;
         for k in 0..appended {
             gu32(MODELS + 4 * (first + k) as usize).write(2);
         }
         count = first + appended;
-        gu32(OBJ_NAME_COUNT).write(count as u32);
+        MODEL_COUNT.set(count as u32);
         for k in 0..appended as usize {
             let slot = (first as usize + k) * 0x20;
             copy_str(gp(OBJ_NAMES + slot), gp(APPEND_OBJECTS + 0x20 * k));
             copy_str(gp(ANIM_NAMES + slot), gp(APPEND_ANIMS + 0x20 * k));
         }
     }
-    gu32(APPEND_COUNT).write(0);
+    APPEND_COUNT.ptr().cast::<u32>().write(0);
     if count == 0 {
         load_cutscene_data_postload();
         return;
@@ -297,7 +292,7 @@ pub fn cutscene_load_cutscene_data_preload() {
     if count > 0 {
         let mut special: i32 = 0;
         let mut i = 0usize;
-        while (i as i32) < g::<i32>(OBJ_NAME_COUNT).read() {
+        while (i as i32) < MODEL_COUNT.ptr().cast::<i32>().read() {
             let name = gp(OBJ_NAMES + 0x20 * i);
             let m = gu32(MODELS + 4 * i);
             if crt_stricmp(name, gp(S_CSPLAY)) == 0 {
@@ -359,7 +354,7 @@ fn parse(buf: GPtr<u8>) -> bool {
             }
         }
         wr::<u8>(line, n, 0);
-        if line_is(line, S_END) {
+        if line_is(line, STR_END.ptr().addr()) {
             section = 0;
             continue;
         }
@@ -379,25 +374,25 @@ fn parse(buf: GPtr<u8>) -> bool {
                 let (mut a, mut b, mut c3) = (0u32, 0u32, 0u32);
                 sscanf3(line, gp(S_DDD), GPtr::from_raw(&mut a).cast(), GPtr::from_raw(&mut b).cast(),
                         GPtr::from_raw(&mut c3).cast());
-                let n = gu32(ATTACH_COUNT).read();
+                let n = ATTACH_COUNT.get();
                 let e = gp(ATTACHMENTS + 12 * n as usize);
                 wr::<u32>(e, 0, a);
                 wr::<u32>(e, 4, b);
                 wr::<u32>(e, 8, c3);
-                gu32(ATTACH_COUNT).write(n.wrapping_add(1));
+                ATTACH_COUNT.set(n.wrapping_add(1));
             }
             6 => {
                 let (mut x, mut y, mut z) = (0u32, 0u32, 0u32);
                 let mut name = [0u8; 0x400];
                 sscanf4(line, gp(S_FFFS), GPtr::from_raw(&mut x).cast(), GPtr::from_raw(&mut y).cast(),
                         GPtr::from_raw(&mut z).cast(), lb(&mut name));
-                let n = gu32(HIDDEN_COUNT).read();
+                let n = HIDDEN_COUNT.get();
                 let e = gp(HIDDEN_ITEMS + 0x2C * n as usize);
                 wr::<u32>(e, 0, x);
                 wr::<u32>(e, 4, y);
                 wr::<u32>(e, 8, z);
                 copy_str(e.byte_add(0xC), lb(&mut name));
-                gu32(HIDDEN_COUNT).write(n.wrapping_add(1));
+                HIDDEN_COUNT.set(n.wrapping_add(1));
             }
             7 => section_peffect(line),
             8 if !extra_set => {
@@ -461,7 +456,7 @@ fn section_model(line: GPtr<u8>) {
         wr::<u8>(anim, 0, 0);
         copy_str(anim, tok);
         crt_strlwr(anim);
-        let n = g::<u32>(OBJ_NAME_COUNT).read() as usize;
+        let n = MODEL_COUNT.get() as usize;
         copy_str(gp(OBJ_NAMES + 0x20 * n), obj);
         copy_str(gp(ANIM_NAMES + 0x20 * n), anim);
         if first {
@@ -472,7 +467,7 @@ fn section_model(line: GPtr<u8>) {
             g::<u8>(REPEAT + n).write(1);
             gu32(MODELS + 4 * n).write(3);
         }
-        gu32(OBJ_NAME_COUNT).write(n as u32 + 1);
+        MODEL_COUNT.set(n as u32 + 1);
         tok = crt_strtok(GPtr::NULL, delim);
     }
 }
@@ -496,11 +491,11 @@ fn section_text(line: GPtr<u8>) {
             }
         }
     }
-    let n = gu32(TEXT_COUNT).read() as usize;
+    let n = TEXT_COUNT.get() as usize;
     copy_str(gp(TEXT_KEYS + 8 * n), key);
     gu32(TEXT_START + 4 * n).write(start);
     gu32(TEXT_DURATION + 4 * n).write(duration);
-    gu32(TEXT_COUNT).write(n as u32 + 1);
+    TEXT_COUNT.set(n as u32 + 1);
 }
 
 /// `peffect`: `name,a,b,c,attach,f1..f6` (strtok on ","; the floats `atof` rounded to f32).
@@ -519,7 +514,7 @@ fn section_peffect(line: GPtr<u8>) {
     for v in f.iter_mut() {
         *v = crt_atof(crt_strtok(GPtr::NULL, delim)) as f32;
     }
-    let n = gu32(FX_COUNT).read() as usize;
+    let n = FX_COUNT.get() as usize;
     let e = gp(FX_ENTRIES + 0x6C * n);
     wr::<u32>(e, 0x20, 0);
     wr::<i32>(e, 0x24, a);
@@ -532,7 +527,7 @@ fn section_peffect(line: GPtr<u8>) {
     wr::<u8>(e, 0x68, 0);
     wr::<u8>(e, 0x69, 0);
     copy_str(e, name);
-    gu32(FX_COUNT).write(n as u32 + 1);
+    FX_COUNT.set(n as u32 + 1);
 }
 
 /// Registrations of this module.

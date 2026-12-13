@@ -21,6 +21,7 @@ use sa_core::field::ptr_of as vp;
 use crate::views::EventAttractor;
 use sa_core::view::View;
 use sa_core::rdata;
+use sa_core::rdata::QUARTER_AT_86C534;
 
 /// `CPedAttractorManager::IsApproachable(C2dEffectPedAttractor* fx, const CMatrix& mat, int32 slot, CPed* ped)`
 /// (0x5EA220, cdecl). A shelter attractor (type +0x34 == 4): `CWorld::GetIsLineOfSightClear(ped position, mat * fx
@@ -54,7 +55,7 @@ pub fn is_approachable(fx: GPtr<u8>, mat: GPtr<u8>, _slot: i32, ped: GPtr<u8>) -
     let mut e = [f32_of(x(px).fsub_m(d[0])), f32_of(x(py).fsub_m(d[1])), 0.0];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(vp(&mut e)));
     let dot = x(e[1]).fmul_m(c[1]).fadd(x(c[2]).fmul_m(e[2])).fadd(x(e[0]).fmul_m(c[0]));
-    if dot.fcom(x(g::<f32>(0x86C534).read())).test_any(0x41) {
+    if dot.fcom(x(QUARTER_AT_86C534.get())).test_any(0x41) {
         return 0;
     }
     u8::from(is_wander_path_clear(p, vp(&mut d), 2.0, 0) == 4)

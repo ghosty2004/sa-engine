@@ -15,6 +15,10 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_core::rdata::SIX_HUNDRED_TWENTY_FIVE;
+use sa_core::rdata::TWELVE_HUNDREDTHS;
+use sa_core::rdata::FOUR_HUNDRED;
+use sa_core::rdata::THIRTY_SIX;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -653,7 +657,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
         if in_vehicle(ped) && !veh_of(ped).is_null() {
             if v_task_type(sub_task(this)) == 0x2D4 || v_task_type(sub_task(this)) == 0x3FE {
                 let c = criminal(this);
-                if !lt(X87::from_f64_exact(vector_magnitude(veh_of(c).byte_add(0x44).cast())), x(g::<f32>(0x85A6F0).read())) {
+                if !lt(X87::from_f64_exact(vector_magnitude(veh_of(c).byte_add(0x44).cast())), x(TWELVE_HUNDREDTHS.get())) {
                     wr::<f32>(this, 0x14, 1.0);
                 } else {
                     let t = x(g::<f32>(0xB7CB5C).read()).fmul_m(rdata::ONE_FIFTIETH.get()).fsubr_m(rd::<f32>(this, 0x14));
@@ -674,7 +678,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
                 *chosen = 0x2D4;
             }
         } else if lt(X87::from_f64_exact(vector_magnitude(cv.byte_add(0x44).cast())), x(rdata::ONE_FIFTH.get())) {
-            let near = |p: GPtr<u8>| lt(sub_sq(entity_pos(c), entity_pos(p)), x(g::<f32>(0x863204).read()));
+            let near = |p: GPtr<u8>| lt(sub_sq(entity_pos(c), entity_pos(p)), x(THIRTY_SIX.get()));
             hate = near(ped) || (!partner.is_null() && !in_vehicle(partner) && near(partner));
         } else {
             let pv = veh_of(ped);
@@ -688,7 +692,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
                 let moving = !X87::from_f64_exact(vector_magnitude(veh_of(c).byte_add(0x44).cast()))
                     .fcom(x(rdata::ONE_FIFTH.get()))
                     .c0();
-                if moving || gt(x(d), x(g::<f32>(0x85A700).read())) {
+                if moving || gt(x(d), x(FOUR_HUNDRED.get())) {
                     *chosen = 0x2BC + i32::from(rd::<u8>(cop(this), 0x7C0) != 0);
                 }
             }
@@ -718,7 +722,7 @@ fn driver_choice(this: GPtr<u8>, ped: GPtr<u8>, partner: GPtr<u8>, chosen: &mut 
     if rd::<u8>(this, 0x1A) != 0 || veh_of(ped).is_null() {
         return;
     }
-    let far = gt(sub_sq(entity_pos(c), entity_pos(ped)), x(g::<f32>(0x85A6E8).read()))
+    let far = gt(sub_sq(entity_pos(c), entity_pos(ped)), x(SIX_HUNDRED_TWENTY_FIVE.get()))
         || gt(sub_sq(entity_pos(veh_of(ped)), entity_pos(ped)), x(rdata::TWO_HUNDRED_FIFTY.get()));
     if far {
         let n = find_next_criminal_call(this, Ped::from(ped), 0);
@@ -1068,7 +1072,7 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
                     if pv.is_null() {
                         return cs(0x3E8);
                     }
-                    if !gt(sub_sq(entity_pos(pv), entity_pos(c)), x(g::<f32>(0x85A6E8).read())) {
+                    if !gt(sub_sq(entity_pos(pv), entity_pos(c)), x(SIX_HUNDRED_TWENTY_FIVE.get())) {
                         return cs(0x3E8);
                     }
                 }
@@ -1104,7 +1108,7 @@ pub fn kill_criminal_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
                 && !c.is_null()
                 && !dead(c)
                 && !(in_vehicle(c) && !veh_of(c).is_null())
-                && !gt(sub_sq(entity_pos(ped.into()), entity_pos(c)), x(g::<f32>(0x85A6E8).read()))
+                && !gt(sub_sq(entity_pos(ped.into()), entity_pos(c)), x(SIX_HUNDRED_TWENTY_FIVE.get()))
             {
                 return cs(0x3E8);
             }

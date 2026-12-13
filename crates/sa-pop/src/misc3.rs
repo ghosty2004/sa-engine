@@ -1,7 +1,7 @@
 //! CGangWars, CRoadBlocks, CTrafficLights, CDarkel, car generators (PORT-POP-3, helper B). Ported from the 1.0 US bytes; gta-reversed and `docs/re/specs/POP/*.md` as reading aids.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use sa_math::x87::X87;
@@ -11,10 +11,27 @@ use sa_core::rdata::FORMAT_INT;
 use sa_core::shared_globals::GANG_WARS_ACTIVE;
 use sa_core::gameinit::THE_PATHS;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use crate::gangs::FIGHT_TIMER;
+use crate::globals::TIME_TILL_NEXT_ATTACK;
+use crate::gangs::STATE2;
+use crate::globals::GW_FEROCITY;
+use crate::gangs::PROVOCATION;
+use crate::gangs::TIME_STARTED;
+use crate::gangs::STATE;
+use crate::gangs::GANG1;
+use crate::globals::GW_ZONE;
+use crate::gangs::RADAR_BLIP;
+use crate::misc::NUM_ROAD_BLOCKS;
+use crate::misc::GENERATE_DYNAMIC_ROAD_BLOCKS;
+use sa_core::timer::FRAME_COUNTER;
+use crate::cargen::SPECIAL_PLATES;
 
 
-/// Globals owned by this module: none.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `LastTimeInArea`
+    pub(crate) static GW_LAST_SEEN @ 0x96AB54: u32 = 0;
+}
 
 use sa_core::bindings::display_script_stat_update_message;
 use sa_world::bindings::matrix_dtor;
@@ -75,26 +92,26 @@ pub fn gang_wars_update() {
     if CUTSCENE_PROCESSING.get() != 0 {
         return;
     }
-    if g::<u8>(0xB7CB4C).read() == 0x38 {
+    if FRAME_COUNTER.ptr().cast::<u8>().read() == 0x38 {
         update_territory_under_control_percentage();
     }
     if GANG_WARS_ACTIVE.get() == 0 || is_coop_game_going_on() != 0 {
         return;
     }
-    let t = x(g::<f32>(GW_PROVOCATION_TIMER).read()).fsub(x(g::<f32>(TIME_STEP).read()).fmul_m(fbits(0x3A03126F)));
+    let t = x(PROVOCATION.get()).fsub(x(g::<f32>(TIME_STEP).read()).fmul_m(fbits(0x3A03126F)));
     if le_or_nan(x(0.0), t) {
-        g::<f32>(GW_PROVOCATION_TIMER).write(t.to_f32());
+        PROVOCATION.set(t.to_f32());
     } else {
-        g::<u32>(GW_PROVOCATION_TIMER).write(0);
+        PROVOCATION.ptr().cast::<u32>().write(0);
     }
     gang_war_offensive();
-    if g::<u32>(GW_STATE).read() != 0 {
+    if STATE.ptr().cast::<u32>().read() != 0 {
         gang_war_presence();
     }
-    if (g::<u32>(GW_STATE).read() != 0 || gang_war_cap_wanted())
-        && !gt(x(g::<f32>(GW_TIME_TILL_NEXT_ATTACK).read()), x(30000.0))
+    if (STATE.ptr().cast::<u32>().read() != 0 || gang_war_cap_wanted())
+        && !gt(x(TIME_TILL_NEXT_ATTACK.get()), x(30000.0))
     {
-        g::<u32>(GW_TIME_TILL_NEXT_ATTACK).write(0x46EA_6000);
+        TIME_TILL_NEXT_ATTACK.ptr().cast::<u32>().write(0x46EA_6000);
     }
     gang_war_defensive();
     gang_war_blip_and_streaming();
@@ -118,7 +135,7 @@ fn gang_war_message(key: u32, brief: u32) {
 
 /// `max(ferocity + k, 0)` as the bytes compute it (`setl; dec; and`).
 fn ferocity_plus(k: i32) -> i32 {
-    let v = g::<i32>(GW_FEROCITY).read().wrapping_add(k);
+    let v = GW_FEROCITY.get().wrapping_add(k);
     if v < 0 { 0 } else { v }
 }
 
@@ -130,13 +147,13 @@ fn ferocity_plus(k: i32) -> i32 {
 fn gang_war_offensive() {
     let now = || g::<u32>(TIME_MS).read();
     let set_state = |s: u32| {
-        g::<u32>(GW_STATE).write(s);
-        g::<u32>(GW_LAST_STATE_TIME).write(now());
+        STATE.ptr().cast::<u32>().write(s);
+        TIME_STARTED.set(now());
     };
-    let after_10s = || now() > g::<u32>(GW_LAST_STATE_TIME).read().wrapping_add(10_000);
-    match g::<u32>(GW_STATE).read() {
+    let after_10s = || now() > TIME_STARTED.get().wrapping_add(10_000);
+    match STATE.ptr().cast::<u32>().read() {
         0 => {
-            if gt(x(g::<f32>(GW_PROVOCATION_TIMER).read()), x(fbits(0x40066666))) {
+            if gt(x(PROVOCATION.get()), x(fbits(0x40066666))) {
                 start_offensive_gang_war_o();
             }
         }
@@ -176,7 +193,7 @@ fn gang_war_in_zone() -> bool {
         let mut t = [0f32; 3];
         x(find_player_coors(GPtr::from_raw(t.as_mut_ptr()), -1).wrapping_index(i as i32).read())
     };
-    let bound = |off: isize| xi(i32::from(rd::<i16>(g::<GPtr<u8>>(GW_ZONE).read(), off)));
+    let bound = |off: isize| xi(i32::from(rd::<i16>(GW_ZONE.get(), off)));
     let low_ok = |off: isize, i: isize| {
         let pv = p(i);
         !bound(off).fsub_m(50.0).fcom(pv).test_parity(0x41)
@@ -195,15 +212,15 @@ fn gang_war_presence() {
     let inside = gang_war_in_zone();
     let now = g::<u32>(TIME_MS).read();
     if (sa_core::game::CURR_AREA.get() as u32) != 0 || inside {
-        g::<u32>(GW_LAST_SEEN).write(now);
+        GW_LAST_SEEN.set(now);
         return;
     }
-    let seen = g::<u32>(GW_LAST_SEEN).read();
+    let seen = GW_LAST_SEEN.get();
     let d = now.wrapping_sub(seen);
     let dp = sa_core::timer::PREV_TIME_MS.get().wrapping_sub(seen);
     if d > 30_000 {
-        g::<u32>(GW_STATE).write(0);
-        g::<u32>(GW_PROVOCATION_TIMER).write(0);
+        STATE.ptr().cast::<u32>().write(0);
+        PROVOCATION.ptr().cast::<u32>().write(0);
         release_peds_in_attack_wave(1, 0);
         release_cars_in_attack_wave_o();
         fill_zones_with_gang_colours(0);
@@ -221,7 +238,7 @@ fn fild_unsigned(v: i32) -> X87 {
 /// `CalculateTimeTillNextAttack()`'s EAX as an unsigned float into `TimeTillNextAttack`.
 fn store_next_attack_time() {
     let v = calculate_time_till_next_attack_o() as u32 as i32;
-    g::<f32>(GW_TIME_TILL_NEXT_ATTACK).write(fild_unsigned(v).to_f32());
+    TIME_TILL_NEXT_ATTACK.set(fild_unsigned(v).to_f32());
 }
 
 /// `_ftol(TimeStep * 0.02 * k)`.
@@ -231,8 +248,8 @@ fn step_ms(k: f32) -> i32 {
 
 /// `timer += step_ms(-1000)`; true when the sum is negative (`jns`).
 fn defence_timer_runs_out() -> bool {
-    let v = g::<i32>(GW_DEFENCE_TIMER).read().wrapping_add(step_ms(-1000.0));
-    g::<i32>(GW_DEFENCE_TIMER).write(v);
+    let v = FIGHT_TIMER.ptr().cast::<i32>().read().wrapping_add(step_ms(-1000.0));
+    FIGHT_TIMER.ptr().cast::<i32>().write(v);
     v < 0
 }
 
@@ -244,7 +261,7 @@ fn defence_timer_runs_out() -> bool {
 /// the peds released; else when the timer runs out: a new attack time, `GW_SLOW`, the enemy gains three times the
 /// released peds, stat 0x44 - 30.
 fn gang_war_defensive() {
-    match g::<u32>(GW_STATE2).read() {
+    match STATE2.ptr().cast::<u32>().read() {
         0 => {
             if is_player_on_a_mission() != 0 || crate::gangs::TRAINING_MISSION.get() != 0 {
                 return;
@@ -254,15 +271,15 @@ fn gang_war_defensive() {
             {
                 return;
             }
-            if g::<u32>(GW_STATE).read() == 0 {
+            if STATE.ptr().cast::<u32>().read() == 0 {
                 let mut f = fild_unsigned(step_ms(1000.0));
                 if (sa_world::world::common::WEATHER_REGION.get() as u16) != 1 {
                     f = f.fmul_m(fbits(0x3D75C28F));
                 }
-                let t = x(g::<f32>(GW_TIME_TILL_NEXT_ATTACK).read()).fsub(f);
-                g::<f32>(GW_TIME_TILL_NEXT_ATTACK).write(t.to_f32());
+                let t = x(TIME_TILL_NEXT_ATTACK.get()).fsub(f);
+                TIME_TILL_NEXT_ATTACK.set(t.to_f32());
             }
-            if !ge_or_nan(x(g::<f32>(GW_TIME_TILL_NEXT_ATTACK).read()), x(0.0)) {
+            if !ge_or_nan(x(TIME_TILL_NEXT_ATTACK.get()), x(0.0)) {
                 start_defensive_gang_war_o();
             }
         }
@@ -275,8 +292,8 @@ fn gang_war_defensive() {
             let dy = x(rd::<f32>(r, 4));
             if !ge_or_nan(dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt(), x(70.0)) {
                 if create_defending_group_o(0) != 0 {
-                    g::<i32>(GW_DEFENCE_TIMER).write(g::<i32>(GW_DEFENCE_TIMER).read().wrapping_add(30_000));
-                    g::<u32>(GW_STATE2).write(2);
+                    FIGHT_TIMER.ptr().cast::<i32>().write(FIGHT_TIMER.ptr().cast::<i32>().read().wrapping_add(30_000));
+                    STATE2.ptr().cast::<u32>().write(2);
                 }
                 return;
             }
@@ -284,15 +301,15 @@ fn gang_war_defensive() {
                 return;
             }
             gang_war_message(0x859938, 0x859938);
-            g::<u32>(GW_STATE2).write(0);
-            make_enemy_gain_influence_in_zone_o(g::<i32>(GW_GANG1).read(), 0x1E);
+            STATE2.ptr().cast::<u32>().write(0);
+            make_enemy_gain_influence_in_zone_o(GANG1.get(), 0x1E);
             fill_zones_with_gang_colours(0);
             store_next_attack_time();
             decrement_stat(0x44, 30f32.to_bits());
         }
         2 => {
             if attack_wave_overcome_o() != 0 {
-                g::<u32>(GW_STATE2).write(0);
+                STATE2.ptr().cast::<u32>().write(0);
                 store_next_attack_time();
                 gang_war_message(0x85994C, 0x85994C);
                 strengthen_player_influence_in_zone_o(10);
@@ -303,11 +320,11 @@ fn gang_war_defensive() {
             if !defence_timer_runs_out() {
                 return;
             }
-            g::<u32>(GW_STATE2).write(0);
+            STATE2.ptr().cast::<u32>().write(0);
             store_next_attack_time();
             gang_war_message(0x859940, 0x859940);
             let n = release_peds_in_attack_wave(1, 0);
-            make_enemy_gain_influence_in_zone_o(g::<i32>(GW_GANG1).read(), n.wrapping_mul(3));
+            make_enemy_gain_influence_in_zone_o(GANG1.get(), n.wrapping_mul(3));
             fill_zones_with_gang_colours(0);
             decrement_stat(0x44, 30f32.to_bits());
         }
@@ -320,14 +337,14 @@ fn gang_war_defensive() {
 /// else blinking (`ChangeBlipDisplay` 0 / 2 by bit 7..10 of the time, slower as the timer grows). During a defensive
 /// war, the player within 150 (2D) of its start streams the gang models once (0x96AB92); farther away clears the flag.
 fn gang_war_blip_and_streaming() {
-    let blip = g::<i32>(GW_RADAR_BLIP).read();
+    let blip = RADAR_BLIP.get();
     if blip != 0 {
-        let s2 = g::<u32>(GW_STATE2).read();
+        let s2 = STATE2.ptr().cast::<u32>().read();
         if s2 == 0 || s2 == 2 {
             clear_blip_call(blip);
-            g::<u32>(GW_RADAR_BLIP).write(0);
+            RADAR_BLIP.ptr().cast::<u32>().write(0);
         } else {
-            let d = g::<i32>(GW_DEFENCE_TIMER).read();
+            let d = FIGHT_TIMER.ptr().cast::<i32>().read();
             let cl = if d > 120_000 {
                 10
             } else if d > 60_000 {
@@ -341,7 +358,7 @@ fn gang_war_blip_and_streaming() {
             change_blip_display(blip, disp);
         }
     }
-    if g::<u32>(GW_STATE2).read() == 0 {
+    if STATE2.ptr().cast::<u32>().read() == 0 {
         return;
     }
     let mut t = [0f32; 3];
@@ -364,28 +381,6 @@ fn gang_war_blip_and_streaming() {
 const TIME_STEP: usize = 0xB7CB5C;
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIME_MS: usize = 0xB7CB84;
-/// `CGangWars::TimeTillNextAttack` (0x96AB48, float)
-const GW_TIME_TILL_NEXT_ATTACK: usize = 0x96AB48;
-/// `CGangWars::State2` (defensive war, 0x96AB4C)
-const GW_STATE2: usize = 0x96AB4C;
-/// The defensive war's timer (0x96AB44, int32)
-const GW_DEFENCE_TIMER: usize = 0x96AB44;
-/// The time the player was last seen in the fought-over zone (0x96AB54)
-const GW_LAST_SEEN: usize = 0x96AB54;
-/// The offensive war's ferocity (0x96AB58)
-const GW_FEROCITY: usize = 0x96AB58;
-/// The provocation timer (0x96AB5C, float)
-const GW_PROVOCATION_TIMER: usize = 0x96AB5C;
-/// The time of the offensive war's last state change (0x96AB60)
-const GW_LAST_STATE_TIME: usize = 0x96AB60;
-/// `CGangWars::State` (offensive war, 0x96AB64)
-const GW_STATE: usize = 0x96AB64;
-/// `CGangWars::Gang1` (0x96AB84)
-const GW_GANG1: usize = 0x96AB84;
-/// The zone fought over (0x96AB88; its int16 bounds +0x10 / +0x12 / +0x16 / +0x18)
-const GW_ZONE: usize = 0x96AB88;
-/// `CGangWars::RadarBlip` (0x96AB98)
-const GW_RADAR_BLIP: usize = 0x96AB98;
 /// The player's position at the start of a defensive war (0x96ABC8)
 const GW_START_COORS: usize = 0x96ABC8;
 
@@ -437,11 +432,6 @@ use sa_world::bindings::{process_line_of_sight, vector_add, vector_scale, vector
 
 /// `CRoadBlocks::InOrOut[325]` (0xA43438)
 const IN_OR_OUT: usize = 0xA43438;
-/// `CRoadBlocks::NumRoadBlocks` (0xA43580; the loop bound reads it through the no-CD protection's obfuscated pointer
-/// at 0x402033, which decodes to this address)
-const NUM_ROAD_BLOCKS: usize = 0xA43580;
-/// `CRoadBlocks::bGenerateDynamicRoadBlocks` (0xA43584)
-const GENERATE_DYNAMIC: usize = 0xA43584;
 /// `CRoadBlocks::RoadBlockNodes[325]` (0xA435A0, `CNodeAddress`: area in the low word, node in the high word)
 const ROAD_BLOCK_NODES: usize = 0xA435A0;
 /// `CRoadBlocks::aScriptRoadBlocks[16]` (0xA43AB8, stride 0x1C: corner A +0, corner B +0xC, active +0x18, safe to create
@@ -507,7 +497,7 @@ pub fn generate_road_blocks() {
     if rd::<u16>(find_player_wanted(-1), 0x1C) != 0 && !find_player_vehicle(-1, 0).is_null() {
         dynamic_road_blocks();
     } else {
-        g::<u8>(GENERATE_DYNAMIC).write(0);
+        GENERATE_DYNAMIC_ROAD_BLOCKS.set(0);
     }
     script_road_block();
     matrix_dtor(GPtr::from_raw(m1.as_mut_ptr()).cast());
@@ -518,7 +508,7 @@ pub fn generate_road_blocks() {
 /// `bGenerateDynamicRoadBlocks`; each frame handles the sixteenth `[(F & 15) * 325 / 16, ((F & 15) + 1) * 325 / 16)` of
 /// the nodes, capped by `NumRoadBlocks` (re-read every iteration).
 fn dynamic_road_blocks() {
-    if g::<u8>(GENERATE_DYNAMIC).read() == 0 {
+    if GENERATE_DYNAMIC_ROAD_BLOCKS.get() == 0 {
         for k in 0..0x145 {
             g::<u8>(IN_OR_OUT + k).write(1);
         }
@@ -526,9 +516,9 @@ fn dynamic_road_blocks() {
     let f = (sa_core::timer::FRAME_COUNTER.get() & 0xF) as i32 * 0x145;
     let mut i = f / 16;
     let hi = (f + 0x145) / 16;
-    g::<u8>(GENERATE_DYNAMIC).write(1);
+    GENERATE_DYNAMIC_ROAD_BLOCKS.set(1);
     loop {
-        let n = g::<i32>(NUM_ROAD_BLOCKS).read();
+        let n = NUM_ROAD_BLOCKS.get();
         if i >= n.min(hi) {
             break;
         }
@@ -608,7 +598,7 @@ fn road_block_node(i: usize) {
 /// match, and the block across the node is made only for the index `NumRoadBlocks`.
 fn join_node(i: usize, main: GPtr<u8>, width: f32, dir: &mut V3) {
     let mut j = 0usize;
-    while (j as i32) < g::<i32>(NUM_ROAD_BLOCKS).read() {
+    while (j as i32) < NUM_ROAD_BLOCKS.get() {
         if j != i && try_join(j, main, width, dir) {
             return;
         }
@@ -884,7 +874,7 @@ pub fn darkel_draw_messages() {
             (left % 60000) / 1000,
         );
         ascii_to_gxt_char(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), g::<u8>(0xC1B100));
-        if left > 0xFA0 || g::<u8>(0xB7CB4C).read() & 1 != 0 {
+        if left > 0xFA0 || FRAME_COUNTER.ptr().cast::<u8>().read() & 1 != 0 {
             font_print_string(darkel_text_x(), y0, g::<u8>(0xC1B100));
         }
     }
@@ -1186,7 +1176,7 @@ impl CarGenerator {
             let mut plate = [0u8; 16];
             let pp = GPtr::<u8>::from_raw(plate.as_mut_ptr());
             let index = (self.ptr().addr() as u32).wrapping_sub(0xC27AD0) >> 5;
-            special_plate_find(g(0xC279D8), index, pp);
+            special_plate_find(SPECIAL_PLATES.ptr().cast(), index, pp);
             if plate[0] != 0 && rd::<u32>(model_info(model), 0x24) != 0 {
                 set_custom_car_plate_text(model_info(model), pp);
             }

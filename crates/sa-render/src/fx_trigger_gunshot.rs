@@ -20,10 +20,10 @@ use sa_world::world::common::CAM_VECTOR;
 use sa_core::views::Entity;
 use sa_core::view::View;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_stream::modelinfo::weapon::STR_GUNFLASH;
 
 /// `g_fxMan` (0xA9AE80); the effect names "gunflash" (0x85A728) and "gunsmoke" (0x85A71C).
 const FX_MAN: usize = 0xA9_AE80;
-const GUNFLASH: u32 = 0x85_A728;
 const GUNSMOKE: u32 = 0x85_A71C;
 
 /// `Fx_c::TriggerGunshot(CEntity* entity, CVector& origin, CVector& target, bool doGunflash)` (0x4A0DE0, thiscall,
@@ -79,7 +79,7 @@ pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: Entity, origin: GPtr<u8>, targ
     };
     if !parent.is_null() {
         let pp = GPtr::from_raw(point.as_mut_ptr()).cast::<u8>();
-        let names: &[u32] = if gunflash as u8 != 0 { &[GUNFLASH, GUNSMOKE] } else { &[GUNSMOKE] };
+        let names: &[u32] = if gunflash as u8 != 0 { &[STR_GUNFLASH.ptr().addr() as u32, GUNSMOKE] } else { &[GUNSMOKE] };
         for &name in names {
             let s = fx_create_system(fx, GPtr::from_addr(name as usize), pp, parent, 0);
             if !s.is_null() {

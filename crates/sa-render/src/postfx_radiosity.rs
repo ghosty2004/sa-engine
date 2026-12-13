@@ -12,12 +12,18 @@ use crate::common::{g, rd, x, xi};
 use sa_core::bindings::rw_im2d_render_primitive;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::rdata::ONE;
+use crate::posteffects::RASTER_FRONT_BUFFER;
 
 sa_core::globals! {
     list GLOBALS;
     pub static LINEAR_FILTER @ 0x8D510A: u8 = 1;
     pub static STRIP_COPY_MODE @ 0x8D510B: u8 = 1;
     pub static DEBUG @ 0xC402CD: u8 = 0;
+    /// `m_RadiosityFilterUCorrection`
+    pub(crate) static FILTER_U_CORRECTION @ 0x8D511C: i32 = 2;
+    /// `m_RadiosityFilterVCorrection`
+    pub(crate) static FILTER_V_CORRECTION @ 0x8D5120: i32 = 2;
 }
 
 
@@ -27,12 +33,8 @@ orig! {
 }
 
 const CAMERA: usize = 0xC1_703C;
-const FRONT_BUFFER: usize = 0xC4_02D8;
-const FILTER_U_CORRECTION: usize = 0x8D_511C;
-const FILTER_V_CORRECTION: usize = 0x8D_5120;
 const PIXELS_X: usize = 0xC4_0314;
 const PIXELS_Y: usize = 0xC4_0318;
-const ONE: usize = 0x85_8624;
 /// The Im2D vertex buffer (0x1C-byte vertices: x, y, z, rhw, colour, u, v) and its vertex count.
 const VERTS: usize = 0xC5_F958;
 const NVERTS: usize = 0xC4_B950;
@@ -56,7 +58,7 @@ fn put(n: i32, off: usize, v: f32) {
 }
 
 fn rhw() -> f32 {
-    x(g::<f32>(ONE).read()).fdiv_m(rd::<f32>(g::<GPtr<u8>>(CAMERA).read(), 0x80)).to_f32()
+    x(ONE.get()).fdiv_m(rd::<f32>(g::<GPtr<u8>>(CAMERA).read(), 0x80)).to_f32()
 }
 
 /// `a / b` of two integers loaded with `fild`.
@@ -110,7 +112,7 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
     rs(0xE, 0);
     rs(6, 1);
     rs(8, 0);
-    rs(1, g::<u32>(FRONT_BUFFER).read());
+    rs(1, RASTER_FRONT_BUFFER.get());
     rs(0xC, 0);
     rs(0xA, 5);
     rs(0xB, 6);
@@ -134,14 +136,14 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
     rs(6, 1);
     if filter_passes > 0 {
         rs(9, 2);
-        let raster = g::<GPtr<u8>>(FRONT_BUFFER).read();
+        let raster = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
         for _ in 0..filter_passes {
             let (pw, ph) = (w, h);
             w /= 2;
             h /= 2;
             add_pass(
-                ratio(gi(FILTER_U_CORRECTION), rd(raster, 0xC)),
-                ratio(gi(FILTER_V_CORRECTION), rd(raster, 0x10)),
+                ratio(FILTER_U_CORRECTION.get(), rd(raster, 0xC)),
+                ratio(FILTER_V_CORRECTION.get(), rd(raster, 0x10)),
                 ratio(pw, rd(raster, 0xC)),
                 ratio(ph, rd(raster, 0x10)),
                 (w + 1) as f32,
@@ -174,7 +176,7 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
         } else {
             intensity << 24
         };
-        let raster = g::<GPtr<u8>>(FRONT_BUFFER).read();
+        let raster = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
         for _ in 0..render_passes {
             add_pass(0.0, 0.0, ratio(w, rd(raster, 0xC)), ratio(h, rd(raster, 0x10)), screen_w as f32, screen_h as f32, colour);
         }

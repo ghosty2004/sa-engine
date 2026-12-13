@@ -26,25 +26,24 @@ use sa_world::bindings::ped_say;
 use sa_world::bindings::vector_sub;
 use crate::views::EventHandler;
 use sa_core::rdata::ZERO;
+use sa_core::rdata::ZERO_POINT_33;
+use sa_core::rdata::EIGHT_AT_86F828;
+use crate::globals::K_ROUTE_RADIUS;
+use crate::globals::K_ROUTE_SLOW;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
 
-/// `g_ikChainMan`
-const IK_CHAIN_MANAGER: usize = 0xC15448;
 /// "CompPedCollPlayerResp"
 const S_COMP_PED_COLL_PLAYER_RESP: u32 = 0x85BA70;
 /// The player group's membership (`CPedGroups::ms_groups[0]` + 8)
 const PLAYER_GROUP_MEMBERSHIP: usize = 0xC09928;
 /// 0.25 / 0.33 (f32) and 0.66 (a double, compared as `fcomp qword`)
 const K_LOOK_CHANCE: usize = 0x858C84;
-const K_LOOK_ONLY: usize = 0x85AD74;
 const K_SAY_F64: usize = 0x85BA68;
 const K_RADIUS_PAD: usize = 0x858B1C;
-const K_FOLLOW_DIST: usize = 0x86F828;
-const K_ROUTE_RADIUS: usize = 0x86FC98;
-const K_ROUTE_SLOW: usize = 0x86FC9C;
 
 use sa_core::field::gf;
 
@@ -71,7 +70,7 @@ fn say(this: GPtr<u8>) {
 }
 
 fn look_at(this: GPtr<u8>, player: GPtr<u8>) {
-    ik_look_at(GPtr::from_addr(IK_CHAIN_MANAGER), GPtr::from_addr(S_COMP_PED_COLL_PLAYER_RESP as usize), ped(this), player, 2000, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
+    ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_COMP_PED_COLL_PLAYER_RESP as usize), ped(this), player, 2000, 5, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
 }
 
 /// `CTaskComplexEvasiveStep(player, &dir)` with `dir = (-forward.y, forward.x, 0)` of the player's matrix, normalised.
@@ -124,7 +123,7 @@ fn follow(this: GPtr<u8>, t: &Tasks) -> Follow {
         wr::<f32>(t.t384, 0x18, f32_of(x(dist).fadd_m(gf(K_RADIUS_PAD))));
     }
     seek_set_move_state_radius(t.seek, f32_of(x(dist).fadd_m(gf(K_RADIUS_PAD))));
-    if !x(dist).fcom(x(gf(K_FOLLOW_DIST))).test_parity(0x05) {
+    if !x(dist).fcom(x(EIGHT_AT_86F828.get())).test_parity(0x05) {
         for (i, c) in v.iter().enumerate() {
             wr::<u32>(t.follower, 0x20 + 4 * i as isize, *c);
         }
@@ -210,7 +209,7 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
                     && !X87::from_f64_exact(general_random_float_in_range(0.0, 1.0).to_f64()).fcom(x(gf(K_LOOK_CHANCE))).test_parity(0x05)
                 {
                     let r = X87::from_f64_exact(general_random_float_in_range(0.0, 1.0).to_f64());
-                    if !r.fcom(x(gf(K_LOOK_ONLY))).test_parity(0x05) {
+                    if !r.fcom(x(ZERO_POINT_33.get())).test_parity(0x05) {
                         look_at(this, player);
                     } else if !r.fcom(X87::from_f64_exact(g::<f64>(K_SAY_F64).read())).test_parity(0x05) {
                         say(this);
@@ -249,7 +248,7 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
                 let rp: GPtr<u8> = GPtr::from_raw(route.as_mut_ptr()).cast();
                 geometry_compute_route_round_entity_bbox(ped(this), player, simplest.byte_add(0xC), rp, 0);
                 result = new_task(0x3C, |t| {
-                    follow_point_route_ctor(t, 4, rp, 0, g::<u32>(K_ROUTE_RADIUS).read(), g::<u32>(K_ROUTE_SLOW).read(), 0, 1, 1)
+                    follow_point_route_ctor(t, 4, rp, 0, K_ROUTE_RADIUS.get(), K_ROUTE_SLOW.get(), 0, 1, 1)
                 });
                 big_group = false;
             }

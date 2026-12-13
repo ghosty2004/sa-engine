@@ -8,11 +8,10 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 
 use crate::common::*;
+use sa_core::rdata::HUNDRED;
 
 /// `CTaskSimpleThrowProjectile::FinishAnimThrowProjectileCB`
 const THROW_CB: u32 = 0x61F890;
-/// The near-throw distance² (0x858628)
-const K_NEAR_SQ: usize = 0x858628;
 
 use sa_world::bindings::anim_blend_animation;
 use sa_anim::bindings::assoc_set_finish_callback;
@@ -36,7 +35,7 @@ use sa_core::rdata;
 fn far(a: GPtr<u8>, b: GPtr<u8>) -> bool {
     let d = |o: isize| x(rd::<f32>(a, o)).fsub_m(rd::<f32>(b, o));
     let (dx, dy, dz) = (d(0), d(4), d(8));
-    !dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fcom(x(g::<f32>(K_NEAR_SQ).read())).test_any(0x41)
+    !dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fcom(x(HUNDRED.get())).test_any(0x41)
 }
 
 #[hook]

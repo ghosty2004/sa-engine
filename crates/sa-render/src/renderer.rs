@@ -20,6 +20,7 @@ use sa_core::views::Physical;
 use sa_core::shared_globals::CAM_ENTITY;
 use sa_stream::globals::RENDERER_FLAG_B745C1;
 use sa_stream::globals::RENDERER_LOADING_PRIORITY;
+use sa_world::globals::FIRST_PERSON_RUN;
 
 sa_core::globals! {
     list GLOBALS;
@@ -40,16 +41,16 @@ sa_core::globals! {
     pub static LOW_LOD_DIST_SCALE @ 0x8CD804: f32 = 1.0;
     /// `CRenderer::ms_vecCameraPosition` (CVector).
     pub static CAMERA_POSITION @ 0xB76870: u8 = 0;
+    /// `ms_aInVisibleEntityPtrs`
+    pub(crate) static INVISIBLE_ENTITY_PTRS @ 0xB745D8: GPtr<u8> = GPtr::NULL;
+    /// `ms_aVisibleLodPtrs`
+    pub(crate) static VISIBLE_LOD_PTRS @ 0xB748F8: GPtr<u8> = GPtr::NULL;
+    /// `ms_aVisibleEntityPtrs`
+    pub(crate) static VISIBLE_ENTITY_PTRS @ 0xB75898: GPtr<u8> = GPtr::NULL;
 }
 
-/// `CRenderer::ms_aVisibleLodPtrs` (CEntity*[1000]).
-pub const VISIBLE_LOD_PTRS: usize = 0xB748F8;
-/// `CRenderer::ms_aVisibleEntityPtrs` (CEntity*[1000]).
-pub const VISIBLE_ENTITY_PTRS: usize = 0xB75898;
 /// `CRenderer::ms_aVisibleSuperLodPtrs` (CEntity*[50]).
 pub const VISIBLE_SUPER_LOD_PTRS: usize = 0xB74830;
-/// `CRenderer::ms_aInVisibleEntityPtrs` (CEntity*[150]).
-pub const INVISIBLE_ENTITY_PTRS: usize = 0xB745D8;
 /// `CRenderer::GetLodRenderListBase()` result.
 pub const LOD_RENDER_LIST_BASE: u32 = 0xC8E0E0;
 /// `CRenderer::GetLodDontRenderListBase()` result.
@@ -303,11 +304,11 @@ pub fn add_entity_to_render_list(e: Entity, dist: u32) {
     }
     if e.num_lod_children().read() > 0 && e.flags().read().bits() & 0x10_0000 == 0 {
         let n = NO_OF_VISIBLE_LODS.get();
-        g::<GPtr<u8>>(VISIBLE_LOD_PTRS).wrapping_index(n).write(e.into());
+        VISIBLE_LOD_PTRS.ptr().wrapping_index(n).write(e.into());
         NO_OF_VISIBLE_LODS.set(n.wrapping_add(1));
     } else {
         let n = NO_OF_VISIBLE_ENTITIES.get();
-        g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(n).write(e.into());
+        VISIBLE_ENTITY_PTRS.ptr().wrapping_index(n).write(e.into());
         NO_OF_VISIBLE_ENTITIES.set(n.wrapping_add(1));
     }
 }
@@ -521,10 +522,10 @@ pub fn process_lod_render_lists() {
 #[hook(addr = 0x553910, conv = cdecl, name = "CRenderer::PreRender", expect = "A1 40 68 B7 00")]
 pub fn pre_render() {
     for (count, arr) in [
-        (&NO_OF_VISIBLE_LODS, VISIBLE_LOD_PTRS),
-        (&NO_OF_VISIBLE_ENTITIES, VISIBLE_ENTITY_PTRS),
+        (&NO_OF_VISIBLE_LODS, VISIBLE_LOD_PTRS.ptr().addr()),
+        (&NO_OF_VISIBLE_ENTITIES, VISIBLE_ENTITY_PTRS.ptr().addr()),
         (&NO_OF_VISIBLE_SUPER_LODS, VISIBLE_SUPER_LOD_PTRS),
-        (&NO_OF_INVISIBLE_ENTITIES, INVISIBLE_ENTITY_PTRS),
+        (&NO_OF_INVISIBLE_ENTITIES, INVISIBLE_ENTITY_PTRS.ptr().addr()),
     ] {
         let mut i = 0i32;
         while i < count.get() {
@@ -559,7 +560,7 @@ pub fn render_roads() {
     set_ambient_colours();
     let mut i = 0i32;
     while i < NO_OF_VISIBLE_ENTITIES.get() {
-        let e = g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(i).read();
+        let e = VISIBLE_ENTITY_PTRS.ptr().wrapping_index(i).read();
         if etype(e) == 1 && rd::<u8>(model_info_of(e.into()), 0x13) & 1 != 0 {
             if is_vision_fx_active() != 0 {
                 filter_fx_store_and_set_day_night_balance();
@@ -613,7 +614,7 @@ pub fn render_everything_bar_roads() {
     }
     let mut i = 0i32;
     while i < NO_OF_VISIBLE_ENTITIES.get() {
-        let e = Entity::from(g::<GPtr<u8>>(VISIBLE_ENTITY_PTRS).wrapping_index(i).read());
+        let e = Entity::from(VISIBLE_ENTITY_PTRS.ptr().wrapping_index(i).read());
         i += 1;
         let t = etype(e.into());
         if t == 1 && rd::<u8>(model_info_of(e), 0x13) & 1 != 0 {
@@ -653,7 +654,7 @@ pub fn render_everything_bar_roads() {
     rw_camera_begin_update(rd::<GPtr<u8>>(g(SCENE_CAMERA), 0));
     let mut i = 0i32;
     while i < NO_OF_VISIBLE_LODS.get() {
-        render_one_non_road_call(g::<GPtr<u8>>(VISIBLE_LOD_PTRS).wrapping_index(i).read());
+        render_one_non_road_call(VISIBLE_LOD_PTRS.ptr().wrapping_index(i).read());
         i += 1;
     }
     rw_camera_end_update(rd::<GPtr<u8>>(g(SCENE_CAMERA), 0));
@@ -968,7 +969,7 @@ pub fn setup_entity_visibility(e: Entity, out: GPtr<f32>) -> i32 {
 /// without an atomic / clump-weapon model; the player's vehicle in first-person views is set aside as
 /// `m_pFirstPersonVehicle`.
 fn setup_entity_visibility_dynamic(e: Entity) -> i32 {
-    if e == find_player_vehicle(-1, 0) && rd::<u8>(g(0xB6EC20), 0) != 0 && REPLAY_MODE.get() != 1 {
+    if e == find_player_vehicle(-1, 0) && rd::<u8>(FIRST_PERSON_RUN.ptr().cast(), 0) != 0 && REPLAY_MODE.get() != 1 {
         let active = u32::from(CAMERA_ACTIVE_CAM.get());
         let dir = rd::<i32>(g(0xB6F1C4 + (active * 0x238) as usize), 0);
         let leaning = rd::<i32>(find_player_vehicle(-1, 0), 0x590) == 9
@@ -1212,7 +1213,7 @@ fn add_invisible_if_near(e: Entity) {
     }
     let n = NO_OF_INVISIBLE_ENTITIES.get();
     if n < 0x95 {
-        g::<GPtr<u8>>(INVISIBLE_ENTITY_PTRS).wrapping_index(n).write(e.into());
+        INVISIBLE_ENTITY_PTRS.ptr().wrapping_index(n).write(e.into());
         NO_OF_INVISIBLE_ENTITIES.set(n + 1);
     }
 }

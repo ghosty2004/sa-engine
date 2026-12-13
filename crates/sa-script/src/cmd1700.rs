@@ -13,6 +13,11 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_ai::globals::SEEK_B;
+use sa_ai::globals::SEEK_C;
+use sa_ai::globals::HEADING_A;
+use sa_ai::globals::HEADING_B;
+use sa_ai::globals::ACTIVE_SEQUENCE;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -465,7 +470,7 @@ pub fn process_commands_1700_to_1799(s: Scr, command: u32) -> i8 {
                 let t = new_task(0x30, |t| {
                     task_trigger_look_at_ctor(t, GPtr::NULL, time, u32::MAX, pos[0], pos[1], pos[2], 1, 0x3E80_0000, 0x3E8, 3)
                 });
-                let i = rd(0x8D2E98);
+                let i = ACTIVE_SEQUENCE.get();
                 sequence_add_task(GPtr::from_addr(0xC178F0u32.wrapping_add(i << 6) as usize), t);
             }
         }
@@ -610,7 +615,7 @@ pub fn process_commands_1700_to_1799(s: Scr, command: u32) -> i8 {
             collect(s, 4);
             let mut pos = [sp(1), sp(2), sp(3)];
             let t = new_task(0x28, |t| {
-                task_turn_to_face_ctor(t, GPtr::<u32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), rd(0x86FC7C), rd(0x86FC80))
+                task_turn_to_face_ctor(t, GPtr::<u32>::cast::<u8>(GPtr::from_raw(pos.as_mut_ptr())), HEADING_A.get(), HEADING_B.get())
             });
             give(s, sp(0) as i32, t, command);
         }
@@ -761,7 +766,7 @@ pub fn process_commands_1700_to_1799(s: Scr, command: u32) -> i8 {
             let o = object_at_ref(pool(OBJECT_POOL), spi(1));
             let (time, radius) = (sp(2), sp(3));
             let t = new_task(0x4C, |t| {
-                task_seek_entity_ctor(t, o, time, 0x3E8, f32::from_bits(radius), rd(0x859E30), rd(0x859E34), 1, 1)
+                task_seek_entity_ctor(t, o, time, 0x3E8, f32::from_bits(radius), SEEK_B.get(), SEEK_C.get(), 1, 1)
             });
             give(s, p as i32, t, command);
         }

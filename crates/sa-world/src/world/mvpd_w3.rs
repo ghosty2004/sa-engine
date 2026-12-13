@@ -19,6 +19,17 @@ use crate::bindings::entity_get_bound_centre_534290 as entity_get_bound_centre;
 use sa_core::bindings::calc_screen_coors_71da00 as calc_screen_coors_wh;
 use sa_core::views::Vector;
 use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::rdata::ONE_THOUSAND_SIX_HUNDRED;
+use sa_core::rdata::FOUR_AND_A_HALF;
+use crate::globals::DN_BALANCE;
+use sa_core::gameinit::DISABLED;
+use sa_core::shared_globals;
+use sa_core::shared_globals::ENTRY_EXIT_QUAD_TREE;
+use crate::globals::MP_ACTIVE;
+use crate::world::escalators::SJ_ACTIVE;
+use crate::world::escalators::SJ_TIMER;
+use sa_core::shared_globals::CURRENT_STORED_VALUE;
+use crate::globals::NUM_ACTIVE_OCCLUDERS;
 orig! {
     /// `CalcScreenCoors(const CVector&, CVector*)` (0x71DAB0, cdecl)
     fn calc_screen_coors(i: GPtr<u8>, o: GPtr<u8>) -> u8 = cdecl 0x71DAB0 => unported;
@@ -72,7 +83,7 @@ fn transform(m: GPtr<u8>, mut v: [f32; 3]) -> [f32; 3] {
 pub fn entity_is_entity_occluded(this: Entity) -> u8 {
     let mut c = [0f32; 3];
     entity_get_bound_centre(this.into(), GPtr::from_raw(&mut c).cast());
-    let n = || g::<i32>(0xC73CC0).read();
+    let n = || NUM_ACTIVE_OCCLUDERS.get();
     if n() == 0 {
         return 0;
     }
@@ -322,8 +333,8 @@ pub fn entry_exit_manager_update() {
         || rd::<u16>(pad_get_pad(0), 0x10E) != 0
         || game_logic_is_coop_game_going_on() != 0
         || REPLAY_MODE.get() == 1
-        || g::<u8>(0x96A7C8).read() != 0;
-    let tree = || g::<GPtr<u8>>(0x96A7D0).read();
+        || DISABLED.get() != 0;
+    let tree = || ENTRY_EXIT_QUAD_TREE.get();
     let cam_obj = GPtr::<u8>::from_addr(0xB6F028);
     if (EXIT_ENTER_STATE.get() as u32) == 0 {
         let mut list: u32 = 0;
@@ -367,7 +378,7 @@ pub fn entry_exit_manager_update() {
             let cp = cam_position();
             let a = x(rd::<f32>(sp, 4)).fsub_m(rd::<f32>(cp, 4));
             let b = x(rd::<f32>(sp, 0)).fsub_m(rd::<f32>(cp, 0));
-            if b.fmul(b).fadd(a.fmul(a)).fcom(x(g::<f32>(0x859600).read())).test_parity(5) {
+            if b.fmul(b).fadd(a.fmul(a)).fcom(x(ONE_THOUSAND_SIX_HUNDRED.get())).test_parity(5) {
                 continue;
             }
             wr::<f32>(sp, 8, x(rd::<f32>(sp, 8)).fadd_m(ONE.get()).to_f32());
@@ -376,7 +387,7 @@ pub fn entry_exit_manager_update() {
         single_list_flush(lp);
     }
     let ped = find_player_ped(-1);
-    let cur = g::<GPtr<u8>>(0x96A7D4);
+    let cur = MP_ACTIVE.ptr().cast::<GPtr<u8>>();
     if !cur.read().is_null() {
         if entry_exit_transition_finished(cur.read(), ped) != 0 {
             cur.write(GPtr::NULL);
@@ -405,7 +416,7 @@ pub fn entry_exit_manager_update() {
         node = rd::<GPtr<u8>>(node, 4);
     }
     if !found {
-        let st = g::<u32>(0x96A7CC);
+        let st = shared_globals::EXIT_ENTER_STATE.ptr().cast::<u32>();
         st.write(if st.read() == 3 { 4 } else { 0 });
     }
     single_list_flush(lp);
@@ -432,11 +443,6 @@ orig! {
     fn bounding_box_is_point_within(b: GPtr<u8>, p: GPtr<u8>) -> u8 = thiscall 0x49C300 => unported;
 }
 
-/// `CStuntJumpManager` statics: pool 0xA9A888, active jump 0xA9A88C, active flag 0xA9A890, hit-reward flag
-/// 0xA9A891, timer 0xA9A894, state 0xA9A898, jump count 0xA9A89C, completed count 0xA9A8A0.
-const SJ_ACTIVE: usize = 0xA9A88C;
-const SJ_TIMER: usize = 0xA9A894;
-
 /// `_ftol(timestep * 0.02 * 1000)`: the frame time in ms.
 fn frame_ms() -> i32 {
     ftol32(x(TIME_STEP.get()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()))
@@ -462,8 +468,8 @@ pub fn stunt_jump_manager_update() {
     let pinfo = GPtr::<u8>::from_addr(0xB7CD98 + 0x190 * PLAYER_IN_FOCUS.get() as usize);
     let veh = rd::<GPtr<u8>>(ped, 0x58C);
     let state = SJ_STATE.ptr();
-    let active = g::<GPtr<u8>>(SJ_ACTIVE);
-    let timer = g::<i32>(SJ_TIMER);
+    let active = SJ_ACTIVE.ptr().cast::<GPtr<u8>>();
+    let timer = SJ_TIMER.ptr().cast::<i32>();
     let text = GPtr::<u8>::from_addr(0xC1B340);
     let cam = GPtr::<u8>::from_addr(0xB6F028);
     match state.read() {
@@ -556,7 +562,7 @@ pub fn stunt_jump_manager_update() {
             let a = active.read();
             if SJ_HIT_REWARD.get() != 0 && rd::<u8>(a, 0x40) == 0 {
                 wr::<u8>(a, 0x40, 1);
-                let done = g::<i32>(0xA9A8A0);
+                let done = SJ_NUM_COMPLETED.ptr().cast::<i32>();
                 done.write(done.read().wrapping_add(1));
                 stats_increment_stat(0x91, 1.0);
                 let reward = if done.read() == SJ_NUM_JUMPS.get() { 10000 } else { rd::<i32>(active.read(), 0x3C) };
@@ -840,7 +846,7 @@ pub fn water_creature_manager_update(this: GPtr<u8>, dt: f32) {
         if water_level_get_water_depth(vp, GPtr::from_raw(&mut depth).cast(), GPtr::from_raw(&mut level).cast(), GPtr::NULL) == 0 {
             break 'spawn;
         }
-        if x(depth).fcom(x(g::<f32>(0x863214).read())).test_any(0x41) {
+        if x(depth).fcom(x(FOUR_AND_A_HALF.get())).test_any(0x41) {
             break 'spawn;
         }
         let id = wcm_get_random_water_creature_id(this);
@@ -1056,7 +1062,7 @@ pub fn cutscene_object_pre_render(this: CutsceneObject) {
     }
     shadow_manager_do_shadow_this_frame(GPtr::from_addr(0xC40350), this.into());
     if this.shadow_data().bits().read() == 0 {
-        let i = 4 * g::<u32>(0xB79FD0).read() as usize;
+        let i = 4 * CURRENT_STORED_VALUE.get() as usize;
         let t = |a: usize| g::<u32>(a + i).read();
         shadows_store_shadow_for_ped_object(this.into(), t(0xB79E90), t(0xB79E50), t(0xB79F90), t(0xB79F50), t(0xB79F10), t(0xB79ED0));
     }
@@ -1075,7 +1081,7 @@ pub fn cutscene_object_pre_render(this: CutsceneObject) {
         return;
     }
     let l = rd::<u8>(cpp, 0x25);
-    let b = x(g::<f32>(0x8D12C0).read());
+    let b = x(DN_BALANCE.get());
     let t = x(TIME_STEP.get()).fmul_m(ONE_TENTH.get());
     let kf = ONE_THIRTIETH.get();
     let one = ONE.get();

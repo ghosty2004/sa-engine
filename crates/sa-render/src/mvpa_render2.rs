@@ -11,10 +11,10 @@ use sa_core::game::SCENE_WORLD;
 use sa_core::timer::TIME_SCALE;
 use crate::views::{FxEmitter, PointLight, RealTimeShadow, ShadowCamera};
 use sa_core::view::View;
+pub use sa_pop::globals::DRUNKNESS;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static DRUNKNESS @ 0xC73C58: u32 = 0;
 }
 
 

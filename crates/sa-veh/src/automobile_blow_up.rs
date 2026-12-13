@@ -2,11 +2,11 @@
 //! reading aid (the bytes win).
 
 use sa_core::rdata::{HALF, TEN, THIRTEEN_HUNDREDTHS};
-use sa_core::views::{MatrixLink};
-use crate::views::{AutomobileFlags};
+use sa_core::views::MatrixLink;
+use crate::views::AutomobileFlags;
 use sa_core::view::View;
 use crate::views::{Automobile, Bike};
-use sa_core::views::{PhysicalFlags};
+use sa_core::views::PhysicalFlags;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -40,6 +40,7 @@ use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_world::world::cworld::PLAYER_IN_FOCUS;
 use sa_stream::views::ColModel;
+use sa_stream::globals::USE_NEWS_HELI;
 #[hook]
 impl Automobile {
     /// Passengers count bits, health and +0x4DE cleared; a 0.4 camera shake; occupants and peds
@@ -68,7 +69,7 @@ impl Automobile {
             stats_increment_stat(0x7D, f32_of(xi(v)));
         }
         if (self.model_index().read() as i16) == 0x1E8 {
-            g::<u8>(0xB7_CB8C).write(0);
+            USE_NEWS_HELI.set(0);
         }
         self.info().status().set(5);
         self.move_speed().z().write(f32_of(x(self.move_speed().z().read()).fadd_m(THIRTEEN_HUNDREDTHS.get())));
@@ -214,7 +215,7 @@ impl Automobile {
             }
         }
         if (self.model_index().read() as i16) == 0x1E8 {
-            g::<u8>(0xB7_CB8C).write(0);
+            USE_NEWS_HELI.set(0);
         }
         let detach = detach as u8 != 0;
         if !detach {

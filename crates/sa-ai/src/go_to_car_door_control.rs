@@ -33,6 +33,7 @@ use sa_core::view::View;
 use sa_world::views::Ped;
 use sa_world::views::PedFlags3;
 use sa_world::views::Vehicle;
+use sa_core::rdata::ZERO_POINT_010000001_AT_86EC40;
 impl TaskComplexGoToCarDoorAndStandStill {
     fn set_target(self, p: [u32; 3]) {
         for (k, c) in p.iter().enumerate() {
@@ -95,7 +96,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
                 let mut d = [0u32; 3];
                 vector_sub(vp(&mut d), self.target_pt().ptr(), vp(&mut p));
                 let len = X87::from_f64_exact(vector_magnitude(vp(&mut d)).to_f64());
-                if len.fcom(x(g::<f32>(0x86EC40).read())).test_any(0x41) {
+                if len.fcom(x(ZERO_POINT_010000001_AT_86EC40.get())).test_any(0x41) {
                     return self.sub_task().get().ptr();
                 }
                 self.set_target(p);

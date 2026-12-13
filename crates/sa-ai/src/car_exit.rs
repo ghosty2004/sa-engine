@@ -104,6 +104,8 @@ use sa_world::views::Vehicle;
 use sa_core::views::PhysicalFlags;
 use sa_core::views::MatrixLink;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::rdata::NINE_TWENTIETHS;
+use sa_core::rdata::ZERO_POINT_73333335;
 
 /// `CTaskSimpleCarGetOut::FinishAnimCarGetOutCB(assoc, data)` (0x647480, cdecl): `data->+0xC = 0` (the anim),
 /// `data->+8 = 1` (finished).
@@ -483,8 +485,8 @@ impl TaskSimpleCarJumpOut {
             let apply = a.is_null() || {
                 let t = x(AnimBlendAssociation::from(a).current_time().read());
                 let bike = Vehicle::from(v).kind().raw().read() == 9 || Vehicle::from(v).sub_kind().raw().read() == 2;
-                (t.fcom(x(g::<f32>(0x86F0E8).read())) == Cmp::Less && bike)
-                    || (t.fcom(x(g::<f32>(0x8631D0).read())) == Cmp::Less && Vehicle::from(v).kind().raw().read() == 0)
+                (t.fcom(x(ZERO_POINT_73333335.get())) == Cmp::Less && bike)
+                    || (t.fcom(x(NINE_TWENTIETHS.get())) == Cmp::Less && Vehicle::from(v).kind().raw().read() == 0)
             };
             if apply {
                 let ts = TIME_STEP.get();

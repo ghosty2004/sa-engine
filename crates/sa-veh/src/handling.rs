@@ -15,6 +15,9 @@ use sa_math::x87::X87;
 pub use sa_core::bindings::crt_strncpy as strncpy;
 pub use sa_core::bindings::handling_load_handling_data as load_handling_data;
 pub use sa_core::bindings::strncmp;
+use sa_core::shared_globals::STR_SECTION_DELIMS;
+use sa_core::gameinit::STR_DATA;
+use sa_core::gameinit::STR_THE_END;
 
 const VEHICLE_NAMES: usize = 0x8D3978;
 
@@ -179,7 +182,7 @@ fn atof32(s: GPtr<u8>) -> f32 {
 #[hook(addr = 0x5BD830, conv = thiscall, name = "cHandlingDataMgr::LoadHandlingData", expect = "81 EC FC 00 00 00 55 56",
        route = "L2", hazards = "uninit-locals", recs = "boot")]
 pub fn load_handling_data_port(this: GPtr<u8>) {
-    hd_set_dir(g::<u8>(0x86A784));
+    hd_set_dir(STR_DATA.ptr().cast::<u8>());
     let file = GPtr::<u8>::addr(hd_open_file(g::<u8>(0x86A964), g::<u8>(0x859C6C))) as u32;
     hd_set_dir(g::<u8>(0x858B54));
     let mut bike = GPtr::<u8>::NULL;
@@ -196,7 +199,7 @@ pub fn load_handling_data_port(this: GPtr<u8>) {
         if line.is_null() {
             break;
         }
-        if (0..9).all(|i| line.byte_add(i).read() == g::<u8>(0x86A958).byte_add(i).read()) {
+        if (0..9).all(|i| line.byte_add(i).read() == STR_THE_END.ptr().cast::<u8>().byte_add(i).read()) {
             break;
         }
         let c = line.read();
@@ -204,7 +207,7 @@ pub fn load_handling_data_port(this: GPtr<u8>) {
             continue;
         }
         let mut delims = [0u8; 4];
-        delims[0] = g::<u8>(0x85A510).read();
+        delims[0] = STR_SECTION_DELIMS.get();
         delims[1] = g::<u8>(0x85A511).read();
         delims[2] = g::<u8>(0x85A512).read();
         let dp = GPtr::<u8>::from_raw(delims.as_mut_ptr());

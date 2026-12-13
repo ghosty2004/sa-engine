@@ -77,6 +77,9 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     cutscene::GLOBALS,
     building::GLOBALS,
     statics::GLOBALS,
+    crate::globals::GLOBALS,
+    crate::cutscene_delete::GLOBALS,
+    crate::cutscene_memory::GLOBALS,
 ];
 
 use sa_core::hooks::total;

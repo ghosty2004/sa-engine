@@ -26,15 +26,17 @@ use sa_core::bindings::streaming_load_initial_peds;
 use sa_core::bindings::streaming_load_initial_weapons;
 use sa_core::bindings::streaming_request_model;
 use sa_core::bindings::call_remove_loaded_vehicle as streaming_remove_loaded_vehicle;
+use crate::globals::EVERYTHING_REMOVED;
+use crate::globals::PROCESS_CUTSCENE_ONLY;
 
-/// `CCutsceneMgr::ms_hasFileInfo`-like flag 0xB5F85C: set while everything is removed
-const EVERYTHING_REMOVED: usize = 0xB5F85C;
-/// The stashed weapon count (i32) and the weapon types / ammo arrays (13 dwords each)
-const NUM_WEAPONS: usize = 0xB5EB58;
+sa_core::globals! {
+    list GLOBALS;
+    /// `numPlayerWeaponsToRestore`
+    pub(crate) static NUM_WEAPONS @ 0xB5EB58: u32 = 0;
+}
+
 const WEAPON_AMMO: usize = 0xB5EB5C;
 const WEAPON_TYPES: usize = 0xB5EB90;
-/// Byte 0xB7CD6D set to 1 before the zone models go
-const STREAMING_FLAG: usize = 0xB7CD6D;
 /// `CStreaming::ms_aInfoForModel` (0x14 bytes each; +6 the flags)
 const STREAMING_INFO: usize = 0x8E4CC0;
 
@@ -54,7 +56,7 @@ use sa_core::field::rd32;
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "removes streamed models and collision; the player's weapons are stashed in globals")]
 pub fn cutscene_remove_everything() {
-    if gb(EVERYTHING_REMOVED).read() != 0 {
+    if EVERYTHING_REMOVED.get() != 0 {
         game_drastic_tidy_up_memory(1);
         return;
     }
@@ -62,7 +64,7 @@ pub fn cutscene_remove_everything() {
     let pos = GPtr::<f32>::cast::<u8>(find_player_coors(GPtr::<u8>::cast::<f32>(GPtr::from_raw(pos.as_mut_ptr()).cast()), -1));
     clear_exciting_stuff_from_area(pos, 120.0, 1);
     col_store_remove_all_collision();
-    gb(STREAMING_FLAG).write(1);
+    PROCESS_CUTSCENE_ONLY.set(1);
     streaming_remove_current_zones_models();
     while u8::from(streaming_remove_loaded_vehicle()) != 0 {}
     radar_remove_radar_sections();
@@ -72,7 +74,7 @@ pub fn cutscene_remove_everything() {
     }
     let player = find_player_ped(-1);
     ped_remove_weapon_anims(player, 0, -1000.0);
-    gu(NUM_WEAPONS).write(0);
+    NUM_WEAPONS.set(0);
     let mut n = 0usize;
     for slot in 0..13isize {
         let w = player.byte_add(0x5A0 + 0x1C * slot);
@@ -83,9 +85,9 @@ pub fn cutscene_remove_everything() {
             n += 1;
         }
     }
-    gu(NUM_WEAPONS).write(n as u32);
+    NUM_WEAPONS.set(n as u32);
     ped_clear_weapons(player);
-    gb(EVERYTHING_REMOVED).write(1);
+    EVERYTHING_REMOVED.set(1);
     game_drastic_tidy_up_memory(1);
 }
 
@@ -98,13 +100,13 @@ pub fn cutscene_remove_everything() {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "loads models synchronously and gives the player its stashed weapons")]
 pub fn cutscene_load_everything() {
-    gb(EVERYTHING_REMOVED).write(0);
+    EVERYTHING_REMOVED.set(0);
     streaming_load_initial_peds();
     streaming_load_initial_weapons();
     let player = find_player_ped(-1);
     let mut i = 0usize;
-    if gu(NUM_WEAPONS).read() as i32 <= 0 {
-        gu(NUM_WEAPONS).write(0);
+    if NUM_WEAPONS.get() as i32 <= 0 {
+        NUM_WEAPONS.set(0);
         return;
     }
     loop {
@@ -123,11 +125,11 @@ pub fn cutscene_load_everything() {
         }
         ped_give_weapon(player, (ty() as i32) as u32, gu(WEAPON_AMMO + 4 * i).read(), 1);
         i += 1;
-        if i as i32 >= gu(NUM_WEAPONS).read() as i32 {
+        if i as i32 >= NUM_WEAPONS.get() as i32 {
             break;
         }
     }
-    gu(NUM_WEAPONS).write(0);
+    NUM_WEAPONS.set(0);
 }
 
 /// `CCutsceneMgr::AddCutsceneHead(CObject*, int32)` (0x5B0380): returns 0 (the body is `xor eax, eax; ret`; three

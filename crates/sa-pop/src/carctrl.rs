@@ -16,6 +16,8 @@ use crate::population::{
 
 use sa_world::views::Vehicle;
 use sa_world::views::VehicleFlags;
+pub use sa_anim::globals::CAR_DENSITY_MULTIPLIER;
+pub use sa_world::globals::COUNT_DOWN_TO_CARS_AT_START;
 
 sa_core::globals! {
     list GLOBALS;
@@ -35,12 +37,8 @@ sa_core::globals! {
     pub static CAR_COUNTS @ 0x969098: [i32; 9] = [0; 9];
     /// `CCarCtrl::TimeNextMadDriverChaseCreated`
     pub static TIME_NEXT_MAD_DRIVER_CHASE_CREATED @ 0x9690BC: f32 = 0.0;
-    /// `CCarCtrl::CountDownToCarsAtStart`
-    pub static COUNT_DOWN_TO_CARS_AT_START @ 0x9690C0: u8 = 0;
     /// `CCarCtrl::bCarsGeneratedAroundCamera`
     pub static CARS_GENERATED_AROUND_CAMERA @ 0x9690C1: u8 = 0;
-    /// `CCarCtrl::CarDensityMultiplier`
-    pub static CAR_DENSITY_MULTIPLIER @ 0x8A5B20: f32 = 1.0;
     /// `CCarCtrl::bAllowEmergencyServicesToBeCreated`
     pub static ALLOW_EMERGENCY_SERVICES @ 0x8A5B28: u8 = 1;
     /// `CCarCtrl::bCarIsBeingCreated`

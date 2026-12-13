@@ -6,10 +6,10 @@
 
 use crate::rdata::{MINUS_FIFTEEN, THOUSAND_872184};
 use sa_core::rdata::{HALF, ONE, HUNDRED, SIX_THOUSAND_FOUR_HUNDRED, ZERO, ONE_HUNDREDTH};
-use sa_core::views::{MatrixLink};
+use sa_core::views::MatrixLink;
 use sa_core::view::View;
-use crate::views::{Boat};
-use sa_core::views::{PhysicalFlags};
+use crate::views::Boat;
+use sa_core::views::PhysicalFlags;
 use sa_world::views::{Vehicle, VehicleKind};
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
@@ -17,11 +17,13 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{ftol32, g, jp5, rd, wr, x};
+use sa_pop::globals::WAKE_LIFETIME;
+pub use sa_pop::globals::FRAME_WAKE_GENERATING_BOATS;
 
 
 sa_core::globals! {
     list GLOBALS;
-    pub static FRAME_WAKE_GENERATING_BOATS @ 0xC27994: [GPtr<u8>; 4] = [GPtr::NULL; 4];
+    pub(crate) static MIN_WAKE_INTERVAL @ 0x8D393C: f32 = 2.0;
 }
 
 pub use crate::bindings::audio_initialise;
@@ -43,8 +45,6 @@ orig! {
     pub fn boat_destructor_o(b: GPtr<u8>) = thiscall 0x6F00F0 => crate::views::Boat::destructor_port;
 }
 
-const WAKE_LIFETIME: usize = 0x8D3940;
-const MIN_WAKE_INTERVAL: usize = 0x8D393C;
 
 #[hook]
 impl Boat {
@@ -71,7 +71,7 @@ impl Boat {
         self
     }
 
-    /// Otherwise, when the boat moved more than `MIN_WAKE_INTERVAL` from the newest point (squared,
+    /// Otherwise, when the boat moved more than `MIN_WAKE_INTERVAL.ptr().addr()` from the newest point (squared,
     /// `dy² + dx²`, matrix position or `+4` without a matrix), the points shift up by one (at most
     /// 31 for status 0, 20 for `+0x4A4 == 2`, else 15 entries move) and the new point goes to 0;
     /// the count grows up to 32.
@@ -91,7 +91,7 @@ impl Boat {
             self.wake_boat_speed().at(0).write(intensity);
             self.wake_coords().at(0).x().write(f32::from_bits(px));
             self.wake_coords().at(0).y().write(f32::from_bits(py));
-            self.wake_pt_counters().at(0).write(f32::from_bits(g::<u32>(WAKE_LIFETIME).read()));
+            self.wake_pt_counters().at(0).write(f32::from_bits(WAKE_LIFETIME.ptr().cast::<u32>().read()));
             self.num_wake_coords().write(1);
             return;
         }
@@ -106,7 +106,7 @@ impl Boat {
         let dx = x(rd::<f32>(pos, 0)).fsub_m(self.wake_coords().at(0).x().read());
         let dx2 = dx.fmul(x(rd::<f32>(pos, 0)).fsub_m(self.wake_coords().at(0).x().read()));
         let sum = dy2.fadd(dx2);
-        let mi = g::<f32>(MIN_WAKE_INTERVAL).read();
+        let mi = MIN_WAKE_INTERVAL.get();
         if jp5(x(mi).fmul_m(mi), sum) {
             return;
         }
@@ -130,7 +130,7 @@ impl Boat {
         self.wake_coords().at(0).x().write(f32::from_bits(px));
         let count = self.num_wake_coords().read();
         self.wake_coords().at(0).y().write(f32::from_bits(py));
-        self.wake_pt_counters().at(0).write(f32::from_bits(g::<u32>(WAKE_LIFETIME).read()));
+        self.wake_pt_counters().at(0).write(f32::from_bits(WAKE_LIFETIME.ptr().cast::<u32>().read()));
         self.wake_boat_speed().at(0).write(intensity);
         if count < 0x20 {
             self.num_wake_coords().write(count + 1);

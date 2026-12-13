@@ -25,14 +25,17 @@ use crate::bindings::rw_raster_pop_context;
 use sa_core::bindings::rs_camera_begin_update;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use crate::posteffects::HEAT_HAZE_MASK_MODE_TEST;
+use crate::posteffects::RASTER_FRONT_BUFFER;
 orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
 /// `Scene.m_pRwCamera`, `RwEngineInstance`, the haze raster, the full-screen switch, the jitter.
 const CAMERA: usize = 0xC1703C;
-const HAZE_RASTER: usize = 0xC402D8;
-const JITTER: usize = 0xC402C0;
 /// The quad rectangle (x0, y0, x1, y1) and the particle arrays (x, y, speed; 180 each).
 const RECT: usize = 0xC40304;
 const PX: usize = 0xC3FE08;
@@ -47,7 +50,6 @@ fn rs(s: u32, v: u32) {
     rw_render_state_set(s, v);
 }
 
-use sa_core::field::gf as k;
 use crate::birds_render::TEMP_INDICES_STORED;
 use crate::car_env_map_render::RW_ENGINE_INSTANCE;
 use crate::postfx_render::THE_CAMERA_RW;
@@ -76,7 +78,7 @@ fn rand_mul(site: u32, n: i32) -> i32 {
 
 /// `1 / camera near plane` as stored into each vertex's rhw.
 fn rhw() -> f32 {
-    x(k(0x858624)).fdiv_m(rd::<f32>(g::<GPtr<u8>>(CAMERA).read(), 0x80)).to_f32()
+    x(ONE.get()).fdiv_m(rd::<f32>(g::<GPtr<u8>>(CAMERA).read(), 0x80)).to_f32()
 }
 
 fn near_z() -> u32 {
@@ -127,8 +129,8 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
                 rs(s, v);
             }
         }
-        let w = xi(gi(0xC17044)).to_f32();
-        let h = xi(gi(0xC17048)).to_f32();
+        let w = xi(RS_MAXIMUM_WIDTH.get()).to_f32();
+        let h = xi(RS_MAXIMUM_HEIGHT.get()).to_f32();
         draw_quad(0, 0, w.to_bits(), h.to_bits(), 0, 0, 0, 0xFF, 0);
         if not16 {
             rs(0x1A, 1);
@@ -141,14 +143,14 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     let mut intensity = intensity;
     if !x(intensity).fcom(x(ZERO.get())).test_parity(0x05) {
         intensity = 0.0;
-    } else if !x(intensity).fcom(x(k(0x858624))).test_any(0x41) {
+    } else if !x(intensity).fcom(x(ONE.get())).test_any(0x41) {
         intensity = 1.0;
     }
     heat_haze_fx_init();
     rs(2, 3);
     let cam = g::<GPtr<u8>>(CAMERA).read();
     rw_camera_end_update(cam);
-    rw_raster_push_context(g::<GPtr<u8>>(HAZE_RASTER).read());
+    rw_raster_push_context(RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read());
     rw_raster_render_fast(rd::<GPtr<u8>>(g::<GPtr<u8>>(CAMERA).read(), 0x60), 0, 0);
     rw_raster_pop_context();
     rs_camera_begin_update(g::<GPtr<u8>>(CAMERA).read());
@@ -165,7 +167,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     }
     rs(6, 0);
     rs(8, 0);
-    rs(1, g::<u32>(HAZE_RASTER).read());
+    rs(1, RASTER_FRONT_BUFFER.get());
     rs(9, 2);
     rs(0xA, 5);
     rs(0xB, 6);
@@ -175,7 +177,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
     } else {
         particles(alpha);
     }
-    rs(1, g::<u32>(HAZE_RASTER).read());
+    rs(1, RASTER_FRONT_BUFFER.get());
     let n = g::<i32>(NVERTS).read();
     if n != 0 {
         im2d_render_indexed(3, GPtr::from_addr((VERTS as u32) as usize), n as u32, GPtr::from_addr((IDX as u32) as usize), TEMP_INDICES_STORED.get());
@@ -193,7 +195,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
 /// The full-screen quad of [`heat_haze_fx`] (0x701E84).
 fn full_screen_quad(alpha: i32) {
     let n = g::<i32>(NVERTS).read();
-    let r = g::<GPtr<u8>>(HAZE_RASTER).read();
+    let r = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
     let (rw, rh) = (xi(rd::<i32>(r, 0xC)).to_f32(), xi(rd::<i32>(r, 0x10)).to_f32());
     vtx(n, 0).cast::<u32>().write(0);
     vtx(n, 4).cast::<u32>().write(0);
@@ -232,13 +234,13 @@ fn particles(alpha: i32) {
         let mut py = gi(PY + 4 * i);
         let mut a = px.wrapping_sub(hw);
         let mut c = py.wrapping_sub(hh);
-        let j = gi(JITTER);
+        let j = HEAT_HAZE_MASK_MODE_TEST.ptr().cast::<i32>().read();
         if j > 0 {
             a = a.wrapping_add(rand_mul(0x701AB1, j.wrapping_sub(j.wrapping_neg())).wrapping_sub(j));
-            let j = gi(JITTER);
+            let j = HEAT_HAZE_MASK_MODE_TEST.ptr().cast::<i32>().read();
             c = c.wrapping_add(rand_mul(0x701AEF, j.wrapping_sub(j.wrapping_neg())).wrapping_sub(j));
         }
-        let r = g::<GPtr<u8>>(HAZE_RASTER).read();
+        let r = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
         if a < 0 {
             px = px.wrapping_add(hw);
             a = 0;
@@ -308,9 +310,9 @@ fn particles(alpha: i32) {
         let ny = gi(PY + 4 * i).wrapping_sub(drop);
         g::<i32>(PY + 4 * i).write(ny);
         if ny < 0 {
-            let r = g::<GPtr<u8>>(HAZE_RASTER).read();
+            let r = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
             g::<i32>(PX + 4 * i).write(rand_mul(0x701DE6, rd::<i32>(r, 0xC).wrapping_sub(x0)));
-            let r = g::<GPtr<u8>>(HAZE_RASTER).read();
+            let r = RASTER_FRONT_BUFFER.ptr().cast::<GPtr<u8>>().read();
             g::<i32>(PY + 4 * i).write(rd::<i32>(r, 0x10).wrapping_sub(y0));
             let (hi, lo) = (gi(0x8D50F0), gi(0x8D50EC));
             g::<i32>(SPEED + 4 * i).write(rand_mul(0x701E2E, hi.wrapping_sub(lo)).wrapping_add(lo));

@@ -29,6 +29,7 @@ use sa_core::save::MISSION_PACK_GAME;
 use sa_core::input::FRONT_END_MENU_MANAGER;
 use sa_core::shared_globals::THE_TEXT;
 use sa_stream::shared::TXD_POOL;
+use crate::globals::ON_A_MISSION_FLAG;
 orig! {
     fn script_resource_manager_initialise(this: GPtr<u8>) = thiscall 0x470480 => unported;
     /// CRT `sprintf(buf, fmt, n)` (0x821BB5)
@@ -154,7 +155,7 @@ pub fn the_scripts_init() {
     set_dir(empty);
     w32(0xA447EC, 0xFFFF_FFFF);
     w8(0xA447F0, 1);
-    w32(0xA476AC, 0);
+    ON_A_MISSION_FLAG.set(0);
     w32(0xA476A8, 0xFFFF_FFFF);
     w32(0xA476A4, 0xFFFF_FFFF);
     let mut o = 0xA44B88usize;
@@ -361,7 +362,7 @@ pub fn start_test_script() -> GPtr<u8> {
 #[hook(addr = 0x464D50, conv = cdecl, name = "CTheScripts::IsPlayerOnAMission", expect = "E9 BB 5C 10 01",
        route = "L1-pure", hazards = "ax-al-return")]
 pub fn is_player_on_a_mission() -> u32 {
-    let f = g::<u32>(0xA476AC).read();
+    let f = ON_A_MISSION_FLAG.get();
     let on = f != 0 && g::<u32>(SCRIPT_SPACE + f as usize).read() == 1;
     (f & 0xFFFF_FF00) | on as u32
 }

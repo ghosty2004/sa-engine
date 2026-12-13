@@ -18,9 +18,8 @@ use sa_core::hook;
 
 use crate::cmdlib::{collect, read_text_label, sp};
 use crate::vm::Scr;
+use sa_ai::globals::ACTIVE_SEQUENCE;
 
-/// `CTaskSequences::ms_iActiveSequence` (0x8D2E98)
-const ACTIVE_SEQUENCE: usize = 0x8D2E98;
 /// The timed task's VM-produced "hold last frame" word (see the module docs)
 const TIMED_HOLD_WORD: u32 = 0xBCC7FC20;
 
@@ -84,7 +83,7 @@ pub fn play_anim_script_command(s: Scr, command: u32) {
     if command == 0xA1A {
         flags |= 0x400;
     }
-    let in_sequence = (GPtr::<i32>::from_addr(ACTIVE_SEQUENCE).read() >= 0) as u32;
+    let in_sequence = (ACTIVE_SEQUENCE.ptr().cast::<i32>().read() >= 0) as u32;
     let t = task_new(0x64);
     let anim_p = GPtr::from_raw(anim.as_mut_ptr());
     let group_p = GPtr::from_raw(group.as_mut_ptr());

@@ -1,8 +1,8 @@
 //! `cHandlingDataMgr`. Ported from the 1.0 US bytes;
 //! gta-reversed and docs/re/specs/VEH as reading aids.
 
-use crate::views::{HandlingData};
-use sa_world::views::{HandlingFlags};
+use crate::views::HandlingData;
+use sa_world::views::HandlingFlags;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -13,6 +13,15 @@ use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::rdata::FOUR_FIFTHS;
 use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::MINUS_THREE_TENTHS;
+use sa_core::rdata::ONE_AND_ONE_FIFTH;
+use sa_core::rdata::MINUS_ONE_FIFTH;
+use sa_core::rdata::MINUS_QUARTER;
+use sa_core::rdata::TWO_THOUSAND;
+use sa_core::rdata::FIVE_SIXTHS;
+use sa_core::rdata::THOUSAND_AT_872348;
 
 orig! {
     pub fn transmission_ctor(t: GPtr<u8>) -> GPtr<u8> = thiscall 0x6D0450 => unported;
@@ -58,15 +67,15 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
     let t = s84.to_f32();
     wr::<f32>(d, 0x84, t);
     wr::<f32>(d, 0x94, x(k(0xC2B9B4)).fmul_m(rd::<f32>(d, 0x94)).to_f32());
-    let inv = x(k(0x858624)).fdiv_m(rd::<f32>(d, 4));
+    let inv = x(ONE.get()).fdiv_m(rd::<f32>(d, 4));
     wr::<f32>(d, 8, inv.to_f32());
     let v24 = x(rd::<f32>(d, 4)).fmul_m(FOUR_FIFTHS.get()).fdiv(xi(gears));
     wr::<f32>(d, 0x24, v24.to_f32());
-    let vc8 = inv.fmul_m(rd::<f32>(d, 0xC8)).fmul_m(k(0x8631F0));
+    let vc8 = inv.fmul_m(rd::<f32>(d, 0xC8)).fmul_m(TWO_THOUSAND.get());
     wr::<f32>(d, 0xC8, vc8.to_f32());
 
     let zero = x(ZERO.get());
-    let one = k(0x858624);
+    let one = ONE.get();
     let mut v = s84;
     loop {
         if jne_mask(v, zero, 0x41) {
@@ -74,7 +83,7 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
         }
         v = v.fsub(kq(0x85A308));
         let w = s7c.fmul(kq(0x872350));
-        let r = if !jp5(x(rd::<f32>(d, 0x10)), x(k(0x858C58))) {
+        let r = if !jp5(x(rd::<f32>(d, 0x10)), x(ONE_HUNDREDTH.get())) {
             v.fmul(v)
                 .fmul_m(rd::<f32>(d, 0x10))
                 .fadd_m(one)
@@ -84,7 +93,7 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
                 .fchs()
         } else {
             x(rd::<f32>(d, 0x10))
-                .fdiv_m(k(0x872348))
+                .fdiv_m(THOUSAND_AT_872348.get())
                 .fmul_m(HALF.get())
                 .fmul(v)
                 .fmul(v)
@@ -101,18 +110,18 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
         wr::<f32>(d, 0x88, t);
         Some(x(t).fchs())
     } else if HandlingData::from(d).handling_flags().read().contains(HandlingFlags::USE_MAXSP_LIMIT) {
-        let a = x(t).fmul_m(k(0x863278));
+        let a = x(t).fmul_m(FIVE_SIXTHS.get());
         wr::<f32>(d, 0x88, a.to_f32());
-        Some(clamp_8c(a.fmul_m(k(0x85C654))))
+        Some(clamp_8c(a.fmul_m(MINUS_QUARTER.get())))
     } else if (0xA2..=0xAE).contains(&id) {
         wr::<f32>(d, 0x88, v.to_f32());
         wr::<u32>(d, 0x8C, 0xBD4C_CCCD);
-        wr::<f32>(d, 0x84, v.fmul_m(k(0x858F08)).to_f32());
+        wr::<f32>(d, 0x84, v.fmul_m(ONE_AND_ONE_FIFTH.get()).to_f32());
         None
     } else {
         wr::<f32>(d, 0x88, v.to_f32());
-        wr::<f32>(d, 0x84, v.fmul_m(k(0x858F08)).to_f32());
-        Some(clamp_8c(x(rd::<f32>(d, 0x88)).fmul_m(k(0x858EE4))))
+        wr::<f32>(d, 0x84, v.fmul_m(ONE_AND_ONE_FIFTH.get()).to_f32());
+        Some(clamp_8c(x(rd::<f32>(d, 0x88)).fmul_m(MINUS_THREE_TENTHS.get())))
     };
     if let Some(y) = y {
         wr::<f32>(d, 0x8C, y.to_f32());
@@ -127,7 +136,7 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
 }
 
 fn clamp_8c(y: X87) -> X87 {
-    let m = x(k(0x858FDC));
+    let m = x(MINUS_ONE_FIFTH.get());
     if jp5(m, y) { y } else { m }
 }
 

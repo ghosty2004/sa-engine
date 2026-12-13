@@ -21,12 +21,12 @@ use crate::common::{g, rd, wr, x, xi};
 use sa_core::views::RwMatrix;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
 
 /// `g_fxMan` (`FxManager_c`) and its smoke system pointer `[0xA9AE20]`; `m_bHeatHazeEnabled` 0xA9AF38.
 const FX_MAN: usize = 0xA9AE80;
 /// The emitter blend-function table (`RwBlendFunction`, int32 per blend id).
 const BLEND_FUNCTIONS: usize = 0x8A6230;
-const C_ONE: usize = 0x858624;
 /// `CTimer::ms_fTimeStep`; the camera-relative position subtracted by trail mode 2 (0xB6FA14..1C).
 const TIME_STEP: usize = 0xB7CB5C;
 const TRAIL_CAM: usize = 0xB6FA14;
@@ -83,7 +83,7 @@ fn is_zero(v: f32) -> bool {
 /// `f32(v)`, then 0.0 when `0.0 > f32(v)`.
 fn smoke_component(c: f32, rb: f32) -> f32 {
     let v = x(c).fmul_m(rdata::ONE_OVER_255.get()).fadd_m(rb);
-    if !x(gf(C_ONE)).fcom(v).test_parity(5) {
+    if !x(ONE.get()).fcom(v).test_parity(5) {
         return f32::from_bits(0x3F80_0000);
     }
     let f = v.to_f32();
@@ -431,7 +431,7 @@ fn colour(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
             blue = blue.fadd(byte(info, 6).fsub(blue).fmul(byte(prt, 0x34).fmul_m(inv255)));
         }
         2 => {
-            let k = byte(prt, 0x32).fmul_m(rdata::ONE_OVER_128.get()).fsub_m(gf(C_ONE)).fmul(byte(info, 7));
+            let k = byte(prt, 0x32).fmul_m(rdata::ONE_OVER_128.get()).fsub_m(ONE.get()).fmul(byte(info, 7));
             red = x(red).fadd(k).to_f32();
             green = x(green).fadd(k).to_f32();
             blue = blue.fadd(k);

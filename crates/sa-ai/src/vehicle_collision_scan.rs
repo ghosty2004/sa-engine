@@ -19,11 +19,14 @@ use sa_world::bindings::vector_magnitude_sqr as vector_squared_magnitude;
 use crate::bindings::event_walk_into_vehicle_ctor;
 use sa_core::bindings::vector_from_multiply;
 use sa_world::views::PedFlags3;
+use sa_core::rdata::MINUS_ONE;
+use sa_core::rdata::FIVE_AT_86C8DC;
+use sa_core::rdata::HALF_AT_86C8E0;
+use sa_core::rdata::HALF_AT_86C8E8;
 
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIMER_TIME_MS: usize = 0xB7CB84;
 
-use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
 use crate::views::{PedIntelligence, VehiclePotentialCollisionScanner};
@@ -86,11 +89,11 @@ impl VehiclePotentialCollisionScanner {
         let mut m2 = [0f32; 3];
         vector_from_multiply(GPtr::from_raw(m2.as_mut_ptr()).cast(), m.into(), col.byte_add(0xC));
         let a = [m.up().x().read(), m.up().y().read(), m.up().z().read()];
-        let neg = k(0x858C1C);
+        let neg = MINUS_ONE.get();
         let big_a = x(a[2]).fmul_m(m2[2]).fadd(x(a[1]).fmul_m(m2[1])).fadd(x(a[0]).fmul_m(m2[0])).fchs();
         let s = [x(a[0]).fmul_m(neg).to_f32(), x(a[1]).fmul_m(neg).to_f32(), x(a[2]).fmul_m(neg).to_f32()];
         let big_b = x(m1[1]).fmul_m(s[1]).fadd(x(m1[2]).fmul_m(s[2])).fadd(x(s[0]).fmul_m(m1[0])).fchs().to_f32();
-        let half = x(k(0x86C8E8));
+        let half = x(HALF_AT_86C8E8.get());
         let pp = entity_pos(ped.into());
         let first = x(a[2]).fmul_m(rd::<f32>(pp, 8)).fadd(x(a[1]).fmul_m(rd::<f32>(pp, 4))).fadd(x(a[0]).fmul_m(rd::<f32>(pp, 0))).fadd(big_a);
         let inside = !first.fcom(half).test_parity(5) && {
@@ -98,7 +101,7 @@ impl VehiclePotentialCollisionScanner {
             let second = x(s[1]).fmul_m(rd::<f32>(pp, 4)).fadd(x(s[2]).fmul_m(rd::<f32>(pp, 8))).fadd(x(s[0]).fmul_m(rd::<f32>(pp, 0))).fadd_m(big_b);
             !second.fcom(half).test_parity(5)
         };
-        let r = if rd::<u32>(veh.ptr(), 0x594) == 6 { x(k(0x86C8DC)).fdouble().to_f32() } else { k(0x86C8DC) };
+        let r = if rd::<u32>(veh.ptr(), 0x594) == 6 { x(FIVE_AT_86C8DC.get()).fdouble().to_f32() } else { FIVE_AT_86C8DC.get() };
         if !inside {
             return;
         }
@@ -112,7 +115,7 @@ impl VehiclePotentialCollisionScanner {
         if geometry_line_of_sight_clear(ped.into(), task.byte_add(0xC), veh.into(), GPtr::from_raw(&raw mut dist).cast()) != 0 {
             return;
         }
-        if x(dist).fcom(x(k(0x86C8E0))).test_any(0x41) {
+        if x(dist).fcom(x(HALF_AT_86C8E0.get())).test_any(0x41) {
             return;
         }
         let ms = intel_get_move_state_from_go_to_task(ped.intelligence().read()) as u32;

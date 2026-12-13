@@ -25,6 +25,14 @@ use sa_core::rdata::ONE_OVER_32767;
 use sa_core::rdata::FOUR_FIFTHS;
 use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::TWO_TO_THE_32;
+use sa_core::rdata::SEVEN_TENTHS;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::MINUS_ONE_TENTH;
+use sa_core::rdata::ZERO_POINT_025;
+use sa_core::rdata::ZERO_POINT_707;
 
 const TIME_STEP: usize = 0xB7_CB5C;
 
@@ -45,7 +53,7 @@ orig! {
 
 /// `ftol(timeStep * [0x858B38] * [0x858C4C])`: the frame's milliseconds.
 fn step_ms() -> i32 {
-    ftol32(x(gf(TIME_STEP)).fmul_m(gf(0x85_8B38)).fmul_m(gf(0x85_8C4C)))
+    ftol32(x(gf(TIME_STEP)).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get()))
 }
 
 #[hook]
@@ -82,7 +90,7 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
     let mut a = dx.fchs().fpatan(dy).fsub_m(ped.current_rotation().read());
     if !le_or_nan(a, x(PI.get())) {
         a = a.fsub_m(TWO_PI.get());
-    } else if lt(a, x(gf(0x85_8CC0))) {
+    } else if lt(a, x(MINUS_PI.get())) {
         a = a.fadd_m(TWO_PI.get());
     }
     if gt(fabs(a), x(gf(0x8D_2E60))) {
@@ -96,7 +104,7 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
             if gt(d, x(gf(0x85_8B1C))) {
                 return 3;
             }
-            if gt(d, x(gf(0x85_8EF4))) {
+            if gt(d, x(MINUS_ONE_TENTH.get())) {
                 return if rare { 7 } else { -1 };
             }
             if lt(x(dist), x(FOUR_FIFTHS.get())) {
@@ -126,7 +134,7 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
                 .fadd(x(n[1]).fmul_m(rd::<f32>(p, 4)))
                 .fadd(x(n[0]).fmul_m(rd::<f32>(p, 0)))
                 .fadd_m(dists[side]);
-            if le_or_nan(dot, x(gf(0x85_8CB0))) { -1 } else { 3 }
+            if le_or_nan(dot, x(SEVEN_TENTHS.get())) { -1 } else { 3 }
         }
         _ => {
             if gt(x(dist).fsub_m(task_simple_fighting_control.max_attack_range().read()), x(THREE_TENTHS.get())) { 3 } else { -1 }
@@ -193,7 +201,7 @@ impl TaskSimpleFightingControl {
                 let mut started = false;
                 if target.info().kind().get() == 3 && self.some_time().read() == 0 {
                     let r = random_float_in_range(0.0, 100.0);
-                    let k = x(gf(0x8D_2E54)).fmul_m(skill).fmul_m(gf(0x85_9038));
+                    let k = x(gf(0x8D_2E54)).fmul_m(skill).fmul_m(ZERO_POINT_025.get());
                     if !le_or_nan(k, r) {
                         let lo = g::<i32>(0x8D_2E58).read();
                         let hi = g::<i32>(0x8D_2E5C).read();
@@ -223,12 +231,12 @@ impl TaskSimpleFightingControl {
             let a = xi(r).fmul_m(ONE_OVER_32767.get()).fadd_m(gf(0x85_8C84));
             let b = x(skill)
                 .fmul_m(self.unk3().read())
-                .fmul_m(gf(0x85_9038))
-                .fmul_m(gf(0x85_8CB0))
+                .fmul_m(ZERO_POINT_025.get())
+                .fmul_m(SEVEN_TENTHS.get())
                 .fadd_m(THREE_TENTHS.get());
             let mut m = xi(base as i32);
             if (base as i32) < 0 {
-                m = m.fadd_m(gf(0x85_8C54));
+                m = m.fadd_m(TWO_TO_THE_32.get());
             }
             let t = ftol32(a.fdiv(b).fmul(m));
             self.next_attack_time().write((t as u32).wrapping_add(sa_core::timer::TIME_MS.get()));
@@ -279,7 +287,7 @@ impl TaskSimpleFightingControl {
                     .fadd(x(d[2]).fmul_m(rd::<f32>(event, 0x20)))
                     .fadd(x(d[0]).fmul_m(rd::<f32>(event, 0x18)))
                     .fchs();
-                if lt(dot, x(gf(0x86_3C1C))) {
+                if lt(dot, x(ZERO_POINT_707.get())) {
                     return 0;
                 }
             }

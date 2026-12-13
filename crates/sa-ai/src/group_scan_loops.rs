@@ -31,6 +31,7 @@ use sa_world::views::Ped;
 use crate::views::{EventGlobalGroup, InterestingEvents, TaskComplexUseScriptedBrain, TaskSimpleCarCloseDoorFromInside, TaskSimpleCarCloseDoorFromOutside, TaskSimpleCarSlowBeDraggedOut, TaskSimpleWaitForBus};
 use sa_core::views::Vector;
 use crate::views::TaskComplexSeekCoverUntilTargetDead;
+use sa_core::rdata::FIVE_THOUSANDTHS_AT_86DB2C;
 orig! {
     /// the scalar deleting destructor (vtable +0, `ret 4`)
     fn v_delete(t: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -209,7 +210,7 @@ impl TaskSimpleWaitForBus {
             }
             let (vx, vy, vz) = (x(rd::<f32>(v, 0x44)), x(rd::<f32>(v, 0x48)), x(rd::<f32>(v, 0x4C)));
             let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
-            let k = g::<f32>(0x86DB2C).read();
+            let k = FIVE_THOUSANDTHS_AT_86DB2C.get();
             if x(k).fmul_m(k).fcom(s).test_any(0x41) {
                 continue;
             }

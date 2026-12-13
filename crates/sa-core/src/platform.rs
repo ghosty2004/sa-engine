@@ -20,6 +20,7 @@ use crate::{globals, hook, orig};
 use sa_math::x87::X87;
 
 pub use crate::field::gu as rdata;
+use crate::rdata::HALF_A_DEGREE;
 
 /// `RsInputDevice` (skeleton.h): +0 type, +4 used, +8 handler. 12 bytes.
 #[repr(C)]
@@ -1214,7 +1215,7 @@ pub fn do_rw_stuff_start_of_frame(tr: u32, tg: u32, tb: u32, br: u32, bg: u32, b
     let _ = call::draw_calculate_aspect_ratio();
     call::font_set_alpha_fade(255.0);
     let fov = crate::common::DRAW_FOV.get();
-    let x = X87::from_f32(fov).fmul_m(rdata::<f32>(0x8631D4).read());
+    let x = X87::from_f32(fov).fmul_m(HALF_A_DEGREE.get());
     let tan = x.fptan().map_or(x, |(t, _one)| t);
     let a = alpha as u8;
     let mut top = [tr as u8, tg as u8, tb as u8, a];
@@ -1340,9 +1341,6 @@ pub mod rs_event {
     pub const ACTIVATE: i32 = 38;
 }
 
-/// The `.rdata` float `AppEventHandler` multiplies the FOV by (pi / 360: degrees to half-angle radians).
-const DEG_TO_HALF_RAD: u32 = 0x8631D4;
-
 /// `App::AppEventHandler(RsEvent, void*)` (0x53EC10, cdecl). A two-level jump table over events
 /// 0..=0x26 (the byte table at 0x53ED08 is reached through the no-CD chunk at 0x4018CE; checked
 /// against the bytes), others → `rsEVENTNOTPROCESSED` (2):
@@ -1362,7 +1360,7 @@ pub fn app_event_handler(event: i32, param: GPtr<u8>) -> i32 {
     match event {
         e::CAMERA_SIZE => {
             let fov = crate::common::DRAW_FOV.get();
-            let k = rdata::<f32>(DEG_TO_HALF_RAD).read();
+            let k = HALF_A_DEGREE.get();
             let x = X87::from_f32(fov).fmul_m(k);
             // |x| < 2^63 for any FOV the game sets; otherwise FPTAN leaves the operand (C2 set)
             let tan = x.fptan().map_or(x, |(t, _one)| t);

@@ -38,6 +38,13 @@ use sa_core::field::gf as kf;
 use crate::views::TaskComplexFollowPedFootsteps;
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::rdata::ONE;
+use sa_core::rdata::NINETEEN_TWENTIETHS;
+use sa_core::rdata::HALF_AT_86FC78;
+use sa_core::rdata::SEVEN_FIFTHS;
+use sa_core::rdata::SEVEN_TWENTIETHS_AT_870C24;
+use sa_core::rdata::THREE_POINT_5;
+use sa_core::rdata::EIGHT_AT_870C38;
 
 /// `K * K` against `v`: `fld K; fmul K; fcomp v; fnstsw`.
 fn sq_cmp(k: f32, v: X87) -> sa_math::x87::Cmp {
@@ -103,17 +110,17 @@ impl TaskComplexFollowPedFootsteps {
         let d2 = x(d[1]).fmul_m(d[1]).fadd(x(d[0]).fmul_m(d[0])).fsqrt().to_f32();
         let los = || rd::<u16>(self.ptr(), 0x1E) & 1 != 0;
         let route = || self.point_route().read();
-        if !sq_cmp(kf(0x870C20), x(d3)).test_any(0x41) && v_task_type(self.sub_task().get().ptr()) != 0xCB {
+        if !sq_cmp(SEVEN_FIFTHS.get(), x(d3)).test_any(0x41) && v_task_type(self.sub_task().get().ptr()) != 0xCB {
             if !los() {
                 return sub;
             }
             wr::<u32>(route(), 0, 0);
             return switch_to(0xCB);
         }
-        if !sq_cmp(kf(0x870C38), x(d3)).test_parity(0x05) {
+        if !sq_cmp(EIGHT_AT_870C38.get(), x(d3)).test_parity(0x05) {
             return switch_to(0x38B);
         }
-        if !x(d2).fcom(x(kf(0x858624))).test_parity(0x05) && !x(d[2]).fabs().fcom(x(kf(0x858CA0))).test_any(0x41) {
+        if !x(d2).fcom(x(ONE.get())).test_parity(0x05) && !x(d[2]).fabs().fcom(x(kf(0x858CA0))).test_any(0x41) {
             return switch_to(0x38B);
         }
         if los() {
@@ -124,7 +131,7 @@ impl TaskComplexFollowPedFootsteps {
             if task_is_go_to_task(task_manager_get_simplest_active_task(tm)) != 0 {
                 let fp = entity_pos(self.target_ped().get().ptr());
                 let task = task_manager_get_simplest_active_task(ped.intelligence().read().byte_add(4));
-                go_to_point_update_point(task, fp, f32::from_bits(g::<u32>(0x86FC78).read()), 0);
+                go_to_point_update_point(task, fp, f32::from_bits(HALF_AT_86FC78.ptr().cast::<u32>().read()), 0);
             }
         }
         let now = sa_core::timer::TIME_MS.get();
@@ -148,7 +155,7 @@ impl TaskComplexFollowPedFootsteps {
             }
             let vp = GPtr::from_raw(v.as_mut_ptr()).cast::<u8>();
             let m = X87::from_f64_exact(vector_magnitude(vp.cast::<u8>()).to_f64());
-            if !sq_cmp(kf(0x870C24), m).test_parity(0x05) {
+            if !sq_cmp(SEVEN_TWENTIETHS_AT_870C24.get(), m).test_parity(0x05) {
                 if n >= 2 {
                     let prev = [rd::<f32>(pt(n - 2), 0), rd::<f32>(pt(n - 2), 4), rd::<f32>(pt(n - 2), 8)];
                     let mut w = [0f32; 3];
@@ -159,7 +166,7 @@ impl TaskComplexFollowPedFootsteps {
                     vector_normalise(wp.cast::<[f32;3]>());
                     vector_normalise(vp.cast::<[f32;3]>());
                     let dot = x(w[1]).fmul_m(v[1]).fadd(x(w[0]).fmul_m(v[0])).fadd(x(w[2]).fmul_m(v[2]));
-                    if !dot.fcom(x(kf(0x858EF0))).test_any(0x01) {
+                    if !dot.fcom(x(NINETEEN_TWENTIETHS.get())).test_any(0x01) {
                         point_route_remove(route(), rd::<i32>(route(), 0) - 1);
                     }
                 }
@@ -182,7 +189,7 @@ impl TaskComplexFollowPedFootsteps {
         let mut tmp = [0u32; 3];
         let r = vector_sub(GPtr::from_raw(tmp.as_mut_ptr()).cast(), entity_pos(ped.ptr()), entity_pos(self.target_ped().get().ptr()));
         let len = X87::from_f64_exact(vector_magnitude(r.cast::<u8>()).to_f64()).fadd_m(total);
-        let state: u16 = if sq_cmp(kf(0x870C2C), len).test_parity(0x05) { 4 } else { 6 };
+        let state: u16 = if sq_cmp(THREE_POINT_5.get(), len).test_parity(0x05) { 4 } else { 6 };
         self.move_state().write(state as i16);
         let s = self.sub_task().get().ptr();
         if v_task_type(s) == 0x384 {

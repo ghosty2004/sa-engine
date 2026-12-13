@@ -3,6 +3,7 @@
 
 use sa_core::abi::HookReg;
 use sa_core::hook;
+use crate::globals::WATER_TIME_OFFSET;
 
 /// The female ped-type test (stub 0x43A6A0 → .HOODLUM 0x15697D0, cdecl; unnamed): EAX = 1 for ped types 22
 /// (prostitute) and 5 (civilian female), else 0.
@@ -40,7 +41,7 @@ pub const HOOKS: &[HookReg] = &[HOOK_IS_FEMALE_PED_TYPE, HOOK_WATER_CREATURE_MAN
 use sa_core::mem::GPtr;
 use sa_core::orig;
 use super::common::{g, rd, wr, xi};
-use crate::bindings::{matrix_dtor};
+use crate::bindings::matrix_dtor;
 use sa_core::bindings::find_player_ped;
 use sa_core::bindings::find_player_vehicle;
 use sa_core::bindings::{eh_vector_dtor, list_dtor};
@@ -81,7 +82,7 @@ pub fn health_cheat() {
 /// CTimer::m_snTimeInMilliseconds`. Not in the catalogue (CAT-12), so a phase B native.
 #[sa_core::native(addr = 0x6E76E0, conv = cdecl, name = "CWaterLevel::SyncWater")]
 pub fn sync_water() {
-    g::<u32>(0xC228A4).write(TIME_MS.get());
+    WATER_TIME_OFFSET.set(TIME_MS.get());
 }
 
 /// Every `#[native]` of this module.

@@ -14,7 +14,7 @@ use sa_core::mem::GPtr;
 use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
-use super::common::{ftol32, g, rd, xi};
+use super::common::{ftol32, rd, xi};
 
 use crate::bindings::add_interior_info;
 use crate::bindings::get_furniture;
@@ -23,6 +23,8 @@ use crate::bindings::place_furniture;
 use crate::bindings::set_tiles_status;
 use crate::bindings::add_goto_pt;
 use crate::bindings::get_tile_status;
+use crate::globals::SHELF_COUNTER;
+use crate::globals::FURNITURE_MAN;
 orig! {
     /// `Interior_c::Shop_Place3PieceUnit(int32, int32, int32, int32, int32)` (0x599BB0)
     fn shop_place_3_piece_unit_call(this: GPtr<u8>, ty: i32, x: i32, y: i32, dir: i32, len: i32) -> u8 = thiscall 0x599BB0 => shop_place_3_piece_unit;
@@ -32,8 +34,10 @@ orig! {
     fn shop_add_shelf_info(this: GPtr<u8>, tx: i32, ty: i32, dir: u32) = thiscall 0x59A140 => super::interior_group_update::interior_shop_add_shelf_info;
 }
 
-/// The shelf-info spacing counter (0x8D0948) shared with `Shop_AddShelfInfo`.
-const SHELF_COUNTER: usize = 0x8D_0948;
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static SHOP_ROLL @ 0xBB3DE4: i32 = 0;
+}
 
 /// The shelf type roll of the furnishing passes: `ftol(rand() * 100 / 32768)` > 50: 0, > 25: 3, >
 /// 10: 6, else 9.
@@ -56,12 +60,8 @@ fn in_door_span(info: GPtr<u8>, a: isize, v: i32) -> bool {
     s != -1 && v >= i32::from(s) && v <= i32::from(rd::<i8>(info, a + 1))
 }
 
-/// `g_furnitureMan` (0xBAB380).
-const FURNITURE_MAN: usize = 0xBA_B380;
 /// `1 / 32768` (0x858B14).
 pub(crate) const INV_32768: f32 = f32::from_bits(0x3800_0000);
-/// The shop's shelf-type roll (0xBB3DE4), set by the shop furnishing code.
-const SHOP_ROLL: usize = 0xBB_3DE4;
 
 use sa_core::field::ptr_of as p;
 
@@ -89,16 +89,16 @@ pub fn shop_place_3_piece_unit(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i
     let group = || i32::from(rd::<i8>(this, 0x790));
     let (first, second);
     if dir == 2 || dir == 3 {
-        first = get_furniture(g(FURNITURE_MAN), group(), ty + 1, -1, wealth(this));
+        first = get_furniture(FURNITURE_MAN.ptr().cast(), group(), ty + 1, -1, wealth(this));
         let id = i32::from(rd::<u16>(first, 0xA));
-        second = get_furniture(g(FURNITURE_MAN), group(), ty, id, wealth(this));
+        second = get_furniture(FURNITURE_MAN.ptr().cast(), group(), ty, id, wealth(this));
     } else {
-        first = get_furniture(g(FURNITURE_MAN), group(), ty, -1, wealth(this));
+        first = get_furniture(FURNITURE_MAN.ptr().cast(), group(), ty, -1, wealth(this));
         let id = i32::from(rd::<u16>(first, 0xA));
-        second = get_furniture(g(FURNITURE_MAN), group(), ty + 1, id, wealth(this));
+        second = get_furniture(FURNITURE_MAN.ptr().cast(), group(), ty + 1, id, wealth(this));
     }
     let id = i32::from(rd::<u16>(first, 0xA));
-    let middle = get_furniture(g(FURNITURE_MAN), group(), ty + 2, id, wealth(this));
+    let middle = get_furniture(FURNITURE_MAN.ptr().cast(), group(), ty + 2, id, wealth(this));
     // [esp+0x28] (the dir slot) and [esp+0x1C] (the type slot)
     let (mut ow, mut od) = (dir, ty);
     if dir == 2 || dir == 0 {
@@ -157,7 +157,7 @@ pub fn shop_place_edge_units(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i32
     let kind = if ty != -1 {
         ty
     } else {
-        let roll = g::<i32>(SHOP_ROLL).read();
+        let roll = SHOP_ROLL.get();
         if roll > 50 {
             0
         } else if roll > 25 {
@@ -181,8 +181,8 @@ pub fn shop_place_edge_units(this: GPtr<u8>, ty: i32, px: i32, py: i32, dir: i32
        route = "L2", hazards = "uninit-locals,heap-writes",
        note = "rand at_site 0x599F34; the counter width output feeds SetTilesStatus and is an uninitialised stack word when PlaceFurniture does not write it (0 here)")]
 pub fn shop_place_counter(this: GPtr<u8>, left: u8) -> i32 {
-    let counter = get_furniture(g(FURNITURE_MAN), 0, 0xC, -1, wealth(this));
-    let till = get_furniture(g(FURNITURE_MAN), 0, 0xD, -1, wealth(this));
+    let counter = get_furniture(FURNITURE_MAN.ptr().cast(), 0, 0xC, -1, wealth(this));
+    let till = get_furniture(FURNITURE_MAN.ptr().cast(), 0, 0xD, -1, wealth(this));
     let rot = rand_scaled(0x59_9F34, 4.0);
     let (mut ow, mut od) = (0i32, 0i32);
     let w5 = || i32::from(rd::<i8>(rd::<GPtr<u8>>(this, 0x14), 5));
@@ -308,7 +308,7 @@ pub fn shop_furnish_edges(this: GPtr<u8>) {
         }
     }
     w1 -= 1; // W - 2
-    let cnt = || g::<i32>(SHELF_COUNTER);
+    let cnt = || SHELF_COUNTER.ptr();
     let mut xx = 1;
     while xx <= w1 {
         if !in_door_span(info(), 0xA, xx) {

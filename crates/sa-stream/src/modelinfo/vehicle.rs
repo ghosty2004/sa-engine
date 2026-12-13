@@ -25,6 +25,7 @@ use crate::views::{RwObjectNameIdAssocation, VehicleModelInfo, VehicleStructure}
 use sa_core::view::{Field, View};
 use sa_core::field::copy3;
 use sa_core::views::{RpAtomic, RpClump, RpMaterial, RpMesh, RpMeshHeader, RwFrame, RwMatrix, RwTexture};
+pub use sa_core::rdata::STR_END;
 
 /// Field offsets of `CVehicleModelInfo` (gta-reversed `VehicleModelInfo.h`, checked against the bytes).
 pub mod vmi {
@@ -119,7 +120,6 @@ sa_core::globals! {
     pub static STR_DEFAULT @ 0x85C658: [u8; 8] = *b"DEFAULT\0";
     pub static STR_STEREO @ 0x85BB20: [u8; 7] = *b"stereo\0";
     pub static STR_HYDRALICS @ 0x85BB28: [u8; 10] = *b"hydralics\0";
-    pub static STR_END @ 0x8671EC: [u8; 4] = *b"end\0";
     pub static STR_WHEEL @ 0x869650: [u8; 6] = *b"wheel\0";
     pub static STR_MODS @ 0x869658: [u8; 5] = *b"mods\0";
     pub static STR_LINK @ 0x869660: [u8; 5] = *b"link\0";

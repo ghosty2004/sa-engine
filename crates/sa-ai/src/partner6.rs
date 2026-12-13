@@ -21,13 +21,26 @@ use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_OVER_32767;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::FIFTY;
+use sa_core::rdata::ONE_OVER_128;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::THREE_THOUSAND;
+use sa_core::rdata::ZERO_POINT_99;
+use sa_core::rdata::TWO_POINT_25;
+use sa_core::rdata::FOUR_AT_86F848;
+use crate::globals::STR_GANGS;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_core::rdata::NINE_HUNDRED_NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE;
+use sa_core::rdata::ONE_POINT_01;
+use sa_core::rdata::THREE_THOUSAND_FIVE_HUNDRED;
+use crate::globals::CONVERSATION_LENGTH;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
-/// `g_ikChainMan`
-const IK_CHAIN_MAN: usize = 0xC15448;
-/// `0.5f` (`[0x86FC7C]`, the turn-to-face heading change rate the partner tasks pass)
-const TURN_RATE: usize = 0x86FC7C;
 /// `8.0f` (stand-still blend delta, pushed as an immediate)
 const F8: u32 = 0x4100_0000;
 /// `4.0f` (run-anim blend delta, pushed as an immediate)
@@ -121,9 +134,7 @@ fn now() -> u32 {
     d(TIME_MS)
 }
 
-fn ik_man() -> GPtr<u8> {
-    GPtr::from_addr(IK_CHAIN_MAN)
-}
+use sa_anim::ik::ik_chain_man as ik_man;
 
 use sa_core::field::ptr_of as slot;
 
@@ -138,7 +149,7 @@ use sa_world::world::common::task_manager as task_mgr;
 /// `(float)(rand() & 0xFFFF) * 3.0517578e-05f [0x858B14] * k` (fild, fmul, fmul) then `_ftol`.
 fn rand_scaled(site: u32, k_addr: usize) -> i32 {
     let r = at_site(site, rand) & 0xFFFF;
-    ftol32(xi(r).fmul_m(c(0x858B14)).fmul_m(c(k_addr)))
+    ftol32(xi(r).fmul_m(ONE_OVER_32768.get()).fmul_m(c(k_addr)))
 }
 
 /// Copies the CVector at `src` to `dst` (three dwords).
@@ -186,7 +197,7 @@ fn new_turn_to_face(this: GPtr<u8>, k: u32) -> GPtr<u8> {
     if p.is_null() {
         return GPtr::NULL;
     }
-    turn_to_face_entity_ctor(p, rd::<GPtr<u8>>(this, 0x38), d(TURN_RATE), k)
+    turn_to_face_entity_ctor(p, rd::<GPtr<u8>>(this, 0x38), HEADING_A.get(), k)
 }
 
 /// A new `CTaskSimpleDoHandSignal` or null.
@@ -268,7 +279,7 @@ impl TaskComplexPartner {
         // the 2D vector at [esp+0x10] (CVector2D)
         let mut v = [f32_of(dx), f32_of(dy)];
         let len = x(v[0]).fmul_m(v[0]).fadd(dy.fmul(dy)).fsqrt();
-        if !len.fcom(x(c(0x862CD0))).test_any(0x41) && !len.fcom(x(c(0x870750))).test_parity(0x5) {
+        if !len.fcom(x(ZERO_POINT_99.get())).test_any(0x41) && !len.fcom(x(ONE_POINT_01.get())).test_parity(0x5) {
             self.partner_state().write(6);
             return stand_still_50();
         }
@@ -277,9 +288,9 @@ impl TaskComplexPartner {
         let mx = x(v[0]).fadd_m(qx).fsub_m(px);
         v = [f32_of(mx), my];
         let m_len = mx.fmul(mx).fadd(x(my).fmul_m(my)).fsqrt();
-        let (sx, sy) = if !m_len.fcom(x(c(0x858B38))).test_any(0x41) {
+        let (sx, sy) = if !m_len.fcom(x(ONE_FIFTIETH.get())).test_any(0x41) {
             vector2d_normalise(slot(&mut v));
-            (x(v[0]).fmul_m(c(0x858B38)), x(v[1]).fmul_m(c(0x858B38)))
+            (x(v[0]).fmul_m(ONE_FIFTIETH.get()), x(v[1]).fmul_m(ONE_FIFTIETH.get()))
         } else {
             (x(v[0]), x(v[1]))
         };
@@ -387,7 +398,7 @@ impl TaskComplexPartner {
                     if p.is_null() {
                         return GPtr::NULL;
                     }
-                    return turn_to_face_entity_ctor(p, self.partner().read().into(), d(TURN_RATE), d(0x86FC80));
+                    return turn_to_face_entity_ctor(p, self.partner().read().into(), HEADING_A.get(), HEADING_B.get());
                 }
                 if v_task_type(self.sub_task().read().into()) != 0x398 {
                     return GPtr::NULL;
@@ -507,7 +518,7 @@ impl TaskComplexBeInCouple {
         if mine.is_null() || theirs.is_null() {
             return self.couple_fail(ped);
         }
-        if !x(dist_sq).fcom(x(c(0x858B90))).test_any(0x41) && self.is_leader().read_raw() != 0 {
+        if !x(dist_sq).fcom(x(FOUR.get())).test_any(0x41) && self.is_leader().read_raw() != 0 {
             be_in_couple_abort_arm_ik(self.into(), ped.into());
             if intel_find_task_by_type(ped.intelligence().read(), 0x4BD).is_null() {
                 let w = task_new(0x2C);
@@ -525,7 +536,7 @@ impl TaskComplexBeInCouple {
             ];
             let mut hand = [0u32; 3];
             vector_add(slot(&mut hand), ent_pos(ped.into()), slot(&mut mid));
-            if x(dist_sq).fcom(x(c(0x86E104))).test_parity(0x5) {
+            if x(dist_sq).fcom(x(TWO_POINT_25.get())).test_parity(0x5) {
                 be_in_couple_abort_arm_ik(self.into(), ped.into());
             } else {
                 if side != i32::from(self.prev_side().read() as u8) {
@@ -573,7 +584,7 @@ impl TaskComplexBeInCouple {
 
 /// The anim block name "gangs" (6 bytes from 0x86F92C: a dword and a word) into +0x5E.
 fn copy_gangs_block_name(this: GPtr<u8>) {
-    wr::<u32>(this, 0x5E, d(0x86F92C));
+    wr::<u32>(this, 0x5E, STR_GANGS.get());
     wr::<u16>(this, 0x62, g::<u16>(0x86F930).read());
 }
 
@@ -815,10 +826,10 @@ impl TaskComplexPartnerChat {
                 .fadd_m(self.point().y().read())
                 .fadd_m(self.point().x().read()),
         ) & 0x7F;
-        let f = xi(h).fmul_m(c(0x858B88));
-        let a = f32_of(x(c(0x858624)).fsub(f));
-        let mut t1 = ftol32(f.fmul_m(c(0x859A94)).fadd_m(c(0x8707FC))) as u32;
-        let mut t2 = ftol32(x(a).fmul_m(c(0x859A94)).fadd_m(c(0x8707FC))) as u32;
+        let f = xi(h).fmul_m(ONE_OVER_128.get());
+        let a = f32_of(x(ONE.get()).fsub(f));
+        let mut t1 = ftol32(f.fmul_m(THREE_THOUSAND.get()).fadd_m(THREE_THOUSAND_FIVE_HUNDRED.get())) as u32;
+        let mut t2 = ftol32(x(a).fmul_m(THREE_THOUSAND.get()).fadd_m(THREE_THOUSAND_FIVE_HUNDRED.get())) as u32;
         if self.lead_speaker().read_raw() == 0 {
             let pt = intel_find_task_by_type(self.partner().get().intelligence().read(), 0x4B4);
             self.conversation_enabled().write_raw(rd::<u8>(pt, 0x74));
@@ -830,7 +841,7 @@ impl TaskComplexPartnerChat {
             let w1 = g::<u16>(0xB613FAu32.wrapping_sub(off) as usize).read();
             t2 = (t2 & 0xFFFF_0000) | u32::from(w2);
             t1 = (t1 & 0xFFFF_0000) | u32::from(w1);
-            if 3i32.wrapping_sub(idx) == i32::from(g::<i16>(0xB613E8).read()) {
+            if 3i32.wrapping_sub(idx) == i32::from(CONVERSATION_LENGTH.ptr().cast::<i16>().read()) {
                 self.update_direction_count().write(0);
             }
             let new_chat = |a: u32, time: u32| {
@@ -1052,7 +1063,7 @@ impl TaskComplexWander {
     #[hook(addr = 0x669FF0, conv = thiscall, name = "CTaskComplexWander::GetDistSqOfClosestPathNodeToPed", expect = "83 EC 0C 53 8B 5C 24 14")]
     pub fn get_dist_sq_of_closest_path_node_to_ped(self, ped: Ped) -> X87 {
         let next = self.node_dist_sq(0x1C, ped).map_or(f32::from_bits(0x4974_23F0), f32_of);
-        let last = self.node_dist_sq(0x18, ped).unwrap_or_else(|| x(c(0x86FEC0)));
+        let last = self.node_dist_sq(0x18, ped).unwrap_or_else(|| x(NINE_HUNDRED_NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE.get()));
         if !last.fcom(x(next)).test_parity(0x5) {
             last
         } else {
@@ -1195,12 +1206,12 @@ pub fn wander_prostitute_scan_for_stuff(this: GPtr<u8>, ped: Ped) {
         if rd::<u32>(rd::<GPtr<u8>>(veh, 0x384), 0xD8) <= r {
             continue;
         }
-        let k = c(0x858B40);
+        let k = FIFTY.get();
         let sz = x(rd::<f32>(veh, 0x4C)).fmul_m(k);
         let sy = x(rd::<f32>(veh, 0x48)).fmul_m(k);
         let sx = x(rd::<f32>(veh, 0x44)).fmul_m(k);
         let s = sx.fmul(sx).fadd(sy.fmul(sy)).fadd(sz.fmul(sz));
-        if s.fcom(x(c(0x86F848))).test_parity(0x5) {
+        if s.fcom(x(FOUR_AT_86F848.get())).test_parity(0x5) {
             continue;
         }
         if prostitute_solicit_is_task_valid(ped.into(), e) == 0 {

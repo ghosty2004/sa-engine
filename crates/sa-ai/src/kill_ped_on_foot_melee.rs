@@ -26,6 +26,11 @@ use crate::views::TaskSimpleFightingControl;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
+use crate::globals::SEEK_B;
+use crate::globals::SEEK_C;
+use crate::globals::SEEK_A;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
 orig! {
     /// `CTaskComplexKillPedOnFootMelee::CreateSubTask(eTaskType, CPed*)` (0x626AC0)
     fn create_sub_task(t: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> = thiscall 0x626AC0 => kill_ped_on_foot_melee_create_sub_task;
@@ -90,7 +95,7 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped)
             let turn = if t.is_null() {
                 t
             } else {
-                turn_to_face_entity_ctor(t, target(), g::<u32>(0x86_FC7C).read(), g::<u32>(0x86_FC80).read())
+                turn_to_face_entity_ctor(t, target(), HEADING_A.get(), HEADING_B.get())
             };
             sequence_add_task(seq, turn);
             let f = task_new(0x10);
@@ -126,9 +131,9 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped)
                     target(),
                     50_000,
                     1000,
-                    f32::from_bits(g::<u32>(0x85_BACC).read()),
-                    g::<u32>(0x85_9E30).read(),
-                    g::<u32>(0x85_9E34).read(),
+                    f32::from_bits(SEEK_A.get()),
+                    SEEK_B.get(),
+                    SEEK_C.get(),
                     1,
                     1,
                 )

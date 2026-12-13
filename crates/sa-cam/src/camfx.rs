@@ -16,11 +16,10 @@ use crate::common::{active_cam, ftol32, jne, jp, k, rd, wr, x};
 use sa_world::views::Vehicle;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
+pub use sa_world::globals::CUR_CAM_COL_VARS;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `gCurCamColVars` (index of the active row of `gCamColVars`)
-    pub static CUR_CAM_COL_VARS @ 0x8CCB80: u8 = 5;
     /// `gCurDistForCam`
     pub static CUR_DIST_FOR_CAM @ 0x8CCB84: f32 = 1.0;
     /// `gpCamColVars` (`&gCamColVars[gCurCamColVars][0]`)

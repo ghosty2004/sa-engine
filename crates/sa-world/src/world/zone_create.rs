@@ -13,14 +13,14 @@ use sa_math::x87::X87;
 
 use sa_core::bindings::crt_strncpy;
 use crate::world::zones::TOTAL_NAV_ZONES;
+use crate::world::zones::TOTAL_MAP_ZONES;
+use crate::world::zones::MAP_ZONES;
 orig! {
     /// `CTheZones::AssignZoneInfoForThisZone(int16)` (0x572180)
     fn assign_zone_info_for_this_zone(index: u32) = cdecl 0x572180 => unported;
 }
 
 const NAVI_ZONES: usize = 0xBA3798;
-const MAP_COUNT: usize = 0xBA1900;
-const MAP_ZONES: usize = 0xBA1908;
 
 /// Upper-cases the first `strlen & 0xFFFF` bytes of `s` in place (a-z only).
 fn upper_in_place(s: GPtr<u8>) {
@@ -88,7 +88,7 @@ pub fn create_zone(
     l1[7] = 0;
     let (count, zones) = match ty {
         0 | 1 => (TOTAL_NAV_ZONES.ptr().addr(), NAVI_ZONES),
-        3 => (MAP_COUNT, MAP_ZONES),
+        3 => (TOTAL_MAP_ZONES.ptr().addr(), MAP_ZONES.ptr().addr()),
         _ => return,
     };
     let idx = GPtr::<u16>::from_addr(count).read();

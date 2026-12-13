@@ -27,6 +27,7 @@ use sa_rwcore::bindings::set_surface_properties;
 use sa_rwcore::bindings::set_tss;
 use sa_rwcore::bindings::set_vertex_shader;
 use sa_core::rdata;
+use crate::rwplugins::ENV_MAP_OFFSET;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -35,9 +36,6 @@ orig! {
     /// `_rwD3D9DrawPrimitive(type, startVertex, primCount)` (0x7FA360)
     fn draw_primitive(ty: u32, start: u32, count: u32) = cdecl 0x7FA360 => unported;
 }
-
-/// The building material plugin offset (`[0x8D12C4]`, shared by both pipelines).
-const DN_PLUGIN_OFFSET: usize = 0x8D12C4;
 
 /// The texture-transform matrix cells a building render callback fills (u offset, v offset, the two 1.0 cells in
 /// store order) and its stage-1 COLORARG2.
@@ -145,7 +143,7 @@ fn building_render(st: &Stage1, entry: GPtr<u8>, object: GPtr<u8>, ty: u32, flag
     for _ in 0..n.max(0) {
         let mat = rd::<GPtr<u8>>(inst, 8);
         let dual = rd::<u8>(mat, 0x10) & 1 != 0;
-        let plug = rd::<GPtr<u8>>(mat, g::<u32>(DN_PLUGIN_OFFSET).read() as isize);
+        let plug = rd::<GPtr<u8>>(mat, ENV_MAP_OFFSET.ptr().cast::<u32>().read() as isize);
         set_tss(1, 1, 1);
         set_tss(2, 1, 1);
         if dual {

@@ -2,7 +2,6 @@
 //! with the burning car). Ported from the 1.0 US bytes.
 
 use sa_core::abi::HookReg;
-use sa_core::field::gf;
 use sa_core::hook;
 
 use crate::bindings::{ae_resolve_probability, env_distance_attenuation_st0, position_relative_to_camera_vec, sm_request_new_sound, sound_initialise};
@@ -11,9 +10,10 @@ use sa_world::bindings::sound_dtor;
 use crate::views::AeExplosionAudioEntity;
 use sa_core::view::View;
 use sa_core::rdata::ONE_POINT_18921;
+use sa_core::rdata::THREE;
+use sa_core::rdata::ONE_TWELFTH;
+use crate::data::AUDIO_EVENT_VOLUMES;
 
-/// The per-event volume table pointer (`[0xBD00F8]`, one int8 per event).
-const EVENT_VOLUMES: usize = 0xBD_00F8;
 /// The three explosion speeds (`float[3]` at 0x8AE58C).
 const SPEEDS: usize = 0x8A_E58C;
 
@@ -42,7 +42,7 @@ impl AeExplosionAudioEntity {
             if audio_hardware().is_sound_bank_loaded(0x34, 4) == 0 {
                 audio_hardware().load_sound_bank(0x34, 4);
             } else {
-                let base = rd::<i8>(g::<GPtr<u8>>(EVENT_VOLUMES).read(), 0x81);
+                let base = rd::<i8>(AUDIO_EVENT_VOLUMES.ptr().cast::<GPtr<u8>>().read(), 0x81);
                 let i = (i32::from(rd::<i8>(self.into(), 0x7C)) + 1) % 3;
                 let vol = xi(i32::from(base)).fadd_m(volume).to_f32();
                 wr(self.into(), 0x7C, i as u8);
@@ -61,7 +61,7 @@ impl AeExplosionAudioEntity {
                     .fadd(x(rel[1]).fmul_m(rel[1]))
                     .fadd(x(rel[0]).fmul_m(rel[0]))
                     .fsqrt()
-                    .fmul_m(gf(0x85_F0FC))
+                    .fmul_m(ONE_TWELFTH.get())
                     .to_f32();
                 let v2 = x(env_distance_attenuation_st0(d)).fadd_m(vol).to_f32();
                 let p = ae_resolve_probability(0.5);
@@ -71,7 +71,7 @@ impl AeExplosionAudioEntity {
                 } else {
                     (x(s).to_f32(), x(s).fmul_m(ONE_POINT_18921.get()).to_f32())
                 };
-                let v3 = x(v2).fsub_m(gf(0x85_8B3C)).to_f32().to_bits();
+                let v3 = x(v2).fsub_m(THREE.get()).to_f32().to_bits();
                 for (p, sp) in [(left, sa), (right, sb)] {
                     sound_initialise(sound, 4, 1, self.ptr().addr() as u32, p[0], p[1], p[2], v3, 0x4140_0000, sp.to_bits(),
                                      0x3F80_0000, 0, 0x1405, 0, 0);

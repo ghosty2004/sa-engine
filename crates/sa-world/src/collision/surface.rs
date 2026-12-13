@@ -24,6 +24,9 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_core::rdata::MODE_READ;
+use sa_core::rdata::FMT_S;
+use sa_core::inifile::FMT_F;
 
 /// `SurfaceInfos_c` (opaque: accessed through byte offsets; size from layouts.csv).
 #[repr(C)]
@@ -364,7 +367,7 @@ pub fn load_adhesive_limits(this: SiPtr) {
     while !line.is_null() {
         let c = line.read();
         if c != b';' && c != 0 {
-            sscanf_n(line, s(0x85C714), &[GPtr::from_raw(name.as_mut_ptr())]);
+            sscanf_n(line, FMT_S.ptr().cast(), &[GPtr::from_raw(name.as_mut_ptr())]);
             let mut p = skip_to_blank(line);
             if row >= 0 {
                 let (mut a, mut b) = (row_ptr, col_ptr);
@@ -379,7 +382,7 @@ pub fn load_adhesive_limits(this: SiPtr) {
                     }
                     let mut v: u32 = 0;
                     if p.read() != b'-' {
-                        sscanf_n(p, s(0x862EF0), &[lp(&mut v)]);
+                        sscanf_n(p, FMT_F.ptr().cast(), &[lp(&mut v)]);
                     }
                     let mut c = p.read();
                     while c != b' ' && c != b'\t' && c != 0 {
@@ -422,7 +425,7 @@ fn eq_lit(buf: &[u8], lit: &[u8]) -> bool {
 /// module docs and `docs/re/specs/COLL/SurfaceInfos_c.md` for the columns).
 #[hook(addr = 0x55EB90, conv = thiscall, name = "SurfaceInfos_c::LoadSurfaceInfos", expect = "81 EC 40 01 00 00", this = "SurfaceInfos_c")]
 pub fn load_surface_infos(this: SiPtr) {
-    let file = file_open(s(0x864DB4), s(0x85A53C));
+    let file = file_open(s(0x864DB4), MODE_READ.ptr().cast());
     let mut name = [0u8; 64];
     let mut adhesion = [0u8; 32];
     let mut skid = [0u8; 32];
@@ -543,7 +546,7 @@ pub fn load_surface_infos(this: SiPtr) {
 /// then bit 0 of the nine values into flags2 bits 10..18 of `GetSurfaceIdFromName(name)`'s entry.
 #[hook(addr = 0x55F2B0, conv = thiscall, name = "SurfaceInfos_c::LoadSurfaceAudioInfos", expect = "83 EC 64 56 57", this = "SurfaceInfos_c")]
 pub fn load_surface_audio_infos(this: SiPtr) {
-    let file = file_open(s(0x864DE8), s(0x85A53C));
+    let file = file_open(s(0x864DE8), MODE_READ.ptr().cast());
     let mut name = [0u8; 64];
     let mut d = [0u32; 9];
     let mut line = load_line(file);

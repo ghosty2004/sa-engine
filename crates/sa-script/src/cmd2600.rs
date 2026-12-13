@@ -6,6 +6,18 @@
 //! Not reproduced: the SEH state stores of 0A2E, and the uninitialised upper bytes of the `UpdateCompareFlag`
 //! argument word (the callee reads the low byte; the port passes the byte zero-extended).
 #![allow(clippy::unreadable_literal)]
+use sa_world::world::gamelogic::SCRIPT_COOP_GAME_GOING_ON;
+use sa_input::globals::INVERT_MOUSE_Y;
+use sa_ped::globals::HELP_MESSAGE_TO_PRINT;
+use sa_core::mvpa_game2::FORCE_VEHICLE_LIGHTS_OFF;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `ms_fRailTrackResistanceDefault`
+    pub(crate) static RAIL_RESISTANCE_BASE @ 0x8D34B0: u32 = 0x3B449BA6;
+    /// `UnknownDebugStuff`
+    pub(crate) static DEBUG_STUFF @ 0xA95190: u32 = 0;
+}
 
 #[allow(unused_imports)]
 use crate::cmdlib::*;
@@ -19,6 +31,10 @@ use sa_render::globals::DRAW_ODDJOB_TITLE_BEFORE_FADE;
 use sa_render::globals::PHOTO_CAMERA_EFFECT;
 use sa_core::shared_globals::MENU_WIDESCREEN;
 use sa_core::shared_globals::THE_TEXT;
+use sa_ai::globals::ROUTE_SLOW_DOWN;
+use sa_ai::globals::ROUTE_HEIGHT_CHANGE;
+use crate::globals::FOLLOW_ROUTE_DEFAULT_TIME;
+use sa_veh::rdata::RAIL_TRACK_RESISTANCE;
 
 /// Opcodes with a Rust case, ascending (every jump-table case).
 pub const PORTED: &[u16] = &[
@@ -29,26 +45,12 @@ pub const PORTED: &[u16] = &[
 
 const MENU_ACCESS_WIDESCREEN: usize = 0xBA677C;
 const MENU_USING_JOYPAD: usize = 0xBA6818;
-const MENU_INVERT_MOUSE_Y: usize = 0xBA6745;
 const DISPLAY_NON_MINIGAME_HELP: usize = 0xA444A7;
 const USED_OBJECT_MODEL: u32 = 0xA44B88;
-const DEBUG_STUFF: usize = 0xA95190;
 const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
-const HELP_MESSAGE_TO_PRINT: usize = 0xBAA480;
-/// Follow-node-route defaults: time 50000 (0x86FCAC), slow-down distance 3.0 (0x86FCA4), height change 2.0 (0x86FCA8)
-const ROUTE_DEFAULT_TIME: usize = 0x86FCAC;
-const ROUTE_SLOW_DOWN: usize = 0x86FCA4;
-const ROUTE_HEIGHT_CHANGE: usize = 0x86FCA8;
-/// `CVehicle::ms_forceVehicleLightsOff` (u8 0xC1CC18), `CGameLogic::bScriptCoopGameGoingOn` (u8 0x96A8A8), the pimp
-/// cheat flag (u8 0x96918A)
-const FORCE_LIGHTS_OFF: usize = 0xC1CC18;
-const COOP_GAME: usize = 0x96A8A8;
 const PIMP_CHEAT: usize = 0x96918A;
 /// `TheCamera` in-car camera mode (0xB6F0DC)
 const CAR_CAMERA_MODE: usize = 0xB6F0DC;
-/// Railtrack resistance (f32 0x8D34AC) and its base (0x8D34B0)
-const RAIL_RESISTANCE: usize = 0x8D34AC;
-const RAIL_RESISTANCE_BASE: usize = 0x8D34B0;
 /// Mouse movement of pad 0's new mouse state (0xB73424, 0xB73428)
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
@@ -175,7 +177,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
                 messages_string_copy(b, text, 0x190);
                 messages_insert_player_control_keys(b);
                 let len = messages_get_string_length(b);
-                r = messages_string_compare(b, gp(HELP_MESSAGE_TO_PRINT), len);
+                r = messages_string_compare(b, HELP_MESSAGE_TO_PRINT.ptr().cast(), len);
             }
             flag(s, u32::from(r));
         }
@@ -197,7 +199,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
             let move_state = sp(4);
             let radius = sp(6);
             let time = match spi(5) {
-                -1 => g32(ROUTE_DEFAULT_TIME).read() as i32,
+                -1 => FOLLOW_ROUTE_DEFAULT_TIME.get() as i32,
                 -2 => -1,
                 t => t,
             };
@@ -206,7 +208,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
                 GPtr::NULL
             } else {
                 follow_node_route_ctor(t, move_state, GPtr::from_raw(target.as_mut_ptr()).cast(), radius,
-                                       g32(ROUTE_SLOW_DOWN).read(), g32(ROUTE_HEIGHT_CHANGE).read(), 1, time as u32, 1)
+                                       ROUTE_SLOW_DOWN.get(), ROUTE_HEIGHT_CHANGE.get(), 1, time as u32, 1)
             };
             give_ped_scripted_task(s, spi(0), task, command);
         }
@@ -259,7 +261,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         // 0A37 FORCE_ALL_VEHICLE_LIGHTS_OFF: the low byte of SP0
         0x0A37 => {
             collect(s, 1);
-            g8(FORCE_LIGHTS_OFF).write(sp(0) as u8);
+            FORCE_VEHICLE_LIGHTS_OFF.set(sp(0) as u8);
         }
         // 0A39 GET_PLAYER_IN_CAR_CAMERA_MODE
         0x0A39 => {
@@ -308,7 +310,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         // 0A3F SET_SCRIPT_COOP_GAME
         0x0A3F => {
             collect(s, 1);
-            g8(COOP_GAME).write(u8::from(sp(0) != 0));
+            SCRIPT_COOP_GAME_GOING_ON.set(u8::from(sp(0) != 0));
         }
         // 0A40 CREATE_USER_3D_MARKER
         0x0A40 => {
@@ -333,11 +335,11 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         0x0A45 => {
             collect(s, 1);
             let m = X87::from_f32(spf(0));
-            let base = GPtr::<f32>::from_addr(RAIL_RESISTANCE_BASE);
+            let base = RAIL_RESISTANCE_BASE.ptr().cast::<f32>();
             if m.fcom(X87::from_f64_exact(0.0)).test_any(0x41) {
-                g32(RAIL_RESISTANCE).write(g32(RAIL_RESISTANCE_BASE).read());
+                RAIL_TRACK_RESISTANCE.ptr().cast::<u32>().write(RAIL_RESISTANCE_BASE.get());
             } else {
-                GPtr::<f32>::from_addr(RAIL_RESISTANCE).write(X87::from_f32(base.read()).fmul(m).to_f32());
+                RAIL_TRACK_RESISTANCE.set(X87::from_f32(base.read()).fmul(m).to_f32());
             }
         }
         // 0A46 SWITCH_OBJECT_BRAINS: the zero-extended low byte of SP0
@@ -365,10 +367,10 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         }
         // 0A4B IS_PC_USING_JOYPAD, 0A4C IS_MOUSE_USING_VERTICAL_INVERSION
         0x0A4B => flag(s, u32::from(g8(MENU_USING_JOYPAD).read() != 0)),
-        0x0A4C => flag(s, u32::from(g8(MENU_INVERT_MOUSE_Y).read() != 0)),
+        0x0A4C => flag(s, u32::from(INVERT_MOUSE_Y.get() != 0)),
         // 0A4E IS_XBOX_PLAYER2_PRESSING_START / DO_DEBUG_STUFF: the debug counter
         0x0A4E => {
-            let c = g32(DEBUG_STUFF);
+            let c = DEBUG_STUFF.ptr();
             c.write(c.read().wrapping_add(1));
         }
         _ => return -1,

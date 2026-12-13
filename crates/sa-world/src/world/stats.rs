@@ -21,6 +21,13 @@ sa_core::globals! {
     pub static STAT_TYPES_INT @ 0xB79000: [i32; 223] = [0; 223];
     /// `CStats::StatTypesFloat` (`float[82]`, ids 0..0x51)
     pub static STAT_TYPES_FLOAT @ 0xB79380: [f32; 82] = [0.0; 82];
+    /// `m_FatCounter`
+    pub(crate) static FAT_UNITS @ 0xB794FC: u32 = 0;
+    /// `m_MaxHealthCounter`
+    pub(crate) static MUSCLE_UNITS @ 0xB7950C: u32 = 0;
+    /// `m_AddToHealthCounter`
+    pub(crate) static ADD_TO_HEALTH_COUNTER @ 0xB79510: u32 = 0;
+    pub(crate) static FAT_MESSAGE_TOGGLE @ 0xB79534: u8 = 0;
 }
 
 /// `gString` (0xB71670), the shared text buffer `GetStatID` prints into.
@@ -399,12 +406,12 @@ pub fn update_stats_when_fighting() {
 /// stat 0x18 += reaction 11, the message, counter 0.
 #[hook(addr = 0x55D030, conv = cdecl, name = "CStats::UpdateStatsAddToHealth", expect = "A1 10 95 B7 00")]
 pub fn update_stats_add_to_health(add: u32) {
-    let c = g::<u32>(0xB79510).read().wrapping_add(add);
-    g::<u32>(0xB79510).write(c);
+    let c = ADD_TO_HEALTH_COUNTER.get().wrapping_add(add);
+    ADD_TO_HEALTH_COUNTER.set(c);
     if !u32_as_x87(c).fcom(x(reaction(58))).test_any(0x41) {
         increment_stat_call(0x18, f32::from_bits(g::<u32>(0xB78F3C).read()));
         display_script_stat_update_message(1, 0x18, f32::from_bits(g::<u32>(0xB78F3C).read()));
-        g::<u32>(0xB79510).write(0);
+        ADD_TO_HEALTH_COUNTER.set(0);
     }
 }
 
@@ -425,11 +432,6 @@ pub fn set_new_record_stat(id: u16, v: f32) {
     check_for_stats_message();
 }
 
-/// The accumulators of `UpdateFatAndMuscleStats` (u32): fat-burn units (0xB794FC), muscle units
-/// (0xB7950C); the message toggle byte (0xB79534).
-const FAT_UNITS: usize = 0xB794FC;
-const MUSCLE_UNITS: usize = 0xB7950C;
-const FAT_MESSAGE_TOGGLE: usize = 0xB79534;
 /// The fat stat (float stat 0x15) and the muscle stat (float stat 0x17).
 const STAT_FAT: usize = 0xB793D4;
 const STAT_MUSCLE: usize = 0xB793DC;
@@ -481,36 +483,36 @@ pub fn update_fat_and_muscle_stats_host(v: i32) {
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn update_fat_and_muscle_stats_port(fat_burned: u32) {
     let thr = x(gf(0xB78FB8)).fmul_m(1000.0);
-    if matches!(thr.fcom(units(FAT_UNITS)), Cmp::Less) {
+    if matches!(thr.fcom(units(FAT_UNITS.ptr().addr())), Cmp::Less) {
         let fat = gf(STAT_FAT);
-        g::<u32>(FAT_UNITS).write(0);
+        FAT_UNITS.set(0);
         if matches!(x(fat).fcom(X87::zero()), Cmp::Greater) {
             decrease(STAT_FAT, 0xB78F6C);
             increment_stat_call(0x17, f32::from_bits(g::<u32>(0xB78F34).read()));
-            if g::<u8>(FAT_MESSAGE_TOGGLE).read() == 1 {
-                g::<u8>(FAT_MESSAGE_TOGGLE).write(2);
+            if FAT_MESSAGE_TOGGLE.get() == 1 {
+                FAT_MESSAGE_TOGGLE.set(2);
                 display_script_stat_update_message(1, 0x17, f32::from_bits(g::<u32>(0xB78F34).read()));
             } else {
-                g::<u8>(FAT_MESSAGE_TOGGLE).write(1);
+                FAT_MESSAGE_TOGGLE.set(1);
                 display_script_stat_update_message(0, 0x15, f32::from_bits(g::<u32>(0xB78F6C).read()));
             }
         } else {
             decrease(STAT_MUSCLE, 0xB78F70);
-            g::<u8>(FAT_MESSAGE_TOGGLE).write(3);
+            FAT_MESSAGE_TOGGLE.set(3);
             display_script_stat_update_message(0, 0x17, f32::from_bits(g::<u32>(0xB78F70).read()));
         }
     } else {
         let n = (step_ms() as u32).wrapping_mul(fat_burned) / 10;
-        let u = g::<u32>(FAT_UNITS);
+        let u = FAT_UNITS.ptr();
         u.write(u.read().wrapping_add(n));
     }
     let thr = x(gf(0xB78FC4)).fmul_m(1000.0);
-    if matches!(thr.fcom(units(MUSCLE_UNITS)), Cmp::Less) {
+    if matches!(thr.fcom(units(MUSCLE_UNITS.ptr().addr())), Cmp::Less) {
         increment_stat_call(0x18, f32::from_bits(g::<u32>(0xB78F3C).read()));
         display_script_stat_update_message(1, 0x18, f32::from_bits(g::<u32>(0xB78F3C).read()));
-        g::<u32>(MUSCLE_UNITS).write(0);
+        MUSCLE_UNITS.set(0);
     } else {
-        let u = g::<u32>(MUSCLE_UNITS);
+        let u = MUSCLE_UNITS.ptr();
         u.write(u.read().wrapping_add(step_ms() as u32));
     }
 }

@@ -18,12 +18,11 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::views::PlayerPed;
+use crate::ped_type::PED_TYPES;
 
 const WINDOW: u32 = 0x1000;
 /// `CEntryExitManager::mp_poolEntryExits`
 const ENTRY_EXIT_POOL: usize = 0x96A7D8;
-/// `CPedType::ms_apPedTypes` (pointer to 32 `CAcquaintance` of 5 dwords)
-const PED_TYPES: usize = 0xC0BBE8;
 
 use sa_world::bindings::clothes_desc_ctor;
 use sa_core::bindings::get_weapon_info;
@@ -170,7 +169,7 @@ pub fn ped_type_save() -> u8 {
     let vp = GPtr::<u8>::from_raw(v.as_mut_ptr().cast());
     for t in 0..32u32 {
         for k in 0..5u32 {
-            let a = g::<GPtr<u8>>(PED_TYPES).read().byte_add((t * 0x14) as isize);
+            let a = PED_TYPES.get().byte_add((t * 0x14) as isize);
             vp.cast::<u32>().write(get_acquaintances(a.addr() as u32, k));
             save_data(vp, 4);
         }
@@ -187,7 +186,7 @@ pub fn ped_type_load() -> u8 {
     for t in 0..32u32 {
         for k in 0..5u32 {
             load_data(vp, 4);
-            let a = g::<GPtr<u8>>(PED_TYPES).read().byte_add((t * 0x14) as isize);
+            let a = PED_TYPES.get().byte_add((t * 0x14) as isize);
             set_acquaintances(a, k, vp.cast::<u32>().read());
         }
     }

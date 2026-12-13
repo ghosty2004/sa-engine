@@ -48,6 +48,9 @@ use crate::views::EventPotentialWalkIntoVehicle;
 use crate::views::EventEditableResponse;
 use crate::views::Event;
 use crate::views::Task;
+use crate::globals::NUM_TEMP_NODES;
+use crate::globals::SETUP_PED;
+use sa_core::gameinit::SETTING_UP_CONVERSATION;
 orig! {
     /// `CEventHandler::ComputeDamageResponse(CEvent*, CTask* active, CTask* simplest, CTask*)` (0x4C0170, `ret 0x10`)
     fn r_damage(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>, extra: GPtr<u8>) = thiscall 0x4C0170 => crate::views::EventHandler::compute_damage_response_port;
@@ -410,10 +413,10 @@ pub fn inform_group_event_queue_add(ent: GPtr<u8>, group: GPtr<u8>, ev: GPtr<u8>
 #[hook(addr = 0x43A840, conv = cdecl, name = "CConversations::StartSettingUpConversation", expect = "E9 0B AD 12 01",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn conversations_start_setting_up_conversation(ped: Ped) {
-    g::<GPtr<u8>>(0x9691CC).write(ped.into());
-    entity_register_reference(ped.into(), g::<u8>(0x9691CC));
-    g::<u32>(0x9691C8).write(0);
-    g::<u8>(0x9691D0).write(1);
+    SETUP_PED.set(ped.into());
+    entity_register_reference(ped.into(), SETUP_PED.ptr().cast::<u8>());
+    NUM_TEMP_NODES.ptr().cast::<u32>().write(0);
+    SETTING_UP_CONVERSATION.set(1);
 }
 
 /// `CConversations::EnableConversation(CPed*, bool)` (0x43AA40, cdecl): the first of the 14 conversations (0x9691D8,

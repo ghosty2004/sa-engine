@@ -26,6 +26,7 @@ use sa_core::view::View;
 use crate::views::{TaskComplexLeaveCarAsPassengerWait, TaskComplexUseScriptedBrain};
 use sa_world::views::Ped;
 use sa_world::views::Vehicle;
+use sa_core::pools::TASK_ALLOCATOR_POOL;
 orig! {
     /// `CPedList::FillUpHoles` (0x699E20)
     fn ped_list_fill_up_holes(l: GPtr<u8>) -> u32 = thiscall 0x699E20 => unported;
@@ -504,7 +505,7 @@ pub fn task_allocator_pool_new(this: GPtr<u8>) -> u32 {
 /// redirecting that reader would move bytes 0x514B7F reads in turn (sa-hook data_reads).
 #[sa_core::native(addr = 0x69D980, conv = cdecl, name = "CTaskAllocator::operator new")]
 pub fn task_allocator_new(_size: u32) -> u32 {
-    task_allocator_pool_new_o(g::<GPtr<u8>>(0xB7_44BC).read())
+    task_allocator_pool_new_o(TASK_ALLOCATOR_POOL.ptr().cast::<GPtr<u8>>().read())
 }
 
 orig! {

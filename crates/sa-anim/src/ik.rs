@@ -33,6 +33,7 @@ sa_core::globals! {
 }
 
 /// `g_ikChainMan` (0xC15448).
+#[inline]
 pub fn ik_chain_man() -> GPtr<u8> {
     G_IK_CHAIN_MAN.ptr().cast()
 }

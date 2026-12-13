@@ -23,11 +23,14 @@ use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
 use sa_stream::views::ColModel;
 
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static MASS_CAP @ 0x8D22A0: f32 = 1600.0;
+    pub(crate) static POINT_SCALE @ 0x8D22A4: f32 = 0.25;
+}
+
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
-/// `.data` 0x8D22A0..0x8D22AC: the car force coefficients (mass cap 1600, point scale 0.25, -0.5, bikes -0.75)
-const MASS_CAP: usize = 0x8D22A0;
-const POINT_SCALE: usize = 0x8D22A4;
 const FORCE_SCALE: usize = 0x8D22A8;
 const FORCE_SCALE_BIKE: usize = 0x8D22AC;
 
@@ -465,10 +468,10 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
     }
     let scale = g::<f32>(if vehicle_view.kind().raw().read() == 9 { FORCE_SCALE_BIKE } else { FORCE_SCALE }).read();
     let s = f32_of(s.fmul_m(scale));
-    let q = g::<f32>(POINT_SCALE).read();
+    let q = POINT_SCALE.get();
     let p = [f32_of(x(d[0]).fmul_m(q)), f32_of(x(d[1]).fmul_m(q)), f32_of(x(d[2]).fmul_m(q))];
     let mass = vehicle_view.mass().read();
-    let cap = g::<f32>(MASS_CAP).read();
+    let cap = MASS_CAP.get();
     let a = f32_of(X87::from_f64_exact(min_f(1.0f32.to_bits(), f32_of(x(mass).fdiv_m(cap)).to_bits()).to_f64()));
     let k2 = X87::from_f64_exact(min_f(mass.to_bits(), cap.to_bits()).to_f64()).fmul_m(a).fmul_m(s);
     let f = [f32_of(x(n[0]).fmul(k2)), f32_of(x(n[1]).fmul(k2)), f32_of(x(n[2]).fmul(k2))];

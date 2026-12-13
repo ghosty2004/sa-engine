@@ -34,6 +34,11 @@ pub use crate::bindings::convert_ped_node_2_bone_tag as convert_ped_node_2_bone_
 pub use sa_core::bindings::rw_matrix_scale;
 use sa_core::views::Vector;
 use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use crate::data::MOUSE_ACCEL_VERTICAL;
+use crate::data::UW_B;
+use crate::data::UW_G;
+use crate::data::UW_R;
+use sa_core::mvpb_app::CAMERA_BLUR_TYPE;
 orig! {
     /// `CPad::SniperZoomOut()` (0x540B80, AL) / `SniperZoomIn()` (0x540B30, AL)
     pub fn pad_sniper_zoom_out(pad: GPtr<u8>) -> u8 = thiscall 0x540B80 => unported;
@@ -42,7 +47,6 @@ orig! {
 const HEAD_LERP: usize = 0xB6FC48;
 const S_HEAD: usize = 0xB6FFC4;
 const CAMERA_TARGET: usize = 0xB6F980;
-const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const TIME_STEP: usize = 0xB7CB5C;
@@ -267,7 +271,7 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
         f.fmulp(1);
         f.fld(rd(b, 0x10));
-        f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
+        f.fmul_m(d(MOUSE_ACCEL_VERTICAL.ptr().addr()));
         f.fmul_m(rd(b, 0x68));
     } else {
         let lr = i32::from(pad_540e80(get_pad(0))).wrapping_neg();
@@ -497,10 +501,10 @@ fn photo_zoom(this: GPtr<u8>, f: &mut Fpu) {
             cam.fov().write(f.fstp());
         }
     }
-    g::<u32>(0xB6F0B4).write(0xB4);
-    g::<u32>(0xB6F0AC).write(0xB4);
-    g::<u32>(0xB6F0B0).write(0xFF);
-    g::<u32>(0xB6F0B8).write(1);
+    UW_R.ptr().cast::<u32>().write(0xB4);
+    UW_B.ptr().cast::<u32>().write(0xB4);
+    UW_G.ptr().cast::<u32>().write(0xFF);
+    CAMERA_BLUR_TYPE.set(1);
     UW_A.set(0x78);
     f.fld(rd(this, 0xB4));
     f.fcomp_m(K_70.get());

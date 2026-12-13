@@ -14,6 +14,17 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_math::x87::ci_acos;
+use sa_ai::globals::SEEK_B;
+use sa_ai::globals::SEEK_C;
+use sa_ai::globals::FLEE_ENT_B;
+use sa_ai::globals::FLEE_ENT_C;
+use sa_ai::globals::HEADING_A;
+use sa_ai::globals::HEADING_B;
+use sa_core::rdata::HALF_AT_86FC84;
+use sa_core::rdata::TWO_AT_86FC88;
+use sa_ai::globals::K_ROUTE_RADIUS;
+use sa_ai::globals::K_ROUTE_SLOW;
+use sa_ai::globals::ACTIVE_SEQUENCE;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -134,7 +145,7 @@ use sa_ai::common::new_task;
 /// read through the protection stub 0x409AD7 (`[0x15608E0] + [0x4EF1C5]` = 0x8D2E98, decoded from the image).
 #[inline]
 fn sequence_add(t: GPtr<u8>) {
-    let i = rd(0x8D2E98);
+    let i = ACTIVE_SEQUENCE.get();
     sequence_add_task(GPtr::from_addr(0xC178F0u32.wrapping_add(i << 6) as usize), t);
 }
 
@@ -852,7 +863,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
             let ped = sp(0);
             let mut p = [sp(1), sp(2), sp(3)];
             let pp = GPtr::from_raw(p.as_mut_ptr());
-            let (r1, r2) = (rd(0x86FC84), rd(0x86FC88));
+            let (r1, r2) = (HALF_AT_86FC84.ptr().cast::<u32>().read(), TWO_AT_86FC88.ptr().cast::<u32>().read());
             let (ms, time) = (sp(4), sp(5));
             let t = match time as i32 {
                 -2 => new_task(0x28, |t| task_go_to_point_and_stand_still_ctor(t, ms, pp, f32::from_bits(r1), f32::from_bits(r2), 0, 1)),
@@ -867,7 +878,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let a = ld(1).fmul_m(f(K_DEG2RAD)).to_f32().to_bits();
             let ped = sp(0);
-            let t = new_task(0x18, |t| task_achieve_heading_ctor(t, f32::from_bits(a), rd(0x86FC7C), rd(0x86FC80)));
+            let t = new_task(0x18, |t| task_achieve_heading_ctor(t, f32::from_bits(a), HEADING_A.get(), HEADING_B.get()));
             give_ped_scripted_task(s, ped as i32, t, command);
         }
         // 05D6 FLUSH_ROUTE (0x490981): the script `CPointRoute`'s count [0xC18D50] = 0.
@@ -884,7 +895,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
             collect(s, 3);
             let (ped, ms, mode) = (sp(0), sp(1), sp(2));
             let t = new_task(0x3C, |t| {
-                task_follow_point_route_ctor(t, ms, GPtr::from_addr(0xC18D50), mode, rd(0x86FC98), rd(0x86FC9C), 0, 1, 1)
+                task_follow_point_route_ctor(t, ms, GPtr::from_addr(0xC18D50), mode, K_ROUTE_RADIUS.get(), K_ROUTE_SLOW.get(), 0, 1, 1)
             });
             give_ped_scripted_task(s, ped as i32, t, command);
         }
@@ -901,7 +912,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
                 v => v as u32,
             };
             let t = new_task(0x4C, |t| {
-                task_seek_entity_ctor(t, target, time, 0x3E8, f32::from_bits(dist), rd(0x859E30), rd(0x859E34), 1, 1)
+                task_seek_entity_ctor(t, target, time, 0x3E8, f32::from_bits(dist), SEEK_B.get(), SEEK_C.get(), 1, 1)
             });
             give_ped_scripted_task(s, ped as i32, t, command);
         }
@@ -921,7 +932,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
             let d = X87::from_i32(spi(2)).to_f32().to_bits();
             let (ped, time) = (sp(0), sp(3));
             let e = ped_at_ref(pool(PED_POOL), spi(1));
-            let t = new_task(0x3C, |t| task_flee_entity_ctor(t, e, 1, d, time, rd(0x86F664), rd(0x86F668)));
+            let t = new_task(0x3C, |t| task_flee_entity_ctor(t, e, 1, d, time, FLEE_ENT_B.get(), FLEE_ENT_C.get()));
             give_ped_scripted_task(s, ped as i32, t, command);
         }
         _ => return -1,

@@ -18,6 +18,21 @@ use sa_core::bindings::get_model_info;
 use sa_core::field::at;
 
 use sa_core::field::g as ga;
+use crate::globals::NUM_EXCLUSIVE_MISSION_SCRIPTS;
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `LargestNumberOfMissionScriptLocalVariables`
+    pub(crate) static LARGEST_NUMBER_OF_MISSION_SCRIPT_LOCAL_VARIABLES @ 0xA444B4: u32 = 0;
+    /// `NumberOfMissionScripts`
+    pub(crate) static NUMBER_OF_MISSION_SCRIPTS @ 0xA444BC: i16 = 0;
+    /// `LargestMissionScriptSize`
+    pub(crate) static LARGEST_MISSION_SCRIPT_SIZE @ 0xA444C0: u32 = 0;
+    /// `MainScriptSize`
+    pub(crate) static MAIN_SCRIPT_SIZE @ 0xA444C4: u32 = 0;
+    /// `NumberOfUsedObjects`
+    pub(crate) static NUMBER_OF_USED_OBJECTS @ 0xA44B6C: u16 = 0;
+}
 
 #[hook]
 impl StreamedScripts {
@@ -158,12 +173,12 @@ pub fn read_multi_script_file_offsets_from_script() {
     let o1 = ga::<u32>(0xA49963).read();
     let o2 = ga::<u32>((o1.wrapping_add(0xA49963)) as usize).read();
     let b = GPtr::<u8>::from_addr(o2.wrapping_add(0xA49968) as usize);
-    ga::<u32>(0xA444C4).write(at::<u32>(b, 0).read());
-    ga::<u32>(0xA444C0).write(at::<u32>(b, 4).read());
+    MAIN_SCRIPT_SIZE.set(at::<u32>(b, 0).read());
+    LARGEST_MISSION_SCRIPT_SIZE.set(at::<u32>(b, 4).read());
     let n = at::<i16>(b, 8).read();
-    ga::<u16>(0xA444B8).write(at::<u16>(b, 0xA).read());
-    ga::<u32>(0xA444B4).write(at::<u32>(b, 0xC).read());
-    ga::<i16>(0xA444BC).write(n);
+    NUM_EXCLUSIVE_MISSION_SCRIPTS.set(at::<u16>(b, 0xA).read());
+    LARGEST_NUMBER_OF_MISSION_SCRIPT_LOCAL_VARIABLES.set(at::<u32>(b, 0xC).read());
+    NUMBER_OF_MISSION_SCRIPTS.set(n);
     let mut i: u16 = 0;
     while (i as i32) < n as i32 {
         ga::<u32>(0xA444C8 + 4 * i as usize).write(at::<u32>(b, 0x10 + 4 * i as isize).read());
@@ -178,7 +193,7 @@ pub fn read_multi_script_file_offsets_from_script() {
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn update_object_indices() {
     let mut i: u16 = 1;
-    while i < ga::<u16>(0xA44B6C).read() {
+    while i < NUMBER_OF_USED_OBJECTS.get() {
         let e = i as usize * 0x1C;
         let idx = ga::<i32>(0xA44B88 + e);
         idx.write(-1);

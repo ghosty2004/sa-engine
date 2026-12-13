@@ -10,17 +10,26 @@ use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manage
 use sa_core::rdata::HALF;
 use sa_core::shared_globals::CAM_VECTOR;
 use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::rdata::TWENTY_FOUR;
+use crate::data::FOG_HORN;
+use sa_core::timer::FRAME_COUNTER;
+use sa_stream::globals::WEATHER_REGION;
 
-/// Function statics: gun shots left, weapon type, delay, state, last time and its guard word.
-const GUN_SHOTS: usize = 0xB61318;
-const WEAPON_TYPE: usize = 0xB6131C;
-const DELAY: usize = 0xB61320;
+sa_core::globals! {
+    list GLOBALS;
+    /// `s_GunShots`
+    pub(crate) static GUN_SHOTS @ 0xB61318: u32 = 0;
+    /// `s_WeaponType`
+    pub(crate) static WEAPON_TYPE @ 0xB6131C: u32 = 0;
+    /// `s_Delay`
+    pub(crate) static DELAY @ 0xB61320: u32 = 0;
+    pub(crate) static LAST_TIME @ 0xB61364: u32 = 0;
+}
+
 const STATE: usize = 0xB61324;
-const LAST_TIME: usize = 0xB61364;
 const GUARD: usize = 0xB61368;
 /// The three waterfall sounds (0xB612F0..0xB612F8) and the fog horn sound (0xB612FC).
 const WATERFALL: usize = 0xB612F0;
-const FOG_HORN: usize = 0xB612FC;
 /// Static positions: fog horn 0 / 1, waterfall 0 / 1 / 2 (each initialised once under `GUARD`).
 const FOG_HORN_0: usize = 0xB61358;
 const FOG_HORN_1: usize = 0xB6134C;
@@ -29,8 +38,6 @@ const WATERFALL_2: usize = 0xB61328;
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::m_FrameCounter`, `CWeather::WeatherRegion`,
 /// `CWeather::Foggyness_SF`
 const TIME_MS: usize = 0xB7CB84;
-const FRAME_COUNTER: usize = 0xB7CB4C;
-const WEATHER_REGION: usize = 0xC81314;
 
 use sa_world::bindings::ae_random_int;
 use crate::bindings::sm_request_new_sound;
@@ -117,10 +124,10 @@ impl AeGlobalWeaponAudioEntity {
         let last = if guard & 1 == 0 {
             guard |= 1;
             w32(GUARD, guard);
-            w32(LAST_TIME, now);
+            LAST_TIME.set(now);
             now
         } else {
-            r32(LAST_TIME)
+            LAST_TIME.get()
         };
         let mut buf = [0u32; 0x74 / 4];
         let sound = GPtr::from_raw(buf.as_mut_ptr().cast::<u8>());
@@ -144,9 +151,9 @@ impl AeGlobalWeaponAudioEntity {
         let physical = || self.physical().get();
         match r32(STATE) {
             0 => {
-                let region = g::<u16>(WEATHER_REGION).read();
+                let region = WEATHER_REGION.ptr().cast::<u16>().read();
                 if region == 1 {
-                    if r32(FRAME_COUNTER) & 0x3FF == 0 {
+                    if FRAME_COUNTER.get() & 0x3FF == 0 {
                         placeable_set_posn(GPtr::from(physical()), GPtr::<u8>::cast::<f32>(camera_pos()));
                         let a = X87::from_f64_exact(random_float(0.0, f32::from_bits(0x40C90FDB)).to_f64()).to_f32();
                         let r = X87::from_f64_exact(random_float(40.0, 80.0).to_f64());
@@ -159,7 +166,7 @@ impl AeGlobalWeaponAudioEntity {
                         let z = min_float(rd::<u32>(src, 8), 0x41A0_0000).to_f64();
                         wr::<f32>(dst, 8, X87::from_f64_exact(z).to_f32());
                         w32(STATE, 1);
-                        pick_ambient_gun_fire(self.into(), gp(GUN_SHOTS), gp(WEAPON_TYPE), gp(DELAY));
+                        pick_ambient_gun_fire(self.into(), GUN_SHOTS.ptr().cast(), WEAPON_TYPE.ptr().cast(), DELAY.ptr().cast());
                     }
                 } else if region == 3 {
                     let mut tmp = [0u32; 3];
@@ -185,24 +192,24 @@ impl AeGlobalWeaponAudioEntity {
                     }
                 } else if region != 4 {
                     let fog = x(FOGGYNESS_SF.get());
-                    if !fog.fcom(x(f32::from_bits(HALF.ptr().cast::<u32>().read()))).test_any(1) && r32(FRAME_COUNTER) & 0x3FF == 0 {
+                    if !fog.fcom(x(f32::from_bits(HALF.ptr().cast::<u32>().read()))).test_any(1) && FRAME_COUNTER.get() & 0x3FF == 0 {
                         let mut tmp = [0u32; 3];
                         let d = vector_sub(GPtr::from_raw(tmp.as_mut_ptr().cast::<u8>()), camera_pos(), gp(FOG_HORN_0));
                         let m = X87::from_f64_exact(vector_magnitude_sqr(d.cast::<u8>()).to_f64());
                         if !m.fcom(x(f32::from_bits(r32(0x8AE5EC)))).test_parity(5)
                             && audio_hardware().is_sound_bank_loaded(0x3B, 0) != 0
-                            && r32(FOG_HORN) == 0
+                            && FOG_HORN.get() == 0
                         {
                             let s = play(AeSound::from(sound), self.into(), 0x11, 0xD, FOG_HORN_0, r32(0x8AE5E8), r32(0x8AE5E4), r32(0x8AE5E0));
-                            w32(FOG_HORN, s);
-                            w32(LAST_TIME, r32(TIME_MS));
+                            FOG_HORN.set(s);
+                            LAST_TIME.set(r32(TIME_MS));
                             w32(STATE, 2);
                         }
                     }
                 }
             }
             1 => {
-                if r32(DELAY).wrapping_add(last) <= now {
+                if DELAY.get().wrapping_add(last) <= now {
                     let mut tmp = [0u32; 3];
                     let pc = Vector::from(GPtr::<f32>::cast::<u8>(find_player_coors(GPtr::<u8>::cast::<f32>(GPtr::from_raw(tmp.as_mut_ptr().cast::<u8>())), -1)));
                     let mut v = [pc.x().read(), pc.y().read(), pc.z().read()];
@@ -216,28 +223,28 @@ impl AeGlobalWeaponAudioEntity {
                         if state {
                             w32(STATE, 0);
                         }
-                        w32(LAST_TIME, r32(TIME_MS));
+                        LAST_TIME.set(r32(TIME_MS));
                     };
-                    if !m.fcom(x(f32::from_bits(r32(0x85F114)))).test_parity(0x41)
+                    if !m.fcom(x(f32::from_bits(TWENTY_FOUR.ptr().cast::<u32>().read()))).test_parity(0x41)
                         || !sa_core::options::enabled(sa_core::options::Feature::AmbientGunfire)
                     {
                         reset(true);
                     } else {
                         wr::<u8>(ph.into(), 0x36, (rd::<u8>(ph.into(), 0x36) & 0xFE) | 6);
-                        audio_engine().report_weapon_event(0x91, r32(WEAPON_TYPE), GPtr::<u8>::addr(GPtr::from_addr((physical().ptr().addr() as u32) as usize)) as u32);
-                        let shots = r32(GUN_SHOTS).wrapping_sub(1);
-                        w32(GUN_SHOTS, shots);
+                        audio_engine().report_weapon_event(0x91, WEAPON_TYPE.get(), GPtr::<u8>::addr(GPtr::from_addr((physical().ptr().addr() as u32) as usize)) as u32);
+                        let shots = GUN_SHOTS.get().wrapping_sub(1);
+                        GUN_SHOTS.set(shots);
                         if shots == 0 {
                             if random_int(0, 100) >= 40 {
                                 reset(true);
                             } else {
-                                pick_ambient_gun_fire(self.into(), gp(GUN_SHOTS), gp(WEAPON_TYPE), gp(DELAY));
+                                pick_ambient_gun_fire(self.into(), GUN_SHOTS.ptr().cast(), WEAPON_TYPE.ptr().cast(), DELAY.ptr().cast());
                                 reset(false);
                             }
                         } else {
-                            match r32(WEAPON_TYPE) {
-                                0x16 => w32(DELAY, ae_random_int(500, 1200) as u32),
-                                0x1E => w32(DELAY, ae_random_int(90, 450) as u32),
+                            match WEAPON_TYPE.get() {
+                                0x16 => DELAY.set(ae_random_int(500, 1200) as u32),
+                                0x1E => DELAY.set(ae_random_int(90, 450) as u32),
                                 _ => {}
                             }
                             reset(false);
@@ -247,7 +254,7 @@ impl AeGlobalWeaponAudioEntity {
             }
             2 => {
                 if now > r32(0x8AE5C8).wrapping_add(last) {
-                    let s = r32(FOG_HORN);
+                    let s = FOG_HORN.get();
                     if s != 0 {
                         sound_stop_sound(gp(s as usize));
                     }
@@ -259,17 +266,17 @@ impl AeGlobalWeaponAudioEntity {
             3 => {
                 if now > r32(0x8AE5C4).wrapping_add(last)
                     && audio_hardware().is_sound_bank_loaded(0x3B, 0) != 0
-                    && r32(FOG_HORN) == 0
+                    && FOG_HORN.get() == 0
                 {
                     let s = play(AeSound::from(sound), self.into(), 0x11, 0xD, FOG_HORN_1, r32(0x8AE5E8), r32(0x8AE5C0), r32(0x8AE5E0));
-                    w32(FOG_HORN, s);
-                    w32(LAST_TIME, r32(TIME_MS));
+                    FOG_HORN.set(s);
+                    LAST_TIME.set(r32(TIME_MS));
                     w32(STATE, 4);
                 }
             }
             4 => {
                 if now > r32(0x8AE5C8).wrapping_add(last) {
-                    let s = r32(FOG_HORN);
+                    let s = FOG_HORN.get();
                     if s != 0 {
                         sound_stop_sound(gp(s as usize));
                     }
@@ -284,7 +291,7 @@ impl AeGlobalWeaponAudioEntity {
                 let dy = x(c.y().read()).fsub_m(g::<f32>((WATERFALL_1.addr() as usize) + 4).read());
                 let dx = x(c.x().read()).fsub_m(WATERFALL_1.get());
                 let sum = dx.fmul(dx).fadd(dy.fmul(dy)).fadd(dz.fmul(dz));
-                let stop = g::<u16>(WEATHER_REGION).read() != 3
+                let stop = WEATHER_REGION.ptr().cast::<u16>().read() != 3
                     || !sum.fcom(x(f32::from_bits(r32(0x8AE5DC)))).test_any(0x41);
                 if stop {
                     for i in 0..3 {
@@ -305,7 +312,7 @@ impl AeGlobalWeaponAudioEntity {
 /// 0x4DF9A4: after `[0x8AE5BC]` ms the fog horn's volume (+0x14) drops by `[0x8AE5B8]` (f32).
 fn fog_horn_fade(now: u32, last: u32) {
     if now > r32(0x8AE5BC).wrapping_add(last) {
-        let s = r32(FOG_HORN);
+        let s = FOG_HORN.get();
         if s != 0 {
             let p = gp(s as usize);
             wr::<f32>(p, 0x14, x(rd::<f32>(p, 0x14)).fsub_m(THREE_POINT_THREE.get()).to_f32());

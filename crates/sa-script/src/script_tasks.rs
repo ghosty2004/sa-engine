@@ -10,9 +10,8 @@ use sa_world::views::Ped;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use sa_ai::globals::ACTIVE_SEQUENCE;
 
-/// `CTaskSequences::ms_iActiveSequence` (0x8D2E98)
-const ACTIVE_SEQUENCE: usize = 0x8D2E98;
 /// `CTaskSequences::ms_taskSequence` (0xC178F0, 0x40 bytes each)
 const TASK_SEQUENCES: usize = 0xC178F0;
 /// `CPedScriptedTaskRecord::ms_scriptedTasks` (0xC0B1E8, 0x14 bytes each)
@@ -86,7 +85,7 @@ fn vacant_record() -> GPtr<u8> {
        note = "deletes the task or stores it in the task / event pools")]
 pub fn give_ped_scripted_task(this: GPtr<u8>, ped_handle: i32, task: GPtr<u8>, opcode: u32) {
     if ped_handle == -1 {
-        let seq = (ga::<u32>(ACTIVE_SEQUENCE).read() << 6).wrapping_add(TASK_SEQUENCES as u32);
+        let seq = (ACTIVE_SEQUENCE.get() << 6).wrapping_add(TASK_SEQUENCES as u32);
         sequence_add_task(GPtr::from_addr(seq as usize), task);
         return;
     }
@@ -193,7 +192,7 @@ pub fn script_task_pick_up_object(this: GPtr<u8>, opcode: u32) {
         if opcode == 0x70A {
             let m = task_new(0x14);
             let t = if m.is_null() { GPtr::NULL } else { affect_secondary_behaviour_ctor(m, 1, 4, task) };
-            let seq = (TASK_SEQUENCES as u32).wrapping_add(ga::<u32>(ACTIVE_SEQUENCE).read() << 6);
+            let seq = (TASK_SEQUENCES as u32).wrapping_add(ACTIVE_SEQUENCE.get() << 6);
             sequence_add_task(GPtr::from_addr(seq as usize), t);
         }
         return;

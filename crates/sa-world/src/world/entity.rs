@@ -33,17 +33,22 @@ use sa_core::views::Vector;
 use sa_core::views::MatrixLink;
 use sa_core::timer::CODE_PAUSE;
 use sa_core::timer::USER_PAUSE;
+use crate::world::common::CAMERA_VIEW_MATRIX;
+use crate::world::common::CAMERA_MIRROR_VIEW_MATRIX;
+use crate::globals::G_BUILDINGS;
+use crate::physical::shared::MOVING_LIST_HEAD;
+use sa_core::references::EMPTY_LIST;
 
 sa_core::globals! {
     list GLOBALS;
+    /// `numMatrices`
+    pub(crate) static NUM_MATRICES @ 0xB74238: i32 = 0;
 }
 
 /// `CModelInfo::ms_modelInfoPtrs`
 pub const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CVehicle::m_aSpecialColModel` (`CColModel[4]`, 0x30 each)
 const SPECIAL_COL_MODELS: usize = 0xC1CC78;
-/// `CReferences::pEmptyList`
-pub const REFS_EMPTY_LIST: usize = 0xBA1768;
 /// `CPools::ms_pBuildingPool`, `ms_pObjectPool`, `ms_pDummyPool`
 pub const BUILDING_POOL: usize = 0xB74498;
 pub const OBJECT_POOL: usize = 0xB7449C;
@@ -385,8 +390,8 @@ pub fn get_distance_from_centre_of_mass_to_base_of_model(this: Entity) -> X87 {
 fn free_reference(prev: GPtr<u8>, node: GPtr<u8>) -> GPtr<u8> {
     let next = rd::<GPtr<u8>>(node, 0);
     wr::<GPtr<u8>>(prev, 0, next);
-    wr::<GPtr<u8>>(node, 0, g::<GPtr<u8>>(REFS_EMPTY_LIST).read());
-    g::<GPtr<u8>>(REFS_EMPTY_LIST).write(node);
+    wr::<GPtr<u8>>(node, 0, EMPTY_LIST.ptr().cast::<GPtr<u8>>().read());
+    EMPTY_LIST.ptr().cast::<GPtr<u8>>().write(node);
     wr::<u32>(node, 4, 0);
     next
 }
@@ -562,8 +567,8 @@ pub fn resolve_references(this: Entity) {
         last = rd(last, 0);
         wr::<u32>(last, 4, 0);
     }
-    wr::<GPtr<u8>>(last, 0, g::<GPtr<u8>>(REFS_EMPTY_LIST).read());
-    g::<GPtr<u8>>(REFS_EMPTY_LIST).write(this.references().read());
+    wr::<GPtr<u8>>(last, 0, EMPTY_LIST.ptr().cast::<GPtr<u8>>().read());
+    EMPTY_LIST.ptr().cast::<GPtr<u8>>().write(this.references().read());
     this.references().write(GPtr::NULL);
 }
 
@@ -951,7 +956,7 @@ pub fn placeable_dtor(this: Placeable) {
     this.vtable().write(0x863C40);
     if !m.is_null() {
         remove_matrix(this);
-        let n = g::<i32>(0xB74238);
+        let n = NUM_MATRICES.ptr();
         n.write(n.read().wrapping_sub(1));
     }
     this.matrix().bits().write(0xB74240);
@@ -1208,7 +1213,7 @@ pub fn register_reference(this: Entity, r: GPtr<u8>) -> u32 {
         }
         n = rd(n, 0);
     }
-    let empty = g::<GPtr<u8>>(REFS_EMPTY_LIST);
+    let empty = EMPTY_LIST.ptr().cast::<GPtr<u8>>();
     let mut e = empty.read();
     if e.is_null() {
         'pools: for (pool, size) in [(PED_POOL, 0x7C4u32), (VEHICLE_POOL, 0xA18), (OBJECT_POOL, 0x19C)] {
@@ -1386,13 +1391,13 @@ pub fn get_is_on_screen_port(this: Entity) -> u8 {
     let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
     transform_from_object_space_ref(this, cp, mi_col(this).byte_add(0x18));
     let r = rd::<f32>(mi_col(this), 0x24);
-    if camera_is_sphere_visible(g(THE_CAMERA), cp, r, g(0xB6FA74)) != 0 {
+    if camera_is_sphere_visible(g(THE_CAMERA), cp, r, CAMERA_VIEW_MATRIX.ptr().cast()) != 0 {
         return 1;
     }
     if CAMERA_MIRROR_ACTIVE.get() == 0 {
         return 0;
     }
-    camera_is_sphere_visible(g(THE_CAMERA), cp, r, g(0xB6FABC))
+    camera_is_sphere_visible(g(THE_CAMERA), cp, r, CAMERA_MIRROR_VIEW_MATRIX.ptr().cast())
 }
 
 /// `CEntity::GetBoundRect()` (0x534120, hidden return pointer, `ret 4`): a `CRect(1e6, -1e6, -1e6,
@@ -1568,7 +1573,7 @@ pub fn detach_from_rw_object(this: Entity) {
         this.streaming_link().write(GPtr::NULL);
         let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
         if model_info_get_type(mi) == 5 && rd::<u8>(mi, 0x13) & 1 != 0 && this.info().kind().get() != 4 {
-            double_link_delete_item(g(0xB9ACC8), this.into());
+            double_link_delete_item(MOVING_LIST_HEAD.ptr().cast(), this.into());
         }
         entity_destroy_effects(this.into());
     }
@@ -1685,7 +1690,7 @@ pub fn attach_to_rw_object(this: GPtr<u8>, rw: GPtr<u8>, update: u8) {
                 if !n.is_null() {
                     wr::<GPtr<u8>>(n, 0, this);
                 }
-                double_node_add_to_list(n, g(0xB9ACC8));
+                double_node_add_to_list(n, MOVING_LIST_HEAD.ptr().cast());
             }
         }
     }
@@ -1727,12 +1732,12 @@ pub fn delete_rw_object(this: Entity) {
     streaming_remove_entity(this.streaming_link().read());
     this.streaming_link().write(GPtr::NULL);
     if this.info().kind().get() == 1 {
-        let n = g::<i32>(0xB71804);
+        let n = G_BUILDINGS.ptr();
         n.write(n.read().wrapping_sub(1));
     }
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     if model_info_get_type(mi) == 5 && rd::<u8>(mi, 0x13) & 1 != 0 && this.info().kind().get() != 4 {
-        double_link_delete_item(g(0xB9ACC8), this.into());
+        double_link_delete_item(MOVING_LIST_HEAD.ptr().cast(), this.into());
     }
     entity_destroy_effects(this.into());
     remove_escalators_for_entity(this);

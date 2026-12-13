@@ -40,6 +40,29 @@ use sa_core::rdata::PI;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_FIFTH;
 use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::TEN;
+use sa_core::rdata::FORTY;
+use sa_core::rdata::ONE_FIFTIETH;
+use sa_core::rdata::TWENTY;
+use sa_core::rdata::ONE_TWENTIETH;
+use sa_core::rdata::THOUSAND;
+use sa_core::rdata::ONE_HUNDREDTH;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::MINUS_FOUR_FIFTHS;
+use sa_core::rdata::FORTY_FIVE;
+use sa_core::rdata::MINUS_PI;
+use sa_core::rdata::THREE_FIFTHS;
+use sa_core::rdata::TWELVE;
+use sa_core::rdata::MINUS_SEVEN_TENTHS;
+use sa_core::rdata::ZERO_POINT_000144;
+use sa_core::rdata::ZERO_POINT_0025000002;
+use sa_core::rdata::ONE_THOUSANDTH;
+use sa_core::rdata::SEVENTY;
+use sa_core::rdata::THIRTEEN;
+use sa_core::rdata::ONE_OVER_25;
+use sa_core::rdata::SIXTEEN_AND_TWO_THIRDS;
+use sa_core::timer::FRAME_COUNTER;
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -284,7 +307,7 @@ fn ram_or_block_far(veh: Vehicle, close: u8) {
     let df = d.to_f32();
     // fild straight; fxch; fcompp; test ah, 5; jnp: d < straight switches
     let switch = lt(d, straight(veh))
-        || (entities_go_head_on(find_player_entity(-1), veh.into()) != 0 && lt(x(df), x(kf(0x858A10))));
+        || (entities_go_head_on(find_player_entity(-1), veh.into()) != 0 && lt(x(df), x(FORTY.get())));
     if switch {
         veh.auto_pilot().car_mission().write(close);
         siren_on_if_used(veh.into());
@@ -322,7 +345,7 @@ fn ram_or_block_close(veh: Vehicle, ram: bool) {
         }
         if !fpv().is_null() && lt(mag(fpv().byte_add(0x44)), x(k)) {
             let t = x(sa_core::timer::TIME_STEP.get())
-                .fmul_m(kf(0x858CF0))
+                .fmul_m(SIXTEEN_AND_TWO_THIRDS.get())
                 .fadd(xi(i32::from(veh.cops_in_car_timer().read() as u16)));
             veh.cops_in_car_timer().write(ftol32(t) as u16 as i16);
         } else {
@@ -335,7 +358,7 @@ fn ram_or_block_close(veh: Vehicle, ram: bool) {
             if !law(veh.into()) {
                 return;
             }
-            if (veh.model_index().read() != 0x1B0 || veh.random_seed().read() > 0x2710) && lt(x(d), x(kf(0x85862C))) {
+            if (veh.model_index().read() != 0x1B0 || veh.random_seed().read() > 0x2710) && lt(x(d), x(TEN.get())) {
                 give_up_chase(veh);
             }
         }
@@ -365,7 +388,7 @@ fn goto_straight_line(veh: Vehicle, m: u8) {
         return;
     }
     // fild straight; fadd 5.0; fxch; fcompp; test ah, 0x41; jne: only greater goes on
-    if gt(d, straight(veh).fadd_m(kf(0x858C80))) && g::<u8>(0xB7CB4C).read() & 7 == 0 {
+    if gt(d, straight(veh).fadd_m(FIVE.get())) && FRAME_COUNTER.ptr().cast::<u8>().read() & 7 == 0 {
         veh.auto_pilot().temp_action().write(0);
         let r = join_car_with_road_system_goto_coors(veh.into(), veh.ptr().byte_add(0x3EC).cast(), 1, 0);
         veh.auto_pilot().car_mission().write(u8::from(r != 0) + m - 1);
@@ -426,7 +449,7 @@ fn target_close(veh: Vehicle, m: u8) {
             _ => veh.auto_pilot().car_mission().write(0x3D),
         }
         join_car_with_road_system(veh.into());
-    } else if m == 16 && get_has_collided_with(veh.into(), t.into()) != 0 && lt(mag(veh.ptr().byte_add(0x44)), x(kf(0x858CEC))) {
+    } else if m == 16 && get_has_collided_with(veh.into(), t.into()) != 0 && lt(mag(veh.ptr().byte_add(0x44)), x(ONE_OVER_25.get())) {
         set_temp(veh, 3, 800);
     }
 }
@@ -442,11 +465,11 @@ fn drive_towards_player_2(veh: Vehicle) {
         veh.auto_pilot().cruise_speed().write(0);
         veh.auto_pilot().car_mission().write(0xB);
     };
-    if lt(d, x(kf(0x858CE4))) {
+    if lt(d, x(THIRTEEN.get())) {
         stop(veh);
     }
     // fcomp 70; test ah, 0x41; je: greater stops
-    if gt(x(df), x(kf(0x858CE0))) || rd::<u8>(find_player_wanted(-1), 0x1E) & 4 != 0 {
+    if gt(x(df), x(SEVENTY.get())) || rd::<u8>(find_player_wanted(-1), 0x1E) & 4 != 0 {
         stop(veh);
         return;
     }
@@ -471,14 +494,14 @@ fn block_forward_and_back(veh: Vehicle) {
     let dy = dyx.to_f32();
     let len = dyx.fmul_m(dy).fadd(x(dx).fmul_m(dx)).fsqrt();
     // fld 0.001; fcomp st(1); test ah, 0x41; jne: 0.001 > len clamps
-    let len = if gt(x(kf(0x858CDC)), len) { kf(0x858CDC) } else { len.to_f32() };
+    let len = if gt(x(ONE_THOUSANDTH.get()), len) { ONE_THOUSANDTH.get() } else { len.to_f32() };
     let switch = fpv().is_null() || {
-        let inv = x(kf(0x858624)).fdiv_m(len).to_f32();
+        let inv = x(ONE.get()).fdiv_m(len).to_f32();
         let s1 = find_player_speed(-1).cast::<f32>();
         let s2 = find_player_speed(-1).cast::<f32>();
         let a = x(inv).fmul_m(dy).fmul_m(s2.wrapping_index(1).read());
         let b = x(inv).fmul_m(dx).fmul_m(s1.read());
-        gt(a.fadd(b), x(kf(0x858C28)))
+        gt(a.fadd(b), x(ONE_TWENTIETH.get()))
     };
     if switch {
         veh.auto_pilot().car_mission().write(5);
@@ -504,8 +527,8 @@ fn approach_player_close(veh: Vehicle) {
             veh.horn_counter().write(0);
         }
     } else {
-        if !fpv().is_null() && lt(mag(fpv().byte_add(0x44)), x(kf(0x858C28))) {
-            let t = x(sa_core::timer::TIME_STEP.get()).fmul_m(kf(0x858B38)).fmul_m(kf(0x858C4C));
+        if !fpv().is_null() && lt(mag(fpv().byte_add(0x44)), x(ONE_TWENTIETH.get())) {
+            let t = x(sa_core::timer::TIME_STEP.get()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get());
             veh.cops_in_car_timer().write((veh.cops_in_car_timer().read() as u16).wrapping_add(ftol32(t) as u16) as i16);
         } else {
             veh.cops_in_car_timer().write(0);
@@ -514,7 +537,7 @@ fn approach_player_close(veh: Vehicle) {
         let exit = fpv().is_null()
             || vehicle_is_upside_down(fpv()) != 0
             || gt(xi(i32::from(veh.cops_in_car_timer().read() as u16)), x(limit));
-        if exit && law(veh.into()) && lt(x(d), x(kf(0x85862C))) {
+        if exit && law(veh.into()) && lt(x(d), x(TEN.get())) {
             give_up_chase(veh);
         } else {
             cop_bike_drive_by(veh);
@@ -577,7 +600,7 @@ fn police_default(veh: Vehicle) {
         let mut c = [0f32; 3];
         let a = x(fpc(&mut c).wrapping_index(k).read()).fsub_m(p.wrapping_index(k).read());
         let a = if lt(v, x(0.0)) { a.fchs() } else { a };
-        gt(a, x(kf(0x85862C)))
+        gt(a, x(TEN.get()))
     };
     let to_physics = |veh: Vehicle| {
         let s = rd::<u8>(veh.into(), 0x36);
@@ -609,7 +632,7 @@ fn tail(veh: Vehicle) {
     let (vx, vy) = (veh.move_speed().x().read(), veh.move_speed().y().read());
     let ms2 = x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).to_f32();
     // fcomp 0.0025; test ah, 0x41; jne: only greater restarts the timers
-    if gt(x(ms2), x(kf(0x858CD8))) {
+    if gt(x(ms2), x(ZERO_POINT_0025000002.get())) {
         veh.auto_pilot().time_switched_to_real_physics().write(now());
         veh.auto_pilot().time_to_start_mission().write(now());
     }
@@ -637,7 +660,7 @@ fn tail(veh: Vehicle) {
         veh.auto_pilot().car_mission().write(4);
     }
     // fcomp -0.7; test ah, 5; jp: below waits 1 s
-    if lt(x(veh.matrix().get().up().z().read()), x(kf(0x858CD0))) {
+    if lt(x(veh.matrix().get().up().z().read()), x(MINUS_SEVEN_TENTHS.get())) {
         set_temp(veh, 1, 1000);
     }
     if matches!(veh.auto_pilot().temp_action().read(), 0 | 0x17) && matches!(veh.auto_pilot().car_mission().read(), 2..=5 | 0x2B | 0x2C) && !fpv().is_null() {
@@ -665,7 +688,7 @@ fn stuck_test(veh: Vehicle, m: u8, ms2: f32) {
         veh.auto_pilot().time_to_start_mission().write(now());
     }
     // fcomp 0.000144; test ah, 5; jp: only less
-    if !lt(x(ms2), x(kf(0x858CD4))) {
+    if !lt(x(ms2), x(ZERO_POINT_000144.get())) {
         return;
     }
     let style = veh.auto_pilot().car_driving_style().read();
@@ -758,12 +781,12 @@ fn chase_steering(veh: Vehicle) {
         if !lt(speed2d.fmul(dist).fmul_m(HALF.get()), along) {
             break 'steer;
         }
-        if gt(to_player(&mut tmp, &mut c), x(kf(0x858CCC))) {
+        if gt(to_player(&mut tmp, &mut c), x(TWELVE.get())) {
             set_temp(veh, 1, 250);
         }
-        if !lt(to_player(&mut tmp, &mut c), x(kf(0x858BA4)))
+        if !lt(to_player(&mut tmp, &mut c), x(TWENTY.get()))
             || !gt(dot3(&v, &p), x(FOUR_FIFTHS.get()))
-            || !gt(mag(find_player_speed(-1)), x(kf(0x858CC8)))
+            || !gt(mag(find_player_speed(-1)), x(THREE_FIFTHS.get()))
         {
             break 'steer;
         }
@@ -786,10 +809,10 @@ fn chase_steering(veh: Vehicle) {
         // fsubr a1; then brought into [-pi, pi] (fst after each loop, fstp only when the second loop ran)
         let mut a = a2.fsubr_m(a1);
         let mut angle = a.to_f32();
-        if lt(a, x(kf(0x858CC0))) {
+        if lt(a, x(MINUS_PI.get())) {
             loop {
                 a = a.fadd_m(TWO_PI.get());
-                if !lt(a, x(kf(0x858CC0))) {
+                if !lt(a, x(MINUS_PI.get())) {
                     break;
                 }
             }
@@ -816,9 +839,9 @@ fn chase_steering(veh: Vehicle) {
         }
         veh.steer_angle().write(s.to_f32());
     }
-    if !lt(dot3(&v, &p), x(kf(0x858C9C)))
+    if !lt(dot3(&v, &p), x(MINUS_FOUR_FIFTHS.get()))
         || !gt(mag(find_player_speed(-1)), x(THREE_TENTHS.get()))
-        || !lt(to_player(&mut tmp, &mut c), x(kf(0x858CB4)))
+        || !lt(to_player(&mut tmp, &mut c), x(FORTY_FIVE.get()))
     {
         return;
     }
@@ -844,9 +867,9 @@ fn speed_multiplier(veh: Vehicle) {
     let target = if veh.auto_pilot().car_mission().read() == 1 {
         X87::from_f64_exact(find_speed_multiplier_with_speed_from_nodes(u32::from(veh.auto_pilot().field_41().read() as u8)))
     } else {
-        x(kf(0x858624))
+        x(ONE.get())
     };
-    let step = x(sa_core::timer::TIME_STEP.get()).fmul_m(kf(0x858C58)).to_f32();
+    let step = x(sa_core::timer::TIME_STEP.get()).fmul_m(ONE_HUNDREDTH.get()).to_f32();
     let mult = veh.auto_pilot().speed_mult().read();
     let mut delta = x(mult).fsub(target);
     if lt(delta, x(0.0)) {
@@ -913,7 +936,7 @@ fn police_gang_area_cruise_speed(veh: Vehicle) {
             continue;
         }
         let d = vector_sub(lp(&mut tmp).cast(), entity_pos(veh.into()).cast(), entity_pos(ped.into()).cast());
-        if lt(mag(d), x(kf(0x85862C))) {
+        if lt(mag(d), x(TEN.get())) {
             count += 1;
         }
     }

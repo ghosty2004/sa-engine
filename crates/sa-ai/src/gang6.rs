@@ -18,13 +18,29 @@ use crate::views::PedGroup;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::HALF;
+use sa_core::rdata::ONE;
+use sa_core::rdata::HUNDRED;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::rdata::FOUR;
+use sa_core::rdata::FIVE;
+use sa_core::rdata::THREE_HUNDRED;
+use sa_core::rdata::EIGHT;
+use sa_core::rdata::SIXTEEN;
+use sa_core::rdata::TWO_HUNDRED_FIFTY;
+use sa_core::rdata::ONE_EIGHTIETH;
+use crate::globals::FLEE_TIME;
+use sa_pop::globals::FLEE_PERIOD;
+use sa_core::rdata::SIXTY_FOUR_AT_86F82C;
+use crate::globals::STR_GANGS;
+use sa_core::rdata::ONE_AT_86FC2C;
+use sa_core::rdata::HALF_AT_86FC78;
+use crate::globals::HEADING_A;
+use crate::globals::HEADING_B;
+use sa_pop::globals::WANDER_ARG;
+use sa_core::shared_globals::G_IK_CHAIN_MAN;
 
-/// `g_ikChainMan`
-const IK_CHAIN_MAN: usize = 0xC15448;
 /// `g_fxMan`
 const FX_MAN: usize = 0xA9AE80;
-/// `"gangs"` (anim block name)
-const STR_GANGS: u32 = 0x86F92C;
 /// `CAnimManager::ms_aAnimBlocks` +0x10 (`bLoaded`), stride 0x20.
 const ANIM_BLOCK_LOADED: u32 = 0xB5D4B0;
 /// `ModelIndices::MI_GANG_DRINK` (u16)
@@ -43,7 +59,7 @@ use sa_core::field::ptr_of as slot;
 /// `(float)(rand() & 0xFFFF) * 3.0517578e-05f [0x858B14] * k` (fild, fmul, fmul) then `_ftol`.
 fn rand_scaled(site: u32, k_addr: usize) -> i32 {
     let r = at_site(site, rand) & 0xFFFF;
-    ftol32(xi(r).fmul_m(c(0x858B14)).fmul_m(c(k_addr)))
+    ftol32(xi(r).fmul_m(ONE_OVER_32768.get()).fmul_m(c(k_addr)))
 }
 
 use sa_math::fpu::st0;
@@ -195,7 +211,7 @@ impl TaskComplexGangLeader {
     fn anims_stream(self, off: isize) {
         if rd::<u8>(self.ptr(), off) == 0 {
             if should_load_gang_anims() != 0 {
-                let idx = anim_get_block_index(GPtr::from_addr(STR_GANGS as usize));
+                let idx = anim_get_block_index(STR_GANGS.ptr().cast());
                 if g::<u8>((idx as u32).wrapping_shl(5).wrapping_add(ANIM_BLOCK_LOADED) as usize).read() == 1 {
                     anim_add_block_ref(idx);
                     wr::<u8>(self.ptr(), off, 1);
@@ -204,7 +220,7 @@ impl TaskComplexGangLeader {
                 }
             }
         } else if should_load_gang_anims() == 0 {
-            anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+            anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
             wr::<u8>(self.ptr(), off, 0);
         }
     }
@@ -246,8 +262,8 @@ impl TaskComplexGangLeader {
     /// and start the exhale timer at `this + toff` (now, 2700, started) when it is not started and a smoking anim
     /// (0x12C, else 0x12E) is before 0.5 [0x858B8C] (`test ah, 5; jnp`).
     fn held_anims_playing(self, ped: Ped, a: &[GPtr<u8>; 4], toff: isize) {
-        if ik_is_looking(g(IK_CHAIN_MAN), ped.ptr()) != 0 {
-            ik_abort_look_at(g(IK_CHAIN_MAN), ped.ptr(), 0xFA);
+        if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), ped.ptr()) != 0 {
+            ik_abort_look_at(G_IK_CHAIN_MAN.ptr().cast(), ped.ptr(), 0xFA);
         }
         ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x40_0000));
         let early = |p: GPtr<u8>| !x(rd::<f32>(p, 0x20)).fcom(x(HALF.get())).test_parity(5);
@@ -295,7 +311,7 @@ fn pass_object_to(ped: GPtr<u8>, to: GPtr<u8>) -> GPtr<u8> {
 /// 500, 3, false)` (the time goes through a float stack slot in the original).
 fn gang_look_at(name: u32, ped: GPtr<u8>, target: GPtr<u8>, time: i32) {
     let t = ftol32(x(f32_of(xi(time))));
-    ik_look_at(g(IK_CHAIN_MAN), GPtr::from_addr(name as usize), ped, target, (t as u32) as i32, 5, GPtr::NULL, 1, f32::from_bits(0x3E19_999A), 0x1F4, 3, 0);
+    ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(name as usize), ped, target, (t as u32) as i32, 5, GPtr::NULL, 1, f32::from_bits(0x3E19_999A), 0x1F4, 3, 0);
 }
 
 // ======================================================================================================
@@ -310,7 +326,7 @@ impl TaskComplexGangLeader {
     pub fn destructor(self) {
         self.vtable().write(0x86F8FC);
         if self.anims_referenced().read() {
-            anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+            anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
             self.anims_referenced().write(false);
         }
         task_complex_dtor(self.ptr());
@@ -357,13 +373,13 @@ impl TaskComplexGangLeader {
                 let dy = x(rd::<f32>(vp, 4)).fsub_m(rd::<f32>(pp, 4));
                 let dx = x(rd::<f32>(vp, 0)).fsub_m(rd::<f32>(pp, 0));
                 let sq = dx.fmul(dx).fadd(dy.fmul(dy)).fadd(dz.fmul(dz));
-                if sq.fcom(x(c(0x858FD8))).test_parity(5) {
+                if sq.fcom(x(THREE_HUNDRED.get())).test_parity(5) {
                     continue;
                 }
                 let vp = ent_pos(v);
                 let pp = ent_pos(ped.ptr());
                 let dz = x(rd::<f32>(vp, 8)).fsub_m(rd::<f32>(pp, 8)).fabs();
-                if dz.fcom(x(c(0x858C80))).test_parity(5) {
+                if dz.fcom(x(FIVE.get())).test_parity(5) {
                     continue;
                 }
                 let time = general_random_int_in_range(0x2710, 0x61A8);
@@ -444,7 +460,7 @@ impl TaskComplexGangLeader {
                     closest = m;
                 }
             }
-            if !x(best).fcom(x(c(0x858628))).test_parity(0x41) && !x(best).fcom(x(c(0x8599D0))).test_any(1) {
+            if !x(best).fcom(x(HUNDRED.get())).test_parity(0x41) && !x(best).fcom(x(SIXTEEN.get())).test_any(1) {
                 let ty = general_random_int_in_range(0, 7);
                 let mut e1 = [0u32; 7];
                 let e1p = slot(&mut e1);
@@ -472,7 +488,7 @@ impl TaskComplexGangLeader {
 pub fn gang_leader_try_to_pass_object(ped: GPtr<u8>, group: GPtr<u8>) -> GPtr<u8> {
     let mut d = 0u32;
     let r = ped_group_get_closest_group_ped(group, ped, slot(&mut d));
-    if r.is_null() || x(f32::from_bits(d)).fcom(x(c(0x858B90))).test_parity(5) || ped_is_player(ped) != 0 {
+    if r.is_null() || x(f32::from_bits(d)).fcom(x(FOUR.get())).test_parity(5) || ped_is_player(ped) != 0 {
         return GPtr::NULL;
     }
     r
@@ -521,7 +537,7 @@ impl TaskComplexGangLeader {
         if entity_is_visible(ped.ptr()) == 0 {
             return sub();
         }
-        if ik_is_looking(g(IK_CHAIN_MAN), ped.ptr()) == 0 && rand_scaled(0x66258B, 0x858628) > 0x5F {
+        if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), ped.ptr()) == 0 && rand_scaled(0x66258B, 0x858628) > 0x5F {
             let time = general_random_int_in_range(0xBB8, 0x1388);
             let idx = general_random_int_in_range(0, 8);
             let m = membership_get_member(self.gang().get().ptr().byte_add(8), idx);
@@ -694,7 +710,7 @@ impl TaskComplexGangFollower {
                         if !along.fcom(x(ZERO.get())).test_parity(5) {
                             let m = st0(vector_squared_magnitude(dp.cast::<u8>()).to_f64());
                             let r = x(rd::<f32>(t384, 0x18));
-                            let lim = x(c(0x858624)).fadd(r).fmul(r.fadd_m(c(0x858624)));
+                            let lim = x(ONE.get()).fadd(r).fmul(r.fadd_m(ONE.get()));
                             if !m.fcom(lim).test_parity(0x41) {
                                 let lm = GPtr::<u8>::from(self.leader().get().matrix().read());
                                 let mut fwd = [0u32; 3];
@@ -702,7 +718,7 @@ impl TaskComplexGangFollower {
                                 vector_scale(fp, lm.byte_add(0x10), f32::from_bits(0x4000_0000));
                                 vector_add_assign(tp, fp);
                                 if !idle.is_null() {
-                                    let s = f32_of(x(rd::<f32>(idle, 0x24)).fsub_m(c(0x85A5C4)));
+                                    let s = f32_of(x(rd::<f32>(idle, 0x24)).fsub_m(ONE_EIGHTIETH.get()));
                                     let v = st0(float_max(f32::from_bits(0x3F59_999A), f32::from_bits(s.to_bits())).to_f64());
                                     wr::<f32>(idle, 0x24, f32_of(v));
                                     flag = true;
@@ -714,18 +730,18 @@ impl TaskComplexGangFollower {
                                 if approx_equal(f32::from_bits(old.to_bits()), f32::from_bits(new.to_bits()), f32::from_bits(0x3C54_FDF4)) as u32 & 0xFF != 0 {
                                     wr::<f32>(idle, 0x24, old);
                                 } else if x(old).fcom(x(new)).test_any(0x41) {
-                                    wr::<f32>(idle, 0x24, f32_of(x(old).fadd_m(c(0x85A5C4))));
+                                    wr::<f32>(idle, 0x24, f32_of(x(old).fadd_m(ONE_EIGHTIETH.get())));
                                 } else {
-                                    wr::<f32>(idle, 0x24, f32_of(x(old).fsub_m(c(0x85A5C4))));
+                                    wr::<f32>(idle, 0x24, f32_of(x(old).fsub_m(ONE_EIGHTIETH.get())));
                                 }
                                 flag = true;
                             }
                         }
                     }
-                    goto_point_update_point(t384, tp, f32::from_bits(g::<u32>(0x86FC78).read()), 0);
+                    goto_point_update_point(t384, tp, f32::from_bits(HALF_AT_86FC78.ptr().cast::<u32>().read()), 0);
                 }
                 if v274
-                    && !x(d2).fcom(x(c(0x86F82C))).test_parity(5)
+                    && !x(d2).fcom(x(SIXTY_FOUR_AT_86F82C.get())).test_parity(5)
                     && v_make_abortable(sub(), ped.ptr(), 1, GPtr::NULL) != 0
                 {
                     wr::<f32>(off, 0, dx);
@@ -743,7 +759,7 @@ impl TaskComplexGangFollower {
         ped.ped_flags4().write(PedFlags4::from_bits_retain((f & !0x1_0000) | (u32::from(flag) << 16)));
         if self.flags().read() & 1 == 0 {
             if should_load_gang_anims() != 0 {
-                let idx = anim_get_block_index(GPtr::from_addr(STR_GANGS as usize));
+                let idx = anim_get_block_index(STR_GANGS.ptr().cast());
                 if g::<u8>((idx as u32).wrapping_shl(5).wrapping_add(ANIM_BLOCK_LOADED) as usize).read() == 1 {
                     anim_add_block_ref(idx);
                     self.flags().write(self.flags().read() | 1);
@@ -752,7 +768,7 @@ impl TaskComplexGangFollower {
                 }
             }
         } else if should_load_gang_anims() == 0 {
-            anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+            anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
             self.flags().write(self.flags().read() & 0xFE);
         }
         let grp = self.ped_group().get().ptr();
@@ -769,7 +785,7 @@ impl TaskComplexGangFollower {
         if entity_is_visible(ped.ptr()) == 0 {
             return sub();
         }
-        if ik_is_looking(g(IK_CHAIN_MAN), ped.ptr()) == 0 && general_random_int_in_range(0, 0x64) > 0x5F {
+        if ik_is_looking(G_IK_CHAIN_MAN.ptr().cast(), ped.ptr()) == 0 && general_random_int_in_range(0, 0x64) > 0x5F {
             let time = general_random_int_in_range(0xBB8, 0x1388);
             let idx = ftol32(xi(general_random_int_in_range(0, 8)));
             let mut m = membership_get_member(self.ped_group().get().ptr().byte_add(8), idx);
@@ -880,7 +896,7 @@ impl TaskComplexGangFollower {
             let t = if mem.is_null() {
                 GPtr::NULL
             } else {
-                let f = g::<u32>(0x86FCB0).read();
+                let f = WANDER_ARG.get();
                 let dir = general_random_int_in_range(0, 8);
                 wander_gang_ctor(mem, 4, dir, 0x7530, 1, f)
             };
@@ -924,8 +940,8 @@ impl TaskComplexGangFollower {
                     if mem.is_null() {
                         return GPtr::NULL;
                     }
-                    let b = g::<u32>(0x86FC80).read();
-                    let a = g::<u32>(0x86FC7C).read();
+                    let b = HEADING_B.get();
+                    let a = HEADING_A.get();
                     return turn_to_face_entity_ctor(mem, m, a, b);
                 }
             }
@@ -946,7 +962,7 @@ impl TaskComplexGangFollower {
             GPtr::NULL
         } else {
             let c30 = g::<u32>(0x86FC30).read();
-            let r = f32_of(x(c(0x86FC2C)).fmul_m(HALF.get()));
+            let r = f32_of(x(ONE_AT_86FC2C.get()).fmul_m(HALF.get()));
             let c830 = g::<u32>(0x86F830).read();
             seek_entity_xy_offset_ctor(mem, self.leader().get().ptr(), 0xC350, 0x3E8, r.to_bits(), c830, c30, 0, 0)
         };
@@ -1018,7 +1034,7 @@ pub fn gang_hassle_vehicle_dtor(this: GPtr<u8>) {
         entity_clean_up_old_reference(p.into(), this.byte_add(0x34));
     }
     if task_gang_hassle_vehicle.remove_anim().read_raw() != 0 {
-        anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+        anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
         task_gang_hassle_vehicle.remove_anim().write_raw(0);
     }
     task_complex_dtor(this);
@@ -1038,14 +1054,14 @@ impl TaskGangHassleVehicle {
             return GPtr::NULL;
         }
         let health = self.vehicle().get().health().read();
-        if !x(health).fcom(x(c(0x859F80))).test_parity(5) {
+        if !x(health).fcom(x(TWO_HUNDRED_FIFTY.get())).test_parity(5) {
             let mem = task_new(0x40);
             if mem.is_null() {
                 return GPtr::NULL;
             }
             let f = g::<u32>(0xC18CF0).read();
-            let b = g::<u32>(0x86F678).read();
-            let a = g::<u32>(0x86F674).read();
+            let b = FLEE_PERIOD.get();
+            let a = FLEE_TIME.get();
             return smart_flee_entity_ctor(mem, self.vehicle().get().ptr(), 0, f32::from_bits(0x41F0_0000), a, b, f);
         }
         if (!sub().is_null() && v_task_type(sub()) == 0x4BC) || (!sub().is_null() && v_task_type(sub()) == 0x39D) {
@@ -1155,8 +1171,8 @@ impl TaskGangHassleVehicle {
         let col = rd::<GPtr<u8>>(g::<GPtr<u8>>(mi as usize).read(), 0x14);
         let (min_x, min_y) = (rd::<f32>(col, 0), rd::<f32>(col, 4));
         let (max_x, max_y) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));
-        if !x(max_x).fsub_m(min_x).fcom(x(c(0x858B90))).test_any(0x41)
-            || !x(max_y).fsub_m(min_y).fcom(x(c(0x859000))).test_any(0x41)
+        if !x(max_x).fsub_m(min_x).fcom(x(FOUR.get())).test_any(0x41)
+            || !x(max_y).fsub_m(min_y).fcom(x(EIGHT.get())).test_any(0x41)
         {
             return GPtr::NULL;
         }
@@ -1201,7 +1217,7 @@ impl TaskGangHasslePed {
             entity_clean_up_old_reference(t.into(), self.ped().ptr());
         }
         if self.anim_block_ref_added().read() {
-            anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+            anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
             self.anim_block_ref_added().write(false);
         }
         task_complex_dtor(self.ptr());
@@ -1234,7 +1250,7 @@ impl TaskComplexSignalAtPed {
     pub fn destructor(self) {
         self.vtable().write(0x86FA8C);
         if self.are_anims_referenced().read() {
-            anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
+            anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
             self.are_anims_referenced().write(false);
         }
         let t = self.ped_to_signal_at().get().ptr();

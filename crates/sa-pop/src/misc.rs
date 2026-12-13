@@ -20,6 +20,8 @@ use crate::views::AccidentManager;
 
 use sa_stream::views::BaseModelInfo;
 use sa_world::views::{Ped, Vehicle};
+pub use sa_world::globals::NUM_TAGS;
+pub use sa_world::globals::NUM_TAGGED;
 
 sa_core::globals! {
     list GLOBALS;
@@ -31,10 +33,6 @@ sa_core::globals! {
     pub static DARKEL_STATUS @ 0x96A704: u16 = 0;
     /// `CTagManager::ms_tagDesc` (150 x { CEntity*, uint8 alpha })
     pub static TAG_DESC @ 0xA9A8C0: [u8; 150 * 8] = [0; 150 * 8];
-    /// `CTagManager::ms_numTags`
-    pub static NUM_TAGS @ 0xA9AD70: i32 = 0;
-    /// `CTagManager::ms_numTagged`
-    pub static NUM_TAGGED @ 0xA9AD74: i32 = 0;
     /// `CTagManager::ms_pPipeline`
     pub static TAG_PIPELINE @ 0xA9AD78: GPtr<u8> = GPtr::NULL;
     /// `CRoadBlocks::aScriptRoadBlocks` (16 x 0x1C, +0 active)

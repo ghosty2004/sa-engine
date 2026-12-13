@@ -255,6 +255,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::rwplugins::GLOBALS,
     crate::custompipes::GLOBALS,
     crate::globals::GLOBALS,
+    crate::data_callbacks::GLOBALS,
 ];
 
 use sa_core::hooks::total;

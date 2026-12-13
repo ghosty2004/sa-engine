@@ -32,16 +32,13 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::ONE_OVER_32767;
 use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE;
+use sa_core::rdata::ONE_OVER_32768;
+use sa_core::rdata::TWO_FIFTHS;
+use sa_core::rdata::EIGHT;
+use sa_core::rdata::FORTY_TWO_POINT_5;
+use sa_pop::globals::WANDER_ARG;
 
-const K_ONE: usize = 0x858624;
-/// The jitter scale (0x858EE8) and offset (0x858CC4): `rand * 1/32767 * s - o`
-const K_JITTER_SCALE: usize = 0x858EE8;
-/// The creation distance factor (0x86C850)
-const K_CREATE_DIST: usize = 0x86C850;
-/// The wander direction scale (0x858B14, 0x859000) and the wander float argument (0x86FCB0)
-const K_DIR1: usize = 0x858B14;
-const K_DIR2: usize = 0x859000;
-const WANDER_ARG: usize = 0x86FCB0;
 /// `TheCamera` (0xB6F028), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8), `CPedGroups::ms_groups` (0xC09920, 0x2D4 each),
 /// the random group task allocator (0xC09918)
 const THE_CAMERA: usize = 0xB6F028;
@@ -49,7 +46,6 @@ const MODEL_INFOS: u32 = 0xA9B0C8;
 const GROUPS: u32 = 0xC09920;
 const RANDOM_ALLOCATOR: u32 = 0xC09918;
 
-use sa_core::field::gf as kf;
 use sa_core::field::ptr_of as vp;
 use crate::views::TaskManager;
 
@@ -85,7 +81,7 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
     }
     let step = X87::from_i32(n).fdivr_m(TWO_PI.get());
     let step_f = step.to_f32();
-    let r = step.fcos().fsubr_m(kf(K_ONE)).fdivr_m(HALF.get()).fsqrt().to_f32();
+    let r = step.fcos().fsubr_m(ONE.get()).fdivr_m(HALF.get()).fsqrt().to_f32();
     let (ox, oy, oz) = (rd::<f32>(origin, 0), rd::<f32>(origin, 4), rd::<f32>(origin, 8));
     if camera_is_sphere_visible(GPtr::from_addr(THE_CAMERA), origin, r) != 0 {
         let pl = find_player_ped(-1);
@@ -94,7 +90,7 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
         let dy = x(oy).fsub_m(rd::<f32>(pp, 4));
         let dx = x(ox).fsub_m(rd::<f32>(pp, 0));
         let d = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt().to_f32();
-        let lim = X87::from_f64_exact(population_ped_creation_dist_multiplier().to_f64()).fmul_m(kf(K_CREATE_DIST));
+        let lim = X87::from_f64_exact(population_ped_creation_dist_multiplier().to_f64()).fmul_m(FORTY_TWO_POINT_5.get());
         if !lim.fcom(x(d)).test_any(0x41) {
             return 0;
         }
@@ -108,19 +104,19 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
     let ks = ONE_OVER_32767.get();
     for i in 0..n {
         let r1 = at_site(0x5FD436, rand);
-        let ja = X87::from_i32(r1).fmul_m(ks).fmul_m(kf(K_JITTER_SCALE)).fsub_m(ONE_FIFTH.get()).fmul_m(step_f).to_f32();
+        let ja = X87::from_i32(r1).fmul_m(ks).fmul_m(TWO_FIFTHS.get()).fsub_m(ONE_FIFTH.get()).fmul_m(step_f).to_f32();
         let r2 = at_site(0x5FD45D, rand);
         let mut found = [0u8; 4];
-        let jr = X87::from_i32(r2).fmul_m(ks).fmul_m(kf(K_JITTER_SCALE)).fsub_m(ONE_FIFTH.get()).fmul_m(r).to_f32();
+        let jr = X87::from_i32(r2).fmul_m(ks).fmul_m(TWO_FIFTHS.get()).fsub_m(ONE_FIFTH.get()).fmul_m(r).to_f32();
         let th = X87::from_i32(i).fmul_m(step_f).fadd_m(ja);
         let rho = x(jr).fadd_m(r);
         let dx = th.fcos().fmul(rho).to_f32();
         let dy = th.fsin().fmul(rho).to_f32();
-        let gz_arg = x(oz).fadd_m(kf(K_ONE)).to_f32();
+        let gz_arg = x(oz).fadd_m(ONE.get()).to_f32();
         let gy = x(dy).fadd_m(oy).to_f32();
         let gx = x(dx).fadd_m(ox).to_f32();
         let gz = world_find_ground_z_for_3d_coord(gx, gy, gz_arg, GPtr::from_raw(found.as_mut_ptr()), GPtr::NULL);
-        let mut z = X87::from_f64_exact(gz).fadd_m(kf(K_ONE));
+        let mut z = X87::from_f64_exact(gz).fadd_m(ONE.get());
         if found[0] == 0 {
             continue;
         }
@@ -142,7 +138,7 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
         let blocked = list.iter().any(|&e| e != 0 && !placed[..count].iter().any(|pp| pp.addr() as u32 == e));
         let (los, near) = if i != 0 {
             let los = world_get_is_line_of_sight_clear(vp(&mut p), vp(&mut q), 1, 0, 0, 0, 0, 0, 0);
-            let near = !x(p[2]).fsub_m(q[2]).fabs().fcom(x(kf(K_ONE))).test_parity(5);
+            let near = !x(p[2]).fsub_m(q[2]).fabs().fcom(x(ONE.get())).test_parity(5);
             (los, near)
         } else {
             (1, true)
@@ -182,8 +178,8 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
             GPtr::NULL
         } else {
             let r = at_site(0x5FD73E, rand) & 0xFFFF;
-            let dir = X87::from_i32(r).fmul_m(kf(K_DIR1)).fmul_m(kf(K_DIR2)).ftol() as u32 as i32;
-            wander_gang_ctor(mem, 4, dir, 0x1388, 1, g::<u32>(WANDER_ARG).read())
+            let dir = X87::from_i32(r).fmul_m(ONE_OVER_32768.get()).fmul_m(EIGHT.get()).ftol() as u32 as i32;
+            wander_gang_ctor(mem, 4, dir, 0x1388, 1, WANDER_ARG.get())
         };
         TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(task.into(), 4, 0);
         let mem = task_new(0x28);

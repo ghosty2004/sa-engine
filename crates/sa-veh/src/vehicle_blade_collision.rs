@@ -3,7 +3,7 @@
 
 use sa_core::rdata::{SIXTY, ONE_FIFTIETH};
 use sa_core::view::View;
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -12,7 +12,7 @@ use sa_math::x87::X87;
 use crate::common::{f32_of, ftol32, g, rd, wr, x};
 use crate::mvpd_v5::ped_damage_event;
 use sa_core::bindings::{cross_product, entity_get_is_on_screen, general_random_int_in_range, matrix_mul_vec as mat_mul_vec, vector2d_normalise, vector_normalise, vector_normalise_and_mag};
-use sa_core::field::{gf, ptr_of as vp};
+use sa_core::field::ptr_of as vp;
 use crate::mvpd_v1::read_vec as rv;
 use sa_math::fpu::fbits as k;
 use sa_math::vector::CVector;
@@ -36,6 +36,20 @@ orig! {
 use sa_math::fpu::floor_f64;
 use sa_world::world::cworld::CURRENT_SCAN_CODE;
 use sa_core::timer::TIME_MS;
+use crate::rdata::THREE_FORTIETHS_8714A8;
+use sa_core::rdata::ONE_FIFTH_AT_871D9C;
+use sa_core::rdata::THREE_TENTHS_AT_871DA0;
+use sa_core::rdata::MINUS_ZERO_POINT_0005;
+use sa_core::rdata::HUNDRED_AT_871DAC;
+use sa_core::rdata::THREE_TWENTIETHS_AT_871DB0;
+use sa_core::rdata::THREE_TWENTIETHS_AT_871DB4;
+use sa_core::rdata::FOUR_AT_871DB8;
+sa_core::globals! {
+    list GLOBALS;
+    /// `ROTOR_SEMI_THICKNESS`
+    pub(crate) static ROTOR_SEMI_THICKNESS @ 0x8D34EC: f32 = 0.05;
+}
+
 /// (the sector index the original computes).
 fn sector(c: f32, r: f32, plus: bool) -> i32 {
     let v = if plus { x(c).fadd_m(r) } else { x(c).fsub_m(r) };
@@ -62,7 +76,7 @@ const MODEL: usize = 0xC1_CD38;
 pub fn vehicle_do_blade_collision(this: Vehicle, px: f32, py: f32, pz: f32, matrix: GPtr<u8>, rotor: u32, radius: f32, mult: u32) -> u8 {
     let r = radius;
     let nr = f32_of(x(r).fchs());
-    let thick = g::<f32>(0x8D_34EC).read();
+    let thick = ROTOR_SEMI_THICKNESS.get();
     let nthick = f32_of(x(thick).fchs());
     let mut mx = [r, r, r];
     let mut mn = [nr, nr, nr];
@@ -197,7 +211,7 @@ fn hit_ped(this: GPtr<u8>, ped: GPtr<u8>) {
        note = "damages, pushes and scans what the blades hit; the temp col points; the rotor damage time 0xC1CC1C")]
 pub fn blade_col_sector_list(this: Vehicle, list: GPtr<u8>, col: GPtr<u8>, matrix: GPtr<u8>, rotor: u32, mult: u32) -> u8 {
     let mut node = rd::<GPtr<u8>>(list, 0);
-    let th = gf(0x87_1D9C);
+    let th = ONE_FIFTH_AT_871D9C.get();
     let neg = |v: f32| f32_of(x(v).fchs());
     let mut t = CVector::default();
     let mut u = CVector::default();
@@ -292,7 +306,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
         let dzu = x(p.z).fsub_m(c.z);
         let dot = f32_of(x(dxf).fmul_m(u.x).fadd(x(u.z).fmul(dzu)).fadd(x(u.y).fmul(dyu)));
         let a = x(dot).fabs();
-        let lim = x(gf(0x8D_34EC)).fadd(x(gf(0x8D_34EC)));
+        let lim = x(ROTOR_SEMI_THICKNESS.get()).fadd(x(ROTOR_SEMI_THICKNESS.get()));
         if !a.fcom(lim).test_any(0x41) {
             let (dyf, dzf) = (f32_of(dyu), f32_of(dzu));
             let nn = x(dzf)
@@ -300,7 +314,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
                 .fadd(x(dyf).fmul_m(rd::<f32>(cp, 0x14)))
                 .fadd(x(dxf).fmul_m(rd::<f32>(cp, 0x10)))
                 .fabs()
-                .fmul_m(gf(0x87_1DA0));
+                .fmul_m(THREE_TENTHS_AT_871DA0.get());
             if !a.fcom(nn).test_any(0x41) {
                 continue;
             }
@@ -326,15 +340,15 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
             if !rs.fcom(x(k(0x3E19_999A))).test_any(0x41) {
                 apply_soft_collision(this, e, cp, GPtr::from_raw(&mut intensity as *mut f32));
                 let pt = CVector::new(f32_of(x(p.x).fsub_m(c.x)), f32_of(x(p.y).fsub_m(c.y)), f32_of(x(p.z).fsub_m(c.z)));
-                let km = x(gf(0x87_1DA8)).fmul_m(vehicle.turn_mass().read());
+                let km = x(MINUS_ZERO_POINT_0005.get()).fmul_m(vehicle.turn_mass().read());
                 let fo = CVector::new(f32_of(x(cr.x).fmul(km)), f32_of(x(cr.y).fmul(km)), f32_of(x(cr.z).fmul(km)));
                 apply_turn_force(this, fo, pt);
                 wr::<u32>(this, 0x84C, 0x3E19_999A);
-            } else if !rs.fcom(x(gf(0x87_14A8))).test_parity(5) && !rs.fcom(x(k(0))).test_any(0x41) {
+            } else if !rs.fcom(x(THREE_FORTIETHS_8714A8.get())).test_parity(5) && !rs.fcom(x(k(0))).test_any(0x41) {
                 wr::<f32>(this, 0x84C, f32_of(x(rd::<f32>(this, 0x84C)).fmul_m(k(0xBF80_0000))));
             }
         }
-        let mut d = x(gf(0x87_1DAC)).fmul_m(vehicle.mass().read()).fmul_m(k(0x39AE_C33E));
+        let mut d = x(HUNDRED_AT_871DAC.get()).fmul_m(vehicle.mass().read()).fmul_m(k(0x39AE_C33E));
         if d.fcom(x(intensity)).test_any(0x41) {
             d = x(intensity);
         }
@@ -350,13 +364,13 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
                 let cam = rv(camera_get_game_cam_position(GPtr::from_addr(0xB6_F028)));
                 let mut d = CVector::new(f32_of(x(p.x).fsub_m(cam.x)), f32_of(x(p.y).fsub_m(cam.y)), f32_of(x(p.z).fsub_m(cam.z)));
                 vector_normalise(vp(&mut d).cast());
-                let kk = gf(0x87_1DB8);
+                let kk = FOUR_AT_871DB8.get();
                 let s = CVector::new(f32_of(x(d.x).fmul_m(kk)), f32_of(x(d.y).fmul_m(kk)), f32_of(x(d.z).fmul_m(kk)));
                 let cam = rv(camera_get_game_cam_position(GPtr::from_addr(0xB6_F028)));
                 p = CVector::new(f32_of(x(s.x).fadd_m(cam.x)), f32_of(x(s.y).fadd_m(cam.y)), f32_of(x(s.z).fadd_m(cam.z)));
-                report_collision(ae, this, e, 0x40, 0x3F, vp(&mut p), GPtr::NULL, gf(0x87_1DB0), 1.0, 0, 0);
+                report_collision(ae, this, e, 0x40, 0x3F, vp(&mut p), GPtr::NULL, THREE_TWENTIETHS_AT_871DB0.get(), 1.0, 0, 0);
             } else if status == 8 {
-                report_collision(ae, this, e, 0x40, 0x3F, vp(&mut p), GPtr::NULL, gf(0x87_1DB4), 1.0, 0, 0);
+                report_collision(ae, this, e, 0x40, 0x3F, vp(&mut p), GPtr::NULL, THREE_TWENTIETHS_AT_871DB4.get(), 1.0, 0, 0);
             }
             let now = TIME_MS.get();
             let r = general_random_int_in_range(g::<i32>(0x8D_34F0).read(), g::<i32>(0x8D_34F4).read());

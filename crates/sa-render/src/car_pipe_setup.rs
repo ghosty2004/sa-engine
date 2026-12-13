@@ -18,6 +18,9 @@ use sa_stream::bindings::matfx_get_effects;
 use sa_core::views::RpMaterial;
 use sa_core::views::RpAtomic;
 use sa_core::views::RpGeometry;
+use crate::rwplugins::ENV_MAP_OFFSET;
+use crate::rwplugins::SPEC_MAP_OFFSET;
+use sa_core::shared_globals::FAKE_ENV_MAP_MAT_DATA;
 orig! {
     /// The env-map material pool's `Delete(ptr)` (0x5D9180, thiscall)
     fn env_pool_delete(pool: GPtr<u8>, p: u32) -> u32 = thiscall 0x5D9180 => crate::render_lists::pool12_delete;
@@ -32,13 +35,7 @@ orig! {
     fn building_atomic_setup_call(a: GPtr<u8>) -> GPtr<u8> = cdecl 0x5D7E50 => building_atomic_setup;
 }
 
-/// Material plugin offsets: env-map data (`[0x8D12C4]`), specular data (`[0x8D12CC]`); MatFX data
-/// (`[0xC9AB74]`).
-const ENV_OFFSET: usize = 0x8D12C4;
-const SPEC_OFFSET: usize = 0x8D12CC;
 const MATFX_OFFSET: usize = 0xC9AB74;
-/// The shared default env-map record, the env-map material pool, the car pipeline.
-const FAKE_ENV: u32 = 0xC02D18;
 /// 1/255 (0x859A3C)
 const INV_255: f32 = f32::from_bits(0x3B80_8081);
 
@@ -61,16 +58,16 @@ fn shininess_nonzero(env: GPtr<u8>) -> bool {
 #[hook(addr = 0x5DA230, conv = cdecl, name = "CCustomCarEnvMapPipeline::SetFxEnvTexture", expect = "A1 C4 12 8D 00 56 57",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn set_fx_env_texture(m: GPtr<u8>, tex: u32) {
-    let slot = mat_slot(m, ENV_OFFSET);
+    let slot = mat_slot(m, ENV_MAP_OFFSET.ptr().addr());
     let mut e = slot.read();
-    if e == FAKE_ENV {
+    if e == FAKE_ENV_MAP_MAT_DATA.ptr().addr() as u32 {
         let p = env_pool_new(GPtr::from_addr(ENV_MAT_POOL.ptr().cast::<u32>().read() as usize));
         slot.write(p.addr() as u32);
         if p.is_null() {
             return;
         }
         for o in [0, 4, 8] {
-            wr::<u32>(p, o, g::<u32>(FAKE_ENV as usize + o as usize).read());
+            wr::<u32>(p, o, g::<u32>((FAKE_ENV_MAP_MAT_DATA.ptr().addr() as u32) as usize + o as usize).read());
         }
         e = p.addr() as u32;
     }
@@ -84,8 +81,8 @@ pub fn set_fx_env_texture(m: GPtr<u8>, tex: u32) {
         wr::<u32>(env, 8, t);
         if t == 0 || !shininess_nonzero(env) {
             env_pool_delete(GPtr::from_addr(ENV_MAT_POOL.ptr().cast::<u32>().read() as usize), e);
-            mat_slot(m, ENV_OFFSET).write(FAKE_ENV);
-            cur = GPtr::from_addr(FAKE_ENV as usize);
+            mat_slot(m, ENV_MAP_OFFSET.ptr().addr()).write(FAKE_ENV_MAP_MAT_DATA.ptr().addr() as u32);
+            cur = FAKE_ENV_MAP_MAT_DATA.ptr().cast();
         }
     } else {
         wr::<u32>(env, 8, tex);
@@ -112,7 +109,7 @@ pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
         set_fx_env_texture_call(m, 0);
     }
     let mut flags = 0u32;
-    let env = mat_slot(m, ENV_OFFSET).read();
+    let env = mat_slot(m, ENV_MAP_OFFSET.ptr().addr()).read();
     if env != 0 {
         let ep = GPtr::<u8>::from_addr(env as usize);
         if shininess_nonzero(ep) && rd::<u32>(ep, 8) != 0 {
@@ -120,7 +117,7 @@ pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
             flags = (rd::<u8>(tex, 0x10) == b'x') as u32 + 1;
         }
     }
-    let spec = mat_slot(m, SPEC_OFFSET).read();
+    let spec = mat_slot(m, SPEC_MAP_OFFSET.ptr().addr()).read();
     if spec != 0 {
         let sp = GPtr::<u8>::from_addr(spec as usize);
         if rd::<f32>(sp, 0) != 0.0 && rd::<u32>(sp, 4) != 0 {
@@ -233,7 +230,7 @@ pub fn set_custom_fx_atomic_render_pipelines_vmi_cb(atomic: GPtr<u8>, _data: u32
        route = "L2", hazards = "heap-writes")]
 pub fn env_record_own(slot: GPtr<u32>) -> u32 {
     let e = slot.read();
-    if e != FAKE_ENV {
+    if e != FAKE_ENV_MAP_MAT_DATA.ptr().addr() as u32 {
         return e;
     }
     let p = env_pool_new(GPtr::from_addr(ENV_MAT_POOL.ptr().cast::<u32>().read() as usize));
@@ -242,7 +239,7 @@ pub fn env_record_own(slot: GPtr<u32>) -> u32 {
         return 0;
     }
     for o in [0, 4, 8] {
-        wr::<u32>(p, o, g::<u32>(FAKE_ENV as usize + o as usize).read());
+        wr::<u32>(p, o, g::<u32>((FAKE_ENV_MAP_MAT_DATA.ptr().addr() as u32) as usize + o as usize).read());
     }
     p.addr() as u32
 }
@@ -254,7 +251,7 @@ fn building_material_setup(m: GPtr<u8>) -> GPtr<u8> {
     let rp_material = RpMaterial::from(m);
     rp_material.surface_props().specular().write(0.0);
     if matfx_get_effects(m) == 2 {
-        let e = env_record_own_call(mat_slot(m, ENV_OFFSET));
+        let e = env_record_own_call(mat_slot(m, ENV_MAP_OFFSET.ptr().addr()));
         if e != 0 {
             let t = rd::<u32>(GPtr::from_addr(mat_slot(m, MATFX_OFFSET).read() as usize), 4);
             wr::<u32>(GPtr::from_addr(e as usize), 8, t);
@@ -264,7 +261,7 @@ fn building_material_setup(m: GPtr<u8>) -> GPtr<u8> {
             }
         }
     }
-    let env = mat_slot(m, ENV_OFFSET).read();
+    let env = mat_slot(m, ENV_MAP_OFFSET.ptr().addr()).read();
     let mut flags = 0;
     if env != 0 {
         let ep = GPtr::<u8>::from_addr(env as usize);

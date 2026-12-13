@@ -30,6 +30,13 @@ use sa_core::bindings::world_get_is_line_of_sight_clear;
 use sa_core::views::Vector;
 use sa_core::rdata::ZERO;
 use sa_math::x87::X87;
+use sa_core::rdata::ONE;
+use sa_core::rdata::THREE_QUARTERS;
+use sa_core::rdata::FORTY_AT_86C69C;
+use crate::globals::ACTIVE_SEQUENCE;
+use sa_core::gameinit::AWKWARD_SAY_STATUS;
+use sa_core::gameinit::SETTING_UP_CONVERSATION;
+use sa_core::gameinit::NUM_POINTS;
 orig! {
     /// `CPedIntelligence::RestorePedDecisionMakerType` (0x600BC0)
     fn intel_restore_ped_decision_maker_type(i: GPtr<u8>) -> u32 = thiscall 0x600BC0 => crate::views::PedIntelligence::restore_ped_decision_maker_type_port;
@@ -48,8 +55,6 @@ orig! {
 
 /// `CPools::ms_pPedPool`
 const PED_POOL: usize = 0xB74490;
-
-use sa_core::field::gx as cf;
 
 use sa_core::field::ptr_of as local;
 
@@ -139,8 +144,8 @@ pub fn conversations_clear() {
         wr::<u32>(n, 0x14, 0);
         wr::<u32>(n, 0xC, 0);
     }
-    g::<u8>(0x9691D0).write(0);
-    g::<u32>(0x9691C4).write(0);
+    SETTING_UP_CONVERSATION.set(0);
+    AWKWARD_SAY_STATUS.set(0);
 }
 
 /// `CCover::Init` (0x698710): `m_NumPoints` (0xC197A4) = 0, `m_ListOfProcessedBuildings` (0xC1A2B8) flushed, then
@@ -148,7 +153,7 @@ pub fn conversations_clear() {
 #[hook(addr = 0x698710, conv = cdecl, name = "CCover::Init", expect = "B9 B8 A2 C1 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn cover_init() {
-    g::<u32>(0xC197A4).write(0);
+    NUM_POINTS.set(0);
     ptr_list_double_link_flush(g::<u8>(0xC1A2B8));
     for i in 0..100usize {
         g::<u8>(0xC197C8 + 0x1C * i).write(0);
@@ -160,7 +165,7 @@ pub fn cover_init() {
 #[hook(addr = 0x632D90, conv = cdecl, name = "CTaskSequences::Init", expect = "56 57 C7 05 98 2E 8D 00 FF FF FF FF",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn task_sequences_init() {
-    g::<i32>(0x8D2E98).write(-1);
+    ACTIVE_SEQUENCE.ptr().cast::<i32>().write(-1);
     for i in 0..64usize {
         g::<u8>(0xC17898 + i).write(0);
         sequence_flush(g::<u8>(0xC178F0 + 0x40 * i));
@@ -641,13 +646,13 @@ pub fn can_ped_target_ped(ped: Ped, target: GPtr<u8>, check: u32) -> u8 {
     let p = pos(target);
     let mut pt = [0u32; 3];
     let pp = local(&mut pt);
-    let z = f32_of(x(rd::<f32>(p, 8)).fadd(cf(0x858F34)));
+    let z = f32_of(x(rd::<f32>(p, 8)).fadd(X87::from_f32(THREE_QUARTERS.get())));
     wr::<u32>(pp, 0, rd::<u32>(p, 0));
     wr::<u32>(pp, 4, rd::<u32>(p, 4));
     wr::<f32>(pp, 8, z);
     let tm = ped_view.intelligence().read().byte_add(4);
     if TaskManager::from(tm).get_task_secondary(1).is_some() {
-        wr::<f32>(pp, 8, f32_of(x(rd::<f32>(pp, 8)).fsub(cf(0x858624))));
+        wr::<f32>(pp, 8, f32_of(x(rd::<f32>(pp, 8)).fsub(X87::from_f32(ONE.get()))));
     }
     can_ped_target_point_o(ped, pp, check)
 }
@@ -677,14 +682,14 @@ pub fn can_ped_target_point(ped: Ped, point: GPtr<u8>, check: u32) -> u8 {
         }
     }
     let d2 = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
-    let c = cf(0x86C69C);
+    let c = X87::from_f32(FORTY_AT_86C69C.get());
     if !c.fmul(c).fcom(d2).test_parity(5) {
         return 0;
     }
     let p = pos(ped.into());
     let mut o = [0u32; 3];
     let op = local(&mut o);
-    let z = f32_of(x(rd::<f32>(p, 8)).fadd(cf(0x858F34)));
+    let z = f32_of(x(rd::<f32>(p, 8)).fadd(X87::from_f32(THREE_QUARTERS.get())));
     wr::<u32>(op, 0, rd::<u32>(p, 0));
     wr::<u32>(op, 4, rd::<u32>(p, 4));
     wr::<f32>(op, 8, z);

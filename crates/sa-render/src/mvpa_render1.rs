@@ -27,6 +27,9 @@ use sa_world::views::Rope;
 use sa_core::views::EntityFlags;
 use sa_core::view::View;
 use sa_core::rdata::STR_PARTICLE;
+use crate::clouds::MOON_MASK;
+use crate::clouds::CLOUD_TEX;
+use crate::clouds::CLOUD_MASK_TEX;
 
 sa_core::globals! {
     list GLOBALS;
@@ -395,11 +398,11 @@ pub fn clouds_init() {
     push_current_txd();
     set_current_txd(find_txd_slot(STR_PARTICLE.ptr().cast()));
     let t = rw_texture_read(TEX_CLOUD1.ptr().cast(), GPtr::NULL);
-    g::<GPtr<u8>>(0xC6AA78).write(t);
+    CLOUD_TEX.set(t);
     let t = rw_texture_read(TEX_CLOUD_MASKED.ptr().cast(), GPtr::NULL);
-    g::<GPtr<u8>>(0xC6AA7C).write(t);
+    CLOUD_MASK_TEX.set(t);
     let t = rw_texture_read(TEX_LUNAR.ptr().cast(), TEX_LUNAR_MASK.ptr().cast());
-    g::<GPtr<u8>>(0xC6AA74).write(t);
+    MOON_MASK.set(t);
     let t = rw_texture_read(TEX_CLOUD_HIGH.ptr().cast(), TEX_CLOUD_HIGH_MASK.ptr().cast());
     g::<GPtr<u8>>(0xC6BFC8).write(t);
     pop_current_txd();

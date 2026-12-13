@@ -16,6 +16,7 @@ use sa_core::bindings::little_test;
 use sa_world::bindings::rw_im3d_end;
 use sa_stream::views::ColModel;
 use sa_core::shared_globals::CAM_ENTITY;
+pub use sa_pop::globals::WAKE_LIFETIME;
 orig! {
     /// `CBoat::FillBoatList()` (0x6F2710)
     fn fill_boat_list() = cdecl 0x6F2710 => unported;
@@ -271,8 +272,6 @@ sa_core::globals! {
     pub static RW_ADDRESS_MODE @ 0x8D3930: u32 = 1;
     /// The detailed-segment distance (`.data`, 600).
     pub static RW_DETAIL_DIST @ 0x8D3934: f32 = 600.0;
-    /// The wake lifetime (`.data` f32, 150.0 in the image).
-    pub static WAKE_LIFETIME @ 0x8D3940: f32 = 150.0;
     pub static RW_WIND_Y @ 0xC22894: f32 = 0.0;
     /// The debug "colour every quad" byte.
     pub static RW_DEBUG_COLOURS @ 0xC228DC: u8 = 0;

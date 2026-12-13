@@ -17,6 +17,7 @@ use sa_core::bindings::rw_tex_dictionary_add_texture as tex_dictionary_add_textu
 use sa_rwcore::bindings::rw_texture_read as texture_read;
 use sa_stream::bindings::set_current_txd as txd_set_current;
 use sa_stream::shared::TXD_POOL;
+use sa_pop::globals::SKIN_TXD_SLOT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -30,8 +31,6 @@ orig! {
     fn bmp_image_read(path: u32) -> GPtr<u8> = cdecl 0x7CDF60 => unported;
 }
 
-/// The player TXD slot (0xC3F03C), the TXD pool (0xC8800C), the path buffer (0xB71670).
-const PLAYER_TXD: usize = 0xC3F03C;
 const PATH: u32 = 0xB71670;
 
 /// `CPlayerSkin::GetSkinTexture(const char* name)` (0x6FFA10): `RwTextureRead(name)` in the player TXD;
@@ -42,7 +41,7 @@ const PATH: u32 = 0xB71670;
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn get_skin_texture(name: GPtr<u8>) -> GPtr<u8> {
     txd_push_current();
-    txd_set_current((GPtr::<u32>::from_addr(PLAYER_TXD).read()) as i32);
+    txd_set_current((SKIN_TXD_SLOT.ptr().cast::<u32>().read()) as i32);
     let tex = texture_read(name, GPtr::NULL);
     txd_pop_current();
     if !tex.is_null() {
@@ -65,7 +64,7 @@ pub fn get_skin_texture(name: GPtr<u8>) -> GPtr<u8> {
     texture_set_name(t, name);
     t.byte_add(0x50).write(2);
     let pool = GPtr::<u8>::from_addr(TXD_POOL.ptr().cast::<u32>().read() as usize);
-    let idx = GPtr::<u32>::from_addr(PLAYER_TXD).read() as i32;
+    let idx = SKIN_TXD_SLOT.ptr().cast::<u32>().read() as i32;
     let map = GPtr::<i8>::from_addr(pool.byte_add(4).cast::<u32>().read() as usize);
     let slot = if map.byte_add(idx as isize).read() < 0 {
         GPtr::<u8>::NULL

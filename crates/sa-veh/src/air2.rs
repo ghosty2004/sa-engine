@@ -7,6 +7,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr, x, xi};
+use crate::globals::HARRIER_NOZZLE_ROTATE_LIMIT;
+use sa_stream::globals::USE_NEWS_HELI;
 
 /// / `CPlane*`.
 type Ptr = GPtr<u8>;
@@ -365,7 +367,7 @@ pub fn plane_ctor(p: Ptr, mi: i32, created_by: u32) -> Ptr {
         wr::<u32>(p, off, 0);
     }
     if rd::<u16>(p, 0x22) == 0x208 {
-        wr::<u16>(p, 0x86C, g::<u16>(0x8D33C4).read());
+        wr::<u16>(p, 0x86C, HARRIER_NOZZLE_ROTATE_LIMIT.ptr().cast::<u16>().read());
     }
     wr::<u8>(p, 0xA00, 0);
     p
@@ -484,7 +486,7 @@ pub fn update_helis() {
         }
     }
     // 0: test 0x8E73A4 first, 1: skip that test, 2: no generation
-    let path = if g::<u8>(0xB7CB8C).read() == 0 {
+    let path = if USE_NEWS_HELI.get() == 0 {
         police = false;
         0
     } else if !police {

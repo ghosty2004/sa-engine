@@ -34,6 +34,7 @@ use crate::views::Object;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
 use crate::views::ObjectFlags;
+use sa_core::game::BREAK_MAN;
 orig! {
     /// `CEntity::DeleteRwObject()` (vtable +0x20)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -171,7 +172,7 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
                 let dm = x(damage).fmul_m(info.col_damage_multiplier().read());
                 let sm = x(info.smash_multiplier().read()).fmul_m(F_150);
                 let just_faces = u32::from(!sm.fcom(dm).test_parity(0x05));
-                break_manager_add(g(0xBB_4240), this, p(&mut vel), info.break_velocity_rand().bits().read(), just_faces);
+                break_manager_add(BREAK_MAN.ptr().cast(), this, p(&mut vel), info.break_velocity_rand().bits().read(), just_faces);
                 smash(this, true);
                 destroyed = true;
             }

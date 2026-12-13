@@ -27,6 +27,7 @@ use crate::common::*;
 use crate::weapon::{birds_handle_gun_shot, ped_is_player, shadows_gun_shot_sets_oil_on_fire, world_process_line_of_sight};
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
+use sa_world::world::cworld::INCLUDE_BIKERS;
 
 /// `CColPoint` (0x2C bytes).
 const COL_POINT_SIZE: usize = 0x2C;
@@ -546,7 +547,7 @@ pub fn fire_m16_1st_person(this: Weapon, shooter: Ped) -> u8 {
     let mut e = [ex, ey, ez];
     g::<u8>(0xB7CD71).write(1); // CWorld::bIncludeDeadPeds
     g::<u8>(0xB7CD70).write(1); // CWorld::bIncludeCarTyres
-    g::<u8>(0xB7CD6F).write(1); // CWorld::bIncludeBikers
+    INCLUDE_BIKERS.set(1); // CWorld::bIncludeBikers
     g::<GPtr<u8>>(0xB7CD68).write(shooter.ptr()); // CWorld::pIgnoreEntity
     let mut cp = [0u32; COL_POINT_SIZE / 4];
     let mut hit = GPtr::<u8>::NULL;
@@ -558,7 +559,7 @@ pub fn fire_m16_1st_person(this: Weapon, shooter: Ped) -> u8 {
     }
     g::<u8>(0xB7CD71).write(0);
     g::<u8>(0xB7CD70).write(0);
-    g::<u8>(0xB7CD6F).write(0);
+    INCLUDE_BIKERS.set(0);
     g::<u32>(0xB7CD68).write(0);
     if !hit.is_null() {
         let cpf = |i: usize| f32::from_bits(cp[i]);
@@ -639,7 +640,7 @@ pub fn fire_instant_hit_from_car2(this: Weapon, sx: f32, sy: f32, sz: f32, ex: f
     event_group_add(get_event_global_group(), lp(&mut shot).cast(), 0);
     interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x16, owner);
     point_lights_add_light(0, sx, sy, sz, 0.0, 0.0, 0.0, 3.0, 0.25, cf(0x3E61_47AE), 0.0, 0, 0, GPtr::NULL);
-    g::<u8>(0xB7CD6F).write(1); // CWorld::bIncludeBikers
+    INCLUDE_BIKERS.set(1); // CWorld::bIncludeBikers
     g::<GPtr<u8>>(0xB7CD68).write(veh.ptr()); // CWorld::pIgnoreEntity
     let mut start = [sx, sy, sz];
     let mut end = [ex, ey, ez];
