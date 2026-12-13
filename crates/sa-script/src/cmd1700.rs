@@ -475,8 +475,8 @@ pub fn process_commands_1700_to_1799(s: Scr, command: u32) -> i8 {
             }
         }
         // 06AB HIDE_CHAR_WEAPON_FOR_SCRIPTED_CUTSCENE (0x4971D1): SP1 != 0: `ped->ReplaceWeaponForScriptedCutscene()`
-        // (0x5E6530); else `ped->RemoveWeaponForScriptedCutscene()` (0x5E6550) and, when the ped is not in a vehicle
-        // (`+0x46C` bit 8 clear), `ped->RemoveWeaponWhenEnteringVehicle(0)` (0x5E6370). No null check.
+        // (0x5E6530); else `ped->RemoveWeaponForScriptedCutscene()` (0x5E6550) and, when the ped is in a vehicle
+        // (`+0x46C` bit 8 set), `ped->RemoveWeaponWhenEnteringVehicle(0)` (0x5E6370). No null check.
         0x06AB => {
             collect(s, 2);
             let p = ped(sp(0));
@@ -484,7 +484,7 @@ pub fn process_commands_1700_to_1799(s: Scr, command: u32) -> i8 {
                 replace_weapon_for_scripted_cutscene(p);
             } else {
                 remove_weapon_for_scripted_cutscene(p);
-                if p.byte_add(0x46C).cast::<u32>().read() & 0x100 == 0 {
+                if p.byte_add(0x46C).cast::<u32>().read() & 0x100 != 0 {
                     remove_weapon_when_entering_vehicle(p, 0);
                 }
             }
