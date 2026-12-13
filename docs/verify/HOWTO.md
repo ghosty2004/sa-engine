@@ -78,6 +78,10 @@ python3 -I tools/verify/queue.py            # regenerate the queue (the gate che
 
 ## 2. The writer gate (`tools/verify/writer-gate.sh`)
 
+A cargo step whose inputs did not change since BASE is SKIP with the reason (`tools/verify/gate_inputs.py`:
+no changed file in the dependency closure of its packages, in catalog/ or in the Cargo / toolchain files;
+docs/, tools/, .githooks/ and top-level *.md are read by no crate). `GATE_FULL=1` runs every step.
+
 Steps (each a PASS/FAIL line in `target/writer-gate/summary.txt`, logs next to it):
 
 | step | what |
@@ -242,7 +246,9 @@ The report is copied out of the lane's `l3/run.txt` by l3.sh itself while it hol
 ### `tools/e2e/verify-all.sh TAG LANES [REC...]`
 
 `port-l2.sh ports --runs "plain rust"` on every corpus recording, spread over lanes; every recording must be
-IDENTICAL. Includes unverified hooks only with `SA_UNVERIFIED`.
+IDENTICAL. Includes unverified hooks only with `SA_UNVERIFIED`. `verify-all.sh TAG LANES quick` runs only car-ai,
+driving, air-water and save-load (96.9 % of the ports any recording calls) for iteration; master integration
+always runs all 13.
 
 ### `tools/verify/batch-l2.py` (per-hook evidence for whole batches)
 

@@ -2,9 +2,13 @@
 # All-ports L3 check of the current build on every corpus recording, the recordings spread over several lanes
 # in parallel (one port-l2.sh "plain rust" run per recording, each with its own tag).
 #
-#   tools/e2e/verify-all.sh TAG LANE[,LANE...] [RECORDING...]
+#   tools/e2e/verify-all.sh TAG LANE[,LANE...] [quick | RECORDING...]
 #
-# Default recordings: the grove walk plus every target/e2e/corpus/*.sarec. Prints one line per recording
+# Default recordings: the grove walk plus every target/e2e/corpus/*.sarec (13; master integration). `quick`: the
+# 4 corpus recordings that together call the most ports (INF-10 coverage, greedy set cover, 2026-12-13): car-ai
+# 7,415 of the 8,456 ports any recording calls, + driving 405, + air-water 191, + save-load 183 (saves, SAVE-1)
+# = 96.9 %; for agent iteration, never instead of the full set before integration. Up to one worker per lane
+# (4 lanes: 13 recordings in ~4 rounds). Prints one line per recording
 # (PASS/FAIL with the comparison line) and exits non-zero if any recording is not IDENTICAL.
 # Env: SA_ROOT (checkout holding wine/ and the corpus; default: the repo; the DLL is always built from this
 # script's checkout into CARGO_TARGET_DIR or its target/), MEM (systemd scope MemoryMax per run, default 6G).
@@ -16,6 +20,10 @@ TAG="${1:?usage: $0 TAG LANES [REC...]}"
 IFS=, read -r -a LANES <<< "${2:?usage: $0 TAG LANES [REC...]}"
 shift 2
 RECS=("$@")
+if [ "${RECS[*]}" = quick ]; then
+    RECS=()
+    for r in car-ai driving air-water save-load; do RECS+=("$ROOT/target/e2e/corpus/$r.sarec"); done
+fi
 if [ ${#RECS[@]} -eq 0 ]; then
     RECS=("$ROOT/target/e2e/lane-2/inf4/rec.sarec")
     for r in "$ROOT"/target/e2e/corpus/*.sarec; do RECS+=("$r"); done
