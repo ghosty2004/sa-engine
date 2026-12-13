@@ -166,9 +166,11 @@ fn vs_blit(@builtin(vertex_index) vi: u32) -> VO {
     return o;
 }
 
+// A D3D9 present shows the colour channels only: an A8R8G8B8 back buffer's alpha (what alpha-blended
+// draws such as the heat haze leave there) must not reach a compositing surface.
 @fragment
 fn fs_blit(i: VO) -> @location(0) vec4f {
-    return textureSampleLevel(src, smp, i.uv, 0.0);
+    return vec4f(textureSampleLevel(src, smp, i.uv, 0.0).rgb, 1.0);
 }
 
 // sRGB targets encode on write: decode first so the stored bytes equal the back buffer's.
@@ -177,7 +179,7 @@ fn fs_blit_srgb(i: VO) -> @location(0) vec4f {
     let c = textureSampleLevel(src, smp, i.uv, 0.0);
     let lo = c.rgb / 12.92;
     let hi = pow((c.rgb + vec3f(0.055)) / 1.055, vec3f(2.4));
-    return vec4f(select(hi, lo, c.rgb <= vec3f(0.04045)), c.a);
+    return vec4f(select(hi, lo, c.rgb <= vec3f(0.04045)), 1.0);
 }
 "#;
 

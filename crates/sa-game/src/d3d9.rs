@@ -234,10 +234,12 @@ fn present_frame() -> i32 {
             None
         };
         if let Some(Ok(f)) = path.map(std::fs::File::create) {
+            // what the present shows: the colour channels, not the back buffer's alpha
+            let rgb: Vec<u8> = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
             let mut enc = png::Encoder::new(std::io::BufWriter::new(f), *w, *h);
-            enc.set_color(png::ColorType::Rgba);
+            enc.set_color(png::ColorType::Rgb);
             enc.set_depth(png::BitDepth::Eight);
-            let _ = enc.write_header().and_then(|mut wr| wr.write_image_data(rgba));
+            let _ = enc.write_header().and_then(|mut wr| wr.write_image_data(&rgb));
         }
     }
     drop(pd);
