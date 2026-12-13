@@ -336,7 +336,21 @@ impl<V: View + 'static> Field<Option<V>> {
     }
 }
 
+impl<T> Field<Option<T>> {
+    /// The pointer as the original's 32-bit word, for its dword moves and compares of it.
+    #[inline(always)]
+    pub fn bits(self) -> Field<u32> {
+        Field::at(self.0)
+    }
+}
+
 impl<T: 'static> Field<GPtr<T>> {
+    /// The pointer as the original's 32-bit word, for its dword moves and compares of it.
+    #[inline(always)]
+    pub fn bits(self) -> Field<u32> {
+        Field::at(self.0)
+    }
+
     /// Stores a null pointer: a store of the original's 32-bit word, also where a host build's pointers are
     /// wider than the layout's.
     #[inline(always)]
