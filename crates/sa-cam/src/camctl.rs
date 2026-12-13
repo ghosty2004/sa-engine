@@ -324,13 +324,18 @@ impl Camera {
         self.start_inter_script().write(true);
     }
 
-    /// Types 1..5 give index type-1.
+    /// Types 1, 2, 3, 4, 5 give the indices 0, 1, 2, 4, 3 (the jump table at 0x50AF64 sends type 4 to the
+    /// `mov [out], 4` case and type 5 to `mov [out], 3`).
     #[hook(addr = 0x50AF00, conv = thiscall, name = "CCamera::GetArrPosForVehicleType", expect = "8B 44 24 04 48", this = "CCamera")]
     pub fn get_arr_pos_for_vehicle_type(self, kind: i32, out: GPtr<i32>) -> u8 {
-        let i = kind.wrapping_sub(1);
-        if (i as u32) > 4 {
-            return 0;
-        }
+        let i = match kind {
+            1 => 0,
+            2 => 1,
+            3 => 2,
+            4 => 4,
+            5 => 3,
+            _ => return 0,
+        };
         out.write(i);
         1
     }
