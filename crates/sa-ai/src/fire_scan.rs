@@ -25,8 +25,6 @@ orig! {
     fn event_walk_into_fire_ctor(e: GPtr<u8>, pos: GPtr<u8>, size: u32, ms: u32) -> GPtr<u8> = thiscall 0x4B1E20 => unported;
 }
 
-/// `gFireManager` (0xB71F80), `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
-const FIRE_MANAGER: usize = 0xB71F80;
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
@@ -34,6 +32,7 @@ use crate::views::EventGroup;
 use sa_core::timer::TIME_MS;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::shared_globals::FIRE_MANAGER;
 
 /// `FUN_00603E70` (thiscall, `ret 4`; the nearby-fire scanner of `CEventScanner`, timer +0 start, +4 period, +8 set, +9
 /// reset): unset → (now, 0), set; reset → start = now; not `now >= start + period` (unsigned) → nothing; else (now, 100).
@@ -68,7 +67,7 @@ pub fn nearby_fire_scanner_scan(this: GPtr<u8>, ped: Ped) {
     let simplest = tm_get_simplest_active_task(tm());
     let ms = if !simplest.is_null() && task_is_go_to_task(simplest) != 0 { rd::<u32>(simplest, 8) } else { 1 };
     let active = tm_get_active_task(tm());
-    let fire = fire_find_nearest_fire(GPtr::from_addr(FIRE_MANAGER), entity_pos(ped.ptr()), 0, 0);
+    let fire = fire_find_nearest_fire(FIRE_MANAGER.ptr().cast(), entity_pos(ped.ptr()), 0, 0);
     let mut d2 = 0f32;
     let mut dz = 0f32;
     if !fire.is_null() {

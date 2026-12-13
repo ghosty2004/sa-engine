@@ -7,6 +7,7 @@ use sa_core::{hook, orig};
 
 use crate::bindings::path_find_these_2_nodes_are_adjacent as these_2_nodes_are_adjacent;
 use crate::views::PathFind;
+use sa_core::gameinit::THE_PATHS;
 
 orig! {
     /// `CPathFind::FindNodeClosestToCoors(CVector, type, count, CNodeAddress* out, maxDist, lowTraffic, unused,
@@ -14,8 +15,6 @@ orig! {
     fn record_nodes_closest_to_coors(this: GPtr<u8>, px: f32, py: f32, pz: f32, node_type: u32, count: i32, out: GPtr<u32>, max_dist: f32, a: u32, b: u32, c: u32, d: u32) = thiscall 0x44FA30 => crate::views::PathFind::record_nodes_closest_to_coors_port;
 }
 
-/// `ThePaths` (0x96F050)
-const THE_PATHS: usize = 0x96F050;
 
 /// `CPathFind::Find2NodesForCarCreation(CVector pos, CNodeAddress* out1, CNodeAddress* out2, bool lowTraffic)`
 /// (stub 0x452090 → 0x156D150, thiscall, `ret 0x18`). Four node slots get the area word -1 (their upper words
@@ -68,7 +67,7 @@ impl PathFind {
         out1.write(first);
         for i in 1..4 {
             let n = s.wrapping_index(i).read();
-            if n as u16 != 0xFFFF && these_2_nodes_are_adjacent(GPtr::from_addr(THE_PATHS), first, n) == 0 {
+            if n as u16 != 0xFFFF && these_2_nodes_are_adjacent(THE_PATHS.ptr().cast(), first, n) == 0 {
                 out2.write(n);
                 return;
             }

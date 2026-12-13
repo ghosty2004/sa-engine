@@ -40,6 +40,7 @@ use crate::views::{TaskAllocatorKillThreatsBasicRandomGroup, TaskComplexFollowPo
 use crate::views::TaskComplexDestroyCarArmed;
 use crate::views::PedGroupIntelligence;
 use sa_world::views::PedFlags3;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// virtual `CTask::CreateFirstSubTask(CPed*)` of a complex task (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -345,7 +346,7 @@ impl TaskAllocatorKillThreatsBasicRandomGroup {
                     kill_ped_group_on_foot_dtor(tp);
                 }
             }
-            interesting_events_add(g(0xC0_B058), 0x18, membership_get_leader(members));
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x18, membership_get_leader(members));
         } else {
             for i in 0..8 {
                 let m = membership_get_member(members, i);
@@ -362,7 +363,7 @@ impl TaskAllocatorKillThreatsBasicRandomGroup {
                 }
                 kill_then_look_about(intel, m, self.ptr());
             }
-            interesting_events_add(g(0xC0_B058), 0x17, membership_get_leader(members));
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x17, membership_get_leader(members));
         }
     }
 }

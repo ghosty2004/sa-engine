@@ -33,6 +33,7 @@ pub use crate::bindings::pad_540f80;
 pub use crate::bindings::convert_ped_node_2_bone_tag as convert_ped_node_2_bone_tag_call;
 pub use sa_core::bindings::rw_matrix_scale;
 use sa_core::views::Vector;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 orig! {
     /// `CPad::SniperZoomOut()` (0x540B80, AL) / `SniperZoomIn()` (0x540B30, AL)
     pub fn pad_sniper_zoom_out(pad: GPtr<u8>) -> u8 = thiscall 0x540B80 => unported;
@@ -42,7 +43,6 @@ const HEAD_LERP: usize = 0xB6FC48;
 const S_HEAD: usize = 0xB6FFC4;
 const CAMERA_TARGET: usize = 0xB6F980;
 const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const TIME_STEP: usize = 0xB7CB5C;
@@ -264,7 +264,7 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         f.fld(rd(this, 0xB4));
         f.fmul_m(K_0_0125.get());
         wr::<f32>(b, 0x10, f.fst());
-        f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
+        f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
         f.fmulp(1);
         f.fld(rd(b, 0x10));
         f.fmul_m(d(MOUSE_ACCEL_VERTICAL));

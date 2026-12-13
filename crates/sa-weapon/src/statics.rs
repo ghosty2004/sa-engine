@@ -6,6 +6,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::water_cannon::CANNONS;
+use crate::weapon_info::WEAPON_INFOS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -35,14 +37,14 @@ const K_005: f32 = f32::from_bits(0x3BA3_D70A);
 /// `__init_CWaterCannons__aCannons` (0x855420).
 #[hook(addr = 0x855420, conv = cdecl, name = "__init_CWaterCannons__aCannons", expect = "68 30 8B 72 00")]
 pub fn init_water_cannons() {
-    eh_vector_ctor(g(0xC80740), 0x3CC, 3, 0x728B10, 0x728B30);
+    eh_vector_ctor(CANNONS.ptr().cast(), 0x3CC, 3, 0x728B10, 0x728B30);
     atexit(0x856BF0);
 }
 
 /// `__dtor_CWaterCannons__aCannons` (0x856BF0).
 #[hook(addr = 0x856BF0, conv = cdecl, name = "__dtor_CWaterCannons__aCannons", expect = "68 30 8B 72 00")]
 pub fn dtor_water_cannons() {
-    eh_vector_dtor(g(0xC80740), 0x3CC, 3, 0x728B30);
+    eh_vector_dtor(CANNONS.ptr().cast(), 0x3CC, 3, 0x728B30);
 }
 
 /// `__init_g_c89190` (0x855A00): `0.005 * 0.0625`.
@@ -85,14 +87,14 @@ pub fn init_g_c8aaa4() {
 /// `__init_CWeaponInfo__aWeaponInfo` (0x855E10): 80 `CWeaponInfo` (0x70) at 0xC8AAB8.
 #[hook(addr = 0x855E10, conv = cdecl, name = "__init_CWeaponInfo__aWeaponInfo", expect = "68 40 3C 74 00")]
 pub fn init_weapon_infos() {
-    eh_vector_ctor(g(0xC8AAB8), 0x70, 0x50, 0x743C30, 0x743C40);
+    eh_vector_ctor(WEAPON_INFOS.ptr().cast(), 0x70, 0x50, 0x743C30, 0x743C40);
     atexit(0x856C60);
 }
 
 /// `__dtor_CWeaponInfo__aWeaponInfo` (0x856C60).
 #[hook(addr = 0x856C60, conv = cdecl, name = "__dtor_CWeaponInfo__aWeaponInfo", expect = "68 40 3C 74 00")]
 pub fn dtor_weapon_infos() {
-    eh_vector_dtor(g(0xC8AAB8), 0x70, 0x50, 0x743C40);
+    eh_vector_dtor(WEAPON_INFOS.ptr().cast(), 0x70, 0x50, 0x743C40);
 }
 
 /// `__init_CExplosion__m_ExplosionAudioEntity` (0x8559E0): the audio entity at 0xC888D0.

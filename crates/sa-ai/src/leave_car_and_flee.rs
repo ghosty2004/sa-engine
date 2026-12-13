@@ -17,6 +17,7 @@ use crate::views::TaskManager;
 use crate::views::PedIntelligence;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::rdata::MINUS_TWO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -26,8 +27,6 @@ orig! {
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// -2.0 (the flee point's distance behind a boat in bounding radii)
-const BEHIND_SCALE: usize = 0x858B18;
 
 /// `CTaskComplexLeaveCarAndFlee::CTaskComplexLeaveCarAndFlee(CVehicle*, const CVector& fleePoint, int32 door, int32
 /// delay, bool wait)` (0x63BF90, `ret 0x14`; entry `push -1; jmp` into the protection fragment 0x403A25, SEH frame):
@@ -70,7 +69,7 @@ pub fn leave_car_and_flee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr
             let (fx, fy, fz) = (rd::<f32>(fwd, 0), rd::<f32>(fwd, 4), rd::<f32>(fwd, 8));
             let mi = g::<u32>(MODEL_INFO_PTRS + (v.model_index().read() as i16) as isize as usize * 4).read();
             let col = rd::<GPtr<u8>>(GPtr::from_addr(mi as usize), 0x14);
-            let k = x(rd::<f32>(col, 0x24)).fmul_m(g::<f32>(BEHIND_SCALE).read());
+            let k = x(rd::<f32>(col, 0x24)).fmul_m(MINUS_TWO.get());
             let dx = f32_of(x(fx).fmul(k));
             let dy = f32_of(x(fy).fmul(k));
             let dz = k.fmul_m(fz);

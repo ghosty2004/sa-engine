@@ -10,6 +10,7 @@ use sa_math::x87::X87;
 
 use crate::checks::{PLAYBACK_BUFFER, PLAYBACK_GOING_ON, PLAYBACK_PAUSED, VEHICLE_FOR_PLAYBACK};
 use crate::common::{g, jne_mask, jp5, rd, wr, x, xi};
+use sa_core::gameinit::THE_PATHS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -719,14 +720,13 @@ pub fn render_line_segment(n: GPtr<i32>) {
 // ---------------------------------------------------------------------------------------------
 // CStuckCarCheck
 
-const THE_PATHS: usize = 0x96F050;
 
 /// Otherwise, when `now > lastTime + interval` (unsigned), stuck = moved distance (`sqrt((dz² +
 /// dy²) + dx²)`) `<` radius, position and time refreshed.
 #[hook(addr = 0x465680, conv = thiscall, name = "CStuckCarCheck::Process", expect = "83 EC 4C 53 55", this = "CStuckCarCheck")]
 pub fn stuck_car_check_process(c: GPtr<u8>) {
     let now = now();
-    let paths = GPtr::<u8>::from_addr(THE_PATHS);
+    let paths = THE_PATHS.ptr().cast();
     for i in 0..16u32 {
         let e = c.byte_add(0x24 * i as isize);
         let h = rd::<i32>(e, 0);

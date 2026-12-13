@@ -6,6 +6,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
 
 const SCRIPTS_UPDATED: usize = 0xA447F8;
 /// `CTheScripts::UpsideDownCars`, `StuckCars`, `MissionCleanUp`
@@ -16,7 +17,6 @@ const MISSION_CLEANUP: usize = 0xA90850;
 const USE_TEXT_COMMANDS: usize = 0xA44B67;
 /// `CTheScripts::IntroTextLines` (0x60 of 0x44) and `NumberOfIntroTextLinesThisFrame` (u16)
 const INTRO_TEXT_LINES: usize = 0xA913E8;
-const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `CTheScripts::IntroRectangles` (0x80 of 0x3C) and `NumberOfIntroRectanglesThisFrame` (u16)
 const INTRO_RECTANGLES: usize = 0xA92D68;
 const NUM_INTRO_RECTANGLES: usize = 0xA44B5C;
@@ -130,7 +130,7 @@ pub fn the_scripts_process() {
             w32(0x3C, 0xFFFF_FFFF);
             w32(0x40, 0xFFFF_FFFF);
         }
-        ga::<u16>(NUM_INTRO_TEXT_LINES).write(0);
+        NUM_INTRO_TEXT_LINES.set(0);
         for i in 0..0x80usize {
             let r = GPtr::<u8>::from_addr(INTRO_RECTANGLES + i * 0x3C);
             r.cast::<u32>().write(0);

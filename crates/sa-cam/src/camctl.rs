@@ -18,6 +18,8 @@ use crate::camera::{CAM_COLLIDE_WITH_OBJECTS, CAM_COLLIDE_WITH_VEHICLES};
 use crate::common::{Fpu, active_cam, cam_of, g, k, rd, the_camera, wr, x, xi};
 use sa_world::views::Vehicle;
 use sa_core::views::Rect;
+use sa_pop::globals::CHAIR_MULT_Y;
+use sa_pop::globals::CHAIR_MULT_X;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1407,8 +1409,8 @@ impl Camera {
                 (0x2C, 1, 0),
             ],
         );
-        g::<u32>(0xB6EC14).write(0x3F07_AE14);
-        g::<u32>(0xB6EC10).write(0x3ECC_CCCD);
+        CHAIR_MULT_X.ptr().cast::<u32>().write(0x3F07_AE14);
+        CHAIR_MULT_Y.ptr().cast::<u32>().write(0x3ECC_CCCD);
         self.avoid_the_geometry_probs_timer().write(0.0);
         self.avoid_the_geometry_probs_dirn().write(0);
         g::<u8>(0x8CC380).write(1);

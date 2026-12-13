@@ -9,17 +9,16 @@ use sa_core::hook;
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
 use sa_math::x87::X87;
 use crate::menu2::{alt, get_pad, just, pad_analogue_down, pad_analogue_up, panel};
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 /// `CVehicleModelInfo::ms_vehicleColourTable` (`CRGBA[128]`)
 const CAR_COLOURS: usize = 0xB4E480;
-/// `FrontEndMenuManager`
-const FRONTEND: usize = 0xBA6748;
-/// `RsGlobal.maximumWidth`, `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 
 /// f32 constants of the exe (bits): 1 (0x858624), 3 (0x858B3C), 1/640 (0x859520), 1/448 (0x859524)
 const K_1: u32 = 0x3F80_0000;
@@ -169,7 +168,7 @@ pub fn display_grid_menu(menu: u32, bright: u32) {
         let mut rect = [rd::<f32>(p, 0x40C), bottom, right, rd::<f32>(p, 0x410)];
         let mut t = [0u8; 4];
         let c = rgba_in(&mut t, 0, 0, 0, 0xBE).cast::<u32>().read();
-        draw_window_call(g(FRONTEND), local(&mut rect).cast(), GPtr::NULL, fade, c, 0, 1);
+        draw_window_call(FRONT_END_MENU_MANAGER.ptr().cast(), local(&mut rect).cast(), GPtr::NULL, fade, c, 0, 1);
     }
     if rd::<u8>(panel(menu), 0x3F7) == 0 {
         return;
@@ -199,10 +198,10 @@ pub fn display_grid_menu(menu: u32, bright: u32) {
                 }
                 let p = panel(menu);
                 let (w, px, py) = (rd::<f32>(p, 0x3FC), rd::<f32>(p, 0x40C), rd::<f32>(p, 0x410));
-                let hs = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)).fmul_m(k(K_3)));
+                let hs = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)).fmul_m(k(K_3)));
                 let rw = f32_of(x(rf).fmul_m(w));
                 let e1 = x(py).fadd_m(w).fsub_m(hs).fadd_m(rw);
-                let ws = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(k(K_3)));
+                let ws = f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(k(K_3)));
                 let cw2 = f32_of(xi(i32::from(c)).fmul_m(w));
                 let f1 = x(px).fadd_m(w).fsub_m(ws).fadd_m(cw2);
                 let g1 = x(rw).fadd_m(py).fadd_m(hs);
@@ -237,8 +236,6 @@ use crate::bindings::font_set_orientation;
 use crate::bindings::insert_number_in_string;
 use crate::bindings::text_get;
 
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
 /// `HudColour` entries (CRGBA, `CHudColours` at 0xBAB22C): 1, 3, 8 and 12
 const HUD_COLOUR_1: usize = 0xBAB230;
 const HUD_COLOUR_3: usize = 0xBAB238;
@@ -275,7 +272,7 @@ fn faded(entry: usize, fade: u8) -> u32 {
 /// The text x of a column for orientation `o` (0 centre, 2 right, else left): `W/640 * 10` (+ the
 /// column width, or half of it), `+ x`, `+ off` (integer), x87 in the original's order.
 fn column_x(p: GPtr<u8>, c: u8, o: u8, off: u32) -> f32 {
-    let w640 = xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(k(K_10));
+    let w640 = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(k(K_10));
     let wc = rd::<f32>(p, 0x3FC + isize::from(c) * 4);
     let v = match o {
         0 => x(wc).fmul_m(k(K_HALF)).fadd(w640),
@@ -304,7 +301,7 @@ fn column_x(p: GPtr<u8>, c: u8, o: u8, off: u32) -> f32 {
 /// zero-extended (only the outgoing argument slots differ).
 #[hook(addr = 0x580E00, conv = cdecl, name = "CMenuSystem::DisplayStandardMenu", expect = "81 EC D8 01 00 00")]
 pub fn display_standard_menu(menu: u32, bright: u32) {
-    let hs = xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448));
+    let hs = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448));
     let mut yoff = ftol32(x(k(K_20)).fmul(hs)) as u32;
     let fade: u8 = if bright as u8 != 0 { 0 } else { 0x78 };
     let p = panel(menu);
@@ -323,7 +320,7 @@ pub fn display_standard_menu(menu: u32, bright: u32) {
         let r16 = xi(rows).fmul(hs.fmul_m(k(K_16)));
         let bottom = f32_of(r16.fadd(xi(i32::from(head)).fmul(hs)).fadd_m(rd::<f32>(p, 0x410)));
         let right = f32_of(
-            xi(g::<i32>(RS_MAX_WIDTH).read())
+            xi(RS_MAXIMUM_WIDTH.get())
                 .fmul_m(k(K_1_640))
                 .fmul_m(k(K_20))
                 .fadd(xi(i32::from(tw as u16)))
@@ -332,11 +329,11 @@ pub fn display_standard_menu(menu: u32, bright: u32) {
         let mut rect = [rd::<f32>(p, 0x40C), bottom, right, rd::<f32>(p, 0x410)];
         let mut t = [0u8; 4];
         let c = rgba_in(&mut t, 0, 0, 0, 0xBE).cast::<u32>().read();
-        draw_window_call(g(FRONTEND), local(&mut rect).cast(), panel(menu).byte_add(0x3CC), u32::from(fade), c, 0, 1);
+        draw_window_call(FRONT_END_MENU_MANAGER.ptr().cast(), local(&mut rect).cast(), panel(menu).byte_add(0x3CC), u32::from(fade), c, 0, 1);
     }
     font_set_font_style(1);
-    let sh = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)));
-    let sw = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(k(K_052)));
+    let sh = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)));
+    let sw = f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(k(K_052)));
     font_set_scale(f32::from_bits(sw.to_bits()).to_bits(), f32::from_bits(sh.to_bits()).to_bits());
     font_set_drop_shadow_position(2);
     let mut t = [0u8; 4];
@@ -356,8 +353,8 @@ pub fn display_standard_menu(menu: u32, bright: u32) {
             font_set_color(rgba_in(&mut t, grey, grey, grey, 0xFF).cast::<u32>().read());
             let off = column_offset(panel(menu), c) as u16;
             let p = panel(menu);
-            let text = text_get(g(THE_TEXT), p.byte_add(0x3A4 + ci * 10));
-            let yy = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)).fmul_m(k(K_20)).fadd_m(rd::<f32>(p, 0x410)));
+            let text = text_get(THE_TEXT.ptr().cast(), p.byte_add(0x3A4 + ci * 10));
+            let yy = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)).fmul_m(k(K_20)).fadd_m(rd::<f32>(p, 0x410)));
             font_print_string(column_x(p, c, o, u32::from(off)), yy, text);
         }
         c = c.wrapping_add(1);
@@ -398,7 +395,7 @@ pub fn display_standard_menu(menu: u32, bright: u32) {
             }
             c = c.wrapping_add(1);
         }
-        let v = xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)).fmul_m(k(K_16)).fadd(xi(i32::from(yoff as u16)));
+        let v = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)).fmul_m(k(K_16)).fadd(xi(i32::from(yoff as u16)));
         yoff = ftol32(v) as u32;
         r = r.wrapping_add(1);
     }
@@ -412,14 +409,14 @@ fn row_text(menu: u32, p: GPtr<u8>, c: u8, cell: isize, yoff: u32) {
     let bp = local(&mut buf);
     let n1 = rd::<i32>(p, 0x224 + cell * 4);
     let n2 = rd::<i32>(p, 0x2E4 + cell * 4);
-    let text = text_get(g(THE_TEXT), p.byte_add(0x41 + cell * 10));
+    let text = text_get(THE_TEXT.ptr().cast(), p.byte_add(0x41 + cell * 10));
     insert_number_in_string(text, n1, n2, -1, -1, -1, -1, bp);
     let ci = isize::from(c);
     font_set_orientation(u32::from(rd::<u8>(panel(menu), 0x3EE + ci)));
     insert_player_control_keys(bp);
     let mut sc = k(K_052);
-    let sh = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)));
-    let sw = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(k(K_052)));
+    let sh = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)));
+    let sw = f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(k(K_052)));
     font_set_scale(f32::from_bits(sw.to_bits()).to_bits(), f32::from_bits(sh.to_bits()).to_bits());
     let fits = |bp: GPtr<u8>| {
         let w = X87::from_f64_exact(font_get_string_width_st0(bp, 1, 0));
@@ -428,8 +425,8 @@ fn row_text(menu: u32, p: GPtr<u8>, c: u8, cell: isize, yoff: u32) {
     if !fits(bp) {
         loop {
             sc = f32_of(x(sc).fsub_m(k(K_005)));
-            let sh = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)));
-            let sw = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(sc));
+            let sh = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)));
+            let sw = f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(sc));
             font_set_scale(f32::from_bits(sw.to_bits()).to_bits(), f32::from_bits(sh.to_bits()).to_bits());
             if fits(bp) {
                 break;

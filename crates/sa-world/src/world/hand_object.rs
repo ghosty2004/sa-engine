@@ -31,11 +31,10 @@ use sa_core::bindings::rp_anim_blend_clump_init;
 use sa_core::bindings::rp_material_set_texture;
 use crate::views::HandObject;
 use sa_core::views::EntityFlags;
+use sa_stream::shared::TXD_POOL;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CTxdStore::ms_pTxdPool`
-const TXD_POOL: usize = 0xC8800C;
 
 pub fn model_info(mi: i32) -> GPtr<u8> {
     g::<GPtr<u8>>(MODEL_INFO_PTRS.wrapping_add((mi as usize).wrapping_mul(4))).read()
@@ -64,7 +63,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
     rp_anim_blend_clump_init(hand_object.rw_object().read());
     let mi = model_info(rd::<i16>(ped, 0x22) as i32);
     let txd = rd::<i16>(mi, 0xA) as i32;
-    let pool = g::<GPtr<u8>>(TXD_POOL).read();
+    let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
     let flags = rd::<GPtr<u8>>(pool, 4);
     let slot = if rd::<u8>(flags, txd as isize) & 0x80 != 0 {
         GPtr::<u8>::NULL

@@ -14,6 +14,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -30,8 +31,6 @@ const K_MINUS_100: u32 = 0xC2C8_0000;
 const K_HALF: u32 = 0x3F00_0000;
 /// `.rdata` 0x859F80: 250.0f
 const K_250: u32 = 0x437A_0000;
-/// `CTheScripts::NumberOfIntroTextLinesThisFrame` (uint16) 0xA44B68.
-const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `CTheScripts::IntroTextLines[0]` fields as the cases address them (0x44 bytes per line): X/Y position
 /// (+0xA91414/+0xA91418), the 8-byte key (+0xA9141C), the two numbers (+0xA91424/+0xA91428).
 const INTRO_LINE_X: usize = 0xA91414;
@@ -104,7 +103,7 @@ fn display_text_with_numbers(s: Scr, n: u32) {
     let l = GPtr::from_raw(buf.as_mut_ptr());
     read_text_label(s, l, 8);
     text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
-    let cnt = GPtr::<u16>::from_addr(NUM_INTRO_TEXT_LINES);
+    let cnt = NUM_INTRO_TEXT_LINES.ptr();
     let line = |off: usize| GPtr::<u32>::from_addr(off.wrapping_add(usize::from(cnt.read()) * 0x44));
     line(INTRO_LINE_X).write(sp(0));
     line(INTRO_LINE_X + 4).write(sp(1));

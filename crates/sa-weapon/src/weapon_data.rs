@@ -10,14 +10,14 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_stream::modelinfo::vehicle::STR_NULL;
+use crate::weapon_info::AIM_OFFSETS;
+use crate::weapon_info::WEAPON_INFOS;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CAnimManager::ms_numAnimAssocDefinitions` (0xB4EA28), the anim group count the loops scan.
 const NUM_ANIM_GROUPS: usize = 0xB4EA28;
-/// `aWeaponInfo` / `ms_aWeaponAimOffsets`
-const WEAPON_INFOS: usize = 0xC8AAB8;
-const AIM_OFFSETS: usize = 0xC8A8A8;
 
 /// `.rdata` strings and constants
 const S_WEAPON_DAT: u32 = 0x86AA28; // "DATA\\WEAPON.DAT"
@@ -27,7 +27,6 @@ const F_GUN: u32 = 0x86A9A8; // "%s %s %s %f %f %d %d %d %s %d %d %f %f %f %d %d
 const F_AIM: u32 = 0x86A984; // "%s %s %f %f %f %f %d %d %d %d"
 const F_WORD: u32 = 0x85C714; // "%s"
 const S_END: u32 = 0x86A974; // "ENDWEAPONDATA"
-const S_NULL: u32 = 0x85BBDC; // "null"
 const K_1_30: u32 = 0x3D088889; // 0x858F10 (1/30)
 const K_50: u32 = 0x42480000; // 0x858B40
 const K_0_1: u32 = 0x3DCCCCCD; // 0x858B1C
@@ -155,7 +154,7 @@ pub fn load_weapon_data() {
                     sscanf12(line, ga(F_MELEE), s(0x98), s(0xC0), s(0xE0), s(0x10), s(0x14), s(0x1C), s(0x24), s(0x28),
                         s(0x100), s(0x64), s(0x20), s(0xA0));
                     let ty = (find_weapon_type(s(0xC0)) as u32) as i32;
-                    let info = WeaponInfo::from(g::<u8>(WEAPON_INFOS).byte_add((ty as isize).wrapping_mul(0x70)));
+                    let info = WeaponInfo::from(WEAPON_INFOS.ptr().cast::<u8>().byte_add((ty as isize).wrapping_mul(0x70)));
                     let ft = find_weapon_fire_type(s(0xE0));
                     info.target_range().write(f32::from_bits(ru(base, 0x10)));
                     info.weapon_fire().write(ft as i32);
@@ -167,7 +166,7 @@ pub fn load_weapon_data() {
                     let mg = melee_anim_group(s(0x100));
                     info.base_combo().write(mg as u8);
                     info.flags().write(WeaponInfoFlags::from_bits_retain(ru(base, 0x20)));
-                    if strncmp(s(0xA0), ga(S_NULL), 4) != 0 {
+                    if strncmp(s(0xA0), STR_NULL.ptr().cast(), 4) != 0 {
                         let (gi, found) = find_anim_group(s(0xA0));
                         if found {
                             info.anim_group().ptr().cast::<u32>().write(gi as u32);
@@ -200,7 +199,7 @@ pub fn load_weapon_data() {
                         wu(base, 0x18, ty as u32);
                     }
                     let idx = i32::from(rh(base, 0x18) as i16);
-                    let info = WeaponInfo::from(g::<u8>(WEAPON_INFOS).byte_add((idx as isize).wrapping_mul(0x70)));
+                    let info = WeaponInfo::from(WEAPON_INFOS.ptr().cast::<u8>().byte_add((idx as isize).wrapping_mul(0x70)));
                     let ft = find_weapon_fire_type(s(0xE0));
                     let t30 = |k: isize| xi(si(k)).fmul_m(cf(K_1_30)).to_f32();
                     info.weapon_fire().write(ft as i32);
@@ -230,7 +229,7 @@ pub fn load_weapon_data() {
                     info.anim_loop2_fire().write(t30(0x84));
                     info.spread().write(f32::from_bits(ru(base, 0x40)));
                     info.breakout_time().write(t30(0x7C));
-                    if strncmp(s(0xA0), ga(S_NULL), 4) != 0 {
+                    if strncmp(s(0xA0), STR_NULL.ptr().cast(), 4) != 0 {
                         let (gi, found) = find_anim_group(s(0xA0));
                         if found {
                             info.anim_group().ptr().cast::<u32>().write(gi as u32);
@@ -251,7 +250,7 @@ pub fn load_weapon_data() {
                     sscanf10(line, ga(F_AIM), s(0x98), s(0xA0), s(0x30), s(0x38), s(0x10), s(0x14), s(0x50), s(0x58),
                         s(0x60), s(0x68));
                     let (gi, _) = find_anim_group(s(0xA0));
-                    let o = g::<u8>(AIM_OFFSETS).byte_add((gi.wrapping_sub(0xB) as isize).wrapping_mul(0x18));
+                    let o = AIM_OFFSETS.ptr().cast::<u8>().byte_add((gi.wrapping_sub(0xB) as isize).wrapping_mul(0x18));
                     wu(o, 0, ru(base, 0x30));
                     wu(o, 4, ru(base, 0x38));
                     wu(o, 8, ru(base, 0x10));

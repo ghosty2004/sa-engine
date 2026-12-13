@@ -27,6 +27,7 @@ use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_normalise as normalise;
 use sa_world::world::common::CAM_VECTOR;
 use crate::views::ActiveOccluder;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `COccluder::ProcessLineSegment(int corner1, int corner2, CActiveOccluder*)` (0x71e130)
     fn process_line_segment(this: GPtr<u8>, c1: i32, c2: i32, occl: GPtr<u8>) -> u8 = thiscall 0x71e130 => crate::occlusion::process_line_segment;
@@ -42,8 +43,6 @@ const MAX_Y: usize = 0xc7_3ca0;
 const MIN_Y: usize = 0xc7_3ca4;
 const MAX_X: usize = 0xc7_3ca8;
 const MIN_X: usize = 0xc7_3cac;
-/// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
-const CAMERA_MATRIX: usize = 0xb6_f03c;
 
 type V3 = [f32; 3];
 
@@ -196,7 +195,7 @@ fn boxed(this: GPtr<u8>, out: GPtr<u8>, md: &mut [u32; 18], c: V3) -> bool {
     let v3 = transform(md, [0.0, 0.0, f(xi(size_q(this, 0xa)).fmul_m(e))]);
     let neg = |v: V3| [f(x(v[0]).fchs()), f(x(v[1]).fchs()), f(x(v[2]).fchs())];
     let dirs = [v1, neg(v1), v2, neg(v2), v3, neg(v3)];
-    let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let cp = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let cam = [rd::<f32>(cp, 0), rd::<f32>(cp, 4), rd::<f32>(cp, 8)];
     let lt0 = |v: X87| !jp(v, x(0.0), 0x5);

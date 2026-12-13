@@ -9,6 +9,7 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 
 use crate::common::*;
+use sa_core::rdata::STR_PARTICLE;
 
 pub const CROSS_HAIR_SIZE: usize = 0x2C;
 pub const NUM_CROSS_HAIRS: usize = 2;
@@ -117,7 +118,7 @@ pub fn init() {
         wu(c, 0x10, 0);
     }
     txd_push_current();
-    let slot = txd_find_slot(g(0x85C648));
+    let slot = txd_find_slot(STR_PARTICLE.ptr().cast());
     txd_set_current(slot);
     texture(2).write(rw_texture_read(g(0x872CC4), g(0x872CD0)));
     texture(0).write(rw_texture_read(g(0x872CB4), g(0x872CBC)));

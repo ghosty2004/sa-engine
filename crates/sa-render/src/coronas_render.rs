@@ -25,6 +25,7 @@ use sa_world::bindings::rw_im3d_end;
 use crate::bindings::sprite_flush_sprite_buffer as flush_sprite_buffer;
 use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 use sa_core::bindings::vector_normalise;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -49,8 +50,6 @@ const TIME_MS: usize = 0xB7_CB84;
 const CORONAS: usize = 0xC3_E058;
 /// `CTimer::m_FrameCounter`.
 const FRAME_COUNTER: usize = 0xB7_CB4C;
-/// `TheCamera.m_pMat` and the placement position.
-const CAM_MATRIX: usize = 0xB6_F03C;
 /// `Scene.camera`.
 const SCENE_CAMERA: usize = 0xC1_703C;
 
@@ -153,7 +152,7 @@ pub fn render_reflections() {
         if jp(x(height), x(20.0), 5) {
             continue;
         }
-        let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
+        let cm = CAM_ENTITY.get();
         let cp: GPtr<u8> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30) };
         if jp(x(pos[2]).fsub_m(height), x(rd::<f32>(cp, 8)), 0x41) {
             continue;
@@ -287,7 +286,7 @@ pub fn render_sun_reflection() {
     let blue = ch(0xB7_C4D4, 0xB7_C4DA);
     let colour = u32::from_be_bytes([0xFF, red, green, blue]);
 
-    let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
+    let cm = CAM_ENTITY.get();
     let cp: GPtr<u8> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30) };
     let sx = x(sun(0)).fmul_m(40.0);
     let sy = x(sun(1)).fmul_m(40.0);

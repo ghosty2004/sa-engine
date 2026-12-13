@@ -21,6 +21,7 @@ use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
 use sa_world::views::ColPoint;
 use sa_stream::views::ColModel;
+use sa_core::gameinit::THE_PATHS;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -965,8 +966,6 @@ pub fn position_any_ped_out_of_collision(this: GPtr<u8>) -> u8 {
 
 /// `CWorld::pIgnoreEntity`
 const IGNORE_ENTITY: usize = 0xB7CD68;
-/// `ThePaths` (CPathFind)
-const THE_PATHS: u32 = 0x96F050;
 /// `ThePaths.m_pPathNodes[area]` (0x96F854)
 const PATH_NODES: usize = 0x96F854;
 
@@ -1183,7 +1182,7 @@ pub fn position_ped_out_of_collision(this: GPtr<u8>, exit_door: i32, veh: GPtr<u
     if find_closest & 0xFF == 0 {
         return 0;
     }
-    let paths = GPtr::<u8>::from_addr(THE_PATHS as usize);
+    let paths = THE_PATHS.ptr().cast();
     let mut n1 = 0u32;
     let mut n2 = 0u32;
     find_node_closest_to_coors(paths, lp(&mut n1).cast(), f32::from_bits(v[0]), f32::from_bits(v[1]), f32::from_bits(v[2]), 1, f32::from_bits(0x4974_23FE), 0, 0, 0, 0, 0);

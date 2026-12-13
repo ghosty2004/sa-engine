@@ -9,38 +9,35 @@
 //! +0xA): +0 action, +1 text key[8], +0xE y (int16).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr, x, xi};
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
 use crate::menu_mgr::{
     analogue_pad_left, analogue_pad_right, audio_report_frontend_event, check_slider_movement_call, get_number_of_menu_options_call,
     get_pad, mouse_wheel_down_call, mouse_wheel_up_call, stretch_y_call, text_get,
 };
 
-/// No globals of its own.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static PREV_MOUSE_OPTION @ 0x8CE004: u8 = 157;
+    /// `oldOption`
+    pub(crate) static OLD_OPTION @ 0x8CE005: u8 = 157;
+}
 
 /// `aScreens` (0x8CE008)
 const SCREENS: usize = 0x8CE008;
-/// The option current when `UserInput` started (`oldOption`, byte 0x8CE005)
-const OLD_OPTION: usize = 0x8CE005;
-/// The previous mouse option (byte 0x8CE004, written only by `UserInput`)
-const PREV_MOUSE_OPTION: usize = 0x8CE004;
 /// `UserInput`'s static local: its guard dword (bit 0) and the screen it was initialised with
 const HOVER_GUARD: usize = 0xBA82BC;
 const HOVER_SCREEN: usize = 0xBA82B8;
 /// The pause-mode times of the last left / right slider step (0xBA82B0 / 0xBA82B4)
 const SLIDE_LEFT_TIME: usize = 0xBA82B0;
 const SLIDE_RIGHT_TIME: usize = 0xBA82B4;
-/// `CTimer::m_snTimeInMillisecondsPauseMode` (0xB7CB7C)
-const TIME_PAUSE_MODE: usize = 0xB7CB7C;
-/// `TheText` (0xC1B340), `AudioEngine` (0xB6BC90)
-const THE_TEXT: usize = 0xC1B340;
 const AUDIO_ENGINE: usize = 0xB6BC90;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// `CPad::NewKeyState` / `OldKeyState` words: enter, return, escape, left, right
 const KEY_ENTER: (usize, usize) = (0xB733CC, 0xB7315C);
 const KEY_RETURN: (usize, usize) = (0xB733EA, 0xB7317A);
@@ -190,14 +187,14 @@ pub fn user_input(this: GPtr<u8>) {
     if b8(this, 0xB8) == 0 && mouse_moved(this) {
         wr::<u8>(this, 0xB8, 1);
     }
-    g::<u8>(OLD_OPTION).write(b8(this, 0x54));
+    OLD_OPTION.set(b8(this, 0x54));
 
     // 2. hover
     let mut i: i8 = 0;
     loop {
         let a = b8(item(this, i32::from(i)), 0);
         if a != 0 && a != 1 {
-            let text = text_get(g(THE_TEXT), item(this, i32::from(i)).byte_add(1));
+            let text = text_get(THE_TEXT.ptr().cast(), item(this, i32::from(i)).byte_add(1));
             get_string_width_st0(text, 1, 0);
             let my = xi(rd(this, 0xC0)).to_f32();
             let y = i32::from(rd::<i16>(item(this, i32::from(i)), 0xE));
@@ -216,7 +213,7 @@ pub fn user_input(this: GPtr<u8>) {
                     g::<i32>(HOVER_SCREEN).write(i32::from(b8(this, 0x15D) as i8));
                 }
                 let ii = i32::from(i);
-                g::<u8>(PREV_MOUSE_OPTION).write(b8(this, 0x1B04));
+                PREV_MOUSE_OPTION.set(b8(this, 0x1B04));
                 wr(this, 0x1B04, ii);
                 if mouse_moved(this) {
                     wr(this, 0x54, ii);
@@ -228,7 +225,7 @@ pub fn user_input(this: GPtr<u8>) {
                 break;
             }
             if b8(this, 0xB8) != 0 {
-                let o = i32::from(g::<u8>(OLD_OPTION).read() as i8);
+                let o = i32::from(OLD_OPTION.get() as i8);
                 wr(this, 0x1B04, o);
                 wr(this, 0x54, o);
             }
@@ -242,7 +239,7 @@ pub fn user_input(this: GPtr<u8>) {
     // 3. selection changed with the mouse
     if b8(this, 0xB8) != 0 {
         let cur: i32 = rd(this, 0x54);
-        if i32::from(g::<u8>(OLD_OPTION).read() as i8) != cur {
+        if i32::from(OLD_OPTION.get() as i8) != cur {
             if b8(item(this, cur), 0) == 1 {
                 wr(this, 0x54, cur.wrapping_add(1));
                 wr(this, 0x1B04, rd::<i32>(this, 0x1B04).wrapping_add(1));
@@ -261,14 +258,14 @@ pub fn user_input(this: GPtr<u8>) {
     if wx < 0 {
         wr::<i32>(this, 0xBC, 0);
     }
-    let w = g::<i32>(RS_MAX_WIDTH).read();
+    let w = RS_MAXIMUM_WIDTH.get();
     if rd::<i32>(this, 0xBC) > w {
         wr(this, 0xBC, w);
     }
     if wy < 0 {
         wr::<i32>(this, 0xC0, 0);
     }
-    let h = g::<i32>(RS_MAX_HEIGHT).read();
+    let h = RS_MAXIMUM_HEIGHT.get();
     if rd::<i32>(this, 0xC0) > h {
         wr(this, 0xC0, h);
     }
@@ -295,7 +292,7 @@ pub fn user_input(this: GPtr<u8>) {
         } || rd::<u16>(get_pad(0), 0x14) != 0
     };
     if left {
-        let now = g::<u32>(TIME_PAUSE_MODE).read();
+        let now = TIME_MS_PAUSE_MODE.get();
         if now.wrapping_sub(g::<u32>(SLIDE_LEFT_TIME).read()) > 200 {
             if lr_steps(current_action(this)) {
                 lr = 0xFF;
@@ -312,7 +309,7 @@ pub fn user_input(this: GPtr<u8>) {
             } || rd::<u16>(get_pad(0), 0x16) != 0
         };
         if right {
-            let now = g::<u32>(TIME_PAUSE_MODE).read();
+            let now = TIME_MS_PAUSE_MODE.get();
             if now.wrapping_sub(g::<u32>(SLIDE_RIGHT_TIME).read()) > 200 {
                 if lr_steps(current_action(this)) {
                     lr = 1;

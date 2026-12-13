@@ -56,6 +56,9 @@ use sa_world::bindings::fx_trigger_gunshot;
 use sa_world::bindings::camera_find_3rd_person_cam_target_vector;
 use sa_world::bindings::process_col_models as collision_process_col_models;
 use sa_stream::bindings::animate_ped_col_model_skinned as ped_mi_animate_col_model_skinned;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_world::world::cworld::WEAPON_SPREAD_RATE;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CWeapon::DoDoomAiming(CEntity* owner, CVector* start, CVector* end)` (0x73CDC0)
     fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) = cdecl 0x73CDC0 => crate::aiming::do_doom_aiming;
@@ -70,33 +73,31 @@ orig! {
     fn set_up_pellet_col(this: GPtr<u8>, n: i32, owner: GPtr<u8>, victim: GPtr<u8>, point: GPtr<u8>, cp: GPtr<u8>, mat: GPtr<u8>) = thiscall 0x73C710 => crate::pellet::set_up_pellet_col;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static SPREAD_SCALE @ 0x8D6110: f32 = 0.75;
+    pub(crate) static SPREAD_RANGE @ 0x8D6114: f32 = 5.0;
+    pub(crate) static SWAY_RATE @ 0x8D6118: f32 = 0.0062831854;
+    pub(crate) static PELLET_NUM @ 0x8D611C: f32 = 0.05;
+    pub(crate) static PELLETS @ 0x8D6120: i32 = 15;
+    pub(crate) static PELLETS_SPAS @ 0x8D6124: i32 = 8;
+}
+
 /// `CWorld::pIgnoreEntity` (0xB7CD68) and the line-test options `bIncludeDeadPeds` (0xB7CD6F),
 /// `bIncludeBikers` (0xB7CD70), `bIncludeCarTyres` (0xB7CD71).
 const IGNORE_ENTITY: usize = 0xB7_CD68;
 const INCLUDE_DEAD_PEDS: usize = 0xB7_CD6F;
 const INCLUDE_BIKERS: usize = 0xB7_CD70;
 const INCLUDE_CAR_TYRES: usize = 0xB7_CD71;
-/// The shotgun pellet spread (`.bss` float written here, 0xB7CD64).
-const PELLET_SPREAD: usize = 0xB7_CD64;
 /// `g_fx` (0xA9AE00), `AudioEngine` (0xB6BC90), `g_InterestingEvents` (0xC0B058), `TheCamera` (0xB6F028).
 const G_FX: usize = 0xA9_AE00;
 const AUDIO_ENGINE: usize = 0xB6_BC90;
-const INTERESTING_EVENTS: usize = 0xC0_B058;
 const THE_CAMERA: usize = 0xB6_F028;
 /// `TheCamera.Cams[0].Front` (0xB6F32C) / `.Up` (0xB6F350) / `.Mode` (0xB6F1A8), `Cams[0]` (0xB6F19C).
 const CAM0_FRONT: usize = 0xB6_F32C;
 const CAM0_UP: usize = 0xB6_F350;
 const CAM0_MODE: usize = 0xB6_F1A8;
 const CAM0: usize = 0xB6_F19C;
-/// `CWeapon` statics in `.data`: the spread scale 0.75 (0x8D6110), the range for full spread 5.0 (0x8D6114),
-/// the sway rate (0x8D6118), the pellet spread numerator 0.05 (0x8D611C), the pellet counts 15 / 8 (0x8D6120,
-/// 0x8D6124 for the SPAS).
-const SPREAD_SCALE: usize = 0x8D_6110;
-const SPREAD_RANGE: usize = 0x8D_6114;
-const SWAY_RATE: usize = 0x8D_6118;
-const PELLET_NUM: usize = 0x8D_611C;
-const PELLETS: usize = 0x8D_6120;
-const PELLETS_SPAS: usize = 0x8D_6124;
 /// `CColPoint` arrays the pellet test writes (0xB9ACD0, 0x2C each), the pellet col model (0xC8A7DC), the
 /// gunflash-light toggle byte (0xC8A80C), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8).
 const PELLET_POINTS: usize = 0xB9_ACD0;
@@ -149,7 +150,7 @@ fn sway(e: &mut [f32; 3], vs: [f32; 3], vc: [f32; 3], sp: f32) {
     if ms < 0 {
         t = t.fadd_m(cf(0x4F80_0000));
     }
-    let t = t.fmul_m(g::<f32>(SWAY_RATE).read());
+    let t = t.fmul_m(SWAY_RATE.get());
     let zs = x(vs[2]).fmul_m(sp);
     let ys = x(vs[1]).fmul_m(sp).to_f32();
     let xs = x(vs[0]).fmul_m(sp).to_f32();
@@ -174,10 +175,10 @@ fn add_recoil(pd: GPtr<u8>, info: WeaponInfo) {
     wf(pd, 0x2C, v);
 }
 
-/// `min(SPREAD_RANGE / range * mul, 1.0)` as the original computes it (the quotient recomputed when kept).
+/// `min(SPREAD_RANGE.ptr().addr() / range * mul, 1.0)` as the original computes it (the quotient recomputed when kept).
 fn range_factor(info: WeaponInfo, mul: Option<f32>) -> X87 {
     let q = |m: Option<f32>| {
-        let v = x(info.weapon_range().read()).fdivr_m(g::<f32>(SPREAD_RANGE).read());
+        let v = x(info.weapon_range().read()).fdivr_m(SPREAD_RANGE.get());
         match m {
             Some(k) => v.fmul_m(k),
             None => v,
@@ -302,8 +303,8 @@ pub fn fire_instant_hit(
     }
     if matches!(this.weapon_type().read() as u32, 0x19..=0x1B) {
         spread = 0.0;
-        let v = x(g::<f32>(PELLET_NUM).read()).fdiv(x(info.accuracy().read())).to_f32();
-        g::<f32>(PELLET_SPREAD).write(v);
+        let v = x(PELLET_NUM.get()).fdiv(x(info.accuracy().read())).to_f32();
+        WEAPON_SPREAD_RATE.set(v);
     }
     let mut cam_target = [0f32; 3];
     let cpp: GPtr<u8> = lp(&mut cp).cast();
@@ -380,7 +381,7 @@ pub fn fire_instant_hit(
                 let sp = range_factor(info, None)
                     .fmul_m(spread)
                     .fmul_m(rf(pd, 0x2C))
-                    .fmul_m(g::<f32>(SPREAD_SCALE).read());
+                    .fmul_m(SPREAD_SCALE.get());
                 spread = sp.to_f32();
                 let half = sp.fmul_m(0.5);
                 let lo = if !x(cf(0x3E4C_CCCD)).fcom(half).test_parity(5) { cf(0x3E4C_CCCD) } else { half.to_f32() };
@@ -429,7 +430,7 @@ pub fn fire_instant_hit(
             break 'paths;
         }
         if !ped.is_null() && ped_is_player(ped.ptr()) != 0 {
-            let off = usize::from(g::<u8>(0xB6_F081).read()) * 0x238;
+            let off = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
             let amode = g::<u16>(CAM0_MODE + off).read();
             if matches!(amode, 0x35 | 0x37 | 0x41 | 0x31) {
                 // 3. player camera aim
@@ -446,7 +447,7 @@ pub fn fire_instant_hit(
                     spread = range_factor(info, Some(3.0))
                         .fmul_m(spread)
                         .fmul_m(rf(pd, 0x2C))
-                        .fmul_m(g::<f32>(SPREAD_SCALE).read())
+                        .fmul_m(SPREAD_SCALE.get())
                         .to_f32();
                     let mode = g::<u16>(CAM0_MODE).read();
                     let mut out = [0f32; 3];
@@ -580,7 +581,7 @@ pub fn fire_instant_hit(
     let whizzp: GPtr<u8> = lp(&mut whizz).cast();
     event_whizzed_by_ctor(whizzp, firer.ptr(), Vector::from(fptr(&mut s)).ptr(), fptr(&mut e), silenced2);
     event_group_add(get_event_global_group(), whizzp, 0);
-    interesting_events_add(g(INTERESTING_EVENTS), 0x16, firer.ptr());
+    interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x16, firer.ptr());
     if !ped.is_null() {
         ped_is_player(ped.ptr());
     }
@@ -648,14 +649,14 @@ pub fn fire_instant_hit(
 
     // impact
     let piece_b = (cp[9] & 0xFF) as u8;
-    let pellets = !x(g::<f32>(PELLET_SPREAD).read()).fcom(x(0.0)).test_any(0x41)
+    let pellets = !x(WEAPON_SPREAD_RATE.get()).fcom(x(0.0)).test_any(0x41)
         && !hit.is_null()
         && !(etype(hit.ptr()) == 2 && (0xD..=0x10).contains(&piece_b));
     if pellets {
         let mut pass = 0i32;
         loop {
             pass += 1;
-            let n = if this.weapon_type().read() as u32 == 0x1B { g::<i32>(PELLETS_SPAS).read() } else { g::<i32>(PELLETS).read() };
+            let n = if this.weapon_type().read() as u32 == 0x1B { PELLETS_SPAS.get() } else { PELLETS.get() };
             let mut mat = [0u32; MATRIX_WORDS];
             let matp: GPtr<u8> = lp(&mut mat).cast();
             set_up_pellet_col(this.ptr(), n, firer.ptr(), hit.ptr(), fptr(&mut s), cpp, matp);

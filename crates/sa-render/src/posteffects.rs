@@ -8,6 +8,8 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, jne, k, rd, wr, x, xi};
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -51,9 +53,6 @@ sa_core::globals! {
     pub static HP_X @ 0xC3FE08: [i32; 180] = [0; 180];
 }
 
-/// `RsGlobal.maximumWidth` / `maximumHeight`.
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// "Error subrastering\n" (0x872630)
 const STR_ERROR_SUBRASTERING: usize = 0x872630;
 
@@ -355,11 +354,11 @@ pub fn immediate_mode_filter_stuff_initialize() {
     let nh = ftol32(X87::ln2().fyl2x(xi(rd::<i32>(fb, 0x10))).fdiv(ln2w));
     let pw = pow2_ftol(nw.wrapping_add(1));
     let ph = pow2_ftol(nh.wrapping_add(1));
-    let us = xi(g::<i32>(RS_MAX_WIDTH).read()).fdiv(xi(pw));
+    let us = xi(RS_MAXIMUM_WIDTH.get()).fdiv(xi(pw));
     wr::<u32>(m, o(0xC40164), 0);
     wr::<u32>(m, o(0xC40168), 0);
     wr::<f32>(m, o(0xC4016C), f32_of(us));
-    let vs = xi(g::<i32>(RS_MAX_HEIGHT).read()).fdiv(xi(ph));
+    let vs = xi(RS_MAXIMUM_HEIGHT.get()).fdiv(xi(ph));
     wr::<f32>(m, o(0xC40170), f32_of(vs));
 }
 
@@ -388,8 +387,8 @@ pub fn heat_haze_fx_init() {
     }
     let p = HEAT_HAZE_PARAMS.ptr().cast::<i32>();
     let sz = HEAT_HAZE_SIZES.ptr().cast::<i32>();
-    let ws = || xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(0x3ACC_CCCD));
-    let hs = || xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(0x3B12_4925));
+    let ws = || xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(0x3ACC_CCCD));
+    let hs = || xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(0x3B12_4925));
     match ty as u32 {
         0 => {
             p.wrapping_index(1).write(0x50);

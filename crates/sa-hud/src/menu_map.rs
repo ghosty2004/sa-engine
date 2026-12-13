@@ -17,33 +17,28 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
+use crate::globals::HIDE_ALL_FRONT_END_MAP_BLIPS;
+use sa_world::globals::SCRIPTS_PLAYER_OFF_THE_MAP;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_world::world::zones::ZONES_REVEALED;
+use crate::radar_draw::MAP_LEGEND_COUNTER;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 /// No globals of its own (the radar visibility state at 0xBA8270 / 0xBA8274 is addressed directly, as the
 /// bytes do).
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// `CPad::NewKeyState` words the map tests for its overview reset (gr: `standardKeys['Z']` / `['z']`)
 const KEY_Z_UPPER: usize = 0xB7325C;
 const KEY_Z_LOWER: usize = 0xB7329C;
 /// `CPad::NewMouseControllerState.lmb` (byte 0xB73418)
 const MOUSE_LMB: usize = 0xB73418;
-/// `CTimer::m_snTimeInMillisecondsPauseMode`
-const TIME_MS_PAUSE: usize = 0xB7CB7C;
 /// Radar visibility change time (u32) and "view radar" (byte), addressed absolutely by the bytes (inside
 /// `FrontEndMenuManager`, +0x1B2C / +0x1B28)
 const RADAR_VIS_TIME: usize = 0xBA8274;
 const VIEW_RADAR: usize = 0xBA8270;
-/// `CTheZones::ZonesRevealed` (u32) and `CTheZones::ZonesVisited[10][10]`
-const ZONES_REVEALED: usize = 0xBA372C;
 const ZONES_VISITED: usize = 0xBA3730;
-/// `CTheScripts::HideAllFrontEndMapBlips`, `CTheScripts::bPlayerIsOffTheMap`
-const SCRIPTS_HIDE_MAP_BLIPS: usize = 0xA444A1;
-const SCRIPTS_PLAYER_OFF_THE_MAP: usize = 0xA444A4;
-/// `CRadar::MapLegendCounter` (u16) and `CRadar::MapLegendList[]` (i16)
-const MAP_LEGEND_COUNTER: usize = 0xBA86B8;
 const MAP_LEGEND_LIST: usize = 0xBA8318;
 
 // .rdata strings
@@ -119,11 +114,11 @@ use sa_math::fpu::fbits as k;
 use sa_core::field::gr8 as b;
 
 fn w() -> i32 {
-    g::<i32>(RS_MAX_WIDTH).read()
+    RS_MAXIMUM_WIDTH.get()
 }
 
 fn h() -> i32 {
-    g::<i32>(RS_MAX_HEIGHT).read()
+    RS_MAXIMUM_HEIGHT.get()
 }
 
 /// Inlined `StretchX`: `fld v` at 640 wide, else `fild W; fmul v/640`.
@@ -321,7 +316,7 @@ pub fn print_map(this: GPtr<u8>) {
 
     let loaded = rd::<u8>(this, 0x78) != 0;
     if loaded {
-        let now = g::<u32>(TIME_MS_PAUSE).read();
+        let now = TIME_MS_PAUSE_MODE.get();
         if rd::<u8>(this, 0x5A) != 0 && rd::<u8>(this, 0x5B) == 0 {
             g::<u32>(RADAR_VIS_TIME).write(now);
             g::<u8>(VIEW_RADAR).write(0);
@@ -330,7 +325,7 @@ pub fn print_map(this: GPtr<u8>) {
             g::<u8>(VIEW_RADAR).write(1);
         }
     } else {
-        g::<u32>(RADAR_VIS_TIME).write(g::<u32>(TIME_MS_PAUSE).read());
+        g::<u32>(RADAR_VIS_TIME).write(TIME_MS_PAUSE_MODE.get());
         g::<u8>(VIEW_RADAR).write(0);
     }
 
@@ -366,7 +361,7 @@ pub fn print_map(this: GPtr<u8>) {
     let mut tail = true;
     if b(VIEW_RADAR) != 0 || rd::<u8>(this, 0x78) == 0 {
         draw_radar_gang_overlay_call(1);
-        if g::<u32>(ZONES_REVEALED).read() < 0x50 {
+        if ZONES_REVEALED.ptr().cast::<u32>().read() < 0x50 {
             for zx in 0..10i32 {
                 for zy in 0..10i32 {
                     if b(ZONES_VISITED + (zy + zx * 10) as usize) != 0 {
@@ -384,7 +379,7 @@ pub fn print_map(this: GPtr<u8>) {
                 }
             }
         }
-        if b(SCRIPTS_HIDE_MAP_BLIPS) == 0 && b(SCRIPTS_PLAYER_OFF_THE_MAP) == 0 {
+        if HIDE_ALL_FRONT_END_MAP_BLIPS.get() == 0 && SCRIPTS_PLAYER_OFF_THE_MAP.get() == 0 {
             draw_blips_call();
         }
         if rd::<u8>(this, 0x78) == 0 {
@@ -488,7 +483,7 @@ fn print_map_loaded(this: GPtr<u8>, area: [i32; 4]) -> bool {
     if b(VIEW_RADAR) == 0 {
         return true;
     }
-    let show_name = g::<u32>(ZONES_REVEALED).read() >= 0x50
+    let show_name = ZONES_REVEALED.ptr().cast::<u32>().read() >= 0x50
         || (zone_locked_or_unlocked(f32::from_bits(rd::<u32>(this, 0x70)), f32::from_bits(rd::<u32>(this, 0x74))) != 0 && {
             let lmb = b(MOUSE_LMB);
             get_pad((i32::from(rd::<u8>(this, 0xEA)) as u32) as i32);
@@ -513,7 +508,7 @@ fn print_map_loaded(this: GPtr<u8>, area: [i32; 4]) -> bool {
     if rd::<u8>(this, 0x4A) == 0 {
         return false;
     }
-    let n = i32::from(g::<u16>(MAP_LEGEND_COUNTER).read());
+    let n = i32::from(MAP_LEGEND_COUNTER.get());
     let mid = (n - 1) / 2;
     let mut y = ftol32(str_y(K_100, K_100_448));
     let it = mid + 3;
@@ -542,7 +537,7 @@ fn print_map_loaded(this: GPtr<u8>, area: [i32; 4]) -> bool {
     let mut cy = ftol32(str_y(K_127, K_127_448));
     let mut cx = ftol32(str_x(K_160, K_160_640));
     let mut i = 0i32;
-    if g::<u16>(MAP_LEGEND_COUNTER).read() == 0 {
+    if MAP_LEGEND_COUNTER.get() == 0 {
         return false;
     }
     loop {
@@ -556,7 +551,7 @@ fn print_map_loaded(this: GPtr<u8>, area: [i32; 4]) -> bool {
             cy = ftol32(xi(cy).fadd(s19));
         }
         i += 1;
-        if i >= i32::from(g::<u16>(MAP_LEGEND_COUNTER).read()) {
+        if i >= i32::from(MAP_LEGEND_COUNTER.get()) {
             break;
         }
     }

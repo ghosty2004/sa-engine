@@ -17,6 +17,8 @@ use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::dot_with_camera as dot_with_camera_call;
 use sa_core::views::RwMatrix;
 use sa_core::views::RpAtomic;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_FIFTH;
 
 const ANGLE_TO_CAMERA: usize = 0xC88020;
 const DISTANCE_FROM_CAMERA: usize = 0xC88024;
@@ -24,10 +26,7 @@ const LOD_SMALL_DIST: usize = 0xC8802C;
 const LOD0_DIST: usize = 0xC88040;
 const LOD1_DIST: usize = 0xC88044;
 const ALPHA_ATOMIC_LIST: usize = 0xC88070;
-/// `.rdata` constants: 0.0, 0.1, 0.2, 0.25, 2.5, 0.0001.
-const K_ZERO: usize = 0x858B50;
 const K_TENTH: usize = 0x858B1C;
-const K_ANGLE: usize = 0x858CC4;
 
 use sa_core::field::gf as k;
 
@@ -64,7 +63,7 @@ pub fn dot_with_camera(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> X87 {
         // `fld [m+4]; fmul d.y; fld d.x; fmul [m]`: the same products
         dot_row(car, 0, d)
     } else {
-        x(k(K_ZERO))
+        x(ZERO.get())
     };
     if cl & 0x24 != 0 {
         p = p.fchs();
@@ -79,7 +78,7 @@ pub fn dot_with_camera(m: GPtr<u8>, car: GPtr<u8>, id: u32) -> X87 {
     }
     let up = dot_row(car, 0x10, d);
     let s = if ch & 1 != 0 { up.fchs() } else { up };
-    let zero = x(k(K_ZERO));
+    let zero = x(ZERO.get());
     if !p.fcom(zero).test_parity(5) && !s.fcom(zero).test_parity(5) {
         p = p.fadd(s);
     }
@@ -145,10 +144,10 @@ fn hidden_from_camera(id: u32, dot: X87, dot32: f32) -> bool {
     if dist().fcom(x(k(LOD_SMALL_DIST))).test_any(0x41) || id & 0x400 != 0 {
         return false;
     }
-    if x(k(ANGLE_TO_CAMERA)).fcom(x(k(K_ANGLE))).test_parity(5) {
+    if x(k(ANGLE_TO_CAMERA)).fcom(x(ONE_FIFTH.get())).test_parity(5) {
         return false;
     }
-    if dot.fcom(x(k(K_ZERO))).test_any(0x41) {
+    if dot.fcom(x(ZERO.get())).test_any(0x41) {
         return false;
     }
     if id & 0x80 != 0 {
@@ -173,7 +172,7 @@ pub fn render_vehicle_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let id = atomic_id(atomic);
     let near = dist().fcom(x(k(LOD_SMALL_DIST))).test_any(0x41)
         || id & 0x400 != 0
-        || x(k(ANGLE_TO_CAMERA)).fcom(x(k(K_ANGLE))).test_parity(5);
+        || x(k(ANGLE_TO_CAMERA)).fcom(x(ONE_FIFTH.get())).test_parity(5);
     if !near {
         let a = frame_get_ltm(rp_atomic.object().object().parent().read());
         let b = frame_get_ltm(clump_frame);

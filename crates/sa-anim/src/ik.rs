@@ -25,6 +25,8 @@ use crate::bones::{
     tlist_remove_head, tlist_remove_item,
 };
 use crate::common::{at, g, rd, wr, x};
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -39,9 +41,6 @@ pub fn ik_chain_man() -> GPtr<u8> {
 const CURRENT_SCAN_CODE: usize = 0xB7CD78;
 /// The camera mode word `CanAccept` compares with 7 (`TheCamera` +0x81C).
 const CAM_MODE_WORD: usize = 0xB6F858;
-/// `TheCamera.m_matrix` / `TheCamera.placement.pos`.
-const CAM_MATRIX: usize = 0xB6F03C;
-const CAM_PLACEMENT_POS: usize = 0xB6F02C;
 
 const TINY: f32 = f32::from_bits(0x3727_C5AC); // 0x858C14
 const ALIGNED: f32 = f32::from_bits(0x3F7F_3B64); // 0x86D2C8 (0.997)
@@ -835,8 +834,8 @@ pub fn can_accept(_this: GPtr<u8>, ped: Entity, range: f32) -> u8 {
     if !matches!(x(range).fcom(x(FAR_RANGE)), Cmp::Less) {
         return 1;
     }
-    let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
-    let cam: GPtr<f32> = if cm.is_null() { g(CAM_PLACEMENT_POS) } else { cm.byte_add(0x30).cast() };
+    let cm = CAM_ENTITY.get();
+    let cam: GPtr<f32> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30).cast() };
     let pm = ped.matrix().get().ptr();
     let pp: GPtr<f32> = if pm.is_null() { ped.placement().ptr().cast() } else { pm.byte_add(0x30).cast() };
     let mut d = [0f32; 3];

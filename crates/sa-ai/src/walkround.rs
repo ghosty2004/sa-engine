@@ -46,6 +46,9 @@ use sa_world::world::common::entity_pos as ent_pos;
 use sa_core::views::Vector;
 use sa_world::views::VehicleFlags;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::ONE_FIFTH;
 
 /// The shared body of the two `CreateRouteTask`s: null for an empty route (+0x20), else a
 /// `CTaskComplexFollowPointRoute(ms, route, 0, [0x86FC98], 0, true, false, false)`.
@@ -732,12 +735,8 @@ use sa_world::bindings::process_line_of_sight as world_process_line_of_sight;
 
 use sa_world::world::common::entity_pos as entity_pos_ptr;
 
-/// 1/32767 (0x858C7C): the `rand()` scale
-const K_RAND_SCALE: usize = 0x858C7C;
 /// 1.0 (0x858624)
 const K_ONE_F: usize = 0x858624;
-/// 0.5 (0x858B8C): the line start below the ped
-const K_HALF_F: usize = 0x858B8C;
 /// 0.35 (0x858F9C): the minimum free distance and the step back from the hit
 const K_CRAP_ROUTE_MARGIN: usize = 0x858F9C;
 
@@ -758,7 +757,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
            expect = "81 EC 88 00 00 00", route = "L2", hazards = "none", recs = "grove-walk",
            note = "rand() through at_site (0x656F8E, 0x65701C)")]
     pub fn compute_crap_route(self, ped: Ped) {
-        let k_rand = g::<f32>(K_RAND_SCALE).read();
+        let k_rand = ONE_OVER_32767.get();
         let k_one = g::<f32>(K_ONE_F).read();
         let r1 = sa_core::orig::at_site(0x656F8E, rand);
         let f = X87::from_i32(r1).fmul_m(k_rand).fadd_m(k_one);
@@ -779,7 +778,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
         let qy = x(py).fadd_m(cyh).to_f32();
         let qz = x(pz).fadd_m(czh);
         let pos = entity_pos_ptr(ped.into());
-        let pz5 = x(rd::<f32>(pos, 8)).fsub_m(g::<f32>(K_HALF_F).read());
+        let pz5 = x(rd::<f32>(pos, 8)).fsub_m(HALF.get());
         let sy = rd::<f32>(pos, 4);
         let mut start = [rd::<f32>(pos, 0), sy, pz5.to_f32()];
         let mut end = [x(start[0]).fadd_m(qx).to_f32(), x(qy).fadd(x(sy)).to_f32(), qz.fadd(pz5).to_f32()];
@@ -835,7 +834,6 @@ use sa_core::rdata;
 
 /// 0.4 (0x858EE8) and 0.2 (0x858CC4): the random spread of the step around the building
 const K_ROUTE_SPREAD: usize = 0x858EE8;
-const K_ROUTE_SPREAD_HALF: usize = 0x858CC4;
 /// 0.7 (0x858CB0): the probe length along the normalised offset
 const K_ROUTE_PROBE: usize = 0x858CB0;
 
@@ -888,10 +886,10 @@ impl TaskComplexWalkRoundBuildingAttempt {
             x(self.normal().y().read()).fdouble().to_f32(),
             x(self.normal().z().read()).fdouble().to_f32(),
         ];
-        let k_rand = g::<f32>(K_RAND_SCALE).read();
+        let k_rand = ONE_OVER_32767.get();
         let k_margin = g::<f32>(K_CRAP_ROUTE_MARGIN).read();
         let k_probe = g::<f32>(K_ROUTE_PROBE).read();
-        let half = g::<f32>(K_HALF_F).read();
+        let half = HALF.get();
         let target = self.ptr().byte_add(0x14);
         let mut i: i32 = 1;
         loop {
@@ -901,7 +899,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
             let f = X87::from_i32(r)
                 .fmul_m(k_rand)
                 .fmul_m(g::<f32>(K_ROUTE_SPREAD).read())
-                .fsub_m(g::<f32>(K_ROUTE_SPREAD_HALF).read())
+                .fsub_m(ONE_FIFTH.get())
                 .fadd(X87::from_i32(i32::from(self.attempts().read())));
             let dxf = x(d[0]).fmul(f);
             let dyf = x(d[1]).fmul(f).to_f32();

@@ -20,11 +20,10 @@ use sa_math::x87::Cmp;
 use crate::common::*;
 use sa_core::views::Vector;
 use sa_core::views::Entity;
+use sa_core::rdata::ZERO;
 
 /// `CLoadMonitor` instance the AI process functions time themselves with.
 const LOAD_MONITOR: usize = 0xB72978;
-/// `0.0f` (.rdata)
-const F_ZERO: usize = 0x858B50;
 
 use crate::bindings::attractor_scanner_clear;
 use crate::bindings::eh_handle_events;
@@ -284,7 +283,7 @@ impl PedIntelligence {
             collision_scanner_scan(self.ptr().byte_add(0x260), Ped::from(ped(self.into())), eg);
         }
         let p = ped(self.into());
-        if x(rd::<f32>(p, 0xD8)).fcom(x(g::<f32>(F_ZERO).read())) == Cmp::Greater {
+        if x(rd::<f32>(p, 0xD8)).fcom(x(ZERO.get())) == Cmp::Greater {
             let e = rd::<GPtr<u8>>(p, 0xDC);
             if !e.is_null() && rd::<u8>(e, 0x36) & 7 != 3 {
                 let m = rd::<GPtr<u8>>(p, 0x14);
@@ -729,7 +728,7 @@ impl PedIntelligence {
         }
         let m = rd::<GPtr<u8>>(p, 0x14);
         let dot = dz.fmul_m(rd::<f32>(m, 0x18)).fadd(dy.fmul_m(rd::<f32>(m, 0x14))).fadd(dx.fmul_m(rd::<f32>(m, 0x10)));
-        if dot.fcom(x(g::<f32>(F_ZERO).read())).test_any(0x41) {
+        if dot.fcom(x(ZERO.get())).test_any(0x41) {
             0
         } else {
             1
@@ -871,7 +870,7 @@ impl PedIntelligence {
         }
         let r2 = r1.fmul(r1).fsub(x(m).fdiv_m(g::<f32>(0x8D2388).read()).fmul_m(cm).fmul_m(cm));
         if r2.fcom(k).test_any(0x41) {
-            return x(g::<f32>(F_ZERO).read());
+            return x(ZERO.get());
         }
         r2.fmul_m(rdata::MINUS_ONE.get())
     }

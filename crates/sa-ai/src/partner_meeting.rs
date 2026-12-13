@@ -8,6 +8,7 @@ use sa_core::{hook, orig};
 use crate::common::{X87, rd, wr, x};
 
 use sa_core::bindings::vector_normalise;
+use sa_core::rdata::HALF;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -17,8 +18,6 @@ orig! {
 const MIN_DIST: u32 = 0x858CB0;
 /// `0.75f` (0x858F34)
 const PUSH_BASE: u32 = 0x858F34;
-/// `0.5f` (0x858B8C)
-const HALF: u32 = 0x858B8C;
 
 use sa_core::field::gfu as kf;
 
@@ -103,7 +102,7 @@ pub fn partner_compute_meeting_positions(this: GPtr<u8>, ped: Ped, out_ped: GPtr
         s24 = mz.to_f32();
         s20 = my.to_f32();
     }
-    let half = kf(HALF);
+    let half = HALF.get();
     let hx = x(d[0]).fmul_m(half);
     let hxf = hx.to_f32();
     let hyf = x(d[1]).fmul_m(half).to_f32();

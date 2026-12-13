@@ -15,6 +15,8 @@ use sa_core::bindings::vector_from_multiply;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::placeable_allocate_matrix;
 use sa_stream::bindings::simple_transform_update_matrix;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 orig! {
     /// `InteriorManager_c::GetBoundingBox(CEntity*, CVector* corners)` (0x598090, `ret 8`)
     fn interior_manager_get_bounding_box(m: GPtr<u8>, e: GPtr<u8>, corners: GPtr<u8>) -> u8 = thiscall 0x598090 => unported;
@@ -30,10 +32,6 @@ const K_TALL: usize = 0x86C6A8;
 const K_BAND: usize = 0x858624;
 /// `CPedGeometryAnalyser::ms_fPedNominalRadius` (0.35)
 const PED_NOMINAL_RADIUS: usize = 0x8D22B0;
-/// 0.5
-const K_HALF: usize = 0x858B8C;
-/// 0.0
-const K_ZERO: usize = 0x858B50;
 
 use sa_core::field::gf;
 
@@ -62,7 +60,7 @@ fn outside_band(z1: f32, z2: f32, zmin: f32, zmax: f32) -> bool {
 
 /// x87 `|v|` as `fcom 0.0; test ah, 5; jp; fchs`: negated when below zero.
 fn x87_abs(v: X87) -> X87 {
-    if v.fcom(x(gf(K_ZERO))).test_parity(0x05) { v } else { v.fchs() }
+    if v.fcom(x(ZERO.get())).test_parity(0x05) { v } else { v.fchs() }
 }
 
 /// `CPedGeometryAnalyser::ComputeEntityBoundingBoxCornersUncached(float zPos, CEntity&, CVector corners[4])`
@@ -180,7 +178,7 @@ pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPt
     let len_right = len2(0);
     let len_fwd = len2(0x10);
     let len_up = len2(0x20);
-    let half = gf(K_HALF);
+    let half = HALF.get();
     let hx = f32_of(d.fsub(a).fmul_m(half));
     let hy = f32_of(x(max[1]).fsub(b).fmul_m(half));
     let hz = f32_of(x(max[2]).fsub_m(min[2]).fmul_m(half));
@@ -218,7 +216,7 @@ pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPt
     let vy = rd::<f32>(m, ax_off + 4);
     let p1 = x(vx).fmul_m(h_axis);
     let p2 = x(vy).fmul_m(h_axis);
-    let zr = x(h_axis).fmul_m(gf(K_ZERO));
+    let zr = x(h_axis).fmul_m(ZERO.get());
     let zf = f32_of(zr);
     let p1f = f32_of(p1);
     let e1 = [f32_of(x(p1f).fadd_m(wc[0])), f32_of(x(wc[1]).fadd(p2)), f32_of(x(wc[2]).fadd(zr))];
@@ -249,7 +247,7 @@ pub fn ped_geometry_compute_entity_bbox_corners_uncached(z_pos: f32, entity: GPt
     let w1 = x(ext_w).fmul_m(ny);
     let w1f = f32_of(w1);
     let w2 = x(neg_vx).fmul_m(ext_w);
-    let w3 = x(ext_w).fmul_m(gf(K_ZERO));
+    let w3 = x(ext_w).fmul_m(ZERO.get());
     let w3f = f32_of(w3);
     let w4 = x(ext_v_axis).fmul_m(nx);
     let w4f = f32_of(w4);

@@ -31,6 +31,8 @@ use sa_core::timer::TIME_MS;
 use sa_stream::views::C2dEffect;
 use sa_core::views::Vector;
 use sa_core::views::MatrixLink;
+use sa_core::timer::CODE_PAUSE;
+use sa_core::timer::USER_PAUSE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1604,7 +1606,7 @@ pub fn update_rp_h_anim(this: Entity) {
 /// (The SEH frame around the temporary is not built: stack only.)
 #[hook(addr = 0x533170, conv = thiscall, name = "CEntity::ModifyMatrixForCrane", expect = "64 A1 00 00 00 00", this = "CEntity")]
 pub fn modify_matrix_for_crane(this: Entity) {
-    if g::<u8>(0xB7CB49).read() != 0 || g::<u8>(0xB7CB48).read() != 0 {
+    if USER_PAUSE.ptr().cast::<u8>().read() != 0 || CODE_PAUSE.ptr().cast::<u8>().read() != 0 {
         return;
     }
     let rw = this.rw_object().read();

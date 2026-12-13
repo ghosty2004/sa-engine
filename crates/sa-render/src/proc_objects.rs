@@ -24,6 +24,8 @@ use sa_world::bindings::{
 use sa_world::world::common::cam_pos;
 
 use crate::common::{ftol32, g, rd, wr, x, xi};
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// `g_procObjMan.m_ObjectsList` (the free `ProcObjectListItem` list).
 const OBJECTS_LIST: usize = 0xBB_C8B8;
@@ -136,7 +138,7 @@ pub fn matrix_scale_xyz(m: GPtr<u8>, sx: f32, sy: f32, sz: f32) {
 #[allow(clippy::too_many_arguments)]
 pub fn is_pt_in_triangle_2d(px: f32, py: f32, ax: f32, ay: f32, az: f32, bx: f32, by: f32, _bz: f32, cx: f32, cy: f32,
                             _cz: f32, nx: f32, ny: f32, nz: f32, z: GPtr<f32>) -> u8 {
-    let zero = x(gf(0x85_8B50));
+    let zero = x(ZERO.get());
     let e1 = x(ax).fsub_m(bx).fmul(x(ay).fsub_m(py)).fadd(x(by).fsub_m(ay).fmul(x(ax).fsub_m(px)));
     if fcom_parity(e1, zero, 0x41) {
         return 0;
@@ -365,7 +367,7 @@ impl ProcSurfaceInfo {
         let mut n = [0f32; 3];
         cross_product(vp(&mut n), vp(&mut v3), vp(&mut v1));
         let mut count: i32 = 0;
-        let zero = x(gf(0x85_8B50));
+        let zero = x(ZERO.get());
         let spacing = || self.spacing().read();
         let lighting = u32::from(rd::<u8>(tri, 0x47));
         let place = |p: [f32; 3], n: [f32; 3], count: &mut i32| {
@@ -430,7 +432,7 @@ impl ProcSurfaceInfo {
             .fadd(x(n[1]).fmul_m(n[1]))
             .fadd(x(n[0]).fmul_m(n[0]))
             .fsqrt()
-            .fmul_m(gf(0x85_8B8C))
+            .fmul_m(HALF.get())
             .fmul_m(rd(self.into(), 0xC))
             .to_f32();
         let a = x(v(0x20)).fadd_m(v(0x1C)).fadd_m(v(0x18));

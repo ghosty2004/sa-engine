@@ -20,12 +20,12 @@ use crate::data::{BETA_SPEED_DECAY, BETA_SPEED_LIMIT, DRIFT_LIMIT, DRIFT_RATE, L
 use crate::followcar::CAR_STICK_SCALE;
 use sa_world::world::gamelogic::{PRINT_FOCUS_HELP_COUNTER, PRINT_FOCUS_HELP_TIMER};
 use sa_core::timer::TIME_STEP;
+use sa_core::shared_globals::THE_TEXT;
 
 sa_core::orig! {
     /// `FUN_00513220(CVector point)` (0x513220, the vector by value; ECX is never read)
     fn two_player_point_sees_both(x: u32, y: u32, z: u32) -> u8 = stdcall 0x513220 => crate::twoplayer::two_player_point_sees_both;
 }
-const THE_TEXT: usize = 0xC1B340;
 /// "WRN2_2P" in `.rdata`.
 const KEY_WRN2_2P: usize = 0x859884;
 
@@ -450,7 +450,7 @@ impl Cam {
                 }
             }
             if now() > PRINT_FOCUS_HELP_TIMER.get() && PRINT_FOCUS_HELP_COUNTER.get() < 6 {
-                let text = text_get(GPtr::from_addr(THE_TEXT), GPtr::from_addr(KEY_WRN2_2P));
+                let text = text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(KEY_WRN2_2P));
                 hud_set_help_message(text, 0, 0, 0);
                 PRINT_FOCUS_HELP_TIMER.set(now().wrapping_add(60_000));
                 let c = PRINT_FOCUS_HELP_COUNTER.ptr();

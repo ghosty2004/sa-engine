@@ -17,6 +17,8 @@ use sa_core::{hook, orig};
 use crate::bindings::explosion_clear_all;
 
 use crate::common::*;
+use sa_core::shared_globals::FIRE_MANAGER;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 
 pub const EXPLOSION_SIZE: usize = 0x7C;
 pub const NUM_EXPLOSIONS: usize = 16;
@@ -345,8 +347,6 @@ pub use sa_world::bindings::explosion_audio_add_event;
 const FX_MAN: usize = 0xA9AE80;
 /// `CAEExplosionAudioEntity` of `CExplosion` (0xC888D0)
 const EXPLOSION_AUDIO: usize = 0xC888D0;
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
 /// `CModelInfo::ms_modelInfoPtrs`
@@ -618,7 +618,7 @@ impl Explosion {
             }
         }
         if !victim.is_null() {
-            interesting_events_add(g(INTERESTING_EVENTS), 0x1B, victim.ptr());
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x1B, victim.ptr());
         }
         if in_water != 0 {
             e.active_counter().write(0);
@@ -651,7 +651,7 @@ impl Explosion {
                 }
                 let s = rand_unit(0x73738B).fmul_m(cf(0x3ECC_CCCE)).fmul_m(7000.0).fadd_m(5600.0);
                 let time = ftol32(s) as u32;
-                crate::fire::start_fire_no_target_call(g(0xB71F80), sa_math::vector::CVector::new(t[0], t[1], t[2]), cf(0x3F4C_CCCD), u32::from(i != 0), e.creator().get().ptr().addr() as u32, time, 3, 1);
+                crate::fire::start_fire_no_target_call(FIRE_MANAGER.ptr().cast(), sa_math::vector::CVector::new(t[0], t[1], t[2]), cf(0x3F4C_CCCD), u32::from(i != 0), e.creator().get().ptr().addr() as u32, time, 3, 1);
             }
             if !creator.is_null() && etype(creator.ptr()) == 3 && creator.downcast::<Ped>().ped_type().read() as u32 == 0 {
                 stats_increment_stat(0xD8, 1.0);

@@ -18,6 +18,8 @@ orig! {
 use sa_core::field::gr32 as gu;
 use sa_core::field::gf;
 use sa_core::field::gw32 as su;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 fn sf(a: usize, v: f32) {
     GPtr::<f32>::from_addr(a).write(v)
 }
@@ -190,8 +192,8 @@ pub fn speed_fx(speed: f32) {
             0xC40244,
             x(gf(v1)).fadd_m(f(&s, 0x20)).fsub_m(f(&s, 0x28)).to_f32(),
         );
-        let w = X87::from_i32(gu(0xC17044) as i32).to_f32();
-        let h = X87::from_i32(gu(0xC17048) as i32).to_f32();
+        let w = X87::from_i32(RS_MAXIMUM_WIDTH.ptr().cast::<u32>().read() as i32).to_f32();
+        let h = X87::from_i32(RS_MAXIMUM_HEIGHT.ptr().cast::<u32>().read() as i32).to_f32();
         draw_quad_call(
             0.0f32.to_bits(),
             0.0f32.to_bits(),

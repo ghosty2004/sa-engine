@@ -22,13 +22,14 @@ use crate::views::Cam;
 use sa_core::view::View;
 use crate::data::{CAMERA_37, CAMERA_ORIENTATION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, FADE_THRESHOLD, FADING_DIRECTION};
 use sa_core::views::Vector;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use sa_core::shared_globals::MENU_WIDESCREEN;
 
 const IGNORE_ENTITY: usize = 0xB7CD68;
 const TEMP_SPHERE_COL_POINT: usize = 0xB9B250;
 const TIME_STEP: usize = 0xB7CB5C;
 const ASPECT_RATIO: usize = 0xC3EFA4;
 const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const CAMERA_TARGET: usize = 0xB6F980;
@@ -37,7 +38,6 @@ const CAMERA_TARGET: usize = 0xB6F980;
 const FADING: usize = 0xB6F079;
 /// `CDraw::FadeValue` (u8 0xC3EFAB) and an unused byte read (0xBA6793).
 const FADE_VALUE: usize = 0xC3EFAB;
-const UNUSED_BYTE: usize = 0xBA6793;
 /// `.data` tweak values: base distance 1.7 (0x8CC7C0), distance scale 2.0 (0x8CC7C4), alpha distance
 /// factor 3.0 (0x8CC7C8), pad scale 0.01 (0x8CC7CC), target height 0.8 (0x8CC7D0), fade threshold 45
 /// (u16 0x8CC7D4), the auto pitch -0.22 (0x8CC7D8), the near-clip margin 0.5 (0x8CC38C).
@@ -182,7 +182,7 @@ impl Cam {
                 f.fmul_m(K_4.get());
                 f.fld(self.fov().read());
                 f.fmul_m(K_0_0125.get());
-                f.fld(d(MOUSE_ACCEL_HORZNTL));
+                f.fld(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
                 f.fmul_st(1);
                 f.fmul_st(3);
                 wr::<f32>(b, 0x14, f.fstp());
@@ -495,7 +495,7 @@ fn sphere_near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     let src = this.byte_add(0x19C);
     f.fld(rd(this, 0xB4));
     f.fmul_m(K_DEG2RAD.get());
-    let _ = g::<u8>(UNUSED_BYTE).read();
+    let _ = MENU_WIDESCREEN.get();
     let cam = SCENE_CAMERA.get();
     f.fmul_m(K_0_5.get());
     f.fptan();

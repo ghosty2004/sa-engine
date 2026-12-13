@@ -12,10 +12,11 @@ use super::common::{g, rd, wr, x};
 
 use sa_rwcore::bindings::rw_frame_update_objects;
 use crate::bindings::wind_find_wind_modifier as wind_modifiers_find;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::timer::CODE_PAUSE;
+use sa_core::timer::USER_PAUSE;
 
-/// `CTimer::m_UserPause` (0xB7CB49), `m_CodePause` (0xB7CB48), `m_snTimeInMilliseconds` (0xB7CB84)
-const TIMER_USER_PAUSE: usize = 0xB7CB49;
-const TIMER_CODE_PAUSE: usize = 0xB7CB48;
 /// `CWeather::Wind` (0xC812F0), `CWeather::WindDir` x/y (0xC813E0, 0xC813E4)
 const WEATHER_WIND: usize = 0xC812F0;
 const WEATHER_WIND_DIR_X: usize = 0xC813E0;
@@ -51,7 +52,7 @@ fn fild_unsigned(v: u32) -> X87 {
        this = "CEntity", route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "writes the RW frame matrix (RW heap)")]
 pub fn entity_modify_matrix_for_tree_in_wind(this: Entity) {
-    if g::<u8>(TIMER_USER_PAUSE).read() != 0 || g::<u8>(TIMER_CODE_PAUSE).read() != 0 {
+    if USER_PAUSE.ptr().cast::<u8>().read() != 0 || CODE_PAUSE.ptr().cast::<u8>().read() != 0 {
         return;
     }
     let rw = this.rw_object().read();
@@ -65,9 +66,9 @@ pub fn entity_modify_matrix_for_tree_in_wind(this: Entity) {
     let wind = k(WEATHER_WIND);
     let now = TIME_MS.get();
     let at = m.byte_add(0x20);
-    let v = if !x(wind).fcom(x(k(0x858B8C))).test_parity(5) {
+    let v = if !x(wind).fcom(x(HALF.get())).test_parity(5) {
         let t = now.wrapping_add(this.ptr().addr() as u32) & 0xFFF;
-        let amp = if !x(wind).fcom(x(k(0x858CC4))).test_parity(5) { k(0x858B4C) } else { k(0x863984) };
+        let amp = if !x(wind).fcom(x(ONE_FIFTH.get())).test_parity(5) { k(0x858B4C) } else { k(0x863984) };
         fild_unsigned(t).fmul_m(k(0x863988)).fsin().fmul_m(amp)
     } else {
         let i = (u32::from(this.random_seed().read()).wrapping_add(now << 3)) & 0xFFFF;

@@ -67,6 +67,7 @@ use sa_world::bindings::task_gun_control_ctor as gun_control_ctor;
 use crate::views::EventPotentialWalkIntoPed;
 use crate::views::EventHandler;
 use crate::views::EventAcquaintancePedHate;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -80,8 +81,6 @@ const S_COMP_PED_COLL_PED_RESP: u32 = 0x85BA54;
 const S_COMP_POT_PED_COLL_RESP: u32 = 0x85BAD0;
 /// `CTaskSequences::ms_taskSequence` (0x40 bytes each; +0 the first task)
 const TASK_SEQUENCES: usize = 0xC17900;
-/// 0.0 (`float`)
-const K_ZERO: usize = 0x858B50;
 /// 0.25
 const K_LOOK_CHANCE: usize = 0x858C84;
 /// 0.33
@@ -221,8 +220,8 @@ pub fn event_handler_compute_ped_collision_with_ped_response(this: GPtr<u8>, e: 
         let s = s.fadd(dy.fmul_m(rd::<f32>(m, 0x14)));
         s.fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
     };
-    let mut flag_a = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(gf(K_ZERO))).c0();
-    let facing = !dot(rd::<GPtr<u8>>(other, 0x14)).fcom(x(gf(K_ZERO))).test_parity(0x41);
+    let mut flag_a = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(ZERO.get())).c0();
+    let facing = !dot(rd::<GPtr<u8>>(other, 0x14)).fcom(x(ZERO.get())).test_parity(0x41);
     let my_ms = i32::from(rd::<i16>(e, 0x30));
     let other_ms = i32::from(rd::<i16>(e, 0x32));
     let mut result = GPtr::<u8>::NULL;

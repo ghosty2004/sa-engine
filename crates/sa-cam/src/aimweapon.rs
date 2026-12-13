@@ -38,6 +38,9 @@ pub use sa_world::bindings::weapon_is_type_melee;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 pub use sa_world::bindings::clothes_has_visible_new_hair_cut as has_visible_new_hair_cut;
 pub use sa_world::bindings::vec_mul_assign as vector_scale_assign;
+use sa_pop::globals::CHAIR_MULT_Y;
+use sa_pop::globals::CHAIR_MULT_X;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 
 /// CRT `_CIacos` (0x822380): operand and result in ST0.
 const CI_ACOS: usize = 0x822380;
@@ -51,11 +54,8 @@ const SCRIPT_HEADING: usize = 0xA4449C;
 const TRANSITION_STATE: usize = 0xB6F080;
 const CAMERA_TARGET: usize = 0xB6F980;
 const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
-const CHAIR_MULT_X: usize = 0xB6EC14;
-const CHAIR_MULT_Y: usize = 0xB6EC10;
 const ASPECT_RATIO: usize = 0xC3EFA4;
 const TIME_STEP: usize = 0xB7CB5C;
 /// `CWeapon::ms_fExtinguisherAimAngle` (0x8D610C)
@@ -262,7 +262,7 @@ impl Cam {
             f.fmul_m(K_DEG2RAD.get());
             f.fptan();
             f.fstp_st(0);
-            f.fld(d(CHAIR_MULT_X));
+            f.fld(d(CHAIR_MULT_X.ptr().addr()));
             f.fsub_m(K_0_5.get());
             f.fadd_st(0);
             f.fmul_st(1);
@@ -270,7 +270,7 @@ impl Cam {
             fpatan(f);
             wr::<f32>(b, 0x10, f.fstp());
             f.fld(K_0_5.get());
-            f.fsub_m(d(CHAIR_MULT_Y));
+            f.fsub_m(d(CHAIR_MULT_Y.ptr().addr()));
             f.fadd_st(0);
             f.fld(k(K_1));
             f.fdiv_m(d(ASPECT_RATIO));
@@ -855,7 +855,7 @@ fn free_orientation(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, wi: GPtr<u8>, at: usi
         f.fld(rd(b, 0x2C));
         f.fmul_m(K_M2_5.get());
         f.fmul_st(2);
-        f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
+        f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
         wr::<u32>(this, 0xC0, 0);
         wr::<u32>(this, 0xB0, 0);
         f.fadd_m(rd(beta, 0));
@@ -1379,7 +1379,7 @@ impl Camera {
         let mut f = Fpu::new();
         tan_half_fov(&mut f, cam.ptr());
         f.fld(K_0_5.get());
-        f.fsub_m(d(CHAIR_MULT_Y));
+        f.fsub_m(d(CHAIR_MULT_Y.ptr().addr()));
         f.fadd_st(0);
         f.fmulp(1);
         f.fld(rdata::ONE.get());
@@ -1412,13 +1412,13 @@ impl Camera {
         let f = &mut f;
         let cam = crate::common::active_cam(self);
         tan_half_fov(f, cam.ptr());
-        f.fld(d(CHAIR_MULT_X));
+        f.fld(d(CHAIR_MULT_X.ptr().addr()));
         f.fsub_m(K_0_5.get());
         f.fadd_st(0);
         f.fmul_st(1);
         wr::<f32>(b, 0xC, f.fstp());
         f.fld(K_0_5.get());
-        f.fsub_m(d(CHAIR_MULT_Y));
+        f.fsub_m(d(CHAIR_MULT_Y.ptr().addr()));
         f.fadd_st(0);
         f.fld(k(K_1));
         f.fdiv_m(d(ASPECT_RATIO));

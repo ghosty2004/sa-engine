@@ -11,6 +11,7 @@ use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
 use sa_world::bindings::fx_add_sparks;
 use sa_world::world::common::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -45,7 +46,7 @@ const G_FX: usize = 0xA9_AE00;
        note = "particles go to the FX pools; writes its own argument slot")]
 pub fn fx_add_bullet_impact(_this: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>, surface: u32, amount: i32, lighting: f32) {
     let fx = surface_get_bullet_fx(g(0xB7_9538), surface);
-    let m = g::<u32>(0xB6_F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = x(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(pos, 0));
     let dy = x(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(pos, 4));

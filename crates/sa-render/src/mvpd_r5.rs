@@ -12,6 +12,8 @@ use crate::common::{g, jp, rd, wr, x};
 
 use crate::bindings::sprite_flush_sprite_buffer;
 use crate::views::PlantColEntEntry;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 /// `CSprite::RenderBufferedOneXLUSprite_Rotate_Dimension(CVector pos, float w, float h, uint8 r, g, b,
 /// int16 intensity, float recipNearZ, float angle, uint8 alpha)` (0x70EAB0): 3D mode (0xC6A15C = 0); the
@@ -50,11 +52,11 @@ pub fn render_buffered_one_xlu_sprite_rotate_dimension(px: f32, py: f32, pz: f32
     if below(&xs) || below(&ys) {
         return;
     }
-    let wmax = X87::from_i32(g::<i32>(0xC17044).read()).to_f32();
+    let wmax = X87::from_i32(RS_MAXIMUM_WIDTH.get()).to_f32();
     if xs.iter().all(|&t| !x(t).fcom(x(wmax)).test_any(0x41)) {
         return;
     }
-    let hmax = X87::from_i32(g::<i32>(0xC17048).read()).to_f32();
+    let hmax = X87::from_i32(RS_MAXIMUM_HEIGHT.get()).to_f32();
     if ys.iter().all(|&t| !x(t).fcom(x(hmax)).test_any(0x41)) {
         return;
     }
@@ -133,11 +135,11 @@ pub fn render_buffered_one_xlu_sprite_rotate_aspect(px: u32, py: u32, pz: u32, w
     if below(&xs) || below(&ys) {
         return;
     }
-    let wmax = X87::from_i32(g::<i32>(0xC17044).read()).to_f32();
+    let wmax = X87::from_i32(RS_MAXIMUM_WIDTH.get()).to_f32();
     if xs.iter().all(|&t| !x(t).fcom(x(wmax)).test_any(0x41)) {
         return;
     }
-    let hmax = X87::from_i32(g::<i32>(0xC17048).read()).to_f32();
+    let hmax = X87::from_i32(RS_MAXIMUM_HEIGHT.get()).to_f32();
     if ys.iter().all(|&t| !x(t).fcom(x(hmax)).test_any(0x41)) {
         return;
     }
@@ -336,11 +338,11 @@ pub fn render_one_xlu_sprite_rotate_aspect(px: f32, py: f32, pz: f32, w: f32, h:
     if below(&xs) || below(&ys) {
         return;
     }
-    let wmax = X87::from_i32(g::<i32>(0xC17044).read()).to_f32();
+    let wmax = X87::from_i32(RS_MAXIMUM_WIDTH.get()).to_f32();
     if xs.iter().all(|&t| !x(t).fcom(x(wmax)).test_any(0x41)) {
         return;
     }
-    let hmax = X87::from_i32(g::<i32>(0xC17048).read()).to_f32();
+    let hmax = X87::from_i32(RS_MAXIMUM_HEIGHT.get()).to_f32();
     if ys.iter().all(|&t| !x(t).fcom(x(hmax)).test_any(0x41)) {
         return;
     }

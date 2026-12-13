@@ -33,6 +33,7 @@ use crate::views::PedIntelligence;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::views::EntityFlags;
+use sa_core::rdata::ZERO;
 
 /// `FUN_00606580(CPed* ped, int32 enabled)` (thiscall, `ret 8`; `this` unused). Nothing when `enabled` is 0, the ped
 /// lacks flag +0x1C bit 0, its simplest active task is no go-to task, or the go-to move state is 1. `target` = that
@@ -77,7 +78,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
             .fmul_m(m.forward().y().read())
             .fadd(x(rd::<f32>(d_p, 8)).fmul_m(m.forward().z().read()))
             .fadd(x(rd::<f32>(d_p, 0)).fmul_m(m.forward().x().read()));
-        if dot.fcom(x(k(0x858B50))).test_any(0x41) {
+        if dot.fcom(x(ZERO.get())).test_any(0x41) {
             continue;
         }
         col_sphere_set(sphere_p, f32::from_bits(0x3F33_3333).to_bits(), GPtr::<u8>::cast::<u32>(entity_pos(other)), 0, 0, 0xFF);

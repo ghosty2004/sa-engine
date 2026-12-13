@@ -16,6 +16,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_core::gameinit::THE_PATHS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -36,8 +37,6 @@ const K_5: u32 = 0x40A0_0000;
 /// `CTheScripts::UpsideDownCars` (`CUpsideDownCarCheck`) 0xA4892C.
 const UPSIDE_DOWN_CARS: usize = 0xA4892C;
 
-/// `ThePaths` (`CPathFind`) 0x96F050.
-const THE_PATHS: usize = 0x96F050;
 /// The immediate 01B4 pushes as the radius: 10.0f (`push 0x41200000`).
 const K_10: u32 = 0x4120_0000;
 
@@ -274,7 +273,7 @@ fn switch_roads(s: Scr, off: u32) {
     let (x1, x2) = order(sp(0), sp(3));
     let (y1, y2) = order(sp(1), sp(4));
     let (z1, z2) = order(sp(2), sp(5));
-    switch_roads_off_in_area(GPtr::from_addr(THE_PATHS), f32::from_bits(x1), f32::from_bits(x2), f32::from_bits(y1), f32::from_bits(y2), f32::from_bits(z1), f32::from_bits(z2), off, 1, 0);
+    switch_roads_off_in_area(THE_PATHS.ptr().cast(), f32::from_bits(x1), f32::from_bits(x2), f32::from_bits(y1), f32::from_bits(y2), f32::from_bits(z1), f32::from_bits(z2), off, 1, 0);
 }
 
 /// `CRunningScript::ProcessCommands400To499(int32 command)` (0x47D210, thiscall, `ret 4`): AL = 0 continue, 1 wait, -1 unknown.

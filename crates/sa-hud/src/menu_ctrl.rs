@@ -6,13 +6,12 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{g, rd, wr};
+use crate::common::{rd, wr};
+use sa_core::platform::RS_PS;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-/// `RsGlobal.ps` (the `psGlobalType*`); `diMouse` (`IDirectInputDevice8*`) at +0x1C
-const RS_GLOBAL_PS: usize = 0xC17054;
 
 use sa_core::bindings::rw_engine_get_num_video_modes;
 orig! {
@@ -44,7 +43,7 @@ pub fn rw_engine_get_num_video_modes_thunk() -> i32 {
 /// the bytes do.
 #[hook(addr = 0x746F70, conv = cdecl, name = "DIReleaseMouse", expect = "A1 54 70 C1 00")]
 pub fn di_release_mouse() -> u32 {
-    let mouse = || rd::<GPtr<u8>>(g::<GPtr<u8>>(RS_GLOBAL_PS).read(), 0x1C);
+    let mouse = || rd::<GPtr<u8>>(RS_PS.ptr().cast::<GPtr<u8>>().read(), 0x1C);
     let m = mouse();
     if m.is_null() {
         return 0;
@@ -52,7 +51,7 @@ pub fn di_release_mouse() -> u32 {
     com_call0(rd::<u32>(rd::<GPtr<u8>>(m, 0), 0x20), m);
     let m = mouse();
     let r = com_call0(rd::<u32>(rd::<GPtr<u8>>(m, 0), 0x08), m);
-    wr::<u32>(g::<GPtr<u8>>(RS_GLOBAL_PS).read(), 0x1C, 0);
+    wr::<u32>(RS_PS.ptr().cast::<GPtr<u8>>().read(), 0x1C, 0);
     r
 }
 

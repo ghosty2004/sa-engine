@@ -10,6 +10,15 @@ use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr, x};
 use crate::radar::{AIRSTRIP_BLIP, AIRSTRIP_LOCATION, CACHED_COS, CACHED_SIN, RADAR_ORIENTATION, RADAR_TEXTURES, RADAR_TRACE};
+use crate::globals::HIDE_ALL_FRONT_END_MAP_BLIPS;
+use sa_world::globals::SCRIPTS_PLAYER_OFF_THE_MAP;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use crate::radar::RADAR_RANGE;
+use crate::radar::RADAR_ORIGIN;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -19,6 +28,8 @@ sa_core::globals! {
     pub static MAP_LEGEND_COUNTER @ 0xBA86B8: u16 = 0;
     /// `CRadar::ArrowBlipColour[6]` (`CRGBA`)
     pub static ARROW_BLIP_COLOUR @ 0xBA86D4: [u8; 24] = [0; 24];
+    /// `mapYouAreHereDisplay`
+    pub(crate) static YOU_ARE_HERE_DISPLAY @ 0x8D0930: u8 = 1;
 }
 
 // Foreign globals, addressed directly.
@@ -28,9 +39,6 @@ const MENU_DRAWING_MAP: usize = 0xBA67A1;
 const THE_CAMERA: usize = 0xB6F028;
 /// `TheCamera.m_placement.m_fHeading` (+0x10) and `TheCamera.m_matrix` (+0x14)
 const CAMERA_HEADING: usize = 0xB6F038;
-const CAMERA_MATRIX: usize = 0xB6F03C;
-/// `TheCamera.m_nActiveCam` (+0x59)
-const CAMERA_ACTIVE_CAM: usize = 0xB6F081;
 /// `TheCamera.m_aCams[i]` fields (stride 0x238): `Mode` (+0xC, u16), `Source` (+0x1A8),
 /// `CamTargetEntity` (+0x21C)
 const CAM_STRIDE: usize = 0x238;
@@ -41,10 +49,7 @@ const CAM_TARGET_ENTITY: usize = 0xB6F3B8;
 const RADAR_BLIP_SPRITES: usize = 0xBAA250;
 /// `HudColour`
 const HUD_COLOUR: usize = 0xBAB22C;
-/// `CRadar::vec2DRadarOrigin` (y at +4) and `CRadar::m_radarRange`
-const RADAR_ORIGIN_X: usize = 0xBAA248;
 const RADAR_ORIGIN_Y: usize = 0xBAA24C;
-const RADAR_RANGE: usize = 0xBA8314;
 /// First TXD model id (`RESOURCE_ID_TXD`)
 const TXD_BASE: i32 = 20000;
 
@@ -94,14 +99,14 @@ pub fn calculate_cached_sin_cos() {
     }
     let cam = g::<u8>(THE_CAMERA);
     let angle = if camera_get_look_direction(cam) == 3 {
-        let m: GPtr<u8> = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+        let m: GPtr<u8> = CAM_ENTITY.get();
         if !m.is_null() {
             x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
         } else {
             x(g::<f32>(CAMERA_HEADING).read())
         }
     } else {
-        let i = usize::from(g::<u8>(CAMERA_ACTIVE_CAM).read());
+        let i = usize::from(CAMERA_ACTIVE_CAM.get());
         let mut v = if g::<u16>(CAM_MODE + i * CAM_STRIDE).read() == 0x10 {
             target_forward(i)
         } else {
@@ -118,7 +123,7 @@ pub fn calculate_cached_sin_cos() {
             [d(0), d(1), d(2)]
         };
         if camera_get_look_direction(cam) == 0 {
-            let i = usize::from(g::<u8>(CAMERA_ACTIVE_CAM).read());
+            let i = usize::from(CAMERA_ACTIVE_CAM.get());
             v = target_forward(i);
         }
         x(f32::from_bits(v[0])).fchs().fpatan(x(f32::from_bits(v[1])))
@@ -213,8 +218,8 @@ pub fn init_front_end_map() {
     calculate_cached_sin_cos_call();
     MAP_LEGEND_LIST.set([0; 175]);
     g::<u32>(RADAR_ORIGIN_Y).write(0);
-    g::<u32>(RADAR_ORIGIN_X).write(0);
-    g::<u32>(RADAR_RANGE).write(0x453A_E000);
+    RADAR_ORIGIN.ptr().cast::<u32>().write(0);
+    RADAR_RANGE.ptr().cast::<u32>().write(0x453A_E000);
     MAP_LEGEND_COUNTER.set(0);
     let dst = ARROW_BLIP_COLOUR.ptr().cast::<u8>();
     for i in 0..6 {
@@ -517,9 +522,6 @@ const MENU_MAP_LOADED: usize = 0xBA67C0;
 const MENU_MAP_ZOOM: usize = 0xBA67AC;
 const MENU_MAP_ORIGIN_X: usize = 0xBA67B0;
 const MENU_MAP_ORIGIN_Y: usize = 0xBA67B4;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// 1/640 and 1/448 (.rdata 0x859520 / 0x859524)
 const INV_640: f32 = f32::from_bits(0x3ACC_CCCD);
 const INV_448: f32 = f32::from_bits(0x3B12_4925);
@@ -549,7 +551,7 @@ pub fn limit_to_map(px: GPtr<f32>, py: GPtr<f32>) {
         g::<u8>(MENU_MAP_LOADED).read() != 0,
         g::<f32>(MENU_MAP_ZOOM).read(),
         [g::<f32>(MENU_MAP_ORIGIN_X).read(), g::<f32>(MENU_MAP_ORIGIN_Y).read()],
-        [g::<i32>(RS_MAX_WIDTH).read(), g::<i32>(RS_MAX_HEIGHT).read()],
+        [RS_MAXIMUM_WIDTH.get(), RS_MAXIMUM_HEIGHT.get()],
     );
 }
 
@@ -590,8 +592,8 @@ pub fn transform_radar_point_to_real_world_space(out: GPtr<f32>, inp: GPtr<f32>)
         inp,
         CACHED_COS.get(),
         CACHED_SIN.get(),
-        g::<f32>(RADAR_RANGE).read(),
-        [g::<f32>(RADAR_ORIGIN_X).read(), g::<f32>(RADAR_ORIGIN_Y).read()],
+        RADAR_RANGE.get(),
+        [RADAR_ORIGIN.ptr().cast::<f32>().read(), g::<f32>(RADAR_ORIGIN_Y).read()],
     );
 }
 
@@ -640,8 +642,8 @@ fn map_point(px: &mut f32, py: &mut f32) {
     if g::<u8>(MENU_DRAWING_MAP).read() == 0 {
         return;
     }
-    *px = X87::from_i32(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(INV_640).fmul_m(*px).to_f32();
-    *py = X87::from_i32(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(INV_448).fmul_m(*py).to_f32();
+    *px = X87::from_i32(RS_MAXIMUM_WIDTH.get()).fmul_m(INV_640).fmul_m(*px).to_f32();
+    *py = X87::from_i32(RS_MAXIMUM_HEIGHT.get()).fmul_m(INV_448).fmul_m(*py).to_f32();
     limit_to_map_call(GPtr::from_raw(px as *mut f32), GPtr::from_raw(py as *mut f32));
 }
 
@@ -810,18 +812,12 @@ pub use crate::bindings::draw_rotating_radar_sprite_call;
 pub use sa_core::bindings::find_player_ped;
 pub use crate::bindings::limit_radar_point_call_st0;
 
-/// `CTimer::m_snTimeInMillisecondsPauseMode`
-const TIME_PAUSE_MODE: usize = 0xB7CB7C;
 /// `DrawYouAreHereSprite`'s blink timer and state (`mapYouAreHereTimer`, `mapYouAreHereDisplay`)
 const YOU_ARE_HERE_TIMER: usize = 0xBAA358;
-const YOU_ARE_HERE_DISPLAY: usize = 0x8D0930;
 /// pi (0x858CB8), 25.0 (0x858FE8), 17.0 (0x85F100)
 const PI: f32 = f32::from_bits(0x4049_0FDB);
 const C25: f32 = 25.0;
 const C17: f32 = 17.0;
-/// `CTheScripts::HideAllFrontEndMapBlips`, `CTheScripts::bPlayerIsOffTheMap`
-const HIDE_ALL_FRONT_END_MAP_BLIPS: usize = 0xA444A1;
-const PLAYER_IS_OFF_THE_MAP: usize = 0xA444A4;
 /// `FrontEndMenuManager.m_vMousePos` (+0x70)
 const MENU_MOUSE_POS: usize = 0xBA67B8;
 
@@ -831,9 +827,9 @@ const MENU_MOUSE_POS: usize = 0xBA67B8;
 /// `(int)(25 * height / 448)`, white. Sprite 3 is appended to the legend in every case.
 #[hook(addr = 0x584960, conv = cdecl, name = "CRadar::DrawYouAreHereSprite", expect = "A0 30 09 8D 00")]
 pub fn draw_you_are_here_sprite(px: f32, py: f32) {
-    let now = g::<u32>(TIME_PAUSE_MODE).read();
+    let now = TIME_MS_PAUSE_MODE.get();
     let timer = g::<u32>(YOU_ARE_HERE_TIMER);
-    let display = g::<u8>(YOU_ARE_HERE_DISPLAY);
+    let display = YOU_ARE_HERE_DISPLAY.ptr();
     let draw = if display.read() != 0 {
         if now.wrapping_sub(timer.read()) > 500 {
             timer.write(now);
@@ -855,8 +851,8 @@ pub fn draw_you_are_here_sprite(px: f32, py: f32) {
         let cp = rgba_ctor(GPtr::from_raw(c.as_mut_ptr()), 0xFF, 0xFF, 0xFF, 0xFF);
         let circle = x(a).fadd_m(FRAC_PI_2);
         let colour = cp.cast::<u32>().read();
-        let h = X87::from_i32(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(INV_448).fmul_m(C25).ftol() as u32;
-        let w = X87::from_i32(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(INV_640).fmul_m(C25).ftol() as u32;
+        let h = X87::from_i32(RS_MAXIMUM_HEIGHT.get()).fmul_m(INV_448).fmul_m(C25).ftol() as u32;
+        let w = X87::from_i32(RS_MAXIMUM_WIDTH.get()).fmul_m(INV_640).fmul_m(C25).ftol() as u32;
         let sy = circle.fsin().fmul_m(C17).fsubr_m(py).to_f32();
         let sx = circle.fcos().fmul_m(C17).fadd_m(px).to_f32();
         draw_rotating_radar_sprite_call(g(RADAR_BLIP_SPRITES + 3 * 4), sx, sy, a, w, h, colour);
@@ -881,7 +877,7 @@ pub fn set_map_centre_to_player_coords() {
     let mut pos = [0u32; 3];
     let pp = GPtr::from_raw(pos.as_mut_ptr()).cast::<f32>();
     find_player_centre_of_world_for_map(pp, 0);
-    if g::<u8>(HIDE_ALL_FRONT_END_MAP_BLIPS).read() != 0 || g::<u8>(PLAYER_IS_OFF_THE_MAP).read() != 0 {
+    if HIDE_ALL_FRONT_END_MAP_BLIPS.get() != 0 || SCRIPTS_PLAYER_OFF_THE_MAP.get() != 0 {
         pos[1] = 0;
         pos[0] = 0;
     }

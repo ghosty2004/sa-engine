@@ -18,6 +18,13 @@ use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, x, xi};
 use crate::credits_table::CREDITS;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::game::MENU_ACTIVE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
+use crate::hud::CREDITS_START_TIME;
+use sa_core::shared_globals::CREDITS_ON;
 
 /// No globals of its own (`CCredits::bCreditsGoing` / `CreditsStartTime` are declared in `hud.rs`).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -32,20 +39,9 @@ pub enum CreditOp {
     Space { add: u32 },
 }
 
-/// `CCredits::bCreditsGoing`, `CCredits::CreditsStartTime`
-const CREDITS_GOING: usize = 0xC6E97C;
-const CREDITS_START_TIME: usize = 0xC6E978;
-/// `FrontEndMenuManager.m_bMenuActive`
-const MENU_ACTIVE: usize = 0xBA67A4;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
-/// `RsGlobal.maximumWidth`, `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
-/// `TheText`, `TheCamera`, `TheCamera.m_bWideScreenOn`
-const THE_TEXT: usize = 0xC1B340;
 const THE_CAMERA: usize = 0xB6F028;
-const WIDE_SCREEN_ON: usize = 0xB6F065;
 
 /// f32 constants of the exe (bits): 2^32 (0x858C54), 1/23 (0x8684DC), 0.92 (0x8684D8), 20 (0x858BA4),
 /// 1 (0x858624), 25 (0x858FE8), -10 (0x859004)
@@ -97,7 +93,7 @@ fn rgba(r: u32, gg: u32, bb: u32, a: u32) -> u32 {
 /// not active.
 #[hook(addr = 0x53D5B0, conv = cdecl, name = "CCredits::Render", expect = "A0 7C E9 C6 00")]
 pub fn render() {
-    if g::<u8>(CREDITS_GOING).read() != 0 && g::<u8>(MENU_ACTIVE).read() == 0 {
+    if CREDITS_ON.get() != 0 && MENU_ACTIVE.ptr().cast::<u8>().read() == 0 {
         render_credits_call();
     }
 }
@@ -112,7 +108,7 @@ pub fn render() {
 /// only the caller's outgoing argument area differs (no caller reads it back).
 #[hook(addr = 0x5A8660, conv = cdecl, name = "CCredits::PrintCreditText", expect = "DB 05 48 70 C1 00")]
 pub fn print_credit_text(sx: f32, sy: f32, text: GPtr<u8>, offset: GPtr<u32>, scroll: f32, hi: u32) {
-    let h = xi(g::<i32>(RS_MAX_HEIGHT).read());
+    let h = xi(RS_MAXIMUM_HEIGHT.get());
     let p = fild_u32(offset.read()).fadd(h).fadd_m(k(K_20)).fsub_m(scroll);
     let pos = f32_of(p);
     // `fcomp 20; test ah, 0x41; jne skip`, then `fld 20; fsubr st, st(1)` (height - 20), `fld pos;
@@ -120,12 +116,12 @@ pub fn print_credit_text(sx: f32, sy: f32, text: GPtr<u8>, offset: GPtr<u32>, sc
     if !p.fcom(x(k(K_20))).test_any(0x41) && !x(pos).fcom(h.fsub_m(k(K_20))).test_parity(0x05) {
         font_set_scale(f32::from_bits(sx.to_bits()).to_bits(), f32::from_bits(sy.to_bits()).to_bits());
         font_set_color(rgba(0, 0, 0, 0xFF));
-        let half = g::<i32>(RS_MAX_WIDTH).read() / 2;
+        let half = RS_MAXIMUM_WIDTH.get() / 2;
         font_print_string(f32_of(xi(half)), pos, text);
         let c = if hi as u8 != 0 { rgba(0xFF, 0xFF, 0xFF, 0xFF) } else { rgba(0xD2, 0xD2, 0xD2, 0xD2) };
         font_set_color(c);
         let y = f32_of(x(pos).fsub_m(k(K_1)));
-        let half = g::<i32>(RS_MAX_WIDTH).read() / 2;
+        let half = RS_MAXIMUM_WIDTH.get() / 2;
         font_print_string(f32_of(xi(half - 1)), y, text);
     }
     let v = x(sy).fmul_m(k(K_20)).fadd(fild_u32(offset.read()));
@@ -147,12 +143,12 @@ pub fn print_credit_space(size: f32, offset: GPtr<u32>) {
 #[hook(addr = 0x5A87F0, conv = cdecl, name = "CCredits::RenderCredits", expect = "83 EC 0C 56 E8 57 BF 18 00")]
 pub fn render_credits() {
     defined_state_2d();
-    let d = g::<u32>(TIME_MS).read().wrapping_sub(g::<u32>(CREDITS_START_TIME).read());
+    let d = g::<u32>(TIME_MS).read().wrapping_sub(CREDITS_START_TIME.get());
     let scroll = f32_of(fild_u32(d).fmul_m(k(K_SCROLL)));
     let mut offset = [0u32; 1];
     let op = GPtr::from_raw(offset.as_mut_ptr());
     font_set_background(0, 0);
-    font_set_centre_size(f32::from_bits(f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_CENTRE))).to_bits()));
+    font_set_centre_size(f32::from_bits(f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_CENTRE))).to_bits()));
     font_set_orientation(0);
     font_set_proportional(1);
     font_set_font_style(1);
@@ -161,7 +157,7 @@ pub fn render_credits() {
     for s in CREDITS {
         match s {
             CreditOp::Text { key, scale, hi } => {
-                let t = text_get(g(THE_TEXT), g(key as usize));
+                let t = text_get(THE_TEXT.ptr().cast(), g(key as usize));
                 let sc = k(scale);
                 print_credit_text_call(sc, sc, t, op, scroll, u32::from(hi));
             }
@@ -171,13 +167,13 @@ pub fn render_credits() {
         }
     }
     font_draw_fonts();
-    if g::<u8>(WIDE_SCREEN_ON).read() != 0 {
+    if CAMERA_WIDE_SCREEN_ON.get() != 0 {
         camera_draw_borders_for_wide_screen(g(THE_CAMERA));
     }
-    let end = (op.read() as i32).wrapping_add(g::<i32>(RS_MAX_HEIGHT).read()) as u32;
+    let end = (op.read() as i32).wrapping_add(RS_MAXIMUM_HEIGHT.get()) as u32;
     // `fcomp -10; test ah, 5; jp skip`
     if !fild_u32(end).fsub_m(scroll).fcom(x(k(K_END))).test_parity(0x05) {
-        g::<u8>(CREDITS_GOING).write(0);
+        CREDITS_ON.set(0);
     }
 }
 

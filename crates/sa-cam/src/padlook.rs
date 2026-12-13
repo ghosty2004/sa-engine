@@ -12,6 +12,7 @@ use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, rd};
+use sa_core::rdata::HALF;
 
 /// `Pads[0].NewState.RightStickX` / `RightStickY`, the invert-look flag.
 const RIGHT_STICK_X: usize = 0xB7345C;
@@ -21,7 +22,6 @@ const CAM0: usize = 0xB6F19C;
 /// The floats 100.0 (0x858628), 50.0 (0x858B40), 0.5 (0x858B8C).
 const K100: usize = 0x858628;
 const K50: usize = 0x858B40;
-const KHALF: usize = 0x858B8C;
 
 /// The direct-stick branch is skipped while the controls are enabled and R3 is held.
 fn r3_look(pad: GPtr<u8>) -> bool {
@@ -52,7 +52,7 @@ pub fn pad_look_x(pad: GPtr<u8>) -> i16 {
         return 0;
     }
     let v = if neg { s.fadd_m(gf(K50)) } else { s.fsub_m(gf(K50)) };
-    ftol32(v.fmul_m(gf(KHALF))) as i16
+    ftol32(v.fmul_m(HALF.get())) as i16
 }
 
 /// `FUN_00540F80`: the look up/down value (integer compares, as the original).
@@ -69,5 +69,5 @@ pub fn pad_look_y(pad: GPtr<u8>) -> i16 {
         return 0;
     }
     let v = if di > 0 { esi - 50 } else { esi + 50 };
-    ftol32(X87::from_i32(v).fmul_m(gf(KHALF))) as i16
+    ftol32(X87::from_i32(v).fmul_m(HALF.get())) as i16
 }

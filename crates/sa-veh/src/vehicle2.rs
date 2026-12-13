@@ -38,6 +38,7 @@ use sa_world::views::ColPoint;
 use sa_stream::views::BaseModelInfo;
 use sa_core::views::Vector;
 use sa_world::views::AutoPilotCarCtrlFlags;
+use sa_stream::shared::TXD_POOL;
 orig! {
     pub fn set_dirt_textures(mi: GPtr<u8>, level: i32) = cdecl 0x5D5DB0 => unported;
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -911,7 +912,7 @@ pub fn setup_render(v: Vehicle) {
         v.remap_txd().write(-1);
         txd_store_add_ref(i32::from(s as i16));
         let idx = i32::from(v.previous_remap_txd().read());
-        let pool = g::<GPtr<u8>>(0xC8800C).read();
+        let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
         let entry = if rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize).read() & 0x80 != 0 {
             GPtr::<u8>::NULL
         } else {

@@ -36,6 +36,7 @@ use sa_core::bindings::random_float_in_range;
 use crate::views::TaskSimpleCarDriveFlags;
 use crate::views::TaskComplexSequence;
 use crate::views::TaskComplexCarDrive;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CTask::Clone` (vtable +4)
     fn v_clone(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x4 => unported;
@@ -472,7 +473,7 @@ pub fn sexy_ped_scanner_scan(this: GPtr<u8>, ped: Ped, ents: GPtr<u8>, n: i32) {
             continue;
         }
         if !ped.player_data().read().is_null() {
-            interesting_events_add(g::<u8>(0xC0B058), 9, o);
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast::<u8>(), 9, o);
         }
         if x(d2).fcom(x(best_d)).test_parity(5) {
             continue;

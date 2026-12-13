@@ -17,6 +17,7 @@ use sa_world::views::Rope;
 use sa_core::views::EntityFlags;
 use sa_core::view::View;
 use sa_core::views::Entity;
+use sa_core::rdata::ZERO;
 
 sa_core::globals! {
     list GLOBALS;
@@ -232,7 +233,7 @@ pub fn ropes_find_coors_along_rope(id: u32, along: f32, pos: GPtr<f32>, speed: G
     else {
         return 0;
     };
-    let zero = g::<f32>(0x858B50).read();
+    let zero = ZERO.get();
     let top = rdata::NINE_HUNDRED_NINETY_NINE_THOUSANDTHS.get();
     let mut s = X87::from_f32(along);
     if !X87::from_f32(zero).fcom(s).test_any(0x41) {

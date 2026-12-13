@@ -12,6 +12,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::rdata::ZERO;
 
 /// `CWorld::Players[0].m_pPed` / `CWorld::Players[1].m_pPed`
 const PLAYER0_PED: usize = 0xB7CD98;
@@ -22,8 +23,6 @@ const MODEL_INFOS: usize = 0xA9B0C8;
 const K_PURSUIT_RANGE_SQ: usize = 0x863A3C;
 /// The player vehicle speed² · distance² above which a cop does not join (0x8599D0)
 const K_SPEED_DIST: usize = 0x8599D0;
-/// 0.0
-const K_ZERO: usize = 0x858B50;
 
 use crate::bindings::event_vehicle_to_steal_ctor;
 use crate::bindings::event_vehicle_to_steal_dtor;
@@ -156,7 +155,7 @@ impl TaskComplexPolicePursuit {
     pub fn persist_pursuit(self, cop: GPtr<u8>) -> u32 {
         let wanted = find_player_wanted(-1);
         // `test ah, 0x41; jnp`: health below or equal to 0.0 leaves the pursuit
-        let dead = !x(rd::<f32>(cop, 0x540)).fcom(x(g::<f32>(K_ZERO).read())).test_parity(0x41);
+        let dead = !x(rd::<f32>(cop, 0x540)).fcom(x(ZERO.get())).test_parity(0x41);
         'done: {
             let mut leave = dead;
             if !dead {

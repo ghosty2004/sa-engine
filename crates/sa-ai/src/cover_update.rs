@@ -9,6 +9,8 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::views::Vector;
 use sa_core::views::Entity;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::FOUR_FIFTHS;
 
 /// `CCover::m_aPoints` (100 x 0x1C; +0 type (int8), +0x10 entity) and `CCover::m_NumPoints`
 const COVER_POINTS: usize = 0xC197C8;
@@ -111,7 +113,7 @@ pub fn cover_update() {
                         simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
                     }
                     let upz = x(rd::<f32>(rd::<GPtr<u8>>(e, 0x14), 0x28));
-                    !upz.fcom(x(ldf(0x858C20))).test_parity(5)
+                    !upz.fcom(x(NINE_TENTHS.get())).test_parity(5)
                 }
             }
             2 => e.is_null() || !speed(e.byte_add(0x44)).fcom(x(ldf(0x858C58))).test_any(0x41),
@@ -321,7 +323,7 @@ pub fn add_cover_point(kind: i32, entity: GPtr<u8>, pos: GPtr<u8>, usage: u32, d
             let dy = x(rd::<f32>(pt, 8)).fsub_m(v[1]);
             let dz = x(rd::<f32>(pt, 0xC)).fsub_m(v[2]);
             let r = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
-            if !r.fcom(x(ldf(0x858C98))).test_parity(5) {
+            if !r.fcom(x(FOUR_FIFTHS.get())).test_parity(5) {
                 return;
             }
             let (dy, dz) = (x(dy.to_f32()), x(dz.to_f32()));

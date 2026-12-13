@@ -24,6 +24,9 @@ use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -112,7 +115,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         let a = clump_get_association(ped.rw_object().read(), 0xBE);
         let blend = a.is_null()
             || (!ge_or_nan(x(rd::<f32>(a, 0x18)), x(gf(0x85_8624)))
-                && !x(rd::<f32>(a, 0x1C)).fcom(x(gf(0x85_8B50))).test_parity(0x41));
+                && !x(rd::<f32>(a, 0x1C)).fcom(x(ZERO.get())).test_parity(0x41));
         if blend {
             anim_blend_animation(ped.rw_object().read(), 0, 0xBE, 4.0);
         }
@@ -227,7 +230,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         }
         let r = rand_at(0x62_573E);
         let n = rd::<u32>(this, 0x34);
-        let a = xi(r).fmul_m(gf(0x85_8C7C)).fmul_m(gf(0x85_8B8C)).fadd_m(gf(0x85_8F34));
+        let a = xi(r).fmul_m(ONE_OVER_32767.get()).fmul_m(HALF.get()).fadd_m(gf(0x85_8F34));
         let mut b = xi(n as i32);
         if (n as i32) < 0 {
             b = b.fadd_m(gf(0x85_8C54));
@@ -251,7 +254,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         use_gun_control_gun(ug, ped.into(), rd::<GPtr<u8>>(this, 0xC), cmd);
     }
     let target = rd::<GPtr<u8>>(this, 0xC);
-    let zero = x(gf(0x85_8B50));
+    let zero = x(ZERO.get());
     let d: [f32; 3] = if target.is_null() {
         if !x(rd::<f32>(this, 0x10)).fcom(zero).test_parity(0x44)
             && !x(rd::<f32>(this, 0x14)).fcom(zero).test_parity(0x44)

@@ -63,6 +63,7 @@ use crate::bindings::vehicle_is_upside_down as is_upside_down;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::physical_get_speed as get_speed;
 use crate::bindings::process_car_wheel_pair;
+use sa_core::game::G_HANDLING_DATA_MGR;
 orig! {
     fn process_auto_bus_doors(v: GPtr<u8>) = thiscall 0x6A38A0 => unported;
     fn update_passenger_list(v: GPtr<u8>) = thiscall 0x6D29E0 => crate::vehicle2::update_passenger_list;
@@ -89,7 +90,6 @@ orig! {
 
 const TIME_STEP: usize = 0xB7_CB5C;
 const SURFACE_INFOS: usize = 0xB7_9538;
-const HANDLING_MGR: usize = 0xC2_B9C8;
 const CHEAT_PERFECT_HANDLING: usize = 0x96_914C;
 const CHEAT_CARS_ON_WATER: usize = 0x96_9152;
 const CHEAT_ALL_CARS_NITRO: usize = 0x96_9165;
@@ -479,7 +479,7 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     if automobile.model_index().read() == 0x1CC {
         let mi = g::<GPtr<u8>>(0xA9_B7F8).read();
         let id = rd::<i16>(mi, 0x4A) as i32 as u32;
-        let h = get_boat_pointer(GPtr::from_addr(HANDLING_MGR), id as u8);
+        let h = get_boat_pointer(G_HANDLING_DATA_MGR.ptr().cast(), id as u8);
         process_boat_control(this, h, this.byte_add(0x94C), hit_wall, u32::from(post_collision));
         let f = automobile.physical_flags().read().bits();
         wr::<u32>(

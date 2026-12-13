@@ -36,6 +36,7 @@ orig! {
 }
 
 use crate::bindings::register_corona_6fc180 as register_corona_o;
+use sa_core::shared_globals::CAM_ENTITY;
 
 // ------------------------------------------------------------------ CGamma ------------------------
 
@@ -326,7 +327,7 @@ pub fn register_corona_type(id: u32, attach: GPtr<u8>, r: u32, gg: u32, b: u32, 
     } else {
         pos.cast::<[f32; 3]>().read()
     };
-    let cam_mat = g::<GPtr<u8>>(0xB6F03C).read();
+    let cam_mat = CAM_ENTITY.get();
     let cam = if cam_mat.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { cam_mat.byte_add(0x30).cast::<f32>() };
     let cx = || X87::from_f32(cam.read());
     let cy = || X87::from_f32(cam.wrapping_index(1).read());
@@ -559,7 +560,7 @@ pub fn plane_trails_update() {
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn update_corona_coors(id: u32, pos: GPtr<u8>, range: u32, normal_angle: u32) {
     let range = f(range);
-    let m = g::<GPtr<u8>>(0xB6F03C).read();
+    let m = CAM_ENTITY.get();
     let cam = if m.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { m.byte_add(0x30).cast::<f32>() };
     let p = pos.cast::<f32>();
     let cy = || X87::from_f32(cam.wrapping_index(1).read());
@@ -623,7 +624,7 @@ pub fn update_in_tunnelness() {
     if CURRENT_FLAGS_CAMERA.ptr().cast::<u32>().read() & 0x2000 != 0 {
         target = 1.0;
         let mut dist = f(0x42C8_0000);
-        let m = g::<GPtr<u8>>(0xB6F03C).read();
+        let m = CAM_ENTITY.get();
         let cam = if m.is_null() { CAM_VECTOR.ptr() } else { m.byte_add(0x30).cast::<[f32; 3]>() };
         let mut p = cam.read();
         p[2] = 0.0;
@@ -1220,7 +1221,7 @@ pub fn registered_corona_update(c: GPtr<u8>) {
         return;
     }
     let cam_pos = || {
-        let m = g::<GPtr<u8>>(0xB6F03C).read();
+        let m = CAM_ENTITY.get();
         if m.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { m.byte_add(0x30).cast::<f32>() }
     };
     let id = c.byte_add(0xC).cast::<u32>();
@@ -1350,7 +1351,7 @@ pub fn coronas_do_sun_and_moon() {
         X87::from_f32(v[1]).fmul(scale).to_f32(),
         X87::from_f32(v[2]).fmul(scale).to_f32(),
     ];
-    let m = g::<GPtr<u8>>(0xB6F03C).read();
+    let m = CAM_ENTITY.get();
     let cam = if m.is_null() { CAM_VECTOR.ptr().cast::<f32>() } else { m.byte_add(0x30).cast::<f32>() };
     let mut pos = [
         X87::from_f32(s[0]).fadd_m(cam.read()).to_f32(),

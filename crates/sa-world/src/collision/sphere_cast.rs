@@ -25,13 +25,13 @@ use sa_stream::views::CollisionDataFlags;
 use sa_stream::views::CollisionData;
 use sa_stream::views::ColSphere;
 use sa_stream::views::ColModel;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// `1.0f / 4096` (0x858BFC)
 const K_1_4096: usize = 0x858BFC;
 /// `1.0f / 128` (0x858B88)
 const K_1_128: usize = 0x858B88;
-/// `0.0f` (0x858B50)
-const K_0: usize = 0x858B50;
 
 use sa_core::field::gf as kf;
 
@@ -316,7 +316,7 @@ pub fn sphere_cast_versus_vs_poly(a: GPtr<u8>, b: GPtr<u8>, tri: GPtr<u8>, plane
     let a_col_sphere = ColSphere::from(a);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     let mut f = Fpu::new();
     let ac = v3(a);
     let bc = v3(b);
@@ -740,8 +740,6 @@ orig! {
 const WORLD_NUM_CROSSINGS: usize = 0xB7CD60;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// f32 at 0x858B8C: the minimum `|dot(line, right)| / |line|` of a tyre hit taken from the side.
-const K_TYRE_SIDE: usize = 0x858B8C;
 
 /// `entity->GetMatrix()` with the allocate-and-update the original inlines (`AllocateMatrix`, then
 /// `CSimpleTransform::UpdateMatrix` from the placement).
@@ -817,7 +815,7 @@ fn widen(cm: GPtr<u8>, cd: GPtr<u8>, d: f32, grow: bool) {
 #[allow(clippy::too_many_arguments)]
 pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GPtr<u8>, max_touch: GPtr<u8>,
     out_entity: GPtr<u8>, see_through: u8, ignore_camera: u8, shoot_through: u8) -> u8 {
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     // S+0x14 min, S+0x18 min2
     let mut minb = [rd::<u32>(max_touch, 0), 0u32];
     let min_p = local(&mut minb);
@@ -1025,7 +1023,7 @@ pub fn process_line_of_sight_sector_list(list: GPtr<u8>, line: GPtr<u8>, out: GP
             f.fld(dot1);
             f.fabs();
             f.fdiv_st(1);
-            f.fcomp_m(kf(K_TYRE_SIDE));
+            f.fcomp_m(HALF.get());
             f.fstp_st(0);
             if f.jne(0x41) {
                 continue;

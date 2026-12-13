@@ -25,6 +25,7 @@ use sa_core::view::View;
 use crate::data::{ALPHA_LIMIT, MOUSE_WHEEL, SHAKE_DURATION, SHAKE_PERIOD, SMOOTH_FAST, SMOOTH_SLOW, S_FFEC, S_FFF0, S_NEAR_CLIP_SET, S_TARGET_FOV, UW_A};
 use sa_core::timer::TIME_MS;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 
 orig! {
     /// `CControllerConfigManager::GetMouseButtonAssociatedWithAction(e_ControllerAction)` (0x52F580, `ret 4`)
@@ -37,7 +38,6 @@ const CONTROLS_MANAGER: usize = 0xB70198;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 const TIME_STEP: usize = 0xB7CB5C;
 const CAMERA_TARGET: usize = 0xB6F980;
 /// The drive-by heading the reset takes (0xA4449C) and the heading still to turn (0xA44498).
@@ -496,7 +496,7 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
         fl(f, fov, 0);
         f.fmul_m(K_0_0125.get());
         wr::<f32>(b, 0x60, f.fst());
-        f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
+        f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
         f.fmulp(1);
         fl(f, b, 0x60);
         f.fmul_m(d(MOUSE_ACCEL_VERTICAL));

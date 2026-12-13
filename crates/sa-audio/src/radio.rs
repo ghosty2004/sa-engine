@@ -9,6 +9,11 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{audio_engine, audio_hardware, g, rd, user_radio_track_manager, wr};
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -23,8 +28,6 @@ sa_core::globals! {
     /// `CAERadioTrackManager::m_nIdentIndexHistory[14]` (8 `int32` each)
     pub static IDENT_INDEX_HISTORY @ 0xB62980: [u8; 14 * 8 * 4] = [0; 14 * 8 * 4];
 }
-/// `TheText` (`CText`)
-const THE_TEXT: usize = 0xC1B340;
 /// "STA%02d"-style station key format (0x85F3A0)
 const FMT_STATION_KEY: usize = 0x85F3A0;
 /// Station key of radio id 12 (0x85F3A8, 8 bytes)
@@ -91,6 +94,7 @@ use crate::data::{CAM_FLOAT_B6F14C, CUTSCENE_PREV_PLAY_TIME, MENU_RADIO_MODE, MP
 use sa_core::light::CLOCK_HOURS;
 use sa_core::platform::RS_MAXIMUM_WIDTH;
 use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::timer::any_pause as paused;
 // ---------------------------------------------------------------------------------------------------
 // CAERadioTrackManager
 // ---------------------------------------------------------------------------------------------------
@@ -148,7 +152,7 @@ impl AeRadioTrackManager {
         }
         let mut key = [0u8; 8];
         self.get_radio_station_name_key(id, Vector::from(local(&mut key)));
-        text_get(g(THE_TEXT), local(&mut key))
+        text_get(THE_TEXT.ptr().cast(), local(&mut key))
     }
 
     /// Negative indices and a repeat of the newest entry are ignored; otherwise the station's 20-entry
@@ -209,17 +213,10 @@ impl AeRadioTrackManager {
     }
 }
 
-/// `CTimer::m_UserPause` / `CTimer::m_CodePause` (owned by sa-core's timer)
-const USER_PAUSE: usize = 0xB7CB49;
-const CODE_PAUSE: usize = 0xB7CB48;
 /// `FrontEndMenuManager.m_bMenuActive` (0xBA6831)
 const MENU_ACTIVE: usize = 0xBA6831;
 /// `CAERadioTrackManager::m_nNumMusicTracks...` per-station track counts (0x8C9010, int32[])
 const STATION_TRACK_COUNTS: u32 = 0x8C9010;
-
-fn paused() -> bool {
-    g::<u8>(USER_PAUSE).read() != 0 || g::<u8>(CODE_PAUSE).read() != 0
-}
 
 #[hook]
 impl AeRadioTrackManager {
@@ -369,9 +366,6 @@ impl AeRadioTrackManager {
     }
 }
 
-/// `TheCamera` byte +0x3D (0xB6F065), tested by the HUD-style draws
-const CAM_BYTE_B6F065: usize = 0xB6F065;
-const RS_MAXIMUM_HEIGHT: usize = 0xC17048;
 /// `HudColour` (`CHudColours`)
 const HUD_COLOUR: usize = 0xBAB22C;
 
@@ -392,10 +386,10 @@ impl AeRadioTrackManager {
     /// list moves).
     #[hook(addr = 0x4E9E50, conv = thiscall, name = "CAERadioTrackManager::DisplayRadioStationName", expect = "51 A0 49 CB B7 00")]
     pub fn display_radio_station_name(self) {
-        if paused() || g::<u8>(CAM_BYTE_B6F065).read() != 0 {
+        if paused() || CAMERA_WIDE_SCREEN_ON.get() != 0 {
             return;
         }
-        if find_player_vehicle(-1, 0).is_null() || g::<u8>(REPLAY_MODE).read() == 1 {
+        if find_player_vehicle(-1, 0).is_null() || REPLAY_MODE.get() == 1 {
             return;
         }
         if self.display_station_name().read() && AeRadioTrackManager::is_vehicle_radio_active() != 0 {
@@ -418,7 +412,7 @@ impl AeRadioTrackManager {
         font_set_font_style(2);
         font_set_justify(0);
         font_set_background(0, 0);
-        let sy = scaled(RS_MAXIMUM_HEIGHT, 0x859524, 0x858C20);
+        let sy = scaled(RS_MAXIMUM_HEIGHT.ptr().addr(), 0x859524, 0x858C20);
         let sx = scaled(RS_MAXIMUM_WIDTH.addr() as usize, 0x859520, 0x858CC8);
         font_set_scale(f32::from_bits(sx.to_bits()).to_bits(), f32::from_bits(sy.to_bits()).to_bits());
         font_set_proportional(1);
@@ -436,13 +430,12 @@ impl AeRadioTrackManager {
         let mut out = [0u8; 4];
         let c = hud_colours_get_rgb(g(HUD_COLOUR), local(&mut out), colour);
         font_set_color(rd::<u32>(c, 0));
-        let py = scaled(RS_MAXIMUM_HEIGHT, 0x859524, 0x858F8C);
+        let py = scaled(RS_MAXIMUM_HEIGHT.ptr().addr(), 0x859524, 0x858F8C);
         let px = crate::common::xi(RS_MAXIMUM_WIDTH.get() / 2).to_f32();
         font_print_string(f32::from_bits(px.to_bits()), f32::from_bits(py.to_bits()), text);
         font_draw_fonts();
     }
 }
-const RETUNE_DELAY_LIMIT: usize = 0x858C20;
 
 #[hook]
 impl AeRadioTrackManager {
@@ -473,7 +466,7 @@ impl AeRadioTrackManager {
                 break 'input;
             }
             let s = GPtr::from_addr(player_vehicle_audio_settings_for_radio() as usize);
-            if s.is_null() || !matches!(rd::<u8>(s, 0x1B), 0 | 2 | 3) || g::<u8>(REPLAY_MODE).read() == 1 {
+            if s.is_null() || !matches!(rd::<u8>(s, 0x1B), 0 | 2 | 3) || REPLAY_MODE.get() == 1 {
                 break 'input;
             }
             if rd::<u8>(GPtr::from_addr(player_vehicle_audio_settings_for_radio() as usize), 0x1B) != 0 {
@@ -524,7 +517,7 @@ impl AeRadioTrackManager {
             }
             report_frontend_audio_event(engine.into(), 0x22, 0.0, 1.0);
             let far = crate::common::x(CAM_FLOAT_B6F14C.get())
-                .fcom(crate::common::x(g::<f32>(RETUNE_DELAY_LIMIT).read()));
+                .fcom(crate::common::x(NINE_TENTHS.get()));
             let delay: u32 = if far.test_any(0x41) { 2000 } else { 4000 };
             let t = now();
             if t <= self.time_radio_station_retuned().read().wrapping_add(1500) || t <= self.play_begin_time().read().wrapping_add(delay) {
@@ -768,8 +761,6 @@ impl AeRadioTrackManager {
     }
 }
 
-/// `CReplay::Mode`
-const REPLAY_MODE: usize = 0xA43088;
 const CLOCK_DAYS: usize = 0xB70154;
 const CLOCK_MONTH: usize = 0xB70155;
 const DAYS_IN_MONTH: u32 = 0x8CCF24;
@@ -784,7 +775,7 @@ impl AeRadioTrackManager {
     /// and the saved station.
     #[hook(addr = 0x4EB550, conv = thiscall, name = "CAERadioTrackManager::StartRadio-with-settings", expect = "90 90 E9 39 BF F1 FF")]
     pub fn start_radio_with_settings(self, settings: VehicleAudioSettings) {
-        if g::<u8>(REPLAY_MODE).read() == 1 {
+        if REPLAY_MODE.get() == 1 {
             return;
         }
         let ty = settings.radio_type().read();

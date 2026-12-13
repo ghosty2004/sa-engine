@@ -36,6 +36,7 @@ use sa_math::fpu::{ftol32, ge_or_nan, xi};
 use sa_pop::bindings::{fabsf, get_car_gun_up_down};
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::{find_objects_in_range, get_pad_from_player};
+use sa_core::rdata::ZERO;
 
 orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
@@ -48,7 +49,6 @@ const TIME_STEP: usize = 0xB7_CB5C;
 const HOIST_DOWN_LIMIT: u32 = 0x8D_313C;
 const HOIST_UP_LIMIT: u32 = 0x8D_3140;
 const K_DEAD_ZONE: usize = 0x85_862C;
-const K_ZERO: usize = 0x85_8B50;
 const K_DOWN_SPEED: usize = 0x87_1090;
 const K_UP_SPEED: usize = 0x87_108C;
 const K_HITCH_2D: usize = 0x87_1094;
@@ -248,7 +248,7 @@ impl Automobile {
             let ts = gf(TIME_STEP);
             let step = |k: usize| ftol32(ud().fmul_m(gf(k)).fmul_m(ts)) as i16 as i32;
             let angle = || i32::from(self.misc_component_angle().read());
-            if !le_or_nan(ud(), x(gf(K_ZERO))) {
+            if !le_or_nan(ud(), x(ZERO.get())) {
                 let floor = if self.vehicle_being_towed().is_some() { i32::from(gr16u(HOIST_UP_LIMIT)) } else { 0 };
                 let a = if floor > angle() - step(K_DOWN_SPEED) { floor } else { angle() - step(K_DOWN_SPEED) };
                 self.misc_component_angle().write(a as u16);

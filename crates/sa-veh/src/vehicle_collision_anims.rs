@@ -32,15 +32,15 @@ pub use sa_world::bindings::get_adhesion_group;
 pub use crate::bindings::get_vehicle_appearance;
 pub use sa_world::bindings::ped_set_move_state;
 pub use sa_core::bindings::vector_normalise as normalise;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 orig! {
     pub fn get_height_above_road_v(v: Ent) -> f64 = thiscall vslot 0xD4 => unported;
 }
-const CAM_ACTIVE: usize = 0xB6F081;
 const CAM0_MODE: usize = 0xB6F1A8;
 const CAM0_LOOKING: usize = 0xB6F1C4;
 
 fn cam_looking_back() -> bool {
-    let i = usize::from(GPtr::<u8>::from_addr(CAM_ACTIVE).read()) * 0x238;
+    let i = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
     GPtr::<u16>::from_addr(CAM0_MODE + i).read() == 0x10 && GPtr::<u32>::from_addr(CAM0_LOOKING + i).read() == 1
 }
 

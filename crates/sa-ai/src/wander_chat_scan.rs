@@ -20,6 +20,7 @@ use sa_world::bindings::la_riots_active_here;
 use sa_world::bindings::vector_magnitude_sqr;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use crate::bindings::ctor_4aecd0 as event_chat_partner_ctor;
+use sa_core::rdata::ZERO;
 orig! {
     /// `SurfaceInfos_c::IsPavement(uint32 surface)` (0x55E7F0, `ret 4`)
     fn surface_is_pavement(si: GPtr<u8>, surface: u32) -> u8 = thiscall 0x55E7F0 => unported;
@@ -36,8 +37,6 @@ const PLAYERS_PED: u32 = 0xB7CD98;
 const K_PLAYER_SPEED_SQ: usize = 0x863244;
 /// The chat range (0x86FCD4; squared on the x87)
 const K_CHAT_RANGE: usize = 0x86FCD4;
-/// 0.0 (0x858B50)
-const K_ZERO: usize = 0x858B50;
 
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_pos;
@@ -128,10 +127,10 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
         if x(r).fmul_m(r).fcom(m2).test_any(0x41) {
             continue;
         }
-        if forward_dot(d_p, ped.matrix().read().into()).fcom(x(k(K_ZERO))).test_any(0x41) {
+        if forward_dot(d_p, ped.matrix().read().into()).fcom(x(ZERO.get())).test_any(0x41) {
             continue;
         }
-        if forward_dot(d_p, om).fcom(x(k(K_ZERO))).test_parity(5) {
+        if forward_dot(d_p, om).fcom(x(ZERO.get())).test_parity(5) {
             continue;
         }
         if world_get_is_line_of_sight_clear(ped_pos, opos, 1, 0, 0, 1, 0, 0, 0) != 0 {

@@ -11,6 +11,7 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use crate::views::AnimFlags;
 use crate::views::AnimBlendHierarchy;
+use sa_core::rdata::ZERO;
 
 /// `RpAnimBlendClumpDataOffset`, `gpAnimBlendClump`
 const CLUMP_DATA_OFFSET: usize = 0xB5F878;
@@ -101,7 +102,7 @@ pub fn rp_anim_blend_clump_update_animations(clump: GPtr<u8>, step: f32, on_scre
             wr::<u32>(up, 0, 1);
         }
     }
-    let zero = x(g::<f32>(0x858B50).read());
+    let zero = x(ZERO.get());
     let length_is_zero = || !x(length).fcom(zero).test_parity(0x44);
     let mut l = rd::<GPtr<u8>>(data, 0);
     while !l.is_null() {

@@ -10,6 +10,13 @@ use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, rd, the_camera, wr, x};
 use sa_stream::views::ColModel;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTH;
+use sa_pop::globals::CINEY_CAM_FRAME;
+use sa_core::game::G_HANDLING_DATA_MGR;
 
 /// `_CIpow` (0x822130: `st1 ^ st0`, both operands and the result on the x87 stack)
 const CI_POW: usize = 0x822130;
@@ -55,7 +62,6 @@ const UW_MODE: usize = 0xB6F0B8;
 const FIXED_CAM_COLLISION: usize = 0xB6EC2C;
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8) and `gHandlingDataMgr` (0xC2B9C8)
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-const HANDLING_DATA_MGR: usize = 0xC2B9C8;
 /// `CWorld::pIgnoreEntity` (0xB7CD68)
 const IGNORE_ENTITY: usize = 0xB7CD68;
 
@@ -355,7 +361,7 @@ impl Cam {
         let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS)
             .wrapping_index(i32::from(e.model_index().read() as i16))
             .read();
-        let b = get_boat_pointer(GPtr::from_addr(HANDLING_DATA_MGR), i32::from(rd::<i16>(mi, 0x4A)) as u8);
+        let b = get_boat_pointer(G_HANDLING_DATA_MGR.ptr().cast(), i32::from(rd::<i16>(mi, 0x4A)) as u8);
         if b.is_null() {
             return 0;
         }
@@ -454,7 +460,7 @@ pub fn enter_car_camera_stick_modifier(
     if !x(ColModel::from(cm).bound_box().min().y().read()).fchs().fcom(x(dist)).test_any(0x41) {
         // fcomp 0.0; fld 8 deg; ...; jne skips the fchs
         let k8 = x(F32_0_13962634.get());
-        t = if x(a).fcom(x(rc(0x858B50))).test_any(0x41) {
+        t = if x(a).fcom(x(ZERO.get())).test_any(0x41) {
             k8
         } else {
             k8.fchs()
@@ -463,20 +469,20 @@ pub fn enter_car_camera_stick_modifier(
     let mode = rd::<u8>(this, 0x29);
     t = if mode == 1 {
         // fld h0; fadd pi; faddp st(1), st
-        t.fadd(x(h0).fadd_m(rc(0x858CB8)))
+        t.fadd(x(h0).fadd_m(PI.get()))
     } else {
         // fsubr h0
         t.fsubr_m(h0)
     };
     let b = beta.read();
     // fld b; fadd pi; fld st(1); fcompp; test ah, 0x41; jne
-    if !t.fcom(x(b).fadd_m(rc(0x858CB8))).test_any(0x41) {
-        t = t.fsub_m(rc(0x858CBC));
-    } else if !t.fcom(x(b).fsub_m(rc(0x858CB8))).test_parity(0x5) {
-        t = t.fadd_m(rc(0x858CBC));
+    if !t.fcom(x(b).fadd_m(PI.get())).test_any(0x41) {
+        t = t.fsub_m(TWO_PI.get());
+    } else if !t.fcom(x(b).fsub_m(PI.get())).test_parity(0x5) {
+        t = t.fadd_m(TWO_PI.get());
     }
     t = t.fsub_m(beta.read());
-    let lat_pos = !x(lat).fcom(x(rc(0x858B50))).test_any(0x41);
+    let lat_pos = !x(lat).fcom(x(ZERO.get())).test_any(0x41);
     let negate = if lat_pos == (mode == 1) {
         // 0x63A5DB: fcom -pi/2; test ah, 0x41; jp skips
         !t.fcom(x(rc(0x859998))).test_parity(0x41)
@@ -547,7 +553,7 @@ impl IdleCam {
         }
         self.last_frame_processed().write(sa_core::timer::FRAME_COUNTER.get());
         self.run();
-        g::<u32>(0xB6EC40).write(self.last_frame_processed().read());
+        CINEY_CAM_FRAME.set(self.last_frame_processed().read());
         1
     }
 
@@ -1049,7 +1055,7 @@ fn process_vehicle_target(
         }
     } else {
         let v = sp.fmul_m(FIVE_NINTHS.get());
-        let h = g::<f32>(0x858B8C).read();
+        let h = HALF.get();
         let m = if x(h).fcom(v).test_parity(0x5) { v } else { x(h) };
         f32_of(m.fchs()).to_bits()
     };
@@ -1094,7 +1100,7 @@ fn process_player_target(this: GPtr<u8>, tgt: &mut [u32; 3]) -> u32 {
     let ts_bits = g::<u32>(TIME_STEP).read();
     let ts = f32::from_bits(ts_bits);
     let smooth = d2.fcom(x(g::<f32>(0x85EED4).read())).test_any(0x41)
-        && x(ts).fcom(x(g::<f32>(0x858CC4).read())).test_parity(0x5)
+        && x(ts).fcom(x(ONE_FIFTH.get())).test_parity(0x5)
         && Cam::from(this).using_3rd_person_mouse_cam() == 0
         && CAM_DIRECTLY_BEHIND.get() == 0
         && CAM_DIRECTLY_IN_FRONT.get() == 0;

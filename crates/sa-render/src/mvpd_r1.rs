@@ -54,6 +54,7 @@ use sa_core::views::Vector;
 use sa_core::views::RwRaster;
 use sa_core::views::Physical;
 use sa_stream::views::ColModel;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `CShadowCamera::Im2DRenderQuad` (0x705A20)
     #[allow(clippy::too_many_arguments)]
@@ -669,7 +670,7 @@ pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a
     if physical.info().kind().get() == 3 {
         ped_get_bone_position(e, lp(&mut pos), 0, 0);
     }
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dy = x(pos[1]).fsub_m(rd::<f32>(cam, 4));
     let dy2 = dy.fmul(x(pos[1]).fsub_m(rd::<f32>(cam, 4)));
@@ -897,7 +898,7 @@ const TIME_MS: usize = 0xB7CB84;
 pub fn store_static_shadow(id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, intensity: u32, r: u32, gg: u32, b: u32, zd: u32, scale: u32, dd: u32, temp: u32, up: u32) -> u8 {
     let vector = Vector::from(pos);
     let (mut intensity, mut r, mut gg, mut b) = (intensity, r, gg, b);
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dy = x(vector.y().read()).fsub_m(rd::<f32>(cam, 4));
     let dy2 = dy.fmul(x(vector.y().read()).fsub_m(rd::<f32>(cam, 4)));
@@ -1220,7 +1221,7 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
 pub fn store_car_light_shadow(veh: Vehicle, id: u32, tex: u32, pos: GPtr<u8>, fx: u32, fy: u32, sx: u32, sy: u32, r: u32, gg: u32, b: u32, max_angle: u32) {
     let vector = Vector::from(pos);
     let (mut r, mut gg, mut b) = (r, gg, b);
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let (cx, cy) = (rd::<f32>(cam, 0), rd::<f32>(cam, 4));
     let dy = x(vector.y().read()).fsub_m(cy);
@@ -1234,7 +1235,7 @@ pub fn store_car_light_shadow(veh: Vehicle, id: u32, tex: u32, pos: GPtr<u8>, fx
         return;
     }
     if near && !forced {
-        let cm = g::<GPtr<u8>>(0xB6F03C).read();
+        let cm = CAM_ENTITY.get();
         let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
         let dot = x(vector.y().read()).fsub_m(rd::<f32>(cam, 4)).fmul_m(CAM_FORWARD_Y.get())
             .fadd(x(vector.x().read()).fsub_m(rd::<f32>(cam, 0)).fmul_m(CAM_FORWARD_X.get()));

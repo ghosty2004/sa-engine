@@ -17,6 +17,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_core::gameinit::THE_PATHS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -102,9 +103,6 @@ orig! {
     fn has_special_char_loaded(slot: u32) -> u8 = cdecl 0x407F00 => unported;
 }
 
-/// `TheText` 0xC1B340.
-/// `ThePaths` 0x96F050.
-const THE_PATHS: usize = 0x96F050;
 /// `.rdata` 0x858C24: 0.3f
 const K_0_3: u32 = 0x3E99_999A;
 /// `.rdata` 0x859A90: -3000.0f
@@ -147,7 +145,7 @@ fn switch_ped_roads(s: Scr, off: u32) {
     let (x1, x2) = pair(sp(0), sp(3));
     let (y1, y2) = pair(sp(1), sp(4));
     let (z1, z2) = pair(sp(2), sp(5));
-    switch_ped_roads_off_in_area(GPtr::from_addr(THE_PATHS), x1, x2, y1, y2, z1, z2, off, 0);
+    switch_ped_roads_off_in_area(THE_PATHS.ptr().cast(), x1, x2, y1, y2, z1, z2, off, 0);
 }
 
 /// A model operand as these cases decode it: `test v,v; jge keep; imul v,0x1C; mov r,0xA44B88; sub r,v;

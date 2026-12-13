@@ -23,13 +23,12 @@ use sa_core::timer::FRAME_COUNTER;
 use sa_core::timer::TIME_STEP;
 use sa_core::view::View;
 use sa_core::views::MatrixLink;
+use sa_core::gameinit::THE_PATHS;
 orig! {
     /// `CTrain::FindNearestTrain(CVector pos, bool enginesOnly)` (0x6F7090, cdecl, by value)
     fn find_nearest_train(px: f32, py: f32, pz: f32, engines_only: u32) -> GPtr<u8> = cdecl 0x6F7090 => unported;
 }
 
-/// `ThePaths` (0x96F050)
-const THE_PATHS: usize = 0x96_F050;
 /// `ModelIndices::MI_TRAINCROSSING1` (0x8CD6B8, int16)
 const MI_TRAINCROSSING1: usize = 0x8C_D6B8;
 
@@ -71,7 +70,7 @@ pub fn object_process_train_crossing_behaviour(this: Object) {
                 let (px, py) = (rd::<f32>(dp, 0), rd::<f32>(dp, 4));
                 let k = TWELVE.get();
                 path_set_links_bridge_lights(
-                    g::<u8>(THE_PATHS),
+                    THE_PATHS.ptr().cast::<u8>(),
                     x(px).fsub_m(k).to_f32(),
                     x(px).fadd_m(k).to_f32(),
                     x(py).fsub_m(k).to_f32(),

@@ -8,9 +8,10 @@ use sa_core::timer::TIME_MS;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{ftol32, g, k, rd, wr, x, xi};
+use crate::common::{ftol32, k, rd, wr, x, xi};
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_world::world::common::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -143,8 +144,6 @@ orig! {
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
 
-/// `TheCamera.m_pMat` and `TheCamera.m_placement.m_vPosn`.
-const CAMERA_MATRIX: usize = 0xB6F03C;
 
 /// An unsigned dword as `fild` + (`fadd 2^32` when negative as a signed value).
 fn u32_to_x87(v: u32) -> X87 {
@@ -180,7 +179,7 @@ pub fn render() {
         if rd::<u8>(t, 0x18) == 0 {
             continue;
         }
-        let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+        let m = CAM_ENTITY.get();
         let cam = if m.is_null() {
             CAM_VECTOR.ptr().cast::<u8>()
         } else {

@@ -28,6 +28,8 @@ use sa_world::bindings::clear_blip_for_entity as radar_clear_blip_for_entity;
 use crate::bindings::sequence_flush;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use sa_core::views::Vector;
+use sa_core::rdata::ZERO;
+use sa_math::x87::X87;
 orig! {
     /// `CPedIntelligence::RestorePedDecisionMakerType` (0x600BC0)
     fn intel_restore_ped_decision_maker_type(i: GPtr<u8>) -> u32 = thiscall 0x600BC0 => crate::views::PedIntelligence::restore_ped_decision_maker_type_port;
@@ -670,7 +672,7 @@ pub fn can_ped_target_point(ped: Ped, point: GPtr<u8>, check: u32) -> u8 {
             .fmul_m(m.forward().z().read())
             .fadd(dy.fmul_m(m.forward().y().read()))
             .fadd(dx.fmul_m(m.forward().x().read()));
-        if !dot.fcom(cf(0x858B50)).test_parity(5) {
+        if !dot.fcom(X87::from_f32(ZERO.get())).test_parity(5) {
             return 0;
         }
     }

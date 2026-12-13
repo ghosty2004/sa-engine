@@ -16,6 +16,7 @@ use crate::bindings::box_set;
 use crate::bindings::col_sphere_set;
 use crate::bindings::sphere_set;
 use crate::bindings::col_line_set;
+use sa_stream::globals::COL_MODEL_WEAPON;
 
 fn local(b: &mut [u32; 3]) -> GPtr<u8> {
     GPtr::from_raw(b as *mut [u32; 3]).cast()
@@ -274,7 +275,7 @@ pub fn temp_col_models_initialise() {
     let mut v143 = [0xBE4CCCCD, 0xBE4CCCCD, 0xBE4CCCCDu32];
     let mut v144 = [0x3F333333, 0x3E4CCCCD, 0x3E4CCCCDu32];
     box_set(GPtr::<u8>::from_addr(0x968FA0), GPtr::<u8>::cast::<u32>(local(&mut v143)), GPtr::<u8>::cast::<u32>(local(&mut v144)));
-    g::<u32>(0x968FD0).write(0xBE800000);
+    COL_MODEL_WEAPON.set(0xBE800000);
     g::<u32>(0x968FD4).write(0xBE800000);
     g::<u32>(0x968FD8).write(0xBE800000);
     g::<u8>(0x968FC8).write(0);

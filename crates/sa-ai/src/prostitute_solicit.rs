@@ -47,6 +47,8 @@ use sa_world::bindings::vehicle_is_upside_down;
 use crate::bindings::is_task_valid;
 use sa_world::bindings::wanted_set_wanted_level;
 use sa_world::bindings::seek_entity_xy_offset_ctor as seek_entity_xy_ctor;
+use sa_core::rdata::ONE_FIFTEENTH;
+use sa_core::shared_globals::THE_TEXT;
 orig! {
 }
 
@@ -213,14 +215,12 @@ impl TaskComplexProstituteSolicit {
     }
 }
 
-/// `TheText` (0xC1B340)
-const THE_TEXT: usize = 0xC1_B340;
 /// The first pad (`CPad::Pads[0]`, 0xB73458)
 const PAD0: usize = 0xB7_3458;
 
 /// `TheText.Get(key)` added to the message queue (`AddMessageQ(text, time, 1, true)`).
 fn message(key: usize, time: u32) {
-    messages_add_message_q(text_get(g::<u8>(THE_TEXT), g::<u8>(key)), time, 1, 1);
+    messages_add_message_q(text_get(THE_TEXT.ptr().cast::<u8>(), g::<u8>(key)), time, 1, 1);
 }
 
 use sa_pop::carctrl4::lt_k as below;
@@ -479,7 +479,7 @@ impl TaskComplexProstituteSolicit {
             let cp = pos(c.into());
             let (cx, cy) = (rd::<f32>(cp, 0), rd::<f32>(cp, 4));
             let cm = rd::<f32>(c.into(), 0x8C);
-            let vm = x(rd::<f32>(veh, 0x8C)).fmul_m(g::<f32>(0x86_3E0C).read()).to_f32();
+            let vm = x(rd::<f32>(veh, 0x8C)).fmul_m(ONE_FIFTEENTH.get()).to_f32();
             let lo = X87::from_f64_exact(min_f(150.0f32.to_bits(), vm.to_bits()).to_f64()).to_f32();
             let m = X87::from_f64_exact(max_f(lo, cm).to_f64());
             let side = r & 1 != 0;

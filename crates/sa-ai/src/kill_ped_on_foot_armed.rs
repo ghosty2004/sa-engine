@@ -42,6 +42,10 @@ use crate::views::TaskComplexKillPedOnFootArmed;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_world::views::PedFlags;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::ONE_AND_A_HALF;
 
 orig! {
     /// `CPed::ReleaseCoverPoint()` (0x5E0270)
@@ -224,7 +228,7 @@ impl TaskComplexKillPedOnFootArmed {
                     let (o, t) = (pos3(ped.into()), pos3(target(self.into())));
                     let mut dir = [f32_of(x(t[0]).fsub_m(o[0])), f32_of(x(t[1]).fsub_m(o[1])), 0.0];
                     vector_normalise(GPtr::from_raw(&mut dir));
-                    let k = fc(0x858CE8);
+                    let k = ONE_AND_A_HALF.get();
                     let ox = f32_of(x(dir[1]).fchs().fmul_m(k));
                     let oy = x(dir[0]).fmul_m(k);
                     let t = pos3(target(self.into()));
@@ -423,7 +427,7 @@ impl TaskComplexKillPedOnFootArmed {
             return v_create_first_sub_task(self.into(), ped);
         }
         let tg = target(self.into());
-        if tg.is_null() || !x(rd::<f32>(tg, 0x540)).fcom(x(fc(0x858B50))).test_parity(0x41) {
+        if tg.is_null() || !x(rd::<f32>(tg, 0x540)).fcom(x(ZERO.get())).test_parity(0x41) {
             return GPtr::NULL;
         }
         let flags = self.ducking_conditions().read();
@@ -462,7 +466,7 @@ impl TaskComplexKillPedOnFootArmed {
                 let dist = st0(vector_magnitude(d.cast()));
                 let d2 = f32_of(dist);
                 let range = rd::<f32>(wi, 4);
-                let half_late = !ge_or_nan(x(range).fmul_m(fc(0x858B8C)), x(d2))
+                let half_late = !ge_or_nan(x(range).fmul_m(HALF.get()), x(d2))
                     && !staying()
                     && now() > self.last_attack_time().read().wrapping_add(2500);
                 let timer_out = !le_or_nan(x(d2), x(fc(0x858B90))) && !staying() && now() > self.shoot_timer().read();
@@ -524,9 +528,9 @@ impl TaskComplexKillPedOnFootArmed {
                     let mut tmp = [0f32; 3];
                     let d = vector_sub(GPtr::from_raw(tmp.as_mut_ptr()).cast(), entity_pos(tg), entity_pos(ped.into()));
                     let dist = st0(vector_magnitude(d.cast()));
-                    if gt(x(rd::<f32>(wi, 4)).fmul_m(fc(0x858B8C)), dist) {
+                    if gt(x(rd::<f32>(wi, 4)).fmul_m(HALF.get()), dist) {
                         let dot = vector_dot_product(tg.byte_add(0x44), GPtr::from_addr(m.ptr().addr() + 0x10));
-                        closing = lt(dot, x(fc(0x858B50))) || now().wrapping_sub(self.last_attack_time().read()) > 2000;
+                        closing = lt(dot, x(ZERO.get())) || now().wrapping_sub(self.last_attack_time().read()) > 2000;
                     }
                 }
                 if self.is_ped_in_leader_firing_line(ped) != 0
@@ -597,7 +601,7 @@ impl TaskComplexKillPedOnFootArmed {
             .fmul_m(rd::<f32>(cp, 8))
             .fadd(x(rd::<f32>(bp, 4)).fmul_m(rd::<f32>(cp, 4)))
             .fadd(x(rd::<f32>(bp, 0)).fmul_m(rd::<f32>(cp, 0)));
-        if le_or_nan(d, x(fc(0x858B50))) {
+        if le_or_nan(d, x(ZERO.get())) {
             return 0;
         }
         vector_difference(bp, entity_pos(ped.into()), lp);
@@ -753,7 +757,7 @@ impl TaskComplexKillPedOnFootArmed {
         if lt(x(dist), x(fc(0x858B3C))) {
             return gun_or_pause(self.into(), Ped::from(ped));
         }
-        let mut lim = x(range).fmul_m(fc(0x858C98));
+        let mut lim = x(range).fmul_m(FOUR_FIFTHS.get());
         if !lt(lim, x(fc(0x858F84))) {
             lim = x(fc(0x858F84));
         }

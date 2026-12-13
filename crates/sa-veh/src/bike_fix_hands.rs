@@ -24,6 +24,7 @@ use sa_core::bindings::matrix_ctor_rw;
 
 use sa_core::field::gf as k;
 use crate::views::Bike;
+use sa_core::rdata::ZERO;
 
 /// A local `CMatrix` (0x48 bytes) with its attach pointer and owner flag zeroed (as the original's
 /// constructor-less stack matrices start).
@@ -119,7 +120,7 @@ pub fn fix_hands_to_bars(bike: GPtr<u8>, ped: Ped) {
     let model = bike_view.model_index().read() as i16;
     let vs = rd::<GPtr<u8>>(model_info(i32::from(model)), 0x5C);
     let mut p = [rd::<f32>(vs, 0x78), rd::<f32>(vs, 0x7C), rd::<f32>(vs, 0x80)];
-    let zero = x(k(0x858B50));
+    let zero = x(ZERO.get());
     // `fcomp 0.0; test ah, 0x44; jp`: taken for a non-zero (or NaN) component
     let nz = |v: f32| x(v).fcom(zero).test_parity(0x44);
     if nz(p[0]) || nz(p[1]) || nz(p[2]) {

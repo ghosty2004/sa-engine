@@ -14,13 +14,12 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 /// Ambient-crime enable flag (script 09D2).
 const AMBIENT_CRIME: usize = 0xB72994;
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 /// The vtable the original stores before calling the event base destructor 0x4AF890.
 const EVENT_BASE_VTBL: u32 = 0x858E68;
 
@@ -383,7 +382,7 @@ fn tail(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) -> GPtr<u8> {
     if !v.is_null() && in_vehicle(ped) {
         wr::<u8>(v, 0x42D, rd::<u8>(v, 0x42D) | 0x80);
     }
-    interesting_events_add(g(INTERESTING_EVENTS), 0x19, ped);
+    interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x19, ped);
     task
 }
 

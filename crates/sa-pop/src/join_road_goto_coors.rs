@@ -17,12 +17,9 @@ use crate::bindings::find_links_to_go_with_these_nodes;
 
 use crate::bindings::remove_one_path_node as auto_pilot_remove_one_path_node;
 use crate::bindings::do_path_search;
+use sa_core::gameinit::THE_PATHS;
 
 
-/// `ThePaths`: the `this` of `RemoveBadStartNode` comes out of the no-CD VM 0xCB73E0 (descriptor 0x155FFEC, called
-/// at 0x156A590 with the flags and EAX saved around it). Evaluated on the exe image (unicorn, 293 instructions, no
-/// write outside the stack): 0x96F050.
-const THE_PATHS_FROM_VM: usize = 0x96F050;
 
 /// `CNodeAddress` "empty" (0x8A5F44, 0xFFFF in the image)
 const EMPTY_NODE_ADDRESS: usize = 0x8A5F44;
@@ -99,7 +96,7 @@ pub fn join_car_with_road_system_goto_coors(veh: Vehicle, coors: GPtr<u32>, _unu
     let empty = g::<u32>(EMPTY_NODE_ADDRESS).read();
     let far = f32::from_bits(0x4974_23FE);
     do_path_search(
-        g(0x96F050),
+        THE_PATHS.ptr().cast(),
         0,
         rd::<f32>(p, 0),
         rd::<f32>(p, 4),
@@ -122,7 +119,7 @@ pub fn join_car_with_road_system_goto_coors(veh: Vehicle, coors: GPtr<u32>, _unu
     );
     let p = entity_pos(veh.into());
     remove_bad_start_node(
-        g(THE_PATHS_FROM_VM),
+        THE_PATHS.ptr().cast(),
         rd::<f32>(p, 0),
         rd::<f32>(p, 4),
         veh.ptr().byte_add(0x3F8).cast(),

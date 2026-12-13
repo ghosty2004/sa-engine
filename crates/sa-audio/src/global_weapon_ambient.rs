@@ -7,6 +7,9 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, wr, x};
+use sa_core::rdata::HALF;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// Function statics: gun shots left, weapon type, delay, state, last time and its guard word.
 const GUN_SHOTS: usize = 0xB61318;
@@ -28,9 +31,6 @@ const WATERFALL_2: usize = 0xB61328;
 const TIME_MS: usize = 0xB7CB84;
 const FRAME_COUNTER: usize = 0xB7CB4C;
 const WEATHER_REGION: usize = 0xC81314;
-/// `TheCamera` matrix pointer (+0x14) and placement position (+4)
-const CAMERA_MATRIX: usize = 0xB6F03C;
-const CAMERA_PLACEMENT_POS: usize = 0xB6F02C;
 
 use sa_world::bindings::ae_random_int;
 use crate::bindings::sm_request_new_sound;
@@ -65,8 +65,8 @@ use sa_render::weather::FOGGYNESS_SF;
 
 /// `TheCamera`'s position (matrix +0x30, or the placement position without a matrix).
 fn camera_pos() -> GPtr<u8> {
-    let m = r32(CAMERA_MATRIX);
-    if m == 0 { gp(CAMERA_PLACEMENT_POS) } else { gp(m as usize + 0x30) }
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
+    if m == 0 { CAM_VECTOR.ptr().cast() } else { gp(m as usize + 0x30) }
 }
 
 /// `Initialise(slot, sfx, this, *pos, volume, 1, 1, 1, 0, 0, 0, 0)`, +0x1C = `s1c`, +0x18 = `s18`, word +0x56
@@ -185,7 +185,7 @@ impl AeGlobalWeaponAudioEntity {
                     }
                 } else if region != 4 {
                     let fog = x(FOGGYNESS_SF.get());
-                    if !fog.fcom(x(f32::from_bits(r32(0x858B8C)))).test_any(1) && r32(FRAME_COUNTER) & 0x3FF == 0 {
+                    if !fog.fcom(x(f32::from_bits(HALF.ptr().cast::<u32>().read()))).test_any(1) && r32(FRAME_COUNTER) & 0x3FF == 0 {
                         let mut tmp = [0u32; 3];
                         let d = vector_sub(GPtr::from_raw(tmp.as_mut_ptr().cast::<u8>()), camera_pos(), gp(FOG_HORN_0));
                         let m = X87::from_f64_exact(vector_magnitude_sqr(d.cast::<u8>()).to_f64());

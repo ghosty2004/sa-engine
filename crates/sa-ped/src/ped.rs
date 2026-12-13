@@ -25,6 +25,7 @@ use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::shared_globals::REPLAY_MODE;
 
 const _: () = assert!(sa_core::layouts::size::CPed == 0x79C);
 
@@ -950,7 +951,7 @@ pub fn set_ped_state(this: GPtr<u8>, s: i32) {
 #[hook(addr = 0x5E52E0, conv = thiscall, name = "CPed::CalculateNewOrientation", expect = "80 3D 88 30 A4 00 01", this = "CPed")]
 pub fn calculate_new_orientation(this: GPtr<u8>) {
     let ped = Ped::from(this);
-    if g::<u8>(0xA43088).read() == 1 || !can_look(this) {
+    if REPLAY_MODE.get() == 1 || !can_look(this) {
         return;
     }
     set_orientation(this, f32::from_bits(0), f32::from_bits(0), f32::from_bits(ped.current_rotation().bits().read()));

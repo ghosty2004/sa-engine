@@ -39,6 +39,7 @@ use sa_core::bindings::matrix_assign;
 use sa_world::bindings::stand_still_ctor;
 use crate::views::PedShelterAttractor;
 use sa_core::views::Entity;
+use sa_core::rdata::ONE_OVER_32767;
 orig! {
     /// CRT `sprintf(buf, fmt)` (0x821BB5; the script name is the format)
     fn crt_sprintf(buf: GPtr<u8>, fmt: GPtr<u8>) -> i32 = cdecl 0x821BB5 => unported;
@@ -64,8 +65,6 @@ orig! {
 
 /// `CPedAttractor::ms_tasks` (`std::vector<CTask*>`: first 0xC09860, last 0xC09864, end 0xC09868)
 const MS_TASKS: usize = 0xC0985C;
-/// The `1 / RAND_MAX` float the random deltas scale by
-const INV_RAND_MAX: usize = 0x858C7C;
 /// `PEDMOVE_WALK`
 const MOVE_WALK: u32 = 4;
 
@@ -277,7 +276,7 @@ impl PedAttractor {
         let d = rd::<f32>(self.ptr(), off);
         let lo = x(d).fchs().to_f32();
         let r = at_site(rand_ret, rand);
-        let a = xi(r).fmul_m(g::<f32>(INV_RAND_MAX).read());
+        let a = xi(r).fmul_m(ONE_OVER_32767.get());
         let b = x(d).fsub_m(lo);
         a.fmul(b).fadd_m(lo)
     }

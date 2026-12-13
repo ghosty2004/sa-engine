@@ -7,6 +7,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use super::common::{find_player_vehicle, g, rd};
+use sa_core::shared_globals::FIRE_MANAGER;
 
 sa_core::globals! {
     list GLOBALS;
@@ -25,7 +26,6 @@ const CURR_LEVEL: usize = 0xB7290C;
 const CURR_AREA: usize = 0xB7_2914;
 /// `TheCamera`, `gFireManager`, `AudioEngine`
 const THE_CAMERA: usize = 0xB6F028;
-const FIRE_MANAGER: usize = 0xB71F80;
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `FrontEndMenuManager.m_nSfxVolume` / `m_nRadioVolume` (u8)
 const SFX_VOLUME: usize = 0xBA6797;
@@ -122,7 +122,7 @@ pub fn finish_playback() {
     camera_fade(cam, f32::from_bits(0), 0);
     camera_process_fade(cam);
     camera_fade(cam, f32::from_bits(0x3F80_0000), 1);
-    fire_manager_create_all_fx_systems(GPtr::from_addr(FIRE_MANAGER));
+    fire_manager_create_all_fx_systems(FIRE_MANAGER.ptr().cast());
     let ae = GPtr::from_addr(AUDIO_ENGINE);
     audio_set_effects_master_volume(ae, u32::from(g::<u8>(SFX_VOLUME).read()));
     audio_set_music_master_volume(ae, u32::from(g::<u8>(RADIO_VOLUME).read()));
@@ -314,7 +314,7 @@ pub fn trigger_playback(mode: u32, x: f32, y: f32, z: f32, keep_scene: u32) {
     weapon_effects_clear_cross_hairs();
     explosion_clear_all();
     plane_banners_init();
-    fire_manager_destroy_all_fx_systems(GPtr::from_addr(FIRE_MANAGER));
+    fire_manager_destroy_all_fx_systems(FIRE_MANAGER.ptr().cast());
     let cam = GPtr::from_addr(THE_CAMERA);
     camera_restore(cam);
     draw_set_fov(70.0);

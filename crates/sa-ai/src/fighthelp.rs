@@ -21,6 +21,13 @@ use crate::be_hit::melee_combos;
 use crate::common::*;
 use sa_core::view::View;
 use sa_anim::manager::assoc_group;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_AND_A_HALF;
 
 /// The fight anim callback (`FUN_0061dae0`), passed as the original address.
 const FIGHT_ANIM_CB: u32 = 0x61DAE0;
@@ -217,7 +224,7 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
             if rd::<u8>(this, 0x25) == 3 {
                 let a = rd::<GPtr<u8>>(this, 0x1C);
                 // fcomp [0.0]; test ah, 0x44; jnp: skipped only when the time equals 0
-                if x(rd::<f32>(a, 0x20)).fcom(x(c(0x858B50))).test_parity(0x44) {
+                if x(rd::<f32>(a, 0x20)).fcom(x(ZERO.get())).test_parity(0x44) {
                     let t = g::<u32>(combo(rd::<i8>(this, 0x24), 0x44)).read();
                     anim_set_current_time(a, f32::from_bits(t));
                 }
@@ -306,7 +313,7 @@ fn start_anim_idle(this: GPtr<u8>, ped: Ped) {
         wr::<GPtr<u8>>(this, 0x20, a);
         anim_set_delete_callback(a, FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     } else if !x(rd::<f32>(idle, 0x18)).fcom(x(c(0x858624))).test_parity(5)
-        && !x(rd::<f32>(idle, 0x1C)).fcom(x(c(0x858B50))).test_parity(0x41)
+        && !x(rd::<f32>(idle, 0x1C)).fcom(x(ZERO.get())).test_parity(0x41)
     {
         // blend amount < 1.0 and blend delta <= 0.0 (each `jp` leaves on NaN)
         let clump = ped.rw_object().bits().read();
@@ -539,7 +546,7 @@ fn strike_entity(
     let mut r = f32_of(x(rd::<f32>(col, 0x24)).fadd_m(radius(k)));
     let eligible = if !p.is_null() {
         if hit_level(k) >= 4 {
-            r = f32_of(x(radius(k)).fmul_m(c(0x858B8C)).fadd_m(r));
+            r = f32_of(x(radius(k)).fmul_m(HALF.get()).fadd_m(r));
         }
         rd::<u8>(p, 0x1C) & 1 != 0
             || ped_is_alive(p) as u8 == 0
@@ -610,7 +617,7 @@ fn strike_entity(
                 return;
             }
             let mat = ped.matrix().get();
-            let f15 = c(0x858CE8);
+            let f15 = ONE_AND_A_HALF.get();
             let z15 = x(mat.forward().z().read()).fmul_m(f15);
             let y15 = x(mat.forward().y().read()).fmul_m(f15);
             let x15 = x(mat.forward().x().read()).fmul_m(f15);
@@ -760,10 +767,10 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
             let ndx = x(rd::<f32>(qp, 0)).fsub_m(rd::<f32>(pp, 0)).fchs();
             let a = ndx.fpatan(dy);
             let mut diff = a.fsub_m(ped.current_rotation().read());
-            if !diff.fcom(x(c(0x858CB8))).test_any(0x41) {
-                diff = diff.fsub_m(c(0x858CBC));
+            if !diff.fcom(x(PI.get())).test_any(0x41) {
+                diff = diff.fsub_m(TWO_PI.get());
             } else if !diff.fcom(x(c(0x858CC0))).test_parity(5) {
-                diff = diff.fadd_m(c(0x858CBC));
+                diff = diff.fadd_m(TWO_PI.get());
             }
             let ad = fabs(diff);
             if !ad.fcom(x(best_abs)).test_parity(5) {
@@ -790,9 +797,9 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
 pub fn fight_choose_attack_ai(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     let f = combo_flags(this, ped.into());
     let rv = at_site(0x624A71, rand);
-    let r = xi(rv).fmul_m(c(0x858C7C));
+    let r = xi(rv).fmul_m(ONE_OVER_32767.get());
     let r32 = f32_of(r);
-    if !r.fcom(x(c(0x858C98))).test_any(0x41) && f & 2 != 0 {
+    if !r.fcom(x(FOUR_FIFTHS.get())).test_any(0x41) && f & 2 != 0 {
         let t = rd::<GPtr<u8>>(this, 0x18);
         let wanted_target = f & 0x40 != 0
             && !t.is_null()
@@ -806,7 +813,7 @@ pub fn fight_choose_attack_ai(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
     } else if fight_61d6f0(this, ped) != 0 && f & 4 != 0 {
         return 3;
     }
-    if !x(r32).fcom(x(c(0x858B8C))).test_any(0x41) && f & 1 != 0 {
+    if !x(r32).fcom(x(HALF.get())).test_any(0x41) && f & 1 != 0 {
         return 1;
     }
     0

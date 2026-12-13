@@ -34,6 +34,7 @@ use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
 use crate::views::TaskComplexScreamInCarThenLeave;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -49,8 +50,6 @@ orig! {
     }
 }
 
-/// 0.0
-const ZERO: usize = 0x858B50;
 
 #[hook]
 impl TaskComplexDestroyCar {
@@ -63,7 +62,7 @@ impl TaskComplexDestroyCar {
            route = "L2", hazards = "heap-writes", recs = "carjack")]
     pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
         let v = self.vehicle_to_destroy().get();
-        if v.is_null() || matches!(x(v.health().read()).fcom(x(g::<f32>(ZERO).read())), Cmp::Less | Cmp::Equal) {
+        if v.is_null() || matches!(x(v.health().read()).fcom(x(ZERO.get())), Cmp::Less | Cmp::Equal) {
             return GPtr::NULL;
         }
         if self.needs_to_create_first_sub_task().read_raw() != 0 {

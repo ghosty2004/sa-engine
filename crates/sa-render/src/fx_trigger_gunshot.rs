@@ -19,6 +19,7 @@ use crate::bindings::fx_rw_matrix_destroy;
 use sa_world::world::common::CAM_VECTOR;
 use sa_core::views::Entity;
 use sa_core::view::View;
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// `g_fxMan` (0xA9AE80); the effect names "gunflash" (0x85A728) and "gunsmoke" (0x85A71C).
 const FX_MAN: usize = 0xA9_AE80;
@@ -38,7 +39,7 @@ const GUNSMOKE: u32 = 0x85_A71C;
        route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "creates FX systems from the FX pools")]
 pub fn fx_trigger_gunshot(this: GPtr<u8>, entity: Entity, origin: GPtr<u8>, target: GPtr<u8>, gunflash: u32) {
-    let m = g::<u32>(0xB6_F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = X87::from_f32(rd::<f32>(cam, 0)).fsub_m(rd::<f32>(origin, 0));
     let dy = X87::from_f32(rd::<f32>(cam, 4)).fsub_m(rd::<f32>(origin, 4));

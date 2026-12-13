@@ -13,6 +13,8 @@ use crate::common::{
 use sa_core::rdata;
 use crate::views::Fx;
 use sa_core::views::Vector;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_FIFTH;
 
 sa_core::globals! {
     list GLOBALS;
@@ -87,14 +89,14 @@ impl Fx {
             let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
             fx_add_particle(sys, pos, vp, 0.0f32.to_bits(), mp, (-1.0f32).to_bits(), light, f32::from_bits(0x3F19_999A), 0);
         }
-        let h = g::<f32>(0x85_8B8C).read();
+        let h = HALF.get();
         let hz = x(dir_vector.z().read()).fmul_m(h).to_f32();
         let mut p = [
             x(dir_vector.x().read()).fmul_m(h).fadd_m(pos_vector.x().read()).to_f32(),
             x(dir_vector.y().read()).fmul_m(h).fadd_m(pos_vector.y().read()).to_f32(),
             x(hz).fadd_m(pos_vector.z().read()).to_f32(),
         ];
-        let (kj, kk) = (g::<f32>(0x85_8CC4).read(), g::<f32>(0x85_8B1C).read());
+        let (kj, kk) = (ONE_FIFTH.get(), g::<f32>(0x85_8B1C).read());
         p[0] = frac(0x49_ECDF).fmul_m(kj).fsub_m(kk).fadd_m(p[0]).to_f32();
         let r6 = rand_at(0x49_ED0E) % 10000;
         let n = self.randomizer().read().wrapping_add(1);

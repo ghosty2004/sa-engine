@@ -20,6 +20,7 @@ use sa_world::bindings::get_at_direction;
 use sa_world::bindings::get_right_direction;
 use crate::bindings::player_no_rain;
 use sa_world::bindings::rw_im3d_end;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -225,8 +226,6 @@ const CORONA_TEX_STAR: usize = 0xC3_E000;
 const CORONA_TEX_MOON: usize = 0xC3_E008;
 const MOON_MASK_TEX: usize = 0xC6_AA74;
 const CLOUD_TEX: usize = 0xC6_AA78;
-/// `TheCamera.m_matrix` (CMatrix*).
-const CAM_MATRIX: usize = 0xB6_F03C;
 /// The R* logo star tables (9 floats each, `.data`): y and z offsets, sizes.
 const STAR_Y: usize = 0x8D_55EC;
 const STAR_Z: usize = 0x8D_5610;
@@ -460,7 +459,7 @@ pub fn clouds_render() {
     let cg = ftol32(xi(i32::from(LOW_CLOUDS_GREEN.get())).fmul(inv)) as u8;
     let cb = ftol32(xi(i32::from(LOW_CLOUDS_BLUE.get())).fmul(inv)) as u8;
     rs(1, raster_of(CLOUD_TEX));
-    let m = g::<GPtr<u8>>(CAM_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let roll = if m.is_null() {
         x(0.0)
     } else {
@@ -604,7 +603,7 @@ orig! {
        recs = "grove-walk",
        note = "FSIN/FCOS of the camera heading only without a camera matrix; fills TempBufferVertices/indices through SetUpOneSkyPoly and flushes through CBrightLights::RenderOutGeometryBuffer")]
 pub fn render_sky_polys() {
-    let m = g::<GPtr<u8>>(CAM_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let mut n = [0u32; 3];
     if m.is_null() {
         let hd = CAM_HEADING.get();

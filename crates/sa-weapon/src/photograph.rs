@@ -12,6 +12,12 @@ use sa_core::bindings::{calc_screen_coors, ped_get_bone_position, vector_normali
 use sa_world::bindings::{fx_create_system, stats_increment_stat};
 use sa_world::views::{Object, ObjectFlags, Ped, PedFlags2};
 use sa_world::world::common::{cam_pos, entity_pos};
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::ONE_HUNDRED_TWENTY_FIVE;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 orig! {
     /// `CPickups::PictureTaken()` (0x456A70)
@@ -23,16 +29,9 @@ orig! {
 /// `maximumHeight` (0xC17044 / 0xC17048).
 const FX_MAN: usize = 0xA9_AE80;
 const CAMFLASH: usize = 0x87_2C24;
-const ACTIVE_CAM: usize = 0xB6_F081;
 const CAM_MODE: usize = 0xB6_F1A8;
 const CAM_VEC: usize = 0xB6_F9AC;
-const SCREEN_W: usize = 0xC1_7044;
-const SCREEN_H: usize = 0xC1_7048;
-/// 125.0 (0x865038), 0.1 (0x858B1C), 0.9 (0x858C20), 1.5 (0x858CE8).
-const K_RANGE: usize = 0x86_5038;
 const K_LO: usize = 0x85_8B1C;
-const K_HI: usize = 0x85_8C20;
-const K_BACK: usize = 0x85_8CE8;
 
 
 /// `sqrt((dz*dz + dy*dy) + dx*dx)` of `p - TheCamera.pos` below 125 (NaN fails).
@@ -41,7 +40,7 @@ fn near_camera(p: GPtr<f32>) -> bool {
     let d = |o: isize| x(p.byte_add(o).read()).fsub_m(c.byte_add(o).read());
     let (dx, dy, dz) = (d(0), d(4), d(8));
     let r = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
-    !r.fcom(x(gf(K_RANGE))).test_parity(0x05)
+    !r.fcom(x(ONE_HUNDRED_TWENTY_FIVE.get())).test_parity(0x05)
 }
 
 /// `CSprite::CalcScreenCoors(p, &s, &w, &h, false, true)` succeeds and `0.1 * W < s.x < 0.9 * W`,
@@ -56,9 +55,9 @@ fn in_frame(p: GPtr<f32>) -> bool {
     }
     let inside = |size: usize, v: f32| {
         let n = xi(g::<i32>(size).read());
-        !n.fmul_m(gf(K_LO)).fcom(x(v)).test_parity(0x05) && !x(v).fcom(n.fmul_m(gf(K_HI))).test_parity(0x05)
+        !n.fmul_m(gf(K_LO)).fcom(x(v)).test_parity(0x05) && !x(v).fcom(n.fmul_m(NINE_TENTHS.get())).test_parity(0x05)
     };
-    inside(SCREEN_W, s[0]) && inside(SCREEN_H, s[1])
+    inside(RS_MAXIMUM_WIDTH.ptr().addr(), s[0]) && inside(RS_MAXIMUM_HEIGHT.ptr().addr(), s[1])
 }
 
 /// The line `TheCamera.pos + 2 * v` (0xB6F9AC, `fadd st0, st0`) to `end` (flags 1,1,1,1,1,1,0,0) is clear or
@@ -118,7 +117,7 @@ pub fn weapon_take_photograph(_this: GPtr<u8>, _owner: GPtr<u8>, point: GPtr<u8>
             fx_play_and_kill(fx);
         }
     }
-    let n = usize::from(g::<u8>(ACTIVE_CAM).read());
+    let n = usize::from(CAMERA_ACTIVE_CAM.get());
     if g::<i16>(CAM_MODE + n * 0x238).read() != 0x2E {
         return 0;
     }
@@ -143,7 +142,7 @@ pub fn weapon_take_photograph(_this: GPtr<u8>, _owner: GPtr<u8>, point: GPtr<u8>
         }
         vector_normalise(GPtr::from_raw(&mut dir as *mut [f32; 3]));
         for (h, d) in head.iter_mut().zip(dir) {
-            let d = x(d).fmul_m(gf(K_BACK)).to_f32();
+            let d = x(d).fmul_m(ONE_AND_A_HALF.get()).to_f32();
             *h = x(*h).fadd_m(d).to_f32();
         }
         if camera_sees(&mut head, ped) {

@@ -13,6 +13,7 @@ use sa_math::x87::X87;
 use crate::common::{ftol32, jp5, model_info, rand_at, rand_frac, rd, xi};
 
 use crate::population::{CURRENT_WORLD_ZONE, NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
+use sa_core::shared_globals::WEEKDAY;
 
 
 pub const PERC_ROWS: usize = 12 * 2 * 20;
@@ -305,8 +306,6 @@ sa_core::orig! {
     pub fn update_area_dodgyness_call() = cdecl 0x610560 => update_area_dodgyness;
 }
 
-/// `CClock::CurrentDay` (0x0B7014E; 1 = Sunday)
-const CLOCK_CURRENT_DAY: usize = 0xB7014E;
 
 /// `CPopCycle::Update()` (0x610BF0): time of week (jump table 0x610D0C: days 0/7 weekend, Sunday
 /// weekend until 20h, Friday... day 6 weekend from 20h), time index `hour / 2`, the zone info of the
@@ -314,7 +313,7 @@ const CLOCK_CURRENT_DAY: usize = 0xB7014E;
 /// dodgyness, and the gang-area flag (gang strengths summed > 20).
 #[hook(addr = 0x610BF0, conv = cdecl, name = "CPopCycle::Update", expect = "0F B6 05 4E 01 B7 00")]
 pub fn update() {
-    let day = crate::common::g::<u8>(CLOCK_CURRENT_DAY).read();
+    let day = crate::common::g::<u8>(WEEKDAY.ptr().addr()).read();
     let hour = sa_core::light::CLOCK_HOURS.get();
     match day {
         0 | 7 => CURRENT_TIME_OF_WEEK.set(1),

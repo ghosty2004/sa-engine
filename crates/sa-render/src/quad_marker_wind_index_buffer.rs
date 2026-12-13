@@ -22,6 +22,7 @@ use sa_world::world::common::CAM_VECTOR;
 use crate::views::D3dIndexDataBuffer;
 use sa_core::views::Entity;
 pub use sa_core::shared_globals::WIND_NUMBER;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -59,7 +60,7 @@ pub fn wind_modifiers_register_one(px: f32, py: f32, pz: f32, ty: u32, power: u3
     if n >= 0x10 {
         return;
     }
-    let m = gp::<u32>(0xB6_F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() };
     let dx = X87::from_f32(px).fsub_m(rd::<f32>(cam, 0));
     let dy = X87::from_f32(py).fsub_m(rd::<f32>(cam, 4));

@@ -19,6 +19,10 @@ use sa_pop::bindings::add_ped as population_add_ped;
 use sa_pop::bindings::pdm_call as population_ped_creation_dist_multiplier;
 use sa_pop::bindings::population_remove_ped;
 use crate::views::TaskManager;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTH;
 use sa_world::bindings::{
     be_in_group_ctor, camera_is_sphere_visible, choose_gang_occupation, find_ground_z_for_3d_coord,
     is_position_clear_for_ped, membership_add_follower, ped_groups_add_group, placeable_set_posn, set_clump_alpha,
@@ -182,16 +186,12 @@ pub fn place_formation_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPt
 /// The chat group task allocator (0xC09910), 2pi (0x858CBC), 0.5 (0x858B8C), 1 / 32767 (0x858C7C), 0.4 (0x858EE8),
 /// 0.2 (0x858CC4).
 const CHAT_ALLOCATOR: usize = 0xC09910;
-const K_TWO_PI: usize = 0x858CBC;
-const K_HALF: usize = 0x858B8C;
-const K_INV_RAND_MAX: usize = 0x858C7C;
 const K_JITTER: usize = 0x858EE8;
-const K_JITTER_HALF: usize = 0x858CC4;
 
 /// `(rand() / 32767 * 0.4 - 0.2) * scale`, the rand call returning to `site`.
 fn chat_jitter(site: u32, scale: f32) -> X87 {
-    xi(rand_at(site)).fmul_m(g::<f32>(K_INV_RAND_MAX).read()).fmul_m(g::<f32>(K_JITTER).read())
-        .fsub_m(g::<f32>(K_JITTER_HALF).read()).fmul_m(scale)
+    xi(rand_at(site)).fmul_m(ONE_OVER_32767.get()).fmul_m(g::<f32>(K_JITTER).read())
+        .fsub_m(ONE_FIFTH.get()).fmul_m(scale)
 }
 
 /// `CPedGroupPlacer::PlaceChatGroup(ePedType, uint32 numOfPeds, const CVector& origin,
@@ -222,10 +222,10 @@ pub fn place_chat_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u8>
     if group < 0 {
         return 0;
     }
-    let step80 = xi(n).fdivr_m(g::<f32>(K_TWO_PI).read());
+    let step80 = xi(n).fdivr_m(TWO_PI.get());
     let step = step80.to_f32();
     let one = g::<f32>(K_ONE).read();
-    let r = step80.fcos().fsubr_m(one).fdivr_m(g::<f32>(K_HALF).read()).fsqrt().to_f32();
+    let r = step80.fcos().fsubr_m(one).fdivr_m(HALF.get()).fsqrt().to_f32();
     if seen_near_player(origin, r) {
         return 0;
     }

@@ -17,6 +17,20 @@ use sa_ped::players::{player_in_focus, players};
 use sa_world::world::cworld::PLAYER_IN_FOCUS;
 
 use crate::common::{f32_of, ftol32, g, rd, x, xi};
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_render::globals::PHOTO_CAMERA_EFFECT;
+use sa_pop::globals::CHAIR_MULT_Y;
+use sa_pop::globals::CHAIR_MULT_X;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::shared_globals::WEEKDAY;
+use sa_core::light::CLOCK_MINUTES;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
+use sa_stream::shared::TXD_POOL;
 
 /// No globals of its own (the `CHud` statics it writes are addressed directly).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -24,9 +38,6 @@ pub const GLOBALS: &[GlobalDesc] = &[];
 // Foreign globals (read / written by address).
 /// `CWorld::Players[1].m_pPed`
 const PLAYER2_PED: usize = 0xB7CF28;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// `CTimer::ms_fTimeStep`, `CTimer::m_snTimeInMilliseconds`
 const TIME_STEP: usize = 0xB7CB5C;
 const TIME_MS: usize = 0xB7CB84;
@@ -38,37 +49,17 @@ const LAST_BREATH_TIME: usize = 0xBAA3FC;
 const WEAPON_MACHINE: usize = 0xBAA404;
 const SCORE_MACHINE: usize = 0xBAA424;
 const ENERGY_MACHINE: usize = 0xBAA434;
-/// `CClock::ms_nGameClockHours` / `ms_nGameClockMinutes` (bytes), `CClock::CurrentDay` (byte)
-const CLOCK_HOURS: usize = 0xB70153;
-const CLOCK_MINUTES: usize = 0xB70152;
-const CLOCK_DAY: usize = 0xB7014E;
 /// `HudColour` (`CHudColours`)
 const HUD_COLOUR: usize = 0xBAB22C;
-/// `TheText` (`CText`)
-const THE_TEXT: usize = 0xC1B340;
-/// `FrontEndMenuManager`
-const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
 /// `gString`
 const G_STRING: usize = 0xB71670;
-/// `CReplay::Mode`, `TheCamera.m_bWideScreenOn` (byte 0xB6F065)
-const REPLAY_MODE: usize = 0xA43088;
-const WIDE_SCREEN_ON: usize = 0xB6F065;
-/// `TheCamera.m_nActiveCam` (byte), `TheCamera.m_aCams[i].m_nMode` (u16, stride 0x238), `TheCamera` +0x58
-/// (byte 0xB6F080, gr `m_bTransitionState`)
-const CAMERA_ACTIVE_CAM: usize = 0xB6F081;
 const CAM_MODE: usize = 0xB6F1A8;
 const CAMERA_TRANSITION_STATE: usize = 0xB6F080;
-/// `CCamera::m_f3rdPersonCHairMultX` / `MultY`
-const CHAIR_MULT_X: usize = 0xB6EC14;
-const CHAIR_MULT_Y: usize = 0xB6EC10;
-/// `CTheScripts::bDrawCrossHair` (int)
-const SCRIPTS_DRAW_CROSS_HAIR: usize = 0xA44490;
 /// `CHud::Sprites[1]` (crosshair quarter), `Sprites[2].m_pTexture` (dword 0xBAB204)
 const SPRITE_CROSSHAIR: usize = 0xBAB200;
 const SPRITE2_TEXTURE: usize = 0xBAB204;
 /// `CModelInfo::ms_modelInfoPtrs`, `CTxdStore::ms_pTxdPool`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-const TXD_POOL: usize = 0xC8800C;
 /// `CStats` float tables `DrawVitalStats` reads for the weapon skill row (0xB78EB4 + 4k, 0xB78F40 + 4(k - 0x45))
 const STAT_TABLE_A: u32 = 0xB78EB4;
 const STAT_TABLE_B: u32 = 0xB78F40;
@@ -167,11 +158,11 @@ use sa_math::fpu::fbits as k;
 use sa_core::field::gr8 as b;
 
 fn max_w() -> X87 {
-    xi(g::<i32>(RS_MAX_WIDTH).read())
+    xi(RS_MAXIMUM_WIDTH.get())
 }
 
 fn max_h() -> X87 {
-    xi(g::<i32>(RS_MAX_HEIGHT).read())
+    xi(RS_MAXIMUM_HEIGHT.get())
 }
 
 /// A local buffer as a game pointer (the original's stack temporaries).
@@ -421,8 +412,8 @@ pub fn draw_player_info() {
         font_set_right_justify_wrap(f32::from_bits(0));
         font_set_edge(2);
         font_set_drop_color(rgba(0, 0, 0, 0xFF));
-        let minutes = i32::from(b(CLOCK_MINUTES));
-        let hours = i32::from(b(CLOCK_HOURS));
+        let minutes = i32::from(CLOCK_MINUTES.get());
+        let hours = i32::from(CLOCK_HOURS.get());
         // With the clock off the format is empty: the clock prints as an empty string.
         let mut no_fmt = [0u8; 12];
         let fmt = if !sa_core::options::enabled(sa_core::options::Feature::Clock) {
@@ -585,7 +576,7 @@ fn ammo_pos(yc: u32, focus: Option<u8>) -> (i32, i32) {
 
 /// The camera mode of the active camera (u16 at `0xB6F1A8 + 0x238 * activeCam`).
 fn cam_mode() -> u16 {
-    g::<u16>(CAM_MODE + usize::from(b(CAMERA_ACTIVE_CAM)) * 0x238).read()
+    g::<u16>(CAM_MODE + usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238).read()
 }
 
 /// A `CRect` {left, bottom, right, top} drawn with `Sprites[1]` in white.
@@ -660,7 +651,7 @@ pub fn draw_cross_hairs() {
             }
         }
     }
-    if !a && !bflag && g::<i32>(SCRIPTS_DRAW_CROSS_HAIR).read() == 0 {
+    if !a && !bflag && PHOTO_CAMERA_EFFECT.get() == 0 {
         return;
     }
     rw_render_state_set(9, 2);
@@ -668,8 +659,8 @@ pub fn draw_cross_hairs() {
     let mode = cam_mode();
     if bflag && matches!(mode, 0x35 | 0x37 | 0x41) {
         // radius crosshair (0x58E24A)
-        let cx = f32_of(max_w().fmul_m(g::<f32>(CHAIR_MULT_X).read()));
-        let cy = f32_of(max_h().fmul_m(g::<f32>(CHAIR_MULT_Y).read()));
+        let cx = f32_of(max_w().fmul_m(CHAIR_MULT_X.get()));
+        let cy = f32_of(max_h().fmul_m(CHAIR_MULT_Y.get()));
         let r = X87::from_f64_exact(player_ped_get_weapon_radius_on_screen_st0(ped));
         let rf = f32_of(r);
         if !r.fcom(x(k(K_0_2))).test_parity(0x44) {
@@ -700,12 +691,12 @@ pub fn draw_cross_hairs() {
         let t2 = f32_of(x(t1).fadd_m(sy_f));
         crosshair_quarter(l1, b1, r1, t2);
         crosshair_quarter(l2, b1, r1, t2);
-    } else if g::<i32>(SCRIPTS_DRAW_CROSS_HAIR).read() != 2 && matches!(mode, 0x22 | 0x2A | 0x29 | 0x2D) {
+    } else if PHOTO_CAMERA_EFFECT.get() != 2 && matches!(mode, 0x22 | 0x2A | 0x29 | 0x2D) {
         // fixed centred crosshair (0x58E4DF)
-        let w2 = half(g::<i32>(RS_MAX_WIDTH).read());
+        let w2 = half(RS_MAXIMUM_WIDTH.get());
         let sx = max_w().fmul_m(k(K_1_640)).fmul_m(k(K_64));
         let sx_f = f32_of(sx);
-        let h2 = half(g::<i32>(RS_MAX_HEIGHT).read());
+        let h2 = half(RS_MAXIMUM_HEIGHT.get());
         let sy = max_h().fmul_m(k(K_1_448)).fmul_m(k(K_64));
         let sy_f = f32_of(sy);
         let l = f32_of(xi(w2).fsub(sx.fmul_m(k(K_HALF))));
@@ -726,7 +717,7 @@ pub fn draw_cross_hairs() {
         let wt1 = weapon_type(find_player_ped(-1));
         if wt1 != 0x2B
             && weapon_type(find_player_ped(-1)) != 0x22
-            && g::<i32>(SCRIPTS_DRAW_CROSS_HAIR).read() != 2
+            && PHOTO_CAMERA_EFFECT.get() != 2
         {
             if !matches!(cam_mode(), 8 | 0x10 | 0x28 | 0x33 | 0x34) {
                 draw_cross_hairs_end();
@@ -740,7 +731,7 @@ pub fn draw_cross_hairs() {
             ox = f32_of(sxv.fmul_m(k(K_20)));
             oy = f32_of(syv.fmul_m(k(K_20)));
         } else {
-            if weapon_type(find_player_ped(-1)) != 0x2B && g::<i32>(SCRIPTS_DRAW_CROSS_HAIR).read() != 2 {
+            if weapon_type(find_player_ped(-1)) != 0x2B && PHOTO_CAMERA_EFFECT.get() != 2 {
                 hx = f32_of(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_210)));
                 hy = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_210)));
             } else {
@@ -757,7 +748,7 @@ pub fn draw_cross_hairs() {
             }
             let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS.wrapping_add((model as usize).wrapping_mul(4))).read();
             let t = i32::from(rd::<i16>(mi, 0xA));
-            let pool = g::<GPtr<u8>>(TXD_POOL).read();
+            let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
             let flags = rd::<GPtr<u8>>(pool, 4);
             // `black_box`: the null read must stay a real read (the original faults there), not be
             // optimised on the assumption that it cannot happen
@@ -785,14 +776,14 @@ pub fn draw_cross_hairs() {
         let hhy = f32_of(x(hy).fmul_m(k(K_HALF)));
         let hhx = f32_of(x(hx).fmul_m(k(K_HALF)));
         for (ux, vy) in [(0u32, 0u32), (1, 0), (0, 1), (1, 1)] {
-            let h2 = half(g::<i32>(RS_MAX_HEIGHT).read());
+            let h2 = half(RS_MAXIMUM_HEIGHT.get());
             let yv = if vy == 0 {
                 xi(h2).fsub_m(hhy).fsub_m(oy)
             } else {
                 xi(h2).fadd_m(hhy).fadd_m(oy)
             };
             let py = f32_of(yv);
-            let w2 = half(g::<i32>(RS_MAX_WIDTH).read());
+            let w2 = half(RS_MAXIMUM_WIDTH.get());
             let xv = if ux == 0 {
                 xi(w2).fsub_m(hhx).fsub_m(ox)
             } else {
@@ -830,7 +821,7 @@ fn draw_cross_hairs_end() {
 /// One label of the stats box: `PrintString(XL, (float)(i16)y, TheText.Get(key))`; returns `yF`.
 fn vital_label(xl: f32, y: i32, key: usize) -> f32 {
     let yf = f32_of(xi(i32::from(y as i16)));
-    let text = text_get(g(THE_TEXT), g(key));
+    let text = text_get(THE_TEXT.ptr().cast(), g(key));
     font_print_string(xl, yf, text);
     yf
 }
@@ -869,7 +860,7 @@ fn vital_advance(yf: f32) -> i32 {
 /// 3. gta-reversed has no body. Every value as the bytes compute it; `GetTaskSwim` is called twice.
 #[hook(addr = 0x589650, conv = cdecl, name = "CHud::DrawVitalStats", expect = "A0 88 30 A4 00")]
 pub fn draw_vital_stats() {
-    if b(REPLAY_MODE) == 1 || b(WIDE_SCREEN_ON) != 0 {
+    if REPLAY_MODE.get() == 1 || CAMERA_WIDE_SCREEN_ON.get() != 0 {
         return;
     }
     let mut wt = weapon_type(find_player_ped(-1)) as i32;
@@ -897,7 +888,7 @@ pub fn draw_vital_stats() {
     let bottom = f32_of(hy.fmul_m(k(K_127)).fadd(t));
     let back = rgba(0, 0, 0, 0xBE);
     let mut rect = [k(FORTY_BITS), bottom, right, top];
-    draw_window_call(g(FRONT_END_MENU_MANAGER), local(&mut rect).cast(), g(STR_FEH_STA), 0, back, 0, 1);
+    draw_window_call(FRONT_END_MENU_MANAGER.ptr().cast(), local(&mut rect).cast(), g(STR_FEH_STA), 0, back, 0, 1);
     let hv = max_h();
     let hy = x(k(K_1_448)).fmul(hv);
     let t = x(k(K_140)).fmul(hy).fsubr(hv);
@@ -964,8 +955,8 @@ pub fn draw_vital_stats() {
     font_set_edge(1);
     font_set_color(rgba(0xC8, 0xC8, 0xC8, 0xFF));
     font_set_drop_color(rgba(0, 0, 0, 0xFF));
-    sprintf1(g(G_STRING), g(STR_DAY_FMT), i32::from(b(CLOCK_DAY)));
-    let text = text_get(g(THE_TEXT), g(G_STRING));
+    sprintf1(g(G_STRING), g(STR_DAY_FMT), i32::from(WEEKDAY.get()));
+    let text = text_get(THE_TEXT.ptr().cast(), g(G_STRING));
     let py = f32_of(xi(i32::from(yd as i16)));
     let px = f32_of(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_160)).fadd_m(k(K_40)));
     font_print_string(px, py, text);

@@ -9,6 +9,23 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
+use sa_render::globals::DBG_FLAG;
+use sa_core::shared_globals::GANG_WARS_ACTIVE;
+use crate::globals::SCRIPTS_RADAR_ZOOM_VALUE;
+use sa_world::globals::SCRIPTS_PLAYER_OFF_THE_MAP;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_world::world::zones::TOTAL_NAV_ZONES;
+use crate::radar::CACHED_COS;
+use crate::radar::CACHED_SIN;
+use crate::radar::RADAR_ORIENTATION;
+use crate::radar::RADAR_RANGE;
+use crate::radar::RADAR_TRACE;
+use crate::radar::RADAR_ORIGIN;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_render::sprite2d::NEAR_SCREEN_Z;
+use sa_stream::shared::TXD_POOL;
 
 /// This module's globals.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -18,18 +35,10 @@ pub const GLOBALS: &[GlobalDesc] = &[];
 const MENU_DRAWING_MAP: usize = 0xBA67A1;
 /// `FrontEndMenuManager` +0x47 (byte `DrawCoordBlip` tests on the map before drawing a trace)
 const MENU_SHOW_TRACES: usize = 0xBA678F;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
-/// `CRadar::ms_RadarTrace[175]` (0x28 each)
-const RADAR_TRACE: usize = 0xBA86F0;
 /// `CRadar::RadarBlipSprites[64]` (`CSprite2d`, 4 bytes each)
 const RADAR_BLIP_SPRITES: usize = 0xBAA250;
 /// `HudColour`
 const HUD_COLOUR: usize = 0xBAB22C;
-/// `CRadar::m_radarRange` and `CRadar::vec2DRadarOrigin`
-const RADAR_RANGE: usize = 0xBA8314;
-const RADAR_ORIGIN_X: usize = 0xBAA248;
 const RADAR_ORIGIN_Y: usize = 0xBAA24C;
 /// `CWorld::PlayerInFocus` (byte) and `CWorld::Players[]` (stride 0x190)
 const PLAYER_IN_FOCUS: usize = 0xB7CD74;
@@ -40,36 +49,22 @@ const CURR_AREA: usize = 0xB72914;
 const MENU_RADAR_MODE: usize = 0xBA676C;
 /// Co-op radar centre mode (.data int, 2 in the image): 0 player 0, 1 player 1, else the midpoint
 const COOP_RADAR_CENTRE: usize = 0x8A5E50;
-/// `CRadar::cachedCos` / `cachedSin`
-const CACHED_COS: usize = 0xBA8308;
-const CACHED_SIN: usize = 0xBA830C;
 /// `gRadarTextures[12][12]` (TXD slots, -1 = none)
 const RADAR_TEXTURES: usize = 0xBA8478;
-/// `CTxdStore::ms_pTxdPool`
-const TXD_POOL: usize = 0xC8800C;
 /// `CSprite2d::maVertices` and the float `SetMaskVertices` takes for the corner arcs (0xC80460)
 const SPRITE2D_VERTICES: usize = 0xC80468;
-const SPRITE2D_NEAR_SCREEN_Z: usize = 0xC80460;
 /// `DrawRadarGangOverlay`'s function-local static `CRect` (left, bottom, right, top) and its guard bit
 /// (bit 0 of 0xBAA36C)
 const GANG_RECT: usize = 0xBAA35C;
 const GANG_RECT_GUARD: usize = 0xBAA36C;
-/// `CGangWars::bGangWarsActive`
-const GANG_WARS_ACTIVE: usize = 0x96AB90;
 /// `FrontEndMenuManager` +0x49 (byte: show gang areas)
 const MENU_SHOW_GANG_AREAS: usize = 0xBA6791;
-/// `CTheZones::TotalNumberOfNavigationZones` (int16), `NavigationZoneArray` (0x20 each),
-/// `ZoneInfoArray` (0x11 each)
-const NAV_ZONE_COUNT: usize = 0xBA3794;
 const NAV_ZONES: usize = 0xBA37A8;
 const ZONE_INFO: usize = 0xBA1DF0;
 /// `CTimer::m_snTimeInMilliseconds` / `m_snTimeInMillisecondsPauseMode`
 const TIME_MS: usize = 0xB7CB84;
-const TIME_MS_PAUSE: usize = 0xB7CB7C;
 /// `CRadar::m_radarRect` (left, bottom, right, top)
 const RADAR_RECT: usize = 0x8D0920;
-/// `CTheScripts::bPlayerIsOffTheMap`
-const SCRIPTS_PLAYER_OFF_THE_MAP: usize = 0xA444A4;
 /// `CPools::ms_pVehiclePool` (0xA18), `ms_pPedPool` (0x7C4), `ms_pObjectPool` (0x19C)
 const VEHICLE_POOL: usize = 0xB74494;
 const PED_POOL: usize = 0xB74490;
@@ -89,18 +84,10 @@ const MENU_MOUSE_Y: usize = 0xBA6808;
 const MENU_CURSOR_FLAG: usize = 0xBA6800;
 /// Byte 0xB73418 (pad state `DrawBlips` tests before the mouse range)
 const PAD_MOUSE_FLAG: usize = 0xB73418;
-/// `CRadar::m_fRadarOrientation`
-const RADAR_ORIENTATION: usize = 0xBA8310;
-/// `TheCamera.m_nActiveCam` (byte) and `TheCamera.m_aCams[i].m_nMode` (u16, stride 0x238)
-const CAMERA_ACTIVE_CAM: usize = 0xB6F081;
 const CAM_MODE: usize = 0xB6F1A8;
 /// Two `TheCamera` matrix rows `ShowRadarMarker` uses: 0xB6F9BC (A) and 0xB6F99C (B)
 const CAM_VEC_A: usize = 0xB6F9BC;
 const CAM_VEC_B: usize = 0xB6F99C;
-/// `CTheScripts::DbgFlag` (.data byte; markers are drawn only while it is set)
-const SCRIPTS_DBG_FLAG: usize = 0x859CF8;
-/// `CTheScripts::RadarZoomValue` (non-zero: blip alpha distance forced to 255)
-const SCRIPTS_RADAR_ZOOM_VALUE: usize = 0xA444A3;
 
 // .rdata float constants (bits)
 /// `1/640` (0x859520)
@@ -185,7 +172,7 @@ fn local<T, const N: usize>(buf: &mut [T; N]) -> GPtr<T> {
 
 /// Entry `i` of `ms_RadarTrace` (`i * 0x28`, wrapping).
 fn trace(i: i32) -> GPtr<u8> {
-    g::<u8>(RADAR_TRACE).byte_add(i.wrapping_mul(0x28) as isize)
+    RADAR_TRACE.ptr().cast::<u8>().byte_add(i.wrapping_mul(0x28) as isize)
 }
 
 use crate::bindings::add_blip_to_legend_list_call;
@@ -276,12 +263,12 @@ orig! {
 pub fn draw_radar_sprite(sprite: u32, px: f32, py: f32, alpha: u32) {
     let (mut px, mut py) = (px, py);
     if b(MENU_DRAWING_MAP) != 0 {
-        px = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(px));
-        py = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)).fmul_m(py));
+        px = f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(px));
+        py = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)).fmul_m(py));
         limit_to_map_call(GPtr::from_raw(&mut px as *mut f32), GPtr::from_raw(&mut py as *mut f32));
     }
-    let w = ftol32(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(k(K_8))) as u32;
-    let h = ftol32(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)).fmul_m(k(K_8))) as u32;
+    let w = ftol32(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(k(K_8))) as u32;
+    let h = ftol32(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)).fmul_m(k(K_8))) as u32;
     let s = sprite & 0xFFFF;
     if display_this_blip_call(s as i32, 0x9D) == 0 {
         return;
@@ -319,7 +306,7 @@ pub fn draw_coord_blip(index: i32, is_sprite: u8) {
         _ => get_int_colour_call(g(HUD_COLOUR), 0),
     };
     let display = rd::<u8>(t, 0x26) & 3;
-    if (display == 3 || display == 1) && b(SCRIPTS_DBG_FLAG) != 0 {
+    if (display == 3 || display == 1) && DBG_FLAG.get() != 0 {
         show_radar_marker_call(rd::<u32>(t, 8), rd::<u32>(t, 0xC), rd::<u32>(t, 0x10), colour, rd::<u32>(t, 0x18));
         let r = x(rd::<f32>(t, 0x18)).fsub_m(k(K_0_1));
         wr::<f32>(t, 0x18, f32_of(r));
@@ -345,7 +332,7 @@ pub fn draw_coord_blip(index: i32, is_sprite: u8) {
     transform_real_world_point_to_radar_space_call(local(&mut radar), local(&mut world));
     let mut dist = f32_of(limit_radar_point_call(local(&mut radar)));
     let calc_alpha = calculate_blip_alpha_call(dist);
-    if b(SCRIPTS_RADAR_ZOOM_VALUE) != 0 {
+    if SCRIPTS_RADAR_ZOOM_VALUE.get() != 0 {
         dist = k(0x437F_0000);
     }
     let flags = rd::<u8>(t, 0x25);
@@ -414,7 +401,7 @@ fn xy(p: GPtr<f32>) -> (X87, X87) {
 #[hook(addr = 0x586B00, conv = cdecl, name = "CRadar::DrawMap", expect = "83 EC 34 E8 68 CB FF FF")]
 pub fn draw_map() {
     calculate_cached_sin_cos_call();
-    let range = g::<f32>(RADAR_RANGE);
+    let range = RADAR_RANGE.ptr();
     let focus = PLAYERS + usize::from(b(PLAYER_IN_FOCUS)) * 0x190;
     if !find_player_vehicle(-1, 0).is_null() && player_in_remote_mode(g(focus)) == 0 {
         let plane = !find_player_vehicle(-1, 0).is_null()
@@ -445,7 +432,7 @@ pub fn draw_map() {
             }
         }
     } else {
-        let zoom = b(SCRIPTS_RADAR_ZOOM_VALUE);
+        let zoom = SCRIPTS_RADAR_ZOOM_VALUE.get();
         if zoom != 0 {
             range.write(f32_of(xi(0xB4 - i32::from(zoom))));
         } else {
@@ -470,7 +457,7 @@ pub fn draw_map() {
         }
     };
     let area = g::<i32>(CURR_AREA).read();
-    g::<f32>(RADAR_ORIGIN_X).write(f32_of(ox));
+    RADAR_ORIGIN.ptr().cast::<f32>().write(f32_of(ox));
     g::<f32>(RADAR_ORIGIN_Y).write(f32_of(oy));
     if area == 0 && rd::<u8>(find_player_ped(-1), 0x2F) == 0 && g::<u32>(MENU_RADAR_MODE).read() != 1 {
         draw_radar_map_call();
@@ -486,7 +473,7 @@ pub fn draw_map() {
 #[hook(addr = 0x586880, conv = cdecl, name = "CRadar::DrawRadarMap", expect = "83 EC 2C 53 55 56 57")]
 pub fn draw_radar_map() {
     draw_radar_mask_call();
-    let ox = x(g::<f32>(RADAR_ORIGIN_X).read()).fadd_m(k(K_3000));
+    let ox = x(RADAR_ORIGIN.ptr().cast::<f32>().read()).fadd_m(k(K_3000));
     let oyf = f32_of(x(g::<f32>(RADAR_ORIGIN_Y).read()).fadd_m(k(K_3000)));
     let tx = ftol32(X87::from_f64_exact(crt_floor(ox.fmul_m(k(K_0_002)).to_f64())));
     let ty = ftol32(X87::from_f64_exact(crt_ceil(x(oyf).fmul_m(k(K_0_002)).fsubr_m(k(K_11)).to_f64())));
@@ -508,10 +495,10 @@ pub fn draw_radar_map() {
         let mut pos = [0f32; 3];
         find_player_centre_of_world_for_map(local(&mut pos), 0);
         let pi = X87::from_f64_exact(f64::from_bits(D_PI_F32));
-        let saved_sin = g::<u32>(CACHED_SIN).read();
-        let saved_cos = g::<u32>(CACHED_COS).read();
-        g::<f32>(CACHED_SIN).write(f32_of(pi.fsin()));
-        g::<f32>(CACHED_COS).write(f32_of(pi.fcos()));
+        let saved_sin = CACHED_SIN.ptr().cast::<u32>().read();
+        let saved_cos = CACHED_COS.ptr().cast::<u32>().read();
+        CACHED_SIN.set(f32_of(pi.fsin()));
+        CACHED_COS.set(f32_of(pi.fcos()));
         let m_up = rd::<GPtr<u8>>(find_player_vehicle(-1, 0), 0x14);
         let m_fwd = rd::<GPtr<u8>>(find_player_vehicle(-1, 0), 0x14);
         let left = f32_of(x(pos[0]).fsub_m(k(K_1000)));
@@ -523,8 +510,8 @@ pub fn draw_radar_map() {
         let mut c = [0u8; 4];
         let cp = rgba_ctor(local(&mut c), 0x14, 0xAF, 0x14, 0xC8);
         draw_area_on_radar_call(local(&mut rect), cp, 0);
-        g::<u32>(CACHED_SIN).write(saved_sin);
-        g::<u32>(CACHED_COS).write(saved_cos);
+        CACHED_SIN.ptr().cast::<u32>().write(saved_sin);
+        CACHED_COS.ptr().cast::<u32>().write(saved_cos);
     }
     rw_render_state_set(6, 0);
 }
@@ -544,7 +531,7 @@ pub fn draw_radar_section_map(tx: i32, ty: i32, left: f32, bottom: f32, right: f
     if slot == -1 {
         return;
     }
-    let pool = g::<GPtr<u8>>(TXD_POOL).read();
+    let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
     let entry = if rd::<i8>(rd::<GPtr<u8>>(pool, 4), slot as isize) < 0 {
         GPtr::<u8>::NULL
     } else {
@@ -596,7 +583,7 @@ pub fn draw_radar_mask() {
             let out = GPtr::from_raw(screen[2 + j as usize * 2..].as_mut_ptr());
             transform_radar_point_to_screen_space_call(out, local(&mut p));
         }
-        sprite2d_set_mask_vertices(8, local(&mut screen), g::<u32>(SPRITE2D_NEAR_SCREEN_Z).read());
+        sprite2d_set_mask_vertices(8, local(&mut screen), NEAR_SCREEN_Z.ptr().cast::<u32>().read());
         rw_im2d_render_primitive(5, g(SPRITE2D_VERTICES), 8);
     }
     rw_render_state_set(0x1D, 5);
@@ -619,11 +606,11 @@ pub fn draw_radar_gang_overlay(in_menu: u32) {
         g::<u32>(GANG_RECT + 8).write(0xC974_2400);
         g::<u32>(GANG_RECT + 4).write(0xC974_2400);
     }
-    if b(GANG_WARS_ACTIVE) == 0 || b(MENU_SHOW_GANG_AREAS) == 0 {
+    if GANG_WARS_ACTIVE.get() == 0 || b(MENU_SHOW_GANG_AREAS) == 0 {
         return;
     }
     let mut i: i32 = 0;
-    while i < i32::from(g::<u16>(NAV_ZONE_COUNT).read()) {
+    while i < i32::from(TOTAL_NAV_ZONES.get()) {
         let z = g::<u8>(NAV_ZONES + i as usize * 0x20);
         let zi_index = rd::<u16>(z, 0xC);
         i += 1;
@@ -642,7 +629,7 @@ pub fn draw_radar_gang_overlay(in_menu: u32) {
         let alpha = match (rd::<u8>(zi, 0xF) >> 5) & 3 {
             1 => u32::from(rd::<u8>(zi, 0xE)),
             2 => {
-                let t = if b(MENU_DRAWING_MAP) == 0 { g::<u32>(TIME_MS).read() } else { g::<u32>(TIME_MS_PAUSE).read() } & 0x3FF;
+                let t = if b(MENU_DRAWING_MAP) == 0 { g::<u32>(TIME_MS).read() } else { TIME_MS_PAUSE_MODE.get() } & 0x3FF;
                 let v = fild_u32(t)
                     .fmul_m(k(K_2PI_1024))
                     .fsin()
@@ -662,8 +649,8 @@ pub fn draw_radar_gang_overlay(in_menu: u32) {
 /// `TransformRealWorldPointToRadarSpace` of `(dx, dy)` inlined as `DrawAreaOnRadar` does it:
 /// `(sin * dy + dx * cos, dy * cos - dx * sin)` (register order of the corner `dx`/`dy` values).
 fn area_rotate(dx: X87, dy: X87, dx_mem: Option<f32>) -> (f32, f32) {
-    let s = g::<f32>(CACHED_SIN).read();
-    let c = g::<f32>(CACHED_COS).read();
+    let s = CACHED_SIN.get();
+    let c = CACHED_COS.get();
     match dx_mem {
         None => (
             f32_of(x(s).fmul(dy).fadd(dx.fmul_m(c))),
@@ -700,11 +687,11 @@ pub fn draw_area_on_radar(rect: GPtr<f32>, colour: GPtr<u8>, in_menu: u8) {
         return;
     }
     let (left, bottom, right, top) = (rc(0), rc(1), rc(2), rc(3));
-    let ox = g::<f32>(RADAR_ORIGIN_X).read();
+    let ox = RADAR_ORIGIN.ptr().cast::<f32>().read();
     let oy = g::<f32>(RADAR_ORIGIN_Y).read();
     let a0x = f32_of(x(left).fsub_m(ox));
     let a0y = f32_of(x(top).fsub_m(oy));
-    let inv = x(k(K_1)).fdiv_m(g::<f32>(RADAR_RANGE).read());
+    let inv = x(k(K_1)).fdiv_m(RADAR_RANGE.get());
     let mut poly = [0f32; 8];
     // (left, top): dx and dy in registers
     let (px, py) = area_rotate(x(a0x).fmul(inv), inv.fmul_m(a0y), None);
@@ -745,23 +732,23 @@ pub fn draw_area_on_radar(rect: GPtr<f32>, colour: GPtr<u8>, in_menu: u8) {
     if n > 0 {
         let map = b(MENU_DRAWING_MAP);
         for i in 0..n.min(8) as usize {
-            let c = x(g::<f32>(CACHED_COS).read());
-            let s = x(g::<f32>(CACHED_SIN).read());
+            let c = x(CACHED_COS.get());
+            let s = x(CACHED_SIN.get());
             let (cx, cy) = (clipped[i * 2], clipped[i * 2 + 1]);
             world[i * 2] = f32_of(
-                c.fmul_m(cx).fsub(s.fmul_m(cy)).fmul_m(g::<f32>(RADAR_RANGE).read()).fadd_m(g::<f32>(RADAR_ORIGIN_X).read()),
+                c.fmul_m(cx).fsub(s.fmul_m(cy)).fmul_m(RADAR_RANGE.get()).fadd_m(RADAR_ORIGIN.ptr().cast::<f32>().read()),
             );
             world[i * 2 + 1] = f32_of(
-                c.fmul_m(cy).fadd(s.fmul_m(cx)).fmul_m(g::<f32>(RADAR_RANGE).read()).fadd_m(g::<f32>(RADAR_ORIGIN_Y).read()),
+                c.fmul_m(cy).fadd(s.fmul_m(cx)).fmul_m(RADAR_RANGE.get()).fadd_m(g::<f32>(RADAR_ORIGIN_Y).read()),
             );
             let out = GPtr::from_raw(screen[i * 2..].as_mut_ptr());
             let inp = GPtr::from_raw(clipped[i * 2..].as_mut_ptr());
             transform_radar_point_to_screen_space_call(out, inp);
             if map != 0 {
-                let sx = xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640));
+                let sx = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640));
                 screen[i * 2] = f32_of(sx.fmul_m(screen[i * 2]));
                 uv[i * 2] = f32_of(sx.fmul_m(uv[i * 2]));
-                let sy = xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448));
+                let sy = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448));
                 screen[i * 2 + 1] = f32_of(sy.fmul_m(screen[i * 2 + 1]));
                 uv[i * 2 + 1] = f32_of(sy.fmul_m(uv[i * 2 + 1]));
             }
@@ -780,9 +767,9 @@ pub fn draw_area_on_radar(rect: GPtr<f32>, colour: GPtr<u8>, in_menu: u8) {
 /// `DrawRadarSection`): corner 0 with dx, dy in registers, corners 1 and 2 with dx through an f32 local,
 /// corner 3 with dy from the f32 locals.
 fn corners_to_radar(c: &[[f32; 2]; 4]) -> [f32; 8] {
-    let ox = g::<f32>(RADAR_ORIGIN_X).read();
+    let ox = RADAR_ORIGIN.ptr().cast::<f32>().read();
     let oy = g::<f32>(RADAR_ORIGIN_Y).read();
-    let inv = x(k(K_1)).fdiv_m(g::<f32>(RADAR_RANGE).read());
+    let inv = x(k(K_1)).fdiv_m(RADAR_RANGE.get());
     let mut poly = [0f32; 8];
     let a0x = f32_of(x(c[0][0]).fsub_m(ox));
     let a0y = f32_of(x(c[0][1]).fsub_m(oy));
@@ -818,12 +805,12 @@ pub fn draw_radar_section(tx: i32, ty: i32) {
     get_texture_corners_call(tx, ty, GPtr::from_raw(c.as_mut_ptr().cast()));
     let outside = !(0..=11).contains(&tx) || !(0..=11).contains(&ty);
     let mut tex = GPtr::<u8>::NULL;
-    if !outside && b(SCRIPTS_PLAYER_OFF_THE_MAP) == 0 {
+    if !outside && SCRIPTS_PLAYER_OFF_THE_MAP.get() == 0 {
         let slot = g::<i32>(RADAR_TEXTURES + (ty * 12 + tx) as usize * 4).read();
         if slot == -1 {
             return;
         }
-        let pool = g::<GPtr<u8>>(TXD_POOL).read();
+        let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
         let entry = if rd::<i8>(rd::<GPtr<u8>>(pool, 4), slot as isize) < 0 {
             GPtr::<u8>::NULL
         } else {
@@ -850,11 +837,11 @@ pub fn draw_radar_section(tx: i32, ty: i32) {
         let base_x = f32_of(xi(tx.wrapping_mul(500)).fsub_m(k(K_3000)));
         let base_y = f32_of(xi(12i32.wrapping_sub(ty).wrapping_mul(500)).fsub_m(k(K_3000)));
         for i in 0..n.min(8) as usize {
-            let cs = g::<f32>(CACHED_COS).read();
-            let sn = g::<f32>(CACHED_SIN).read();
+            let cs = CACHED_COS.get();
+            let sn = CACHED_SIN.get();
             let (cx, cy) = (clipped[i * 2], clipped[i * 2 + 1]);
-            let range = g::<f32>(RADAR_RANGE).read();
-            let wx = f32_of(x(cs).fmul_m(cx).fsub(x(sn).fmul_m(cy)).fmul_m(range).fadd_m(g::<f32>(RADAR_ORIGIN_X).read()));
+            let range = RADAR_RANGE.get();
+            let wx = f32_of(x(cs).fmul_m(cx).fsub(x(sn).fmul_m(cy)).fmul_m(range).fadd_m(RADAR_ORIGIN.ptr().cast::<f32>().read()));
             let wy = f32_of(x(sn).fmul_m(cx).fadd(x(cs).fmul_m(cy)).fmul_m(range).fadd_m(g::<f32>(RADAR_ORIGIN_Y).read()));
             uv[i * 2] = f32_of(x(wx).fsub_m(base_x).fmul_m(k(K_0_002)));
             uv[i * 2 + 1] = f32_of(x(wy).fsub_m(base_y).fmul_m(k(K_M0_002)));
@@ -867,7 +854,7 @@ pub fn draw_radar_section(tx: i32, ty: i32) {
     let cp = if outside {
         rw_render_state_set(1, 0);
         rgba_ctor(local(&mut col), 0x6F, 0x89, 0xAA, 0xFF)
-    } else if b(SCRIPTS_PLAYER_OFF_THE_MAP) != 0 {
+    } else if SCRIPTS_PLAYER_OFF_THE_MAP.get() != 0 {
         rw_render_state_set(1, 0);
         rgba_ctor(local(&mut col), 0xCC, 0xCC, 0xCC, 0xFF)
     } else {
@@ -983,11 +970,11 @@ pub fn draw_3d_markers() {
 }
 
 fn sx_x87() -> X87 {
-    xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640))
+    xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640))
 }
 
 fn sy_x87() -> X87 {
-    xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448))
+    xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448))
 }
 
 /// `CRadar::ShowRadarTraceWithHeight(float x, float y, uint32 size, uint8 r, uint8 g, uint8 b, uint8 a,
@@ -1002,8 +989,8 @@ fn sy_x87() -> X87 {
 pub fn show_radar_trace_with_height(px: f32, py: f32, size: u32, r: u32, gg: u32, bb: u32, a: u32, mode: u32) {
     let (mut px, mut py) = (px, py);
     if b(MENU_DRAWING_MAP) != 0 {
-        px = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(k(K_1_640)).fmul_m(px));
-        py = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(k(K_1_448)).fmul_m(py));
+        px = f32_of(xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(K_1_640)).fmul_m(px));
+        py = f32_of(xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(K_1_448)).fmul_m(py));
         limit_to_map_call(GPtr::from_raw(&mut px as *mut f32), GPtr::from_raw(&mut py as *mut f32));
     }
     rw_render_state_set(1, 0);
@@ -1068,19 +1055,19 @@ pub fn show_radar_trace_with_height(px: f32, py: f32, size: u32, r: u32, gg: u32
 }
 
 fn max_w_x87() -> X87 {
-    xi(g::<i32>(RS_MAX_WIDTH).read())
+    xi(RS_MAXIMUM_WIDTH.get())
 }
 
 fn max_h_x87() -> X87 {
-    xi(g::<i32>(RS_MAX_HEIGHT).read())
+    xi(RS_MAXIMUM_HEIGHT.get())
 }
 /// The player position relative to the radar origin, rotated into radar space as `DrawBlips` does it
 /// (dx through an f32 local, dy in a register); with `normalise` (radar, not the map) clamped to the unit
 /// circle (`* 1 / len` when `len > 1`).
 fn blips_player_point(p: &[f32; 3], normalise: bool) -> [f32; 2] {
-    let dx = x(p[0]).fsub_m(g::<f32>(RADAR_ORIGIN_X).read());
+    let dx = x(p[0]).fsub_m(RADAR_ORIGIN.ptr().cast::<f32>().read());
     let dy0 = x(p[1]).fsub_m(g::<f32>(RADAR_ORIGIN_Y).read());
-    let inv = x(k(K_1)).fdiv_m(g::<f32>(RADAR_RANGE).read());
+    let inv = x(k(K_1)).fdiv_m(RADAR_RANGE.get());
     let dxf = f32_of(inv.fmul(dx));
     let dy = inv.fmul(dy0);
     let (mut rx, mut ry) = area_rotate(x(dxf), dy, Some(dxf));
@@ -1126,8 +1113,8 @@ pub fn draw_blips() {
     let mut radar = [0f32; 2];
     if b(MENU_DRAWING_MAP) == 0 {
         let mut north = [
-            g::<f32>(RADAR_ORIGIN_X).read(),
-            f32_of(x(g::<f32>(RADAR_RANGE).read()).fmul_m(k(K_SQRT2)).fadd_m(g::<f32>(RADAR_ORIGIN_Y).read())),
+            RADAR_ORIGIN.ptr().cast::<f32>().read(),
+            f32_of(x(RADAR_RANGE.get()).fmul_m(k(K_SQRT2)).fadd_m(g::<f32>(RADAR_ORIGIN_Y).read())),
         ];
         transform_real_world_point_to_radar_space_call(local(&mut radar), local(&mut north));
         limit_radar_point_call(local(&mut radar));
@@ -1176,7 +1163,7 @@ pub fn draw_blips() {
                             draw_coord_blip_call(i, flag);
                         }
                     }
-                    6 | 8 if prio == 3 && (b(SCRIPTS_PLAYER_OFF_THE_MAP) == 0 || b(MENU_DRAWING_MAP) == 0) => {
+                    6 | 8 if prio == 3 && (SCRIPTS_PLAYER_OFF_THE_MAP.get() == 0 || b(MENU_DRAWING_MAP) == 0) => {
                         draw_entity_blip_call(i, u32::from(flag));
                     }
                     _ => {}
@@ -1235,12 +1222,12 @@ pub fn draw_blips() {
             rgba_ctor(local(&mut col), 0xFF, 0xFF, 0xFF, 0xFF)
         };
         let colour = rd::<u32>(cp, 0);
-        let cam = usize::from(b(CAMERA_ACTIVE_CAM)) * 0x238;
+        let cam = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
         let size = ftol32(max_w_x87().fmul_m(k(K_1_640)).fmul_m(k(K_8))) as u32;
         let angle = if g::<u16>(CAM_MODE + cam).read() == 1 {
             f32_of(x(heading).fadd_m(k(K_PI)))
         } else {
-            f32_of(x(g::<f32>(RADAR_ORIENTATION).read()).fadd_m(k(K_PI)).fsubr_m(heading))
+            f32_of(x(RADAR_ORIENTATION.get()).fadd_m(k(K_PI)).fsubr_m(heading))
         };
         draw_rotating_radar_sprite_call(g(RADAR_BLIP_SPRITES + 8), screen[0], screen[1], angle, size, size, colour);
     }

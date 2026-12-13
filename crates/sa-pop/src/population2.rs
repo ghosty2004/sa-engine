@@ -19,6 +19,7 @@ use sa_core::views::Vector;
 use sa_world::views::DummyObject;
 use sa_world::views::Dummy;
 use sa_stream::views::C2dEffect;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 
 
 sa_core::globals! {
@@ -713,7 +714,7 @@ pub fn update(generate: u8) {
         return;
     }
     update_totals(counter(0xC0EC64).read());
-    if g::<u8>(0xB5F852).read() != 0 || generate == 0 {
+    if CUTSCENE_PROCESSING.get() != 0 || generate == 0 {
         return;
     }
     let (a, b, c, d) = update_radii();

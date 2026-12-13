@@ -7,6 +7,9 @@ use sa_core::{hook, native, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, model_info, rand_at, rd, wr, x, xi};
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
 
 
 /// Globals owned by this module: none.
@@ -127,6 +130,7 @@ pub fn find_path_direction(a: u32, b: u32, c: u32, sharp: GPtr<u8>) -> u8 {
 }
 
 use sa_world::world::common::entity_pos_f as entity_pos;
+use sa_world::world::interior_group_setup::the_paths;
 
 fn lp(v: &mut [f32; 3]) -> GPtr<f32> {
     GPtr::from_raw(v.as_mut_ptr())
@@ -718,11 +722,6 @@ use crate::bindings::stop_car_if_nodes_are_invalid;
 use crate::bindings::do_path_search;
 
 
-/// `ThePaths` (0x96F050).
-fn the_paths() -> GPtr<u8> {
-    g::<u8>(0x96F050)
-}
-
 use sa_core::field::gf as kf;
 
 /// `CWeather::WeatherRegion` is countryside (0) or desert (4).
@@ -856,7 +855,7 @@ pub fn pick_next_node_to_chase_car(veh: Vehicle, dx: f32, dy: f32, dz: f32, _tar
             let mut chosen = 0xFFFF | (lo << 16);
             let mut best = 10.0f32;
             let mut best_k = 0;
-            let (pi, two_pi, neg_pi) = (kf(0x858CB8), kf(0x858CBC), kf(0x858CC0));
+            let (pi, two_pi, neg_pi) = (PI.get(), TWO_PI.get(), kf(0x858CC0));
             let mut k: i32 = 0;
             while (k as i16 as i32) < n {
                 let l = node_link_at(s_area, base.wrapping_add(k));
@@ -1446,7 +1445,7 @@ pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
             }
         };
         let ahead = x(dy).fmul_m(diry).fadd(x(dx).fmul_m(dirx)).fdiv_m(dist);
-        if ahead.fcom(x(kf(0x858C98))).test_any(0x41) {
+        if ahead.fcom(x(FOUR_FIFTHS.get())).test_any(0x41) {
             if towards() {
                 wait(2000);
             }

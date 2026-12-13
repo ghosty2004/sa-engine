@@ -120,6 +120,8 @@ use crate::world::misc2::NUM_VISIBLE_ENTITIES;
 use crate::world::entryexit::EXIT_ENTER_STATE;
 use crate::views::Object;
 use sa_core::views::Entity;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_stream::globals::RENDERER_LOADING_PRIORITY;
 
 /// `CEntryExit::ms_spawnPoint` (0x96A7C0).
 fn spawn_point() -> GPtr<GPtr<u8>> {
@@ -398,7 +400,7 @@ pub fn entry_exit_transition_finished(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         col_store_add_collision_needed(GPtr::<u8>::cast::<f32>(buf(&mut pos)));
         ipl_store_add_ipls_needed(buf(&mut pos));
         if warping().read() != 0 {
-            g::<u8>(0xB7_6850).write(0);
+            RENDERER_LOADING_PRIORITY.set(0);
             streaming_add_models_to_request_list(GPtr::<u8>::cast::<f32>(buf(&mut pos)), 0x20);
             entry_exit_request_objects_in_frustum(spawn_point().read());
             paths_set_needed_at_position(GPtr::from_addr(0x96_F050), buf(&mut pos));
@@ -460,7 +462,7 @@ fn transition_finish(this: GPtr<u8>, ped: GPtr<u8>, pos: &mut [u32; 3]) -> u8 {
     }
     let m = CAM_ENTITY.get();
     if m.is_null() {
-        g::<u32>(0xB6_F02C).write(pos[0]);
+        CAM_VECTOR.ptr().cast::<u32>().write(pos[0]);
         g::<u32>(0xB6_F030).write(pos[1]);
         g::<u32>(0xB6_F034).write(pos[2]);
     } else {

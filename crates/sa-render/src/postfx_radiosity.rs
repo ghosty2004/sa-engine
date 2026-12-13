@@ -10,6 +10,8 @@ use sa_core::{hook, orig};
 
 use crate::common::{g, rd, x, xi};
 use sa_core::bindings::rw_im2d_render_primitive;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -30,8 +32,6 @@ const FILTER_U_CORRECTION: usize = 0x8D_511C;
 const FILTER_V_CORRECTION: usize = 0x8D_5120;
 const PIXELS_X: usize = 0xC4_0314;
 const PIXELS_Y: usize = 0xC4_0318;
-const SCREEN_WIDTH: usize = 0xC1_7044;
-const SCREEN_HEIGHT: usize = 0xC1_7048;
 const ONE: usize = 0x85_8624;
 /// The Im2D vertex buffer (0x1C-byte vertices: x, y, z, rhw, colour, u, v) and its vertex count.
 const VERTS: usize = 0xC5_F958;
@@ -125,7 +125,7 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
     let (sx, sy) = if STRIP_COPY_MODE.get() == 0 {
         (w, h)
     } else {
-        (gi(SCREEN_WIDTH), gi(SCREEN_HEIGHT))
+        (gi(RS_MAXIMUM_WIDTH.ptr().addr()), gi(RS_MAXIMUM_HEIGHT.ptr().addr()))
     };
     put(0, 0x1C, sx as f32);
     put(0, 0x20, sy as f32);
@@ -168,7 +168,7 @@ pub fn post_radiosity(limit: u32, filter_passes: u32, render_passes: u32, intens
     if render_passes > 0 {
         flush();
         rs(9, if LINEAR_FILTER.get() != 0 { 2 } else { 3 });
-        let (screen_w, screen_h) = (gi(SCREEN_WIDTH), gi(SCREEN_HEIGHT));
+        let (screen_w, screen_h) = (gi(RS_MAXIMUM_WIDTH.ptr().addr()), gi(RS_MAXIMUM_HEIGHT.ptr().addr()));
         let colour = if STRIP_COPY_MODE.get() == 0 && DEBUG.get() != 0 {
             u32::MAX
         } else {

@@ -28,6 +28,8 @@ use sa_world::bindings::{
     physical_45afb0 as set_turn_speed, placeable_set_matrix, placeable_set_posn,
 };
 use sa_world::world::object::NO_TEMP_OBJECTS;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_OVER_32767;
 
 const STREAM_HARVESTER: usize = 0x8E_4B9D;
 const FRAME_COUNTER: usize = 0xB7_CB4C;
@@ -41,9 +43,7 @@ const MI_GRASS_PLANT: u32 = 0x8C_D6F8;
 const K_MIN_SPEED: usize = 0x85_8C58;
 const K_FOUR: usize = 0x85_8B90;
 const K_FIVE: usize = 0x85_8C80;
-const K_ZERO: usize = 0x85_8B50;
 const K_BACK: usize = 0x85_8EF4;
-const K_RAND: usize = 0x85_8C7C;
 const K_TENTH: usize = 0x85_8B1C;
 const K_HALF_TENTH: usize = 0x85_8C28;
 const K_TURN_SCALE: usize = 0x85_9018;
@@ -51,7 +51,7 @@ const K_TURN_OFFSET: usize = 0x85_8CEC;
 
 /// As the bytes take it: `fcom 0.0; test ah, 5; jp` keeps `v` when `v >= 0` (or NaN), else `fchs`.
 fn abs_x(v: X87) -> X87 {
-    if ge_or_nan(v, x(gf(K_ZERO))) { v } else { v.fchs() }
+    if ge_or_nan(v, x(ZERO.get())) { v } else { v.fchs() }
 }
 
 /// The box test in front of the harvester: `d = e - this` (f32 per component), `4 < d . forward <
@@ -72,7 +72,7 @@ fn in_cutter(this: GPtr<u8>, m: GPtr<u8>, e: GPtr<u8>) -> bool {
 }
 
 fn jitter(site: u32, v: f32) -> f32 {
-    f32_of(xi(rand_at(site)).fmul_m(gf(K_RAND)).fmul_m(gf(K_TENTH)).fadd_m(v).fsub_m(gf(K_HALF_TENTH)))
+    f32_of(xi(rand_at(site)).fmul_m(ONE_OVER_32767.get()).fmul_m(gf(K_TENTH)).fadd_m(v).fsub_m(gf(K_HALF_TENTH)))
 }
 
 #[hook]
@@ -169,7 +169,7 @@ impl Automobile {
             wr::<f32>(limb, 0x44, vel.x);
             wr::<f32>(limb, 0x48, vel.y);
             wr::<f32>(limb, 0x4C, vel.z);
-            let k = gf(K_RAND);
+            let k = ONE_OVER_32767.get();
             let (scale, offset) = (gf(K_TURN_SCALE), gf(K_TURN_OFFSET));
             let a = f32_of(xi(rand_at(0x6A_9B2A)).fmul_m(k));
             let t4 = xi(rand_at(0x6A_9B41)).fmul_m(k);

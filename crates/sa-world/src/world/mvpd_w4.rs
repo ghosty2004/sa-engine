@@ -78,6 +78,7 @@ use sa_core::rdata::HUNDRED;
 use sa_core::timer::PREV_TIME_MS;
 use sa_core::timer::TIME_MS;
 use crate::world::gamelogic::GAME_STATE;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 
 /// The fade-out the three resurrection states start 3 s after the event, while the previous frame was still
 /// within those 3 s (`CTimer::m_snPreviousTimeInMilliseconds` 0xB7CB78).
@@ -200,7 +201,7 @@ pub fn game_logic_update() {
     stats_update_respect_stat(0);
     stats_update_sex_appeal_stat();
     set_player_wanted_level_for_forbidden_territories(0);
-    if g::<u8>(0xB5F852).read() != 0 {
+    if CUTSCENE_PROCESSING.get() != 0 {
         return;
     }
     let text = GPtr::<u8>::from_addr(0xC1B340);

@@ -16,6 +16,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{Fpu, ftol32, g, jp, rd, wr, x};
+use sa_core::rdata::FORMAT_INT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -56,8 +57,6 @@ const SPLINE_FOV: usize = 0xB6F988;
 const SPLINE_ROLL: usize = 0xB6F98C;
 const SPLINE_POS: usize = 0xB6F990;
 const SPLINE_LOOK: usize = 0xB6F994;
-/// `"%d"` (0x859508) and `", \t"` (0x868B10)
-const FMT_INT: usize = 0x859508;
 const DELIMS: usize = 0x868B10;
 
 pub use sa_core::bindings::atof;
@@ -370,7 +369,7 @@ impl Camera {
                     if spline_no > 3 {
                         return;
                     }
-                    sscanf_int(line, GPtr::from_addr(FMT_INT), count_ptr);
+                    sscanf_int(line, FORMAT_INT.ptr().cast(), count_ptr);
                     let n = count_ptr.read() as u32;
                     let size = if spline_no == 0 || spline_no == 1 {
                         n.wrapping_shl(4).wrapping_add(4)

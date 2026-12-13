@@ -15,6 +15,8 @@ use crate::misc::{NUM_TAGS, TAG_DESC};
 
 use crate::population::TRANSLATION_ARRAY;
 use sa_core::views::RpAtomic;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::shared_globals::THE_TEXT;
 
 
 /// Globals owned by this module: none (they belong to the classes declared in gangs.rs and friends).
@@ -509,9 +511,9 @@ pub fn do_stuff_when_player_victorious() {
     release_cars_in_attack_wave_o2();
     cheer_victory();
     g::<i32>(STATE).write(0);
-    let t = GPtr::<u8>::addr(text_get(g(0xC1B340), GPtr::from_addr(0x85992C))) as u32;
+    let t = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x85992C))) as u32;
     add_message_q(GPtr::from_addr(t as usize), 0x1194, 1, 1);
-    let t = GPtr::<u8>::addr(text_get(g(0xC1B340), GPtr::from_addr(0x85992C))) as u32;
+    let t = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x85992C))) as u32;
     add_to_previous_brief_array(GPtr::from_addr(t as usize), -1, -1, -1, -1, -1, -1, GPtr::NULL);
     PROVOCATION.set(0.0);
     tell_gang_members_to(1);
@@ -1503,7 +1505,7 @@ impl CarGenerator {
 /// or 0xA43088 == 1: every 4th generator from `ProcessCounter` (0xC279D1, cycling 0..3).
 #[hook(addr = 0x6F3F40, conv = cdecl, name = "CTheCarGenerators::Process", expect = "6A FF E8 19 A2 E7 FF")]
 pub fn the_car_generators_process() {
-    if !find_player_train(-1).is_null() || g::<u8>(0xB5F852).read() != 0 || sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
+    if !find_player_train(-1).is_null() || CUTSCENE_PROCESSING.get() != 0 || sa_world::world::replay_playback::REPLAY_MODE.get() == 1 {
         return;
     }
     let c = crate::cargen::COUNTERS.ptr().cast::<u8>().wrapping_index(1);

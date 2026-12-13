@@ -60,6 +60,7 @@ fn in_use_s(i: u32) -> u8 {
 }
 
 use sa_core::field::copy_c_string as copy_str;
+pub(crate) use sa_core::timer::any_pause as flags_set;
 /// `src` copied to `dst`, or `dst[0] = 0` for a null `src`.
 fn set_text(dst: GPtr<u8>, src: GPtr<u8>) {
     if src.is_null() {
@@ -364,14 +365,6 @@ pub use sa_core::bindings::audio_report_frontend_event as report_frontend_audio_
 
 /// `AudioEngine`
 const AUDIO_ENGINE: usize = 0xB6BC90;
-/// Two byte flags tested before the menu sounds and the absolute pad words (0xB7CB49 / 0xB7CB48:
-/// `CPad` / `CTimer` state as gta-reversed names them; read raw here).
-const FLAG_A: usize = 0xB7CB49;
-const FLAG_B: usize = 0xB7CB48;
-
-pub(crate) fn flags_set() -> bool {
-    g::<u8>(FLAG_A).read() != 0 || g::<u8>(FLAG_B).read() != 0
-}
 
 fn sound(event: u32) {
     report_frontend_audio_event(g(AUDIO_ENGINE), event, f32::from_bits(0), f32::from_bits(0x3F80_0000));

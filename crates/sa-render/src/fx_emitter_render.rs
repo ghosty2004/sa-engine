@@ -19,14 +19,14 @@ use sa_math::x87::Cmp;
 
 use crate::common::{g, rd, wr, x, xi};
 use sa_core::views::RwMatrix;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// `g_fxMan` (`FxManager_c`) and its smoke system pointer `[0xA9AE20]`; `m_bHeatHazeEnabled` 0xA9AF38.
 const FX_MAN: usize = 0xA9AE80;
 /// The emitter blend-function table (`RwBlendFunction`, int32 per blend id).
 const BLEND_FUNCTIONS: usize = 0x8A6230;
 const C_ONE: usize = 0x858624;
-const C_ZERO: usize = 0x858B50;
-const C_HALF: usize = 0x858B8C;
 /// `CTimer::ms_fTimeStep`; the camera-relative position subtracted by trail mode 2 (0xB6FA14..1C).
 const TIME_STEP: usize = 0xB7CB5C;
 const TRAIL_CAM: usize = 0xB6FA14;
@@ -76,7 +76,7 @@ fn ptr(v: &mut [f32; 3]) -> GPtr<u8> {
 
 /// `fld v; fcomp 0.0; test ah, 0x44; jp`: false only for a component equal to 0.0 (not NaN).
 fn is_zero(v: f32) -> bool {
-    x(v).fcom(x(gf(C_ZERO))) == Cmp::Equal
+    x(v).fcom(x(ZERO.get())) == Cmp::Equal
 }
 
 /// The smoke colour component clamp: `v = c * (1/255) + rb`; 1.0 when `1.0 < v` (full width), else
@@ -87,7 +87,7 @@ fn smoke_component(c: f32, rb: f32) -> f32 {
         return f32::from_bits(0x3F80_0000);
     }
     let f = v.to_f32();
-    if !x(gf(C_ZERO)).fcom(x(f)).test_any(0x41) { 0.0 } else { f }
+    if !x(ZERO.get()).fcom(x(f)).test_any(0x41) { 0.0 } else { f }
 }
 
 /// The two cross products every orientation path ends with: `B = V x A`, `C = B x A` (the original's
@@ -344,7 +344,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
         let v = xi(b36 as i32);
         wr::<f32>(prt, 0x38, v.fadd(v).to_f32());
     }
-    let zero = x(gf(C_ZERO));
+    let zero = x(ZERO.get());
     let two_pi = rdata::THREE_HUNDRED_SIXTY.get();
     if !x(rd::<f32>(prt, 0x38)).fcom(zero).test_parity(5) {
         let mut v = x(rd::<f32>(prt, 0x38));
@@ -385,7 +385,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
 
     // size
     let inv255 = rdata::ONE_OVER_255.get();
-    let half = gf(C_HALF);
+    let half = HALF.get();
     let sx = xi(rd::<u8>(prt, 0x32) as i32).fmul_m(inv255).fsub_m(half).fmul_m(rd::<f32>(info, 0x14)).fadd_m(rd::<f32>(info, 0xC)).to_f32();
     wr::<f32>(info, 0xC, sx);
     let sy = xi(rd::<u8>(prt, 0x33) as i32).fmul_m(inv255).fsub_m(half).fmul_m(rd::<f32>(info, 0x18)).fadd_m(rd::<f32>(info, 0x10)).to_f32();
@@ -418,7 +418,7 @@ fn render_particle(this: GPtr<u8>, prt: GPtr<u8>, cam_m: GPtr<u8>, cur_raster: &
 /// blue on the x87 stack; written back as the info's colour bytes (`_ftol`).
 fn colour(prt: GPtr<u8>, info: GPtr<u8>, st: &mut Frame) {
     let inv255 = rdata::ONE_OVER_255.get();
-    let zero = x(gf(C_ZERO));
+    let zero = x(ZERO.get());
     let byte = |p: GPtr<u8>, o: isize| xi(rd::<u8>(p, o) as i32);
     let mut red = byte(info, 0).to_f32();
     let mut green = byte(info, 1).to_f32();

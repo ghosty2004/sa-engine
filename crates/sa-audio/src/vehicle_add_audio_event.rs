@@ -12,6 +12,8 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 
 use crate::common::{GPtr, audio_hardware, g, rd, sound_manager, wr, x};
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// The per-event volume table pointer (`[0xBD00F8]`, one int8 per event).
 const EVENT_VOLUMES: usize = 0xBD00F8;
@@ -335,7 +337,7 @@ fn boat_hit_wave(snd: GPtr<u8>, this: GPtr<u8>, p1: f32) {
     let q = x(p1).fdiv_m(EIGHT_HUNDRED.get());
     let mut t = q.to_f32();
     // fcomp 1.0 on the full-width quotient; jp skips the 0.0 test when not below
-    if !q.fcom(x(gf(0x858624))).test_parity(5) && !x(gf(0x858B50)).fcom(x(t)).test_any(0x41) {
+    if !q.fcom(x(gf(0x858624))).test_parity(5) && !x(ZERO.get()).fcom(x(t)).test_any(0x41) {
         return;
     }
     if x(t).fcom(x(gf(0x858624))).test_parity(5) {
@@ -343,7 +345,7 @@ fn boat_hit_wave(snd: GPtr<u8>, this: GPtr<u8>, p1: f32) {
     } else if x(t).fcom(x(gf(0x858C14))).test_any(0x41) {
         return;
     }
-    if x(gf(0xC8132C)).fcom(x(gf(0x858B8C))).test_parity(5) {
+    if x(gf(0xC8132C)).fcom(x(HALF.get())).test_parity(5) {
         return;
     }
     let v = crate::utility::call_audio_log10(t)

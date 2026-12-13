@@ -7,6 +7,10 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{find_player_coors, g, jne_mask, jp5, model_info, rand_at, rd, wr, x, xi};
+use sa_core::rdata::FORMAT_INT;
+use sa_core::shared_globals::GANG_WARS_ACTIVE;
+use sa_core::gameinit::THE_PATHS;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 
 
 /// Globals owned by this module: none.
@@ -68,13 +72,13 @@ pub fn gang_wars_update() {
     }
     let m = is_player_on_a_mission() != 0;
     crate::gangs::IS_PLAYER_ON_A_MISSION.set(u8::from(m));
-    if g::<u8>(0xB5F852).read() != 0 {
+    if CUTSCENE_PROCESSING.get() != 0 {
         return;
     }
     if g::<u8>(0xB7CB4C).read() == 0x38 {
         update_territory_under_control_percentage();
     }
-    if g::<u8>(GW_ACTIVE).read() == 0 || is_coop_game_going_on() != 0 {
+    if GANG_WARS_ACTIVE.get() == 0 || is_coop_game_going_on() != 0 {
         return;
     }
     let t = x(g::<f32>(GW_PROVOCATION_TIMER).read()).fsub(x(g::<f32>(TIME_STEP).read()).fmul_m(fbits(0x3A03126F)));
@@ -356,8 +360,6 @@ fn gang_war_blip_and_streaming() {
     crate::gangs::PLAYER_IS_CLOSEBY.set(1);
 }
 
-/// `CGangWars::bGangWarsActive` (0x96AB90)
-const GW_ACTIVE: usize = 0x96AB90;
 /// `CTimer::ms_fTimeStep` (0xB7CB5C)
 const TIME_STEP: usize = 0xB7CB5C;
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
@@ -887,7 +889,7 @@ pub fn darkel_draw_messages() {
         }
     }
     let kills = crate::misc::KILLS_NEEDED.get().max(0);
-    sprintf1(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), g::<u8>(0x859508), kills as u32);
+    sprintf1(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), FORMAT_INT.ptr().cast::<u8>(), kills as u32);
     ascii_to_gxt_char(sa_stream::fileloader::G_STRING.ptr().cast::<u8>(), g::<u8>(0xC1B100));
     font_print_string(darkel_text_x(), y1, g::<u8>(0xC1B100));
 }
@@ -1248,7 +1250,7 @@ impl CarGenerator {
             let mut node = [0u32; 1];
             let np = GPtr::from_raw(node.as_mut_ptr());
             find_node_closest_to_coors(
-                g(0x96F050),
+                THE_PATHS.ptr().cast(),
                 np,
                 p.read(),
                 p.wrapping_index(1).read(),

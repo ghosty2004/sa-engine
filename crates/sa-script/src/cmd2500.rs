@@ -26,6 +26,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use sa_core::input::FRONT_END_MENU_MANAGER;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -52,7 +53,6 @@ const MODEL_INFO_PTRS: u32 = 0xA9B0C8;
 const HANDLING_VALUE: u32 = 0xC2BAB4;
 /// `CPickups::aPickUps[0]` (0x20 bytes, 620 entries) 0x9788C0; byte +0x1C = the pickup type (8 = money).
 const PICKUPS: u32 = 0x9788C0;
-const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
 /// `CTheCarGenerators::CarGeneratorArray[0]` (0x20 bytes) 0xC27AD0.
 const CAR_GENERATORS: u32 = 0xC27AD0;
 /// `CTheScripts::ScriptSearchLights[0]` (0x7C bytes) byte +2 (0xA94D6A).
@@ -846,7 +846,7 @@ pub fn process_commands_2500_to_2599(s: Scr, command: u32) -> i8 {
             clear_this_print_big_now(sp(0).wrapping_sub(1));
         }
         // 0A0F HAS_LANGUAGE_CHANGED (0x47B8AD): flag = AL of `FrontEndMenuManager.HasLanguageChanged()`
-        0x0A0F => flag(s, u32::from(has_language_changed(GPtr::from_addr(FRONT_END_MENU_MANAGER)))),
+        0x0A0F => flag(s, u32::from(has_language_changed(FRONT_END_MENU_MANAGER.ptr().cast()))),
         // 0A10 INCREMENT_INT_STAT_NO_MESSAGE (0x47B8CE): `IncrementStat((u16)SP0, (float)SP1)` (`fild; fstp`)
         0x0A10 => {
             collect(s, 2);

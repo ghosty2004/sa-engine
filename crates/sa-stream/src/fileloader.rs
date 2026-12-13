@@ -37,6 +37,10 @@ use sa_core::pool::Pool;
 use sa_core::view::{Field, View};
 use sa_core::views::{Entity, EntityFlags, RpAtomic, RpClump, Vector};
 use crate::shared::{field, model_info};
+use sa_core::mvpa_game::LS_TITLE;
+use crate::globals::COL_MODEL_WEAPON;
+use sa_core::gameinit::THE_PATHS;
+use sa_core::game::G_HANDLING_DATA_MGR;
 
 sa_core::globals! {
     list GLOBALS;
@@ -275,8 +279,6 @@ orig! {
         = thiscall 0x44D2F0 => crate::misc::store_detached_node_info_car;
 }
 
-/// `ThePaths` (0x96F050), `this` of the four node stores.
-const THE_PATHS: u32 = 0x96_F050;
 
 /// `_ftol` (0x821B40) of an f32: EDX:EAX.
 fn ftol_f(v: f32) -> u64 {
@@ -328,7 +330,7 @@ pub fn load_ped_path_node(line: GPtr<u8>, model: i32, entry: i32) {
         let cross_b = (r >> 32) as u32 & 0xFFFF_FF00 | u32::from(cross != 0);
         let (fz, fy, fx) = (coord16(fl(z)), coord16(fl(y)), coord16(fl(x)));
         store_detached_node_info_ped(
-            THE_PATHS, entry as u32, ty, next, fx, fy, fz, width, cross_b, bit(flags, 0), bit(flags, 2), r as u32,
+            THE_PATHS.ptr().addr() as u32, entry as u32, ty, next, fx, fy, fz, width, cross_b, bit(flags, 0), bit(flags, 2), r as u32,
             bit(flags, 11), last, 0,
         );
     } else {
@@ -337,7 +339,7 @@ pub fn load_ped_path_node(line: GPtr<u8>, model: i32, entry: i32) {
         let cross_b = (r >> 32) as u32 & 0xFFFF_FF00 | u32::from(cross != 0);
         let (iy, ix) = (ftol_f(fl(y)) as u32, ftol_f(fl(x)) as u32);
         store_node_info_ped(
-            THE_PATHS, model as u32, entry as u32, ty, next, ix, iy, rz as u32, width, cross_b, r as u32,
+            THE_PATHS.ptr().addr() as u32, model as u32, entry as u32, ty, next, ix, iy, rz as u32, width, cross_b, r as u32,
             u32::from(last != 0), 0,
         );
     }
@@ -368,7 +370,7 @@ pub fn load_car_path_node(line: GPtr<u8>, model: i32, entry: i32, a4: u32) {
     if model == -1 {
         let (fz, fy, fx) = (coord16(fl(z)), coord16(fl(y)), coord16(fl(x)));
         store_detached_node_info_car(
-            THE_PATHS, entry as u32, ty, next, fx, fy, fz, width, lanes_in, lanes_out, bit(flags, 0), bit(flags, 2),
+            THE_PATHS.ptr().addr() as u32, entry as u32, ty, next, fx, fy, fz, width, lanes_in, lanes_out, bit(flags, 0), bit(flags, 2),
             speed, bit(flags, 1), a4, r, 0, last,
         );
     } else {
@@ -376,7 +378,7 @@ pub fn load_car_path_node(line: GPtr<u8>, model: i32, entry: i32, a4: u32) {
         let iy = ftol_f(fl(y)) as u32;
         let ix = ftol_f(fl(x)) as u32;
         store_node_info_car(
-            THE_PATHS, model as u32, entry as u32, ty, next, ix, iy, iz, width, lanes_in, lanes_out, bit(flags, 0),
+            THE_PATHS.ptr().addr() as u32, model as u32, entry as u32, ty, next, ix, iy, iz, width, lanes_in, lanes_out, bit(flags, 0),
             bit(flags, 2), speed, bit(flags, 1), a4, r, last,
         );
     }
@@ -865,7 +867,7 @@ pub fn loading_screen_loading_file(path: GPtr<u8>) {
     let name = if p.is_null() { path } else { p.byte_add(1) };
     let g = G_STRING.ptr().cast::<u8>();
     sprintf1(g, s(0x868B40), name);
-    loading_screen(s(0x863A6C), g, GPtr::NULL);
+    loading_screen(LS_TITLE.ptr().cast(), g, GPtr::NULL);
 }
 
 // --------------------------------------------------------------------------- IDE objects ---
@@ -972,7 +974,7 @@ pub fn load_weapon_object(line: GPtr<u8>) -> i32 {
     BaseModelInfo::from(mi).draw_distance().write(f(dist));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), tp);
     v_set_anim_file(mi, ap);
-    set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), s(0x968FD0), 0);
+    set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), COL_MODEL_WEAPON.ptr().cast(), 0);
     id
 }
 
@@ -1625,7 +1627,7 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
             _ => vmi.vehicle_type().write(t as i32),
         }
     }
-    let h = get_handling_id(s(0xC2B9C8), p(&mut handling));
+    let h = get_handling_id(G_HANDLING_DATA_MGR.ptr().cast(), p(&mut handling));
     vmi.handling_id().write(h as u16);
     vmi.wheel_upgrade_class().write(upgrade_class as u8);
     let cp = p(&mut class);
@@ -2573,7 +2575,7 @@ pub fn load_level(filename: GPtr<u8>) {
                 let name = if p.is_null() { bp } else { p.byte_add(1) };
                 let g = G_STRING.ptr().cast::<u8>();
                 sprintf1(g, s(0x868B40), name);
-                loading_screen(s(0x863A6C), g, GPtr::NULL);
+                loading_screen(LS_TITLE.ptr().cast(), g, GPtr::NULL);
                 let txd = load_tex_dictionary_call(bp);
                 rw_tex_dictionary_for_all_textures(txd, 0x5B38F0, prev);
                 rw_tex_dictionary_destroy(txd);

@@ -10,6 +10,9 @@ use crate::common::{find_player_coors, g, jne_mask, jp5, model_info, rand_at, rd
 use crate::gangs::{find_sequence_element, init_sequence};
 use sa_world::views::VehicleFlags2;
 use sa_world::views::VehicleFlags;
+use sa_core::gameinit::THE_PATHS;
+use sa_world::world::zones::TOTAL_NAV_ZONES;
+use sa_core::shared_globals::THE_TEXT;
 
 
 /// Globals owned by this module: none.
@@ -39,8 +42,6 @@ orig! {
     fn clear_the_streets() = cdecl 0x4444B0 => crate::misc2::clear_the_streets;
 }
 
-/// `CTheZones::TotalNumberOfNavigationZones` (u16)
-const NUM_NAV_ZONES: usize = 0xBA3794;
 /// `CTheZones::NavigationZoneArray` (`CZone`, 0x20 each)
 const NAV_ZONES: usize = 0xBA3798;
 /// `CTheZones::ZoneInfoArray` (`CZoneInfo`, 0x11 each; +0..+9 gang densities)
@@ -67,8 +68,6 @@ const TERRITORY_PERCENT: usize = 0x96AB9C;
 const COORS_AT_START: usize = 0x96ABBC;
 /// `CGangWars::PointOfAttack` (CVector)
 const POINT_OF_ATTACK: usize = 0x96ABC8;
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 
@@ -103,7 +102,7 @@ use sa_math::fpu::hypot_x87 as dist2d;
 #[hook(addr = 0x443B00, conv = cdecl, name = "CGangWars::PickZoneToAttack", expect = "83 EC 28 0F B7 05 94 37 BA 00",
        route = "L2", hazards = "x87-transcendental", recs = "grove,police-gang")]
 pub fn pick_zone_to_attack() -> u8 {
-    let count = || i32::from(g::<u16>(NUM_NAV_ZONES).read());
+    let count = || i32::from(TOTAL_NAV_ZONES.get());
     init_sequence(count());
     let mut i = 0;
     while i < count() {
@@ -212,7 +211,7 @@ pub fn start_defensive_gang_war() {
         return;
     }
     crate::gangs::DIFFICULTY.set(g::<u32>(TERRITORY_PERCENT).read());
-    let text = GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859900))) as u32;
+    let text = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859900))) as u32;
     hud_set_help_message(GPtr::from_addr(text as usize), 1, 0, 1);
     g::<i32>(STATE2).write(1);
     let mut out = [0f32; 3];
@@ -316,9 +315,9 @@ pub fn start_offensive_gang_war() {
     if total <= 0 || (gang1 != 0 && gang1 != 2) || g::<i32>(STATE2).read() != 0 {
         return;
     }
-    let text = GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859920))) as u32;
+    let text = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859920))) as u32;
     add_message_q(GPtr::from_addr(text as usize), 0x1194, 1, 1);
-    let text = GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859920))) as u32;
+    let text = GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859920))) as u32;
     add_to_previous_brief_array(GPtr::from_addr(text as usize), -1, -1, -1, -1, -1, -1, GPtr::NULL);
     crate::gangs::TIME_STARTED.set(g::<u32>(TIME_MS).read());
     g::<i32>(STATE).write(1);
@@ -377,8 +376,6 @@ orig! {
     fn pick_streamed_in_ped_for_this_gang(gang: i32, out: GPtr<i32>) -> u8 = cdecl 0x443A20 => crate::misc2::pick_streamed_in_ped_for_this_gang;
 }
 
-/// `ThePaths` (0x96F050)
-const THE_PATHS: usize = 0x96F050;
 /// `CGangWars::Difficulty` (float, 0x96AB80)
 const DIFFICULTY: usize = 0x96AB80;
 
@@ -426,7 +423,7 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         g::<u32>(POINT_OF_ATTACK + 8).read(),
     );
     if are_nodes_loaded_for_area(
-        gp(THE_PATHS),
+        THE_PATHS.ptr().cast(),
         f32::from_bits(px),
         f32::from_bits(px),
         f32::from_bits(py),
@@ -437,7 +434,7 @@ pub fn create_defending_group(_unused: i32) -> u8 {
     }
     let mut ret = [0u32; 1];
     let node = find_node_closest_to_coors(
-        gp(THE_PATHS),
+        THE_PATHS.ptr().cast(),
         GPtr::from_raw(ret.as_mut_ptr()),
         f32::from_bits(px),
         f32::from_bits(py),
@@ -566,7 +563,7 @@ pub fn create_defending_group(_unused: i32) -> u8 {
     for nth in 1..=3u32 {
         let mut ret = [0u32; 1];
         find_nth_node_closest_to_coors(
-            gp(THE_PATHS),
+            THE_PATHS.ptr().cast(),
             GPtr::from_raw(ret.as_mut_ptr()),
             f32::from_bits(g::<u32>(POINT_OF_ATTACK).read()),
             f32::from_bits(g::<u32>(POINT_OF_ATTACK + 4).read()),
@@ -1081,7 +1078,7 @@ pub fn start_frenzy(
     crate::misc::DARKEL_WEAPON_TYPE.set(weapon_type);
     crate::misc::MODEL_TO_KILL.ptr().cast::<i32>().wrapping_index(1).write(model3);
     crate::misc::START_MESSAGE.ptr().cast::<u32>().write(text);
-    if crate::misc::START_MESSAGE.ptr().cast::<u32>().read() == GPtr::<u8>::addr(text_get(gp(THE_TEXT), GPtr::from_addr(0x859528))) as u32 {
+    if crate::misc::START_MESSAGE.ptr().cast::<u32>().read() == GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(0x859528))) as u32 {
         crate::misc::START_MESSAGE.ptr().cast::<u32>().write(0);
         crate::misc::PROPER_KILL_FRENZY.set(1);
     } else {
@@ -1302,7 +1299,7 @@ fn create_attack_wave_body(ferocity: i32, wave: i32, w: &mut (i32, i32), touched
     }
     let (y1, y0) = (x(ppos[1]).fadd_m(20.0).to_f32(), x(ppos[1]).fsub_m(20.0).to_f32());
     let (x1, x0) = (x(ppos[0]).fadd_m(20.0).to_f32(), x(ppos[0]).fsub_m(20.0).to_f32());
-    if are_nodes_loaded_for_area(gp(THE_PATHS), x0, x1, y0, y1) == 0 {
+    if are_nodes_loaded_for_area(THE_PATHS.ptr().cast(), x0, x1, y0, y1) == 0 {
         return 0;
     }
     let mut gang1 = g::<i32>(GANG1).read();

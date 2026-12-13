@@ -19,6 +19,7 @@ use sa_world::world::common::CAM_VECTOR;
 use crate::views::ActiveOccluder;
 use sa_core::view::View;
 use crate::views::Occluder;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -136,7 +137,7 @@ pub fn near_camera(this: GPtr<u8>) -> i32 {
     let cx = xi(i32::from(rd::<i16>(this, 0))).fmul_m(q);
     let cy = xi(i32::from(rd::<i16>(this, 2))).fmul_m(q).to_f32();
     let cz = xi(i32::from(rd::<i16>(this, 4))).fmul_m(q).to_f32();
-    let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
+    let m = rd::<GPtr<u8>>(CAM_ENTITY.ptr().cast(), 0);
     let cam = if m.is_null() {
         CAM_VECTOR.ptr().cast::<u8>()
     } else {
@@ -162,7 +163,7 @@ impl ActiveOccluder {
         if n <= 0 {
             return 1;
         }
-        let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
+        let m = rd::<GPtr<u8>>(CAM_ENTITY.ptr().cast(), 0);
         for i in 0..n {
             let nrm = self.ptr().byte_add(0x7C + i as isize * 0xC);
             let off = rd::<f32>(self.into(), 0xA0 + i as isize * 4);

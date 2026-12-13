@@ -20,6 +20,10 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_math::x87::Cmp;
+use sa_core::rdata::MINUS_TWO;
+use sa_core::rdata::PI_OVER_180;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
 sa_core::globals! {
     list GLOBALS;
@@ -361,7 +365,7 @@ impl TaskSimpleSwim {
                 }
             }
             4 => {
-                let p = if g::<u8>(0xB6EC2E).read() != 0 {
+                let p = if USE_MOUSE_3RD_PERSON.get() != 0 {
                     let cam = cam_front();
                     let (fx, fy) = (cam[0], cam[1]);
                     let mut fz = cam[2];
@@ -414,7 +418,7 @@ impl TaskSimpleSwim {
 
 /// `TheCamera.Cams[ActiveCam].Front` (0xB6F32C + 0x238 * [0xB6F081]).
 fn cam_front() -> [f32; 3] {
-    let c = GPtr::<u8>::from_addr(usize::from(g::<u8>(0xB6F081).read()) * 0x238 + 0xB6F32C);
+    let c = GPtr::<u8>::from_addr(usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238 + 0xB6F32C);
     [rd::<f32>(c, 0), rd::<f32>(c, 4), rd::<f32>(c, 8)]
 }
 
@@ -489,7 +493,7 @@ impl TaskSimpleSwim {
             s = x(*lr);
         }
         let pd = || ped.player_data().read();
-        if g::<u8>(0xB6EC2E).read() != 0 {
+        if USE_MOUSE_3RD_PERSON.get() != 0 {
             let c = cam_front();
             let aim = x(c[0]).fchs().fpatan(x(c[1]));
             ped.aiming_rotation().write(f32_of(aim));
@@ -810,8 +814,8 @@ impl TaskSimpleSwim {
             {
                 return;
             }
-            if x(self.state_changer().read()).fcom(x(k(0x858B18))).test_parity(0x41) {
-                self.rotation_x().write(f32_of(x(k(0x8D2FC4)).fmul_m(k(0x8595EC))));
+            if x(self.state_changer().read()).fcom(x(MINUS_TWO.get())).test_parity(0x41) {
+                self.rotation_x().write(f32_of(x(k(0x8D2FC4)).fmul_m(PI_OVER_180.get())));
             } else {
                 self.rotation_x().write(f32::from_bits(0x3FB2_B8C3));
             }

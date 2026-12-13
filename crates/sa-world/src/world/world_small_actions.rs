@@ -23,6 +23,7 @@ use crate::bindings::fire_manager_start_fire as start_fire;
 use crate::bindings::world_test_sphere_against_world as test_sphere_against_world;
 use crate::physical::shared::MOVING_LIST_HEAD;
 use sa_core::views::Entity;
+use sa_core::shared_globals::FIRE_MANAGER;
 orig! {
     /// `CProjectileInfo::RemoveDetonatorProjectiles()` (0x738860)
     fn remove_detonator_projectiles() = cdecl 0x738860 => unported;
@@ -113,7 +114,6 @@ pub fn process_for_anim_viewer() {
 /// `CPools::ms_pVehiclePool` (0xB74494), `CPools::ms_pDummyPool` (0xB744A0), `gFireManager` (0xB71F80).
 const VEHICLE_POOL: usize = 0xB7_4494;
 const DUMMY_POOL: usize = 0xB7_44A0;
-const FIRE_MANAGER: usize = 0xB7_1F80;
 
 /// Every used slot of a pool (highest first): `+0` objects, `+4` flags (negative = free), `+8` size.
 fn each_slot(pool_ptr: usize, stride: isize, mut f: impl FnMut(GPtr<u8>)) {
@@ -166,10 +166,10 @@ pub fn set_world_on_fire(px: f32, py: f32, pz: f32, radius: f32, _creator: GPtr<
         return;
     }
     let mut pos = [px, py, pz];
-    if get_num_fires_in_range(g(FIRE_MANAGER), GPtr::from_raw(&mut pos as *mut [f32; 3]).cast(), 2.0) != 0 {
+    if get_num_fires_in_range(FIRE_MANAGER.ptr().cast(), GPtr::from_raw(&mut pos as *mut [f32; 3]).cast(), 2.0) != 0 {
         return;
     }
-    start_fire(g(FIRE_MANAGER), c, f32::from_bits(0x3F4C_CCCD), 1, 0, 0x1B58, 0x64, 1);
+    start_fire(FIRE_MANAGER.ptr().cast(), c, f32::from_bits(0x3F4C_CCCD), 1, 0, 0x1B58, 0x64, 1);
 }
 
 /// `CWorld::RepositionCertainDynamicObjects()` (0x56B9C0): `RepositionOneObject` for every dummy of

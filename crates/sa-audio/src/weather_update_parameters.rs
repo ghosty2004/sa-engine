@@ -22,6 +22,10 @@ use sa_world::bindings::vector_sub;
 use sa_world::bindings::get_right_direction as placeable_get_right;
 use sa_world::bindings::placeable_get_top_direction as placeable_get_top;
 use sa_world::bindings::vector_scale as scalar_mul_vector;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// `CWeather::LightningDuration` (uint32), `CWeather::WindClipped`, `CGame::currArea`
 const LIGHTNING_DURATION: usize = 0xC812C4;
@@ -29,8 +33,6 @@ const WIND_CLIPPED: usize = 0xC812EC;
 const CURR_AREA: usize = 0xB72914;
 /// `TheCamera` (its `CPlaceable`), its matrix pointer (+0x14) and placement position (+4)
 const THE_CAMERA: usize = 0xB6F028;
-const CAMERA_MATRIX: usize = 0xB6F03C;
-const CAMERA_PLACEMENT_POS: usize = 0xB6F02C;
 /// The city-noise statics: (volume boost residue, last entity) for the left (0xB6BC68) and right (0xB6BC70) sides.
 const RESIDUE_LEFT: usize = 0xB6BC68;
 const LAST_ENTITY_LEFT: usize = 0xB6BC6C;
@@ -55,8 +57,8 @@ fn log10(v: X87) -> X87 {
 
 /// The camera position (matrix +0x30, else the placement +4).
 fn camera_pos() -> GPtr<u8> {
-    let m = g::<u32>(CAMERA_MATRIX).read();
-    if m != 0 { g(m as usize + 0x30) } else { g(CAMERA_PLACEMENT_POS) }
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
+    if m != 0 { g(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast() }
 }
 
 /// The default volume byte of an event (`movsx [[0xBD00F8] + off]`).
@@ -92,14 +94,14 @@ fn thunder(sound: GPtr<u8>, pos: i32) {
     let vol = if p <= req_pos {
         let r = xi(pos).fdiv(fild_u32(req_pos));
         log10(r).fmul_m(c(0x858BA4)).fadd_m(req)
-    } else if p <= req_pos.wrapping_add(0xC8) && !x(req).fcom(x(c(0x858B50))).test_any(0x41) {
+    } else if p <= req_pos.wrapping_add(0xC8) && !x(req).fcom(x(ZERO.get())).test_any(0x41) {
         let e = x(req).fmul_m(c(0x858C28));
         let pw = X87::from_f64_exact(sa_core::orig::x87_binary(CI_POW, 10.0, e.to_f64()));
         let d = fild_u32(p.wrapping_sub(req_pos));
         let t = d.fmul(X87::one().fsub(pw)).fmul_m(c(0x858B4C)).fadd(pw);
         log10(t).fmul_m(c(0x858BA4))
-    } else if x(req).fcom(x(c(0x858B50))).test_parity(0x05) {
-        x(c(0x858B50))
+    } else if x(req).fcom(x(ZERO.get())).test_parity(0x05) {
+        x(ZERO.get())
     } else {
         x(req)
     };
@@ -155,9 +157,9 @@ impl AeWeatherAudioEntity {
                 };
                 play(4, 0xBF67_EF9E, 0xC2C8_0000, 0x862E44, 7, 1);
                 play(4, 0x3F67_EF9E, 0xC2C8_0000, 0x858EE8, 7, 1);
-                let v = if x(vol).fcom(x(c(0x858B50))).test_parity(0x05) { 0 } else { vol.to_bits() };
+                let v = if x(vol).fcom(x(ZERO.get())).test_parity(0x05) { 0 } else { vol.to_bits() };
                 play(1, 0xBF67_EF9E, v, 0x862E44, 0x407, 2);
-                let v = if x(vol).fcom(x(c(0x858B50))).test_parity(0x05) { 0 } else { vol.to_bits() };
+                let v = if x(vol).fcom(x(ZERO.get())).test_parity(0x05) { 0 } else { vol.to_bits() };
                 play(1, 0x3F67_EF9E, v, 0x858EE8, 0x407, 2);
             }
         }
@@ -274,7 +276,7 @@ fn city_noise_side(
 fn city_noise_volume(sound: AeSound, def: f32, add: f32, speed: X87, hit: u32, residue: usize, last_entity: usize) {
     let cur = sound.volume().read();
     let t = f32_of(x(def).fadd_m(add));
-    let k03 = c(0x858C24);
+    let k03 = THREE_TENTHS.get();
     let k13 = c(0x859918);
     if !x(cur).fcom(x(t)).test_parity(0x05) {
         // cur < T
@@ -289,7 +291,7 @@ fn city_noise_volume(sound: AeSound, def: f32, add: f32, speed: X87, hit: u32, r
     if !x(cur).fcom(x(t)).test_any(0x41) {
         // cur > T
         let res = g::<f32>(residue).read();
-        if x(res).fcom(x(c(0x858B50))).test_any(0x41) {
+        if x(res).fcom(x(ZERO.get())).test_any(0x41) {
             let n = x(cur).fsub_m(k03);
             let v = if n.fcom(x(def)).test_any(0x41) { x(def) } else { n };
             sound.volume().write(f32_of(v));
@@ -374,7 +376,7 @@ fn city_noise(sound: GPtr<u8>) {
 fn wind(sound: AeSound) {
     let cz = || x(rd::<f32>(camera_pos(), 8)).fmul_m(c(0x858F44));
     let zf: f32 = if cz().fcom(x(c(0x858624))).test_any(0x41) {
-        if x(c(0x858B50)).fcom(cz()).test_any(0x41) {
+        if x(ZERO.get()).fcom(cz()).test_any(0x41) {
             if cz().fcom(x(c(0x858624))).test_any(0x41) { f32_of(cz()) } else { 1.0 }
         } else {
             0.0
@@ -389,10 +391,10 @@ fn wind(sound: AeSound) {
     let wc = c(WIND_CLIPPED);
     let wcl = if !x(c(0x858624)).fcom(x(wc)).test_parity(0x05) {
         x(c(0x858624))
-    } else if x(c(0x858B50)).fcom(x(wc)).test_any(0x41) {
+    } else if x(ZERO.get()).fcom(x(wc)).test_any(0x41) {
         x(wc)
     } else {
-        x(c(0x858B50))
+        x(ZERO.get())
     };
     let ratio = f32_of(pw2.fsub_m(pw1).fmul(wcl).fadd_m(pw1));
     if ae_resolve_probability(ZERO_POINT_ZERO_SEVEN_8CC2CC.get()) != 0 {

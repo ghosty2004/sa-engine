@@ -12,6 +12,7 @@ use sa_core::bindings::sprite2d_draw;
 use sa_render::bindings::sprite_draw_rect as sprite2d_draw_rect;
 use sa_world::bindings::sprite2d_draw_quad;
 use sa_world::bindings::draw_window_call as draw_window;
+use sa_core::input::FRONT_END_MENU_MANAGER;
 orig! {
     /// `CMenuManager::DrawWindowedText(float x, float y, float wrap, const char* title, const char* text, eFontAlignment)` (0x578F50)
     fn draw_windowed_text(this: GPtr<u8>, x: u32, y: u32, wrap: u32, title: GPtr<u8>, text: GPtr<u8>, align: u32) = thiscall 0x578F50 => unported;
@@ -21,8 +22,6 @@ orig! {
 const INTRO_RECTANGLES: usize = 0xA92D68;
 /// `CTheScripts::ScriptSprites` (0xA94B68): `CSprite2d` (4 bytes) per texture id.
 const SCRIPT_SPRITES: usize = 0xA94B68;
-/// `FrontEndMenuManager` (0xBA6748).
-const MENU_MANAGER: usize = 0xBA6748;
 
 use sa_core::field::at;
 
@@ -67,7 +66,7 @@ pub fn draw_script_sprites_and_rectangles(before_fade: u32) {
         let sprite = || GPtr::<u8>::from_addr(SCRIPT_SPRITES).byte_add(isize::from(at::<i16>(e, 6).read()) * 4);
         match at::<u32>(e, 0).read() {
             1 => draw_windowed_text(
-                GPtr::from_addr(MENU_MANAGER),
+                FRONT_END_MENU_MANAGER.ptr().cast(),
                 at::<u32>(e, 8).read(),
                 at::<u32>(e, 0xC).read(),
                 at::<u32>(e, 0x10).read(),
@@ -79,7 +78,7 @@ pub fn draw_script_sprites_and_rectangles(before_fade: u32) {
                 let mut rect = rect_of(e);
                 // CRGBA(0, 0, 0, 190) built by the constructor 0x7170C0 in a local, passed by value
                 draw_window(
-                    GPtr::from_addr(MENU_MANAGER),
+                    FRONT_END_MENU_MANAGER.ptr().cast(),
                     GPtr::from_raw(rect.as_mut_ptr()).cast(),
                     e.byte_add(0x20),
                     0,

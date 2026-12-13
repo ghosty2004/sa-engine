@@ -11,6 +11,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr};
+use sa_core::save::MISSION_PACK_GAME;
 
 sa_core::globals! {
     list GLOBALS;
@@ -20,8 +21,6 @@ sa_core::globals! {
 
 /// "" (the format `CText::Get` prints for a missing key)
 const FMT_EMPTY: usize = 0x858B54;
-/// byte tested by `CText::Get` before searching the mission table (with +0x23)
-const GET_MISSION_FLAG: usize = 0xB72910;
 
 pub use sa_core::bindings::crt_free as crt_delete;
 pub use sa_core::bindings::get_uppercase_key;
@@ -152,7 +151,7 @@ pub fn text_get(this: GPtr<u8>, key: GPtr<u8>) -> GPtr<u8> {
             return r;
         }
         let mission = rd::<u8>(this, 0x23) != 0;
-        if mission && (g::<u8>(GET_MISSION_FLAG).read() != 0 || rd::<u8>(this, 0x21) != 0) {
+        if mission && (MISSION_PACK_GAME.get() != 0 || rd::<u8>(this, 0x21) != 0) {
             let r = key_array_search_call(this.byte_add(0x10), key, fp);
             if found[0] != 0 {
                 return r;

@@ -32,6 +32,7 @@ use sa_core::bindings::cross_product;
 use sa_core::bindings::vector_dot_product as dot_product;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
+use sa_core::game::G_HANDLING_DATA_MGR;
 orig! {
     fn has_front_wheel_drive(mgr: GPtr<u8>, id: u32) -> u32 = thiscall 0x6A0480 => crate::handling::has_front_wheel_drive;
     fn has_rear_wheel_drive(mgr: GPtr<u8>, id: u32) -> u32 = thiscall 0x6A04B0 => crate::handling::has_rear_wheel_drive;
@@ -40,7 +41,6 @@ orig! {
 }
 
 const SURFACE_INFOS: usize = 0xB7_9538;
-const HANDLING_MGR: usize = 0xC2_B9C8;
 const F1: u32 = 0x3F80_0000;
 const F2: u32 = 0x4000_0000;
 
@@ -267,7 +267,7 @@ pub fn automobile_process_car_wheel_pair(
     front: u32,
 ) {
     let front = front as u8 != 0;
-    let mgr = GPtr::from_addr(HANDLING_MGR);
+    let mgr = G_HANDLING_DATA_MGR.ptr().cast();
     let id = |this: GPtr<u8>| u32::from(rd::<u8>(Vehicle::from(this).handling_data().read(), 0));
     let drive = if front {
         has_front_wheel_drive(mgr, id(this.into())) as u8 != 0

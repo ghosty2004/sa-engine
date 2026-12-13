@@ -38,6 +38,11 @@ use crate::shared::{
     RESOURCE_ID_IPL, RESOURCE_ID_RRR, RESOURCE_ID_SCM, RESOURCE_ID_TXD, STREAMING_INFO_ARRAY_BASE, TXD_POOL,
 };
 use crate::streaming_info as si;
+use sa_core::gameinit::THE_PATHS;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use crate::globals::RENDERER_FLAG_B745C1;
+use crate::globals::RENDERER_LOADING_PRIORITY;
 
 /// `tStreamingFileDesc` (0x30).
 #[repr(C)]
@@ -242,6 +247,14 @@ sa_core::globals! {
     pub static CURRENT_CHANNEL @ 0x965534: i32 = 0;
     /// `CStreaming::m_bLoadingAllRequestedModels`
     pub static LOADING_ALL_REQUESTED_MODELS @ 0x965538: GBool = GBool::FALSE;
+    /// `m_colourLeftUOffset`
+    pub(crate) static COLOUR_LEFT_U_OFFSET @ 0x8D5150: i32 = 8;
+    /// `m_colourRightUOffset`
+    pub(crate) static COLOUR_RIGHT_U_OFFSET @ 0x8D5154: i32 = 8;
+    /// `m_colourTopVOffset`
+    pub(crate) static COLOUR_TOP_V_OFFSET @ 0x8D5158: i32 = 8;
+    /// `m_colourBottomVOffset`
+    pub(crate) static COLOUR_BOTTOM_V_OFFSET @ 0x8D515C: i32 = 8;
 }
 
 // ------------------------------------------------------------------------- foreign addresses ---
@@ -290,16 +303,6 @@ const HUSBAND_GROUP_IDS: usize = 0x8D26B4;
 const WIFE_GROUP_IDS: usize = 0x8D26C0;
 /// `CAnimManager::ms_aAnimBlocks` (stride 0x20, `bLoaded` at +0x10 → 0xB5D4B0)
 const ANIM_BLOCK_LOADED: usize = 0xB5D4B0;
-/// `CCutsceneMgr::ms_cutsceneProcessing` (0xB5F852)
-const CUTSCENE_PROCESSING: usize = 0xB5F852;
-/// `CGame::CanSeeOutSideFromCurrArea`-style flag `CGame::bMissionPackGame`? no: `CRenderer::m_loadingPriority`
-/// (0xB76850) — the "very busy" flag read by IsVeryBusy/Update.
-const RENDERER_LOADING_PRIORITY: usize = 0xB76850;
-/// `CRenderer::ms_bRenderOutsideTunnels`?? (0xB745C1, gr `CRenderer::m_loadingPriority`-adjacent flag
-/// tested by Update before `AddModelsToRequestList`)
-const RENDERER_FLAG_B745C1: usize = 0xB745C1;
-/// `CTheScripts::bPlayerIsOffTheMap`? `CGame::bMissionPackGame`: `0xA43088` (Update)
-const FLAG_A43088: usize = 0xA43088;
 /// `CStreaming::ms_pedsLoaded` special: `CWorld::ms_pPlayerTargetEntity`? no: the camera-target entity
 /// used by Update (0xB7CE48, `CTheScripts::pActiveScripts`-unrelated "load at entity" pointer)
 const UPDATE_FOCUS_ENTITY: usize = 0xB7CE48;
@@ -838,7 +841,7 @@ fn copy_name(dst: GPtr<u8>, src: GPtr<u8>) {
 /// ms_numModelsRequested > 5` (signed).
 #[hook(addr = 0x4076A0, conv = cdecl, name = "CStreaming::IsVeryBusy", expect = "E9 FB 60 16 01")]
 pub fn is_very_busy() -> u32 {
-    (g::<u8>(RENDERER_LOADING_PRIORITY).read() != 0 || NUM_MODELS_REQUESTED.get() > 5) as u32
+    (RENDERER_LOADING_PRIORITY.get() != 0 || NUM_MODELS_REQUESTED.get() > 5) as u32
 }
 
 /// `CStreaming::IsObjectInCdImage(int32)` (0x407800 → 0x1565170, AL; spec CStreaming.md): `cdSize != 0`.
@@ -2846,7 +2849,7 @@ pub fn remove_model(id: i32) {
         } else if id < RESOURCE_ID_DAT {
             ipl_remove_ipl(id - RESOURCE_ID_IPL);
         } else if id < RESOURCE_ID_IFP {
-            path_find_unload_path_find_data(g(0x96F050), id - RESOURCE_ID_DAT);
+            path_find_unload_path_find_data(THE_PATHS.ptr().cast(), id - RESOURCE_ID_DAT);
         } else if id < RESOURCE_ID_RRR {
             anim_remove_anim_block(id - RESOURCE_ID_IFP);
         } else if id > RESOURCE_ID_SCM - 1 {
@@ -3024,7 +3027,7 @@ pub fn get_next_file_on_cd(pos: u32, priority_only: u8) -> i32 {
                         }
                     }
                 } else if (RESOURCE_ID_IFP..RESOURCE_ID_RRR).contains(&id)
-                    && (g::<u8>(CUTSCENE_PROCESSING).read() != 0 || load_state(7) != 1)
+                    && (CUTSCENE_PROCESSING.get() != 0 || load_state(7) != 1)
                 {
                     skip = true;
                 }
@@ -3240,7 +3243,7 @@ pub fn convert_buffer_to_object(buf: GPtr<u8>, id: i32) -> bool {
             return fail(s, &mut mem, true);
         }
     } else if id < RESOURCE_ID_IFP {
-        path_find_load_path_find_data(g(0x96F050), s, id - RESOURCE_ID_DAT);
+        path_find_load_path_find_data(THE_PATHS.ptr().cast(), s, id - RESOURCE_ID_DAT);
     } else if id < RESOURCE_ID_RRR {
         if flags(id) & 0xE == 0 && !call_are_anims_used_by_requested_models(id - RESOURCE_ID_IFP) {
             return fail(s, &mut mem, false);
@@ -3349,7 +3352,7 @@ pub fn request_model_stream(ch: i32) {
         } else if !(RESOURCE_ID_IFP..RESOURCE_ID_RRR).contains(&id) {
             !has_veh || size < 0xC9
         } else {
-            g::<u8>(CUTSCENE_PROCESSING).read() == 0 && load_state(7) == 1
+            CUTSCENE_PROCESSING.get() == 0 && load_state(7) == 1
         };
         if !ok {
             break;
@@ -3775,14 +3778,14 @@ pub fn load_scene(pos: GPtr<f32>) {
         player_pos = [p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()];
     }
     purge_requested(0x3E);
-    g::<u8>(RENDERER_LOADING_PRIORITY).write(0);
+    RENDERER_LOADING_PRIORITY.set(0);
     call_delete_all_rw_objects();
     call_request_big_buildings(pos);
     ipl_load_ipls(pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read(), 1);
     call_load_all_requested_models(0);
     call_add_models_to_request_list(pos, 0x20);
     radar_stream_radar_sections(pos);
-    path_find_load_scene_for_path_nodes(g(0x96F050), pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read());
+    path_find_load_scene_for_path_nodes(THE_PATHS.ptr().cast(), pos.read(), pos.wrapping_index(1).read(), pos.wrapping_index(2).read());
     if curr_area() == 0 {
         if LOAD_VEHICLES_IN_LOAD_SCENE.get().get() {
             let a = zones_get_zone_info(pos, GPtr::NULL);
@@ -3836,12 +3839,12 @@ pub fn update() {
     }
     let ground = camera_calculate_ground_height(g(CAMERA), 0).to_f32();
     let h = x(camera_pos().wrapping_index(2).read()).fsub_m(ground).to_f32();
-    if !DISABLE_STREAMING.get().get() && g::<u8>(RENDERER_LOADING_PRIORITY).read() == 0 {
+    if !DISABLE_STREAMING.get().get() && RENDERER_LOADING_PRIORITY.get() == 0 {
         if x(h).fcom(x(k(F_50))).test_parity(0x05) {
             if curr_area() == 0 {
                 call_add_lods_to_request_list(camera_pos(), 0);
             }
-        } else if g::<u8>(RENDERER_FLAG_B745C1).read() != 0 {
+        } else if RENDERER_FLAG_B745C1.get() != 0 {
             call_add_models_to_request_list(camera_pos(), 0);
         }
     }
@@ -3850,7 +3853,7 @@ pub fn update() {
         if !x(camera_pos().wrapping_index(2).read()).fcom(x(f32::from_bits(0x43FA_0000))).test_parity(0x05) {
             let c = camera_pos();
             let r = path_find_is_water_node_nearby(
-                g(0x96F050),
+                THE_PATHS.ptr().cast(),
                 c.read(),
                 c.wrapping_index(1).read(),
                 c.wrapping_index(2).read(),
@@ -3860,9 +3863,9 @@ pub fn update() {
         }
     }
     if !DISABLE_STREAMING.get().get()
-        && g::<u8>(CUTSCENE_PROCESSING).read() == 0
+        && CUTSCENE_PROCESSING.get() == 0
         && curr_area() == 0
-        && g::<u8>(FLAG_A43088).read() != 1
+        && REPLAY_MODE.get() != 1
         && !x(h).fcom(x(k(F_50))).test_parity(0x05)
     {
         let mut tmp = [0f32; 3];
@@ -4326,13 +4329,13 @@ pub fn read_ini_file() {
             } else if stricmp(key, STR_PE_LIGHTINGBASEMULT.ptr().cast()) == 0 {
                 g::<f32>(0x8D5170).write(atof(val) as f32);
             } else if stricmp(key, STR_PE_LEFTX.ptr().cast()) == 0 {
-                g::<i32>(0x8D5150).write(atol(val));
+                COLOUR_LEFT_U_OFFSET.set(atol(val));
             } else if stricmp(key, STR_PE_RIGHTX.ptr().cast()) == 0 {
-                g::<i32>(0x8D5154).write(atol(val));
+                COLOUR_RIGHT_U_OFFSET.set(atol(val));
             } else if stricmp(key, STR_PE_TOPY.ptr().cast()) == 0 {
-                g::<i32>(0x8D5158).write(atol(val));
+                COLOUR_TOP_V_OFFSET.set(atol(val));
             } else if stricmp(key, STR_PE_BOTTOMY.ptr().cast()) == 0 {
-                g::<i32>(0x8D515C).write(atol(val));
+                COLOUR_BOTTOM_V_OFFSET.set(atol(val));
             } else if stricmp(key, STR_PE_BRADIOSITY.ptr().cast()) == 0 {
                 g::<u8>(0xC402CC).write((atol(val) != 0) as u8);
             } else if stricmp(key, STR_DEF_BRIGHTNESS_PAL.ptr().cast()) == 0 {

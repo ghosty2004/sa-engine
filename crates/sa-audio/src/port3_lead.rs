@@ -4,6 +4,10 @@
 use sa_core::abi::{Ax, HookReg};
 #[allow(unused_imports)]
 use sa_core::{hook, orig};
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::timer::CODE_PAUSE;
+use sa_core::timer::USER_PAUSE;
 
 #[allow(unused_imports)]
 use crate::common::{
@@ -110,7 +114,7 @@ const GAME_CURR_AREA: usize = 0xB72914;
 
 /// `TheCamera`'s position z as `CPlaceable::GetPosition()` inlines it: `m_matrix ? m_matrix->pos : m_placement.pos`.
 fn camera_pos_z() -> f32 {
-    let m = g::<u32>(0xB6F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     let p = if m != 0 { m.wrapping_add(0x30) } else { 0xB6F02C };
     g::<f32>(p.wrapping_add(8) as usize).read()
 }
@@ -665,11 +669,11 @@ impl AeRadioTrackManager {
         let hw = audio_hardware();
         let eng = audio_engine();
         let mut volume: f32 = -4.0;
-        let paused = g::<u8>(0xB7CB49).read() != 0 || g::<u8>(0xB7CB48).read() != 0;
+        let paused = USER_PAUSE.ptr().cast::<u8>().read() != 0 || CODE_PAUSE.ptr().cast::<u8>().read() != 0;
         if !paused || !self.enabled_in_pause_mode().read() {
             if timer_get_is_slow_motion_active() != 0 {
                 volume = -100.0;
-            } else if g::<u8>(0xB6F065).read() != 0 {
+            } else if CAMERA_WIDE_SCREEN_ON.get() != 0 {
                 volume = -16.0;
             } else if hw.get_effects_master_scaling_factor().fcom(X87::zero())
                 == Cmp::Greater
@@ -756,7 +760,7 @@ pub fn env_get_position_relative_to_camera(out: Vector, pos: Vector) {
             i32::from(g::<i16>((0xB6F1A8 + active * 0x238) as usize).read())
         };
         let cam_pos = || {
-            let mat = g::<u32>(0xB6F03C).read();
+            let mat = CAM_ENTITY.ptr().cast::<u32>().read();
             g::<u8>(if mat != 0 {
                 mat.wrapping_add(0x30)
             } else {

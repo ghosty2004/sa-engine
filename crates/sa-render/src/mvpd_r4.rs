@@ -18,6 +18,7 @@ use crate::bindings::cam_no_rain;
 use sa_world::bindings::pad_start_shake;
 use crate::bindings::player_no_rain;
 use crate::bindings::update_weather_region;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `CWeather::FindWeatherTypesList()` (0x72A520)
     fn find_weather_types_list() -> GPtr<u8> = cdecl 0x72A520 => unported;
@@ -128,7 +129,7 @@ pub fn weather_update() {
                 g::<i16>(NEW).write(forced);
                 INTERPOLATION_VALUE.set(f);
             } else {
-                let cm = g::<GPtr<u8>>(0xB6F03C).read();
+                let cm = CAM_ENTITY.get();
                 let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
                 if jp(x(rd::<f32>(cam, 8)), x(k(0x446D_8000)), 5) {
                     INTERPOLATION_VALUE.set(f);

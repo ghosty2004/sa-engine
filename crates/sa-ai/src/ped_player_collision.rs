@@ -25,6 +25,7 @@ use sa_world::bindings::intel_find_task_by_type;
 use sa_world::bindings::ped_say;
 use sa_world::bindings::vector_sub;
 use crate::views::EventHandler;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -36,7 +37,6 @@ const IK_CHAIN_MANAGER: usize = 0xC15448;
 const S_COMP_PED_COLL_PLAYER_RESP: u32 = 0x85BA70;
 /// The player group's membership (`CPedGroups::ms_groups[0]` + 8)
 const PLAYER_GROUP_MEMBERSHIP: usize = 0xC09928;
-const K_ZERO: usize = 0x858B50;
 /// 0.25 / 0.33 (f32) and 0.66 (a double, compared as `fcomp qword`)
 const K_LOOK_CHANCE: usize = 0x858C84;
 const K_LOOK_ONLY: usize = 0x85AD74;
@@ -172,8 +172,8 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
         let s = s.fadd(dy.fmul_m(rd::<f32>(m, 0x14)));
         s.fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
     };
-    let in_front = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(gf(K_ZERO))).c0();
-    let facing = !dot(rd::<GPtr<u8>>(player, 0x14)).fcom(x(gf(K_ZERO))).test_parity(0x41);
+    let in_front = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(ZERO.get())).c0();
+    let facing = !dot(rd::<GPtr<u8>>(player, 0x14)).fcom(x(ZERO.get())).test_parity(0x41);
     let pms = rd::<i32>(player, 0x534);
     let my_ms = i32::from(rd::<i16>(e, 0x30));
     let mut tasks = Tasks {

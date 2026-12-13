@@ -85,6 +85,7 @@ use sa_math::fpu::le_or_nan as le;
 
 use sa_math::fpu::hypot_x87 as hyp;
 use sa_world::views::Ped;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 // `CTrain` generation state (0xC37FFC..0xC38068).
 const GEN_TRACK: usize = 0xC3_7FFC;
 const GEN_CONFIG: usize = 0xC3_8000;
@@ -568,7 +569,7 @@ fn plane_gen_status_1(count: i32) {
 }
 
 fn plane_gen_status_0(count: i32) {
-    if (CURR_AREA.get() as u32) != 0 || count >= 5 || are_we_in_no_plane_zone() != 0 || g::<u8>(0xB5_F852).read() != 0 {
+    if (CURR_AREA.get() as u32) != 0 || count >= 5 || are_we_in_no_plane_zone() != 0 || CUTSCENE_PROCESSING.get() != 0 {
         g::<u32>(PLANE_GEN_TIME).write(time_ms());
         return;
     }

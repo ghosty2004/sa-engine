@@ -7,6 +7,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 
 use crate::common::{rd, wr};
+use sa_core::rdata::STR_PARTICLE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -23,7 +24,6 @@ const CORONAS_BASE: usize = 0xC3E058;
 /// The corona texture names and masks (10 x 0x1A chars each) and "particle" (0x85C648).
 const TEX_NAMES: usize = 0x8D4950;
 const TEX_MASKS: usize = 0x8D4A58;
-const PARTICLE_TXD: usize = 0x85C648;
 
 pub use sa_core::bindings::find_txd_slot;
 pub use sa_rwcore::bindings::rw_texture_destroy;
@@ -38,7 +38,7 @@ pub use sa_stream::bindings::set_current_txd;
 #[hook(addr = 0x6FAA70, conv = cdecl, name = "CCoronas::Init", expect = "53 56 57 E8 28 6C 03 00")]
 pub fn init() {
     push_current_txd();
-    set_current_txd(find_txd_slot(GPtr::from_addr(PARTICLE_TXD)));
+    set_current_txd(find_txd_slot(STR_PARTICLE.ptr().cast()));
     let tex = GPtr::<GPtr<u8>>::from_addr(TEXTURES);
     let mut i = 0;
     while i < 10 {

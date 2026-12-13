@@ -13,18 +13,15 @@ use sa_core::platform::PREFS_LANGUAGE;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr};
+use sa_core::save::MISSION_PACK_GAME;
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::shared_globals::THE_TEXT;
 
 /// This module's globals (none of its own; the `GxtCharToAscii` buffer is reached by address).
 pub const GLOBALS: &[GlobalDesc] = &[];
 
 /// `GxtCharToAscii`'s static result buffer (0xC1BDD0, 256 bytes)
 const ASCII_BUF: usize = 0xC1BDD0;
-/// `TheText` (0xC1B340)
-const THE_TEXT: usize = 0xC1B340;
-/// `FrontEndMenuManager` (0xBA6748)
-const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
-/// The selected mission pack (byte 0xB72910)
-const MISSION_PACK: usize = 0xB72910;
 /// "" (0x858B54)
 const S_EMPTY: usize = 0x858B54;
 /// "TEXT" (0x870FB0)
@@ -343,7 +340,7 @@ pub fn text_load(this: GPtr<u8>, keep_mission_pack: u32) {
     }
     update_keys(this, rd(this, 8));
     file_close(f);
-    let s = gxt_char_to_ascii_call(text_get_call(g(THE_TEXT), g(S_CDERROR)), 0);
+    let s = gxt_char_to_ascii_call(text_get_call(THE_TEXT.ptr().cast(), g(S_CDERROR)), 0);
     let mut i = 0isize;
     loop {
         let c = rd::<u8>(s, i);
@@ -356,16 +353,16 @@ pub fn text_load(this: GPtr<u8>, keep_mission_pack: u32) {
     wr::<u8>(this, 0x22, 1);
     file_set_dir(g(S_EMPTY));
     if keep_mission_pack as u8 != 0
-        || g::<u8>(MISSION_PACK).read() == 0
+        || MISSION_PACK_GAME.get() == 0
         || rd::<u8>(this, 0x23) != 0
     {
         return;
     }
     loop {
-        if g::<u8>(MISSION_PACK).read() == 0 {
+        if MISSION_PACK_GAME.get() == 0 {
             break;
         }
-        if check_mission_pack_valid_menu(g(FRONT_END_MENU_MANAGER)) != 0 {
+        if check_mission_pack_valid_menu(FRONT_END_MENU_MANAGER.ptr().cast()) != 0 {
             timer_suspend();
             load_mission_pack_text_call(this);
             file_set_dir(g(S_EMPTY));
@@ -397,7 +394,7 @@ pub fn load_mission_pack_text(this: GPtr<u8>) {
     file_set_dir_my_documents();
     let mut name = [0u8; 0x40];
     let np: GPtr<u8> = GPtr::from_raw(name.as_mut_ptr());
-    sprintf1(np, g(S_MPACK_FMT), u32::from(g::<u8>(MISSION_PACK).read()));
+    sprintf1(np, g(S_MPACK_FMT), u32::from(MISSION_PACK_GAME.get()));
     let f = file_open(np, g(S_RB));
     let fail = || wr::<u8>(this, 0x23, 0);
     if (f.addr() as u32 as i32) <= 0 {
@@ -456,7 +453,7 @@ pub fn load_mission_pack_text(this: GPtr<u8>) {
 /// timer resumed, directory reset, name copied (unbounded) and the mission text flag set.
 #[hook(addr = 0x69FBF0, conv = thiscall, name = "CText::LoadMissionText", expect = "83 EC 34 A0 10 29 B7 00")]
 pub fn load_mission_text(this: GPtr<u8>, mission: GPtr<u8>) {
-    if g::<u8>(MISSION_PACK).read() != 0 {
+    if MISSION_PACK_GAME.get() != 0 {
         return;
     }
     clear_all_messages_displayed_by_game_call(1);

@@ -14,6 +14,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{find_player_coors, ftol32, load_data_from_work_buffer, rd, save_data_to_work_buffer, wr, x, xi};
+use crate::globals::SCRIPTS_PLAYER_OFF_THE_MAP;
 
 pub const ZONE_SIZE: usize = 0x20;
 pub const ZONE_INFO_SIZE: usize = 0x11;
@@ -56,8 +57,6 @@ sa_core::globals! {
     pub static GANG_COLOURS_C @ 0x8D135C: [u8; 12] = [200, 0, 0, 200, 190, 200, 240, 255, 255, 255, 0, 0];
 }
 
-/// `CTheScripts::bPlayerIsOffTheMap`
-const PLAYER_IS_OFF_THE_MAP: usize = 0xA444A4;
 /// 0x859A94: 3000.0
 const F3000: f32 = 3000.0;
 /// 0x865060: 0.0016666667 (bits 0x3ADA740E)
@@ -402,7 +401,7 @@ pub fn set_current_zone_as_unlocked() {
     let pp = GPtr::from_raw(pos.as_mut_ptr());
     find_player_coors(pp, -1);
     CURR_LEVEL.set(get_level_from_position_call(pp));
-    if super::common::g::<u8>(PLAYER_IS_OFF_THE_MAP).read() != 0 {
+    if super::common::g::<u8>(SCRIPTS_PLAYER_OFF_THE_MAP.ptr().addr()).read() != 0 {
         return;
     }
     if sa_core::game::CURR_AREA.get() != 0 {

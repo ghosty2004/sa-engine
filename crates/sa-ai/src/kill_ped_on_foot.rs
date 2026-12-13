@@ -52,6 +52,7 @@ use sa_world::bindings::ped_set_current_weapon as ped_set_current_weapon_type;
 use sa_world::bindings::ped_set_current_weapon_slot;
 use sa_world::bindings::signal_at_ped_ctor;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -69,8 +70,6 @@ orig! {
     }
 }
 
-/// 0.0, 0.1 (a vehicle "slow enough" to drag its occupant out), 5.0 (the gang-gun distance)
-const ZERO: usize = 0x858B50;
 const SLOW_SPEED: usize = 0x858B1C;
 const GANG_GUN_DIST: usize = 0x858C80;
 
@@ -331,7 +330,7 @@ impl TaskComplexKillPedOnFoot {
                 if fl & 8 != 0 {
                     break 'types;
                 }
-                let health = x(rd::<f32>(target(self.into()), 0x540)).fcom(x(g::<f32>(ZERO).read()));
+                let health = x(rd::<f32>(target(self.into()), 0x540)).fcom(x(ZERO.get()));
                 if matches!(health, Cmp::Less | Cmp::Equal) {
                     if !self.abort_urgent(ped) {
                         break 'types;
@@ -598,7 +597,7 @@ impl TaskComplexKillPedOnFoot {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFBF_FFFF));
             return GPtr::NULL;
         }
-        if matches!(x(rd::<f32>(t, 0x540)).fcom(x(g::<f32>(ZERO).read())), Cmp::Less | Cmp::Equal) {
+        if matches!(x(rd::<f32>(t, 0x540)).fcom(x(ZERO.get())), Cmp::Less | Cmp::Equal) {
             self.flags_c().byte(0).write(fl | 8);
         }
         let (tp, pp) = (pos_ptr(t), pos_ptr(ped.into()));

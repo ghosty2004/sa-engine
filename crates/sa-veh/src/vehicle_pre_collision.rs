@@ -25,6 +25,7 @@ use sa_core::field::gf as k;
 use sa_world::world::common::entity_type as ty;
 use sa_world::world::object_collision::uses_collision_recording as recording;
 use sa_core::views::Physical;
+use sa_core::rdata::ZERO;
 fn set(p: GPtr<u8>) {
     p.write(1);
 }
@@ -177,7 +178,7 @@ fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, i
         matrix_assign(cm_p, inv);
         let mut o2 = [0u32; 3];
         let r2 = matrix_mul_vec(GPtr::from_raw(o2.as_mut_ptr()).cast(), cm_p, p_p);
-        !x(rd::<f32>(r2, 8)).fcom(x(k(0x858B50))).test_parity(5)
+        !x(rd::<f32>(r2, 8)).fcom(x(ZERO.get())).test_parity(5)
     };
     if hit {
         set(ignored);

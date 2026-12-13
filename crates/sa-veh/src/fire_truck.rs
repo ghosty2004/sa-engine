@@ -22,6 +22,10 @@ use sa_pop::bindings::get_car_gun_up_down;
 use sa_world::bindings::{multiply3x3, multiply3x3_vm, pad_get_car_gun_fired, physical_get_speed};
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::TIME_MS;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::THREE_TWENTIETHS;
 
 orig! {
     fn water_cannons_update_one(id: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) = cdecl 0x728CB0 => unported;
@@ -29,17 +33,15 @@ orig! {
 
 const SWAT_VAN: u16 = 0x259;
 const TIME_STEP: usize = 0xB7CB5C;
-const PI: usize = 0x858CB8;
-const TWO_PI: usize = 0x858CBC;
 
 
 /// An angle brought within pi of `around` (one 2pi step either way; `a > around + pi` → -2pi, `a <
 /// around - pi` → +2pi), as the x87 sequences do it.
 fn wrap_near(a: X87, around: f32) -> X87 {
-    if gt(a, x(around).fadd_m(fc(PI))) {
-        a.fsub_m(fc(TWO_PI))
-    } else if lt(a, x(around).fsub_m(fc(PI))) {
-        a.fadd_m(fc(TWO_PI))
+    if gt(a, x(around).fadd_m(PI.get())) {
+        a.fsub_m(TWO_PI.get())
+    } else if lt(a, x(around).fsub_m(PI.get())) {
+        a.fadd_m(TWO_PI.get())
     } else {
         a
     }
@@ -101,9 +103,9 @@ impl Automobile {
             }
             let h = self.doom_vertical_rotation().read();
             if !ge_or_nan(x(h), x(fc(0x858CC0))) {
-                self.doom_vertical_rotation().write(f32_of(x(h).fadd_m(fc(TWO_PI))));
-            } else if gt(x(h), x(fc(PI))) {
-                self.doom_vertical_rotation().write(f32_of(x(self.doom_vertical_rotation().read()).fsub_m(fc(TWO_PI))));
+                self.doom_vertical_rotation().write(f32_of(x(h).fadd_m(TWO_PI.get())));
+            } else if gt(x(h), x(PI.get())) {
+                self.doom_vertical_rotation().write(f32_of(x(self.doom_vertical_rotation().read()).fsub_m(TWO_PI.get())));
             }
             let (lo, hi) = if swat { (fc(0x872A40), fc(0x872A3C)) } else { (fc(0x872A34), fc(0x872A30)) };
             if gt(x(lo), x(self.doom_horizontal_rotation().read())) {
@@ -126,10 +128,10 @@ impl Automobile {
             } else {
                 x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read()))
             };
-            let a = if gt(a, x(fc(PI)).fadd(vh)) {
-                a.fsub_m(fc(TWO_PI))
-            } else if lt(a, x(fc(PI)).fsubr(vh)) {
-                a.fadd_m(fc(TWO_PI))
+            let a = if gt(a, x(PI.get()).fadd(vh)) {
+                a.fsub_m(TWO_PI.get())
+            } else if lt(a, x(PI.get()).fsubr(vh)) {
+                a.fadd_m(TWO_PI.get())
             } else {
                 a
             };
@@ -145,7 +147,7 @@ impl Automobile {
             };
             self.doom_vertical_rotation().write(f32_of(nh));
             let t = (TIME_MS.get() & 0xFFF) as i32;
-            self.doom_horizontal_rotation().write(f32_of(xi(t).fmul_m(fc(0x863988)).fsin().fmul_m(fc(0x858FCC))));
+            self.doom_horizontal_rotation().write(f32_of(xi(t).fmul_m(fc(0x863988)).fsin().fmul_m(THREE_TWENTIETHS.get())));
         }
         let frame = self.car_nodes().at(20).read();
         let mut w = [0f32; 3];
@@ -194,7 +196,7 @@ impl Automobile {
         d[1] = f32_of(x(d[1]).fmul(s));
         d[2] = f32_of(z.fmul(s));
         let ms = v3(self.ptr().byte_add(0x44));
-        let msz = f32_of(x(ms[2]).fmul_m(fc(0x858C24)));
+        let msz = f32_of(x(ms[2]).fmul_m(THREE_TENTHS.get()));
         d[0] = f32_of(x(ms[0]).fadd(dxs));
         d[1] = f32_of(x(ms[1]).fadd_m(d[1]));
         d[2] = f32_of(x(msz).fadd_m(d[2]));

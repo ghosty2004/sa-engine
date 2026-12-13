@@ -21,6 +21,10 @@ use sa_math::x87::{Cmp, X87};
 
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
 use crate::menu_input::get_string_width_st0;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
 use crate::menu_mgr::{
     audio_report_frontend_event, font_print_string, font_set_color, font_set_edge, font_set_font_style, font_set_orientation,
     font_set_wrapx, get_pad, rgba_ctor, sprite_draw_rect, stretch_x_call, stretch_y_call, text_get,
@@ -29,16 +33,9 @@ use crate::menu_mgr::{
 /// No globals of its own (the blink states below are addressed directly, as the bytes do).
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-/// `TheText`, `ControlsManager`, `HudColour`, `AudioEngine`
-const THE_TEXT: usize = 0xC1B340;
 const CONTROLS_MANAGER: usize = 0xB70198;
 const HUD_COLOUR: usize = 0xBAB22C;
 const AUDIO_ENGINE: usize = 0xB6BC90;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
-/// `CTimer::m_snTimeInMillisecondsPauseMode`
-const TIME_PAUSE_MODE: usize = 0xB7CB7C;
 /// `DrawControllerBound`'s blink: the state byte (0xBA82A4) and its last toggle time (0xBA82A8)
 const BOUND_BLINK: usize = 0xBA82A4;
 const BOUND_BLINK_TIME: usize = 0xBA82A8;
@@ -128,19 +125,19 @@ fn b8(p: GPtr<u8>, off: isize) -> u8 {
 }
 
 fn w() -> i32 {
-    g::<i32>(RS_MAX_WIDTH).read()
+    RS_MAXIMUM_WIDTH.get()
 }
 
 fn h() -> i32 {
-    g::<i32>(RS_MAX_HEIGHT).read()
+    RS_MAXIMUM_HEIGHT.get()
 }
 
 fn now() -> u32 {
-    g::<u32>(TIME_PAUSE_MODE).read()
+    TIME_MS_PAUSE_MODE.get()
 }
 
 fn text(key: usize) -> GPtr<u8> {
-    text_get(g(THE_TEXT), g(key))
+    text_get(THE_TEXT.ptr().cast(), g(key))
 }
 
 /// `CRGBA(r, g, b, a)` on a stack temporary, the dword `SetColor` / `DrawRect` get.

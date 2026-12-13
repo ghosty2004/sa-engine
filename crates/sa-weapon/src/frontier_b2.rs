@@ -15,6 +15,10 @@ use sa_core::bindings::{calc_screen_coors, find_player_vehicle};
 use sa_pop::misc2::this_vehicle_should_be_killed_for_frenzy;
 use sa_pop::misc3::this_ped_should_be_killed_for_frenzy;
 use sa_world::world::common::entity_pos;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_FIFTEENTH;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 /// The pool walk of `FindNearestTargetEntityWithScreenCoors` for one pool (from the last slot down): each candidate
 /// `ok` accepts whose position projects on screen (`CSprite::CalcScreenCoors(pos, &s, &w, &h, true, true)`) with a
@@ -55,7 +59,7 @@ fn scan(pool: GPtr<u8>, stride: u32, ok: &dyn Fn(GPtr<u8>) -> bool, sx: f32, sy:
         }
         *best = (d.to_f32(), e);
         if !out_x.is_null() {
-            let half = |a: usize| xi(g::<i32>(a).read()).fmul_m(g::<f32>(0x85_8B8C).read());
+            let half = |a: usize| xi(g::<i32>(a).read()).fmul_m(HALF.get());
             out_x.write(half(0xC1_7044).fdivr_m(sp.read()).fsub_m(g::<f32>(0x85_8624).read()).to_f32());
             out_y.write(half(0xC1_7048).fdivr_m(sp.byte_add(4).read()).fsub_m(g::<f32>(0x85_8624).read()).to_f32());
         }
@@ -73,12 +77,12 @@ fn scan(pool: GPtr<u8>, stride: u32, ok: &dyn Fn(GPtr<u8>) -> bool, sx: f32, sy:
        note = "FSQRT screen distance; the pixel coordinates are written over the caller's screenX / screenY slots")]
 #[allow(clippy::too_many_arguments)]
 pub fn weapon_find_nearest_target_entity_with_screen_coors(sx: f32, sy: f32, range: f32, px: f32, py: f32, pz: f32, out_x: GPtr<f32>, out_y: GPtr<f32>) -> GPtr<u8> {
-    let w = xi(g::<i32>(0xC1_7044).read());
-    let maxd = x(g::<f32>(0x86_3E0C).read()).fmul(w).to_f32();
-    let half = g::<f32>(0x85_8B8C).read();
+    let w = xi(RS_MAXIMUM_WIDTH.get());
+    let maxd = x(ONE_FIFTEENTH.get()).fmul(w).to_f32();
+    let half = HALF.get();
     let one = g::<f32>(0x85_8624).read();
     let sx = x(sx).fadd_m(one).fmul(w).fmul_m(half).to_f32();
-    let sy = x(sy).fadd_m(one).fmul(xi(g::<i32>(0xC1_7048).read())).fmul_m(half).to_f32();
+    let sy = x(sy).fadd_m(one).fmul(xi(RS_MAXIMUM_HEIGHT.get())).fmul_m(half).to_f32();
     let p = [px, py, pz];
     let mut best = (maxd, GPtr::<u8>::NULL);
     let peds = g::<GPtr<u8>>(0xB7_4490).read();

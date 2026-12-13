@@ -19,6 +19,7 @@ use sa_world::bindings::world_process_vertical_line as process_vertical_line;
 use sa_anim::cutscene::CUTSCENE_RUNNING;
 use sa_world::world::common::CAM_VECTOR;
 use crate::views::PointLight;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -35,8 +36,6 @@ const FOGGYNESS: usize = 0xc8_1300;
 const FOG_TEX: usize = 0xc6_aa78;
 const TIME_MS: usize = 0xb7_cb84;
 const SIZE_FACTORS: usize = 0x8d_5068;
-/// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
-const CAMERA_MATRIX: usize = 0xb6_f03c;
 
 /// `(int16)_ftol(v)`.
 fn ftol16(v: X87) -> i32 {
@@ -276,7 +275,7 @@ fn ground_point(light: PointLight, strength: f32, radius: f32, ground_z: f32, gx
     if jp(d, x(radius), 0x5) {
         return;
     }
-    let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let cp = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let cy = rd::<f32>(cp, 4);
     let cx = rd::<f32>(cp, 0);

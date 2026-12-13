@@ -21,6 +21,7 @@ use sa_core::pool::CPool;
 use sa_core::{hook, orig};
 
 use crate::shared::{field, info, model_info, ColDef, ColPool, COL_POOL, RESOURCE_ID_COL};
+use sa_core::input::FRONT_END_MENU_MANAGER;
 
 sa_core::globals! {
     list GLOBALS;
@@ -114,7 +115,6 @@ orig! {
 
 /// `TheCamera` (0xB6F028), `FrontEndMenuManager` (0xBA6748)
 const THE_CAMERA: usize = 0xB6F028;
-const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
 
 pub fn for_all_matching_vec(node: GPtr<u8>, v: GPtr<f32>, cb: u32) {
     sa_core::quadtree::for_all_matching_vec(node, v.cast(), cb)
@@ -716,7 +716,7 @@ pub fn ensure_collision_is_in_memory(pos: GPtr<f32>) {
             request_model(i + RESOURCE_ID_COL, 0x18);
             if camera_get_screen_fade_status(GPtr::from_addr(THE_CAMERA)) as i32 == 0 {
                 // the text is the original's pointer 0x858B88: an empty string, the low byte of the float 1/128
-                menu_message_screen(GPtr::from_addr(FRONT_END_MENU_MANAGER), sa_core::rdata::ONE_OVER_128.ptr().cast(), 0, 0);
+                menu_message_screen(FRONT_END_MENU_MANAGER.ptr().cast(), sa_core::rdata::ONE_OVER_128.ptr().cast(), 0, 0);
             }
             timer_suspend();
             load_all_requested_models(1);

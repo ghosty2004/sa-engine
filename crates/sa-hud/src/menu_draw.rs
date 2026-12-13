@@ -9,23 +9,37 @@
 //! `stretch_y_call`, ST0 kept at x87 precision).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, rd, wr, x, xi};
 use crate::menu_mgr::{stretch_x_call, stretch_y_call};
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use sa_world::globals::STATS_CURRENT_ID;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
 
-/// No globals of its own.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `scrollPos`
+    pub(crate) static STATS_SCROLL_POS @ 0x8CDFF4: f32 = -120.0;
+    /// `prevScreenItem`
+    pub(crate) static STATS_PAGE @ 0x8CDFF8: u8 = 15;
+    /// `drawArrows`
+    pub(crate) static BRIEF_DRAW_ARROWS @ 0x8CDFF9: u8 = 1;
+    /// `updateScanningTime`
+    pub(crate) static BG_SCAN_RESTART @ 0x8CDFFA: u8 = 1;
+    /// `progressDir`
+    pub(crate) static BG_PROGRESS_DIR @ 0x8CDFFC: i32 = -1;
+    /// `progressPos`
+    pub(crate) static BG_PROGRESS_POS @ 0x8CE000: i32 = 0x140;
+}
 
 /// `aScreens` (0x8CE008)
 const SCREENS: usize = 0x8CE008;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
-/// `TheText` (0xC1B340), `AudioEngine` (0xB6BC90), `HudColour` (0xBAB22C), `g_fx` (0xA9AE00)
-const THE_TEXT: usize = 0xC1B340;
 const AUDIO_ENGINE: usize = 0xB6BC90;
 const HUD_COLOUR: usize = 0xBAB22C;
 const G_FX: usize = 0xA9AE00;
@@ -35,9 +49,6 @@ const SLOT_STATES: usize = 0xC16EBC;
 const G_STRING: usize = 0xB71670;
 const G_GXT_STRING: usize = 0xC1B100;
 const G_GXT_STRING2: usize = 0xC1AED8;
-/// `CCamera::m_fMouseAccelHorzntl` (0xB6EC1C), `MousePointerStateHelper.m_bVerticalInvert` (0xBA6745),
-/// `CVehicle::m_bEnableMouseSteering` / `m_bEnableMouseFlying` (0xC1CC02 / 0xC1CC03)
-const MOUSE_ACCEL: usize = 0xB6EC1C;
 const INVERT_MOUSE_Y: usize = 0xBA6745;
 const MOUSE_STEERING: usize = 0xC1CC02;
 const MOUSE_FLYING: usize = 0xC1CC03;
@@ -151,11 +162,11 @@ fn b8(p: GPtr<u8>, off: isize) -> u8 {
 use sa_core::field::ptr_of as local;
 
 fn w() -> i32 {
-    g::<i32>(RS_MAX_WIDTH).read()
+    RS_MAXIMUM_WIDTH.get()
 }
 
 fn h() -> i32 {
-    g::<i32>(RS_MAX_HEIGHT).read()
+    RS_MAXIMUM_HEIGHT.get()
 }
 
 /// Inline `StretchX(c)`: `c` when the width is 640, else `(float)(fild W * k)`.
@@ -201,7 +212,7 @@ fn hud_rgb(c: u32) -> u32 {
 }
 
 fn get(k: usize) -> GPtr<u8> {
-    text_get(g(THE_TEXT), g(k))
+    text_get(THE_TEXT.ptr().cast(), g(k))
 }
 
 fn on_off(v: u8) -> GPtr<u8> {
@@ -329,7 +340,7 @@ pub fn draw_standard_menus(this: GPtr<u8>, draw_title: u32) {
         font_set_drop_color(hud_rgb(5));
         let py = isy(f(0x41E0_0000), K_1_16);
         let px = isx(K_40, K_1_16);
-        let text = text_get(g(THE_TEXT), cur_screen(this));
+        let text = text_get(THE_TEXT.ptr().cast(), cur_screen(this));
         font_print_string(px, py, text);
     }
 
@@ -362,7 +373,7 @@ pub fn draw_standard_menus(this: GPtr<u8>, draw_title: u32) {
         };
         let text = match k {
             Some(k) => get(k),
-            None => text_get(g(THE_TEXT), item(this, 0).byte_add(1)),
+            None => text_get(THE_TEXT.ptr().cast(), item(this, 0).byte_add(1)),
         };
         let py = isy(f(0x42C2_0000), kk::Y97);
         let px = isx(f(0x4270_0000), kk::X60);
@@ -465,7 +476,7 @@ fn draw_item(this: GPtr<u8>, i: i32, has_label: bool, draw_items: bool, item_y_p
             crt_sprintf1(g(G_STRING), g(key::FEM_SL_D), i);
             font_set_orientation(0);
             wr::<i16>(item(this, i), 0xC, 0x140);
-            t = text_get(g(THE_TEXT), g(G_STRING));
+            t = text_get(THE_TEXT.ptr().cast(), g(G_STRING));
             x_off = if w() == 0x280 { ftol32(x(K_40)) } else { ftol32(xi(w()).fmul_m(K_1_16)) };
         }
         text = t;
@@ -484,7 +495,7 @@ fn draw_item(this: GPtr<u8>, i: i32, has_label: bool, draw_items: bool, item_y_p
     } else if ty == 0xA {
         text = get(if b8(this, 0xD0) == 0 { key::FEC_MOU } else { key::FEJ_TIT });
     } else {
-        text = text_get(g(THE_TEXT), it.byte_add(1));
+        text = text_get(THE_TEXT.ptr().cast(), it.byte_add(1));
     }
 
     // the right column
@@ -676,7 +687,7 @@ fn draw_item(this: GPtr<u8>, i: i32, has_label: bool, draw_items: bool, item_y_p
             slider(this, i, draw_items, value, SliderKind::Plain(9, 8));
         }
         0x3E => {
-            let value = x(g::<f32>(MOUSE_ACCEL).read()).fdiv_m(kk::MOUSE_MIN).to_f32();
+            let value = x(MOUSE_ACCEL_HORZNTL.get()).fdiv_m(kk::MOUSE_MIN).to_f32();
             slider(this, i, draw_items, value, SliderKind::Mouse);
         }
         _ => {}
@@ -815,13 +826,6 @@ const BG_GUARD: usize = 0xBA8294;
 const BG_ERROR_START: usize = 0xBA8290;
 const BG_ERROR_RESET: usize = 0xBA828C;
 const BG_SCAN_START: usize = 0xBA8288;
-const BG_SCAN_RESTART: usize = 0x8CDFFA;
-const BG_PROGRESS_DIR: usize = 0x8CDFFC;
-const BG_PROGRESS_POS: usize = 0x8CE000;
-/// `CTimer::m_snTimeInMillisecondsPauseMode` (0xB7CB7C), `CTimer::m_FrameCounter` (0xB7CB4C),
-/// `Scene.m_pRwCamera` (0xC1703C), `AEUserRadioTrackManager` (0xB6B970) and its scan state (+0x18,
-/// 0xB6B988)
-const TIME_PAUSE_MODE: usize = 0xB7CB7C;
 const FRAME_COUNTER: usize = 0xB7CB4C;
 const SCENE_CAMERA: usize = 0xC1703C;
 const USER_RADIO_TRACKS: usize = 0xB6B970;
@@ -880,7 +884,7 @@ fn esc_just_pressed() -> bool {
 }
 
 fn error_elapsed() -> u32 {
-    g::<u32>(TIME_PAUSE_MODE).read().wrapping_sub(g::<u32>(BG_ERROR_START).read())
+    TIME_MS_PAUSE_MODE.get().wrapping_sub(g::<u32>(BG_ERROR_START).read())
 }
 
 /// `CMenuManager::DrawBackground()` (0x57B750, thiscall): nothing until the textures are loaded
@@ -982,7 +986,7 @@ pub fn draw_background(this: GPtr<u8>) {
     let err = b8(this, 0x1AEA);
     if err != 0 {
         let guard = g::<u8>(BG_GUARD).read();
-        let now = g::<u32>(TIME_PAUSE_MODE).read();
+        let now = TIME_MS_PAUSE_MODE.get();
         if guard & 1 == 0 {
             g::<u32>(BG_GUARD).write(g::<u32>(BG_GUARD).read() | 1);
             g::<u32>(BG_ERROR_START).write(now);
@@ -1077,19 +1081,19 @@ fn draw_pointer(this: GPtr<u8>, off: isize, mxi: i32, myi: i32) {
 fn draw_scan_screen(this: GPtr<u8>) {
     if g::<u8>(BG_GUARD).read() & 2 == 0 {
         g::<u32>(BG_GUARD).write(g::<u32>(BG_GUARD).read() | 2);
-        g::<u32>(BG_SCAN_START).write(g::<u32>(TIME_PAUSE_MODE).read());
+        g::<u32>(BG_SCAN_START).write(TIME_MS_PAUSE_MODE.get());
     }
     if rs_camera_begin_update(GPtr::from_addr((g::<u32>(SCENE_CAMERA).read()) as usize)) != 0 {
         bg_message_screen(this, 0x865564);
     }
     if g::<u8>(FRAME_COUNTER).read() & 4 != 0 {
-        let p = g::<i32>(BG_PROGRESS_POS).read().wrapping_sub(g::<i32>(BG_PROGRESS_DIR).read());
-        g::<i32>(BG_PROGRESS_POS).write(p);
+        let p = BG_PROGRESS_POS.get().wrapping_sub(BG_PROGRESS_DIR.get());
+        BG_PROGRESS_POS.set(p);
         if p >= 0x172 {
-            g::<i32>(BG_PROGRESS_DIR).write(1);
+            BG_PROGRESS_DIR.set(1);
         }
         if p <= 0x10E {
-            g::<i32>(BG_PROGRESS_DIR).write(-1);
+            BG_PROGRESS_DIR.set(-1);
         }
     }
     let y250 = || if h() == 0x1C0 { x(f(0x437A_0000)) } else { xi(h()).fmul_m(f(0x3F0E_DB6E)) };
@@ -1102,9 +1106,9 @@ fn draw_scan_screen(this: GPtr<u8>) {
     sprite2d_draw_rect_static(local(&mut rect), cp);
     let px = |v: i32| if w() == 0x280 { xi(v) } else { xi(v).fmul(xi(w())).fmul_m(K_INV_640) };
     let mut rect = [
-        px(g::<i32>(BG_PROGRESS_POS).read()).to_f32(),
+        px(BG_PROGRESS_POS.get()).to_f32(),
         y250().to_f32(),
-        px(g::<i32>(BG_PROGRESS_POS).read().wrapping_add(5)).to_f32(),
+        px(BG_PROGRESS_POS.get().wrapping_add(5)).to_f32(),
         y245().to_f32(),
     ];
     let mut c = 0u32;
@@ -1112,9 +1116,9 @@ fn draw_scan_screen(this: GPtr<u8>) {
     sprite2d_draw_rect_static(local(&mut rect), cp);
     font_draw_fonts();
     reset_helper_text_call(this);
-    if g::<u8>(BG_SCAN_RESTART).read() != 0 {
-        g::<u32>(BG_SCAN_START).write(g::<u32>(TIME_PAUSE_MODE).read());
-        g::<u8>(BG_SCAN_RESTART).write(0);
+    if BG_SCAN_RESTART.get() != 0 {
+        g::<u32>(BG_SCAN_START).write(TIME_MS_PAUSE_MODE.get());
+        BG_SCAN_RESTART.set(0);
     }
     if u8::from(user_radio_scan_user_tracks(GPtr::<u8>::addr(g(USER_RADIO_TRACKS)) as u32)) == 0 {
         get_pad(u32::from(b8(this, 0xEA)) as i32);
@@ -1122,7 +1126,7 @@ fn draw_scan_screen(this: GPtr<u8>) {
             return;
         }
     }
-    if g::<u32>(TIME_PAUSE_MODE).read().wrapping_sub(g::<u32>(BG_SCAN_START).read()) <= 0xBB8 {
+    if TIME_MS_PAUSE_MODE.get().wrapping_sub(g::<u32>(BG_SCAN_START).read()) <= 0xBB8 {
         get_pad(u32::from(b8(this, 0xEA)) as i32);
         if is_esc_just_pressed_call() == 0 {
             return;
@@ -1158,7 +1162,7 @@ fn draw_scan_screen(this: GPtr<u8>) {
     }
     if let Some(hh) = help {
         wr::<u8>(this, 0x1AEB, 0);
-        g::<u8>(BG_SCAN_RESTART).write(1);
+        BG_SCAN_RESTART.set(1);
         set_helper_text_call(this, hh);
     }
     display_helper_text_call(this, GPtr::NULL);
@@ -1234,7 +1238,7 @@ pub fn draw_windowed_text(_this: GPtr<u8>, px: f32, py: f32, wrap: f32, title: G
     let sy = isy(1.0, K_INV_448);
     let sx = isx(f(0x3F33_3333), kk::X0_7);
     font_set_scale(f32::from_bits(sx.to_bits()).to_bits(), f32::from_bits(sy.to_bits()).to_bits());
-    let text = text_get(g(THE_TEXT), message);
+    let text = text_get(THE_TEXT.ptr().cast(), message);
     font_get_text_rect(local(&mut rect).cast(), px, py, text);
     rect[0] = x(rect[0]).fsub_m(K_4).to_f32();
     let s22 = if h() == 0x1C0 { x(K_22) } else { xi(h()).fmul_m(K_Y22) };
@@ -1252,7 +1256,7 @@ pub fn draw_windowed_text(_this: GPtr<u8>, px: f32, py: f32, wrap: f32, title: G
     font_set_scale_for_current_language(sx, sy.to_bits());
     font_set_wrapx(f32::from_bits(rect[2].to_bits()));
     if !title.is_null() && b8(title, 0) != 0 {
-        let t = text_get(g(THE_TEXT), title);
+        let t = text_get(THE_TEXT.ptr().cast(), title);
         let ty = xi(h()).fmul_m(K_INV_448).fmul_m(K_16).fsubr_m(rect[1]).to_f32();
         let tx = xi(w()).fmul_m(K_INV_640).fmul_m(K_20).fadd_m(rect[0]).to_f32();
         font_print_string(tx, ty, t);
@@ -1262,7 +1266,7 @@ pub fn draw_windowed_text(_this: GPtr<u8>, px: f32, py: f32, wrap: f32, title: G
         font_set_color(hud_rgb(3));
         font_set_drop_shadow_position(2);
         font_set_drop_color(rgba(0, 0, 0, 0xFF));
-        let t = text_get(g(THE_TEXT), message);
+        let t = text_get(THE_TEXT.ptr().cast(), message);
         let my = xi(h()).fmul_m(K_INV_448).fmul_m(K_15).fadd_m(py).to_f32();
         font_print_string(px, my, t);
     }
@@ -1374,7 +1378,6 @@ pub fn print_radio_station_list(this: GPtr<u8>) {
 const PREVIOUS_BRIEFS: u32 = 0xC1A570;
 /// `PrintBriefs`' blink time 0xBA8278 and "draw arrows" byte 0x8CDFF9
 const BRIEF_BLINK_TIME: usize = 0xBA8278;
-const BRIEF_DRAW_ARROWS: usize = 0x8CDFF9;
 
 /// `CMenuManager::PrintBriefs()` (0x576320, thiscall): colour 0xE1 grey on black, left, font 1,
 /// language scale (inline 0.49, 0.7), wrap inline `StretchX(560)`, drop shadow 1, no justify. The
@@ -1426,13 +1429,13 @@ pub fn print_briefs(this: GPtr<u8>) {
     if b8(this, 0x78) == 0 {
         return;
     }
-    let now = g::<u32>(TIME_PAUSE_MODE).read();
+    let now = TIME_MS_PAUSE_MODE.get();
     if now.wrapping_sub(g::<u32>(BRIEF_BLINK_TIME).read()) > 0x2BC {
         g::<u32>(BRIEF_BLINK_TIME).write(now);
-        let v = g::<u8>(BRIEF_DRAW_ARROWS).read();
-        g::<u8>(BRIEF_DRAW_ARROWS).write(u8::from(v == 0));
+        let v = BRIEF_DRAW_ARROWS.get();
+        BRIEF_DRAW_ARROWS.set(u8::from(v == 0));
     }
-    if g::<u8>(BRIEF_DRAW_ARROWS).read() == 0 {
+    if BRIEF_DRAW_ARROWS.get() == 0 {
         return;
     }
     let sx50 = || isx(f(0x4248_0000), f(0x3DA0_0000));
@@ -1482,12 +1485,7 @@ pub const HOOKS: &[HookReg] = &[
 // PrintStats
 // ---------------------------------------------------------------------------------------------------
 
-/// `PrintStats`' statics: the scroll position 0x8CDFF4 (float), the page it belongs to 0x8CDFF8, the
-/// scroll time 0xBA826C; `CStats` current stat id word 0xB794CC
-const STATS_SCROLL_POS: usize = 0x8CDFF4;
-const STATS_PAGE: usize = 0x8CDFF8;
 const STATS_SCROLL_TIME: usize = 0xBA826C;
-const STATS_CURRENT_ID: usize = 0xB794CC;
 
 pub use sa_stream::bindings::sprite2d_draw_bar_chart;
 pub use sa_world::bindings::get_stat_value as stats_get_stat_value_st0;
@@ -1540,23 +1538,23 @@ pub fn print_stats(this: GPtr<u8>) {
         v = x(f(0x4100_0000));
     }
     let page = ftol32(v) as u8;
-    if g::<u8>(STATS_PAGE).read() != page {
-        g::<u32>(STATS_SCROLL_POS).write(0xC2F0_0000);
-        g::<u8>(STATS_PAGE).write(page);
+    if STATS_PAGE.get() != page {
+        STATS_SCROLL_POS.ptr().cast::<u32>().write(0xC2F0_0000);
+        STATS_PAGE.set(page);
     }
     let n = stats_construct_stat_line(0x1869F, u32::from(page));
     font_set_font_style(2);
     let sy = isy(f(0x3F40_0000), f(0x3ADB_6DB7));
     let sx = isx(f(0x3E99_999A), f(0x39F5_C290));
     font_set_scale(f32::from_bits(sx.to_bits()).to_bits(), f32::from_bits(sy.to_bits()).to_bits());
-    let now = g::<u32>(TIME_PAUSE_MODE).read();
+    let now = TIME_MS_PAUSE_MODE.get();
     if now.wrapping_sub(g::<u32>(STATS_SCROLL_TIME).read()) > 0x28 {
         let speed: f32 = rd(this, 4);
         if !x(speed).fcom(x(0.0)).test_any(0x41) {
             let d = isy87(f(0x42C8_0000), f(0x3E64_9249)).fdiv_m(speed);
-            let pos = g::<f32>(STATS_SCROLL_POS).read();
+            let pos = STATS_SCROLL_POS.get();
             let nv = if b8(this, 0) != 0 { d.fadd_m(pos) } else { d.fsubr_m(pos) };
-            g::<f32>(STATS_SCROLL_POS).write(nv.to_f32());
+            STATS_SCROLL_POS.set(nv.to_f32());
         }
         g::<u32>(STATS_SCROLL_TIME).write(now);
     }
@@ -1569,7 +1567,7 @@ pub fn print_stats(this: GPtr<u8>) {
             let hf = xi(h()).to_f32();
             (xi(h()).fmul_m(k54), x(hf).fmul_m(k50))
         };
-        let mut y = s54.fmul(xi(i)).fadd(s50).fsub_m(g::<f32>(STATS_SCROLL_POS).read());
+        let mut y = s54.fmul(xi(i)).fadd(s50).fsub_m(STATS_SCROLL_POS.get());
         let step = |hh: Option<f32>| {
             let d = xi(n.wrapping_add(7)).fmul_m(f(0x4258_0000));
             match hh {
@@ -1630,7 +1628,7 @@ pub fn print_stats(this: GPtr<u8>) {
         font_set_color(rgba(0xE1, 0xE1, 0xE1, a));
         let x450 = || isx(f(0x43E1_0000), f(0x3F34_0000));
         font_print_string(x450(), yf, g(G_GXT_STRING));
-        let id = g::<u16>(STATS_CURRENT_ID).read();
+        let id = STATS_CURRENT_ID.ptr().cast::<u16>().read();
         if id == 0 {
             font_set_color(rgba(0xAC, 0xCB, 0xF1, a));
             let s17 = isy87(f(0x4188_0000), f(0x3D1B_6DB7));

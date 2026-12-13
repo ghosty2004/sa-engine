@@ -13,6 +13,13 @@ use sa_core::{hook, orig};
 #[allow(unused_imports)]
 use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, wr, x};
 use sa_world::world::common::{f32_of, xi};
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -172,12 +179,12 @@ impl AeCollisionAudioEntity {
                 pick_magnitude(s, m, nt, t)
             }
             LoopSpeed::Own => own_speed(p),
-            LoopSpeed::None => x(c(0x858B50)),
+            LoopSpeed::None => x(ZERO.get()),
         };
         let k = xi(surface_row_i32(a, 0xC)).fmul(xi(surface_row_i32(b, 0xC)));
         let v = clamp_below(v.fmul(k).fmul_m(c(0x858FC4)).fmul_m(c(0x858B3C)), c(0x858624));
         let (vol, v) = loop_volume_and_speed(v, flag);
-        let spd = f32_of(v.fmul_m(c(0x858C98)));
+        let spd = f32_of(v.fmul_m(FOUR_FIFTHS.get()));
         let snd: GPtr<u8> = g(sound as usize);
         approach(snd, 0x14, vol, c(0x858624));
         approach(snd, 0x1C, spd, c(0x858B1C));
@@ -236,11 +243,11 @@ impl AeCollisionAudioEntity {
         let mut vol = f32::from_bits(0xC2C8_0000); // -100.0
         let floor = x(c(0x858F34));
         let v = match speed {
-            Some(sp) if sp.fcom(x(c(0x858B50))).test_parity(0x44) => {
+            Some(sp) if sp.fcom(x(ZERO.get())).test_parity(0x44) => {
                 let k = xi(surface_row_i32(a, 0xC)).fmul(xi(surface_row_i32(b, 0xC)));
                 let v = clamp_below(
                     sp.fmul(k).fmul_m(c(0x858FC4)).fsqrt().fmul_m(c(0x858B3C)),
-                    c(0x858C24),
+                    THREE_TENTHS.get(),
                 );
                 let (vl, v) = loop_volume_and_speed(v, flag);
                 vol = vl;
@@ -248,7 +255,7 @@ impl AeCollisionAudioEntity {
             }
             _ => floor,
         };
-        let spd = f32_of(v.fmul_m(c(0x858C98)));
+        let spd = f32_of(v.fmul_m(FOUR_FIFTHS.get()));
         let si = g::<u8>(SURFACE_INFOS);
         let id = if surface_is_audio_grass(si, a as u32) != 0 || surface_is_audio_grass(si, b as u32) != 0 {
             0
@@ -470,7 +477,7 @@ impl AeCollisionAudioEntity {
         if audio_hardware().is_sound_bank_loaded(0x27, 2) == 0 || (self.num_active_collision_sounds().read() as u32) == 300 {
             return;
         }
-        if !x(f32::from_bits(speed)).fcom(x(c(0x858B50))).test_parity(0x41) {
+        if !x(f32::from_bits(speed)).fcom(x(ZERO.get())).test_parity(0x41) {
             return;
         }
         let a = report_surface(g(e1 as usize), e2, normal, s1 as u8, s2 as u8);
@@ -525,7 +532,7 @@ fn magnitude_at(e: GPtr<u8>, off: isize) -> X87 {
 fn clamp01(v: f32) -> f32 {
     if x(c(0x858624)).fcom(x(v)) == sa_math::x87::Cmp::Less {
         f32::from_bits(0x3F80_0000)
-    } else if !x(c(0x858B50)).fcom(x(v)).test_any(0x41) {
+    } else if !x(ZERO.get()).fcom(x(v)).test_any(0x41) {
         0.0
     } else {
         v
@@ -614,7 +621,7 @@ impl AePedAudioEntity {
             if sub == 9 || (sub == 0 && vcall_vehicle_9c(vp) != 0) {
                 let vp: GPtr<u8> = g(ped.vehicle().bits().read() as usize);
                 let mut m = magnitude_at(vp, 0x44);
-                let zero = x(c(0x858B50));
+                let zero = x(ZERO.get());
                 if !m.fcom(zero).test_parity(0x05) {
                     m = m.fchs();
                 }
@@ -858,7 +865,7 @@ impl AeWeatherAudioEntity {
             }
         }
         let raining = x(RAIN.get())
-            .fcom(x(c(0x858B50)))
+            .fcom(x(ZERO.get()))
             .test_parity(0x41)
             && cull_player_no_rain() == 0
             && cull_cam_no_rain() == 0
@@ -870,9 +877,9 @@ impl AeWeatherAudioEntity {
             {
                 SF_RAIN_VOLUME.set(f32::from_bits(0xC248_0000));
             }
-            let mut v = x(RAIN.get()).fsub_m(c(0x858CC4));
-            if v.fcom(x(c(0x858B50))).test_any(0x41) {
-                v = x(c(0x858B50));
+            let mut v = x(RAIN.get()).fsub_m(ONE_FIFTH.get());
+            if v.fcom(x(ZERO.get())).test_any(0x41) {
+                v = x(ZERO.get());
             }
             let v = v.fmul_m(c(0x8595F0));
             let off = rd::<i8>(g(AUDIO_EVENT_VOLUMES.get() as usize), 0x8F) as i32;
@@ -881,7 +888,7 @@ impl AeWeatherAudioEntity {
             x(c(0x859014))
         };
         let cur = SF_RAIN_VOLUME.get();
-        let step = c(0x858B8C);
+        let step = HALF.get();
         if !t.fcom(x(cur)).test_parity(0x05) {
             // T < current: step down
             let n = x(cur).fsub_m(step);
@@ -964,11 +971,11 @@ const CONV_CTX: usize = 0xB613EC;
 
 /// `TheCamera`'s position (`m_matrix ? &m_matrix->pos : &placement.pos`, 0xB6F03C / 0xB6F02C).
 fn camera_position() -> GPtr<u8> {
-    let m = g::<u32>(0xB6F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     if m != 0 {
         g::<u8>(m as usize).byte_add(0x30)
     } else {
-        g(0xB6F02C)
+        CAM_VECTOR.ptr().cast()
     }
 }
 

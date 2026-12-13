@@ -31,6 +31,7 @@ use sa_math::x87::X87;
 
 use crate::shared::{IPL_POOL, IplDef, RESOURCE_ID_IPL, field, image, info, model_info, nonnull, null_deref};
 pub use crate::streaming::STR_GENERIC;
+use sa_core::input::FRONT_END_MENU_MANAGER;
 
 sa_core::globals! {
     list GLOBALS;
@@ -76,7 +77,6 @@ pub const INTERIOR_NAMES: [u32; 13] = [
 ];
 /// "_stream" as two dwords (0x85897C, 0x858980)
 const THE_CAMERA: u32 = 0xB6F028;
-const FRONT_END_MENU_MANAGER: u32 = 0xBA6748;
 
 pub use crate::bindings::col_accel_is_cache_loading;
 pub use crate::bindings::load_object_instance_bin;
@@ -675,7 +675,7 @@ pub fn ensure_ipls_are_in_memory(posn: GPtr<f32>) {
         {
             request_model(i + RESOURCE_ID_IPL, 0x18);
             if get_screen_fade_status(image(THE_CAMERA)) as i32 == 0 {
-                message_screen(image(FRONT_END_MENU_MANAGER), STR_LOADCOL.ptr().cast(), 0, 0);
+                message_screen(image(FRONT_END_MENU_MANAGER.ptr().addr() as u32), STR_LOADCOL.ptr().cast(), 0, 0);
             }
             timer_suspend();
             load_all_requested_models(1);

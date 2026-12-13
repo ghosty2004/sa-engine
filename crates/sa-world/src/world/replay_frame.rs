@@ -33,6 +33,8 @@ use sa_core::platform::SCENE_CAMERA;
 use sa_core::game::CURR_AREA;
 use sa_stream::modelinfo::vehicle::NEW_WEATHER_TYPE;
 use sa_stream::modelinfo::vehicle::OLD_WEATHER_TYPE;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_AND_A_HALF;
 
 orig! {
     /// `CBulletTraces::Init()` (0x721D50)
@@ -448,7 +450,7 @@ const MOUSE_Y: usize = 0xB7_3428;
 /// `|v| > 0.01` as the original tests it (the sign flipped unless `v >= 0`).
 fn moved(v: f32) -> bool {
     let v = x(v);
-    let a = if ge_or_nan(v, x(k(0x85_8B50))) { v } else { v.fchs() };
+    let a = if ge_or_nan(v, x(ZERO.get())) { v } else { v.fchs() };
     gt(a, x(k(0x85_8C58)))
 }
 
@@ -503,7 +505,7 @@ fn adjust_look_around(dy: f32) {
         g::<f32>(LOOK_VIEW_ANGLE).write(view);
         if !le_or_nan(x(k(0x85_8B1C)), x(view)) {
             g::<u32>(LOOK_VIEW_ANGLE).write(0x3DCC_CCCD);
-        } else if !ge_or_nan(x(k(0x85_8CE8)), x(view)) {
+        } else if !ge_or_nan(x(ONE_AND_A_HALF.get()), x(view)) {
             g::<u32>(LOOK_VIEW_ANGLE).write(0x3FC0_0000);
         }
     }

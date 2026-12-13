@@ -19,6 +19,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use sa_core::bindings::get_atan_of_xy as general_get_atan_of_xy;
+use sa_core::rdata::ZERO;
 orig! {
     /// The scan callback `void (*)(int32 x, int32 y)` (cdecl, the address passed in)
     fn call_scan(f: u32, x: i32, y: i32) = cdecl dyn => unported;
@@ -26,8 +27,6 @@ orig! {
 
 const EXTRA_Y: u32 = 0xC81598;
 const EXTRA_X: u32 = 0xC815A8;
-/// 0.0f (0x858B50)
-const K_ZERO: usize = 0x858B50;
 
 // Frame slots (ESP after `push ebx; push esi; push edi`).
 const X_HI: usize = 0x0C;
@@ -96,7 +95,6 @@ fn floor_f(v: f32) -> i32 {
     floor_i(X87::from_f32(v))
 }
 use sa_math::fpu::x as xf;
-use sa_core::field::gf as k;
 use sa_math::fpu::lt as less;
 use sa_math::fpu::fcom_c0 as c0;
 use sa_math::fpu::gt as greater;
@@ -210,7 +208,7 @@ pub fn world_scan(points: GPtr<f32>, count: i32, scan: u32) {
     fr.set_i(S30, 0);
     let mut cur = s;
     let two_pi = rdata::TWO_PI.get();
-    let zero = xf(k(K_ZERO));
+    let zero = xf(ZERO.get());
     loop {
         fr.set_i(S34, 0x47C34FF3);
         for c in 0..count {

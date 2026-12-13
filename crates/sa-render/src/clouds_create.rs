@@ -9,6 +9,7 @@ use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, k, rd, x, xi};
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// `CClouds::m_VolumetricCloudsUsedNum` (slot count), `m_bVolumetricCloudsUsed[]`,
 /// `m_bVolumetricCloudsInsideFrustum[]` (bytes), `m_fVolumetricCloudDensity` (0xC6AA58),
@@ -21,8 +22,6 @@ const DENSITY_RANGE: usize = 0xc6_aa58;
 const POSITION: usize = 0xc6_ac18;
 const SIZE: usize = 0xc6_b488;
 const MAX_ALPHA: usize = 0xc6_bcf8;
-/// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
-const CAMERA_MATRIX: usize = 0xb6_f03c;
 
 use sa_core::crt::rand_at;
 use sa_world::world::common::CAM_VECTOR;
@@ -108,7 +107,7 @@ pub fn volumetric_clouds_create(pos: GPtr<f32>) -> i32 {
     let d = g::<f32>(DENSITY_RANGE).read();
     // 0.25 (0x858C84)
     let q = x(d).fmul_m(k(0x3e80_0000)).to_f32();
-    let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let cp = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let cam = [rd::<f32>(cp, 0), rd::<f32>(cp, 4), rd::<f32>(cp, 8)];
     let span = [

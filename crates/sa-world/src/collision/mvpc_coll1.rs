@@ -25,6 +25,7 @@ use sa_stream::views::CollisionData;
 use sa_stream::views::ColTriangle;
 use crate::views::ColPoint;
 use sa_stream::views::ColModel;
+use sa_core::rdata::ZERO;
 
 /// `g_surfaceInfos` (0xB79538)
 const SURFACE_INFOS: u32 = 0xB79538;
@@ -32,8 +33,6 @@ const SURFACE_INFOS: u32 = 0xB79538;
 const K_1_4096: u32 = 0x858BFC;
 /// `1.0f / 128` (0x858B88)
 const K_1_128: u32 = 0x858B88;
-/// `0.0f` (0x858B50)
-const K_0: u32 = 0x858B50;
 
 use crate::bindings::col_line_ctor;
 use crate::bindings::multiply3x3 as multiply_3x3;
@@ -417,7 +416,7 @@ pub fn process_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, pla
     let col_point = ColPoint::from(cp);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     let mut f = Fpu::new();
     let n = |f: &mut Fpu, o: isize| {
         f.fild(rd::<i16>(plane, o) as i32);

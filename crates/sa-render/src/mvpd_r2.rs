@@ -20,6 +20,7 @@ use crate::bindings::get_water_level_no_waves as water_level_no_waves;
 use sa_core::bindings::world_get_is_line_of_sight_clear as is_line_of_sight_clear;
 use crate::bindings::create_number_of_birds as create_number_of_birds_o;
 use sa_core::bindings::random_float_in_range;
+use sa_core::shared_globals::CAM_ENTITY;
 
 const BIRDS: usize = 0xC6A8B0;
 
@@ -173,7 +174,7 @@ pub fn create_number_of_birds(sx: u32, sy: u32, sz: u32, tx: u32, ty: u32, tz: u
        route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk", note = "FSIN/FCOS/FPATAN; rand sites 0x7123FE, 0x712403, 0x71247E, 0x712487, 0x7124FB")]
 pub fn birds_update() {
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let c: [f32; 3] = cam.cast::<[f32; 3]>().read();
     'spawn: {
@@ -369,7 +370,7 @@ pub fn mirrors_before_construct_render_list() {
                 break 'found;
             }
         }
-        let cm = g::<GPtr<u8>>(0xB6F03C).read();
+        let cm = CAM_ENTITY.get();
         let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
         let attrs = find_mirror_attributes(rd::<u32>(cam, 0), rd::<u32>(cam, 4), rd::<u32>(cam, 8));
         if attrs.is_null() {
@@ -545,7 +546,7 @@ pub fn add_rain() {
         return;
     }
     let cam_pos = || {
-        let cm = g::<GPtr<u8>>(0xB6F03C).read();
+        let cm = CAM_ENTITY.get();
         if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) }
     };
     if !x(rd::<f32>(cam_pos(), 8)).fcom(x(k(0x4461_0000))).test_any(0x41) {

@@ -42,6 +42,8 @@ use sa_world::bindings::leave_car_ctor;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_simple_ctor;
 use sa_world::bindings::turn_to_face_entity_ctor as turn_to_face_ctor;
 use sa_core::views::Entity;
+use sa_core::rdata::ZERO;
+use sa_math::x87::X87;
 orig! {
     /// `FUN_0046fee0` (0x46FEE0, `ret 8`): the seek position into `out`; returns `out`
     fn std_seek_pos(this: GPtr<u8>, out: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x46FEE0 => unported;
@@ -69,7 +71,6 @@ use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as ent_pos;
 
-use sa_core::field::gx as gf;
 
 /// The shared constructor body (both instances; `ret 0x20`): `CTaskComplex` ctor, `+0xC = entity`,
 /// `+0x10..+0x1C`, `vtbl`, `+0x20 = 0`, `+0x24`, both task timers cleared (`+0x28..+0x3D`), the
@@ -153,7 +154,7 @@ fn seek_dist2(this: GPtr<u8>, ped: Ped) -> X87 {
 /// else `d² > s²` → 0x38A, otherwise 0x387 (go to point).
 fn far_task_type(this: GPtr<u8>, d2: X87) -> i32 {
     let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
-    if !x(task_complex_seek_entity_standard.min_entity_dist2_d().read()).fcom(gf(0x858B50)).test_parity(0x44) {
+    if !x(task_complex_seek_entity_standard.min_entity_dist2_d().read()).fcom(X87::from_f32(ZERO.get())).test_parity(0x44) {
         return 0x38A;
     }
     let s = x(task_complex_seek_entity_standard.min_entity_dist2_d().read());
@@ -659,7 +660,7 @@ pub(crate) fn seek_control_sub_task_at(
         let near = rdata::ONE.get();
         if task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) == 0x38A {
             let s = task_complex_seek_entity_standard.min_entity_dist2_d().read();
-            if x(s).fcom(gf(0x858B50)).test_parity(0x44) {
+            if x(s).fcom(X87::from_f32(ZERO.get())).test_parity(0x44) {
                 let q = x(s).fsub_m(near);
                 if !x(d2).fcom(q.fmul(q)).test_parity(5) {
                     if task_make_abortable(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()), ped, 1, 0) != 0 {
@@ -683,7 +684,7 @@ pub(crate) fn seek_control_sub_task_at(
             if rd::<u8>(sub, 0x24) & 0x10 == 0 {
                 let s = task_complex_seek_entity_standard.min_entity_dist2_d().read();
                 let mut route = false;
-                if x(s).fcom(gf(0x858B50)).test_parity(0x44) {
+                if x(s).fcom(X87::from_f32(ZERO.get())).test_parity(0x44) {
                     let q = x(s).fadd_m(near);
                     route = !x(d2).fcom(q.fmul(q)).test_any(0x41);
                 }

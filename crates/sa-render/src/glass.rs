@@ -14,6 +14,7 @@ use sa_world::bindings::find_ground_z_for_3d_coord;
 use sa_world::bindings::{calculate_triangle_planes, entity_get_col_model, multiply3x3, surface_is_glass};
 use sa_core::field::ptr_of;
 use crate::glass_break_physically::generate_panes_for_window as call_generate_panes_for_window;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -809,7 +810,7 @@ impl FallingGlassPane {
            expect = "83 EC 50 A1 3C F0 B6 00", route = "L2", hazards = "none")]
     pub fn render(self) {
         let (px, py, pz) = (self.matrix().pos().x().read(), self.matrix().pos().y().read(), self.matrix().pos().z().read());
-        let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+        let cm = CAM_ENTITY.get();
         let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
         let dx = x(px).fsubr_m(rd::<f32>(cam, 0));
         let dy = x(rd::<f32>(cam, 4)).fsub_m(py);

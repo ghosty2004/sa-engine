@@ -11,33 +11,40 @@
 //! parent item, items of 0x12 from +0xA: +0 action, +1 text[8], ..., +0xA target screen).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, rd, wr, x, xi};
+use sa_pop::globals::LOD_DIST_SCALE;
+use sa_core::shared_globals::HAS_PLAYER_CHEATED;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::save::MISSION_PACK_GAME;
+use sa_core::game::PAD0_OLD_CROSS;
+use sa_core::game::PAD0_NEW_CROSS;
+use sa_core::shared_globals::INVERT_LOOK_4_PAD;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::platform::RS_PS;
+use sa_core::shared_globals::THE_TEXT;
 
-/// No globals of its own: `FrontEndMenuManager` fields are reached through `this` or by address
-/// (radar.rs / radar_draw.rs read some of them by address too).
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `s_PrevScreen`
+    pub(crate) static PREV_SCREEN @ 0x8CDFF0: i32 = -99;
+}
 
-/// `RsGlobal.maximumWidth` / `maximumHeight` (0xC17044 / 0xC17048)
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
-/// `RsGlobal.ps` (0xC17054)
-const RS_PS: usize = 0xC17054;
-/// `CPad::NewKeyState` / `OldKeyState` key words (esc 0xB733A8 / 0xB73138, up 0xB733B6 / 0xB73146, down
-/// 0xB733B8 / 0xB73148, left 0xB733BA / 0xB7314A, right 0xB733BC / 0xB7314C)
-const KEY_NEW_ESC: usize = 0xB733A8;
-const KEY_OLD_ESC: usize = 0xB73138;
 /// `CPad::NewMouseControllerState` / `OldMouseControllerState` (rmb +2, wheel up +4, wheel down +5,
 /// bmx1 +6, bmx2 +7; new at 0xB73417, old at 0xB7342B)
 const MOUSE_NEW: usize = 0xB73417;
 const MOUSE_OLD: usize = 0xB7342B;
 /// `AudioEngine` (0xB6BC90)
 const AUDIO_ENGINE: usize = 0xB6BC90;
-/// `TheText` (0xC1B340)
-const THE_TEXT: usize = 0xC1B340;
 /// `TheCamera` (0xB6F028)
 const THE_CAMERA: usize = 0xB6F028;
 /// `g_fx` (0xA9AE00)
@@ -46,8 +53,6 @@ const G_FX: usize = 0xA9AE00;
 const CONTROLS_MANAGER: usize = 0xB70198;
 /// `aScreens` (0x8CE008)
 const SCREENS: usize = 0x8CE008;
-/// The selected mission pack (0xB72910)
-const MISSION_PACK: usize = 0xB72910;
 /// "" (0x858B54)
 const S_EMPTY: usize = 0x858B54;
 
@@ -165,7 +170,7 @@ fn mouse_just_pressed(off: usize) -> u8 {
 /// `CPad::IsEscJustPressed()` (0x572DB0): AL.
 #[hook(addr = 0x572DB0, conv = cdecl, name = "CPad::IsEscJustPressed", expect = "66 83 3D A8 33 B7 00 00")]
 pub fn is_esc_just_pressed() -> u8 {
-    u8::from(key_just_pressed(KEY_NEW_ESC, KEY_OLD_ESC))
+    u8::from(key_just_pressed(PAD0_NEW_CROSS.ptr().addr(), PAD0_OLD_CROSS.ptr().addr()))
 }
 
 /// `CPad::IsMouseRButtonPressed()` (0x572E70): right button just pressed (AL).
@@ -209,7 +214,7 @@ pub fn is_mouse_bmx2_pressed() -> u8 {
 /// 0x57804B); the original never writes EDX. L1 spec `HudMenuStretchX*` compares EDX.
 #[hook(addr = 0x5733E0, conv = thiscall, name = "CMenuManager::StretchX", expect = "90 90 90 90 90", preserve = "edx")]
 pub fn stretch_x(_this: GPtr<u8>, v: f32) -> X87 {
-    stretch_x_with(g::<i32>(RS_MAX_WIDTH).read(), v)
+    stretch_x_with(RS_MAXIMUM_WIDTH.get(), v)
 }
 
 /// [`stretch_x`] with `RsGlobal.maximumWidth` as a parameter (L1 spec).
@@ -228,7 +233,7 @@ pub fn stretch_x_with(w: i32, v: f32) -> X87 {
 /// 0x57B8E9 at 0x57B906); the original never writes EDX. L1 spec `HudMenuStretchY*` compares EDX.
 #[hook(addr = 0x573410, conv = thiscall, name = "CMenuManager::StretchY", expect = "81 3D 48 70 C1 00 C0 01 00 00", preserve = "edx")]
 pub fn stretch_y(_this: GPtr<u8>, v: f32) -> X87 {
-    stretch_y_with(g::<i32>(RS_MAX_HEIGHT).read(), v)
+    stretch_y_with(RS_MAXIMUM_HEIGHT.get(), v)
 }
 
 /// [`stretch_y`] with `RsGlobal.maximumHeight` as a parameter (L1 spec).
@@ -329,7 +334,7 @@ pub fn get_number_of_menu_options(this: GPtr<u8>) -> u8 {
         return 2;
     }
     let s = i32::from(cur as i8);
-    if g::<i32>(0x8CDFF0).read() == s {
+    if PREV_SCREEN.get() == s {
         return g::<u8>(0xBA8269).read();
     }
     let mut n = 0u8;
@@ -349,7 +354,7 @@ pub fn get_number_of_menu_options(this: GPtr<u8>) -> u8 {
             break;
         }
     }
-    g::<i32>(0x8CDFF0).write(s);
+    PREV_SCREEN.set(s);
     g::<u8>(0xBA8269).write(n);
     n
 }
@@ -406,21 +411,21 @@ pub fn save_load_file_error_set_up_error_screen(this: GPtr<u8>) {
 /// `(float)(W/2), (float)(H/2)` (signed halving).
 #[hook(addr = 0x57C520, conv = thiscall, name = "CMenuManager::CentreMousePointer", expect = "83 EC 10 DB 05 44 70 C1 00")]
 pub fn centre_mouse_pointer(_this: GPtr<u8>) {
-    let w = g::<i32>(RS_MAX_WIDTH).read();
+    let w = RS_MAXIMUM_WIDTH.get();
     let hx = xi(w).fmul_m(K_HALF);
-    let hy = xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(K_HALF).to_f32();
+    let hy = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(K_HALF).to_f32();
     if !hx.fcom(x(K_ZERO)).test_parity(0x44) || !x(hy).fcom(x(K_ZERO)).test_parity(0x44) {
         return;
     }
-    let ps: GPtr<u8> = g::<GPtr<u8>>(RS_PS).read();
-    let mut pt = [w / 2, g::<i32>(RS_MAX_HEIGHT).read() / 2];
+    let ps: GPtr<u8> = RS_PS.ptr().cast::<GPtr<u8>>().read();
+    let mut pt = [w / 2, RS_MAXIMUM_HEIGHT.get() / 2];
     let pp = local(&mut pt);
     client_to_screen(rd::<u32>(ps, 0), pp);
     set_cursor_pos(rd::<i32>(pp, 0), rd::<i32>(pp, 4));
-    let px = g::<i32>(RS_MAX_WIDTH).read() / 2;
-    let py = g::<i32>(RS_MAX_HEIGHT).read() / 2;
-    wr(g::<GPtr<u8>>(RS_PS).read(), 0xC, xi(px).to_f32());
-    wr(g::<GPtr<u8>>(RS_PS).read(), 0x10, xi(py).to_f32());
+    let px = RS_MAXIMUM_WIDTH.get() / 2;
+    let py = RS_MAXIMUM_HEIGHT.get() / 2;
+    wr(RS_PS.ptr().cast::<GPtr<u8>>().read(), 0xC, xi(px).to_f32());
+    wr(RS_PS.ptr().cast::<GPtr<u8>>().read(), 0x10, xi(py).to_f32());
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -483,12 +488,12 @@ pub fn switch_to_new_screen(this: GPtr<u8>, screen_arg: u32) {
     if b8(this, 0xE9) != 0 {
         match b8(this, 0x15D) as i8 {
             6 => {
-                g::<u8>(MISSION_PACK).write(0);
+                MISSION_PACK_GAME.set(0);
                 do_settings_before_starting_a_game_call(this);
                 wr::<u8>(this, 0x32, 1);
             }
             8 => {
-                g::<u8>(MISSION_PACK).write(b8(this, 0x160));
+                MISSION_PACK_GAME.set(b8(this, 0x160));
                 do_settings_before_starting_a_game_call(this);
                 wr::<u8>(this, 0x32, 1);
             }
@@ -538,7 +543,7 @@ pub fn do_settings_before_starting_a_game(this: GPtr<u8>) {
         wr::<u32>(this, 0x2C, 0);
     }
     stats_update_respect_stat(1);
-    g::<u8>(0x96918C).write(0);
+    HAS_PLAYER_CHEATED.set(0);
     hud_set_zone_name(GPtr::<u8>::addr(GPtr::NULL) as u32, 1);
     let cam = g(THE_CAMERA);
     camera_set_fade_colour(cam, 0, 0, 0);
@@ -562,10 +567,10 @@ pub fn initialise_changed_language_settings(this: GPtr<u8>, reinit: u32) {
     // 8 bytes on the original's stack (unbounded copy); larger here.
     let mut name = [0u8; 0x20];
     let np: GPtr<u8> = local(&mut name);
-    text_get_name_of_loaded_mission_text(g(THE_TEXT), np);
-    text_load(g(THE_TEXT), u32::from(g::<u8>(MISSION_PACK).read() != 0));
+    text_get_name_of_loaded_mission_text(THE_TEXT.ptr().cast(), np);
+    text_load(THE_TEXT.ptr().cast(), u32::from(MISSION_PACK_GAME.get() != 0));
     if b8(np, 0) != 0 {
-        text_load_mission_text(g(THE_TEXT), np);
+        text_load_mission_text(THE_TEXT.ptr().cast(), np);
     }
     timer_update();
     let title: i32 = rd(this, 0x88);
@@ -617,7 +622,7 @@ pub fn set_default_preferences(this: GPtr<u8>, scr: u32) {
             wr::<u32>(this, 0x3C, 0x100);
             gamma_set(g(0xC92134), 0x3F00_0000, 1);
             wr::<u32>(this, 0x40, 0x3F99_999A);
-            g::<u32>(0x8CD800).write(0x3F99_999A);
+            LOD_DIST_SCALE.set(0x3F99_999A);
             let d: u32 = rd(this, 0xD4);
             wr::<u8>(this, 0x4C, 1);
             wr::<u8>(this, 0x21, 1);
@@ -637,8 +642,8 @@ pub fn set_default_preferences(this: GPtr<u8>, scr: u32) {
             wr::<u8>(this, 0xD0, 0);
             g::<u8>(0xBA6745).write(0);
             g::<u8>(0xC1CC02).write(0);
-            g::<u32>(0xB6EC1C).write(0x3B23_D70A);
-            g::<u8>(0xB6EC2E).write(1);
+            MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(0x3B23_D70A);
+            USE_MOUSE_3RD_PERSON.set(1);
             g::<u8>(0xC1CC03).write(1);
             for k in 0xB1..=0xB6 {
                 wr::<u8>(this, k, 0);
@@ -666,7 +671,7 @@ pub fn save_settings(this: GPtr<u8>) {
         let t = |off: isize| this.byte_add(off);
         w(g(0x865588), 4);
         ccm_save_settings(g(CONTROLS_MANAGER), f);
-        w(g(0xB6EC1C), 4);
+        w(MOUSE_ACCEL_HORZNTL.ptr().cast(), 4);
         w(g(0xBA6745), 1);
         w(g(0xC1CC02), 1);
         w(g(0xC1CC03), 1);
@@ -719,22 +724,22 @@ pub fn draw_window(_this: GPtr<u8>, rect: GPtr<u8>, key: GPtr<u8>, colour: u32, 
     font_set_edge(2);
     font_set_orientation(1);
     font_set_font_style(0);
-    let h = xi(g::<i32>(RS_MAX_HEIGHT).read())
+    let h = xi(RS_MAXIMUM_HEIGHT.get())
         .fmul_m(K_INV_448)
         .fmul_m(K_1_4)
         .to_f32();
-    let w = xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(K_INV_640).to_f32();
+    let w = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(K_INV_640).to_f32();
     font_set_scale_for_current_language(w, h.to_bits());
     let bottom: f32 = rd(rect, 0xC);
     let top: f32 = rd(rect, 4);
     let y = if x(bottom).fcom(x(top)).test_parity(0x05) { top } else { bottom };
-    let text = text_get(g(THE_TEXT), key);
-    let py = xi(g::<i32>(RS_MAX_HEIGHT).read())
+    let text = text_get(THE_TEXT.ptr().cast(), key);
+    let py = xi(RS_MAXIMUM_HEIGHT.get())
         .fmul_m(K_INV_448)
         .fmul_m(K_16)
         .fsubr_m(y)
         .to_f32();
-    let px = xi(g::<i32>(RS_MAX_WIDTH).read())
+    let px = xi(RS_MAXIMUM_WIDTH.get())
         .fmul_m(K_INV_640)
         .fmul_m(K_10)
         .fadd_m(rd(rect, 0))
@@ -862,7 +867,7 @@ pub fn load_settings(this: GPtr<u8>) {
         valid = version >= 6 && ccm_load_settings(g(CONTROLS_MANAGER), f) != 0;
     }
     if valid {
-        r(g(0xB6EC1C), 4);
+        r(MOUSE_ACCEL_HORZNTL.ptr().cast(), 4);
         r(g(0xBA6745), 1);
         r(g(0xC1CC02), 1);
         r(g(0xC1CC03), 1);
@@ -882,8 +887,8 @@ pub fn load_settings(this: GPtr<u8>) {
         valid = b8(cp, 1) == 0x54 && b8(cp, 2) == 0x1D && b8(cp, 3) == 0x5F;
     }
     if valid {
-        g::<u8>(0xB6EC2E).write(u8::from(b8(this, 0xD0) == 0));
-        g::<u32>(0x8CD800).write(rd(this, 0x40));
+        USE_MOUSE_3RD_PERSON.set(u8::from(b8(this, 0xD0) == 0));
+        LOD_DIST_SCALE.set(rd(this, 0x40));
         fx_set_quality(g(G_FX), fxq);
         let gamma = xi(rd(this, 0x3C)).fmul_m(K_INV_512).to_f32();
         gamma_set(g(0xC92134), gamma.to_bits(), 1);
@@ -897,7 +902,7 @@ pub fn load_settings(this: GPtr<u8>) {
         audio_retune_radio(ae, u32::from(b8(this, 0x52)));
         if i32::from(b8(this, 0x84) as i8) != old_lang {
             wr::<u8>(this, 0x8C, 1);
-            text_load(g(THE_TEXT), 0);
+            text_load(THE_TEXT.ptr().cast(), 0);
             wr::<u8>(this, 0xEB, 1);
             initialise_changed_language_settings_call(this, 0);
             output_debug_string(g(0x865684));
@@ -929,8 +934,8 @@ pub fn small_message_screen(this: GPtr<u8>, key: GPtr<u8>) {
     font_set_background(0, 0);
     font_set_proportional(1);
     font_set_font_style(1);
-    let w = || g::<i32>(RS_MAX_WIDTH).read();
-    let h = || g::<i32>(RS_MAX_HEIGHT).read();
+    let w = || RS_MAXIMUM_WIDTH.get();
+    let h = || RS_MAXIMUM_HEIGHT.get();
     font_set_centre_size(
         f32::from_bits(xi(w())
             .fmul_m(K_INV_640)
@@ -975,7 +980,7 @@ pub fn small_message_screen(this: GPtr<u8>, key: GPtr<u8>) {
     } else {
         xi(w()).fmul_m(K_HALF).to_f32()
     };
-    let lines = font_get_number_lines(lx, ly, text_get(g(THE_TEXT), key)) as u16 as i16;
+    let lines = font_get_number_lines(lx, ly, text_get(THE_TEXT.ptr().cast(), key)) as u16 as i16;
     let yv = if i32::from(lines) > 1 {
         let (p, q) = if h() == 0x1C0 {
             (x(f32::from_bits(0x4348_0000)), x(f32::from_bits(0x4110_0000)))
@@ -992,7 +997,7 @@ pub fn small_message_screen(this: GPtr<u8>, key: GPtr<u8>) {
     } else {
         crate::common::ftol32(xi(h()).fmul_m(f32::from_bits(0x3ED9_2492)))
     };
-    let text = text_get(g(THE_TEXT), key);
+    let text = text_get(THE_TEXT.ptr().cast(), key);
     if g::<u8>(0xC1B362).read() == 0
         && (crt_stricmp(g(0x86527C), key) == 0
             || crt_stricmp(g(0x865274), key) == 0
@@ -1017,8 +1022,8 @@ const SCENE_CAMERA: usize = 0xC1703C;
 fn black_screen() {
     let mut rect = [
         0.0,
-        xi(g::<i32>(RS_MAX_HEIGHT).read()).to_f32(),
-        xi(g::<i32>(RS_MAX_WIDTH).read()).to_f32(),
+        xi(RS_MAXIMUM_HEIGHT.get()).to_f32(),
+        xi(RS_MAXIMUM_WIDTH.get()).to_f32(),
         0.0,
     ];
     let mut c = 0u32;
@@ -1140,9 +1145,9 @@ pub fn check_for_menu_closing(this: GPtr<u8>) {
     let mut toggle = false;
     if b8(this, 0x5C) == 0 || cur == 0x29 || cur == 0x10 || cur == 0x16 {
         menu_pad(this);
-        if key_just_pressed(KEY_NEW_ESC, KEY_OLD_ESC)
-            && g::<u8>(0xA43088).read() != 1
-            && (g::<u8>(0xB6F065).read() == 0 || b8(this, 0x34) != 0)
+        if key_just_pressed(PAD0_NEW_CROSS.ptr().addr(), PAD0_OLD_CROSS.ptr().addr())
+            && REPLAY_MODE.get() != 1
+            && (CAMERA_WIDE_SCREEN_ON.get() == 0 || b8(this, 0x34) != 0)
         {
             toggle = true;
         }
@@ -1241,7 +1246,7 @@ pub fn check_for_menu_closing(this: GPtr<u8>) {
     }
     initialise_call(this);
     load_all_textures(this);
-    let restart = g::<u8>(0x96918C).read() != 0;
+    let restart = HAS_PLAYER_CHEATED.get() != 0;
     wr::<u32>(this, 0x54, 0);
     if restart {
         wr::<u8>(this, 0x33, 0);
@@ -1400,7 +1405,7 @@ pub fn constructor(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(this, 0x7C, 9);
     wr::<u32>(this, 0xAC, 0);
     wr::<u8>(this, 0xD0, 0);
-    g::<u8>(0xB6EC2E).write(1);
+    USE_MOUSE_3RD_PERSON.set(1);
     let mx: u32 = rd(this, 0xE0);
     let my: u32 = rd(this, 0xE4);
     wr(this, 0xBC, mx);
@@ -1454,8 +1459,6 @@ const K_1_8: f32 = f32::from_bits(0x3FE6_6666);
 const K_0_925: f32 = f32::from_bits(0x3F6C_CCCD);
 const K_0_005: f32 = f32::from_bits(0x3BA3_D70A);
 const K_1_15: f32 = f32::from_bits(0x3D88_8889);
-/// `CCamera::m_fMouseAccelHorzntl` (0xB6EC1C), the minimum mouse sensitivity (0xBA672C)
-const MOUSE_ACCEL: usize = 0xB6EC1C;
 const MOUSE_ACCEL_MIN: usize = 0xBA672C;
 
 /// The volume sliders: `v = (int8)(v + (lr << 2))`, negative add result -> 0, `>= 64` -> 64.
@@ -1522,20 +1525,20 @@ pub fn check_slider_movement(this: GPtr<u8>, lr: u32) {
             if !x(rd(this, 0x40)).fcom(x(K_0_925)).test_parity(0x05) {
                 wr::<u32>(this, 0x40, 0x3F6C_CCCD);
             }
-            g::<u32>(0x8CD800).write(rd(this, 0x40));
+            LOD_DIST_SCALE.set(rd(this, 0x40));
         }
         62 => {
             let h = xi(i32::from(lr8))
                 .fmul_m(K_0_005)
                 .fmul_m(K_1_15)
-                .fadd_m(g::<f32>(MOUSE_ACCEL).read());
-            g::<f32>(MOUSE_ACCEL).write(h.to_f32());
+                .fadd_m(MOUSE_ACCEL_HORZNTL.get());
+            MOUSE_ACCEL_HORZNTL.set(h.to_f32());
             let min = g::<f32>(MOUSE_ACCEL_MIN).read();
-            if !x(min).fcom(x(g::<f32>(MOUSE_ACCEL).read())).test_any(0x41) {
-                g::<u32>(MOUSE_ACCEL).write(g::<u32>(MOUSE_ACCEL_MIN).read());
+            if !x(min).fcom(x(MOUSE_ACCEL_HORZNTL.get())).test_any(0x41) {
+                MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(g::<u32>(MOUSE_ACCEL_MIN).read());
             }
-            if x(g::<f32>(MOUSE_ACCEL).read()).fcom(x(K_0_005)).test_parity(0x05) {
-                g::<u32>(MOUSE_ACCEL).write(K_0_005.to_bits());
+            if x(MOUSE_ACCEL_HORZNTL.get()).fcom(x(K_0_005)).test_parity(0x05) {
+                MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(K_0_005.to_bits());
             }
         }
         _ => return,
@@ -1681,7 +1684,7 @@ pub fn process_menu_options(this: GPtr<u8>, lr: u32, go_back: GPtr<u8>, accept: 
             switch_to_new_screen_call(this, 8);
         }
         12 => {
-            g::<u8>(MISSION_PACK).write(b8(this, 0x160));
+            MISSION_PACK_GAME.set(b8(this, 0x160));
             do_settings_before_starting_a_game_call(this);
         }
         13 => {
@@ -1699,7 +1702,7 @@ pub fn process_menu_options(this: GPtr<u8>, lr: u32, go_back: GPtr<u8>, accept: 
             }
         }
         14 => {
-            g::<u8>(MISSION_PACK).write(0);
+            MISSION_PACK_GAME.set(0);
             do_settings_before_starting_a_game_call(this);
             wr::<u8>(this, 0x32, 1);
         }
@@ -1731,7 +1734,7 @@ pub fn process_menu_options(this: GPtr<u8>, lr: u32, go_back: GPtr<u8>, accept: 
             wr(this, 0, flag);
         }
         22 => {
-            toggle(g(0xB73402), 0);
+            toggle(INVERT_LOOK_4_PAD.ptr().cast(), 0);
         }
         23 => {
             toggle(this, 0x31);
@@ -1986,10 +1989,10 @@ pub fn process_pc_menu_options_port(this: GPtr<u8>, lr: u32, accept: u32) -> u8 
         58 => {
             if b8(this, 0xD0) == 1 {
                 wr::<u8>(this, 0xD0, 0);
-                g::<u8>(0xB6EC2E).write(1);
+                USE_MOUSE_3RD_PERSON.set(1);
             } else {
                 wr::<u8>(this, 0xD0, 1);
-                g::<u8>(0xB6EC2E).write(0);
+                USE_MOUSE_3RD_PERSON.set(0);
             }
             save();
         }
@@ -2100,7 +2103,7 @@ pub fn process_mission_pack_new_game_port(this: GPtr<u8>) {
         return;
     }
     switch_to_new_screen_call(this, 6);
-    let text = if g::<u8>(MISSION_PACK).read() != 0 { 0x8656B8 } else { 0x8656B0 };
+    let text = if MISSION_PACK_GAME.get() != 0 { 0x8656B8 } else { 0x8656B0 };
     let sc = screen(i32::from(b8(this, 0x15D) as i8));
     crt_strncpy(sc.byte_add(0xB), g(text), 8);
 }
@@ -2136,12 +2139,12 @@ pub fn display_helper_text(this: GPtr<u8>, key: GPtr<u8>) {
     let mut offset = 0x4120_0000u32;
     let text;
     if !key.is_null() {
-        text = text_get(g(THE_TEXT), key);
+        text = text_get(THE_TEXT.ptr().cast(), key);
         font_set_color(rd(rgba_ctor(cp, 0xFF, 0xFF, 0xFF, 0xFF), 0));
     } else {
         let ht: i32 = rd(this, 0x1B18);
         if ht != 0 && ht != 1 {
-            let now = g::<u32>(0xB7CB7C).read();
+            let now = TIME_MS_PAUSE_MODE.get();
             if now.wrapping_sub(g::<u32>(0xBA82A0).read()) > 10 {
                 g::<u32>(0xBA82A0).write(now);
                 wr(this, 0x1AEC, rd::<i32>(this, 0x1AEC).wrapping_sub(2));
@@ -2166,7 +2169,7 @@ pub fn display_helper_text(this: GPtr<u8>, key: GPtr<u8>) {
             _ => None,
         };
         text = match k {
-            Some(k) => text_get(g(THE_TEXT), g(k)),
+            Some(k) => text_get(THE_TEXT.ptr().cast(), g(k)),
             None => {
                 let cur = b8(this, 0x15D);
                 let item: i32 = rd(this, 0x54);
@@ -2179,9 +2182,9 @@ pub fn display_helper_text(this: GPtr<u8>, key: GPtr<u8>) {
                     _ => None,
                 };
                 match k {
-                    Some(k) => text_get(g(THE_TEXT), g(k)),
+                    Some(k) => text_get(THE_TEXT.ptr().cast(), g(k)),
                     None => {
-                        let t = text_get(g(THE_TEXT), g(if cur == 0 { 0x8663B8 } else { 0x8663C0 }));
+                        let t = text_get(THE_TEXT.ptr().cast(), g(if cur == 0 { 0x8663B8 } else { 0x8663C0 }));
                         if b8(this, 0x15D) == 5 {
                             offset = 0x4000_0000;
                         }
@@ -2191,7 +2194,7 @@ pub fn display_helper_text(this: GPtr<u8>, key: GPtr<u8>) {
             }
         };
     }
-    let hf = xi(g::<i32>(RS_MAX_HEIGHT).read()).to_f32();
+    let hf = xi(RS_MAXIMUM_HEIGHT.get()).to_f32();
     let py = stretch_y_call(this, f32::from_bits(offset)).fsubr_m(hf).to_f32();
     let px = stretch_x_call(this, f32::from_bits(0x4418_8000)).to_f32();
     font_print_string_from_bottom(px, py, text);
@@ -2363,9 +2366,9 @@ pub fn draw_quit_game_screen(this: GPtr<u8>) {
 pub fn check_mission_pack_valid_menu(this: GPtr<u8>) -> u8 {
     file_set_dir_my_documents();
     let gs: GPtr<u8> = g(0xB71670);
-    crt_sprintf1(gs, g(0x859D78), i32::from(g::<u8>(MISSION_PACK).read()));
+    crt_sprintf1(gs, g(0x859D78), i32::from(MISSION_PACK_GAME.get()));
     let f1 = file_open(gs, g(0x859C6C));
-    crt_sprintf1(gs, g(0x8656E4), i32::from(g::<u8>(MISSION_PACK).read()));
+    crt_sprintf1(gs, g(0x8656E4), i32::from(MISSION_PACK_GAME.get()));
     let f2 = file_open(gs, g(0x859C6C));
     file_set_dir(g(S_EMPTY));
     let ok = |f: GPtr<u8>| (f.addr() as u32 as i32) > 0;
@@ -2382,7 +2385,7 @@ pub fn check_mission_pack_valid_menu(this: GPtr<u8>) -> u8 {
     loop {
         win_message_loop();
         pad_update_pads();
-        message_screen_call(g(FRONT_END_MANAGER), g(0x8656DC), 1, 0);
+        message_screen_call(FRONT_END_MENU_MANAGER.ptr().cast(), g(0x8656DC), 1, 0);
         do_rw_stuff_start_of_frame(0, 0, 0, 0, 0, 0, 0);
         do_rw_stuff_end_of_frame();
         get_pad(0);
@@ -2395,14 +2398,12 @@ pub fn check_mission_pack_valid_menu(this: GPtr<u8>) -> u8 {
         }
     }
     timer_end_user_pause();
-    g::<u8>(MISSION_PACK).write(0);
-    do_settings_before_starting_a_game_call(g(FRONT_END_MANAGER));
+    MISSION_PACK_GAME.set(0);
+    do_settings_before_starting_a_game_call(FRONT_END_MENU_MANAGER.ptr().cast());
     wr::<u8>(this, 0x33, 0);
     0
 }
 
-/// `FrontEndMenuManager` (0xBA6748)
-const FRONT_END_MANAGER: usize = 0xBA6748;
 
 orig! {
     /// `CMenuManager::CheckRedefineControlInput()` (0x57E4D0, thiscall)
@@ -2543,7 +2544,7 @@ pub fn process_file_actions_port(this: GPtr<u8>) {
                     do_settings_before_starting_a_game_call(this);
                 }
                 wr::<u8>(this, 0x32, 1);
-                g::<u8>(MISSION_PACK).write(0);
+                MISSION_PACK_GAME.set(0);
                 wr::<u8>(this, 0x60, 1);
             } else {
                 jump_to_generic_message_screen_call(this, 0x14, g(0x8653F8), g(0x865400));
@@ -2573,27 +2574,27 @@ pub fn process_file_actions_port(this: GPtr<u8>) {
             }
             let mut pack_ok = true;
             let mut error = false;
-            if g::<u8>(MISSION_PACK).read() != 0 {
+            if MISSION_PACK_GAME.get() != 0 {
                 file_set_dir_my_documents();
-                crt_sprintf1(g(0xB71670), g(0x859D78), i32::from(g::<u8>(MISSION_PACK).read()));
+                crt_sprintf1(g(0xB71670), g(0x859D78), i32::from(MISSION_PACK_GAME.get()));
                 let f = file_open(g(0xB71670), g(0x859C6C));
                 if (f.addr() as u32 as i32) > 0 {
                     file_close(f);
                 } else {
                     pack_ok = false;
-                    error = g::<u8>(MISSION_PACK).read() != 0;
+                    error = MISSION_PACK_GAME.get() != 0;
                 }
             }
             if !error {
                 let r = pc_save_save_slot(PC_SAVE_HELPER.ptr().cast(), u32::from(b8(this, 0x15F)));
                 pc_save_populate_slot_info(PC_SAVE_HELPER.ptr().cast());
-                if r == 0 && (pack_ok || g::<u8>(MISSION_PACK).read() == 0) {
+                if r == 0 && (pack_ok || MISSION_PACK_GAME.get() == 0) {
                     switch_to_new_screen_call(this, 0x13);
                     armed.write(0);
                     return;
                 }
             }
-            let msg = if g::<u8>(MISSION_PACK).read() != 0 && !pack_ok { 0x865428 } else { 0x865420 };
+            let msg = if MISSION_PACK_GAME.get() != 0 && !pack_ok { 0x865428 } else { 0x865420 };
             jump_to_generic_message_screen_call(this, 0x15, g(0x865418), g(msg));
             armed.write(0);
         }

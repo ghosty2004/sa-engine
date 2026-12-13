@@ -13,6 +13,7 @@ use sa_world::collision::fpu::Fpu;
 
 use crate::common::{ftol32, g, rd, wr};
 use sa_world::views::VehicleFlags2;
+use sa_core::gameinit::THE_PATHS;
 
 
 /// Globals owned by this module: none.
@@ -1054,7 +1055,7 @@ pub fn steer_ai_car_with_physics(veh: Vehicle) {
         let y0 = x_(py).fsub_m(270.0).to_f32();
         let x1 = x_(px).fadd_m(270.0).to_f32();
         let x0 = x_(px).fsub_m(270.0).to_f32();
-        if are_nodes_loaded_for_area(g(0x96F050), x0, x1, y0, y1) != 0 {
+        if are_nodes_loaded_for_area(THE_PATHS.ptr().cast(), x0, x1, y0, y1) != 0 {
             veh.auto_pilot().movement_flags().write(AutoPilotMovementFlags::from_bits_retain(veh.auto_pilot().movement_flags().read().bits() & 0xFE));
             join_car_with_road_according_to_mission(veh.into());
         }

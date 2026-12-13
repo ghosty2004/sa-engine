@@ -28,6 +28,9 @@ use sa_world::bindings::{add_explosion, add_gunshell, apply_force, get_pad_from_
 use sa_core::bindings::find_player_ped;
 use sa_rwcore::bindings::frame_get_ltm;
 use sa_core::bindings::fire_instant_hit;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
 orig! {
     fn fx_trigger_tank_fire(fx: GPtr<u8>, pos: GPtr<u8>, dir: GPtr<u8>) = thiscall 0x4A0FA0 => unported;
@@ -35,8 +38,6 @@ orig! {
 
 const TIME_MS: usize = 0xB7_CB84;
 const TIME_STEP: usize = 0xB7_CB5C;
-const PI: usize = 0x85_8CB8;
-const TWO_PI: usize = 0x85_8CBC;
 /// The turret's lowest elevation, -7 degrees.
 const H_MIN: usize = 0x87_1078;
 
@@ -76,10 +77,10 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
     let hf = f32_of(x(fd.z).fpatan(m2d).fadd_m(gf(0x87_1068)));
     let f = || automobile.doom_vertical_rotation().read();
     // `fcompp; test ah, 0x41; jne`: above f + pi wraps down; else below f - pi (`test ah, 5; jp`) wraps up
-    if gt(v, x(f()).fadd_m(gf(PI))) {
-        v = v.fsub_m(gf(TWO_PI));
-    } else if lt(v, x(f()).fsub_m(gf(PI))) {
-        v = v.fadd_m(gf(TWO_PI));
+    if gt(v, x(f()).fadd_m(PI.get())) {
+        v = v.fsub_m(TWO_PI.get());
+    } else if lt(v, x(f()).fsub_m(PI.get())) {
+        v = v.fadd_m(TWO_PI.get());
     }
     let d = v.fsub_m(f());
     let t = f32_of(x(gf(TIME_STEP)).fmul_m(gf(0x87_106C)));
@@ -113,9 +114,9 @@ fn stick(v: i16, k: usize) -> X87 {
 fn limit_turret(this: Automobile) {
     let f = x(this.doom_vertical_rotation().read());
     if lt(f, x(gf(0x85_8CC0))) {
-        this.doom_vertical_rotation().write(f32_of(f.fadd_m(gf(TWO_PI))));
-    } else if gt(f, x(gf(PI))) {
-        this.doom_vertical_rotation().write(f32_of(f.fsub_m(gf(TWO_PI))));
+        this.doom_vertical_rotation().write(f32_of(f.fadd_m(TWO_PI.get())));
+    } else if gt(f, x(PI.get())) {
+        this.doom_vertical_rotation().write(f32_of(f.fsub_m(TWO_PI.get())));
     }
     let g = x(this.doom_horizontal_rotation().read());
     if gt(g, x(gf(0x87_1074))) {
@@ -233,7 +234,7 @@ impl Automobile {
         if pad.is_null() {
             return;
         }
-        let cam = usize::from(gr8(0xB6_F081)) * 0x238;
+        let cam = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
         if GPtr::<u16>::from_addr(cam + 0xB6_F1A8).read() == 0x12 {
             follow_camera(self.into(), cam);
         } else {

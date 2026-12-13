@@ -14,6 +14,8 @@ use crate::vm::Scr;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use sa_core::gameinit::THE_PATHS;
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -32,8 +34,6 @@ const PROCESS_CUTSCENE_ONLY: usize = 0xB7CD6D;
 /// `CTheScripts::StuckCars` (`CStuckCarCheck`) 0xA90AB0.
 const STUCK_CARS: usize = 0xA90AB0;
 const SAVE_BUSY_B: usize = 0xBA67A7;
-/// `CTheScripts::NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68.
-const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `CTheScripts::IntroTextLines` (0x44 bytes each) 0xA913E8.
 const INTRO_TEXT_LINES: u32 = 0xA913E8;
 /// u16 index 0xA44B5C and the 0x3C-byte array whose byte +0 starts at 0xA92D6C (SET_SPRITES_DRAW_BEFORE_FADE).
@@ -154,8 +154,6 @@ orig! {
     fn set_mission_audio_position(a: GPtr<u8>, slot: u32, v: GPtr<u32>) = thiscall 0x507300 => unported;
 }
 
-/// `ThePaths` 0x96F050.
-const THE_PATHS: usize = 0x96F050;
 /// `CUserDisplay::OnscnTimer` 0xBA1788.
 const ONSCN_TIMER: usize = 0xBA1788;
 /// `CTheScripts::ScriptSprites[0]` (`CSprite2d`, 4 bytes) 0xA94B64.
@@ -493,7 +491,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         0x03E0 | 0x03E4 => {
             collect(s, 1);
             let off = if command == 0x03E0 { 0x23 } else { 0x24 };
-            set_indexed_byte(NUM_INTRO_TEXT_LINES, INTRO_TEXT_LINES + off, 0x44, sp(0));
+            set_indexed_byte(NUM_INTRO_TEXT_LINES.ptr().addr(), INTRO_TEXT_LINES + off, 0x44, sp(0));
         }
         // 03E3 SET_SPRITES_DRAW_BEFORE_FADE (0x485574): byte [0xA92D6C + u16[0xA44B5C] * 0x3C] = P0 != 0.
         0x03E3 => {
@@ -958,7 +956,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
         0x03D3 => {
             collect(s, 3);
             let v = xyz_ground();
-            let paths = GPtr::from_addr(THE_PATHS);
+            let paths = THE_PATHS.ptr().cast();
             let mut ret = [0u32; 1];
             let n = find_node_closest_to_coors(paths, GPtr::from_raw(ret.as_mut_ptr()), f32::from_bits(v[0]), f32::from_bits(v[1]), f32::from_bits(v[2]), 0, f32::from_bits(0x4974_23FE), 0, 1, 0, 0, 0);
             let node = n.read();

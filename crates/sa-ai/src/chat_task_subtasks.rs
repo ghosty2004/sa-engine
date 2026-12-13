@@ -21,13 +21,12 @@ use sa_world::bindings::run_anim_ctor;
 use sa_world::bindings::stand_still_ctor;
 use crate::views::TaskComplexChat;
 use sa_core::view::View;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int priority, const CEvent*)` (vtable slot 0x18, `ret 0xC`)
     fn task_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, prio: i32, ev: u32) -> u8 = thiscall vslot 0x18 => unported;
 }
 
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 
 #[hook]
 impl TaskComplexChat {
@@ -52,7 +51,7 @@ impl TaskComplexChat {
         if ctx as i16 > -1 {
             ped_say(ped, (partner & 0xFFFF_0000) | ctx as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
         }
-        interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 1, ped);
+        interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 1, ped);
         let c = (self.global_speech_context().read() as i16) as i32;
         if c == 0xA4 || (c > 0xA6 && c <= 0xA8) {
             let n = random_int(0, 3);

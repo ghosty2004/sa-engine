@@ -9,6 +9,8 @@ use sa_core::views::{Entity, EntityFlags};
 
 use crate::views::MissionCleanup;
 use sa_core::{hook, orig};
+use sa_core::shared_globals::GANG_WARS_ACTIVE;
+use sa_core::gameinit::THE_PATHS;
 
 /// Number of entries.
 const ENTRIES: u16 = 0x4B;
@@ -156,8 +158,6 @@ orig! {
 
 /// `CWorld::Players` (0xB7CD98, 0x190 per player; `m_pPed` +0)
 const PLAYERS: usize = 0xB7CD98;
-/// `ThePaths` (0x96F050)
-const THE_PATHS: usize = 0x96F050;
 /// The script stuck-car checker (0xA90AB0)
 const STUCK_CARS: usize = 0xA90AB0;
 /// `CPedGroups::ms_groups` (0xC09920, 0x2D4 per group; intelligence +0x30)
@@ -269,7 +269,7 @@ impl MissionCleanup {
         w32(0x8D2530, 0x3F80_0000);
         w32(0x8A5B20, 0x3F80_0000);
         if r8(0x96AB91) != 0 {
-            let b = u32::from(r8(0x96AB90) == 0);
+            let b = u32::from(GANG_WARS_ACTIVE.get() == 0);
             w8(0x96AB91, 0);
             zones_fill_zones_with_gang_colours(b as u8);
         }
@@ -289,9 +289,9 @@ impl MissionCleanup {
         w8(0xB72994, 1);
         w8(0xBB4A72, 0);
         w8(0x8D0A24, 1);
-        path_find_release_requested_nodes(GPtr::from_addr(THE_PATHS));
-        path_find_unmark_all_road_nodes_as_dont_wander(GPtr::from_addr(THE_PATHS));
-        path_find_tidy_up_node_switches_after_mission(GPtr::from_addr(THE_PATHS));
+        path_find_release_requested_nodes(THE_PATHS.ptr().cast());
+        path_find_unmark_all_road_nodes_as_dont_wander(THE_PATHS.ptr().cast());
+        path_find_tidy_up_node_switches_after_mission(THE_PATHS.ptr().cast());
         vehicle_recording_remove_unused();
         camera_set_wide_screen_off(sa_cam::common::THE_CAMERA.ptr().cast());
         w16(0xB6F06E, 0x32);

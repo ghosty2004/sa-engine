@@ -6,6 +6,15 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{audio_engine, audio_hardware, g, rd, sound_manager, wr};
+use sa_core::rdata::MINUS_TWO;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::TWO_AND_A_HALF;
+use sa_core::rdata::THREE_TWENTIETHS;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1051,7 +1060,7 @@ impl AePedlessSpeechAudioEntity {
         if !self.is_initialized().read() || attach_to == 0 || ALL_SPEECH_DISABLED.get() != 0 || self.is_speech_for_scripts_disabled().read() {
             return NONE;
         }
-        if g::<u8>(0xB6F065).read() != 0 && AePedSpeechAudioEntity::from(self.ptr()).is_global_context_important_for_widescreen(ctx) == 0 {
+        if CAMERA_WIDE_SCREEN_ON.get() != 0 && AePedSpeechAudioEntity::from(self.ptr()).is_global_context_important_for_widescreen(ctx) == 0 {
             return NONE;
         }
         if GAME_STATE.get() == 2 {
@@ -1075,8 +1084,8 @@ impl AePedlessSpeechAudioEntity {
         } else if streaming_is_very_busy() as u8 != 0 {
             return NONE;
         }
-        let cam_m = g::<u32>(0xB6F03C).read();
-        let cam: GPtr<u8> = if cam_m != 0 { g(cam_m as usize + 0x30) } else { g(0xB6F02C) };
+        let cam_m = CAM_ENTITY.ptr().cast::<u32>().read();
+        let cam: GPtr<u8> = if cam_m != 0 { g(cam_m as usize + 0x30) } else { CAM_VECTOR.ptr().cast() };
         let ent: GPtr<u8> = g(attach_to as usize);
         let m = rd::<u32>(ent, 0x14);
         let pos: GPtr<u8> = if m != 0 { g(m as usize + 0x30) } else { ent.byte_add(4) };
@@ -1259,7 +1268,7 @@ impl AePedAudioEntity {
                 return;
             }
             let r = crate::common::ae_random_int(0, 4) as u32;
-            if vol.partial_cmp(&g::<f32>(0x858B50).read()) != Some(core::cmp::Ordering::Greater) {
+            if vol.partial_cmp(&ZERO.get()) != Some(core::cmp::Ordering::Greater) {
                 vol = 0.0;
             }
             (0x20u32, r, 0x32u32)
@@ -1796,7 +1805,7 @@ impl AePedAudioEntity {
         }
         match anim_sfx.wrapping_sub(0x40) {
             0..=2 => (sfx, offset, speed) = (0x57, g::<f32>(0x85A5C0).read(), SPEED_084),
-            3 | 4 => (sfx, offset, speed) = (0x57, g::<f32>(0x858B18).read(), SPEED_084),
+            3 | 4 => (sfx, offset, speed) = (0x57, MINUS_TWO.get(), SPEED_084),
             _ => {
                 if (sfx as i16) < 0 {
                     return;
@@ -2023,7 +2032,7 @@ impl AeWaterCannonAudioEntity {
             self.posn().z().read().to_bits(),
         ];
         let b = MINUS_THREE_8CC290.get() - g::<f32>(0x858B44).read();
-        let a = ONE_8CC294.get() * g::<f32>(0x858B8C).read();
+        let a = ONE_8CC294.get() * HALF.get();
         self.update_generic_water_cannon_sound(self.splash_info_enabled().read_raw() as u32, 3, 2, 3, a.to_bits(), b.to_bits(), pv[0], pv[1], pv[2], TWO_8CC298.get().to_bits());
     }
 }
@@ -2155,7 +2164,7 @@ impl AePedSpeechAudioEntity {
             0x162 => speech_stat_volume_offset(0xB61C14, 0x8C8120),
             0x163 => speech_stat_volume_offset(0xB61C18, 0x8C8124),
             0x165 => THREE_8C812C.get(),
-            _ => g::<f32>(0x858B50).read(),
+            _ => ZERO.get(),
         };
         crate::common::x(v)
     }
@@ -2405,7 +2414,7 @@ impl AePedSpeechAudioEntity {
             return NONE;
         }
         let c = ctx as u16 as i16;
-        if g::<u8>(0xB6F065).read() != 0 && self.is_global_context_important_for_widescreen(ctx) == 0 {
+        if CAMERA_WIDE_SCREEN_ON.get() != 0 && self.is_global_context_important_for_widescreen(ctx) == 0 {
             return NONE;
         }
         if GAME_STATE.get() == 2 {
@@ -2418,7 +2427,7 @@ impl AePedSpeechAudioEntity {
             {
                 return NONE;
             }
-        } else if c == 0x165 && g::<f32>(0xC8132C).read() < g::<f32>(0x858B8C).read() {
+        } else if c == 0x165 && g::<f32>(0xC8132C).read() < HALF.get() {
             return NONE;
         }
         if ae_resolve_probability_bits(f32::from_bits(prob)) == 0 || event != 0x34 {
@@ -2462,11 +2471,11 @@ impl AePedSpeechAudioEntity {
                 return NONE;
             }
         }
-        let cam_m = g::<u32>(0xB6F03C).read();
+        let cam_m = CAM_ENTITY.ptr().cast::<u32>().read();
         let cam: GPtr<u8> = if cam_m != 0 {
             g(cam_m as usize + 0x30)
         } else {
-            g(0xB6F02C)
+            CAM_VECTOR.ptr().cast()
         };
         let ped = Ped::from(g::<u8>(self.entity().bits().read() as usize));
         let m = rd::<u32>(ped.into(), 0x14);
@@ -2608,7 +2617,7 @@ impl AeVehicleAudioEntity {
     #[hook(addr = 0x4FB070, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessNitro", expect = "51 56 57 8B 7C 24 10")]
     pub fn process_nitro(self, params: GPtr<u8>) {
         let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
-        let zero = g::<f32>(0x858B50).read();
+        let zero = ZERO.get();
         let active = rd::<u32>(veh, 0x38C) & 0x80000 != 0
             && rd::<f32>(veh, 0x8A4) < zero
             && rd::<u8>(veh, 0x428) & 0x10 != 0
@@ -3101,7 +3110,7 @@ impl AeWeaponAudioEntity {
                 if self.mini_gun_state().read() != 1 {
                     let v = s.volume().read();
                     if v > MINUS_THIRTY.get() {
-                        s.volume().write(v - gf(0x858CE8));
+                        s.volume().write(v - ONE_AND_A_HALF.get());
                     } else {
                         sound_stop_and_forget(s.into());
                     }
@@ -3121,7 +3130,7 @@ impl AeWeaponAudioEntity {
                         self.last_chainsaw_event_time_ms().write(now);
                         self.chainsaw_state().write(1);
                     } else {
-                        fade_down(0x1C, gf(0x858FCC), gf(0x862E1C));
+                        fade_down(0x1C, THREE_TWENTIETHS.get(), gf(0x862E1C));
                     }
                 }
                 1 => {
@@ -3144,7 +3153,7 @@ impl AeWeaponAudioEntity {
                     s.speed().write(f32::from_bits(if add == 0x334 { 0x3F57_0A3D } else { FLT_ONE_BITS }));
                 }
             }
-            _ => fade_down(0x14, gf(0x858FA0), gf(0x858B50)),
+            _ => fade_down(0x14, TWO_AND_A_HALF.get(), ZERO.get()),
         }
     }
 }
@@ -3172,7 +3181,7 @@ impl AeDoorAudioEntity {
             let p = Vector::from(g::<u8>(posn as usize));
             let raw = [p.x().read().to_bits(), p.y().read().to_bits(), p.z().read().to_bits()];
             let off_screen = raw.iter().all(|&v| v == 0xC47A_0000);
-            let zero = g::<f32>(0x858B50).read();
+            let zero = ZERO.get();
             let at_origin = !off_screen && (0..3).all(|i| rd::<f32>(p.into(), i * 4) == zero);
             let (pos, front_end) = if off_screen || at_origin {
                 ([0u32, FLT_ONE_BITS, 0u32], 1u32)
@@ -3451,7 +3460,7 @@ impl AePedSpeechAudioEntity {
     pub fn add_script_say_event(self, event: u32, script_event: u32, override_silence: u32, force_audible: u32, front_end: u32) {
         if !self.is_initialized().read()
             || ALL_SPEECH_DISABLED.get() != 0
-            || g::<u8>(0xB6F065).read() != 0
+            || CAMERA_WIDE_SCREEN_ON.get() != 0
             || event != 0x35
         {
             return;

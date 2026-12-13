@@ -23,6 +23,7 @@ use sa_world::world::mvpb_world::advance_scan_code;
 use crate::common::{f32_of, g, model_info, rd, wr, x};
 use crate::mvpd_v1::read_vec;
 use sa_world::world::cworld::CURRENT_SCAN_CODE;
+use sa_core::rdata::ZERO;
 
 const K_REACH: usize = 0x85_8CA0;
 const K_SECTOR_SCALE: usize = 0x85_8B38;
@@ -31,7 +32,6 @@ const REPEAT_SECTORS: usize = 0xB9_92B8;
 
 const S_MATRIX: usize = 0xC1_C220;
 const S_MATRIX_GUARD: usize = 0xC1_C268;
-const K_ZERO: usize = 0x85_8B50;
 const K_NEAR: usize = 0x85_862C;
 const K_ONE: usize = 0x85_8624;
 const K_QUARTER: usize = 0x85_8C84;
@@ -40,7 +40,7 @@ const K_QUARTER: usize = 0x85_8C84;
 /// recomputes and negates it).
 fn abs_diff(a: f32, b: f32) -> X87 {
     let d = x(a).fsub_m(b);
-    if ge_or_nan(d, x(gf(K_ZERO))) { d } else { d.fchs() }
+    if ge_or_nan(d, x(ZERO.get())) { d } else { d.fchs() }
 }
 
 #[hook]

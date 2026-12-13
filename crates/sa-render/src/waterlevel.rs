@@ -27,6 +27,9 @@ use sa_world::world::common::CAMERA_VIEW_MATRIX;
 use sa_world::world::common::CAM_VECTOR;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -957,7 +960,7 @@ fn ceil_f64(v: f64) -> f64 {
 #[hook(addr = 0x6E9C80, conv = cdecl, name = "CWaterLevel::SetCameraRange", expect = "A1 3C F0 B6 00")]
 pub fn set_camera_range() {
     let pos = || {
-        let m = g::<GPtr<u8>>(0xB6F03C).read();
+        let m = CAM_ENTITY.get();
         if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) }
     };
     let d = || xi(DETAILED_WATER_DIST.get());
@@ -1277,7 +1280,7 @@ pub fn pre_render_water() {
 /// 0xB6F10C = nearest wavy distance (1e7 when none), 0xB6F110 = its z (0 when none).
 #[hook(addr = 0x6E9D70, conv = cdecl, name = "CWaterLevel::FindNearestWaterAndItsFlow", expect = "E9 B5 CD D1 FF 83")]
 pub fn find_nearest_water_and_its_flow() {
-    let m = g::<GPtr<u8>>(0xB6F03C).read();
+    let m = CAM_ENTITY.get();
     let pos = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     let px = rd::<f32>(pos, 0);
     let py = rd::<f32>(pos, 4);
@@ -1893,8 +1896,6 @@ pub fn render_water_rectangle(
     water_rect(x1, x2, ys, y2, [m13, m24, p[2], p[3]]);
 }
 
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// 40.0 (immediate)
 const FOG_HOLD: u32 = 0x4220_0000;
 
@@ -1962,8 +1963,8 @@ pub fn render_water_fog() {
         let a = ftol32(xi(a).fmul_m(WATER_FOG_FX.get()));
         post_fx_states_store();
         post_fx_states_set();
-        let h = f32_of(xi(g::<i32>(RS_MAX_HEIGHT).read()));
-        let w = f32_of(xi(g::<i32>(RS_MAX_WIDTH).read()));
+        let h = f32_of(xi(RS_MAXIMUM_HEIGHT.get()));
+        let w = f32_of(xi(RS_MAXIMUM_WIDTH.get()));
         post_fx_draw_quad(0, 0, w.to_bits(), h.to_bits(), c, (c >> 8) & 0xFF, (c >> 16) & 0xFF, a as u32, 0);
         post_fx_states_restore();
         // `fcomp 1.0; test ah, 0x44; jnp` = equal

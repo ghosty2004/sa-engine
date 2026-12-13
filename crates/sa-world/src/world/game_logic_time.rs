@@ -27,6 +27,7 @@ use sa_core::light::CLOCK_HOURS;
 use sa_core::light::CLOCK_MINUTES;
 use sa_core::pools::PLAYER0_PED;
 use sa_core::views::Vector;
+use sa_core::shared_globals::WEEKDAY;
 orig! {
     /// `CPickups::PassTime(uint32)` (0x455200)
     fn pickups_pass_time(ms: u32) = cdecl 0x455200 => unported;
@@ -46,7 +47,7 @@ orig! {
 pub fn pass_time(minutes: u32) {
     let mut h = i32::from(CLOCK_HOURS.get());
     let mut m = i32::from(CLOCK_MINUTES.get()).wrapping_add(minutes as i32);
-    let mut day = i32::from(g::<u8>(0xB7_014E).read());
+    let mut day = i32::from(WEEKDAY.get());
     if m >= 60 {
         let q = (m as u32) / 60;
         m = m.wrapping_sub((q as i32).wrapping_mul(60));

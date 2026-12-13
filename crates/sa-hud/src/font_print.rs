@@ -11,6 +11,11 @@ use sa_math::x87::X87;
 
 use crate::common::{g, rd, sprintf1, wr, x, xi};
 use crate::font::{det, DETAILS, NEW_LINE, PS2_SYMBOL, RENDER_STATE};
+use sa_core::rdata::FORMAT_INT;
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 /// This module's globals (none of its own: `CFont::m_Details`, `PS2Symbol`, `m_NewLine` and the render
 /// state are `crate::font`'s; the buffers below are reached by address).
@@ -22,12 +27,8 @@ const G_STRING: usize = 0xB71670;
 const FMT_TOKEN: usize = 0x872930;
 /// `HudColour` (0xBAB22C)
 const HUD_COLOUR: usize = 0xBAB22C;
-/// `FrontEndMenuManager` (0xBA6748)
-const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
 /// `CTheScripts::IntroTextLines` (0xA913E8, `tScriptText`, 0x44 each)
 const INTRO_TEXT_LINES: usize = 0xA913E8;
-/// `CTheScripts::NumberOfIntroTextLinesThisFrame` (0xA44B68, u16)
-const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `s_FontData` (0xC718B0, `crate::font::FONT_DATA`), indexed here with any texture byte as the original.
 const FONT_DATA: usize = 0xC718B0;
 
@@ -350,7 +351,7 @@ pub fn get_script_letter_size(c: u32) -> X87 {
         arg &= !0xFF;
     }
     let ch = arg as u8;
-    let n = u32::from(g::<u16>(NUM_INTRO_TEXT_LINES).read());
+    let n = u32::from(NUM_INTRO_TEXT_LINES.get());
     let line: GPtr<u8> = g(INTRO_TEXT_LINES + (n * 0x44) as usize);
     let prop: u8 = rd(line, 0x1C);
     let font: u32 = rd(line, 0x28);
@@ -707,7 +708,7 @@ pub fn print_string(px: f32, py: f32, text: GPtr<u8>) {
             wr(r, 0xC, x(rd(r, 0xC)).fadd_m(K_ONE).to_f32());
             wr(r, 0, x(rd(r, 0)).fsub_m(K_ONE).to_f32());
             wr(r, 8, x(rd(r, 8)).fadd_m(K_ONE).to_f32());
-            draw_window(g(FRONT_END_MENU_MANAGER), rp.cast::<u8>(), GPtr::NULL, 0, back, 0, 1);
+            draw_window(FRONT_END_MENU_MANAGER.ptr().cast(), rp.cast::<u8>(), GPtr::NULL, 0, back, 0, 1);
         } else {
             sprite_draw_rect(rp.cast::<u8>(), det_ptr().byte_add(det::BACKGROUND_COLOR));
         }
@@ -748,10 +749,6 @@ pub fn draw_fonts() {
 // Printing into the font buffer
 // ---------------------------------------------------------------------------------------------------
 
-/// `RsGlobal.maximumWidth` (0xC17044, int)
-const RS_MAX_WIDTH: usize = 0xC17044;
-/// `RsGlobal.maximumHeight` (0xC17048, int)
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// 1/640 (0x859520)
 const K_INV_640: f32 = f32::from_bits(0x3ACC_CCCD);
 /// 1/448 (0x859524)
@@ -777,12 +774,12 @@ fn use_drop_color() {
 
 /// `maxWidth * (1/640) * n`
 fn dx_of(n: X87) -> X87 {
-    xi(g::<i32>(RS_MAX_WIDTH).read()).fmul_m(K_INV_640).fmul(n)
+    xi(RS_MAXIMUM_WIDTH.get()).fmul_m(K_INV_640).fmul(n)
 }
 
 /// `maxHeight * (1/448) * n`
 fn dy_of(n: X87) -> X87 {
-    xi(g::<i32>(RS_MAX_HEIGHT).read()).fmul_m(K_INV_448).fmul(n)
+    xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(K_INV_448).fmul(n)
 }
 
 /// `SlantRef += (dx(n), dy(n))` when the slant is not 0.
@@ -1162,8 +1159,8 @@ use sa_math::fpu::lt as below;
 #[hook(addr = 0x718A10, conv = cdecl, name = "CFont::PrintChar", expect = "D9 44 24 08 83 EC 20")]
 pub fn print_char(px: f32, py: f32, c: u32) {
     use pc::*;
-    let max_w = xi(g::<i32>(RS_MAX_WIDTH).read());
-    let max_h = xi(g::<i32>(RS_MAX_HEIGHT).read());
+    let max_w = xi(RS_MAXIMUM_WIDTH.get());
+    let max_h = xi(RS_MAXIMUM_HEIGHT.get());
     if below(x(py), x(K_ZERO)) || below(max_h, x(py)) || below(x(px), x(K_ZERO)) || below(max_w, x(px)) {
         return;
     }
@@ -1321,7 +1318,7 @@ pub fn initialise() {
     sprite2d_set_texture(g(FONT_SPRITES + 4), g(0x86A628), g(0x86A630));
     load_font_values_call();
     set_scale_call(f32::from_bits(0x3F80_0000).to_bits(), f32::from_bits(0x3F80_0000).to_bits());
-    let width = || xi(g::<i32>(RS_MAX_WIDTH).read()).to_f32().to_bits();
+    let width = || xi(RS_MAXIMUM_WIDTH.get()).to_f32().to_bits();
     set_slant_ref_point_call(width(), 0);
     set_slant_call(0);
     let mut c = [0u8; 4];
@@ -1386,7 +1383,7 @@ pub fn load_font_values() {
     let ip: GPtr<u8> = GPtr::from_raw(ints.as_mut_ptr()).cast();
     let mut word = [0u8; FONT_WORD_BUF];
     let wp: GPtr<u8> = GPtr::from_raw(word.as_mut_ptr());
-    let fmt_d: GPtr<u8> = g(0x859508);
+    let fmt_d: GPtr<u8> = FORMAT_INT.ptr().cast();
     let read_int = |f: GPtr<u8>| -> u8 {
         let l = load_line(f);
         sscanf1(l, fmt_d, ip);

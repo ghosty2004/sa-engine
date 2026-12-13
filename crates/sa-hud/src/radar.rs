@@ -13,6 +13,8 @@ use sa_core::hook;
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 /// Number of `ms_RadarTrace` entries.
 pub const MAX_RADAR_TRACES: i32 = 175;
@@ -41,6 +43,7 @@ sa_core::globals! {
     pub static RADAR_ORIGIN @ 0xBAA248: [f32; 2] = [0.0; 2];
     /// `CRadar::m_radarRect` (left, bottom, right, top)
     pub static RADAR_RECT @ 0x8D0920: [f32; 4] = [1_000_000.0, -1_000_000.0, -1_000_000.0, 1_000_000.0];
+    pub(crate) static RADAR_TXD_FMT @ 0x866B98: u8 = 114;
 }
 
 // Foreign globals (owners: CMenuManager, CGame, CStreaming, RsGlobal), addressed directly.
@@ -54,15 +57,10 @@ const MENU_MAP_ORIGIN: usize = 0xBA67B0;
 const MENU_SHOW_A: usize = 0xBA678D;
 const MENU_SHOW_B: usize = 0xBA678E;
 const MENU_SHOW_C: usize = 0xBA6790;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 /// `CGame::currArea` (read through the protection stub at 0x408040: `[0x15608B8] + [0x52F59D]`)
 const CURR_AREA: usize = 0xB72914;
 /// `CStreaming::ms_disableStreaming`
 const DISABLE_STREAMING: usize = 0x9654B0;
-/// `"radar%02d"` (.rdata)
-const RADAR_TXD_FMT: usize = 0x866B98;
 
 pub use sa_core::bindings::find_txd_slot;
 pub use sa_world::bindings::crt_ceil;
@@ -444,7 +442,7 @@ pub fn transform_radar_point_to_screen_space(out: GPtr<f32>, inp: GPtr<f32>) {
         menu_map(),
         g::<f32>(MENU_MAP_ZOOM).read(),
         mo,
-        [g::<i32>(RS_MAX_WIDTH).read(), g::<i32>(RS_MAX_HEIGHT).read()],
+        [RS_MAXIMUM_WIDTH.get(), RS_MAXIMUM_HEIGHT.get()],
     );
 }
 
@@ -609,7 +607,7 @@ pub fn initialise() {
     let mut buf = [0u8; 16];
     let p = GPtr::from_raw(buf.as_mut_ptr());
     for i in 0..144 {
-        crate::common::sprintf1(p, g::<u8>(RADAR_TXD_FMT), i);
+        crate::common::sprintf1(p, RADAR_TXD_FMT.ptr(), i);
         let slot = find_txd_slot(p);
         RADAR_TEXTURES.ptr().cast::<i32>().wrapping_index(i).write(slot);
     }

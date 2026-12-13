@@ -12,6 +12,17 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
+use sa_render::globals::DBG_FLAG;
+use crate::globals::SCRIPTS_RADAR_ZOOM_VALUE;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use crate::radar::AIRSTRIP_LOCATION;
+use crate::radar::RADAR_ORIENTATION;
+use crate::radar::RADAR_RANGE;
+use crate::radar::RADAR_TRACE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
+use sa_core::shared_globals::THE_TEXT;
 
 sa_core::globals! {
     list GLOBALS_DECL;
@@ -30,6 +41,8 @@ sa_core::globals! {
     pub static AIRSTRIP_B @ 0xBAA37C: i16 = 0;
     /// `DrawEntityBlip`'s airstrip arrow: init guard bits (1: `AIRSTRIP_B`, 2: `AIRSTRIP_A`)
     pub static AIRSTRIP_INIT @ 0xBAA380: u32 = 0;
+    /// `RadarShowBlipOnAllLevels`
+    pub(crate) static SCRIPTS_RADAR_SHOW_ALL_LEVELS @ 0xA444A2: u8 = 0;
 }
 
 /// This module's globals.
@@ -40,11 +53,6 @@ pub const GLOBALS: &[GlobalDesc] = GLOBALS_DECL;
 const MENU_DRAWING_MAP: usize = 0xBA67A1;
 /// `FrontEndMenuManager` +0x47 (gr `m_ShowMissionBlips`)
 const MENU_SHOW_MISSION_BLIPS: usize = 0xBA678F;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
-/// `CRadar::ms_RadarTrace[175]` (0x28 each)
-const RADAR_TRACE: usize = 0xBA86F0;
 /// `CRadar::RadarBlipSprites[64]` (`CSprite2d`, 4 bytes each); [8] (0xBAA258) is the entity arrow,
 /// [0x38] (0xBAA330) and [0x39] (0xBAA334) the airstrip sprites
 const RADAR_BLIP_SPRITES: u32 = 0xBAA250;
@@ -53,20 +61,7 @@ const SPRITE_AIRSTRIP_0: usize = 0xBAA330;
 const SPRITE_AIRSTRIP_1: usize = 0xBAA334;
 /// `CRadar::ArrowBlipColour[6]` (`CRGBA`), indexed by `-sprite`
 const ARROW_BLIP_COLOUR: u32 = 0xBA86D4;
-/// `CRadar::m_radarRange`, `m_fRadarOrientation`
-const RADAR_RANGE: usize = 0xBA8314;
-const RADAR_ORIENTATION: usize = 0xBA8310;
-/// `airstrip_location` (byte) and `airstrip_table[]` (0x10 each: x, y, heading in degrees, +0xC length)
-const AIRSTRIP_LOCATION: usize = 0xBA8300;
 const AIRSTRIP_TABLE: usize = 0x8D06E0;
-/// `CTimer::m_snTimeInMillisecondsPauseMode`
-const TIME_MS_PAUSE: usize = 0xB7CB7C;
-/// `CTheScripts::RadarZoomValue`, `RadarShowBlipOnAllLevels`, `DbgFlag`
-const SCRIPTS_RADAR_ZOOM_VALUE: usize = 0xA444A3;
-const SCRIPTS_RADAR_SHOW_ALL_LEVELS: usize = 0xA444A2;
-const SCRIPTS_DBG_FLAG: usize = 0x859CF8;
-/// `TheCamera.m_nActiveCam` (byte) and `TheCamera.m_aCams[i].m_nMode` (u16, stride 0x238)
-const CAMERA_ACTIVE_CAM: usize = 0xB6F081;
 const CAM_MODE: usize = 0xB6F1A8;
 /// `CPools::ms_pVehiclePool`, `ms_pPedPool`, `ms_pObjectPool`
 const VEHICLE_POOL: usize = 0xB74494;
@@ -76,8 +71,6 @@ const OBJECT_POOL: usize = 0xB7449C;
 const SEARCH_LIGHTS: u32 = 0xA94D68;
 /// `CPickups::aPickUps` (0x20 each)
 const PICKUPS: u32 = 0x9788C0;
-/// `TheText` (`CText`)
-const THE_TEXT: usize = 0xC1B340;
 
 // .rdata float constants (bits)
 /// `1/640` (0x859520), `1/448` (0x859524)
@@ -115,11 +108,11 @@ use sa_math::fpu::fbits as k;
 use sa_core::field::gr8 as b;
 
 fn max_w() -> X87 {
-    xi(g::<i32>(RS_MAX_WIDTH).read())
+    xi(RS_MAXIMUM_WIDTH.get())
 }
 
 fn max_h() -> X87 {
-    xi(g::<i32>(RS_MAX_HEIGHT).read())
+    xi(RS_MAXIMUM_HEIGHT.get())
 }
 
 use sa_math::fpu::fbits as fb;
@@ -131,7 +124,7 @@ fn local<T, const N: usize>(buf: &mut [T; N]) -> GPtr<T> {
 
 /// Entry `i` of `ms_RadarTrace` (`i * 0x28`, wrapping).
 fn trace(i: i32) -> GPtr<u8> {
-    g::<u8>(RADAR_TRACE).byte_add(i.wrapping_mul(0x28) as isize)
+    RADAR_TRACE.ptr().cast::<u8>().byte_add(i.wrapping_mul(0x28) as isize)
 }
 
 /// `ftol(max * scale * c)`: the sprite half sizes (`W8`/`H8`/`W16`/`H16`).
@@ -277,7 +270,7 @@ fn rect(l: f32, bt: f32, r: f32, t: f32) -> [f32; 4] {
 pub fn draw_legend(px: i32, py: i32, sprite: i32) {
     let idx = sprite.wrapping_add(5) as u32;
     let key = if idx <= 0x44 { LEGEND_KEYS[idx as usize] } else { 0 };
-    let text = if key != 0 { text_get(g(THE_TEXT), g(key as usize)) } else { GPtr::from_addr(py as u32 as usize) };
+    let text = if key != 0 { text_get(THE_TEXT.ptr().cast(), g(key as usize)) } else { GPtr::from_addr(py as u32 as usize) };
     let yf = f32_of(xi(py));
     let xf = f32_of(xi(px));
     let ty = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_3)).fadd_m(yf));
@@ -295,7 +288,7 @@ pub fn draw_legend(px: i32, py: i32, sprite: i32) {
         return;
     }
     let mut arrow = [g::<u32>(ARROW_BLIP_COLOUR.wrapping_sub((sprite as u32).wrapping_mul(4)) as usize).read()];
-    let now = g::<u32>(TIME_MS_PAUSE).read();
+    let now = TIME_MS_PAUSE_MODE.get();
     if now.wrapping_sub(LEGEND_TRACE_TIMER.get()) > 0x258 {
         LEGEND_TRACE_TIMER.set(now);
         let h = LEGEND_TRACE_HEIGHT.get();
@@ -487,7 +480,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
             let p2 = entity_pos(find_player_vehicle(-1, 0));
             let p3 = entity_pos(find_player_vehicle(-1, 0));
             let p4 = entity_pos(find_player_vehicle(-1, 0));
-            let a = g::<u8>(AIRSTRIP_TABLE + usize::from(b(AIRSTRIP_LOCATION)) * 0x10);
+            let a = g::<u8>(AIRSTRIP_TABLE + usize::from(AIRSTRIP_LOCATION.get()) * 0x10);
             let ay = rd::<f32>(a, 4);
             let ax = rd::<f32>(a, 0);
             let dy = x(ay).fsub_m(rd::<f32>(p4, 4)).fmul(x(ay).fsub_m(rd::<f32>(p3, 4)));
@@ -523,7 +516,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
                 pos[1] = qy.to_bits();
                 let mut q = [pos[0], pos[1]];
                 transform_real_world_point_to_radar_space_call(local(&mut r).cast(), local(&mut q).cast());
-                let now = g::<u32>(TIME_MS_PAUSE).read();
+                let now = TIME_MS_PAUSE_MODE.get();
                 let m = radar_len(&r);
                 let below = m.fcom(x(k(K_0_9))).test_any(0x01);
                 if !below || now.wrapping_sub(AIRSTRIP_TIME.get()) > 3 {
@@ -552,7 +545,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
     let f25 = rd::<u8>(t, 0x25);
     let colour = get_radar_trace_colour_call(rd::<u32>(t, 0), u32::from(f25 & 1), u32::from((f25 >> 3) & 1));
     let d = rd::<u8>(t, 0x26) & 3;
-    if (d == 3 || d == 1) && b(SCRIPTS_DBG_FLAG) != 0 {
+    if (d == 3 || d == 1) && DBG_FLAG.get() != 0 {
         show_radar_marker_call(pos[0], pos[1], pos[2], colour, rd::<u32>(t, 0x18));
         let r = x(rd::<f32>(t, 0x18)).fsub_m(k(K_0_1));
         wr::<f32>(t, 0x18, f32_of(r));
@@ -578,7 +571,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
         return;
     }
 
-    if b(SCRIPTS_RADAR_ZOOM_VALUE) != 0 && find_player_vehicle(-1, 0).is_null() && {
+    if SCRIPTS_RADAR_ZOOM_VALUE.get() != 0 && find_player_vehicle(-1, 0).is_null() && {
         let ty2 = (rd::<u8>(t, 0x26) >> 2) & 0xF;
         ty2 != 3 && ty2 != 7
     } {
@@ -601,20 +594,20 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
         let mut c = [0f32; 3];
         find_player_centre_of_world_for_map(local(&mut c), 0);
         if !x(z).fsub_m(k(K_2)).fcom(x(c[2])).test_any(0x41) {
-            if b(SCRIPTS_RADAR_SHOW_ALL_LEVELS) == 0 {
+            if SCRIPTS_RADAR_SHOW_ALL_LEVELS.get() == 0 {
                 return;
             }
             trace_with_height(&s, t, colour, 0);
             return;
         }
         if !x(z).fadd_m(k(K_4)).fcom(x(c[2])).test_parity(0x05) {
-            if b(SCRIPTS_RADAR_SHOW_ALL_LEVELS) == 0 {
+            if SCRIPTS_RADAR_SHOW_ALL_LEVELS.get() == 0 {
                 return;
             }
             trace_with_height(&s, t, colour, 1);
             return;
         }
-        let cam = usize::from(b(CAMERA_ACTIVE_CAM)) * 0x238;
+        let cam = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
         let mode1 = g::<u16>(CAM_MODE + cam).read() == 1;
         let col = rgba(colour >> 24, colour >> 16, colour >> 8, 0xFF);
         let h8 = size(max_h(), K_1_448, K_8);
@@ -622,7 +615,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
         let angle = if mode1 {
             f32_of(x(heading).fadd_m(k(K_PI)))
         } else {
-            f32_of(x(g::<f32>(RADAR_ORIENTATION).read()).fadd_m(k(K_PI)).fsubr_m(heading))
+            f32_of(x(RADAR_ORIENTATION.get()).fadd_m(k(K_PI)).fsubr_m(heading))
         };
         draw_rotating_radar_sprite_call(g(SPRITE_ARROW), fb(s[0]), fb(s[1]), angle, w8, h8, col);
         return;
@@ -654,7 +647,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
             max_w()
                 .fmul_m(k(K_1_640))
                 .fmul_m(k(K_94))
-                .fdiv_m(g::<f32>(RADAR_RANGE).read())
+                .fdiv_m(RADAR_RANGE.get())
                 .fmul_m(rd::<f32>(sl, 0x20))
                 .fmul_m(k(K_0_6)),
         );
@@ -685,7 +678,7 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
         let _ = limit_radar_point(local(&mut r).cast());
         transform_radar_point_to_screen_space_call(local(&mut s).cast(), local(&mut r).cast());
         if b(MENU_DRAWING_MAP) != 0 {
-            let loc = b(AIRSTRIP_LOCATION);
+            let loc = AIRSTRIP_LOCATION.get();
             let mut a = rd::<f32>(g::<u8>(AIRSTRIP_TABLE + usize::from(loc) * 0x10), 8);
             if loc != 1 {
                 a = f32_of(x(a).fsub_m(k(K_90)));
@@ -703,8 +696,8 @@ pub fn draw_entity_blip(index: i32, is_sprite: u8) {
             let white = rgba(0xFF, 0xFF, 0xFF, 0xFF);
             let h16 = size(max_h(), K_1_448, K_16);
             let w16 = size(max_w(), K_1_640, K_16);
-            let orient = x(g::<f32>(RADAR_ORIENTATION).read()).fchs();
-            let a = g::<u8>(AIRSTRIP_TABLE + usize::from(b(AIRSTRIP_LOCATION)) * 0x10);
+            let orient = x(RADAR_ORIENTATION.get()).fchs();
+            let a = g::<u8>(AIRSTRIP_TABLE + usize::from(AIRSTRIP_LOCATION.get()) * 0x10);
             let turn = x(rd::<f32>(a, 8)).fsub_m(k(K_90)).fmul_m(k(K_DEG2RAD));
             let angle = f32_of(orient.fsub(turn));
             draw_rotating_radar_sprite_call(g(SPRITE_AIRSTRIP_1), fb(s[0]), fb(s[1]), angle, w16, h16, white);

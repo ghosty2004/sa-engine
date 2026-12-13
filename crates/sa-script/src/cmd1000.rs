@@ -11,6 +11,10 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::save::MISSION_PACK_GAME;
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::shared_globals::CREDITS_ON;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -20,12 +24,8 @@ pub const PORTED: &[u16] = &[
     0x0435, 0x0436, 0x043C, 0x043E, 0x043F, 0x0440, 0x0441, 0x0445, 0x0446, 0x0448, 0x0449, 0x044B,
 ];
 
-/// `CCutsceneMgr::ms_cutsceneProcessing` (byte) 0xB5F852.
-const CUTSCENE_PROCESSING: usize = 0xB5F852;
 /// `CTheScripts::UseTextCommands` (byte) 0xA44B67.
 const USE_TEXT_COMMANDS: usize = 0xA44B67;
-/// `CCredits::bCreditsGoing` (byte) 0xC6E97C.
-const CREDITS_GOING: usize = 0xC6E97C;
 /// Byte 0xB6F04D (`TheCamera` + 0x25; SET_MUSIC_DOES_FADE's flag).
 const MUSIC_DOES_FADE_OFF: usize = 0xB6F04D;
 /// The three car-cheat bytes ARE_ANY_CAR_CHEATS_ACTIVATED tests (0x96914C, 0x969152, 0x969153).
@@ -96,10 +96,6 @@ orig! {
 const NUM_EXCLUSIVE_MISSION_SCRIPTS: usize = 0xA444B8;
 /// `CTheScripts::MultiScriptArray[0]` 0xA444C8.
 const MULTI_SCRIPT_ARRAY: usize = 0xA444C8;
-/// The mission-pack number byte 0xB72910 (`CGame::bMissionPackGame`).
-const MISSION_PACK_GAME: usize = 0xB72910;
-/// `FrontEndMenuManager` 0xBA6748.
-const FRONT_END_MENU_MANAGER: usize = 0xBA6748;
 /// `CTheScripts::MissionBlock` 0xA7A6A0 (69,000 = 0x10D88 bytes).
 const MISSION_BLOCK: usize = 0xA7A6A0;
 /// `.rdata` strings the cases pass: "\\" 0x859F7C, "MPACK//MPACK%d//" 0x859D78, "rb" 0x859C6C,
@@ -194,7 +190,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
             let p = pad.byte_add(0x10E);
             p.write(p.read() | 0x80);
             make_player_safe(info, 1, f(K_10000));
-            GPtr::<u8>::from_addr(CUTSCENE_PROCESSING).write(1);
+            CUTSCENE_PROCESSING.set(1);
         }
         // 03F0 USE_TEXT_COMMANDS (0x48961B): CTheScripts::UseTextCommands = (P0 != 0) + 1.
         0x03F0 => {
@@ -302,10 +298,10 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
             timer_suspend();
             let offset = GPtr::<u32>::from_addr(MULTI_SCRIPT_ARRAY).wrapping_index(spi(0)).read();
             file_change_dir(GPtr::from_addr(S_BACKSLASH));
-            let pack = GPtr::<u8>::from_addr(MISSION_PACK_GAME);
+            let pack = MISSION_PACK_GAME.ptr();
             if pack.read() != 0 {
                 let mut n: i32 = 0;
-                while check_mission_pack_valid_menu(GPtr::from_addr(FRONT_END_MENU_MANAGER)) != 0 {
+                while check_mission_pack_valid_menu(FRONT_END_MENU_MANAGER.ptr().cast()) != 0 {
                     file_set_dir_my_documents();
                     sprintf1(sa_stream::fileloader::G_STRING.ptr().cast(), GPtr::from_addr(S_MPACK_FMT), u32::from(pack.read()));
                     let fd = GPtr::<u8>::addr(file_open(sa_stream::fileloader::G_STRING.ptr().cast(), sa_core::game::STR_RB.ptr().cast())) as i32;
@@ -494,7 +490,7 @@ pub fn process_commands_1000_to_1099(s: Scr, command: u32) -> i8 {
         0x0435 => credits_stop(),
         // 0436 ARE_CREDITS_FINISHED (0x489F6E): flag = CCredits::bCreditsGoing == 0.
         0x0436 => {
-            let b = GPtr::<u8>::from_addr(CREDITS_GOING).read() == 0;
+            let b = CREDITS_ON.get() == 0;
             set_flag(s, b);
         }
         // 043C SET_MUSIC_DOES_FADE (0x489F94): byte 0xB6F04D = P0 == 0.

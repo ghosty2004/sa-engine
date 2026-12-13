@@ -16,6 +16,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -37,9 +38,6 @@ const K_ONE: u32 = 0x3F80_0000;
 const K_MINUS_ONE: u32 = 0xBF80_0000;
 const K_ZERO: u32 = 0;
 const K_DEG2RAD: u32 = 0x3C8E_FA35;
-/// `CTheScripts::NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68; the 0x44-byte intro text lines whose fields
-/// the cases address as 0xA913E8 + 0x44 * n + offset.
-const NUM_TEXT_LINES: usize = 0xA44B68;
 
 use crate::bindings::add_brain_for_code_use;
 use sa_world::bindings::clear_space_for_mission_entity;
@@ -180,7 +178,7 @@ fn order_pair(lo: &mut u32, hi: &mut u32) {
 /// A field of the current intro text line: `0xA913E8 + 0x44 * n + off`, `n = u16 [0xA44B68]`.
 #[inline]
 fn text_line(off: u32) -> GPtr<u8> {
-    let n = u32::from(GPtr::<u16>::from_addr(NUM_TEXT_LINES).read());
+    let n = u32::from(NUM_INTRO_TEXT_LINES.get());
     GPtr::from_addr((n * 0x44 + 0xA913E8 + off) as usize)
 }
 
@@ -980,7 +978,7 @@ fn display_text_with_float(s: Scr) {
     let frac = X87::from_i32(i as i32).fsubr_m(v);
     let r = pow.fmul(frac).ftol() as u32;
     line.byte_add(0x40).cast::<u32>().write(r);
-    let n = GPtr::<u16>::from_addr(NUM_TEXT_LINES);
+    let n = NUM_INTRO_TEXT_LINES.ptr();
     n.write(n.read().wrapping_add(1));
 }
 

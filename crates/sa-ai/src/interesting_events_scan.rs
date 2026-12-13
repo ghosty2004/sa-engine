@@ -14,6 +14,7 @@ use sa_world::bindings::crt_floor as floor;
 use crate::bindings::interesting_events_add;
 use crate::views::InterestingEvents;
 use sa_core::views::Vector;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
 /// `CWorld::ms_aRepeatSectors` (0xB992B8, 16 x 16 x 3 lists)
 const REPEAT_SECTORS: usize = 0xB9_92B8;
@@ -70,7 +71,7 @@ pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
     let frame = g::<u32>(0xB7_CB4C).read();
     if interesting_events.current_frame_counter().read() != frame {
         interesting_events.current_frame_counter().write(frame);
-        let active = u32::from(g::<u8>(0xB6_F081).read());
+        let active = u32::from(CAMERA_ACTIVE_CAM.get());
         let src = GPtr::<f32>::from_addr((0xB6_F338 + active * 0x238) as usize);
         let s = [src.read(), src.wrapping_index(1).read(), src.wrapping_index(2).read()];
         let pp = pos(player);

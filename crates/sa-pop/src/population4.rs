@@ -9,13 +9,12 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, jne_mask, jp5, model_info, rand_at, rd, wr, x, xi};
+use sa_core::gameinit::THE_PATHS;
 
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-/// `ThePaths` (0x96F050).
-const THE_PATHS: usize = 0x96F050;
 /// `TheCamera` (0xB6F028).
 const THE_CAMERA: usize = 0xB6F028;
 
@@ -335,7 +334,7 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
     let mut a2 = [0x0000_FFFFu32];
     let mut orient = [0f32];
     if generate_ped_creation_coors(
-        g::<u8>(THE_PATHS),
+        THE_PATHS.ptr().cast::<u8>(),
         ctr[0],
         ctr[1],
         big1,
@@ -363,7 +362,7 @@ fn add_to_population_body(r1: f32, r2: f32, r3: f32, r4: f32, s: &mut Slots, tou
     let seed = rand_at(0x614B8B);
     let cp = GPtr::from_raw(cpos.as_mut_ptr());
     add_wander_offset_between_nodes(
-        g::<u8>(THE_PATHS),
+        THE_PATHS.ptr().cast::<u8>(),
         a1[0],
         a2[0],
         seed as u32,
@@ -871,7 +870,7 @@ pub fn populate_interior(num_peds: i32, px: f32, py: f32, pz: f32) {
         let mut c = [0f32; 3];
         let mut orient = [0f32];
         if generate_ped_creation_coors_interior(
-            g::<u8>(THE_PATHS),
+            THE_PATHS.ptr().cast::<u8>(),
             px,
             py,
             GPtr::from_raw(c.as_mut_ptr()),
@@ -955,7 +954,7 @@ fn create_waiting_cop_cars(mut n: i32, px: f32, py: f32, pz: f32) {
     let mut nodes = [0x0000_FFFFu32; 3];
     let mut ret = [0u32];
     let r = find_nth_node_closest_to_coors(
-        g::<u8>(THE_PATHS),
+        THE_PATHS.ptr().cast::<u8>(),
         GPtr::from_raw(ret.as_mut_ptr()),
         px,
         py,

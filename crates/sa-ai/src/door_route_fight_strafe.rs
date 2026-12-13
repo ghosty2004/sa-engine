@@ -12,8 +12,6 @@ use crate::common::*;
 use sa_core::views::PhysicalFlags;
 use sa_world::views::Object;
 
-/// 0.0f
-const K_ZERO: usize = 0x858B50;
 
 use sa_world::bindings::anim_blend_animation;
 use crate::bindings::area_codes_dtor as event_area_codes_dtor;
@@ -39,6 +37,7 @@ use crate::views::EventGroup;
 use crate::views::{TaskComplexGoToCarDoorAndStandStill, TaskComplexGotoDoorAndOpen};
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::rdata::ZERO;
 
 #[hook]
 impl TaskComplexGotoDoorAndOpen {
@@ -86,7 +85,7 @@ impl TaskComplexGotoDoorAndOpen {
             let dy = x(py).fsub_m(rd::<f32>(q, 4));
             let dx = x(px).fsub_m(rd::<f32>(q, 0));
             let dot = x(f[1]).fmul(dy).fadd(x(f[2]).fmul(dz)).fadd(dx.fmul_m(f[0]));
-            let front = !dot.fcom(x(k(K_ZERO))).test_any(0x41);
+            let front = !dot.fcom(x(ZERO.get())).test_any(0x41);
             let k1 = k(0x8D2EE0);
             let rz1 = x(r[2]).fmul_m(k1);
             let ry1 = x(r[1]).fmul_m(k1);
@@ -254,7 +253,7 @@ pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: Ped) {
     let inv = s.fdivr_m(k(0x858624));
     let nx = f32_of(inv.fmul_m(rd::<f32>(pd, 0xC)));
     let ny = f32_of(inv.fmul_m(rd::<f32>(pd, 0x10)));
-    let zero = x(k(K_ZERO));
+    let zero = x(ZERO.get());
     if !x(nx).fcom(zero).test_any(0x41) {
         if !a2a.is_null() {
             wr::<u32>(a2a, 0x18, 0);

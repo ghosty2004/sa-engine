@@ -17,6 +17,9 @@ use sa_math::x87::X87;
 use crate::common::{g, jne, jp, k, rd, wr, x, xi};
 use sa_core::views::PhysicalFlags;
 use sa_core::views::Physical;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_stream::globals::RENDERER_FLAG_B745C1;
+use sa_stream::globals::RENDERER_LOADING_PRIORITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -772,7 +775,7 @@ pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time
         if rd::<u8>(g(0xB745C0), 0) == 0 && flags & 0x4000_0000 != 0 {
             return 0;
         }
-        if rd::<u8>(g(0xB745C1), 0) == 0 && flags & 0x4000_0000 == 0 {
+        if rd::<u8>(RENDERER_FLAG_B745C1.ptr().cast(), 0) == 0 && flags & 0x4000_0000 == 0 {
             return 0;
         }
     }
@@ -888,7 +891,7 @@ pub fn setup_entity_visibility(e: Entity, out: GPtr<f32>) -> i32 {
         let flags = e.flags().read().bits();
         if flags & 0x8000_0000 == 0 {
             let day = rd::<u8>(g(0xB745C0), 0) == 0 && flags & 0x4000_0000 != 0;
-            if day || (rd::<u8>(g(0xB745C1), 0) == 0 && flags & 0x4000_0000 == 0) {
+            if day || (rd::<u8>(RENDERER_FLAG_B745C1.ptr().cast(), 0) == 0 && flags & 0x4000_0000 == 0) {
                 return 0;
             }
         }
@@ -1168,12 +1171,12 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
                     let request_now = if loaded {
                         near
                     } else if entity_is_entity_occluded(e.into()) == 0 && near {
-                        wr::<u8>(g(0xB76850), 0, 1);
+                        wr::<u8>(RENDERER_LOADING_PRIORITY.ptr().cast(), 0, 1);
                         true
                     } else {
                         false
                     };
-                    if request_now || rd::<u8>(g(0xB76850), 0) == 0 || NUM_MODELS_REQUESTED.get() < 1 {
+                    if request_now || rd::<u8>(RENDERER_LOADING_PRIORITY.ptr().cast(), 0) == 0 || NUM_MODELS_REQUESTED.get() < 1 {
                         request_model(mid, 0);
                     }
                 }
@@ -1329,7 +1332,7 @@ pub fn scan_sector_list_request_models(sx: i32, sy: i32) {
 
 /// `TheCamera`'s position: `m_matrix ? &m_matrix->pos : &m_placement.pos` (0xB6F03C / 0xB6F02C).
 fn the_camera_pos() -> GPtr<u8> {
-    let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
+    let m = rd::<GPtr<u8>>(CAM_ENTITY.ptr().cast(), 0);
     if m.is_null() {
         CAM_VECTOR.ptr().cast()
     } else {
@@ -1346,7 +1349,7 @@ pub fn construct_render_list() {
     let attr = find_tunnel_attributes_for_coors(f32::from_bits(rd::<u32>(cp, 0)), f32::from_bits(rd::<u32>(cp, 4)), f32::from_bits(rd::<u32>(cp, 8)));
     wr::<u8>(g(0xB745C0), 0, u8::from(attr & 0x880 != 0));
     let c1 = attr & 0x80 != 0 || attr & 0x800 == 0;
-    wr::<u8>(g(0xB745C1), 0, u8::from(c1));
+    wr::<u8>(RENDERER_FLAG_B745C1.ptr().cast(), 0, u8::from(c1));
     LOW_LOD_DIST_SCALE.ptr().cast::<u32>().write(0x3F80_0000);
     wr::<u8>(g(0xB76851), 0, 0);
     let p = find_player_ped(-1);
@@ -1381,7 +1384,7 @@ pub fn construct_render_list() {
     NO_OF_VISIBLE_ENTITIES.set(0);
     NO_OF_VISIBLE_LODS.set(0);
     NO_OF_INVISIBLE_ENTITIES.set(0);
-    let m = rd::<GPtr<u8>>(g(0xB6F03C), 0);
+    let m = rd::<GPtr<u8>>(CAM_ENTITY.ptr().cast(), 0);
     let cp = the_camera_pos();
     let cam = CAMERA_POSITION.ptr().cast::<u32>();
     cam.write(rd::<u32>(cp, 0));
@@ -1516,7 +1519,7 @@ pub fn scan_world_port() {
         pts[2 * i] = to_sector(v[3 * idx]);
         pts[2 * i + 1] = to_sector(v[3 * idx + 1]);
     }
-    wr::<u8>(g(0xB76850), 0, 0);
+    wr::<u8>(RENDERER_LOADING_PRIORITY.ptr().cast(), 0, 0);
     world_scan(GPtr::<f32>::cast::<u8>(GPtr::from_raw(pts.as_mut_ptr())), 5, 0x554840);
     // LOD polygon (30x30 grid of 200 units): apex and the four far corners.
     let to_lod = |c: f32| x(c).fmul_m(k(0x3BA3_D70A)).fadd_m(k(0x4170_0000)).to_f32();

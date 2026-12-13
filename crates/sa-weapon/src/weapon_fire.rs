@@ -25,6 +25,8 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::weapon::{birds_handle_gun_shot, ped_is_player, shadows_gun_shot_sets_oil_on_fire, world_process_line_of_sight};
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 
 /// `CColPoint` (0x2C bytes).
 const COL_POINT_SIZE: usize = 0x2C;
@@ -367,7 +369,7 @@ fn after_shot(this: GPtr<u8>, fired_by: Ped, target_ent: Entity, info: WeaponInf
     wu(this, 4, 1);
     if ru(this, 8) == 0 {
         if ru(this, 0xC) == 0 {
-            let cam = usize::from(g::<u8>(0xB6F081).read());
+            let cam = usize::from(CAMERA_ACTIVE_CAM.get());
             if g::<u16>(0xB6F1A8 + cam * 0x238).read() == 0x2E {
                 pad_clear(get_pad(0), 0, 1);
             }
@@ -408,7 +410,7 @@ const _: () = assert!(EVENT_SIZE == sa_core::layouts::size::CEventGunShotWhizzed
 
 /// Active camera's `m_aCams[n]` base offset (`m_nActiveCam` 0xB6F081, stride 0x238).
 fn active_cam_off() -> usize {
-    usize::from(g::<u8>(0xB6F081).read()) * 0x238
+    usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238
 }
 
 /// `S + D*40` as the original builds it twice in `FireSniper` (x87: `z = D.z*k` kept, `y = D.y*k` and
@@ -496,7 +498,7 @@ pub fn fire_sniper(this: Weapon, shooter: Ped, _victim: GPtr<u8>, _target: GPtr<
     let mut whizz = [0u32; EVENT_SIZE / 4];
     event_whizzed_by_ctor(lp(&mut whizz).cast(), shooter.ptr(), lp(&mut s2).cast(), lp(&mut e2).cast(), silenced());
     event_group_add(get_event_global_group(), lp(&mut whizz).cast(), 0);
-    interesting_events_add(g(0xC0B058), 0x16, shooter.ptr());
+    interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x16, shooter.ptr());
     event_whizzed_by_dtor(lp(&mut whizz).cast());
     event_gun_shot_dtor(lp(&mut shot).cast());
     1
@@ -635,7 +637,7 @@ pub fn fire_instant_hit_from_car2(this: Weapon, sx: f32, sy: f32, sz: f32, ex: f
     let mut shot = [0u32; EVENT_SIZE / 4];
     event_gun_shot_ctor(lp(&mut shot).cast(), src.ptr(), sx, sy, sz, ex, ey, ez, silenced);
     event_group_add(get_event_global_group(), lp(&mut shot).cast(), 0);
-    interesting_events_add(g(0xC0B058), 0x16, owner);
+    interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x16, owner);
     point_lights_add_light(0, sx, sy, sz, 0.0, 0.0, 0.0, 3.0, 0.25, cf(0x3E61_47AE), 0.0, 0, 0, GPtr::NULL);
     g::<u8>(0xB7CD6F).write(1); // CWorld::bIncludeBikers
     g::<GPtr<u8>>(0xB7CD68).write(veh.ptr()); // CWorld::pIgnoreEntity

@@ -25,6 +25,7 @@ use sa_world::bindings::physical_add_to_moving_list;
 use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::vector_sub;
 use sa_world::bindings::event_script_command_ctor;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -48,8 +49,6 @@ orig! {
 const TIME_STEP: usize = 0xB7CB5C;
 /// 0.1f (0x870A64): the pick-up approach scale
 const K_TENTH: usize = 0x870A64;
-/// 0.0f (0x858B50)
-const K_ZERO: usize = 0x858B50;
 
 use sa_world::world::common::entity_pos;
 use crate::views::{EventGroup, TaskManager};
@@ -153,7 +152,7 @@ impl TaskSimpleHoldEntity {
             let assoc = self.anim_blend_association().get();
             if assoc.is_null() {
                 self.start_anim(ped);
-            } else if !x(assoc.blend_delta().read()).fcom(x(g::<f32>(K_ZERO).read())).test_parity(5)
+            } else if !x(assoc.blend_delta().read()).fcom(x(ZERO.get())).test_parity(5)
                 && self.disallow_dropping_on_anim_end().read_raw() == 0
             {
                 hold_drop_entity(self.into(), ped.into(), 1);
@@ -184,7 +183,7 @@ impl TaskSimpleHoldEntity {
                 if !assoc.is_null() && x(rd::<f32>(self.ptr(), 0x3C)).fcom(x(assoc.current_time().read())).test_any(0x41) {
                     return 0;
                 }
-                let zero = x(g::<f32>(K_ZERO).read());
+                let zero = x(ZERO.get());
                 let ox_ne = x(rd::<f32>(self.ptr(), 0x40)).fcom(zero).test_parity(0x44);
                 if !ox_ne && !x(rd::<f32>(self.ptr(), 0x44)).fcom(zero).test_parity(0x44) {
                     return 0;

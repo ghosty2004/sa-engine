@@ -23,6 +23,8 @@ use crate::bindings::rs_set_immediate as rs_set;
 use crate::bindings::rw_im2d_render_indexed_primitive as im2d_render_indexed;
 use crate::bindings::rw_raster_pop_context;
 use sa_core::bindings::rs_camera_begin_update;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 orig! {
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
@@ -137,7 +139,7 @@ pub fn heat_haze_fx(intensity: f32, always_on: u32) {
         FULL_SCREEN.set(0);
     }
     let mut intensity = intensity;
-    if !x(intensity).fcom(x(k(0x858B50))).test_parity(0x05) {
+    if !x(intensity).fcom(x(ZERO.get())).test_parity(0x05) {
         intensity = 0.0;
     } else if !x(intensity).fcom(x(k(0x858624))).test_any(0x41) {
         intensity = 1.0;
@@ -302,7 +304,7 @@ fn particles(alpha: i32) {
             vtx(n + q, 0x10).cast::<u32>().write(col);
         }
         g::<i32>(NVERTS).write(n + 4);
-        let drop = ftol32(x(g::<f32>(0xB7CB5C).read()).fmul_m(k(0x858B8C)).fmul(xi(gi(SPEED + 4 * i))));
+        let drop = ftol32(x(g::<f32>(0xB7CB5C).read()).fmul_m(HALF.get()).fmul(xi(gi(SPEED + 4 * i))));
         let ny = gi(PY + 4 * i).wrapping_sub(drop);
         g::<i32>(PY + 4 * i).write(ny);
         if ny < 0 {

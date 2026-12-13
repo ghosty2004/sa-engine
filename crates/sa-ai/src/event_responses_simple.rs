@@ -77,6 +77,7 @@ use crate::views::EventAreaCodes;
 use crate::views::EventAcquaintancePedHateBadlyLit;
 use crate::views::EventAcquaintancePed;
 use sa_core::views::Entity;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -102,8 +103,6 @@ orig! {
     fn extinguish_fires_ctor(t: GPtr<u8>) -> GPtr<u8> = thiscall 0x6975C0 => unported;
 }
 
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 const PLAYERS: usize = 0xB7CD98;
 /// The flee tasks' default arguments (data / static-initialised globals, passed as the original reads them).
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
@@ -283,7 +282,7 @@ impl EventHandler {
         if veh.is_null() {
             return;
         }
-        interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 8, veh);
+        interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 8, veh);
         set(self.ptr(), new_task(0x20, |t| stand_still_ctor(t, 5000, 0, 0, f32::from_bits(0x4100_0000))));
         ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_SEXY_VEHICLE as usize), ped(self.ptr()), veh, 5000, (-1i32 as u32) as i32, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);
     }

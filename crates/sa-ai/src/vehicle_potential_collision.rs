@@ -29,6 +29,8 @@ use sa_world::bindings::sequence_ctor;
 use sa_world::bindings::shake_fist_ctor;
 use sa_world::bindings::dive_and_get_up_ctor as evasive_dive_and_get_up_ctor;
 use crate::views::EventHandler;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -41,8 +43,6 @@ const IK_CHAIN_MANAGER: usize = 0xC15448;
 /// The two look-at names ("CompVhclPotCollResp", "CompVehiclePotCollResp")
 const S_PLAYER_LOOK: u32 = 0x85BAB8;
 const S_PED_LOOK: u32 = 0x85BA9C;
-const K_ZERO: usize = 0x858B50;
-const K_HALF: usize = 0x858B8C;
 const K_ONE: usize = 0x858624;
 /// 3.0, 50.0, 2.0, 0.3, 0.175, 0.05, 0.7
 const K_PLAYER_NEAR: usize = 0x858B3C;
@@ -138,7 +138,7 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
     let dy = x(rd::<f32>(vp, 4)).fsub_m(rd::<f32>(pp, 4));
     let dx = x(rd::<f32>(vp, 0)).fsub_m(rd::<f32>(pp, 0));
     let s = dy.fmul_m(rd::<f32>(pm, 0x14)).fadd(dz.fmul_m(rd::<f32>(pm, 0x18)));
-    let veh_in_front = !s.fadd(dx.fmul_m(rd::<f32>(pm, 0x10))).fcom(x(gf(K_ZERO))).test_any(0x41);
+    let veh_in_front = !s.fadd(dx.fmul_m(rd::<f32>(pm, 0x10))).fcom(x(ZERO.get())).test_any(0x41);
     let mut corners = [0u32; 12];
     let mut normals = [0u32; 12];
     let mut ds = [0u32; 4];
@@ -150,7 +150,7 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
                                         GPtr::from_raw(ds.as_mut_ptr()).cast());
     geometry_compute_move_dir_to_avoid_entity(Ped::from(ped(this)), veh, dirp);
     let c = |i: isize, k: isize| rd::<f32>(cp, 0xC * i + 4 * k);
-    let half = gf(K_HALF);
+    let half = HALF.get();
     let mid = |a: isize, b: isize| {
         let zs = f32_of(x(c(a, 2)).fadd_m(c(b, 2)));
         [f32_of(x(c(a, 0)).fadd_m(c(b, 0)).fmul_m(half)), f32_of(x(c(a, 1)).fadd_m(c(b, 1)).fmul_m(half)), f32_of(x(zs).fmul_m(half))]
@@ -162,7 +162,7 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
         .fadd(x(rd::<f32>(vm, 0x14)).fmul_m(rd::<f32>(veh, 0x48)))
         .fadd(x(rd::<f32>(vm, 0x10)).fmul_m(rd::<f32>(veh, 0x44)));
     let speed_along = f32_of(sa);
-    let front = if sa.fcom(x(gf(K_ZERO))).test_any(0x41) { m12 } else { m03 };
+    let front = if sa.fcom(x(ZERO.get())).test_any(0x41) { m12 } else { m03 };
     let pp = pos_ptr(ped(this));
     let px = x(rd::<f32>(pp, 0)).fsub_m(front[0]);
     let py = x(rd::<f32>(pp, 4)).fsub_m(front[1]);
@@ -203,7 +203,7 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
         if !a_speed.fcom(x(gf(K_FAST))).test_any(0x41) {
             margin = x(gf(K_MARGIN_FAST));
             (t2, t1, t0) = (0.05f32, 0.1f32, 0.2f32);
-            if x(gf(K_MARGIN_FAST)).fcom(x(gf(K_ZERO))).test_any(0x41) {
+            if x(gf(K_MARGIN_FAST)).fcom(x(ZERO.get())).test_any(0x41) {
                 return;
             }
         } else if a_speed.fcom(x(gf(K_SLOW))).test_any(0x41) {

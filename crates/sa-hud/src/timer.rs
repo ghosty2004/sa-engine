@@ -14,19 +14,16 @@ use sa_core::timer::TIME_STEP;
 use sa_core::{hook, orig};
 
 use crate::common::{ftol32, g, rd, sprintf1, sprintf2, wr, x};
+use sa_core::rdata::FORMAT_INT;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
 
 /// `CTheScripts::ScriptSpace` (owned by sa-script)
 const SCRIPT_SPACE: u32 = 0xA49960;
 /// `CHud::m_Wants_To_Draw_Hud`
 const HUD_WANTS_TO_DRAW: usize = 0xBAA45D;
-/// `CReplay::Mode`
-const REPLAY_MODE: usize = 0xA43088;
-/// `TheCamera` byte +0x35 (0xB6F065), tested before the countdown beep
-const CAM_BYTE_B6F065: usize = 0xB6F065;
 /// `AudioEngine`
 const AUDIO_ENGINE: usize = 0xB6BC90;
-/// "%d"
-const FMT_D: usize = 0x859508;
 /// "%02d:%02d"
 const FMT_CLOCK: usize = 0x859A6C;
 /// "%d / %d"
@@ -58,7 +55,7 @@ pub fn process_for_display_counter(this: GPtr<u8>, ty: u32) {
     let text = this.byte_add(0x14);
     match ty {
         0 | 1 => {
-            sprintf1(text, g(FMT_D), t1);
+            sprintf1(text, FORMAT_INT.ptr().cast(), t1);
         }
         2 => {
             let max = script_var(rd::<u32>(this, 4)).read();
@@ -100,7 +97,7 @@ pub fn timer_entry_process(this: GPtr<u8>) {
         wr::<u8>(this, 0x38, 0);
         return;
     }
-    if (secs as u32) < rd::<u32>(this, 0x3C) && g::<u8>(CAM_BYTE_B6F065).read() == 0 {
+    if (secs as u32) < rd::<u32>(this, 0x3C) && CAMERA_WIDE_SCREEN_ON.get() == 0 {
         report_frontend_audio_event(g(AUDIO_ENGINE), 0x21, 0.0, 1.0);
     }
 }
@@ -158,7 +155,7 @@ pub fn process_for_display(this: GPtr<u8>) {
         let text = c.byte_add(0x14);
         match rd::<u16>(c, 0x12) {
             0 | 1 => {
-                sprintf1(text, g(FMT_D), t1);
+                sprintf1(text, FORMAT_INT.ptr().cast(), t1);
             }
             2 => {
                 let max = script_var(rd::<u32>(c, 4)).read();
@@ -174,7 +171,7 @@ pub fn process_for_display(this: GPtr<u8>) {
 /// `COnscreenTimer::Process()` (0x44CD30): the clock only, not during replay playback or when paused.
 #[hook(addr = 0x44CD30, conv = thiscall, name = "COnscreenTimer::Process", expect = "80 3D 88 30 A4 00 01")]
 pub fn timer_process(this: GPtr<u8>) {
-    if g::<u8>(REPLAY_MODE).read() == 1 || rd::<u8>(this, 0x151) != 0 {
+    if REPLAY_MODE.get() == 1 || rd::<u8>(this, 0x151) != 0 {
         return;
     }
     timer_entry_process_call(this);

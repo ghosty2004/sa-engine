@@ -33,6 +33,13 @@ use sa_core::view::View;
 use sa_core::views::MatrixLink;
 use sa_world::views::{Ped, Vehicle, VehicleFlags2};
 use sa_world::views::VehicleFlags;
+use sa_core::rdata::HALF;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE_AND_A_HALF;
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -211,7 +218,7 @@ fn mission_switch(veh: Vehicle) {
         16 | 18 | 53 | 55 | 60 => target_close(veh, m),
         24 => {
             // fcomp 1.5; test ah, 5; jp: only less switches
-            if lt(dist_dest(veh.into()), x(kf(0x858CE8))) {
+            if lt(dist_dest(veh.into()), x(ONE_AND_A_HALF.get())) {
                 veh.auto_pilot().car_mission().write(0x19);
             }
             back_to_cruising(veh.into());
@@ -748,20 +755,20 @@ fn chase_steering(veh: Vehicle) {
         let speed2d = spy.fmul(spy).fadd(x(spx).fmul_m(spx)).fsqrt();
         let dist = x(dy).fmul_m(dy).fadd(x(dx).fmul_m(dx)).fsqrt();
         // fcompp; test ah, 5; jp: only (speed2d * dist * 0.5) < along goes on
-        if !lt(speed2d.fmul(dist).fmul_m(kf(0x858B8C)), along) {
+        if !lt(speed2d.fmul(dist).fmul_m(HALF.get()), along) {
             break 'steer;
         }
         if gt(to_player(&mut tmp, &mut c), x(kf(0x858CCC))) {
             set_temp(veh, 1, 250);
         }
         if !lt(to_player(&mut tmp, &mut c), x(kf(0x858BA4)))
-            || !gt(dot3(&v, &p), x(kf(0x858C98)))
+            || !gt(dot3(&v, &p), x(FOUR_FIFTHS.get()))
             || !gt(mag(find_player_speed(-1)), x(kf(0x858CC8)))
         {
             break 'steer;
         }
         let own = mag(veh.ptr().byte_add(0x44)).to_f32();
-        if !gt(mag(find_player_speed(-1)).fsub_m(kf(0x858CC4)), x(own)) {
+        if !gt(mag(find_player_speed(-1)).fsub_m(ONE_FIFTH.get()), x(own)) {
             break 'steer;
         }
         set_temp(veh, 0x17, 250);
@@ -781,17 +788,17 @@ fn chase_steering(veh: Vehicle) {
         let mut angle = a.to_f32();
         if lt(a, x(kf(0x858CC0))) {
             loop {
-                a = a.fadd_m(kf(0x858CBC));
+                a = a.fadd_m(TWO_PI.get());
                 if !lt(a, x(kf(0x858CC0))) {
                     break;
                 }
             }
             angle = a.to_f32();
         }
-        if gt(a, x(kf(0x858CB8))) {
+        if gt(a, x(PI.get())) {
             loop {
-                a = a.fsub_m(kf(0x858CBC));
-                if !gt(a, x(kf(0x858CB8))) {
+                a = a.fsub_m(TWO_PI.get());
+                if !gt(a, x(PI.get())) {
                     break;
                 }
             }
@@ -810,7 +817,7 @@ fn chase_steering(veh: Vehicle) {
         veh.steer_angle().write(s.to_f32());
     }
     if !lt(dot3(&v, &p), x(kf(0x858C9C)))
-        || !gt(mag(find_player_speed(-1)), x(kf(0x858C24)))
+        || !gt(mag(find_player_speed(-1)), x(THREE_TENTHS.get()))
         || !lt(to_player(&mut tmp, &mut c), x(kf(0x858CB4)))
     {
         return;
@@ -822,7 +829,7 @@ fn chase_steering(veh: Vehicle) {
     let mut diff = [0f32; 3];
     let d = vector_sub(lp(&mut diff).cast(), fpc(&mut c3).cast(), pos.cast());
     let rdot = dot_product(d, right.cast()).to_f32();
-    if !gt(mag(veh.ptr().byte_add(0x44)), x(kf(0x858B8C))) {
+    if !gt(mag(veh.ptr().byte_add(0x44)), x(HALF.get())) {
         return;
     }
     if lt(x(rdot).fabs(), x(kf(0x858B48))) {

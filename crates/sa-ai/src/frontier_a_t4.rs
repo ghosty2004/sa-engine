@@ -43,6 +43,7 @@ use crate::views::PedList;
 use crate::views::PedIntelligence;
 use crate::views::PedGroupIntelligence;
 use sa_world::views::PedFlags;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 
 orig! {
     /// `CPedList::Empty()` (0x699DB0)
@@ -75,8 +76,6 @@ orig! {
 
 /// `CFormation::m_DestinationPeds` (0xC1A458, a `CPedList`)
 const DESTINATION_PEDS: usize = 0xC1A458;
-/// `g_InterestingEvents` (0xC0B058)
-const INTERESTING_EVENTS: usize = 0xC0B058;
 
 /// `CPedList::Empty()` (0x699DB0, its first store in the protection stub 0x407E60): count 0 and the 30 entries
 /// cleared; EAX = 0 (the `rep stosd` value).
@@ -362,7 +361,7 @@ impl TaskAllocatorKillThreatsDriveby {
                     kill_then_look_about(intel, m, self.ptr());
                 }
             }
-            interesting_events_add(g(INTERESTING_EVENTS), 0x17, membership_get_leader(members));
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x17, membership_get_leader(members));
             return;
         }
         let gid = rd::<i32>(bg, 0xC);
@@ -389,7 +388,7 @@ impl TaskAllocatorKillThreatsDriveby {
                 kill_ped_group_on_foot_dtor(tp);
             }
         }
-        interesting_events_add(g(INTERESTING_EVENTS), 0x18, membership_get_leader(members));
+        interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x18, membership_get_leader(members));
     }
 }
 

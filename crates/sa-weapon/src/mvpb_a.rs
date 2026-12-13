@@ -7,6 +7,8 @@ use sa_core::{hook, orig};
 use sa_world::world::common::{f32_of, g, rd, x, xi};
 
 use sa_world::bindings::cr_render_one_xlu_sprite_rotate_aspect as render_one_xlu_sprite_rotate_aspect;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 orig! {
     /// `RwEngineInstance->dOpenDevice.fpRenderStateSet(RwRenderState, void*)` (`[0xC97B24] + 0x20`)
     fn rw_render_state_set(state: u32, v: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -76,14 +78,14 @@ pub fn crosshair_trail_render(this: GPtr<u8>, idx: i32) {
             let rad = f32_of(xi(m).fmul_m(10.0).fadd_m(20.0));
             for k in 0..4 {
                 let a = xi(k).fmul_m(f32::from_bits(0x3FC9_0FDB)).fadd_m(f32::from_bits(0x3F49_0FDB));
-                let h = xi(g::<i32>(0xC17048).read());
+                let h = xi(RS_MAXIMUM_HEIGHT.get());
                 let py = a
                     .fcos()
                     .fmul_m(rad)
                     .fmul_m(pulse)
                     .fadd(x(g::<f32>(ent.wrapping_add(HIST_Y)).read()).fadd_m(1.0).fmul(h).fmul_m(0.5));
                 let py = f32_of(py);
-                let w = xi(g::<i32>(0xC17044).read());
+                let w = xi(RS_MAXIMUM_WIDTH.get());
                 let px = a
                     .fsin()
                     .fmul_m(rad)

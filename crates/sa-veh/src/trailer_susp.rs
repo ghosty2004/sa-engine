@@ -15,6 +15,7 @@ use crate::mvpd_v2::magnitude;
 use sa_core::mem::GPtr;
 use crate::views::Trailer;
 use sa_core::views::RwFrame;
+use sa_core::rdata::HALF;
 
 /// Otherwise the collision data gets six lines (allocated once, `CMemoryMgr::Malloc(0xC0, 0)`). The
 /// box min z takes line 0's end when lower; the sphere radius the larger corner magnitude when
@@ -47,7 +48,7 @@ pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
         wr(l, 4, w[1]);
         wr(l, 8, w[2]);
         let h = handling();
-        let d = x(rd::<f32>(h, 0xBC)).fsub_m(rd::<f32>(h, 0xB8)).fsub(x(rd::<f32>(mi, 0x40)).fmul_m(gf(0x85_8B8C)));
+        let d = x(rd::<f32>(h, 0xBC)).fsub_m(rd::<f32>(h, 0xB8)).fsub(x(rd::<f32>(mi, 0x40)).fmul_m(HALF.get()));
         w[2] = d.fadd_m(w[2]).to_f32();
         let l = lines().byte_add(0x20 * i);
         wr(l, 0x10, w[0]);
@@ -99,14 +100,14 @@ pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
     put(0xB0, [neg, max_y, rd::<u32>(cm, 8)]);
     let l = lines();
     let a = fabs(x(rd::<f32>(l, 0x84)));
-    let ratio = a.fdiv(fabs(x(rd::<f32>(l, 0x24)).fadd_m(rd::<f32>(l, 4))).fmul_m(gf(0x85_8B8C)).fadd(a));
+    let ratio = a.fdiv(fabs(x(rd::<f32>(l, 0x24)).fadd_m(rd::<f32>(l, 4))).fmul_m(HALF.get()).fadd(a));
     let c = x(rd::<f32>(handling(), 0xAC)).fmul_m(gf(0x85_8B90));
     let one = gf(0x85_8624);
     let h = ratio
         .fdiv(c)
         .fsubr_m(one)
         .fmul_m(trailer.suspension_spring_length().at(0).read())
-        .fadd(x(rd::<f32>(mi, 0x40)).fmul_m(gf(0x85_8B8C)).fsub_m(rd::<f32>(l, 8)));
+        .fadd(x(rd::<f32>(mi, 0x40)).fmul_m(HALF.get()).fsub_m(rd::<f32>(l, 8)));
     wr(this, 0x898, h.to_f32());
     wr(this, 0x89C, h.to_f32());
     let s = x(rd::<f32>(l, 0x88));
@@ -117,7 +118,7 @@ pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
     let l = lines();
     wr(l, 0xB8, rd::<u32>(l, 0x98));
     for i in 0..4isize {
-        wr(this, 0x838 + 4 * i, x(rd::<f32>(mi, 0x40)).fmul_m(gf(0x85_8B8C)).fsub_m(trailer.front_height_above_road().read()).to_f32());
+        wr(this, 0x838 + 4 * i, x(rd::<f32>(mi, 0x40)).fmul_m(HALF.get()).fsub_m(trailer.front_height_above_road().read()).to_f32());
     }
 }
 

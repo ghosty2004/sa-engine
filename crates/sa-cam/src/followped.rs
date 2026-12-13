@@ -28,6 +28,7 @@ use crate::followcar::CAR_STICK_SCALE;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_core::views::Vector;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 
 /// CRT `_CIasin` (0x821E70) and `_CIpow` (0x822130): operands and result on the x87 stack.
 pub(crate) const CI_ASIN: usize = 0x821E70;
@@ -70,7 +71,6 @@ const FADING: usize = 0xB6F079;
 const WHO_IS_IN_CONTROL: usize = 0xB6F0D8;
 /// `CDraw::FadeValue` (u8, 0xC3EFAB)
 const FADE_VALUE: usize = 0xC3EFAB;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 /// `CPad::NewMouseControllerState` x / y (0xB73424 / 0xB73428).
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
@@ -1042,7 +1042,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         f.fld(rd(this, 0xB4));
         f.fmul_m(K_0_0125.get());
         f.fmulp(1);
-        f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
+        f.fmul_m(MOUSE_ACCEL_HORZNTL.get());
         cam.beta_speed().write(0.0);
         wr::<f32>(b, 0x30, f.fst());
     } else {
@@ -1092,7 +1092,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         let fade = g::<u8>(FADE_VALUE).read();
         f.fmul_m(K_0_0125.get());
         f.fmulp(1);
-        f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
+        f.fmul_m(MOUSE_ACCEL_HORZNTL.get());
         wr::<f32>(b, 0x24, f.fstp());
         let auto = (fading != 0 && the_camera().get_fading_direction() == 1 && fade > 0x2D) || fade > 0xC8;
         if auto {

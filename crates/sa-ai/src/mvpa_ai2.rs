@@ -47,6 +47,10 @@ use sa_world::bindings::follow_point_route_ctor;
 use crate::views::TaskComplexWalkRoundBuildingAttempt;
 use crate::views::EventHandlerHistory;
 use sa_core::views::Vector;
+use sa_core::rdata::ZERO;
+use sa_math::x87::X87;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -67,7 +71,6 @@ const TIME_MS: usize = 0xB7CB84;
 /// `CTaskSimpleAnim::FinishRunAnimCB` (0x61A8A0)
 const FINISH_RUN_ANIM_CB: u32 = 0x61A8A0;
 
-use sa_core::field::gx as cf;
 
 use sa_core::field::ptr_of as local;
 
@@ -98,7 +101,7 @@ pub fn compute_entity_hit_side_2(p: GPtr<u8>, normals: GPtr<u8>, d: GPtr<u8>) ->
             .fadd(x(rd::<f32>(p, 0)).fmul_m(rd::<f32>(n, 0)))
             .fadd_m(rd::<f32>(d, 4 * i as isize))
     };
-    let zero = cf(0x858B50);
+    let zero = X87::from_f32(ZERO.get());
     for k in 4u32..8 {
         let a = (k - 1) & 3;
         let c = k & 3;
@@ -352,8 +355,8 @@ impl TaskSimpleCarDrive {
         if self.bopping_start_time().read() != -1 {
             self.update_bopping();
         }
-        let cm = g::<GPtr<u8>>(0xB6F03C).read();
-        let cam = if cm.is_null() { g::<u8>(0xB6F02C) } else { cm.byte_add(0x30) };
+        let cm = CAM_ENTITY.get();
+        let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
         let mut v = [0u32; 3];
         let vp = local(&mut v);
         vector_sub(vp, pos(ped.into()), cam);

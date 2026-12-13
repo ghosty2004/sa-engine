@@ -28,6 +28,8 @@ use sa_world::views::VehicleFlags2;
 use sa_world::views::VehicleFlags;
 use sa_world::views::Vehicle;
 use sa_world::views::Ped;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 orig! {
     fn v_burst_tyre(v: GPtr<u8>, piece: u32, b: u32) -> u8 = thiscall vslot 0xB0 => unported;
@@ -56,7 +58,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
     }
     let mut intensity = intensity;
     if vehicle.info().status().get() == 0 && !get_percentage_progress().fcom(x(gf(0x85_8628))).test_any(0x01) {
-        intensity = x(intensity).fmul_m(gf(0x85_8B8C)).to_f32();
+        intensity = x(intensity).fmul_m(HALF.get()).to_f32();
     }
     if !le_or_nan(x(intensity), x(gf(0x85_862C)))
         && (damager == find_player_ped(-1) || damager == find_player_vehicle(-1, 0))
@@ -128,7 +130,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
     if (sub == 3 || sub == 4) && (rd::<u8>(this, 0x42C) as i8) >= 0 && !matches!(weapon, 0x33 | 0x10 | 0x13 | 0x14) {
         intensity = x(intensity).fmul_m(gf(0x85_8EE8)).to_f32();
     }
-    if !le_or_nan(x(vehicle.health().read()), x(gf(0x85_8B50))) {
+    if !le_or_nan(x(vehicle.health().read()), x(ZERO.get())) {
         wr(this, 0x508, weapon as u8);
         if !damager.is_null() {
             let slot = this.byte_add(0x50C);

@@ -22,15 +22,15 @@ use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
+use sa_core::shared_globals::CUTSCENE_RUNNING;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::light::CLOCK_HOURS;
+use sa_core::shared_globals::FIRE_MANAGER;
+use sa_core::shared_globals::THE_TEXT;
 
 /// `CCamera TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `gFireManager`
-const FIRE_MANAGER: usize = 0xB71F80;
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
-/// `CClock::ms_nGameClockHours`
-const CLOCK_HOURS: usize = 0xB70153;
 /// `MODEL_GUN_PARA` (0x173)
 const MI_PARACHUTE: i32 = 0x173;
 
@@ -171,7 +171,7 @@ pub fn make_player_safe(this: GPtr<u8>, toggle: u32, radius: f32) {
         }
         intel_clear_tasks(rd::<GPtr<u8>>(ped(), 0x47C), 1, 0);
         let p = info_pos(this);
-        fire_extinguish_point(g::<u8>(FIRE_MANAGER), p[0], p[1], p[2], radius);
+        fire_extinguish_point(FIRE_MANAGER.ptr().cast::<u8>(), p[0], p[1], p[2], radius);
         let p = info_pos(this);
         remove_all_explosions_in_area(p[0], p[1], p[2], 4000.0);
         remove_all_projectiles();
@@ -268,15 +268,15 @@ pub fn work_out_energy_from_hunger(this: GPtr<u8>) {
     let last_hour = g::<u8>(0xB9B8F2);
     let hungry = g::<u8>(0xB9B8F1);
     let shown = g::<u8>(0xB9B8F0);
-    let hour = g::<u8>(CLOCK_HOURS);
+    let hour = CLOCK_HOURS.ptr();
     if guard.read() & 1 == 0 {
         guard.write(guard.read() | 1);
         last_hour.write(hour.read());
     }
     if rd::<u16>(get_pad(0), 0x10E) != 0
         || g::<u8>(0xBA82E3).read() != 0
-        || g::<u8>(0xB6F065).read() != 0
-        || g::<u8>(0xB5F851).read() != 0
+        || CAMERA_WIDE_SCREEN_ON.get() != 0
+        || CUTSCENE_RUNNING.get() != 0
         || is_coop_game_going_on() != 0
         || player_info.remote_vehicle().is_some()
     {
@@ -303,7 +303,7 @@ pub fn work_out_energy_from_hunger(this: GPtr<u8>) {
         ped_say(ped, 0x151, 0, 1.0, 0, 0, 0);
         pad_start_shake(get_pad(0), 0x190, 0x6E, 0);
         if shown.read() == 0 {
-            hud_set_help_message(GPtr::from_addr((GPtr::<u8>::addr(text_get(g::<u8>(THE_TEXT), GPtr::from_addr(0x865028))) as u32) as usize), 1, 0, 1);
+            hud_set_help_message(GPtr::from_addr((GPtr::<u8>::addr(text_get(THE_TEXT.ptr().cast::<u8>(), GPtr::from_addr(0x865028))) as u32) as usize), 1, 0, 1);
             shown.write(1);
         } else {
             let mut dec = false;
@@ -668,7 +668,7 @@ pub fn process_anim_groups(this: GPtr<u8>) {
         || x(rd::<f32>(d, 0x50)).fcom(x(f32::from_bits(0x3F5F_66F3))).test_parity(5);
     let new = 'g: {
         if cam_check {
-            let cam = g::<u8>(0xB6F19C + usize::from(g::<u8>(0xB6F081).read()) * 0x238);
+            let cam = g::<u8>(0xB6F19C + usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238);
             if cam_using_3rd_person_mouse_cam(cam) != 0 && ped_can_strafe_or_mouse_control(this) != 0 {
                 if old != 0x36 {
                     break 'g motion_group(old);

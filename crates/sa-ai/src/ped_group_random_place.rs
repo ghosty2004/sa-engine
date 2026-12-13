@@ -28,15 +28,14 @@ use sa_world::bindings::find_ground_z_for_3d_coord as world_find_ground_z_for_3d
 use sa_world::bindings::is_position_clear_for_ped as ped_placement_is_position_clear;
 use sa_world::bindings::set_clump_alpha as visibility_set_clump_alpha;
 use sa_pop::bindings::pdm_call as population_ped_creation_dist_multiplier;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTH;
 
-/// 2*pi (0x858CBC), 1.0 (0x858624), 0.5 (0x858B8C), 1/32767 (0x858C7C)
-const K_TWO_PI: usize = 0x858CBC;
 const K_ONE: usize = 0x858624;
-const K_HALF: usize = 0x858B8C;
-const K_RAND_SCALE: usize = 0x858C7C;
 /// The jitter scale (0x858EE8) and offset (0x858CC4): `rand * 1/32767 * s - o`
 const K_JITTER_SCALE: usize = 0x858EE8;
-const K_JITTER_OFFSET: usize = 0x858CC4;
 /// The creation distance factor (0x86C850)
 const K_CREATE_DIST: usize = 0x86C850;
 /// The wander direction scale (0x858B14, 0x859000) and the wander float argument (0x86FCB0)
@@ -84,9 +83,9 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
     if group < 0 {
         return 0;
     }
-    let step = X87::from_i32(n).fdivr_m(kf(K_TWO_PI));
+    let step = X87::from_i32(n).fdivr_m(TWO_PI.get());
     let step_f = step.to_f32();
-    let r = step.fcos().fsubr_m(kf(K_ONE)).fdivr_m(kf(K_HALF)).fsqrt().to_f32();
+    let r = step.fcos().fsubr_m(kf(K_ONE)).fdivr_m(HALF.get()).fsqrt().to_f32();
     let (ox, oy, oz) = (rd::<f32>(origin, 0), rd::<f32>(origin, 4), rd::<f32>(origin, 8));
     if camera_is_sphere_visible(GPtr::from_addr(THE_CAMERA), origin, r) != 0 {
         let pl = find_player_ped(-1);
@@ -106,13 +105,13 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
     let mut placed = [GPtr::<u8>::NULL; 32];
     let mut count: usize = 0;
     let mut q = [0f32; 3];
-    let ks = kf(K_RAND_SCALE);
+    let ks = ONE_OVER_32767.get();
     for i in 0..n {
         let r1 = at_site(0x5FD436, rand);
-        let ja = X87::from_i32(r1).fmul_m(ks).fmul_m(kf(K_JITTER_SCALE)).fsub_m(kf(K_JITTER_OFFSET)).fmul_m(step_f).to_f32();
+        let ja = X87::from_i32(r1).fmul_m(ks).fmul_m(kf(K_JITTER_SCALE)).fsub_m(ONE_FIFTH.get()).fmul_m(step_f).to_f32();
         let r2 = at_site(0x5FD45D, rand);
         let mut found = [0u8; 4];
-        let jr = X87::from_i32(r2).fmul_m(ks).fmul_m(kf(K_JITTER_SCALE)).fsub_m(kf(K_JITTER_OFFSET)).fmul_m(r).to_f32();
+        let jr = X87::from_i32(r2).fmul_m(ks).fmul_m(kf(K_JITTER_SCALE)).fsub_m(ONE_FIFTH.get()).fmul_m(r).to_f32();
         let th = X87::from_i32(i).fmul_m(step_f).fadd_m(ja);
         let rho = x(jr).fadd_m(r);
         let dx = th.fcos().fmul(rho).to_f32();

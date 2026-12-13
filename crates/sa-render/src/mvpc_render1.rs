@@ -15,6 +15,8 @@ pub use sa_core::bindings::plant_surf_prop_initialise;
 pub use crate::bindings::effect_2d_init as effect_pairs_reset_call;
 
 use sa_core::field::g;
+use sa_core::rdata::STR_PARTICLE;
+use sa_world::world::common::cam_pos as camera_pos;
 
 /// `CDraw::SetFOV(float)` (0x6FF410, cdecl): `CDraw::ms_fFOV` (0x8D5038) = fov. The store sits in a
 /// SecuROM fragment (0x401025, the target address de-obfuscated from `[0x15605DC] ^ [0x419F03]`);
@@ -156,8 +158,6 @@ orig! {
     pub fn checkpoints_init() = cdecl 0x722880 => crate::mvpa_render1::checkpoints_init;
 }
 
-/// `"particle"` (0x85C648).
-const PARTICLE_TXD: usize = 0x85C648;
 
 /// `CPlantMgr::Shutdown()` (0x5DB940, cdecl): every entry of the close entity list (0xC0399C, next at +0xC)
 /// released; for each of the four plant slots the atomics of the four arrays (0xC039F0, 0xC03A00, 0xC03A10,
@@ -249,7 +249,7 @@ pub fn shadows_shutdown() {
        note = "reads 12 textures (one-time initialiser)")]
 pub fn shadows_init() {
     txd_push_current();
-    txd_set_current(txd_find_slot(g(PARTICLE_TXD)));
+    txd_set_current(txd_find_slot(STR_PARTICLE.ptr().cast()));
     const NAMES: [usize; 12] = [
         0x872710, 0x872704, 0x8726F8, 0x8726EC, 0x8726DC, 0x8726D0, 0x8726C4, 0x8726B8, 0x8726A8, 0x8726A0, 0x872694,
         0x872684,
@@ -332,7 +332,7 @@ pub fn special_fx_init() {
     SNAPSHOT_FRAMES.set(0);
     SNAPSHOT_ACTIVE.ptr().cast::<u8>().write(0);
     txd_push_current();
-    txd_set_current(txd_find_slot(g(PARTICLE_TXD)));
+    txd_set_current(txd_find_slot(STR_PARTICLE.ptr().cast()));
     if FINISH_FLAG_TEX.get().is_null() {
         FINISH_FLAG_TEX.set(rw_texture_read(TEX_FINISH_FLAG.ptr().cast(), GPtr::NULL));
     }
@@ -346,13 +346,6 @@ pub fn special_fx_init() {
     }
     M_TYPE.set(0);
     M_FLAGS.set(0);
-}
-
-/// The camera position the light registrations measure from: `TheCamera.m_matrix` (0xB6F03C) + 0x30
-/// when set, else `TheCamera.m_placement.pos` (0xB6F02C).
-fn camera_pos() -> GPtr<f32> {
-    let m = g::<GPtr<u8>>(0xB6F03C).read();
-    if m.is_null() { CAM_VECTOR.ptr().cast() } else { m.byte_add(0x30).cast() }
 }
 
 /// `sqrt(dz*dz + dy*dy + dx*dx)` on the x87 stack, `d = pos - cam` (`fsub` from the f32 arguments).
@@ -462,7 +455,6 @@ use sa_core::common::DRAW_FOV;
 use sa_core::game::SCENE_WORLD;
 use sa_core::timer::SNAPSHOT_ACTIVE;
 use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
-use sa_world::world::common::CAM_VECTOR;
 use crate::views::ProcObjectMan;
 use sa_core::view::View;
 use sa_core::views::Entity;

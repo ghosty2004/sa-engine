@@ -31,6 +31,7 @@ use sa_core::view::View;
 use sa_core::views::Entity;
 use sa_world::views::{Vehicle, VehicleFlags, VehicleFlags2};
 use sa_stream::views::ColModel;
+use sa_core::shared_globals::FIRE_MANAGER;
 
 orig! {
     /// `CRoadBlocks::ClearSpaceForRoadBlockObject(CVector, CVector)` (0x461020, cdecl, both vectors by value, AL)
@@ -53,8 +54,6 @@ orig! {
 
 type V3 = [f32; 3];
 
-/// `gFireManager` (0xB71F80)
-const FIRE_MANAGER: usize = 0xB71F80;
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIME_MS: usize = 0xB7CB84;
 /// `CObject::nNoTempObjects` (0xBB4A70, int16)
@@ -392,7 +391,7 @@ fn open_door(v: GPtr<u8>, door: u32) {
 
 /// `gFireManager.StartFire(e, NULL, 2.8, 1, 60000, 2)`; the entity's fire (`fire_off`) gets +0x21 = 0x5C.
 fn set_on_fire(e: GPtr<u8>, fire_off: isize) {
-    start_fire_on(g::<u8>(FIRE_MANAGER), e, GPtr::NULL, fbits(0x40333333), 1, 60000, 2);
+    start_fire_on(FIRE_MANAGER.ptr().cast::<u8>(), e, GPtr::NULL, fbits(0x40333333), 1, 60000, 2);
     let f = rd::<GPtr<u8>>(e, fire_off);
     if !f.is_null() {
         wr::<u8>(f, 0x21, 0x5C);

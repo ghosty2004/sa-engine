@@ -11,26 +11,28 @@
 //! bytes do: `FrontEndMenuManager.m_bDrawingMap` (0xBA67A1) and the map's last action time (0xBA8280).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 
 use crate::common::{f32_of, ftol32, g, rd, wr, x, xi};
 use crate::menu_input::{check_front_end_down_input_call, check_front_end_up_input_call};
 use crate::menu_mgr::{audio_report_frontend_event, get_pad, stretch_x_call, stretch_y_call};
+use crate::globals::HIDE_ALL_FRONT_END_MAP_BLIPS;
+use sa_world::globals::SCRIPTS_PLAYER_OFF_THE_MAP;
+use sa_core::timer::TIME_MS_PAUSE_MODE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
-/// No globals of its own.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static MOUSE_WHEEL_DOWN @ 0xB7341C: u8 = 0;
+}
 
 /// `FrontEndMenuManager.m_bDrawingMap` (byte 0xBA67A1, written by address)
 const DRAWING_MAP: usize = 0xBA67A1;
 /// The map's last pan / zoom step time (0xBA8280, `FrontEndMenuManager` +0x1B38, by address)
 const LAST_ACTION_TIME: usize = 0xBA8280;
-/// `CTimer::m_snTimeInMillisecondsPauseMode`
-const TIME_PAUSE_MODE: usize = 0xB7CB7C;
-/// `CTheScripts::HideAllFrontEndMapBlips`, `CTheScripts::bPlayerIsOffTheMap`
-const HIDE_MAP_BLIPS: usize = 0xA444A1;
-const PLAYER_OFF_THE_MAP: usize = 0xA444A4;
 /// `AudioEngine`
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CMessages::PreviousBriefs` (0xC1A570, entries of 0x20, +0 text)
@@ -38,7 +40,6 @@ const PREVIOUS_BRIEFS: usize = 0xC1A570;
 /// `CPad::NewMouseControllerState`: lmb (0xB73418), wheel up (0xB7341B), wheel down (0xB7341C)
 const MOUSE_LMB: usize = 0xB73418;
 const MOUSE_WHEEL_UP: usize = 0xB7341B;
-const MOUSE_WHEEL_DOWN: usize = 0xB7341C;
 /// `CPad::NewKeyState` words: page up / down, up, down, left, right
 const KEY_PGUP: usize = 0xB733B2;
 const KEY_PGDN: usize = 0xB733B4;
@@ -49,9 +50,6 @@ const KEY_RIGHT: usize = 0xB733BC;
 /// `CPad::NewKeyState.standardKeys` / `OldKeyState.standardKeys` (word per character)
 const STD_KEYS_NEW: usize = 0xB731A8;
 const STD_KEYS_OLD: usize = 0xB72F38;
-/// `RsGlobal.maximumWidth` / `maximumHeight`
-const RS_MAX_WIDTH: usize = 0xC17044;
-const RS_MAX_HEIGHT: usize = 0xC17048;
 
 // .rdata strings
 /// `"CODEWAY"` (0x8653E8), `"FEP_OPT"` (0x8653D4), `"FED_BL1"`..`"FED_BL5"` (0x8653AC + 8 * i)
@@ -140,7 +138,7 @@ use sa_core::field::gr8 as byte;
 
 /// `(u32)(CTimer::m_snTimeInMillisecondsPauseMode - lastActionTime) > 20`
 fn step_due() -> bool {
-    g::<u32>(TIME_PAUSE_MODE).read().wrapping_sub(g::<u32>(LAST_ACTION_TIME).read()) > 20
+    TIME_MS_PAUSE_MODE.get().wrapping_sub(g::<u32>(LAST_ACTION_TIME).read()) > 20
 }
 
 /// `test ah, 5; jp skip`: proceed only when ST0 < m (C0 alone).
@@ -326,7 +324,7 @@ fn map_input(this: GPtr<u8>) {
     if l_just(0x4C) || l_just(0x6C) {
         wr::<u8>(this, 0x4A, u8::from(b8(this, 0x4A) == 0));
     }
-    let now = g::<u32>(TIME_PAUSE_MODE).read();
+    let now = TIME_MS_PAUSE_MODE.get();
     if now.wrapping_sub(g::<u32>(LAST_ACTION_TIME).read()) > 20 {
         g::<u32>(LAST_ACTION_TIME).write(now);
     }
@@ -365,10 +363,10 @@ fn map_controls(this: GPtr<u8>, v: &View) {
                 return;
             }
             free = true;
-            if let Some(p) = mouse_pan(this, rd(this, 0xBC), g::<i32>(RS_MAX_WIDTH).read(), stretch_x_call, K_320) {
+            if let Some(p) = mouse_pan(this, rd(this, 0xBC), RS_MAXIMUM_WIDTH.get(), stretch_x_call, K_320) {
                 pan_x = p as u16 as i16;
             }
-            if let Some(p) = mouse_pan(this, rd(this, 0xC0), g::<i32>(RS_MAX_HEIGHT).read(), stretch_y_call, K_224) {
+            if let Some(p) = mouse_pan(this, rd(this, 0xC0), RS_MAXIMUM_HEIGHT.get(), stretch_y_call, K_224) {
                 pan_y = p as u16 as i16;
             }
         }
@@ -471,7 +469,7 @@ fn waypoint(this: GPtr<u8>) {
                 word(STD_KEYS_OLD + 0x74 * 2) == 0
             }
         };
-    if !hit || byte(HIDE_MAP_BLIPS) != 0 || byte(PLAYER_OFF_THE_MAP) != 0 {
+    if !hit || HIDE_ALL_FRONT_END_MAP_BLIPS.get() != 0 || SCRIPTS_PLAYER_OFF_THE_MAP.get() != 0 {
         return;
     }
     let blip: i32 = rd(this, 0x2C);
@@ -546,7 +544,7 @@ fn zoom_out(this: GPtr<u8>, v: &View) {
         let p = pad(this);
         rd::<u16>(p, 0xE) != 0 && rd::<u16>(pad(this), 0xA) == 0
     } || {
-        let wheel = byte(MOUSE_WHEEL_DOWN);
+        let wheel = MOUSE_WHEEL_DOWN.get();
         pad(this);
         wheel != 0
     } || {
@@ -558,7 +556,7 @@ fn zoom_out(this: GPtr<u8>, v: &View) {
     }
     if above(x(f(this, 0x64)).fcom(x(K_300))) {
         wr(this, 0x64, f32_of(x(f(this, 0x64)).fsub_m(K_7)));
-        let wheel = byte(MOUSE_WHEEL_DOWN);
+        let wheel = MOUSE_WHEEL_DOWN.get();
         pad(this);
         if wheel != 0 {
             wr(this, 0x64, f32_of(x(f(this, 0x64)).fsub_m(K_21)));

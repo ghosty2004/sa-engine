@@ -24,6 +24,8 @@ use sa_ai::bindings::go_to_point_shooting_ctor as task_go_to_point_shooting_ctor
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use sa_core::gameinit::THE_PATHS;
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -44,8 +46,6 @@ const K_90: u32 = 0x42B4_0000;
 const K_360: u32 = 0x43B4_0000;
 const K_ZERO: u32 = 0;
 const K_DEG_TO_RAD: u32 = 0x3C8E_FA35;
-/// `ThePaths` 0x96F050.
-const THE_PATHS: usize = 0x96F050;
 /// Task-constructor defaults read at run time as the original does: 0x86FCAC (int 50000, the follow-route time
 /// for -1), 0x86FCA0/A4/A8 (0.5f, 3.0f, 2.0f), 0xC18DB4, 0xC18CF0, 0x86F678 (int 1000), 0x86FC7C/0x86FC80.
 const FOLLOW_ROUTE_DEFAULT_TIME: usize = 0x86FCAC;
@@ -68,7 +68,6 @@ const SCRIPTED_TASK_RECORDS: u32 = 0xC0B1E8;
 /// `CTheScripts::IntroTextLines[0]` (0x44 bytes): drop-shadow colour bytes at 0xA91405..0xA91408, shadow size byte
 /// 0xA91409; `NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68.
 const INTRO_TEXT_SHADOW: u32 = 0xA91405;
-const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// The per-sequence byte array cleared by CLEAR_SEQUENCE_TASK (0xA43F68, 4-byte stride).
 const SEQUENCE_ID_BYTES: u32 = 0xA43F68;
 
@@ -287,7 +286,7 @@ fn set_text_dropshadow(s: Scr) {
     let mut c = [0u8; 4];
     let cp = rgba_ctor(GPtr::from_raw(c.as_mut_ptr()), sp(1) & 0xFF, sp(2) & 0xFF, sp(3) & 0xFF, sp(4) & 0xFF);
     let (r, g, b, a) = (cp.read(), cp.byte_add(1).read(), cp.byte_add(2).read(), cp.byte_add(3).read());
-    let n = u32::from(GPtr::<u16>::from_addr(NUM_INTRO_TEXT_LINES).read());
+    let n = u32::from(NUM_INTRO_TEXT_LINES.get());
     let line = GPtr::<u8>::from_addr(INTRO_TEXT_SHADOW.wrapping_add(n * 0x44) as usize);
     line.write(r);
     line.byte_add(1).write(g);
@@ -819,10 +818,10 @@ pub fn process_commands_1500_to_1599(s: Scr, command: u32) -> i8 {
             collect(s, 4);
             let (x1, x2) = order(sp(0), sp(2));
             let (y1, y2) = order(sp(1), sp(3));
-            make_request_for_nodes_to_be_loaded(GPtr::from_addr(THE_PATHS), x1, x2, y1, y2);
+            make_request_for_nodes_to_be_loaded(THE_PATHS.ptr().cast(), x1, x2, y1, y2);
         }
         // 0607 RELEASE_PATH_NODES (0x491494)
-        0x0607 => release_requested_nodes(GPtr::from_addr(THE_PATHS)),
+        0x0607 => release_requested_nodes(THE_PATHS.ptr().cast()),
         // 060A LOAD_CHAR_DECISION_MAKER (0x4914A5)
         0x060A => load_char_decision_maker(s),
         // 060B SET_CHAR_DECISION_MAKER (0x49152D): `dm = SP1 == -1 ? -1 : GetActualScriptThingIndex(SP1, 7)`;

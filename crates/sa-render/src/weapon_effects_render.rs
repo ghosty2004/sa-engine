@@ -22,6 +22,8 @@ use sa_world::bindings::ped_get_weapon_skill as get_weapon_skill;
 use sa_world::bindings::max_f;
 use sa_world::bindings::min_f;
 use sa_world::bindings::weapon_find_nearest_target_entity_with_screen_coors as find_nearest_target;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -40,8 +42,6 @@ const TEX_TARGET: usize = 0xc8_a810;
 /// `CWeaponEffects::bFlash` (per player bytes), the arrow size, the radius factor.
 const FLASH_ON: usize = 0x8d_6144;
 const TIME_MS: usize = 0xb7_cb84;
-const RS_WIDTH: usize = 0xc1_7044;
-const RS_HEIGHT: usize = 0xc1_7048;
 
 use sa_core::field::gf;
 use sa_core::input::CAMERA_ACTIVE_CAM;
@@ -227,8 +227,8 @@ fn triangles(ch: GPtr<u8>, flash: GPtr<f32>, player: Ped, i: usize) {
     let (mut w, mut h) = (0f32, 0f32);
     let mut inp = [rd::<f32>(ch, 8), rd::<f32>(ch, 0xc), rd::<f32>(ch, 0x10)];
     calc_screen_coors(GPtr::from_raw(inp.as_mut_ptr()), GPtr::from_raw(out.as_mut_ptr()), GPtr::from_raw(&mut w), GPtr::from_raw(&mut h), 0, 0);
-    let wv = xi(g::<i32>(RS_WIDTH).read());
-    let hv = xi(g::<i32>(RS_HEIGHT).read());
+    let wv = xi(RS_MAXIMUM_WIDTH.get());
+    let hv = xi(RS_MAXIMUM_HEIGHT.get());
     let lt = |a: X87, b: X87| !jp(a, b, 0x5);
     if lt(wv, x(out[0])) || lt(x(out[0]), x(0.0)) || lt(hv, x(out[1])) || lt(x(out[1]), x(0.0)) {
         if is_coop_game_going_on() != 0 {
@@ -349,8 +349,8 @@ fn coop_arrow(ch: GPtr<u8>, player: Ped) {
     let s2 = t2.fsin().to_f32();
     let c2 = t2.fcos().to_f32();
     let half = 0.5;
-    let ax = x(1.0).fsub(c1).fmul(xi(g::<i32>(RS_WIDTH).read())).fmul_m(half).to_f32();
-    let ay = x(1.0).fsub_m(s1).fmul(xi(g::<i32>(RS_HEIGHT).read())).fmul_m(half).to_f32();
+    let ax = x(1.0).fsub(c1).fmul(xi(RS_MAXIMUM_WIDTH.get())).fmul_m(half).to_f32();
+    let ay = x(1.0).fsub_m(s1).fmul(xi(RS_MAXIMUM_HEIGHT.get())).fmul_m(half).to_f32();
     let size = ARROW_SIZE.get();
     let t_a = x(s2).fmul_m(half).fadd_m(c2);
     let p2x = t_a.fmul_m(size).fadd_m(ax).to_f32();
@@ -386,8 +386,8 @@ fn sniper(cam: usize) {
     let ang = spin_angle().to_f32();
     let cx = gf(0xb6_f2a4 + cam);
     let cy = gf(0xb6_f2a8 + cam);
-    let sy = x(cy).fadd_m(1.0).fmul(xi(g::<i32>(RS_HEIGHT).read())).fmul_m(0.5).to_f32();
-    let sx = x(cx).fadd_m(1.0).fmul(xi(g::<i32>(RS_WIDTH).read())).fmul_m(0.5).to_f32();
+    let sy = x(cy).fadd_m(1.0).fmul(xi(RS_MAXIMUM_HEIGHT.get())).fmul_m(0.5).to_f32();
+    let sx = x(cx).fadd_m(1.0).fmul(xi(RS_MAXIMUM_WIDTH.get())).fmul_m(0.5).to_f32();
     // 100, 10, 10
     rotate_aspect(sx, sy, k(0x42c8_0000), k(0x4120_0000), k(0x4120_0000), 0xff, 0x80, 0, 0x80, f32::from_bits(0x3c23_d70a), ang, 0xff);
     let p0 = g::<GPtr<u8>>(PLAYERS).read();

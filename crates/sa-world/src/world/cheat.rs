@@ -18,6 +18,7 @@ use sa_anim::cutscene::CUTSCENE_RUNNING;
 use sa_core::timer::TIME_SCALE;
 
 pub use sa_core::shared_globals::{CHEATS_ACTIVE, NUM_CHEATS};
+use sa_core::shared_globals::THE_TEXT;
 /// "I do as I please": no crime is reported while it is on.
 pub const NEVER_WANTED: usize = 0x41;
 
@@ -35,8 +36,6 @@ pub fn is_active(cheat: usize) -> bool {
 const CHEAT_FUNCTIONS: usize = 0x8A5B58;
 /// `CCheat::m_aCheatHashKeys`
 const CHEAT_HASH_KEYS: usize = 0x8A5CC8;
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
 /// `CPad::NewKeyState.standardKeys` / `OldKeyState.standardKeys` (int16[256])
 const NEW_STANDARD_KEYS: usize = 0xB731A8;
 const OLD_STANDARD_KEYS: usize = 0xB72F38;
@@ -153,7 +152,7 @@ pub fn add_to_cheat_string(c: u8) {
         if let Some(i) = (0..NUM_CHEATS as i32).find(|&i| g::<u32>(CHEAT_HASH_KEYS).wrapping_index(i).read() == key) {
             let active = CHEATS_ACTIVE.ptr().cast::<u8>().byte_add(i as isize);
             let label = if active.read() == 0 { 0x859080 } else { 0x859088 };
-            let t = GPtr::<u8>::cast::<u16>(text_get(g(THE_TEXT), g(label)));
+            let t = GPtr::<u8>::cast::<u16>(text_get(THE_TEXT.ptr().cast(), g(label)));
             hud_set_help_message(t.cast::<u8>(), 1, 0, 0);
             stats_increment_stat(0x89, f32::from_bits(0x3F80_0000));
             let f = g::<u32>(CHEAT_FUNCTIONS).wrapping_index(i).read();

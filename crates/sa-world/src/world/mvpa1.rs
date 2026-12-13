@@ -11,6 +11,7 @@ use sa_math::x87::X87;
 
 use super::common::{g, rd, wr, x};
 use sa_core::views::Entity;
+use sa_core::save::LAST_MISSION_PASSED_NAME;
 
 /// `CPools::ms_pPedPool`
 const PED_POOL: usize = 0xB74490;
@@ -722,7 +723,7 @@ pub fn stats_init() {
     for i in 0..0x64usize {
         g::<u32>(0xB78CC8 + 4 * i).write(0);
     }
-    g::<u32>(0xB78A00).write(0);
+    LAST_MISSION_PASSED_NAME.ptr().cast::<u32>().write(0);
     g::<u32>(0xB78A04).write(0);
     stats_populate_favorite_radio_station_list();
     stats_load_action_reaction_stats();

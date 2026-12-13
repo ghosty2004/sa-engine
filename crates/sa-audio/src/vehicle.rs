@@ -17,6 +17,11 @@ use sa_core::view::View;
 use crate::data::{AC_INHIBIT_FOR_LOW_SPEED_LIMIT, AC_LOOP_INTERVAL, AUDIO_EVENT_VOLUMES, BOAT_FREQ_MULT, BOAT_UNDERWATER_FREQ, BOAT_UNDERWATER_VOL, DRIVE_SKID_ENABLED, DRIVE_SKID_GAS_MULT, DUMMY_FREQ_FLAG_MULT, DUMMY_IDLE_FREQ_BASE, DUMMY_IDLE_FREQ_RANGE, DUMMY_IDLE_RATIO_DIV, DUMMY_IDLE_VOL_BASE, DUMMY_IDLE_VOL_RANGE, DUMMY_REV_FREQ_BASE, DUMMY_REV_FREQ_RANGE, DUMMY_REV_RATIO_OFFSET, DUMMY_REV_VOL_BASE, DUMMY_REV_VOL_RANGE, DUMMY_VOL_FLAG_OFFSET, DUMMY_VOL_TRAILER_OFFSET, EVENT_VOLUME_OFFSET, FLYING_METAL_MAX_SPEED_SQ, FLYING_METAL_MIN, GAS_PEDAL_STEP_DOWN, GAS_PEDAL_STEP_UP, NON_DRIVE_SKID_ENABLED, NON_DRIVE_SKID_SLIDE_MULT, NON_DRIVE_SKID_SPIN_MULT, PE_VOL_BASE_1, PE_VOL_BASE_2, PE_VOL_BASE_3, PE_VOL_BASE_4, PE_VOL_EXTRA_MULT, PE_VOL_RANGE_1, PE_VOL_RANGE_2, PE_VOL_RANGE_3, PE_VOL_RANGE_4, PE_VOL_SINGLE_GEAR, REVERSE_SPEED_BASE, REVERSE_SPEED_MULT, REVERSE_VOL_OFFSET};
 use sa_core::rdata::{ONE_AND_TWO_THIRDS};
 use sa_world::views::Vehicle;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::shared_globals::REPLAY_MODE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -41,8 +46,6 @@ const IDLE_FREQ_CURVE: usize = 0x8CC164;
 const BICYCLE_TYRE_VOLUME_CURVE: usize = 0x8CC18C;
 /// 1.0 (double, `.rdata`)
 const DBL_1: usize = 0x85A310;
-/// 0.0f (`.rdata`)
-const FLT_0: usize = 0x858B50;
 /// Horn pattern table: 0x2C-byte rows of on/off bytes, indexed `pattern * 0x2C - counter`
 const HORN_PATTERNS: usize = 0x862B9C;
 const FLYING_METAL_SCALE: usize = 0x862CE4;
@@ -52,7 +55,6 @@ const FLT_10: usize = 0x85862C;
 const FLT_1: usize = 0x858624;
 const FLT_0_04: usize = 0x858CEC;
 const FLT_0_75: usize = 0x858F34;
-const FLT_0_2: usize = 0x858CC4;
 /// Five-point curves (`.data`) used for audio type 2 (`GetPiecewiseLinear(fwd, 5, ..)`)
 const DUMMY_IDLE_FWD_CURVE: usize = 0x8CC0EC;
 const DUMMY_REV_FWD_CURVE: usize = 0x8CC13C;
@@ -65,8 +67,6 @@ const FLT_8BA4: usize = 0x858BA4;
 const FLT_2CD0: usize = 0x862CD0;
 /// 0.4f, 1.666..f (`.rdata`)
 const FLT_0_4: usize = 0x858EE8;
-/// `CReplay::Mode` (byte)
-const REPLAY_MODE: usize = 0xA43088;
 /// 255.0f (`.rdata`)
 const FLT_255: usize = 0x859AAC;
 /// `CWeather::UnderWaterness`
@@ -76,8 +76,6 @@ const WEATHER_UNDERWATERNESS: usize = 0xC8132C;
 /// underwater factors
 const BOAT_SPEED_SCALE: usize = 0x85F09C;
 const BOAT_MIN_SPEED: usize = 0x858C14;
-const BOAT_FREQ_BASE: usize = 0x858C98;
-const FLT_0_5: usize = 0x858B8C;
 const BOAT_VOL_TYPE6: usize = 0x8CBEDC;
 const BOAT_VOL_OTHER: usize = 0x8CBED8;
 const DBL_0: usize = 0x859EF8;
@@ -126,7 +124,7 @@ fn five_point_curve(curve: usize, v: f32) -> X87 {
     if !x(v).fcom(one).test_any(0x41) || i == 5 {
         return x(py(4));
     }
-    if !x(v).fcom(x(g::<f32>(FLT_0).read())).test_parity(0x05) || i == 0 {
+    if !x(v).fcom(x(ZERO.get())).test_parity(0x05) || i == 0 {
         return x(py(0));
     }
     let num = x(v).fsub_m(px(i - 1));
@@ -273,7 +271,7 @@ impl AeVehicleAudioEntity {
     #[hook(addr = 0x4F6000, conv = thiscall, name = "CAEVehicleAudioEntity::GetVehicleNonDriveWheelSkidValue", expect = "A0 81 BD 8C 00 D9 05 50 8B 85 00",
            preserve = "edx", route = "L2", hazards = "preserved-regs", recs = "grove-walk,driving")]
     pub fn get_vehicle_non_drive_wheel_skid_value(self, _veh: GPtr<u8>, state: i32, _tr: GPtr<u8>, vel: f32) -> X87 {
-        let zero = x(g::<f32>(FLT_0).read());
+        let zero = x(ZERO.get());
         if NON_DRIVE_SKID_ENABLED.get() == 0 {
             return zero;
         }
@@ -299,7 +297,7 @@ impl AeVehicleAudioEntity {
                     .fmul_m(g::<f32>(FLT_0_75).read())
                     .fmul_m(NON_DRIVE_SKID_SLIDE_MULT.get());
                 if self.au_settings().vehicle_audio_type().read() == 2 {
-                    v = v.fmul_m(g::<f32>(FLT_0_2).read());
+                    v = v.fmul_m(ONE_FIFTH.get());
                 }
                 v
             }
@@ -313,7 +311,7 @@ impl AeVehicleAudioEntity {
     #[hook(addr = 0x4F5F30, conv = thiscall, name = "CAEVehicleAudioEntity::GetVehicleDriveWheelSkidValue", expect = "A0 80 BD 8C 00 D9 05 50 8B 85 00",
            preserve = "edx", route = "L2", hazards = "preserved-regs", recs = "grove-walk,driving")]
     pub fn get_vehicle_drive_wheel_skid_value(self, _veh: GPtr<u8>, state: i32, gas: f32, _tr: GPtr<u8>, vel: f32) -> X87 {
-        let zero = x(g::<f32>(FLT_0).read());
+        let zero = x(ZERO.get());
         if DRIVE_SKID_ENABLED.get() == 0 {
             return zero;
         }
@@ -445,7 +443,7 @@ impl AeVehicleAudioEntity {
 /// The shared clamp of the dummy frequency ratio: `t < 0` -> 0.0, `t >= 1` or NaN -> 1.0.
 fn clamp01(t: X87) -> X87 {
     let one = x(g::<f32>(FLT_1).read());
-    let zero = x(g::<f32>(FLT_0).read());
+    let zero = x(ZERO.get());
     if !t.fcom(one).test_parity(0x05) {
         // t < 1
         if !zero.fcom(t).test_any(0x41) {
@@ -557,7 +555,7 @@ impl AeVehicleAudioEntity {
         } else if x(fwd).fcom(x(g::<f32>(FLT_2CD0).read())).test_any(0x41) {
             call_audio_log10(fwd).fmul_m(g::<f32>(FLT_10).read())
         } else {
-            x(g::<f32>(FLT_0).read())
+            x(ZERO.get())
         };
         dummy_vol_tail(self.into(), st0, vol)
     }
@@ -581,7 +579,7 @@ impl AeVehicleAudioEntity {
             if x(fwd).fcom(d).test_any(0x41) {
                 dummy_curve_db(fwd.to_bits(), DUMMY_REV_VOL_CURVE)
             } else {
-                x(g::<f32>(FLT_0).read())
+                x(ZERO.get())
             }
         } else {
             let a = x(g::<f32>(FLT_1).read()).fsub_m(fwd).to_f32();
@@ -646,7 +644,7 @@ pub fn get_vol_for_player_engine_sound(this: AeVehicleAudioEntity, params: GPtr<
     if this.nitro_on_last_frame().read() {
         let e = this.current_nitro_ratio().read();
         // fcomp 1.0; test ah, 0x41; jp -> skip (e > 1 or NaN); fcomp 0.0; test ah, 1; jne -> skip (e < 0)
-        if !x(e).fcom(x(gf(FLT_1))).test_parity(0x41) && !x(e).fcom(x(gf(FLT_0))).test_any(0x01) {
+        if !x(e).fcom(x(gf(FLT_1))).test_parity(0x41) && !x(e).fcom(x(ZERO.get())).test_any(0x01) {
             v = v.fadd(x(PE_VOL_EXTRA_MULT.get()).fmul_m(e));
         }
     }
@@ -740,7 +738,7 @@ impl AeVehicleAudioEntity {
 /// The replay pedal clamp of `GetAccelAndBrake`: `v < 0` -> 0.0, `v > 1` -> 1.0, else (NaN too) `v`.
 fn clamp_pedal(v: f32) -> X87 {
     let one = x(g::<f32>(FLT_1).read());
-    let zero = x(g::<f32>(FLT_0).read());
+    let zero = x(ZERO.get());
     // fld 1.0; fcomp v; test ah, 5; jnp -> (1 < v) skip the low clamp
     if one.fcom(x(v)).test_parity(0x05) && !zero.fcom(x(v)).test_any(0x41) {
         return zero;
@@ -760,7 +758,7 @@ impl AeVehicleAudioEntity {
     /// params +0x20 / +0x22.
     #[hook(addr = 0x4F5080, conv = thiscall, name = "CAEVehicleAudioEntity::GetAccelAndBrake", expect = "80 3D 88 30 A4 00 01")]
     pub fn get_accel_and_brake(self, params: GPtr<u8>) {
-        if g::<u8>(REPLAY_MODE).read() == 1 {
+        if REPLAY_MODE.get() == 1 {
             let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
             let k = g::<f32>(FLT_255).read();
             let a = ftol32(clamp_pedal(rd::<f32>(veh, 0x49C)).fmul_m(k));
@@ -813,9 +811,9 @@ impl AeVehicleAudioEntity {
         }
         let mut freq = x(ratio)
             .fmul_m(BOAT_FREQ_MULT.get())
-            .fadd_m(gf(BOAT_FREQ_BASE))
+            .fadd_m(FOUR_FIFTHS.get())
             .to_f32();
-        if !x(gf(WEATHER_UNDERWATERNESS)).fcom(x(gf(FLT_0_5))).test_any(0x01) {
+        if !x(gf(WEATHER_UNDERWATERNESS)).fcom(x(HALF.get())).test_any(0x01) {
             freq = x(BOAT_UNDERWATER_FREQ.get()).fmul_m(freq).to_f32();
             vol = x(BOAT_UNDERWATER_VOL.get()).fadd_m(vol).to_f32();
         }
@@ -837,7 +835,7 @@ impl AeVehicleAudioEntity {
         let mut speed: u32 = 0x3F80_0000;
         let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
         let go = rd::<u8>(veh, 0x428) & 0x10 != 0
-            && (!x(rd::<f32>(veh, 0x49C)).fcom(x(gf(FLT_0))).test_parity(0x05) || rd::<u8>(veh, 0x4B4) == 0);
+            && (!x(rd::<f32>(veh, 0x49C)).fcom(x(ZERO.get())).test_parity(0x05) || rd::<u8>(veh, 0x4B4) == 0);
         if go {
             let t = if rd::<u8>(veh, 0x961) > 0 {
                 let tr: GPtr<u8> = g(rd::<u32>(params, 0x14) as usize);
@@ -848,14 +846,14 @@ impl AeVehicleAudioEntity {
                 }
                 x(rd::<f32>(veh, 0x964))
             };
-            let t = if t.fcom(x(gf(FLT_0))).test_parity(0x05) {
+            let t = if t.fcom(x(ZERO.get())).test_parity(0x05) {
                 t
             } else {
                 t.fchs()
             };
             let t_f32 = t.to_f32();
             let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
-            sfx = if !x(rd::<f32>(veh, 0x49C)).fcom(x(gf(FLT_0))).test_parity(0x05) {
+            sfx = if !x(rd::<f32>(veh, 0x49C)).fcom(x(ZERO.get())).test_parity(0x05) {
                 0x13
             } else {
                 0x14

@@ -19,6 +19,10 @@ use sa_core::orig::at_site;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::rdata::ZERO;
+use sa_math::x87::X87;
+use sa_core::rdata::HALF;
+use sa_core::shared_globals::THE_TEXT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -45,8 +49,6 @@ sa_core::globals! {
 const NODES: usize = 0x969570;
 /// `gString` (owned by the file loader).
 const G_STRING: usize = 0xB71670;
-/// `TheText` (owned by CText).
-const THE_TEXT: usize = 0xC1B340;
 /// `g_ikChainMan` (owned by IKChainManager_c).
 const IK_CHAIN_MAN: usize = 0xC15448;
 /// `CPools::ms_pPedPool`
@@ -167,7 +169,7 @@ impl ConversationForPed {
             .fmul_m(rd::<f32>(pm, 0x18))
             .fadd(x(rd::<f32>(fm, 0x14)).fmul_m(rd::<f32>(pm, 0x14)))
             .fadd(x(rd::<f32>(fm, 0x10)).fmul_m(rd::<f32>(pm, 0x10)));
-        if !dot.fcom(cf(0x858B50)).test_any(0x41) {
+        if !dot.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             return 0;
         }
         let pl = find_player_ped(-1);
@@ -249,7 +251,7 @@ impl ConversationForPed {
             if !self.suppress_subtitles().read() {
                 clear_small_messages_only();
                 let name = node(self.current_node().read());
-                add_message_jump(text_get(g(THE_TEXT), name), 4000, 1, 1);
+                add_message_jump(text_get(THE_TEXT.ptr().cast(), name), 4000, 1, 1);
             }
             let speech = rd::<i32>(node(self.current_node().read()), 0xC);
             if speech > 0 {
@@ -291,7 +293,7 @@ impl ConversationForPed {
         if !self.suppress_subtitles().read() {
             clear_small_messages_only();
             g_string_with_suffix(node(self.current_node().read()), g::<u16>(suffix_addr).read());
-            add_message_jump(text_get(g(THE_TEXT), g(G_STRING)), 4000, flag, 1);
+            add_message_jump(text_get(THE_TEXT.ptr().cast(), g(G_STRING)), 4000, flag, 1);
         }
         let speech = rd::<i32>(node(self.current_node().read()), speech_off);
         if speech > 0 {
@@ -305,7 +307,7 @@ impl ConversationForPed {
         self.current_node().write(next);
         self.last_change().write(now());
         if !self.suppress_subtitles().read() {
-            add_message_q(text_get(g(THE_TEXT), node(next)), 4000, 1, 1);
+            add_message_q(text_get(THE_TEXT.ptr().cast(), node(next)), 4000, 1, 1);
         }
         self.status().write(1);
     }
@@ -494,7 +496,7 @@ fn p2p_topic_opening(ped: Ped) -> Opening {
                     return Opening::Skip;
                 }
                 p2p_open(ped.ptr(), 1, 0x40)
-            } else if cf(WIND).fcom(cf(0x858B8C)).test_any(0x41) {
+            } else if cf(WIND).fcom(X87::from_f32(HALF.get())).test_any(0x41) {
                 Opening::Skip
             } else {
                 p2p_open(ped.ptr(), 0, 0x37)
@@ -526,13 +528,13 @@ fn p2p_is_candidate(ped: Ped, player: GPtr<u8>) -> bool {
     let (mut sub, mut top) = ([0u32; 3], [0u32; 3]);
     let d = vector_sub(local(&mut sub), pos(player), pos(ped.ptr()));
     let up = GPtr::<f32>::cast::<u8>(placeable_get_top_direction(ped.ptr(), GPtr::<u8>::cast::<f32>(local(&mut top))));
-    if X87::from_f64_exact(vector_dot_product(up, d).to_f64()).fcom(cf(0x858B50)).test_any(0x41) {
+    if X87::from_f64_exact(vector_dot_product(up, d).to_f64()).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
         return false;
     }
     let (mut sub, mut top) = ([0u32; 3], [0u32; 3]);
     let d = vector_sub(local(&mut sub), pos(ped.ptr()), pos(player));
     let up = GPtr::<f32>::cast::<u8>(placeable_get_top_direction(player, GPtr::<u8>::cast::<f32>(local(&mut top))));
-    if X87::from_f64_exact(vector_dot_product(up, d).to_f64()).fcom(cf(0x858B50)).test_any(0x41) {
+    if X87::from_f64_exact(vector_dot_product(up, d).to_f64()).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
         return false;
     }
     let pp = pos(ped.ptr());

@@ -134,7 +134,8 @@ pub fn test_line_triangle(line: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, plane:
 }
 
 /// `|v|` as the original computes it (`fchs` when `v < 0`, ordered).
-fn fabs_cmp(v: f32) -> X87 {
+#[inline]
+pub fn fabs_cmp(v: f32) -> X87 {
     if x(v).fcom(x(ZERO.get())).test_parity(5) { x(v) } else { x(v).fchs() }
 }
 

@@ -10,6 +10,8 @@ use sa_core::bindings::general_get_radian_angle_between_points;
 use sa_world::bindings::crt_floor;
 
 use sa_core::field::gf as k;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::TWO_PI;
 
 /// `CGeneral::GetNodeHeadingFromVector(float x, float y)` (0x53CDC0, cdecl), x87: a = `GetRadianAngleBetweenPoints(x,
 /// y, 0, 0)`; below 0 → a + T (T = [0x858CBC]); a = T - a + [0x859F50]; not below T → a - T; then `_ftol(floor(double(a
@@ -17,9 +19,9 @@ use sa_core::field::gf as k;
 #[hook(addr = 0x53CDC0, conv = cdecl, name = "CGeneral::GetNodeHeadingFromVector", expect = "8B 44 24 08 8B 4C 24 04 6A 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn general_get_node_heading_from_vector(x_: u32, y_: u32) -> u32 {
-    let t = k(0x858CBC);
+    let t = TWO_PI.get();
     let mut a = X87::from_f64_exact(general_get_radian_angle_between_points(f32::from_bits(x_), f32::from_bits(y_), f32::from_bits(0), f32::from_bits(0)).to_f64());
-    if !a.fcom(x(k(0x858B50))).test_parity(0x05) {
+    if !a.fcom(x(ZERO.get())).test_parity(0x05) {
         a = a.fadd_m(t);
     }
     a = a.fsubr_m(t).fadd_m(k(0x859F50));

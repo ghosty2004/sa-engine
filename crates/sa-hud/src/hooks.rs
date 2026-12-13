@@ -74,6 +74,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     menu_map_input::GLOBALS,
     menu_stats_file::GLOBALS,
     menu_controls::GLOBALS,
+    crate::globals::GLOBALS,
 ];
 
 use sa_core::hooks::total;

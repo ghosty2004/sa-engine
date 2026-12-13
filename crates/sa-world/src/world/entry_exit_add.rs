@@ -21,6 +21,8 @@ use sa_core::bindings::matrix_mul_vec;
 use sa_core::bindings::matrix_set_rotate_z as set_rotate_z;
 use sa_core::bindings::add_item as quad_tree_add_item;
 use sa_stream::bindings::rand;
+use sa_core::rdata::HALF;
+use sa_core::rdata::PI_OVER_180;
 orig! {
     /// `CPool<CEntryExit>::New()` (0x43F7D0)
     fn pool_new(pool: GPtr<u8>) -> GPtr<u8> = thiscall 0x43F7D0 => unported;
@@ -87,7 +89,7 @@ pub fn add_one(
     if GPtr::<u8>::from_addr(0x96A730).read() != 0 || !forced {
         flags |= 0x4000;
     }
-    let half = c(0x858B8C);
+    let half = HALF.get();
     let hx = X87::from_f32(range_x).fmul_m(half).to_f32();
     e.byte_add(0x20).cast::<u32>().write(exit_x);
     e.byte_add(0x32).write(area as u8);
@@ -106,7 +108,7 @@ pub fn add_one(
     f(e, 0xC).write(X87::from_f32(hy).fadd_m(cy).to_f32());
     let one = c(0x858624);
     f(e, 0x18).write(X87::from_f32(cz).fadd_m(one).to_f32());
-    f(e, 0x1C).write(X87::from_f32(angle).fmul_m(c(0x8595EC)).to_f32());
+    f(e, 0x1C).write(X87::from_f32(angle).fmul_m(PI_OVER_180.get()).to_f32());
     f(e, 0x28).write(X87::from_f32(exit_z).fadd_m(one).to_f32());
     if name.is_null() {
         e.write(0);

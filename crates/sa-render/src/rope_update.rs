@@ -37,6 +37,9 @@ use sa_world::bindings::find_ground_z_for_3d_coord;
 use sa_world::bindings::matrix_copy_ctor;
 use sa_world::bindings::physical_get_speed;
 use sa_core::bindings::matrix_force_up_vector;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `CAudioEngine::ReportMissionAudioEvent(int32 event, CPhysical*, float, float)` (0x5073B0)
     fn report_mission_audio_event(engine: GPtr<u8>, event: u32, physical: u32, a3: u32, a4: u32) = thiscall 0x5073B0 => unported;
@@ -50,8 +53,6 @@ orig! {
 const TIME_STEP: usize = 0xB7CB5C;
 const TIME_MS: usize = 0xB7CB84;
 const FRAME_COUNTER: usize = 0xB7CB4C;
-/// `TheCamera`'s matrix pointer and placement position
-const CAMERA_MATRIX: usize = 0xB6F03C;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CRT _CIpow`
@@ -142,7 +143,7 @@ fn controls_apply(ty: u8) -> bool {
 /// The cable length factor (+0x31C) after a pick-up: with the hanging height `dz = seg31.z - pickup.z` above 0,
 /// `t = factor - dz * (1 / weight) - (1 / weight) * segLen`, at least 0.01 (`fcom; fst; je`).
 fn shorten_after_pickup(rope: Rope, dz: X87) {
-    if dz.fcom(x(c(0x858B50))).test_any(0x41) {
+    if dz.fcom(x(ZERO.get())).test_any(0x41) {
         return;
     }
     let inv = x(c(0x858624)).fdiv_m(rope.mass().read());
@@ -199,7 +200,7 @@ pub fn rope_update(rope: GPtr<u8>) {
     fr.setf(0x60, X87::from_f64_exact(damp));
     // 2D distance from the camera
     let cp = {
-        let m = g::<u32>(CAMERA_MATRIX).read();
+        let m = CAM_ENTITY.ptr().cast::<u32>().read();
         if m != 0 { g::<u8>(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<u8>() }
     };
     let a = x(rd::<f32>(cp, 4)).fsub_m(rope_view.segments().at(0).y().read());
@@ -228,7 +229,7 @@ pub fn rope_update(rope: GPtr<u8>) {
             let m = i32::from(Entity::from(att).model_index().read() as i16);
             if Entity::from(att).info().kind().get() == 2 || [0x8CD6C8, 0x8CD6CC, 0x8CD6D0, 0x8CD6D8].iter().any(|&a| mi(a) == m) {
                 let hz = rd::<f32>(pos_ptr(GPtr::<u8>::from(rope_view.attached_entity().read())), 8);
-                rope_view.ground_z().write(f32_of(x(hz).fsub_m(c(0x858B8C))));
+                rope_view.ground_z().write(f32_of(x(hz).fsub_m(HALF.get())));
             }
         }
     }
@@ -341,7 +342,7 @@ fn crane_key(rope: GPtr<u8>, fr: &mut Frame, ts: f32, stick_off: isize, raise: b
     fr.setd(0x30, i32::from(rd::<i16>(pad, stick_off)) as u32);
     let ty = rope_view.kind().read();
     fr.setf(0x10, xi(fr.d(0x30) as i32).fmul_m(fr.f(0x34)).fmul_m(rdata::ONE_HUNDRED_THOUSANDTH.get()));
-    if matches!(ty, 4..=7) && !fr.x(0x10).fcom(x(c(0x858B50))).test_any(0x41) {
+    if matches!(ty, 4..=7) && !fr.x(0x10).fcom(x(ZERO.get())).test_any(0x41) {
         let fire = if raise {
             !fr.x(0x10).fadd_m(rope_view.segment_length().read()).fcom(x(rdata::NINE_TENTHS.get())).test_parity(0x05)
         } else {
@@ -397,7 +398,7 @@ fn hanging(rope: GPtr<u8>, fr: &mut Frame) {
     if !e.is_null() {
         let mass = if rd::<u16>(e, 0x22) == 0x1AC { rdata::SEVEN_HUNDRED_FIFTY.get() } else { rd::<f32>(e, 0x8C) };
         let w = x(c(0x8CD89C)).fmul_m(rdata::ONE_OVER_1200.get()).fmul(x(mass)).fadd_m(c(0x8CD898));
-        let v = if x(c(0x858B8C)).fcom(w).test_parity(0x05) { f32_of(w) } else { 0.5 };
+        let v = if x(HALF.get()).fcom(w).test_parity(0x05) { f32_of(w) } else { 0.5 };
         fr.setd(0x10, v.to_bits());
         wr::<u8>(e, 0xB8, 0);
     } else {
@@ -445,7 +446,7 @@ fn hanging(rope: GPtr<u8>, fr: &mut Frame) {
             let mut vx = fr.x(0x24);
             let dot = fr.x(0x48).fmul_m(fr.f(0x2C)).fadd(fr.x(0x40).fmul(vx)).fadd(fr.x(0x44).fmul_m(fr.f(0x28)));
             fr.setf(0x50, dot);
-            if !dot.fcom(x(c(0x858B50))).test_any(0x41) {
+            if !dot.fcom(x(ZERO.get())).test_any(0x41) {
                 let z = fr.x(0x50).fmul_m(fr.f(0x48));
                 let y = fr.x(0x50).fmul_m(fr.f(0x44));
                 let xx = fr.x(0x40).fmul_m(fr.f(0x50));
@@ -778,7 +779,7 @@ fn ped_search(rope: GPtr<u8>, fr: &mut Frame) {
         let dzz = fr.x(0x48).fsub_m(fr.f(0x2C));
         let hook = rd::<GPtr<u8>>(rope, 0x314);
         wr::<u32>(hook, 0x1C, rd::<u32>(hook, 0x1C) & 0xFFFF_FFFE);
-        if dzz.fcom(x(c(0x858B50))).test_any(0x41) {
+        if dzz.fcom(x(ZERO.get())).test_any(0x41) {
             return;
         }
         let inv = x(c(0x858624)).fdiv_m(rd::<f32>(rope, 0x308));

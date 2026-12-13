@@ -6,6 +6,7 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
 use crate::common::{g, x};
+use sa_core::input::FRONT_END_MENU_MANAGER;
 
 /// No globals of its own (the constructed objects belong to their classes).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -70,7 +71,7 @@ pub fn init_hud_colour() {
 /// `__init_FrontEndMenuManager` (0x84EE40): `FrontEndMenuManager.CMenuManager()` (0xBA6748), `atexit`.
 #[hook(addr = 0x84EE40, conv = cdecl, name = "__init_FrontEndMenuManager", expect = "B9 48 67 BA 00")]
 pub fn init_front_end_menu_manager() {
-    menu_manager_ctor(g(0xBA6748));
+    menu_manager_ctor(FRONT_END_MENU_MANAGER.ptr().cast());
     atexit(0x856560);
 }
 

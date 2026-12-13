@@ -15,6 +15,7 @@ use sa_world::bindings::entity_get_col_model as get_col_model;
 use sa_core::bindings::little_test;
 use sa_world::bindings::rw_im3d_end;
 use sa_stream::views::ColModel;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `CBoat::FillBoatList()` (0x6F2710)
     fn fill_boat_list() = cdecl 0x6F2710 => unported;
@@ -82,7 +83,7 @@ pub fn render_boat_wakes() {
         let i0 = xi(i32::from(rd::<u8>(boat, 0x7C8))).to_f32();
         let mut width = wake_width(rd::<f32>(boat, 0x748), i0, half); // st0
         let mut alpha = x(i0).fmul_m(k(0x3C23_D70A)).fmul_m(0.0).to_f32(); // [esp+0x20]
-        let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+        let cm = CAM_ENTITY.get();
         let cp: GPtr<u8> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30) };
         let bm = rd::<GPtr<u8>>(boat, 0x14);
         let bp: GPtr<u8> = if bm.is_null() { boat.byte_add(4) } else { bm.byte_add(0x30) };

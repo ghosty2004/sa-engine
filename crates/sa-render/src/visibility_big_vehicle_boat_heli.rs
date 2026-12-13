@@ -17,6 +17,8 @@ use crate::bindings::dot_with_camera;
 use sa_rwcore::bindings::frame_get_ltm;
 use crate::bindings::render_atomic_with_alpha as render_alpha_atomic;
 use sa_core::views::RpAtomic;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_FIFTH;
 
 /// `CVisibilityPlugins` globals: angle to camera 0xC88020, distance from camera 0xC88024, the big-vehicle near
 /// distance 0xC88028, `ms_bigVehicleLod0Dist` 0xC88038, the boat LOD distance 0xC88040, `ms_vehicleLod1Dist`
@@ -31,10 +33,7 @@ const LOD1_DIST: usize = 0xC8_8044;
 const ALPHA_ATOMIC_LIST: usize = 0xC8_8070;
 const ALPHA_BOAT_LIST: usize = 0xC8_80C8;
 const UNDERWATER_LIST: usize = 0xC8_8178;
-/// `.rdata`: 0.0 (0x858B50), 0.1 (0x858B1C), 0.2 (0x858CC4), 20.0 (0x858BA4), 0.0001 (0x858FC4).
-const K_ZERO: usize = 0x85_8B50;
 const K_TENTH: usize = 0x85_8B1C;
-const K_ANGLE: usize = 0x85_8CC4;
 /// `CVisibilityPlugins::RenderAtomic` (0x732B30) and `RenderEntity` (0x732B40), the render functions stored in the
 /// sorted list entries.
 const RENDER_ATOMIC: u32 = 0x73_2B30;
@@ -81,7 +80,7 @@ fn clump_frame(atomic: GPtr<u8>) -> GPtr<u8> {
 /// The tests that render the big-vehicle atomic without the camera-facing check: the distance at most the near
 /// distance (or unordered), id flag 0x400, or the angle to the camera not below 0.2 (or unordered).
 fn big_vehicle_always_visible(id: u32) -> bool {
-    dist().fcom(k(NEAR_DIST)).test_any(0x41) || id & 0x400 != 0 || k(ANGLE_TO_CAMERA).fcom(k(K_ANGLE)).test_parity(5)
+    dist().fcom(k(NEAR_DIST)).test_any(0x41) || id & 0x400 != 0 || k(ANGLE_TO_CAMERA).fcom(X87::from_f32(ONE_FIFTH.get())).test_parity(5)
 }
 
 /// An `AlphaObjectInfo { atomic or entity, render function, key }` into the sorted list at `list`: NULL when full.
@@ -106,13 +105,13 @@ pub fn render_vehicle_hi_detail_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u8> {
     let cf = clump_frame(atomic);
     if !dist().fcom(k(NEAR_DIST)).test_any(0x41)
         && rd::<u8>(atomic, VIS_ATOMIC_OFFSET.get() as isize + 3) & 4 == 0
-        && !k(ANGLE_TO_CAMERA).fcom(k(K_ANGLE)).test_parity(5)
+        && !k(ANGLE_TO_CAMERA).fcom(X87::from_f32(ONE_FIFTH.get())).test_parity(5)
     {
         let a = frame_get_ltm(rp_atomic.object().object().parent().read());
         let id = atomic_id(atomic);
         let b = frame_get_ltm(cf);
         let dot = X87::from_f64_exact(dot_with_camera(a, b, id));
-        if !dot.fcom(k(K_ZERO)).test_any(0x41) {
+        if !dot.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             return atomic;
         }
     }
@@ -240,7 +239,7 @@ pub fn render_vehicle_hi_detail_alpha_cb_big_vehicle(atomic: GPtr<u8>) -> GPtr<u
     let id = atomic_id(atomic);
     let b = frame_get_ltm(cf);
     let dot = X87::from_f64_exact(dot_with_camera(a, b, id)).to_f32();
-    if !big_vehicle_always_visible(id) && !X87::from_f32(dot).fcom(k(K_ZERO)).test_any(0x41) {
+    if !big_vehicle_always_visible(id) && !X87::from_f32(dot).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
         if id & 0x80 != 0 {
             return atomic;
         }

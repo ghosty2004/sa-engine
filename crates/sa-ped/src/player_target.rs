@@ -25,12 +25,13 @@ use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_core::views::MatrixLink;
 use sa_world::views::PedFlags4;
+use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
 /// `CPedGroups::ms_groups`
 const GROUPS: usize = 0xC09920;
 const GROUP_SIZE: usize = 0x2D4;
-/// `CCamera::m_bUseMouse3rdPerson`
-const USE_MOUSE_3RD_PERSON: usize = 0xB6EC2E;
 /// `PLAYER_MAX_TARGET_VIEW_ANGLE` (.data, 140.0f)
 const PLAYER_MAX_TARGET_VIEW_ANGLE: usize = 0x8D243C;
 
@@ -279,7 +280,7 @@ pub fn player_wants_to_attack(this: GPtr<u8>) {
     }
     group_intel_report_all_bar_script_tasks_finished(grp.byte_add(0x30));
     let mut t = GPtr::<u8>::from(player_ped.targeted_object().read());
-    if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 && t.is_null() {
+    if USE_MOUSE_3RD_PERSON.get() != 0 && t.is_null() {
         t = GPtr::<u8>::from(player_ped.p3rd_person_mouse_target().read());
     }
     let mut target = GPtr::NULL;
@@ -524,7 +525,7 @@ fn step_ms() -> u16 {
 pub fn process_group_behaviour(this: GPtr<u8>, pad: GPtr<u8>) {
     let player_ped = PlayerPed::from(this);
     let mut t = GPtr::<u8>::from(player_ped.targeted_object().read());
-    if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 && t.is_null() {
+    if USE_MOUSE_3RD_PERSON.get() != 0 && t.is_null() {
         t = GPtr::<u8>::from(player_ped.p3rd_person_mouse_target().read());
     }
     let is_ped = |t: GPtr<u8>| !t.is_null() && ent_type(t) == 3;
@@ -1086,7 +1087,7 @@ fn set_reference(this: GPtr<u8>, off: isize, e: GPtr<u8>) {
 pub fn compute_3rd_person_mouse_target(this: GPtr<u8>, use_cam: u32) {
     let player_ped = PlayerPed::from(this);
     let mut tgt = GPtr::<u8>::NULL;
-    if g::<u8>(USE_MOUSE_3RD_PERSON).read() != 0 {
+    if USE_MOUSE_3RD_PERSON.get() != 0 {
         let ty = rd::<i32>(active_weapon(this), 0);
         let skill = (ped_get_weapon_skill_current(this) as u32) as u8;
         let range = rd::<f32>(get_weapon_info(ty, i32::from(skill) as u8), 4);
@@ -1098,7 +1099,7 @@ pub fn compute_3rd_person_mouse_target(this: GPtr<u8>, use_cam: u32) {
             let q = vec3(pp);
             camera_find_3rd_person_cam_target_vector(g::<u8>(0xB6F028), range, q[0], q[1], q[2], GPtr::<f32>::cast::<u8>(lp(&mut s).cast()), GPtr::<f32>::cast::<u8>(lp(&mut t).cast()));
         } else {
-            let cam = usize::from(g::<u8>(0xB6F081).read()) * 0x238;
+            let cam = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
             s = vec3(g::<f32>(0xB6F338 + cam));
             let f = vec3(g::<f32>(0xB6F32C + cam));
             let dz = x(s[2]).fsub_m(p[2]);
@@ -1545,7 +1546,7 @@ pub fn draw_triangle_for_mouse_recruit_ped(this: GPtr<u8>) {
         d = x(1.0);
     }
     let s = d.fmul_m(f32::from_bits(0x3F53_3333)).fadd_m(f32::from_bits(0x3E33_3333));
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let (rx, ry, rz) = if !cm.is_null() {
         (x(rd::<f32>(cm, 0)), x(rd::<f32>(cm, 4)), rd::<f32>(cm, 8))
     } else {
@@ -1668,7 +1669,7 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
         }
         // 4. standing
         if ratio().fcom(x(0.0)) == sa_math::x87::Cmp::Equal && sprint.is_null() {
-            let cam_mode = || rd::<u16>(g::<u8>(0xB6F1A8 + usize::from(g::<u8>(0xB6F081).read()) * 0x238), 0);
+            let cam_mode = || rd::<u16>(g::<u8>(0xB6F1A8 + usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238), 0);
             if pad_get_force_camera_behind_player(get_pad_from_player(this)) != 0
                 && pad_aim_weapon_left_right(get_pad_from_player(this), GPtr::NULL) != 0
                 && cam_mode() == 4
@@ -1879,7 +1880,7 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
     if sprint.is_null() {
         return;
     }
-    let cam = usize::from(g::<u8>(0xB6F081).read()) * 0x238;
+    let cam = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
     if g::<u16>(0xB6F1A8 + cam).read() == 0xF {
         wr::<u32>(sprint, 0x24, 0x3F33_3333);
         return;

@@ -15,6 +15,7 @@ use crate::common::*;
 use sa_anim::views::PedIkFlags;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
+use sa_core::rdata::ZERO;
 
 /// -1.0f
 const K_MINUS_ONE: usize = 0x858C1C;
@@ -202,7 +203,7 @@ impl TaskSimpleDead {
     fn blood_pool(self, ped: Ped) {
         let t = sa_core::timer::TIME_MS.get().wrapping_sub(self.death_time_ms().read());
         let r = if t < 2000 {
-            x(k(0x858B50))
+            x(ZERO.get())
         } else if t > 7000 {
             x(k(0x85B900))
         } else {

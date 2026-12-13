@@ -35,6 +35,10 @@ use crate::bindings::car_enter_exit_is_room_for_ped_to_leave_car as is_room_for_
 use sa_world::views::VehicleFlags;
 use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE_AND_A_HALF;
 orig! {
     fn vehicle_vslot_d4(v: GPtr<u8>) -> f64 = thiscall vslot 0xD4 => unported;
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -250,7 +254,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     let dx = f(x(t[0]).fsub_m(q[0]));
     let dy = x(t[1]).fsub_m(q[1]);
     let mut l = if vtype == 9 {
-        t[2] = f(x(t[2]).fadd_m(kf(0x858CC4)));
+        t[2] = f(x(t[2]).fadd_m(ONE_FIFTH.get()));
         let lz = t[2];
         t[2] = f(x(t[2]).fadd_m(kf(0x858F9C)));
         [t[0], t[1], lz]
@@ -457,11 +461,11 @@ fn bike_side_entry(ped: Ped, veh: Vehicle, door: GPtr<u8>) -> bool {
         x(m.forward().x().read()).fchs().fpatan(x(m.forward().y().read()))
     };
     let mut d = bearing.fsub(heading);
-    let pi = x(kf(0x858CB8));
+    let pi = x(PI.get());
     if !d.fcom(pi).test_any(0x41) {
-        d = d.fsub_m(kf(0x858CBC));
+        d = d.fsub_m(TWO_PI.get());
     } else if !d.fcom(x(kf(0x858CC0))).test_parity(0x05) {
-        d = d.fadd_m(kf(0x858CBC));
+        d = d.fadd_m(TWO_PI.get());
     }
     if jp5(d.fabs(), x(kf(0x858F20))) {
         return false;
@@ -469,7 +473,7 @@ fn bike_side_entry(ped: Ped, veh: Vehicle, door: GPtr<u8>) -> bool {
     let want = rd::<i32>(door, 0);
     if ped_is_player(ped.into()) != 0 {
         let pd = ped.player_data().read();
-        if !jne_mask(x(rd::<f32>(pd, 0x14)), x(kf(0x858CE8)), 0x41) && want == 0 {
+        if !jne_mask(x(rd::<f32>(pd, 0x14)), x(ONE_AND_A_HALF.get()), 0x41) && want == 0 {
             return true;
         }
     }

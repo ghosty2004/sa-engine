@@ -60,6 +60,8 @@ use crate::views::EventVehicleCollision;
 use crate::views::EventGunShot;
 use crate::views::EventGunAimedAt;
 use sa_core::views::Entity;
+use sa_core::rdata::ZERO;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     fn scream_in_car_then_leave_ctor(t: GPtr<u8>, veh: GPtr<u8>, a: i32) -> GPtr<u8> = thiscall 0x63C240 => unported;
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -76,8 +78,6 @@ orig! {
     fn react_to_gun_aimed_at_ctor(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall 0x6971B0 => unported;
 }
 
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
 const FLEE_TIME: usize = 0x86F674;
 const FLEE_PERIOD: usize = 0x86F678;
@@ -86,8 +86,6 @@ const FLEE_SHIFT: usize = 0xC18CF0;
 const TASK_SEQUENCES: usize = 0xC17900;
 /// The look-at name of the vehicle collision response
 const S_VEHICLE_COLLISION: u32 = 0x85BA3C;
-/// 0.0
-const K_ZERO: usize = 0x858B50;
 /// The vehicle speed above which a collision is a hit (0x85AAD0) and the slower threshold (0x858CDC)
 const K_HIT_SPEED: usize = 0x85AAD0;
 const K_HIT_SPEED_SLOW: usize = 0x858CDC;
@@ -481,7 +479,7 @@ impl EventHandler {
             }));
             return;
         }
-        interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 0x14, veh);
+        interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x14, veh);
         let delay = rd::<i32>(e, 0x1C);
         let r = general_random_int_in_range(300, 600);
         let veh_pos = || {
@@ -575,9 +573,9 @@ impl EventHandler {
                 let mut tmp = [0u32; 3];
                 let scaled = vector_scale(GPtr::from_raw(tmp.as_mut_ptr()).cast(), f32::from_bits(rd::<u32>(p, 0x4DC)), rd::<GPtr<u8>>(p, 0x14).byte_add(0x10));
                 let d = X87::from_f64_exact(vector_dot(scaled, e.byte_add(0x18)).to_f64());
-                if !d.fcom(x(gf(K_ZERO))).test_parity(0x05) {
+                if !d.fcom(x(ZERO.get())).test_parity(0x05) {
                     let v = d.fmul_m(rd::<f32>(p, 0x8C)).fadd_m(f32::from_bits(impulse));
-                    impulse = if x(gf(K_ZERO)).fcom(v).test_any(0x41) { f32_of(v).to_bits() } else { 0 };
+                    impulse = if x(ZERO.get()).fcom(v).test_any(0x41) { f32_of(v).to_bits() } else { 0 };
                 }
             }
             let t = if ped_is_player(ped(self.ptr())) != 0 {
@@ -631,7 +629,7 @@ impl EventHandler {
         if ped_is_player(p) != 0 && rd::<u32>(ped(self.ptr()), 0x46C) & 0x200 == 0 {
             let p = ped(self.ptr());
             let pd = rd::<GPtr<u8>>(p, 0x480);
-            let zero = !x(rd::<f32>(pd, 0x14)).fcom(x(gf(K_ZERO))).test_parity(0x44);
+            let zero = !x(rd::<f32>(pd, 0x14)).fcom(x(ZERO.get())).test_parity(0x44);
             if zero && !GPtr::<u8>::from(Vehicle::from(veh).driver().read()).is_null() {
                 player_ped_annoy_player_ped(p, 0);
                 ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(S_VEHICLE_COLLISION as usize), ped(self.ptr()), veh, 1300, (-1i32 as u32) as i32, GPtr::NULL, 1, f32::from_bits(0x3E80_0000), 500, 3, 0);

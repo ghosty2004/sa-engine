@@ -14,6 +14,9 @@ use sa_core::field::gf as c;
 use crate::views::TaskComplexFollowNodeRoute;
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::PI;
 
 /// `|a - b|^2` as the original sums it: `(dz^2 + dy^2) + dx^2`, unrounded.
 fn dist_sq(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
@@ -53,14 +56,14 @@ impl TaskComplexFollowNodeRoute {
             return x(c(0x85_8C1C));
         }
         let mut t = sq.fdiv(r2);
-        if !t.fcom(x(c(0x85_8B50))).test_parity(0x05) {
-            t = x(c(0x85_8B50));
+        if !t.fcom(x(ZERO.get())).test_parity(0x05) {
+            t = x(ZERO.get());
         } else if !t.fcom(x(c(0x85_8624))).test_any(0x41) {
             t = x(c(0x85_8624));
         }
-        let half = c(0x85_8B8C);
+        let half = HALF.get();
         let k = if slowing { self.speed_decrease_amt().read() } else { self.speed_increase_amt().read() };
-        let v = t.fmul_m(c(0x85_8CB8)).fcos().fmul_m(half).fadd_m(half).fmul_m(k).to_f32();
+        let v = t.fmul_m(PI.get()).fcos().fmul_m(half).fadd_m(half).fmul_m(k).to_f32();
         let w = X87::from_f64_exact(go_to_point_fine_base_ratio(self.move_state().read() as u32)).fsub_m(v).to_f32();
         let top = X87::from_f64_exact(go_to_point_fine_base_ratio(4)).fadd_m(c(0x85_8F34));
         if top.fcom(x(w)).test_any(0x41) {

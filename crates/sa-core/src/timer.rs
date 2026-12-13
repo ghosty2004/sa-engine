@@ -539,3 +539,9 @@ pub const HOOKS: &[crate::abi::HookReg] = &[
     HOOK_START_USER_PAUSE,
     HOOK_END_USER_PAUSE,
 ];
+
+/// Whether `CTimer::m_UserPause` or `CTimer::m_CodePause` is set, each byte tested against zero as the
+/// original does.
+pub fn any_pause() -> bool {
+    USER_PAUSE.ptr().cast::<u8>().read() != 0 || CODE_PAUSE.ptr().cast::<u8>().read() != 0
+}

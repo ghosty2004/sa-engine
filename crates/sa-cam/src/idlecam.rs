@@ -12,6 +12,7 @@ use crate::views::IdleCam;
 use sa_core::view::View;
 use crate::data::{IDLE_TICKER, LOOK_AT_PED_LOW_Z};
 use sa_core::views::Entity;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -166,8 +167,6 @@ impl IdleCam {
     }
 }
 
-/// `g_InterestingEvents` (0xC0B058).
-const INTERESTING_EVENTS: usize = 0xC0B058;
 
 #[hook]
 impl IdleCam {
@@ -190,7 +189,7 @@ impl IdleCam {
         }
         let d32 = d.to_f32();
         let target = || self.target().get();
-        let ie = GPtr::<u8>::from_addr(INTERESTING_EVENTS);
+        let ie = INTERESTING_EVENTS.ptr().cast();
         if !jne(d, x(self.time_minimum_to_look_at_something().read()), 0x41) {
             invalidate_non_visible_events(ie);
             let ev = get_interesting_event(ie);

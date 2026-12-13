@@ -16,6 +16,8 @@ use sa_core::views::Entity;
 use sa_world::views::Vehicle;
 use crate::views::PedGroup;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -248,7 +250,7 @@ impl TaskComplexGangLeader {
             ik_abort_look_at(g(IK_CHAIN_MAN), ped.ptr(), 0xFA);
         }
         ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x40_0000));
-        let early = |p: GPtr<u8>| !x(rd::<f32>(p, 0x20)).fcom(x(c(0x858B8C))).test_parity(5);
+        let early = |p: GPtr<u8>| !x(rd::<f32>(p, 0x20)).fcom(x(HALF.get())).test_parity(5);
         let start = (!a[1].is_null() && early(a[1])) || (!a[3].is_null() && early(a[3]));
         if start && rd::<u8>(self.ptr(), toff + 8) == 0 {
             wr::<u32>(self.ptr(), toff, sa_core::timer::TIME_MS.get());
@@ -689,7 +691,7 @@ impl TaskComplexGangFollower {
                                 .fchs(),
                         );
                         let along = st0(vector_dot_product(ent_pos(ped.ptr()), lm.byte_add(0x10)).to_f64()).fadd_m(neg);
-                        if !along.fcom(x(c(0x858B50))).test_parity(5) {
+                        if !along.fcom(x(ZERO.get())).test_parity(5) {
                             let m = st0(vector_squared_magnitude(dp.cast::<u8>()).to_f64());
                             let r = x(rd::<f32>(t384, 0x18));
                             let lim = x(c(0x858624)).fadd(r).fmul(r.fadd_m(c(0x858624)));
@@ -944,7 +946,7 @@ impl TaskComplexGangFollower {
             GPtr::NULL
         } else {
             let c30 = g::<u32>(0x86FC30).read();
-            let r = f32_of(x(c(0x86FC2C)).fmul_m(c(0x858B8C)));
+            let r = f32_of(x(c(0x86FC2C)).fmul_m(HALF.get()));
             let c830 = g::<u32>(0x86F830).read();
             seek_entity_xy_offset_ctor(mem, self.leader().get().ptr(), 0xC350, 0x3E8, r.to_bits(), c830, c30, 0, 0)
         };
@@ -1106,7 +1108,7 @@ impl TaskGangHassleVehicle {
         let (min_x, min_y) = (rd::<f32>(col, 0), rd::<f32>(col, 4));
         let (max_x, max_y) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));
         let d = self.offset_x().read();
-        let half = |v: f32| f32_of(x(v).fmul_m(c(0x858B8C)));
+        let half = |v: f32| f32_of(x(v).fmul_m(HALF.get()));
         match self.hassle_pos_id().read() {
             0 => {
                 self.posn().x().write(f32_of(x(min_x).fsub_m(d)));

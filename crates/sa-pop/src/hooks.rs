@@ -76,6 +76,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     misc5::GLOBALS,
     misc6::GLOBALS,
     population4::GLOBALS,
+    crate::globals::GLOBALS,
 ];
 
 use sa_core::hooks::total;

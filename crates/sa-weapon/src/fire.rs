@@ -18,6 +18,10 @@ use crate::views::{Fire, FireFlags, FireManager};
 use sa_core::view::View;
 use sa_core::views::{Entity, EntityFlags, Physical, PhysicalFlags};
 use sa_world::views::{Object, Ped, PedFlags, Vehicle};
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::timer::PREV_TIME_MS;
 
 pub const FIRE_SIZE: usize = 0x28;
 pub const NUM_FIRES: usize = 60;
@@ -913,13 +917,6 @@ orig! {
     pub fn process_fire_call(fire: GPtr<u8>) = thiscall 0x53A570 => Fire::process_fire_port;
 }
 
-/// `CReplay::Mode`
-const REPLAY_MODE: usize = 0xA43088;
-/// `CTimer::m_snPreviousTimeInMilliseconds`
-const PREV_TIME_MS: usize = 0xB7CB78;
-/// `TheCamera` matrix pointer / placement / heading / right vector
-const CAM_MATRIX: usize = 0xB6F03C;
-const CAM_PLACEMENT: usize = 0xB6F02C;
 const CAM_HEADING: usize = 0xB6F038;
 const CAM_RIGHT: usize = 0xB6F99C;
 /// `gpShadowExplosionTex`
@@ -930,8 +927,8 @@ const FIRE_COLOUR: usize = 0x8CCFF0;
 const RIOT_SMOKE: usize = 0x863A54;
 
 fn cam_matrix_pos() -> GPtr<u8> {
-    let m = g::<GPtr<u8>>(CAM_MATRIX).read();
-    if m.is_null() { g(CAM_PLACEMENT) } else { m.byte_add(0x30) }
+    let m = CAM_ENTITY.get();
+    if m.is_null() { CAM_VECTOR.ptr().cast() } else { m.byte_add(0x30) }
 }
 
 /// `(int)((float)colour[i] * m)` as the original computes it: `fild` of the byte, `fmul` by the f32
@@ -955,7 +952,7 @@ impl FireManager {
     /// cannot fault and the locals are never read); the stack scratch slots.
     #[hook(addr = 0x53AF00, conv = thiscall, name = "CFireManager::Update", expect = "55 8B EC 83 E4 F8", this = "CFireManager")]
     pub fn update(self) {
-        if g::<u8>(REPLAY_MODE).read() == 1 {
+        if REPLAY_MODE.get() == 1 {
             return;
         }
         for i in 0..NUM_FIRES {
@@ -964,7 +961,7 @@ impl FireManager {
                 process_fire_call(f.ptr());
             }
         }
-        if la_riots_active_here() != 0 && g::<u32>(PREV_TIME_MS).read() / 500 != time_ms() / 500 {
+        if la_riots_active_here() != 0 && PREV_TIME_MS.get() / 500 != time_ms() / 500 {
             riot(self.ptr());
         }
         let mut visited = [false; NUM_FIRES];
@@ -1078,7 +1075,7 @@ fn riot(this: GPtr<u8>) {
     let c = rv(cam_matrix_pos(), 0);
     let mut dir = [x(pt[0]).fsub_m(c[0]).to_f32(), x(pt[1]).fsub_m(c[1]).to_f32(), x(pt[2]).fsub_m(c[2]).to_f32()];
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(lp(&mut dir).cast()));
-    let m = g::<GPtr<u8>>(CAM_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let fwd = if m.is_null() {
         let h = g::<f32>(CAM_HEADING).read();
         [x(h).fsin().fchs().to_f32(), x(h).fcos().to_f32(), 0.0]

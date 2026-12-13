@@ -50,6 +50,8 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::effects::GLOBALS,
     crate::statics::GLOBALS,
     crate::mvpb_a::GLOBALS,
+    crate::fire_instant_hit::GLOBALS,
+    crate::pellet::GLOBALS,
 ];
 
 use sa_core::hooks::total;

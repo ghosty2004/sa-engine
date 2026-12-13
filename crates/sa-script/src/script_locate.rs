@@ -15,13 +15,12 @@ use sa_math::x87::X87;
 
 use crate::vm::{collect_parameters_call, update_compare_flag_call, Scr};
 use sa_world::views::Vehicle;
+use sa_render::globals::DBG_FLAG;
 
 /// `CTheScripts::ScriptParams` (0xA43C78)
 const SCRIPT_PARAMS: usize = 0xA43C78;
 /// `CPools::ms_pPedPool` (0xB74490; 0x7C4 per ped)
 const PED_POOL: usize = 0xB74490;
-/// `CTheScripts::DbgFlag` (0x859CF8): draw the 2D areas as debug squares
-const DBG_FLAG: usize = 0x859CF8;
 /// -100.0 (the 2D area's highlight z)
 const K_MINUS_100: u32 = 0xC2C8_0000;
 
@@ -100,7 +99,7 @@ pub fn running_script_locate_char_command(this: RunningScript, command: i32) {
         let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { z.to_bits() } else { K_MINUS_100 });
     }
-    if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
+    if DBG_FLAG.get() != 0 && !is3d {
         draw_debug_square(x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits());
     }
 }
@@ -155,7 +154,7 @@ pub fn running_script_locate_char_object_command(this: RunningScript, command: i
         let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { o[2].to_bits() } else { K_MINUS_100 });
     }
-    if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
+    if DBG_FLAG.get() != 0 && !is3d {
         draw_debug_square(x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits());
     }
 }
@@ -227,7 +226,7 @@ fn locate_char_vs(this: Scr, is3d: bool, in_veh: bool, p: [f32; 3], o: [f32; 3],
         let id = (this.addr() as u32).wrapping_add(running_script.ip().bits().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { o[2].to_bits() } else { K_MINUS_100 });
     }
-    if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
+    if DBG_FLAG.get() != 0 && !is3d {
         draw_debug_square(x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits());
     }
 }
@@ -318,7 +317,7 @@ pub fn running_script_locate_car_command(this: RunningScript, command: i32) {
         let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { z.to_bits() } else { K_MINUS_100 });
     }
-    if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
+    if DBG_FLAG.get() != 0 && !is3d {
         draw_debug_square(x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits());
     }
 }
@@ -357,7 +356,7 @@ pub fn running_script_locate_object_command(this: RunningScript, command: i32) {
         let id = (this.ptr().addr() as u32).wrapping_add(this.ip().ptr().cast::<u32>().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { z.to_bits() } else { K_MINUS_100 });
     }
-    if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
+    if DBG_FLAG.get() != 0 && !is3d {
         draw_debug_square(x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits());
     }
 }
@@ -460,7 +459,7 @@ fn area_check(this: Scr, is3d: bool, p: [f32; 3], failed: bool, pass: impl Fn() 
         let z = if is3d { x(z2).fadd_m(z1).fmul_m(0.5).to_f32().to_bits() } else { K_MINUS_100 };
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), z);
     }
-    if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
+    if DBG_FLAG.get() != 0 && !is3d {
         draw_debug_square(x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits());
     }
 }

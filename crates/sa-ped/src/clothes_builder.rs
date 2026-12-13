@@ -22,6 +22,7 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::views::RwTexture;
 use sa_core::views::RwRaster;
+use sa_stream::shared::TXD_POOL;
 
 /// `playerImg` (`CDirectory`)
 const PLAYER_IMG: usize = 0xBC12C0;
@@ -44,8 +45,6 @@ const NUM_RULE_TAGS: usize = 0xBC12FC;
 const CLOTHES_RULES: usize = 0xBC1300;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CTxdStore::ms_pTxdPool`
-const TXD_POOL: usize = 0xC8800C;
 /// The first clothes model (`MODEL_CLOTHES01`)
 const CLOTHES_MODEL: i32 = 0x180;
 /// The streaming index of TXD slot 0
@@ -173,7 +172,7 @@ use sa_core::field::pa as rdata;
 /// The `RwTexDictionary*` of TXD slot `id` as the inlined `CPool::GetAt` reads it: a free slot gives a
 /// null `TxdDef*`, whose first dword the original then reads (address 0, a crash).
 fn txd_dict(id: i32) -> GPtr<u8> {
-    let pool = g::<GPtr<u8>>(TXD_POOL).read();
+    let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
     let flags = rd::<GPtr<u8>>(pool, 4);
     if (flags.byte_add(id as isize).read() as i8) < 0 {
         panic!("CClothesBuilder: TXD slot {id} is free; the original reads address 0 here");

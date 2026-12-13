@@ -11,6 +11,8 @@ use crate::common::*;
 use sa_core::views::Vector;
 use crate::views::TaskSimpleHoldEntity;
 use sa_anim::views::PedIkFlags;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -544,7 +546,7 @@ impl TaskSimpleGoToPoint {
         let ldx = x(rd::<f32>(tgt, 0)).fsub_m(self.last_ped_pos().x().read());
         let ldy = x(rd::<f32>(tgt, 4)).fsub_m(self.last_ped_pos().y().read());
         let dot = x(dy).fmul(ldy).fadd(ldx.fmul_m(dx));
-        let passed = !dot.fcom(gf(0x858B50)).test_parity(5);
+        let passed = !dot.fcom(X87::from_f32(ZERO.get())).test_parity(5);
         self.last_ped_pos().x().write(f32::from_bits(rd::<u32>(pos, 0)));
         self.last_ped_pos().y().write(f32::from_bits(rd::<u32>(pos, 4)));
         self.last_ped_pos().z().write(f32::from_bits(rd::<u32>(pos, 8)));
@@ -567,7 +569,7 @@ impl TaskSimpleGoToPoint {
             let ex = x(rd::<f32>(tgt, 0)).fsub_m(nx);
             let ey = x(rd::<f32>(tgt, 4)).fsub(ny);
             let dot2 = x(dy).fmul(ey).fadd(ex.fmul_m(dx));
-            if !dot2.fcom(gf(0x858B50)).test_parity(0x41) && cl & 0x10 == 0 {
+            if !dot2.fcom(X87::from_f32(ZERO.get())).test_parity(0x41) && cl & 0x10 == 0 {
                 self.go_to_point_flags().write(TaskSimpleGoToPointFlags::from_bits_retain(cl | 4));
                 goto_quit_ik(self.into(), ped.into());
                 return 1;
@@ -1062,7 +1064,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
                     let dp = vector_sub(buf(&mut d), self.ptr().byte_add(0x38), ent_pos(ped.into()));
                     let (dy, dx) = (x(rd::<f32>(dp, 4)), x(rd::<f32>(dp, 0)));
                     let dist = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt();
-                    if !dist.fcom(gf(0x858B8C)).test_parity(5) {
+                    if !dist.fcom(X87::from_f32(HALF.get())).test_parity(5) {
                         self.achieved_target_door().write_raw(1);
                     }
                 }

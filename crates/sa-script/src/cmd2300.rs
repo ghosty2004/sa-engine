@@ -21,6 +21,10 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use sa_core::gameinit::THE_PATHS;
+use sa_render::globals::MSG_FORMAT_X;
+use sa_render::globals::MSG_FORMAT_WIDTH;
+use sa_render::globals::MSG_FORMAT_FLAG;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -47,8 +51,6 @@ const STREAMED_SCRIPT_INSTANCES: u32 = 0xA47B64;
 /// `CTheScripts::ScriptsForBrains` 0xA90CF0.
 /// `CHudColours HudColour` 0xBAB22C.
 const HUD_COLOUR: usize = 0xBAB22C;
-/// `ThePaths` 0x96F050.
-const THE_PATHS: usize = 0x96F050;
 /// `CPedGroups::ms_groups[0]` (`CPedGroup`, 0x2D4 bytes): membership at +4 (0xC09928), follow-status byte at +0
 /// (0xC09924).
 const PED_GROUPS: u32 = 0xC09924;
@@ -71,10 +73,6 @@ const DUMMY: usize = 0x859EE0;
 const MI_SNAPSHOT: usize = 0x8CD5D8;
 const MI_HORSESHOE: usize = 0x8CD754;
 const MI_OYSTER: usize = 0x8CD750;
-/// Script text-message formatting globals written by 0912 (u16 0xA44B64, byte 0xA44B66, u16 0xA44B60).
-const MSG_FORMAT_WIDTH: usize = 0xA44B64;
-const MSG_FORMAT_FLAG: usize = 0xA44B66;
-const MSG_FORMAT_X: usize = 0xA44B60;
 
 use sa_weapon::bindings::add_explosion;
 use sa_cam::bindings::camera_initialise_scriptable_components as initialise_scriptable_components;
@@ -560,9 +558,9 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
         // 0912 SET_MESSAGE_FORMATTING (0x476701): u16 [0xA44B64] = SP1, byte [0xA44B66] = SP0 != 0, u16 [0xA44B60] = SP2
         0x0912 => {
             collect(s, 3);
-            GPtr::<u16>::from_addr(MSG_FORMAT_WIDTH).write(sp(1) as u16);
-            GPtr::<u8>::from_addr(MSG_FORMAT_FLAG).write(u8::from(sp(0) != 0));
-            GPtr::<u16>::from_addr(MSG_FORMAT_X).write(sp(2) as u16);
+            MSG_FORMAT_WIDTH.set(sp(1) as u16);
+            MSG_FORMAT_FLAG.set(u8::from(sp(0) != 0));
+            MSG_FORMAT_X.set(sp(2) as u16);
         }
         // 0913 START_NEW_STREAMED_SCRIPT (0x476742): `SP0 = i`; `ReadParametersForNewlyStartedScript(
         // StreamedScripts.StartNewStreamedScript(i))`
@@ -617,7 +615,7 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
             let (x1, x2) = order(sp(0), sp(3));
             let (y1, y2) = order(sp(1), sp(4));
             let (z1, z2) = order(sp(2), sp(5));
-            switch_roads_off_in_area(GPtr::from_addr(THE_PATHS), f32::from_bits(x1), f32::from_bits(x2), f32::from_bits(y1), f32::from_bits(y2), f32::from_bits(z1), f32::from_bits(z2), 0, 1, 1);
+            switch_roads_off_in_area(THE_PATHS.ptr().cast(), f32::from_bits(x1), f32::from_bits(x2), f32::from_bits(y1), f32::from_bits(y2), f32::from_bits(z1), f32::from_bits(z2), 0, 1, 1);
         }
         // 091E SWITCH_PED_ROADS_BACK_TO_ORIGINAL (0x476ACB): `ThePaths.SwitchPedRoadsOffInArea(x1, x2, y1, y2, z1,
         // z2, false, true)`
@@ -626,7 +624,7 @@ pub fn process_commands_2300_to_2399(s: Scr, command: u32) -> i8 {
             let (x1, x2) = order(sp(0), sp(3));
             let (y1, y2) = order(sp(1), sp(4));
             let (z1, z2) = order(sp(2), sp(5));
-            switch_ped_roads_off_in_area(GPtr::from_addr(THE_PATHS), x1, x2, y1, y2, z1, z2, 0, 1);
+            switch_ped_roads_off_in_area(THE_PATHS.ptr().cast(), x1, x2, y1, y2, z1, z2, 0, 1);
         }
         // 091F GET_PLANE_UNDERCARRIAGE_POSITION (0x476BA1): SP0 = `VEH(SP0)` dword +0x9CC
         0x091F => {

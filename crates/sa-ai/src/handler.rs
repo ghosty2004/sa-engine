@@ -64,6 +64,7 @@ use sa_world::bindings::vector_scale;
 use sa_core::bindings::random_float_in_range as general_random_float_in_range;
 use crate::views::EventDamageFlags;
 use crate::views::Event;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -111,8 +112,6 @@ orig! {
     }
 }
 
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 /// `g_fx` (`Fx_c`)
 const G_FX: usize = 0xA9AE00;
 
@@ -196,7 +195,7 @@ impl EventHandler {
         let mut rail = [0u32; 1]; // local 0x14 (byte)
         let mut dir = [0u32; 1]; // local 0x18
         if wt == 0x31 || wt == 0x32 {
-            interesting_events_add(g(INTERESTING_EVENTS), 0xF, ped.into());
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0xF, ped.into());
         }
         let on_bike = |p: GPtr<u8>| {
             if rd::<u32>(p, 0x46C) & 0x100 == 0 {
@@ -271,7 +270,7 @@ impl EventHandler {
                 )
             };
             self.event_response_task().write(t.into());
-            interesting_events_add(g(INTERESTING_EVENTS), 0x1C, ped.into());
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x1C, ped.into());
             let rt = rd::<GPtr<u8>>(intel(ped.into()), 4);
             if !rt.is_null() && !(v_task_type(rt) == 0x107 && (wt == 0x29 || wt == 0x2A || wt == 0x11)) {
                 intel_add_task_phys_response(intel(ped.into()), GPtr::NULL, 0);
@@ -684,7 +683,7 @@ impl EventHandler {
         if !(0..4).any(|i| rd::<GPtr<u8>>(veh, 0x460 + i * 4) == ped.ptr()) {
             return;
         }
-        interesting_events_add(g(INTERESTING_EVENTS), 0x10, ped.into());
+        interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x10, ped.into());
         if EventKnockOffBike::from(kob).set_ped_safe_position(self.ped().get()) == 0 {
             let p = self.ped().get();
             if p.ped_flags().read().bits() & 0x100 != 0 {

@@ -22,6 +22,7 @@ use sa_core::mem::GlobalDesc;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
 /// No module globals of its own (the WEAPON arrays are declared by their owning modules).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -585,7 +586,7 @@ pub fn do_bullet_impact(this: Weapon, fired_by: Ped, victim: Physical, start: Ve
                 } else {
                     s8 = xi(i32::from(wi.damage().read() as i16)).to_f32().to_bits();
                     if !fired_by_player.is_null() {
-                        let cam = usize::from(g::<u8>(0xB6F081).read());
+                        let cam = usize::from(CAMERA_ACTIVE_CAM.get());
                         if g::<u16>(0xB6F1A8 + cam * 0x238).read() == 0x31 {
                             let d = x(f32::from_bits(s8));
                             s8 = d.fadd(d).to_f32().to_bits();

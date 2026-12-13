@@ -26,6 +26,7 @@ use crate::views::{ProcObjectMan, ProcSurfaceInfo, RealTimeShadowManager};
 use sa_world::views::Rope;
 use sa_core::views::EntityFlags;
 use sa_core::view::View;
+use sa_core::rdata::STR_PARTICLE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -42,8 +43,6 @@ sa_core::globals! {
 }
 
 
-/// `CTxdStore` "particle" (0x85C648).
-const PARTICLE_TXD: usize = 0x85C648;
 
 pub use sa_core::bindings::crt_free_8214bd as crt_free;
 pub use sa_core::bindings::destroy_fx_system;
@@ -242,7 +241,7 @@ pub fn plant_surf_prop_mgr_get_surf_properties(id: u32) -> GPtr<u8> {
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "reads a texture and locks its raster (one-time initialiser)")]
 pub fn custom_roadsign_mgr_initialise() -> u8 {
-    let slot = find_txd_slot(GPtr::from_addr(PARTICLE_TXD));
+    let slot = find_txd_slot(STR_PARTICLE.ptr().cast());
     push_current_txd();
     set_current_txd(slot);
     let tex = rw_texture_read(TEX_ROADSIGN_FONT.ptr().cast(), GPtr::NULL);
@@ -394,7 +393,7 @@ pub fn ropes_shutdown() {
        note = "reads four textures (one-time initialiser)")]
 pub fn clouds_init() {
     push_current_txd();
-    set_current_txd(find_txd_slot(GPtr::from_addr(PARTICLE_TXD)));
+    set_current_txd(find_txd_slot(STR_PARTICLE.ptr().cast()));
     let t = rw_texture_read(TEX_CLOUD1.ptr().cast(), GPtr::NULL);
     g::<GPtr<u8>>(0xC6AA78).write(t);
     let t = rw_texture_read(TEX_CLOUD_MASKED.ptr().cast(), GPtr::NULL);
@@ -427,7 +426,7 @@ fn skidmarks_clear_all() {
        note = "reads a texture (one-time initialiser)")]
 pub fn skidmarks_init() {
     push_current_txd();
-    set_current_txd(find_txd_slot(GPtr::from_addr(PARTICLE_TXD)));
+    set_current_txd(find_txd_slot(STR_PARTICLE.ptr().cast()));
     let t = rw_texture_read(TEX_PARTICLE_SKID.ptr().cast(), GPtr::NULL);
     SKIDMARK_TEXTURE.set(t);
     pop_current_txd();

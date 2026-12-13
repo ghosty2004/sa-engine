@@ -21,6 +21,7 @@ use sa_core::view::View;
 use crate::views::{CarPathLink, PathFind, PathNode};
 
 use sa_world::views::Vehicle;
+pub use sa_world::world::interior_group_setup::the_paths;
 
 sa_core::globals! {
     list GLOBALS;
@@ -93,11 +94,6 @@ const REGION_ORIGIN: f32 = -3000.0;
 /// `0.0013333333f` (0x859A8C) = 1 / 750
 fn region_scale() -> f32 {
     f32::from_bits(0x3AAE_C33E)
-}
-
-/// `ThePaths`.
-pub fn the_paths() -> GPtr<u8> {
-    g(0x96F050)
 }
 
 /// Element `i` of one of the `this`-relative per-area arrays (dwords).

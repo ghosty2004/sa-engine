@@ -21,6 +21,8 @@ use crate::common::*;
 use crate::views::RpHAnimBlendInterpFrame;
 use crate::views::AnimBlendSequenceFlags;
 use crate::views::AnimBlendSequence;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::TWO_AND_A_HALF;
 
 /// `gpAnimBlendClump`
 const ANIM_BLEND_CLUMP: usize = 0xB4EA0C;
@@ -41,7 +43,7 @@ orig! {
 }
 
 fn zero() -> X87 {
-    x(g::<f32>(0x858B50).read())
+    x(ZERO.get())
 }
 
 use sa_core::field::rdata_one as one;
@@ -324,7 +326,7 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
         let v = if z.fcom(x(g::<f32>(0x858F0C).read())).test_parity(5) {
             x(bz)
         } else {
-            z.fmul_m(g::<f32>(0x858FA0).read()).fadd_m(g::<f32>(0x858CA0).read()).fmul_m(bz)
+            z.fmul_m(TWO_AND_A_HALF.get()).fadd_m(g::<f32>(0x858CA0).read()).fmul_m(bz)
         };
         RpHAnimBlendInterpFrame::from(kf).t().z().write(v.fadd_m(RpHAnimBlendInterpFrame::from(kf).t().z().read()).to_f32());
     }

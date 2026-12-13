@@ -24,6 +24,7 @@ use sa_core::field::gf;
 use crate::views::AeVehicleAudioEntity;
 use crate::data::{CRZ_COUNT_LIMIT, ONE_THOUSANDTH, ZERO_POINT_ZERO_ZERO_ONE_FIVE, ONE_TWENTIETH, ONE_FIFTH_8CBD38, MINUS_ONE_THOUSANDTH, WHEEL_SPIN_THRESHOLD};
 use sa_core::timer::TIME_MS;
+use sa_core::rdata::ZERO;
 
 struct Ctx {
     this: GPtr<u8>,
@@ -180,7 +181,7 @@ impl AeVehicleAudioEntity {
         let abs = x(rd::<f32>(p, 0x1C)).fabs();
         wr::<f32>(p, 0x24, abs.to_f32());
         let one = X87::from_f32(gf(0x858624));
-        let zero = X87::from_f32(gf(0x858B50));
+        let zero = X87::from_f32(ZERO.get());
         let mut r = abs.fdiv_m(rd::<f32>(tr, 0x58));
         if !one.fcom(r).test_parity(0x05) {
             // 1 < r

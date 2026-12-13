@@ -183,6 +183,8 @@ use sa_world::views::NodeAddress;
 use sa_stream::views::ColSphere;
 use crate::views::TaskComplexFollowNodeRouteFlags;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ZERO;
+use sa_core::gameinit::THE_PATHS;
 
 /// `fcomp` + `fnstsw` + `test ah, 0x41` + `jne` (taken unless ST0 > m).
 fn gt(a: X87, b: X87) -> bool {
@@ -729,8 +731,6 @@ impl TaskComplexFollowNodeRoute {
     }
 }
 
-/// `ThePaths` (`CPathFind`, 0x96F050)
-const THE_PATHS: usize = 0x96F050;
 /// `ThePaths.m_pPathNodes[area]` (0x96F854)
 const PATH_NODES: usize = 0x96F854;
 
@@ -857,7 +857,7 @@ impl TaskComplexWander {
         wr::<u32>(last, 0, rd::<u32>(cur, 0));
         cur_node_address.area_id().write(0xFFFF);
         let p = ent_pos(ped.into());
-        path_find_next_node_wandering(GPtr::from_addr(THE_PATHS), 1, rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8), last, cur, dir, out_dir);
+        path_find_next_node_wandering(THE_PATHS.ptr().cast(), 1, rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8), last, cur, dir, out_dir);
     }
 
     /// `CTaskComplexWander::ValidNodes()` (0x669F30, `ret`): 1 when both node addresses (+0x18 last, +0x1C
@@ -881,7 +881,7 @@ impl TaskComplexWander {
         let vector = Vector::from(out);
         let seed = u32::from(ped.random_seed().read());
         let mut l = [0u32; 3];
-        let r = path_take_width_into_account_for_wandering(GPtr::from_addr(THE_PATHS), buf(&mut l), rd::<u32>(node, 0), seed);
+        let r = path_take_width_into_account_for_wandering(THE_PATHS.ptr().cast(), buf(&mut l), rd::<u32>(node, 0), seed);
         for o in [0, 4, 8] {
             wr::<u32>(out, o, rd::<u32>(r, o));
         }
@@ -1266,7 +1266,7 @@ impl TaskComplexWander {
         if self.valid_nodes() as u8 == 0 {
             return new_scratch_head();
         }
-        let paths = GPtr::from_addr(THE_PATHS);
+        let paths = THE_PATHS.ptr().cast();
         if self.flags().read().bits() & 1 != 0 {
             if path_test_for_ped_traffic_light(paths, rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C)) != 0 {
                 return self.create_sub_task(ped, 0xE1);
@@ -1321,7 +1321,7 @@ impl TaskComplexWander {
     pub fn scan_for_blocked_node(self, ped: Ped, node: GPtr<u8>) -> u8 {
         let seed = u32::from(ped.random_seed().read());
         let mut w = [0u32; 3];
-        let r = path_take_width_into_account_for_wandering(GPtr::from_addr(THE_PATHS), buf(&mut w), rd::<u32>(node, 0), seed);
+        let r = path_take_width_into_account_for_wandering(THE_PATHS.ptr().cast(), buf(&mut w), rd::<u32>(node, 0), seed);
         let mut v = [0u32; 3];
         let vp = buf(&mut v);
         wr::<u32>(vp, 0, rd::<u32>(r, 0));
@@ -2312,7 +2312,6 @@ impl TaskComplexAvoidOtherPedWhileWandering {
 const K_AVOID_SPHERE_MARGIN: usize = 0x86FCC0;
 /// 1.0 (0x858624) and 0.0 (0x858B50)
 const K_AVOID_ONE: usize = 0x858624;
-const K_AVOID_ZERO: usize = 0x858B50;
 
 use sa_world::world::common::entity_pos as avoid_entity_pos;
 
@@ -2343,7 +2342,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         }
         let inv = X87::from_i32(count).fdivr_m(g::<f32>(K_AVOID_ONE).read());
         let mut centre = [x(sum[0]).fmul(inv).to_f32(), x(sum[1]).fmul(inv).to_f32(), x(sum[2]).fmul(inv).to_f32()];
-        let mut max = x(g::<f32>(K_AVOID_ZERO).read());
+        let mut max = x(ZERO.get());
         for i in 0..16isize {
             let e = rd::<GPtr<u8>>(peds, 4 * i);
             if e.is_null() {
@@ -2387,8 +2386,6 @@ orig! {
     fn node_route_reverse(r: GPtr<u8>) = thiscall 0x667900 => unported;
 }
 
-/// `ThePaths` (0x96F050)
-const THE_PATHS_PN: usize = 0x96F050;
 /// `ThePaths.m_pPathNodes[area]` (0x96F854)
 const ROUTE_PATH_NODES: usize = 0x96F854;
 /// `CPathFind` the last node address `ComputeRoute` used (0x8A5F44)
@@ -2456,7 +2453,7 @@ impl TaskComplexFollowNodeRoute {
         }
         let target = self.ptr().byte_add(0xC);
         let max_dist = || PedIntelligence::from(ped.intelligence().read()).follow_node_threshold_distance().read().to_bits();
-        let paths = GPtr::from_addr(THE_PATHS_PN);
+        let paths = THE_PATHS.ptr().cast();
         let md = max_dist();
         if self.can_go_straight_there(ped, avoid_entity_pos(ped.into()), target, md) == 0 {
             path_find_compute_route(paths, 1, avoid_entity_pos(ped.into()), target, self.ptr().byte_add(0x28), self.node_route().read());

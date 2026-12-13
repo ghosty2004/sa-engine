@@ -38,6 +38,9 @@ use sa_core::bindings::get_first_atomic;
 use sa_core::bindings::rp_hanim_hierarchy_get_matrix_array as hanim_hierarchy_get_matrix_array;
 use sa_core::bindings::rp_hanim_id_get_index as hanim_id_get_index;
 use sa_core::bindings::rp_skin_geometry_get_skin;
+use sa_core::shared_globals::CUTSCENE_RUNNING;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::shared_globals::THE_TEXT;
 orig! {
     /// `CCutsceneMgr::LoadCutsceneData_loading()` (0x5B11C0)
     fn call_load_cutscene_data_loading() = cdecl 0x5B11C0 => crate::cutscene_update::cutscene_load_cutscene_data_loading;
@@ -64,7 +67,6 @@ const K_TRANS: usize = 0x85C6D4;
 const OFFSET: usize = 0xBC4034;
 const LOAD_STATUS: usize = 0xB5F84C;
 const PLAY_STATUS: usize = 0xBC3FE0;
-const RUNNING: usize = 0xB5F851;
 const TIMER: usize = 0xBC3F08;
 const NAME: usize = 0xBC3F0C;
 const DATA_FILE_LOADED: usize = 0xBC4006;
@@ -87,9 +89,7 @@ const OBJS: u32 = 0xBC3F18;
 /// `AudioEngine` (0xB6BC90), `TheText` (0xC1B340), `TheCamera` (0xB6F028), active cam (u8 0xB6F081), cam mode (u16
 /// 0xB6F1A8 + 0x238 * active)
 const AUDIO_ENGINE: usize = 0xB6BC90;
-const THE_TEXT: usize = 0xC1B340;
 const THE_CAMERA: usize = 0xB6F028;
-const ACTIVE_CAM: usize = 0xB6F081;
 const CAM_MODE: u32 = 0xB6F1A8;
 /// `CPad` skip flags written when the skip button finishes the cutscene (0xBAAD40, 0xB5F854)
 const SKIP_A: usize = 0xBAAD40;
@@ -142,7 +142,7 @@ pub fn cutscene_update_overlay() {
         4 => ps.write(0),
         _ => {}
     }
-    if gu8(RUNNING).read() == 0 {
+    if CUTSCENE_RUNNING.get() == 0 {
         return;
     }
     let tm = GPtr::<f32>::from_addr(TIMER);
@@ -175,7 +175,7 @@ pub fn cutscene_update_overlay() {
     }
     let curr = gu32(TEXT_CURR).read();
     if (curr as i32) < gu32(TEXT_COUNT).read() as i32 && t > gu32((TEXT_START + curr * 4) as usize).read() {
-        let text = text_get(GPtr::from_addr(THE_TEXT), GPtr::from_addr((TEXT_KEYS + curr * 8) as usize));
+        let text = text_get(THE_TEXT.ptr().cast(), GPtr::from_addr((TEXT_KEYS + curr * 8) as usize));
         let c = gu32(TEXT_CURR).read();
         messages_add_message_jump(text, gu32((TEXT_DURATION + c * 4) as usize).read(), 1, 1);
         gu32(TEXT_CURR).write(gu32(TEXT_CURR).read().wrapping_add(1));
@@ -193,7 +193,7 @@ pub fn cutscene_update_overlay() {
     if gu8(DATA_FILE_LOADED).read() == 0 || crt_stricmp(GPtr::from_addr(NAME), GPtr::from_addr(FINALE)) == 0 {
         return;
     }
-    let active = u32::from(gu8(ACTIVE_CAM).read());
+    let active = u32::from(CAMERA_ACTIVE_CAM.get());
     if GPtr::<u16>::from_addr((CAM_MODE + active * 0x238) as usize).read() != 0x11 || gu32(LOAD_STATUS).read() != 2 {
         return;
     }
@@ -306,7 +306,7 @@ pub fn cutscene_setup_cutscene_to_start() {
     timer_update();
     timer_update();
     gu32(TIMER).write(0);
-    gu8(RUNNING).write(1);
+    CUTSCENE_RUNNING.set(1);
 }
 
 /// Cutscene models: count (0xBC3FE8), model ids (0xBC31C0), "no new object" flags (0xBC2A34), animation names

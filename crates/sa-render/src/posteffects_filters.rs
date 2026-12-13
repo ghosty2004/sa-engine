@@ -19,6 +19,9 @@ use sa_rwcore::bindings::rw_raster_unlock;
 use crate::posteffects::BACK_BUFFER_VERTICES;
 use sa_core::light::IR_HEAT_OBJECT_COL;
 use sa_core::rdata;
+use sa_core::rdata::ZERO;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -45,14 +48,9 @@ orig! {
 
 /// `CPostEffects::m_bDarknessFilter` (byte 0xC402C4), `m_DarknessFilterAlpha` (0x8D5204) and its default (0x8D50F4).
 const DARKNESS_FILTER: usize = 0xC4_02C4;
-/// `RsGlobal.maximumWidth` / `maximumHeight` (0xC17044 / 0xC17048).
-const SCREEN_W: usize = 0xC1_7044;
-const SCREEN_H: usize = 0xC1_7048;
 /// `CTimer::ms_fTimeStep` (0xB7CB5C), `m_FrameCounter` (0xB7CB84).
 const TIME_STEP: usize = 0xB7_CB5C;
 const FRAME_COUNTER: usize = 0xB7_CB84;
-/// The 0.0 / 1.0 constants (0x858B50 / 0x858624).
-const K_ZERO: usize = 0x85_8B50;
 const K_ONE: usize = 0x85_8624;
 
 fn gf(a: usize) -> f32 {
@@ -74,7 +72,7 @@ fn fild_f32(a: usize) -> u32 {
        expect = "D9 44 24 04 D8 1D 50 8B 85 00", route = "L2", hazards = "none")]
 pub fn set_speed_fx_manual_speed_current_frame(v: f32) {
     let cell = SPEED_FX_MANUAL.ptr().cast::<f32>();
-    if !jp(x(v), x(gf(K_ZERO)), 5) {
+    if !jp(x(v), x(gf(ZERO.ptr().addr())), 5) {
         cell.write(0.0);
     } else if !x(v).fcom(x(gf(K_ONE))).test_any(0x41) {
         cell.write(1.0);
@@ -106,7 +104,7 @@ pub fn script_darkness_filter_switch(on: u32, alpha: i32) {
 pub fn darkness_filter(alpha: u32) {
     im_render_states_store();
     rs_set_immediate();
-    draw_quad(0, 0, fild_f32(SCREEN_W), fild_f32(SCREEN_H), 0, 0, 0, alpha, 0);
+    draw_quad(0, 0, fild_f32(RS_MAXIMUM_WIDTH.ptr().addr()), fild_f32(RS_MAXIMUM_HEIGHT.ptr().addr()), 0, 0, 0, alpha, 0);
     rs_restore();
 }
 
@@ -119,10 +117,10 @@ pub fn darkness_filter(alpha: u32) {
 pub fn night_vision(_col: u32) {
     let flash = NIGHT_VISION_SWITCH_ON_FX_COUNT.ptr();
     let raster = gu(0xC4_0158);
-    if !x(flash.read()).fcom(x(gf(K_ZERO))).test_any(0x41) {
+    if !x(flash.read()).fcom(x(gf(ZERO.ptr().addr()))).test_any(0x41) {
         let v = x(flash.read()).fsub_m(gf(TIME_STEP));
         flash.write(v.to_f32());
-        if !v.fcom(x(gf(K_ZERO))).test_parity(0x41) {
+        if !v.fcom(x(gf(ZERO.ptr().addr()))).test_parity(0x41) {
             flash.write(0.0);
         }
         im_render_states_store();
@@ -139,7 +137,7 @@ pub fn night_vision(_col: u32) {
     rs_set_immediate();
     rw_render_state_set(0xA, 1);
     rw_render_state_set(0xB, 3);
-    draw_quad(0, 0, fild_f32(SCREEN_W), fild_f32(SCREEN_H), 0x20, 0xFF, 0x20, 0xFF, 0);
+    draw_quad(0, 0, fild_f32(RS_MAXIMUM_WIDTH.ptr().addr()), fild_f32(RS_MAXIMUM_HEIGHT.ptr().addr()), 0x20, 0xFF, 0x20, 0xFF, 0);
     rs_restore();
 }
 
@@ -162,7 +160,7 @@ pub fn infrared_vision_store_and_set_lights_for_heat_objects(ped: GPtr<u8>) {
         let t = xi(d.wrapping_abs()).fmul_m(rdata::ONE_OVER_10000.get());
         let v = x(IR_HEAT_OBJECT_COL.ptr().cast::<f32>().read()).fsub(t);
         IR_HEAT_OBJECT_COL.ptr().cast::<f32>().write(v.to_f32());
-        if !v.fcom(x(gf(K_ZERO))).test_parity(5) {
+        if !v.fcom(x(gf(ZERO.ptr().addr()))).test_parity(5) {
             IR_HEAT_OBJECT_COL.ptr().cast::<u32>().write(0);
         }
         g::<u32>(0x8D_50C0).write(0);
@@ -196,11 +194,11 @@ pub fn cctv() {
     rs_camera_begin_update(cam.read());
     let mut y = 0i32;
     let n = ftol32({
-        let h = xi(g::<i32>(SCREEN_H).read()).fmul_m(rdata::ONE_OVER_448.get());
+        let h = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(rdata::ONE_OVER_448.get());
         h.fadd(h)
     });
     let step = n.wrapping_add(n);
-    let mut count = g::<i32>(SCREEN_H).read().wrapping_div(step);
+    let mut count = RS_MAXIMUM_HEIGHT.get().wrapping_div(step);
     rw_render_state_set(9, 1);
     rw_render_state_set(0xE, 0);
     rw_render_state_set(6, 1);
@@ -216,7 +214,7 @@ pub fn cctv() {
         while count > 0 {
             let col = CCTV_COLOUR.get();
             let b = u32::from(g::<u8>(0x8D_50FE).read());
-            draw_quad(0, xi(y).to_f32().to_bits(), fild_f32(SCREEN_W), h, col, (col >> 8) & 0xFF, b, 0xFF, gu(0xC4_02D8));
+            draw_quad(0, xi(y).to_f32().to_bits(), fild_f32(RS_MAXIMUM_WIDTH.ptr().addr()), h, col, (col >> 8) & 0xFF, b, 0xFF, gu(0xC4_02D8));
             y = y.wrapping_add(step);
             count -= 1;
         }
@@ -239,9 +237,9 @@ pub fn post_fog() {
     rs_set_immediate();
     rw_render_state_set(9, 2);
     let half = gf(0x85_8B8C);
-    let w = xi(g::<i32>(SCREEN_W).read());
+    let w = xi(RS_MAXIMUM_WIDTH.get());
     let l4 = x(half).fmul(w).to_f32();
-    let h = xi(g::<i32>(SCREEN_H).read());
+    let h = xi(RS_MAXIMUM_HEIGHT.get());
     let l0 = x(half).fmul(h).to_f32();
     let lc = w.fmul_m(rdata::TWO_THIRDS.get()).to_f32();
     let l8 = h.fmul_m(rdata::TWO_THIRDS.get()).to_f32();
@@ -253,7 +251,7 @@ pub fn post_fog() {
     if mag.fcom(x(rdata::SIX_HUNDREDTHS.get())).test_any(0x41) {
         let r = step.fsubr_m(radius.read());
         radius.write(r.to_f32());
-        if !jp(r, x(gf(K_ZERO)), 5) {
+        if !jp(r, x(gf(ZERO.ptr().addr())), 5) {
             radius.write(0.0);
         }
     } else {
@@ -336,14 +334,14 @@ pub fn infrared_vision(colour: u32, main: u32) {
         let v = xi(j).fmul_m(step);
         let two = v.fadd(v);
         let neg = v.fchs().to_f32().to_bits();
-        let h = xi(g::<i32>(SCREEN_H).read()).fadd(two).to_f32().to_bits();
-        let w = xi(g::<i32>(SCREEN_W).read()).fadd(two).to_f32().to_bits();
+        let h = xi(RS_MAXIMUM_HEIGHT.get()).fadd(two).to_f32().to_bits();
+        let w = xi(RS_MAXIMUM_WIDTH.get()).fadd(two).to_f32().to_bits();
         draw_quad(neg, neg, w, h, r, gg, b, 0xFF, gu(0xC4_0158));
     }
     set_default_uvs();
     rw_render_state_set(0xA, 1);
     rw_render_state_set(0xB, 3);
-    draw_quad(0, 0, fild_f32(SCREEN_W), fild_f32(SCREEN_H), 0xFF, 0x40, 0xFF, 0xFF, 0);
+    draw_quad(0, 0, fild_f32(RS_MAXIMUM_WIDTH.ptr().addr()), fild_f32(RS_MAXIMUM_HEIGHT.ptr().addr()), 0xFF, 0x40, 0xFF, 0xFF, 0);
     rs_restore();
     set_filter_main_colour(raster, main);
 }
@@ -425,11 +423,11 @@ pub fn grain(strength: u32, update: u32) {
     rw_render_state_set(2, 1);
     rw_render_state_set(9, 2);
     let mut ux = x(rdata::ONE_AND_A_HALF.get());
-    if g::<i32>(SCREEN_W).read() > 0x280 {
-        ux = xi(g::<i32>(SCREEN_W).read()).fmul_m(rdata::ONE_OVER_640.get()).fmul_m(rdata::ONE_AND_A_HALF.get());
+    if RS_MAXIMUM_WIDTH.get() > 0x280 {
+        ux = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(rdata::ONE_OVER_640.get()).fmul_m(rdata::ONE_AND_A_HALF.get());
     }
-    let h = fild_f32(SCREEN_H);
-    let w = fild_f32(SCREEN_W);
+    let h = fild_f32(RS_MAXIMUM_HEIGHT.ptr().addr());
+    let w = fild_f32(RS_MAXIMUM_WIDTH.ptr().addr());
     let uy = x(f32::from_bits(h)).fdiv_m(f32::from_bits(w)).fmul(ux).to_f32().to_bits();
     let ux = ux.to_f32().to_bits();
     for (a, v) in [(0xC4_01EC, 0), (0xC4_01F0, 0), (0xC4_020C, 0), (0xC4_0224, 0), (0xC4_0244, uy), (0xC4_0208, ux),

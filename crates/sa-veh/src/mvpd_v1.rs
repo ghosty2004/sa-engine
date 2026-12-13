@@ -27,6 +27,7 @@ use sa_world::bindings::multiply3x3;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::physical_get_speed as get_speed;
+use sa_core::shared_globals::REPLAY_MODE;
 
 const TIME_STEP: usize = 0xB7_CB5C;
 const WHEEL_FRICTION: usize = 0xC2_B9CC;
@@ -546,7 +547,7 @@ impl Automobile {
                 .fabs(),
         );
         let model = self.model_index().read();
-        let mut loops: i32 = if model == 0x1B0 && gb(0xA4_3088) != 1 { 3 } else { 1 };
+        let mut loops: i32 = if model == 0x1B0 && REPLAY_MODE.get() != 1 { 3 } else { 1 };
         let mut cp = [CVector::default(); 4];
         let mut dir = [CVector::default(); 4];
         let mut cs = [CVector::default(); 4];

@@ -28,6 +28,7 @@ use crate::bindings::go_to_point_update_point;
 use crate::bindings::intel_get_move_state_from_go_to_task;
 use sa_world::bindings::vector_add_assign;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -35,8 +36,6 @@ orig! {
     fn v_task_make_abortable(t: GPtr<u8>, p: GPtr<u8>, prio: u32, e: u32) -> u8 = thiscall vslot 0x18 => unported;
 }
 
-/// 0.0f (0x858B50), 2.0f (0x858CA0), 0.0625f (0x858620), 0.0125f (0x85A5C4), 4.0f (0x858B90)
-const K_ZERO: usize = 0x858B50;
 const K_TWO: usize = 0x858CA0;
 const K_QUARTER_SQ: usize = 0x858620;
 const K_SPEED_STEP: usize = 0x85A5C4;
@@ -158,7 +157,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                     .fchs()
                     .to_f32();
                 let v = X87::from_f64_exact(vector_dot_product(ped_pos, fwd).to_f64()).fadd_m(neg);
-                if !v.fcom(X87::from_f32(kf(K_ZERO))).test_parity(5) {
+                if !v.fcom(X87::from_f32(ZERO.get())).test_parity(5) {
                     let m2 = X87::from_f64_exact(vector_magnitude_sqr(diff.cast::<u8>()).to_f64()).to_f32();
                     if !ped_walk.is_null() {
                         if !X87::from_f32(m2).fcom(X87::from_f32(kf(K_TWO))).test_parity(5) {

@@ -9,6 +9,8 @@ use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, rand_at, rd, wr, x, xi};
 use sa_world::views::AutoPilot;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::FIRE_MANAGER;
 
 
 /// Globals owned by this module: none.
@@ -517,7 +519,7 @@ pub fn remove_cars_if_the_pool_gets_full() {
         }
         let p = entity_pos(veh);
         let cm = sa_world::world::common::CAM_ENTITY.get();
-        let c: GPtr<f32> = if cm.is_null() { g(0xB6F02C) } else { cm.byte_add(0x30).cast() };
+        let c: GPtr<f32> = if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30).cast() };
         let dx = x(c.read()).fsub_m(p.read());
         let dy = x(c.wrapping_index(1).read()).fsub_m(p.wrapping_index(1).read());
         let dz = x(c.wrapping_index(2).read()).fsub_m(p.wrapping_index(2).read());
@@ -721,12 +723,12 @@ pub fn generate_emergency_services_car() {
     if c(0x9690AC) != 0 {
         return;
     }
-    if (fire_get_num_of_non_script_fires(g(0xB71F80)) as u16) < 3 {
+    if (fire_get_num_of_non_script_fires(FIRE_MANAGER.ptr().cast()) as u16) < 3 {
         stream_fire_engine_and_fireman(0);
         return;
     }
     let pos = find_player_coors(GPtr::from_raw(v.as_mut_ptr()), -1);
-    let fire = fire_find_nearest_fire(g(0xB71F80), pos.cast::<u8>(), 1, 1);
+    let fire = fire_find_nearest_fire(FIRE_MANAGER.ptr().cast(), pos.cast::<u8>(), 1, 1);
     if fire.is_null() || stream_fire_engine_and_fireman(1) == 0 {
         return;
     }

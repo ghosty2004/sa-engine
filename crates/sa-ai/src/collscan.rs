@@ -17,6 +17,8 @@ use sa_core::orig;
 
 use crate::common::*;
 use crate::bindings::compute_ped_hit_side;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::PI;
 
 sa_core::globals! {
     list GLOBALS;
@@ -122,7 +124,7 @@ fn standing_push(v: GPtr<u8>, d: f32) -> Option<X87> {
     let a = x(rd::<f32>(v, 0xE4)).fmul_m(rd::<f32>(v, 0x554));
     let b = x(rd::<f32>(v, 0xE0)).fmul_m(rd::<f32>(v, 0x550));
     let t = a.fadd(b);
-    if t.fcom(cf(0x858B50)).test_parity(5) {
+    if t.fcom(X87::from_f32(ZERO.get())).test_parity(5) {
         return None;
     }
     Some(t.fmul_m(rd::<f32>(v, 0x8C)).fadd_m(d))
@@ -190,13 +192,13 @@ fn vehicle_hits_player(v: GPtr<u8>, other: GPtr<u8>, sp: f32, d: f32) {
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(local(&mut dir)));
     let mv = other.byte_add(0x44);
     let ad = x(f32::from_bits(diff.to_bits() & 0x7FFF_FFFF));
-    let front = !ad.fcom(x(box_ang)).test_parity(5) || !ad.fcom(cf(0x858CB8).fsub_m(box_ang)).test_any(0x41);
+    let front = !ad.fcom(x(box_ang)).test_parity(5) || !ad.fcom(X87::from_f32(PI.get()).fsub_m(box_ang)).test_any(0x41);
     let dot = if front {
         x(fv(&dir, 1))
             .fmul_m(rd::<f32>(mv, 4))
             .fadd(x(fv(&dir, 2)).fmul_m(rd::<f32>(mv, 8)))
             .fadd(x(fv(&dir, 0)).fmul_m(rd::<f32>(mv, 0)))
-    } else if !x(diff).fcom(cf(0x858B50)).test_any(0x41) {
+    } else if !x(diff).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
         let mut s = [0u32; 3];
         let r = vector_scale(local(&mut s), f32::from_bits(0xBF80_0000), rd::<GPtr<u8>>(other, 0x14));
         X87::from_f64_exact(vector_dot_product(r, mv).to_f64())
@@ -240,7 +242,7 @@ fn vehicle_collision(this: GPtr<u8>, v: GPtr<u8>, other: GPtr<u8>, group: GPtr<u
         if rd::<u8>(v, 0x46C) & 1 != 0
             && let Some(d2) = standing_push(v, d)
         {
-            d = if cf(0x858B50).fcom(d2).test_any(0x41) { f32_of(d2) } else { 0.0 };
+            d = if X87::from_f32(ZERO.get()).fcom(d2).test_any(0x41) { f32_of(d2) } else { 0.0 };
         }
         if ped_is_player(v) != 0 {
             vehicle_hits_player(v, other, sp, d);
@@ -439,7 +441,7 @@ fn balaclava_sound(v: GPtr<u8>) {
         };
         range = f32_of(r).to_bits();
         SCAN_LAST_BUMP_SOUND.set(t);
-        if r.fcom(cf(0x858B50)).test_any(0x41) {
+        if r.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             return;
         }
     }
@@ -467,7 +469,7 @@ fn balaclava_sound(v: GPtr<u8>) {
 #[sa_core::native(addr = 0x604500, conv = thiscall, name = "CCollisionEventScanner::ScanForCollisionEvents")]
 pub fn scan_for_collision_events(this: GPtr<u8>, v: GPtr<u8>, group: GPtr<u8>) {
     let collision_event_scanner = CollisionEventScanner::from(this);
-    if !rd::<GPtr<u8>>(v, 0xDC).is_null() && x(rd::<f32>(v, 0xD8)).fcom(cf(0x858B50)).test_parity(0x44) {
+    if !rd::<GPtr<u8>>(v, 0xDC).is_null() && x(rd::<f32>(v, 0xD8)).fcom(X87::from_f32(ZERO.get())).test_parity(0x44) {
         let task = tm_get_simplest_active_task(rd::<GPtr<u8>>(v, 0x47C).byte_add(4));
         let ms = if !task.is_null() && task_is_go_to_task(task) != 0 {
             rd::<u32>(task, 8)

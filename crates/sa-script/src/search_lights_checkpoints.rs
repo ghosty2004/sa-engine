@@ -27,6 +27,7 @@ use sa_world::bindings::get_actual_script_thing_index;
 use sa_world::bindings::heli_search_light_cone;
 use sa_world::bindings::multiply3x3;
 use crate::bindings::get_new_unique_script_thing_index;
+use sa_core::rdata::HALF;
 orig! {
     /// `CCheckpoints::DeleteCP(uint32 id, uint16 type)` (0x722FC0, cdecl)
     fn checkpoints_delete_cp(id: u32, ty: u32) = cdecl 0x722FC0 => unported;
@@ -46,8 +47,6 @@ const SEARCH_LIGHT_SIZE: usize = 0x7C;
 const NUM_SEARCH_LIGHTS: usize = 0xA9_0830;
 const CHECKPOINTS: usize = 0xA4_4070;
 const NUM_CHECKPOINTS: usize = 0xA4_4068;
-/// `.rdata`: 0.5 (0x858B8C), -100.0 (0x859014), 2.0 (0x858CA0)
-const K_HALF: usize = 0x85_8B8C;
 const K_MINUS_100: usize = 0x85_9014;
 const K_TWO: usize = 0x85_8CA0;
 const ONE: u32 = 0x3F80_0000;
@@ -95,8 +94,8 @@ pub fn highlight_important_area(id: u32, x1: f32, y1: f32, x2: f32, y2: f32, z: 
     let xf = X87::from_f32;
     let (min_x, max_x) = if !xf(x1).fcom(xf(x2)).test_any(0x41) { (x2, x1) } else { (x1, x2) };
     let (min_y, max_y) = if !xf(y1).fcom(xf(y2)).test_any(0x41) { (y2, y1) } else { (y1, y2) };
-    let cx = xf(max_x).fadd_m(min_x).fmul_m(kf(K_HALF)).to_f32();
-    let cy = xf(max_y).fadd_m(min_y).fmul_m(kf(K_HALF)).to_f32();
+    let cx = xf(max_x).fadd_m(min_x).fmul_m(kf(HALF.ptr().addr())).to_f32();
+    let cy = xf(max_y).fadd_m(min_y).fmul_m(kf(HALF.ptr().addr())).to_f32();
     let cz = if xf(z).fcom(xf(kf(K_MINUS_100))).test_parity(0x41) {
         z
     } else {
@@ -133,7 +132,7 @@ pub fn highlight_important_angled_area(id: u32, x1: u32, y1: u32, x2: u32, y2: u
     y4: u32, z: u32) {
     let xf = X87::from_f32;
     let f = f32::from_bits;
-    let half = kf(K_HALF);
+    let half = kf(HALF.ptr().addr());
     let mid = |a: u32, b: u32| xf(f(a)).fadd_m(f(b)).fmul_m(half);
     let a = mid(x1, x2);
     let (mut min_x, mut max_x) = (a.to_f32(), a.to_f32());

@@ -39,6 +39,7 @@ use sa_core::bindings::matrix_set_translate;
 use sa_world::bindings::report_weapon_event as audio_report_weapon_event;
 use sa_world::bindings::set_entity_blip as radar_set_entity_blip;
 use sa_stream::bindings::col_model_allocate_data;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 orig! {
     /// `CProjectile::CProjectile(int32 model)` (0x5A4030, thiscall)
     fn projectile_ctor(p: GPtr<u8>, model: i32) -> GPtr<u8> = thiscall 0x5A4030 => unported;
@@ -187,7 +188,7 @@ impl ProjectileInfo {
                     mp.pos().z().write(oz);
                     sp = st0(vector_magnitude(GPtr::<u8>::cast::<u32>(creator.move_speed().ptr()))).fadd_m(sp).to_f32();
                 } else if t == 3 && ped_is_player(creator.ptr()) != 0 {
-                    let off = usize::from(g::<u8>(0xB6_F081).read()) * 0x238;
+                    let off = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
                     let front: [f32; 3] = g::<[f32; 3]>(0xB6_F32C + off).read();
                     let up: [f32; 3] = g::<[f32; 3]>(0xB6_F350 + off).read();
                     let mut out = [0f32; 3];

@@ -47,6 +47,7 @@ use sa_core::bindings::time_cycle_stop_extra_colour;
 use sa_core::bindings::request_special_model as streaming_request_special_model;
 use sa_core::bindings::streaming_request_model;
 use sa_core::bindings::crt_new_821195 as operator_new;
+use sa_core::rdata::FORMAT_INT;
 orig! {
     /// `FindCutsceneAudioTrackId(const char*)` (0x5AFA50), AX (the caller pushes all of EAX)
     fn find_cutscene_audio_track_id(name: GPtr<u8>) -> u32 = cdecl 0x5AFA50 => crate::cutscene::find_cutscene_audio_track_id;
@@ -138,7 +139,6 @@ const S_SECTIONS: [(usize, usize); 8] = [
     (0x868A04, 8),
 ];
 const S_OFFSET: usize = 0x8689FC;
-const S_D: usize = 0x859508;
 const S_FFF: usize = 0x8689F0;
 const S_SPACE_COMMA: usize = 0x8689EC;
 const S_DDS: usize = 0x8689E0;
@@ -402,7 +402,7 @@ fn parse(buf: GPtr<u8>) -> bool {
             7 => section_peffect(line),
             8 if !extra_set => {
                 let mut v = 0i32;
-                sscanf1(line, gp(S_D), GPtr::from_raw(&mut v).cast());
+                sscanf1(line, FORMAT_INT.ptr().cast(), GPtr::from_raw(&mut v).cast());
                 if v != 0 {
                     time_cycle_start_extra_colour((v - 1) as u32, 0);
                     extra_set = true;
@@ -448,7 +448,7 @@ fn section_info(line: GPtr<u8>) {
 fn section_model(line: GPtr<u8>) {
     let delim = gp(S_SPACE_COMMA);
     let mut id = 0u32;
-    sscanf1(crt_strtok(line, delim), gp(S_D), GPtr::from_raw(&mut id).cast());
+    sscanf1(crt_strtok(line, delim), FORMAT_INT.ptr().cast(), GPtr::from_raw(&mut id).cast());
     let mut obj_buf = [0u8; 0x400];
     let obj = lb(&mut obj_buf);
     copy_str(obj, crt_strtok(GPtr::NULL, delim));

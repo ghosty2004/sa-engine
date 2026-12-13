@@ -14,6 +14,8 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::views::Entity;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -264,7 +266,7 @@ impl TaskGangHasslePed {
         let r1 = at_site(0x6643AD, rand);
         let hi = self.rnd_max().read();
         let lo = self.rnd_min().read();
-        let k = xi(r1).fmul_m(c(0x858C7C));
+        let k = xi(r1).fmul_m(ONE_OVER_32767.get());
         let radius = f32_of(k.fdouble().fadd_m(c(0x858B3C)));
         let r2 = at_site(0x6643D2, rand) & 0xFFFF;
         let now = sa_core::timer::TIME_MS.get();
@@ -643,7 +645,7 @@ impl TaskComplexGangFollower {
                 GPtr::NULL
             } else {
                 let c30 = g::<u32>(0x86FC30).read();
-                let r = x(c(0x86FC2C)).fmul_m(c(0x858B8C));
+                let r = x(c(0x86FC2C)).fmul_m(HALF.get());
                 let c830 = g::<u32>(0x86F830).read();
                 seek_entity_xy_offset_ctor(
                     mem,

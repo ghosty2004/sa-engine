@@ -23,6 +23,7 @@ use sa_world::world::cworld::IGNORE_ENTITY;
 
 use crate::common::{active_cam, f32_of, g, jne, jp, k, rd, the_camera, wr, x, xi};
 use sa_stream::views::ColModel;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 
 sa_core::globals! {
     list GLOBALS;
@@ -80,7 +81,6 @@ const K_HELI_UP: usize = 0x8CC53C;
 
 /// `TheCamera` fields / CCamera statics used here.
 const CAR_ZOOM: usize = 0xB6F0DC;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 /// `CPad::NewMouseControllerState.m_AmountMoved` x / y
 const MOUSE_MOVED_X: usize = 0xB73424;
 const MOUSE_MOVED_Y: usize = 0xB73428;
@@ -649,8 +649,8 @@ impl Cam {
             let moved = jp(x(mx2), zero, 0x44) || jp(x(my2), zero, 0x44);
             if moved && (rd::<u16>(pad, 0x2C) != 0 || en == 0) {
                 let gg = x(fov()).fmul_m(K_0_0125.get());
-                lv = f32_of(x(my2).fmul(gg).fmul_m(d(MOUSE_ACCEL_HORZNTL)));
-                let h = x(mx2).fmul(gg).fmul_m(d(MOUSE_ACCEL_HORZNTL));
+                lv = f32_of(x(my2).fmul(gg).fmul_m(MOUSE_ACCEL_HORZNTL.get()));
+                let h = x(mx2).fmul(gg).fmul_m(MOUSE_ACCEL_HORZNTL.get());
                 self.beta_speed().write(0.0);
                 self.alpha_speed().write(0.0);
                 lh2 = f32_of(h);

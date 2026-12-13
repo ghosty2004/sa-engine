@@ -10,6 +10,8 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
 use crate::common::{g, x};
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::shared_globals::THE_TEXT;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -337,15 +339,13 @@ orig! {
     pub fn hud_colours_dtor(this: GPtr<u8>) = thiscall 0x58FD90 => crate::statics2::hud_colours_dtor_native;
 }
 
-/// `TheText` (0xC1B340)
-const THE_TEXT: usize = 0xC1B340;
 /// `CSprite2d::~CSprite2d()` (0x7281E0)
 const SPRITE2D_DTOR: u32 = 0x7281E0;
 
 /// `__init_TheText` (0x853460): `TheText.CText()`, `atexit(__dtor_TheText)`.
 #[hook(addr = 0x853460, conv = cdecl, name = "__init_TheText", expect = "B9 40 B3 C1 00")]
 pub fn init_the_text() {
-    text_ctor(g(THE_TEXT));
+    text_ctor(THE_TEXT.ptr().cast());
     atexit(0x856A00);
 }
 
@@ -364,13 +364,13 @@ pub fn init_854db0() {
 /// `__dtor_TheText` (0x856A00): `mov ecx, TheText; jmp CText::~CText`.
 #[hook(addr = 0x856A00, conv = cdecl, name = "__dtor_TheText", expect = "B9 40 B3 C1 00")]
 pub fn dtor_the_text() {
-    text_dtor(g(THE_TEXT));
+    text_dtor(THE_TEXT.ptr().cast());
 }
 
 /// `__dtor_FrontEndMenuManager` (0x856560): `FrontEndMenuManager.~CMenuManager()` (tail jump).
 #[hook(addr = 0x856560, conv = cdecl, name = "__dtor_FrontEndMenuManager", expect = "B9 48 67 BA 00")]
 pub fn dtor_front_end_menu_manager() {
-    menu_manager_dtor(g(0xBA6748));
+    menu_manager_dtor(FRONT_END_MENU_MANAGER.ptr().cast());
 }
 
 /// `__dtor_HudColour` (0x8565D0): `HudColour.~CHudColours()` (tail jump).

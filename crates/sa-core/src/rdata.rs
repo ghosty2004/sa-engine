@@ -249,6 +249,9 @@ crate::globals! {
     pub static STR_PARTICLE @ 0x85C648: [u8; 9] = *b"particle\0";
     pub static MODE_WRITE_BINARY @ 0x860ADC: [u8; 3] = *b"wb\0";
     pub static TEX_ROADSIGN_FONT @ 0x872590: [u8; 13] = *b"roadsignfont\0";
+    pub static ONE_HUNDRED_TWENTY_FIVE @ 0x865038: f32 = 125.0;
+    pub static NINE_THOUSAND @ 0x872C30: f32 = 9000.0;
+    pub static ZERO_POINT_017453216 @ 0x872C60: f32 = 0.017453216;
 }
 
 crate::globals! {

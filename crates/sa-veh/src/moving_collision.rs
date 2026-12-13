@@ -26,6 +26,7 @@ use sa_core::mem::GPtr;
 use sa_stream::bindings::ped_is_player;
 use sa_world::world::gamelogic::GAME_STATE;
 use sa_world::views::Vehicle;
+use sa_core::rdata::ZERO;
 
 orig! {
     fn remove_triangle_planes(cm: GPtr<u8>) = cdecl 0x4185A0 => unported;
@@ -100,7 +101,7 @@ fn has_misc(m: u16) -> bool {
 pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
     let automobile = Automobile::from(this);
     let angle = f32::from_bits(angle_bits);
-    let zero = x(gf(0x85_8B50));
+    let zero = x(ZERO.get());
     let mut pad = GPtr::<u8>::NULL;
     let model = automobile.model_index().read();
     if has_misc(model) {

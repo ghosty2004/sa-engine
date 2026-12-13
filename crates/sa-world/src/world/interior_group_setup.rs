@@ -61,12 +61,11 @@ orig! {
 
 /// `1 / 32768` (0x858B14), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8).
 use super::interior_shop_furnishing::INV_32768;
+use sa_core::gameinit::THE_PATHS;
 const MODEL_INFOS: usize = 0xA9_B0C8;
 
 use super::interior_shop_furnishing::rand_scaled;
 
-/// `ThePaths` (0x96F050), `ThePaths.m_pPathNodes[area]` (0x96F854).
-const THE_PATHS: usize = 0x96_F050;
 const PATH_NODES: usize = 0x96_F854;
 /// `0.125` (0x858C48), `9.0` (0x85EED4), `3.0` (0x858B3C), `1e9` (0x858FEC).
 const F_0_125: f32 = 0.125;
@@ -76,14 +75,15 @@ const F_1E9: f32 = f32::from_bits(0x4E6E_6B28);
 
 use sa_core::field::ptr_of as p;
 
-fn paths() -> GPtr<u8> {
-    g(THE_PATHS)
+/// `ThePaths`.
+pub fn the_paths() -> GPtr<u8> {
+    THE_PATHS.ptr().cast()
 }
 
 /// `AddNodeToNewInterior(&out, pos, flag, -1 x6)`, the node address dword.
 fn add_node(pos: GPtr<u8>, flag: u32) -> u32 {
     let mut out: u32 = 0;
-    let r = add_node_to_new_interior(paths(), p(&mut out), rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8), flag,
+    let r = add_node_to_new_interior(the_paths(), p(&mut out), rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8), flag,
                                      -1, -1, -1, -1, -1, -1);
     rd::<u32>(r, 0)
 }
@@ -118,7 +118,7 @@ fn side(group: GPtr<u8>, it: GPtr<u8>, inner: isize, links: isize, first: i32, s
         let l = rd::<i8>(it, links + k);
         let take = if skip_neg { l > -1 } else { l != -1 };
         if take {
-            add_interior_link(paths(), *edi, first + i32::from(l));
+            add_interior_link(the_paths(), *edi, first + i32::from(l));
         }
     }
     if let Some(flag) = mark.filter(|f| !**f) {
@@ -133,9 +133,9 @@ fn side(group: GPtr<u8>, it: GPtr<u8>, inner: isize, links: isize, first: i32, s
     *ebx += 1;
     let outer = inner + 0x10;
     add_node(it.byte_add(outer), outer_flag);
-    add_interior_link(paths(), *edi, *ebx);
+    add_interior_link(the_paths(), *edi, *ebx);
     let mut ext: u32 = 0;
-    find_nearest_exterior_node(paths(), p(&mut ext), *edi);
+    find_nearest_exterior_node(the_paths(), p(&mut ext), *edi);
     if ext as u16 == 0xFFFF {
         let n = doors.count;
         for k in 0..3 {
@@ -164,7 +164,7 @@ fn side(group: GPtr<u8>, it: GPtr<u8>, inner: isize, links: isize, first: i32, s
                 SumOrder::Xzy => x(dx).fmul_m(dx).fadd(dz.fmul(dz)).fadd(dy.fmul(dy)),
             };
             if !d2.fcom(x(F_9)).test_parity(0x41) {
-                add_interior_link_to_external_node(paths(), *edi, ext);
+                add_interior_link_to_external_node(the_paths(), *edi, ext);
             }
         }
     }
@@ -245,7 +245,7 @@ pub fn setup_paths(this: GPtr<u8>) {
     if are_paths_loaded(this) == 0 {
         return;
     }
-    start_new_interior(paths(), i32::from(rd::<i8>(this, 0xC)));
+    start_new_interior(the_paths(), i32::from(rd::<i8>(this, 0xC)));
     let mut first = [0i32; 8];
     let mut base: i32 = 0;
     let mut edi: i32 = 0;
@@ -259,15 +259,15 @@ pub fn setup_paths(this: GPtr<u8>) {
             add_node(it.byte_add(0x414), 0);
             add_node(it.byte_add(0x424), 0);
             edi += 1;
-            add_interior_link(paths(), edi, base);
+            add_interior_link(the_paths(), edi, base);
             edi += 1;
             let mut n: i32 = 2;
             if rd::<i8>(it, 0x40C) > 2 {
                 loop {
                     add_node(it.byte_add(0x434 + 0x10 * (n as isize - 2)), 0);
-                    add_interior_link(paths(), edi, base + n - 2);
+                    add_interior_link(the_paths(), edi, base + n - 2);
                     if n % 2 != 0 {
-                        add_interior_link(paths(), edi, base + n - 1);
+                        add_interior_link(the_paths(), edi, base + n - 1);
                     }
                     edi += 1;
                     n += 1;
@@ -311,21 +311,21 @@ pub fn setup_paths(this: GPtr<u8>) {
         if rd::<u8>(it, 0x40C) == 0 {
             if rd::<i8>(info(), 5) > -1 {
                 if rd::<i8>(info(), 6) > -1 {
-                    add_interior_link(paths(), entry[0], entry[1]);
+                    add_interior_link(the_paths(), entry[0], entry[1]);
                 }
                 if rd::<i8>(info(), 0xA) > -1 {
-                    add_interior_link(paths(), entry[0], entry[2]);
+                    add_interior_link(the_paths(), entry[0], entry[2]);
                 }
                 if rd::<i8>(info(), 8) > -1 {
-                    add_interior_link(paths(), entry[0], entry[3]);
+                    add_interior_link(the_paths(), entry[0], entry[3]);
                 }
             }
             if rd::<i8>(info(), 0xA) > -1 {
                 if rd::<i8>(info(), 6) > -1 {
-                    add_interior_link(paths(), entry[2], entry[1]);
+                    add_interior_link(the_paths(), entry[2], entry[1]);
                 }
                 if rd::<i8>(info(), 8) > -1 {
-                    add_interior_link(paths(), entry[2], entry[3]);
+                    add_interior_link(the_paths(), entry[2], entry[3]);
                 }
             }
         }
@@ -352,14 +352,14 @@ pub fn setup_paths(this: GPtr<u8>) {
             }
         }
         if best.fcom(x(F_3)).test_parity(0x05) {
-            path_44df60(paths(), doors.node[i]);
+            path_44df60(the_paths(), doors.node[i]);
         } else {
             doors.used[i] = 1;
             doors.used[pick as usize] = 1;
-            add_interior_link(paths(), doors.node[i], doors.node[pick as usize]);
+            add_interior_link(the_paths(), doors.node[i], doors.node[pick as usize]);
         }
     }
-    complete_new_interior(paths(), 0);
+    complete_new_interior(the_paths(), 0);
     wr::<u8>(this, 0xB8, 1);
 }
 

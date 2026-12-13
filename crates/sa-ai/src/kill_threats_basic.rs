@@ -26,6 +26,7 @@ use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
 use crate::views::PedGroupIntelligence;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// virtual `CEvent::GetEventPriority()` (vtable +8)
     fn v_event_priority(e: GPtr<u8>) -> i32 = thiscall vslot 0x8 => unported;
@@ -208,7 +209,7 @@ impl TaskAllocatorKillThreatsBasic {
                 task_simple_dtor(none_p);
                 kill_ped_group_on_foot_dtor(tp);
             }
-            interesting_events_add(g(0xC0_B058), 0x18, membership_get_leader(members));
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x18, membership_get_leader(members));
         } else {
             for i in 0..8 {
                 let m = membership_get_member(members, i);
@@ -239,7 +240,7 @@ impl TaskAllocatorKillThreatsBasic {
                 task_simple_dtor(none_p);
                 sequence_dtor(sp);
             }
-            interesting_events_add(g(0xC0_B058), 0x17, membership_get_leader(members));
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x17, membership_get_leader(members));
         }
     }
 }

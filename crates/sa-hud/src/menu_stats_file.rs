@@ -12,23 +12,19 @@ use crate::font_print::file_set_dir;
 use crate::menu_draw::{gxt_char_strcpy, stats_construct_stat_line, stats_find_criminal_rating_number, stats_find_criminal_rating_string};
 use crate::menu_mgr::text_get;
 use crate::text_load::{file_set_dir_my_documents, gxt_char_to_ascii_call};
+use sa_core::save::KEY_ITBEG;
+use sa_core::save::LAST_MISSION_PASSED_NAME;
+use sa_world::globals::STATS_CURRENT_ID;
+use sa_core::shared_globals::THE_TEXT;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
-/// `CStats::LastMissionPassedName` (char[8])
-const LAST_MISSION_PASSED_NAME: usize = 0xB78A00;
 /// `gGxtString` (0xC1B100), `gGxtString2` (0xC1AED8)
 const GXT_STRING: usize = 0xC1B100;
 const GXT_STRING2: usize = 0xC1AED8;
-/// `CStats` current stat id word (0xB794CC): non-zero while the line just built is a percentage stat
-const STATS_CURRENT_ID: usize = 0xB794CC;
 
 // .rdata strings
-/// `"ITBEG"`, `"stats.html"`, `"w"`, `""`
-const S_ITBEG: usize = 0x8663B0;
 const S_STATS_HTML: usize = 0x8663A0;
 const S_W: usize = 0x8663AC;
 const S_EMPTY: usize = 0x858B54;
@@ -92,7 +88,7 @@ fn p(a: usize) -> GPtr<u8> {
 
 /// `GxtCharToAscii(TheText.Get(key), 0)`
 fn text_ascii(key: usize) -> GPtr<u8> {
-    gxt_char_to_ascii_call(text_get(g(THE_TEXT), p(key)), 0)
+    gxt_char_to_ascii_call(text_get(THE_TEXT.ptr().cast(), p(key)), 0)
 }
 
 /// `CMenuManager::SaveStatsToFile()` (0x57DDE0, thiscall):
@@ -122,8 +118,8 @@ pub fn save_stats_to_file(this: GPtr<u8>) {
     let mut date = [0u8; 12];
     let date_p = GPtr::from_raw(date.as_mut_ptr());
     strdate(date_p);
-    let mission_key = if g::<u8>(LAST_MISSION_PASSED_NAME).read() != 0 { p(LAST_MISSION_PASSED_NAME) } else { p(S_ITBEG) };
-    let mission = text_get(g(THE_TEXT), mission_key);
+    let mission_key = if LAST_MISSION_PASSED_NAME.ptr().cast::<u8>().read() != 0 { p(LAST_MISSION_PASSED_NAME.ptr().addr()) } else { p(KEY_ITBEG.ptr().addr()) };
+    let mission = text_get(THE_TEXT.ptr().cast(), mission_key);
     let f = fopen(p(S_STATS_HTML), p(S_W));
     if !f.is_null() {
         write_stats(f, date_p, mission);
@@ -173,7 +169,7 @@ fn write_stats(f: GPtr<u8>, date: GPtr<u8>, mission: GPtr<u8>) {
             }
             put(LINE_MID);
             let value = gxt_char_to_ascii_call(p(GXT_STRING2), 0);
-            if g::<u16>(STATS_CURRENT_ID).read() != 0 {
+            if STATS_CURRENT_ID.ptr().cast::<u16>().read() != 0 {
                 let n = atol(value);
                 let mut v = xi(n).fmul_m(K_0_001).fmul_m(K_100);
                 if v.fcom(x(K_100)).test_parity(0x05) {

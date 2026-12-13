@@ -16,6 +16,7 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_core::orig;
 use sa_math::x87::X87;
+use sa_core::gameinit::THE_PATHS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -112,8 +113,6 @@ const K_90: u32 = 0x42B4_0000;
 const K_2PI: u32 = 0x40C9_0FDB;
 /// 999999.0f (`push 0x497423FE`)
 const K_999999: u32 = 0x4974_23FE;
-/// `ThePaths` 0x96F050, `TheText` 0xC1B340, `CUserDisplay::OnscnTimer` 0xBA1788.
-const THE_PATHS: usize = 0x96F050;
 const ONSCN_TIMER: usize = 0xBA1788;
 /// `CTheScripts::bDisplayNonMiniGameHelpMessages` 0xA444A7, `bMiniGameInProgress` 0xA444A8,
 /// `bAddNextMessageToPreviousBriefs` 0xA4448B.
@@ -277,7 +276,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
         // the case reads n2 and d only after n1.low != 0xFFFF; 0x4505E0 writes `*found` on both of its paths.
         0x04B9 => {
             collect(s, 5);
-            let paths = GPtr::<u8>::from_addr(THE_PATHS);
+            let paths = THE_PATHS.ptr().cast();
             let mut n1 = [0xFFFFu32; 1];
             let mut n2 = [0xFFFFu32; 1];
             let mut d = [0u32; 1];
@@ -415,7 +414,7 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
             collect(s, 4);
             let (x, y) = (sp(0), sp(1));
             let z = ground_rule(x, y, sp(2));
-            let paths = GPtr::from_addr(THE_PATHS);
+            let paths = THE_PATHS.ptr().cast();
             let mut ret = [0u32; 1];
             let a = find_nth_node_closest_to_coors(
                 paths,

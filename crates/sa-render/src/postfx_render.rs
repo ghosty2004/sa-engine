@@ -31,6 +31,9 @@ use crate::bindings::cam_no_rain;
 use crate::bindings::player_no_rain;
 use sa_core::bindings::fclose;
 use sa_core::bindings::fopen;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -84,11 +87,6 @@ const TIME_STEP: usize = 0xb7_cb5c;
 const WEATHER_RAIN: usize = 0xc8_1324;
 /// `CGame::currArea`.
 const CURR_AREA: usize = 0xb7_2914;
-/// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
-const CAMERA_MATRIX: usize = 0xb6_f03c;
-/// `RsGlobal.maximumWidth`, `maximumHeight`.
-const RS_WIDTH: usize = 0xc1_7044;
-const RS_HEIGHT: usize = 0xc1_7048;
 /// `Scene.m_pRwCamera`, `CPostEffects::pRasterFrontBuffer`, `TheCamera.m_pRwCamera`.
 const SCENE_CAMERA: usize = 0xc1_703c;
 const RASTER_FRONT_BUFFER: usize = 0xc4_02d8;
@@ -385,7 +383,7 @@ fn rain_grain() {
     if jp(x(UNDER_WATERNESS.get()), x(0.0), 0x41) || g::<u32>(CURR_AREA).read() != 0 {
         return;
     }
-    let m = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+    let m = CAM_ENTITY.get();
     let pos = if m.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { m.byte_add(0x30) };
     // 900 (0x858978)
     if jp(x(rd::<f32>(pos, 8)), x(k(0x4461_0000)), 0x41) {
@@ -454,8 +452,8 @@ fn under_water() {
         WATER_GREEN.ptr().cast::<u32>().write(0x41c0_0000);
     }
     // 1/448 (0x859524), 1/640 (0x859520), 1/24 (0x87265C)
-    let yo = xi(g::<i32>(RS_HEIGHT).read()).fmul_m(k(0x3b12_4925)).fmul_m(FILTER_Y_OFFSET.get()).to_f32();
-    let w = xi(g::<i32>(RS_WIDTH).read()).fmul_m(k(0x3acc_cccd));
+    let yo = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(0x3b12_4925)).fmul_m(FILTER_Y_OFFSET.get()).to_f32();
+    let w = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(0x3acc_cccd));
     let xo = w.fmul(x(WATER_GREEN.get()).fmul_m(k(0x3d2a_aaab))).fmul_m(FILTER_X_OFFSET.get()).to_f32();
     under_water_ripple(colour, xo.to_bits(), yo.to_bits(), gd(0x8d_512c), gd(0x8d_5138), gd(0x8d_513c));
 }

@@ -25,6 +25,7 @@ use sa_world::bindings::apply_force;
 use sa_world::bindings::apply_spring_collision_alt;
 use sa_world::bindings::apply_spring_dampening;
 use sa_world::bindings::physical_get_speed as get_speed;
+use sa_core::rdata::HALF;
 
 orig! {
     fn col_disk_set(d: u32, radius: u32, centre: u32, axis: u32, thickness: u32, material: u32, piece: u32, lighting: u32) -> u32
@@ -47,7 +48,7 @@ impl MonsterTruck {
         let mi = model_info(i32::from(self.model_index().read() as i16));
         let cm = rd::<GPtr<u8>>(mi, 0x14);
         let cd = rd::<GPtr<u8>>(cm, 0x2C);
-        let half = gf(0x85_8B8C);
+        let half = HALF.get();
         self.suspension_radius().write(f32_of(x(rd::<f32>(mi, 0x40)).fmul_m(half)));
         let disks = rd::<GPtr<u8>>(cd, 0x10);
         let fresh = if disks.is_null() {
@@ -213,13 +214,13 @@ impl MonsterTruck {
             let normal = cp.byte_add(0x10);
             if compressed(self.into(), i) && !e.is_null() && rd::<u8>(e, 0x36) & 7 == 2 {
                 let ratio = rd::<f32>(self.ptr(), 0x7D4 + 4 * i);
-                if lt(x(ratio), x(gf(0x85_8B8C))) {
+                if lt(x(ratio), x(HALF.get())) {
                     let dmg = f32_of(x(ONE).fsub_m(ratio).fmul_m(self.mass().read()).fmul_m(k5));
                     // `movzx dx, byte [pieceB]` over EDX = &point: the upper 16 bits stay the address's
                     let comp = (cp.addr() as u32 & 0xFFFF_0000) | u32::from(rd::<u8>(cp, 0x24));
                     v_vehicle_damage(e, dmg.to_bits(), comp, self.into(), cp, normal, 0x31);
                 }
-                if gt(x(rd::<f32>(normal, 8)), x(gf(0x85_8B8C))) {
+                if gt(x(rd::<f32>(normal, 8)), x(HALF.get())) {
                     let ny = f32_of(x(rd::<f32>(normal, 4)).fmul_m(quarter));
                     let ax = x(rd::<f32>(normal, 0)).fmul_m(quarter).fmul_m(km5);
                     let e = rd::<GPtr<u8>>(slot, 0);

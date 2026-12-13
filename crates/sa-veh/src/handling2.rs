@@ -9,6 +9,10 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, jne_mask, jp5, rd, wr, x, xi};
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
 
 orig! {
     pub fn transmission_ctor(t: GPtr<u8>) -> GPtr<u8> = thiscall 0x6D0450 => unported;
@@ -36,7 +40,7 @@ pub fn init_g_handling_data_mgr() {
 
 #[hook(addr = 0x6F5240, conv = thiscall, name = "cHandlingDataMgr::ConvertBikeDataToWorldUnits", expect = "56 8B 74 24 08", this = "cHandlingDataMgr")]
 pub fn convert_bike_data_to_world_units(_mgr: GPtr<u8>, data: GPtr<u8>) {
-    let m = k(0x859878);
+    let m = FIFTY_SEVEN_POINT_295776.get();
     let asin = |v: f32| X87::from_f64_exact(sa_core::orig::x87_unary(CI_ASIN, x(v).to_f64()));
     wr::<f32>(data, 0x14, asin(rd::<f32>(data, 0x14)).fmul_m(m).to_f32());
     wr::<f32>(data, 0x18, x(rd::<f32>(data, 0x18)).fmul_m(m).to_f32());
@@ -56,12 +60,12 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
     wr::<f32>(d, 0x94, x(k(0xC2B9B4)).fmul_m(rd::<f32>(d, 0x94)).to_f32());
     let inv = x(k(0x858624)).fdiv_m(rd::<f32>(d, 4));
     wr::<f32>(d, 8, inv.to_f32());
-    let v24 = x(rd::<f32>(d, 4)).fmul_m(k(0x858C98)).fdiv(xi(gears));
+    let v24 = x(rd::<f32>(d, 4)).fmul_m(FOUR_FIFTHS.get()).fdiv(xi(gears));
     wr::<f32>(d, 0x24, v24.to_f32());
     let vc8 = inv.fmul_m(rd::<f32>(d, 0xC8)).fmul_m(k(0x8631F0));
     wr::<f32>(d, 0xC8, vc8.to_f32());
 
-    let zero = x(k(0x858B50));
+    let zero = x(ZERO.get());
     let one = k(0x858624);
     let mut v = s84;
     loop {
@@ -81,7 +85,7 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
         } else {
             x(rd::<f32>(d, 0x10))
                 .fdiv_m(k(0x872348))
-                .fmul_m(k(0x858B8C))
+                .fmul_m(HALF.get())
                 .fmul(v)
                 .fmul(v)
         };
@@ -116,7 +120,7 @@ pub fn convert_data_to_game_units(_mgr: GPtr<u8>, d: GPtr<u8>) {
     let f = if rd::<u8>(d, 0x74) == 0x34 {
         k(0x858C84)
     } else {
-        k(0x858B8C)
+        HALF.get()
     };
     wr::<f32>(d, 0x7C, s7c.fmul_m(f).to_f32());
     init_gear_ratios(d.byte_add(0x2C));

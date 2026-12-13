@@ -26,9 +26,8 @@ use sa_world::views::PedFlags4;
 use sa_core::views::Entity;
 use sa_core::views::MatrixLink;
 use sa_core::views::Vector;
+use sa_core::shared_globals::REPLAY_MODE;
 
-/// `CReplay::Mode` (byte; 1 = playback)
-const REPLAY_MODE: usize = 0xA43088;
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `HALF_PI` (.rdata 0x858FE4)
@@ -131,7 +130,7 @@ orig! {
 #[hook(addr = 0x5DF910, conv = thiscall, name = "CPed::SetPedPositionInCar", expect = "64 A1 00 00 00 00", this = "CPed")]
 pub fn set_ped_position_in_car(this: GPtr<u8>) {
     let ped = Ped::from(this);
-    if g::<u8>(REPLAY_MODE).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     let veh = GPtr::<u8>::from(ped.vehicle().read());
@@ -257,7 +256,7 @@ fn set_heading(e: GPtr<u8>, h: u32) {
 #[hook(addr = 0x5E1B10, conv = thiscall, name = "CPed::UpdatePosition", expect = "A0 88 30 A4 00", this = "CPed")]
 pub fn update_position(this: GPtr<u8>) {
     let ped = Ped::from(this);
-    if g::<u8>(REPLAY_MODE).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     if !ped.ped_flags().read().contains(PedFlags::IS_STANDING) {

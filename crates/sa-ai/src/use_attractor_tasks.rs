@@ -24,6 +24,7 @@ use crate::views::{PedAttractor, PedAttractorManager, TaskComplexGoToAttractor};
 use sa_world::views::{Ped, PedFlags3};
 use sa_core::view::View;
 use sa_core::rdata;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CPedAttractor::GetType()` (vtable slot 0)
     fn attractor_get_type(a: GPtr<u8>) -> u32 = thiscall vslot 0x0 => unported;
@@ -50,8 +51,6 @@ orig! {
     fn broadcast_departure_t_o(m: GPtr<u8>, ped: Ped, a: GPtr<u8>, arr: GPtr<u8>) -> u8 = thiscall 0x5EC660 => broadcast_departure_t;
 }
 
-/// `g_InterestingEvents`
-const INTERESTING_EVENTS: usize = 0xC0B058;
 /// `CScriptsForBrains` instance
 const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
 
@@ -165,7 +164,7 @@ pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
        expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "the sit task's flag arguments carry register residue above their low byte")]
 pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    interesting_events_add(GPtr::from_addr(INTERESTING_EVENTS), 3, ped.into());
+    interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 3, ped.into());
     let a = rd::<GPtr<u8>>(this, 0xC);
     let flag21 = (ped.ped_flags3().read().bits() >> 21) & 1;
     let new = |size: u32, f: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {

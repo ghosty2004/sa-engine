@@ -22,6 +22,7 @@ use sa_math::x87::{Cmp, X87};
 use crate::common::{g, rd, wr, x};
 use crate::ik::rt_quat_rotate;
 use sa_core::views::RwFrame;
+use sa_core::rdata::ZERO;
 
 sa_core::globals! {
     list GLOBALS;
@@ -292,7 +293,7 @@ fn pitch_leg(cd: GPtr<u8>, h: GPtr<u8>, pitch: f32, hip: i32, knee: i32, foot: i
     let z = GPtr::<f32>::from_addr(Z_AXIS);
     rt_quat_rotate(GPtr::<f32>::cast::<u8>(bone_quat(cd, h, hip)), z.cast::<u8>(), a1, 2);
     let t = x(s).fmul_m(pitch).fchs();
-    let zero = x(kf(0x858B50));
+    let zero = x(ZERO.get());
     let t = if !zero.fcom(t).test_any(0x41) { zero } else { t };
     let a2 = t.fmul_m(kf(0x86C89C)).to_f32();
     rt_quat_rotate(GPtr::<f32>::cast::<u8>(bone_quat(cd, h, knee)), z.cast::<u8>(), a2, 2);

@@ -33,7 +33,6 @@ const STREAK_Z: usize = 0xC8_1418;
 const WIND: usize = 0xC8_12F0;
 const WIND_DIR: usize = 0xC8_13E0;
 const CAM_FRONT: usize = 0xB6_F9AC;
-const CAM_MATRIX: usize = 0xB6_F03C;
 /// `TempBufferVerticesStored`, `TempBufferIndicesStored`, `aTempBufferIndices`, `TempBufferRenderVertices`.
 const TEMP_VERTICES_STORED: usize = 0xC4_B950;
 const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
@@ -47,18 +46,13 @@ use crate::clouds_render::UNDER_WATERNESS;
 use crate::timecycle::FOG_REDUCTION;
 use crate::weather::CURRENT_RAIN_PARTICLE_STRENGTH;
 use sa_core::timer::CODE_PAUSE;
-use sa_world::world::common::CAM_VECTOR;
+use sa_world::world::common::cam_pos;
 
 sa_core::globals! {
     list GLOBALS;
     pub static STREAK_ALPHA @ 0xC81414: u32 = 0;
 }
 
-
-fn cam_pos() -> GPtr<f32> {
-    let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
-    if cm.is_null() { CAM_VECTOR.ptr().cast() } else { cm.byte_add(0x30).cast() }
-}
 
 fn arr(base: usize, i: u32) -> GPtr<i32> {
     GPtr::from_addr(g::<u32>(base).read().wrapping_add(4 * i) as usize)

@@ -22,6 +22,7 @@ use sa_world::views::Vehicle;
 use sa_core::view::View;
 use sa_stream::views::ColModel;
 use sa_world::views::VehicleFlags2;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -36,8 +37,6 @@ sa_core::globals! {
 /// `CTimeCycle::m_CurrentColours.m_nShadowStrength` (the dword the original reads).
 const SHADOW_STRENGTH: usize = 0xb7_c4e8;
 const TIME_STEP: usize = 0xb7_cb5c;
-/// `TheCamera.m_matrix` (pointer) and `TheCamera.m_placement` position.
-const CAMERA_MATRIX: usize = 0xb6_f03c;
 
 /// The per-model size tweak (the jump tables at 0x70C46C / 0x70C4B8): `(scale, length mult, width mult,
 /// width doubled)`; `None` for the model that casts no shadow (0x21B), `Some` default `(1, 1, 1)`.
@@ -109,7 +108,7 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
     let m = veh.matrix().get();
     let vp = if m.is_null() { veh.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
     let mut pos = [rd::<f32>(vp, 0), rd::<f32>(vp, 4), rd::<f32>(vp, 8)];
-    let cm = g::<GPtr<u8>>(CAMERA_MATRIX).read();
+    let cm = CAM_ENTITY.get();
     let cp = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dy = x(pos[1]).fsub_m(rd::<f32>(cp, 4));
     let dx = x(pos[0]).fsub_m(rd::<f32>(cp, 0));

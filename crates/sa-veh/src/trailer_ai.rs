@@ -20,6 +20,10 @@ use crate::bindings::{set_component_rotation, automobile_process_suspension, is_
 use sa_world::views::Vehicle;
 use crate::views::Trailer;
 use sa_core::views::Vector;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
 orig! {
     pub(crate) fn automobile_pre_render(v: GPtr<u8>) = thiscall 0x6AAB50 => unported;
     pub(crate) fn automobile_process_ai(v: GPtr<u8>, flags: GPtr<u8>) -> u8 = thiscall 0x6B4800 => unported;
@@ -36,7 +40,7 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     let r = automobile_process_ai(this, flags);
     let status = trailer.info().status().get();
     if status == 4 {
-        if !le_or_nan(x(trailer.trailer_towed_ratio().read()), x(gf(0x85_8B8C))) || trailer.trailer_towed_ratio().bits().read() == 0xC47A_0000 {
+        if !le_or_nan(x(trailer.trailer_towed_ratio().read()), x(HALF.get())) || trailer.trailer_towed_ratio().bits().read() == 0xC47A_0000 {
             scan_for_tow_link_o(this);
         }
         return r;
@@ -51,11 +55,11 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     }
     let mut a = heading(tractor);
     let b = heading(this);
-    let pi = gf(0x85_8CB8);
+    let pi = PI.get();
     if !le_or_nan(a, x(pi).fadd(b)) {
-        a = a.fsub_m(gf(0x85_8CBC));
+        a = a.fsub_m(TWO_PI.get());
     } else if lt(a, b.fsub_m(pi)) {
-        a = a.fadd_m(gf(0x85_8CBC));
+        a = a.fadd_m(TWO_PI.get());
     }
     wr(this, 0x494, a.fsub(b).to_f32());
     r
@@ -111,7 +115,7 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
     if !tractor.is_null() && vehicle.model_index().read() == 0x20D {
         return 0;
     }
-    let zero = x(gf(0x85_8B50));
+    let zero = x(ZERO.get());
     let nonzero = (0..3isize).any(|k| x(rd::<f32>(out, 4 * k)).fcom(zero).test_parity(0x44));
     if !nonzero {
         if always as u8 == 0 {
@@ -119,7 +123,7 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
         }
         vector.x().write(0.0);
         wr(out, 4, x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x10)).fadd_m(gf(0x85_8624)).to_f32());
-        wr(out, 8, x(gf(0x85_8B8C)).fsub_m(trailer.front_height_above_road().read()).to_f32());
+        wr(out, 8, x(HALF.get()).fsub_m(trailer.front_height_above_road().read()).to_f32());
     }
     let mut t = [0u32; 3];
     let r = matrix_mul_vec(GPtr::from_raw(t.as_mut_ptr()).cast(), GPtr::<u8>::from(trailer.matrix().read()), out);
@@ -234,11 +238,11 @@ pub fn trailer_pre_render(this: GPtr<u8>) {
     let mp: GPtr<u8> = GPtr::from_raw(mat.as_mut_ptr()).cast();
     let node = GPtr::<u8>::from(trailer.car_nodes().at(20).read());
     if !node.is_null() && rd::<i8>(cd, 6) > 4 {
-        let zero = x(gf(0x85_8B50));
+        let zero = x(ZERO.get());
         let moving = [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58].iter().any(|&o| x(rd::<f32>(this, o)).fcom(zero).test_parity(0x44));
         if moving || trailer.fake_physics().read() == 0 {
             matrix_attach(mp, node.byte_add(0x10), 0);
-            let mut s = x(trailer.support_ratios().at(1).read()).fadd_m(trailer.support_ratios().at(0).read()).fmul_m(gf(0x85_8B8C));
+            let mut s = x(trailer.support_ratios().at(1).read()).fadd_m(trailer.support_ratios().at(0).read()).fmul_m(HALF.get());
             let (px, py) = (rd::<f32>(mp, 0x30), rd::<f32>(mp, 0x34));
             if !le_or_nan(s, x(trailer.trailer_towed_ratio().read())) {
                 s = x(trailer.trailer_towed_ratio().read());
@@ -256,7 +260,7 @@ pub fn trailer_pre_render(this: GPtr<u8>) {
         }
     }
     if trailer.model_index().read() == 0x262 {
-        let two_pi = gf(0x85_8CBC);
+        let two_pi = TWO_PI.get();
         if !le_or_nan(x(trailer.prop_rotate().read()), x(two_pi)) {
             wr(this, 0x958, x(trailer.prop_rotate().read()).fsub_m(two_pi).to_f32());
         }
@@ -268,7 +272,7 @@ pub fn trailer_pre_render(this: GPtr<u8>) {
                 .fadd(x(trailer.move_speed().x().read()).fmul_m(m.forward().x().read()))
         };
         let k = x(gf(0x85_8B1C));
-        let zero = x(gf(0x85_8B50));
+        let zero = x(ZERO.get());
         let v = if !gt(dot(), k) && !zero.fcom(dot()).test_any(0x41) {
             zero
         } else if gt(dot(), k) {

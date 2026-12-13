@@ -25,6 +25,10 @@ use sa_core::bindings::file_set_dir as set_dir;
 use sa_core::bindings::find_txd_slot;
 use sa_core::bindings::open_file;
 use sa_ai::bindings::decision_maker_types_get_instance;
+use sa_core::save::MISSION_PACK_GAME;
+use sa_core::input::FRONT_END_MENU_MANAGER;
+use sa_core::shared_globals::THE_TEXT;
+use sa_stream::shared::TXD_POOL;
 orig! {
     fn script_resource_manager_initialise(this: GPtr<u8>) = thiscall 0x470480 => unported;
     /// CRT `sprintf(buf, fmt, n)` (0x821BB5)
@@ -48,7 +52,6 @@ orig! {
 
 /// `CTheScripts::ScriptSpace` and `CGame::bMissionPackGame`.
 const SCRIPT_SPACE: usize = 0xA49960;
-const MISSION_PACK: usize = 0xB72910;
 
 use sa_core::field::g;
 
@@ -122,13 +125,13 @@ pub fn the_scripts_init() {
         e += 8;
     }
     let empty = g::<u8>(0x858B54);
-    if g::<u8>(MISSION_PACK).read() != 0 {
+    if MISSION_PACK_GAME.get() != 0 {
         loop {
-            if check_mission_pack_valid_menu(g(0xBA6748)) == 0 {
+            if check_mission_pack_valid_menu(FRONT_END_MENU_MANAGER.ptr().cast()) == 0 {
                 break;
             }
             set_dir_my_documents();
-            crt_sprintf(g(0xB71670), g(0x859D78), g::<u8>(MISSION_PACK).read() as u32);
+            crt_sprintf(g(0xB71670), g(0x859D78), MISSION_PACK_GAME.get() as u32);
             let f = GPtr::<u8>::addr(open_file(g(0xB71670), g(0x859C6C))) as i32;
             let mut n = 0;
             if f > 0 {
@@ -136,13 +139,13 @@ pub fn the_scripts_init() {
                 close_file(GPtr::from_addr(f as usize));
             }
             if n >= 1 {
-                text_load(g(0xC1B340), 0);
+                text_load(THE_TEXT.ptr().cast(), 0);
                 break;
             }
         }
         set_dir(empty);
     }
-    if g::<u8>(MISSION_PACK).read() == 0 {
+    if MISSION_PACK_GAME.get() == 0 {
         set_dir(g(0x859D6C));
         let f = GPtr::<u8>::addr(open_file(g(0x859D60), g(0x859C6C))) as i32;
         file_read(GPtr::from_addr(f as usize), g(SCRIPT_SPACE), 0x30D40);
@@ -172,7 +175,7 @@ pub fn the_scripts_init() {
     w16(0xA444B8, 0);
     w32(0xA444B4, 0);
     read_multi_script_file_offsets();
-    if g::<u8>(MISSION_PACK).read() == 0 {
+    if MISSION_PACK_GAME.get() == 0 {
         read_streamed_script_data_call(g(0xA47B60));
     }
     w32(0xA4448C, 0xFFFF_FFFF);
@@ -259,7 +262,7 @@ pub fn the_scripts_init() {
     }
     let slot = find_txd_slot(g(0x859D4C));
     if slot != -1 {
-        let pool = GPtr::<u8>::from_addr(g::<u32>(0xC8800C).read() as usize);
+        let pool = GPtr::<u8>::from_addr(TXD_POOL.ptr().cast::<u32>().read() as usize);
         let flags = GPtr::<u8>::from_addr(pool.byte_add(4).cast::<u32>().read() as usize);
         let entry = if flags.byte_add(slot as isize).read() & 0x80 != 0 {
             0u32

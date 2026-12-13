@@ -17,6 +17,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
+use sa_core::gameinit::THE_PATHS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -47,7 +48,6 @@ const K_1_640: u32 = 0x3ACC_CCCD;
 const K_1_448: u32 = 0x3B12_4925;
 /// `.rdata` 0x859EE0: "DUMMY"
 const DUMMY: usize = 0x859EE0;
-const THE_PATHS: usize = 0x96F050;
 const FX_MANAGER: usize = 0xA9AE80;
 const FX: usize = 0xA9AE00;
 const SCRIPT_RESOURCE_MANAGER: usize = 0xA485A8;
@@ -815,9 +815,9 @@ pub fn process_commands_2400_to_2499(s: Scr, command: u32) -> i8 {
         // 0994 MARK_ROAD_NODE_AS_DONT_WANDER (0x478E13) / 0995 UNMARK_ALL_ROAD_NODES_AS_DONT_WANDER (0x478E41)
         0x0994 => {
             collect(s, 3);
-            mark_road_node_as_dont_wander(GPtr::from_addr(THE_PATHS), sp(0), sp(1), sp(2));
+            mark_road_node_as_dont_wander(THE_PATHS.ptr().cast(), sp(0), sp(1), sp(2));
         }
-        0x0995 => unmark_all_road_nodes_as_dont_wander(GPtr::from_addr(THE_PATHS)),
+        0x0995 => unmark_all_road_nodes_as_dont_wander(THE_PATHS.ptr().cast()),
         // 0996 SET_CHECKPOINT_HEADING (0x478E52): `i = GetActualScriptThingIndex(SP0, 3)`; i >= 0 and `cp = [0xA44074
         // + i * 8]` non-null: `CCheckpoints::SetHeading(cp->+4, SP1)`
         0x0996 => {

@@ -9,6 +9,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 
 use sa_core::field::gu as g;
+use sa_core::shared_globals::CAM_ENTITY;
 fn gf(a: u32) -> f32 {
     g::<f32>(a).read()
 }
@@ -28,7 +29,7 @@ use sa_world::world::common::CAM_VECTOR;
 
 /// `TheCamera` matrix (+0x14); null: the placement position `TheCamera` +4 (0xB6F02C).
 fn camera_pos() -> GPtr<f32> {
-    let m = g::<u32>(0xB6F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     if m != 0 {
         GPtr::from_addr(m as usize + 0x30)
     } else {

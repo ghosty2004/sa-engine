@@ -73,6 +73,7 @@ use crate::bindings::car_shuffle_ctor as t_shuffle;
 use crate::bindings::t_wait_until_ped_out;
 use sa_core::views::EntityFlags;
 use sa_world::views::PedFlags;
+use sa_core::rdata::HALF;
 orig! {
     /// `CTaskComplex::CreateFirstSubTask` (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -1003,7 +1004,7 @@ impl TaskComplexEnterCar {
         }
         let m = rd::<GPtr<u8>>(v, 0x14);
         let rz = x(rd::<f32>(m, 8));
-        if rz.fcom(x(kf(0x858B8C))).test_parity(0x05)
+        if rz.fcom(x(HALF.get())).test_parity(0x05)
             || rz.fcom(x(kf(0x858F40))).test_any(0x41)
             || x(rd::<f32>(m, 0x28)).fcom(x(0.0)).test_any(0x41)
         {

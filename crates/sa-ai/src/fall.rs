@@ -18,6 +18,8 @@ use sa_anim::views::AnimFlags;
 use sa_core::views::Vector;
 use crate::views::TaskComplex;
 use sa_world::views::PedFlags4;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::FOUR_FIFTHS;
 
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
@@ -341,7 +343,7 @@ impl TaskComplexInAirAndLand {
         let m = ped.matrix().get().ptr();
         let pos = if m.is_null() { ped.placement().ptr() } else { m.byte_add(0x30) };
         let a = x(rd::<f32>(s, 0x10)).fsub_m(rd::<f32>(pos, 8));
-        let b = gf(0x8D2F34).fsub_m(gm(0x858C24));
+        let b = gf(0x8D2F34).fsub_m(THREE_TENTHS.get());
         let height = if b.fcom(a).test_any(0x41) { 1 } else { 2 };
         let t = task_new(0x30);
         if t.is_null() {
@@ -964,7 +966,7 @@ impl TaskSimpleFall {
                     return;
                 }
                 let cur = x(rd::<f32>(first, 0x20));
-                let part = x(rd::<f32>(rd::<GPtr<u8>>(first, 0x14), 0x10)).fmul_m(gm(0x858C98));
+                let part = x(rd::<f32>(rd::<GPtr<u8>>(first, 0x14), 0x10)).fmul_m(FOUR_FIFTHS.get());
                 if part.fcom(cur).test_parity(5) {
                     return;
                 }

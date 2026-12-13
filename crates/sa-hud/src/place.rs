@@ -8,12 +8,11 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, wr};
+use sa_core::shared_globals::THE_TEXT;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
 
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
 /// `CWorld::PlayerInFocus` and `CWorld::Players[i].m_pPed` (stride 0x190)
 const PLAYER_IN_FOCUS: usize = 0xB7CD74;
 const PLAYERS_PED: usize = 0xB7CD98;
@@ -32,7 +31,7 @@ orig! {
 /// `CZone::GetTranslatedName()` (0x5720C0): `TheText.Get(m_szTextKey)` (the key at +8).
 #[hook(addr = 0x5720C0, conv = thiscall, name = "CZone::GetTranslatedName", expect = "83 C1 08 51 B9 40 B3 C1 00")]
 pub fn get_translated_name(this: GPtr<u8>) -> GPtr<u8> {
-    text_get(g(THE_TEXT), this.byte_add(8))
+    text_get(THE_TEXT.ptr().cast(), this.byte_add(8))
 }
 
 /// The focused player's position as `CPlaceName` reads it: the vehicle's when the ped is in one (flag

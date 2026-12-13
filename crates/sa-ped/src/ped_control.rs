@@ -33,6 +33,10 @@ use sa_world::views::PedFlags;
 use sa_world::views::Ped;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
+use sa_core::gameinit::THE_PATHS;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::timer::PREV_TIME_MS;
 
 /// `CTimer::m_FrameCounter`
 const FRAME_COUNTER: usize = 0xB7CB4C;
@@ -84,7 +88,6 @@ const SHALLOW_SPLASH_K: usize = 0x8D21E8;
 const PED_STATS_PTRS: usize = 0xC0BBEC;
 /// `TheCamera.m_aCams` (0x238 each) and `TheCamera.m_nActiveCam` (byte)
 const CAMERA_CAMS: usize = 0xB6F19C;
-const CAMERA_ACTIVE_CAM: usize = 0xB6F081;
 /// `AudioEngine` (CAudioEngine)
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CPedGroups::ms_groups` (0x2D4 each; +4 m_bMembersEnterLeadersVehicle, +8 membership)
@@ -110,12 +113,6 @@ const WOBBLE_FACTOR: usize = 0x8D21F0;
 const WEATHER_EARTHQUAKE: usize = 0xC81340;
 const FX_WATER_SPLASH: usize = 0xA9AE38;
 
-/// CPlayerInfo::Process globals: `CReplay::Mode`, `CTimer::m_snPreviousTimeInMilliseconds`, `ThePaths`,
-/// `CGameLogic::bPlayersCanBeInSeparateCars`, the chase-value statics (init flag 0xB9B9A0, saved coords 0xB9B994,
-/// "moved" 0x8CDF21, "near node" 0x8CDF20).
-const REPLAY_MODE: usize = 0xA43088;
-const TIME_PREV_MS: usize = 0xB7CB78;
-const THE_PATHS: usize = 0x96F050;
 const PLAYERS_CAN_BE_IN_SEPARATE_CARS: usize = 0x96A8B3;
 const CHASE_INIT: usize = 0xB9B9A0;
 const CHASE_SAVED: usize = 0xB9B994;
@@ -1800,10 +1797,10 @@ pub fn player_process_control(this: GPtr<u8>) {
 
     // look direction
     let cams = g::<u8>(CAMERA_CAMS);
-    let cam = cams.byte_add(i32::from(g::<u8>(CAMERA_ACTIVE_CAM).read()).wrapping_mul(0x238) as isize);
+    let cam = cams.byte_add(i32::from(CAMERA_ACTIVE_CAM.get()).wrapping_mul(0x238) as isize);
     if !pad.is_null() && rd::<i16>(cam, 0xC) == 4 && rd::<u32>(cam, 0x28) == 0 {
         wr::<u32>(this, 0x748, 0);
-        let cam = cams.byte_add(i32::from(g::<u8>(CAMERA_ACTIVE_CAM).read()).wrapping_mul(0x238) as isize);
+        let cam = cams.byte_add(i32::from(CAMERA_ACTIVE_CAM.get()).wrapping_mul(0x238) as isize);
         let a = x(rd::<f32>(cam, 0x190)).fchs().fpatan(x(rd::<f32>(cam, 0x194)));
         let look_x = X87::from_f64_exact(limit_radian_angle(a.to_f32()));
         let mut look = look_x.to_f32();
@@ -2800,7 +2797,7 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
 #[hook(addr = 0x56F8D0, conv = thiscall, name = "CPlayerInfo::Process", expect = "6A FF 64 A1 00 00 00 00", this = "CPlayerInfo")]
 pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     let player_info = PlayerInfo::from(this);
-    if g::<u8>(REPLAY_MODE).read() == 1 {
+    if REPLAY_MODE.get() == 1 {
         return;
     }
     let pad = pad_get_pad((player_index as u32) as i32);
@@ -2868,7 +2865,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
         let ped = GPtr::<u8>::from(player_info.ped().read());
         let e = if PlayerPed::from(ped).ped_flags().read().bits() & 0x100 != 0 { GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read()) } else { ped };
         let p = pos_ptr(e).cast::<u32>();
-        let d = paths_calc_road_density(g::<u8>(THE_PATHS), p.read(), p.wrapping_index(1).read());
+        let d = paths_calc_road_density(THE_PATHS.ptr().cast::<u8>(), p.read(), p.wrapping_index(1).read());
         player_info.road_density_around_player().write(X87::from_f64_exact(d).to_f32());
     }
     let mut d = x(player_info.road_density_around_player().read()).fsub_m(1.0).fmul_m(f32c(0x3F19_999A)).fadd_m(1.0);
@@ -2890,7 +2887,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     // block 7: remote-vehicle explosion fade
     if player_info.after_remote_vehicle_explosion().read_raw() != 0 {
         let t0 = player_info.time_of_remote_vehicle_explosion().read();
-        let ep = g::<u32>(TIME_PREV_MS).read().wrapping_sub(t0);
+        let ep = PREV_TIME_MS.get().wrapping_sub(t0);
         let en = now().wrapping_sub(t0);
         let cam = g::<u8>(THE_CAMERA);
         if ep < 1000 && en >= 1000 && player_info.state().raw().read() == 0 && player_info.fade_after_remote_vehicle_explosion().read_raw() != 0 {
@@ -3011,7 +3008,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
             f.write(f.read() | 1);
         }
         // `mul 0xD1B71759; shr edx, 14`: a 20-second bucket (the spec says 10000; the shift makes it / 20000)
-        if g::<u32>(TIME_PREV_MS).read() / 20000 != now() / 20000 {
+        if PREV_TIME_MS.get() / 20000 != now() / 20000 {
             let mut c = [0u32; 3];
             let p = find_player_coors(lp(&mut c).cast(), -1);
             let saved = g::<f32>(CHASE_SAVED);
@@ -3033,7 +3030,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
             let p = find_player_coors(lp(&mut c3).cast(), -1).cast::<u32>();
             let mut node = [0u16; 2];
             paths_find_node_closest_to_coors(
-                g::<u8>(THE_PATHS),
+                THE_PATHS.ptr().cast::<u8>(),
                 GPtr::<u8>::cast::<u32>(lp(&mut node).cast()),
                 f32::from_bits(p.read()),
                 f32::from_bits(p.wrapping_index(1).read()),

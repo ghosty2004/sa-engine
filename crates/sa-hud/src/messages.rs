@@ -13,6 +13,8 @@ use sa_core::timer::TIME_MS;
 use sa_core::{hook, orig};
 
 use crate::common::{g, rd, sprintf1, wr};
+use sa_core::rdata::FORMAT_INT;
+use sa_render::globals::DISPLAY_BRIEF_FLAG;
 
 sa_core::globals! {
     list GLOBALS;
@@ -24,14 +26,10 @@ sa_core::globals! {
     pub static BIG_MESSAGES @ 0xC1A970: [u8; 7 * 0xC0] = [0; 7 * 0xC0];
 }
 
-/// "%d"
-const FMT_D: usize = 0x859508;
 /// `ControlsManager` (`CControllerConfigManager`)
 const CONTROLS_MANAGER: usize = 0xB70198;
 /// `ControlsManager` +0x224: the 59 action names (40 bytes each) matched by "~k~~NAME~"
 const ACTION_NAMES: usize = 0xB703BC;
-/// byte compared with `Display`'s argument before the brief is shown
-const DISPLAY_BRIEF_FLAG: usize = 0xA44488;
 
 pub use sa_core::bindings::ascii_to_gxt_char;
 pub use sa_world::bindings::hud_set_message;
@@ -289,7 +287,7 @@ pub fn insert_number_in_string(
     let mut num = [0u8; 16];
     let mut gnum = [0u8; 16];
     let mut c: u8 = 0;
-    sprintf1(local(&mut num), g(FMT_D), n1);
+    sprintf1(local(&mut num), FORMAT_INT.ptr().cast(), n1);
     let mut nlen = cstr_len(local(&mut num));
     ascii_to_gxt_char(local(&mut num), local(&mut gnum));
     let l = cstr_len(s);
@@ -313,7 +311,7 @@ pub fn insert_number_in_string(
                 _ => None,
             };
             if let Some(n) = next {
-                sprintf1(local(&mut num), g(FMT_D), n);
+                sprintf1(local(&mut num), FORMAT_INT.ptr().cast(), n);
             }
             nlen = cstr_len(local(&mut num));
             ascii_to_gxt_char(local(&mut num), local(&mut gnum));
@@ -736,7 +734,7 @@ pub fn display(flag: u32) {
             hud_set_big_message(b, s);
         }
     }
-    if flag == g::<u8>(DISPLAY_BRIEF_FLAG).read() {
+    if flag == DISPLAY_BRIEF_FLAG.get() {
         let b = local(&mut buf);
         format(brief(0), b);
         hud_set_message(b);

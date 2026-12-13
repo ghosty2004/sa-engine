@@ -17,12 +17,11 @@ use sa_math::fpu::{f32_of, ge_or_nan, gt, lt, x};
 use sa_world::bindings::{dist_to_line, find_objects_in_range, placeable_get_matrix};
 use sa_world::world::common::entity_pos;
 use sa_world::world::hand_object::model_info;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::NINE_THOUSAND;
 
-/// 0.0 (0x858B50), 3.0 (0x858B3C), 9000.0 (0x872C30), 0.3 (0x858C24).
-const K_ZERO: usize = 0x85_8B50;
 const K_THREE: usize = 0x85_8B3C;
-const K_LIMIT: usize = 0x87_2C30;
-const K_LIFT: usize = 0x85_8C24;
 
 /// `CWeapon::DoTankDoomAiming(CEntity* vehicle, CEntity* owner, CVector* start, CVector* end)` (0x73D1E0, cdecl,
 /// plain `ret`; entry `nop; jmp 0x40A181`, the frame set-up detour).
@@ -87,7 +86,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, en
             let d2 = f32_of(ddx.fmul(ddx).fadd(ddy.fmul(ddy)).fsqrt());
             let h = f32_of(x(d2).fmul_m(dzn));
             let v = x(h).fadd_m(cm.pos().z().read()).fsubr_m(vm.pos().z().read());
-            let az = if ge_or_nan(v, x(gf(K_ZERO))) { f32_of(v) } else { f32_of(v.fchs()) };
+            let az = if ge_or_nan(v, x(ZERO.get())) { f32_of(v) } else { f32_of(v.fchs()) };
             if lt(x(az).fmul_m(gf(K_THREE)), x(d2)) {
                 let p = Vector::from(entity_pos(c.ptr()));
                 let mut pc = [p.x().read(), p.y().read(), 0.0f32];
@@ -112,7 +111,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, en
             break;
         }
     }
-    if ge_or_nan(x(closest), x(gf(K_LIMIT))) {
+    if ge_or_nan(x(closest), x(NINE_THOUSAND.get())) {
         return;
     }
     let t: GPtr<u8> = GPtr::from_addr(list[best as i16 as usize] as usize);
@@ -125,7 +124,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, en
     let ty = x(tp.y().read()).fsub_m(s1);
     let tx = x(tp.x().read()).fsub_m(s0);
     let dd = ty.fmul(ty).fadd(tx.fmul(tx)).fsqrt();
-    let hz = x(tp.z().read()).fadd_m(gf(K_LIFT)).fsub_m(start.z().read());
+    let hz = x(tp.z().read()).fadd_m(THREE_TENTHS.get()).fsub_m(start.z().read());
     let z = l.fdiv(dd).fmul(hz).fadd_m(start.z().read());
     end.z().write(f32_of(z));
 }

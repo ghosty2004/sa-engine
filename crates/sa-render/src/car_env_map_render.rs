@@ -41,6 +41,7 @@ use sa_core::bindings::rw_d3d9_set_light as set_light;
 use sa_rwcore::bindings::set_render_state;
 use sa_rwcore::bindings::set_transform;
 use sa_rwcore::bindings::set_tss;
+use sa_core::rdata::ZERO;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -74,7 +75,6 @@ const MATERIAL: usize = 0x8D_12D8;
 const AMBIENT_LIGHT: usize = 0x8E_2418;
 /// `.rdata` constants: 1.0, 100.0, 0.0, 0.1, 0.125, 50.0, 1/255, 254.0, 24.0.
 const K_ONE: usize = 0x85_8624;
-const K_ZERO: usize = 0x85_8B50;
 const K_TENTH: usize = 0x85_8B1C;
 
 use sa_core::field::gf as k;
@@ -190,7 +190,7 @@ pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>
         let py = wave_coord(ny2, tsy, prev_y, inv_y32);
         let prev_sum = py.fadd(px).to_f32();
         let mut d = [x(pos_x).fsub(prev_x).to_f32(), x(pos_y).fsub(prev_y).to_f32(), 0.0f32];
-        let zero = kx(K_ZERO);
+        let zero = kx(ZERO.ptr().addr());
         let mut backwards = false;
         if !x(d[0]).fmul_m(d[0]).fadd(x(d[1]).fmul_m(d[1])).fcom(zero).test_any(0x41) {
             let mut up = [rd::<f32>(ltm, 0x10), rd::<f32>(ltm, 0x14), rd::<f32>(ltm, 0x18)];
@@ -216,10 +216,10 @@ pub fn env_wave_uv(atomic: GPtr<u8>, env: GPtr<u8>, atm: GPtr<u8>, out: GPtr<u8>
     let mut v = x(at_y).fadd_m(at_x);
     if v.fcom(kx(K_TENTH)).test_parity(5) {
         v = kx(K_TENTH);
-    } else if v.fcom(kx(K_ZERO)).test_any(0x41) {
-        v = kx(K_ZERO);
+    } else if v.fcom(kx(ZERO.ptr().addr())).test_any(0x41) {
+        v = kx(ZERO.ptr().addr());
     }
-    if !x(at_z).fcom(kx(K_ZERO)).test_parity(5) {
+    if !x(at_z).fcom(kx(ZERO.ptr().addr())).test_parity(5) {
         v = v.fsubr_m(k(K_ONE));
     }
     wr::<f32>(out, 0, x(off_u).fchs().to_f32());

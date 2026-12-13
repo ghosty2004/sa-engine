@@ -17,9 +17,8 @@ use sa_core::bindings::world_get_is_line_of_sight_clear;
 use crate::views::InterestingEventsFlags;
 use crate::views::InterestingEvents;
 use sa_core::views::Vector;
+use sa_core::input::CAMERA_ACTIVE_CAM;
 
-/// `TheCamera.ActiveCam` (byte)
-const ACTIVE_CAM: usize = 0xB6F081;
 /// `TheCamera.Cams[0]` (0x238 bytes each; the source position first)
 const CAMS: usize = 0xB6F338;
 /// `CTimer::m_FrameCounter`
@@ -50,7 +49,7 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
     if !interesting_events.flags().read().contains(InterestingEventsFlags::B1) || entity.is_null() {
         return;
     }
-    let cam = GPtr::<u8>::from_addr(CAMS + usize::from(g::<u8>(ACTIVE_CAM).read()) * 0x238);
+    let cam = GPtr::<u8>::from_addr(CAMS + usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238);
     let mut c = [rd::<f32>(cam, 0), rd::<f32>(cam, 4), rd::<f32>(cam, 8)];
     let frame = g::<u32>(FRAME_COUNTER).read();
     if interesting_events.current_frame_counter().read() != frame {

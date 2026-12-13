@@ -86,6 +86,8 @@ use sa_core::views::Vector;
 use crate::views::PedGroup;
 use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
+use sa_core::rdata::ZERO;
+use sa_math::x87::X87;
 orig! {
     /// `CInformFriendsEventQueue::Add(CEntity*, CEvent*)` (0x4AC1E0, cdecl)
     fn inform_friends_queue_add(ped: GPtr<u8>, e: GPtr<u8>) -> u8 = cdecl 0x4AC1E0 => unported;
@@ -1307,7 +1309,7 @@ impl EventGunShot {
         let d2 = f32_of(dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)));
         let gr = gf(0x8A625C);
         let two = ped.created_by().read() == 2;
-        let r = if !gr.fcom(gf(0x858B50)).test_any(0x41) {
+        let r = if !gr.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             if two {
                 gf(0x8A625C)
             } else {
@@ -1331,7 +1333,7 @@ impl EventGunShot {
             .fmul_m(MatrixLink::from(m).forward().y().read())
             .fadd(x(rd::<f32>(lp, 8)).fmul_m(MatrixLink::from(m).forward().z().read()))
             .fadd(x(rd::<f32>(lp, 0)).fmul_m(MatrixLink::from(m).forward().x().read()));
-        if !dot.fcom(gf(0x858B50)).test_parity(0x41) {
+        if !dot.fcom(X87::from_f32(ZERO.get())).test_parity(0x41) {
             return 0;
         }
         u8::from(world_get_is_line_of_sight_clear(self.start_point().ptr(), a, 1, 1, 1, 1, 1, 0, 0) != 0)
@@ -1409,7 +1411,7 @@ impl EventDamage {
             let s = ev_get_source_entity(self.ptr());
             if s != find_player_ped(-1) {
                 let w = self.weapon_type().read() as u32;
-                if w != 0x35 && w != 0x33 && !x(ped.health().read()).fcom(gf(0x858B50)).test_any(0x41) {
+                if w != 0x35 && w != 0x33 && !x(ped.health().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
                     return 0;
                 }
             }
@@ -1441,7 +1443,7 @@ impl EventDamage {
                 vector_difference(lp, sp, pp);
                 vector_normalise(lp.cast::<[f32;3]>());
                 let r = intel_can_see_entity_with_lights(intel(ped.ptr()), self.source_entity().get().ptr(), 0);
-                if !r.fcom(gf(0x858B50)).test_parity(0x41) {
+                if !r.fcom(X87::from_f32(ZERO.get())).test_parity(0x41) {
                     return 0;
                 }
                 let m = ped.matrix().get();
@@ -1467,7 +1469,7 @@ impl EventDamage {
         if self.weapon_type().read() as u32 == 0x36
             && (ped.physical_flags().read().bits() & 0x10_0000 != 0
                 || ped.attached_to().is_some()
-                || (!x(ped.health().read()).fcom(gf(0x858B50)).test_any(0x41)
+                || (!x(ped.health().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41)
                     && !intel_get_task_jet_pack(intel(ped.ptr())).is_null()))
         {
             bl = 0;
@@ -1524,7 +1526,7 @@ impl EventDeadPed {
                 .fmul_m(MatrixLink::from(m).forward().z().read())
                 .fadd(dy.fmul_m(MatrixLink::from(m).forward().y().read()))
                 .fadd(dx.fmul_m(MatrixLink::from(m).forward().x().read()));
-            if !dot.fcom(gf(0x858B50)).test_parity(5) {
+            if !dot.fcom(X87::from_f32(ZERO.get())).test_parity(5) {
                 return 0;
             }
             let a = gf(0x85AB0C).fmul_m(g::<f32>(0x85AB0C).read());
@@ -1654,7 +1656,7 @@ impl EventGunShotWhizzedBy {
             .fmul_m(rd::<f32>(lp, 8))
             .fadd(py.fmul_m(rd::<f32>(lp, 4)))
             .fadd(px.fmul_m(rd::<f32>(lp, 0)));
-        if t.fcom(gf(0x858B50)).test_any(0x41) {
+        if t.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             return 0;
         }
         for o in [0, 4, 8] {
@@ -2180,7 +2182,7 @@ impl EventScanner {
             }
         }
 
-        if !x(ped.health().read()).fcom(gf(0x858B50)).test_parity(0x41) && ped_is_alive(ped.ptr()) as u8 != 0 {
+        if !x(ped.health().read()).fcom(X87::from_f32(ZERO.get())).test_parity(0x41) && ped_is_alive(ped.ptr()) as u8 != 0 {
             if sa_core::timer::TIME_MS.get() <= g::<u32>(0xC0B038).read() {
                 return;
             }

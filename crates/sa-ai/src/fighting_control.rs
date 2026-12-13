@@ -20,6 +20,11 @@ use crate::views::TaskSimpleFightingControl;
 use sa_core::view::View;
 use sa_world::views::Ped;
 use sa_core::views::Entity;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
 
 const TIME_STEP: usize = 0xB7_CB5C;
 
@@ -75,10 +80,10 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
     let dz = x(rd::<f32>(tp, 8)).fsub_m(rd::<f32>(pp, 8));
     let dist = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy)).fsqrt().to_f32();
     let mut a = dx.fchs().fpatan(dy).fsub_m(ped.current_rotation().read());
-    if !le_or_nan(a, x(gf(0x85_8CB8))) {
-        a = a.fsub_m(gf(0x85_8CBC));
+    if !le_or_nan(a, x(PI.get())) {
+        a = a.fsub_m(TWO_PI.get());
     } else if lt(a, x(gf(0x85_8CC0))) {
-        a = a.fadd_m(gf(0x85_8CBC));
+        a = a.fadd_m(TWO_PI.get());
     }
     if gt(fabs(a), x(gf(0x8D_2E60))) {
         wr(this, 0x1C, (task_simple_fighting_control.next_attack_time().read() as i32).wrapping_add(step_ms()));
@@ -94,7 +99,7 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
             if gt(d, x(gf(0x85_8EF4))) {
                 return if rare { 7 } else { -1 };
             }
-            if lt(x(dist), x(gf(0x85_8C98))) {
+            if lt(x(dist), x(FOUR_FIFTHS.get())) {
                 return if rare { 9 } else { -1 };
             }
             if rand_at(0x62_4CA8) & 0x3F == 0 {
@@ -124,7 +129,7 @@ fn move_command(this: GPtr<u8>, ped: Ped) -> i16 {
             if le_or_nan(dot, x(gf(0x85_8CB0))) { -1 } else { 3 }
         }
         _ => {
-            if gt(x(dist).fsub_m(task_simple_fighting_control.max_attack_range().read()), x(gf(0x85_8C24))) { 3 } else { -1 }
+            if gt(x(dist).fsub_m(task_simple_fighting_control.max_attack_range().read()), x(THREE_TENTHS.get())) { 3 } else { -1 }
         }
     }
 }
@@ -215,12 +220,12 @@ impl TaskSimpleFightingControl {
             let r = rand_at(0x62_A2E1);
             let base = g::<u32>(0x8D_2E4C).read();
             self.next_attack_time().write(base);
-            let a = xi(r).fmul_m(gf(0x85_8C7C)).fadd_m(gf(0x85_8C84));
+            let a = xi(r).fmul_m(ONE_OVER_32767.get()).fadd_m(gf(0x85_8C84));
             let b = x(skill)
                 .fmul_m(self.unk3().read())
                 .fmul_m(gf(0x85_9038))
                 .fmul_m(gf(0x85_8CB0))
-                .fadd_m(gf(0x85_8C24));
+                .fadd_m(THREE_TENTHS.get());
             let mut m = xi(base as i32);
             if (base as i32) < 0 {
                 m = m.fadd_m(gf(0x85_8C54));

@@ -16,6 +16,9 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_render::globals::DBG_FLAG;
+use sa_core::gameinit::THE_PATHS;
+use sa_core::save::LAST_MISSION_PASSED_NAME;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -35,8 +38,6 @@ const K_DEG2RAD: u32 = 0x3C8E_FA35;
 const K_5: u32 = 0x40A0_0000;
 /// `.rdata` 0x858B8C: 0.5f
 const K_HALF: u32 = 0x3F00_0000;
-/// `ThePaths` (`CPathFind`) 0x96F050 and its `m_pPathNodes[]` (+0x804) 0x96F854.
-const THE_PATHS: usize = 0x96F050;
 const PATH_NODES: usize = 0x96F854;
 /// `CTheScripts::bAddNextMessageToPreviousBriefs` 0xA4448B.
 const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
@@ -44,10 +45,6 @@ const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 const LAST_RANDOM_PED_ID: usize = 0xA476A4;
 /// `CTheScripts::LastMissionPassedTime` 0xA476A8.
 const LAST_MISSION_PASSED_TIME: usize = 0xA476A8;
-/// `CStats::LastMissionPassedName` 0xB78A00.
-const LAST_MISSION_PASSED_NAME: usize = 0xB78A00;
-/// `CTheScripts::DbgFlag` (byte in `.rdata`, 0) 0x859CF8.
-const DBG_FLAG: usize = 0x859CF8;
 /// `ModelIndices::MI_MONEY` (int16) 0x8CD59C.
 const MI_MONEY: usize = 0x8CD59C;
 /// `CModelInfo::ms_modelInfoPtrs` 0xA9B0C8.
@@ -428,7 +425,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             collect(s, 3);
             let (x, y) = (sp(0), sp(1));
             let z = ground_rule(x, y, sp(2));
-            let paths = GPtr::from_addr(THE_PATHS);
+            let paths = THE_PATHS.ptr().cast();
             let mut ret = [0u32; 1];
             let rp = GPtr::from_raw(ret.as_mut_ptr());
             let mut out = [0u32; 3];
@@ -545,7 +542,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
                 let id = s.byte_add(crate::vm::IP).cast::<u32>().read().wrapping_add(s.addr() as u32);
                 highlight_important_area(id, sp(1), sp(2), sp(3), sp(4), K_MINUS_100);
             }
-            if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 {
+            if DBG_FLAG.get() != 0 {
                 draw_debug_square(sp(1), sp(2), sp(3), sp(4));
             }
         }
@@ -611,7 +608,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             let (z1, z2) = order(sp(2), sp(5));
             let b = is_projectile_in_range(x1, x2, y1, y2, z1, z2, 0) != 0;
             set_flag(s, b);
-            if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 {
+            if DBG_FLAG.get() != 0 {
                 draw_debug_cube(x1, y1, z1, x2, y2, z2);
             }
         }
@@ -686,7 +683,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let l = label8(s, &mut buf);
             text_get(sa_world::world::common::THE_TEXT.ptr().cast(), l);
-            crate::vm::strncpy(GPtr::from_addr(LAST_MISSION_PASSED_NAME), l, 8);
+            crate::vm::strncpy(LAST_MISSION_PASSED_NAME.ptr().cast(), l, 8);
             increment_stat(0x93, f32::from_bits(0x3F80_0000));
             let v = X87::from_f64_exact(get_stat_value(0xB0)).to_f32().to_bits();
             increment_stat(0xB1, f32::from_bits(v));

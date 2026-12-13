@@ -17,6 +17,10 @@ use crate::common::*;
 use crate::views::TaskComplexWanderFlee;
 use crate::views::TaskComplexWanderCriminal;
 use crate::views::TaskComplexUsePairedAttractor;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::ONE_FIFTH;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -395,7 +399,7 @@ impl TaskComplexPartner {
                 if v_task_type(self.sub_task().read().into()) != 0xCB {
                     return GPtr::NULL;
                 }
-                let zero = x(c(0x858B50));
+                let zero = x(ZERO.get());
                 let x_is_zero = !x(self.point().x().read()).fcom(zero).test_parity(0x44);
                 if x_is_zero && !x(self.point().y().read()).fcom(zero).test_parity(0x44) {
                     return stand_still_50();
@@ -515,8 +519,8 @@ impl TaskComplexBeInCouple {
         }
         if self.hold_hands().read_raw() != 0 {
             let mut mid = [
-                f32_of(x(dx_f).fmul_m(c(0x858B8C))),
-                f32_of(x(dy_f).fmul_m(c(0x858B8C))),
+                f32_of(x(dx_f).fmul_m(HALF.get())),
+                f32_of(x(dy_f).fmul_m(HALF.get())),
                 0.0f32,
             ];
             let mut hand = [0u32; 3];
@@ -1108,7 +1112,7 @@ pub fn wander_criminal_look_for_cars_to_steal_port(this: GPtr<u8>, ped: Ped) {
     }
     task_complex_wander_criminal.min_next_scan_time().write(now().wrapping_add(30000));
     let r = at_site(0x66B5C7, rand);
-    if xi(r).fmul_m(c(0x858C7C)).fcom(x(c(0x858CC4))).test_parity(0x5) {
+    if xi(r).fmul_m(ONE_OVER_32767.get()).fcom(x(ONE_FIFTH.get())).test_parity(0x5) {
         return;
     }
     let mut ev = [0u32; 8];

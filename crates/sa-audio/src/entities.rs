@@ -16,6 +16,7 @@ use crate::common::{ae_random_int, audio_engine, audio_hardware, ftol32, g, rd, 
 use crate::views::{AeCollisionAudioEntity, AeDoorAudioEntity, AeExplosionAudioEntity, AeFireAudioEntity, AeFrontendAudioEntity, AeGlobalWeaponAudioEntity, AeScriptAudioEntity, AeTwinLoopSoundEntity, AeWaterCannonAudioEntity, AeWeaponAudioEntity, AeWeatherAudioEntity};
 use sa_ped::views::AeSound;
 use sa_core::view::View;
+use sa_core::rdata::ZERO;
 
 sa_core::globals! {
     list GLOBALS;
@@ -51,8 +52,6 @@ orig! {
 /// `CAECollisionAudioEntity` sound-id ranges per surface: 16-byte rows `{ .., +0 min, +4 max, .. }` at
 /// 0x8AD908 (`.data`).
 const COLLISION_SOUND_RANGES: usize = 0x8AD908;
-/// 0.0f (`.rdata`)
-const FLT_0: usize = 0x858B50;
 /// 1.0f (`.rdata`)
 const FLT_1: usize = 0x858624;
 
@@ -424,7 +423,7 @@ impl AeExplosionAudioEntity {
         if pos as u16 as i16 <= 0 {
             return;
         }
-        let zero = g::<f32>(FLT_0).read();
+        let zero = ZERO.get();
         let v = x(sound.volume().read());
         if v.fcom(x(zero)).test_any(0x41) {
             return;

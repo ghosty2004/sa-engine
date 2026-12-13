@@ -14,6 +14,11 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_render::globals::DISPLAY_BRIEF_FLAG;
+use sa_render::globals::DRAW_ODDJOB_TITLE_BEFORE_FADE;
+use sa_render::globals::PHOTO_CAMERA_EFFECT;
+use sa_core::shared_globals::MENU_WIDESCREEN;
+use sa_core::shared_globals::THE_TEXT;
 
 /// Opcodes with a Rust case, ascending (every jump-table case).
 pub const PORTED: &[u16] = &[
@@ -22,24 +27,13 @@ pub const PORTED: &[u16] = &[
     0x0A44, 0x0A45, 0x0A46, 0x0A47, 0x0A48, 0x0A49, 0x0A4A, 0x0A4B, 0x0A4C, 0x0A4D, 0x0A4E,
 ];
 
-/// `CMenuManager` widescreen option (u8 0xBA6793), `FrontEndMenuManager.m_bMenuAccessWidescreen` (u8 0xBA677C), the
-/// joypad option (u8 0xBA6818), the mouse vertical inversion option (u8 0xBA6745)
-const MENU_WIDESCREEN: usize = 0xBA6793;
 const MENU_ACCESS_WIDESCREEN: usize = 0xBA677C;
 const MENU_USING_JOYPAD: usize = 0xBA6818;
 const MENU_INVERT_MOUSE_Y: usize = 0xBA6745;
-/// `CTheScripts`: subtitles / odd-job title before fade (u8 0xA44488 / 0xA44489), photo camera effect (0xA44490),
-/// non-minigame help messages (u8 0xA444A7), `UsedObjectArray[].nModelIndex` (0xA44B88 - 0x1C * -id), debug counter
-/// (0xA95190), `ScriptsForBrains` (0xA90CF0)
-const DRAW_SUBTITLES_BEFORE_FADE: usize = 0xA44488;
-const DRAW_ODDJOB_TITLE_BEFORE_FADE: usize = 0xA44489;
-const PHOTO_CAMERA_EFFECT: usize = 0xA44490;
 const DISPLAY_NON_MINIGAME_HELP: usize = 0xA444A7;
 const USED_OBJECT_MODEL: u32 = 0xA44B88;
 const DEBUG_STUFF: usize = 0xA95190;
 const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
-/// `TheText` (0xC1B340), `CHud::m_pHelpMessageToPrint` (0xBAA480)
-const THE_TEXT: usize = 0xC1B340;
 const HELP_MESSAGE_TO_PRINT: usize = 0xBAA480;
 /// Follow-node-route defaults: time 50000 (0x86FCAC), slow-down distance 3.0 (0x86FCA4), height change 2.0 (0x86FCA8)
 const ROUTE_DEFAULT_TIME: usize = 0x86FCAC;
@@ -173,7 +167,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         0x0A2A => {
             let mut label = [0u8; 8];
             read_text_label(s, GPtr::from_raw(label.as_mut_ptr()), 8);
-            let text = text_get(gp(THE_TEXT), GPtr::from_raw(label.as_mut_ptr()));
+            let text = text_get(THE_TEXT.ptr().cast(), GPtr::from_raw(label.as_mut_ptr()));
             let mut r = 0u8;
             if hud_help_message_displayed() != 0 {
                 let mut buf = [0u16; 200];
@@ -186,15 +180,15 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
             flag(s, u32::from(r));
         }
         // 0A2B IS_WIDESCREEN_ON_IN_OPTIONS: the menu byte as the flag
-        0x0A2B => flag(s, u32::from(g8(MENU_WIDESCREEN).read())),
-        // 0A2C DRAW_SUBTITLES_BEFORE_FADE / 0A2D DRAW_ODDJOB_TITLE_BEFORE_FADE: the low byte of SP0
+        0x0A2B => flag(s, u32::from(MENU_WIDESCREEN.get())),
+        // 0A2C DISPLAY_BRIEF_FLAG.ptr().addr() / 0A2D DRAW_ODDJOB_TITLE_BEFORE_FADE: the low byte of SP0
         0x0A2C => {
             collect(s, 1);
-            g8(DRAW_SUBTITLES_BEFORE_FADE).write(sp(0) as u8);
+            DISPLAY_BRIEF_FLAG.set(sp(0) as u8);
         }
         0x0A2D => {
             collect(s, 1);
-            g8(DRAW_ODDJOB_TITLE_BEFORE_FADE).write(sp(0) as u8);
+            DRAW_ODDJOB_TITLE_BEFORE_FADE.set(sp(0) as u8);
         }
         // 0A2E TASK_FOLLOW_PATH_NODES_TO_COORD_WITH_RADIUS: time -1 → [0x86FCAC], -2 → -1
         0x0A2E => {
@@ -219,7 +213,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         // 0A2F SET_PHOTO_CAMERA_EFFECT: SP0 != 0 ? 2 : 0
         0x0A2F => {
             collect(s, 1);
-            g32(PHOTO_CAMERA_EFFECT).write(if sp(0) != 0 { 2 } else { 0 });
+            g32(PHOTO_CAMERA_EFFECT.ptr().addr()).write(if sp(0) != 0 { 2 } else { 0 });
         }
         // 0A30 FIX_CAR: `Fix()`, health 1000 (no null check)
         0x0A30 => {

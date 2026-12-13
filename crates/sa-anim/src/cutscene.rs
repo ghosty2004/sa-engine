@@ -17,6 +17,9 @@ use sa_math::x87::{Cmp, X87};
 use crate::common::{g, rd, wr, x};
 use crate::ik::{get_anim_hierarchy_from_skin_clump, rp_hanim_id_get_index, rw_v3d_length};
 use sa_core::views::Entity;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -34,8 +37,6 @@ pub fn cutscene_associations() -> GPtr<u8> {
 const PCUTSCENE_DIR: usize = 0xB5F848; // ms_pCutsceneDir
 const LOAD_STATUS: usize = 0xB5F84C; // ms_cutsceneLoadStatus (int32)
 const ANIM_LOADED: usize = 0xB5F850; // ms_animLoaded
-const RUNNING: usize = 0xB5F851; // ms_running
-const CUTSCENE_PROCESSING: usize = 0xB5F852; // ms_cutsceneProcessing
 const WAS_SKIPPED: usize = 0xB5F854; // ms_wasCutsceneSkipped
 const HAS_FILE_IO_STARTED: usize = 0xB5F855; // ms_hasFileInfo...
 const B5F853: usize = 0xB5F853; // ms_useLodMultiplier
@@ -52,8 +53,6 @@ const BC4005: usize = 0xBC4005; // the "keep zone models" flag LoadCutsceneData_
 const BC3FE0: usize = 0xBC3FE0; // ms_cutscenePlayStatus... set to 1 by StartCutscene
 const CUT_OFFSET: usize = 0xBC4034; // ms_cutsceneOffset
 const CAMERA: usize = 0xB6F028; // TheCamera
-const CAM_MATRIX: usize = 0xB6F03C;
-const CAM_PLACEMENT_POS: usize = 0xB6F02C;
 const BAAD40: usize = 0xBAAD40; // cleared by SkipCutscene
 const CUTS_DIR: usize = 0x85EEB0; // "ANIM\\CUTS.DIR"
 const AUDIO_TRACKS: usize = 0x8D0AA8; // {name, trackId}[], null-terminated
@@ -140,9 +139,9 @@ fn strcpy(dst: GPtr<u8>, src: GPtr<u8>) {
 #[hook(addr = 0x4D5A20, conv = cdecl, name = "CCutsceneMgr::Initialise", expect = "6A FF 68 DB BD 83 00")]
 pub fn initialise() {
     g::<u32>(LOAD_STATUS).write(0);
-    g::<u8>(RUNNING).write(0);
+    CUTSCENE_RUNNING.set(0);
     g::<u8>(ANIM_LOADED).write(0);
-    g::<u8>(CUTSCENE_PROCESSING).write(0);
+    CUTSCENE_PROCESSING.set(0);
     g::<u8>(B5F853).write(0);
     g::<u8>(WAS_SKIPPED).write(0);
     g::<u8>(HAS_FILE_IO_STARTED).write(0);
@@ -459,7 +458,7 @@ pub fn has_cutscene_finished() -> u8 {
 pub fn load_cutscene_data_overlay(name: GPtr<u8>) {
     timer_suspend();
     let keep = g::<u8>(BC4005).read();
-    g::<u8>(CUTSCENE_PROCESSING).write(1);
+    CUTSCENE_PROCESSING.set(1);
     g::<u8>(WAS_SKIPPED).write(0);
     if keep == 0 {
         streaming_remove_current_zones_models();
@@ -488,8 +487,8 @@ pub fn start_cutscene() {
     camera_take_control_with_spline(g(CAMERA), 2);
     camera_set_wide_screen_on(g(CAMERA));
     hud_set_help_message(GPtr::NULL, 1, 0, 0);
-    let m = g::<GPtr<u8>>(CAM_MATRIX).read();
-    let pos = if m.is_null() { g(CAM_PLACEMENT_POS) } else { m.byte_add(0x30) };
+    let m = CAM_ENTITY.get();
+    let pos = if m.is_null() { CAM_VECTOR.ptr().cast() } else { m.byte_add(0x30) };
     plant_mgr_pre_update_once_for_new_camera_pos(pos);
 }
 

@@ -13,6 +13,7 @@ use crate::bindings::stencil_graphics_high_quality;
 use sa_world::bindings::placeable_allocate_matrix;
 use crate::bindings::simple_transform_update_matrix;
 use crate::bindings::store_static_shadow;
+use sa_core::rdata::HALF;
 
 /// `CTimeCycle::m_CurrentColours.m_nShadowStrength` (0xB7C4EC, i16)
 const SHADOW_STRENGTH: usize = 0xB7C4EC;
@@ -62,12 +63,12 @@ pub fn shadows_store_shadow_for_pole(ent: Entity, off_x: f32, off_y: f32, off_z:
         return;
     }
     let m0 = ent.matrix().get();
-    if !m0.is_null() && !x(m0.up().z().read()).fcom(x(kf(0x858B8C))).test_parity(5) {
+    if !m0.is_null() && !x(m0.up().z().read()).fcom(x(HALF.get())).test_parity(5) {
         return;
     }
     let m = matrix_of(ent);
     let strength = i32::from(g::<i16>(SHADOW_STRENGTH).read());
-    let k = x(rd::<f32>(m, 0x28)).fsub_m(kf(0x858B8C)).fmul(X87::from_i32(strength)).fdouble().ftol() as u32 as i32;
+    let k = x(rd::<f32>(m, 0x28)).fsub_m(HALF.get()).fmul(X87::from_i32(strength)).fdouble().ftol() as u32 as i32;
     let p = if m.is_null() { ent.ptr().byte_add(4) } else { m.byte_add(0x30) };
     let pos = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
     let f = matrix_of(ent);
@@ -78,7 +79,7 @@ pub fn shadows_store_shadow_for_pole(ent: Entity, off_x: f32, off_y: f32, off_z:
     let py1 = x(off_x).fmul_m(rd::<f32>(r, 4)).fadd(x(off_y).fmul_m(rd::<f32>(f, 0x14))).fadd_m(pos[1]);
     let i = CURRENT_STORED_VALUE.get() as usize;
     let pz = x(pos[2]).fadd_m(off_z).to_f32();
-    let h = x(height).fmul_m(kf(0x858B8C));
+    let h = x(height).fmul_m(HALF.get());
     let fx = h.fmul_m(kf(VECTOR_TO_SUN + 12 * i)).fchs().to_f32();
     let fy = h.fmul_m(kf(VECTOR_TO_SUN + 12 * i + 4)).fchs().to_f32();
     let mut out = [x(fx).fadd_m(px1).to_f32(), x(fy).fadd(py1).to_f32(), pz];

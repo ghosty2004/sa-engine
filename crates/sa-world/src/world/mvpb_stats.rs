@@ -8,6 +8,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 
 use super::common::{g, rd, wr, x, xi};
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 
 /// `CStats::StatTypesFloat` (float stats 0..0x51)
 const STATS_FLOAT: usize = 0xB79380;
@@ -128,7 +129,7 @@ pub fn check_for_stats_message() {
     if rd::<u8>(pad_get_pad(0), 0x117) != 0
         || g::<u8>(0x8CDE56).read() == 0
         || CAMERA_WIDE_SCREEN_ON.get() != 0
-        || g::<u8>(0xB5F852).read() != 0
+        || CUTSCENE_PROCESSING.get() != 0
         || hud_help_message_displayed() != 0
         || g::<u8>(0xBA82E3).read() != 0
     {

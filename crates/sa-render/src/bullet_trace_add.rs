@@ -11,6 +11,7 @@ use crate::common::{ftol32, g, k, x, xi};
 
 use sa_core::bindings::audio_report_frontend_event;
 use sa_world::world::common::AUDIO_ENGINE;
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// `CBulletTraces::aTraces` (16 x 0x2C at 0xC7C748): start +0, end +0xC, exists +0x18, creation time +0x1C,
 /// lifetime +0x20, radius +0x24, alpha +0x28.
@@ -21,7 +22,7 @@ const CAM_FWD: usize = 0xB6_F9AC;
 const CAM_UP: usize = 0xB6_F9BC;
 
 fn cam_pos() -> [f32; 3] {
-    let m = g::<u32>(0xB6_F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     let p = if m != 0 { m as usize + 0x30 } else { 0xB6_F02C };
     g::<[f32; 3]>(p).read()
 }

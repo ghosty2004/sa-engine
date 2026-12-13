@@ -13,9 +13,9 @@ use super::common::{ftol32, g, x, xi};
 
 use sa_core::bindings::text_get;
 use crate::bindings::find_criminal_rating_number;
+use crate::globals::STATS_CURRENT_ID;
+use sa_core::shared_globals::THE_TEXT;
 
-/// `TheText`
-const THE_TEXT: usize = 0xC1B340;
 
 /// The non-negative rating bands: (rating below, GXT key address). The band below 0x514 and the one below
 /// 0x7A120 depend on a stat (see [`find_criminal_rating_string`]); their entries hold 0.
@@ -117,7 +117,7 @@ pub fn criminal_rating_key(r: i32) -> usize {
        route = "L2", hazards = "none", recs = "menus-hud,menus-map-controls")]
 pub fn find_criminal_rating_string() -> GPtr<u8> {
     let key = criminal_rating_key(find_criminal_rating_number());
-    text_get(g(THE_TEXT), g(key))
+    text_get(THE_TEXT.ptr().cast(), g(key))
 }
 
 // ------------------------------------------------------------------------- ConstructStatLine ----
@@ -174,8 +174,6 @@ const G_STRING: usize = 0xB71670;
 const G_STRING2: usize = 0xB71510;
 const G_GXT_STRING: usize = 0xC1B100;
 const G_GXT_STRING2: usize = 0xC1AED8;
-/// `CStats::m_ThisStatIsABarChart` (int16)
-const BAR_CHART: usize = 0xB794CC;
 /// `CStats::StatTypesFloat` (82 floats) / the int stats (`0xB78E20 + 4 * id`)
 const FLOATS: usize = 0xB79380;
 const INTS: usize = 0xB78E20;
@@ -209,7 +207,7 @@ fn int_stat(id: usize) -> i32 {
 /// The STD tail (0x55A8D4): `GxtCharStrcpy(gGxtString, TheText.Get(gString))`, the token strip,
 /// `AsciiToGxtChar(gString2, gGxtString2)`; returns 0.
 fn std_tail() -> i32 {
-    let t = text_get(g(THE_TEXT), s(G_STRING));
+    let t = text_get(THE_TEXT.ptr().cast(), s(G_STRING));
     gxt_char_strcpy(s(G_GXT_STRING), t);
     strip_tokens(s(G_GXT_STRING));
     ascii_to_gxt_char(s(G_STRING2), s(G_GXT_STRING2));
@@ -239,7 +237,7 @@ fn double_line(fmt: usize, v: f64) -> i32 {
 /// TXT(key) (0x55B68F after the callers' `gGxtString[0] = 0`): `GxtCharStrcpy(gGxtString2, TheText.Get(key))`.
 fn txt(key: GPtr<u8>) -> i32 {
     g::<u8>(G_GXT_STRING).write(0);
-    let t = text_get(g(THE_TEXT), key);
+    let t = text_get(THE_TEXT.ptr().cast(), key);
     gxt_char_strcpy(s(G_GXT_STRING2), t);
     0
 }
@@ -254,7 +252,7 @@ fn sprintf_numbered(buf: usize, f00: usize, f0: usize, f: usize, v: i32, small: 
 /// first, A, second)`, STD tail.
 fn pair_line(first: i32, second: i32) -> i32 {
     g::<u8>(G_STRING2).write(0);
-    let a = gxt_char_to_ascii(text_get(g(THE_TEXT), s(0x863F50)), 0);
+    let a = gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863F50)), 0);
     sprintf_isi(s(G_STRING2), s(0x863F24), first, a, second);
     std_tail()
 }
@@ -293,7 +291,7 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
     }
     g::<u8>(G_STRING2).write(0);
     let buf = s(G_STRING2);
-    let fest = || gxt_char_to_ascii(text_get(g(THE_TEXT), s(0x863F50)), 0);
+    let fest = || gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863F50)), 0);
     if ty == 1 {
         let (a, b) = (p1.cast::<i32>().read(), p2.cast::<i32>().read());
         sprintf_ii(buf, s(if b < 10 { 0x863EBC } else { 0x863EB4 }), a, b);
@@ -337,7 +335,7 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
             }
             6 => {
                 let v = p1.cast::<f32>().read();
-                let a = gxt_char_to_ascii(text_get(g(THE_TEXT), s(0x863EDC)), 0);
+                let a = gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863EDC)), 0);
                 sprintf_ds(buf, s(0x863ED4), x(v).to_f64(), a);
             }
             7 => {
@@ -348,12 +346,12 @@ pub fn build_stat_line_port(key: GPtr<u8>, p1: GPtr<u8>, metrics: i32, p2: GPtr<
             }
             _ => {
                 let v = p1.cast::<i32>().read();
-                let a = gxt_char_to_ascii(text_get(g(THE_TEXT), s(0x863ECC)), 0);
+                let a = gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863ECC)), 0);
                 sprintf_is(buf, s(0x863EC4), v, a);
             }
         }
     }
-    let t = text_get(g(THE_TEXT), key);
+    let t = text_get(THE_TEXT.ptr().cast(), key);
     gxt_char_strcpy(s(G_GXT_STRING), t);
     strip_tokens(s(G_GXT_STRING));
     ascii_to_gxt_char(s(G_STRING2), s(G_GXT_STRING2));
@@ -403,7 +401,7 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
     if german_game() != 0 && matches!(low, 167 | 168 | 177 | 205..=209) {
         return None;
     }
-    g::<i16>(BAR_CHART).write(0);
+    STATS_CURRENT_ID.set(0);
     // `cmp esi, ebp; jne n++`: the line test of every handler
     macro_rules! line {
         () => {
@@ -417,7 +415,7 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
         let ty = e.byte_add(2).read();
         match ty {
             10 => {
-                g::<i16>(BAR_CHART).write(id);
+                STATS_CURRENT_ID.set(id);
                 line!();
                 return Some(int_line(ftol32(sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)))));
             }
@@ -458,7 +456,7 @@ fn entry(e: GPtr<u8>, id: i16, line: i32, n: &mut i32) -> Option<i32> {
                 line!();
                 let v = sa_math::x87::X87::from_f64_exact(get_stat_value((edi as u32) as u16)).to_f32();
                 g::<u8>(G_STRING2).write(0);
-                let a = gxt_char_to_ascii(text_get(g(THE_TEXT), s(0x863EDC)), 0);
+                let a = gxt_char_to_ascii(text_get(THE_TEXT.ptr().cast(), s(0x863EDC)), 0);
                 sprintf_ds(s(G_STRING2), s(0x863ED4), f64::from(v), a);
                 return Some(std_tail());
             }
@@ -661,9 +659,9 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
                 };
                 sprintf_0(s(G_STRING2), s(key));
                 if *n == line {
-                    let t = text_get(g(THE_TEXT), s(G_STRING));
+                    let t = text_get(THE_TEXT.ptr().cast(), s(G_STRING));
                     gxt_char_strcpy(s(G_GXT_STRING), t);
-                    let t2 = text_get(g(THE_TEXT), s(G_STRING2));
+                    let t2 = text_get(THE_TEXT.ptr().cast(), s(G_STRING2));
                     gxt_char_strcpy(s(G_GXT_STRING2), t2);
                     return Some(0);
                 }
@@ -693,10 +691,10 @@ fn special_high(edi: i32, line: i32, n: &mut i32) -> Option<i32> {
             }
             sprintf_i(s(G_STRING2), s(0x864190), gang);
             sprintf_i(s(G_STRING), s(0x864184), j);
-            let lab = text_get(g(THE_TEXT), s(G_STRING));
+            let lab = text_get(THE_TEXT.ptr().cast(), s(G_STRING));
             if *n == line {
                 gxt_char_strcpy(s(G_GXT_STRING), lab);
-                let t = text_get(g(THE_TEXT), s(G_STRING2));
+                let t = text_get(THE_TEXT.ptr().cast(), s(G_STRING2));
                 gxt_char_strcpy(s(G_GXT_STRING2), t);
                 return Some(0);
             }

@@ -36,6 +36,8 @@ use sa_core::view::View;
 use crate::data::{UNKNOWN_B6EC30, UNKNOWN_B70142};
 use sa_core::common::DRAW_FOV;
 use sa_core::timer::TIME_MS;
+use sa_pop::globals::LOD_DIST_SCALE;
+use sa_core::shared_globals::CUTSCENE_RUNNING;
 orig! {
     /// `CCollision::ResetMadeInvisibleObjects()` (0x415540)
     fn reset_made_invisible_objects() = cdecl 0x415540 => unported;
@@ -354,13 +356,13 @@ impl Camera {
         copy3(self.game_cam_pos().into(), self.camera_matrix().pos().into());
         self.update_sound_distances();
         // 19.
-        if g::<u8>(0xB5F851).read() != 0 && g::<u8>(0xB5F853).read() == 0 {
+        if CUTSCENE_RUNNING.get() != 0 && g::<u8>(0xB5F853).read() == 0 {
             self.lod_dist_multiplier().write(1.0);
         } else {
             self.lod_dist_multiplier().write(x(K_70.get()).fdiv_m(DRAW_FOV.get()).to_f32());
         }
         self.generation_dist_multiplier().write(self.lod_dist_multiplier().read());
-        self.lod_dist_multiplier().write(x(g::<f32>(0x8CD800).read()).fmul_m(self.lod_dist_multiplier().read()).to_f32());
+        self.lod_dist_multiplier().write(x(LOD_DIST_SCALE.ptr().cast::<f32>().read()).fmul_m(self.lod_dist_multiplier().read()).to_f32());
         // 20.
         let sc = scene_cam();
         let far = X87::from_i32(ftol32(x(rd(sc, 0x84)).fmul_m(K_100.get()))).fmul_m(K_001.get());

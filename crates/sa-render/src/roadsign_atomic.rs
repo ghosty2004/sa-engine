@@ -27,16 +27,15 @@ use sa_world::bindings::rw_frame_set_identity;
 use sa_rwcore::bindings::rp_atomic_destroy;
 use sa_rwcore::bindings::rw_texture_destroy;
 use sa_world::bindings::rp_geometry_triangle_set_vertex_indices;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CCustomRoadsignMgr::CreateRoadsignTexture(const char*, int32)` (0x6FECA0)
     fn create_roadsign_texture(text: GPtr<u8>, n: i32) -> GPtr<u8> = cdecl 0x6FECA0 => crate::mvpc_render1::roadsign_create_texture;
 }
 
-const K_ZERO: usize = 0x858B50;
-const K_HALF: usize = 0x858B8C;
 
-use sa_core::field::gf as kf;
 use sa_core::rdata;
+use sa_core::rdata::HALF;
 
 sa_core::globals! {
     list GLOBALS;
@@ -58,14 +57,14 @@ fn line_y(n: i32, i: i32, line_h: f32) -> X87 {
     let h = X87::from_f32(line_h);
     match (n, i) {
         (1, _) => h.fmul_m(rdata::MINUS_HALF.get()),
-        (2, 0) | (4, 1) => h.fmul_m(kf(K_ZERO)),
+        (2, 0) | (4, 1) => h.fmul_m(ZERO.get()),
         (2, 1) | (4, 2) => h.fmul_m(rdata::MINUS_ONE.get()),
-        (3, 0) => h.fmul_m(kf(K_HALF)),
+        (3, 0) => h.fmul_m(HALF.get()),
         (3, 1) => h.fmul_m(rdata::MINUS_HALF.get()),
         (3, 2) => h.fmul(X87::from_f64_exact(rdata::MINUS_ONE_AND_A_HALF_DOUBLE.get())),
         (4, 0) => h,
         (4, 3) => h.fmul_m(rdata::MINUS_TWO.get()),
-        _ => X87::from_f32(kf(K_ZERO)),
+        _ => X87::from_f32(ZERO.get()),
     }
 }
 
@@ -132,8 +131,8 @@ pub fn create_roadsign_atomic_a(width: f32, height: f32, n: i32, l1: GPtr<u8>, l
     let line_h = q.to_f32();
     let used_h = q.fmul_m(rdata::NINETEEN_TWENTIETHS.get()).to_f32();
     if n > 0 {
-        let u0 = X87::from_f32(used_h).fmul_m(kf(K_ZERO));
-        let w0 = X87::from_f32(width).fmul_m(kf(K_ZERO));
+        let u0 = X87::from_f32(used_h).fmul_m(ZERO.get());
+        let w0 = X87::from_f32(width).fmul_m(ZERO.get());
         let neg_half = X87::from_f32(width).fmul_m(rdata::MINUS_HALF.get());
         for i in 0..n {
             let v = verts.byte_add(i as isize * 0x30);

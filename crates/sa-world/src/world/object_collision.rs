@@ -21,6 +21,7 @@ use sa_core::bindings::matrix_mul_vec;
 use sa_core::views::Physical;
 use crate::views::ObjectFlags;
 use sa_stream::views::ColModel;
+use sa_core::rdata::ZERO;
 
 /// 0.66 (0x85BA50): the "at" z below which an object flagged +0x140 bit 8 lets vehicles and peds through
 const K_TIPPED_AT_Z: usize = 0x85BA50;
@@ -28,7 +29,6 @@ const K_TIPPED_AT_Z: usize = 0x85BA50;
 const K_MASS_RATIO: usize = 0x85862C;
 /// 1.0 (0x858624), 0.0 (0x858B50)
 const K_ONE: usize = 0x858624;
-const K_ZERO: usize = 0x858B50;
 
 use sa_core::field::gf as k;
 use crate::world::common::entity_type as ty;
@@ -180,7 +180,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
             matrix_assign(cm_p, inv);
             let mut o2 = [0u32; 3];
             let r2 = matrix_mul_vec(GPtr::from_raw(o2.as_mut_ptr()).cast(), cm_p, p_p);
-            !x(rd::<f32>(r2, 8)).fcom(x(k(K_ZERO))).test_parity(5)
+            !x(rd::<f32>(r2, 8)).fcom(x(ZERO.get())).test_parity(5)
         };
         if hit {
             set(ignored);
@@ -199,7 +199,7 @@ fn pre_collision_body(this: GPtr<u8>, other: GPtr<u8>, ignore_stuck: u8, disable
     }
     if t == 4 {
         let info = rd::<GPtr<u8>>(other, 0x160);
-        if x(rd::<f32>(info, 0x14)).fcom(x(k(K_ZERO))).test_any(0x41) {
+        if x(rd::<f32>(info, 0x14)).fcom(x(ZERO.get())).test_any(0x41) {
             return true;
         }
         if !oatt.is_null() {

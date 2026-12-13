@@ -6,7 +6,6 @@ use sa_core::views::Entity;
 use sa_core::abi::HookReg;
 use sa_core::field::{rd, rd3f, wr};
 use sa_core::hook;
-use sa_core::field::gf;
 use sa_core::mem::GPtr;
 
 use crate::common::{g, rand, x, xi, X87};
@@ -14,18 +13,21 @@ use crate::weapon::PELLET_TEST_COL;
 use crate::weapon_fire::ensure_matrix;
 use sa_core::bindings::{cross_product, vector_normalise};
 use sa_stream::bindings::col_model_allocate_data;
+use sa_core::rdata::MINUS_TWO;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::PI;
+use sa_core::rdata::TWO_PI;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::TWO_AND_A_HALF;
+use sa_world::world::cworld::WEAPON_SPREAD_RATE;
 
-/// `CWorld::fWeaponSpreadRate` (0xB7CD64), `PELLET_COL_SCALE_RATIO_MULT` 1.3 (0x8D6128); 0.2 (0x858CC4), -2.0
-/// (0x858B18), 1 / 32767 (0x858C7C), 2 pi (0x858CBC), pi (0x858CB8), 2.5 (0x858FA0), 0.9 (0x858C20).
-const SPREAD_RATE: usize = 0xB7_CD64;
-const SCALE_MULT: usize = 0x8D_6128;
-const K_0_2: usize = 0x85_8CC4;
-const K_M2: usize = 0x85_8B18;
-const K_RAND: usize = 0x85_8C7C;
-const K_2PI: usize = 0x85_8CBC;
-const K_PI: usize = 0x85_8CB8;
-const K_2_5: usize = 0x85_8FA0;
-const K_0_9: usize = 0x85_8C20;
+sa_core::globals! {
+    list GLOBALS;
+    /// `PELLET_COL_SCALE_RATIO_MULT`
+    pub(crate) static SCALE_MULT @ 0x8D6128: f32 = 1.3;
+}
+
 /// `ms_PelletTestCol`'s fields: the bounding box (+0 min, +0xC max), sphere centre (+0x18) and radius (+0x24), the
 /// col slot byte (+0x28), the collision data pointer (+0x2C).
 const COL: usize = PELLET_TEST_COL;
@@ -82,21 +84,21 @@ pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: Entity, victim: Entity,
     }
     let sq = |v: f32| x(v).fmul_m(v);
     let len = sq(dir[1]).fadd(sq(dir[0])).fadd(sq(dir[2])).fsqrt();
-    let depth = len.fmul_m(gf(SPREAD_RATE)).fmul_m(gf(SCALE_MULT)).to_f32();
+    let depth = len.fmul_m(WEAPON_SPREAD_RATE.get()).fmul_m(SCALE_MULT.get()).to_f32();
     let neg = x(depth).fchs().to_f32();
     let lines = rd::<GPtr<u8>>(data, 0x10);
     put3(Vector::from(lines), [0.0, neg, 0.0]);
     put3(Vector::from(lines.byte_add(0x10)), [0.0, depth, 0.0]);
     if n > 1 {
-        let lo = x(depth).fmul_m(gf(K_0_2)).to_f32();
+        let lo = x(depth).fmul_m(ONE_FIFTH.get()).to_f32();
         let w = x(depth).fsub_m(lo).to_f32();
-        let y0 = x(depth).fmul_m(gf(K_M2)).to_f32();
+        let y0 = x(depth).fmul_m(MINUS_TWO.get()).to_f32();
         let y1 = x(depth).fadd(x(depth)).to_f32();
         for i in 1..n as isize {
             let r1 = sa_core::orig::at_site(0x73_C875, rand);
-            let angle = xi(r1).fmul_m(gf(K_RAND)).fmul_m(gf(K_2PI)).fsub_m(gf(K_PI)).to_f32();
+            let angle = xi(r1).fmul_m(ONE_OVER_32767.get()).fmul_m(TWO_PI.get()).fsub_m(PI.get()).to_f32();
             let r2 = sa_core::orig::at_site(0x73_C898, rand);
-            let spread = xi(r2).fmul_m(gf(K_RAND)).fmul_m(w).fadd_m(lo);
+            let spread = xi(r2).fmul_m(ONE_OVER_32767.get()).fmul_m(w).fadd_m(lo);
             let px = x(angle).fcos().fmul(spread).to_f32();
             let pz = x(angle).fsin().fmul(spread).to_f32();
             let l = lines.byte_add(0x20 * i);
@@ -104,9 +106,9 @@ pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: Entity, victim: Entity,
             put3(Vector::from(l.byte_add(0x10)), [px, y1, pz]);
         }
     }
-    g::<f32>(COL + 0x24).write(x(depth).fmul_m(gf(K_2_5)).to_f32());
+    g::<f32>(COL + 0x24).write(x(depth).fmul_m(TWO_AND_A_HALF.get()).to_f32());
     wr::<u8>(data, 6, n as u8);
-    put3(Vector::from(GPtr::<u8>::from_addr(COL)), [neg, x(depth).fmul_m(gf(K_M2)).to_f32(), neg]);
+    put3(Vector::from(GPtr::<u8>::from_addr(COL)), [neg, x(depth).fmul_m(MINUS_TWO.get()).to_f32(), neg]);
     put3(Vector::from(GPtr::<u8>::from_addr(COL + 0xC)), [depth, x(depth).fadd(x(depth)).to_f32(), depth]);
 
     let normal = cp.byte_add(0x10);
@@ -117,12 +119,12 @@ pub fn set_up_pellet_col(_this: GPtr<u8>, n: i32, owner: Entity, victim: Entity,
         let nv = rd3f(normal);
         put3(Vector::from(fwd), [x(nv[0]).fchs().to_f32(), x(nv[1]).fchs().to_f32(), x(nv[2]).fchs().to_f32()]);
         let nx = x(nv[0]).fabs();
-        let axis = if nx.fcom(x(gf(K_0_9))).test_parity(0x05) { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+        let axis = if nx.fcom(x(NINE_TENTHS.get())).test_parity(0x05) { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
         cross_axis(mat, normal, axis);
     } else {
         vector_normalise(GPtr::from_raw(&mut dir as *mut [f32; 3]));
         put3(Vector::from(fwd), dir);
-        if x(dir[2]).fabs().fcom(x(gf(K_0_9))).test_any(0x41) {
+        if x(dir[2]).fabs().fcom(x(NINE_TENTHS.get())).test_any(0x41) {
             cross_axis(mat, dp, [0.0, 0.0, 1.0]);
         } else if owner.info().kind().get() == 3 {
             ensure_matrix(owner);

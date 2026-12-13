@@ -25,6 +25,11 @@ use sa_core::bindings::matrix_update_rw_matrix;
 use crate::bindings::ped_position_attached_ped;
 use crate::bindings::remove_from_moving_list;
 use sa_core::bindings::find_player_ped;
+use crate::world::garages::MESSAGE_ID_STRING;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
+use sa_core::timer::CODE_PAUSE;
+use sa_core::timer::USER_PAUSE;
+use sa_core::game::MENU_ACTIVE;
 orig! {
     /// `CEventGlobalGroup::AddEventsToPed(CPed*)` (0x4AB9C0, `ret 4`)
     fn add_events_to_ped(grp: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x4AB9C0 => unported;
@@ -375,15 +380,15 @@ const CONTROLS_MANAGER: usize = 0xB70198;
 #[hook(addr = 0x460500, conv = cdecl, name = "CReplay::Update", expect = "A0 52 F8 B5 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn replay_update() {
-    if g::<u8>(0xB5F852).read() != 0
+    if CUTSCENE_PROCESSING.get() != 0
         || rd::<u16>(pad_get_pad(0), 0x10E) != 0
-        || g::<u8>(0xBA67A4).read() != 0
+        || MENU_ACTIVE.ptr().cast::<u8>().read() != 0
         || (EXIT_ENTER_STATE.get() as u32) != 0
     {
         replay_init();
         return;
     }
-    if g::<u8>(0xB7CB48).read() != 0 || g::<u8>(0xB7CB49).read() != 0 {
+    if CODE_PAUSE.ptr().cast::<u8>().read() != 0 || USER_PAUSE.ptr().cast::<u8>().read() != 0 {
         return;
     }
     match REPLAY_MODE.get() {
@@ -830,7 +835,7 @@ orig! {
 pub fn garages_print_messages() {
     let now = TIME_MS.get();
     if now < MESSAGE_START_TIME.get() || now >= MESSAGE_END_TIME.get() {
-        g::<u8>(0x96C014).write(0);
+        MESSAGE_ID_STRING.ptr().cast::<u8>().write(0);
         return;
     }
     let sw = g::<f32>(0x859520).read();
@@ -851,7 +856,7 @@ pub fn garages_print_messages() {
     let mut drop = 0u32;
     let c = rgba_ctor(GPtr::from_raw(&mut drop).cast(), 0, 0, 0, 0xFF);
     font_set_drop_color(rd::<u32>(c, 0));
-    let key = GPtr::<u8>::from_addr(0x96C014);
+    let key = MESSAGE_ID_STRING.ptr().cast();
     let out = GPtr::<u8>::from_addr(0xC1B100);
     let text = GPtr::<u8>::from_addr(0xC1B340);
     let s = if MESSAGE_NUMBER_IN_STRING.get() >= 0 {

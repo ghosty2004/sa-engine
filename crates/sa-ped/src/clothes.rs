@@ -10,6 +10,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::views::PlayerPed;
+use sa_stream::shared::TXD_POOL;
 
 const _: () = assert!(sa_core::layouts::size::CPedClothesDesc == 0x78);
 
@@ -25,8 +26,6 @@ sa_core::globals! {
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CTxdStore::ms_pTxdPool`
-const TXD_POOL: usize = 0xC8800C;
 
 pub use sa_stream::bindings::load_all_requested_models;
 pub use sa_core::bindings::stricmp as crt_stricmp;
@@ -365,7 +364,7 @@ pub fn construct_ped_model(model: u32, desc: GPtr<u8>, old: GPtr<u8>, cut: u32) 
     timer_suspend();
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * model as usize).read();
     let idx = i32::from(rd::<i16>(mi, 0xA));
-    let pool = g::<GPtr<u8>>(TXD_POOL).read();
+    let pool = TXD_POOL.ptr().cast::<GPtr<u8>>().read();
     let free = (rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize).read() as i8) < 0;
     let slot: GPtr<u8> = if free { GPtr::NULL } else { rd::<GPtr<u8>>(pool, 0).byte_add((idx as isize).wrapping_mul(12)) };
     let txd = rd::<GPtr<u8>>(slot, 0);

@@ -21,6 +21,9 @@ use sa_core::views::Entity;
 use sa_anim::views::AnimBlendAssociation;
 use sa_anim::views::PedIkFlags;
 use sa_anim::views::AnimFlags;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::rdata::PI;
 
 /// `g_ikChainMan` (IKChainManager_c)
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -125,7 +128,7 @@ fn active_weapon(ped: Ped) -> GPtr<u8> {
 
 /// `fld v; fcomp 0.0; test ah, 0x44; jp`: true unless `v == 0.0` (NaN counts as non-zero).
 fn nonzero(v: f32) -> bool {
-    x(v).fcom(cf(0x858B50)).test_parity(0x44)
+    x(v).fcom(X87::from_f32(ZERO.get())).test_parity(0x44)
 }
 
 fn wi_flags(this: GPtr<u8>) -> u32 {
@@ -349,7 +352,7 @@ pub fn use_gun_require_pistol_whip(ped: Ped, target: GPtr<u8>) -> u8 {
                 .fadd(dx.fmul_m(m.forward().x().read()));
             // fst dword [esp+0x24]: the caller's ped argument slot
             let fwd_stored = f32_of(fwd);
-            if fwd.fcom(cf(0x858B50)).test_any(0x41) {
+            if fwd.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
                 break 'cand;
             }
             let (pp, cp) = (ent_pos(ped.into()), ent_pos(cand));
@@ -421,7 +424,7 @@ impl TaskSimpleUseGun {
             let l = vx.fmul(vx).fadd(vy.fmul(vy)).fsqrt();
             (sum, f32_of(l))
         } else {
-            (cf(0x858B50), 0.0f32)
+            (X87::from_f32(ZERO.get()), 0.0f32)
         };
         let mut l20: u32 = 0x3F80_0000;
         if !sum.fcom(cf(0x858B1C)).test_parity(5) {
@@ -459,7 +462,7 @@ impl TaskSimpleUseGun {
                 0x35
             } else if !x(self.move_cmd().x().read()).fcom(cf(0x858F30)).test_parity(5) {
                 0x33
-            } else if !x(self.move_cmd().y().read()).fcom(cf(0x858B50)).test_any(0x41) {
+            } else if !x(self.move_cmd().y().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
                 0x34
             } else {
                 0x32
@@ -470,11 +473,11 @@ impl TaskSimpleUseGun {
             return;
         }
         if !a31.is_null() {
-            if !x(rd::<f32>(a31, 0x1C)).fcom(cf(0x858B50)).test_any(0x01) {
+            if !x(rd::<f32>(a31, 0x1C)).fcom(X87::from_f32(ZERO.get())).test_any(0x01) {
                 wr::<u32>(a31, 0x1C, 0);
                 let mut v = x(rd::<f32>(a31, 0x18)).fsub(cf(TIME_STEP).fmul_m(g::<f32>(0x86D748).read()));
-                if !cf(0x858B50).fcom(v).test_any(0x41) {
-                    v = cf(0x858B50);
+                if !X87::from_f32(ZERO.get()).fcom(v).test_any(0x41) {
+                    v = X87::from_f32(ZERO.get());
                 }
                 wr::<f32>(a31, 0x18, f32_of(v));
             }
@@ -488,8 +491,8 @@ impl TaskSimpleUseGun {
                 if !cf(0x858624).fcom(v2).test_parity(5) {
                     v2 = cf(0x858624);
                 }
-            } else if !cf(0x858B50).fcom(v2).test_any(0x41) {
-                v2 = cf(0x858B50);
+            } else if !X87::from_f32(ZERO.get()).fcom(v2).test_any(0x41) {
+                v2 = X87::from_f32(ZERO.get());
             } else if !cf(0x858624).fcom(v2).test_parity(5) {
                 v2 = cf(0x858624);
             }
@@ -499,7 +502,7 @@ impl TaskSimpleUseGun {
         let sx = f32_of(inv.fmul_m(self.move_cmd().x().read()).fmul_m(f32::from_bits(l20)));
         let sy = f32_of(inv.fmul_m(self.move_cmd().y().read()).fmul_m(f32::from_bits(l20)));
         let speed = |task: TaskSimpleUseGun| f32_of(x(rd::<f32>(rd::<GPtr<u8>>(task.into(), 0x30), 0x3C)).fmul_m(len));
-        if !x(sx).fcom(cf(0x858B50)).test_any(0x41) {
+        if !x(sx).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             if !a33.is_null() {
                 wr::<u32>(a33, 0x18, 0);
                 wr::<u32>(a33, 0x1C, 0);
@@ -511,7 +514,7 @@ impl TaskSimpleUseGun {
             wr::<u32>(a35, 0x1C, 0);
             wr::<u8>(a35, 0x2E, rd::<u8>(a35, 0x2E) | 1);
             wr::<f32>(a35, 0x24, speed(self));
-        } else if !x(sx).fcom(cf(0x858B50)).test_parity(5) {
+        } else if !x(sx).fcom(X87::from_f32(ZERO.get())).test_parity(5) {
             if !a35.is_null() {
                 wr::<u32>(a35, 0x18, 0);
                 wr::<u32>(a35, 0x1C, 0);
@@ -524,7 +527,7 @@ impl TaskSimpleUseGun {
             wr::<u8>(a33, 0x2E, rd::<u8>(a33, 0x2E) | 1);
             wr::<f32>(a33, 0x24, speed(self));
         }
-        if !x(sy).fcom(cf(0x858B50)).test_parity(5) {
+        if !x(sy).fcom(X87::from_f32(ZERO.get())).test_parity(5) {
             if !a34.is_null() {
                 wr::<u32>(a34, 0x18, 0);
                 wr::<u32>(a34, 0x1C, 0);
@@ -536,7 +539,7 @@ impl TaskSimpleUseGun {
             wr::<u32>(a32, 0x1C, 0);
             wr::<f32>(a32, 0x24, speed(self));
             wr::<u8>(a32, 0x2E, rd::<u8>(a32, 0x2E) | 1);
-        } else if !x(sy).fcom(cf(0x858B50)).test_any(0x41) {
+        } else if !x(sy).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
             if !a32.is_null() {
                 wr::<u32>(a32, 0x18, 0);
                 wr::<u32>(a32, 0x1C, 0);
@@ -552,8 +555,8 @@ impl TaskSimpleUseGun {
         if self.last_cmd().read() == 1 {
             let a = self.anim().get();
             if !a.is_null()
-                && !x(a.blend_amount().read()).fcom(cf(0x858B50)).test_any(0x41)
-                && !x(a.blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01)
+                && !x(a.blend_amount().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41)
+                && !x(a.blend_delta().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x01)
                 && wi_flags(self.into()) & 0x10 == 0
             {
                 a.blend_delta().write(f32::from_bits(MINUS_FOUR));
@@ -1087,7 +1090,7 @@ impl TaskSimpleUseGun {
         if !a.is_null() {
             if self.next_cmd().read() == 7
                 && !x(a.blend_delta().read()).fcom(cf(0x85B320)).test_any(0x41)
-                && !x(a.blend_amount().read()).fcom(cf(0x858B50)).test_any(0x41)
+                && !x(a.blend_amount().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41)
                 && (self.last_cmd().read() as i8) < 4
             {
                 a.blend_delta().write(f32::from_bits(0xC100_0000));
@@ -1346,7 +1349,7 @@ impl TaskSimpleUseGun {
                 || (x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10))
                     .fcom(x(cur(a)))
                     .test_any(0x41)
-                    && x(rd::<f32>(a, 0x1C)).fcom(cf(0x858B50)).test_any(0x01));
+                    && x(rd::<f32>(a, 0x1C)).fcom(X87::from_f32(ZERO.get())).test_any(0x01));
             if !skip {
                 if dl > 4 || (self.next_cmd().read() as i8) > 4 {
                     if wi_flags(self.into()) & 0x40000 == 0 {
@@ -1358,8 +1361,8 @@ impl TaskSimpleUseGun {
                             ug_set_current_time(a, f32::from_bits(e.to_bits()));
                         }
                     }
-                } else if !x(rd::<f32>(a, 0x18)).fcom(cf(0x858B50)).test_any(0x41)
-                    && !x(rd::<f32>(a, 0x1C)).fcom(cf(0x858B50)).test_any(0x01)
+                } else if !x(rd::<f32>(a, 0x18)).fcom(X87::from_f32(ZERO.get())).test_any(0x41)
+                    && !x(rd::<f32>(a, 0x1C)).fcom(X87::from_f32(ZERO.get())).test_any(0x01)
                     && !reloading(ped.into())
                 {
                     wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
@@ -1589,14 +1592,14 @@ impl TaskSimpleUseGun {
                 let cl = self.last_cmd().read() as i8;
                 if cl == 4 {
                     let id = AnimBlendAssociation::from(anim).anim_id().read() as u16;
-                    if id != 0xE2 && id != 0xE3 && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01) {
+                    if id != 0xE2 && id != 0xE3 && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x01) {
                         AnimBlendAssociation::from(anim).blend_delta().bits().write(MINUS_FOUR);
                     }
                 } else if cl == 5 {
                     let dk = ducking(ped) as usize;
                     let t = g::<f32>(0xC17738 + 4 * dk).read();
-                    if !x(AnimBlendAssociation::from(anim).blend_amount().read()).fcom(cf(0x858C20)).test_any(0x41)
-                        && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01)
+                    if !x(AnimBlendAssociation::from(anim).blend_amount().read()).fcom(X87::from_f32(NINE_TENTHS.get())).test_any(0x41)
+                        && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x01)
                         && !x(cur(anim)).fcom(x(t)).test_any(0x41)
                         && !x(cur(anim)).fsub(x(step(anim))).fcom(x(t)).test_parity(5)
                     {
@@ -1634,12 +1637,12 @@ impl TaskSimpleUseGun {
                     }
                 } else if cl <= 0 {
                     if cl == 0
-                        && !x(AnimBlendAssociation::from(anim).blend_amount().read()).fcom(cf(0x858B50)).test_any(0x41)
-                        && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01)
+                        && !x(AnimBlendAssociation::from(anim).blend_amount().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41)
+                        && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x01)
                     {
                         AnimBlendAssociation::from(anim).blend_delta().bits().write(MINUS_FOUR);
                     }
-                } else if cl < 4 && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01) {
+                } else if cl < 4 && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x01) {
                     self.pp_firing(ped, anim);
                 }
                 // step 10 (0x62AC99)
@@ -1651,7 +1654,7 @@ impl TaskSimpleUseGun {
                         if Entity::from(t).info().kind().get() == 3 {
                             ug_ped_get_bone_position(t, pp, 3, 0);
                             let t = GPtr::<u8>::from(self.target_entity().read());
-                            if !x(rd::<f32>(t, 0x540)).fcom(cf(0x858B50)).test_parity(0x41) {
+                            if !x(rd::<f32>(t, 0x540)).fcom(X87::from_f32(ZERO.get())).test_parity(0x41) {
                                 dead = true;
                             }
                         } else {
@@ -1690,7 +1693,7 @@ impl TaskSimpleUseGun {
                             .fchs()
                             .fpatan(x(rd::<f32>(pp, 4)))
                             .fsub_m(ped.current_rotation().read());
-                        if !h.fcom(cf(0x858CB8)).test_any(0x41) {
+                        if !h.fcom(X87::from_f32(PI.get())).test_any(0x41) {
                             h = h.fsub_m(rdata::TWO_PI.get());
                         } else if !h.fcom(cf(0x858CC0)).test_parity(5) {
                             h = h.fadd_m(rdata::TWO_PI.get());

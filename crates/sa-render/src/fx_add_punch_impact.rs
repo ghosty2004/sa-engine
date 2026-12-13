@@ -5,7 +5,6 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use sa_core::field::gu as g;
 
 use sa_math::fpu::x;
 
@@ -13,6 +12,7 @@ use crate::bindings::fx_add_particle;
 use sa_world::bindings::fx_prt_mult_ctor;
 use crate::fx_add_bullet_impact::SYS_SMOKE;
 use sa_world::world::common::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// `Fx_c::AddPunchImpact(const CVector& pos, const CVector& velocity, int32 num)` (0x49F670, `ret 0xC`; `this`
 /// and `num` unused).
@@ -25,7 +25,7 @@ use sa_world::world::common::CAM_VECTOR;
        route = "L2", hazards = "heap-writes", recs = "weapon-combat",
        note = "particles go to the FX pools")]
 pub fn fx_add_punch_impact(_this: GPtr<u8>, pos: GPtr<f32>, vel: GPtr<f32>, _num: i32) {
-    let m = g::<u32>(0xB6_F03C).read();
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam: GPtr<f32> = if m != 0 { GPtr::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast::<f32>() };
     let dx = x(cam.read()).fsub_m(pos.read());
     let dy = x(cam.wrapping_index(1).read()).fsub_m(pos.wrapping_index(1).read());

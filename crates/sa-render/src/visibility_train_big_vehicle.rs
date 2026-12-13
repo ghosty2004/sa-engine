@@ -17,6 +17,8 @@ use crate::bindings::atomic_default_render;
 use crate::bindings::dot_with_camera;
 use sa_rwcore::bindings::frame_get_ltm;
 use sa_core::views::RpAtomic;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::ONE_FIFTH;
 
 /// `gVehicleAngleToCamera`, `gVehicleDistanceFromCamera`, `ms_vehicleLod0Dist`... (`CVisibilityPlugins`):
 /// the small-vehicle LOD distance (0xC8802C), the big-vehicle LOD0 distance (0xC88038), `ms_vehicleLod1Dist`
@@ -27,10 +29,7 @@ const LOD_SMALL_DIST: usize = 0xC8_802C;
 const BIG_VEHICLE_LOD0_DIST: usize = 0xC8_8038;
 const LOD1_DIST: usize = 0xC8_8044;
 const ALPHA_ATOMIC_LIST: usize = 0xC8_8070;
-/// `.rdata` constants: 0.0 (0x858B50), 0.1 (0x858B1C), 0.2 (0x858CC4).
-const K_ZERO: usize = 0x85_8B50;
 const K_TENTH: usize = 0x85_8B1C;
-const K_ANGLE: usize = 0x85_8CC4;
 /// `CVisibilityPlugins::RenderAtomic` (0x732B30), the render function stored in the alpha list entries.
 const RENDER_ATOMIC: u32 = 0x73_2B30;
 
@@ -66,14 +65,14 @@ fn atomic_id(atomic: GPtr<u8>) -> u32 {
 fn always_visible(id: u32) -> bool {
     dist().fcom(k(LOD_SMALL_DIST)).test_any(0x41)
         || id & 0x400 != 0
-        || k(ANGLE_TO_CAMERA).fcom(k(K_ANGLE)).test_parity(5)
+        || k(ANGLE_TO_CAMERA).fcom(X87::from_f32(ONE_FIFTH.get())).test_parity(5)
 }
 
 /// The back-face rejection after [`always_visible`] failed: rendered when `dot` (the value compared: ST0 in
 /// `RenderTrainHiDetailCB`, the stored f32 in the alpha callback) is at most 0 (or unordered); else rejected for id
 /// flag 0x80, else rejected when `dist * 0.1 < dot32 * dot32` on the stored f32 (`fcompp` then `test ah, 5; jnp`).
 fn rejected_by_dot(id: u32, dot: X87, dot32: f32) -> bool {
-    if dot.fcom(k(K_ZERO)).test_any(0x41) {
+    if dot.fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
         return false;
     }
     if id & 0x80 != 0 {

@@ -17,6 +17,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_math::x87::X87;
 
 pub const WEAPON_SIZE: usize = 0x1C;
 const _: () = assert!(WEAPON_SIZE == sa_core::layouts::size::CWeapon);
@@ -171,7 +173,7 @@ pub fn target_weapon_range_multiplier(victim: Ped, owner: GPtr<u8>) -> X87 {
     if etype(owner) != 3 || ped_is_player(owner) == 0 {
         return one;
     }
-    let cam = usize::from(g::<u8>(0xB6F081).read());
+    let cam = usize::from(CAMERA_ACTIVE_CAM.get());
     let mode = g::<u16>(0xB6F1A8 + cam * 0x238).read();
     match mode {
         0x31 => X87::from_f32(2.0),

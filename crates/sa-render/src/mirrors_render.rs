@@ -12,6 +12,7 @@ use sa_world::bindings::rw_im3d_transform;
 use sa_core::bindings::defined_state;
 use crate::bindings::rw_im2d_render_indexed_primitive;
 use sa_world::bindings::rw_im3d_end;
+use sa_core::shared_globals::CAM_ENTITY;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -28,7 +29,6 @@ const TEMP_BUFFER_INDICES: u32 = 0xC4_B958;
 const TEMP_RENDER_VERTICES: u32 = 0xC4_D958;
 /// `Scene.camera`.
 const SCENE_CAMERA: usize = 0xC1_703C;
-const CAM_MATRIX: usize = 0xB6_F03C;
 
 use sa_core::field::gw32u as gw;
 use crate::birds_render::TEMP_INDICES_STORED;
@@ -125,7 +125,7 @@ pub fn render_mirror_buffer() {
             draw_temp_quad();
         }
     }
-    let cm = g::<GPtr<u8>>(CAM_MATRIX).read();
+    let cm = CAM_ENTITY.get();
     let cp: GPtr<u8> = if cm.is_null() { GPtr::from_addr(THE_CAMERA + 4) } else { cm.byte_add(0x30) };
     let dx = x(rd::<f32>(cp, 0)).fsub_m(216.0);
     let dy = x(rd::<f32>(cp, 4)).fsub_m(-42.0);

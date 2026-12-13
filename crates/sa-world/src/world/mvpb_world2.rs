@@ -12,8 +12,6 @@ use crate::views::PedFlags;
 use crate::views::Ped;
 use sa_core::views::Entity;
 
-/// `ThePaths`
-const THE_PATHS: usize = 0x96F050;
 
 use crate::bindings::entity_get_col_model;
 use crate::bindings::garage_is_point_inside;
@@ -34,6 +32,7 @@ use crate::bindings::find_node_closest_to_coors;
 use crate::bindings::garage_is_point_inside_r;
 use sa_core::bindings::matrix_mul_vec;
 use crate::bindings::position_attached_entity;
+use sa_core::gameinit::THE_PATHS;
 orig! {
     /// `CEntity::Add` (vtable +0x8)
     fn v_add(e: GPtr<u8>) = thiscall vslot 0x8 => unported;
@@ -135,7 +134,7 @@ fn closest_node(e: GPtr<u8>, ty: u32) -> (u16, u16) {
     let p = entity_pos(e);
     let mut out = 0u32;
     find_node_closest_to_coors(
-        GPtr::from_addr(THE_PATHS),
+        THE_PATHS.ptr().cast(),
         GPtr::from_raw(&mut out),
         f32::from_bits(rd::<u32>(p, 0)),
         f32::from_bits(rd::<u32>(p, 4)),

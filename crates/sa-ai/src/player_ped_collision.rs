@@ -18,6 +18,7 @@ use sa_world::bindings::player_ped_annoy_player_ped;
 use sa_world::views::Ped;
 use crate::views::EventPlayerCollisionWithPed;
 use crate::views::EventHandler;
+use sa_core::rdata::ZERO;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -27,8 +28,6 @@ orig! {
 const IK_CHAIN_MANAGER: usize = 0xC15448;
 /// The look-at name of this response
 const S_PLAYER_COLL_PED: u32 = 0x85B9CC;
-/// 0.0
-const K_ZERO: usize = 0x858B50;
 /// 1.5, the stat (+0x2C of `CPedStat`) above which a ped knocks another over
 const K_SHOVE_STAT: usize = 0x85AAE0;
 
@@ -106,8 +105,8 @@ pub fn handler_compute_player_collision_with_ped_response(this: GPtr<u8>, e: GPt
         let s = s.fadd(dy.fmul_m(rd::<f32>(m, 0x14)));
         s.fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
     };
-    let in_front = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(gf(K_ZERO))).c0();
-    let facing = !dot(GPtr::<u8>::from(Ped::from(other).matrix().read())).fcom(x(gf(K_ZERO))).test_parity(0x41);
+    let in_front = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(ZERO.get())).c0();
+    let facing = !dot(GPtr::<u8>::from(Ped::from(other).matrix().read())).fcom(x(ZERO.get())).test_parity(0x41);
     let mine = i32::from(event_player_collision_with_ped.movestate().read() as i16);
     let theirs = i32::from(event_player_collision_with_ped.victim_move_state().read() as i16);
     let player = p;

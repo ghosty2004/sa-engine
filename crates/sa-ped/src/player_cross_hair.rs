@@ -18,15 +18,15 @@ use sa_world::bindings::pad_get_steering_up_down;
 use sa_core::bindings::fire_instant_hit as weapon_fire_instant_hit;
 use sa_world::bindings::weapon_ctor;
 use sa_world::bindings::camera_find_cam_fov;
+use sa_core::rdata::NINE_TENTHS;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::shared_globals::INVERT_LOOK_4_PAD;
 
 /// `CTimer::ms_fTimeStep` (0xB7CB5C)
 const TIME_STEP: usize = 0xB7CB5C;
 /// 1/3000 (0x865030): the crosshair speed
 const K_SPEED: usize = 0x865030;
-/// The invert-look byte (0xB73402)
-const INVERT_LOOK: usize = 0xB73402;
-/// 0.9f (0x858C20) and -0.9f (0x858CAC): the crosshair limits
-const K_MAX: usize = 0x858C20;
 const K_MIN: usize = 0x858CAC;
 /// `TheCamera` (0xB6F028); its camera matrix rows (right 0xB6F99C, forward 0xB6F9AC, up 0xB6F9BC, position 0xB6F9CC);
 /// its placement matrix pointer (0xB6F03C) and placement position (0xB6F02C)
@@ -35,8 +35,6 @@ const CAM_RIGHT: usize = 0xB6F99C;
 const CAM_FWD: usize = 0xB6F9AC;
 const CAM_UP: usize = 0xB6F9BC;
 const CAM_POS: usize = 0xB6F9CC;
-const CAM_MATRIX: usize = 0xB6F03C;
-const CAM_PLACEMENT_POS: usize = 0xB6F02C;
 /// FOV degrees to the half-angle in radians (0x8631D4, 0.0087266462)
 const K_FOV: usize = 0x8631D4;
 /// `CDraw::ms_fAspectRatio` (0xC3EFA4)
@@ -73,10 +71,10 @@ pub fn player_cross_hair_process(this: GPtr<u8>, player: i32, pad: GPtr<u8>) {
     let ts = kf(TIME_STEP);
     let ud = pad_get_steering_up_down(pad);
     let d = xi(i32::from(ud)).fmul_m(ts).fmul_m(k);
-    let ny = if g::<u8>(INVERT_LOOK).read() != 0 { d.fadd_m(rd::<f32>(this, 8)) } else { d.fsubr_m(rd::<f32>(this, 8)) };
+    let ny = if INVERT_LOOK_4_PAD.get() != 0 { d.fadd_m(rd::<f32>(this, 8)) } else { d.fsubr_m(rd::<f32>(this, 8)) };
     wr::<f32>(this, 8, ny.to_f32());
     for off in [4isize, 8] {
-        if !x(rd::<f32>(this, off)).fcom(x(kf(K_MAX))).test_any(0x41) {
+        if !x(rd::<f32>(this, off)).fcom(x(NINE_TENTHS.get())).test_any(0x41) {
             wr::<u32>(this, off, 0x3F66_6666);
         }
         if !x(rd::<f32>(this, off)).fcom(x(kf(K_MIN))).test_parity(5) {
@@ -122,8 +120,8 @@ pub fn player_cross_hair_process(this: GPtr<u8>, player: i32, pad: GPtr<u8>) {
     let mut weapon = [0u32; 7];
     let w: GPtr<u8> = GPtr::from_raw(weapon.as_mut_ptr()).cast();
     weapon_ctor(w, 0x1F, 0x1388);
-    let m = g::<u32>(CAM_MATRIX).read();
-    let src = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { GPtr::from_addr(CAM_PLACEMENT_POS) };
+    let m = CAM_ENTITY.ptr().cast::<u32>().read();
+    let src = if m != 0 { GPtr::<u8>::from_addr(m as usize + 0x30) } else { CAM_VECTOR.ptr().cast() };
     let mut origin = [rd::<u32>(src, 0), rd::<u32>(src, 4), rd::<u32>(src, 8)];
     let slot = PLAYERS + (player as u32).wrapping_mul(0x190) as usize;
     let ped = g::<GPtr<u8>>(slot).read();

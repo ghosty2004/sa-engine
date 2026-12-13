@@ -97,6 +97,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     modelinfo::vehicle::GLOBALS,
     modelinfo::model_info::GLOBALS,
     modelinfo::model_indices::GLOBALS,
+    crate::globals::GLOBALS,
 ];
 
 use sa_core::hooks::total;

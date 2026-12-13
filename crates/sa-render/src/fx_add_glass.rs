@@ -11,6 +11,7 @@ use crate::common::{g, k, rd, wr, x, xi};
 use sa_core::crt::rand_at;
 use sa_core::field::ptr_of as lp;
 use sa_world::world::common::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 /// `Fx_c::AddGlass(CVector& pos, RwRGBA& colour, float size, int32 count)` (0x49F970, thiscall, `ret 0x10`; the
 /// entry is a SecuROM fragment jump that loads `TheCamera.m_matrix` 0xB6F03C, decoded statically: `~[0x156065C] ^
@@ -24,7 +25,7 @@ use sa_world::world::common::CAM_VECTOR;
        route = "L2", hazards = "heap-writes,stack-residue,entry-protection-read",
        note = "entry is a SecuROM fragment jump (loads the camera matrix); rand sites 0x49FA2F / 0x49FA70 / 0x49FA99 / 0x49FAC2; its pos argument slot is scratch")]
 pub fn fx_add_glass(_this: GPtr<u8>, pos: GPtr<u8>, colour: GPtr<u8>, size: f32, count: i32) {
-    let cm = g::<GPtr<u8>>(0xB6_F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let d = |o: isize| x(rd::<f32>(cam, o)).fsub_m(rd::<f32>(pos, o));
     let (dx, dy, dz) = (d(0), d(4), d(8));

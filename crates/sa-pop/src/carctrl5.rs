@@ -8,6 +8,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, model_info, rand_at, rand_frac, rd, wr, x, xi};
+use sa_core::shared_globals::CAM_VECTOR;
 
 
 /// Globals owned by this module: none.
@@ -38,6 +39,7 @@ use sa_world::bindings::vehicle_new;
 use crate::bindings::gang_war_fighting_going_on;
 
 use sa_world::bindings::vector_ctor_iterator as eh_vector_ctor_iter;
+use sa_world::world::interior_group_setup::the_paths;
 orig! {
     /// `CPathFind::Find2NodesForCarCreation(CVector, CNodeAddress*, CNodeAddress*, bool)` (0x452090, `ret 0x18`)
     fn find_2_nodes_for_car_creation(this: GPtr<u8>, px: f32, py: f32, pz: f32, a: GPtr<u32>, b: GPtr<u32>, flag: u32) = thiscall 0x452090 => unported;
@@ -47,11 +49,6 @@ orig! {
     fn this_node_will_lead_into_a_dead_end(this: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> u8 = thiscall 0x44D310 => crate::views::PathFind::this_node_will_lead_into_a_dead_end_port;
     /// CRT `sprintf` (0x821BB5) with four int arguments
     fn sprintf4(buf: GPtr<u8>, fmt: GPtr<u8>, a: u32, b: u32, c: u32, d: u32) -> i32 = cdecl 0x821BB5 => unported;
-}
-
-/// `ThePaths` (0x96F050).
-fn the_paths() -> GPtr<u8> {
-    g(0x96F050)
 }
 
 /// `ThePaths.m_pPathNodes[area]` (0x96F854).
@@ -1526,7 +1523,7 @@ pub fn generate_one_random_car() {
         }
         let cm = sa_world::world::common::CAM_ENTITY.get();
         let camp: GPtr<f32> = if cm.is_null() {
-            g(0xB6F02C)
+            CAM_VECTOR.ptr().cast()
         } else {
             cm.byte_add(0x30).cast()
         };

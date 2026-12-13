@@ -26,6 +26,7 @@ use crate::bindings::world_remove;
 use crate::views::PickupFlags;
 use crate::views::Pickup;
 use crate::views::Vehicle;
+use sa_core::shared_globals::THE_TEXT;
 orig! {
     /// `CSetPiece::GetSpawnCoord1(CVector2D* out)` (0x4997A0, `ret 4`); returns `out`
     fn set_piece_get_spawn_coord1(sp: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> = thiscall 0x4997A0 => unported;
@@ -328,8 +329,6 @@ orig! {
     fn pickup_get_rid_of_objects(pk: GPtr<u8>) = thiscall 0x454CF0 => crate::views::Pickup::get_rid_of_objects_port;
 }
 
-/// `TheText` (0xC1B340)
-const THE_TEXT: usize = 0xC1B340;
 /// `AudioEngine` (0xB6BC90)
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CWorld::Players[0].m_nMoney` (0xB7CE50; players are 0x190 apart)
@@ -367,7 +366,7 @@ fn frontend_audio(ev: u32) {
 
 /// `CHud::SetHelpMessage(TheText.Get(key), a, b, c)`.
 fn help_text(key: usize, a: u32, b: u32, c: u32) {
-    hud_set_help_message(text_get(GPtr::from_addr(THE_TEXT), GPtr::from_addr(key)), a as u8, b as u8, c as u8);
+    hud_set_help_message(text_get(THE_TEXT.ptr().cast(), GPtr::from_addr(key)), a as u8, b as u8, c as u8);
 }
 
 /// The on-foot pick-up distance test: `|player.z - obj.z|` (`fchs` unless `test ah, 5; jp` against
@@ -705,7 +704,7 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
             }
             wr::<u8>(pk, 0x1D, f | 4);
             let s = find_string_for_text_index(i32::from(((f | 4) >> 4) & 7));
-            hud_set_help_message(text_get(GPtr::from_addr(THE_TEXT), s), 0, 0, 0);
+            hud_set_help_message(text_get(THE_TEXT.ptr().cast(), s), 0, 0, 0);
         }
         18 => {
             let s = find_string_for_text_index(i32::from((rd::<u8>(pk, 0x1D) >> 4) & 7));
@@ -720,7 +719,7 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
             let bp = GPtr::from_raw(&mut buf).cast::<u8>();
             pickups_modify_string_label_for_control_setting(bp);
             let gxt = GPtr::<u8>::from_addr(0xC1B100);
-            let t = text_get(GPtr::from_addr(THE_TEXT), bp);
+            let t = text_get(THE_TEXT.ptr().cast(), bp);
             messages_insert_number_in_string(t, rd::<u32>(pk, 8) as i32, 0, 0, 0, 0, 0, gxt);
             if hud_help_message_displayed() == 0 {
                 hud_set_help_message(gxt, 0, 0, 0);

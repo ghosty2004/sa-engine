@@ -27,6 +27,8 @@ use sa_core::bindings::world_get_is_line_of_sight_clear as world_line_of_sight_c
 use crate::bindings::add_projectile;
 use sa_world::bindings::pick_target_for_heat_seeking_missile;
 use sa_world::bindings::world_test_sphere_against_world as world_test_sphere;
+use sa_core::input::CAMERA_ACTIVE_CAM;
+use sa_core::mvpb_app::INTERESTING_EVENTS;
 orig! {
     /// `CProjectileInfo::RemoveNotAdd(CEntity* creator, eWeaponType, CVector pos)` (0x737C00)
     fn remove_not_add(creator: GPtr<u8>, ty: u32, x: f32, y: f32, z: f32) = cdecl 0x737C00 => unported;
@@ -148,7 +150,7 @@ pub fn fire_projectile(this: Weapon, firer: Entity, origin: Vector, target_ent: 
         let is_ped = etype(firer.ptr()) == 3;
         let player = is_ped && ped_is_player(firer.ptr()) != 0;
         if player {
-            let off = usize::from(g::<u8>(0xB6_F081).read()) * 0x238;
+            let off = usize::from(CAMERA_ACTIVE_CAM.get()) * 0x238;
             let mode = g::<u16>(0xB6_F1A8 + off).read();
             if !matches!(mode, 0x22 | 7 | 8 | 0x33 | 0x2A | 0x27 | 0x28 | 0x34) {
                 return 0;
@@ -261,13 +263,13 @@ pub fn fire_projectile(this: Weapon, firer: Entity, origin: Vector, target_ent: 
     match etype(firer.ptr()) {
         3 => {
             report_crime(0x11, firer.ptr(), firer.ptr());
-            interesting_events_add(g(0xC0_B058), 0x16, firer.ptr());
+            interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x16, firer.ptr());
         }
         2 => {
             let drv = firer.downcast::<Ped>().road_rage_with().get().ptr();
             if !drv.is_null() {
                 report_crime(1, firer.ptr(), drv);
-                interesting_events_add(g(0xC0_B058), 0x16, firer.downcast::<Ped>().road_rage_with().get().ptr());
+                interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x16, firer.downcast::<Ped>().road_rage_with().get().ptr());
             }
         }
         _ => {}

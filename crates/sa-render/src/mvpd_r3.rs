@@ -43,6 +43,9 @@ use sa_core::field::ptr_of as lp;
 use sa_core::views::Vector;
 use sa_core::views::RpAtomic;
 use sa_rwcore::views::RwCamera;
+use sa_core::shared_globals::CAM_ENTITY;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 const THE_CAMERA: usize = 0xB6F028;
 const TEMP_VERTS: usize = 0xC4D958;
@@ -96,7 +99,7 @@ pub fn rope_render(this: Rope) {
     {
         return;
     }
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dx = x(rd::<f32>(cam, 0)).fsub_m(this.segments().at(0).x().read());
     let dy = x(rd::<f32>(cam, 4)).fsub_m(this.segments().at(0).y().read());
@@ -408,8 +411,8 @@ pub fn render_buffered_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32,
     let mut ys = [ym, yp, yp, ym];
     let mut us = [0f32, 0.0, 1.0, 1.0];
     let mut vs = [0f32, 1.0, 1.0, 0.0];
-    let wmax = X87::from_i32(g::<i32>(0xC17044).read());
-    let hmax = X87::from_i32(g::<i32>(0xC17048).read());
+    let wmax = X87::from_i32(RS_MAXIMUM_WIDTH.get());
+    let hmax = X87::from_i32(RS_MAXIMUM_HEIGHT.get());
     for i in 0..4 {
         if !jp(x(xs[i]), X87::zero(), 5) {
             let v = xs[i];
@@ -597,7 +600,7 @@ pub fn set_up_water_fog(x0: i32, y0: i32, x1: i32, y1: i32) {
        route = "L2", hazards = "x87-transcendental,stack-residue,entry-protection-read",
        recs = "grove-walk", note = "FSQRT; distance written into its own first argument slot; SecuROM entry jump")]
 pub fn sun_reflection_fade(px: f32, py: f32, _unused: u32, r: f32) -> X87 {
-    let cm = g::<GPtr<u8>>(0xB6F03C).read();
+    let cm = CAM_ENTITY.get();
     let cam = if cm.is_null() { CAM_VECTOR.ptr().cast::<u8>() } else { cm.byte_add(0x30) };
     let dx = x(rd::<f32>(cam, 0)).fsub_m(px);
     let dy = x(rd::<f32>(cam, 4)).fsub_m(py);

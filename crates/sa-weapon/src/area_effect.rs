@@ -6,7 +6,6 @@ use sa_world::views::Ped;
 use sa_core::views::Entity;
 use sa_core::abi::HookReg;
 use sa_core::field::{rd, rd3f};
-use sa_core::field::gf;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
@@ -18,6 +17,12 @@ use sa_core::bindings::{
 };
 use sa_world::bindings::{camera_find_3rd_person_cam_target_vector, report_crime, stats_increment_stat, vector_div};
 use sa_world::world::common::{entity_pos, placeable_heading};
+use sa_core::rdata::HALF;
+use sa_core::rdata::ONE_OVER_32767;
+use sa_core::rdata::TWO_AND_A_HALF;
+use sa_core::rdata::THREE_AND_A_HALF;
+use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
+use sa_core::rdata::ZERO_POINT_017453216;
 
 orig! {
     /// `CShotInfo::AddShot(CEntity* creator, eWeaponType, CVector origin, CVector target)` (0x739C30)
@@ -34,12 +39,6 @@ orig! {
 /// 1 / 32767 (0x858C7C), 2.5 (0x858FA0), 3.5 (0x859028), 0.5 (0x858B8C).
 const THE_CAMERA: usize = 0xB6_F028;
 const CAM0: usize = 0xB6_F19C;
-const K_DEG: usize = 0x85_9878;
-const K_RAD: usize = 0x87_2C60;
-const K_RAND: usize = 0x85_8C7C;
-const K_2_5: usize = 0x85_8FA0;
-const K_3_5: usize = 0x85_9028;
-const K_0_5: usize = 0x85_8B8C;
 
 
 
@@ -83,7 +82,7 @@ pub fn fire_area_effect(this: Weapon, firer: Ped, origin: GPtr<u8>, target_ent: 
         d = sub3(t, o);
         vector_normalise(GPtr::from_raw(&mut d as *mut [f32; 3]));
     } else {
-        let deg = placeable_heading(firer.ptr()).fmul_m(gf(K_DEG)).to_f32();
+        let deg = placeable_heading(firer.ptr()).fmul_m(FIFTY_SEVEN_POINT_295776.get()).to_f32();
         if firer == find_player_ped(-1) && cam_using_3rd_person_mouse_cam(GPtr::from_addr(CAM0)) != 0 {
             let range = wi.weapon_range().read();
             let mut s = [0f32; 3];
@@ -100,7 +99,7 @@ pub fn fire_area_effect(this: Weapon, firer: Ped, origin: GPtr<u8>, target_ent: 
             d = rd3f(r);
             t = tt;
         } else {
-            let r: X87 = x(deg).fmul_m(gf(K_RAD));
+            let r: X87 = x(deg).fmul_m(ZERO_POINT_017453216.get());
             d = [r.fsin().fchs().to_f32(), r.fcos().to_f32(), 0.0];
             if firer.info().kind().get() == 3 {
                 let pd = firer.player_data().read();
@@ -118,9 +117,9 @@ pub fn fire_area_effect(this: Weapon, firer: Ped, origin: GPtr<u8>, target_ent: 
     do_weapon_effect(this.ptr(), o[0], o[1], o[2], d[0], d[1], d[2]);
     if this.weapon_type().read() == 0x25 && sa_core::orig::at_site(0x73_EB61, rand) & 3 == 2 {
         let r = sa_core::orig::at_site(0x73_EB70, rand);
-        let f = xi(r).fmul_m(gf(K_RAND)).fmul_m(gf(K_2_5)).fadd_m(gf(K_3_5));
+        let f = xi(r).fmul_m(ONE_OVER_32767.get()).fmul_m(TWO_AND_A_HALF.get()).fadd_m(THREE_AND_A_HALF.get());
         let p: [f32; 3] = core::array::from_fn(|k| x(f.fmul_m(d[k]).to_f32()).fadd_m(o[k]).to_f32());
-        let z = x(p[2]).fadd_m(gf(K_0_5)).to_f32();
+        let z = x(p[2]).fadd_m(HALF.get()).to_f32();
         if try_to_start_fire_at_coors(p[0], p[1], z, 0, 1, 0, f32::from_bits(0x4013_3333)) != 0 {
             stats_increment_stat(0xD8, 1.0);
         }

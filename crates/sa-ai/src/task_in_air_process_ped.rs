@@ -21,6 +21,8 @@ use sa_world::bindings::anim_blend_animation as blend_animation;
 use sa_world::bindings::ped_say;
 use sa_world::bindings::physical_apply_move_force as apply_move_force_xyz;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
+use sa_core::rdata::ZERO;
+use sa_math::x87::X87;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -89,7 +91,7 @@ impl TaskSimpleInAir {
         let anim = || self.anim().get();
         let clump = || ped.rw_object().read();
         // blend amount below 1 and blend delta not above 0
-        let fading = |a: GPtr<u8>| lt(x(rd::<f32>(a, 0x18)), kf(0x858624)) && le(x(rd::<f32>(a, 0x1C)), kf(0x858B50));
+        let fading = |a: GPtr<u8>| lt(x(rd::<f32>(a, 0x18)), kf(0x858624)) && le(x(rd::<f32>(a, 0x1C)), X87::from_f32(ZERO.get()));
         if anim().is_null() {
             ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() | 0x200));
             let fl = self.flags().read().bits();
@@ -131,7 +133,7 @@ impl TaskSimpleInAir {
             && ped.ped_flags().read().bits() & 1 == 0
             && !x(rd::<f32>(rd::<GPtr<u8>>(a.into(), 0x14), 0x10)).fcom(x(rd::<f32>(a.into(), 0x20))).test_any(0x41)
             && (!x(rd::<f32>(a.into(), 0x18)).fcom(kf(0x858624)).test_any(0x01)
-                || !x(rd::<f32>(a.into(), 0x1C)).fcom(kf(0x858B50)).test_any(0x41));
+                || !x(rd::<f32>(a.into(), 0x1C)).fcom(X87::from_f32(ZERO.get())).test_any(0x41));
         if climb_jump_rising {
             let f = f32_of(
                 kf(TIME_STEP)
@@ -142,7 +144,7 @@ impl TaskSimpleInAir {
             apply_move_force_xyz(ped.into(), 0.0, 0.0, f);
         } else {
             // `m_vecMoveSpeed.z > 0 && !IsZero()` (unordered counts as above / non-zero) or, without the fall glide, dying
-            let zero = kf(0x858B50);
+            let zero = X87::from_f32(ZERO.get());
             let nonzero = |off: isize| x(rd::<f32>(ped.ptr(), off)).fcom(zero).test_parity(0x44);
             let rising = !le(speed_z(), zero) && (nonzero(0x44) || nonzero(0x48) || nonzero(0x4C));
             let fall_glide = self.flags().read().bits() & 2 != 0;
@@ -218,7 +220,7 @@ impl TaskSimpleInAir {
         }
         let mut ended = false;
         if self.flags().read().bits() & 2 != 0 {
-            if le(speed_z(), kf(0x858B50)) && !speed_z().fcom(kf(0x8D2EFC)).test_any(0x41) {
+            if le(speed_z(), X87::from_f32(ZERO.get())) && !speed_z().fcom(kf(0x8D2EFC)).test_any(0x41) {
                 let n = (self.process_counter().read() as i32).wrapping_add(1);
                 self.process_counter().write(n as u32);
                 if n > g::<i32>(0x8D2EF8).read() {

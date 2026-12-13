@@ -43,6 +43,8 @@ use crate::bindings::assoc_group_destroy_associations;
 use sa_core::bindings::audio_stop_cutscene_track;
 use sa_core::bindings::camera_delete_cut_scene_cam_data_memory;
 use sa_core::bindings::streaming_request_model;
+use sa_core::shared_globals::CUTSCENE_RUNNING;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 orig! {
     /// `CEntity::DeleteRwObject()` (vtable +0x20)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -64,8 +66,6 @@ orig! {
 /// 0xB5F853), anim loaded (u8 0xB5F850), data file loaded (u8 0xBC4006), restore everything (u8 0xBC4005), name
 /// (0xBC3F0C), the finale's name (0x8689B4)
 const LOAD_STATUS: usize = 0xB5F84C;
-const RUNNING: usize = 0xB5F851;
-const PROCESSING: usize = 0xB5F852;
 const USE_LOD_MULT: usize = 0xB5F853;
 const ANIM_LOADED: usize = 0xB5F850;
 const DATA_FILE_LOADED: usize = 0xBC4006;
@@ -181,7 +181,7 @@ pub fn cutscene_delete_cutscene_data_overlay() {
     gu32(FX_COUNT).write(0);
     messages_clear_messages(0);
     rubbish_set_visibility(1);
-    gu8(PROCESSING).write(0);
+    gu8(CUTSCENE_PROCESSING.ptr().addr()).write(0);
     gu8(USE_LOD_MULT).write(0);
     gu8(AFTER_CUTSCENE_FLAG).write(1);
     let count = gu32(OBJ_COUNT);
@@ -221,7 +221,7 @@ pub fn cutscene_delete_cutscene_data_overlay() {
     }
     ipl_store_clear_ipls_needed_at_posn();
     gu32(LOAD_STATUS).write(0);
-    gu8(RUNNING).write(0);
+    gu8(CUTSCENE_RUNNING.ptr().addr()).write(0);
     let player = find_player_ped(-1);
     let info = p(PLAYERS + 0x190 * gu8(PLAYER_IN_FOCUS).read() as usize);
     wr::<u32>(player, 0x1C, rd::<u32>(player, 0x1C) | 0x80);

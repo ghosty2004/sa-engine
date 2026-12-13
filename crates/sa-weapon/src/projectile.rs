@@ -19,6 +19,8 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_world::world::common::FX_SMOKE_HUGE;
 
 pub const INFO_SIZE: usize = 0x24;
 pub const NUM_PROJECTILES: usize = 32;
@@ -284,8 +286,6 @@ orig! {
     pub fn set_peds_choking(x: u32, y: u32, z: u32, r: f32, e: GPtr<u8>) = cdecl 0x565800 => unported;
 }
 
-/// `CReplay::Mode`
-const REPLAY_MODE: usize = 0xA43088;
 /// `CWorld::pIgnoreEntity`
 const IGNORE_ENTITY: usize = 0xB7CD68;
 /// `AudioEngine`
@@ -419,7 +419,7 @@ fn rocket_trail(o: Object) {
         let cp = cross_product(lp(&mut c).cast(), lp(&mut w).cast(), lp(&mut v).cast());
         let cv = rv(cp, 0);
         let mut vel = [x(cv[0]).fmul_m(1.5).to_f32(), x(cv[1]).fmul_m(1.5).to_f32(), x(cv[2]).fmul_m(1.5).to_f32()];
-        crate::weapon::fx_add_particle(g::<GPtr<u8>>(0xA9AE20).read(), lp(&mut p).cast(), lp(&mut vel).cast(), 0.0f32.to_bits(), mp.ptr(), (-1.0f32).to_bits(), cf(0x3F99_999A), cf(0x3F19_999A), 0);
+        crate::weapon::fx_add_particle(FX_SMOKE_HUGE.get(), lp(&mut p).cast(), lp(&mut vel).cast(), 0.0f32.to_bits(), mp.ptr(), (-1.0f32).to_bits(), cf(0x3F99_999A), cf(0x3F19_999A), 0);
     }
 }
 
@@ -597,7 +597,7 @@ impl ProjectileInfo {
     /// missile's. x87: the rocket's gravity x term and the trail's z term stay unrounded as in the bytes.
     #[hook(addr = 0x738B20, conv = cdecl, name = "CProjectileInfo::Update", expect = "A0 88 30 A4 00")]
     pub fn update() {
-        if g::<u8>(REPLAY_MODE).read() == 1 {
+        if REPLAY_MODE.get() == 1 {
             return;
         }
         for i in 0..NUM_PROJECTILES {

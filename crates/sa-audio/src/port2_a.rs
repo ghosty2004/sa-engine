@@ -10,6 +10,9 @@
 
 use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::shared_globals::CAMERA_WIDE_SCREEN_ON;
 
 use crate::common::{
     GPtr, ambience_track_manager, audio_engine, audio_hardware, cutscene_track_manager, g,
@@ -22,6 +25,7 @@ sa_core::globals! {
 
 use sa_core::bindings::atexit;
 use crate::views::BeatInfo;
+use sa_core::timer::any_pause as game_paused;
 
 /// `n / (a * b)` as `fld a; fmul b; fdivr n; fstp m32` computes it under PC=53: the f32 * f32 product is
 /// exact in a double, the division rounds to 53 bits and the store to 24 bits.
@@ -1037,18 +1041,11 @@ pub fn init_g_c0b1d8() {
 // Game-side members
 // ---------------------------------------------------------------------------------------------------
 
-/// `CTimer::m_UserPause` (0xB7CB49)
-const TIMER_USER_PAUSE: usize = 0xB7CB49;
-/// `CTimer::m_CodePause` (0xB7CB48)
-const TIMER_CODE_PAUSE: usize = 0xB7CB48;
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIMER_MS: usize = 0xB7CB84;
 /// `CAEPoliceScannerAudioEntity::s_nScannerPlaybackState` (0xB61D4C, int16)
 const PS_PLAYBACK_STATE: usize = 0xB61D4C;
 
-fn game_paused() -> bool {
-    g::<u8>(TIMER_USER_PAUSE).read() != 0 || g::<u8>(TIMER_CODE_PAUSE).read() != 0
-}
 orig! {
     /// `CAEPoliceScannerAudioEntity::StopScanner(bool)` (0x4E6DC0)
     fn ps_stop_scanner(b: u32) = cdecl 0x4E6DC0 => unported;
@@ -1174,7 +1171,7 @@ pub fn ps_can_we_play_new_scanner_dialogue() -> u8 {
     if TIME_MS.get() < PS_NEXT_DIALOGUE_TIME.get() {
         return 0;
     }
-    if g::<u8>(0xB6F065).read() != 0 {
+    if CAMERA_WIDE_SCREEN_ON.get() != 0 {
         return 0;
     }
     u8::from(PS_SCANNER_DISABLED.get() == 0)
@@ -1379,7 +1376,7 @@ impl AeMp3BankLoader {
     #[hook(addr = 0x4E01E0, conv = thiscall, name = "CAEMP3BankLoader::GetSoundHeadroom", expect = "8A 41 14 84 C0")]
     pub fn get_sound_headroom(self, sound: u32, slot: u32) -> f32 {
         if !self.is_initialised().read() {
-            return g::<f32>(0x858B50).read();
+            return ZERO.get();
         }
         let rec = mp3_slot(self.into(), i32::from(slot as i16));
         let v = i32::from(rd::<i16>(rec, i32::from(sound as u16) as isize * 12 + 0x1E));
@@ -1569,7 +1566,7 @@ pub fn ps_play_police_scanner_dialogue(this: GPtr<u8>, a: u32, b: u32) {
     }
     let now = TIME_MS.get();
     if now < PS_NEXT_DIALOGUE_TIME.get()
-        || g::<u8>(0xB6F065).read() != 0
+        || CAMERA_WIDE_SCREEN_ON.get() != 0
         || PS_SCANNER_DISABLED.get() != 0
     {
         return;
@@ -1682,7 +1679,7 @@ pub fn sound_update_play_time(this: AeSound, length: u32, loop_start: u32, elaps
 pub fn sound_calculate_frequency(this: GPtr<u8>) {
     let audio_engine = AudioEngine::from(this);
     let var = rd::<f32>(this, 0x20);
-    let c1 = x(var).fcom(x(g::<f32>(0x858B50).read()));
+    let c1 = x(var).fcom(x(ZERO.get()));
     if !c1.test_any(0x41) {
         let c2 = x(var).fcom(x(rd::<f32>(this, 0x1C)));
         if !c2.test_parity(0x05) {
@@ -1701,7 +1698,7 @@ pub fn sound_calculate_frequency(this: GPtr<u8>) {
 #[hook(addr = 0x4EF3E0, conv = thiscall, name = "CAESound::UpdateFrequency", expect = "D9 41 20 D8 1D 50 8B 85 00")]
 pub fn sound_update_frequency(this: GPtr<u8>) {
     let audio_engine = AudioEngine::from(this);
-    let c = x(rd::<f32>(this, 0x20)).fcom(x(g::<f32>(0x858B50).read()));
+    let c = x(rd::<f32>(this, 0x20)).fcom(x(ZERO.get()));
     if !c.test_parity(0x44) {
         audio_engine.beat_info().beat_window().at(11).key().write(audio_engine.beat_info().beat_window().at(2).key().read());
     }
@@ -1815,7 +1812,7 @@ impl AeScriptAudioEntity {
         if p.x().read().to_bits() == UNSET && p.y().read().to_bits() == UNSET && p.z().read().to_bits() == UNSET {
             return 0;
         }
-        let zero = x(g::<f32>(0x858B50).read());
+        let zero = x(ZERO.get());
         for off in [0isize, 4, 8] {
             if x(rd::<f32>(p.into(), off)).fcom(zero).test_parity(0x44) {
                 return p.ptr().addr() as u32;
@@ -2181,7 +2178,7 @@ orig! {
 #[hook(addr = 0x4E7630, conv = cdecl, name = "CAEPoliceScannerAudioEntity::Service", expect = "A0 65 F0 B6 00")]
 pub fn ps_service() {
     let state = g::<i16>(PS_PLAYBACK_STATE).read();
-    let stopping = if g::<u8>(0xB6F065).read() != 0 && state != 0 {
+    let stopping = if CAMERA_WIDE_SCREEN_ON.get() != 0 && state != 0 {
         PS_STOPPING_SCANNER.set(1);
         1
     } else {
@@ -3200,7 +3197,7 @@ impl AeScriptAudioEntity {
                         } else {
                             wr::<f32>(sound, 0x14, v.fsub_m(g::<f32>(ADJ).read()).to_f32());
                         }
-                        let zero = x(g::<f32>(0x858B50).read());
+                        let zero = x(ZERO.get());
                         let s = x(rd::<f32>(sound, 0x1C));
                         if !s.fcom(zero).test_any(0x41) {
                             let t = s.fsub_m(g::<f32>(0x858CDC).read());
@@ -3654,7 +3651,7 @@ pub fn ps_add_audio_event(this: GPtr<u8>, event: u32, crime: u32, pos: Vector) {
         let y1 = i32::from(rd::<i16>(z, 0x12));
         let w = i32::from(rd::<i16>(z, 0x16)) - x1;
         let h = i32::from(rd::<i16>(z, 0x18)) - y1;
-        let k = g::<f32>(0x858B8C).read();
+        let k = HALF.get();
         let k2 = g::<f32>(0x858C84).read();
         let xi = crate::common::xi;
         let cx = xi(w).fmul_m(k).fadd(xi(x1)).to_f32();

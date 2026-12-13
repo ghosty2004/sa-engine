@@ -29,13 +29,13 @@ pub use sa_world::bindings::simple_transform_update_rw_matrix;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 pub use sa_world::bindings::weapon_effects_mark_target;
 pub use sa_world::bindings::pick_target_for_heat_seeking_missile;
+use sa_pop::globals::MOUSE_ACCEL_HORZNTL;
 orig! {
     /// `CPad::LookAroundLeftRight(CPed*)` / `LookAroundUpDown(CPed*)` (0x540BD0 / 0x540CC0, AX)
     pub fn pad_look_around_left_right(pad: GPtr<u8>, ped: GPtr<u8>) -> i16 = thiscall 0x540BD0 => unported;
     pub fn pad_look_around_up_down(pad: GPtr<u8>, ped: GPtr<u8>) -> i16 = thiscall 0x540CC0 => unported;
 }
 const MOUSE_ACCEL_VERTICAL: usize = 0xB6EC18;
-const MOUSE_ACCEL_HORZNTL: usize = 0xB6EC1C;
 const MOUSE_X: usize = 0xB73424;
 const MOUSE_Y: usize = 0xB73428;
 const TIME_STEP: usize = 0xB7CB5C;
@@ -146,7 +146,7 @@ impl Cam {
             f.fld(self.fov().read());
             f.fmul_m(K_0_0125.get());
             wr::<f32>(b, 0x14, f.fst());
-            f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
+            f.fmul_m(d(MOUSE_ACCEL_HORZNTL.ptr().addr()));
             f.fmulp(1);
             f.fld(rd(b, 0x14));
             f.fmul_m(d(MOUSE_ACCEL_VERTICAL));

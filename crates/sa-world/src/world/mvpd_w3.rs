@@ -18,6 +18,7 @@ use crate::bindings::call_is_point_within_occlusion_area as occluder_is_point_wi
 use crate::bindings::entity_get_bound_centre_534290 as entity_get_bound_centre;
 use sa_core::bindings::calc_screen_coors_71da00 as calc_screen_coors_wh;
 use sa_core::views::Vector;
+use sa_core::shared_globals::CUTSCENE_PROCESSING;
 orig! {
     /// `CalcScreenCoors(const CVector&, CVector*)` (0x71DAB0, cdecl)
     fn calc_screen_coors(i: GPtr<u8>, o: GPtr<u8>) -> u8 = cdecl 0x71DAB0 => unported;
@@ -317,7 +318,7 @@ pub fn cam_position() -> GPtr<u8> {
        route = "L2", hazards = "heap-writes",
        note = "the original's SEH frame only guards the local lists' destructors")]
 pub fn entry_exit_manager_update() {
-    let blocked = g::<u8>(0xB5F852).read() != 0
+    let blocked = CUTSCENE_PROCESSING.get() != 0
         || rd::<u16>(pad_get_pad(0), 0x10E) != 0
         || game_logic_is_coop_game_going_on() != 0
         || REPLAY_MODE.get() == 1

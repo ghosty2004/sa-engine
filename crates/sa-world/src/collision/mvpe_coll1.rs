@@ -25,13 +25,13 @@ use sa_core::views::Entity;
 use sa_stream::views::ColTriangle;
 use sa_stream::views::ColSphere;
 use crate::views::ColPoint;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
 
 /// `1.0f / 4096` (0x858BFC)
 const K_1_4096: u32 = 0x858BFC;
 /// `1.0f / 128` (0x858B88)
 const K_1_128: u32 = 0x858B88;
-/// `0.0f` (0x858B50)
-const K_0: u32 = 0x858B50;
 /// `1.0f` (0x858624)
 const K_1: u32 = 0x858624;
 
@@ -153,7 +153,7 @@ struct TriFrame {
 /// `(cx*dx + cz*dz) + cy*dy` and `(cx*px + cz*pz) + cy*py`, then the three edge-side tests.
 fn tri_frame(f: &mut Fpu, e1: [X87; 3], v0: [f32; 3], v2: [f32; 3], c: [f32; 3], n: [f32; 3]) -> TriFrame {
     let one = kf(K_1);
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     // on entry: nothing on the stack; e1 = (x, y, z) unrounded register values, z already stored
     f.push(e1[0]);
     f.push(e1[1]);
@@ -290,7 +290,7 @@ pub fn test_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>, pl
     let col_sphere = ColSphere::from(sphere);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     let one = kf(K_1);
     let mut f = Fpu::new();
     let nx = scaled(&mut f, plane, 0, q4096);
@@ -479,7 +479,7 @@ pub fn process_sphere_triangle(sphere: GPtr<u8>, verts: GPtr<u8>, tri: GPtr<u8>,
     let col_point = ColPoint::from(cp);
     let q4096 = kf(K_1_4096);
     let q128 = kf(K_1_128);
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     let one = kf(K_1);
     let mut f = Fpu::new();
     let nx = scaled(&mut f, plane, 0, q4096);
@@ -741,7 +741,7 @@ fn proc_tail(f: &mut Fpu, dist2: f32) -> f32 {
 /// the v2 projection `(e2x*dx + e2z*dz) + e2y*dy`. Returns the frame and `v2 - v0` (stored f32).
 fn process_frame(f: &mut Fpu, e1: [X87; 3], v0: [f32; 3], v2: [f32; 3], c: [f32; 3], n: [f32; 3]) -> (TriFrame, [f32; 3]) {
     let one = kf(K_1);
-    let zero = kf(K_0);
+    let zero = ZERO.get();
     f.push(e1[0]);
     f.push(e1[1]);
     let e1z = e1[2].to_f32();
@@ -887,7 +887,7 @@ fn line_box_face(f: &mut Fpu, s: [f32; 3], e: [f32; 3], bmin: [f32; 3], bmax: [f
     }
     f.fld_st(0);
     f.fmul_st(2);
-    f.fcomp_m(kf(K_0));
+    f.fcomp_m(ZERO.get());
     if f.jp(5) {
         f.fstp_st(0);
         f.fstp_st(0);
@@ -1110,7 +1110,7 @@ pub fn check_camera_collision_peds(sx: i32, sy: i32, pos: GPtr<u8>, dir: GPtr<u8
                 f.fstp_st(0);
                 if !f.jp(5) {
                     f.push(X87::from_f64_exact(ped_col_fn_50d590(ped)));
-                    f.fcomp_m(kf(K_0));
+                    f.fcomp_m(ZERO.get());
                     if !f.jp(0x41) {
                         add_made_invisible(ped);
                         let task = get_task_hold(rd::<GPtr<u8>>(ped, 0x47C), 0);
@@ -1363,7 +1363,7 @@ pub fn build_cache_of_camera_collision(spa: GPtr<u8>, spb: GPtr<u8>) -> u8 {
     f.fsub_m(b(4));
     f.fld(b(0x14));
     f.fsub_m(b(8)); // st0 = wz, st1 = wy, st2 = wx
-    let half = kf(0x858B8C);
+    let half = HALF.get();
     f.fld_st(2);
     f.fmul_m(half);
     f.fld_st(2);
@@ -1526,7 +1526,7 @@ pub fn camera_cone_cast_vs_world_collision(spa: GPtr<u8>, spb: GPtr<u8>, dist: G
     f.fld(kf(K_1));
     f.fsub_m(min_dist);
     loop {
-        f.fmul_m(kf(0x858B8C));
+        f.fmul_m(HALF.get());
         f.fadd_m(lo);
         mid = f.fst();
         f.fmul_m(radius);

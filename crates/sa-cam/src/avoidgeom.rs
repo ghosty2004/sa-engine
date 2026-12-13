@@ -22,12 +22,12 @@ use sa_core::view::View;
 use crate::data::{NEAR_MIN, SECOND_LOS};
 pub use sa_world::bindings::placeable_get_matrix;
 pub use sa_world::bindings::process_line_of_sight;
+use sa_core::shared_globals::MENU_WIDESCREEN;
 
 /// `CWorld::pIgnoreEntity` (0xB7CD68).
 const IGNORE_ENTITY: usize = 0xB7CD68;
 /// `gaTempSphereColPoints[0]` (0xB9B250: position, +0x10 normal) of `TestSphereAgainstWorld`.
 const TEMP_SPHERE_COL_POINT: usize = 0xB9B250;
-const UNUSED_BYTE: usize = 0xBA6793;
 /// The avoidance blend (`value` 0xB6EC38, `speed` 0xB6EC3C) of `WellBufferMe`.
 const AVOID_VALUE: u32 = 0xB6EC38;
 const AVOID_SPEED: u32 = 0xB6EC3C;
@@ -248,7 +248,7 @@ impl Camera {
         let cam = SCENE_CAMERA.get();
         f.fld(f32::from_bits(fov));
         f.fmul_m(K_DEG2RAD.get());
-        let _ = g::<u8>(UNUSED_BYTE).read();
+        let _ = MENU_WIDESCREEN.get();
         f.fmul_m(K_0_5.get());
         f.fptan();
         wr::<u32>(b, 0x10, 0);

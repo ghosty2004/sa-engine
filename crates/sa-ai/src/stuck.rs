@@ -14,6 +14,8 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use crate::views::PedStuckChecker;
 use sa_core::views::EntityFlags;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::THREE_TENTHS;
 
 /// `CTimer::ms_fTimeStep` (owned by CTimer).
 const TIME_STEP: usize = 0xB7CB5C;
@@ -81,14 +83,14 @@ fn stuck_vertically(cnt: f32, dz: f32) -> bool {
 /// "Hit by a ped going up": damage intensity > 0, a damage entity that is a ped (type 3) and an impact velocity z
 /// > 0.3 (0x602EFA-0x602F33 and 0x60326A-0x6032A1).
 fn hit_by_ped_upwards(ped: Ped) -> bool {
-    if x(ped.damage_intensity().read()).fcom(cf(0x858B50)).test_any(0x41) {
+    if x(ped.damage_intensity().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41) {
         return false;
     }
     let e = ped.damage_entity().get();
     if e.is_null() || rd::<u8>(e.ptr(), 0x36) & 7 != 3 {
         return false;
     }
-    !x(ped.last_collision_impact_velocity().z().read()).fcom(cf(0x858C24)).test_any(0x41)
+    !x(ped.last_collision_impact_velocity().z().read()).fcom(X87::from_f32(THREE_TENTHS.get())).test_any(0x41)
 }
 
 /// Outcome of the body before the tail.
@@ -223,7 +225,7 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
     if ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) || ped_view.ped_flags().read().contains(PedFlags::WAS_STANDING) {
         return Next::Reset;
     }
-    let damaged = !GPtr::<u8>::from(ped_view.damage_entity().read()).is_null() && !x(ped_view.damage_intensity().read()).fcom(cf(0x858B50)).test_any(0x41);
+    let damaged = !GPtr::<u8>::from(ped_view.damage_entity().read()).is_null() && !x(ped_view.damage_intensity().read()).fcom(X87::from_f32(ZERO.get())).test_any(0x41);
     if !damaged && (ped_is_player(ped) == 0 || !ped_view.flags().read().contains(EntityFlags::IS_STUCK)) {
         return Next::Reset;
     }

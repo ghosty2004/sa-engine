@@ -17,6 +17,15 @@ use crate::weapon::world_process_line_of_sight;
 use crate::weapon_fire::ensure_matrix;
 use sa_world::bindings::{dist_to_line, find_objects_in_range, placeable_get_matrix};
 use sa_world::world::common::entity_pos;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::TWO_AND_A_HALF;
+use sa_core::rdata::THREE_TWENTIETHS;
+use sa_core::rdata::PI_OVER_180;
+use sa_core::rdata::NINE_THOUSAND;
 
 orig! {
     /// `CPed::CanSeeEntity(CEntity*, float threshold)` (0x5E0730, AL)
@@ -28,16 +37,7 @@ orig! {
 /// 10000.0 (immediate 0x461C4000), 9000.0 (0x872C30), 0.0 (0x858B50), 1.5 (0x858CE8), 0.3 (0x858C24), 0.8 (0x858C98),
 /// 0.15 (0x858FCC), 5.0 (0x858C80), 0.5 (0x858B8C), pi / 180 (0x8595EC), 2.5 (0x858FA0).
 const K_FAR: u32 = 0x461C_4000;
-const K_9000: usize = 0x87_2C30;
-const K_0: usize = 0x85_8B50;
-const K_1_5: usize = 0x85_8CE8;
-const K_0_3: usize = 0x85_8C24;
-const K_0_8: usize = 0x85_8C98;
-const K_0_15: usize = 0x85_8FCC;
 const K_5: usize = 0x85_8C80;
-const K_0_5: usize = 0x85_8B8C;
-const K_DEG: usize = 0x85_95EC;
-const K_2_5: usize = 0x85_8FA0;
 
 
 
@@ -94,11 +94,11 @@ pub fn do_doom_aiming(owner: Entity, start: GPtr<u8>, end: GPtr<u8>) {
         let dy = x(om.pos().y().read()).fsub_m(cm.pos().y().read());
         let d2 = dx.fmul(dx).fadd(dy.fmul(dy)).fsqrt().to_f32();
         let v = x(om.pos().z().read()).fsub_m(cm.pos().z().read());
-        let neg = !v.fcom(x(gf(K_0))).test_parity(0x05);
+        let neg = !v.fcom(x(ZERO.get())).test_parity(0x05);
         let a = Matrix::from(placeable_get_matrix(owner.ptr())).pos().z().read();
         let az = x(a).fsub_m(Matrix::from(placeable_get_matrix(c.ptr())).pos().z().read());
         let az = if neg { az.fchs() } else { az };
-        if x(gf(K_1_5)).fmul(az).fcom(x(d2)).test_parity(0x05) {
+        if x(ONE_AND_A_HALF.get()).fmul(az).fcom(x(d2)).test_parity(0x05) {
             continue;
         }
         let d3 = az.fmul(az).fadd(x(d2).fmul_m(d2)).fsqrt();
@@ -108,7 +108,7 @@ pub fn do_doom_aiming(owner: Entity, start: GPtr<u8>, end: GPtr<u8>) {
         closest = d3.to_f32();
         best = k;
     }
-    if x(closest).fcom(x(gf(K_9000))).test_parity(0x05) {
+    if x(closest).fcom(x(NINE_THOUSAND.get())).test_parity(0x05) {
         return;
     }
     let t = Ped::from(list[best]);
@@ -129,9 +129,9 @@ pub fn do_doom_aiming(owner: Entity, start: GPtr<u8>, end: GPtr<u8>) {
     let ty = x(tp[1]).fsub_m(s[1]);
     let tx = x(tp[0]).fsub_m(s[0]);
     let dd = ty.fmul(ty).fadd(tx.fmul(tx)).fsqrt();
-    let mut tz = x(tp[2]).fadd_m(gf(K_0_3));
+    let mut tz = x(tp[2]).fadd_m(THREE_TENTHS.get());
     if t.info().kind().get() == 3 && t.ped_flags().read().contains(PedFlags::IS_DUCKING) {
-        tz = tz.fsub_m(gf(K_0_8));
+        tz = tz.fsub_m(FOUR_FIFTHS.get());
     }
     let k = l.fdiv(dd);
     let z = k.fmul(tz.fsub_m(s[2])).fadd_m(s[2]).to_f32();
@@ -195,14 +195,14 @@ pub fn do_drive_by_auto_aiming(owner: Entity, veh: Vehicle, start: GPtr<u8>, end
                     dl.fdiv(dist_zyx(cpos(), vp()))
                 }
             }
-            _ => dl.fadd(dist_zyx(cpos(), rd3f(entity_pos(veh.ptr()))).fmul_m(gf(K_0_15))),
+            _ => dl.fadd(dist_zyx(cpos(), rd3f(entity_pos(veh.ptr()))).fmul_m(THREE_TWENTIETHS.get())),
         };
         let p = cpos();
         let e = rd3f(end);
         let a = |j: usize| x(p[j]).fsub_m(s[j]);
         let b = |j: usize| x(e[j]).fsub_m(s[j]);
         let dot = b(2).fmul(a(2)).fadd(b(1).fmul(a(1))).fadd(b(0).fmul(a(0)));
-        if dot.fcom(x(gf(K_0))).test_any(0x41) {
+        if dot.fcom(x(ZERO.get())).test_any(0x41) {
             continue;
         }
         if score.fcom(x(best_score)).test_parity(0x05) {
@@ -212,10 +212,10 @@ pub fn do_drive_by_auto_aiming(owner: Entity, veh: Vehicle, start: GPtr<u8>, end
         best = k;
     }
     let ang = get_plane_guns_auto_aim_angle(veh.ptr());
-    let thr = if ang.fcom(x(gf(K_0_5))).test_any(0x41) {
-        x(gf(K_2_5))
+    let thr = if ang.fcom(x(HALF.get())).test_any(0x41) {
+        x(TWO_AND_A_HALF.get())
     } else {
-        let r = ang.fmul_m(gf(K_DEG));
+        let r = ang.fmul_m(PI_OVER_180.get());
         r.fptan().map_or(r, |(t, _one)| t)
     };
     if x(best_score).fcom(thr).test_parity(0x05) {

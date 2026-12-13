@@ -25,6 +25,8 @@ use crate::postfx_render::SNAPSHOT_FRAMES;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::SNAPSHOT_ACTIVE;
 use sa_core::timer::TIME_SCALE;
+use sa_core::platform::RS_MAXIMUM_WIDTH;
+use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
@@ -42,10 +44,6 @@ orig! {
 
 /// `CSprite2d::maVertices` (4 x `RwIm2DVertex`).
 const SPRITE2D_VERTICES: usize = 0xc8_0468;
-/// `RsGlobal.maximumWidth` / `maximumHeight`; `CTimer::m_FrameCounter`, `m_snTimeInMilliseconds`,
-/// `ms_fTimeScale`; `TheCamera.ActiveCam`.
-const RS_WIDTH: usize = 0xc1_7044;
-const RS_HEIGHT: usize = 0xc1_7048;
 const FRAME_COUNTER: usize = 0xb7_cb4c;
 const TIME_MS: usize = 0xb7_cb84;
 /// `gString`, `"%d"`, `gGxtString`.
@@ -82,7 +80,7 @@ fn rgba(r: u32, gg: u32, b: u32, a: u32) -> [u8; 4] {
 /// (signed, at least one when height > 0): a one-blended `(0, y-3)..(W, y-2)` strip in `bright`, then
 /// an alpha-blended `(0, y-1)..(W, y)` strip in (0, 0, 0, 150).
 fn scan_lines(bright: (u32, u32, u32, u32)) {
-    let h = g::<i32>(RS_HEIGHT).read();
+    let h = RS_MAXIMUM_HEIGHT.get();
     if h <= 0 {
         return;
     }
@@ -91,17 +89,17 @@ fn scan_lines(bright: (u32, u32, u32, u32)) {
         rw_render_state_set(10, 2);
         rw_render_state_set(11, 2);
         let mut c = rgba(bright.0, bright.1, bright.2, bright.3);
-        let w = fi(g::<i32>(RS_WIDTH).read());
+        let w = fi(RS_MAXIMUM_WIDTH.get());
         let (a, b) = (fi(y - 3), fi(y - 2));
         draw_2d_polygon_call(f32::from_bits(0).to_bits(), f32::from_bits(a).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(a).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(b).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(b).to_bits(), GPtr::from_raw(c.as_mut_ptr()));
         rw_render_state_set(10, 5);
         rw_render_state_set(11, 6);
         let mut c = rgba(0, 0, 0, 0x96);
-        let w = fi(g::<i32>(RS_WIDTH).read());
+        let w = fi(RS_MAXIMUM_WIDTH.get());
         let (a, b) = (fi(y - 1), fi(y));
         draw_2d_polygon_call(f32::from_bits(0).to_bits(), f32::from_bits(a).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(a).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(b).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(b).to_bits(), GPtr::from_raw(c.as_mut_ptr()));
         y += 4;
-        if y - 3 >= g::<i32>(RS_HEIGHT).read() {
+        if y - 3 >= RS_MAXIMUM_HEIGHT.get() {
             break;
         }
     }
@@ -113,7 +111,7 @@ fn band(c: (u32, u32, u32, u32)) {
     // 70 (0x858CE0), 1/2048 (0x863990)
     let seventy = k(0x428c_0000);
     let t = (g::<u32>(TIME_MS).read() & 0x7ff) as i32;
-    let v = xi(g::<i32>(RS_HEIGHT).read()).fadd_m(seventy).fmul_m(k(0x3a00_0000)).fmul(xi(t));
+    let v = xi(RS_MAXIMUM_HEIGHT.get()).fadd_m(seventy).fmul_m(k(0x3a00_0000)).fmul(xi(t));
     let yt = ftol32(xi(ftol32(v)).fsub_m(seventy));
     rw_render_state_set(10, 5);
     rw_render_state_set(11, 6);
@@ -121,15 +119,15 @@ fn band(c: (u32, u32, u32, u32)) {
     let ya = a.to_f32().to_bits();
     let yb = a.fadd_m(seventy).to_f32().to_bits();
     let mut col = rgba(c.0, c.1, c.2, c.3);
-    let w = fi(g::<i32>(RS_WIDTH).read());
+    let w = fi(RS_MAXIMUM_WIDTH.get());
     draw_2d_polygon_call(f32::from_bits(0).to_bits(), f32::from_bits(ya).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(ya).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(yb).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(yb).to_bits(), GPtr::from_raw(col.as_mut_ptr()));
 }
 
 /// `SetScale(W / 640 * 1.5, H / 448 * 1.5)`.
 fn font_scale() {
     // 1/448 (0x859524), 1/640 (0x859520), 1.5 (0x858CE8)
-    let h = xi(g::<i32>(RS_HEIGHT).read()).fmul_m(k(0x3b12_4925)).fmul_m(k(0x3fc0_0000)).to_f32();
-    let w = xi(g::<i32>(RS_WIDTH).read()).fmul_m(k(0x3acc_cccd)).fmul_m(k(0x3fc0_0000)).to_f32();
+    let h = xi(RS_MAXIMUM_HEIGHT.get()).fmul_m(k(0x3b12_4925)).fmul_m(k(0x3fc0_0000)).to_f32();
+    let w = xi(RS_MAXIMUM_WIDTH.get()).fmul_m(k(0x3acc_cccd)).fmul_m(k(0x3fc0_0000)).to_f32();
     font_set_scale(w.to_bits(), h.to_bits());
 }
 
@@ -157,8 +155,8 @@ pub fn render_2d_fxs() {
         font_set_font_style(1);
         sprintf1(GPtr::from_addr(G_STRING), FORMAT_INT.ptr().cast(), g::<u32>(FRAME_COUNTER).read() & 0x3f);
         ascii_to_gxt_char(GPtr::from_addr(G_STRING), GPtr::from_addr(G_GXT_STRING));
-        let py = xi(g::<i32>(RS_HEIGHT).read().wrapping_mul(8) / 10).to_f32();
-        let px = xi(g::<i32>(RS_WIDTH).read().wrapping_mul(8) / 10).to_f32();
+        let py = xi(RS_MAXIMUM_HEIGHT.get().wrapping_mul(8) / 10).to_f32();
+        let px = xi(RS_MAXIMUM_WIDTH.get().wrapping_mul(8) / 10).to_f32();
         font_print_string(px, py, GPtr::from_addr(G_GXT_STRING));
         scan_lines((0, 0x64, 0, 0x64));
         band((0, 0x64, 0, 0x3c));
@@ -174,8 +172,8 @@ pub fn render_2d_fxs() {
         scan_lines((0x64, 0x64, 0x64, 0x64));
         band((0x64, 0x64, 0x64, 0x3c));
         for _ in 0..200 {
-            let rx = sa_core::orig::at_site(0x72_1b85, sa_core::crt::rand).wrapping_rem(g::<i32>(RS_WIDTH).read());
-            let ry = sa_core::orig::at_site(0x72_1b97, sa_core::crt::rand).wrapping_rem(g::<i32>(RS_HEIGHT).read());
+            let rx = sa_core::orig::at_site(0x72_1b85, sa_core::crt::rand).wrapping_rem(RS_MAXIMUM_WIDTH.get());
+            let ry = sa_core::orig::at_site(0x72_1b97, sa_core::crt::rand).wrapping_rem(RS_MAXIMUM_HEIGHT.get());
             let mut c = rgba(0xff, 0xff, 0xff, 0x40);
             let mut rect = [fi(rx), fi(ry.wrapping_add(2)), fi(rx.wrapping_add(0x14)), fi(ry)];
             draw_rect(GPtr::<u32>::from_raw(rect.as_mut_ptr()).cast(), GPtr::from_raw(c.as_mut_ptr()));
@@ -208,8 +206,8 @@ pub fn render_2d_fxs() {
     let s = ftol32(v.fmul_m(k(0x3f26_6666))) as u32;
     rw_render_state_set(10, 2);
     rw_render_state_set(11, 2);
-    let h = fi(g::<i32>(RS_HEIGHT).read());
-    let w = fi(g::<i32>(RS_WIDTH).read());
+    let h = fi(RS_MAXIMUM_HEIGHT.get());
+    let w = fi(RS_MAXIMUM_WIDTH.get());
     let mut c = rgba(s, s, s, s);
     draw_2d_polygon_call(f32::from_bits(0).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(0).to_bits(), f32::from_bits(h).to_bits(), f32::from_bits(w).to_bits(), f32::from_bits(h).to_bits(), GPtr::from_raw(c.as_mut_ptr()));
     rw_render_state_set(10, 5);

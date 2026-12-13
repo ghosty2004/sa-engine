@@ -18,6 +18,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_render::globals::NUM_INTRO_TEXT_LINES;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -60,8 +61,6 @@ const K_DEG_TO_RAD: u32 = 0x3C8E_FA35;
 /// `.rdata` 0x858B38: 0.02f
 const K_0_02: u32 = 0x3CA3_D70A;
 
-/// `CTheScripts::NumberOfIntroTextLinesThisFrame` (u16) 0xA44B68.
-const NUM_INTRO_TEXT_LINES: usize = 0xA44B68;
 /// `CTheScripts::IntroTextLines` (`tScriptText`, 0x44 bytes each) 0xA913E8.
 const INTRO_TEXT_LINES: u32 = 0xA913E8;
 
@@ -750,7 +749,7 @@ fn create_random_char(s: Scr) {
 /// `imul 0x44`), re-read at every access as compiled.
 #[inline]
 fn text_line() -> GPtr<u8> {
-    let n = u32::from(GPtr::<u16>::from_addr(NUM_INTRO_TEXT_LINES).read());
+    let n = u32::from(NUM_INTRO_TEXT_LINES.get());
     GPtr::from_addr(INTRO_TEXT_LINES.wrapping_add(n.wrapping_mul(0x44)) as usize)
 }
 
@@ -954,7 +953,7 @@ pub fn process_commands_800_to_899(s: Scr, command: u32) -> i8 {
             l.byte_add(0x2C).cast::<u32>().write(sp(0));
             l.byte_add(0x30).cast::<u32>().write(sp(1));
             crate::vm::strncpy(l.byte_add(0x34), b, 8);
-            let c = GPtr::<u16>::from_addr(NUM_INTRO_TEXT_LINES);
+            let c = NUM_INTRO_TEXT_LINES.ptr();
             c.write(c.read().wrapping_add(1));
             l.byte_add(0x3C).cast::<u32>().write(u32::MAX);
             l.byte_add(0x40).cast::<u32>().write(u32::MAX);

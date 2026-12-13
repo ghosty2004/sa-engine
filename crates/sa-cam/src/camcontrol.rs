@@ -51,6 +51,12 @@ pub use sa_world::bindings::intel_get_task_hold as cc_task_hold;
 pub use sa_world::bindings::vector_mul_scalar as cc_vec_mul_s;
 pub use sa_world::bindings::vector_scale as cc_vec_s_mul;
 use sa_world::views::Garage;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::ONE_AND_A_HALF;
+use sa_core::rdata::PI_OVER_180;
+use sa_core::shared_globals::REPLAY_MODE;
+use sa_core::timer::CODE_PAUSE;
+use sa_core::timer::USER_PAUSE;
 orig! {
     /// `CPad` 0x5404A0 (cycle-camera "just down", AL)
     pub fn pad_cycle_camera_down(pad: GPtr<u8>) -> u8 = thiscall 0x5404A0 => unported;
@@ -70,9 +76,6 @@ orig! {
     pub fn cc_can_run_and_fire(ped: GPtr<u8>) -> u8 = thiscall 0x5E88E0 => unported;
 }
 const ARREST_MODE: usize = 0xB70134;
-const USER_PAUSE: usize = 0xB7CB49;
-const CODE_PAUSE: usize = 0xB7CB48;
-const REPLAY_MODE: usize = 0xA43088;
 const MODEL_VIEWER: usize = 0xBA6728;
 const DID_CINEMA: usize = 0xB6EC2D;
 const SPEED_FX_USER: usize = 0x8D5109;
@@ -346,7 +349,7 @@ fn heading_off(a: X87, h_cam: GPtr<u8>) -> bool {
         if tjp(a, hm, 0x05) { a } else { a.fadd_m(K_2PI.get()) }
     };
     let d = a.fsub_m(h()).fabs();
-    let thr = x(THIRTY.get()).fmul_m(kd(0x8595EC));
+    let thr = x(THIRTY.get()).fmul_m(PI_OVER_180.get());
     tjnp(thr, d, 0x05)
 }
 
@@ -415,7 +418,7 @@ pub fn cam_control_in(this: Camera, l90: i32) {
     let mut l12 = false;
     let mut di: u16;
     let paused =
-        g::<u8>(USER_PAUSE).read() != 0 || g::<u8>(CODE_PAUSE).read() != 0 || this.idle_on().read();
+        USER_PAUSE.ptr().cast::<u8>().read() != 0 || CODE_PAUSE.ptr().cast::<u8>().read() != 0 || this.idle_on().read();
     'common: {
         if paused {
             di = req();
@@ -647,7 +650,7 @@ fn vehicle_target(this: Camera, l11: &mut bool, l20: &mut u32) -> u16 {
         if !(pad_cycle_camera_down(pad()) != 0 || pad_5404f0(pad()) != 0) {
             break 'b;
         }
-        if g::<u8>(REPLAY_MODE).read() == 1 || this.wide_screen_on().read() {
+        if REPLAY_MODE.get() == 1 || this.wide_screen_on().read() {
             break 'b;
         }
         if this.failed_cull_zone_test_previously().read() {
@@ -884,7 +887,7 @@ fn ped_target(this: Camera, l11: &mut bool, l3c: &mut u32, l12: &mut bool) -> Op
         if !(pad_cycle_camera_down(pad()) != 0 || pad_5404f0(pad()) != 0) {
             break 'a;
         }
-        if g::<u8>(REPLAY_MODE).read() == 1
+        if REPLAY_MODE.get() == 1
             || this.wide_screen_on().read()
             || this.failed_cull_zone_test_previously().read()
             || this.first_person_being_used().read()
@@ -1235,7 +1238,7 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
     let gz = cc_find_ground_z(f32::from_bits(pt[0]), f32::from_bits(pt[1]), f32::from_bits(pt[2]), GPtr::from_raw(found.as_mut_ptr()), GPtr::NULL);
     let mut l3c = (gz as f32).to_bits();
     if found[0] == 0 {
-        l3c = x(f(pt[2])).fsub_m(kd(0x858CC4)).to_f32().to_bits();
+        l3c = x(f(pt[2])).fsub_m(ONE_FIFTH.get()).to_f32().to_bits();
     }
     dv[2] = 0;
     let mut l24 = [0u32; 3];
@@ -1393,7 +1396,7 @@ fn looking_at_player(this: Camera, dx_in: u16, l10_in: bool, l11: bool, l13: boo
                         let m = st0(cc_magnitude(r.cast::<u32>()));
                         let q = x(PED_ZOOM_SMOOTHED.get())
                             .fadd_m(kd(0x858CA0))
-                            .fmul_m(kd(0x858CE8));
+                            .fmul_m(ONE_AND_A_HALF.get());
                         if !tjp(q, m, 0x05) {
                             l10 = true;
                         }
@@ -1731,7 +1734,7 @@ fn tail(this: Camera, l12: bool, l90: i32) {
     let m = cam_mode(this.ptr());
     if (l90 != i32::from(m as i16) || bl || m == 4 || m == 0x12)
         && pad_540530(pad()) != 0
-        && g::<u8>(REPLAY_MODE).read() != 1
+        && REPLAY_MODE.get() != 1
         && (this.looking_at_player().read_raw() == 1 || (this.who_is_in_control_of_the_camera().read() as i32) == 2)
         && !this.wide_screen_on().read()
         && (this.who_is_in_control_of_the_camera().read() as i32 != 2 || (BYTE_B6EC34.get() == 1 && rd::<u16>(pad(), 0x10E) == 0))

@@ -15,6 +15,14 @@ use sa_core::{hook, orig};
 #[allow(unused_imports)]
 use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, wr, x};
 use sa_core::views::Physical;
+use sa_core::rdata::ZERO;
+use sa_core::rdata::HALF;
+use sa_core::rdata::THREE_TENTHS;
+use sa_core::rdata::FOUR_FIFTHS;
+use sa_core::rdata::ONE_FIFTH;
+use sa_core::rdata::THREE_TWENTIETHS;
+use sa_core::shared_globals::CAM_VECTOR;
+use sa_core::shared_globals::CAM_ENTITY;
 
 sa_core::globals! {
     list GLOBALS;
@@ -36,6 +44,7 @@ use sa_world::bindings::get_wheel_status;
 use sa_world::bindings::surface_55ea70;
 use sa_world::bindings::surface_55eb10;
 use crate::bindings::sound_set_position;
+use sa_world::collision::mvpd_coll::fabs_cmp as abs_x87;
 
 #[hook]
 impl AeVehicleAudioEntity {
@@ -238,7 +247,7 @@ impl AeVehicleAudioEntity {
         if ev == 0x63 && pos16 != 0xFFFF {
             let p = veh_pos(self.into());
             sound_set_position(sound.ptr().addr() as u32, p[0], p[1], p[2]);
-            if !x(gf(0xC8132C)).fcom(x(gf(0x858B8C))).test_any(0x01) {
+            if !x(gf(0xC8132C)).fcom(x(HALF.get())).test_any(0x01) {
                 sound_stop_sound(sound.into());
             }
         }
@@ -322,8 +331,6 @@ impl AeVehicleAudioEntity {
 
 /// `g_surfaceInfos`
 const SURFACE_INFOS: usize = 0xB79538;
-/// 0.0f / 1.0f / 20.0f / -100.0f (`.rdata`)
-const FLT_0: usize = 0x858B50;
 const FLT_1: usize = 0x858624;
 const FLT_20: usize = 0x858BA4;
 const FLT_M100: usize = 0x859014;
@@ -360,7 +367,7 @@ impl AeVehicleAudioEntity {
     #[hook(addr = 0x4F8940, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessVehicleFlatTyre", expect = "83 EC 08 53 55")]
     pub fn process_vehicle_flat_tyre(self, params: GPtr<u8>) {
         let veh = || -> GPtr<u8> { g(rd::<u32>(params, 0x10) as usize) };
-        let pos = |off: isize| !x(rd::<f32>(veh(), off)).fcom(x(gf(FLT_0))).test_any(0x41);
+        let pos = |off: isize| !x(rd::<f32>(veh(), off)).fcom(x(ZERO.get())).test_any(0x41);
         let car_burst =
             || (0..4u32).any(|i| get_wheel_status(veh().byte_add(0x5A0), i) == 1 && pos(0x7F4 + i as isize * 4));
         let burst = match self.au_settings().vehicle_audio_type().read() as i8 {
@@ -374,7 +381,7 @@ impl AeVehicleAudioEntity {
             let tr: GPtr<u8> = g(rd::<u32>(params, 0x14) as usize);
             let mut t = x(rd::<f32>(params, 0x1C))
                 .fabs()
-                .fdiv(x(rd::<f32>(tr, 0x58)).fmul_m(gf(0x858C24)));
+                .fdiv(x(rd::<f32>(tr, 0x58)).fmul_m(THREE_TENTHS.get()));
             if !x(gf(FLT_1)).fcom(t).test_parity(0x05) {
                 t = x(gf(FLT_1));
             }
@@ -409,18 +416,18 @@ impl AeVehicleAudioEntity {
         };
         let trailer = matches!(rd::<i16>(veh, 0x22), 435 | 450 | 584 | 591);
         let s = x(rd::<f32>(params, 0x1C)).fabs();
-        if (trailer || rd::<u32>(params, 0x14) != 0) && wheels != 0 && !s.fcom(x(gf(FLT_0))).test_any(0x41) {
+        if (trailer || rd::<u32>(params, 0x14) != 0) && wheels != 0 && !s.fcom(x(ZERO.get())).test_any(0x41) {
             let s2 = s.fadd(s);
             let ratio = if x(gf(FLT_1)).fcom(s2).test_parity(0x05) {
                 s2.to_f32()
             } else {
                 gf(FLT_1)
             };
-            let cm = g::<u32>(0xB6F03C).read();
+            let cm = CAM_ENTITY.ptr().cast::<u32>().read();
             let c: GPtr<u8> = if cm != 0 {
                 g(cm as usize + 0x30)
             } else {
-                g(0xB6F02C)
+                CAM_VECTOR.ptr().cast()
             };
             let p = veh_pos(self.into());
             let d = |i: usize| x(f32::from_bits(p[i])).fsub_m(rd::<f32>(c, i as isize * 4));
@@ -490,8 +497,8 @@ impl AeVehicleAudioEntity {
         let gas_w = rd::<u32>(veh, gas);
         let mut sum: f32 = 0.0;
         let (mut sfx, mut speed, mut off) = (0xFFFF_FFFFu32, gf(FLT_1), 0.0f32);
-        let mut z = x(gf(FLT_0));
-        let ts = x(TIME_SCALE.get()).fcom(x(gf(FLT_0)));
+        let mut z = x(ZERO.get());
+        let ts = x(TIME_SCALE.get()).fcom(x(ZERO.get()));
         if rd::<u8>(veh, on_ground) != 0 && ts.test_parity(0x44) {
             for i in 0..n {
                 let st = rd::<u32>(veh, states + i as isize * 4);
@@ -499,7 +506,7 @@ impl AeVehicleAudioEntity {
                     continue;
                 }
                 if !x(rd::<f32>(veh, contact + i as isize * 4))
-                    .fcom(x(gf(FLT_0)))
+                    .fcom(x(ZERO.get()))
                     .test_parity(0x41)
                 {
                     continue;
@@ -524,7 +531,7 @@ impl AeVehicleAudioEntity {
                 }
                 sum = x(sum).fadd(z).to_f32();
             }
-            if !x(sum).fcom(x(gf(FLT_0))).test_any(0x41) {
+            if !x(sum).fcom(x(ZERO.get())).test_any(0x41) {
                 let ty = self.au_settings().vehicle_audio_type().read();
                 if ty == 2 {
                     speed = x(QUARTER_8CBCF0.get()).fmul_m(sum).fadd_m(ZERO_POINT_NINE_8CBCEC.get()).to_f32();
@@ -1111,7 +1118,7 @@ impl AeVehicleAudioEntity {
         let c40 = ONE_FIFTH_8CBD40.get();
         let c3c = ZERO_POINT_ONE_FIVE.get();
         let c44 = MINUS_ONE_FIFTH.get();
-        let mut t = if !x(v).fcom(x(gf(FLT_0))).test_any(0x41) {
+        let mut t = if !x(v).fcom(x(ZERO.get())).test_any(0x41) {
             let n = if x(v).fcom(x(c40)).test_parity(0x05) {
                 x(c40)
             } else {
@@ -1136,7 +1143,7 @@ impl AeVehicleAudioEntity {
         if self.au_settings().vehicle_audio_type().read() == 1 {
             let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
             let mut s = x(rd::<f32>(veh, 0x648)).fsin();
-            if !s.fcom(x(gf(FLT_0))).test_parity(0x05) {
+            if !s.fcom(x(ZERO.get())).test_parity(0x05) {
                 s = s.fchs();
             }
             s = s.fmul_m(ZERO_POINT_ONE_TWO_8CBD6C.get());
@@ -1153,7 +1160,7 @@ impl AeVehicleAudioEntity {
                     tail(
                         x(px())
                             .fsub_m(gf(0x858C80))
-                            .fmul_m(gf(0x858CC4))
+                            .fmul_m(ONE_FIFTH.get())
                             .fmul_m(UNKNOWN_B6BA68.get())
                             .fadd_m(ONE_FIFTH_8CBCB0.get())
                             .fadd_m(ONE_8CBCA4.get()),
@@ -1161,7 +1168,7 @@ impl AeVehicleAudioEntity {
                 } else {
                     tail(
                         x(px())
-                            .fmul_m(gf(0x858CC4))
+                            .fmul_m(ONE_FIFTH.get())
                             .fmul_m(ONE_FIFTH_8CBCAC.get())
                             .fadd_m(ONE_8CBCA4.get()),
                     )
@@ -1178,7 +1185,7 @@ impl AeVehicleAudioEntity {
             }
             2 => {
                 let f = x(px())
-                    .fmul_m(gf(0x858CC4))
+                    .fmul_m(ONE_FIFTH.get())
                     .fmul_m(QUARTER.get())
                     .fadd(x(UNKNOWN_B6BA50.get()).fmul_m(self.crz_count().read()));
                 let c = if self.is_single_gear().read() {
@@ -1189,7 +1196,7 @@ impl AeVehicleAudioEntity {
                 tail(f.fadd_m(gf(c)))
             }
             3 => {
-                let f = x(px()).fmul_m(gf(0x858CC4)).fmul_m(QUARTER.get());
+                let f = x(px()).fmul_m(ONE_FIFTH.get()).fmul_m(QUARTER.get());
                 let f = if self.is_single_gear().read() {
                     f.fadd_m(ONE_8CBC6C.get())
                 } else {
@@ -1211,7 +1218,7 @@ impl AeVehicleAudioEntity {
         }
         if self.nitro_on_last_frame().read() {
             let e = self.current_nitro_ratio().read();
-            if !x(e).fcom(x(gf(FLT_1))).test_parity(0x41) && !x(e).fcom(x(gf(FLT_0))).test_any(0x01) {
+            if !x(e).fcom(x(gf(FLT_1))).test_parity(0x41) && !x(e).fcom(x(ZERO.get())).test_any(0x01) {
                 f = f.fmul(x(ZERO_POINT_ONE_TWO.get()).fmul_m(e).fadd_m(gf(FLT_1)));
             }
         }
@@ -1397,8 +1404,8 @@ impl AeVehicleAudioEntity {
         let mut a = t.fabs();
         if !x(gf(FLT_1)).fcom(a).test_parity(0x05) {
             a = x(gf(FLT_1));
-        } else if !x(gf(FLT_0)).fcom(a).test_any(0x41) {
-            a = x(gf(FLT_0));
+        } else if !x(ZERO.get()).fcom(a).test_any(0x41) {
+            a = x(ZERO.get());
         }
         let cur = self.moving_part_smoothed_speed().read();
         let new = if a.fcom(x(cur)).test_any(0x41) {
@@ -1546,8 +1553,8 @@ impl AeVehicleAudioEntity {
                     let a = X87::from_i32(UNKNOWN_8CBCC8.get() as i32);
                     let b = || X87::from_i32(self.ac_play_percent_when_stopped().read() as i32).fmul_m(k);
                     let q = if b().fcom(a).test_parity(0x05) { a } else { b() };
-                    let p = if !x(gf(FLT_0)).fcom(q).test_any(0x41) {
-                        x(gf(FLT_0))
+                    let p = if !x(ZERO.get()).fcom(q).test_any(0x41) {
+                        x(ZERO.get())
                     } else if b().fcom(a).test_parity(0x05) {
                         a
                     } else {
@@ -1887,7 +1894,7 @@ impl AeVehicleAudioEntity {
 fn clamp01_f32(v: f32) -> f32 {
     if !x(gf(FLT_1)).fcom(x(v)).test_parity(0x05) {
         gf(FLT_1)
-    } else if !x(gf(FLT_0)).fcom(x(v)).test_any(0x41) {
+    } else if !x(ZERO.get()).fcom(x(v)).test_any(0x41) {
         0.0
     } else {
         v
@@ -1936,7 +1943,7 @@ impl AeVehicleAudioEntity {
         }
         let v = x(rd::<f32>(veh, 0x5A4)).fmul_m(FIFTY_ELEVENTHS.get());
         let v = if v.fcom(x(gf(FLT_1))).test_any(0x41) {
-            if v.fcom(x(gf(0x858CC4))).test_parity(0x05) {
+            if v.fcom(x(ONE_FIFTH.get())).test_parity(0x05) {
                 Some(v)
             } else {
                 None
@@ -1945,8 +1952,8 @@ impl AeVehicleAudioEntity {
             Some(x(gf(FLT_1)))
         };
         let v = match v {
-            Some(v) => v.fsub_m(gf(0x858CC4)).fmul_m(gf(0x8595F0)),
-            None => x(gf(FLT_0)),
+            Some(v) => v.fsub_m(ONE_FIFTH.get()).fmul_m(gf(0x8595F0)),
+            None => x(ZERO.get()),
         };
         let v = if v.fcom(X87::from_f64_exact(ONE_FIFTH_F64.get())).test_any(0x41) {
             X87::from_f64_exact(ONE_FIFTH_F64.get())
@@ -1967,8 +1974,8 @@ use crate::bindings::get_piecewise_linear;
 fn clamp01_x(v: X87) -> X87 {
     if !x(gf(FLT_1)).fcom(v).test_parity(0x05) {
         x(gf(FLT_1))
-    } else if !x(gf(FLT_0)).fcom(v).test_any(0x41) {
-        x(gf(FLT_0))
+    } else if !x(ZERO.get()).fcom(v).test_any(0x41) {
+        x(ZERO.get())
     } else {
         v
     }
@@ -2048,12 +2055,12 @@ impl AeVehicleAudioEntity {
         let k = gf(0x859A3C);
         let f = clamp01_x(X87::from_i32(m as i32).fmul_m(k));
         let f = if fwd {
-            f.fmul_m(gf(0x858C24)).fadd_m(gf(0x858CB0))
+            f.fmul_m(THREE_TENTHS.get()).fadd_m(gf(0x858CB0))
         } else {
             x(rd::<f32>(veh, 0x9C4)).fmul_m(FIFTY_SEVENTEENTHS.get())
         };
         let f = if f.fcom(x(gf(FLT_1))).test_any(0x41) {
-            if f.fcom(x(gf(0x858CC4))).test_parity(0x05) {
+            if f.fcom(x(ONE_FIFTH.get())).test_parity(0x05) {
                 Some(f)
             } else {
                 None
@@ -2062,7 +2069,7 @@ impl AeVehicleAudioEntity {
             Some(x(gf(FLT_1)))
         };
         let f = match f {
-            Some(f) => f.fsub_m(gf(0x858CC4)).fmul_m(gf(0x8595F0)).to_f32(),
+            Some(f) => f.fsub_m(ONE_FIFTH.get()).fmul_m(gf(0x8595F0)).to_f32(),
             None => 0.0,
         };
         let on = rd::<u8>(veh, 0x428) & 0x10 != 0 || fwd;
@@ -2161,15 +2168,6 @@ impl AeVehicleAudioEntity {
 }
 
 
-/// `|v|` as `fld v; fcomp 0; fld v; test ah, 5; jp; fchs` (negated only below 0; NaN / -0.0 kept).
-fn abs_x87(v: f32) -> X87 {
-    if x(v).fcom(x(gf(FLT_0))).test_parity(0x05) {
-        x(v)
-    } else {
-        x(v).fchs()
-    }
-}
-
 #[hook]
 impl AeVehicleAudioEntity {
     /// The dummy bank must be ready (without resetting +0xA9). Tuning by bank (+0xDC 0x85: volume base
@@ -2193,7 +2191,7 @@ impl AeVehicleAudioEntity {
         let v = || rd::<f32>(veh, 0x5A4);
         let t = if rd::<u8>(veh, 0x5B9) & 1 != 0 {
             vol = gf(FLT_M100);
-            x(gf(FLT_0))
+            x(ZERO.get())
         } else {
             // The original's first range test (`1 < |v|` or `0 <= |v|`) always reaches the same code.
             let tf = if !x(gf(FLT_1)).fcom(abs_x87(v())).test_parity(0x05) {
@@ -2256,14 +2254,14 @@ impl AeVehicleAudioEntity {
         let pad = GPtr::<u8>::addr(pad_get_pad(0)) as u32;
         let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
         let mut v = if rd::<u8>(veh, 0x5B9) & 1 != 0 {
-            x(gf(FLT_0))
+            x(ZERO.get())
         } else {
             x(rd::<f32>(veh, 0x5A4))
         };
         if rd::<u8>(veh, 0x5B8) & 0x40 == 0 {
             v = v.fchs();
         }
-        let zero = || x(gf(FLT_0));
+        let zero = || x(ZERO.get());
         let abs = |v: X87| {
             if v.fcom(zero()).test_parity(0x05) {
                 v
@@ -2271,7 +2269,7 @@ impl AeVehicleAudioEntity {
                 v.fchs()
             }
         };
-        let t = if !x(gf(FLT_1)).fcom(abs(v)).test_parity(0x05) || x(gf(FLT_0)).fcom(abs(v)).test_any(0x41) {
+        let t = if !x(gf(FLT_1)).fcom(abs(v)).test_parity(0x05) || x(ZERO.get()).fcom(abs(v)).test_any(0x41) {
             if x(gf(FLT_1)).fcom(abs(v)).test_parity(0x05) {
                 if v.fcom(zero()).test_parity(0x05) {
                     v.to_f32()
@@ -2348,7 +2346,7 @@ impl AeVehicleAudioEntity {
         let m = Matrix::from(g::<u8>(rd::<u32>(veh, 0x14) as usize));
         let s = x(m.forward().y().read())
             .fadd_m(m.forward().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.forward().z().read());
         let (lo, hi) = (X87::from_f64_exact(MINUS_ZERO_POINT_THREE_F64.get()), X87::from_f64_exact(ZERO_POINT_THREE_F64.get()));
         let s = if !s.fcom(lo).test_any(0x41) && s.fcom(hi).test_parity(0x05) {
@@ -2365,7 +2363,7 @@ impl AeVehicleAudioEntity {
             vb = x(f32::from_bits(vb)).fchs().to_f32().to_bits();
         }
         let v = f32::from_bits(vb);
-        let zero = || x(gf(FLT_0));
+        let zero = || x(ZERO.get());
         let abs = || {
             if x(v).fcom(zero()).test_parity(0x05) {
                 x(v)
@@ -2375,7 +2373,7 @@ impl AeVehicleAudioEntity {
         };
         let t: u32 = if derailed {
             0
-        } else if !x(gf(FLT_1)).fcom(abs()).test_parity(0x05) || x(gf(FLT_0)).fcom(abs()).test_any(0x41) {
+        } else if !x(gf(FLT_1)).fcom(abs()).test_parity(0x05) || x(ZERO.get()).fcom(abs()).test_any(0x41) {
             if !x(gf(FLT_1)).fcom(abs()).test_parity(0x05) {
                 ONE
             } else if !x(v).fcom(zero()).test_parity(0x05) {
@@ -2438,13 +2436,13 @@ fn bicycle_body(this: GPtr<u8>, params: GPtr<u8>, flag: usize) {
     let r = x(rd::<f32>(params, 0x1C)).fdiv_m(rd::<f32>(tr, 0x58));
     let veh = || -> GPtr<u8> { g(rd::<u32>(params, 0x10) as usize) };
     let wheels = rd::<u8>(veh(), 0x804) as i32;
-    let a = if r.fcom(x(gf(FLT_0))).test_parity(0x05) {
+    let a = if r.fcom(x(ZERO.get())).test_parity(0x05) {
         r
     } else {
         r.fchs()
     };
     let t = if !a.fcom(gd(0x85A310)).test_parity(0x05) {
-        if r.fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if r.fcom(x(ZERO.get())).test_parity(0x05) {
             r
         } else {
             r.fchs()
@@ -2452,7 +2450,7 @@ fn bicycle_body(this: GPtr<u8>, params: GPtr<u8>, flag: usize) {
     } else {
         gd(0x85A310)
     };
-    let t = if !t.fcom(x(gf(FLT_0))).test_any(0x41) {
+    let t = if !t.fcom(x(ZERO.get())).test_any(0x41) {
         t.to_f32()
     } else {
         0.0
@@ -2471,7 +2469,7 @@ fn bicycle_body(this: GPtr<u8>, params: GPtr<u8>, flag: usize) {
         .fadd(x(k).fmul_m(t))
         .fadd_m(ONE_POINT_ZERO_FIVE.get());
     let mut sn = x(rd::<f32>(veh(), 0x648)).fsin();
-    if !sn.fcom(x(gf(FLT_0))).test_parity(0x05) {
+    if !sn.fcom(x(ZERO.get())).test_parity(0x05) {
         sn = sn.fchs();
     }
     let contact = rd::<u8>(veh(), 0x834) != 0;
@@ -2522,14 +2520,14 @@ impl AeVehicleAudioEntity {
         if !x(rd::<f32>(veh, 0x818)).fcom(x(gf(0x858C80))).test_any(0x41)
             && !x(UNKNOWN_B6BAD0.get())
                 .fmul_m(rd::<f32>(veh, 0x820))
-                .fcom(x(gf(FLT_0)))
+                .fcom(x(ZERO.get()))
                 .test_parity(0x05)
-            && !x(st.read()).fcom(x(gf(FLT_0))).test_parity(0x44)
+            && !x(st.read()).fcom(x(ZERO.get())).test_parity(0x44)
         {
             st.write(6.0);
         }
         let v = x(st.read()).fsub_m(gf(0x858CB0));
-        if x(gf(FLT_0)).fcom(v).test_any(0x41) {
+        if x(ZERO.get()).fcom(v).test_any(0x41) {
             st.write(v.to_f32());
         } else {
             st.write(0.0);
@@ -2544,7 +2542,7 @@ impl AeVehicleAudioEntity {
 /// `(p - 0.2) * 1.25`; then at least `[0x862D08]` (double).
 fn aircraft_throttle(p: f32) -> X87 {
     let v = if x(p).fcom(x(gf(FLT_1))).test_any(0x41) {
-        if x(p).fcom(x(gf(0x858CC4))).test_parity(0x05) {
+        if x(p).fcom(x(ONE_FIFTH.get())).test_parity(0x05) {
             Some(x(p))
         } else {
             None
@@ -2553,8 +2551,8 @@ fn aircraft_throttle(p: f32) -> X87 {
         Some(x(gf(FLT_1)))
     };
     let v = match v {
-        Some(v) => v.fsub_m(gf(0x858CC4)).fmul_m(gf(0x8595F0)),
-        None => x(gf(FLT_0)),
+        Some(v) => v.fsub_m(ONE_FIFTH.get()).fmul_m(gf(0x8595F0)),
+        None => x(ZERO.get()),
     };
     if v.fcom(X87::from_f64_exact(ONE_FIFTH_F64.get())).test_any(0x41) {
         X87::from_f64_exact(ONE_FIFTH_F64.get())
@@ -2603,7 +2601,7 @@ fn rc_pedal_term(this: GPtr<u8>, params: GPtr<u8>) -> f32 {
 /// `s` by at most `[0x862D04]`; then `PlayAircraftSound(2, +0xE0, 0, volume, s)`.
 fn rc_finish(this: GPtr<u8>, s: f32, vol: f32) {
     let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
-    if !x(ae_vehicle_audio_entity.current_rotor_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+    if !x(ae_vehicle_audio_entity.current_rotor_frequency().read()).fcom(x(ZERO.get())).test_parity(0x05) {
         ae_vehicle_audio_entity.current_rotor_frequency().write(s);
     }
     let cur = ae_vehicle_audio_entity.current_rotor_frequency().read();
@@ -2643,16 +2641,16 @@ impl AeVehicleAudioEntity {
         let m = Matrix::from(g::<u8>(rd::<u32>(g::<u8>(rd::<u32>(params, 0x10) as usize), 0x14) as usize));
         let l2 = x(m.forward().y().read())
             .fadd_m(m.forward().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.forward().z().read())
             .fmul(X87::from_f64_exact(MINUS_ONE_F64.get()))
             .to_f32();
         let mut l0 = x(m.right().y().read())
             .fadd_m(m.right().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.right().z().read())
             .to_f32();
-        if !x(l0).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(l0).fcom(x(ZERO.get())).test_parity(0x05) {
             l0 = x(l0).fmul(X87::from_f64_exact(MINUS_ONE_F64.get())).to_f32();
         }
         let v = aircraft_throttle(p).to_f32();
@@ -2662,7 +2660,7 @@ impl AeVehicleAudioEntity {
             .to_f32();
         let s = x(l0)
             .fmul_m(gf(0x858B1C))
-            .fadd(x(l2).fmul_m(gf(0x858FCC)))
+            .fadd(x(l2).fmul_m(THREE_TWENTIETHS.get()))
             .fadd_m(l1)
             .fadd_m(gf(FLT_1))
             .to_f32();
@@ -2686,10 +2684,10 @@ impl AeVehicleAudioEntity {
             .fsub(
                 x(m.up().y().read())
                     .fadd_m(m.up().x().read())
-                    .fmul_m(gf(FLT_0))
+                    .fmul_m(ZERO.get())
                     .fadd_m(m.up().z().read()),
             )
-            .fmul_m(gf(0x858B8C))
+            .fmul_m(HALF.get())
             .fdiv_m(ZERO_POINT_ZERO_SEVEN.get());
         let lz = if z.fcom(x(gf(FLT_1))).test_parity(0x05) {
             gf(FLT_1)
@@ -2703,9 +2701,9 @@ impl AeVehicleAudioEntity {
             .to_f32();
         let s = x(v)
             .fmul_m(BOAT_FREQ_MULT.get())
-            .fadd(x(lz).fmul_m(gf(0x858CC4)))
+            .fadd(x(lz).fmul_m(ONE_FIFTH.get()))
             .fadd_m(l1)
-            .fadd_m(gf(0x858C98))
+            .fadd_m(FOUR_FIFTHS.get())
             .to_f32();
         rc_finish(self.into(), s, vol);
     }
@@ -2740,7 +2738,7 @@ impl AeVehicleAudioEntity {
         let up = x(gf(FLT_1)).fsub(
             x(m.up().y().read())
                 .fadd_m(m.up().x().read())
-                .fmul_m(gf(FLT_0))
+                .fmul_m(ZERO.get())
                 .fadd_m(m.up().z().read()),
         );
         let p = if up.fcom(x(gf(FLT_1))).test_parity(0x05) {
@@ -2758,10 +2756,10 @@ impl AeVehicleAudioEntity {
         let mut p = x(ONE_TENTH_8CBED4.get()).fmul_m(p).fadd(q).to_f32();
         let cv = c.fmul_m(gf(0x858B3C)).fsub_m(gf(0x858B3C));
         let mut a = cv.to_f32();
-        if !x(self.current_dummy_engine_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(self.current_dummy_engine_frequency().read()).fcom(x(ZERO.get())).test_parity(0x05) {
             self.current_dummy_engine_frequency().write(p);
         }
-        if !x(self.current_dummy_engine_volume().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(self.current_dummy_engine_volume().read()).fcom(x(ZERO.get())).test_parity(0x05) {
             self.current_dummy_engine_volume().write(a);
         }
         let cur = self.current_dummy_engine_frequency().read();
@@ -2789,7 +2787,7 @@ impl AeVehicleAudioEntity {
             }
         }
         let slot = self.dummy_slot().read() as u32;
-        if !x(gf(0xC8132C)).fcom(x(gf(0x858B8C))).test_any(0x01) {
+        if !x(gf(0xC8132C)).fcom(x(HALF.get())).test_any(0x01) {
             self.update_boat_sound(2, slot, 0, ONE, 0xC2C8_0000);
             let v = x(a).fadd_m(gf(0x858B44)).to_f32();
             self.update_boat_sound(3, 0x13, 0x1C, p.to_bits(), v.to_bits());
@@ -2805,7 +2803,7 @@ impl AeVehicleAudioEntity {
 /// `t = min(|v|, 1)` as the trains / hovercraft compute it: the f32 of `v` (or of `-v` below 0), 1.0
 /// above 1 (and 0 for the unreachable `0 > |v|` case).
 fn min_abs_one(v: X87) -> f32 {
-    let zero = || x(gf(FLT_0));
+    let zero = || x(ZERO.get());
     let abs = || {
         if v.fcom(zero()).test_parity(0x05) {
             v
@@ -2813,7 +2811,7 @@ fn min_abs_one(v: X87) -> f32 {
             v.fchs()
         }
     };
-    if !x(gf(FLT_1)).fcom(abs()).test_parity(0x05) || x(gf(FLT_0)).fcom(abs()).test_any(0x41) {
+    if !x(gf(FLT_1)).fcom(abs()).test_parity(0x05) || x(ZERO.get()).fcom(abs()).test_any(0x41) {
         if x(gf(FLT_1)).fcom(abs()).test_parity(0x05) {
             if v.fcom(zero()).test_parity(0x05) {
                 v.to_f32()
@@ -2878,7 +2876,7 @@ impl AeVehicleAudioEntity {
             .fadd_m(ZERO_POINT_EIGHT_8CBFB4.get())
             .fadd(f)
             .to_f32();
-        if !x(self.current_rotor_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(self.current_rotor_frequency().read()).fcom(x(ZERO.get())).test_parity(0x05) {
             self.current_rotor_frequency().write(s);
         }
         let cur = self.current_rotor_frequency().read();
@@ -2946,11 +2944,11 @@ impl AeVehicleAudioEntity {
             }
             return;
         }
-        let cm = g::<u32>(0xB6F03C).read();
+        let cm = CAM_ENTITY.ptr().cast::<u32>().read();
         let cam: GPtr<u8> = if cm != 0 {
             g(cm as usize + 0x30)
         } else {
-            g(0xB6F02C)
+            CAM_VECTOR.ptr().cast()
         };
         let p = veh_pos(self.into());
         let d = |i: usize| {
@@ -2968,20 +2966,20 @@ impl AeVehicleAudioEntity {
             .fadd(x(n[0]).fmul_m(m.forward().x().read()));
         let l34 = x(m.forward().y().read())
             .fadd_m(m.forward().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.forward().z().read())
             .fmul(X87::from_f64_exact(MINUS_ONE_F64.get()))
             .to_f32();
         let mut l24 = x(m.right().y().read())
             .fadd_m(m.right().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.right().z().read())
             .to_f32();
-        if !x(l24).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(l24).fcom(x(ZERO.get())).test_parity(0x05) {
             l24 = x(l24).fmul(X87::from_f64_exact(MINUS_ONE_F64.get())).to_f32();
         }
-        let dd = dot.fadd_m(gf(FLT_1)).fmul_m(gf(0x858B8C)).to_f32();
-        let pos = |v: u32| !x(f32::from_bits(v)).fcom(x(gf(FLT_0))).test_any(0x41);
+        let dd = dot.fadd_m(gf(FLT_1)).fmul_m(HALF.get()).to_f32();
+        let pos = |v: u32| !x(f32::from_bits(v)).fcom(x(ZERO.get())).test_any(0x41);
         let mut pedal = 0.0f32;
         if pos(accel) {
             pedal = f32::from_bits(0x3DCC_CCCD);
@@ -2996,8 +2994,8 @@ impl AeVehicleAudioEntity {
             .fadd_m(a)
             .to_f32();
         let v2 = x(dd)
-            .fmul_m(gf(0x858B8C))
-            .fadd_m(gf(0x858B8C))
+            .fmul_m(HALF.get())
+            .fadd_m(HALF.get())
             .fmul_m(thr)
             .to_f32();
         let vol2 = crate::utility::audio_log10(v2)
@@ -3015,12 +3013,12 @@ impl AeVehicleAudioEntity {
             .to_f32();
         let s = x(l24)
             .fmul_m(gf(0x858B1C))
-            .fadd(x(l34).fmul_m(gf(0x858FCC)))
+            .fadd(x(l34).fmul_m(THREE_TWENTIETHS.get()))
             .fadd_m(pedal)
             .fadd_m(gf(FLT_1))
             .fmul_m(f32::from_bits(speed_factor))
             .to_f32();
-        if !x(self.current_rotor_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(self.current_rotor_frequency().read()).fcom(x(ZERO.get())).test_parity(0x05) {
             self.current_rotor_frequency().write(s);
         }
         let cur = self.current_rotor_frequency().read();
@@ -3074,7 +3072,7 @@ impl AeVehicleAudioEntity {
         let m = if a > b { a } else { b };
         let f = clamp01_x(X87::from_i32(m as i32).fmul_m(gf(0x859A3C)));
         let f = if fwd {
-            f.fmul_m(gf(0x858C24)).fadd_m(gf(0x858CB0))
+            f.fmul_m(THREE_TENTHS.get()).fadd_m(gf(0x858CB0))
         } else {
             x(rd::<f32>(veh(), 0x9C4)).fmul_m(FIFTY_SEVENTEENTHS.get())
         };
@@ -3134,7 +3132,7 @@ use crate::bindings::ae_resolve_probability as resolve_probability;
 /// 1.25`; then at least 0.2 (double).
 fn aircraft_throttle_x(f: X87) -> X87 {
     let v = if f.fcom(x(gf(FLT_1))).test_any(0x41) {
-        if f.fcom(x(gf(0x858CC4))).test_parity(0x05) {
+        if f.fcom(x(ONE_FIFTH.get())).test_parity(0x05) {
             Some(f)
         } else {
             None
@@ -3143,8 +3141,8 @@ fn aircraft_throttle_x(f: X87) -> X87 {
         Some(x(gf(FLT_1)))
     };
     let v = match v {
-        Some(v) => v.fsub_m(gf(0x858CC4)).fmul_m(gf(0x8595F0)),
-        None => x(gf(FLT_0)),
+        Some(v) => v.fsub_m(ONE_FIFTH.get()).fmul_m(gf(0x8595F0)),
+        None => x(ZERO.get()),
     };
     if v.fcom(X87::from_f64_exact(ONE_FIFTH_F64.get())).test_any(0x41) {
         X87::from_f64_exact(ONE_FIFTH_F64.get())
@@ -3186,7 +3184,7 @@ impl AeVehicleAudioEntity {
         let m = if a <= b { b } else { a };
         let f = clamp01_x(X87::from_i32(m as i32).fmul_m(gf(0x859A3C)));
         let f = if fwd {
-            f.fmul_m(gf(0x858C24)).fadd_m(gf(0x858CB0))
+            f.fmul_m(THREE_TENTHS.get()).fadd_m(gf(0x858CB0))
         } else {
             x(rd::<f32>(veh, 0x9C4)).fmul_m(FIFTY_SEVENTEENTHS.get())
         };
@@ -3195,23 +3193,23 @@ impl AeVehicleAudioEntity {
         let mtx = Matrix::from(g::<u8>(rd::<u32>(g::<u8>(rd::<u32>(params, 0x10) as usize), 0x14) as usize));
         let pitch = x(mtx.forward().y().read())
             .fadd_m(mtx.forward().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(mtx.forward().z().read())
             .fmul(X87::from_f64_exact(MINUS_ONE_F64.get()))
             .to_f32();
         let mut roll = x(mtx.right().y().read())
             .fadd_m(mtx.right().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(mtx.right().z().read())
             .to_f32();
-        if !x(roll).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !x(roll).fcom(x(ZERO.get())).test_parity(0x05) {
             roll = x(roll).fmul(X87::from_f64_exact(MINUS_ONE_F64.get())).to_f32();
         }
         let lp = || crate::utility::audio_log10(p).fmul_m(gf(FLT_20));
         let vol1 = lp().fadd_m(gf(0x859000)).to_f32();
         let s = x(roll)
             .fmul_m(gf(0x858B1C))
-            .fadd(x(pitch).fmul_m(gf(0x858FCC)))
+            .fadd(x(pitch).fmul_m(THREE_TWENTIETHS.get()))
             .fadd_m(gf(FLT_1))
             .to_f32();
         let s = smooth_22c(self.into(), s);
@@ -3239,11 +3237,11 @@ use sa_core::timer::{TIME_MS, TIME_SCALE};
 /// `d >= 48` -> `f32(l + f32(AudioLog10(f32((d - 48) * 0.0125)) * 20) + 8)`, else -100; `l =
 /// AudioLog10(p) * 20`.
 fn ai_distance_volume(this: GPtr<u8>, p: f32) -> f32 {
-    let cm = g::<u32>(0xB6F03C).read();
+    let cm = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam: GPtr<u8> = if cm != 0 {
         g(cm as usize + 0x30)
     } else {
-        g(0xB6F02C)
+        CAM_VECTOR.ptr().cast()
     };
     let vp = veh_pos(this);
     let dd = |i: usize| x(f32::from_bits(vp[i])).fsub_m(rd::<f32>(cam, i as isize * 4));
@@ -3265,7 +3263,7 @@ fn ai_distance_volume(this: GPtr<u8>, p: f32) -> f32 {
 /// The +0x22C speed smoothing (by at most `[0x862D04]`, set while negative); returns the new speed.
 fn smooth_22c(this: GPtr<u8>, s: f32) -> f32 {
     let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
-    if !x(ae_vehicle_audio_entity.current_rotor_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+    if !x(ae_vehicle_audio_entity.current_rotor_frequency().read()).fcom(x(ZERO.get())).test_parity(0x05) {
         ae_vehicle_audio_entity.current_rotor_frequency().write(s);
     }
     let cur = ae_vehicle_audio_entity.current_rotor_frequency().read();
@@ -3313,11 +3311,11 @@ impl AeVehicleAudioEntity {
         let t0 = clamp01_f32(x(rd::<f32>(veh(), 0x84C)).fmul_m(FIFTY_ELEVENTHS.get()).to_f32());
         let p1 = get_piecewise_linear(t0.to_bits(), 5, GPtr::from_addr(0x8CBE40)) as f32;
         let p2 = get_piecewise_linear(t0.to_bits(), 5, GPtr::from_addr(0x8CBE18)) as f32;
-        let cm = g::<u32>(0xB6F03C).read();
+        let cm = CAM_ENTITY.ptr().cast::<u32>().read();
         let cam: GPtr<u8> = if cm != 0 {
             g(cm as usize + 0x30)
         } else {
-            g(0xB6F02C)
+            CAM_VECTOR.ptr().cast()
         };
         let vp = veh_pos(self.into());
         let d = |i: usize| {
@@ -3335,18 +3333,18 @@ impl AeVehicleAudioEntity {
             .fadd(x(n[0]).fmul_m(m.forward().x().read()));
         let w = x(m.up().y().read())
             .fadd_m(m.up().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.up().z().read())
             .fsubr_m(gf(FLT_1))
-            .fmul_m(gf(0x858B8C))
+            .fmul_m(HALF.get())
             .to_f32();
-        let s = dot.fadd_m(gf(FLT_1)).fmul_m(gf(0x858B8C)).to_f32();
+        let s = dot.fadd_m(gf(FLT_1)).fmul_m(HALF.get()).to_f32();
         let u = x(gf(FLT_1)).fsub_m(s).fmul_m(p1).to_f32();
         let vol_a = crate::utility::audio_log10(u)
             .fmul_m(gf(FLT_20))
             .fadd_m(gf(0x859000))
             .to_f32();
-        let u2 = x(s).fmul_m(gf(0x858B8C)).fadd_m(gf(0x858B8C)).fmul_m(p1).to_f32();
+        let u2 = x(s).fmul_m(HALF.get()).fadd_m(HALF.get()).fmul_m(p1).to_f32();
         let vol_b = crate::utility::audio_log10(u2)
             .fmul_m(gf(FLT_20))
             .fadd_m(gf(0x859000))
@@ -3355,7 +3353,7 @@ impl AeVehicleAudioEntity {
             .fmul_m(gf(FLT_20))
             .fadd_m(gf(0x858CA0))
             .to_f32();
-        let mut sp = x(w).fmul_m(gf(0x858CC4)).fadd_m(gf(FLT_1)).fmul_m(p2).to_f32();
+        let mut sp = x(w).fmul_m(ONE_FIFTH.get()).fadd_m(gf(FLT_1)).fmul_m(p2).to_f32();
         if !x(rd::<f32>(veh(), 0x4C0)).fcom(x(THREE_HUNDRED_NINETY.get())).test_parity(0x05) {
             let fc = ONE_TENTH_8CBDFC.get();
             let lo = x(fc).fmul_m(gf(0x858C1C)).to_f32();
@@ -3369,7 +3367,7 @@ impl AeVehicleAudioEntity {
                 .fmul_m(gf(FLT_20))
                 .fadd_m(gf(0x859000))
         };
-        if !x(gf(0xC8132C)).fcom(x(gf(0x858B8C))).test_any(0x01) {
+        if !x(gf(0xC8132C)).fcom(x(HALF.get())).test_any(0x01) {
             for i in 0..12u32 {
                 if i != 1 {
                     self.cancel_vehicle_engine_sound(i);
@@ -3429,11 +3427,11 @@ fn heli_engine(this: GPtr<u8>, params: GPtr<u8>, player: bool) {
     if player {
         crate::bindings::get_accel_and_brake(this, params);
     }
-    let cm = g::<u32>(0xB6F03C).read();
+    let cm = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam: GPtr<u8> = if cm != 0 {
         g(cm as usize + 0x30)
     } else {
-        g(0xB6F02C)
+        CAM_VECTOR.ptr().cast()
     };
     let vp = veh_pos(this);
     let d = |i: usize| {
@@ -3451,12 +3449,12 @@ fn heli_engine(this: GPtr<u8>, params: GPtr<u8>, player: bool) {
         .fadd(x(n[0]).fmul_m(m.forward().x().read()));
     let w = x(m.up().y().read())
         .fadd_m(m.up().x().read())
-        .fmul_m(gf(FLT_0))
+        .fmul_m(ZERO.get())
         .fadd_m(m.up().z().read())
         .fsubr_m(gf(FLT_1))
-        .fmul_m(gf(0x858B8C))
+        .fmul_m(HALF.get())
         .to_f32();
-    let s = dot.fadd_m(gf(FLT_1)).fmul_m(gf(0x858B8C)).to_f32();
+    let s = dot.fadd_m(gf(FLT_1)).fmul_m(HALF.get()).to_f32();
     if !x(t).fcom(x(gf(FLT_1))).test_any(0x41) {
         t = gf(FLT_1);
     }
@@ -3465,7 +3463,7 @@ fn heli_engine(this: GPtr<u8>, params: GPtr<u8>, player: bool) {
         .fmul_m(gf(FLT_20))
         .fadd_m(gf(0x859000))
         .to_f32();
-    let v2 = x(s).fmul_m(gf(0x858B8C)).fadd_m(gf(0x858B8C)).fmul_m(a).to_f32();
+    let v2 = x(s).fmul_m(HALF.get()).fadd_m(HALF.get()).fmul_m(a).to_f32();
     let vb = crate::utility::audio_log10(v2)
         .fmul_m(gf(FLT_20))
         .fadd_m(gf(0x859000))
@@ -3474,7 +3472,7 @@ fn heli_engine(this: GPtr<u8>, params: GPtr<u8>, player: bool) {
         .fmul_m(gf(FLT_20))
         .fadd_m(gf(0x858CA0))
         .to_f32();
-    let mut sp = x(w).fmul_m(gf(0x858CC4)).fadd_m(gf(FLT_1));
+    let mut sp = x(w).fmul_m(ONE_FIFTH.get()).fadd_m(gf(FLT_1));
     if player {
         let mut k = 0f32;
         if rd::<i16>(params, 0x20) > 0 {
@@ -3492,7 +3490,7 @@ fn heli_engine(this: GPtr<u8>, params: GPtr<u8>, player: bool) {
         let r = X87::from_f64_exact(f64::from(ae_random_float_st0(f32::from_bits(lo.to_bits()), f32::from_bits(fc.to_bits()))));
         sp = r.fadd_m(THREE_QUARTERS_8CBDF8.get()).fmul_m(sp).to_f32();
     }
-    if !x(rd::<f32>(this, 0x22C)).fcom(x(gf(FLT_0))).test_parity(0x05) {
+    if !x(rd::<f32>(this, 0x22C)).fcom(x(ZERO.get())).test_parity(0x05) {
         wr::<f32>(this, 0x22C, sp);
     }
     let cur = rd::<f32>(this, 0x22C);
@@ -3552,11 +3550,11 @@ impl AeVehicleAudioEntity {
         let veh = || -> GPtr<u8> { g(rd::<u32>(params, 0x10) as usize) };
         let mut t = x(rd::<f32>(veh(), 0x5A4)).fmul_m(FIFTY_ELEVENTHS.get()).to_f32();
         crate::bindings::get_accel_and_brake(self.into(), params);
-        let cm = g::<u32>(0xB6F03C).read();
+        let cm = CAM_ENTITY.ptr().cast::<u32>().read();
         let cam: GPtr<u8> = if cm != 0 {
             g(cm as usize + 0x30)
         } else {
-            g(0xB6F02C)
+            CAM_VECTOR.ptr().cast()
         };
         let vp = veh_pos(self.into());
         let d = |i: usize| {
@@ -3574,27 +3572,27 @@ impl AeVehicleAudioEntity {
             .fadd(x(n[0]).fmul_m(m.forward().x().read()));
         let pitch = x(m.forward().y().read())
             .fadd_m(m.forward().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.forward().z().read())
             .fmul(X87::from_f64_exact(MINUS_ONE_F64.get()))
             .to_f32();
         let r = x(m.right().y().read())
             .fadd_m(m.right().x().read())
-            .fmul_m(gf(FLT_0))
+            .fmul_m(ZERO.get())
             .fadd_m(m.right().z().read());
         let mut roll = r.to_f32();
-        if !r.fcom(x(gf(FLT_0))).test_parity(0x05) {
+        if !r.fcom(x(ZERO.get())).test_parity(0x05) {
             roll = x(roll).fmul(X87::from_f64_exact(MINUS_ONE_F64.get())).to_f32();
         }
-        let s = dot.fadd_m(gf(FLT_1)).fmul_m(gf(0x858B8C)).to_f32();
+        let s = dot.fadd_m(gf(FLT_1)).fmul_m(HALF.get()).to_f32();
         let above_one = !x(t).fcom(x(gf(FLT_1))).test_any(0x41);
         if above_one {
             t = gf(FLT_1);
         }
-        let u = if above_one || x(t).fcom(x(gf(0x858CC4))).test_parity(0x05) {
-            x(t).fsub_m(gf(0x858CC4)).fmul_m(gf(0x8595F0))
+        let u = if above_one || x(t).fcom(x(ONE_FIFTH.get())).test_parity(0x05) {
+            x(t).fsub_m(ONE_FIFTH.get()).fmul_m(gf(0x8595F0))
         } else {
-            x(gf(FLT_0))
+            x(ZERO.get())
         };
         let lo = X87::from_f64_exact(ONE_FIFTH_F64.get());
         if x(t).fcom(lo).test_any(0x41) {
@@ -3615,11 +3613,11 @@ impl AeVehicleAudioEntity {
                 .to_f32()
         };
         let va = vol(x(gf(FLT_1)).fsub_m(s).fmul_m(sf).to_f32());
-        let vb = vol(x(s).fmul_m(gf(0x858B8C)).fadd_m(gf(0x858B8C)).fmul_m(sf).to_f32());
+        let vb = vol(x(s).fmul_m(HALF.get()).fadd_m(HALF.get()).fmul_m(sf).to_f32());
         let vc = vol(sf);
         let sp = x(roll)
             .fmul_m(gf(0x858B1C))
-            .fadd(x(pitch).fmul_m(gf(0x858FCC)))
+            .fadd(x(pitch).fmul_m(THREE_TWENTIETHS.get()))
             .fadd_m(k)
             .fadd_m(gf(FLT_1))
             .to_f32();
@@ -3685,7 +3683,7 @@ impl AeVehicleAudioEntity {
         let m = if a <= b { b } else { a };
         let f = clamp01_x(X87::from_i32(m as i32).fmul_m(gf(0x859A3C)));
         let f = if fwd {
-            f.fmul_m(gf(0x858C24)).fadd_m(gf(0x858CB0))
+            f.fmul_m(THREE_TENTHS.get()).fadd_m(gf(0x858CB0))
         } else {
             x(rd::<f32>(veh, 0x9C4)).fmul_m(FIFTY_SEVENTEENTHS.get())
         };
@@ -3709,11 +3707,11 @@ impl AeVehicleAudioEntity {
 /// 1 (0x13, sfx 0x10, sv + distance) at 1.0. The stack `CMatrix` copy of the camera matrix is never read.
 fn prop_engine(this: AeVehicleAudioEntity, params: GPtr<u8>, p: f32, player: bool) {
     let veh = || -> GPtr<u8> { g(rd::<u32>(params, 0x10) as usize) };
-    let cm = g::<u32>(0xB6F03C).read();
+    let cm = CAM_ENTITY.ptr().cast::<u32>().read();
     let cam: GPtr<u8> = if cm != 0 {
         g(cm as usize + 0x30)
     } else {
-        g(0xB6F02C)
+        CAM_VECTOR.ptr().cast()
     };
     let vp = veh_pos(this.into());
     let d = |i: usize| {
@@ -3731,19 +3729,19 @@ fn prop_engine(this: AeVehicleAudioEntity, params: GPtr<u8>, p: f32, player: boo
         .fadd(x(n[0]).fmul_m(m.forward().x().read()));
     let pitch = x(m.forward().y().read())
         .fadd_m(m.forward().x().read())
-        .fmul_m(gf(FLT_0))
+        .fmul_m(ZERO.get())
         .fadd_m(m.forward().z().read())
         .fmul(X87::from_f64_exact(MINUS_ONE_F64.get()))
         .to_f32();
     let r = x(m.right().y().read())
         .fadd_m(m.right().x().read())
-        .fmul_m(gf(FLT_0))
+        .fmul_m(ZERO.get())
         .fadd_m(m.right().z().read());
     let mut roll = r.to_f32();
-    if !r.fcom(x(gf(FLT_0))).test_parity(0x05) {
+    if !r.fcom(x(ZERO.get())).test_parity(0x05) {
         roll = x(roll).fmul(X87::from_f64_exact(MINUS_ONE_F64.get())).to_f32();
     }
-    let s = dot.fadd_m(gf(FLT_1)).fmul_m(gf(0x858B8C)).to_f32();
+    let s = dot.fadd_m(gf(FLT_1)).fmul_m(HALF.get()).to_f32();
     let mut k = 0f32;
     if rd::<i16>(params, 0x20) > 0 {
         k = f32::from_bits(0x3DCC_CCCD);
@@ -3758,7 +3756,7 @@ fn prop_engine(this: AeVehicleAudioEntity, params: GPtr<u8>, p: f32, player: boo
             .to_f32()
     };
     let va = vol(x(ZERO_POINT_SIX_SEVEN.get()).fmul_m(s).fsubr_m(gf(FLT_1)).fmul_m(p).to_f32());
-    let vb = vol(x(s).fmul_m(gf(0x858B8C)).fadd_m(gf(0x858B8C)).fmul_m(p).to_f32());
+    let vb = vol(x(s).fmul_m(HALF.get()).fadd_m(HALF.get()).fmul_m(p).to_f32());
     let vc = vol(p);
     let dv = ai_distance_volume(this.into(), p);
     if (this.do_count_stalls().read() as u16) != 0 {
@@ -3805,7 +3803,7 @@ fn prop_engine(this: AeVehicleAudioEntity, params: GPtr<u8>, p: f32, player: boo
     }
     let sp = x(roll)
         .fmul_m(gf(0x858B1C))
-        .fadd(x(pitch).fmul_m(gf(0x858FCC)))
+        .fadd(x(pitch).fmul_m(THREE_TWENTIETHS.get()))
         .fadd_m(k)
         .fadd_m(gf(FLT_1))
         .fmul_m(mf)

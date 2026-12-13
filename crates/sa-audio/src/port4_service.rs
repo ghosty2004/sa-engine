@@ -15,6 +15,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::port4_hw::{ftol, p, r16, r32, r8, rf, w16, w32, w8, xf, xi};
+use sa_core::timer::TIME_MS_PAUSE_MODE;
 
 /// No globals of its own.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -23,7 +24,6 @@ const HW: u32 = 0xB5F8B8;
 const SM: u32 = 0xB62CB0;
 /// `CTimer::m_snTimeInMilliseconds`, `m_snTimeInMillisecondsPauseMode`, `m_FrameCounter`.
 const TIME_MS: u32 = 0xB7CB84;
-const TIME_PAUSE_MS: u32 = 0xB7CB7C;
 const FRAME_COUNTER: u32 = 0xB7CB4C;
 /// `CTimer::m_UserPause` / `m_CodePause`.
 fn game_paused() -> bool {
@@ -478,7 +478,7 @@ pub fn sound_manager_service(this: u32) {
         w32(this + 0x8CB0, t);
         w8(this + 0x8CB4, 0);
     } else {
-        let t = r32(TIME_PAUSE_MS);
+        let t = r32(TIME_MS_PAUSE_MODE.ptr().addr() as u32);
         if r8(this + 0x8CB4) == 0 {
             w32(this + 0x8CB8, r32(this + 0x8CB0));
             progress = 0;
@@ -1141,7 +1141,7 @@ pub fn twin_loop_play_twin_loop_sound(this: u32, x: u32, y: u32, z: u32, vol: u3
     sound_initialise(GPtr::from_addr(sa as usize), r16(this + 0x7C) as u32, r16(this + 0x80) as u32, this, x, y, z, 0xC2C8_0000, b, a, c, 0, fl, 0, 0);
     sd.set16(0x5C, pt as u16);
     w32(this + 0xA4, sd.request());
-    let t = r32(TIME_PAUSE_MS);
+    let t = r32(TIME_MS_PAUSE_MODE.ptr().addr() as u32);
     let rr = ae_random_int(r16(this + 0x8E) as i32, r16(this + 0x90) as i32) as u32;
     w32(this + 0x94, rr.wrapping_add(t));
     w8(this + 0x98, 1);
