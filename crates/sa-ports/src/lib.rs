@@ -27,6 +27,26 @@ pub const CRATES: &[&[HookReg]] = &[
     sa_render::hooks::ALL,
 ];
 
+/// Every port crate's `globals!` lists, by crate (one owner per original address across all of them).
+pub const GLOBALS: &[(&str, &[&[sa_core::mem::GlobalDesc]])] = &[
+    ("sa-core", sa_core::hooks::GLOBALS),
+    ("sa-stream", sa_stream::hooks::GLOBALS),
+    ("sa-world", sa_world::hooks::GLOBALS),
+    ("sa-pop", sa_pop::hooks::GLOBALS),
+    ("sa-script", sa_script::hooks::GLOBALS),
+    ("sa-weapon", sa_weapon::hooks::GLOBALS),
+    ("sa-ped", sa_ped::hooks::GLOBALS),
+    ("sa-input", sa_input::hooks::GLOBALS),
+    ("sa-anim", sa_anim::hooks::GLOBALS),
+    ("sa-veh", sa_veh::hooks::GLOBALS),
+    ("sa-hud", sa_hud::hooks::GLOBALS),
+    ("sa-cam", sa_cam::hooks::GLOBALS),
+    ("sa-ai", sa_ai::hooks::GLOBALS),
+    ("sa-audio", sa_audio::hooks::GLOBALS),
+    ("sa-rwcore", sa_rwcore::hooks::GLOBALS),
+    ("sa-render", sa_render::hooks::GLOBALS),
+];
+
 use sa_core::hooks::total;
 
 /// Number of port registrations over all crates.
@@ -140,7 +160,19 @@ mod tests {
     use std::string::{String, ToString};
     use std::vec::Vec;
 
-    use super::{ALL, natives};
+    use super::{ALL, GLOBALS, natives};
+
+    /// The crates whose globals the workspace-wide one-owner check does not cover yet.
+    const NOT_YET: &[&str] = &["sa-rwcore"];
+
+    /// No two `globals!` entries of the port crates share a byte of the original image: each address has
+    /// one owner, the other crates import it or name a field of it (`global_parts!`).
+    #[test]
+    fn globals_have_one_owner() {
+        let lists: Vec<&[sa_core::mem::GlobalDesc]> =
+            GLOBALS.iter().filter(|(c, _)| !NOT_YET.contains(c)).flat_map(|(_, l)| l.iter().copied()).collect();
+        sa_testkit::check_globals_declared_once(&lists, &[]);
+    }
 
     /// The `addr = 0x...` of every `#[native(` attribute (any path) under `dir`.
     fn native_addrs(dir: &Path, out: &mut Vec<(u32, String)>) {

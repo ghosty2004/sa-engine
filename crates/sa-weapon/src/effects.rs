@@ -16,11 +16,7 @@ pub const CROSS_HAIR_SIZE: usize = 0x2C;
 pub const NUM_CROSS_HAIRS: usize = 2;
 const _: () = assert!(CROSS_HAIR_SIZE == sa_core::layouts::size::CWeaponEffects);
 
-sa_core::globals! {
-    list GLOBALS;
-    /// `gCrossHair[2]`
-    pub static CROSS_HAIRS @ 0xC8A838: [u8; NUM_CROSS_HAIRS * CROSS_HAIR_SIZE] = [0; NUM_CROSS_HAIRS * CROSS_HAIR_SIZE];
-}
+pub use sa_core::shared_globals::CROSS_HAIRS;
 
 pub use sa_stream::bindings::pop_current_txd as txd_pop_current;
 pub use sa_stream::bindings::push_current_txd as txd_push_current;

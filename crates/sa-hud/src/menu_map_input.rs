@@ -26,7 +26,10 @@ use sa_core::platform::RS_MAXIMUM_HEIGHT;
 
 sa_core::globals! {
     list GLOBALS;
-    pub(crate) static MOUSE_WHEEL_DOWN @ 0xB7341C: u8 = 0;
+}
+
+sa_core::global_parts! {
+    pub(crate) static MOUSE_WHEEL_DOWN @ 0xB7341C: u8 = in sa_input::pad::NEW_MOUSE;
 }
 
 /// `FrontEndMenuManager.m_bDrawingMap` (byte 0xBA67A1, written by address)

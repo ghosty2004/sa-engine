@@ -245,8 +245,6 @@ crate::globals! {
     pub static NEAR_K1 @ 0x8CD4F0: f32 = 2.0;
     /// `TheScripts::NumberOfScriptSearchLights`
     pub static SCRIPT_NUM_SEARCHLIGHTS @ 0xA90830: u16 = 0;
-    pub static CAMERA_BLUR_TYPE @ 0xB6F0B8: u32 = 0;
-    pub static CAMERA_SCREEN_REDUCTION @ 0xB6F16C: f32 = 0.0;
     /// `g_LastTickTime` (0xB72CA8).
     pub static LAST_TICK_TIME @ 0xB72CA8: u32 = 0;
     /// `TimeCycle::m_fShadowFrontY`
@@ -263,6 +261,11 @@ crate::globals! {
     pub static ONSCREEN_TIMER @ 0xBA1788: [u8; 0x154] = [0; 0x154];
     /// `InterestingEvents::g_InterestingEvents`
     pub static INTERESTING_EVENTS @ 0xC0B058: [u8; 0x158] = [0; 0x158];
+}
+
+sa_core::global_parts! {
+    pub static CAMERA_BLUR_TYPE @ 0xB6F0B8: u32 = in crate::shared_globals::THE_CAMERA;
+    pub static CAMERA_SCREEN_REDUCTION @ 0xB6F16C: f32 = in crate::shared_globals::THE_CAMERA;
 }
 orig! {
     fn car_ctrl_prune_vehicles_of_interest() = cdecl 0x423F10 => unported;

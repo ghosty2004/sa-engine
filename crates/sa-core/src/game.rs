@@ -19,16 +19,6 @@ globals! {
     pub static VERSION_NUMBER @ 0xB72C68: i16 = 0;
     /// `version_name` (char[64], ValidateVersion copies the peds.col version text here)
     pub static VERSION_NAME @ 0xB72C28: [u8; 64] = [0; 64];
-    /// `FrontEndMenuManager.m_bActivateMenuNextFrame` (+0x33)
-    pub static MENU_ACTIVATE_NEXT_FRAME @ 0xBA677B: GBool = GBool::FALSE;
-    /// `FrontEndMenuManager.m_bMenuActive` (+0x5C)
-    pub static MENU_ACTIVE @ 0xBA67A4: GBool = GBool::FALSE;
-    /// `FrontEndMenuManager.m_bStartGameLoading` (+0x5D)
-    pub static MENU_START_GAME_LOADING @ 0xBA67A5: GBool = GBool::FALSE;
-    /// `FrontEndMenuManager.m_bLoadingData` (+0x60)
-    pub static MENU_LOADING_DATA @ 0xBA67A8: GBool = GBool::FALSE;
-    /// `FrontEndMenuManager` +0xE9 (byte tested by `CGame::InitAfterLostFocus`; no gta-reversed name)
-    pub static MENU_FIELD_E9 @ 0xBA6831: GBool = GBool::FALSE;
     /// `s_PrevD3DDeviceRestoreCallback` (the RW D3D9 restore callback chained by the game)
     pub static PREV_D3D_RESTORE_CALLBACK @ 0xBD0114: u32 = 0;
     /// `g_realTimeShadowMan.m_bInitialised`
@@ -49,8 +39,6 @@ globals! {
     pub static FADE_OUT_TIME @ 0x8D2BD4: u32 = 1750;
     /// `CDraw::FadeRed`, `FadeGreen`, `FadeBlue`, `FadeValue`
     pub static FADE_RGBV @ 0xC3EFA8: [u8; 4] = [0; 4];
-    /// `TheCamera.m_bFadeTargetIsSplashScreen` (TheCamera 0xB6F028 + 0x55)
-    pub static CAMERA_FADE_TARGET_IS_SPLASH @ 0xB6F07D: GBool = GBool::FALSE;
     /// pad 0 button word read by `NoDiskInDriveMessage` (new state)
     pub static PAD0_NEW_CROSS @ 0xB733A8: i16 = 0;
     /// pad 0 button word read by `NoDiskInDriveMessage` (old state)
@@ -1211,4 +1199,19 @@ mod tests {
         assert_eq!(decode_version_byte(23), 0);
         assert_eq!(decode_version_byte(b'g' + 23), b'g');
     }
+}
+
+sa_core::global_parts! {
+    /// `TheCamera.m_bFadeTargetIsSplashScreen` (TheCamera 0xB6F028 + 0x55)
+    pub static CAMERA_FADE_TARGET_IS_SPLASH @ 0xB6F07D: GBool = in crate::shared_globals::THE_CAMERA;
+    /// `FrontEndMenuManager.m_bActivateMenuNextFrame` (+0x33)
+    pub static MENU_ACTIVATE_NEXT_FRAME @ 0xBA677B: GBool = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager.m_bMenuActive` (+0x5C)
+    pub static MENU_ACTIVE @ 0xBA67A4: GBool = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager` +0xE9 (byte tested by `CGame::InitAfterLostFocus`; no gta-reversed name)
+    pub static MENU_FIELD_E9 @ 0xBA6831: GBool = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager.m_bLoadingData` (+0x60)
+    pub static MENU_LOADING_DATA @ 0xBA67A8: GBool = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager.m_bStartGameLoading` (+0x5D)
+    pub static MENU_START_GAME_LOADING @ 0xBA67A5: GBool = in crate::input::FRONT_END_MENU_MANAGER;
 }

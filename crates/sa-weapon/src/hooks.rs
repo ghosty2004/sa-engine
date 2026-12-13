@@ -47,7 +47,6 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::bullet_shot::GLOBALS,
     crate::projectile::GLOBALS,
     crate::water_cannon::GLOBALS,
-    crate::effects::GLOBALS,
     crate::statics::GLOBALS,
     crate::mvpb_a::GLOBALS,
     crate::fire_instant_hit::GLOBALS,

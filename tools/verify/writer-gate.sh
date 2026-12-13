@@ -35,7 +35,8 @@
 #            first-party resolution and samp mods; MOD-2)
 #   hooktest cargo test -p sa-hook --lib (table vs exe and catalogue, callers, patch_refs, keycells, INF-20)
 #   regtest  cargo test --lib -- hooks::tests over the port crates: each crate's registration tests (every #[hook]
-#            listed once, globals' initial values = the exe image, no global declared by two crates, switch ports)
+#            listed once, globals' initial values = the exe image, switch ports) + sa-ports' globals_have_one_owner
+#            (no byte of the image declared twice across the port crates; sa-rwcore not yet: sa_ports NOT_YET)
 #   l1test   cargo test --release -p sa-oracle --test l1 (harness self-tests, preserve/route checks)
 #   l1       for every new hook with route = "L1-pure": sa-oracle l1 0xADDR --backend native (the real CPU
 #            under Wine; FAIL when the hook has no spec or the native backend is unavailable)
@@ -98,7 +99,7 @@ WASM_PKGS=(sa-ports sa-mod-api sa-mod sa-mod-host sa-mod-hello sa-mod-resolution
 INPUTS=""
 if [ "${GATE_FULL:-0}" != 1 ]; then
     INPUTS="$(python3 -I "$HERE/gate_inputs.py" "$BASE" clippy=all i686=sa-launcher,sa-hook i686clip=sa-hook \
-        "wasm32=$(IFS=,; echo "${WASM_PKGS[*]}")" hooktest=sa-hook "regtest=$(IFS=,; echo "${REG_PKGS[*]}")" l1test=sa-oracle 2> "$OUT/inputs.log")" \
+        "wasm32=$(IFS=,; echo "${WASM_PKGS[*]}")" hooktest=sa-hook "regtest=$(IFS=,; echo "${REG_PKGS[*]}"),sa-ports" l1test=sa-oracle 2> "$OUT/inputs.log")" \
         || { INPUTS=""; echo "writer-gate: gate_inputs.py failed (see $OUT/inputs.log): running every step" | tee -a "$SUMMARY"; }
 fi
 echo "writer gate: base $(git rev-parse --short "$BASE"), build dir $SHARED_TARGET" | tee -a "$SUMMARY"
@@ -178,7 +179,7 @@ fi
 cargo_step wasm32 "wasm32-unknown-unknown build of sa-ports (every port crate) and the mod crates" \
     -- build "$J" --target wasm32-unknown-unknown "${WASM_PKGS[@]/#/-p}"
 cargo_step hooktest "sa-hook lib tests" -- test "$J" -p sa-hook --lib
-cargo_step regtest "registration tests of the port crates" -- test "$J" --lib "${REG_PKGS[@]/#/-p}" -- hooks::tests
+cargo_step regtest "registration tests of the port crates" -- test "$J" --lib "${REG_PKGS[@]/#/-p}" -p sa-ports -- hooks::tests globals_have_one_owner
 cargo_step l1test "sa-oracle --test l1" -- test "$J" --release -p sa-oracle --test l1
 
 # ---- L1 runs of the new L1-pure hooks --------------------------------------------------------------

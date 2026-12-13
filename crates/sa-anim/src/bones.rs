@@ -28,15 +28,22 @@ use crate::common::{at, rd, wr, x};
 
 sa_core::globals! {
     list GLOBALS;
-    /// The 0x28 bytes before `BoneNodeManager_c::ms_boneInfos` (the original reads them as entry -1
-    /// for an unknown tag) followed by `ms_boneInfos[32]` (0x8D26D0).
-    pub static BONE_INFOS_AREA @ 0x8D26A8: [u8; 0x528] = BONE_INFOS_INIT;
+    /// `CPopulation::m_TranslationArray` (0x8D2540, 0x18C bytes, sa-pop's `TRANSLATION_ARRAY`), 4 bytes, then
+    /// `BoneNodeManager_c::ms_boneInfos[32]` (0x8D26D0): one object because the original reads the 0x28 bytes
+    /// before `ms_boneInfos` (the translation array's tail) as entry -1 for an unknown tag.
+    pub static TRANSLATION_AND_BONE_INFOS @ 0x8D2540: [u8; 0x690] = TRANSLATION_AND_BONE_INFOS_INIT;
     /// `s_TestSkipClampDefault`, `s_TestSkipClampCurrent`, the `MoveBonesToTarget` limit flag
     /// (1, 1, 1 in .data; never written).
     pub static BONE_TEST_FLAGS @ 0x8D2BD0: [u8; 3] = [1, 1, 1];
 }
 
+sa_core::global_parts! {
+    /// `ms_boneInfos` with the 0x28 bytes before it.
+    pub static BONE_INFOS_AREA @ 0x8D26A8: [u8; 0x528] = in TRANSLATION_AND_BONE_INFOS;
+}
+
 /// `ms_boneInfos` entry `i` (wrapping: `i = -1` is the 0x28 bytes before the table).
+#[inline]
 pub fn bone_info(i: i32) -> BoneInfo {
     BoneInfo::from(BONE_INFOS_AREA.ptr().cast::<u8>().byte_add(0x28 + (i as isize) * 0x28))
 }
@@ -645,6 +652,34 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_BONE_NODE_MANAGER_MANAGER_RETURN_BONE_NODE,
     HOOK_BONE_NODE_MANAGER_MANAGER_GET_NUM_BONE_NODES_LEFT,
 ];
+
+/// The first 90 entries of `CPopulation::m_TranslationArray` (0x8D2540..0x8D26A8); its last nine are the first bytes
+/// of [`BONE_INFOS_INIT`].
+const TRANSLATION_HEAD: [i32; 90] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 10, 10, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+    26, 27, 28, 29, 29, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43, 43, 43,
+    44, 44, 44, 45, 45, 45, 46, 46, 46, 47, 47, 47, 48, 48, 48, 49, 49, 49, 50, 50, 50, 51, 51, 51, 52, 52, 52, 53, 53, 53,
+];
+
+/// 0x8D2540..0x8D2BD0 as in the exe's .data.
+const TRANSLATION_AND_BONE_INFOS_INIT: [u8; 0x690] = {
+    let mut out = [0u8; 0x690];
+    let mut i = 0;
+    while i < 90 {
+        let b = TRANSLATION_HEAD[i].to_le_bytes();
+        out[4 * i] = b[0];
+        out[4 * i + 1] = b[1];
+        out[4 * i + 2] = b[2];
+        out[4 * i + 3] = b[3];
+        i += 1;
+    }
+    let mut k = 0;
+    while k < 0x528 {
+        out[0x168 + k] = BONE_INFOS_INIT[k];
+        k += 1;
+    }
+    out
+};
 
 /// `ms_boneInfos` with the 0x28 bytes before it, as in the exe's .data (0x8D26A8..0x8D2BD0).
 const BONE_INFOS_INIT: [u8; 0x528] = [

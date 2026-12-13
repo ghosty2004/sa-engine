@@ -2991,6 +2991,7 @@ dependencies = [
  "sa-rwcore",
  "sa-script",
  "sa-stream",
+ "sa-testkit",
  "sa-veh",
  "sa-weapon",
  "sa-world",

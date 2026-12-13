@@ -8,6 +8,8 @@ pub const NUM_CHEATS: usize = 92;
 
 crate::globals! {
     list GLOBALS;
+    /// `gCrossHair[2]` (`CWeaponEffects`, 0x2C each; sa-weapon's effects)
+    pub static CROSS_HAIRS @ 0xC8A838: [u8; 2 * 0x2C] = [0; 2 * 0x2C];
     /// `TheCamera` (its view is sa-cam's)
     pub static THE_CAMERA @ 0xB6F028: [u8; 0xD78] = [0; 0xD78];
     /// `AudioEngine` (its view is sa-audio's)
@@ -59,12 +61,6 @@ crate::globals! {
     pub static CUTSCENE_PROCESSING @ 0xB5F852: u8 = 0;
     /// `CAEAudioHardware::AEAudioHardware`
     pub static AUDIO_HARDWARE @ 0xB5F8B8: [u8; 0x1014] = [0; 0x1014];
-    /// `TheCamera` +0x4: the vector `FindPlayerCentreOfWorld` / `CPickup::IsVisible` fall back to
-    pub static CAM_VECTOR @ 0xB6F02C: [f32; 3] = [0.0; 3];
-    /// `TheCamera` +0x14: the entity whose matrix position they use when set
-    pub static CAM_ENTITY @ 0xB6F03C: GPtr<u8> = GPtr::NULL;
-    /// `TheCamera.m_bWideScreenOn`
-    pub static CAMERA_WIDE_SCREEN_ON @ 0xB6F065: u8 = 0;
     /// `TheCamera.m_pRwCamera`
     pub static THE_CAMERA_RW @ 0xB6F97C: GPtr<u8> = GPtr::NULL;
     /// `TheCamera.GetPosition()` (x, y, z at 0xB6F9CC)
@@ -93,8 +89,6 @@ crate::globals! {
     pub static GERMAN_GAME @ 0xB9B7ED: u8 = 0;
     /// `CLocalisation::frenchGame`
     pub static FRENCH_GAME @ 0xB9B7EE: u8 = 0;
-    /// `FrontEndMenuManager.m_bWidescreenOn` (+0x4B).
-    pub static MENU_WIDESCREEN @ 0xBA6793: u8 = 0;
     /// `BreakablePlugin` offset in RpGeometry (`g_BreakablePlugin`, .bss)
     pub static BREAKABLE_OFFSET @ 0xBB4238: i32 = 0;
     /// `CProcObjectMan::g_procObjMan`
@@ -197,6 +191,17 @@ crate::globals! {
     pub static CURRENT_SCAN_CODE @ 0xB7CD78: u16 = 0;
     /// `CMenuSystem::num_menus_in_use`
     pub static NUM_MENUS_IN_USE @ 0xBA82E3: u8 = 0;
+}
+
+sa_core::global_parts! {
+    /// `FrontEndMenuManager.m_bWidescreenOn` (+0x4B).
+    pub static MENU_WIDESCREEN @ 0xBA6793: u8 = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `TheCamera` +0x14: the entity whose matrix position they use when set
+    pub static CAM_ENTITY @ 0xB6F03C: GPtr<u8> = in THE_CAMERA;
+    /// `TheCamera.m_bWideScreenOn`
+    pub static CAMERA_WIDE_SCREEN_ON @ 0xB6F065: u8 = in THE_CAMERA;
+    /// `TheCamera` +0x4: the vector `FindPlayerCentreOfWorld` / `CPickup::IsVisible` fall back to
+    pub static CAM_VECTOR @ 0xB6F02C: [f32; 3] = in THE_CAMERA;
 }
 
 crate::global_parts! {

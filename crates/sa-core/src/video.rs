@@ -35,12 +35,6 @@ globals! {
     pub static PROT_VML_A @ 0x156070C: u32 = 0x009A_9E66;
     /// ... minus this `.text` dword (`clc; sbb`) = &gVideoModes
     pub static PROT_VML_B @ 0x6ECF06: u32 = 0xFFD1_7D96;
-    /// `FrontEndMenuManager` fields: m_nCurrentScreenItem, m_nPrefsAntialiasing, m_nPrefsVideoMode,
-    /// m_nDisplayVideoMode.
-    pub static MENU_CURRENT_SCREEN_ITEM @ 0xBA679C: u32 = 0;
-    pub static MENU_PREFS_ANTIALIASING @ 0xBA6810: u32 = 0;
-    pub static MENU_PREFS_VIDEO_MODE @ 0xBA681C: i32 = 0;
-    pub static MENU_DISPLAY_VIDEO_MODE @ 0xBA6820: i32 = 0;
     /// The time-stamp counter `psSelectDevice` stores (high dword, low dword).
     pub static SELECT_TSC_HI @ 0xC92104: u32 = 0;
     pub static SELECT_TSC_LO @ 0xC92108: u32 = 0;
@@ -610,4 +604,13 @@ mod tests {
     fn protected_list_cell() {
         assert_eq!(PROT_VML_A.get().wrapping_sub(PROT_VML_B.get()), 0xC920D0);
     }
+}
+
+sa_core::global_parts! {
+    /// `FrontEndMenuManager` fields: m_nCurrentScreenItem, m_nPrefsAntialiasing, m_nPrefsVideoMode,
+    /// m_nDisplayVideoMode.
+    pub static MENU_CURRENT_SCREEN_ITEM @ 0xBA679C: u32 = in crate::input::FRONT_END_MENU_MANAGER;
+    pub static MENU_DISPLAY_VIDEO_MODE @ 0xBA6820: i32 = in crate::input::FRONT_END_MENU_MANAGER;
+    pub static MENU_PREFS_ANTIALIASING @ 0xBA6810: u32 = in crate::input::FRONT_END_MENU_MANAGER;
+    pub static MENU_PREFS_VIDEO_MODE @ 0xBA681C: i32 = in crate::input::FRONT_END_MENU_MANAGER;
 }

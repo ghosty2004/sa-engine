@@ -25,5 +25,8 @@ sa-audio = { path = "../sa-audio" }
 sa-rwcore = { path = "../sa-rwcore" }
 sa-render = { path = "../sa-render" }
 
+[dev-dependencies]
+sa-testkit = { path = "../sa-testkit" }
+
 [features]
 in-process = ["sa-core/in-process", "sa-stream/in-process", "sa-world/in-process", "sa-pop/in-process", "sa-script/in-process", "sa-weapon/in-process", "sa-ped/in-process", "sa-input/in-process", "sa-anim/in-process", "sa-veh/in-process", "sa-hud/in-process", "sa-cam/in-process", "sa-ai/in-process", "sa-audio/in-process", "sa-rwcore/in-process", "sa-render/in-process"]

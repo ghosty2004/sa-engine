@@ -222,10 +222,8 @@ sa_core::globals! {
     pub static REQ @ 0xB70140: u16 = 0;
     pub static UNKNOWN_B70142 @ 0xB70142: u8 = 0;
     pub static DO_RENDER_SHADOWS @ 0xB7295A: u8 = 0;
-    pub static MOUSE_WHEEL @ 0xB73420: u32 = 0;
     pub static WATER_G @ 0xB7C50C: f32 = 0.0;
     pub static WATER_B @ 0xB7C510: f32 = 0.0;
-    pub static CROSSHAIR_FLAG @ 0xC8A860: u8 = 0;
     pub static MINUS_ONE_TWENTIETH @ 0x862F18: f32 = -0.05;
     pub static THREE @ 0x862F20: f32 = 3.0;
     pub static TWENTY @ 0x862F24: f32 = 20.0;
@@ -248,6 +246,10 @@ sa_core::globals! {
     pub static F32_BFC7F1E7 @ 0x8630F4: f32 = -1.5620698;
     pub static ZERO_POINT_FIVE_NINE @ 0x863104: f32 = 0.59;
     pub static ONE_POINT_TWO_THREE @ 0x863108: f32 = 1.23;
+}
+
+sa_core::global_parts! {
+    pub static MOUSE_WHEEL @ 0xB73420: u32 = in sa_input::pad::NEW_MOUSE;
 }
 
 sa_core::global_parts! {
@@ -307,4 +309,8 @@ sa_core::global_parts! {
     pub static ZERO_POINT_THREE_8CCEDC @ 0x8CCEDC: f32 = in crate::followcar::FOLLOW_CAR_K;
     pub static ZERO_POINT_ZERO_SEVEN_FIVE @ 0x8CCEB8: f32 = in crate::followcar::FOLLOW_CAR_K;
     pub static ZERO_POINT_ZERO_ZERO_THREE_FIVE @ 0x8CCEC4: f32 = in crate::followcar::FOLLOW_CAR_K;
+}
+
+sa_core::global_parts! {
+    pub static CROSSHAIR_FLAG @ 0xC8A860: u8 = in sa_core::shared_globals::CROSS_HAIRS;
 }

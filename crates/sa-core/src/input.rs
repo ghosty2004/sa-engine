@@ -53,8 +53,6 @@ globals! {
     pub static PAD_NUMBER @ 0xB73400: u8 = 0;
     /// `ControlsManager.m_ButtonStates[16]` (0xB70198 + 0xB5C)
     pub static JOY_BUTTON_STATES @ 0xB70CF4: [u8; 16] = [0; 16];
-    /// `TheCamera.m_nActiveCam`
-    pub static CAMERA_ACTIVE_CAM @ 0xB6F081: u8 = 0;
     /// `s_OSStatus.OSVer` (1 = Windows 98)
     pub static OS_VER @ 0xC8CF68: i32 = 0;
     /// `AllValidWinJoys` (two 0x10-byte entries)
@@ -1070,4 +1068,9 @@ mod tests {
         assert_eq!(defined_state_fog_colour([0x12, 0x34, 0x56]), 0xFF12_3456);
         assert_eq!(defined_state_fog_colour([0, 0x1FF, 0]), 0xFF01_FF00);
     }
+}
+
+sa_core::global_parts! {
+    /// `TheCamera.m_nActiveCam`
+    pub static CAMERA_ACTIVE_CAM @ 0xB6F081: u8 = in crate::shared_globals::THE_CAMERA;
 }

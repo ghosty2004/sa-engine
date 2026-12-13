@@ -142,16 +142,8 @@ globals! {
     pub static APP_CLASS_NAME @ 0x8D6224: u32 = 0x872ED8;
     /// `RwMemoryFunctions` returned by `psGetMemoryFunctions`: CMemoryMgr Malloc/Free/Realloc/Calloc
     pub static MEMORY_FUNCTIONS @ 0x8D6228: [u32; 4] = [0x72F420, 0x72F430, 0x72F440, 0x72F460];
-    /// `FrontEndMenuManager.m_bPrefsFrameLimiter` (CMenuManager at 0xBA6748, +0x4C)
-    pub static PREFS_FRAME_LIMITER @ 0xBA6794: u8 = 0;
     /// `CLoadingScreen::m_bActive`
     pub static LOADING_SCREEN_ACTIVE @ 0xBAB318: u8 = 0;
-    /// `FrontEndMenuManager.m_nTitleLanguage` (+0x7C)
-    pub static TITLE_LANGUAGE @ 0xBA67C4: i32 = 0;
-    /// `FrontEndMenuManager.m_nTextLanguage` (+0x80)
-    pub static TEXT_LANGUAGE @ 0xBA67C8: i32 = 0;
-    /// `FrontEndMenuManager.m_nPrefsLanguage` (+0x84, a byte store)
-    pub static PREFS_LANGUAGE @ 0xBA67CC: u8 = 0;
     /// `trapDisplay` (Securom.cpp)
     pub static SECUROM_TRAP_DISPLAY @ 0xC8CDE8: [i32; 32] = [0; 32];
     /// `triggerDisplay` (Securom.cpp)
@@ -1782,4 +1774,15 @@ mod tests {
         assert_eq!(ftol_f32(-1.9), -1);
         assert_eq!(ftol_f32(f32::NAN), 0);
     }
+}
+
+sa_core::global_parts! {
+    /// `FrontEndMenuManager.m_bPrefsFrameLimiter` (CMenuManager at 0xBA6748, +0x4C)
+    pub static PREFS_FRAME_LIMITER @ 0xBA6794: u8 = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager.m_nPrefsLanguage` (+0x84, a byte store)
+    pub static PREFS_LANGUAGE @ 0xBA67CC: u8 = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager.m_nTextLanguage` (+0x80)
+    pub static TEXT_LANGUAGE @ 0xBA67C8: i32 = in crate::input::FRONT_END_MENU_MANAGER;
+    /// `FrontEndMenuManager.m_nTitleLanguage` (+0x7C)
+    pub static TITLE_LANGUAGE @ 0xBA67C4: i32 = in crate::input::FRONT_END_MENU_MANAGER;
 }

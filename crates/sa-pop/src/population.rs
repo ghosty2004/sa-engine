@@ -26,13 +26,6 @@ sa_core::globals! {
     list GLOBALS;
     /// `CPopulation::m_AllRandomPedsThisType`
     pub static ALL_RANDOM_PEDS_THIS_TYPE @ 0x8D2534: i32 = -1;
-    /// `CPopulation::m_TranslationArray` (`int32[33][3]`: the ped groups of the 18 popcycle groups and the gangs per world zone)
-    pub static TRANSLATION_ARRAY @ 0x8D2540: [i32; 99] = [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 10, 10, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-        23, 24, 25, 26, 27, 28, 29, 29, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 39, 39, 40, 40, 40, 41, 41, 41,
-        42, 42, 42, 43, 43, 43, 44, 44, 44, 45, 45, 45, 46, 46, 46, 47, 47, 47, 48, 48, 48, 49, 49, 49, 50, 50, 50,
-        51, 51, 51, 52, 52, 52, 53, 53, 53, 54, 54, 54, 55, 55, 55, 56, 56, 56,
-    ];
     /// `CPopulation::bZoneChangeHasHappened`
     pub static ZONE_CHANGE_HAS_HAPPENED @ 0xC0EC22: u8 = 0;
     /// `ms_nTotalMissionPeds` 0xC0EC24, `ms_nTotalPeds` +4, `ms_nTotalGangPeds` +8, `ms_nTotalCivPeds` +0xC,
@@ -56,6 +49,12 @@ sa_core::globals! {
     pub static MAX_GANG_SIZE @ 0x86C6C8: i32 = 5;
     /// `CPopulation::ms_nNumCop`
     pub static NUM_COP @ 0xC0EC68: i32 = 0;
+}
+
+sa_core::global_parts! {
+    /// `CPopulation::m_TranslationArray` (`int32[33][3]`: the ped groups of the 18 popcycle groups and the gangs per
+    /// world zone)
+    pub static TRANSLATION_ARRAY @ 0x8D2540: [i32; 99] = in sa_anim::bones::TRANSLATION_AND_BONE_INFOS;
 }
 
 sa_core::global_parts! {
