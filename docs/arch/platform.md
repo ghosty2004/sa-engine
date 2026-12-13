@@ -2078,12 +2078,14 @@ next track, so the override no longer shows the content. Not verified: which man
 retune or loading) and whether -10000 is right in that state. The menu's radio test and a car radio were not reached
 in the time.
 
-**wasm32: open.** Once streams decode on wasm (after `GetStreamID`), the worker stops right after LOADING_STARTED
-(headless: no status after 10 s, no stack dump). Until that is found, `ov_open_callbacks` fails on wasm32 unless
-`SA_GAME_WEB_STREAMS` is set, so `CAEVorbisDecoder::Initialise` fails and the stream thread goes on without a track.
-With that the page reaches the world at 14.6 s and the tapped RMS above 60 Hz matches WEB-AUDIO's (-28 to -30 dBFS).
-Suspects: a cooperative stream-thread pass that never returns (the decoder's first 786,432-byte fill and the seek
-decode run inside one main-loop pass), or a blocked-iteration exception during a stream pass.
+**wasm32 (closed 2026-12-13).** Streams used to stay closed on wasm32 (`ov_open_callbacks` failed unless
+`SA_GAME_WEB_STREAMS` was set) because the worker stopped right after LOADING_STARTED once they decoded; the endless
+seek inside the first audio page (fixed 2026-11-16) is the likely cause, and the gate became a hang of its own: with
+the cutscene track unopened the stream thread stays "preparing" (`GetTrackPlayTime` -8), so `StopAmbienceTrack(wait)`
+(New Game's intro `PreloadCutsceneTrack`, the menu's `DoSettingsBeforeStartingAGame`) never sees the stopped track
+(-6). The gate is gone; streams open in the browser, and the browser's busy-wait handler runs a stream-thread pass,
+as the deterministic mode does natively. Checked by `tools/e2e/native_sp.py --web webgpu|gl` (New Game, save/load,
+mission).
 
 ### 22.10 RENDER-2 R2a (web): file loading off the game thread
 

@@ -67,8 +67,8 @@ The bar shows `audio: running` / `suspended`, with **mute** and a **volume** sli
 
 Plays today: the game's static channels (front-end sounds, footsteps and the other sound-bank effects in the world;
 about 1,600 `Play` calls in two minutes of walking). Streamed audio (radio, the loading tune, mission audio): the
-stream path is ported and `vorbisfile.dll` is replaced (lewton, docs/arch/platform.md 22.9), but on wasm32 the page
-hangs once streams decode, so streams stay off in the browser unless `SA_GAME_WEB_STREAMS` is set (debugging only).
+stream path is ported and `vorbisfile.dll` is replaced (lewton, docs/arch/platform.md 22.9); the stream thread is
+cooperative and also runs inside the game's busy waits (`PreloadCutsceneTrack`, `StopAmbienceTrack`).
 The mixer resamples with a 16-tap windowed sinc and mixes in f32. 3D positioning is not rendered (2D mix).
 
 Evidence runs: `?audiotap=1` and `node tools/web/headless.mjs --audio ...` write `OUT/audio.wav` and

@@ -236,7 +236,7 @@ pub fn boot() -> Result<(), JsValue> {
     // the original's busy-wait loops on the streaming thread's progress complete the pending reads (synchronously);
     // the deterministic mode keeps its own handler
     if !crate::det::on() {
-        sa_core::orig::set_busy_wait_handler(crate::bind::coop::drain_stream);
+        sa_core::orig::set_busy_wait_handler(crate::bind::coop::busy_wait_pass);
     }
     // from now on an unported callee leaves the main-loop iteration instead of aborting the module
     if crate::env::var_os("SA_WEB_NO_RECOVER").is_none() {

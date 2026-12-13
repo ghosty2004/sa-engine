@@ -794,19 +794,27 @@ pub(crate) mod coop {
         service(false);
     }
 
-    /// Natively (`--fixed-step`): a pass of the stream thread now (`sa_core::orig::busy_wait`, installed by
-    /// [`crate::det::set_fixed_step`]). The main thread waits for the stream thread inside one iteration
-    /// (`PreloadCutsceneTrack` services the hardware until the track is loaded), which a pass per iteration alone
-    /// would never end. Not reentrant; main thread only.
-    #[cfg(not(target_arch = "wasm32"))]
-    #[cfg_attr(not(target_pointer_width = "32"), allow(dead_code))]
-    pub fn service_stream_now() {
+    /// A pass of the stream thread now, from the main thread's busy-wait loops (`sa_core::orig::busy_wait`). The main
+    /// thread waits for the stream thread inside one iteration (`PreloadCutsceneTrack` and `StopAmbienceTrack`
+    /// service the hardware until the track is loaded or stopped), which a pass per iteration alone would never end.
+    /// Not reentrant; main thread only.
+    fn stream_pass_now() {
         static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if !crate::det::on() || !crate::det::on_main_thread() || BUSY.swap(true, Ordering::SeqCst) {
+        if BUSY.swap(true, Ordering::SeqCst) {
             return;
         }
         service(true);
         BUSY.store(false, Ordering::SeqCst);
+    }
+
+    /// Natively (`--fixed-step`): [`stream_pass_now`] (`sa_core::orig::busy_wait`'s handler, installed by
+    /// [`crate::det::set_fixed_step`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg_attr(not(target_pointer_width = "32"), allow(dead_code))]
+    pub fn service_stream_now() {
+        if crate::det::on() && crate::det::on_main_thread() {
+            stream_pass_now();
+        }
     }
 
     /// One due pass of each resumed audio thread (`only_stream`: one pass of the stream thread, due or not).
@@ -937,12 +945,14 @@ pub(crate) mod coop {
         }
     }
 
-    /// Every pending streaming request completes now, reading synchronously: the handler of
-    /// `sa_core::orig::busy_wait` (the original's busy-wait loops on the streaming thread's progress, e.g.
-    /// `CAudioEngine::InitialisePostLoading` until its banks are loaded).
+    /// The browser's handler of `sa_core::orig::busy_wait` (the original's busy-wait loops on another thread's
+    /// progress): every pending streaming request completes now, reading synchronously (e.g.
+    /// `CAudioEngine::InitialisePostLoading` until its banks are loaded), and the audio stream thread makes a pass
+    /// ([`stream_pass_now`]; e.g. the intro's `PreloadCutsceneTrack` until the ambience track stopped).
     #[allow(dead_code)] // called by the web backend only (platform/web.rs)
-    pub fn drain_stream() {
+    pub fn busy_wait_pass() {
         pump(true);
+        stream_pass_now();
     }
 
     /// Before a wait on semaphore `h` with a timeout: a wait on a stream's sync semaphore (`CdStreamSync`)
