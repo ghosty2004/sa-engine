@@ -5513,3 +5513,19 @@
 - Open: the RpAnimBlend FrameUpdateCallBack family and a handful of RW stream / D3D9 hooks mismatch in split runs;
   ~130 RW rows (stack writes behind callback-data pointers) and ~288 AI/VEH hooks are still with the sweep lanes.
 - Verified: writer-gate.sh all steps PASS; verify-all int5b (lanes 3-4) IDENTICAL 13/13.
+
+## 2026-12-13 — VERIFY-PROMOTE-1: the last called hooks of seven subsystems
+
+- Every called implemented / L1 hook of RW, STREAM, AUDIO, HUD, CORE, ANIM and INPUT now has evidence: 179 hooks,
+  149 split L2 PASS and 30 L3 with every hook-off MATCH (six startup orchestrators / threads routed to L3 on their
+  own); 24 unverified batches promoted (57 hooks); CObjectPool::GetAt 0x404870 to L1 (uncalled, Unicorn 1,000,030
+  cases).
+- Every split FAIL left from the previous batch was a harness artefact. Oracle fixes: `strlen` / `zlist` l2-extras
+  expressions (the frame-update callbacks' data moves with the ForAllFrames stack), bytes reached through a
+  caller-frame pointer count as declared, RULE_MATRIX_PADS (RwMatrixRotate copies uninitialised pads; the ports
+  write 0), word-sized address-taken spec bases, write-only out-parameters compared whole. 0x75A1B0 takes its
+  vertex arguments as u16 like the original's word reads.
+- Uncalled on every recording and still unverified: ANIM 91, AUDIO 274, CORE 168, HUD 100, INPUT 40, RW 739,
+  STREAM 165.
+- F1 51.40 % -> 52.61 % (7823 of 14871).
+- Verified: writer-gate.sh all steps PASS on c3661460; verify-all vp5-promote (lanes 3-4) IDENTICAL 13/13.
