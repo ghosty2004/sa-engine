@@ -19,7 +19,9 @@
 # same steps on the samp mod.
 # CMDS=FILE (tools/e2e/samp/objects.cmds): after the spawn, the file's server commands instead of the fixed scenario
 # (`sleep|S` waits, `shot|NAME` takes a screenshot, `key|NAME` presses an xdotool key, `bot|ARGS` / `botwait` start
-# samp-bot and wait for it to leave: tools/e2e/samp/bot.sh), then /q. FILTERSCRIPTS adds the
+# samp-bot and wait for it to leave: tools/e2e/samp/bot.sh, `click|X|Y` / `move|X|Y` the pointer through xdotool,
+# `expect|server|SECS|REGEX` the server's log since the last action, in OUT/expects.txt; `expect|client|...` lines
+# are mod-join.sh's, whose client log differs), then /q. FILTERSCRIPTS adds the
 # server's filterscripts (comma-separated, e.g. npc_trains), as mod-join.sh does.
 # PAWN_DEFINES: defines for sampcov.pwn, e.g. NO_ENEX=1 (the gamemode disables the entry-exits).
 # Output: target/e2e/lane-N/samp-ab/NAME/ (server.log, samp-rs.log, shots, sequence.txt).
@@ -329,15 +331,37 @@ if [ "${SCENARIO:-join}" = world ]; then
     world_scenario
 else
     mark "commands of $CMDS"
+    MARK_S=0
+    rm -f "$OUT/expects.txt"
     while IFS= read -r c; do
         case "$c" in
             '#'* | '') ;;
             sleep\|*) sleep "${c#sleep|}" ;;
             shot\|*) alive; shot "${c#shot|}"; world "$OUT/world-${c#shot|}.txt" ;;
-            key\|*) e2e_key "${c#key|}" ;;
-            bot\|*) say "samp-bot ${c#bot|}"; bot_start "${c#bot|}" ;;
+            key\|*)
+                MARK_S="$(stat -c %s "$SLOG")"
+                # mod-join.sh's names where xdotool's keysyms differ (f1..f12, tab)
+                k="${c#key|}"
+                case "$k" in f[0-9] | f1[0-2]) k="F${k#f}" ;; tab) k=Tab ;; esac
+                e2e_key "$k" ;;
+            click\|* | move\|*)
+                MARK_S="$(stat -c %s "$SLOG")"
+                IFS='|' read -r verb px py <<< "$c"
+                DISPLAY="$E2E_DISPLAY" xdotool mousemove "$px" "$py"
+                [ "$verb" = click ] && { sleep 0.05; DISPLAY="$E2E_DISPLAY" xdotool click 1; } ;;
+            # the server's lines are the mod host's; the client's log is this host's own (its lines differ)
+            expect\|server\|*)
+                IFS='|' read -r _ _ secs re <<< "$c"
+                for ((i = 0; i < secs * 2; i++)); do
+                    tail -c +$((MARK_S + 1)) "$SLOG" | grep -qE -- "$re" && break
+                    sleep 0.5
+                done
+                if tail -c +$((MARK_S + 1)) "$SLOG" | grep -qE -- "$re"; then r=PASS; else r=FAIL; fi
+                echo "$r expect server: $re" >> "$OUT/expects.txt"; say "expect server /$re/: $r" ;;
+            expect\|* | mark) ;;
+            bot\|*) MARK_S="$(stat -c %s "$SLOG")"; say "samp-bot ${c#bot|}"; bot_start "${c#bot|}" ;;
             botwait) bot_wait; say "samp-bot left" ;;
-            *) cmd "$c" ;;
+            *) MARK_S="$(stat -c %s "$SLOG")"; cmd "$c" ;;
         esac
     done < "$CMDS"
 fi
