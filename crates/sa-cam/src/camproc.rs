@@ -9,6 +9,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, ftol32, g, rd, the_camera, wr, x};
+use sa_stream::views::ColModel;
 
 /// `_CIpow` (0x822130: `st1 ^ st0`, both operands and the result on the x87 stack)
 const CI_POW: usize = 0x822130;
@@ -450,7 +451,7 @@ pub fn enter_car_camera_stick_modifier(
     let cm = get_col_model(v);
     let mut t = x(a);
     // fld -bbox.min.y; fcomp dist; test ah, 0x41; jne
-    if !x(rd::<f32>(cm, 4)).fchs().fcom(x(dist)).test_any(0x41) {
+    if !x(ColModel::from(cm).bound_box().min().y().read()).fchs().fcom(x(dist)).test_any(0x41) {
         // fcomp 0.0; fld 8 deg; ...; jne skips the fchs
         let k8 = x(F32_0_13962634.get());
         t = if x(a).fcom(x(rc(0x858B50))).test_any(0x41) {

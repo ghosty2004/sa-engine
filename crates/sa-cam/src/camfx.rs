@@ -13,6 +13,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{active_cam, ftol32, jne, jp, k, rd, wr, x};
+use sa_world::views::Vehicle;
 
 sa_core::globals! {
     list GLOBALS;
@@ -532,14 +533,15 @@ impl Camera {
     /// into the current tweak.
     #[hook(addr = 0x50A480, conv = thiscall, name = "CCamera::ApplyVehicleCameraTweaks", expect = "8B 91 54 0D 00 00", this = "CCamera")]
     pub fn apply_vehicle_camera_tweaks(self, veh: GPtr<u8>) {
-        if i32::from(rd::<i16>(veh, 0x22)) == self.current_tweak_model_index().read() {
+        let vehicle = Vehicle::from(veh);
+        if i32::from(vehicle.model_index().read() as i16) == self.current_tweak_model_index().read() {
             return;
         }
         self.init_camera_vehicle_tweaks();
         for i in 0..5 {
             let e = 0xCF4 + i * 0x10;
             let m = rd::<i32>(self.ptr(), e);
-            if m >= 0 && m == i32::from(rd::<i16>(veh, 0x22)) {
+            if m >= 0 && m == i32::from(vehicle.model_index().read() as i16) {
                 self.current_tweak_distance().write(f32::from_bits(rd::<u32>(self.ptr(), e + 4)));
                 self.current_tweak_model_index().write(m);
                 self.current_tweak_altitude().write(f32::from_bits(rd::<u32>(self.ptr(), e + 8)));

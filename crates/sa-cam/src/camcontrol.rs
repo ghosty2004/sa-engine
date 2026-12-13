@@ -50,6 +50,7 @@ pub use sa_world::bindings::find_ground_z_for_3d_coord as cc_find_ground_z;
 pub use sa_world::bindings::intel_get_task_hold as cc_task_hold;
 pub use sa_world::bindings::vector_mul_scalar as cc_vec_mul_s;
 pub use sa_world::bindings::vector_scale as cc_vec_s_mul;
+use sa_world::views::Garage;
 orig! {
     /// `CPad` 0x5404A0 (cycle-camera "just down", AL)
     pub fn pad_cycle_camera_down(pad: GPtr<u8>) -> u8 = thiscall 0x5404A0 => unported;
@@ -132,7 +133,8 @@ fn focus_ped() -> GPtr<u8> {
 }
 
 fn tgt(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0x958)
+    let camera = Camera::from(this);
+    GPtr::<u8>::from(camera.target_entity().read())
 }
 
 use sa_core::field::ptr_of as vbuf;
@@ -276,6 +278,7 @@ fn doors_fixed_cam(
     back: usize,
     up: usize,
 ) {
+    let camera = Camera::from(this);
     let mut a = [0u32; 3];
     let mut b = [0u32; 3];
     let mut right = [0u32; 3];
@@ -309,7 +312,7 @@ fn doors_fixed_cam(
     c[2] = x(f32::from_bits(c[2])).fadd_m(kd(up)).to_f32().to_bits();
     let mut zero = [0u32; 3];
     cc_set_fixed(this, vbuf(&mut c), vbuf(&mut zero));
-    wr::<u8>(this, 0x4E, 1);
+    camera.garage_fixed_cam_position_set().write_raw(1);
 }
 
 /// The jump-cut field copies shared by 4e, 6j and 7 (fixed-mode vector, target reference, fixed
@@ -1286,7 +1289,8 @@ fn ped_fixed_from_stairs_or_garage(this: Camera, stairs: GPtr<u8>, l11: bool) {
 
 /// Block 3d doors (0x52990C): the door-based fixed camera when a garage is set.
 fn ped_doors(this: GPtr<u8>) {
-    let gar = rd::<GPtr<u8>>(this, 0x81C);
+    let camera = Camera::from(this);
+    let gar = GPtr::<u8>::from(camera.to_garage_we_are_in().read());
     if gar.is_null() {
         return;
     }
@@ -1299,12 +1303,12 @@ fn ped_doors(this: GPtr<u8>) {
     // FindGroundZ time, L50 = the garage centre since a garage is set)
     let t = tgt(this);
     let l88 = read3(pos(t));
-    let gx = x(rd::<f32>(gar, 0x2C))
-        .fadd_m(rd::<f32>(gar, 0x28))
+    let gx = x(Garage::from(gar).max_x().read())
+        .fadd_m(Garage::from(gar).min_x().read())
         .fmul_m(k(K_HALF))
         .to_f32();
-    let gy = x(rd::<f32>(gar, 0x34))
-        .fadd_m(rd::<f32>(gar, 0x30))
+    let gy = x(Garage::from(gar).max_y().read())
+        .fadd_m(Garage::from(gar).min_y().read())
         .fmul_m(k(K_HALF))
         .to_f32();
     let l50 = [gx.to_bits(), gy.to_bits(), 0];
@@ -1609,7 +1613,8 @@ fn jump_cut_6j(this: Camera, bl: bool, dx: u16) {
 }
 
 fn jump_cut_dx(this: GPtr<u8>, bl: bool, dx: u16) -> u16 {
-    if !(bl && rd::<u8>(this, 0x28) == 0)
+    let camera = Camera::from(this);
+    if !(bl && camera.just_came_out_of_garage().read_raw() == 0)
         && ![4, 0x22, 7, 8, 0x33, 0x2E, 0xB, 0x10, 0x1C, 0x23].contains(&dx)
         && USE_MOUSE_3RD_PERSON.get() == 0
     {

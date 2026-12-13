@@ -23,6 +23,7 @@ pub use sa_world::bindings::bike_calculate_lean_matrix;
 pub use sa_world::bindings::vehicle_is_upside_down;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 pub use sa_world::bindings::vec_mul_assign as vector_scale_assign;
+use sa_core::views::Entity;
 
 /// `CCam::m_bFirstPersonRunThisFrame`-ish byte (0xB6EC20), the upside-down rise (0xB7004C), the
 /// wheel-cam timer (0xB6F18C), the last wheel-cam time (0x8CCD14) and its 3000 ms interval (0x8CCD10).
@@ -155,21 +156,22 @@ impl Cam {
 
 /// 0x51809F (after `push edi`: `[esp+X]` = `B+X-4`): source, front / up, the under-water blur.
 fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
-    let v = rd::<GPtr<u8>>(this, 0x21C);
-    if rd::<GPtr<u8>>(v, 0x14).is_null() {
+    let cam = Cam::from(this);
+    let v = GPtr::<u8>::from(cam.cam_target_entity().read());
+    if GPtr::<u8>::from(Entity::from(v).matrix().read()).is_null() {
         allocate_matrix(v.into());
-        simple_transform_update_matrix(v.byte_add(4), rd::<GPtr<u8>>(v, 0x14));
+        simple_transform_update_matrix(v.byte_add(4), GPtr::<u8>::from(Entity::from(v).matrix().read()));
     }
-    let mut veh = rd::<GPtr<u8>>(this, 0x21C);
-    let mut m = rd::<GPtr<u8>>(v, 0x14);
+    let mut veh = GPtr::<u8>::from(cam.cam_target_entity().read());
+    let mut m = GPtr::<u8>::from(Entity::from(v).matrix().read());
     wr(b, 0x70, m);
     if rd::<i32>(veh, 0x590) == 9 {
         bike_calculate_lean_matrix(veh);
-        veh = rd::<GPtr<u8>>(this, 0x21C);
+        veh = GPtr::<u8>::from(cam.cam_target_entity().read());
         m = veh.byte_add(0x5CC);
         wr(b, 0x70, m);
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * rd::<i16>(veh, 0x22) as isize as usize).read();
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * Entity::from(veh).model_index().read() as i16 as isize as usize).read();
     let seat = if rd::<i32>(mi, 0x3C) == 5 {
         rd::<GPtr<u8>>(mi, 0x5C)
     } else {
@@ -190,7 +192,7 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     let r = multiply_3x3(b.byte_add(0x50), m, b.byte_add(0x14));
     let src = this.byte_add(0x19C);
     copy3(src, r);
-    let pos = entity_pos(rd::<GPtr<u8>>(this, 0x21C));
+    let pos = entity_pos(GPtr::<u8>::from(cam.cam_target_entity().read()));
     f.fld(rd(src, 0));
     f.fadd_m(rd(pos, 0));
     wr::<f32>(src, 0, f.fstp());
@@ -200,17 +202,17 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(pos, 8));
     f.fadd_m(rd(src, 8));
     wr::<f32>(src, 8, f.fstp());
-    let veh = rd::<GPtr<u8>>(this, 0x21C);
+    let veh = GPtr::<u8>::from(cam.cam_target_entity().read());
     let kind = rd::<i32>(veh, 0x590);
     if kind == 5 {
         f.fld(rd(this, 0x1A4));
         f.fadd_m(K_0_5.get());
-        wr::<f32>(this, 0x1A4, f.fstp());
+        cam.source().z().write(f.fstp());
     } else if kind == 9 && !rd::<GPtr<u8>>(veh, 0x460).is_null() {
         bike_driver_eye(Cam::from(this), b, veh, f);
     }
     // 0x5182E8: the upside-down rise
-    let up_down = vehicle_is_upside_down(rd::<GPtr<u8>>(this, 0x21C));
+    let up_down = vehicle_is_upside_down(GPtr::<u8>::from(cam.cam_target_entity().read()));
     f.fld(d(UPSIDE_RISE));
     if up_down != 0 {
         f.fcomp_m(K_0_5.get());
@@ -233,7 +235,7 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     }
     f.fld(d(UPSIDE_RISE));
     f.fadd_m(rd(this, 0x1A4));
-    wr::<f32>(this, 0x1A4, f.fstp());
+    cam.source().z().write(f.fstp());
     let m = rd::<GPtr<u8>>(b, 0x70);
     let front = this.byte_add(0x190);
     let up = this.byte_add(0x1B4);
@@ -265,7 +267,7 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
             under_water_blur(f);
         }
     }
-    wr::<u8>(this, 0xA, 0);
+    cam.reset_statics().write_raw(0);
 }
 
 /// 0x5181D5: a bike with a driver: the eye at the driver's bone 4 moved by `ts * moveSpeed`, + 0.15 in z;

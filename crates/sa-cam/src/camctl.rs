@@ -16,6 +16,8 @@ use sa_world::world::cworld::{PLAYER_IN_FOCUS, PLAYER_INFO_SIZE, PLAYERS};
 
 use crate::camera::{CAM_COLLIDE_WITH_OBJECTS, CAM_COLLIDE_WITH_VEHICLES};
 use crate::common::{Fpu, active_cam, cam_of, g, k, rd, the_camera, wr, x, xi};
+use sa_world::views::Vehicle;
+use sa_core::views::Rect;
 
 sa_core::globals! {
     list GLOBALS;
@@ -90,9 +92,10 @@ fn copy_vec(dst: GPtr<u8>, off: isize, src: GPtr<u8>) {
 
 /// `this->m_pExtraEntity[this->m_nExtraEntitiesCount++] = e`.
 fn add_extra_entity(this: GPtr<u8>, e: GPtr<u8>) {
-    let n = rd::<i32>(this, 0xC48);
+    let camera = Camera::from(this);
+    let n = camera.extra_entities_count().read();
     wr::<GPtr<u8>>(this, 0xC4C + (n as isize) * 4, e);
-    wr::<i32>(this, 0xC48, rd::<i32>(this, 0xC48).wrapping_add(1));
+    camera.extra_entities_count().write(camera.extra_entities_count().read().wrapping_add(1));
 }
 
 /// `m_fPedOrientForBehindOrInFront` (+0x120) = `GetATanOfXY(m->up.x, m->up.y)` of the entity's matrix
@@ -100,9 +103,10 @@ fn add_extra_entity(this: GPtr<u8>, e: GPtr<u8>) {
 /// `fstp qword`) and is stored as f32 (`fstp dword`): a double rounding the original does not do
 /// (64 -> 24 bits); it can differ only when the 53-bit value lies on an f32 rounding tie.
 fn store_ped_orient(this: GPtr<u8>, e: GPtr<u8>) {
+    let camera = Camera::from(this);
     let m = Matrix::from(rd::<GPtr<u8>>(e, 0x14));
     let a = get_atan_of_xy(m.forward().x().read(), m.forward().y().read());
-    wr::<f32>(this, 0x120, a as f32);
+    camera.ped_orient_for_behind_or_in_front().write(a as f32);
 }
 
 #[hook]
@@ -131,12 +135,13 @@ impl Camera {
 /// `TheCamera` addresses 0xB6F081 / 0xB6F3B8 as the bytes do, with the reference clean-up and
 /// registration), then the ped orientation.
 fn for_a_ped(this: GPtr<u8>, ped: GPtr<u8>, flag: isize) {
+    let camera = Camera::from(this);
     if ped.is_null() {
         return;
     }
     let tc = the_camera();
     wr::<u8>(this, flag, 1);
-    wr::<u8>(this, 0x2B, 0);
+    camera.looking_at_player().write_raw(0);
     let slot = active_cam(tc).ptr().byte_add(0x21C);
     tc.target_entity().set(ped.into());
     let old = slot.cast::<GPtr<u8>>().read();
@@ -367,11 +372,12 @@ impl Camera {
     /// to the extra entities.
     #[hook(addr = 0x50CDE0, conv = thiscall, name = "CCamera::CameraVehicleModeSpecialCases", expect = "8B 54 24 04 C6 05 15 5B 8A 00 00", this = "CCamera")]
     pub fn camera_vehicle_mode_special_cases(self, veh: GPtr<u8>) {
+        let vehicle = Vehicle::from(veh);
         CAM_COLLIDE_WITH_OBJECTS.set(GBool::FALSE);
         let mut f = Fpu::new();
-        f.fld(rd::<f32>(veh, 0x4C));
-        f.fld(rd::<f32>(veh, 0x48));
-        f.fld(rd::<f32>(veh, 0x44));
+        f.fld(vehicle.move_speed().z().read());
+        f.fld(vehicle.move_speed().y().read());
+        f.fld(vehicle.move_speed().x().read());
         f.fld_st(0);
         f.fmul_st(1);
         f.fld_st(2);
@@ -396,7 +402,7 @@ impl Camera {
             CAM_COLLIDE_WITH_PEDS.set(GBool::TRUE);
             CAM_COLLIDE_WITH_OBJECTS.set(GBool::TRUE);
         }
-        let e = rd::<GPtr<u8>>(veh, 0x4C8);
+        let e = GPtr::<u8>::from(vehicle.vehicle_being_towed().read());
         if !e.is_null() {
             add_extra_entity(self.ptr(), e);
         }
@@ -426,14 +432,15 @@ impl Camera {
     /// `H * (1/448) * 14` (bottom, +0xC), as the x87 sequence computes them (`H/2` by `cdq; sub; sar`).
     #[hook(addr = 0x50AB50, conv = thiscall, name = "CCamera::GetScreenRect", expect = "56 8B 74 24 08", this = "CCamera", preserve = "ecx")]
     pub fn get_screen_rect(self, rect: GPtr<u8>) {
+        let rect_view = Rect::from(rect);
         wr::<u32>(rect, 0, 0);
         let mut f = Fpu::new();
         f.fild(RS_MAXIMUM_WIDTH.get());
-        wr::<f32>(rect, 8, f.fstp());
+        rect_view.right().write(f.fstp());
         if !self.wide_screen_on().read() {
             wr::<u32>(rect, 4, 0);
             f.fild(RS_MAXIMUM_HEIGHT.get());
-            wr::<f32>(rect, 0xC, f.fstp());
+            rect_view.bottom().write(f.fstp());
             return;
         }
         let h = RS_MAXIMUM_HEIGHT.get();
@@ -444,7 +451,7 @@ impl Camera {
         f.fmul_m(data::ONE_OVER_448.get()); // 0x859524: 1/448
         f.fmul_m(data::TWENTY_TWO.get()); // 0x858F8C: 22.0
         f.fsubp(1);
-        wr::<f32>(rect, 4, f.fstp());
+        rect_view.top().write(f.fstp());
         let h = RS_MAXIMUM_HEIGHT.get();
         f.fild(h);
         f.fild(h / 2);
@@ -455,7 +462,7 @@ impl Camera {
         f.fmul_m(data::ONE_OVER_448.get());
         f.fmul_m(data::FOURTEEN.get()); // 0x859030: 14.0
         f.fsubp(1);
-        wr::<f32>(rect, 0xC, f.fstp());
+        rect_view.bottom().write(f.fstp());
     }
 
     /// When cam 0's target entity (+0x390) is not a vehicle (type bits of +0x36 != 2),
@@ -616,25 +623,26 @@ pub fn calculate_derived_values_port(this: GPtr<u8>, for_mirror: u8, oriented: u
 
 /// [`calculate_derived_values_hook`] with the `Invert-2` result local given (its initial contents).
 pub fn calculate_derived_values_in(this: GPtr<u8>, for_mirror: u8, oriented: u8, tmp: &mut [u32; 18]) {
+    let camera = Camera::from(this);
     let t = GPtr::from_raw(tmp.as_mut_ptr()).cast::<u8>();
     let r = matrix_invert(t, this.byte_add(0x974));
     matrix_assign(this.byte_add(0xA4C), r);
     matrix_dtor(t);
     Camera::from(this).calculate_frustum_planes(for_mirror);
     let zero = x(rdata::ZERO.get()); // 0x858B50
-    let ux = x(rd::<f32>(this, 0x984));
-    let uy = x(rd::<f32>(this, 0x988));
+    let ux = x(camera.camera_matrix().forward().x().read());
+    let uy = x(camera.camera_matrix().forward().y().read());
     if !ux.fcom(zero).test_parity(0x44) && !uy.fcom(zero).test_parity(0x44) {
         wr::<u32>(this, 0x984, 0x38D1_B717);
     } else if oriented != 0 {
-        let a = x(rd::<f32>(this, 0x984)).fpatan(x(rd::<f32>(this, 0x988)));
-        wr::<f32>(this, 0x150, a.to_f32());
+        let a = x(camera.camera_matrix().forward().x().read()).fpatan(x(camera.camera_matrix().forward().y().read()));
+        camera.orientation().write(a.to_f32());
     }
     let mut f = Fpu::new();
-    f.fld(rd::<f32>(this, 0x984));
-    wr::<f32>(this, 0xDC, f.fst());
-    f.fld(rd::<f32>(this, 0x988));
-    wr::<f32>(this, 0xE0, f.fst());
+    f.fld(camera.camera_matrix().forward().x().read());
+    camera.cam_front_x_norm().write(f.fst());
+    f.fld(camera.camera_matrix().forward().y().read());
+    camera.cam_front_y_norm().write(f.fst());
     f.fld_st(0);
     f.fmul_st(1);
     f.fld_st(2);
@@ -649,9 +657,9 @@ pub fn calculate_derived_values_in(this: GPtr<u8>, for_mirror: u8, oriented: u8,
         f.fdivr_m(rdata::ONE.get()); // 0x858624: 1.0
         f.fld_st(0);
         f.fmul_st(3);
-        wr::<f32>(this, 0xDC, f.fstp());
+        camera.cam_front_x_norm().write(f.fstp());
         f.fmul_st(1);
-        wr::<f32>(this, 0xE0, f.fstp());
+        camera.cam_front_y_norm().write(f.fstp());
     }
 }
 

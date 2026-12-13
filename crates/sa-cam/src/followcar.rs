@@ -22,6 +22,7 @@ use sa_math::x87::X87;
 use sa_world::world::cworld::IGNORE_ENTITY;
 
 use crate::common::{active_cam, f32_of, g, jne, jp, k, rd, the_camera, wr, x, xi};
+use sa_stream::views::ColModel;
 
 sa_core::globals! {
     list GLOBALS;
@@ -255,7 +256,7 @@ impl Cam {
         // 3. vehicle length (L38) and height (L18)
         let mut lmaxz = rd::<f32>(get_col_model(v.ptr()), 0x14);
         let cm = get_col_model(v.ptr());
-        let mut llen = f32_of(x(rd::<f32>(cm, 4)).fabs().fdouble());
+        let mut llen = f32_of(x(ColModel::from(cm).bound_box().min().y().read()).fabs().fdouble());
         if !rd::<GPtr<u8>>(v.ptr(), 0x4C8).is_null() {
             if !jp(x(FOLLOW_CAR_BLEND.get()), one, 0x05) {
                 let t1 = x(ts()).fmul_m(ONE_FIFTIETH.get()).fadd_m(FOLLOW_CAR_BLEND.get());
@@ -267,9 +268,9 @@ impl Cam {
             }
             let cv = get_col_model(v.ptr());
             let ct = get_col_model(rd::<GPtr<u8>>(v.ptr(), 0x4C8));
-            let dx = x(rd::<f32>(ct, 0xC)).fsub_m(rd::<f32>(cv, 0));
-            let dy = x(rd::<f32>(ct, 0x10)).fsub_m(rd::<f32>(cv, 4));
-            let dz = x(rd::<f32>(ct, 0x14)).fsub_m(rd::<f32>(cv, 8));
+            let dx = x(ColModel::from(ct).bound_box().max().x().read()).fsub_m(ColModel::from(cv).bound_box().min().x().read());
+            let dy = x(ColModel::from(ct).bound_box().max().y().read()).fsub_m(ColModel::from(cv).bound_box().min().y().read());
+            let dz = x(ColModel::from(ct).bound_box().max().z().read()).fsub_m(ColModel::from(cv).bound_box().min().z().read());
             let len = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt();
             llen = f32_of(
                 len.fmul_m(HALF_8CCEE4.get())
@@ -864,8 +865,9 @@ impl Cam {
 /// atan2(Lrel, Rr * 1.2)`, plus the roll term for automobiles with more than one wheel on the ground
 /// and `|turnSpeed . fwd| < 0.05`. The matrix pointer is used without a null check from 0x525263 on.
 fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
+    let cam = Cam::from(this);
     let zero = x(K_ZERO.get());
-    let beta = || rd::<f32>(this, 0xBC);
+    let beta = || cam.horizontal_angle().read();
     let front = this.byte_add(0x190);
     let mut zup: [f32; 3] = [0.0, 0.0, 1.0];
     let mut rr: [f32; 3] = [0.0; 3];
@@ -896,13 +898,13 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
         .fsin()
         .fabs();
     let a = asin(s);
-    let bc = x(rd::<f32>(cm, 0xC)).fpatan(x(rd::<f32>(cm, 4)).fchs());
+    let bc = x(ColModel::from(cm).bound_box().max().x().read()).fpatan(x(ColModel::from(cm).bound_box().min().y().read()).fchs());
     let rr_ = if !jne(a, bc, 0x41) {
-        let num = f32_of(x(ONE_POINT_TWO_8CCED8.get()).fadd_m(rd::<f32>(cm, 0xC)));
+        let num = f32_of(x(ONE_POINT_TWO_8CCED8.get()).fadd_m(ColModel::from(cm).bound_box().max().x().read()));
         let arg = f32_of(x(rdata::HALF_PI.get()).fsub(a));
         X87::from_f64_exact(max_f(f32::from_bits(0), f32::from_bits(arg.to_bits())).to_f64()).fcos().fdivr_m(num)
     } else {
-        let num = x(ONE_AND_A_HALF.get()).fsub_m(rd::<f32>(cm, 4));
+        let num = x(ONE_AND_A_HALF.get()).fsub_m(ColModel::from(cm).bound_box().min().y().read());
         num.fdiv(a.fcos())
     };
     let l30 = f32_of(rr_);
@@ -986,6 +988,7 @@ impl Cam {
     /// 1 returned.
     #[hook(addr = 0x50A4F0, conv = thiscall, name = "CCam::RotCamIfInFrontCar", expect = "83 EC 10 55 56 8B F1", this = "CCam")]
     pub fn rot_cam_if_in_front_car(self, target: GPtr<u8>, orientation: u32) -> u8 {
+        let vector = Vector::from(target);
         let v = self.cam_target_entity().get();
         if rd::<u8>(v.ptr(), 0x36) & 7 != 2 {
             return 0;
@@ -1005,8 +1008,8 @@ impl Cam {
         if !jne(x(sx).fmul_m(sx).fadd(x(sy).fmul_m(sy)), x(data::ZERO_POINT_0036.get()), 0x41) {
             ori = f32_of(x(sx).fchs().fpatan(x(sy)).fsub_m(rdata::HALF_PI.get()));
         }
-        let dx = x(self.source().x().read()).fsub_m(rd::<f32>(target, 0));
-        let dy = x(self.source().y().read()).fsub_m(rd::<f32>(target, 4));
+        let dx = x(self.source().x().read()).fsub_m(vector.x().read());
+        let dy = x(self.source().y().read()).fsub_m(vector.y().read());
         let dist = f32_of(dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt());
         let beta = || self.horizontal_angle().read();
         let d = wrap_pi(x(ori).fsub_m(beta()));
@@ -1044,8 +1047,8 @@ impl Cam {
             }
             let a = x(beta()).fcos().fmul_m(dist).fchs();
             let b = x(beta()).fsin().fmul_m(dist).fchs();
-            self.source().x().write(f32_of(x(rd::<f32>(target, 0)).fsub(a)));
-            self.source().y().write(f32_of(x(rd::<f32>(target, 4)).fsub(b)));
+            self.source().x().write(f32_of(x(vector.x().read()).fsub(a)));
+            self.source().y().write(f32_of(x(vector.y().read()).fsub(b)));
             let d2 = wrap_pi(x(ori).fsub_m(beta()));
             if !jp(d2.fabs(), x(data::TWO_DEGREES.get()), 0x05) {
                 self.fixing_beta().write(false);
@@ -1368,15 +1371,15 @@ impl Cam {
             let pz = rd::<f32>(pos_of(e.ptr()), 8);
             let side = if right {
                 ensure_matrix(e.ptr());
-                x(rd::<f32>(rd::<GPtr<u8>>(e.ptr(), 0x14), 8)).fmul_m(rd::<f32>(cm, 0))
+                x(rd::<f32>(rd::<GPtr<u8>>(e.ptr(), 0x14), 8)).fmul_m(ColModel::from(cm).bound_box().min().x().read())
             } else {
                 ensure_matrix(e.ptr());
-                x(rd::<f32>(cm, 0xC)).fmul_m(rd::<f32>(rd::<GPtr<u8>>(e.ptr(), 0x14), 8))
+                x(ColModel::from(cm).bound_box().max().x().read()).fmul_m(rd::<f32>(rd::<GPtr<u8>>(e.ptr(), 0x14), 8))
             };
             let e = tgt();
             let l28 = f32_of(side.fadd_m(pz));
             ensure_matrix(e.ptr());
-            let h = x(rd::<f32>(cm, 0x14))
+            let h = x(ColModel::from(cm).bound_box().max().z().read())
                 .fmul_m(rd::<f32>(rd::<GPtr<u8>>(e.ptr(), 0x14), 0x28))
                 .fadd_m(l28);
             let fudge_z = || x(self.target_coors_for_fudge_inter().z().read());
@@ -1427,9 +1430,9 @@ impl Cam {
                     let r = vec_s_mul(vp(&mut tmp), f32::from_bits(s), m);
                     vector_add_assign(vp(&mut bp), r);
                     let m2 = get_matrix((tgt()).ptr());
-                    let ux = x(ONE_FIFTH.get()).fmul_m(rd::<f32>(m2, 0x20));
-                    let uy = x(ONE_FIFTH.get()).fmul_m(rd::<f32>(m2, 0x24));
-                    let l40 = f32_of(x(ONE_FIFTH.get()).fmul_m(rd::<f32>(m2, 0x28)));
+                    let ux = x(ONE_FIFTH.get()).fmul_m(Matrix::from(m2).up().x().read());
+                    let uy = x(ONE_FIFTH.get()).fmul_m(Matrix::from(m2).up().y().read());
+                    let l40 = f32_of(x(ONE_FIFTH.get()).fmul_m(Matrix::from(m2).up().z().read()));
                     bp[0] = f32_of(ux.fadd_m(bp[0]));
                     source.x().write(bp[0]);
                     bp[1] = f32_of(uy.fadd_m(bp[1]));

@@ -316,6 +316,7 @@ pub fn calc_curve_point(
     out: Vector,
     speed: GPtr<u8>,
 ) {
+    let speed_vector = Vector::from(speed);
     let v = |p: GPtr<u8>, i: isize| rd::<f32>(p, 4 * i);
     let mut f = Fpu::new();
     // time clamp: `fcomp 0.0; test ah, 0x41; je` / `fcomp 1.0; test ah, 5; jnp`
@@ -703,7 +704,7 @@ pub fn calc_curve_point(
     f.faddp(1);
     f.fmul_st(2);
     f.fdiv_st(1);
-    wr::<f32>(speed, 0, f.fstp());
+    speed_vector.x().write(f.fstp());
     f.fld(time);
     f.fmul_m(v(ed, 1));
     f.fxch(3);
@@ -713,7 +714,7 @@ pub fn calc_curve_point(
     f.fxch(2);
     f.fmul_st(1);
     f.fdiv_st(2);
-    wr::<f32>(speed, 4, f.fstp());
+    speed_vector.y().write(f.fstp());
     f.fstp_st(1);
     f.fstp_st(0);
     f.fstp_st(0);

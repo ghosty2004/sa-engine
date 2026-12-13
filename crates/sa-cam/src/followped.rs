@@ -412,6 +412,7 @@ fn train_follow(this: GPtr<u8>, b: GPtr<u8>, ped: Ped, f: &mut Fpu) {
 
 /// 0x5230E4 .. 0x523421: the reset (statics reset, directly behind / in front, script reset).
 fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let intel = || rd::<GPtr<u8>>(ped, 0x47C);
     if arg5 != 0 {
         copy3(S_PED_POS.ptr(), entity_pos(ped));
@@ -425,17 +426,17 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
         wr::<f32>(b, 0x64, f.fstp());
     }
     the_camera().reset_ducking_system(ped);
-    wr::<u8>(this, 0xB, 0);
+    cam.rotating().write_raw(0);
     FORCE_BEHIND.set(0);
-    wr::<u8>(this, 0x3, 1);
+    cam.collision_checks_on().write_raw(1);
     let keep_angles = || JUST_CAME_OUT_OF_GARAGE.get() != 0 || arg5 != 0;
     if !keep_angles() {
         heading(f, ped);
         f.fsub_m(K_HALF_PI.get());
-        wr::<f32>(this, 0xBC, f.fst());
+        cam.horizontal_angle().write(f.fst());
         if CAM_DIRECTLY_IN_FRONT.get() != 0 {
             f.fadd_m(K_PI.get());
-            wr::<f32>(this, 0xBC, f.fstp());
+            cam.horizontal_angle().write(f.fstp());
         } else {
             f.fstp_st(0);
         }
@@ -456,7 +457,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
         if rd::<u8>(ped, 0x46C) & 1 != 0 {
             clamped_asin_of_dot(f, b, 0x3C, ped);
             f.fchs();
-            wr::<f32>(this, 0xAC, f.fstp());
+            cam.vertical_angle().write(f.fstp());
         }
     }
     // 0x5232A3: front from alpha / beta, the two history points
@@ -482,13 +483,13 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
     f.fld(rd(b, 0x40));
     wr::<u32>(front, 8, rd::<u32>(b, 0x70));
     hist_point(this, b, front, 0x40, 0x1D8, f, true);
-    wr::<u32>(this, 0x208, TIME_MS.get());
+    cam.target_history_time().at(0).write(TIME_MS.get());
     hist_point(this, b, front, 0x1C, 0x1E4, f, false);
-    wr::<u32>(this, 0x218, 0);
+    cam.current_history_points().write(0);
     if !keep_angles() {
         f.fld(rd(b, 0x28));
         f.fchs();
-        wr::<f32>(this, 0xAC, f.fstp());
+        cam.vertical_angle().write(f.fstp());
     }
     let swim = !get_task_swim(intel()).is_null() && rd::<u16>(get_task_swim(intel()), 0xA) != 4;
     let add = if swim {
@@ -501,7 +502,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
     if let Some(c) = add {
         f.fld(k(c));
         f.fadd_m(rd(this, 0xAC));
-        wr::<f32>(this, 0xAC, f.fstp());
+        cam.vertical_angle().write(f.fstp());
     }
     pad_clear_mouse_history(get_pad(0));
 }
@@ -543,6 +544,7 @@ fn hist_point(
 
 /// 0x523426 to the end.
 fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let ts = || TIME_STEP.get();
     let intel = || rd::<GPtr<u8>>(ped, 0x47C);
     let pad = || rd::<GPtr<u8>>(b, 0x2C);
@@ -1026,7 +1028,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fmul_st(2);
     f.faddp(1);
     f.fstp_st(1);
-    wr::<f32>(this, 0xC0, f.fst());
+    cam.beta_speed().write(f.fst());
     f.fabs();
     f.fcomp_m(ONE_TEN_THOUSANDTH_8CCE7C.get());
     if !f.jp(0x5) {
@@ -1056,7 +1058,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fmul_m(rd(b, 0x14));
     f.faddp(1);
     wr::<f32>(b, 0x58, f.fst());
-    wr::<f32>(this, 0xB0, f.fst());
+    cam.alpha_speed().write(f.fst());
     f.fcomp_m(rd(b, 0x10));
     if !f.jne(0x41) {
         wr::<u32>(this, 0xB0, rd::<u32>(b, 0x10));
@@ -1066,7 +1068,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         f.fld(rd(b, 0x58));
         f.fcomp_st(1);
         if !f.jp(0x5) {
-            wr::<f32>(this, 0xB0, f.fstp());
+            cam.alpha_speed().write(f.fstp());
         } else {
             f.fstp_st(0);
         }
@@ -1290,7 +1292,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     } else {
         IDLE_TICKER.set(0);
     }
-    wr::<u8>(this, 0xA, 0);
+    cam.reset_statics().write_raw(0);
 }
 
 /// 0x524313 / 0x52437D: `hist = T - (B+0x68, B+0x6C, st0)` through `B+0x74..0x7C`; the stack keeps the

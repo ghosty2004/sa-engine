@@ -14,6 +14,8 @@ use sa_math::x87::X87;
 use sa_world::world::cworld::{IGNORE_ENTITY, PLAYER_IN_FOCUS};
 
 use crate::common::{ftol32, g, jp, k, rd, the_camera, wr, x};
+use sa_core::views::Matrix;
+use sa_stream::views::ColModel;
 
 sa_core::globals! {
     list GLOBALS;
@@ -144,7 +146,7 @@ impl Cam {
                 };
                 copy3(tp.p(), pos);
                 let cm = get_col_model(t);
-                tp.0[2] = x(tp.f(2)).fadd_m(rd::<f32>(cm, 0x14)).to_f32().to_bits();
+                tp.0[2] = x(tp.f(2)).fadd_m(ColModel::from(cm).bound_box().max().z().read()).to_f32().to_bits();
             }
             _ => return,
         }
@@ -547,7 +549,7 @@ impl Cam {
             front.z().write(0.0);
         } else {
             let cm = get_col_model((ent()).ptr());
-            off.0 = [f32_of(x(rd::<f32>(cm, 0)).fsub_m(ZERO_POINT_THREE_THREE.get())).to_bits(), 0xC013_3333, 0x3E99_999A];
+            off.0 = [f32_of(x(ColModel::from(cm).bound_box().min().x().read()).fsub_m(ZERO_POINT_THREE_THREE.get())).to_bits(), 0xC013_3333, 0x3E99_999A];
             let m = ensure_matrix((ent()).ptr());
             copy3(src.ptr(), matrix_mul_vec(tmp.p(), m, off.p()));
             copy3(front.ptr(), ensure_matrix((ent()).ptr()).byte_add(0x10));
@@ -588,9 +590,9 @@ impl Cam {
                 pp.0 = [px.to_bits(), py.to_bits(), pz.to_bits()];
                 let fwd = placeable_get_matrix(b.ptr()).byte_add(0x10);
                 let k8 = MINUS_ZERO_POINT_EIGHT.get();
-                let fz = f32_of(x(k8).fmul_m(rd::<f32>(fwd, 8)));
-                let px = f32_of(x(k8).fmul_m(rd::<f32>(fwd, 0)).fadd_m(pp.f(0)));
-                let py = f32_of(x(k8).fmul_m(rd::<f32>(fwd, 4)).fadd_m(pp.f(1)));
+                let fz = f32_of(x(k8).fmul_m(Matrix::from(fwd).right().z().read()));
+                let px = f32_of(x(k8).fmul_m(Matrix::from(fwd).right().x().read()).fadd_m(pp.f(0)));
+                let py = f32_of(x(k8).fmul_m(Matrix::from(fwd).right().y().read()).fadd_m(pp.f(1)));
                 let pz = f32_of(x(fz).fadd_m(pp.f(2)).fadd_m(THREE_TENTHS.get()));
                 pp.0 = [px.to_bits(), py.to_bits(), pz.to_bits()];
                 if rd::<i16>(b.ptr(), 0x22) == 0x1AE {

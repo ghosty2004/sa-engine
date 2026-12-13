@@ -18,6 +18,7 @@ use sa_world::world::cworld::IGNORE_ENTITY;
 use sa_math::x87::X87;
 
 use crate::common::{Fpu, f32_of, g, jne, jp, k, rd, the_camera, wr, x};
+use sa_stream::views::ColModel;
 
 sa_core::globals! {
     list GLOBALS;
@@ -153,6 +154,8 @@ impl Cam {
     #[hook(addr = 0x517130, conv = thiscall, name = "CCam::GetCoreDataForDWCineyCamMode", expect = "90 E9 CE 0C EF FF", this = "CCam")]
     #[allow(clippy::too_many_arguments)]
     pub fn get_core_data_for_dw_ciney_cam_mode(self, e_out: GPtr<u8>, v_out: GPtr<u8>, dest: GPtr<u8>, src: GPtr<u8>, up: GPtr<u8>, right: GPtr<u8>, fwd: GPtr<u8>, vel: GPtr<u8>, speed: GPtr<u8>, ang_vel: GPtr<u8>, ang_speed: GPtr<u8>, sphere: GPtr<u8>) {
+        let right_vector = Vector::from(right);
+        let fwd_vector = Vector::from(fwd);
         let t = self.cam_target_entity().get();
         wr::<GPtr<u8>>(e_out, 0, t.ptr());
         wr::<GPtr<u8>>(v_out, 0, t.ptr());
@@ -180,8 +183,8 @@ impl Cam {
         if m.is_null() {
             let c = f32_of(x(rd::<f32>(e, 0x10)).fcos());
             let s = f32_of(x(rd::<f32>(e, 0x10)).fsin());
-            wr::<f32>(right, 0, c);
-            wr::<f32>(right, 4, s);
+            right_vector.x().write(c);
+            right_vector.y().write(s);
             wr::<u32>(right, 8, 0);
         } else {
             copy3(right, m);
@@ -191,8 +194,8 @@ impl Cam {
         if m.is_null() {
             let s = f32_of(x(rd::<f32>(e, 0x10)).fsin().fchs());
             let c = f32_of(x(rd::<f32>(e, 0x10)).fcos());
-            wr::<f32>(fwd, 0, s);
-            wr::<f32>(fwd, 4, c);
+            fwd_vector.x().write(s);
+            fwd_vector.y().write(c);
             wr::<u32>(fwd, 8, 0);
         } else {
             copy3(fwd, Matrix::from(m).forward().ptr());
@@ -223,13 +226,15 @@ impl Cam {
     /// outside 0x14..0x1C -> 0; else 1 unless in band, clear and `TimeInMs <= s_DWCineyCamSceneEndTime`.
     #[hook(addr = 0x517400, conv = thiscall, name = "CCam::IsTimeToExitThisDWCineyCamMode", expect = "83 EC 2C 57 8B 7C 24 34", this = "CCam")]
     pub fn is_time_to_exit_this_dw_ciney_cam_mode(self, mode: i32, src: GPtr<u8>, dst: GPtr<u8>, _t: u32, line_of_sight: u32) -> u8 {
+        let src_vector = Vector::from(src);
+        let dst_vector = Vector::from(dst);
         if g::<u8>(DW_EXIT_CAM.wrapping_add(mode as u32) as usize).read() != 0 {
             return 1;
         }
         let i = (mode as u32).wrapping_sub(0x14).wrapping_mul(4);
-        let dx = x(rd::<f32>(dst, 0)).fsub_m(rd::<f32>(src, 0));
-        let dy = x(rd::<f32>(dst, 4)).fsub_m(rd::<f32>(src, 4));
-        let dz = x(rd::<f32>(dst, 8)).fsub_m(rd::<f32>(src, 8));
+        let dx = x(dst_vector.x().read()).fsub_m(src_vector.x().read());
+        let dy = x(dst_vector.y().read()).fsub_m(src_vector.y().read());
+        let dz = x(dst_vector.z().read()).fsub_m(src_vector.z().read());
         let dist = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy)).fsqrt();
         let in_band = if jne(
             dist,
@@ -279,6 +284,7 @@ impl Cam {
     /// ignoreSomeObjects)`, it wins (`out = top`). Returns whether one won.
     #[hook(addr = 0x5161A0, conv = thiscall, name = "CCam::GetLookFromLampPostPos", expect = "81 EC 80 00 00 00 55 56", this = "CCam")]
     pub fn get_look_from_lamp_post_pos(self, _target: GPtr<u8>, _cop: GPtr<u8>, tp: GPtr<u8>, out: GPtr<u8>) -> u8 {
+        let tp_vector = Vector::from(tp);
         let mut count: [i16; 2] = [0; 2];
         let mut ents = [0u32; 16];
         find_objects_in_range(
@@ -321,8 +327,8 @@ impl Cam {
                 } else {
                     m.byte_add(0x30)
                 });
-                let dx = x(p.x().read()).fsub_m(rd::<f32>(tp, 0));
-                let dy = x(p.y().read()).fsub_m(rd::<f32>(tp, 4));
+                let dx = x(p.x().read()).fsub_m(tp_vector.x().read());
+                let dy = x(p.y().read()).fsub_m(tp_vector.y().read());
                 let dv = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt();
                 let dist = f32_of(dv);
                 if jne(dv, x(rdata::FIVE.get()), 0x41) {
@@ -1511,10 +1517,10 @@ impl Cam {
                     stu(b, 0x44, oz);
                     let cm = get_col_model(rd::<GPtr<u8>>(slot, 0));
                     f.fld(m(b, 0x44));
-                    f.fsub_m(rd::<f32>(cm, 0x14));
+                    f.fsub_m(ColModel::from(cm).bound_box().max().z().read());
                     st(b, 0x44, f.fstp());
                     let cm = get_col_model(rd::<GPtr<u8>>(slot, 0));
-                    f.fld(rd::<f32>(cm, 8));
+                    f.fld(ColModel::from(cm).bound_box().min().z().read());
                     f.fmul_m(k(K_HALF));
                     f.fadd_m(m(b, 0x44));
                     st(b, 0x44, f.fstp());
@@ -2264,9 +2270,9 @@ fn birdy_lamp_top(e: GPtr<u8>, b: GPtr<u8>, t: isize, tmp: isize, h_off: isize, 
     let cm_a = get_col_model(e);
     let cm_b = get_col_model(e);
     let mut f = Fpu::new();
-    f.fld(rd::<f32>(cm_b, 8));
+    f.fld(ColModel::from(cm_b).bound_box().min().z().read());
     f.fmul_m(k(K_HALF));
-    f.fsubr_m(rd::<f32>(cm_a, 0x14));
+    f.fsubr_m(ColModel::from(cm_a).bound_box().max().z().read());
     st(b, h_off, f.fstp());
     let r = sa_core::crt::rand_at(site);
     wr::<i32>(b, r_off, r);

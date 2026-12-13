@@ -358,6 +358,7 @@ impl Cam {
 /// 0x50FD8D: front from alpha / beta, source = T - front * dist (B+0x10), fudge = T, the line of sight
 /// T -> source (CColPoint B+0x68, entity B+0x40) and the near clip from the hit distances.
 fn source_and_collision(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let front = this.byte_add(0x190);
     let src = this.byte_add(0x19C);
     f.fld(rd(this, 0xAC));
@@ -402,7 +403,7 @@ fn source_and_collision(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     wr::<f32>(b, 0x24, f.fstp());
     wr::<u32>(src, 8, rd::<u32>(b, 0x24));
     copy3(this.byte_add(0x148), b.byte_add(0x28));
-    g::<GPtr<u8>>(IGNORE_ENTITY).write(rd::<GPtr<u8>>(this, 0x21C));
+    g::<GPtr<u8>>(IGNORE_ENTITY).write(GPtr::<u8>::from(cam.cam_target_entity().read()));
     let cp = b.byte_add(0x68);
     let hit_ent = b.byte_add(0x40);
     if process_line_of_sight(b.byte_add(0x28), src, cp, hit_ent, 1, 1, 1, 1, 0, 0, 1, 0) == 0 {
@@ -670,6 +671,7 @@ fn sphere_near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
 /// smoothing that also moves the source to that distance), then the near clip `D - 0.5` (at least 0.1)
 /// when below the current one.
 fn distance_smoothing(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
+    let cam_view = Cam::from(this);
     let src = this.byte_add(0x19C);
     dist_zyx(f, b.byte_add(0x28), src);
     wr::<f32>(b, 0x10, f.fst());
@@ -687,7 +689,7 @@ fn distance_smoothing(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fxch(1);
     f.fmul_m(rd(this, 0xC4));
     f.faddp(1);
-    wr::<f32>(this, 0xC4, f.fst());
+    cam_view.distance().write(f.fst());
     f.fld(rd(b, 0x10));
     f.fcomp_m(K_0_05.get());
     if !f.jne(0x41) {

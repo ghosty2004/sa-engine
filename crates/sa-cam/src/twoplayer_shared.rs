@@ -49,6 +49,7 @@ const FOV_SHARED: u32 = 0x428C_0000;
 /// the call, then player 0's ped), else his ped through `Process_FollowPed_SA` (player 1's ped as the
 /// target for that call only when he is the one in focus).
 fn follow_one_player(this: GPtr<u8>, ped_cell: usize) {
+    let cam = Cam::from(this);
     use sa_world::bindings::{cam_follow_car_sa, cam_follow_ped_sa};
     let ped = Ped::from(g::<GPtr<u8>>(ped_cell).read());
     let veh = ped.vehicle().get();
@@ -63,7 +64,7 @@ fn follow_one_player(this: GPtr<u8>, ped_cell: usize) {
     } else {
         cam_follow_ped_sa(this, pos_of(ped.ptr()), 0, 0, 0, 0);
     }
-    wr::<u8>(this, 0xA, 0);
+    cam.reset_statics().write_raw(0);
 }
 
 /// Candidate source / front for `heading` into the frame's locals, and whether both players are visible
@@ -77,8 +78,9 @@ fn try_heading(this: GPtr<u8>, heading: f32, src: &mut [u32; 3], front: &mut [u3
 
 /// After a blocked correction: the beta speed (+0xC0) is zeroed when it has the correction's sign.
 fn stop_turning_into_the_wall(this: GPtr<u8>, t: f32) {
+    let cam = Cam::from(this);
     let mut f = Fpu::new();
-    let bs = || rd::<f32>(this, 0xC0);
+    let bs = || cam.beta_speed().read();
     f.fld(t);
     f.fcomp_m(0.0);
     let reset = if !f.jne(0x41) {

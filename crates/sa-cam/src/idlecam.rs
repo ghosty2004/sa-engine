@@ -11,6 +11,7 @@ use crate::common::{Fpu, active_cam, ftol32, g, jne, rd, the_camera, wr, x, xi};
 use crate::views::IdleCam;
 use sa_core::view::View;
 use crate::data::{IDLE_TICKER, LOOK_AT_PED_LOW_Z};
+use sa_core::views::Entity;
 
 sa_core::globals! {
     list GLOBALS;
@@ -124,6 +125,7 @@ impl IdleCam {
     /// + 0.5` (0x858B8C).
     #[hook(addr = 0x50EAE0, conv = thiscall, name = "CIdleCam::GetLookAtPositionOnTarget", expect = "8B 4C 24 04 8B 41 14", this = "CIdleCam")]
     pub fn get_look_at_position_on_target(self, target: GPtr<u8>, out: GPtr<u8>) {
+        let entity = Entity::from(target);
         let m: GPtr<u8> = rd(target, 0x14);
         let p = if m.is_null() {
             target.byte_add(4)
@@ -133,7 +135,7 @@ impl IdleCam {
         for o in [0, 4, 8] {
             wr::<u32>(out, o, rd::<u32>(p, o));
         }
-        if rd::<u8>(target, 0x36) & 7 != 3 {
+        if entity.info().kind().get() != 3 {
             return;
         }
         let st: i32 = rd(target, 0x598);

@@ -274,9 +274,10 @@ impl Camera {
 
 /// `this->m_pExtraEntity[this->m_nExtraEntitiesCount++] = e` (the `mov [esi+ecx*4+0xC4C]; inc` pairs).
 fn add_extra_entity(this: GPtr<u8>, e: GPtr<u8>) {
-    let n = rd::<i32>(this, 0xC48);
+    let camera = Camera::from(this);
+    let n = camera.extra_entities_count().read();
     wr::<GPtr<u8>>(this, 0xC4C + (n as isize) * 4, e);
-    wr::<i32>(this, 0xC48, rd::<i32>(this, 0xC48).wrapping_add(1));
+    camera.extra_entities_count().write(camera.extra_entities_count().read().wrapping_add(1));
 }
 
 #[hook]
@@ -302,11 +303,12 @@ impl Camera {
     /// is the one extra entity.
     #[hook(addr = 0x50CD30, conv = thiscall, name = "CCamera::CameraGenericModeSpecialCases", expect = "8B 44 24 04 85 C0", this = "CCamera")]
     pub fn camera_generic_mode_special_cases(self, ped: GPtr<u8>) {
+        let ped_view = Ped::from(ped);
         self.extra_entities_count().write(0);
         if ped.is_null() {
             return;
         }
-        let task = get_task_hold(rd::<GPtr<u8>>(ped, 0x47C), 0);
+        let task = get_task_hold(ped_view.intelligence().read(), 0);
         if task.is_null() {
             return;
         }

@@ -56,6 +56,7 @@ fn front_atan(this: GPtr<u8>) -> X87 {
 /// (+0x958))`: clean up the old reference (when set) through the slot address taken before the call,
 /// store the target, `RegisterReference` on whatever the slot then holds (no null check, as the bytes).
 fn change_cam_target_reference(this: GPtr<u8>) {
+    let camera = Camera::from(this);
     let slot = active_cam(Camera::from(this)).ptr().byte_add(0x21C);
     let old = slot.cast::<GPtr<u8>>().read();
     if !old.is_null() {
@@ -64,7 +65,7 @@ fn change_cam_target_reference(this: GPtr<u8>) {
     active_cam(Camera::from(this))
         .ptr().byte_add(0x21C)
         .cast::<GPtr<u8>>()
-        .write(rd::<GPtr<u8>>(this, 0x958));
+        .write(GPtr::<u8>::from(camera.target_entity().read()));
     let slot = active_cam(Camera::from(this)).ptr().byte_add(0x21C);
     register_reference(slot.cast::<GPtr<u8>>().read().into(), slot);
 }

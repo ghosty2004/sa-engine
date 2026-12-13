@@ -19,6 +19,7 @@ use crate::views::Camera;
 use sa_core::views::Matrix;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_world::views::PedFlags;
 
 sa_core::globals! {
     list GLOBALS;
@@ -172,6 +173,7 @@ impl Camera {
     /// camera from `this`'s index applied to the absolute `TheCamera` (0xB6F19C), as in the bytes.
     #[hook(addr = 0x516B20, conv = thiscall, name = "CCamera::ImproveNearClip", expect = "83 EC 10 53 55 8B 6C 24 24", this = "CCamera")]
     pub fn improve_near_clip(self, veh: GPtr<u8>, ped: GPtr<u8>, source: GPtr<u8>, target: GPtr<u8>) {
+        let ped_view = Ped::from(ped);
         // 1. far from the target
         if !jne(dist_x87(source, target), x(INC_FAR_DIST.get()), 0x41) {
             let l = x(INC_FAR_NEAR_SCALE.get()).fmul_m(CUR_DIST_FOR_CAM.get());
@@ -208,7 +210,7 @@ impl Camera {
                 }
             }
         } else if !ped.is_null() {
-            if rd::<u8>(ped, 0x46C) & 1 == 0 {
+            if !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
                 ped_not_standing(self.ptr(), Ped::from(ped), source, target);
             } else {
                 ped_standing(self.ptr(), Ped::from(ped));
@@ -277,6 +279,7 @@ fn ped_not_standing(this: GPtr<u8>, ped: Ped, source: GPtr<u8>, target: GPtr<u8>
 
 /// `ImproveNearClip`'s standing-ped branch (0x516DFD..0x5170ED).
 fn ped_standing(this: GPtr<u8>, ped: Ped) {
+    let camera = Camera::from(this);
     let tc = the_camera();
     let ac = isize::from(tc.active_cam().read()); // absolute 0xB6F081
     let model = i32::from(ped.model_index().read() as i16);
@@ -296,7 +299,7 @@ fn ped_standing(this: GPtr<u8>, ped: Ped) {
         .to_f32();
     animate_ped_col_model_skinned_world(mi, clump);
 
-    let ai = isize::from(rd::<u8>(this, 0x59));
+    let ai = isize::from(camera.active_cam().read());
     let cam = tc.ptr().byte_add(0x174 + ai * 0x238); // absolute 0xB6F19C + i*0x238
     let f = |o: isize| rd::<f32>(cam, 0x190 + o);
     let s = |o: isize| rd::<f32>(cam, 0x19C + o);

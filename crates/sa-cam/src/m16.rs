@@ -316,6 +316,7 @@ fn add_scaled_front(f: &mut Fpu, front: GPtr<u8>, src: GPtr<u8>, b: GPtr<u8>, kk
 /// (`WellBufferMe(target, &FOV, &speed, 0.5, 0.25, false)` when more than 0.5 apart). FOV and target within [15 (3
 /// for the camera, 0x2E), 70]; the cross-hair colour statics.
 fn zoom(this: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let zoom_in_button = mouse_button_for_action(GPtr::from_addr(CONTROLS_MANAGER), 8);
     let zoom_out_button = mouse_button_for_action(GPtr::from_addr(CONTROLS_MANAGER), 9);
     let wheel = |f: &mut Fpu| {
@@ -396,7 +397,7 @@ fn zoom(this: GPtr<u8>, f: &mut Fpu) {
     if !f.jne(0x41) {
         S_TARGET_FOV.set(K_70.get().to_bits());
     } else {
-        let low = if rd::<i16>(this, 0xC) == 0x2E { K_3 } else { K_15 };
+        let low = if cam.mode().read() as i16 == 0x2E { K_3 } else { K_15 };
         f.fld(rd(fov, 0));
         f.fcomp_m(low.get());
         if !f.jp(0x5) {
@@ -459,6 +460,7 @@ fn driveby_turn(this: GPtr<u8>, f: &mut Fpu) {
 
 /// 0x510AB6: the look input, leaving `[dA, dB]` applied to alpha (+0xAC) and beta (+0xBC), then `ClipBeta`.
 fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
+    let cam = Cam::from(this);
     let _ = get_pad(0);
     wr::<u32>(b, 0x2C, g::<u32>(MOUSE_X).read());
     f.fld(rd(b, 0x2C));
@@ -501,9 +503,9 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
         wr::<u32>(this, 0xC0, 0);
         f.fmul_m(rd(b, 0x20));
     } else {
-        let t = rd::<GPtr<u8>>(this, 0x21C);
+        let t = GPtr::<u8>::from(cam.cam_target_entity().read());
         let lr = i32::from(pad_look_around_left_right(get_pad(0), t)).wrapping_neg();
-        let t = rd::<GPtr<u8>>(this, 0x21C);
+        let t = GPtr::<u8>::from(cam.cam_target_entity().read());
         f.fild(lr);
         st(f, b, 0x60);
         let ud = i32::from(pad_look_around_up_down(get_pad(0), t));
@@ -597,7 +599,7 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
         fl(f, b, 0x1C);
         f.fmul_m(rd(this, 0xC0));
         f.faddp(1);
-        wr::<f32>(this, 0xC0, f.fst());
+        cam.beta_speed().write(f.fst());
         fl(f, b, 0x1C);
         f.fmul_m(rd(this, 0xB0));
         fl(f, b, 0x60);
@@ -618,7 +620,8 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
 
 /// 0x510D83: the camera shake while +0x120 (start time) is positive.
 fn shake(this: GPtr<u8>, f: &mut Fpu) {
-    let start = rd::<i32>(this, 0x120);
+    let cam = Cam::from(this);
+    let start = cam.cam_bumped_time().read() as i32;
     if start <= 0 {
         return;
     }
@@ -649,7 +652,7 @@ fn shake(this: GPtr<u8>, f: &mut Fpu) {
     }
     let end = (start as u32).wrapping_add(SHAKE_DURATION.get());
     if TIME_MS.get() > end {
-        wr::<u32>(this, 0x120, 0);
+        cam.cam_bumped_time().write(0);
     }
 }
 
@@ -1048,12 +1051,13 @@ fn on_foot_source(this: Cam, b: GPtr<u8>, f: &mut Fpu, t: GPtr<u8>) {
 /// clears the flag. Without the checks a set flag keeps the clip. Then the camera mode 0x2E sets the near clip to
 /// `((15 - min(FOV, 15)) * 0.15 + 1) * 0.3`.
 fn near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let src = this.byte_add(0x19C);
     let blocked = || {
         set_near_clip_raw(SCENE_CAMERA.get(), K_0_3.get());
         S_NEAR_CLIP_SET.set(1);
     };
-    if rd::<u8>(this, 3) == 1 {
+    if cam.collision_checks_on().read_raw() == 1 {
         if get_is_line_of_sight_clear(b.byte_add(0x38), src, 1, 1, 0, 1, 0, 1, 1) == 0 {
             blocked();
             return;
@@ -1107,7 +1111,7 @@ fn near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     } else if S_NEAR_CLIP_SET.get() != 0 {
         return;
     }
-    if rd::<i16>(this, 0xC) != 0x2E {
+    if cam.mode().read() as i16 != 0x2E {
         return;
     }
     f.fld(K_15.get());

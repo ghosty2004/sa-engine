@@ -6,7 +6,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{g, rd, wr};
+use crate::common::{g, rd};
 use crate::views::Camera;
 use sa_core::view::View;
 use sa_core::input::CAMERA_ACTIVE_CAM;
@@ -96,16 +96,18 @@ fn next(r: &Row) -> i32 {
 }
 
 fn finish(this: GPtr<u8>, idx: i32) {
-    wr::<i32>(this, 0xC34, idx);
+    let camera = Camera::from(this);
+    camera.mode_obbe_cam_is_in_for_car().write(idx);
     g::<u8>(DID_CINEMA).write(1);
 }
 
 fn obbe(this: GPtr<u8>, r: &Row) {
+    let camera = Camera::from(this);
     let now = || TIME_MS.get();
     let mut new_cam = false;
     if g::<u8>(DID_CINEMA).read() == 0 {
         g::<i32>(r.idx).write(-1);
-        if g::<i8>(MESSAGE_COUNT).read() > 0 && rd::<u8>(this, 0xCF0) == 0 {
+        if g::<i8>(MESSAGE_COUNT).read() > 0 && camera.cinema_camera().read_raw() == 0 {
             let c = g::<i8>(MESSAGE_COUNT).read().wrapping_sub(1);
             g::<i8>(MESSAGE_COUNT).write(c);
             let t = text_get(GPtr::from_addr(0xC1B340), GPtr::from_addr(0x863248));

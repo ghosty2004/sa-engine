@@ -243,6 +243,7 @@ impl Cam {
 
 /// 0x50EEB6: the mouse or the first-person look sticks (as `Process_Rocket`), `ClipBeta`, alpha clamp.
 fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let _ = get_pad(0);
     wr::<u32>(b, 0x18, g::<u32>(MOUSE_X).read());
     f.fld(rd(b, 0x18));
@@ -311,9 +312,9 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     }
     f.fxch(1);
     f.fadd_m(rd(this, 0xBC));
-    wr::<f32>(this, 0xBC, f.fstp());
+    cam.horizontal_angle().write(f.fstp());
     f.fadd_m(rd(this, 0xAC));
-    wr::<f32>(this, 0xAC, f.fstp());
+    cam.vertical_angle().write(f.fstp());
     Cam::from(this).clip_beta();
     f.fld(rd(this, 0xAC));
     f.fcomp_m(K_ALPHA_MAX.get());
@@ -331,10 +332,11 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
 /// 0x50F06F: a player attached to something (+0xFC) keeps beta within +0x77C of the attachment's
 /// heading turned by the +0x778 quadrant (0: +pi/2, 1: +pi, 2: -pi/2, 3: +0; else `B+0x68`).
 fn attached_clamp(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
-    if ped_is_player(rd::<GPtr<u8>>(this, 0x21C)) == 0 {
+    let cam = Cam::from(this);
+    if ped_is_player(GPtr::<u8>::from(cam.cam_target_entity().read())) == 0 {
         return;
     }
-    let ped = rd::<GPtr<u8>>(this, 0x21C);
+    let ped = GPtr::<u8>::from(cam.cam_target_entity().read());
     if rd::<GPtr<u8>>(ped, 0xFC).is_null() {
         return;
     }
@@ -376,12 +378,13 @@ fn attached_clamp(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         }
     }
     f.fadd_st(1);
-    wr::<f32>(this, 0xBC, f.fstp());
+    cam.horizontal_angle().write(f.fstp());
     f.fstp_st(0);
 }
 
 /// 0x50F15F to the end.
 fn output(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let src = this.byte_add(0x19C);
     let front = this.byte_add(0x190);
     f.fld(rd(this, 0xAC));
@@ -466,7 +469,7 @@ fn output(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
             simple_transform_update_rw_matrix(te.byte_add(4), rwm);
         }
     }
-    if rd::<i16>(this, 0xC) == 0x27 {
+    if cam.mode().read() as i16 == 0x27 {
         photo_zoom(this, f);
     }
     finish(this);
@@ -474,6 +477,7 @@ fn output(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
 
 /// 0x50F2C2: the photo camera's zoom and colour filter, FOV clamped to [15, 70].
 fn photo_zoom(this: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     if pad_sniper_zoom_out(get_pad(0)) != 0 || pad_sniper_zoom_in(get_pad(0)) != 0 {
         let step = |f: &mut Fpu| {
             f.fld(d(TIME_STEP));
@@ -484,12 +488,12 @@ fn photo_zoom(this: GPtr<u8>, f: &mut Fpu) {
             step(f);
             f.fmul_m(rd(this, 0xB4));
             f.fmul_m(K_0_0001.get());
-            wr::<f32>(this, 0xB4, f.fstp());
+            cam.fov().write(f.fstp());
         } else if pad_sniper_zoom_in(get_pad(0)) != 0 {
             step(f);
             f.fmul_m(K_0_0001.get());
             f.fdivr_m(rd(this, 0xB4));
-            wr::<f32>(this, 0xB4, f.fstp());
+            cam.fov().write(f.fstp());
         }
     }
     g::<u32>(0xB6F0B4).write(0xB4);
@@ -511,7 +515,8 @@ fn photo_zoom(this: GPtr<u8>, f: &mut Fpu) {
 
 /// 0x50F3BD: `m_bResetStatics = 0`, near clip 0.05.
 fn finish(this: GPtr<u8>) {
-    wr::<u8>(this, 0xA, 0);
+    let cam = Cam::from(this);
+    cam.reset_statics().write_raw(0);
     set_near_clip_raw(SCENE_CAMERA.get(), f32::from_bits(0x3D4C_CCCD));
 }
 
