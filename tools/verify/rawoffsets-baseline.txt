@@ -574,10 +574,9 @@
 19	crates/sa-rwcore/src/d3d9vsgen.rs
 146	crates/sa-rwcore/src/d3d9vsmat.rs
 17	crates/sa-rwcore/src/dds.rs
-170	crates/sa-rwcore/src/frontier_b.rs
+5	crates/sa-rwcore/src/frontier_b.rs
 37	crates/sa-rwcore/src/frontier_b2.rs
 9	crates/sa-rwcore/src/frontier_c.rs
-149	crates/sa-rwcore/src/geometry.rs
 52	crates/sa-rwcore/src/hanim_hierarchy.rs
 125	crates/sa-rwcore/src/hanim_stream.rs
 51	crates/sa-rwcore/src/hanim_update.rs

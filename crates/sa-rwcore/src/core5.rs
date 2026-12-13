@@ -12,7 +12,7 @@ use crate::common::{p8, rd, rw_free, rw_malloc, word, wr, x};
 use crate::atomic::atomic_registry;
 use crate::camera::{CAMERA_OPEN_COUNT, camera_freelist_slot, camera_registry};
 use crate::frame::frame_registry;
-use crate::geometry::GEOMETRY_REGISTRY;
+use crate::geometry::geometry_registry;
 use crate::im3d::{self, IM3D_OPEN_COUNT};
 use crate::matfx::{
     MATFX_FREELIST, MATFX_OPEN_COUNT, atomic_effects, material_data, sector_effects,
@@ -196,7 +196,7 @@ pub fn clump_chunk_info_read(s: GPtr<u8>, info: GPtr<u8>, len_out: GPtr<u32>) ->
 pub fn geometry_stream_get_size_port(g: GPtr<u8>) -> u32 {
     let s = geometry_struct_get_size(g).wrapping_add(0xC);
     let s = material_list_stream_get_size(g.byte_add(0x20)).wrapping_add(s).wrapping_add(0xC);
-    ((plugin_get_size(p8(GEOMETRY_REGISTRY), g) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
+    ((plugin_get_size(geometry_registry(), g) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
 }
 
 /// `cb_RIGHTTORENDER_RpAtomic_StreamWrite(stream, length, atomic, offset, size)` (0x749160): the two
@@ -1014,7 +1014,7 @@ pub fn geometry_stream_write(g: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     let rp_geometry = RpGeometry::from(g);
     let st = geometry_struct_get_size(g).wrapping_add(0xC);
     let ml = material_list_stream_get_size(g.byte_add(0x20)).wrapping_add(0xC).wrapping_add(st);
-    let size = plugin_get_size(p8(GEOMETRY_REGISTRY), g).wrapping_add(0xC).wrapping_add(ml);
+    let size = plugin_get_size(geometry_registry(), g).wrapping_add(0xC).wrapping_add(ml);
     if write_chunk_header(s, 0xF, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
@@ -1094,7 +1094,7 @@ pub fn geometry_stream_write(g: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     if material_list_stream_write_call(rp_geometry.material_list().ptr(), s).is_null() {
         return GPtr::NULL;
     }
-    if plugin_write_data_chunks(p8(GEOMETRY_REGISTRY), s, g).is_null() { GPtr::NULL } else { g }
+    if plugin_write_data_chunks(geometry_registry(), s, g).is_null() { GPtr::NULL } else { g }
 }
 
 /// The index of the last earlier entry of a material list holding the same material as entry `i`, or -1.

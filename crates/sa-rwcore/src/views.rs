@@ -3502,3 +3502,259 @@ impl RpTriStripGroup {
         self.field(0x8)
     }
 }
+
+sa_core::view!(pub struct RwSList, size 0x10);
+
+impl RwSList {
+    #[inline(always)]
+    pub fn entries(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_entries(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn num_entries_allocated(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn entry_size(self) -> Field<i32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RtDictSchema, size 0x30);
+
+impl RtDictSchema {
+    #[inline(always)]
+    pub fn name(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn dict_chunk_type(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn entry_chunk_type(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn compatibility_version(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn dictionaries(self) -> Field<Option<RwSList>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn current(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn add_ref_cb(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn destroy_cb(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn get_name_cb(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn stream_write_cb(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn stream_read_cb(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn stream_read_compat_cb(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct RtDict, size 0x8);
+
+impl RtDict {
+    #[inline(always)]
+    pub fn schema(self) -> Field<Option<RtDictSchema>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn entries(self) -> Field<Option<RwSList>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RtAnimAnimation, size 0x18);
+
+impl RtAnimAnimation {
+    #[inline(always)]
+    pub fn interp_info(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_frames(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn duration(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn frames(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn custom_data(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct RtAnimInterpolator, size 0x4c);
+
+impl RtAnimInterpolator {
+    #[inline(always)]
+    pub fn current_anim(self) -> Field<Option<RtAnimAnimation>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn current_time(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn current_interp_key_frame_size(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn current_anim_key_frame_size(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn num_nodes(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_apply_cb(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+}
+
+sa_core::view!(pub struct RpUVAnimCustomData, size 0x48);
+
+impl RpUVAnimCustomData {
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 32]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn node_to_uv_channel_map(self) -> Array<Field<u32>, 8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn ref_count(self) -> Field<i32> {
+        self.field(0x40)
+    }
+}
+
+sa_core::view!(pub struct RpUVAnimMaterialExt, size 0x28);
+
+impl RpUVAnimMaterialExt {
+    #[inline(always)]
+    pub fn uv_matrices(self) -> Array<Field<u32>, 2> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn interpolators(self) -> Array<Field<u32>, 8> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RpUVAnimKeyFrame, size 0x20);
+
+impl RpUVAnimKeyFrame {
+    #[inline(always)]
+    pub fn prev_frame(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn data(self) -> RpUVAnimParamKeyFrameData {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RpUVAnimParamKeyFrameData, size 0x18);
+
+impl RpUVAnimParamKeyFrameData {
+    #[inline(always)]
+    pub fn theta(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn s0(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn s1(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn skew(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn x(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn y(self) -> Field<f32> {
+        self.field(0x14)
+    }
+}

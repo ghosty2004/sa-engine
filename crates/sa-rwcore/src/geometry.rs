@@ -1,11 +1,7 @@
 //! GEOMETRYMODULE (RpWorld): `RpGeometry` and `RpMorphTarget` (PORT-RW-1). Ported from the 1.0 US
 //! bytes; `docs/re/specs/RW/RpGeometry.md` is the reading aid.
 //!
-//! `RpGeometry` (0x60 + plugins, registry 0x8D628C; one malloc'd block, not a freelist object): +0
-//! RwObject (type 8), +8 flags, +0xC u16 lockedSinceLastInst, +0xE i16 refCount, +0x10 numTriangles,
-//! +0x14 numVertices, +0x18 numMorphTargets, +0x1C numTexCoordSets, +0x20 RpMaterialList, +0x2C
-//! triangles (8 bytes: u16 v[3], u16 matIndex), +0x30 preLitLum, +0x34 texCoords[8], +0x54 mesh, +0x58
-//! repEntry, +0x5C morph targets (0x1C each: +0 parent, +4 RwSphere, +0x14 verts, +0x18 normals).
+//! `RpGeometry` is one malloc'd block of 0x60 bytes plus its plugins (not a freelist object).
 //! RpWorld errors are `RwErrorSet({2, _rwerror(..)})`.
 //!
 //! Argument slots the originals reuse as locals (not reproduced): `RpGeometryCreate` keeps the low flag
@@ -15,17 +11,30 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+use sa_core::view::View;
+use sa_core::views::{RpGeometry, RpMaterial, RpMorphTarget, RpTriangle, RwSphere, RwTexture, RwV3d};
 
 use crate::common::{
-    RwError, f32_of, g, p8, rd, rw_error_set, rw_error1, rw_error2, rw_free, rw_malloc, rw_realloc, wr, x,
+    RwError, f32_of, low_byte, p8, rd, rw_error_set, rw_error1, rw_error2, rw_free, rw_malloc, rw_realloc, wr, x,
 };
+use crate::views::RwPluginRegistry;
 
-/// GEOMETRYMODULE offset global.
-pub const GEOMETRY_MODULE: usize = 0xC924E0;
-/// Module open count.
-const GEOMETRY_INSTANCES: usize = 0xC924E4;
-/// Plugin registry (`sizeOfStruct` at +0).
-pub const GEOMETRY_REGISTRY: u32 = 0x8D628C;
+sa_core::globals! {
+    list GEOMETRY_GLOBALS;
+    /// GEOMETRYMODULE's offset in `RwGlobals` and its open count
+    static GEOMETRY_MODULE_OFFSET @ 0xC924E0: u32 = 0;
+    static GEOMETRY_INSTANCES @ 0xC924E4: u32 = 0;
+    /// The `RpGeometry` plugin registry
+    pub(crate) static GEOMETRY_REGISTRY @ 0x8D628C: [u32; 6] = [0x60, 0x60, 0, 0, 0, 0];
+}
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = GEOMETRY_GLOBALS;
+
+/// The `RpGeometry` plugin registry.
+pub(crate) fn geometry_registry() -> GPtr<u8> {
+    GEOMETRY_REGISTRY.ptr().cast()
+}
 /// 0.5f (0x858B8C), 0.0f (0x858B50), 1.001f (0x872490).
 const HALF: f32 = 0.5;
 const ZERO: f32 = 0.0;
@@ -87,17 +96,15 @@ fn error2_p2(code: u32, a: u32) {
 /// `cb_GEOMETRYMODULE_RwEngine_Open(instance, offset, size)` (0x74BFA0).
 #[hook(addr = 0x74BFA0, conv = cdecl, name = "cb_GEOMETRYMODULE_RwEngine_Open", expect = "8B 44 24 08 A3 E0 24 C9 00")]
 pub fn geometry_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    g::<u32>(GEOMETRY_MODULE).write(offset);
-    let c = g::<u32>(GEOMETRY_INSTANCES);
-    c.write(c.read().wrapping_add(1));
+    GEOMETRY_MODULE_OFFSET.set(offset);
+    GEOMETRY_INSTANCES.set(GEOMETRY_INSTANCES.get().wrapping_add(1));
     instance
 }
 
 /// `cb_GEOMETRYMODULE_RwEngine_Close(instance, offset, size)` (0x74BFC0).
 #[hook(addr = 0x74BFC0, conv = cdecl, name = "cb_GEOMETRYMODULE_RwEngine_Close", expect = "A1 E4 24 C9 00")]
 pub fn geometry_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    let c = g::<u32>(GEOMETRY_INSTANCES);
-    c.write(c.read().wrapping_sub(1));
+    GEOMETRY_INSTANCES.set(GEOMETRY_INSTANCES.get().wrapping_sub(1));
     instance
 }
 
@@ -106,19 +113,20 @@ pub fn geometry_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GP
 /// (the sqrt only when the maximum is > 0; no vertices -> radius 0). Returns mt.
 #[hook(addr = 0x74C200, conv = cdecl, name = "RpMorphTargetCalcBoundingSphere", expect = "83 EC 2C 56 57")]
 pub fn rp_morph_target_calc_bounding_sphere(mt: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
+    let rp_morph_target = RpMorphTarget::from(mt);
     let mut max_d2: f32 = f32::from_bits(0);
-    let n = rd::<u32>(p8(rd::<u32>(mt, 0)), 0x14);
+    let n = rd::<u32>(p8(rp_morph_target.parent_geom().bits().read()), 0x14);
     // RwBBox {sup, inf}
     let mut bb = [0f32; 6];
     rw_bbox_calculate(
         GPtr::from_raw(bb.as_mut_ptr()).cast(),
-        p8(rd::<u32>(mt, 0x14)),
+        p8(rp_morph_target.verts().bits().read()),
         n as i32,
     );
     let sx = x(bb[0]).fadd_m(bb[3]);
     let sy = x(bb[1]).fadd_m(bb[4]);
     let sz = x(bb[2]).fadd_m(bb[5]);
-    let verts = p8(rd::<u32>(mt, 0x14));
+    let verts = p8(rp_morph_target.verts().bits().read());
     let cz0 = f32_of(sz);
     let cx = f32_of(sx.fmul_m(HALF));
     let cy = f32_of(sy.fmul_m(HALF));
@@ -127,9 +135,10 @@ pub fn rp_morph_target_calc_bounding_sphere(mt: GPtr<u8>, out: GPtr<u8>) -> GPtr
         let mut v = verts;
         let mut k = n;
         loop {
-            let dx = x(rd::<f32>(v, 0)).fsub_m(cx);
-            let dy = x(rd::<f32>(v, 4)).fsub_m(cy);
-            let dz = x(rd::<f32>(v, 8)).fsub_m(cz);
+            let vertex = RwV3d::from(v);
+            let dx = x(vertex.x().read()).fsub_m(cx);
+            let dy = x(vertex.y().read()).fsub_m(cy);
+            let dz = x(vertex.z().read()).fsub_m(cz);
             let d2 = dy.fmul(dy).fadd(dx.fmul(dx)).fadd(dz.fmul(dz));
             if !d2.fcom(x(max_d2)).test_any(0x41) {
                 max_d2 = f32_of(d2);
@@ -144,10 +153,11 @@ pub fn rp_morph_target_calc_bounding_sphere(mt: GPtr<u8>, out: GPtr<u8>) -> GPtr
             max_d2 = f32_of(X87::from_f64_exact(rw_sqrt(max_d2)));
         }
     }
-    wr::<f32>(out, 0, cx);
-    wr::<f32>(out, 4, cy);
-    wr::<f32>(out, 8, cz);
-    wr::<f32>(out, 0xC, f32_of(x(max_d2).fmul_m(RADIUS_SCALE)));
+    let sphere = RwSphere::from(out);
+    sphere.center().x().write(cx);
+    sphere.center().y().write(cy);
+    sphere.center().z().write(cz);
+    sphere.radius().write(f32_of(x(max_d2).fmul_m(RADIUS_SCALE)));
     mt
 }
 
@@ -157,26 +167,27 @@ pub fn rp_morph_target_calc_bounding_sphere(mt: GPtr<u8>, out: GPtr<u8>) -> GPtr
 /// (zero sphere, parent). Returns the first new index.
 #[hook(addr = 0x74C310, conv = cdecl, name = "RpGeometryAddMorphTargets", expect = "83 EC 08 53 55")]
 pub fn rp_geometry_add_morph_targets(gm: GPtr<u8>, n: i32) -> i32 {
-    let flags = rd::<u32>(gm, 8);
+    let rp_geometry = RpGeometry::from(gm);
+    let flags = rp_geometry.flags().read();
     let per: u32 = if flags & FLAG_NATIVE != 0 {
         0x1C
     } else {
-        let a = rd::<u32>(gm, 0x14).wrapping_mul(12);
+        let a = (rp_geometry.num_vertices().read() as u32).wrapping_mul(12);
         let mut p = a.wrapping_add(0x1C);
         if flags & FLAG_NORMALS != 0 {
             p = p.wrapping_add(a);
         }
         p
     };
-    let total = (rd::<i32>(gm, 0x18).wrapping_add(n) as u32).wrapping_mul(per);
-    let old = p8(rd::<u32>(gm, 0x5C));
+    let total = (rp_geometry.num_morph_targets().read().wrapping_add(n) as u32).wrapping_mul(per);
+    let old = p8(rp_geometry.morph_target().bits().read());
     let p = if !old.is_null() {
         let p = rw_realloc(old, total, 0x3000F);
         if p.is_null() {
             error2_p2(E_RW_NOMEM, total);
             return -1;
         }
-        let old_num = rd::<u32>(gm, 0x18);
+        let old_num = rp_geometry.num_morph_targets().read() as u32;
         let mut src = p.byte_add((old_num.wrapping_mul(per) as i32 as isize) - 1);
         let mut dst = src.byte_add((n as u32).wrapping_mul(0x1C) as i32 as isize);
         let mut count = per.wrapping_sub(0x1C).wrapping_mul(old_num);
@@ -195,41 +206,41 @@ pub fn rp_geometry_add_morph_targets(gm: GPtr<u8>, n: i32) -> i32 {
         }
         p
     };
-    let num = rd::<i32>(gm, 0x18).wrapping_add(n);
-    wr::<i32>(gm, 0x18, num);
-    wr::<u32>(gm, 0x5C, p.addr() as u32);
+    let num = rp_geometry.num_morph_targets().read().wrapping_add(n);
+    rp_geometry.num_morph_targets().write(num);
+    rp_geometry.morph_target().bits().write(p.addr() as u32);
     let mut cur = p.byte_add((num as u32).wrapping_mul(0x1C) as i32 as isize);
     let mut i: i32 = 0;
     if num > 0 {
         loop {
-            let mt = p8(rd::<u32>(gm, 0x5C)).byte_add(i as isize * 0x1C);
-            wr::<u32>(mt, 0x14, 0);
-            wr::<u32>(mt, 0x18, 0);
-            if rd::<u32>(gm, 8) & FLAG_NATIVE == 0 && rd::<u32>(gm, 0x14) != 0 {
-                wr::<u32>(mt, 0x14, cur.addr() as u32);
-                cur = cur.byte_add(rd::<u32>(gm, 0x14).wrapping_mul(12) as i32 as isize);
-                if rd::<u8>(gm, 8) & 0x10 != 0 {
-                    wr::<u32>(mt, 0x18, cur.addr() as u32);
-                    cur = cur.byte_add(rd::<u32>(gm, 0x14).wrapping_mul(12) as i32 as isize);
+            let mt = p8(rp_geometry.morph_target().bits().read()).byte_add(i as isize * 0x1C);
+            RpMorphTarget::from(mt).verts().clear();
+            RpMorphTarget::from(mt).normals().clear();
+            if rp_geometry.flags().read() & FLAG_NATIVE == 0 && rp_geometry.num_vertices().read() as u32 != 0 {
+                RpMorphTarget::from(mt).verts().bits().write(cur.addr() as u32);
+                cur = cur.byte_add((rp_geometry.num_vertices().read() as u32).wrapping_mul(12) as i32 as isize);
+                if low_byte(rp_geometry.flags()).read() & 0x10 != 0 {
+                    RpMorphTarget::from(mt).normals().bits().write(cur.addr() as u32);
+                    cur = cur.byte_add((rp_geometry.num_vertices().read() as u32).wrapping_mul(12) as i32 as isize);
                 }
             }
             i += 1;
-            if i >= rd::<i32>(gm, 0x18) {
+            if i >= rp_geometry.num_morph_targets().read() {
                 break;
             }
         }
     }
-    let mut i = rd::<i32>(gm, 0x18).wrapping_sub(n);
-    while i < rd::<i32>(gm, 0x18) {
-        let mt = p8(rd::<u32>(gm, 0x5C)).byte_add((i as u32).wrapping_mul(0x1C) as i32 as isize);
-        wr::<u32>(mt, 4, 0);
-        wr::<u32>(mt, 8, 0);
-        wr::<u32>(mt, 0xC, 0);
-        wr::<u32>(mt, 0x10, 0);
-        wr::<u32>(mt, 0, gm.addr() as u32);
+    let mut i = rp_geometry.num_morph_targets().read().wrapping_sub(n);
+    while i < rp_geometry.num_morph_targets().read() {
+        let mt = p8(rp_geometry.morph_target().bits().read()).byte_add((i as u32).wrapping_mul(0x1C) as i32 as isize);
+        RpMorphTarget::from(mt).bounding_sphere().center().x().write(0.0);
+        RpMorphTarget::from(mt).bounding_sphere().center().y().write(0.0);
+        RpMorphTarget::from(mt).bounding_sphere().center().z().write(0.0);
+        RpMorphTarget::from(mt).bounding_sphere().radius().write(0.0);
+        RpMorphTarget::from(mt).parent_geom().bits().write(gm.addr() as u32);
         i += 1;
     }
-    rd::<i32>(gm, 0x18).wrapping_sub(n)
+    rp_geometry.num_morph_targets().read().wrapping_sub(n)
 }
 
 /// `RpGeometryAddMorphTarget(geometry)` (0x74C4D0): `RpGeometryAddMorphTargets(geometry, 1)`.
@@ -247,9 +258,10 @@ pub fn rp_geometry_triangle_set_vertex_indices(
     v2: u32,
     v3: u32,
 ) -> GPtr<u8> {
-    wr::<u16>(tri, 0, v1 as u16);
-    wr::<u16>(tri, 2, v2 as u16);
-    wr::<u16>(tri, 4, v3 as u16);
+    let rp_triangle = RpTriangle::from(tri);
+    rp_triangle.vert_index().at(0).write(v1 as u16);
+    rp_triangle.vert_index().at(1).write(v2 as u16);
+    rp_triangle.vert_index().at(2).write(v3 as u16);
     gm
 }
 
@@ -257,8 +269,9 @@ pub fn rp_geometry_triangle_set_vertex_indices(
 /// material's list index (appended when missing; failure -> NULL, tri unchanged). Returns geometry.
 #[hook(addr = 0x74C6C0, conv = cdecl, name = "RpGeometryTriangleSetMaterial", expect = "53 8B 5C 24 08")]
 pub fn rp_geometry_triangle_set_material(gm: GPtr<u8>, tri: GPtr<u8>, m: GPtr<u8>) -> GPtr<u8> {
+    let rp_triangle = RpTriangle::from(tri);
     if m.is_null() {
-        wr::<u16>(tri, 6, 0xFFFF);
+        rp_triangle.material_index().write(0xFFFF);
         return gm;
     }
     let list = gm.byte_add(0x20);
@@ -269,7 +282,7 @@ pub fn rp_geometry_triangle_set_material(gm: GPtr<u8>, tri: GPtr<u8>, m: GPtr<u8
             return GPtr::NULL;
         }
     }
-    wr::<u16>(tri, 6, i as u16);
+    rp_triangle.material_index().write(i as u16);
     gm
 }
 
@@ -282,14 +295,15 @@ pub fn rp_geometry_triangle_get_vertex_indices(
     v2: GPtr<u16>,
     v3: GPtr<u16>,
 ) -> GPtr<u8> {
+    let rp_triangle = RpTriangle::from(tri);
     if !v1.is_null() {
-        v1.write(rd::<u16>(tri, 0));
+        v1.write(rp_triangle.vert_index().at(0).read());
     }
     if !v2.is_null() {
-        v2.write(rd::<u16>(tri, 2));
+        v2.write(rp_triangle.vert_index().at(1).read());
     }
     if !v3.is_null() {
-        v3.write(rd::<u16>(tri, 4));
+        v3.write(rp_triangle.vert_index().at(2).read());
     }
     gm
 }
@@ -298,21 +312,24 @@ pub fn rp_geometry_triangle_get_vertex_indices(
 /// `materials[matIndex]` (no bounds check).
 #[hook(addr = 0x74C760, conv = cdecl, name = "RpGeometryTriangleGetMaterial", expect = "8B 44 24 08 66 8B 40 06")]
 pub fn rp_geometry_triangle_get_material(gm: GPtr<u8>, tri: GPtr<u8>) -> GPtr<u8> {
-    let mi = rd::<u16>(tri, 6);
+    let rp_geometry = RpGeometry::from(gm);
+    let rp_triangle = RpTriangle::from(tri);
+    let mi = rp_triangle.material_index().read();
     if mi == 0xFFFF {
         return GPtr::NULL;
     }
-    p8(rd::<u32>(p8(rd::<u32>(gm, 0x20)), mi as isize * 4))
+    p8(rd::<u32>(p8(rp_geometry.material_list().materials().bits().read()), mi as isize * 4))
 }
 
 /// `RpGeometryForAllMaterials(geometry, cb, data)` (0x74C790): count read once, materials pointer
 /// re-read; stops when `cb` returns NULL. Returns geometry.
 #[hook(addr = 0x74C790, conv = cdecl, name = "RpGeometryForAllMaterials", expect = "53 55 56 57 8B 7C 24 14")]
 pub fn rp_geometry_for_all_materials(gm: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    let n = rd::<i32>(gm, 0x24);
+    let rp_geometry = RpGeometry::from(gm);
+    let n = rp_geometry.material_list().num_materials().read();
     let mut i = 0;
     while i < n {
-        let m = p8(rd::<u32>(p8(rd::<u32>(gm, 0x20)), i as isize * 4));
+        let m = p8(rd::<u32>(p8(rp_geometry.material_list().materials().bits().read()), i as isize * 4));
         if call_material_cb(cb, m, data).is_null() {
             break;
         }
@@ -325,12 +342,13 @@ pub fn rp_geometry_for_all_materials(gm: GPtr<u8>, cb: u32, data: u32) -> GPtr<u
 /// destroy the mesh. Returns geometry.
 #[hook(addr = 0x74C7D0, conv = cdecl, name = "RpGeometryLock", expect = "8B 44 24 08 56")]
 pub fn rp_geometry_lock(gm: GPtr<u8>, mode: u32) -> GPtr<u8> {
-    wr::<u16>(gm, 0xC, rd::<u16>(gm, 0xC) | mode as u16);
+    let rp_geometry = RpGeometry::from(gm);
+    rp_geometry.locked_since_last_inst().write(rp_geometry.locked_since_last_inst().read() | mode as u16);
     if mode & 1 != 0 {
-        let mesh = rd::<u32>(gm, 0x54);
+        let mesh = rp_geometry.mesh().bits().read();
         if mesh != 0 {
             rp_mesh_destroy(p8(mesh));
-            wr::<u32>(gm, 0x54, 0);
+            rp_geometry.mesh().clear();
         }
     }
     gm
@@ -358,14 +376,15 @@ fn find_or_append(arr: GPtr<u8>, count: &mut u32, v: u32) -> u32 {
 /// `_rpMeshOptimise(bm, tristrip)` (NULL -> build mesh destroyed, NULL). Returns geometry.
 #[hook(addr = 0x74C800, conv = cdecl, name = "RpGeometryUnlock", expect = "83 EC 24 53 8B 5C 24 2C")]
 pub fn rp_geometry_unlock(gm: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(gm, 0x54) != 0 {
+    let rp_geometry = RpGeometry::from(gm);
+    if rp_geometry.mesh().is_some() {
         return gm;
     }
-    let bm = rp_build_mesh_create(rd::<u32>(gm, 0x10));
+    let bm = rp_build_mesh_create(rp_geometry.num_triangles().read() as u32);
     if bm.is_null() {
         return GPtr::NULL;
     }
-    let nmat = rd::<i32>(gm, 0x24);
+    let nmat = rp_geometry.material_list().num_materials().read();
     if nmat > 0 {
         let size = (nmat as u32).wrapping_mul(4);
         let texs = rw_malloc(size, 0x10006);
@@ -373,29 +392,30 @@ pub fn rp_geometry_unlock(gm: GPtr<u8>) -> GPtr<u8> {
         let pipes = rw_malloc(size, 0x10503);
         let (mut n_tex, mut n_ras, mut n_pipe) = (0u32, 0u32, 0u32);
         let mut i: i32 = 0;
-        if rd::<i32>(gm, 0x10) > 0 {
+        if rp_geometry.num_triangles().read() > 0 {
             loop {
-                let t = p8(rd::<u32>(gm, 0x2C)).byte_add(i as isize * 8);
-                let mat = material_list_get_material_call(gm.byte_add(0x20), rd::<u16>(t, 6) as i32);
-                let tex = rd::<u32>(mat, 0);
+                let t = RpTriangle::from(p8(rp_geometry.triangles().bits().read())).offset(i as isize);
+                let mat = material_list_get_material_call(rp_geometry.material_list().ptr(), t.material_index().read() as i32);
+                let material = RpMaterial::from(mat);
+                let tex = material.texture().bits().read();
                 let ti = find_or_append(texs, &mut n_tex, tex);
-                let ras = if tex != 0 { rd::<u32>(p8(tex), 0) } else { 0 };
+                let ras = if tex != 0 { RwTexture::from(p8(tex)).raster().bits().read() } else { 0 };
                 let ri = find_or_append(rasters, &mut n_ras, ras);
-                let pipe = rd::<u32>(mat, 8);
+                let pipe = material.pipeline().bits().read();
                 let pi = find_or_append(pipes, &mut n_pipe, pipe);
                 rp_build_mesh_add_triangle(
                     bm,
                     mat,
-                    rd::<u16>(t, 0) as u32,
-                    rd::<u16>(t, 2) as u32,
-                    rd::<u16>(t, 4) as u32,
-                    rd::<u16>(t, 6) as u32,
+                    t.vert_index().at(0).read() as u32,
+                    t.vert_index().at(1).read() as u32,
+                    t.vert_index().at(2).read() as u32,
+                    t.material_index().read() as u32,
                     ti,
                     ri,
                     pi,
                 );
                 i += 1;
-                if i >= rd::<i32>(gm, 0x10) {
+                if i >= rp_geometry.num_triangles().read() {
                     break;
                 }
             }
@@ -404,7 +424,7 @@ pub fn rp_geometry_unlock(gm: GPtr<u8>) -> GPtr<u8> {
         rw_free(rasters);
         rw_free(pipes);
     }
-    let strip = if rd::<u8>(gm, 8) & FLAG_TRISTRIP as u8 != 0 {
+    let strip = if low_byte(rp_geometry.flags()).read() & FLAG_TRISTRIP as u8 != 0 {
         1
     } else {
         0
@@ -414,7 +434,7 @@ pub fn rp_geometry_unlock(gm: GPtr<u8>) -> GPtr<u8> {
         rp_build_mesh_destroy(bm);
         return GPtr::NULL;
     }
-    wr::<u32>(gm, 0x54, mesh.addr() as u32);
+    rp_geometry.mesh().bits().write(mesh.addr() as u32);
     gm
 }
 
@@ -422,7 +442,8 @@ pub fn rp_geometry_unlock(gm: GPtr<u8>) -> GPtr<u8> {
 /// `_rpMeshHeaderForAllMeshes` returns NULL, else geometry.
 #[hook(addr = 0x74CA60, conv = cdecl, name = "RpGeometryForAllMeshes", expect = "56 8B 74 24 08")]
 pub fn rp_geometry_for_all_meshes(gm: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    let mesh = rd::<u32>(gm, 0x54);
+    let rp_geometry = RpGeometry::from(gm);
+    let mesh = rp_geometry.mesh().bits().read();
     if mesh == 0 || mesh_header_for_all_meshes_call(p8(mesh), cb, data).is_null() {
         return GPtr::NULL;
     }
@@ -448,7 +469,7 @@ pub fn rp_geometry_create(num_verts: i32, num_tris: i32, format: u32) -> GPtr<u8
     if num_tris < 0 {
         return GPtr::NULL;
     }
-    let mut size = g::<u32>(GEOMETRY_REGISTRY as usize).read();
+    let mut size = RwPluginRegistry::from(geometry_registry()).size_of_struct().read() as u32;
     let nt: u32 = if format & 0xFF_0000 != 0 {
         (format >> 16) & 0xFF
     } else if format & 0x80 != 0 {
@@ -481,31 +502,31 @@ pub fn rp_geometry_create(num_verts: i32, num_tris: i32, format: u32) -> GPtr<u8
     if material_list_initialize_call(gm.byte_add(0x20)).is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(gm, 0x5C, 0);
-    wr::<u32>(gm, 0x18, 0);
-    wr::<u32>(gm, 4, 0);
-    wr::<u32>(gm, 0x58, 0);
-    wr::<u16>(gm, 0xC, 0);
-    wr::<u32>(gm, 0x54, 0);
-    wr::<u8>(gm, 0, 8);
-    wr::<u8>(gm, 1, 0);
-    wr::<u8>(gm, 2, 0);
-    wr::<u8>(gm, 3, 0);
-    wr::<i16>(gm, 0xE, 1);
-    wr::<u32>(gm, 0x1C, nt);
+    RpGeometry::from(gm).morph_target().clear();
+    RpGeometry::from(gm).num_morph_targets().write(0);
+    RpGeometry::from(gm).object().parent().clear();
+    RpGeometry::from(gm).rep_entry().clear();
+    RpGeometry::from(gm).locked_since_last_inst().write(0);
+    RpGeometry::from(gm).mesh().clear();
+    RpGeometry::from(gm).object().kind().write(8);
+    RpGeometry::from(gm).object().sub_type().write(0);
+    RpGeometry::from(gm).object().flags().write(0);
+    RpGeometry::from(gm).object().private_flags().write(0);
+    RpGeometry::from(gm).ref_count().write(1);
+    RpGeometry::from(gm).num_tex_coord_sets().write(nt as i32);
     for k in 0..8 {
         wr::<u32>(gm, 0x34 + k * 4, 0);
     }
-    wr::<u32>(gm, 0x30, 0);
-    wr::<u32>(gm, 0x2C, 0);
-    wr::<i32>(gm, 0x10, num_tris);
-    wr::<u32>(gm, 8, (format & 0x0F00_0000) | fl);
-    wr::<i32>(gm, 0x14, num_verts);
+    RpGeometry::from(gm).pre_lit_lum().clear();
+    RpGeometry::from(gm).triangles().clear();
+    RpGeometry::from(gm).num_triangles().write(num_tris);
+    RpGeometry::from(gm).flags().write((format & 0x0F00_0000) | fl);
+    RpGeometry::from(gm).num_vertices().write(num_verts);
     if native == 0 {
-        let mut p = gm.byte_add(g::<u32>(GEOMETRY_REGISTRY as usize).read() as i32 as isize);
+        let mut p = gm.byte_add(RwPluginRegistry::from(geometry_registry()).size_of_struct().read() as u32 as i32 as isize);
         let nv = num_verts as u32;
         if fl & 8 != 0 && nv != 0 {
-            wr::<u32>(gm, 0x30, p.addr() as u32);
+            RpGeometry::from(gm).pre_lit_lum().bits().write(p.addr() as u32);
             p = p.byte_add(nv.wrapping_mul(4) as isize);
         }
         if nt > 0 && nv != 0 {
@@ -515,9 +536,9 @@ pub fn rp_geometry_create(num_verts: i32, num_tris: i32, format: u32) -> GPtr<u8
             }
         }
         if num_tris != 0 {
-            wr::<u32>(gm, 0x2C, p.addr() as u32);
+            RpGeometry::from(gm).triangles().bits().write(p.addr() as u32);
             for i in 0..num_tris as isize {
-                wr::<u16>(p8(rd::<u32>(gm, 0x2C)), i * 8 + 6, 0xFFFF);
+                wr::<u16>(p8(RpGeometry::from(gm).triangles().bits().read()), i * 8 + 6, 0xFFFF);
             }
         }
     }
@@ -526,14 +547,15 @@ pub fn rp_geometry_create(num_verts: i32, num_tris: i32, format: u32) -> GPtr<u8
         rw_free(gm);
         return GPtr::NULL;
     }
-    plugin_init_object(p8(GEOMETRY_REGISTRY), gm);
+    plugin_init_object(geometry_registry(), gm);
     gm
 }
 
 /// `_rpGeometryAddRef(geometry)` (0x74CCB0): refCount++ (16-bit). EAX = geometry.
 #[hook(addr = 0x74CCB0, conv = cdecl, name = "_rpGeometryAddRef", expect = "8B 44 24 04 66 FF 40 0E")]
 pub fn rp_geometry_add_ref(gm: GPtr<u8>) -> GPtr<u8> {
-    wr::<i16>(gm, 0xE, rd::<i16>(gm, 0xE).wrapping_add(1));
+    let rp_geometry = RpGeometry::from(gm);
+    rp_geometry.ref_count().write(rp_geometry.ref_count().read().wrapping_add(1));
     gm
 }
 
@@ -542,29 +564,30 @@ pub fn rp_geometry_add_ref(gm: GPtr<u8>) -> GPtr<u8> {
 /// targets, releases the materials, refCount-- and frees the geometry. Returns 1.
 #[hook(addr = 0x74CCC0, conv = cdecl, name = "RpGeometryDestroy", expect = "56 8B 74 24 08")]
 pub fn rp_geometry_destroy(gm: GPtr<u8>) -> u32 {
-    let rc = rd::<i16>(gm, 0xE);
+    let rp_geometry = RpGeometry::from(gm);
+    let rc = rp_geometry.ref_count().read();
     if (rc as i32) - 1 > 0 {
-        wr::<i16>(gm, 0xE, rc.wrapping_sub(1));
+        rp_geometry.ref_count().write(rc.wrapping_sub(1));
         return 1;
     }
-    let re = rd::<u32>(gm, 0x58);
+    let re = rp_geometry.rep_entry().bits().read();
     if re != 0 {
         rw_resources_free_res_entry(p8(re));
     }
-    let mesh = rd::<u32>(gm, 0x54);
-    wr::<u16>(gm, 0xC, rd::<u16>(gm, 0xC) | 0xFFF);
+    let mesh = rp_geometry.mesh().bits().read();
+    rp_geometry.locked_since_last_inst().write(rp_geometry.locked_since_last_inst().read() | 0xFFF);
     if mesh != 0 {
         rp_mesh_destroy(p8(mesh));
-        wr::<u32>(gm, 0x54, 0);
+        rp_geometry.mesh().clear();
     }
-    plugin_deinit_object(p8(GEOMETRY_REGISTRY), gm);
-    let mt = rd::<u32>(gm, 0x5C);
+    plugin_deinit_object(geometry_registry(), gm);
+    let mt = rp_geometry.morph_target().bits().read();
     if mt != 0 {
         rw_free(p8(mt));
-        wr::<u32>(gm, 0x5C, 0);
+        rp_geometry.morph_target().clear();
     }
     material_list_deinitialize_call(gm.byte_add(0x20));
-    wr::<i16>(gm, 0xE, rd::<i16>(gm, 0xE).wrapping_sub(1));
+    rp_geometry.ref_count().write(rp_geometry.ref_count().read().wrapping_sub(1));
     rw_free(gm);
     1
 }
@@ -572,13 +595,13 @@ pub fn rp_geometry_destroy(gm: GPtr<u8>) -> u32 {
 /// `RpGeometryRegisterPlugin(size, id, ctor, dtor, copy)` (0x74CD70).
 #[hook(addr = 0x74CD70, conv = cdecl, name = "RpGeometryRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rp_geometry_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(GEOMETRY_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(geometry_registry(), size, id, ctor, dtor, copy)
 }
 
 /// `RpGeometryRegisterPluginStream(id, read, write, getSize)` (0x74CDA0).
 #[hook(addr = 0x74CDA0, conv = cdecl, name = "RpGeometryRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C")]
 pub fn rp_geometry_register_plugin_stream(id: u32, read: u32, write: u32, get_size: u32) -> i32 {
-    plugin_add_stream(p8(GEOMETRY_REGISTRY), id, read, write, get_size)
+    plugin_add_stream(geometry_registry(), id, read, write, get_size)
 }
 
 use crate::bindings::plugin_read_data_chunks;
@@ -601,40 +624,42 @@ orig! {
 /// refCount--; else resource entry freed, `RpGeometryLock(g, 0xFFF)`, plugin deinit, morph targets
 /// freed, materials released, refCount--, geometry freed.
 fn stream_read_fail(gm: GPtr<u8>) {
-    let rc = rd::<i16>(gm, 0xE);
+    let rp_geometry = RpGeometry::from(gm);
+    let rc = rp_geometry.ref_count().read();
     if (rc as i32) - 1 > 0 {
-        wr::<i16>(gm, 0xE, rc.wrapping_sub(1));
+        rp_geometry.ref_count().write(rc.wrapping_sub(1));
         return;
     }
-    let re = rd::<u32>(gm, 0x58);
+    let re = rp_geometry.rep_entry().bits().read();
     if re != 0 {
         rw_resources_free_res_entry(p8(re));
     }
     rp_geometry_lock_call(gm, 0xFFF);
-    plugin_deinit_object(p8(GEOMETRY_REGISTRY), gm);
-    let mt = rd::<u32>(gm, 0x5C);
+    plugin_deinit_object(geometry_registry(), gm);
+    let mt = rp_geometry.morph_target().bits().read();
     if mt != 0 {
         rw_free(p8(mt));
-        wr::<u32>(gm, 0x5C, 0);
+        rp_geometry.morph_target().clear();
     }
     material_list_deinitialize_call(gm.byte_add(0x20));
-    wr::<i16>(gm, 0xE, rd::<i16>(gm, 0xE).wrapping_sub(1));
+    rp_geometry.ref_count().write(rp_geometry.ref_count().read().wrapping_sub(1));
     rw_free(gm);
 }
 
 /// Failure path "F2" (0x74D5B4): refCount - 1 > 0 -> refCount--; else resource entry freed,
 /// refCount--, `FUN_0074d6d0(g)`.
 fn stream_read_fail2(gm: GPtr<u8>) {
-    let rc = rd::<i16>(gm, 0xE);
+    let rp_geometry = RpGeometry::from(gm);
+    let rc = rp_geometry.ref_count().read();
     if (rc as i32) - 1 > 0 {
-        wr::<i16>(gm, 0xE, rc.wrapping_sub(1));
+        rp_geometry.ref_count().write(rc.wrapping_sub(1));
         return;
     }
-    let re = rd::<u32>(gm, 0x58);
+    let re = rp_geometry.rep_entry().bits().read();
     if re != 0 {
         rw_resources_free_res_entry(p8(re));
     }
-    wr::<i16>(gm, 0xE, rd::<i16>(gm, 0xE).wrapping_sub(1));
+    rp_geometry.ref_count().write(rp_geometry.ref_count().read().wrapping_sub(1));
     geometry_free_helper(gm);
 }
 
@@ -674,56 +699,57 @@ pub fn rp_geometry_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     if v < 0x34001 && rw_stream_read_call(s, sp, 0xC) != 0xC {
         return GPtr::NULL;
     }
-    let format = rd::<u32>(hp, 0);
-    let gm = rp_geometry_create_call(rd::<i32>(hp, 8), rd::<i32>(hp, 4), format);
+    let [format, num_triangles, num_vertices, num_morph_targets] = hdr;
+    let gm = rp_geometry_create_call(num_vertices as i32, num_triangles as i32, format);
     if gm.is_null() {
         return GPtr::NULL;
     }
-    let nmt = rd::<i32>(hp, 0xC);
+    let nmt = num_morph_targets as i32;
     if nmt > 1 && add_morph_targets_call(gm, nmt - 1) < 0 {
         stream_read_fail(gm);
         return GPtr::NULL;
     }
-    if rd::<u32>(gm, 8) & FLAG_NATIVE == 0 && rd::<u32>(gm, 0x14) != 0 {
-        let nv = rd::<u32>(gm, 0x14);
+    if RpGeometry::from(gm).flags().read() & FLAG_NATIVE == 0 && RpGeometry::from(gm).num_vertices().read() as u32 != 0 {
+        let nv = RpGeometry::from(gm).num_vertices().read() as u32;
         if format & 8 != 0 {
             let n = nv.wrapping_mul(4);
-            if rw_stream_read_call(s, p8(rd::<u32>(gm, 0x30)), n) != n {
+            if rw_stream_read_call(s, p8(RpGeometry::from(gm).pre_lit_lum().bits().read()), n) != n {
                 stream_read_fail(gm);
                 return GPtr::NULL;
             }
         }
-        if rd::<i32>(gm, 0x1C) > 0 {
-            let size = rd::<u32>(gm, 0x14).wrapping_mul(8);
+        if RpGeometry::from(gm).num_tex_coord_sets().read() > 0 {
+            let size = (RpGeometry::from(gm).num_vertices().read() as u32).wrapping_mul(8);
             let mut k = 0;
-            while k < rd::<i32>(gm, 0x1C) {
-                if rw_stream_read_real_call(s, p8(rd::<u32>(gm, 0x34 + k as isize * 4)), size).is_null() {
+            while k < RpGeometry::from(gm).num_tex_coord_sets().read() {
+                if rw_stream_read_real_call(s, RpGeometry::from(gm).tex_coords().at(k as usize).read(), size).is_null() {
                     stream_read_fail(gm);
                     return GPtr::NULL;
                 }
                 k += 1;
             }
         }
-        let nt = rd::<u32>(gm, 0x10);
+        let nt = RpGeometry::from(gm).num_triangles().read() as u32;
         if nt != 0 {
-            let tri = p8(rd::<u32>(gm, 0x2C));
+            let tri = p8(RpGeometry::from(gm).triangles().bits().read());
             let n = nt.wrapping_mul(8);
             if rw_stream_read_call(s, tri, n) != n {
                 stream_read_fail(gm);
                 return GPtr::NULL;
             }
-            let mut t = tri;
+            let mut t = RpTriangle::from(tri);
             let mut c = nt;
             loop {
-                let w0 = rd::<u16>(t, 0);
-                let w1 = rd::<u16>(t, 2);
-                wr::<u16>(t, 0, w1);
-                let w3 = rd::<u16>(t, 6);
-                wr::<u16>(t, 2, w0);
-                let w2 = rd::<u16>(t, 4);
-                wr::<u16>(t, 4, w3);
-                wr::<u16>(t, 6, w2);
-                t = t.byte_add(8);
+                let (v0, v1, v2, m) = (t.vert_index().at(0), t.vert_index().at(1), t.vert_index().at(2), t.material_index());
+                let w0 = v0.read();
+                let w1 = v1.read();
+                v0.write(w1);
+                let w3 = m.read();
+                v1.write(w0);
+                let w2 = v2.read();
+                v2.write(w3);
+                m.write(w2);
+                t = t.offset(1);
                 c = c.wrapping_sub(1);
                 if c == 0 {
                     break;
@@ -735,24 +761,25 @@ pub fn rp_geometry_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     let mut mh = [0u32; 6];
     let mp: GPtr<u8> = GPtr::from_raw(mh.as_mut_ptr()).cast();
     let mut i: i32 = 0;
-    while i < rd::<i32>(gm, 0x18) {
-        let mt = p8(rd::<u32>(gm, 0x5C)).byte_add(i as isize * 0x1C);
+    while i < RpGeometry::from(gm).num_morph_targets().read() {
+        let mt = p8(RpGeometry::from(gm).morph_target().bits().read()).byte_add(i as isize * 0x1C);
         if rw_stream_read_call(s, mp, 0x18) != 0x18 {
             stream_read_fail(gm);
             return GPtr::NULL;
         }
+        let sphere = RpMorphTarget::from(mt).bounding_sphere().ptr();
         for k in 0..4 {
-            wr::<u32>(mt, 4 + k * 4, rd::<u32>(mp, k * 4));
+            wr::<u32>(sphere, k * 4, rd::<u32>(mp, k * 4));
         }
-        let has_verts = rd::<u32>(mp, 0x10) != 0;
-        let has_normals = rd::<u32>(mp, 0x14) != 0;
-        let nv12 = rd::<u32>(gm, 0x14).wrapping_mul(12);
+        let has_verts = mh[4] != 0;
+        let has_normals = mh[5] != 0;
+        let nv12 = (RpGeometry::from(gm).num_vertices().read() as u32).wrapping_mul(12);
         let ok = if has_verts && has_normals {
-            !rw_stream_read_real_call(s, p8(rd::<u32>(mt, 0x14)), rd::<u32>(gm, 0x14).wrapping_mul(24)).is_null()
+            !rw_stream_read_real_call(s, p8(RpMorphTarget::from(mt).verts().bits().read()), (RpGeometry::from(gm).num_vertices().read() as u32).wrapping_mul(24)).is_null()
         } else if has_verts {
-            !rw_stream_read_real_call(s, p8(rd::<u32>(mt, 0x14)), nv12).is_null()
+            !rw_stream_read_real_call(s, p8(RpMorphTarget::from(mt).verts().bits().read()), nv12).is_null()
         } else if has_normals {
-            !rw_stream_read_real_call(s, p8(rd::<u32>(mt, 0x18)), nv12).is_null()
+            !rw_stream_read_real_call(s, p8(RpMorphTarget::from(mt).normals().bits().read()), nv12).is_null()
         } else {
             true
         };
@@ -781,7 +808,7 @@ pub fn rp_geometry_stream_read(s: GPtr<u8>) -> GPtr<u8> {
     if vp.read() < 0x34001 {
         set_default_surface_properties(GPtr::NULL);
     }
-    if plugin_read_data_chunks(p8(GEOMETRY_REGISTRY), s, gm).is_null() || rp_geometry_unlock_call(gm).is_null() {
+    if plugin_read_data_chunks(geometry_registry(), s, gm).is_null() || rp_geometry_unlock_call(gm).is_null() {
         stream_read_fail2(gm);
         return GPtr::NULL;
     }
@@ -810,6 +837,3 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_RP_GEOMETRY_REGISTER_PLUGIN_STREAM,
     HOOK_RP_GEOMETRY_STREAM_READ,
 ];
-
-/// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
