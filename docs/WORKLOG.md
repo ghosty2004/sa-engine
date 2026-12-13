@@ -5896,3 +5896,15 @@
 - Verified: codegen_same 78 functions, 7 differences explained (same addresses through another base or a
   cmov-selected index, register allocation, stack slots); writer gate 20/20 (agent) and GATE_FULL=1 0 failures on
   the rebased head (integrator, 707 s). No verify-all (policy).
+
+## 2026-12-14 — READ-1: sa-rwcore phase B frontier and RpGeometry (chunk 10)
+
+- frontier_b.rs and geometry.rs through typed views and named globals. New views: RwSList, RtDict, RtDictSchema,
+  RtAnimAnimation, RtAnimInterpolator, RpUVAnimCustomData, RpUVAnimKeyFrame, RpUVAnimParamKeyFrameData, the
+  UV-animation material extension. geometry.rs owns GEOMETRYMODULE (0xC924E0/E4) and the geometry plugin registry
+  (0x8D628C); frontier_b.rs owns the D3D9 geometry list (0xC92520/24), the UV pivots, the radians-to-degrees factor
+  and the empty string, and reuses plugin.rs's registry globals, anim::uv_ext, engine::pipe_globals and the shared
+  .rdata constants. 0x808320 walks the plugin registries (now through RwPluginRegistry / RwPluginRegEntry).
+- sa-rwcore raw offsets 2008 -> 1694 (baseline lowered).
+- Verified: codegen_same 328 functions, 6 differences explained (block layout, registers); writer gate 20/20 PASS
+  on 0ae2862a (agent; fast-forward of master). No verify-all (policy).
