@@ -5807,3 +5807,17 @@
 - The user moved RENDER-2 batching, PERF-1, STD-3 (64-bit) and MOD-1 (.asi) out of the definition of done; they stay
   in ROADMAP as an optional backlog after the single-player item ("Next up" item 6 and the decisions list).
 - Verified: docs only.
+
+## 2026-12-13 — MOD-2 M1 closed: FPS overlay and resize in the graphics / resolution mods
+
+- The graphics mod gains an `fps_overlay` setting (frames per second and frame time, top left; no new API).
+  sa-game follows a resize requested after start by appending the size to the 32-bit mode list (RW rebuilds its
+  list with its own builder, existing mode numbers keep their place; at most 32 such sizes).
+  `tools/web/headless.mjs` gains `--mod-storage` (seed a mod's settings in a fresh profile) and `--resize`.
+- MSAA, anisotropic filtering and the frame limit (d52e4719) were checked natively and in the browser on WebGPU
+  and WebGL2; a request the adapter cannot meet falls back to what it supports (WebGPU MSAA 8x -> 4x).
+- The two MOD-2 rows of ROADMAP were merged into one; M1 is closed.
+- Not checked: a native window resize (headless native runs have no window; it feeds the same path).
+- Verified: agent: writer gate 0 failures, verify-all 13/13 (a147-m1); integrator, rebased onto 000c2a2b (only
+  conflict catalog/verify-queue.csv, regenerated): writer gate GATE_FULL=1 0 failures (781 s), verify-all int18
+  IDENTICAL 13/13.
