@@ -3,11 +3,13 @@
 //! the 1.0 US bytes. Unverified (docs/verify/HOWTO.md).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
 use sa_core::hook;
+use sa_core::mem::GPtr;
+use sa_core::view::Field;
 
 use crate::bindings::{material_list_find_call, rp_material_destroy};
-use crate::common::{g, p8, rd, word, wr};
+use crate::common::{p8, rd, word, wr};
+use crate::d3d9sys::{Z_BUFFER_DEPTH, adapter_information, device_caps, present_parameters};
 use crate::raster::{pixel_format, raster_format};
 use crate::views::RwImage;
 use sa_core::views::RwRaster;
@@ -15,16 +17,16 @@ use crate::bindings::check_valid_texture_format_call as texture_valid;
 
 use crate::raster::{d3d9_check_valid_camera_texture_format as camera_ok, d3d9_check_valid_texture_format as texture_ok};
 
-// The low byte of `D3DCAPS9.TextureCaps`; bit 7 (D3DPTEXTURECAPS_ALPHAPALETTE, read as a sign test) gives PAL8 an
-// 8888 palette, else 888.
-use crate::d3d9state::CAPS_TEXTURE as CAPS_TEXTURE_BYTE;
-/// The display mode depth (0xC9BEF4) and the Z-buffer depth (0xC9BEFC).
-const MODE_DEPTH: usize = 0xC9BEF4;
-const Z_DEPTH: usize = 0xC9BEFC;
 
 /// Raster format nibbles (bits 8..11 of the RW raster format): 0x100 1555, 0x200 565, 0x300 4444, 0x500 8888, 0x600
 /// 888, 0x400 LUM8; 0x2000 PAL8, 0x4000 PAL4 (made PAL8).
 const NIBBLE: u32 = 0xF00;
+
+/// Bit 7 of the low byte of `D3DCAPS9.TextureCaps` (D3DPTEXTURECAPS_ALPHAPALETTE, read as a sign test): PAL8 gets an
+/// 8888 palette, else 888.
+fn alpha_palette() -> bool {
+    (Field::<u8>::at(device_caps().texture_caps().ptr()).read() as i8) < 0
+}
 
 /// `RpGeometryReplaceOldMaterialWithNewMaterial(RpGeometry*, RpMaterial* old, RpMaterial* new)` (0x734DE0, cdecl, AL):
 /// over the geometry's mesh header (+0x54; mesh count word +4, meshes of 0xC from +0x10, material at +8) every mesh
@@ -74,7 +76,7 @@ pub fn raster_resolve_format(ty: u32, format: u32) -> u32 {
         0 | 4 => resolve_texture(f),
         5 => {
             let nib = f & NIBBLE;
-            let zd = g::<u32>(Z_DEPTH).read();
+            let zd = Z_BUFFER_DEPTH.get();
             if nib == 0 {
                 return if zd != 0x10 && camera_ok(0x16) != 0 { f | 0x600 } else { f | 0x200 };
             }
@@ -109,8 +111,8 @@ pub fn raster_resolve_format(ty: u32, format: u32) -> u32 {
                 (f & !0x100) | 0x600
             }
         }
-        2 if f & NIBBLE == 0 => u32::from(pixel_format(g::<u32>(0xC9C048).read()).rw_format().read()),
-        1 if f & NIBBLE == 0 => match g::<u32>(Z_DEPTH).read() {
+        2 if f & NIBBLE == 0 => u32::from(pixel_format(present_parameters().back_buffer_format().read()).rw_format().read()),
+        1 if f & NIBBLE == 0 => match Z_BUFFER_DEPTH.get() {
             0x10 => 0x700,
             0x20 => 0x900,
             _ => f,
@@ -127,7 +129,7 @@ fn resolve_texture(mut f: u32) -> u32 {
     if f & NIBBLE == 0 {
         if f & 0x2000 != 0 {
             if texture_ok(0x29) != 0 {
-                f |= if (g::<u8>(CAPS_TEXTURE_BYTE).read() as i8) < 0 { 0x500 } else { 0x600 };
+                f |= if alpha_palette() { 0x500 } else { 0x600 };
             } else {
                 f &= !0x2000;
             }
@@ -144,10 +146,10 @@ fn resolve_texture(mut f: u32) -> u32 {
         f = (f & !0x4000) | 0x2000;
     }
     if f & 0x2000 != 0 {
-        if texture_ok(0x29) != 0 && (f & NIBBLE != 0x500 || (g::<u8>(CAPS_TEXTURE_BYTE).read() as i8) < 0) {
+        if texture_ok(0x29) != 0 && (f & NIBBLE != 0x500 || alpha_palette()) {
             return f;
         }
-        let depth = g::<i32>(MODE_DEPTH).read();
+        let depth = adapter_information().display_depth().read() as i32;
         f &= !0x2000;
         if f & NIBBLE == 0x600 {
             if depth > 0x10 && texture_ok(0x16) != 0 {
@@ -241,7 +243,7 @@ pub fn raster_check_format_by_type(cube: u32, ty: u32, format: u32) -> u32 {
 pub fn d3d9_image_find_format(img: GPtr<u8>) -> u32 {
     let image = RwImage::from(img);
     let depth = image.depth().read();
-    let deep = || g::<i32>(MODE_DEPTH).read() > 16;
+    let deep = || (adapter_information().display_depth().read() as i32) > 16;
     if depth == 4 || depth == 8 {
         let w = image.width().read();
         let pal = p8(word(image.palette()).read());

@@ -11,35 +11,29 @@
 //! texture coordinate sets; byte 2: 0x01 morphing, 0x10 prelit, 0x20 normals, 0x40 normalise / lighting
 //! in local space, 0x80 modulate material colour; byte 3 bits 0-1 fog mode.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::View;
 use sa_core::{hook, orig};
 
 use crate::common::{g, p8, rd, rw_globals, wr, x};
+use crate::d3d9dev::{LAST_PIXEL_SHADER, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
 /// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
 const RES_MODULE_OFFSET: usize = 0xC9BC58;
-const LAST_VS: usize = 0x8E2448;
-const LAST_PS: usize = 0x8E244C;
 const VS_TABLE: u32 = 0xC926F8;
 const VS_COUNT: usize = 0xC94BF8;
 const VS_LAST: usize = 0xC94BFC;
 /// The f32 0.0 the morph test compares against.
 const ZERO_ADDR: usize = 0x858B50;
 
-use crate::bindings::d3d9_instance;
-use crate::bindings::delete_vertex_shader;
-use crate::bindings::flush_cache;
-use crate::bindings::geometry_get_usage_flags;
-use crate::bindings::set_render_state;
-use crate::bindings::set_transform_world;
-use crate::bindings::set_tss;
+use crate::bindings::{
+    d3d9_instance, delete_vertex_shader, flush_cache, geometry_get_usage_flags, set_render_state, set_transform_world,
+    set_tss,
+};
 use crate::bindings::resources_free_res_entry as res_free;
-use crate::bindings::frame_get_ltm;
-use crate::bindings::get_render_state;
-use crate::bindings::set_texture;
+use crate::bindings::{frame_get_ltm, get_render_state, set_texture};
 orig! {
     /// `IDirect3DDevice9::SetPixelShader` (+0x1AC)
     fn dev_set_pixel_shader(dev: GPtr<u8>, ps: u32) -> i32 = stdcall vslot 0x1AC => unported;
@@ -257,9 +251,9 @@ pub fn vs_default_begin_callback(object: GPtr<u8>, ty: u32, desc: GPtr<u8>) {
 #[hook(addr = 0x761030, conv = cdecl, name = "_rxD3D9VertexShaderDefaultMeshRenderCallBack", expect = "A1 4C 24 8E 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn vs_default_mesh_render_callback(header: GPtr<u8>, mesh: GPtr<u8>) -> i32 {
-    if gu(LAST_PS) != 0 {
+    if LAST_PIXEL_SHADER.get() != 0 {
         let dev = device();
-        su(LAST_PS, 0);
+        LAST_PIXEL_SHADER.set(0);
         dev_set_pixel_shader(dev, 0);
     }
     let tex = p8(rd::<u32>(p8(rd::<u32>(mesh, 8)), 0));
@@ -279,8 +273,8 @@ pub fn vs_default_mesh_render_callback(header: GPtr<u8>, mesh: GPtr<u8>) -> i32 
         set_tss(0, 6, 0);
     }
     let vs = rd::<u32>(mesh, 0x10);
-    if gu(LAST_VS) != vs {
-        su(LAST_VS, vs);
+    if LAST_VERTEX_SHADER.get() != vs {
+        LAST_VERTEX_SHADER.set(vs);
         dev_set_vertex_shader(device(), rd::<u32>(mesh, 0x10));
     }
     if rd::<u32>(header, 8) != 0 {

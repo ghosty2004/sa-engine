@@ -17,18 +17,17 @@
 //!   constant 4th component is written; the addresses are distinct, so only an aliasing `src`/`dst`
 //!   could tell).
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{g, p8, rd, rw_free, rw_globals, rw_malloc, wr, x};
+use crate::d3d9sys::device_caps;
 
 /// Vertex-declaration element type sizes (u32 per D3DDECLTYPE).
 const DECL_TYPE_SIZES: u32 = 0x874EF8;
-/// `D3DCAPS9.DeclTypes` of the driver's caps copy (low byte tested).
-const CAPS_DECL_TYPES: usize = 0xC9_BFEC;
 
 const F_ONE: u32 = 0x3F80_0000; // [0x858624]
 const F_ZERO: u32 = 0; // [0x858B50]
@@ -987,7 +986,7 @@ pub fn find_format_v3d(v: GPtr<u8>, n: i32) -> u32 {
     if max.iter().any(|&m| gt_or_nan(m, F_ONE)) {
         return 2;
     }
-    let caps = g::<u8>(CAPS_DECL_TYPES).read();
+    let caps = Field::<u8>::at(device_caps().decl_types().ptr()).read();
     if !min.iter().any(|&m| lt_or_nan(m, F_ZERO)) {
         return if caps & 0x80 != 0 {
             0xE
@@ -1021,7 +1020,7 @@ pub fn find_format_v2d(uv: GPtr<u8>, n: i32) -> u32 {
     if max.iter().any(|&m| gt_or_nan(m, F_ONE)) {
         return 1;
     }
-    let caps = g::<u8>(CAPS_DECL_TYPES).read();
+    let caps = Field::<u8>::at(device_caps().decl_types().ptr()).read();
     if !min.iter().any(|&m| lt_or_nan(m, F_ZERO)) {
         return if caps & 0x10 != 0 {
             0xB
@@ -1071,9 +1070,6 @@ orig! {
     pub fn call_instance_cb(f: u32, object: u32, hdr: u32, reinstance: u32) -> u32 = cdecl dyn => unported;
 }
 
-/// `D3DCAPS9.DevCaps` (0x10000 = HWTRANSFORMANDLIGHT) and `DevCaps2` (1 = STREAMOFFSET) of the caps copy.
-const CAPS_DEV_CAPS: usize = 0xC9_BF1C;
-const CAPS_DEV_CAPS2: usize = 0xC9_BFD4;
 /// `_rxD3D9IndexCompare` (qsort comparator on D3DVERTEXELEMENT9: Stream, then Offset).
 const INDEX_COMPARE: u32 = 0x75_8240;
 
@@ -1186,7 +1182,7 @@ pub fn default_instance_callback(object: u32, h: u32, reinstance: u32) -> u32 {
         let nm = r32(geo + 0x18) as i32;
         let pipe = r32(object + 0x6C);
         let dynamic = (nm > 1 || usage & 0xFFF != 0)
-            && g::<u32>(CAPS_DEV_CAPS).read() & 0x1_0000 != 0
+            && device_caps().dev_caps().read() & 0x1_0000 != 0
             && !(pipe != 0 && r32(pipe + 0x2C) == 0x12E);
         if dynamic {
             if nm > 1 {
@@ -1198,7 +1194,7 @@ pub fn default_instance_callback(object: u32, h: u32, reinstance: u32) -> u32 {
             nstreams = 1;
         }
         let sel = |bit: u32| if usage & bit != 0 { 0 } else { nstreams - 1 };
-        let caps = g::<u8>(CAPS_DECL_TYPES).read();
+        let caps = Field::<u8>::at(device_caps().decl_types().ptr()).read();
         // POSITION
         let s = sel(2);
         put_elem(decl, 0, s, r16(es(s) + 8), 2, 0, 0);
@@ -1254,7 +1250,7 @@ pub fn default_instance_callback(object: u32, h: u32, reinstance: u32) -> u32 {
             let e = es(s);
             let stride = r32(e + 8);
             let size = r32(h + 0x3C).wrapping_mul(stride);
-            let ok = if !dynamic || (s != 0 && g::<u8>(CAPS_DEV_CAPS2).read() & 1 != 0) {
+            let ok = if !dynamic || (s != 0 && Field::<u8>::at(device_caps().dev_caps2().ptr()).read() & 1 != 0) {
                 w8(e + 0xE, 1);
                 create_vertex_buffer_call(stride, size, p8(e).cast(), p8(e + 4).cast())
             } else {
@@ -1266,7 +1262,7 @@ pub fn default_instance_callback(object: u32, h: u32, reinstance: u32) -> u32 {
             }
         }
         if nstreams > 1 {
-            if g::<u8>(CAPS_DEV_CAPS2).read() & 1 != 0 {
+            if Field::<u8>::at(device_caps().dev_caps2().ptr()).read() & 1 != 0 {
                 w32(h + 0x30, 1);
             }
             for_each_instance(h, |inst| w32(inst + 0x14, r32(inst + 4)));
@@ -1459,7 +1455,7 @@ pub fn world_sector_default_instance_callback(object: u32, h: u32, _reinstance: 
     let decl = GPtr::<u32>::from_raw(&mut decl_buf[0]).cast::<u8>();
     let e = h + 0x10;
     w32(h + 0x3C, u32::from(r16(object + 0x82)));
-    let caps = g::<u8>(CAPS_DECL_TYPES).read();
+    let caps = Field::<u8>::at(device_caps().decl_types().ptr()).read();
     let (v3_ty, v3_size) = if caps & 0x80 != 0 { (0xE, 4) } else { (2, 0xC) };
     put_elem(decl, 0, 0, 0, 2, 0, 0);
     w32(e + 8, 0xC);

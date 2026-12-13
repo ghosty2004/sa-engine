@@ -15,48 +15,122 @@
 use sa_core::abi::{HookReg, NativeReg, game_fpu};
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
+use sa_core::field::addr32 as a32;
+use sa_core::view::{Array, Field, View};
 
-use crate::common::{f32_of, g, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr, x};
+use crate::d3d9dev::{
+    CURRENT_DEPTH_STENCIL, LAST_FVF, LAST_INDEX_BUFFER, LAST_PIXEL_SHADER, LAST_VERTEX_DECLARATION, LAST_VERTEX_SHADER,
+    LIGHTS, MAX_VERTEX_DECLARATIONS, NUM_LIGHTS, NUM_VERTEX_DECLARATIONS, TRANSFORM_FREELIST, VERTEX_DECLARATIONS, WORLD,
+    WORLD_IS_IDENTITY, decl_entry, last_stream, render_target, transform,
+};
+use crate::views::{D3dCaps9, D3dDisplayMode, D3dPresentParameters, RwD3D9AdapterInformation, RxD3D9DisplayMode};
 
-const MODE_CUR: usize = 0xC97C18;
-const DESKTOP: usize = 0xC97BC8;
-const WINDOW: usize = 0xC97C1C;
-const D3D9: usize = 0xC97C20;
-const ADAPTER: usize = 0xC97C24;
-const DEVICE: usize = 0xC97C28;
-const DEPTH_SURFACE: usize = 0xC97C2C;
-const RENDER_SURFACE: usize = 0xC97C30;
-const STARTED: usize = 0xC97C38;
-const STENCIL: usize = 0xC97C3C;
-const NUM_MODES: usize = 0xC97C40;
-const MODES: usize = 0xC97C48;
-const MULTITHREAD: usize = 0xC97C4C;
-const SOFTWARE_VP: usize = 0xC97C50;
-const TOTAL_MODES: usize = 0xC9BEE0;
-/// Engine mode: width, height, refresh, format, depth (+0x10), flags (+0x14).
-const MODE: usize = 0xC9BEE4;
-const MODE_DEPTH: usize = 0xC9BEF4;
-const MODE_FLAGS: usize = 0xC9BEF8;
-const Z_DEPTH: usize = 0xC9BEFC;
-const CAPS: usize = 0xC9BF00;
-const DEV_TYPE: usize = 0x8E2428;
-/// Multisample levels: maskable (+0), +4, non-maskable quality + 1 (+8), +0xC.
-const MS: usize = 0x8E242C;
-const MAX_REFRESH: usize = 0x8E243C;
-/// `D3DPRESENT_PARAMETERS`.
-const PP: usize = 0xC9C040;
-/// The three adapter formats the mode list enumerates (R5G6B5, X8R8G8B8, A2R10G10B10).
-const MODE_FORMATS: usize = 0x884788;
-/// Identity matrix the transform cache's world entry starts as.
-const IDENTITY: usize = 0x8847A0;
-/// CPU feature flags MMX, SSE, SSE2, 3DNow!.
-const CPU_MMX: usize = 0xC980A0;
-const CPU_SSE: usize = 0xC980A4;
-const CPU_SSE2: usize = 0xC980A8;
-const CPU_3DNOW: usize = 0xC980AC;
-/// `_rwProcessorInitialize`'s control word cell and the saved control word.
-const FPU_CW: usize = 0xCAF000;
-const FPU_CW_SAVED: usize = 0xCAF004;
+use crate::common::{element, f32_of, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr, x};
+
+sa_core::globals! {
+    list SYSTEM_GLOBALS;
+    /// Index of the display mode `rwDEVICESYSTEMUSEMODE` selected
+    pub(crate) static CURRENT_MODE_INDEX @ 0xC97C18: u32 = 0;
+    /// The desktop display mode at OPEN
+    pub(crate) static DESKTOP_MODE @ 0xC97BC8: [u32; 4] = [0; 4];
+    /// The window the device renders to (`HWND`)
+    pub(crate) static WINDOW_HANDLE @ 0xC97C1C: u32 = 0;
+    /// `IDirect3D9*` of the driver
+    pub(crate) static DIRECT3D_OBJECT @ 0xC97C20: u32 = 0;
+    pub(crate) static ADAPTER_INDEX @ 0xC97C24: u32 = 0;
+    /// The device's depth-stencil and render-target surfaces
+    pub(crate) static DEPTH_STENCIL_SURFACE @ 0xC97C2C: u32 = 0;
+    pub(crate) static RENDER_SURFACE @ 0xC97C30: u32 = 0;
+    pub(crate) static NEED_TO_COPY_FROM_BACK_BUFFER @ 0xC97C34: u32 = 0;
+    /// Whether `rwDEVICESYSTEMSTART` created the device
+    pub(crate) static SYSTEM_STARTED @ 0xC97C38: u32 = 0;
+    pub(crate) static HAS_STENCIL_BUFFER @ 0xC97C3C: u32 = 0;
+    /// The display-mode list (`RxD3D9DisplayMode` entries) and its length
+    pub(crate) static NUM_DISPLAY_MODES @ 0xC97C40: u32 = 0;
+    pub(crate) static DISPLAY_MODES @ 0xC97C48: u32 = 0;
+    pub(crate) static STENCIL_CLEAR_VALUE @ 0xC97C44: u32 = 0;
+    pub(crate) static MULTITHREAD_SAFE @ 0xC97C4C: u32 = 0;
+    pub(crate) static SOFTWARE_VERTEX_PROCESSING @ 0xC97C50: u32 = 0;
+    /// Whether the device is between `BeginScene` and `EndScene`
+    pub(crate) static INSIDE_SCENE @ 0xC97C54: u32 = 0;
+    pub(crate) static ACTIVE_VIEW_PROJ_TRANSFORM @ 0xC97C64: u32 = 0;
+    /// The CPU features OPEN probes
+    pub(crate) static CPU_MMX @ 0xC980A0: u32 = 0;
+    pub(crate) static CPU_SSE @ 0xC980A4: u32 = 0;
+    pub(crate) static CPU_SSE2 @ 0xC980A8: u32 = 0;
+    pub(crate) static CPU_3DNOW @ 0xC980AC: u32 = 0;
+    /// The adapter's name, mode count and engine display mode
+    pub(crate) static ADAPTER_INFORMATION @ 0xC9BCE0: [u32; 135] = [0; 135];
+    pub(crate) static Z_BUFFER_DEPTH @ 0xC9BEFC: u32 = 0;
+    /// The `D3DCAPS9` of the adapter
+    pub(crate) static DEVICE_CAPS @ 0xC9BF00: [u32; 76] = [0; 76];
+    /// The `D3DPRESENT_PARAMETERS` the device is created and reset with
+    pub(crate) static PRESENT_PARAMETERS @ 0xC9C040: [u32; 14] = [0; 14];
+    /// `D3DDEVTYPE` of the device (HAL)
+    pub(crate) static ADAPTER_TYPE @ 0x8E2428: u32 = 1;
+    /// Multisampling: the maskable levels' maximum and selection, the non-maskable quality count's
+    /// maximum and selection
+    pub(crate) static MAX_MULTISAMPLING_LEVELS @ 0x8E242C: u32 = 1;
+    pub(crate) static SELECTED_MULTISAMPLING_LEVELS @ 0x8E2430: u32 = 1;
+    pub(crate) static MAX_MULTISAMPLING_LEVELS_NON_MASK @ 0x8E2434: u32 = 1;
+    pub(crate) static SELECTED_MULTISAMPLING_LEVELS_NON_MASK @ 0x8E2438: u32 = 1;
+    /// The full-screen refresh rate the engine asks for (none)
+    pub(crate) static FULL_SCREEN_REFRESH_RATE @ 0x8E243C: u32 = 0xFFFF_FFFF;
+    /// The three adapter formats the mode list enumerates (R5G6B5, X8R8G8B8, A2R10G10B10)
+    pub(crate) static MODE_FORMATS @ 0x884788: [u32; 3] = [0x17, 0x16, 0x23];
+    /// The identity `D3DMATRIX`
+    pub(crate) static IDENTITY_MATRIX @ 0x8847A0: [u32; 16] = [
+        0x3F80_0000, 0, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0, 0x3F80_0000,
+    ];
+    /// The engine's `RwDevice`: gamma, system function, z-buffer range, render-state and immediate-mode
+    /// functions
+    pub(crate) static ENGINE_DEVICE @ 0x8E2498: [u32; 14] = [
+        0x3F80_0000, 0x7F_5F70, 0, 0x3F80_0000, 0x7F_E420, 0x7F_D810, 0x7F_B650, 0x7F_B8E0, 0x7F_BB00, 0x7F_BD30, 0, 0, 0, 0,
+    ];
+    /// The subsystem name OPEN copies into the adapter information
+    static SUBSYSTEM_NAME @ 0x8E2510: [u8; 5] = *b"D3D9\0";
+    /// `dgGGlobals`: the current camera and the memory functions REGISTER stores
+    pub(crate) static CURRENT_CAMERA @ 0xC9BCC0: u32 = 0;
+    pub(crate) static MEMORY_FUNCTIONS @ 0xC9BCC4: u32 = 0;
+    /// The view and projection D3DMATRIX the camera code sends
+    pub(crate) static VIEW_TRANSFORM @ 0xC9BC80: [u32; 16] = [0; 16];
+    pub(crate) static PROJ_TRANSFORM @ 0x8E2458: [u32; 16] = [
+        0x3F80_0000, 0, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0, 0x3F80_0000,
+    ];
+    /// `_rwProcessorInitialize`'s control word cell and the saved control word
+    static FPU_CONTROL_WORD @ 0xCAF000: u32 = 0;
+    static FPU_CONTROL_WORD_SAVED @ 0xCAF004: u32 = 0;
+}
+
+pub(crate) fn adapter_information() -> RwD3D9AdapterInformation {
+    ADAPTER_INFORMATION.place()
+}
+
+pub(crate) fn desktop_mode() -> D3dDisplayMode {
+    DESKTOP_MODE.place()
+}
+
+pub(crate) fn device_caps() -> D3dCaps9 {
+    DEVICE_CAPS.place()
+}
+
+pub(crate) fn present_parameters() -> D3dPresentParameters {
+    PRESENT_PARAMETERS.place()
+}
+
+pub(crate) fn present_parameters_word(i: usize) -> Field<u32> {
+    element(PRESENT_PARAMETERS.ptr().cast(), i)
+}
+
+fn display_mode(i: i32) -> RxD3D9DisplayMode {
+    RxD3D9DisplayMode::from(p8(DISPLAY_MODES.get())).offset(i as isize)
+}
+
+pub(crate) fn mode_format(i: usize) -> u32 {
+    MODE_FORMATS.place::<Array<Field<u32>, 3>>().at(i).read()
+}
+
 const MODE_HINT: u32 = 0x104_0411;
 
 use crate::bindings::free_list_create as freelist_create;
@@ -161,13 +235,12 @@ orig! {
     fn processor_release_call() = cdecl 0x85742B => processor_release;
 }
 
-use sa_core::field::gr32 as u;
 use sa_core::field::gw32 as set;
 fn d3d9() -> GPtr<u8> {
-    p8(u(D3D9))
+    p8(DIRECT3D_OBJECT.get())
 }
 fn device() -> GPtr<u8> {
-    p8(u(DEVICE))
+    RW_D3D9_DEVICE.get()
 }
 
 /// Colour depth of a `D3DFORMAT` as the driver's switches map it (0x7F6A84 etc.): X8R8G8B8 /
@@ -198,22 +271,27 @@ fn format_raster(f: u32) -> u32 {
 /// (0xC9BEF8), each success storing its level; then the non-maskable type (1) with a quality out:
 /// on success quality + 1 goes to 0x8E2434 and raises 0x8E242C when larger.
 fn ms_probe() {
-    let windowed = !u(MODE_FLAGS) & 1;
-    for a in [MS, MS + 4, MS + 8, MS + 0xC] {
-        set(a, 1);
+    let windowed = !adapter_information().flags().read() & 1;
+    for level in [
+        &MAX_MULTISAMPLING_LEVELS,
+        &SELECTED_MULTISAMPLING_LEVELS,
+        &MAX_MULTISAMPLING_LEVELS_NON_MASK,
+        &SELECTED_MULTISAMPLING_LEVELS_NON_MASK,
+    ] {
+        level.set(1);
     }
     for level in 2..=16u32 {
-        if d3d_check_multisample(d3d9(), u(ADAPTER), u(DEV_TYPE), u(MODE + 0xC), windowed, level, 0) >= 0 {
-            set(MS, level);
+        if d3d_check_multisample(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), adapter_information().mode().format().read(), windowed, level, 0) >= 0 {
+            MAX_MULTISAMPLING_LEVELS.set(level);
         }
     }
     // the quality local is the level counter's slot: 17 after the loop
     let mut q: u32 = 17;
-    if d3d_check_multisample(d3d9(), u(ADAPTER), u(DEV_TYPE), u(MODE + 0xC), windowed, 1, GPtr::from_raw(&mut q).addr() as u32) >= 0 {
+    if d3d_check_multisample(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), adapter_information().mode().format().read(), windowed, 1, GPtr::from_raw(&mut q).addr() as u32) >= 0 {
         let n = q.wrapping_add(1);
-        set(MS + 8, n);
-        if n > u(MS) {
-            set(MS, n);
+        MAX_MULTISAMPLING_LEVELS_NON_MASK.set(n);
+        if n > MAX_MULTISAMPLING_LEVELS.get() {
+            MAX_MULTISAMPLING_LEVELS.set(n);
         }
     }
 }
@@ -235,40 +313,39 @@ pub fn multisample_probe() {
 #[hook(addr = 0x7F7540, conv = cdecl, name = "FUN_007f7540", expect = "8B 0D 48 7C C9 00 83 EC 0C",
        route = "L2", hazards = "heap-writes", recs = "boot")]
 pub fn build_mode_list() {
-    let total = u(TOTAL_MODES);
+    let total = adapter_information().mode_count().read();
     let size = total.wrapping_mul(5).wrapping_add(5).wrapping_mul(4);
-    let list = if u(MODES) != 0 {
-        rw_realloc(p8(u(MODES)), size, MODE_HINT)
+    let list = if DISPLAY_MODES.get() != 0 {
+        rw_realloc(p8(DISPLAY_MODES.get()), size, MODE_HINT)
     } else {
         rw_malloc(size, MODE_HINT)
     };
-    set(MODES, list.addr() as u32);
-    d3d_get_adapter_display_mode(d3d9(), u(ADAPTER), list.addr() as u32);
-    let e0 = p8(u(MODES));
-    if matches!(rd::<u32>(e0, 0xC), 0x15..=0x19 | 0x23) {
-        wr::<u32>(e0, 0x10, 0);
-        set(NUM_MODES, 1);
+    DISPLAY_MODES.set(list.addr() as u32);
+    d3d_get_adapter_display_mode(d3d9(), ADAPTER_INDEX.get(), list.addr() as u32);
+    let e0 = display_mode(0);
+    if matches!(e0.mode().format().read(), 0x15..=0x19 | 0x23) {
+        e0.flags().write(0);
+        NUM_DISPLAY_MODES.set(1);
     } else {
-        set(NUM_MODES, 0);
+        NUM_DISPLAY_MODES.set(0);
     }
     for fi in 0..3 {
-        let format = u(MODE_FORMATS + 4 * fi);
-        let count = d3d_get_adapter_mode_count(d3d9(), u(ADAPTER), format) as i32;
+        let format = mode_format(fi);
+        let count = d3d_get_adapter_mode_count(d3d9(), ADAPTER_INDEX.get(), format) as i32;
         let mut i: i32 = 0;
         while i < count {
-            let n = u(NUM_MODES);
-            let base = u(MODES);
-            d3d_enum_adapter_modes(d3d9(), u(ADAPTER), format, i as u32, base.wrapping_add(n.wrapping_mul(0x14)));
-            let n = u(NUM_MODES) as i32;
-            let base = p8(u(MODES));
-            let new = base.byte_add(0x14 * n as isize);
+            let n = NUM_DISPLAY_MODES.get();
+            let base = DISPLAY_MODES.get();
+            d3d_enum_adapter_modes(d3d9(), ADAPTER_INDEX.get(), format, i as u32, base.wrapping_add(n.wrapping_mul(0x14)));
+            let n = NUM_DISPLAY_MODES.get() as i32;
+            let new = display_mode(n);
             let mut found = None;
             if n > 1 {
                 for k in 1..n {
-                    let e = base.byte_add(0x14 * k as isize);
-                    if rd::<u32>(e, 0) == rd::<u32>(new, 0)
-                        && rd::<u32>(e, 4) == rd::<u32>(new, 4)
-                        && rd::<u32>(e, 0xC) == rd::<u32>(new, 0xC)
+                    let e = display_mode(k);
+                    if e.mode().width().read() == new.mode().width().read()
+                        && e.mode().height().read() == new.mode().height().read()
+                        && e.mode().format().read() == new.mode().format().read()
                     {
                         found = Some(e);
                         break;
@@ -277,23 +354,23 @@ pub fn build_mode_list() {
             }
             match found {
                 None => {
-                    wr::<u32>(new, 0x10, 1);
-                    set(NUM_MODES, n as u32 + 1);
+                    new.flags().write(1);
+                    NUM_DISPLAY_MODES.set(n as u32 + 1);
                 }
                 Some(e) => {
-                    let r = rd::<u32>(new, 8);
-                    if rd::<u32>(e, 8) < r {
-                        wr::<u32>(e, 8, r);
+                    let r = new.mode().refresh_rate().read();
+                    if e.mode().refresh_rate().read() < r {
+                        e.mode().refresh_rate().write(r);
                     }
                 }
             }
             i += 1;
         }
     }
-    let n = u(NUM_MODES) as i32;
-    if n < u(TOTAL_MODES).wrapping_add(1) as i32 {
-        let l = rw_realloc(p8(u(MODES)), (n as u32).wrapping_mul(0x14), MODE_HINT);
-        set(MODES, l.addr() as u32);
+    let n = NUM_DISPLAY_MODES.get() as i32;
+    if n < adapter_information().mode_count().read().wrapping_add(1) as i32 {
+        let l = rw_realloc(p8(DISPLAY_MODES.get()), (n as u32).wrapping_mul(0x14), MODE_HINT);
+        DISPLAY_MODES.set(l.addr() as u32);
     }
 }
 
@@ -350,101 +427,101 @@ pub fn set_present_parameters(mode: u32, flags: u32, format: u32) {
     let fmt;
     if flags & 1 != 0 {
         fmt = rd::<u32>(m, 0xC);
-        set(PP + 0x20, 0);
-        set(PP + 0xC, 1);
+        present_parameters().windowed().write(0);
+        present_parameters().back_buffer_count().write(1);
         let r = rd::<u32>(m, 8);
-        let max = u(MAX_REFRESH);
-        set(PP + 0x30, r);
+        let max = FULL_SCREEN_REFRESH_RATE.get();
+        present_parameters().full_screen_refresh_rate_in_hz().write(r);
         if r >= max {
-            set(PP + 0x30, max);
+            present_parameters().full_screen_refresh_rate_in_hz().write(max);
         }
-        set(PP + 0x34, 0x8000_0000);
-        set(PP, rd::<u32>(m, 0));
-        set(PP + 4, rd::<u32>(m, 4));
-        set(PP + 0x18, 2);
+        present_parameters().presentation_interval().write(0x8000_0000);
+        present_parameters().back_buffer_width().write(rd::<u32>(m, 0));
+        present_parameters().back_buffer_height().write(rd::<u32>(m, 4));
+        present_parameters().swap_effect().write(2);
     } else {
         let mut rc = [0i32; 4];
-        set(PP + 0x20, 1);
-        set(PP + 0xC, 1);
-        set(PP + 0x30, 0);
-        set(PP + 0x34, 0x8000_0000);
-        get_window_rect(u(WINDOW), GPtr::from_raw(rc.as_mut_ptr()));
-        set(PP + 0x18, 3);
-        set(PP, (rc[2].wrapping_sub(rc[0]) == 0) as u32);
-        set(PP + 4, (rc[3].wrapping_sub(rc[1]) == 0) as u32);
+        present_parameters().windowed().write(1);
+        present_parameters().back_buffer_count().write(1);
+        present_parameters().full_screen_refresh_rate_in_hz().write(0);
+        present_parameters().presentation_interval().write(0x8000_0000);
+        get_window_rect(WINDOW_HANDLE.get(), GPtr::from_raw(rc.as_mut_ptr()));
+        present_parameters().swap_effect().write(3);
+        present_parameters().back_buffer_width().write((rc[2].wrapping_sub(rc[0]) == 0) as u32);
+        present_parameters().back_buffer_height().write((rc[3].wrapping_sub(rc[1]) == 0) as u32);
         fmt = format;
     }
     let bb = if fmt == 0x16 {
-        let hr = d3d_check_device_type(d3d9(), u(ADAPTER), u(DEV_TYPE), fmt, 0x15, u(PP + 0x20));
+        let hr = d3d_check_device_type(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), fmt, 0x15, present_parameters().windowed().read());
         if hr < 0 { 0x16 } else { 0x15 }
     } else {
         fmt
     };
-    set(PP + 8, bb);
-    set(PP + 0x24, 1);
-    set(Z_DEPTH, format_depth(bb));
+    present_parameters().back_buffer_format().write(bb);
+    present_parameters().enable_auto_depth_stencil().write(1);
+    Z_BUFFER_DEPTH.set(format_depth(bb));
     let fits = |ds: u32| {
-        d3d_check_device_format(d3d9(), u(ADAPTER), u(DEV_TYPE), fmt, 2, 1, ds) == 0
-            && d3d_check_depth_stencil_match(d3d9(), u(ADAPTER), u(DEV_TYPE), fmt, u(PP + 8), ds) == 0
+        d3d_check_device_format(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), fmt, 2, 1, ds) == 0
+            && d3d_check_depth_stencil_match(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), fmt, present_parameters().back_buffer_format().read(), ds) == 0
     };
-    if u(Z_DEPTH) == 32 {
+    if Z_BUFFER_DEPTH.get() == 32 {
         if fits(0x4B) {
-            set(PP + 0x28, 0x4B);
-            set(STENCIL, 1);
+            present_parameters().auto_depth_stencil_format().write(0x4B);
+            HAS_STENCIL_BUFFER.set(1);
         } else if fits(0x4F) {
-            set(PP + 0x28, 0x4F);
-            set(STENCIL, 1);
+            present_parameters().auto_depth_stencil_format().write(0x4F);
+            HAS_STENCIL_BUFFER.set(1);
         } else if fits(0x47) {
-            set(PP + 0x28, 0x47);
-            set(STENCIL, 0);
+            present_parameters().auto_depth_stencil_format().write(0x47);
+            HAS_STENCIL_BUFFER.set(0);
         } else if fits(0x4D) {
-            set(PP + 0x28, 0x4D);
-            set(STENCIL, 0);
+            present_parameters().auto_depth_stencil_format().write(0x4D);
+            HAS_STENCIL_BUFFER.set(0);
         } else {
-            set(Z_DEPTH, 16);
+            Z_BUFFER_DEPTH.set(16);
         }
     }
-    if u(Z_DEPTH) == 16 {
+    if Z_BUFFER_DEPTH.get() == 16 {
         if fits(0x49) {
-            set(PP + 0x28, 0x49);
-            set(STENCIL, 1);
+            present_parameters().auto_depth_stencil_format().write(0x49);
+            HAS_STENCIL_BUFFER.set(1);
         } else {
-            set(PP + 0x28, 0x50);
-            set(STENCIL, 0);
+            present_parameters().auto_depth_stencil_format().write(0x50);
+            HAS_STENCIL_BUFFER.set(0);
         }
     }
-    set(PP + 0x10, 0);
-    set(PP + 0x14, 0);
-    if u(MS + 4) <= 1 && u(MS + 0xC) <= 1 {
+    present_parameters().multi_sample_type().write(0);
+    present_parameters().multi_sample_quality().write(0);
+    if SELECTED_MULTISAMPLING_LEVELS.get() <= 1 && SELECTED_MULTISAMPLING_LEVELS_NON_MASK.get() <= 1 {
         return;
     }
     let mut q: u32 = 0;
     let qp = GPtr::from_raw(&mut q).addr() as u32;
-    let hr = d3d_check_multisample(d3d9(), u(ADAPTER), u(DEV_TYPE), u(PP + 8), u(PP + 0x20), u(MS + 4), qp);
+    let hr = d3d_check_multisample(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), present_parameters().back_buffer_format().read(), present_parameters().windowed().read(), SELECTED_MULTISAMPLING_LEVELS.get(), qp);
     if hr >= 0 && q != 0 {
-        set(PP + 0x10, u(MS + 4));
-        set(PP + 0x14, q - 1);
-        if u(PP + 0x10) != 0 {
-            set(PP + 0x18, 1);
+        present_parameters().multi_sample_type().write(SELECTED_MULTISAMPLING_LEVELS.get());
+        present_parameters().multi_sample_quality().write(q - 1);
+        if present_parameters().multi_sample_type().read() != 0 {
+            present_parameters().swap_effect().write(1);
         }
         return;
     }
     q = 0;
-    let hr = d3d_check_multisample(d3d9(), u(ADAPTER), u(DEV_TYPE), u(PP + 8), u(PP + 0x20), 1, qp);
+    let hr = d3d_check_multisample(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), present_parameters().back_buffer_format().read(), present_parameters().windowed().read(), 1, qp);
     if hr < 0 || q == 0 {
-        if u(PP + 0x10) != 0 {
-            set(PP + 0x18, 1);
+        if present_parameters().multi_sample_type().read() != 0 {
+            present_parameters().swap_effect().write(1);
         }
         return;
     }
     let cap = q - 1;
-    let mut lv = u(MS + 0xC).wrapping_sub(2);
+    let mut lv = SELECTED_MULTISAMPLING_LEVELS_NON_MASK.get().wrapping_sub(2);
     if lv > cap {
         lv = cap;
     }
-    set(PP + 0x10, 1);
-    set(PP + 0x18, 1);
-    set(PP + 0x14, lv);
+    present_parameters().multi_sample_type().write(1);
+    present_parameters().swap_effect().write(1);
+    present_parameters().multi_sample_quality().write(lv);
 }
 
 /// `FUN_007f6b00()` (0x7F6B00): the FVF / declaration / shader / index caches (0x8E2440..0x8E2450)
@@ -452,13 +529,13 @@ pub fn set_present_parameters(mode: u32, flags: u32, format: u32) {
 #[hook(addr = 0x7F6B00, conv = cdecl, name = "FUN_007f6b00", expect = "83 C9 FF 33 D2",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn reset_caches() {
-    for a in [0x8E2440, 0x8E2444, 0x8E2448, 0x8E244C, 0x8E2450] {
-        set(a, 0xFFFF_FFFF);
+    for c in [&LAST_FVF, &LAST_VERTEX_DECLARATION, &LAST_VERTEX_SHADER, &LAST_PIXEL_SHADER, &LAST_INDEX_BUFFER] {
+        c.set(0xFFFF_FFFF);
     }
     for i in 0..4 {
-        set(0xC97BD8 + 0x10 * i, 0xFFFF_FFFF);
-        set(0xC97BDC + 0x10 * i, 0);
-        set(0xC97BE0 + 0x10 * i, 0);
+        last_stream(i).vertex_buffer().write(0xFFFF_FFFF);
+        last_stream(i).offset().write(0);
+        last_stream(i).stride().write(0);
     }
 }
 
@@ -469,27 +546,27 @@ pub fn reset_caches() {
 #[hook(addr = 0x7F6B40, conv = cdecl, name = "FUN_007f6b40", expect = "8B 0D 80 80 C9 00 56 57",
        route = "L2", hazards = "heap-writes", recs = "boot")]
 pub fn reset_transform_cache() {
-    set(0xC97C68, 0);
-    if u(0xC98080) != 0 {
+    WORLD_IS_IDENTITY.set(0);
+    if TRANSFORM_FREELIST.get() != 0 {
         for i in 0..0x104 {
-            let c = u(0xC97C70 + 4 * i);
+            let c = transform(i).read();
             if c != 0 {
-                rw_memory_free(p8(u(0xC98080)), p8(c));
-                set(0xC97C70 + 4 * i, 0);
+                rw_memory_free(p8(TRANSFORM_FREELIST.get()), p8(c));
+                transform(i).write(0);
             }
         }
-        freelist_purge(p8(u(0xC98080)));
+        freelist_purge(p8(TRANSFORM_FREELIST.get()));
     } else {
         let fl = freelist_create(0x40, 0xF, 0x10, 0x30411);
-        set(0xC98080, fl.addr() as u32);
+        TRANSFORM_FREELIST.set(fl.addr() as u32);
         for i in 0..0x104 {
-            set(0xC97C70 + 4 * i, 0);
+            transform(i).write(0);
         }
     }
-    let world = rw_memory_alloc(p8(u(0xC98080)), 0x30411);
-    set(0xC98070, world.addr() as u32);
+    let world = rw_memory_alloc(p8(TRANSFORM_FREELIST.get()), 0x30411);
+    transform(WORLD).write(world.addr() as u32);
     for i in 0..16 {
-        wr::<u32>(world, 4 * i, u(IDENTITY + 4 * i as usize));
+        wr::<u32>(world, 4 * i, IDENTITY_MATRIX.place::<Array<Field<u32>, 16>>().at(i as usize).read());
     }
 }
 
@@ -504,29 +581,29 @@ pub fn reset_transform_cache() {
        route = "L3-only", hazards = "heap-writes", recs = "boot",
        note = "runs at shutdown only; releases the device")]
 pub fn device_stop() -> u32 {
-    set(STARTED, 0);
-    if u(MODES) != 0 {
-        rw_free(p8(u(MODES)));
-        set(MODES, 0);
-        set(NUM_MODES, 0);
+    SYSTEM_STARTED.set(0);
+    if DISPLAY_MODES.get() != 0 {
+        rw_free(p8(DISPLAY_MODES.get()));
+        DISPLAY_MODES.set(0);
+        NUM_DISPLAY_MODES.set(0);
     }
     processor_release_call();
-    if u(CPU_SSE) != 0 {
+    if CPU_SSE.get() != 0 {
         game_fpu::ldmxcsr(game_fpu::stmxcsr() & 0xFFFF_7FFF);
     }
     for i in 0..0x104 {
-        let c = u(0xC97C70 + 4 * i);
+        let c = transform(i).read();
         if c != 0 {
-            rw_memory_free(p8(u(0xC98080)), p8(c));
-            set(0xC97C70 + 4 * i, 0);
+            rw_memory_free(p8(TRANSFORM_FREELIST.get()), p8(c));
+            transform(i).write(0);
         }
     }
-    freelist_destroy(p8(u(0xC98080)));
-    set(0xC98080, 0);
-    set(0xC98084, 0);
-    if u(0xC98088) != 0 {
-        rw_free(p8(u(0xC98088)));
-        set(0xC98088, 0);
+    freelist_destroy(p8(TRANSFORM_FREELIST.get()));
+    TRANSFORM_FREELIST.set(0);
+    NUM_LIGHTS.set(0);
+    if LIGHTS.get() != 0 {
+        rw_free(p8(LIGHTS.get()));
+        LIGHTS.set(0);
     }
     for s in 0..8 {
         dev_set_texture(device(), s, 0);
@@ -539,28 +616,27 @@ pub fn device_stop() -> u32 {
     dev_set_vertex_declaration(device(), 0);
     dev_set_vertex_shader(device(), 0);
     let mut i: u32 = 0;
-    while i < u(0xC97C58) {
-        let e = 0xC * i as usize;
-        if u(u(0xC97C60) as usize + e) != 0 {
-            while release(p8(u(u(0xC97C60) as usize + e))) != 0 {}
+    while i < NUM_VERTEX_DECLARATIONS.get() {
+        if decl_entry(i).vertex_declaration().read() != 0 {
+            while release(p8(decl_entry(i).vertex_declaration().read())) != 0 {}
         }
-        let elems = u(u(0xC97C60) as usize + e + 8);
+        let elems = decl_entry(i).elements().read();
         if elems != 0 {
             rw_free(p8(elems));
         }
         i += 1;
     }
-    if u(0xC97C60) != 0 {
-        rw_free(p8(u(0xC97C60)));
-        set(0xC97C60, 0);
+    if VERTEX_DECLARATIONS.get() != 0 {
+        rw_free(p8(VERTEX_DECLARATIONS.get()));
+        VERTEX_DECLARATIONS.set(0);
     }
-    set(0xC97C58, 0);
-    set(0xC97C5C, 0);
+    NUM_VERTEX_DECLARATIONS.set(0);
+    MAX_VERTEX_DECLARATIONS.set(0);
     raster_close();
     vertex_buffer_manager_close();
     im2d_render_close();
     release(device());
-    set(DEVICE, 0);
+    RW_D3D9_DEVICE.set(GPtr::NULL);
     1
 }
 
@@ -600,21 +676,20 @@ pub fn release_video_memory() -> u32 {
     dev_set_pixel_shader(device(), 0);
     dev_set_vertex_declaration(device(), 0);
     dev_set_vertex_shader(device(), 0);
-    let rt = u(RENDER_SURFACE);
-    if u(0xC98090) != rt {
-        set(0xC98090, rt);
+    let rt = RENDER_SURFACE.get();
+    if render_target(0).read() != rt {
+        render_target(0).write(rt);
         dev_set_render_target(device(), 0, rt);
     }
     for i in 1..4u32 {
-        let a = 0xC98090 + 4 * i as usize;
-        if u(a) != 0 {
-            set(a, 0);
+        if render_target(i).read() != 0 {
+            render_target(i).write(0);
             dev_set_render_target(device(), i, 0);
         }
     }
-    let ds = u(DEPTH_SURFACE);
-    if u(0xC9808C) != ds {
-        set(0xC9808C, ds);
+    let ds = DEPTH_STENCIL_SURFACE.get();
+    if CURRENT_DEPTH_STENCIL.get() != ds {
+        CURRENT_DEPTH_STENCIL.set(ds);
         dev_set_depth_stencil_surface(device(), ds);
     }
     im2d_render_close();
@@ -627,10 +702,10 @@ pub fn release_video_memory() -> u32 {
 
 /// Sums the adapter's mode counts of the three list formats into 0xC9BEE0.
 fn count_modes() {
-    set(TOTAL_MODES, 0);
+    adapter_information().mode_count().write(0);
     for fi in 0..3 {
-        let n = d3d_get_adapter_mode_count(d3d9(), u(ADAPTER), u(MODE_FORMATS + 4 * fi));
-        set(TOTAL_MODES, u(TOTAL_MODES).wrapping_add(n));
+        let n = d3d_get_adapter_mode_count(d3d9(), ADAPTER_INDEX.get(), mode_format(fi));
+        adapter_information().mode_count().write(adapter_information().mode_count().read().wrapping_add(n));
     }
 }
 
@@ -662,175 +737,175 @@ pub fn d3d9_system(request: u32, out: GPtr<u8>, inout: GPtr<u8>, n: i32) -> u32 
     let o = |i: i32| out.cast::<u32>().wrapping_index(i);
     match request {
         0 => {
-            set(WINDOW, inout.cast::<u32>().read());
+            WINDOW_HANDLE.set(inout.cast::<u32>().read());
             let d = direct3d_create9(0x1F);
-            set(D3D9, d);
+            DIRECT3D_OBJECT.set(d);
             if d == 0 {
                 return 0;
             }
-            rw_strcpy(p8(0xC9BCE0), p8(0x8E2510));
+            rw_strcpy(adapter_information().name().ptr(), SUBSYSTEM_NAME.ptr().cast());
             let count = d3d_get_adapter_count(d3d9());
-            set(ADAPTER, 0);
-            set(DEV_TYPE, 1);
+            ADAPTER_INDEX.set(0);
+            ADAPTER_TYPE.set(1);
             let mut ok = false;
             if count > 0 {
                 loop {
-                    if d3d_get_device_caps(d3d9(), u(ADAPTER), u(DEV_TYPE), CAPS as u32) >= 0 {
-                        ok = u(ADAPTER) < count;
+                    if d3d_get_device_caps(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), a32(device_caps().ptr())) >= 0 {
+                        ok = ADAPTER_INDEX.get() < count;
                         break;
                     }
-                    set(ADAPTER, u(ADAPTER).wrapping_add(1));
-                    if u(ADAPTER) >= count {
+                    ADAPTER_INDEX.set(ADAPTER_INDEX.get().wrapping_add(1));
+                    if ADAPTER_INDEX.get() >= count {
                         break;
                     }
                 }
             }
             if !ok {
                 release(d3d9());
-                set(D3D9, 0);
+                DIRECT3D_OBJECT.set(0);
                 return 0;
             }
             count_modes();
-            d3d_get_adapter_display_mode(d3d9(), u(ADAPTER), MODE as u32);
-            let f = u(MODE + 0xC);
-            set(MODE_DEPTH, format_depth(f));
-            set(MODE_FLAGS, 0);
-            set(DESKTOP, u(MODE));
-            set(DESKTOP + 4, u(MODE + 4));
-            set(DESKTOP + 8, u(MODE + 8));
-            set(DESKTOP + 0xC, f);
-            set(MODE_CUR, 0);
+            d3d_get_adapter_display_mode(d3d9(), ADAPTER_INDEX.get(), a32(adapter_information().mode().ptr()));
+            let f = adapter_information().mode().format().read();
+            adapter_information().display_depth().write(format_depth(f));
+            adapter_information().flags().write(0);
+            desktop_mode().width().write(adapter_information().mode().width().read());
+            desktop_mode().height().write(adapter_information().mode().height().read());
+            desktop_mode().refresh_rate().write(adapter_information().mode().refresh_rate().read());
+            desktop_mode().format().write(f);
+            CURRENT_MODE_INDEX.set(0);
             multisample_probe_call();
-            set(CPU_MMX, mmx_call());
-            set(CPU_SSE, sse_call());
-            set(CPU_SSE2, sse2_call());
-            set(CPU_3DNOW, amd_3dnow_call());
+            CPU_MMX.set(mmx_call());
+            CPU_SSE.set(sse_call());
+            CPU_SSE2.set(sse2_call());
+            CPU_3DNOW.set(amd_3dnow_call());
             1
         }
         1 => {
-            if u(MODES) != 0 {
-                rw_free(p8(u(MODES)));
-                set(MODES, 0);
-                set(NUM_MODES, 0);
+            if DISPLAY_MODES.get() != 0 {
+                rw_free(p8(DISPLAY_MODES.get()));
+                DISPLAY_MODES.set(0);
+                NUM_DISPLAY_MODES.set(0);
             }
-            if u(D3D9) != 0 {
+            if DIRECT3D_OBJECT.get() != 0 {
                 release(d3d9());
-                set(D3D9, 0);
+                DIRECT3D_OBJECT.set(0);
             }
             1
         }
         2 => {
             let mut dm = [0u32; 4];
-            d3d_get_adapter_display_mode(d3d9(), u(ADAPTER), GPtr::from_raw(dm.as_mut_ptr()).addr() as u32);
+            d3d_get_adapter_display_mode(d3d9(), ADAPTER_INDEX.get(), GPtr::from_raw(dm.as_mut_ptr()).addr() as u32);
             for i in 0..14 {
-                set(PP + 4 * i, 0);
+                present_parameters_word(i).write(0);
             }
-            set_present_parameters_call(MODE as u32, u(MODE_FLAGS), dm[3]);
-            set(PP + 0x1C, u(WINDOW));
-            d3d_get_device_caps(d3d9(), u(ADAPTER), u(DEV_TYPE), CAPS as u32);
-            set(PP + 0x2C, 0);
-            let mut flags: u32 = if u(MULTITHREAD) != 0 { 4 } else { 0 };
-            let dev_caps = u(CAPS + 0x1C);
-            if u(SOFTWARE_VP) != 0 {
+            set_present_parameters_call(a32(adapter_information().mode().ptr()), adapter_information().flags().read(), dm[3]);
+            present_parameters().device_window().write(WINDOW_HANDLE.get());
+            d3d_get_device_caps(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), a32(device_caps().ptr()));
+            present_parameters().flags().write(0);
+            let mut flags: u32 = if MULTITHREAD_SAFE.get() != 0 { 4 } else { 0 };
+            let dev_caps = device_caps().dev_caps().read();
+            if SOFTWARE_VERTEX_PROCESSING.get() != 0 {
                 flags |= 0x20;
-                set(CAPS + 0x1C, dev_caps & 0xFFFE_FFFF);
-                set(CAPS + 0xEC, 0);
+                device_caps().dev_caps().write(dev_caps & 0xFFFE_FFFF);
+                device_caps().decl_types().write(0);
             } else if dev_caps & 0x1_0000 != 0 {
                 flags |= if dev_caps & 0x10_0000 != 0 { 0x50 } else { 0x40 };
             } else {
                 flags |= 0x20;
             }
-            let hr = d3d_create_device(d3d9(), u(ADAPTER), u(DEV_TYPE), u(WINDOW), flags, PP as u32, DEVICE as u32);
+            let hr = d3d_create_device(d3d9(), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), WINDOW_HANDLE.get(), flags, a32(present_parameters().ptr()), a32(RW_D3D9_DEVICE.ptr().cast::<u8>()));
             if hr < 0 {
-                set(STARTED, 0);
+                SYSTEM_STARTED.set(0);
                 return 0;
             }
-            if u(WINDOW) != 0 {
+            if WINDOW_HANDLE.get() != 0 {
                 let mut rc = [0i32; 4];
-                get_client_rect(u(WINDOW), GPtr::from_raw(rc.as_mut_ptr()));
-                set(MODE, rc[2] as u32);
-                set(MODE + 4, rc[3] as u32);
+                get_client_rect(WINDOW_HANDLE.get(), GPtr::from_raw(rc.as_mut_ptr()));
+                adapter_information().mode().width().write(rc[2] as u32);
+                adapter_information().mode().height().write(rc[3] as u32);
             }
-            dev_get_render_target(device(), 0, RENDER_SURFACE as u32);
-            release(p8(u(RENDER_SURFACE)));
-            dev_get_depth_stencil_surface(device(), DEPTH_SURFACE as u32);
-            release(p8(u(DEPTH_SURFACE)));
-            set(0xC9808C, 0);
-            for a in [0xC98090, 0xC98094, 0xC98098, 0xC9809C] {
-                set(a, 0);
+            dev_get_render_target(device(), 0, a32(RENDER_SURFACE.ptr().cast::<u8>()));
+            release(p8(RENDER_SURFACE.get()));
+            dev_get_depth_stencil_surface(device(), a32(DEPTH_STENCIL_SURFACE.ptr().cast::<u8>()));
+            release(p8(DEPTH_STENCIL_SURFACE.get()));
+            CURRENT_DEPTH_STENCIL.set(0);
+            for i in 0..4 {
+                render_target(i).write(0);
             }
             reset_caches_call();
             reset_transform_cache_call();
-            let lights = u(0xC98088);
-            set(0xC98084, 0);
+            let lights = LIGHTS.get();
+            NUM_LIGHTS.set(0);
             if lights != 0 {
                 rw_free(p8(lights));
-                set(0xC98088, 0);
+                LIGHTS.set(0);
             }
             video_memory_raster_list_create();
             im2d_render_open();
             render_state_open();
             vertex_buffer_manager_open();
-            set(STARTED, 1);
+            SYSTEM_STARTED.set(1);
             1
         }
         3 => device_stop_call(),
         4 => {
             for i in 0..14 {
-                o(i).write(u(0x8E2498 + 4 * i as usize));
+                o(i).write(ENGINE_DEVICE.place::<Array<Field<u32>, 14>>().at(i as usize).read());
             }
-            set(0xC9BCC4, inout.addr() as u32);
+            MEMORY_FUNCTIONS.set(inout.addr() as u32);
             1
         }
         5 => {
-            if u(MODES) == 0 {
+            if DISPLAY_MODES.get() == 0 {
                 build_mode_list_call();
             }
-            o(0).write(u(NUM_MODES));
+            o(0).write(NUM_DISPLAY_MODES.get());
             1
         }
         6 => {
-            if u(MODES) == 0 {
+            if DISPLAY_MODES.get() == 0 {
                 build_mode_list_call();
             }
-            if n < 0 || n >= u(NUM_MODES) as i32 {
+            if n < 0 || n >= NUM_DISPLAY_MODES.get() as i32 {
                 return 0;
             }
-            let e = 0x14 * n as usize;
-            o(0).write(u(u(MODES) as usize + e));
-            o(1).write(u(u(MODES) as usize + e + 4));
-            o(2).write(format_depth(u(u(MODES) as usize + e + 0xC)));
-            o(3).write(u(u(MODES) as usize + e + 0x10));
-            o(4).write(u(u(MODES) as usize + e + 8));
-            o(5).write(format_raster(u(u(MODES) as usize + e + 0xC)));
+            o(0).write(display_mode(n).mode().width().read());
+            o(1).write(display_mode(n).mode().height().read());
+            o(2).write(format_depth(display_mode(n).mode().format().read()));
+            o(3).write(display_mode(n).flags().read());
+            o(4).write(display_mode(n).mode().refresh_rate().read());
+            o(5).write(format_raster(display_mode(n).mode().format().read()));
             1
         }
         7 => {
-            if u(STARTED) != 0 || n < 0 || n >= u(NUM_MODES) as i32 {
+            if SYSTEM_STARTED.get() != 0 || n < 0 || n >= NUM_DISPLAY_MODES.get() as i32 {
                 return 0;
             }
-            set(MODE_CUR, n as u32);
-            let e = u(MODES) as usize + 0x14 * n as usize;
+            CURRENT_MODE_INDEX.set(n as u32);
+            let e = display_mode(n);
             for i in 0..4 {
-                set(MODE + 4 * i, u(e + 4 * i));
+                let word = |m: D3dDisplayMode| element::<Field<u32>>(m.ptr(), i);
+                word(adapter_information().mode()).write(word(e.mode()).read());
             }
-            set(MODE_FLAGS, u(e + 0x10));
-            set(MODE_DEPTH, format_depth(u(e + 0xC)));
+            adapter_information().flags().write(e.flags().read());
+            adapter_information().display_depth().write(format_depth(e.mode().format().read()));
             ms_probe();
             1
         }
         8 => {
-            if u(DEVICE) == 0 {
+            if RW_D3D9_DEVICE.get().is_null() {
                 return 0;
             }
-            if u(PP + 0x20) != 0 {
+            if present_parameters().windowed().read() != 0 {
                 return 1;
             }
-            show_window(u(WINDOW), if n != 0 { 9 } else { 0 });
+            show_window(WINDOW_HANDLE.get(), if n != 0 { 9 } else { 0 });
             1
         }
         0xA => {
-            o(0).write(u(MODE_CUR));
+            o(0).write(CURRENT_MODE_INDEX.get());
             1
         }
         0xB => set_standard_functions_call(out.cast(), inout.addr() as u32, n),
@@ -850,25 +925,25 @@ pub fn d3d9_system(request: u32, out: GPtr<u8>, inout: GPtr<u8>, n: i32) -> u32 
             1
         }
         0xF => {
-            o(0).write(u(ADAPTER));
+            o(0).write(ADAPTER_INDEX.get());
             1
         }
         0x10 => {
-            set(ADAPTER, n as u32);
+            ADAPTER_INDEX.set(n as u32);
             count_modes();
-            d3d_get_adapter_display_mode(d3d9(), u(ADAPTER), MODE as u32);
+            d3d_get_adapter_display_mode(d3d9(), ADAPTER_INDEX.get(), a32(adapter_information().mode().ptr()));
             build_mode_list_call();
             ms_probe();
             1
         }
         0x11 => {
             processor_initialize_call();
-            if u(CPU_SSE) != 0 {
+            if CPU_SSE.get() != 0 {
                 game_fpu::ldmxcsr(game_fpu::stmxcsr() | 0x8000);
             }
             matrix_set_mult_fn(X87_MATRIX_MULTIPLY);
-            if u(CPU_SSE) != 0 {
-                if u(CPU_SSE2) != 0 && u(CPU_3DNOW) == 0 {
+            if CPU_SSE.get() != 0 {
+                if CPU_SSE2.get() != 0 && CPU_3DNOW.get() == 0 {
                     vector_set_mult_fn(0x80D570, 0x80D440, 0x80D600, 0x80D4E0);
                 } else {
                     vector_set_mult_fn(0x80D280, 0x80D070, 0x80D370, 0x80D180);
@@ -879,7 +954,7 @@ pub fn d3d9_system(request: u32, out: GPtr<u8>, inout: GPtr<u8>, n: i32) -> u32 
             1
         }
         0x13 => {
-            let (w, h) = (u(CAPS + 0x58), u(CAPS + 0x5C));
+            let (w, h) = (device_caps().max_texture_width().read(), device_caps().max_texture_height().read());
             o(0).write(if w >= h { w } else { h });
             1
         }
@@ -931,6 +1006,10 @@ pub fn amd_3dnow_supported() -> u32 {
     }
 }
 
+fn control_word_low() -> Field<u16> {
+    Field::at(FPU_CONTROL_WORD.ptr().cast())
+}
+
 /// `_rwProcessorInitialize()` (0x857404): `fnstcw` into the low word of 0xCAF000, the whole dword
 /// saved to 0xCAF004, then `(dword & ~0x300) | 0x3F` (24-bit precision, exceptions masked) stored and
 /// loaded with `fldcw`. EAX is preserved.
@@ -938,11 +1017,11 @@ pub fn amd_3dnow_supported() -> u32 {
        route = "L2", hazards = "none", recs = "boot",
        note = "writes the x87 control word")]
 pub fn processor_initialize() {
-    g::<u16>(FPU_CW).write(game_fpu::fnstcw());
-    let cw = u(FPU_CW);
-    set(FPU_CW_SAVED, cw);
+    control_word_low().write(game_fpu::fnstcw());
+    let cw = FPU_CONTROL_WORD.get();
+    FPU_CONTROL_WORD_SAVED.set(cw);
     let cw = (cw & 0xFFFF_FCFF) | 0x3F;
-    set(FPU_CW, cw);
+    FPU_CONTROL_WORD.set(cw);
     game_fpu::fldcw(cw as u16);
 }
 
@@ -951,7 +1030,7 @@ pub fn processor_initialize() {
        unverified = "std4-d3d9-1-r", route = "L2", hazards = "none", recs = "boot",
        note = "writes the x87 control word")]
 pub fn processor_release() {
-    game_fpu::fldcw(g::<u16>(FPU_CW_SAVED).read());
+    game_fpu::fldcw(Field::<u16>::at(FPU_CONTROL_WORD_SAVED.ptr().cast()).read());
 }
 
 /// `_rwProcessorForceSinglePrecision()` (0x857432): `fnstcw` into the low word of 0xCAF000, the
@@ -960,9 +1039,9 @@ pub fn processor_release() {
        route = "L2", hazards = "none", recs = "boot",
        note = "writes the x87 control word")]
 pub fn processor_force_single_precision() {
-    g::<u16>(FPU_CW).write(game_fpu::fnstcw());
-    set(FPU_CW, (u(FPU_CW) & 0xFFFF_FCFF) | 0x3F);
-    game_fpu::fldcw(g::<u16>(FPU_CW).read());
+    control_word_low().write(game_fpu::fnstcw());
+    FPU_CONTROL_WORD.set((FPU_CONTROL_WORD.get() & 0xFFFF_FCFF) | 0x3F);
+    game_fpu::fldcw(control_word_low().read());
 }
 
 /// `_rwX87MatrixMultiply` (0x8572A0).
@@ -1081,7 +1160,7 @@ pub fn vertex_shader_cache_reset() {
     for a in [0xC94AFC, 0xC94B00, 0xC94B10, 0xC94B14, 0xC94B1C] {
         set(a, 2);
     }
-    let vs = u(CAPS + 0xC4) & 0xFFFF;
+    let vs = device_caps().vertex_shader_version().read() & 0xFFFF;
     set(0xC94BFC, 0xC926F8);
     set(0xC94B04, 4);
     set(0xC94B20, 4);
@@ -1089,15 +1168,15 @@ pub fn vertex_shader_cache_reset() {
     if vs >= 0x300 {
         set(0xC94C00, 0x19);
     } else if vs >= 0x200 {
-        set(0xC94C00, if (u(CAPS + 0xFC) as i32) <= 0 { 0x14 } else { 0x19 });
+        set(0xC94C00, if device_caps().vs20_dynamic_flow_control_depth().read() <= 0 { 0x14 } else { 0x19 });
     } else if vs >= 0x100 {
         set(0xC94C00, 0xA);
-        g::<u8>(CAPS + 0xEC).write(g::<u8>(CAPS + 0xEC).read() & 0xC1);
+        Field::<u8>::at(device_caps().decl_types().ptr()).write(Field::<u8>::at(device_caps().decl_types().ptr()).read() & 0xC1);
     } else {
         set(0xC94C00, 0);
         return;
     }
-    let n = u(CAPS + 0xC8);
+    let n = device_caps().max_vertex_shader_const().read();
     set(0xC94C04, if n >= 0x100 { 0x100 } else { n });
 }
 
@@ -1130,4 +1209,4 @@ pub const HOOKS: &[HookReg] = &[
 pub const NATIVES: &[NativeReg] = &[NATIVE_STANDARD_NOT_IMPLEMENTED];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = SYSTEM_GLOBALS;

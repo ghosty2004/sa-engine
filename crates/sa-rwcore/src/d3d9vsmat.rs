@@ -23,16 +23,16 @@
 //! its `color` argument slot; `_rpD3D9VertexShaderUpdateFogData` stores the fog density over its `desc`
 //! argument slot, and with fog mode 0 uploads its 4 uninitialised stack floats (here: zeros).
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
+use sa_core::view::View;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{f32_of, g, p8, rd, rw_globals, wr, x};
+use crate::d3d9sys::{ACTIVE_VIEW_PROJ_TRANSFORM, PROJ_TRANSFORM, VIEW_TRANSFORM};
 
-/// `_RwD3DDevice`.
-const D3D_DEVICE: usize = 0xC97C28;
 /// Active world matrix (`RwMatrix*`).
 const VS_WORLD: usize = 0xC94C70;
 /// Cached inverse world matrix.
@@ -51,14 +51,8 @@ const NORMAL_D3D: u32 = 0x8D7410;
 const ORTHO_D3D: u32 = 0x8D7450;
 /// Identity D3DMATRIX (.rdata).
 const IDENTITY_D3D: u32 = 0x8753D0;
-/// View D3DMATRIX.
-const VIEW_D3D: u32 = 0xC9BC80;
-/// Projection D3DMATRIX.
-const PROJ_D3D: u32 = 0x8E2458;
 /// View * projection storage.
 const VIEWPROJ_D3D: u32 = 0xC94C30;
-/// `_RwD3D9ActiveViewProjTransform`.
-const ACTIVE_VIEWPROJ: usize = 0xC97C64;
 /// Environment-map texture matrix (.rdata).
 const ENV_TEX_MATRIX: u32 = 0x875250;
 /// `rwMATRIXINTERNALIDENTITY`.
@@ -77,11 +71,9 @@ const HALF_BITS: u32 = 0x3F00_0000;
 use crate::bindings::matrix_ortho_normalize as rw_matrix_ortho_normalize;
 use crate::bindings::frame_get_ltm as rw_frame_get_ltm;
 use crate::bindings::get_render_state as rw_d3d9_get_render_state;
-use crate::bindings::rw_matrix_invert;
-use crate::bindings::rw_matrix_multiply;
-use crate::bindings::rw_inv_sqrt;
-use crate::bindings::atomic_get_world_bounding_sphere;
-use crate::bindings::rp_light_get_cone_angle;
+use crate::bindings::{
+    atomic_get_world_bounding_sphere, rp_light_get_cone_angle, rw_inv_sqrt, rw_matrix_invert, rw_matrix_multiply,
+};
 use crate::d3d9pipe::squared_distance;
 orig! {
     /// `D3DXMatrixMultiply(out, a, b)` (0x7672E1)
@@ -130,7 +122,7 @@ impl Mat {
 }
 
 fn device() -> GPtr<u8> {
-    p8(g::<u32>(D3D_DEVICE).read())
+    RW_D3D9_DEVICE.get()
 }
 
 fn world() -> GPtr<u8> {
@@ -215,11 +207,11 @@ pub fn vs_set_active_world_matrix(m: GPtr<u8>) -> u32 {
 /// [0xC97C64] is NULL; out = transpose(world * viewProj) or transpose(viewProj).
 #[hook(addr = 0x7646E0, conv = cdecl, name = "_rwD3D9VSGetComposedTransformMatrix", expect = "55 8B EC A1 64 7C C9 00")]
 pub fn vs_get_composed_transform_matrix(out: GPtr<u8>) -> GPtr<u8> {
-    let mut vp = g::<u32>(ACTIVE_VIEWPROJ).read();
+    let mut vp = ACTIVE_VIEW_PROJ_TRANSFORM.get();
     if vp == 0 {
-        d3dx_matrix_multiply(p8(VIEWPROJ_D3D), p8(VIEW_D3D), p8(PROJ_D3D));
+        d3dx_matrix_multiply(p8(VIEWPROJ_D3D), VIEW_TRANSFORM.ptr().cast::<u8>(), PROJ_TRANSFORM.ptr().cast::<u8>());
         vp = VIEWPROJ_D3D;
-        g::<u32>(ACTIVE_VIEWPROJ).write(vp);
+        ACTIVE_VIEW_PROJ_TRANSFORM.set(vp);
     }
     if g::<u32>(VS_WORLD).read() != 0 {
         d3dx_matrix_multiply_transpose(out, p8(WORLD_D3D), p8(vp))
@@ -232,9 +224,9 @@ pub fn vs_get_composed_transform_matrix(out: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x764730, conv = cdecl, name = "_rwD3D9VSGetWorldViewTransposedMatrix", expect = "55 8B EC A1 70 4C C9 00")]
 pub fn vs_get_world_view_transposed_matrix(out: GPtr<u8>) -> GPtr<u8> {
     if g::<u32>(VS_WORLD).read() != 0 {
-        d3dx_matrix_multiply_transpose(out, p8(WORLD_D3D), p8(VIEW_D3D))
+        d3dx_matrix_multiply_transpose(out, p8(WORLD_D3D), VIEW_TRANSFORM.ptr().cast::<u8>())
     } else {
-        d3dx_matrix_transpose(out, p8(VIEW_D3D))
+        d3dx_matrix_transpose(out, VIEW_TRANSFORM.ptr().cast::<u8>())
     }
 }
 
@@ -244,11 +236,11 @@ pub fn vs_get_world_view_transposed_matrix(out: GPtr<u8>) -> GPtr<u8> {
 pub fn vs_get_world_view_matrix(out: GPtr<u8>) -> u32 {
     let w = world();
     if !w.is_null() {
-        let r = rw_matrix_multiply(out, w, p8(VIEW_D3D));
+        let r = rw_matrix_multiply(out, w, VIEW_TRANSFORM.ptr().cast::<u8>());
         fix_w_column(out);
         r.addr() as u32
     } else {
-        copy16(out, p8(VIEW_D3D));
+        copy16(out, VIEW_TRANSFORM.ptr().cast::<u8>());
         0
     }
 }
@@ -353,10 +345,10 @@ pub fn vs_get_world_view_multiply_transpose_matrix(out: GPtr<u8>, m: GPtr<u8>) -
     let w = world();
     let (mut l0, mut l1) = (Mat::new(), Mat::new());
     if world_not_identity(w) {
-        rw_matrix_multiply(l1.p(), w, p8(VIEW_D3D));
+        rw_matrix_multiply(l1.p(), w, VIEW_TRANSFORM.ptr().cast::<u8>());
         rw_matrix_multiply(l0.p(), l1.p(), m);
     } else {
-        rw_matrix_multiply(l0.p(), p8(VIEW_D3D), m);
+        rw_matrix_multiply(l0.p(), VIEW_TRANSFORM.ptr().cast::<u8>(), m);
     }
     let p = l0.p();
     wr::<u32>(p, 0x3C, ONE_BITS);
@@ -392,10 +384,10 @@ pub fn vs_get_world_normalized_view_multiply_transpose_matrix(out: GPtr<u8>, m: 
     let (mut l0, mut l1) = (Mat::new(), Mat::new());
     if world_not_identity(w) {
         let wm = if is_orthonormal(w) { w } else { ortho_cache(w) };
-        rw_matrix_multiply(l1.p(), wm, p8(VIEW_D3D));
+        rw_matrix_multiply(l1.p(), wm, VIEW_TRANSFORM.ptr().cast::<u8>());
         rw_matrix_multiply(l0.p(), l1.p(), m);
     } else {
-        rw_matrix_multiply(l0.p(), p8(VIEW_D3D), m);
+        rw_matrix_multiply(l0.p(), VIEW_TRANSFORM.ptr().cast::<u8>(), m);
     }
     let p = l0.p();
     wr::<u32>(p, 0x3C, ONE_BITS);
@@ -424,7 +416,7 @@ pub fn vs_get_world_normalized_transpose_matrix(out: GPtr<u8>) -> u32 {
 /// `_rwD3D9VSGetProjectionTransposedMatrix(out)` (0x764D20): transpose(projection).
 #[hook(addr = 0x764D20, conv = cdecl, name = "_rwD3D9VSGetProjectionTransposedMatrix", expect = "8B 44 24 04 68 58 24 8E 00")]
 pub fn vs_get_projection_transposed_matrix(out: GPtr<u8>) -> GPtr<u8> {
-    d3dx_matrix_transpose(out, p8(PROJ_D3D))
+    d3dx_matrix_transpose(out, PROJ_TRANSFORM.ptr().cast::<u8>())
 }
 
 /// `_rwD3D9VSGetNormalInLocalSpace(v, out)` (0x764D30): the normal matrix (cached; identity for no or an

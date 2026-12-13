@@ -7,9 +7,12 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 
 use crate::bindings::{flush_cache, read_int32, rp_skin_geometry_set_skin};
-use crate::common::{g, rd, rw_error_set, rw_error1, rw_memory_alloc, wr, RwError};
+use crate::common::{RwError, g, rd, rw_error1, rw_error_set, rw_memory_alloc, wr};
+use crate::d3d9dev::{
+    LAST_PIXEL_SHADER, LAST_VERTEX_SHADER, dev_draw_indexed_primitive, dev_draw_primitive, dev_set_pixel_shader,
+    dev_set_vertex_shader,
+};
 use sa_math::x87::X87;
-use crate::d3d9dev::{dev_draw_indexed_primitive, dev_draw_primitive, dev_set_pixel_shader, dev_set_vertex_shader};
 use crate::d3d9state::device;
 use sa_core::bindings::rw_stream_find_chunk_call;
 
@@ -61,14 +64,14 @@ pub fn skin_geometry_native_read(stream: GPtr<u8>, object: GPtr<u8>) -> GPtr<u8>
 #[hook(addr = 0x812C90, conv = cdecl, name = "FUN_00812c90", expect = "A1 4C 24 8E 00 85 C0",
        route = "L2", hazards = "none")]
 pub fn matfx_d3d9_draw_mesh(header: GPtr<u8>, mesh: GPtr<u8>) -> i32 {
-    if g::<u32>(0x8E_244C).read() != 0 {
+    if LAST_PIXEL_SHADER.get() != 0 {
         let dev = device();
-        g::<u32>(0x8E_244C).write(0);
+        LAST_PIXEL_SHADER.set(0);
         dev_set_pixel_shader(dev, 0);
     }
     let vs = rd::<u32>(mesh, 0x10);
-    if g::<u32>(0x8E_2448).read() != vs {
-        g::<u32>(0x8E_2448).write(vs);
+    if LAST_VERTEX_SHADER.get() != vs {
+        LAST_VERTEX_SHADER.set(vs);
         dev_set_vertex_shader(device(), rd(mesh, 0x10));
     }
     flush_draw_mesh(header, mesh)

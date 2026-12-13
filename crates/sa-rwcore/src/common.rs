@@ -3,7 +3,7 @@
 
 use sa_core::mem::{GPtr, GameData, Global};
 use sa_core::orig;
-use sa_core::view::Field;
+use sa_core::view::{Field, Place};
 use sa_core::views::RwObjectHasFrame;
 
 use crate::views::RwGlobals;
@@ -64,6 +64,13 @@ impl PluginOffset for &Global<i32> {
 pub fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
     let off = offset_global.offset();
     p8(g::<u32>(RW_ENGINE_INSTANCE).read().wrapping_add(off))
+}
+
+/// Element `i` of an array at `base`, its address computed as an integer (`base + i * size`) the way the
+/// original indexes the driver's fixed arrays; LLVM keeps the per-element accesses of a loop over it.
+#[inline(always)]
+pub fn element<P: Place>(base: GPtr<u8>, i: usize) -> P {
+    P::at(GPtr::from_addr(base.addr().wrapping_add(i.wrapping_mul(P::SIZE))))
 }
 
 /// A pointer field's dword, for the original's plain moves of it.

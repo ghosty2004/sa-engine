@@ -2,31 +2,30 @@
 //! docs/arch/rw-port.md, PORT-RW-5). Ported from the 1.0 US bytes.
 
 use sa_core::abi::HookReg;
+use sa_core::field::addr32 as a32;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, wr};
+use crate::common::{g, p8, rd, word, wr};
+use crate::d3d9dev::{CURRENT_DEPTH_STENCIL, NUM_LIGHTS, RESTORE_DEVICE_CALLBACK, light_entry, render_target};
 use crate::d3d9state::device;
+use crate::d3d9sys::{
+    ACTIVE_VIEW_PROJ_TRANSFORM, ADAPTER_INDEX, ADAPTER_TYPE, CURRENT_CAMERA, CURRENT_MODE_INDEX, DEPTH_STENCIL_SURFACE,
+    DIRECT3D_OBJECT, DISPLAY_MODES, HAS_STENCIL_BUFFER, INSIDE_SCENE, MAX_MULTISAMPLING_LEVELS,
+    MAX_MULTISAMPLING_LEVELS_NON_MASK, NEED_TO_COPY_FROM_BACK_BUFFER, NUM_DISPLAY_MODES, PROJ_TRANSFORM, RENDER_SURFACE,
+    SELECTED_MULTISAMPLING_LEVELS, SELECTED_MULTISAMPLING_LEVELS_NON_MASK, STENCIL_CLEAR_VALUE, SYSTEM_STARTED,
+    VIEW_TRANSFORM, WINDOW_HANDLE, adapter_information, desktop_mode, device_caps, present_parameters,
+    present_parameters_word,
+};
+use crate::views::{D3dMatrix, RwCamera};
 
-/// The camera being updated (set by begin update, cleared by end update).
-const CURRENT_CAMERA: usize = 0xC9BCC0;
-/// `D3D9RasterExtOffset`: the raster plugin's extension offset.
-const RASTER_EXT_OFFSET: usize = 0xB4E9E0;
-/// The back-buffer surface StretchRect copies from.
-const RENDER_SURFACE: usize = 0xC97C30;
-/// Set when a camera texture must receive the frame at end update.
-const NEED_COPY: usize = 0xC97C34;
 orig! {
     /// `IDirect3D9::CheckDeviceMultiSampleType(adapter, type, format, windowed, samples, quality*)` (+0x2C)
     fn d3d_check_multisample(d3d: GPtr<u8>, adapter: u32, dev_type: u32, format: u32, windowed: u32, samples: u32, quality: u32) -> i32
         = stdcall vslot 0x2C => unported;
 }
 
-/// The multisampling globals: maximum level, quality scale, current level, current quality.
-const MS_MAX: usize = 0x8E242C;
-const MS_QUALITY_SCALE: usize = 0x8E2434;
-const MS_LEVELS: usize = 0x8E2430;
-const MS_QUALITY: usize = 0x8E2438;
 
 /// `RwD3D9ChangeMultiSamplingLevels(int32 levels)` (0x7F8A90, cdecl). Nothing (1) before the mode list
 /// exists or when the level is unchanged. Saves the present parameters and the level / quality, clamps the
@@ -41,43 +40,43 @@ const MS_QUALITY: usize = 0x8E2438;
        route = "L3-only", hazards = "none", recs = "menus-hud",
        note = "device reset (OS effects); not double-runnable")]
 pub fn change_multisampling_levels(levels: u32) -> u32 {
-    if g::<u32>(VIDEO_MODES_READY).read() == 0 || g::<u32>(MS_LEVELS).read() == levels {
+    if SYSTEM_STARTED.get() == 0 || SELECTED_MULTISAMPLING_LEVELS.get() == levels {
         return 1;
     }
     let mut saved = [0u32; 0xE];
     for (k, v) in saved.iter_mut().enumerate() {
-        *v = g::<u32>(PRESENT_PARAMS as usize + k * 4).read();
+        *v = present_parameters_word(k).read();
     }
-    let old_levels = g::<u32>(MS_LEVELS).read();
-    let old_quality = g::<u32>(MS_QUALITY).read();
-    let max = g::<u32>(MS_MAX).read();
+    let old_levels = SELECTED_MULTISAMPLING_LEVELS.get();
+    let old_quality = SELECTED_MULTISAMPLING_LEVELS_NON_MASK.get();
+    let max = MAX_MULTISAMPLING_LEVELS.get();
     let clamped = if levels > max { max } else { levels };
-    g::<u32>(MS_LEVELS).write(clamped);
+    SELECTED_MULTISAMPLING_LEVELS.set(clamped);
     let quality = if clamped < 2 {
-        g::<u32>(MS_LEVELS).write(1);
+        SELECTED_MULTISAMPLING_LEVELS.set(1);
         1
     } else {
         loop {
-            let windowed = !g::<u32>(0xC9BEF8).read() & 1;
-            let d3d = p8(g::<u32>(0xC97C20).read());
-            let hr = d3d_check_multisample(d3d, g::<u32>(0xC97C24).read(), g::<u32>(0x8E2428).read(),
-                g::<u32>(0xC9BEF0).read(), windowed, g::<u32>(MS_LEVELS).read(), 0);
+            let windowed = !adapter_information().flags().read() & 1;
+            let d3d = p8(DIRECT3D_OBJECT.get());
+            let hr = d3d_check_multisample(d3d, ADAPTER_INDEX.get(), ADAPTER_TYPE.get(),
+                adapter_information().mode().format().read(), windowed, SELECTED_MULTISAMPLING_LEVELS.get(), 0);
             if hr >= 0 {
                 break;
             }
-            let l = g::<u32>(MS_LEVELS).read().wrapping_sub(1);
-            g::<u32>(MS_LEVELS).write(l);
+            let l = SELECTED_MULTISAMPLING_LEVELS.get().wrapping_sub(1);
+            SELECTED_MULTISAMPLING_LEVELS.set(l);
             if l < 2 {
                 break;
             }
         }
-        g::<u32>(MS_QUALITY_SCALE).read().wrapping_mul(clamped) / max
+        MAX_MULTISAMPLING_LEVELS_NON_MASK.get().wrapping_mul(clamped) / max
     };
-    g::<u32>(MS_QUALITY).write(quality);
+    SELECTED_MULTISAMPLING_LEVELS_NON_MASK.set(quality);
     release_video_memory();
     dev_test_cooperative_level(device());
-    set_present_parameters(MODE_WIDTH as u32, g::<u32>(0xC9BEF8).read(), g::<u32>(ADAPTER_CREATE_FLAGS).read());
-    if dev_reset(device(), PRESENT_PARAMS) >= 0 {
+    set_present_parameters(a32(adapter_information().mode().ptr()), adapter_information().flags().read(), desktop_mode().format().read());
+    if dev_reset(device(), a32(present_parameters().ptr())) >= 0 {
         let ok = after_reset();
         rcb();
         if ok {
@@ -86,11 +85,11 @@ pub fn change_multisampling_levels(levels: u32) -> u32 {
         release_video_memory();
     }
     for (k, v) in saved.iter().enumerate() {
-        g::<u32>(PRESENT_PARAMS as usize + k * 4).write(*v);
+        present_parameters_word(k).write(*v);
     }
-    g::<u32>(MS_LEVELS).write(old_levels);
-    g::<u32>(MS_QUALITY).write(old_quality);
-    if dev_reset(device(), PRESENT_PARAMS) < 0 {
+    SELECTED_MULTISAMPLING_LEVELS.set(old_levels);
+    SELECTED_MULTISAMPLING_LEVELS_NON_MASK.set(old_quality);
+    if dev_reset(device(), a32(present_parameters().ptr())) < 0 {
         return 0;
     }
     after_reset();
@@ -98,8 +97,6 @@ pub fn change_multisampling_levels(levels: u32) -> u32 {
     1
 }
 
-/// D3D9 device caps word (texture filter caps; 0x1000100 = StretchRect point filtering).
-const STRETCH_CAPS: usize = 0xC9BFF4;
 
 orig! {
     /// `IDirect3DTexture9::GetSurfaceLevel(level, surface)` (+0x48)
@@ -124,11 +121,11 @@ orig! {
 #[hook(addr = 0x7F98D0, conv = cdecl, name = "_rwD3D9CameraEndUpdate", expect = "A1 C0 BC C9 00",
        route = "L2", hazards = "uninit-locals", recs = "grove-walk")]
 pub fn camera_end_update(_out: u32, _camera: u32, _flags: u32) -> u32 {
-    let cam = p8(g::<u32>(CURRENT_CAMERA).read());
+    let cam = p8(CURRENT_CAMERA.get());
     let fb = p8(rd::<u32>(cam, 0x60));
     let parent = p8(rd::<u32>(fb, 0));
-    let ext = parent.byte_add(g::<u32>(RASTER_EXT_OFFSET).read() as i32 as isize);
-    if rd::<u32>(ext, 0x1C) == 0 && rd::<u8>(parent, 0x20) == 5 && g::<u32>(NEED_COPY).read() != 0 {
+    let ext = ext_of(parent);
+    if rd::<u32>(ext, 0x1C) == 0 && rd::<u8>(parent, 0x20) == 5 && NEED_TO_COPY_FROM_BACK_BUFFER.get() != 0 {
         let face = rd::<u8>(ext, 9);
         let tex = p8(rd::<u32>(ext, 0));
         let mut surf: u32 = 0;
@@ -145,33 +142,16 @@ pub fn camera_end_update(_out: u32, _camera: u32, _flags: u32) -> u32 {
             rd::<u32>(fb, 0xC).wrapping_add(left as u32),
             rd::<u32>(fb, 0x10).wrapping_add(top as u32),
         ];
-        let filter = (g::<u32>(STRETCH_CAPS).read() & 0x100_0100 != 0) as u32;
+        let filter = (device_caps().stretch_rect_filter_caps().read() & 0x100_0100 != 0) as u32;
         let rp: GPtr<u8> = GPtr::from_raw(rect.as_mut_ptr()).cast();
-        dev_stretch_rect(device(), g::<u32>(RENDER_SURFACE).read(), rp, surf, rp, filter);
+        dev_stretch_rect(device(), RENDER_SURFACE.get(), rp, surf, rp, filter);
         release(p8(surf));
-        g::<u32>(NEED_COPY).write(0);
+        NEED_TO_COPY_FROM_BACK_BUFFER.set(0);
     }
-    g::<u32>(CURRENT_CAMERA).write(0);
+    CURRENT_CAMERA.set(0);
     1
 }
 
-/// D3D9 present parameters (0x38 bytes; +0 back-buffer width, +4 height, +0x20 Windowed).
-const PRESENT_PARAMS: u32 = 0xC9C040;
-const VIDEO_MODES_READY: usize = 0xC97C38;
-const NUM_VIDEO_MODES: usize = 0xC97C40;
-/// Video modes, 0x14 each: width, height, refresh, format, flags.
-const VIDEO_MODES: usize = 0xC97C48;
-const CURRENT_MODE: usize = 0xC97C18;
-const WINDOW: usize = 0xC97C1C;
-const DEPTH_SURFACE: u32 = 0xC97C2C;
-const ADAPTER_CREATE_FLAGS: usize = 0xC97BD4;
-/// Light cache: count, then the array of 0x6C (D3DLIGHT9 + enable dword at +0x68).
-const NUM_LIGHTS: usize = 0xC98084;
-const LIGHTS: usize = 0xC98088;
-/// Device restore callback.
-const RESTORE_CB: usize = 0xC980B0;
-/// Engine mode globals: width, height, refresh, format, depth, flags.
-const MODE_WIDTH: usize = 0xC9BEE4;
 
 use crate::bindings::im2d_render_open;
 use crate::bindings::d3d9_im3d_render_open_call as im3d_render_open;
@@ -220,27 +200,23 @@ orig! {
 /// buffers, render states, the cached lights (`SetLight` + `LightEnable` each; the last HRESULT < 0
 /// stops), Im2D and Im3D. True when all succeeded.
 fn after_reset() -> bool {
-    dev_get_render_target(device(), 0, RENDER_SURFACE as u32);
-    release(p8(g::<u32>(RENDER_SURFACE).read()));
-    dev_get_depth_stencil_surface(device(), DEPTH_SURFACE);
-    release(p8(g::<u32>(DEPTH_SURFACE as usize).read()));
+    dev_get_render_target(device(), 0, a32(RENDER_SURFACE.ptr().cast::<u8>()));
+    release(p8(RENDER_SURFACE.get()));
+    dev_get_depth_stencil_surface(device(), a32(DEPTH_STENCIL_SURFACE.ptr().cast()));
+    release(p8(DEPTH_STENCIL_SURFACE.get()));
     if restore_video_memory_rasters() == 0 || dynamic_vertex_buffer_restore() == 0 {
         return false;
     }
     render_state_reset();
-    let n = g::<i32>(NUM_LIGHTS).read();
+    let n = NUM_LIGHTS.get() as i32;
     if n > 0 {
         let mut i: i32 = 0;
-        let mut off: u32 = 0;
         let mut hr: i32;
         loop {
-            let base = g::<u32>(LIGHTS).read();
-            dev_set_light(device(), i as u32, base.wrapping_add(off));
-            let base = g::<u32>(LIGHTS).read();
-            hr = dev_light_enable(device(), i as u32, rd::<u32>(p8(base.wrapping_add(off)), 0x68));
+            dev_set_light(device(), i as u32, a32(light_entry(i as u32).ptr()));
+            hr = dev_light_enable(device(), i as u32, light_entry(i as u32).enabled().read());
             i += 1;
-            off = off.wrapping_add(0x6C);
-            if i >= g::<i32>(NUM_LIGHTS).read() {
+            if i >= NUM_LIGHTS.get() as i32 {
                 break;
             }
         }
@@ -255,13 +231,13 @@ fn after_reset() -> bool {
 /// `SetWindowPos(hwnd, NULL, left, bottom, right - left, bottom - top, flags)` (the original passes the
 /// bottom as `y`; both callers' flags include SWP_NOMOVE, so it is ignored).
 fn fit_window(rect: &mut [i32; 4], flags: u32) {
-    let hwnd = g::<u32>(WINDOW).read();
+    let hwnd = WINDOW_HANDLE.get();
     let ex = get_window_long(hwnd, -20);
-    let menu = (get_menu(g::<u32>(WINDOW).read()) != 0) as u32;
-    let style = get_window_long(g::<u32>(WINDOW).read(), -16);
+    let menu = (get_menu(WINDOW_HANDLE.get()) != 0) as u32;
+    let style = get_window_long(WINDOW_HANDLE.get(), -16);
     adjust_window_rect_ex(GPtr::from_raw(rect.as_mut_ptr()).cast(), style, menu, ex);
     let [l, t, r, b] = *rect;
-    set_window_pos(g::<u32>(WINDOW).read(), 0, l, b, r.wrapping_sub(l), b.wrapping_sub(t), flags);
+    set_window_pos(WINDOW_HANDLE.get(), 0, l, b, r.wrapping_sub(l), b.wrapping_sub(t), flags);
 }
 
 /// `RwD3D9ChangeVideoMode(mode)` (0x7F8640). Returns 1 without doing anything before the video modes
@@ -280,31 +256,31 @@ fn fit_window(rect: &mut [i32; 4], flags: u32) {
        route = "L3-only", hazards = "none", recs = "menus-hud",
        note = "device reset and window changes (OS effects); not double-runnable")]
 pub fn change_video_mode(mode: i32) -> u32 {
-    if g::<u32>(VIDEO_MODES_READY).read() == 0
+    if SYSTEM_STARTED.get() == 0
         || mode < 0
-        || mode >= g::<i32>(NUM_VIDEO_MODES).read()
-        || g::<i32>(CURRENT_MODE).read() == mode
+        || mode >= (NUM_DISPLAY_MODES.get() as i32)
+        || (CURRENT_MODE_INDEX.get() as i32) == mode
     {
         return 1;
     }
     let mut saved = [0u32; 14];
     for (k, v) in saved.iter_mut().enumerate() {
-        *v = g::<u32>(PRESENT_PARAMS as usize + k * 4).read();
+        *v = present_parameters_word(k).read();
     }
     release_video_memory();
     dev_test_cooperative_level(device());
     let m = (mode as u32).wrapping_mul(0x14);
-    let modes = g::<u32>(VIDEO_MODES).read();
+    let modes = DISPLAY_MODES.get();
     set_present_parameters(
         modes.wrapping_add(m),
         rd::<u32>(p8(modes.wrapping_add(m)), 0x10),
-        g::<u32>(ADAPTER_CREATE_FLAGS).read(),
+        desktop_mode().format().read(),
     );
     let mut ok = false;
-    let reset_ok = dev_reset(device(), PRESENT_PARAMS) >= 0;
+    let reset_ok = dev_reset(device(), a32(present_parameters().ptr())) >= 0;
     if reset_ok {
         ok = after_reset();
-        let cb = g::<u32>(RESTORE_CB).read();
+        let cb = RESTORE_DEVICE_CALLBACK.get();
         if cb != 0 {
             call_restore_cb(cb);
         }
@@ -314,47 +290,47 @@ pub fn change_video_mode(mode: i32) -> u32 {
             release_video_memory();
         }
         for (k, v) in saved.iter().enumerate() {
-            g::<u32>(PRESENT_PARAMS as usize + k * 4).write(*v);
+            present_parameters_word(k).write(*v);
         }
-        if dev_reset(device(), PRESENT_PARAMS) < 0 {
+        if dev_reset(device(), a32(present_parameters().ptr())) < 0 {
             return 0;
         }
         after_reset();
-        let cb = g::<u32>(RESTORE_CB).read();
+        let cb = RESTORE_DEVICE_CALLBACK.get();
         if cb != 0 {
             call_restore_cb(cb);
         }
         return 1;
     }
-    g::<i32>(CURRENT_MODE).write(mode);
-    let e = p8(g::<u32>(VIDEO_MODES).read().wrapping_add(m));
+    CURRENT_MODE_INDEX.set((mode) as u32);
+    let e = p8(DISPLAY_MODES.get().wrapping_add(m));
     let (w, h) = (rd::<u32>(e, 0), rd::<u32>(e, 4));
-    g::<u32>(MODE_WIDTH).write(w);
-    g::<u32>(MODE_WIDTH + 4).write(h);
-    g::<u32>(MODE_WIDTH + 8).write(rd::<u32>(e, 8));
-    g::<u32>(MODE_WIDTH + 0xC).write(rd::<u32>(e, 0xC));
-    g::<u32>(MODE_WIDTH + 0x14).write(rd::<u32>(e, 0x10));
+    adapter_information().mode().width().write(w);
+    adapter_information().mode().height().write(h);
+    adapter_information().mode().refresh_rate().write(rd::<u32>(e, 8));
+    adapter_information().mode().format().write(rd::<u32>(e, 0xC));
+    adapter_information().flags().write(rd::<u32>(e, 0x10));
     let depth = match rd::<u32>(e, 0xC) {
         0x15 | 0x16 | 0x23 => 32,
         0x17..=0x19 => 16,
         _ => 0,
     };
-    g::<u32>(MODE_WIDTH + 0x10).write(depth);
-    if g::<u32>(PRESENT_PARAMS as usize + 0x20).read() == 0 {
+    adapter_information().display_depth().write(depth);
+    if present_parameters().windowed().read() == 0 {
         let mut r = [0, 0, w as i32, h as i32];
         fit_window(&mut r, 6);
     } else {
-        set_window_long(g::<u32>(WINDOW).read(), -16, 0x10CF_0000);
+        set_window_long(WINDOW_HANDLE.get(), -16, 0x10CF_0000);
         let mut r = [
             0,
             0,
-            g::<i32>(PRESENT_PARAMS as usize).read(),
-            g::<i32>(PRESENT_PARAMS as usize + 4).read(),
+            (present_parameters().back_buffer_width().read() as i32),
+            (present_parameters().back_buffer_height().read() as i32),
         ];
         fit_window(&mut r, 0x26);
-        get_client_rect(g::<u32>(WINDOW).read(), GPtr::from_raw(r.as_mut_ptr()).cast());
-        g::<i32>(MODE_WIDTH).write(r[2]);
-        g::<i32>(MODE_WIDTH + 4).write(r[3]);
+        get_client_rect(WINDOW_HANDLE.get(), GPtr::from_raw(r.as_mut_ptr()).cast());
+        adapter_information().mode().width().write((r[2]) as u32);
+        adapter_information().mode().height().write((r[3]) as u32);
     }
     1
 }
@@ -363,19 +339,8 @@ pub fn change_video_mode(mode: i32) -> u32 {
 // `_rwD3D9CameraBeginUpdate`, `_rwD3D9CameraClear`, `_rwD3D9RasterShowRaster` (they replace sa-game's
 // `rw_standin.rs` stand-ins).
 
-const RASTER_CONTEXT_RT: usize = 0xC98090;
-const RASTER_CONTEXT_DS: usize = 0xC9808C;
-/// The driver's "inside BeginScene" flag.
-const IN_SCENE: usize = 0xC97C54;
-const STENCIL_PRESENT: usize = 0xC97C3C;
-const CLEAR_STENCIL: usize = 0xC97C44;
 /// RW clear flags → `D3DCLEAR` (8 dwords).
 const CLEAR_FLAGS: usize = 0x8847E0;
-const D3D9_OBJECT: usize = 0xC97C20;
-const ADAPTER: usize = 0xC97C24;
-/// View matrix (0xC9BC80) and projection matrix (0x8E2458).
-const VIEW: usize = 0xC9BC80;
-const PROJ: usize = 0x8E2458;
 const D3DERR_DEVICELOST: i32 = 0x8876_0868u32 as i32;
 const D3DERR_DEVICENOTRESET: i32 = 0x8876_0869u32 as i32;
 const D3DERR_INVALIDCALL: i32 = 0x8876_086Cu32 as i32;
@@ -419,23 +384,23 @@ orig! {
 }
 
 fn rcb() {
-    let cb = g::<u32>(RESTORE_CB).read();
+    let cb = RESTORE_DEVICE_CALLBACK.get();
     if cb != 0 {
         call_restore_cb(cb);
     }
 }
 fn ext_of(r: GPtr<u8>) -> GPtr<u8> {
-    r.byte_add(g::<u32>(RASTER_EXT_OFFSET).read() as i32 as isize)
+    crate::raster::ext(r).ptr()
 }
 fn set_rt(s: u32) {
-    if g::<u32>(RASTER_CONTEXT_RT).read() != s {
-        g::<u32>(RASTER_CONTEXT_RT).write(s);
+    if render_target(0).read() != s {
+        render_target(0).write(s);
         dev_set_render_target(device(), 0, s);
     }
 }
 fn set_ds(s: u32) {
-    if g::<u32>(RASTER_CONTEXT_DS).read() != s {
-        g::<u32>(RASTER_CONTEXT_DS).write(s);
+    if CURRENT_DEPTH_STENCIL.get() != s {
+        CURRENT_DEPTH_STENCIL.set(s);
         dev_set_depth_stencil_surface(device(), s);
     }
 }
@@ -500,8 +465,8 @@ fn swap_chain_targets(camera: GPtr<u8>) -> Option<GPtr<u8>> {
     set_rt(rd::<u32>(e, 0));
     if z != 0 {
         set_ds(rd::<u32>(ext_of(p8(rd::<u32>(p8(z), 0))), 0));
-    } else if g::<u32>(RASTER_CONTEXT_DS).read() != 0 {
-        g::<u32>(RASTER_CONTEXT_DS).write(0);
+    } else if CURRENT_DEPTH_STENCIL.get() != 0 {
+        CURRENT_DEPTH_STENCIL.set(0);
         dev_set_depth_stencil_surface(device(), 0);
     }
     Some(fb)
@@ -516,37 +481,37 @@ fn swap_chain_targets(camera: GPtr<u8>) -> Option<GPtr<u8>> {
 /// `SetWindowPos` flags 6) and the post-reset sequence run again (+ callback).
 fn resize_device(rc: &[i32; 4]) -> bool {
     release_video_memory();
-    if dev_test_cooperative_level(device()) >= 0 && g::<u32>(PRESENT_PARAMS as usize + 0x20).read() != 0 {
-        g::<i32>(PRESENT_PARAMS as usize).write(rc[2]);
-        g::<i32>(PRESENT_PARAMS as usize + 4).write(rc[3]);
+    if dev_test_cooperative_level(device()) >= 0 && present_parameters().windowed().read() != 0 {
+        present_parameters().back_buffer_width().write((rc[2]) as u32);
+        present_parameters().back_buffer_height().write((rc[3]) as u32);
     }
-    if dev_reset(device(), PRESENT_PARAMS) >= 0 {
+    if dev_reset(device(), a32(present_parameters().ptr())) >= 0 {
         let ok = after_reset();
         rcb();
         if ok {
-            g::<i32>(MODE_WIDTH).write(rc[2]);
-            g::<i32>(MODE_WIDTH + 4).write(rc[3]);
+            adapter_information().mode().width().write((rc[2]) as u32);
+            adapter_information().mode().height().write((rc[3]) as u32);
             return true;
         }
         release_video_memory();
     }
-    if g::<u32>(PRESENT_PARAMS as usize + 0x20).read() == 0 {
+    if present_parameters().windowed().read() == 0 {
         return false;
     }
-    g::<u32>(PRESENT_PARAMS as usize + 4).write(g::<u32>(MODE_WIDTH + 4).read());
-    g::<u32>(PRESENT_PARAMS as usize).write(g::<u32>(MODE_WIDTH).read());
-    if dev_reset(device(), PRESENT_PARAMS) < 0 {
+    present_parameters().back_buffer_height().write(adapter_information().mode().height().read());
+    present_parameters().back_buffer_width().write(adapter_information().mode().width().read());
+    if dev_reset(device(), a32(present_parameters().ptr())) < 0 {
         return false;
     }
     let mut r = [
         rc[0],
         rc[1],
-        g::<i32>(MODE_WIDTH).read().wrapping_add(rc[0]),
-        g::<i32>(MODE_WIDTH + 4).read().wrapping_add(rc[1]),
+        (adapter_information().mode().width().read() as i32).wrapping_add(rc[0]),
+        (adapter_information().mode().height().read() as i32).wrapping_add(rc[1]),
     ];
-    if get_window_long(g::<u32>(WINDOW).read(), -16) & 0x100_0000 != 0 {
-        let s = get_window_long(g::<u32>(WINDOW).read(), -16);
-        set_window_long(g::<u32>(WINDOW).read(), -16, s & 0xFEFF_FFFF);
+    if get_window_long(WINDOW_HANDLE.get(), -16) & 0x100_0000 != 0 {
+        let s = get_window_long(WINDOW_HANDLE.get(), -16);
+        set_window_long(WINDOW_HANDLE.get(), -16, s & 0xFEFF_FFFF);
     }
     fit_window(&mut r, 6);
     after_reset();
@@ -559,11 +524,11 @@ fn resize_device(rc: &[i32; 4]) -> bool {
 /// that fails).
 fn main_window_ready() -> Option<()> {
     let mut rc = [0i32; 4];
-    get_client_rect(g::<u32>(WINDOW).read(), GPtr::from_raw(rc.as_mut_ptr()).cast());
-    if rc[2] == 0 || rc[3] == 0 || is_iconic(g::<u32>(WINDOW).read()) != 0 {
+    get_client_rect(WINDOW_HANDLE.get(), GPtr::from_raw(rc.as_mut_ptr()).cast());
+    if rc[2] == 0 || rc[3] == 0 || is_iconic(WINDOW_HANDLE.get()) != 0 {
         return None;
     }
-    if (rc[2] != g::<i32>(MODE_WIDTH).read() || rc[3] != g::<i32>(MODE_WIDTH + 4).read()) && !resize_device(&rc) {
+    if (rc[2] != (adapter_information().mode().width().read() as i32) || rc[3] != (adapter_information().mode().height().read() as i32)) && !resize_device(&rc) {
         return None;
     }
     Some(())
@@ -588,41 +553,44 @@ fn main_window_ready() -> Option<()> {
        note = "x87 control word; device reset / window paths need OS effects (L3)")]
 pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
     use sa_math::x87::X87;
-    let ld = |a: usize| X87::from_f32(g::<f32>(a).read());
-    let st = |a: usize, v: X87| g::<f32>(a).write(v.to_f32());
-    let cf = |o: isize| X87::from_f32(rd::<f32>(camera, o));
+    let ld = |f: Field<f32>| X87::from_f32(f.read());
+    let st = |f: Field<f32>, v: X87| f.write(v.to_f32());
+    let cam = RwCamera::from(camera);
+    let (recip, offset) = (cam.recip_view_window(), cam.view_offset());
     force_single_precision();
-    g::<u32>(CURRENT_CAMERA).write(camera.addr() as u32);
-    let ltm = frame_get_ltm(p8(rd::<u32>(camera, 4)));
-    matrix_invert(p8(VIEW as u32), ltm);
-    for o in [0, 0x10, 0x20, 0x30] {
-        st(VIEW + o, ld(VIEW + o).fchs());
+    CURRENT_CAMERA.set(camera.addr() as u32);
+    let ltm = frame_get_ltm(cam.object().object().parent().read());
+    let view = D3dMatrix::from(VIEW_TRANSFORM.ptr().cast::<u8>());
+    matrix_invert(view.ptr(), ltm);
+    for m in [view.m11(), view.m21(), view.m31(), view.m41()] {
+        st(m, ld(m).fchs());
     }
-    g::<u32>(VIEW + 0xC).write(0);
-    g::<u32>(VIEW + 0x1C).write(0);
-    g::<u32>(VIEW + 0x2C).write(0);
-    g::<u32>(VIEW + 0x3C).write(0x3F80_0000);
-    set_transform(2, p8(VIEW as u32));
-    g::<u32>(PROJ).write(rd::<u32>(camera, 0x70));
-    g::<u32>(PROJ + 0x14).write(rd::<u32>(camera, 0x74));
-    st(PROJ + 0x20, cf(0x78).fmul_m(rd::<f32>(camera, 0x70)));
-    st(PROJ + 0x24, cf(0x7C).fmul_m(rd::<f32>(camera, 0x74)));
-    st(PROJ + 0x30, cf(0x78).fmul_m(rd::<f32>(camera, 0x70)).fchs());
-    st(PROJ + 0x34, cf(0x7C).fmul_m(rd::<f32>(camera, 0x74)).fchs());
-    let d = cf(0x84).fsub_m(rd::<f32>(camera, 0x80));
-    let zs = if rd::<u32>(camera, 0x14) == 2 {
-        g::<u32>(PROJ + 0x2C).write(0);
-        g::<u32>(PROJ + 0x3C).write(0x3F80_0000);
+    word(view.m14()).write(0);
+    word(view.m24()).write(0);
+    word(view.m34()).write(0);
+    word(view.m44()).write(0x3F80_0000);
+    set_transform(2, view.ptr());
+    let proj = D3dMatrix::from(PROJ_TRANSFORM.ptr().cast::<u8>());
+    word(proj.m11()).write(word(recip.x()).read());
+    word(proj.m22()).write(word(recip.y()).read());
+    st(proj.m31(), ld(offset.x()).fmul_m(recip.x().read()));
+    st(proj.m32(), ld(offset.y()).fmul_m(recip.y().read()));
+    st(proj.m41(), ld(offset.x()).fmul_m(recip.x().read()).fchs());
+    st(proj.m42(), ld(offset.y()).fmul_m(recip.y().read()).fchs());
+    let d = ld(cam.far_plane()).fsub_m(cam.near_plane().read());
+    let zs = if word(cam.projection_type()).read() == 2 {
+        word(proj.m34()).write(0);
+        word(proj.m44()).write(0x3F80_0000);
         d.fdivr_m(1.0)
     } else {
-        g::<u32>(PROJ + 0x2C).write(0x3F80_0000);
-        g::<u32>(PROJ + 0x3C).write(0);
-        d.fdivr_m(rd::<f32>(camera, 0x84))
+        word(proj.m34()).write(0x3F80_0000);
+        word(proj.m44()).write(0);
+        d.fdivr_m(cam.far_plane().read())
     };
-    st(PROJ + 0x28, zs);
-    st(PROJ + 0x38, ld(PROJ + 0x28).fmul_m(rd::<f32>(camera, 0x80)).fchs());
-    set_transform(3, p8(PROJ as u32));
-    g::<u32>(0xC97C64).write(0);
+    st(proj.m33(), zs);
+    st(proj.m43(), ld(proj.m33()).fmul_m(cam.near_plane().read()).fchs());
+    set_transform(3, proj.ptr());
+    ACTIVE_VIEW_PROJ_TRANSFORM.set(0);
 
     let fb0 = p8(rd::<u32>(camera, 0x60));
     let top = p8(rd::<u32>(fb0, 0));
@@ -654,19 +622,19 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
                         set_ds(zs);
                         release(p8(zs));
                     }
-                } else if g::<u32>(RASTER_CONTEXT_DS).read() != 0 {
-                    g::<u32>(RASTER_CONTEXT_DS).write(0);
+                } else if CURRENT_DEPTH_STENCIL.get() != 0 {
+                    CURRENT_DEPTH_STENCIL.set(0);
                     dev_set_depth_stencil_surface(device(), 0);
                 }
             } else {
-                g::<u32>(NEED_COPY).write(1);
-                set_rt(g::<u32>(RENDER_SURFACE).read());
-                set_ds(g::<u32>(DEPTH_SURFACE as usize).read());
+                NEED_TO_COPY_FROM_BACK_BUFFER.set(1);
+                set_rt(RENDER_SURFACE.get());
+                set_ds(DEPTH_STENCIL_SURFACE.get());
             }
             release(p8(surf));
         } else {
-            set_rt(g::<u32>(RENDER_SURFACE).read());
-            set_ds(g::<u32>(DEPTH_SURFACE as usize).read());
+            set_rt(RENDER_SURFACE.get());
+            set_ds(DEPTH_STENCIL_SURFACE.get());
         }
         fb0
     };
@@ -692,7 +660,7 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
        route = "L3-only", hazards = "heap-writes",
        note = "creates a D3D9 swap chain for another window (OS effects)")]
 pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
-    if g::<u32>(PRESENT_PARAMS as usize + 0x20).read() == 0 || g::<u32>(WINDOW).read() == hwnd {
+    if present_parameters().windowed().read() == 0 || WINDOW_HANDLE.get() == hwnd {
         return 0;
     }
     let mut rc = [0i32; 4];
@@ -706,7 +674,7 @@ pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
     }
     let mut pp = [0u32; 14];
     for (k, v) in pp.iter_mut().enumerate() {
-        *v = g::<u32>(PRESENT_PARAMS as usize + k * 4).read();
+        *v = present_parameters_word(k).read();
     }
     pp[0] = u32::from(rc[2].wrapping_sub(rc[0]) == 0);
     pp[1] = u32::from(rc[3].wrapping_sub(rc[1]) == 0);
@@ -758,34 +726,34 @@ pub fn test_state() -> u32 {
     let mut hr = dev_test_cooperative_level(device());
     if hr == D3DERR_DEVICENOTRESET {
         release_video_memory();
-        hr = dev_reset(device(), PRESENT_PARAMS);
+        hr = dev_reset(device(), a32(present_parameters().ptr()));
         if hr == D3DERR_INVALIDCALL {
-            if g::<u32>(PRESENT_PARAMS as usize + 0x20).read() == 0 {
-                g::<u32>(IN_SCENE).write(0);
+            if present_parameters().windowed().read() == 0 {
+                INSIDE_SCENE.set(0);
                 return 0;
             }
             let mut dm = [0u32; 4];
-            d3d_get_adapter_display_mode(p8(g::<u32>(D3D9_OBJECT).read()), g::<u32>(ADAPTER).read(), GPtr::from_raw(dm.as_mut_ptr()));
-            g::<u32>(MODE_WIDTH + 0xC).write(dm[3]);
-            g::<u32>(PRESENT_PARAMS as usize + 8).write(dm[3]);
-            g::<u32>(MODE_WIDTH + 0x10).write(crate::d3d9sys::format_depth(dm[3]));
-            hr = dev_reset(device(), PRESENT_PARAMS);
+            d3d_get_adapter_display_mode(p8(DIRECT3D_OBJECT.get()), ADAPTER_INDEX.get(), GPtr::from_raw(dm.as_mut_ptr()));
+            adapter_information().mode().format().write(dm[3]);
+            present_parameters().back_buffer_format().write(dm[3]);
+            adapter_information().display_depth().write(crate::d3d9sys::format_depth(dm[3]));
+            hr = dev_reset(device(), a32(present_parameters().ptr()));
         }
         if hr < 0 {
-            g::<u32>(IN_SCENE).write(0);
+            INSIDE_SCENE.set(0);
             return 0;
         }
         after_reset();
         rcb();
     }
     if hr < 0 {
-        g::<u32>(IN_SCENE).write(0);
+        INSIDE_SCENE.set(0);
         return 0;
     }
-    if g::<u32>(IN_SCENE).read() == 0 && dev_begin_scene(device()) >= 0 {
-        g::<u32>(IN_SCENE).write(1);
+    if INSIDE_SCENE.get() == 0 && dev_begin_scene(device()) >= 0 {
+        INSIDE_SCENE.set(1);
     }
-    g::<u32>(IN_SCENE).read()
+    INSIDE_SCENE.get()
 }
 
 /// `_rwD3D9CameraClear(camera, RwRGBA*, flags)` (0x7F7730, `stdFunc[0x15]`): the colour as D3DCOLOR
@@ -809,7 +777,7 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
             | ((rd::<u8>(color, 1) as u32) << 8)
             | rd::<u8>(color, 2) as u32;
     }
-    let stencil = || g::<u32>(CLEAR_STENCIL).read();
+    let stencil = || STENCIL_CLEAR_VALUE.get();
     let table = |f: u32| g::<u32>(CLEAR_FLAGS + 4 * f as usize).read();
     let fb0 = p8(rd::<u32>(camera, 0x60));
     let top = p8(rd::<u32>(fb0, 0));
@@ -850,8 +818,8 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
                     set_ds(zs);
                     release(p8(zs));
                 }
-            } else if g::<u32>(RASTER_CONTEXT_DS).read() != 0 {
-                g::<u32>(RASTER_CONTEXT_DS).write(0);
+            } else if CURRENT_DEPTH_STENCIL.get() != 0 {
+                CURRENT_DEPTH_STENCIL.set(0);
                 dev_set_depth_stencil_surface(device(), 0);
             }
             0
@@ -873,21 +841,21 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
                 rd::<u32>(fb, 0xC).wrapping_add(x as u32),
                 rd::<u32>(fb, 0x10).wrapping_add(y as u32),
             ];
-            let filter = (g::<u32>(STRETCH_CAPS).read() & 0x100_0100 != 0) as u32;
+            let filter = (device_caps().stretch_rect_filter_caps().read() & 0x100_0100 != 0) as u32;
             let rp: GPtr<u8> = GPtr::from_raw(rect.as_mut_ptr()).cast();
-            dev_stretch_rect(device(), g::<u32>(RENDER_SURFACE).read(), rp, surf, rp, filter);
+            dev_stretch_rect(device(), RENDER_SURFACE.get(), rp, surf, rp, filter);
         }
         release(p8(surf));
         return 1;
     }
-    set_rt(g::<u32>(RENDER_SURFACE).read());
-    set_ds(g::<u32>(DEPTH_SURFACE as usize).read());
+    set_rt(RENDER_SURFACE.get());
+    set_ds(DEPTH_STENCIL_SURFACE.get());
     vp();
     let mut cfl = (image != 0) as u32;
     if flags & 2 != 0 {
         cfl |= 2;
     }
-    if (flags & 2 != 0 || flags & 4 != 0) && g::<u32>(STENCIL_PRESENT).read() != 0 {
+    if (flags & 2 != 0 || flags & 4 != 0) && HAS_STENCIL_BUFFER.get() != 0 {
         cfl |= 4;
     }
     dev_clear(device(), 0, 0, cfl, c, 1.0, stencil());
@@ -904,27 +872,27 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
        route = "L3-only", hazards = "none", recs = "boot,menus-hud",
        note = "presents the frame (OS effect)")]
 pub fn raster_show_raster(raster: GPtr<u8>, _dev: u32, flags: u32) -> u32 {
-    if g::<u32>(IN_SCENE).read() != 0 {
+    if INSIDE_SCENE.get() != 0 {
         dev_end_scene(device());
-        g::<u32>(IN_SCENE).write(0);
+        INSIDE_SCENE.set(0);
     }
-    let interval = PRESENT_PARAMS as usize + 0x34;
+    let interval = present_parameters().presentation_interval();
     let change = if flags & 1 != 0 {
-        if g::<u32>(interval).read() == 0x8000_0000 {
-            g::<u32>(interval).write(1);
+        if interval.read() == 0x8000_0000 {
+            interval.write(1);
             true
         } else {
             false
         }
-    } else if g::<u32>(interval).read() == 1 {
-        g::<u32>(interval).write(0x8000_0000);
+    } else if interval.read() == 1 {
+        interval.write(0x8000_0000);
         true
     } else {
         false
     };
     if change {
         release_video_memory();
-        dev_reset(device(), PRESENT_PARAMS);
+        dev_reset(device(), a32(present_parameters().ptr()));
         after_reset();
         rcb();
     }
@@ -938,7 +906,7 @@ pub fn raster_show_raster(raster: GPtr<u8>, _dev: u32, flags: u32) -> u32 {
         hr = dev_test_cooperative_level(device());
         if hr == D3DERR_DEVICENOTRESET {
             release_video_memory();
-            dev_reset(device(), PRESENT_PARAMS);
+            dev_reset(device(), a32(present_parameters().ptr()));
             after_reset();
             rcb();
         }

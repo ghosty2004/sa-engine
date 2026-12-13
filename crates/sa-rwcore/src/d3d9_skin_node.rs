@@ -13,12 +13,13 @@
 //! into a dynamic stream 0 (positions, normals) and keeps a managed stream 1 (prelit colours, texture coordinates):
 //! `_rpD3D9SkinGeometryInstance`'s two-stream layout, the SSE blenders of `d3d9_skin_blend.rs`.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::view::View;
 use sa_core::{hook, orig};
 
 use crate::common::{g, p8, rd, rw_globals, wr, x};
+use crate::d3d9sys::CPU_SSE;
 
 /// Geometry plugin offset of the skin (`RpSkin*`).
 const SKIN_GEOMETRY_OFFSET: usize = 0xC978A8;
@@ -28,8 +29,6 @@ const SKIN_ATOMIC_OFFSET: usize = 0xC978A4;
 const D3D9_SKIN_HWTL: usize = 0xC978E0;
 /// The skin's maximum bone count for vertex shaders.
 const D3D9_SKIN_MAX_BONES: usize = 0xC978E8;
-/// `_rwIntelSSEsupported`.
-const CPU_SSE: usize = 0xC980A4;
 /// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
 const RES_MODULE_OFFSET: usize = 0xC9BC58;
 /// MESHMODULE offset global (`G + [0xC9B8C0] + 8`: the RW primitive type -> D3D type index bytes).
@@ -45,26 +44,15 @@ const ONE_ADDR: usize = 0x858624;
 /// `D3DDECLTYPE_UNUSED`: the type of the `D3DDECL_END` element.
 pub(crate) const DECL_END_TYPE: u8 = 0x11;
 
-use crate::bindings::add_dynamic_geometry;
-use crate::bindings::allocate_res_entry;
-use crate::bindings::create_vertex_buffer;
-use crate::bindings::create_vertex_declaration;
+use crate::bindings::{add_dynamic_geometry, allocate_res_entry, create_vertex_buffer, create_vertex_declaration};
 use crate::bindings::crt_qsort as qsort;
-use crate::bindings::destroy_vertex_buffer;
-use crate::bindings::dynamic_vertex_buffer_create;
-use crate::bindings::dynamic_vertex_buffer_destroy;
-use crate::bindings::dynamic_vertex_buffer_lock;
-use crate::bindings::geometry_get_usage_flags;
-use crate::bindings::index_buffer_create;
-use crate::bindings::set_render_state;
-use crate::bindings::set_transform_world;
-use crate::bindings::inst_color;
-use crate::bindings::inst_tangent;
-use crate::bindings::inst_v2d;
-use crate::bindings::inst_v3d;
+use crate::bindings::{
+    destroy_vertex_buffer, dynamic_vertex_buffer_create, dynamic_vertex_buffer_destroy, dynamic_vertex_buffer_lock,
+    geometry_get_usage_flags, index_buffer_create, inst_color, inst_tangent, inst_v2d, inst_v3d, set_render_state,
+    set_transform_world,
+};
 use crate::bindings::resources_free_res_entry as free_res_entry;
-use crate::bindings::frame_get_ltm;
-use crate::bindings::get_render_state;
+use crate::bindings::{frame_get_ltm, get_render_state};
 use crate::bindings::rw_d3d9_get_caps as get_caps;
 orig! {
     /// `IDirect3DVertexBuffer9::Lock` / `Unlock`
@@ -856,7 +844,7 @@ pub fn skin_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
             let n = rd::<u32>(geo, 0x14);
             let w = p8(rd::<u32>(skin, 0x18));
             let idx = p8(rd::<u32>(skin, 0x14));
-            let sse = g::<u32>(CPU_SSE).read() != 0;
+            let sse = CPU_SSE.get() != 0;
             let m = if sse { prepare_matrices_sse(atomic, skin, hier) } else { prepare_matrices(atomic, skin, hier) };
             let max_w = rd::<u32>(skin, 0x10);
             if max_w > 2 {

@@ -16,7 +16,11 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{error1, g, llink, module, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, word};
+use crate::common::{error1, llink, module, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, word};
+use crate::d3d9sys::{
+    ADAPTER_INDEX, ADAPTER_TYPE, DEPTH_STENCIL_SURFACE, DIRECT3D_OBJECT, RENDER_SURFACE, adapter_information,
+    device_caps, present_parameters,
+};
 use crate::texture::{TEXTURE_REGISTRY, dict_of_link, texture_globals, texture_of_link};
 use sa_core::shared_globals::RW_D3D9_DEVICE;
 use crate::views::{
@@ -75,9 +79,7 @@ pub(crate) fn pixel_format(format: u32) -> RwD3D9PixelFormat {
 }
 
 use crate::bindings::free_list_destroy as rw_free_list_destroy;
-use crate::bindings::plugin_add;
-use crate::bindings::plugin_deinit_object;
-use crate::bindings::plugin_init_object;
+use crate::bindings::{plugin_add, plugin_deinit_object, plugin_init_object};
 use crate::bindings::registry_get_plugin_offset as plugin_get_offset;
 use crate::bindings::free_list_create_prealloc as freelist_create_prealloc;
 orig! {
@@ -431,18 +433,6 @@ pub fn raster_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u
 // +0xB u8 lockedMipLevel, +0xC lockedSurface, +0x10 D3DLOCKED_RECT {Pitch, pBits}, +0x18 D3DFORMAT,
 // +0x1C swapChain, +0x20 window.
 
-/// `_RwDirect3DObject` (IDirect3D9*), `_RwD3DAdapterIndex`, `_RwD3DAdapterType`.
-const D3D_OBJECT: usize = 0xC97C20;
-const D3D_ADAPTER_INDEX: usize = 0xC97C24;
-const D3D_ADAPTER_TYPE: usize = 0x8E2428;
-/// Default depth-stencil surface and render surface.
-const D3D_DEPTH_SURFACE: usize = 0xC97C2C;
-const D3D_RENDER_SURFACE: usize = 0xC97C30;
-/// Current display-mode format and depth-buffer format.
-const D3D_DISPLAY_FORMAT: usize = 0xC9BEF0;
-const D3D_DEPTH_FORMAT: usize = 0xC9C068;
-/// D3DCAPS9.Caps2 (bit 0x40000000 = CANAUTOGENMIPMAP).
-const D3D_CAPS2: usize = 0xC9BF0C;
 
 use crate::bindings::free_list_create as rw_free_list_create;
 use crate::bindings::raster_register_plugin as rw_raster_register_plugin_call;
@@ -504,7 +494,7 @@ fn device() -> GPtr<u8> {
 }
 
 fn d3d() -> GPtr<u8> {
-    p8(g::<u32>(D3D_OBJECT).read())
+    p8(DIRECT3D_OBJECT.get())
 }
 
 /// `cb_DEVICEMODULE_RwRaster_Ctor(raster, offset, size)` (0x4C9A60): `E.swapChain = NULL`.
@@ -656,7 +646,7 @@ fn camera_surface(top: GPtr<u8>) -> u32 {
     if word(te.swap_chain()).read() != 0 {
         word(te.texture()).read()
     } else {
-        g::<u32>(D3D_RENDER_SURFACE).read()
+        RENDER_SURFACE.get()
     }
 }
 
@@ -980,7 +970,7 @@ pub fn vm_raster_list_release() {
                 }
                 1 => {
                     let t = word(e.texture()).read();
-                    if t != 0 && t != g::<u32>(D3D_DEPTH_SURFACE).read() {
+                    if t != 0 && t != DEPTH_STENCIL_SURFACE.get() {
                         com_release(p8(t));
                         e.texture().clear();
                     }
@@ -1066,9 +1056,9 @@ pub fn d3d9_raster_sub_raster(r: GPtr<u8>, parent: GPtr<u8>, _flags: u32) -> u32
 pub(crate) fn check_format(usage: u32, rtype: u32, fmt: u32) -> i32 {
     d3d_check_device_format(
         d3d(),
-        g::<u32>(D3D_ADAPTER_INDEX).read(),
-        g::<u32>(D3D_ADAPTER_TYPE).read(),
-        g::<u32>(D3D_DISPLAY_FORMAT).read(),
+        ADAPTER_INDEX.get(),
+        ADAPTER_TYPE.get(),
+        adapter_information().mode().format().read(),
         usage,
         rtype,
         fmt,
@@ -1079,9 +1069,9 @@ pub(crate) fn check_format(usage: u32, rtype: u32, fmt: u32) -> i32 {
 fn check_ds(rt: u32, ds: u32) -> i32 {
     d3d_check_depth_stencil_match(
         d3d(),
-        g::<u32>(D3D_ADAPTER_INDEX).read(),
-        g::<u32>(D3D_ADAPTER_TYPE).read(),
-        g::<u32>(D3D_DISPLAY_FORMAT).read(),
+        ADAPTER_INDEX.get(),
+        ADAPTER_TYPE.get(),
+        adapter_information().mode().format().read(),
         rt,
         ds,
     )
@@ -1093,7 +1083,7 @@ fn check_ds(rt: u32, ds: u32) -> i32 {
 pub fn d3d9_check_valid_zbuffer_format(fmt: u32) -> u32 {
     let mut hr = check_format(2, 1, fmt);
     if hr >= 0 {
-        hr = check_ds(g::<u32>(D3D_DISPLAY_FORMAT).read(), fmt);
+        hr = check_ds(adapter_information().mode().format().read(), fmt);
     }
     (hr >= 0) as u32
 }
@@ -1110,7 +1100,7 @@ pub fn d3d9_check_valid_texture_format(fmt: u32) -> u32 {
 pub fn d3d9_check_valid_camera_texture_format(fmt: u32) -> u32 {
     let mut hr = check_format(1, 3, fmt);
     if hr >= 0 {
-        hr = check_ds(fmt, g::<u32>(D3D_DEPTH_FORMAT).read());
+        hr = check_ds(fmt, present_parameters().auto_depth_stencil_format().read());
     }
     (hr >= 0) as u32
 }
@@ -1120,7 +1110,7 @@ pub fn d3d9_check_valid_camera_texture_format(fmt: u32) -> u32 {
 pub fn d3d9_check_valid_zbuffer_texture_format(fmt: u32) -> u32 {
     let mut hr = check_format(2, 3, fmt);
     if hr >= 0 {
-        hr = check_ds(g::<u32>(D3D_DISPLAY_FORMAT).read(), fmt);
+        hr = check_ds(adapter_information().mode().format().read(), fmt);
     }
     (hr >= 0) as u32
 }
@@ -1136,7 +1126,7 @@ pub fn d3d9_check_valid_cube_texture_format(fmt: u32) -> u32 {
 pub fn d3d9_check_valid_camera_cube_texture_format(fmt: u32) -> u32 {
     let mut hr = check_format(1, 5, fmt);
     if hr >= 0 {
-        hr = check_ds(fmt, g::<u32>(D3D_DEPTH_FORMAT).read());
+        hr = check_ds(fmt, present_parameters().auto_depth_stencil_format().read());
     }
     (hr >= 0) as u32
 }
@@ -1145,7 +1135,7 @@ pub fn d3d9_check_valid_camera_cube_texture_format(fmt: u32) -> u32 {
 /// `CheckDeviceFormat(AUTOGENMIPMAP | RENDERTARGET, texture)` == D3D_OK (not just >= 0).
 #[hook(addr = 0x4CBFD0, conv = cdecl, name = "_rwD3D9CheckAutoMipmapGenTextureFormat", expect = "F7 05 0C BF C9 00 00 00 00 40")]
 pub fn d3d9_check_auto_mipmap_gen_texture_format(fmt: u32) -> u32 {
-    if g::<u32>(D3D_CAPS2).read() & 0x4000_0000 == 0 {
+    if device_caps().caps2().read() & 0x4000_0000 == 0 {
         return 0;
     }
     (check_format(0x401, 3, fmt) == 0) as u32
@@ -1154,7 +1144,7 @@ pub fn d3d9_check_auto_mipmap_gen_texture_format(fmt: u32) -> u32 {
 /// `_rwD3D9CheckAutoMipmapGenCubeTextureFormat(fmt)` (0x4CC020): AUTOGENMIPMAP, cube texture, == D3D_OK.
 #[hook(addr = 0x4CC020, conv = cdecl, name = "_rwD3D9CheckAutoMipmapGenCubeTextureFormat", expect = "F7 05 0C BF C9 00 00 00 00 40")]
 pub fn d3d9_check_auto_mipmap_gen_cube_texture_format(fmt: u32) -> u32 {
-    if g::<u32>(D3D_CAPS2).read() & 0x4000_0000 == 0 {
+    if device_caps().caps2().read() & 0x4000_0000 == 0 {
         return 0;
     }
     (check_format(0x400, 5, fmt) == 0) as u32
@@ -1195,9 +1185,8 @@ use crate::anisot::ANISOT_TEXTURE_OFFSET;
 
 use sa_core::bindings::rw_stream_find_chunk_call as rw_stream_find_chunk;
 use crate::bindings::stream_write_chunk_header as write_chunk_header;
-use crate::bindings::rw_stream_skip;
+use crate::bindings::{plugin_get_size, rw_stream_skip};
 use sa_core::bindings::rw_stream_write;
-use crate::bindings::plugin_get_size;
 use crate::bindings::read_int32 as rw_stream_read_int32;
 use crate::bindings::registry_add_always_cb as plugin_add_stream_always_cb;
 use crate::bindings::rw_raster_lock_palette as rw_raster_lock_palette_call;
@@ -1659,10 +1648,7 @@ pub fn d3d9_raster_is_compressed(r: GPtr<u8>) -> u32 {
     (ext(r).mip_flags().read() & 0xF0 != 0) as u32
 }
 
-use crate::bindings::d3d_resource_create_texture;
-use crate::bindings::rw_texture_set_mask_name;
-use crate::bindings::rw_texture_create;
-use crate::bindings::rw_texture_set_name;
+use crate::bindings::{d3d_resource_create_texture, rw_texture_create, rw_texture_set_mask_name, rw_texture_set_name};
 use crate::bindings::auto_mipmap as check_auto_mipmap_texture_4cbf80;
 use crate::bindings::check_valid_texture_format_call;
 use crate::bindings::rw_raster_destroy as rw_raster_destroy_call;
@@ -1744,7 +1730,7 @@ pub fn raster_create_from_dds_format(w: u32, h: u32, fmt: u32, flags: u32) -> GP
 /// against the mipmap caps (0xC9BF44 & 0x30000), cube nibble, optional hardware mipmap generation,
 /// `CreateCubeTexture(width, levels, usage, fmt, MANAGED, &E.texture, NULL)`.
 fn native_read_cube(r: GPtr<u8>, e: RwD3D9RasterExt, levels: u32, format: u32, fmt: u32) -> bool {
-    if g::<u32>(0xC9BF44).read() & 0x30000 == 0 && levels > 1 {
+    if device_caps().cube_texture_filter_caps().read() & 0x30000 == 0 && levels > 1 {
         return false;
     }
     e.cube_face().write((e.cube_face().read() & 0xF1) | 1);

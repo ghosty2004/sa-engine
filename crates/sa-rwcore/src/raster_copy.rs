@@ -8,15 +8,20 @@
 //! the register argument modelled as the first cdecl argument (phase B callers are Rust and call it
 //! directly). Not verified.
 //!
-//! Raster fields: +0 parent, +0xC width, +0x10 height, +0x1C / +0x1E sub-raster offset (i16), +0x20
-//! type. Extension (raster + `[0xB4E9E0]`): +0 texture / surface, +9 cube (low nibble; face in the
-//! high one), +0x1C swap chain.
+//! The raster extension (`RwD3D9RasterExt`): the texture / surface, the cube face (low nibble set;
+//! face in the high one) and the swap chain.
 
 use sa_core::abi::NativeReg;
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
+use sa_core::view::{Array, View};
+use sa_core::views::RwRaster;
 use sa_core::{native, orig};
 
-use crate::common::{g, p8, rd};
+use crate::common::{p8, word};
+use crate::d3d9sys::{DEPTH_STENCIL_SURFACE, RENDER_SURFACE, device_caps};
+use crate::raster::{RASTER_CONTEXT, ext};
+use crate::views::{RwD3D9RasterExt, RwIm2DVertex, RwRect};
 use crate::d3d9cam::dev_set_viewport;
 use crate::d3d9dev::{set_depth_stencil_surface, set_render_target, set_render_target_surface};
 use crate::d3d9state::{
@@ -26,20 +31,19 @@ use crate::d3d9state::{
 use crate::im2d::im2d_render_primitive;
 use sa_math::fpu::xi;
 
-/// The raster extension offset.
-pub(crate) const EXT_OFFSET: usize = 0xB4E9E0;
-/// The current context (destination) raster.
-const CONTEXT_RASTER: usize = 0xB4E9E4;
-/// `IDirect3DDevice9*`.
-pub(crate) const DEVICE: usize = 0xC97C28;
-/// The default render surface (camera rasters without a swap chain).
-pub(crate) const RENDER_SURFACE: usize = 0xC97C30;
-/// `D3DCAPS9.StretchRectFilterCaps` (0x1000100: min/mag point, 0x2000200: min/mag linear).
-const STRETCH_FILTER_CAPS: usize = 0xC9BFF4;
-/// The default depth-stencil surface.
-pub(crate) const DEPTH_SURFACE: usize = 0xC97C2C;
-/// The quad 0x4CA5A0 draws: four `{x, y, z, rhw, colour, u, v}` vertices (stride 0x1C).
-const QUAD: usize = 0xB4E770;
+sa_core::globals! {
+    list RASTER_COPY_GLOBALS;
+    /// The quad 0x4CA5A0 draws: four `RwIm2DVertex`
+    static QUAD @ 0xB4E770: [u32; 28] = [0; 28];
+}
+
+/// The raster `_rwD3D9SetRasterContext` made current.
+pub(crate) fn context() -> RwRaster {
+    RwRaster::from(p8(RASTER_CONTEXT.get()))
+}
+
+/// The camera raster type.
+const CAMERA: u8 = 2;
 
 orig! {
     /// `IUnknown::Release()` (+8)
@@ -72,13 +76,11 @@ pub(crate) struct Rect {
 #[allow(unsafe_code)]
 unsafe impl sa_core::mem::GameData for Rect {}
 
-use sa_core::field::gr32 as u;
-
-/// The top parent: follow +0 until it points at itself (the walk starts at the raster itself).
+/// The top parent: follow the parent until it points at itself (the walk starts at the raster itself).
 pub(crate) fn top_of(r: GPtr<u8>) -> GPtr<u8> {
     let mut t = r;
     loop {
-        let n = p8(rd::<u32>(t, 0));
+        let n = RwRaster::from(t).parent().get().ptr();
         if n == t {
             return t;
         }
@@ -91,19 +93,19 @@ pub(crate) fn top_of(r: GPtr<u8>) -> GPtr<u8> {
 /// (`GetCubeMapSurface(face, 0)` when the cube nibble is set, else `GetSurfaceLevel(0)`), the result
 /// ignored. The extension offset is re-read on every call, as the original does.
 fn surface_of(top: GPtr<u8>, out: &mut u32) {
-    let e = top.byte_add(u(EXT_OFFSET) as i32 as isize);
-    if rd::<u8>(top, 0x20) == 2 {
-        *out = if rd::<u32>(e, 0x1C) != 0 { rd::<u32>(e, 0) } else { u(RENDER_SURFACE) };
+    let e = ext(top);
+    if RwRaster::from(top).kind().read() == CAMERA {
+        *out = if word(e.swap_chain()).read() != 0 { word(e.texture()).read() } else { RENDER_SURFACE.get() };
         return;
     }
     level0_surface(e, out);
 }
 
-/// Level 0 of an extension's texture (+0): `GetCubeMapSurface(face, 0)` when the cube nibble (+9) is
-/// set (face = its high nibble), else `GetSurfaceLevel(0)`; the result is ignored.
-pub(crate) fn level0_surface(e: GPtr<u8>, out: &mut u32) {
-    let cube = rd::<u8>(e, 9);
-    let tex = p8(rd::<u32>(e, 0));
+/// Level 0 of an extension's texture: `GetCubeMapSurface(face, 0)` when the cube nibble is set (face =
+/// its high nibble), else `GetSurfaceLevel(0)`; the result is ignored.
+pub(crate) fn level0_surface(e: RwD3D9RasterExt, out: &mut u32) {
+    let cube = e.cube_face().read();
+    let tex = e.texture().read();
     if cube & 0xF != 0 {
         cube_get_cube_map_surface(tex, u32::from(cube) >> 4, 0, GPtr::from_raw(out));
     } else {
@@ -129,31 +131,32 @@ pub fn raster_copy_to_context(src: GPtr<u8>, rect: GPtr<u8>, scaled: u32) -> u32
     let src_top = top_of(src);
     let mut src_surf: u32 = 0;
     surface_of(src_top, &mut src_surf);
-    let dst_top = top_of(p8(u(CONTEXT_RASTER)));
+    let dst_top = top_of(context().ptr());
     let mut dst_surf: u32 = 0;
     surface_of(dst_top, &mut dst_surf);
-    let dst = p8(u(CONTEXT_RASTER));
+    let dst = context();
+    let (src, rect) = (RwRaster::from(src), RwRect::from(rect));
 
-    let ox = rd::<i16>(src, 0x1C) as i32;
-    let oy = rd::<i16>(src, 0x1E) as i32;
+    let ox = src.offset_x().read() as i32;
+    let oy = src.offset_y().read() as i32;
     let mut src_rect = Rect {
         left: ox,
         top: oy,
-        right: ox.wrapping_add(rd::<i32>(src, 0xC)),
-        bottom: oy.wrapping_add(rd::<i32>(src, 0x10)),
+        right: ox.wrapping_add(src.width().read()),
+        bottom: oy.wrapping_add(src.height().read()),
     };
-    let left = (rd::<i16>(dst, 0x1C) as i32).wrapping_add(rd::<i32>(rect, 0));
-    let top = (rd::<i16>(dst, 0x1E) as i32).wrapping_add(rd::<i32>(rect, 4));
+    let left = (dst.offset_x().read() as i32).wrapping_add(rect.x().read());
+    let top = (dst.offset_y().read() as i32).wrapping_add(rect.y().read());
     let (right, bottom) = if scaled != 0 {
-        (rd::<i32>(rect, 8).wrapping_add(left), rd::<i32>(rect, 0xC).wrapping_add(top))
+        (rect.w().read().wrapping_add(left), rect.h().read().wrapping_add(top))
     } else {
-        (rd::<i32>(src, 0xC).wrapping_add(left), rd::<i32>(src, 0x10).wrapping_add(top))
+        (src.width().read().wrapping_add(left), src.height().read().wrapping_add(top))
     };
     let mut dst_rect = Rect { left, top, right, bottom };
     let mut point = Rect { left: ox, top: oy, ..Default::default() };
 
-    let camera = |t: GPtr<u8>| matches!(rd::<u8>(t, 0x20), 2 | 5);
-    let dev = p8(u(DEVICE));
+    let camera = |t: GPtr<u8>| matches!(RwRaster::from(t).kind().read(), CAMERA | 5);
+    let dev = RW_D3D9_DEVICE.get();
     let update = |sr: &mut Rect, pt: &mut Rect| {
         dev_update_surface(dev, p8(src_surf), GPtr::from_raw(sr).cast(), p8(dst_surf), GPtr::from_raw(pt).cast())
     };
@@ -176,10 +179,10 @@ pub fn raster_copy_to_context(src: GPtr<u8>, rect: GPtr<u8>, scaled: u32) -> u32
             filter,
         )
     };
-    if rd::<u8>(dst_top, 0x20) != 2 {
+    if RwRaster::from(dst_top).kind().read() != CAMERA {
         release(p8(dst_surf));
     }
-    if rd::<u8>(src_top, 0x20) != 2 {
+    if RwRaster::from(src_top).kind().read() != CAMERA {
         release(p8(src_surf));
     }
     (hr >= 0) as u32
@@ -188,7 +191,7 @@ pub fn raster_copy_to_context(src: GPtr<u8>, rect: GPtr<u8>, scaled: u32) -> u32
 /// The `StretchRect` filter: linear (2) when scaled and the caps allow it, else point (1) when unscaled and allowed, else
 /// none (0).
 fn stretch_filter(scaled: u32) -> u32 {
-    let caps = u(STRETCH_FILTER_CAPS);
+    let caps = device_caps().stretch_rect_filter_caps().read();
     if scaled != 0 {
         if caps & 0x0200_0200 != 0 { 2 } else { 0 }
     } else if caps & 0x0100_0100 != 0 {
@@ -198,9 +201,8 @@ fn stretch_filter(scaled: u32) -> u32 {
     }
 }
 
-/// One dword of the quad (vertex `v`, byte `off` in it).
-fn quad(v: usize, off: usize, bits: u32) {
-    g::<u32>(QUAD + v * 0x1C + off).write(bits);
+fn quad(v: usize) -> RwIm2DVertex {
+    QUAD.place::<Array<RwIm2DVertex, 4>>().at(v)
 }
 
 /// `fild a; fidiv b; fstp dword`: a texture coordinate.
@@ -224,49 +226,50 @@ fn uv(a: i32, b: i32) -> u32 {
 #[native(addr = 0x4CA5A0, conv = cdecl, name = "FUN_004ca5a0")]
 pub fn raster_render_quad(src: GPtr<u8>, scaled: u32, rect: GPtr<u8>, blend: u32) {
     let top = top_of(src);
-    let e = top.byte_add(u(EXT_OFFSET) as i32 as isize);
+    let e = ext(top);
+    let (src, top, rect) = (RwRaster::from(src), RwRaster::from(top), RwRect::from(rect));
     let mut target = 0;
-    let ctx = p8(u(CONTEXT_RASTER));
-    if rd::<u8>(ctx, 0x20) != 2 {
-        target = set_render_target(0, ctx);
+    let ctx = context();
+    if ctx.kind().read() != CAMERA {
+        target = set_render_target(0, ctx.ptr());
     }
     if target == 0 {
-        set_render_target_surface(0, u(RENDER_SURFACE));
+        set_render_target_surface(0, RENDER_SURFACE.get());
     }
     set_depth_stencil_surface(0);
-    let ctx = p8(u(CONTEXT_RASTER));
+    let ctx = context();
     let mut vp = [
-        rd::<i16>(ctx, 0x1C) as i32 as u32,
-        rd::<i16>(ctx, 0x1E) as i32 as u32,
-        rd::<u32>(ctx, 0xC),
-        rd::<u32>(ctx, 0x10),
+        ctx.offset_x().read() as i32 as u32,
+        ctx.offset_y().read() as i32 as u32,
+        ctx.width().read() as u32,
+        ctx.height().read() as u32,
         0,
         0x3F80_0000,
     ];
-    dev_set_viewport(p8(u(DEVICE)), GPtr::from_raw(vp.as_mut_ptr()));
+    dev_set_viewport(RW_D3D9_DEVICE.get(), GPtr::from_raw(vp.as_mut_ptr()));
     if test_state() != 0 {
-        let r = |o: isize| rd::<i32>(rect, o);
         let f = |v: i32| (v as f32).to_bits();
-        let (w, h) = if scaled != 0 { (r(8), r(0xC)) } else { (rd::<i32>(src, 0xC), rd::<i32>(src, 0x10)) };
-        quad(0, 0, f(r(0)));
-        quad(0, 4, f(r(4)));
-        quad(1, 0, f(r(0)));
-        quad(1, 4, f(r(4).wrapping_add(h)));
-        quad(2, 0, f(r(0).wrapping_add(w)));
-        quad(2, 4, f(r(4)));
-        quad(3, 0, f(r(0).wrapping_add(w)));
-        quad(3, 4, f(h.wrapping_add(r(4))));
-        let (ox, oy) = (i32::from(rd::<i16>(src, 0x1C)), i32::from(rd::<i16>(src, 0x1E)));
-        let (sw, sh) = (rd::<i32>(src, 0xC), rd::<i32>(src, 0x10));
-        let (tw, th) = (rd::<i32>(top, 0xC), rd::<i32>(top, 0x10));
+        let (w, h) = if scaled != 0 { (rect.w().read(), rect.h().read()) } else { (src.width().read(), src.height().read()) };
+        let (x, y) = (rect.x(), rect.y());
+        word(quad(0).x()).write(f(x.read()));
+        word(quad(0).y()).write(f(y.read()));
+        word(quad(1).x()).write(f(x.read()));
+        word(quad(1).y()).write(f(y.read().wrapping_add(h)));
+        word(quad(2).x()).write(f(x.read().wrapping_add(w)));
+        word(quad(2).y()).write(f(y.read()));
+        word(quad(3).x()).write(f(x.read().wrapping_add(w)));
+        word(quad(3).y()).write(f(h.wrapping_add(y.read())));
+        let (ox, oy) = (i32::from(src.offset_x().read()), i32::from(src.offset_y().read()));
+        let (sw, sh) = (src.width().read(), src.height().read());
+        let (tw, th) = (top.width().read(), top.height().read());
         for v in 0..4 {
-            quad(v, 8, 0);
-            quad(v, 0xC, 0x3F80_0000);
-            quad(v, 0x10, 0xFFFF_FFFF);
+            word(quad(v).z()).write(0);
+            word(quad(v).rhw()).write(0x3F80_0000);
+            quad(v).emissive_color().write(0xFFFF_FFFF);
             let x = if v >= 2 { ox.wrapping_add(sw) } else { ox };
             let y = if v & 1 == 1 { oy.wrapping_add(sh) } else { oy };
-            quad(v, 0x14, uv(x, tw));
-            quad(v, 0x18, uv(y, th));
+            word(quad(v).u()).write(uv(x, tw));
+            word(quad(v).v()).write(uv(y, th));
         }
         const RW_STATES: [u32; 8] = [0xA, 0xB, 0xC, 0xE, 9, 3, 4, 1];
         let mut saved = [0u32; 8];
@@ -276,8 +279,8 @@ pub fn raster_render_quad(src: GPtr<u8>, scaled: u32, rect: GPtr<u8>, blend: u32
         let (mut d7, mut d16) = (0u32, 0u32);
         get_render_state(7, GPtr::from_raw(&mut d7));
         get_render_state(0x16, GPtr::from_raw(&mut d16));
-        set_texture_internal(top, 0);
-        if blend != 0 && rd::<u8>(e, 8) != 0 {
+        set_texture_internal(top.ptr(), 0);
+        if blend != 0 && e.alpha().read() != 0 {
             rs_vertex_alpha_enable(1);
             rs_src_blend(5);
             rs_dest_blend(6);
@@ -289,7 +292,7 @@ pub fn raster_render_quad(src: GPtr<u8>, scaled: u32, rect: GPtr<u8>, blend: u32
         rw_set_render_state(2, 3);
         set_render_state(7, 0);
         set_render_state(0x16, 1);
-        im2d_render_primitive(4, GPtr::from_addr(QUAD), 4);
+        im2d_render_primitive(4, QUAD.ptr().cast(), 4);
         set_render_state(7, d7);
         set_render_state(0x16, d16);
         for (s, v) in RW_STATES[..5].iter().zip(saved) {
@@ -299,26 +302,27 @@ pub fn raster_render_quad(src: GPtr<u8>, scaled: u32, rect: GPtr<u8>, blend: u32
         rw_set_render_state(3, saved[5]);
         rw_set_render_state(4, saved[6]);
     }
-    let ctx = p8(u(CONTEXT_RASTER));
-    if rd::<u8>(ctx, 0x20) == 2 {
+    if context().kind().read() == CAMERA {
         return;
     }
     if target != 0 {
-        set_render_target_surface(0, u(RENDER_SURFACE));
-        set_depth_stencil_surface(u(DEPTH_SURFACE));
+        set_render_target_surface(0, RENDER_SURFACE.get());
+        set_depth_stencil_surface(DEPTH_STENCIL_SURFACE.get());
         return;
     }
     let mut surf: u32 = 0;
     level0_surface(e, &mut surf);
-    let ctx = p8(u(CONTEXT_RASTER));
-    let (cx, cy) = (i32::from(rd::<i16>(ctx, 0x1C)), i32::from(rd::<i16>(ctx, 0x1E)));
-    let mut ctx_rect = Rect { left: cx, top: cy, right: rd::<i32>(ctx, 0xC).wrapping_add(cx), bottom: rd::<i32>(ctx, 0x10).wrapping_add(cy) };
-    let (ox, oy) = (i32::from(rd::<i16>(src, 0x1C)), i32::from(rd::<i16>(src, 0x1E)));
-    let mut src_rect = Rect { left: ox, top: oy, right: rd::<i32>(src, 0xC).wrapping_add(ox), bottom: rd::<i32>(src, 0x10).wrapping_add(oy) };
+    let ctx = context();
+    let (cx, cy) = (i32::from(ctx.offset_x().read()), i32::from(ctx.offset_y().read()));
+    let mut ctx_rect =
+        Rect { left: cx, top: cy, right: ctx.width().read().wrapping_add(cx), bottom: ctx.height().read().wrapping_add(cy) };
+    let (ox, oy) = (i32::from(src.offset_x().read()), i32::from(src.offset_y().read()));
+    let mut src_rect =
+        Rect { left: ox, top: oy, right: src.width().read().wrapping_add(ox), bottom: src.height().read().wrapping_add(oy) };
     let filter = stretch_filter(scaled);
     dev_stretch_rect(
-        p8(u(DEVICE)),
-        p8(u(RENDER_SURFACE)),
+        RW_D3D9_DEVICE.get(),
+        p8(RENDER_SURFACE.get()),
         GPtr::from_raw(&mut ctx_rect).cast(),
         p8(surf),
         GPtr::from_raw(&mut src_rect).cast(),
@@ -329,3 +333,6 @@ pub fn raster_render_quad(src: GPtr<u8>, scaled: u32, rect: GPtr<u8>, blend: u32
 
 /// Every `#[native]` of this module.
 pub const NATIVES: &[NativeReg] = &[NATIVE_RASTER_COPY_TO_CONTEXT, NATIVE_RASTER_RENDER_QUAD];
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = RASTER_COPY_GLOBALS;

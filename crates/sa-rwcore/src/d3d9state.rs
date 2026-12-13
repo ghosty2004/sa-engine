@@ -18,19 +18,13 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, x};
-
-/// `_RwD3DDevice` (`IDirect3DDevice9*`).
-pub const D3D_DEVICE: usize = 0xC97C28;
-/// `D3DCAPS9.RasterCaps` of the driver's caps copy.
-pub const CAPS_RASTER: usize = 0xC9BF24;
-/// `D3DCAPS9.TextureCaps`.
-pub const CAPS_TEXTURE: usize = 0xC9BF3C;
-/// `D3DCAPS9.MaxTextureWidth` / `MaxTextureHeight`.
-pub const CAPS_MAX_TEX_W: usize = 0xC9BF58;
-pub const CAPS_MAX_TEX_H: usize = 0xC9BF5C;
+use crate::common::{g, p8, rd, word, x};
+use crate::d3d9sys::{CURRENT_CAMERA, device_caps};
+use crate::views::{RwD3D9Palette, RwD3D9RasterExt};
+use sa_core::view::Field;
 
 const RS: u32 = 0xC991D0;
 const RS_DEV: u32 = 0xC98E88;
@@ -69,7 +63,12 @@ const M_SRC_BLEND: usize = 0xC9A5C8;
 const M_DEST_BLEND: usize = 0xC9A5CC;
 const M_ALPHA_FUNC: usize = 0xC9A5D0;
 const M_ALPHA_TEST_WANTED: usize = 0xC9A5D4;
-const ANISOT_OFFSET: usize = 0xC9A5E8;
+
+sa_core::globals! {
+    list STATE_GLOBALS;
+    /// The RpAnisot plugin's offset in `RwTexture` (`_rwD3D9SetMaxAnisotropy`)
+    static ANISOT_PLUGIN_OFFSET @ 0xC9A5E8: u32 = 0;
+}
 
 // Surface-properties key.
 const KEY_FLAGS: usize = 0xC9A5F4;
@@ -81,10 +80,6 @@ const KEY_AMB_LIGHT: usize = 0xC9A5D8;
 const AMB_LIGHT: usize = 0x8E2418;
 /// `1/255` (f32).
 const K_1_255: usize = 0x859A3C;
-/// The camera the driver renders with (`+0x84` farPlane, `+0x88` fogPlane).
-const CUR_CAMERA: usize = 0xC9BCC0;
-/// D3D9 raster extension offset inside RwRaster (`+0` texture, `+4` palette, `+8` u8 alpha).
-const RASTER_EXT_OFFSET: usize = 0xB4E9E0;
 
 // Mapping tables (u32, `.rdata`).
 const T_STENCIL_OP: u32 = 0x8849A0;
@@ -147,7 +142,7 @@ orig! {
 
 /// `_RwD3DDevice`.
 pub fn device() -> GPtr<u8> {
-    p8(g::<u32>(D3D_DEVICE).read())
+    RW_D3D9_DEVICE.get()
 }
 
 #[inline]
@@ -489,7 +484,7 @@ fn wipe_caches() {
 
 /// Both table-fog caps (RasterCaps FOGTABLE 0x100 and WFOG 0x100000).
 fn table_fog() -> bool {
-    let caps = gu(CAPS_RASTER);
+    let caps = device_caps().raster_caps().read();
     caps & 0x100 != 0 && caps & 0x10_0000 != 0
 }
 
@@ -503,7 +498,7 @@ fn open_tail() {
     set_render_state_call(0x91, 0);
     set_render_state_call(0x92, 0);
     set_render_state_call(0x93, 0);
-    set_render_state_call(0x1A, gu(CAPS_RASTER) & 1);
+    set_render_state_call(0x1A, device_caps().raster_caps().read() & 1);
     set_render_state_call(0x1D, 0);
     set_render_state_call(0x8E, 0);
     set_render_state_call(0x8B, 0xFFFF_FFFF);
@@ -557,7 +552,7 @@ pub fn render_state_open() {
     for stage in 0..8u32 {
         dev_set_texture(device(), stage, 0);
         stage_field(stage, 0).write(0);
-        if gu(0xC9BF40) & 0x200 != 0 {
+        if device_caps().texture_filter_caps().read() & 0x200 != 0 {
             if samp(stage, 6).read() != 2 {
                 sampler_direct(stage, 6, 2);
             }
@@ -804,13 +799,9 @@ fn texture_alpha_off() {
 /// the raster has a palette) or `SetTexture(stage, NULL)`. Returns 1.
 #[hook(addr = 0x7FDCD0, conv = cdecl, name = "FUN_007fdcd0", expect = "8B 54 24 04 55 56 57")]
 pub fn set_texture_internal(r: GPtr<u8>, stage: u32) -> u32 {
-    let ext = if r.is_null() {
-        GPtr::NULL
-    } else {
-        p8(gu(RASTER_EXT_OFFSET).wrapping_add(r.addr() as u32))
-    };
+    let ext = if r.is_null() { RwD3D9RasterExt::from(GPtr::<u8>::NULL) } else { crate::raster::ext(r) };
     if stage == 0 {
-        if !r.is_null() && rd::<u8>(ext, 8) != 0 {
+        if !r.is_null() && ext.alpha().read() != 0 {
             texture_alpha_on();
         } else {
             texture_alpha_off();
@@ -822,10 +813,10 @@ pub fn set_texture_internal(r: GPtr<u8>, stage: u32) -> u32 {
         if r.is_null() {
             dev_set_texture(device(), stage, 0);
         } else {
-            dev_set_texture(device(), stage, rd::<u32>(ext, 0));
-            let pal = rd::<u32>(ext, 4);
-            if pal != 0 {
-                dev_set_current_texture_palette(device(), rd::<u32>(p8(pal), 0x400));
+            dev_set_texture(device(), stage, word(ext.texture()).read());
+            let pal = ext.palette().read();
+            if !pal.is_null() {
+                dev_set_current_texture_palette(device(), RwD3D9Palette::from(pal).index().read());
             }
         }
     }
@@ -841,7 +832,7 @@ pub fn get_current_texture(stage: u32) -> u32 {
 /// `_rwD3D9SetMaxAnisotropy` (0x7FDE60): stores the RpAnisot plugin offset.
 #[hook(addr = 0x7FDE60, conv = cdecl, name = "_rwD3D9SetMaxAnisotropy", expect = "8B 44 24 04 A3 E8 A5 C9 00")]
 pub fn set_max_anisotropy(off: u32) {
-    su(ANISOT_OFFSET, off);
+    ANISOT_PLUGIN_OFFSET.set(off);
 }
 
 /// `RwD3D9SetTexture` (0x7FDE70). With a texture: address U / V (direct, on change), anisotropy (always
@@ -872,9 +863,9 @@ pub fn set_texture(t: GPtr<u8>, stage: u32) -> u32 {
         sampler_direct(stage, 2, table(T_ADDRESS, v));
     }
     let mut filter = rd::<u32>(t, 0x50) & 0xFF;
-    let off = gu(ANISOT_OFFSET);
+    let off = ANISOT_PLUGIN_OFFSET.get();
     if (off as i32) > 0 {
-        let an = rd::<u8>(p8(off.wrapping_add(t.addr() as u32)), 0) as u32;
+        let an = Field::<u8>::at(t.byte_add(off as i32 as isize)).read() as u32;
         if stage_field(stage, 0x14).read() != an {
             stage_field(stage, 0x14).write(an);
             samp(0, 0xA).write(an);
@@ -1057,7 +1048,7 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
         14 => {
             let m = gu(M_FOG_ENABLE);
             if param != 0 {
-                if m == 0 && gu(CAPS_RASTER) & 0x180 != 0 {
+                if m == 0 && device_caps().raster_caps().read() & 0x180 != 0 {
                     rs_store(0x1C, 1);
                     su(M_FOG_ENABLE, 1);
                 }
@@ -1076,7 +1067,7 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
         }
         16 => {
             if param != gu(M_FOG_TYPE) {
-                let caps = gu(CAPS_RASTER);
+                let caps = device_caps().raster_caps().read();
                 if caps & 0x100 != 0 && caps & 0x10_0000 != 0 {
                     rs_store(0x23, table(T_FOG, param));
                     if rs_value(0x8C).read() != 0 {
@@ -1091,7 +1082,7 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
                 su(M_FOG_TYPE, param);
             }
             if param == 1 {
-                let c = p8(gu(CUR_CAMERA));
+                let c = p8(CURRENT_CAMERA.get());
                 let fog_plane = rd::<u32>(c, 0x88);
                 let far_plane = rd::<u32>(c, 0x84);
                 rs_set(0x24, fog_plane);
@@ -1207,25 +1198,25 @@ fn pow2_floor(v: i32) -> i32 {
 /// rounds down to powers of two as the caps require, and squares (min) with SQUAREONLY.
 #[hook(addr = 0x7FED70, conv = cdecl, name = "FUN_007fed70", expect = "8B 54 24 04 A1 58 BF C9 00")]
 pub fn clamp_raster_size(w: GPtr<i32>, h: GPtr<i32>, flags: u32) {
-    let mw = gu(CAPS_MAX_TEX_W) as i32;
+    let mw = device_caps().max_texture_width().read() as i32;
     if w.read() > mw {
         w.write(mw);
     }
-    let mh = gu(CAPS_MAX_TEX_H) as i32;
+    let mh = device_caps().max_texture_height().read() as i32;
     if h.read() > mh {
         h.write(mh);
     }
     let round = if flags & 7 != 0 && flags & 0x8000 != 0 {
-        gu(CAPS_TEXTURE) & 2 != 0
+        device_caps().texture_caps().read() & 2 != 0
     } else {
-        let caps = gu(CAPS_TEXTURE);
+        let caps = device_caps().texture_caps().read();
         caps & 2 != 0 && caps & 0x100 == 0
     };
     if round {
         w.write(pow2_floor(w.read()));
         h.write(pow2_floor(h.read()));
     }
-    if gu(CAPS_TEXTURE) & 0x20 != 0 {
+    if device_caps().texture_caps().read() & 0x20 != 0 {
         let (a, b) = (w.read(), h.read());
         if a < b {
             h.write(a);
@@ -1277,4 +1268,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = STATE_GLOBALS;

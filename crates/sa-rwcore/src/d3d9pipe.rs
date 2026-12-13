@@ -8,19 +8,15 @@
 //! +0xC vertexAlpha, +0x10 vertex shader, +0x14 baseIndex, +0x18 numVertices, +0x1C startIndex,
 //! +0x20 numPrimitives. Callbacks (node private data): +0 instance, +4 reinstance, +8 lighting, +0xC render.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::View;
 use sa_core::{hook, orig};
 
 use crate::common::{g, p8, rd, rw_globals, wr, x};
+use crate::d3d9dev::{LAST_FVF, LAST_INDEX_BUFFER, LAST_PIXEL_SHADER, LAST_VERTEX_DECLARATION, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
-const LAST_DECL: usize = 0x8E2444;
-const LAST_FVF: usize = 0x8E2440;
-const LAST_VS: usize = 0x8E2448;
-const LAST_PS: usize = 0x8E244C;
-const LAST_IB: usize = 0x8E2450;
 /// `AmbientSaturated` (r, g, b, a f32).
 const AMB: usize = 0x8E2418;
 /// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
@@ -120,8 +116,8 @@ fn draw_mesh(hdr: GPtr<u8>, m: GPtr<u8>) {
 /// The mesh's vertex shader through the cache (direct `SetVertexShader`, no result check).
 fn mesh_vertex_shader(m: GPtr<u8>) {
     let vs = rd::<u32>(m, 0x10);
-    if gu(LAST_VS) != vs {
-        su(LAST_VS, vs);
+    if LAST_VERTEX_SHADER.get() != vs {
+        LAST_VERTEX_SHADER.set(vs);
         dev_set_vertex_shader(device(), vs);
     }
 }
@@ -132,22 +128,22 @@ fn mesh_vertex_shader(m: GPtr<u8>) {
 /// the texture stages by state, then the draw.
 #[hook(addr = 0x756DF0, conv = cdecl, name = "_rxD3D9DefaultRenderCallback", expect = "A1 4C 24 8E 00 83 EC 08")]
 pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: u32) {
-    if gu(LAST_PS) != 0 {
-        su(LAST_PS, 0);
+    if LAST_PIXEL_SHADER.get() != 0 {
+        LAST_PIXEL_SHADER.set(0);
         dev_set_pixel_shader(device(), 0);
     }
     // only the low byte of `type` is compared (`cmp al, 1`)
     set_render_state(0x88, clip_value(object, ty & 0xFF));
     let ib = rd::<u32>(hdr, 0x20);
-    if ib != 0 && gu(LAST_IB) != ib {
-        su(LAST_IB, ib);
+    if ib != 0 && LAST_INDEX_BUFFER.get() != ib {
+        LAST_INDEX_BUFFER.set(ib);
         dev_set_indices(device(), rd::<u32>(hdr, 0x20));
     }
     set_streams(hdr.byte_add(0x28), rd::<u32>(hdr, 0x48));
     let decl = rd::<u32>(hdr, 0x4C);
-    if gu(LAST_DECL) != decl {
-        su(LAST_DECL, decl);
-        su(LAST_FVF, 0xFFFF_FFFF);
+    if LAST_VERTEX_DECLARATION.get() != decl {
+        LAST_VERTEX_DECLARATION.set(decl);
+        LAST_FVF.set(0xFFFF_FFFF);
         dev_set_vertex_declaration(device(), rd::<u32>(hdr, 0x4C));
     }
     let mut lighting: u32 = 0;

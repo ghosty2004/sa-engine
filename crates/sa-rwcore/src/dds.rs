@@ -13,6 +13,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
+use crate::d3d9sys::device_caps;
 use crate::bindings::{
     clamp_raster_size, image_allocate_pixels, image_destroy, raster_set_from_image, rw_image_create,
     rw_image_create_resample, rw_raster_create, rw_raster_lock, rw_raster_unlock, rw_stream_skip, stream_read,
@@ -37,8 +38,6 @@ const DXT4: u32 = 0x3454_5844;
 const DXT5: u32 = 0x3554_5844;
 /// `D3DFMT_A16B16G16R16`, read as 8 bits per channel.
 const FOURCC_A16B16G16R16: u32 = 0x24;
-/// The device caps' cube-map mipmap bits.
-const DEVICE_CAPS: usize = 0xC9_BF44;
 /// Every colour channel of a 32-bit pixel, alpha cleared.
 const RGB_MASK: u32 = 0x00FF_FFFF;
 
@@ -428,7 +427,7 @@ fn plain_texture(h: GPtr<u8>, fmt: u32, mip: u32) -> Plan {
 /// maps, else 1.
 fn cube_levels(h: GPtr<u8>) -> u32 {
     let header = DdsHeader::from(h);
-    if crate::common::g::<u32>(DEVICE_CAPS).read() & 0x3_0000 != 0 && header.flags().read() & 0x2_0000 != 0 {
+    if device_caps().cube_texture_filter_caps().read() & 0x3_0000 != 0 && header.flags().read() & 0x2_0000 != 0 {
         header.mip_map_count().read()
     } else {
         1

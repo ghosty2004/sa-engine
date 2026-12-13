@@ -10,18 +10,19 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
+use sa_core::view::View;
+use sa_core::views::RwRaster;
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd};
+use crate::common::{p8, word};
 use crate::d3d9cam::dev_clear;
 use crate::d3d9dev::{set_depth_stencil_surface, set_render_target_surface};
+use crate::d3d9sys::{DEPTH_STENCIL_SURFACE, RENDER_SURFACE};
 use crate::image::{d3d9_pixel_to_rgb, d3d9_rgb_to_pixel};
-use crate::raster::{d3d9_raster_lock, d3d9_raster_unlock, tex_get_level_desc};
-use crate::raster_copy::{level0_surface, release, top_of, Rect, DEPTH_SURFACE, DEVICE, EXT_OFFSET, RENDER_SURFACE};
-use sa_core::field::gr32 as u;
-
-/// The current raster context (`RwRaster*`).
-const CONTEXT: usize = 0xB4E9E4;
+use crate::raster::{d3d9_raster_lock, d3d9_raster_unlock, ext, tex_get_level_desc};
+use crate::raster_copy::{Rect, context, level0_surface, release, top_of};
+use crate::views::{RwD3D9Palette, RwRect};
 
 orig! {
     /// `FUN_004caae0` (0x4CAAE0, proposed `_rwD3D9RasterCopy`): EAX = source raster, stack `(rect,
@@ -51,10 +52,10 @@ pub fn raster_render_generic(src: GPtr<u8>, rect: GPtr<u8>, scaled: u32, blend: 
     if src.is_null() {
         return 0;
     }
-    let dest = p8(g::<u32>(CONTEXT).read());
+    let dest = context();
     let copy = || (raster_copy(src, rect, scaled) != 0) as u32;
-    let src_type = rd::<u8>(src, 0x20);
-    match rd::<u8>(dest, 0x20) {
+    let src_type = RwRaster::from(src).kind().read();
+    match dest.kind().read() {
         0 | 4 => match src_type {
             0 | 2 | 4 | 5 => copy(),
             1 => 0,
@@ -113,17 +114,17 @@ pub fn raster_clear_rect(_out: u32, rect: GPtr<u8>, colour: u32) -> u32 {
        route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
        note = "calls the register-convention 0x4CAEA0 (ESI = a local rect)")]
 pub fn raster_clear(_out: u32, _inout: u32, colour: u32) -> u32 {
-    let ctx = p8(g::<u32>(CONTEXT).read());
-    let mut rect = [0u32, 0, rd::<u32>(ctx, 0xC), rd::<u32>(ctx, 0x10)];
+    let ctx = context();
+    let mut rect = [0u32, 0, ctx.width().read() as u32, ctx.height().read() as u32];
     clear_generic_call(GPtr::from_raw(rect.as_mut_ptr()).cast(), colour)
 }
 
 /// The context raster's colour as an 8888 pixel: `_rwD3D9PixelToRGB(&rgba, &colour, cFormat << 8)`, then
 /// `_rwD3D9RGBToPixel(&out, &rgba, 0x500)`. (A format PixelToRGB rejects leaves the original's RGBA local
 /// unset, stack residue; the port's is 0. Camera rasters always carry a format.)
-fn colour_8888(ctx: GPtr<u8>, colour: u32) -> u32 {
+fn colour_8888(ctx: RwRaster, colour: u32) -> u32 {
     let (mut c, mut rgba, mut out) = (colour, 0u32, 0u32);
-    let format = u32::from(rd::<u8>(ctx, 0x23)) << 8;
+    let format = u32::from(ctx.format().read()) << 8;
     d3d9_pixel_to_rgb(GPtr::from_raw(&mut rgba).cast(), GPtr::from_raw(&mut c), format);
     d3d9_rgb_to_pixel(GPtr::from_raw(&mut out), GPtr::from_raw(&mut rgba).cast(), 0x500);
     out
@@ -131,21 +132,21 @@ fn colour_8888(ctx: GPtr<u8>, colour: u32) -> u32 {
 
 /// The device rectangle of `rect` in the context raster: `{ox + x, oy + y, w + left, h + top}` (ox / oy =
 /// the sub-raster offsets +0x1C / +0x1E).
-fn device_rect(ctx: GPtr<u8>, rect: GPtr<u8>) -> Rect {
-    let left = i32::from(rd::<i16>(ctx, 0x1C)).wrapping_add(rd::<i32>(rect, 0));
-    let top = i32::from(rd::<i16>(ctx, 0x1E)).wrapping_add(rd::<i32>(rect, 4));
-    Rect { left, top, right: rd::<i32>(rect, 8).wrapping_add(left), bottom: rd::<i32>(rect, 0xC).wrapping_add(top) }
+fn device_rect(ctx: RwRaster, rect: RwRect) -> Rect {
+    let left = i32::from(ctx.offset_x().read()).wrapping_add(rect.x().read());
+    let top = i32::from(ctx.offset_y().read()).wrapping_add(rect.y().read());
+    Rect { left, top, right: rect.w().read().wrapping_add(left), bottom: rect.h().read().wrapping_add(top) }
 }
 
 /// `IDirect3DDevice9::Clear(1, &rect, flags, colour, 1.0, 0)` on the device.
 fn clear_rect(r: &mut Rect, flags: u32, colour: u32) {
-    dev_clear(p8(g::<u32>(DEVICE).read()), 1, GPtr::from_raw(r).addr() as u32, flags, colour, 1.0, 0);
+    dev_clear(RW_D3D9_DEVICE.get(), 1, GPtr::from_raw(r).addr() as u32, flags, colour, 1.0, 0);
 }
 
 /// `ColorFill(surface, &rect, colour)` of `rect` in the context raster, then the surface released.
-fn fill_surface(ctx: GPtr<u8>, rect: GPtr<u8>, surf: u32, colour: u32) {
+fn fill_surface(ctx: RwRaster, rect: RwRect, surf: u32, colour: u32) {
     let mut r = device_rect(ctx, rect);
-    dev_color_fill(p8(g::<u32>(DEVICE).read()), p8(surf), GPtr::from_raw(&mut r).cast(), colour);
+    dev_color_fill(RW_D3D9_DEVICE.get(), p8(surf), GPtr::from_raw(&mut r).cast(), colour);
     release(p8(surf));
 }
 
@@ -170,42 +171,42 @@ fn fill_surface(ctx: GPtr<u8>, rect: GPtr<u8>, surf: u32, colour: u32) {
        route = "L2", hazards = "heap-writes", recs = "boot,menus-hud",
        note = "register convention ESI + stack (HARNESS-5); D3D9 device / texture / surface calls")]
 pub fn raster_clear_generic(rect: GPtr<u8>, colour: u32) -> u32 {
-    let ctx = p8(g::<u32>(CONTEXT).read());
-    let ext_off = || u(EXT_OFFSET) as i32 as isize;
-    match rd::<u8>(ctx, 0x20) {
+    let ctx = context();
+    let rect = RwRect::from(rect);
+    match ctx.kind().read() {
         2 => {
-            let c = if rd::<u32>(ctx, 0x14) != 32 { colour_8888(ctx, colour) } else { colour };
-            set_render_target_surface(0, u(RENDER_SURFACE));
-            set_depth_stencil_surface(u(DEPTH_SURFACE));
-            let mut r = device_rect(p8(g::<u32>(CONTEXT).read()), rect);
+            let c = if ctx.depth().read() != 32 { colour_8888(ctx, colour) } else { colour };
+            set_render_target_surface(0, RENDER_SURFACE.get());
+            set_depth_stencil_surface(DEPTH_STENCIL_SURFACE.get());
+            let mut r = device_rect(context(), rect);
             clear_rect(&mut r, 1, c);
             1
         }
         1 => {
-            let top = top_of(ctx);
-            set_depth_stencil_surface(rd::<u32>(top, ext_off()));
-            let mut r = device_rect(p8(g::<u32>(CONTEXT).read()), rect);
+            let top = top_of(ctx.ptr());
+            set_depth_stencil_surface(word(ext(top).texture()).read());
+            let mut r = device_rect(context(), rect);
             clear_rect(&mut r, 2, 0);
-            set_depth_stencil_surface(u(DEPTH_SURFACE));
+            set_depth_stencil_surface(DEPTH_STENCIL_SURFACE.get());
             1
         }
         5 => {
-            let c = if rd::<u32>(ctx, 0x14) != 32 { colour_8888(ctx, colour) } else { colour };
-            let top = top_of(p8(g::<u32>(CONTEXT).read()));
+            let c = if ctx.depth().read() != 32 { colour_8888(ctx, colour) } else { colour };
+            let top = top_of(context().ptr());
             let mut surf = 0u32;
-            level0_surface(top.byte_add(ext_off()), &mut surf);
-            fill_surface(p8(g::<u32>(CONTEXT).read()), rect, surf, c);
+            level0_surface(ext(top), &mut surf);
+            fill_surface(context(), rect, surf, c);
             1
         }
         0 | 4 => {
-            let e = p8(rd::<u32>(ctx, 0)).byte_add(ext_off());
+            let e = ext(ctx.parent().get().ptr());
             let mut desc = [0u32; 8];
-            tex_get_level_desc(p8(rd::<u32>(e, 0)), 0, GPtr::from_raw(desc.as_mut_ptr()).cast());
+            tex_get_level_desc(e.texture().read(), 0, GPtr::from_raw(desc.as_mut_ptr()).cast());
             if desc[3] == 0 {
-                let c = colour_8888(p8(g::<u32>(CONTEXT).read()), colour);
+                let c = colour_8888(context(), colour);
                 let mut surf = 0u32;
                 level0_surface(e, &mut surf);
-                fill_surface(p8(g::<u32>(CONTEXT).read()), rect, surf, c);
+                fill_surface(context(), rect, surf, c);
                 return 1;
             }
             clear_locked(rect, colour)
@@ -215,21 +216,20 @@ pub fn raster_clear_generic(rect: GPtr<u8>, colour: u32) -> u32 {
 }
 
 /// The locked path of [`raster_clear_generic`] (normal / texture rasters outside the default pool).
-fn clear_locked(rect: GPtr<u8>, colour: u32) -> u32 {
+fn clear_locked(rect: RwRect, colour: u32) -> u32 {
     let mut pixels = 0u32;
-    if d3d9_raster_lock(GPtr::from_raw(&mut pixels), p8(g::<u32>(CONTEXT).read()), 1) == 0 {
+    if d3d9_raster_lock(GPtr::from_raw(&mut pixels), context().ptr(), 1) == 0 {
         return 0;
     }
-    let ctx = p8(g::<u32>(CONTEXT).read());
-    let r = |o: isize| rd::<i32>(rect, o);
+    let ctx = context();
     // Every row: `pixels + (y0 + row) * stride + x0 * size`, `w` values.
     let fill = |size: u32, put: &dyn Fn(GPtr<u8>)| {
         let mut row = 0i32;
-        while row < r(0xC) {
-            let line = (r(4).wrapping_add(row) as u32).wrapping_mul(rd::<u32>(ctx, 0x18)).wrapping_add(pixels);
-            let mut p = line.wrapping_add((r(0) as u32).wrapping_mul(size));
+        while row < rect.h().read() {
+            let line = (rect.y().read().wrapping_add(row) as u32).wrapping_mul(ctx.stride().read() as u32).wrapping_add(pixels);
+            let mut p = line.wrapping_add((rect.x().read() as u32).wrapping_mul(size));
             let mut x = 0i32;
-            while x < r(8) {
+            while x < rect.w().read() {
                 put(p8(p));
                 p = p.wrapping_add(size);
                 x += 1;
@@ -237,7 +237,7 @@ fn clear_locked(rect: GPtr<u8>, colour: u32) -> u32 {
             row += 1;
         }
     };
-    let done = match rd::<u32>(ctx, 0x14) {
+    let done = match ctx.depth().read() {
         32 => {
             fill(4, &|p| p.cast::<u32>().write(colour));
             true
@@ -247,13 +247,13 @@ fn clear_locked(rect: GPtr<u8>, colour: u32) -> u32 {
             true
         }
         8 => {
-            let index = nearest_palette_index(top_of(ctx), colour);
+            let index = nearest_palette_index(top_of(ctx.ptr()), colour);
             fill(1, &|p| p.write(index));
             true
         }
         _ => false,
     };
-    d3d9_raster_unlock(pixels, p8(g::<u32>(CONTEXT).read()), 1);
+    d3d9_raster_unlock(pixels, context().ptr(), 1);
     u32::from(done)
 }
 
@@ -261,12 +261,14 @@ fn clear_locked(rect: GPtr<u8>, colour: u32) -> u32 {
 /// first strict minimum of the summed squared byte differences (wrapping i32 sums compared unsigned); an exact
 /// match ends the search.
 fn nearest_palette_index(top: GPtr<u8>, colour: u32) -> u8 {
-    let pal = p8(rd::<u32>(top, u(EXT_OFFSET) as i32 as isize + 4));
+    let pal = RwD3D9Palette::from(ext(top).palette().read());
     let c = colour.to_le_bytes();
     let (mut best, mut index) = (u32::MAX, 0u8);
-    for i in 0..256isize {
-        let d = (0..4isize).fold(0i32, |s, k| {
-            let v = i32::from(rd::<u8>(pal, i * 4 + k)) - i32::from(c[k as usize]);
+    for i in 0..256 {
+        let e = pal.entries().at(i);
+        let channels = [e.red(), e.green(), e.blue(), e.alpha()];
+        let d = (0..4).fold(0i32, |s, k| {
+            let v = i32::from(channels[k].read()) - i32::from(c[k]);
             s.wrapping_add(v.wrapping_mul(v))
         }) as u32;
         if d < best {

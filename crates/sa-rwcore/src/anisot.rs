@@ -3,6 +3,10 @@
 use sa_core::abi::HookReg;
 use sa_core::hook;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::Field;
+
+use crate::common::p8;
+use crate::views::D3dCaps9;
 
 sa_core::globals! {
     list ANISOT_GLOBALS;
@@ -25,12 +29,12 @@ pub fn texture_get_max_anisotropy(tex: GPtr<u8>) -> u8 {
 
 use crate::bindings::rw_d3d9_get_caps as an_get_caps;
 
-/// `RpAnisotGetMaxSupportedMaxAnisotropy()` (0x748F20, cdecl, AL): the byte at `RwD3D9GetCaps() + 0x6C`
-/// (the low byte of `MaxAnisotropy`; the upper EAX bits are the caps pointer's).
+/// `RpAnisotGetMaxSupportedMaxAnisotropy()` (0x748F20, cdecl, AL): the low byte of the caps'
+/// `MaxAnisotropy` (`RwD3D9GetCaps()`; the upper EAX bits are the caps pointer's).
 #[hook(addr = 0x748F20, conv = cdecl, name = "RpAnisotGetMaxSupportedMaxAnisotropy", expect = "E8 FB 1D 0B 00",
        route = "L2", hazards = "ax-al-return", recs = "boot")]
 pub fn get_max_supported_max_anisotropy() -> u8 {
-    GPtr::from_addr(an_get_caps() as usize).byte_add(0x6C).read()
+    Field::<u8>::at(D3dCaps9::from(p8(an_get_caps())).max_anisotropy().ptr()).read()
 }
 
 /// `RpAnisotTextureSetMaxAnisotropy(RwTexture*, int8)` (0x748F30, cdecl): the extension byte := value,

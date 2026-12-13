@@ -12,6 +12,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::{g, p8, rd, wr};
+use crate::d3d9dev::{LAST_FVF, LAST_INDEX_BUFFER, LAST_PIXEL_SHADER, LAST_VERTEX_DECLARATION, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
 const STATE: usize = 0xC9AB30;
@@ -22,11 +23,6 @@ const IB: usize = 0xC9AB40;
 const DECL_FULL: usize = 0xC9AB44;
 const DECL_UV: usize = 0xC9AB48;
 const DECL_COLOR: usize = 0xC9AB4C;
-const LAST_FVF: usize = 0x8E2440;
-const LAST_DECL: usize = 0x8E2444;
-const LAST_VS: usize = 0x8E2448;
-const LAST_PS: usize = 0x8E244C;
-const LAST_IB: usize = 0x8E2450;
 /// RW primitive type -> `D3DPRIMITIVETYPE` (dwords).
 const PRIM_TYPES: usize = 0x88513C;
 /// `rwIM3D_VERTEXUV`, `rwIM3D_ALLOPAQUE`, `rwIM3D_NOCLIP`.
@@ -34,14 +30,10 @@ const VERTEX_UV: u32 = 1;
 const ALL_OPAQUE: u32 = 2;
 const NO_CLIP: u32 = 4;
 
-use crate::bindings::dynamic_vertex_buffer_lock;
-use crate::bindings::flush_cache;
-use crate::bindings::get_current_texture;
-use crate::bindings::set_render_state;
-use crate::bindings::set_stream_source;
-use crate::bindings::set_transform_world;
-use crate::bindings::set_tss;
-use crate::bindings::vertex_alpha_enable;
+use crate::bindings::{
+    dynamic_vertex_buffer_lock, flush_cache, get_current_texture, set_render_state, set_stream_source,
+    set_transform_world, set_tss, vertex_alpha_enable,
+};
 orig! {
     fn dev_set_vertex_declaration(dev: GPtr<u8>, decl: u32) -> i32 = stdcall vslot 0x15C => unported;
     fn dev_set_vertex_shader(dev: GPtr<u8>, vs: u32) -> i32 = stdcall vslot 0x170 => unported;
@@ -121,17 +113,17 @@ pub fn imm_render_primitive_node(_node: GPtr<u8>, _params: GPtr<u8>) -> u32 {
         set_tss(0, 5, 2);
         set_tss(0, 6, 0);
     }
-    if gu(LAST_DECL) != decl {
-        su(LAST_DECL, decl);
-        su(LAST_FVF, 0xFFFF_FFFF);
+    if LAST_VERTEX_DECLARATION.get() != decl {
+        LAST_VERTEX_DECLARATION.set(decl);
+        LAST_FVF.set(0xFFFF_FFFF);
         dev_set_vertex_declaration(device(), decl);
     }
-    if gu(LAST_VS) != 0 {
-        su(LAST_VS, 0);
+    if LAST_VERTEX_SHADER.get() != 0 {
+        LAST_VERTEX_SHADER.set(0);
         dev_set_vertex_shader(device(), 0);
     }
-    if gu(LAST_PS) != 0 {
-        su(LAST_PS, 0);
+    if LAST_PIXEL_SHADER.get() != 0 {
+        LAST_PIXEL_SHADER.set(0);
         dev_set_pixel_shader(device(), 0);
     }
     let prim = gu(PRIM_TYPES + 4 * rd::<u32>(stash, 0x24) as usize);
@@ -181,8 +173,8 @@ pub fn imm_render_primitive_node(_node: GPtr<u8>, _params: GPtr<u8>) -> u32 {
                 }
                 ib_unlock(p8(gu(IB)));
                 set_stream_source(0, gu(VB), 0, stride);
-                if gu(LAST_IB) != gu(IB) {
-                    su(LAST_IB, gu(IB));
+                if LAST_INDEX_BUFFER.get() != gu(IB) {
+                    LAST_INDEX_BUFFER.set(gu(IB));
                     dev_set_indices(device(), gu(IB));
                 }
                 flush_cache();
@@ -193,8 +185,8 @@ pub fn imm_render_primitive_node(_node: GPtr<u8>, _params: GPtr<u8>) -> u32 {
         }
         if !drawn {
             fallback_decl();
-            if gu(LAST_IB) != 0 {
-                su(LAST_IB, 0);
+            if LAST_INDEX_BUFFER.get() != 0 {
+                LAST_INDEX_BUFFER.set(0);
                 dev_set_indices(device(), 0);
             }
             flush_cache();
@@ -223,9 +215,9 @@ pub fn imm_render_primitive_node(_node: GPtr<u8>, _params: GPtr<u8>) -> u32 {
 /// The full-vertex declaration and no stream 0 (the user-pointer fallback).
 fn fallback_decl() {
     let d = gu(DECL_FULL);
-    if gu(LAST_DECL) != d {
-        su(LAST_DECL, d);
-        su(LAST_FVF, 0xFFFF_FFFF);
+    if LAST_VERTEX_DECLARATION.get() != d {
+        LAST_VERTEX_DECLARATION.set(d);
+        LAST_FVF.set(0xFFFF_FFFF);
         dev_set_vertex_declaration(device(), d);
     }
     set_stream_source(0, 0, 0, 0);

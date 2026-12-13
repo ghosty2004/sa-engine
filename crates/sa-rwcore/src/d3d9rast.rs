@@ -16,9 +16,14 @@
 
 use sa_core::abi::{HookReg, NativeReg};
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, word};
+use crate::common::{p8, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, word};
+use crate::d3d9sys::{
+    ADAPTER_INDEX, ADAPTER_TYPE, DEPTH_STENCIL_SURFACE, DIRECT3D_OBJECT, WINDOW_HANDLE, Z_BUFFER_DEPTH,
+    adapter_information, device_caps, present_parameters, present_parameters_word,
+};
 use crate::raster::{
     PALETTE_FREE_CAPACITY, PALETTE_FREE_COUNT, PALETTE_FREE_INDICES, PALETTE_FREELIST, PALETTE_NEXT_INDEX,
     VM_RASTER_FREELIST, VM_RASTER_LIST, ext as raster_ext, pixel_format, raster_format,
@@ -27,34 +32,14 @@ use crate::views::{RwD3D9Palette, RwD3D9RasterExt, RxD3D9VideoMemoryRaster};
 use sa_core::view::{Field, View};
 use sa_core::views::RwRaster;
 
-const WINDOW: usize = 0xC97C1C;
-const D3D9: usize = 0xC97C20;
-const ADAPTER: usize = 0xC97C24;
-const DEVICE: usize = 0xC97C28;
-const DEPTH_SURFACE: usize = 0xC97C2C;
-const MODE_FORMAT: usize = 0xC9BEF0;
-const MODE_DEPTH: usize = 0xC9BEF4;
-const Z_DEPTH: usize = 0xC9BEFC;
-const CAPS2: usize = 0xC9BF0C;
-/// `D3DCAPS9.TextureCaps` low byte (bit 7: ALPHAPALETTE).
-const TEXTURE_CAPS: usize = 0xC9BF3C;
-const DEV_TYPE: usize = 0x8E2428;
-const PP: usize = 0xC9C040;
-const PP_FORMAT: usize = 0xC9C048;
-const PP_AUTO_DEPTH_FORMAT: usize = 0xC9C068;
-const MODE: usize = 0xC9BEE4;
-const PP_MS: usize = 0xC9C050;
-const PP_MS_QUALITY: usize = 0xC9C054;
 const D3DERR_OUTOFVIDEOMEMORY: i32 = 0x8876_017Cu32 as i32;
 const HINT: u32 = 0x30411;
 
 use crate::bindings::d3d_resource_create_texture as resource_create_texture;
 use crate::bindings::free_list_create as freelist_create;
-use crate::bindings::get_current_texture;
-use crate::bindings::auto_mipmap;
+use crate::bindings::{auto_mipmap, get_current_texture};
 use crate::bindings::check_valid_texture_format_call as valid_texture;
-use crate::bindings::clamp_raster_size;
-use crate::bindings::set_texture_internal;
+use crate::bindings::{clamp_raster_size, set_texture_internal};
 use crate::bindings::check_valid_camera_texture_format as valid_camera_texture;
 orig! {
     /// `IUnknown::Release()` (+8)
@@ -84,9 +69,8 @@ orig! {
     fn resource_destroy_texture(t: GPtr<u8>) = cdecl 0x730B70 => unported;
 }
 
-use sa_core::field::gr32 as u;
 fn device() -> GPtr<u8> {
-    p8(u(DEVICE))
+    RW_D3D9_DEVICE.get()
 }
 /// `D3DFORMAT`, depth and alpha of RW format index `(fmt >> 8) & 0xF`.
 fn table(fmt: u32) -> (u32, u32, u8) {
@@ -115,10 +99,10 @@ fn vm_list_push(r: GPtr<u8>) {
 #[hook(addr = 0x4CBF80, conv = cdecl, name = "thunk_FUN_004cbf8a", expect = "90 90 90 90 90",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn check_auto_mipmap_texture_format(f: u32) -> u32 {
-    if u(CAPS2) & 0x4000_0000 == 0 {
+    if device_caps().caps2().read() & 0x4000_0000 == 0 {
         return 0;
     }
-    (d3d_check_device_format(p8(u(D3D9)), u(ADAPTER), u(DEV_TYPE), u(MODE_FORMAT), 0x400, 3, f) == 0) as u32
+    (d3d_check_device_format(p8(DIRECT3D_OBJECT.get()), ADAPTER_INDEX.get(), ADAPTER_TYPE.get(), adapter_information().mode().format().read(), 0x400, 3, f) == 0) as u32
 }
 
 /// `FUN_004cc5c0` (0x4CC5C0; EAX = flags, EDI = raster): the format check. Sets the type (+0x20) and
@@ -154,9 +138,9 @@ pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
                     if valid_texture(0x29) == 0 {
                         return 0;
                     }
-                    fmt |= if g::<u8>(TEXTURE_CAPS).read() & 0x80 != 0 { 0x500 } else { 0x600 };
+                    fmt |= if Field::<u8>::at(device_caps().texture_caps().ptr()).read() & 0x80 != 0 { 0x500 } else { 0x600 };
                     depth(8);
-                } else if (u(MODE_DEPTH) as i32) > 16 && valid_texture(0x15) != 0 {
+                } else if (adapter_information().display_depth().read() as i32) > 16 && valid_texture(0x15) != 0 {
                     fmt |= 0x500;
                     depth(32);
                 } else if valid_texture(0x1A) != 0 {
@@ -174,7 +158,7 @@ pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
                     if valid_texture(0x29) == 0 {
                         return 0;
                     }
-                    if !(sel == 0x600 || (sel == 0x500 && g::<u8>(TEXTURE_CAPS).read() & 0x80 != 0)) {
+                    if !(sel == 0x600 || (sel == 0x500 && Field::<u8>::at(device_caps().texture_caps().ptr()).read() & 0x80 != 0)) {
                         return 0;
                     }
                     depth(8);
@@ -194,7 +178,7 @@ pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
         }
         1 => {
             let sel = fmt & 0xF00;
-            let z = u(Z_DEPTH);
+            let z = Z_BUFFER_DEPTH.get();
             if sel == 0 {
                 if z == 16 {
                     depth(16);
@@ -217,16 +201,16 @@ pub fn check_raster_format(flags: u32, r: GPtr<u8>) -> u32 {
             0
         }
         2 => {
-            let rw = pixel_format(u(PP_FORMAT)).rw_format().read() as u32;
+            let rw = pixel_format(present_parameters().back_buffer_format().read()).rw_format().read() as u32;
             if fmt & 0xF00 != 0 && rw != fmt {
                 return 0;
             }
-            depth(u(MODE_DEPTH));
+            depth(adapter_information().display_depth().read());
             done(rw)
         }
         5 => {
             if fmt & 0xF00 == 0 {
-                if u(MODE_DEPTH) != 16 && valid_camera_texture(0x16) != 0 {
+                if adapter_information().display_depth().read() != 16 && valid_camera_texture(0x16) != 0 {
                     fmt |= 0x600;
                     depth(32);
                 } else {
@@ -362,11 +346,11 @@ pub fn create_camera_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     if hr >= 0 {
         return 1;
     }
-    if create(autogen_usage(e), u(PP_FORMAT)) < 0 {
+    if create(autogen_usage(e), present_parameters().back_buffer_format().read()) < 0 {
         return 0;
     }
-    raster.format().write(pixel_format(u(PP_FORMAT)).c_format().read());
-    raster.depth().write(u(MODE_DEPTH) as i32);
+    raster.format().write(pixel_format(present_parameters().back_buffer_format().read()).c_format().read());
+    raster.depth().write(adapter_information().display_depth().read() as i32);
     1
 }
 
@@ -381,7 +365,7 @@ pub fn create_camera_texture_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
 pub fn create_zbuffer_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     let raster = RwRaster::from(r);
     let e = RwD3D9RasterExt::from(e);
-    match u(Z_DEPTH) {
+    match Z_BUFFER_DEPTH.get() {
         16 => e.d3d_format().write(if valid_zbuffer(0x49) != 0 { 0x49 } else { 0x50 }),
         32 => {
             let f = if valid_zbuffer(0x4B) != 0 {
@@ -399,9 +383,9 @@ pub fn create_zbuffer_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
     }
     e.alpha().write(0);
     let mut rc = [0i32; 4];
-    get_client_rect(u(WINDOW), GPtr::from_raw(rc.as_mut_ptr()));
+    get_client_rect(WINDOW_HANDLE.get(), GPtr::from_raw(rc.as_mut_ptr()));
     if rc[2] == raster.width().read() && rc[3] == raster.height().read() {
-        word(e.texture()).write(u(DEPTH_SURFACE));
+        word(e.texture()).write(DEPTH_STENCIL_SURFACE.get());
         return 1;
     }
     dev_evict_managed_resources(device());
@@ -410,8 +394,8 @@ pub fn create_zbuffer_raster(r: GPtr<u8>, e: GPtr<u8>) -> u32 {
         raster.width().read() as u32,
         raster.height().read() as u32,
         e.d3d_format().read(),
-        u(PP_MS),
-        u(PP_MS_QUALITY),
+        present_parameters().multi_sample_type().read(),
+        present_parameters().multi_sample_quality().read(),
         0,
         e.texture().ptr(),
         0,
@@ -487,11 +471,11 @@ pub fn raster_create(_out: u32, r: GPtr<u8>, flags: u32) -> u32 {
         }
         2 => {
             let mut rc = [0i32; 4];
-            get_client_rect(u(WINDOW), GPtr::from_raw(rc.as_mut_ptr()));
+            get_client_rect(WINDOW_HANDLE.get(), GPtr::from_raw(rc.as_mut_ptr()));
             if !dont_alloc(r) && (rc[2] < raster.width().read() || rc[3] < raster.height().read()) {
                 return 0;
             }
-            let pf = u(PP_FORMAT);
+            let pf = present_parameters().back_buffer_format().read();
             raster.depth().write(match pf {
                 0x15 | 0x16 | 0x23 => 0x20,
                 0x17..=0x19 => 0x10,
@@ -502,7 +486,7 @@ pub fn raster_create(_out: u32, r: GPtr<u8>, flags: u32) -> u32 {
             raster.cp_pixels().clear();
             raster.original_width().write(raster.width().read());
             raster.original_height().write(raster.height().read());
-            e.d3d_format().write(u(PP_FORMAT));
+            e.d3d_format().write(present_parameters().back_buffer_format().read());
             vm_list_add(r);
             1
         }
@@ -632,7 +616,7 @@ pub fn raster_destroy(_out: u32, r: GPtr<u8>, _n: u32) -> u32 {
             }
             vm_list_remove(r);
             let t = word(e.texture()).read();
-            if t != u(DEPTH_SURFACE) && t != 0 {
+            if t != DEPTH_STENCIL_SURFACE.get() && t != 0 {
                 release(p8(t));
             }
             1
@@ -654,8 +638,7 @@ orig! {
     pub(crate) fn swap_chain_get_back_buffer(sc: GPtr<u8>, index: u32, ty: u32, out: GPtr<u8>) -> i32 = stdcall vslot 0x14 => unported;
 }
 
-use crate::bindings::image_allocate_pixels;
-use crate::bindings::image_destroy;
+use crate::bindings::{image_allocate_pixels, image_destroy};
 use crate::bindings::rw_image_create as image_create;
 orig! {
     /// `FUN_004cc0c0` (0x4CC0C0, proposed `_rwD3D9CheckValidFormatForRasterType`): EAX = cube flag,
@@ -694,7 +677,7 @@ pub fn raster_convert_to_non_palettized(r: GPtr<u8>) {
     image_get_raster(img, p8(word(raster.parent()).read()), 0);
     let cube = || u32::from(e.cube_face().read() & 0xF);
     let ty = || u32::from(raster.kind().read());
-    let deep = u(MODE_DEPTH) as i32 > 16;
+    let deep = adapter_information().display_depth().read() as i32 > 16;
     let fmt = if e.alpha().read() != 0 {
         if deep && check_format_for_type(cube(), ty(), 0x15) != 0 {
             0x500
@@ -740,7 +723,7 @@ pub fn vm_list_restore() -> u32 {
         let next = word(node.next()).read();
         let e = raster_ext(r);
         let fmt_rw = |r: GPtr<u8>| (RwRaster::from(r).format().read() as u32) << 8;
-        let pp_fmt = || u(PP_FORMAT);
+        let pp_fmt = || present_parameters().back_buffer_format().read();
         if word(RwRaster::from(r).parent()).read() == r.addr() as u32 {
             match RwRaster::from(r).kind().read() {
                 0 | 4 => {
@@ -772,17 +755,17 @@ pub fn vm_list_restore() -> u32 {
                             continue;
                         }
                         if hr != D3DERR_OUTOFVIDEOMEMORY {
-                            hr = create(autogen_usage(e), u(PP_FORMAT));
+                            hr = create(autogen_usage(e), present_parameters().back_buffer_format().read());
                             RwRaster::from(r).format().write(pixel_format(pp_fmt()).c_format().read());
                             RwRaster::from(r).depth().write(i32::from(pixel_format(pp_fmt()).depth().read()));
-                            e.d3d_format().write(u(PP_FORMAT));
+                            e.d3d_format().write(present_parameters().back_buffer_format().read());
                             e.alpha().write(pixel_format(pp_fmt()).alpha().read());
                         }
                     }
                 }
                 1 => {
                     if word(e.texture()).read() == 0 {
-                        match u(Z_DEPTH) {
+                        match Z_BUFFER_DEPTH.get() {
                             16 => e.d3d_format().write(if valid_zbuffer(0x49) != 0 { 0x49 } else { 0x50 }),
                             32 => {
                                 let f = if valid_zbuffer(0x4B) != 0 {
@@ -800,21 +783,21 @@ pub fn vm_list_restore() -> u32 {
                         }
                         let h = RwRaster::from(r).height().read().max(1) as u32;
                         let w = RwRaster::from(r).width().read().max(1) as u32;
-                        hr = dev_create_depth_stencil_surface(device(), w, h, e.d3d_format().read(), u(PP_MS), u(PP_MS_QUALITY), 0, e.texture().ptr(), 0);
+                        hr = dev_create_depth_stencil_surface(device(), w, h, e.d3d_format().read(), present_parameters().multi_sample_type().read(), present_parameters().multi_sample_quality().read(), 0, e.texture().ptr(), 0);
                     } else {
                         let mut rc = [0i32; 4];
-                        get_client_rect(u(WINDOW), GPtr::from_raw(rc.as_mut_ptr()));
+                        get_client_rect(WINDOW_HANDLE.get(), GPtr::from_raw(rc.as_mut_ptr()));
                         RwRaster::from(r).width().write(rc[2]);
                         RwRaster::from(r).height().write(rc[3]);
-                        word(e.texture()).write(u(DEPTH_SURFACE));
-                        e.d3d_format().write(u(PP_AUTO_DEPTH_FORMAT));
+                        word(e.texture()).write(DEPTH_STENCIL_SURFACE.get());
+                        e.d3d_format().write(present_parameters().auto_depth_stencil_format().read());
                     }
                 }
                 2 => {
                     if word(e.swap_chain()).read() != 0 {
                         let mut pp = [0u32; 14];
                         for (k, v) in pp.iter_mut().enumerate() {
-                            *v = u(PP + 4 * k);
+                            *v = present_parameters_word(k).read();
                         }
                         let hwnd = e.window().read();
                         pp[7] = hwnd;
@@ -830,17 +813,17 @@ pub fn vm_list_restore() -> u32 {
                             e.d3d_format().write(pp[2]);
                         }
                     } else {
-                        let mw = u(MODE);
-                        if mw != 0 && (RwRaster::from(r).width().read() as u32) != u(PP) {
-                            RwRaster::from(r).width().write(((RwRaster::from(r).width().read() as u32).wrapping_mul(u(PP)) / mw) as i32);
+                        let mw = adapter_information().mode().width().read();
+                        if mw != 0 && (RwRaster::from(r).width().read() as u32) != present_parameters().back_buffer_width().read() {
+                            RwRaster::from(r).width().write(((RwRaster::from(r).width().read() as u32).wrapping_mul(present_parameters().back_buffer_width().read()) / mw) as i32);
                         }
-                        let mh = u(MODE + 4);
-                        if mh != 0 && (RwRaster::from(r).height().read() as u32) != u(PP + 4) {
-                            RwRaster::from(r).height().write(((RwRaster::from(r).height().read() as u32).wrapping_mul(u(PP + 4)) / mh) as i32);
+                        let mh = adapter_information().mode().height().read();
+                        if mh != 0 && (RwRaster::from(r).height().read() as u32) != present_parameters().back_buffer_height().read() {
+                            RwRaster::from(r).height().write(((RwRaster::from(r).height().read() as u32).wrapping_mul(present_parameters().back_buffer_height().read()) / mh) as i32);
                         }
                         RwRaster::from(r).depth().write(i32::from(pixel_format(pp_fmt()).depth().read()));
                         RwRaster::from(r).format().write(pixel_format(pp_fmt()).c_format().read());
-                        e.d3d_format().write(u(PP_FORMAT));
+                        e.d3d_format().write(present_parameters().back_buffer_format().read());
                         e.alpha().write(pixel_format(pp_fmt()).alpha().read());
                     }
                 }

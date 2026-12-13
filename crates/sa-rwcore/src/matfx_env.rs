@@ -10,21 +10,20 @@ use sa_core::{hook, orig};
 
 use crate::bindings::{flush_cache, frame_get_ltm, rw_matrix_invert, rw_matrix_multiply, vertex_alpha_enable};
 use crate::common::{g, p8, rd};
-use crate::generated::generated_leaves::g_fun_004c9f70_4c9f70 as raster_is_cube_map;
-use crate::d3d9dev::{dev_set_pixel_shader, dev_set_ps_constant, dev_set_vertex_shader};
+use crate::d3d9dev::{
+    LAST_PIXEL_SHADER, LAST_VERTEX_SHADER, dev_set_pixel_shader, dev_set_ps_constant, dev_set_vertex_shader,
+};
 use crate::d3d9inst::fist;
 use crate::d3d9rast::raster_convert_to_non_palettized;
+use crate::generated::generated_leaves::g_fun_004c9f70_4c9f70 as raster_is_cube_map;
 use crate::d3d9state::{
     device, get_render_state, rs_dest_blend, rs_is_vertex_alpha_enable, rs_src_blend, set_render_state, set_texture,
     set_texture_stage_state as tss,
 };
 use crate::frontier_b2::flush_draw_mesh;
-use crate::matfx::{matfx_default_render, MATFX_MATERIAL_OFFSET};
+use crate::matfx::{MATFX_MATERIAL_OFFSET, matfx_default_render};
 use crate::raster::d3d9_raster_has_alpha;
 
-/// The vertex / pixel shaders last set on the device.
-const LAST_VERTEX_SHADER: usize = 0x8E_2448;
-const LAST_PIXEL_SHADER: usize = 0x8E_244C;
 /// The env-map pixel shaders: over the base texture, and alone.
 const PS_ENV_TEXTURED: usize = 0xC9_AB98;
 const PS_ENV: usize = 0xC9_AB9C;
@@ -49,16 +48,16 @@ orig! {
 
 /// The pixel shader through the device's last-set cache.
 pub(crate) fn set_pixel_shader(ps: u32) {
-    if g::<u32>(LAST_PIXEL_SHADER).read() != ps {
-        g::<u32>(LAST_PIXEL_SHADER).write(ps);
+    if LAST_PIXEL_SHADER.get() != ps {
+        LAST_PIXEL_SHADER.set(ps);
         dev_set_pixel_shader(device(), ps);
     }
 }
 
 /// The vertex shader through the device's last-set cache.
 pub(crate) fn set_vertex_shader(vs: u32) {
-    if g::<u32>(LAST_VERTEX_SHADER).read() != vs {
-        g::<u32>(LAST_VERTEX_SHADER).write(vs);
+    if LAST_VERTEX_SHADER.get() != vs {
+        LAST_VERTEX_SHADER.set(vs);
         dev_set_vertex_shader(device(), vs);
     }
 }

@@ -14,6 +14,7 @@ use sa_math::x87::X87;
 
 use crate::common::{g, p8, rd, wr};
 use crate::d3d9state::device;
+use crate::d3d9sys::{CURRENT_CAMERA, device_caps};
 
 const OWN_VB: usize = 0xC980E0;
 const VOFF: usize = 0xC980E4;
@@ -21,8 +22,6 @@ const VB: usize = 0xC980E8;
 const IOFF: usize = 0xC980EC;
 const IB: usize = 0xC980F0;
 const DECL: usize = 0xC980F4;
-const DEV_CAPS: usize = 0xC9BF1C;
-const CUR_CAMERA: usize = 0xC9BCC0;
 /// RW primitive type -> D3DPRIMITIVETYPE.
 const PRIM_TABLE: u32 = 0x884888;
 /// Own vertex buffer capacity in vertices (0x40000 / 0x1C).
@@ -128,7 +127,7 @@ fn offsets(raster: GPtr<u8>) -> (X87, X87) {
 #[hook(addr = 0x7FB480, conv = cdecl, name = "_rwD3D9Im2DRenderOpen", expect = "A1 1C BF C9 00 83 EC 20")]
 pub fn im2d_render_open() -> u32 {
     su(OWN_VB, 0);
-    if gu(DEV_CAPS) & 0x1_0000 == 0
+    if device_caps().dev_caps().read() & 0x1_0000 == 0
         && dev_get_available_texture_mem(device()) > 0x80_0000
         && dev_create_vertex_buffer(device(), 0x4_0000, 0x228, 0, 0, VB as u32, 0) == 0
     {
@@ -209,7 +208,7 @@ pub fn im2d_set_render_states() {
 
 /// The camera's frame-buffer raster (`[[0xC9BCC0] + 0x60]`).
 fn camera_raster() -> GPtr<u8> {
-    p8(rd::<u32>(p8(gu(CUR_CAMERA)), 0x60))
+    p8(rd::<u32>(p8(CURRENT_CAMERA.get()), 0x60))
 }
 
 /// Unlock, render states, `DrawPrimitive(prim, offset, count)`, offset += `n`; `hr >= 0`.
@@ -281,7 +280,7 @@ fn copy_offset(raster: GPtr<u8>, data: GPtr<u8>, n: i32, src: impl Fn(i32) -> GP
 /// no camera is current).
 #[hook(addr = 0x7FBB00, conv = cdecl, name = "_rwD3D9Im2DRenderPrimitive", expect = "83 EC 08 A1 C0 BC C9 00")]
 pub fn im2d_render_primitive(ty: u32, verts: GPtr<u8>, num: i32) -> u32 {
-    let raster = if gu(CUR_CAMERA) != 0 {
+    let raster = if CURRENT_CAMERA.get() != 0 {
         camera_raster()
     } else {
         raster_get_current_context()

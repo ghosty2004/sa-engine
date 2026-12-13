@@ -14,6 +14,7 @@ use sa_core::{hook, orig};
 
 use crate::common::{g, p8, rd, rw_memory_alloc, rw_memory_free, wr};
 use crate::d3d9state::device;
+use crate::d3d9sys::device_caps;
 
 const STATIC_LIST: usize = 0xC97B7C;
 const FL_NODES: usize = 0xC97B80;
@@ -25,8 +26,6 @@ const IM_CURRENT: usize = 0xC97B94;
 const IM_USED: u32 = 0xC97B98;
 const IM_CAPACITY: u32 = 0xC97BA8;
 const IM_VB: u32 = 0xC97BB8;
-/// `D3DCAPS9.DevCaps` (bit 0x10000 = HWTRANSFORMANDLIGHT).
-const DEV_CAPS: usize = 0xC9BF1C;
 /// Default static VB size in bytes (`.data`, 0x20000).
 const DEFAULT_SIZE: usize = 0x8E2414;
 
@@ -61,7 +60,7 @@ fn im(base: u32, i: u32) -> GPtr<u32> {
 use sa_core::field::addr32 as a;
 
 fn hwtl() -> bool {
-    gu(DEV_CAPS) & 0x1_0000 != 0
+    device_caps().dev_caps().read() & 0x1_0000 != 0
 }
 
 /// `RwD3D9IndexBufferCreate` (0x4C9970): `D3DResourceSystem::CreateIndexBuffer(n, INDEX16, out)`;
@@ -375,7 +374,7 @@ pub fn dynamic_vertex_buffer_create(size: u32, out: GPtr<u32>) -> u32 {
         su(DYN_LIST, a(n));
         n
     };
-    let pool = (!gu(DEV_CAPS) >> 15) & 2;
+    let pool = (!device_caps().dev_caps().read() >> 15) & 2;
     if dev_create_vertex_buffer(device(), size, 0x208, 0, pool, out, 0) != 0 {
         return 0;
     }

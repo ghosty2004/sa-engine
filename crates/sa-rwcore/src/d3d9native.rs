@@ -11,19 +11,17 @@ use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, rw_error_set, rw_malloc, wr, RwError};
+use crate::common::{RwError, p8, rd, rw_error_set, rw_malloc, wr};
+use crate::d3d9sys::device_caps;
 
 /// `"D3D9"` platform id (rwID_PCD3D9 = 9) written by the stream writer.
 const PLATFORM_ID: u32 = 0x8D7384;
-/// D3D9 caps word whose bit 0 enables `useOffsets` for multi-stream entries.
-const CAPS_OFFSETS: usize = 0xC9BFD4;
 /// The entry destroy notify (`_rpD3D9...ResEntryDestroy`, 0x4C9990).
 const ENTRY_DESTROY: u32 = 0x4C_9990;
 
-use crate::bindings::create_vertex_buffer;
-use crate::bindings::create_vertex_declaration;
-use crate::bindings::dynamic_vertex_buffer_create;
-use crate::bindings::index_buffer_create;
+use crate::bindings::{
+    create_vertex_buffer, create_vertex_declaration, dynamic_vertex_buffer_create, index_buffer_create,
+};
 use crate::bindings::material_list_find_call as material_list_find_index;
 use crate::bindings::material_list_get_material_call as material_list_get;
 use sa_core::bindings::rw_stream_find_chunk_call as stream_find_chunk;
@@ -357,7 +355,7 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
     }
     let mut left = rd::<u32>(h, 4);
     if num_vb > 1 {
-        if g::<u32>(CAPS_OFFSETS).read() & 1 != 0 {
+        if device_caps().dev_caps2().read() & 1 != 0 {
             wr::<u32>(h, 0x30, 1);
         }
         let mut m = h.byte_add(0x40);

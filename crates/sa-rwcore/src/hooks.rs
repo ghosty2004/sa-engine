@@ -8,8 +8,10 @@ use crate::{
     atomic, camera, clump, engine, frame, geometry, im3d, light, material, matrix, memory, mesh, plugin,
     stream, texture, vector, videomode,
 };
-use crate::{d3d9misc, d3d9pipe, d3d9dev, d3d9state, d3d9vb, image, im2d, matfx, raster, skin};
-use crate::{core5, d3d9cam, d3d9inst, d3d9light, d3d9native, d3d9node, d3d9vsgen, d3d9vsmat, image2};
+use crate::{
+    core5, d3d9cam, d3d9dev, d3d9inst, d3d9light, d3d9misc, d3d9native, d3d9node, d3d9pipe, d3d9state, d3d9vb,
+    d3d9vsgen, d3d9vsmat, im2d, image, image2, matfx, raster, skin,
+};
 
 /// Every module's registrations, in this order.
 pub const MODULES: &[&[HookReg]] = &[
@@ -147,6 +149,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::d3d9sys::GLOBALS,
     crate::d3d9rast::GLOBALS,
     crate::d3d9rastrender::GLOBALS,
+    crate::raster_copy::GLOBALS,
     crate::clumpstream::GLOBALS,
     d3d9vsgen::GLOBALS,
     crate::bmp_read::GLOBALS,

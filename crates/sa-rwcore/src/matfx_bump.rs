@@ -6,37 +6,42 @@
 //! buffer as XYZ | NORMAL | DIFFUSE | TEX2: texture set 0 is the mesh's, set 1 the same moved along
 //! the light direction in texture space.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::bindings::{rw_v3d_transform_point, rw_v3d_transform_vector};
 use sa_core::field::addr32;
 use sa_core::hook;
 use sa_core::input::rw_render_state_set;
 use sa_core::mem::GPtr;
+use sa_core::view::View;
 use sa_math::x87::X87;
 
+use crate::d3d9dev::{LAST_FVF, LAST_VERTEX_DECLARATION};
 use crate::bindings::{
     dynamic_vertex_buffer_lock, flush_cache, frame_get_ltm, rw_inv_sqrt, rw_matrix_invert, set_stream_source, set_streams,
     vertex_alpha_enable,
 };
-use crate::common::{g, p8, rd, rw_free, rw_malloc, rw_globals, wr};
-use crate::d3d9dev::{dev_draw_indexed_primitive, dev_draw_primitive, dev_set_fvf, dev_set_ps_constant, dev_set_vertex_declaration, get_transform};
-use crate::d3d9_skin_node::{find_element, DECL_END_TYPE};
+use crate::common::{g, p8, rd, rw_free, rw_globals, rw_malloc, wr};
+use crate::d3d9dev::{
+    dev_draw_indexed_primitive, dev_draw_primitive, dev_set_fvf, dev_set_ps_constant, dev_set_vertex_declaration,
+    get_transform,
+};
+use crate::d3d9_skin_node::{DECL_END_TYPE, find_element};
 use crate::d3d9inst::{decl_get_declaration, fist, ib_lock, ib_unlock, uninst_v2d, uninst_v3d, vb_lock, vb_unlock};
 use crate::d3d9state::{
     device, get_render_state, rs_dest_blend, rs_is_vertex_alpha_enable, rs_src_blend, set_render_state, set_texture,
     set_texture_stage_state as tss,
 };
 use crate::d3d9vb::dynamic_vertex_buffer_unlock;
-use crate::matfx::{matfx_default_render, MATFX_MATERIAL_OFFSET};
-use crate::matfx_env::{finish_env_stage, matfx_render_env, matfx_set_env_map_texture, rw_render_state_get, set_pixel_shader, set_vertex_shader};
+use crate::matfx::{MATFX_MATERIAL_OFFSET, matfx_default_render};
+use crate::matfx_env::{
+    finish_env_stage, matfx_render_env, matfx_set_env_map_texture, rw_render_state_get, set_pixel_shader,
+    set_vertex_shader,
+};
 use crate::raster::d3d9_raster_has_alpha;
 
 /// The bump vertex: position, normal, colour, two texture coordinate sets.
 const BUMP_FVF: u32 = 0x252;
 const BUMP_STRIDE: u32 = 0x2C;
-const LAST_FVF: usize = 0x8E_2440;
-const LAST_DECL: usize = 0x8E_2444;
 /// The bump pixel shaders: alone, and with the env map (by itself, over frame-buffer alpha with and
 /// without an env alpha).
 const PS_BUMP: usize = 0xC9_AB94;
@@ -460,9 +465,9 @@ pub fn matfx_render_bump(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: GPtr
     matfx_bump_vertices(header, mesh, p8(locked));
     dynamic_vertex_buffer_unlock(p8(vb));
     set_texture(bump, 0);
-    if g::<u32>(LAST_FVF).read() != BUMP_FVF {
-        g::<u32>(LAST_FVF).write(BUMP_FVF);
-        g::<u32>(LAST_DECL).write(u32::MAX);
+    if LAST_FVF.get() != BUMP_FVF {
+        LAST_FVF.set(BUMP_FVF);
+        LAST_VERTEX_DECLARATION.set(u32::MAX);
         dev_set_fvf(device(), BUMP_FVF);
     }
     set_stream_source(0, vb, 0, BUMP_STRIDE);
@@ -475,9 +480,9 @@ pub fn matfx_render_bump(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: GPtr
     }
     set_streams(header.byte_add(0x10), rd(header, 0x30));
     let decl = rd::<u32>(header, 0x34);
-    if g::<u32>(LAST_DECL).read() != decl {
-        g::<u32>(LAST_DECL).write(decl);
-        g::<u32>(LAST_FVF).write(u32::MAX);
+    if LAST_VERTEX_DECLARATION.get() != decl {
+        LAST_VERTEX_DECLARATION.set(decl);
+        LAST_FVF.set(u32::MAX);
         dev_set_vertex_declaration(device(), decl);
     }
     if !env.is_null() && g::<u32>(PS_BUMP_ENV).read() == 0 {

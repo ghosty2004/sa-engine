@@ -10,12 +10,14 @@
 //!
 //! The D3D9 draw node `_rwD3D9ImmRenderPrimitiveNode` (0x80E270) is in `d3d9_im3d_render.rs`.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::shared_globals::RW_D3D9_DEVICE;
+use sa_core::view::View;
 use sa_core::{hook, orig};
 
 use crate::common::{error1, error2, p8, rd, rw_globals, wr};
+use crate::d3d9sys::device_caps;
 
 sa_core::globals! {
     list IM3D_GLOBALS;
@@ -30,10 +32,6 @@ sa_core::globals! {
     pub static D3D9_IM3D_STATE @ 0xC9AB30: [u32; 8] = [0; 8];
 }
 
-/// `_RwD3DDevice` (`IDirect3DDevice9*`).
-const D3D_DEVICE: usize = 0xC97C28;
-/// D3D device caps word (bit 0x10000 = D3DDEVCAPS_HWTRANSFORMANDLIGHT).
-const D3D_DEV_CAPS: usize = 0xC9BF1C;
 /// Slots of [`D3D9_IM3D_STATE`] (byte offsets from 0xC9AB30).
 const IB: isize = 0x10;
 const DECL_FULL: isize = 0x14;
@@ -370,8 +368,8 @@ fn element_end(buf: &mut [u8; 40], i: usize) {
 /// (results ignored). A non-zero HRESULT runs the close sequence and returns 0.
 #[hook(addr = 0x80E020, conv = cdecl, name = "_rwD3D9Im3DRenderOpen", expect = "A1 1C BF C9 00")]
 pub fn d3d9_im3d_render_open() -> u32 {
-    let caps = sa_core::mem::GPtr::<u32>::from_addr(D3D_DEV_CAPS).read();
-    let dev = p8(sa_core::mem::GPtr::<u32>::from_addr(D3D_DEVICE).read());
+    let caps = device_caps().dev_caps().read();
+    let dev = RW_D3D9_DEVICE.get();
     let pool = ((!caps) >> 15) & 2;
     wr::<u32>(state(), IB_OFFSET, 0);
     let ib_cell: GPtr<u32> = state().byte_add(IB).cast();
