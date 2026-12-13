@@ -5801,3 +5801,9 @@
 - Verified: codegen_same 52 functions, 1 register-allocation-only difference (rw_pal_quant_resolve_palette, same
   accesses); writer gate 20/20 PASS on 827d9654 (agent, fast-forward of master). No verify-all (policy).
 - Left in sa-rwcore: d3d9_skin_node, tristrip, frontier_b, memory, geometry, the rest of d3d9pipe.
+
+## 2026-12-13 — scope: RENDER-2 / PERF-1 / STD-3 / MOD-1 moved to an optional backlog (user decision)
+
+- The user moved RENDER-2 batching, PERF-1, STD-3 (64-bit) and MOD-1 (.asi) out of the definition of done; they stay
+  in ROADMAP as an optional backlog after the single-player item ("Next up" item 6 and the decisions list).
+- Verified: docs only.

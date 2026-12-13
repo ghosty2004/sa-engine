@@ -28,7 +28,7 @@ Function counts come from `catalog/subsystems.md` (regenerate with `tools/catalo
 4. READ-1 + PURE-2 on every crate (rawoffsets coverage of all crates, baseline to zero where views exist; no
    image.bin / generated.rs blob).
 5. MOD-2 M2-M5 (SA:MP as a mod), then remove crates/sa-samp and the `samp` feature; first-party mods in mods/.
-6. RENDER-2 batching, PERF-1, STD-3, MOD-1.
+6. Optional backlog, after item 7 (user, 2026-12-13: not part of "done"): RENDER-2 batching, PERF-1, STD-3, MOD-1.
 7. The pure single-player build natively and on the web (WebGPU, WebGL2) without gta_sa.exe.
 Known flaky: sa-oracle l1 `register_entry_conventions` and `x87_model_matches_the_cpu_on_special_values` failed
 once in a full run under heavy machine load and pass alone (2026-12-12); to investigate.
@@ -201,6 +201,7 @@ once in a full run under heavy machine load and pass alone (2026-12-12); to inve
 | SAMP-2 | samp-rs original-exe backend on the sa-samp-api traits (migration plan in docs/samp/game-adapter.md §8) | in-progress | every step a pure refactor; samp-rs unchanged against the original exe | 2026-11-11: branch `sa-engine/adapter` in worktree ~/samp-rs-adapter (samp-rs main untouched): steps 1–3 (crate as pinned git dep; OriginalGame skeleton for all 15 traits; first reads routed: game state, local player, focus, ped handles, money, keys, clock, weather, gravity, time step). Verified: samp-rs 632 tests, clippy host+i686, release DLL build, step 1 binary-identical code, A/B join+class+spawn on sa-engine lane 7 identical RPC/event sequence. samp-rs own trace/D3D/RPC diff tools not run (their lanes). API revised per findings (§11). Next: step 4 script threads |
 
 ## Decisions made autonomously
+- 2026-12-13 (USER decision): RENDER-2 batching, PERF-1, STD-3 (64-bit) and MOD-1 (.asi) are nice-to-have, not part of the project's definition of done (the complete 1:1 single-player game, verified, readable, natively and in the browser without gta_sa.exe, with SA:MP as a mod). They stay in this roadmap as an optional backlog after the single-player item; no agent works on them before it. READ-1's named globals and typed views keep the code ready for STD-3 at no extra cost.
 - 2026-11-14 (main session): README.md is part of every integration that changes the structure (crates, front ends, commands, status): it is updated in the same change, not afterwards.
 - 2026-11-14 (USER decision): no duplicated code anywhere, and abstraction wherever it applies (one implementation behind a trait with per-platform backends, not parallel implementations). Reuse existing crates and helpers (samp-rs crates included, now in the monorepo) instead of reimplementing; SAMP-UI-DEDUP and DEDUP-1 track the existing duplicates.
 - 2026-11-14 (USER decisions): mod compatibility is a project objective (MOD-1). Route A first: the phase A architecture (original exe + sa-hook, all verified hooks on, ASIs loaded normally, Windows or Wine/Proton) with patch detection that falls back to the original bytes of patched functions; route B (native Linux compat flavour without Wine: patchable orig! slots, mixed execution, PE loader + Win32/SEH, D3D9 with real vtables) is optional and later. The clean flavour (STD-3) drops fixed addresses. Acceptance starts with the unmodified samp.dll.
