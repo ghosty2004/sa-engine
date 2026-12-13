@@ -163,7 +163,7 @@ impl TaskComplexDie {
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
         o_say_death_sample(self.ptr(), ped.ptr());
         let weapon = self.weapon_type().read() as u32;
-        if weapon == 0x35 && ped.ped_flags().read().bits() & 0x100 != 0 && ped.ped_flags4().read().bits() & 0x80 == 0 {
+        if weapon == 0x35 && ped.ped_flags().read().bits() & 0x100 != 0 && ped.ped_flags4().byte(0).read() & 0x80 == 0 {
             let veh = ped.vehicle().get().ptr();
             let boat = !veh.is_null() && matches!(rd::<u32>(veh, 0x594), 3 | 4);
             if !boat {

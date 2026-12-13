@@ -126,9 +126,9 @@ impl TaskComplexKillPedOnFoot {
         let t = target(self.into());
         let door = compute_target_door_to_exit(rd::<GPtr<u8>>(t, 0x58C), t) as u32;
         let room = is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(target(self.into()), 0x58C), door as i32, GPtr::NULL);
-        let fl = self.flags_c().read().bits();
+        let fl = self.flags_c().byte(0).read();
         let fl = fl ^ (((room << 2) ^ fl) & 4);
-        self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(fl));
+        self.flags_c().byte(0).write(fl);
         fl & 4 != 0
     }
 
@@ -219,7 +219,7 @@ impl TaskComplexKillPedOnFoot {
                 let l = buf(&mut local);
                 stand_still_ctor(l, 0, 0, 0, f32::from_bits(0x4100_0000));
                 stand_still_process_ped(l, ped.into());
-                let fl = self.flags_c().read().bits();
+                let fl = self.flags_c().byte(0).read();
                 let time = if fl & 0x20 != 0 && fl & 0x40 != 0 { 10_000 } else { 2000 };
                 let r = alloc(0x18, &|t| pause_ctor(t, time));
                 stand_still_dtor(l);
@@ -242,8 +242,8 @@ impl TaskComplexKillPedOnFoot {
                 let r = alloc(0x5C, &|t| {
                     TaskComplexKillPedOnFootArmed::from(t).constructor(self.target().bits().read(), self.ped_flags().read() as u32, self.action_delay().read() as u32, self.action_chance().read() as u32, (self.competence().read() as i8) as i32 as u32, )
                 });
-                wr::<u8>(r, 0x35, (self.flags_c().read().bits() >> 4) & 1);
-                self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() & 0xEF));
+                wr::<u8>(r, 0x35, (self.flags_c().byte(0).read() >> 4) & 1);
+                self.flags_c().byte_remove(TaskComplexKillPedOnFootFlags::AIM_IMMEDIATE);
                 self.restart_timer();
                 r
             }
@@ -305,7 +305,7 @@ impl TaskComplexKillPedOnFoot {
                 break 'decide;
             }
             if v_get_task_type(sub(self.into())) == 0xCA {
-                let fl = self.flags_c().read().bits();
+                let fl = self.flags_c().byte(0).read();
                 if fl & 0x20 != 0 && fl & 0x40 != 0 && rd::<u8>(find_player_wanted(-1), 0x1E) & 4 == 0 {
                     v_make_abortable(sub(self.into()), ped, 1, GPtr::NULL);
                 }
@@ -319,7 +319,7 @@ impl TaskComplexKillPedOnFoot {
                 let t = task_new(0x20);
                 return if t.is_null() { t } else { stand_still_ctor(t, 0, 0, 0, f32::from_bits(0x4100_0000)) };
             }
-            let fl = self.flags_c().read().bits();
+            let fl = self.flags_c().byte(0).read();
             if fl & 2 != 0 {
                 if !self.abort_urgent(ped) {
                     break 'decide;
@@ -335,7 +335,7 @@ impl TaskComplexKillPedOnFoot {
                     if !self.abort_urgent(ped) {
                         break 'types;
                     }
-                    self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() | 8));
+                    self.flags_c().byte_insert(TaskComplexKillPedOnFootFlags::TARGET_KILLED);
                     if v_get_task_type(sub(self.into())) == 0x4BA {
                         return sub(self.into());
                     }
@@ -359,17 +359,17 @@ impl TaskComplexKillPedOnFoot {
                 if v_get_task_type(sub(self.into())) == 0xCA {
                     break 'types;
                 }
-                let cl = self.flags_c().read().bits();
+                let cl = self.flags_c().byte(0).read();
                 next = 0xCA;
                 if cl & 0x20 != 0 && player_wanted_flags(target(self.into())) & 4 != 0 {
-                    self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(cl | 0x40));
+                    self.flags_c().byte(0).write(cl | 0x40);
                 }
-                self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() & 0xFE));
+                self.flags_c().byte_remove(TaskComplexKillPedOnFootFlags::SHOT_FIRED_BY_PLAYER_FLAG);
                 break 'decide;
             }
             match v_get_task_type(sub(self.into())) {
                 0x3E9 => {
-                    wr::<u8>(sub(self.into()), 0x30, self.flags_c().read().bits() & 1);
+                    wr::<u8>(sub(self.into()), 0x30, self.flags_c().byte(0).read() & 1);
                     if !current_weapon_melee(ped) {
                         next = 0x3EA;
                     } else {
@@ -422,7 +422,7 @@ impl TaskComplexKillPedOnFoot {
                     }
                 }
                 0x3EA => {
-                    wr::<u8>(sub(self.into()), 0x33, self.flags_c().read().bits() & 1);
+                    wr::<u8>(sub(self.into()), 0x33, self.flags_c().byte(0).read() & 1);
                     if current_weapon_melee(ped) && ped_is_player(ped.into()) == 0 {
                         next = 0x3E9;
                     } else {
@@ -488,7 +488,7 @@ impl TaskComplexKillPedOnFoot {
                                 && matches!(speed_cmp(sx, sy, g::<f32>(SLOW_SPEED).read()), Cmp::Less | Cmp::Equal)
                                 && vehicle_can_ped_open_locks(v, ped.into()) != 0
                             {
-                                if self.flags_c().read().bits() & 4 != 0 {
+                                if self.flags_c().byte(0).read() & 4 != 0 {
                                     next = 0x2BF;
                                 } else if timer_is_out_of_time(self.ptr().byte_add(0x2C)) != 0 {
                                     if self.update_room_flag() {
@@ -502,7 +502,7 @@ impl TaskComplexKillPedOnFoot {
                 }
                 _ => {}
             }
-            self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() & 0xFE));
+            self.flags_c().byte_remove(TaskComplexKillPedOnFootFlags::SHOT_FIRED_BY_PLAYER_FLAG);
         }
         let t = target(self.into());
         if !t.is_null() {
@@ -549,9 +549,9 @@ impl TaskComplexKillPedOnFoot {
                 if (ped.ped_type().read() as u32) == 6 && rd::<u8>(ped.ptr(), 0x79C) != 0 {
                     return if rd::<u16>(find_player_wanted(-1), 0x1C) > 0 { self.create(0x3EA, ped) } else { self.create(0xCA, ped) };
                 }
-                let fl = self.flags_c().read().bits();
+                let fl = self.flags_c().byte(0).read();
                 if fl & 0x20 != 0 && fl & 0x40 != 0 && rd::<u8>(find_player_wanted(-1), 0x1E) & 4 == 0 {
-                    self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() & 0xBF));
+                    self.flags_c().byte_remove(TaskComplexKillPedOnFootFlags::WAITING_FOR_PLAYER_TO_BE_SAFE);
                     return v_create_first_sub_task(self.into(), ped);
                 }
                 self.create(0x516, ped)
@@ -590,15 +590,15 @@ impl TaskComplexKillPedOnFoot {
     #[hook(addr = 0x62B490, conv = thiscall, name = "CTaskComplexKillPedOnFoot::CreateFirstSubTask", expect = "83 EC 08 53 56 8B F1",
            route = "L2", hazards = "heap-writes,x87-transcendental", recs = "carjack")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        let fl = (self.flags_c().read().bits() & 0xFD) | 4;
-        self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(fl));
+        let fl = (self.flags_c().byte(0).read() & 0xFD) | 4;
+        self.flags_c().byte(0).write(fl);
         let t = target(self.into());
         if t.is_null() {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFBF_FFFF));
             return GPtr::NULL;
         }
         if matches!(x(rd::<f32>(t, 0x540)).fcom(x(g::<f32>(ZERO).read())), Cmp::Less | Cmp::Equal) {
-            self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(fl | 8));
+            self.flags_c().byte(0).write(fl | 8);
         }
         let (tp, pp) = (pos_ptr(t), pos_ptr(ped.into()));
         let d: [X87; 3] = core::array::from_fn(|k| x(rd::<f32>(tp, k as isize * 4)).fsub_m(rd::<f32>(pp, k as isize * 4)));
@@ -622,7 +622,7 @@ impl TaskComplexKillPedOnFoot {
             }
             let v = rd::<GPtr<u8>>(target(self.into()), 0x58C);
             let (sx, sy) = (rd::<f32>(v, 0x44), rd::<f32>(v, 0x48));
-            self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() | 4));
+            self.flags_c().byte_insert(TaskComplexKillPedOnFootFlags::ROOM_TO_DRAG_PED_OUT_OF_CAR);
             let vt = rd::<u32>(rd::<GPtr<u8>>(target(self.into()), 0x58C), 0x594);
             if vt == 3 || vt == 4 || ped.ped_flags().read().bits() & 0x20_0000 != 0 {
                 break 'ty 0x3EB;

@@ -408,8 +408,14 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
 
     bit_bytes = {int(r['offset'], 16) for r in bits if strip_kw(r['type']) in ('_Bool', 'bool')}
 
+    field_bytes = {int(r['offset'], 16) + i for r in rows if r['offset'] and r['field'] for i in range(size_of(r))}
+
     def bool_word(word):
-        return word + 4 <= int(head['size']) and all(word + i in bit_bytes for i in range(4))
+        # a block of bool bytes, its last bytes possibly padding (CPed's fourth flag dword holds three)
+        held = [word + i in bit_bytes for i in range(4)]
+        pad = [word + i not in field_bytes for i in range(4)]
+        return word + 4 <= int(head['size']) and held[0] and all(h or p for h, p in zip(held, pad)) and \
+            held == sorted(held, reverse=True)
 
     storages = {}  # offset -> {'row', 'size', 'flags': [(bit, name)], 'multi': [(lo, width, row)]}
     for r in bits:

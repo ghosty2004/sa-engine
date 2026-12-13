@@ -119,20 +119,20 @@ impl TaskSimpleDead {
         let ped_view = Ped::from(ped);
         let mut standing = false;
         let mut targeted = false;
-        if self.flags_c().read().bits() & 1 != 0 {
+        if self.flags_c().byte(0).read() & 1 != 0 {
             if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
                 let door = car_enter_exit_compute_target_door_to_exit(GPtr::<u8>::from(ped_view.vehicle().read()), ped);
                 let anim = if door == 10 || door == 11 { 0xBB } else { 0xBC };
                 anim_blend_animation(ped_view.rw_object().read(), 0, anim, f32::from_bits(0x4080_0000));
             }
             ped_set_ped_state(ped, 0x37);
-            self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() & 0xFE));
+            self.flags_c().byte_remove(TaskSimpleDeadFlags::FIRST_TIME);
             let fl = ped_view.ped_flags().read().bits();
             if fl & 1 != 0 || (fl >> 1) & 1 != 0 {
                 standing = true;
             }
             targeted = player_targets(ped);
-            if self.flags_c().read().bits() & 2 == 0 && ped_view.standing_on_entity().bits().read() == 0 && !targeted {
+            if self.flags_c().byte(0).read() & 2 == 0 && ped_view.standing_on_entity().bits().read() == 0 && !targeted {
                 ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
             }
             let slot = i32::from(ped_view.active_weapon_slot().read()) as isize * 0x1C;
@@ -145,17 +145,17 @@ impl TaskSimpleDead {
                 ped_create_dead_ped_weapon_pickups(ped);
                 ped_create_dead_ped_money(ped);
             }
-            let drown = u32::from(self.flags_c().read().bits() >> 1) & 0xFFFF_FF01;
+            let drown = u32::from(self.flags_c().byte(0).read() >> 1) & 0xFFFF_FF01;
             let mut ev = [0u32; 10];
             event_dead_ped_ctor(local(&mut ev), ped, drown, self.death_time_ms().read());
             EventGroup::from(get_event_global_group()).add(local(&mut ev).into(), 0);
             accident_manager_report_accident(accident_manager_get_instance(), ped);
             event_dead_ped_dtor(local(&mut ev));
         }
-        let fl = self.flags_c().read().bits();
+        let fl = self.flags_c().byte(0).read();
         let lean = if fl & 1 == 0 && fl & 2 != 0 && ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
-            self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() & 0xFD));
+            self.flags_c().byte_remove(TaskSimpleDeadFlags::HAS_DROWNED);
             let a = anim_blend_animation(ped_view.rw_object().read(), 0, 0x27, f32::from_bits(0x4100_0000));
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xF7);
             true
@@ -182,10 +182,10 @@ impl TaskSimpleDead {
             ped_view.ped_ik().slope_pitch().write(clamped_asin(x(fdot)));
         }
         ped_dead_ped_makes_tyres_bloody(ped);
-        if localisation_blood() != 0 && self.flags_c().read().bits() & 2 == 0 {
+        if localisation_blood() != 0 && self.flags_c().byte(0).read() & 2 == 0 {
             self.blood_pool(ped.into());
         }
-        if self.flags_c().read().bits() & 2 != 0 {
+        if self.flags_c().byte(0).read() & 2 != 0 {
             ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & 0xFFFF_FFFC));
         } else {
             ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
@@ -226,7 +226,7 @@ impl TaskSimpleDead {
                 wr::<u32>(e, 0x46C, rd::<u32>(e, 0x46C) | 0x1000_0000);
             }
         }
-        if t <= 2000 || self.flags_c().read().bits() & 4 != 0 {
+        if t <= 2000 || self.flags_c().byte(0).read() & 4 != 0 {
             return;
         }
         let p = pos_of(ped.ptr());
@@ -238,10 +238,10 @@ impl TaskSimpleDead {
             if water_get_water_level_no_waves(f32::from_bits(rd::<u32>(p, 0)).to_bits(), f32::from_bits(rd::<u32>(p, 4)).to_bits(), f32::from_bits(rd::<u32>(p, 8)).to_bits(), GPtr::<u8>::cast::<f32>(local(&mut level)), GPtr::NULL, GPtr::NULL) != 0
                 && !x(rd::<f32>(pos_of(ped.ptr()), 8)).fcom(x(f32::from_bits(level[0]))).test_parity(0x41)
             {
-                self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() | 4));
+                self.flags_c().byte_insert(TaskSimpleDeadFlags::BLOOD_PUDDLE_CREATED);
             }
         }
-        if self.flags_c().read().bits() & 4 != 0 || localisation_blood() == 0 {
+        if self.flags_c().byte(0).read() & 4 != 0 || localisation_blood() == 0 {
             return;
         }
         let tex = g::<u32>(BLOOD_POOL_TEX).read();
@@ -254,7 +254,7 @@ impl TaskSimpleDead {
         } else {
             shadows_add_permanent_shadow(1, tex, local(&mut pos), f32::from_bits(0x3F40_0001), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0xBF40_0001), 0xFF, 200, 0, 0,
                                          f32::from_bits(0x4080_0000), 0x9C40, f32::from_bits(0x3F80_0000));
-            self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() | 4));
+            self.flags_c().byte_insert(TaskSimpleDeadFlags::BLOOD_PUDDLE_CREATED);
         }
     }
 }

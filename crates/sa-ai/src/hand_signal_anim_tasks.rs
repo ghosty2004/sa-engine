@@ -94,7 +94,7 @@ impl TaskComplexPlayHandSignalAnim {
                 let anim = if t.is_null() {
                     GPtr::NULL
                 } else {
-                    let fat = (((self.flags_14().read().bits() << 4) as i8) >> 7) as u8 as u32;
+                    let fat = (((self.flags_14().byte(0).read() << 4) as i8) >> 7) as u8 as u32;
                     play_hand_signal_anim_ctor(t, rd::<u32>(self.ptr(), 0xC), self.anim_blen_delta().read().to_bits(), fat, 0)
                 };
                 sequence_add_task(seq, anim);
@@ -109,7 +109,7 @@ impl TaskComplexPlayHandSignalAnim {
         if load_state(id) == 1 {
             if flags_at_entry & bit == 0 {
                 model_info_add_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(g::<GPtr<u8>>(mi_slot).read()));
-                self.flags_14().write(TaskComplexPlayHandSignalAnimFlags::from_bits_retain(self.flags_14().read().bits() | bit));
+                self.flags_14().byte(0).write(self.flags_14().byte(0).read() | bit);
             }
         } else {
             streaming_request_model(id as i32, 8);
@@ -126,16 +126,16 @@ impl TaskComplexPlayHandSignalAnim {
            expect = "56 8B F1 8A 46 14 A8 08", route = "L2", hazards = "none",
            recs = "grove-walk")]
     pub fn control_sub_task(self, _ped: GPtr<u8>) -> GPtr<u8> {
-        let entry_flags = self.flags_14().read().bits();
+        let entry_flags = self.flags_14().byte(0).read();
         let sub = self.sub_task().get();
         if entry_flags & 8 != 0 {
             self.hand_model(0x18C, 0xA9B6F8, 1, entry_flags);
-            self.hand_model(0x18D, 0xA9B6FC, 2, self.flags_14().read().bits());
+            self.hand_model(0x18D, 0xA9B6FC, 2, self.flags_14().byte(0).read());
         } else {
             self.hand_model(0x18A, 0xA9B6F0, 1, entry_flags);
-            self.hand_model(0x18B, 0xA9B6F4, 2, self.flags_14().read().bits());
+            self.hand_model(0x18B, 0xA9B6F4, 2, self.flags_14().byte(0).read());
         }
-        let f = self.flags_14().read().bits();
+        let f = self.flags_14().byte(0).read();
         if f & 1 != 0 && f & 2 != 0 {
             let mut idx = g::<i32>(ANIM_BLOCK).read();
             if idx == -1 {
@@ -143,15 +143,15 @@ impl TaskComplexPlayHandSignalAnim {
                 g::<i32>(ANIM_BLOCK).write(idx);
             }
             if load_state((idx as usize).wrapping_add(0x63E7)) == 1 {
-                if self.flags_14().read().bits() & 4 == 0 {
+                if self.flags_14().byte(0).read() & 4 == 0 {
                     anim_add_block_ref(idx);
-                    self.flags_14().write(TaskComplexPlayHandSignalAnimFlags::from_bits_retain(self.flags_14().read().bits() | 4));
+                    self.flags_14().byte_insert(TaskComplexPlayHandSignalAnimFlags::ANIMATION_LOADED);
                 }
             } else {
                 streaming_request_model(idx.wrapping_add(0x63E7), 8);
             }
         }
-        if self.flags_14().read().bits() & 4 != 0 && task_get_type(self.sub_task().read().into()) == 0xCB {
+        if self.flags_14().byte(0).read() & 4 != 0 && task_get_type(self.sub_task().read().into()) == 0xCB {
             return create_sub_task_o(self.into(), 0x1A9);
         }
         sub.into()
@@ -168,15 +168,15 @@ impl TaskComplexPlayHandSignalAnim {
     pub fn destructor(self) {
         self.vtable().write(0x86D5DC);
         let mi = |slot: usize| g::<GPtr<u8>>(slot).read();
-        let f = self.flags_14().read().bits();
+        let f = self.flags_14().byte(0).read();
         if f & 1 != 0 {
             model_info_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(mi(if f & 8 != 0 { 0xA9B6F8 } else { 0xA9B6F0 })));
         }
-        let f = self.flags_14().read().bits();
+        let f = self.flags_14().byte(0).read();
         if f & 2 != 0 {
             model_info_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(mi(if f & 8 != 0 { 0xA9B6FC } else { 0xA9B6F4 })));
         }
-        let f = self.flags_14().read().bits();
+        let f = self.flags_14().byte(0).read();
         if f & 4 != 0 {
             anim_remove_block_ref((g::<i32>(ANIM_BLOCK).read()) as u32);
         } else {

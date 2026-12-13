@@ -292,7 +292,7 @@ impl TaskComplexGoToPointAiming {
     #[hook(addr = 0x66DDB0, conv = thiscall, name = "CTaskComplexGoToPointAiming::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF 68 0C 55 84 00",
            route = "L2", hazards = "heap-writes")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        self.flags_34().write(TaskComplexGoToPointAimingFlags::from_bits_retain(self.flags_34().read().bits() & 0xFE));
+        self.flags_34().byte_remove(TaskComplexGoToPointAimingFlags::NEW_TARGET_SET);
         let wtype = rd::<i32>(ped_active_weapon(ped.ptr()), 0);
         let info = get_weapon_info(wtype, ped_get_weapon_skill(ped.ptr()));
         let tm = || ped.intelligence().read().byte_add(4);

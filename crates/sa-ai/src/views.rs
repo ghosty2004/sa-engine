@@ -2438,7 +2438,7 @@ impl TaskComplexArrestPed {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexAvoidOtherPedWhileWanderingFlags: u8 {
+    pub struct TaskComplexAvoidOtherPedWhileWanderingFlags: u32 {
         const IS_DOING_IK = 1 << 0;
         const WANTS_TO_QUIT = 1 << 1;
         const IS_MOVING_TARGET = 1 << 2;
@@ -3082,7 +3082,7 @@ impl TaskComplexDriveToPoint {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexEnterCarFlags: u8 {
+    pub struct TaskComplexEnterCarFlags: u32 {
         const AS_DRIVER = 1 << 0;
         const QUIT_AFTER_OPENING_DOOR = 1 << 1;
         const QUIT_AFTER_DRAGGING_PED_OUT = 1 << 2;
@@ -3347,7 +3347,7 @@ impl TaskComplexFollowLeaderInFormation {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexFollowNodeRouteFlags: u8 {
+    pub struct TaskComplexFollowNodeRouteFlags: u32 {
         const KEEP_NODES_HEADING_AWAY_FROM_TARGET = 1 << 0;
         const LAST_ROUTE_POINT_IS_TARGET = 1 << 1;
         const NEW_TARGET = 1 << 2;
@@ -3729,7 +3729,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexGoToPointAndStandStillFlags: u8 {
+    pub struct TaskComplexGoToPointAndStandStillFlags: u32 {
         const MUST_OVER_SHOOT_TARGET = 1 << 0;
         const STOP_EXACTLY = 1 << 1;
         const NEW_TARGET = 1 << 2;
@@ -4865,7 +4865,7 @@ impl TaskLeanOnVehicle {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskSimpleAchieveHeadingFlags: u8 {
+    pub struct TaskSimpleAchieveHeadingFlags: u32 {
         const IS_DOING_IK = 1 << 0;
     }
 }
@@ -5390,7 +5390,7 @@ impl TaskSimpleCreateCarAndGetIn {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskSimpleDeadFlags: u8 {
+    pub struct TaskSimpleDeadFlags: u32 {
         const FIRST_TIME = 1 << 0;
         const HAS_DROWNED = 1 << 1;
         const BLOOD_PUDDLE_CREATED = 1 << 2;
@@ -7199,7 +7199,7 @@ impl TaskComplexFleeShooting {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexFollowPointRouteFlags: u8 {
+    pub struct TaskComplexFollowPointRouteFlags: u32 {
         const MUST_OVERSHOOT_TARGET = 1 << 0;
         const NEW_ROUTE = 1 << 1;
         const STAND_STILL_AFTER_MOVE = 1 << 2;
@@ -7318,7 +7318,7 @@ impl TaskComplexGetOnBoatSeat {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexGoToPointAimingFlags: u8 {
+    pub struct TaskComplexGoToPointAimingFlags: u32 {
         const NEW_TARGET_SET = 1 << 0;
     }
 }
@@ -7420,7 +7420,7 @@ impl TaskComplexKillPedGroupOnFoot {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexKillPedOnFootFlags: u8 {
+    pub struct TaskComplexKillPedOnFootFlags: u32 {
         const SHOT_FIRED_BY_PLAYER_FLAG = 1 << 0;
         const NEW_TARGET = 1 << 1;
         const ROOM_TO_DRAG_PED_OUT_OF_CAR = 1 << 2;
@@ -9202,7 +9202,7 @@ impl TaskComplexPartnerShove {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexPlayHandSignalAnimFlags: u8 {
+    pub struct TaskComplexPlayHandSignalAnimFlags: u32 {
         const LEFT_HAND_LOADED = 1 << 0;
         const RIGHT_HAND_LOADED = 1 << 1;
         const ANIMATION_LOADED = 1 << 2;
@@ -9233,7 +9233,7 @@ impl TaskComplexPlayHandSignalAnim {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexPolicePursuitFlags: u8 {
+    pub struct TaskComplexPolicePursuitFlags: u32 {
         const IS_ROAD_BLOCK_COP = 1 << 0;
         const IS_PLAYER_IN_CULL_ZONE = 1 << 1;
         const COULD_JOIN_PURSUIT = 1 << 2;
@@ -9328,7 +9328,7 @@ impl TaskComplexProstituteSolicit {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexSeekEntityXyOffsetFlags: u8 {
+    pub struct TaskComplexSeekEntityXyOffsetFlags: u32 {
         const PLAY_TIRED_ANIM = 1 << 0;
         const FACE_ENTITY_WHEN_DONE = 1 << 1;
         const ACHIEVED_SEEK_ENTITY = 1 << 2;
@@ -9404,7 +9404,7 @@ impl TaskComplexSeekEntityXyOffset {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskComplexSeekEntityFlags: u8 {
+    pub struct TaskComplexSeekEntityFlags: u32 {
         const PLAY_TIRED_ANIM = 1 << 0;
         const FACE_ENTITY_WHEN_DONE = 1 << 1;
         const ACHIEVED_SEEK_ENTITY = 1 << 2;
@@ -9637,7 +9637,7 @@ impl TaskSimplePause {
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct TaskSimpleSlideToCoordFlags: u8 {
+    pub struct TaskSimpleSlideToCoordFlags: u32 {
         const FIRST_TIME = 1 << 0;
         const RUNNING_ANIM = 1 << 1;
     }

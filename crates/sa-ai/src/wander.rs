@@ -216,7 +216,7 @@ pub fn fpr_get_sub_task_type(this: GPtr<u8>) -> u32 {
         return 0x384;
     }
     if nx == n {
-        return if task_complex_follow_point_route.flags_28().read().contains(TaskComplexFollowPointRouteFlags::STAND_STILL_AFTER_MOVE) { 0x387 } else { 0x384 };
+        return if task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::STAND_STILL_AFTER_MOVE) { 0x387 } else { 0x384 };
     }
     if idx != n {
         return 0xC8;
@@ -288,7 +288,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
             if t.is_null() {
                 return t;
             }
-            let flag = u32::from(task_complex_follow_point_route.flags_28().read().bits()) & 1;
+            let flag = u32::from(task_complex_follow_point_route.flags_28().byte(0).read()) & 1;
             go_to_point_ctor(t, task_complex_follow_point_route.move_state().read() as u32, fpr_point(this), g::<u32>(0x86FC78).read(), 0, flag as u8)
         }
         0x387 => {
@@ -323,7 +323,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
                 let r = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(task_complex_follow_point_route.move_state().read() as u32)));
                 go_to_point_fine_ctor(t, r.to_bits(), vx, vy, vz, g::<u32>(0x86FC78).read(), 0)
             };
-            if task_complex_follow_point_route.flags_28().read().contains(TaskComplexFollowPointRouteFlags::SLOWING_DOWN) {
+            if task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::SLOWING_DOWN) {
                 let sub = GPtr::<u8>::from(task_complex_follow_point_route.sub_task().read());
                 if !sub.is_null() && v_get_task_type(sub) == 0x384 {
                     let c = rd::<u8>(GPtr::<u8>::from(task_complex_follow_point_route.sub_task().read()), 0x1C);
@@ -429,7 +429,7 @@ pub fn fpr_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         task_complex_follow_point_route.curr_point_idx().write(best as u32);
     }
     let mut ty = fpr_get_sub_task_type_orig(this);
-    if task_complex_follow_point_route.flags_28().read().contains(TaskComplexFollowPointRouteFlags::USE_BLENDING) {
+    if task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::USE_BLENDING) {
         ty = fpr_calc_go_to_task_type(this, ped, ty);
     }
     fpr_create_task_orig(this, ty, ped)
@@ -473,7 +473,7 @@ pub fn fpr_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             ratio = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(task_complex_follow_point_route.move_state().read() as u32)));
         }
         go_to_point_fine_set_move_ratio(sub(), ratio.to_bits());
-    } else if task_complex_follow_point_route.flags_28().read().contains(TaskComplexFollowPointRouteFlags::SPEEDING_UP) && v_get_task_type(sub()) == 0x39E {
+    } else if task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::SPEEDING_UP) && v_get_task_type(sub()) == 0x39E {
         let r = X87::from_f64_exact(fpr_calc_blend_ratio(this, ped, 0));
         let ratio = f32_of(r);
         if r.fcom(x(rdata::ZERO.get())).c0() {
@@ -574,13 +574,13 @@ pub fn fpr_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     }
     if v_get_task_type(sub()) == 0x384
         && (task_complex_follow_point_route.curr_point_idx().read() as i32).wrapping_add(1) == rd::<i32>(task_complex_follow_point_route.route().read(), 0)
-        && !task_complex_follow_point_route.flags_28().read().contains(TaskComplexFollowPointRouteFlags::STAND_STILL_AFTER_MOVE)
+        && !task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::STAND_STILL_AFTER_MOVE)
     {
         return fpr_create_task_orig(this, 0x516, ped);
     }
     task_complex_follow_point_route.curr_point_idx().write(((task_complex_follow_point_route.curr_point_idx().read() as i32).wrapping_add(1)) as u32);
     let mut ty = fpr_get_sub_task_type_orig(this);
-    if task_complex_follow_point_route.flags_28().read().contains(TaskComplexFollowPointRouteFlags::USE_BLENDING) {
+    if task_complex_follow_point_route.flags_28().byte_intersects(TaskComplexFollowPointRouteFlags::USE_BLENDING) {
         ty = fpr_calc_go_to_task_type(this, ped, ty);
     }
     fpr_create_task_orig(this, ty, ped)
@@ -900,7 +900,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     /// the ped's look-at (blend 250) when it is looking.
     #[hook(addr = 0x66A230, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::QuitIK", expect = "F6 41 5C 01 74 25")]
     pub fn quit_ik(self, ped: Ped) {
-        if self.flags_5c().read().bits() & 1 == 0 {
+        if self.flags_5c().byte(0).read() & 1 == 0 {
             return;
         }
         let m = GPtr::from_addr(IK_CHAIN_MANAGER);
@@ -957,7 +957,7 @@ impl TaskComplexFollowNodeRoute {
             self.finished_timer().interval().write(d);
             self.finished_timer().started().write_raw(1);
         }
-        if self.flags_4c().read().bits() & 8 != 0 {
+        if self.flags_4c().byte(0).read() & 8 != 0 {
             for o in [0x50, 0x54, 0x58, 0x5C] {
                 wr::<u32>(self.ptr(), o, 0);
             }
@@ -1066,7 +1066,7 @@ impl TaskComplexFollowNodeRoute {
     #[hook(addr = 0x671AB0, conv = thiscall, name = "CTaskComplexFollowNodeRoute::ControlSubTask", expect = "56 8B F1 F6 46 4C 04")]
     pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
         let sub = || self.sub_task().get();
-        if self.flags_4c().read().bits() & 4 != 0 && v_get_task_type(sub().into()) != 0x2C0 {
+        if self.flags_4c().byte(0).read() & 4 != 0 && v_get_task_type(sub().into()) != 0x2C0 {
             return v_create_first_sub_task(self.into(), ped);
         }
         if self.finished_timer().started().read_raw() != 0 && self.fnr_timer_out() && v_get_task_type(sub().into()) != 0xCB {
@@ -1086,7 +1086,7 @@ impl TaskComplexFollowNodeRoute {
                 ratio = f32_of(X87::from_f64_exact(go_to_point_fine_base_ratio(self.move_state().read() as u32)));
             }
             go_to_point_fine_set_move_ratio(sub().into(), ratio.to_bits());
-        } else if self.flags_4c().read().bits() & 0x40 != 0 && v_get_task_type(sub().into()) == 0x39E {
+        } else if self.flags_4c().byte(0).read() & 0x40 != 0 && v_get_task_type(sub().into()) == 0x39E {
             let r = self.calc_blend_ratio(ped, 0);
             let ratio = f32_of(r);
             if r.fcom(x(rdata::ZERO.get())).c0() {
@@ -1860,7 +1860,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         let spp = buf(&mut sp);
         self.compute_avoid_sphere(ped, spp);
         if self.compute_route_round_sphere(ped, spp) as u8 == 0 {
-            if self.flags_5c().read().bits() & 1 != 0 {
+            if self.flags_5c().byte(0).read() & 1 != 0 {
                 let ik = GPtr::from_addr(0xC15448);
                 if ik_is_looking(ik, ped.into()) != 0 {
                     ik_abort_look_at(ik, ped.into(), 0xFA);
@@ -2134,7 +2134,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         if ped == find_player_ped(-1) && rd::<u16>(pad, 0x10E) == 0 {
             return;
         }
-        if entity_get_is_on_screen_ws(ped.into()) == 0 || self.flags_5c().read().bits() & 1 != 0 {
+        if entity_get_is_on_screen_ws(ped.into()) == 0 || self.flags_5c().byte(0).read() & 1 != 0 {
             return;
         }
         let ik = GPtr::from_addr(0xC15448);
@@ -2171,7 +2171,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         let nz = f32_of(x(vz2).fadd(pz).fadd_m(g::<f32>(0x86FD40).read()));
         let mut posn = [nx.to_bits(), ny.to_bits(), nz.to_bits()];
         ik_look_at_ws(ik, GPtr::from_addr(0x86FEF0), ped.into(), GPtr::NULL, 0x1388, -1, buf(&mut posn), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
-        self.flags_5c().write(TaskComplexAvoidOtherPedWhileWanderingFlags::from_bits_retain(self.flags_5c().read().bits() | 1));
+        self.flags_5c().byte_insert(TaskComplexAvoidOtherPedWhileWanderingFlags::IS_DOING_IK);
     }
 
     /// `CTaskComplexAvoidOtherPedWhileWandering::ControlSubTask(CPed*)` (0x6721B0, `ret 4`; re-read from the bytes, the
@@ -2189,7 +2189,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     #[hook(addr = 0x6721B0, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ControlSubTask", expect = "64 A1 00 00 00 00")]
     pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
         let ik = GPtr::from_addr(0xC15448);
-        let flags = self.flags_5c().read().bits();
+        let flags = self.flags_5c().byte(0).read();
         let clear = |ped: GPtr<u8>| wr::<u32>(ped, 0x478, rd::<u32>(ped, 0x478) & 0xFFFF_FFBF);
         if rd::<u32>(self.ptr(), 0xC) == 0 {
             if flags & 1 != 0 && ik_is_looking(ik, ped.into()) != 0 {
@@ -2280,7 +2280,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         self.timer().start_time().write(g::<u32>(0xB7CB84).read());
         self.timer().interval().write(0xC8);
         self.timer().started().write_raw(1);
-        if self.flags_5c().read().bits() & 4 != 0 {
+        if self.flags_5c().byte(0).read() & 4 != 0 {
             let t = intel_find_task_by_type_ws(ped.intelligence().read(), 0x4B7);
             if !t.is_null() {
                 let leader = rd::<GPtr<u8>>(t, 0x10);
@@ -2467,7 +2467,7 @@ impl TaskComplexFollowNodeRoute {
         let not_below = x(rd::<f32>(pp, 8)).fsub_m(self.target_pt().z().read()).fabs().fcom(x(self.follow_node_threshold_height_change().read())).test_parity(5);
         let first = || route_path_node(rd::<u32>(route, 4));
         if !not_below {
-            if rd::<i32>(route, 0) > 0 && self.flags_4c().read().bits() & 1 == 0 {
+            if rd::<i32>(route, 0) > 0 && self.flags_4c().byte(0).read() & 1 == 0 {
                 if let Some(node) = first() {
                     path_node_get_coors(node, GPtr::from_raw(s24.as_mut_ptr()).cast());
                     s18[0] = x(self.target_pt().x().read()).fsub_m(s24[0]).to_f32();
@@ -2483,7 +2483,7 @@ impl TaskComplexFollowNodeRoute {
                     }
                 }
             }
-        } else if rd::<i32>(route, 0) > 0 && self.flags_4c().read().bits() & 1 == 0 {
+        } else if rd::<i32>(route, 0) > 0 && self.flags_4c().byte(0).read() & 1 == 0 {
             if let Some(node) = first() {
                 path_node_get_coors(node, GPtr::from_raw(s24.as_mut_ptr()).cast());
                 s18[0] = x(self.target_pt().x().read()).fsub_m(s24[0]).to_f32();

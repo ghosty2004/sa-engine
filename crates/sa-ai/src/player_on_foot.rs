@@ -398,7 +398,7 @@ impl TaskSimplePlayerOnFoot {
         }
         let busy = g::<u8>(CAMERA_WIDESCREEN).read() != 0
             || ped.ped_flags().read().bits() & 0x0400_0000 != 0
-            || ped.ped_flags4().read().bits() & 2 != 0
+            || ped.ped_flags4().byte(0).read() & 2 != 0
             || !intel_get_task_hold(intel(ped), 0).is_null()
             || Pad::from(pad).disable_player_controls().read().bits() != 0
             || ped.move_state().read() > 1;

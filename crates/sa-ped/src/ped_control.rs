@@ -2262,7 +2262,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     if ped_view.ped_flags().read().contains(PedFlags::REMOVE_HEAD)
         && ped_view.bodypart_to_remove().read() as u8 == 2
         && ped_view.ped_state().read() != 0x37
-        && !ped_view.ped_flags4().read().contains(PedFlags4::IS_DYING_STUCK)
+        && !ped_view.ped_flags4().byte_intersects(PedFlags4::IS_DYING_STUCK)
         && (g::<u32>(FRAME_COUNTER).read() & 7) as u8 > 3
     {
         let h2 = get_anim_hierarchy_from_skin_clump(ped_view.rw_object().read());

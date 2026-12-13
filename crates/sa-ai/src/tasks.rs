@@ -356,7 +356,7 @@ impl TaskSimpleAchieveHeading {
     #[hook(addr = 0x667E20, conv = thiscall, name = "CTaskSimpleAchieveHeading::CTaskSimpleAchieveHeading", expect = "56 8B F1 E8 68 25 FB FF")]
     pub fn constructor(self, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
         task_simple_ctor(self.into());
-        self.flags_14().write(TaskSimpleAchieveHeadingFlags::from_bits_retain(self.flags_14().read().bits() & 0xFE));
+        self.flags_14().byte_remove(TaskSimpleAchieveHeadingFlags::IS_DOING_IK);
         self.desired_heading_rad().write(f32::from_bits(a0));
         self.vtable().write(0x86FD74);
         self.heading_change_rate().write(f32::from_bits(a1));
@@ -1245,9 +1245,9 @@ impl TaskComplexPlayHandSignalAnim {
         }
         let m = i32::from(ped.model_index().read() as i16);
         if m == 0x67 || m == 0x69 || m == 0x6B {
-            self.flags_14().write(TaskComplexPlayHandSignalAnimFlags::from_bits_retain(self.flags_14().read().bits() | 8));
+            self.flags_14().byte_insert(TaskComplexPlayHandSignalAnimFlags::DO_USE_FAT_HANDS);
         } else {
-            self.flags_14().write(TaskComplexPlayHandSignalAnimFlags::from_bits_retain(self.flags_14().read().bits() & 0xF7));
+            self.flags_14().byte_remove(TaskComplexPlayHandSignalAnimFlags::DO_USE_FAT_HANDS);
         }
         play_hand_signal_create_sub_task(self.into(), 0xCB)
     }

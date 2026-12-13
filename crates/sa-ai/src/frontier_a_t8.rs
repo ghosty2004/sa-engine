@@ -546,7 +546,7 @@ impl TaskComplexGoToPointAiming {
     pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
         let sub = self.sub_task().get().ptr();
         let wi = crate::kill_ped_on_foot_armed::current_weapon_info(ped.ptr().into());
-        if self.flags_34().read().bits() & 1 != 0 {
+        if self.flags_34().byte(0).read() & 1 != 0 {
             return v_create_first_sub_task(self.ptr(), ped.ptr());
         }
         let intel = || ped.intelligence().read();

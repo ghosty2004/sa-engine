@@ -1414,7 +1414,7 @@ impl EventDamage {
                 }
             }
         }
-        if ped.ped_flags4().read().bits() & 1 != 0 && rd::<u32>(weapon_info_get((self.weapon_type().read() as u32) as i32, 1), 0) == 1 {
+        if ped.ped_flags4().byte(0).read() & 1 != 0 && rd::<u32>(weapon_info_get((self.weapon_type().read() as u32) as i32, 1), 0) == 1 {
             let p = self.ped_piece_type().read() as u32;
             if p == 3 || p == 4 {
                 return 0;

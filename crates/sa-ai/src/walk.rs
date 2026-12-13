@@ -225,7 +225,7 @@ impl TaskSimpleGoTo {
     pub fn has_circled_target(self, ped: Ped) -> u8 {
         let p = ent_pos(ped.into());
         let (px, py, pz) = (rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8));
-        if ped.ped_flags4().read().bits() & 0x40 == 0 {
+        if ped.ped_flags4().byte(0).read() & 0x40 == 0 {
             let dz = fabs(x(pz).fsub_m(self.target_point().z().read()));
             if dz.fcom(gf(0x858CA0)).test_parity(5) {
                 return 0;
@@ -551,7 +551,7 @@ impl TaskSimpleGoToPoint {
         if inside {
             let cl = self.go_to_point_flags().read().bits();
             if cl & 0x10 == 0
-                && (ped.ped_flags4().read().bits() & 0x40 != 0 || !x(dz).fcom(gf(0x858CA0)).test_parity(5))
+                && (ped.ped_flags4().byte(0).read() & 0x40 != 0 || !x(dz).fcom(gf(0x858CA0)).test_parity(5))
                 && (cl & 8 == 0 || passed)
             {
                 self.go_to_point_flags().write(TaskSimpleGoToPointFlags::from_bits_retain(cl | 4));
@@ -595,7 +595,7 @@ impl TaskSimpleAchieveHeading {
     /// otherwise tolerance +0x10 = 2π (the task finishes next time), +0x55C = +0x558, false.
     #[hook(addr = 0x667EB0, conv = thiscall, name = "CTaskSimpleAchieveHeading::MakeAbortable", expect = "56 8B 74 24 08 57")]
     pub fn make_abortable(self, ped: Ped, prio: i32, _ev: GPtr<u8>) -> u8 {
-        if self.flags_14().read().bits() & 1 != 0 && ik_is_looking(ik(), ped.into()) != 0 {
+        if self.flags_14().byte(0).read() & 1 != 0 && ik_is_looking(ik(), ped.into()) != 0 {
             ik_abort_look_at(ik(), ped.into(), 0xFA);
         }
         if prio == 2 {
@@ -617,7 +617,7 @@ impl TaskSimpleAchieveHeading {
         if ped == find_player_ped(-1) && rd::<u16>(pad, 0x10E) == 0 {
             return;
         }
-        if entity_get_is_on_screen(ped.into()) == 0 || self.flags_14().read().bits() & 1 != 0 {
+        if entity_get_is_on_screen(ped.into()) == 0 || self.flags_14().byte(0).read() & 1 != 0 {
             return;
         }
         if GPtr::<u8>::addr(ik_get_look_at_entity(ik(), ped.into())) as u32 != 0 || TaskManager::from(ped_intel(ped).byte_add(4)).get_task_secondary(5).is_some() {
@@ -635,7 +635,7 @@ impl TaskSimpleAchieveHeading {
         let pz = f32_of(x(rd::<f32>(pos, 8)).fadd_m(g::<f32>(0x86FD40).read()));
         let mut posn = [px.to_bits(), py.to_bits(), pz.to_bits()];
         ik_look_at(ik(), GPtr::from_addr(0x86FD98), ped.into(), GPtr::NULL, 0x1388, -1, buf(&mut posn), 0, f32::from_bits(0x3E80_0000), 0x1F4, 3, 0);
-        self.flags_14().write(TaskSimpleAchieveHeadingFlags::from_bits_retain(self.flags_14().read().bits() | 1));
+        self.flags_14().byte_insert(TaskSimpleAchieveHeadingFlags::IS_DOING_IK);
     }
 
     /// `CTaskSimpleAchieveHeading::ProcessPed(CPed*)` (0x668060, `ret 4`): done at once for ped +0x46C bit 0x100.
@@ -660,7 +660,7 @@ impl TaskSimpleAchieveHeading {
         }
         ped.aiming_rotation().write(ped.current_rotation().read());
         ped_restore_heading_rate(ped.into());
-        if self.flags_14().read().bits() & 1 != 0 && ik_is_looking(ik(), ped.into()) != 0 {
+        if self.flags_14().byte(0).read() & 1 != 0 && ik_is_looking(ik(), ped.into()) != 0 {
             ik_abort_look_at(ik(), ped.into(), 0xFA);
         }
         1
@@ -693,9 +693,9 @@ impl TaskComplexGoToPointAndStandStill {
         self.target_point().y().write(f32::from_bits(vector.y().bits().read()));
         self.target_point().z().write(f32::from_bits(vector.z().bits().read()));
         self.radius().write(f32::from_bits(radius));
-        let b = self.flags_24().read().bits();
+        let b = self.flags_24().byte(0).read();
         self.move_state_radius().write(f32::from_bits(ms_radius));
-        self.flags_24().write(TaskComplexGoToPointAndStandStillFlags::from_bits_retain(b | 4));
+        self.flags_24().byte(0).write(b | 4);
     }
 
     /// `CTaskComplexGoToPointAndStandStill::CTaskComplexGoToPointAndStandStill(int32 moveState, const CVector& target,
@@ -707,11 +707,11 @@ impl TaskComplexGoToPointAndStandStill {
     #[hook(addr = 0x668120, conv = thiscall, name = "CTaskComplexGoToPointAndStandStill::Constructor", expect = "53 55 56 57 8B F1")]
     pub fn constructor(self, state: i32, target: GPtr<u8>, radius: u32, ms_radius: u32, over: u8, exact: u8) -> GPtr<u8> {
         task_complex_ctor(self.ptr().addr() as u32);
-        let b = self.flags_24().read().bits();
+        let b = self.flags_24().byte(0).read();
         let mut bl = ((exact & 1) << 1) | (b & 0xE4) | (over & 1);
         self.vtable().write(0x86FDA8);
         self.move_state().write(state);
-        self.flags_24().write(TaskComplexGoToPointAndStandStillFlags::from_bits_retain(bl));
+        self.flags_24().byte(0).write(bl);
         let update = vector_ne(self.ptr().byte_add(0x10), target) != 0
             || x(self.radius().read()).fcom(x(self.radius().read())).test_parity(0x44)
             || x(self.move_state_radius().read()).fcom(x(f32::from_bits(ms_radius))).test_parity(0x44);
@@ -722,11 +722,11 @@ impl TaskComplexGoToPointAndStandStill {
             self.target_point().z().write(f32::from_bits(rd::<u32>(target, 8)));
             self.radius().write(f32::from_bits(radius));
             self.move_state_radius().write(f32::from_bits(ms_radius));
-            self.flags_24().write(TaskComplexGoToPointAndStandStillFlags::from_bits_retain(bl));
+            self.flags_24().byte(0).write(bl);
         }
-        let al = self.flags_24().read().bits();
+        let al = self.flags_24().byte(0).read();
         if al & 2 != 0 {
-            self.flags_24().write(TaskComplexGoToPointAndStandStillFlags::from_bits_retain(al & 0xFE));
+            self.flags_24().byte(0).write(al & 0xFE);
             let c = if state > 4 { 0x858624 } else { 0x858B8C };
             if !gf(c).fcom(x(self.radius().read())).test_any(0x41) {
                 self.radius().write(f32_of(gf(c)));
@@ -758,7 +758,7 @@ impl TaskComplexGoToPointAndStandStill {
             }
             0xCB => {
                 let sub = self.sub_task().get();
-                if self.flags_24().read().bits() & 2 != 0 && !sub.is_null() && v_get_task_type(sub.into()) == 0x384 {
+                if self.flags_24().byte(0).read() & 2 != 0 && !sub.is_null() && v_get_task_type(sub.into()) == 0x384 {
                     let m = ped.matrix().get();
                     let pos = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
                     let fwd = m.ptr().byte_add(0x10);
@@ -798,10 +798,10 @@ impl TaskComplexGoToPointAndStandStill {
                     GPtr::NULL
                 } else {
                     let r = self.radius().read().to_bits();
-                    let b = (self.flags_24().read().bits() & 1) as u32;
+                    let b = (self.flags_24().byte(0).read() & 1) as u32;
                     goto_point_ctor_call(t, self.move_state().read() as u32, self.ptr().byte_add(0x10), r, 0, b as u8)
                 };
-                if self.flags_24().read().bits() & 8 != 0 {
+                if self.flags_24().byte(0).read() & 8 != 0 {
                     wr::<u8>(t, 0x20, rd::<u8>(t, 0x20) | 0x10);
                 }
                 match self.move_state().read() as u32 {
@@ -821,7 +821,7 @@ impl TaskComplexGoToPointAndStandStill {
     #[hook(addr = 0x668570, conv = thiscall, name = "CTaskComplexGoToPointAndStandStill::ControlSubTask", expect = "56 8B F1 8A 46 24")]
     pub fn control_sub_task(self, ped: Ped) -> GPtr<u8> {
         let sub = self.sub_task().get();
-        if self.flags_24().read().bits() & 4 != 0 {
+        if self.flags_24().byte(0).read() & 4 != 0 {
             if v_make_abortable(sub.into(), ped, 1, 0) != 0 {
                 return v_create_first_sub_task(self.into(), ped);
             }
@@ -856,8 +856,8 @@ impl TaskComplexGoToPointAndStandStill {
             }
             0x384 => {
                 let dl = rd::<u8>(self.sub_task().get().ptr(), 0x20);
-                let al = self.flags_24().read().bits();
-                self.flags_24().write(TaskComplexGoToPointAndStandStillFlags::from_bits_retain(al ^ (((dl << 2) ^ al) & 0x10)));
+                let al = self.flags_24().byte(0).read();
+                self.flags_24().byte(0).write(al ^ (((dl << 2) ^ al) & 0x10));
                 self.create_sub_task(0xCB, ped)
             }
             _ => GPtr::NULL,
@@ -868,7 +868,7 @@ impl TaskComplexGoToPointAndStandStill {
     /// (+0x24 bit 2); leave the car first (0x2C0) for a ped in a vehicle (+0x46C bit 0x100), else go to the point.
     #[hook(addr = 0x66DC40, conv = thiscall, name = "CTaskComplexGoToPointAndStandStill::CreateFirstSubTask", expect = "80 61 24 FB 8B 44 24 04")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        self.flags_24().write(TaskComplexGoToPointAndStandStillFlags::from_bits_retain(self.flags_24().read().bits() & 0xFB));
+        self.flags_24().byte_remove(TaskComplexGoToPointAndStandStillFlags::NEW_TARGET);
         if ped.ped_flags().read().bits() & 0x100 != 0 {
             self.create_sub_task(0x2C0, ped)
         } else {

@@ -32,7 +32,7 @@ use crate::bindings::task_complex_ctor;
 use crate::bindings::task_simple_ctor;
 use crate::bindings::task_simple_dtor;
 use crate::bindings::veh_anim_group_compute_critical_blend_time;
-use crate::views::{TaskComplexEnterCar, TaskComplexEnterCarFlags, TaskComplexGotoDoorAndOpen};
+use crate::views::{TaskComplexEnterCar, TaskComplexGotoDoorAndOpen};
 use sa_core::view::View;
 use crate::views::{TaskComplexEnterCarAsDriverTimed, TaskComplexLeaveBoat, TaskSimpleCarCloseDoorFromOutside, TaskSimpleCarOpenDoorFromOutside};
 orig! {
@@ -60,10 +60,10 @@ impl TaskComplexEnterCar {
     pub fn constructor(self, veh: GPtr<u8>, b1: u32, b2: u32, b3: u32, b4: u32) -> GPtr<u8> {
         task_complex_ctor(self.ptr().addr() as u32);
         let low = ((((b4 as u8 & 1) << 1 | (b3 as u8 & 1)) << 1 | (b2 as u8 & 1)) << 1) | (b1 as u8 & 1);
-        let flags = low | (self.flags_10().read().bits() & 0xF0);
+        let flags = low | (self.flags_10().byte(0).read() & 0xF0);
         self.vtable().write(0x86E6F0);
         self.car().write(veh.into());
-        self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain(flags));
+        self.flags_10().byte(0).write(flags);
         for off in [0x14, 0x18, 0x1C, 0x20] {
             wr::<u32>(self.ptr(), off, 0);
         }

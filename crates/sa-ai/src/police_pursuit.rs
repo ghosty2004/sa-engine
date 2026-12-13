@@ -162,27 +162,27 @@ impl TaskComplexPolicePursuit {
             if !dead {
                 let mut clear_with: Option<u8> = None;
                 let no_police = cull_zones_no_police() != 0;
-                let flags = self.flags_c().read().bits();
+                let flags = self.flags_c().byte(0).read();
                 if no_police && flags & 1 == 0 {
                     if rd::<u32>(cop, 0x46C) & 0x800 == 0 {
                         break 'done;
                     }
                     clear_with = Some(flags | 3);
-                } else if self.flags_c().read().bits() & 2 != 0 && cull_zones_no_police() == 0 {
-                    self.flags_c().write(TaskComplexPolicePursuitFlags::from_bits_retain(self.flags_c().read().bits() & 0xFC));
+                } else if self.flags_c().byte(0).read() & 2 != 0 && cull_zones_no_police() == 0 {
+                    self.flags_c().byte_remove(TaskComplexPolicePursuitFlags::IS_ROAD_BLOCK_COP | TaskComplexPolicePursuitFlags::IS_PLAYER_IN_CULL_ZONE);
                     leave = true;
                 } else {
                     if rd::<u32>(wanted, 0x2C) != 0 {
                         break 'done;
                     }
-                    let f = self.flags_c().read().bits();
+                    let f = self.flags_c().byte(0).read();
                     if f & 1 == 0 || f & 2 != 0 {
                         break 'done;
                     }
                     clear_with = Some(f & 0xFC);
                 }
                 if let Some(f) = clear_with {
-                    self.flags_c().write(TaskComplexPolicePursuitFlags::from_bits_retain(f));
+                    self.flags_c().byte(0).write(f);
                     self.clear_pursuit(cop);
                     break 'done;
                 }
@@ -288,7 +288,7 @@ impl TaskComplexPolicePursuit {
         if self.set_pursuit(ped) != 0 {
             return self.create_sub_task(0x44D, ped);
         }
-        self.flags_c().write(TaskComplexPolicePursuitFlags::from_bits_retain(self.flags_c().read().bits() & 0xFB));
+        self.flags_c().byte_remove(TaskComplexPolicePursuitFlags::COULD_JOIN_PURSUIT);
         self.create_sub_task(0x516, ped)
     }
 
@@ -306,7 +306,7 @@ impl TaskComplexPolicePursuit {
         let wanted = find_player_wanted(-1);
         if self.persist_pursuit(ped.into()) as u8 == 0 {
             let mut decided = false;
-            if self.flags_c().read().bits() & 1 != 0 {
+            if self.flags_c().byte(0).read() & 1 != 0 {
                 let armed = ped.ped_flags().read().bits() & 0x20_0000 != 0 && current_weapon_type(ped) == 0x16;
                 if !armed {
                     ped_set_current_weapon(ped.into(), 0x16);

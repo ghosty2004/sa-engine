@@ -1070,7 +1070,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         } else {
             avoid_other_ped_while_wandering_ctor(p, rd::<GPtr<u8>>(self.ptr(), 0xC), self.ptr().byte_add(0x1C), self.move_state().read() as u32)
         };
-        if self.flags_5c().read().bits() & 4 != 0 {
+        if self.flags_5c().byte(0).read() & 4 != 0 {
             wr::<u8>(r, 0x5C, rd::<u8>(r, 0x5C) | 4);
         }
         r

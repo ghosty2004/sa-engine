@@ -144,7 +144,7 @@ impl TaskComplexGoToPointAiming {
             wr::<u32>(cur, 8, target.wrapping_index(2).read());
             self.move_target_radius().write(radius);
             self.slow_down_distance().write(slow);
-            self.flags_34().write(TaskComplexGoToPointAimingFlags::from_bits_retain(self.flags_34().read().bits() | 1));
+            self.flags_34().byte_insert(TaskComplexGoToPointAimingFlags::NEW_TARGET_SET);
         }
         self.ptr()
     }

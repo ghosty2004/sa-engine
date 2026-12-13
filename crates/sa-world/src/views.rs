@@ -346,7 +346,7 @@ sa_core::flags_value!(PedFlags3);
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct PedFlags4: u8 {
+    pub struct PedFlags4: u32 {
         const HAS_BULLET_PROOF_VEST = 1 << 0;
         const USING_MOBILE_PHONE = 1 << 1;
         const UPPER_BODY_DAMAGE_ANIMS_ONLY = 1 << 2;
@@ -355,37 +355,23 @@ bitflags! {
         const IS_DYING_STUCK = 1 << 5;
         const IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK = 1 << 6;
         const FORCE_DIE_IN_CAR = 1 << 7;
+        const CHECK_COL_ABOVE_HEAD = 1 << 8;
+        const IGNORE_WEAPON_RANGE = 1 << 9;
+        const DRUGGED_UP = 1 << 10;
+        const WANTED_BY_POLICE = 1 << 11;
+        const SIGNAL_AFTER_KILL = 1 << 12;
+        const CAN_CLIMB_ONTO_BOAT = 1 << 13;
+        const PED_HIT_WALL_LAST_FRAME = 1 << 14;
+        const IGNORE_HEIGHT_DIFFERENCE_FOLLOWING_NODES = 1 << 15;
+        const MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK = 1 << 16;
+        const GET_OUT_UPSIDE_DOWN_CAR = 1 << 17;
+        const JUST_GOT_OFF_TRAIN = 1 << 18;
+        const DEATH_PICKUPS_PERSIST = 1 << 19;
+        const TEST_FOR_SHOT_IN_VEHICLE = 1 << 20;
+        const USED_FOR_REPLAY = 1 << 21;
     }
 }
 sa_core::flags_value!(PedFlags4);
-
-bitflags! {
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct PedFlags479: u8 {
-        const CHECK_COL_ABOVE_HEAD = 1 << 0;
-        const IGNORE_WEAPON_RANGE = 1 << 1;
-        const DRUGGED_UP = 1 << 2;
-        const WANTED_BY_POLICE = 1 << 3;
-        const SIGNAL_AFTER_KILL = 1 << 4;
-        const CAN_CLIMB_ONTO_BOAT = 1 << 5;
-        const PED_HIT_WALL_LAST_FRAME = 1 << 6;
-        const IGNORE_HEIGHT_DIFFERENCE_FOLLOWING_NODES = 1 << 7;
-    }
-}
-sa_core::flags_value!(PedFlags479);
-
-bitflags! {
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct PedFlags47a: u8 {
-        const MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK = 1 << 0;
-        const GET_OUT_UPSIDE_DOWN_CAR = 1 << 1;
-        const JUST_GOT_OFF_TRAIN = 1 << 2;
-        const DEATH_PICKUPS_PERSIST = 1 << 3;
-        const TEST_FOR_SHOT_IN_VEHICLE = 1 << 4;
-        const USED_FOR_REPLAY = 1 << 5;
-    }
-}
-sa_core::flags_value!(PedFlags47a);
 
 sa_core::view!(pub struct Ped: Physical, size 0x79c);
 sa_core::view_upcasts!(Ped => Entity, Placeable);
@@ -859,16 +845,6 @@ impl Ped {
     #[inline(always)]
     pub fn ped_flags4(self) -> Field<PedFlags4> {
         self.field(0x478)
-    }
-
-    #[inline(always)]
-    pub fn flags_479(self) -> Field<PedFlags479> {
-        self.field(0x479)
-    }
-
-    #[inline(always)]
-    pub fn flags_47a(self) -> Field<PedFlags47a> {
-        self.field(0x47a)
     }
 }
 

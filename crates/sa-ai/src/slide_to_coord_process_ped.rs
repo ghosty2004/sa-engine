@@ -38,20 +38,20 @@ impl TaskSimpleSlideToCoord {
            route = "L2", hazards = "stack-residue", recs = "grove-walk",
            note = "the player's default primary task is used without a null check, as the original")]
     pub fn process_ped(self, ped: Ped) -> u8 {
-        let anim_ok = if self.flags_78().read().bits() & 2 != 0 {
+        let anim_ok = if self.flags_78().byte(0).read() & 2 != 0 {
             TaskSimpleRunNamedAnim::from(self).process_ped(ped) != 0
         } else {
             true
         };
         let now = || g::<u32>(TIME_MS).read();
         if self.end_time().read() == -1 {
-            if self.flags_78().read().bits() & 2 == 0 {
+            if self.flags_78().byte(0).read() & 2 == 0 {
                 self.end_time().write((now().wrapping_add(2000)) as i32);
             } else if anim_ok {
                 self.end_time().write((now().wrapping_add(500)) as i32);
             }
         }
-        if self.flags_78().read().bits() & 1 != 0 {
+        if self.flags_78().byte(0).read() & 1 != 0 {
             let mut local = [0u32; 8];
             let lp = GPtr::from_raw(local.as_mut_ptr()).cast::<u8>();
             stand_still_ctor(lp, (g::<u32>(0x86DB24).read()) as i32, 0, 0, f32::from_bits(0x4100_0000));
@@ -61,7 +61,7 @@ impl TaskSimpleSlideToCoord {
                 v_make_abortable(t.into(), ped, 2, GPtr::NULL);
             }
             ped.aiming_rotation().write(self.aiming_rotation().read());
-            self.flags_78().write(TaskSimpleSlideToCoordFlags::from_bits_retain(self.flags_78().read().bits() & 0xFE));
+            self.flags_78().byte_remove(TaskSimpleSlideToCoordFlags::FIRST_TIME);
             stand_still_dtor(lp);
         }
         let m = ped.matrix().get();

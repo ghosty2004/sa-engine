@@ -24,7 +24,7 @@ use crate::bindings::localisation_blood;
 use crate::bindings::task_simple_ctor;
 use sa_world::bindings::ped_say;
 use sa_world::bindings::ped_audio_add_audio_event;
-use crate::views::{TaskComplexDie, TaskSimpleDead, TaskSimpleDeadFlags};
+use crate::views::{TaskComplexDie, TaskSimpleDead};
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
@@ -213,10 +213,10 @@ impl TaskSimpleDead {
            route = "L2", hazards = "heap-writes")]
     pub fn constructor(self, time: u32, b: u32) -> GPtr<u8> {
         task_simple_ctor(self.into());
-        let f = ((b as u8 & 1) << 1) | (self.flags_c().read().bits() & 0xF9) | 1;
+        let f = ((b as u8 & 1) << 1) | (self.flags_c().byte(0).read() & 0xF9) | 1;
         self.death_time_ms().write(time);
         self.vtable().write(0x86DEA4);
-        self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(f));
+        self.flags_c().byte(0).write(f);
         self.into()
     }
 }

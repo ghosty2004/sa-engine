@@ -18,11 +18,11 @@ use crate::common::*;
 use sa_world::views::Vehicle;
 use sa_core::views::PhysicalFlags;
 use sa_core::views::Physical;
-use sa_world::views::PedFlags47a;
 use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags;
 use sa_world::views::Ped;
+use sa_world::views::PedFlags4;
 use sa_core::views::Entity;
 use sa_core::views::MatrixLink;
 use sa_core::views::Vector;
@@ -815,7 +815,7 @@ pub fn set_move_anim(this: GPtr<u8>) {
     let ms = ped_view.move_state().read();
     let clump = || ped_view.rw_object().read();
     let update = |a: GPtr<u8>| {
-        if !a.is_null() && !ped_view.flags_47a().read().contains(PedFlags47a::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK) {
+        if !a.is_null() && !ped_view.ped_flags4().byte_intersects(PedFlags4::MOVE_ANIM_SPEED_HAS_BEEN_SET_BY_TASK) {
             set_move_anim_speed(this, a);
         }
     };

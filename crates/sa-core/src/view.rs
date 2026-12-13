@@ -277,6 +277,12 @@ where
         let (b, m) = self.flag_byte(f);
         b.update(|v| v & !m)
     }
+
+    /// Byte `i` of the flag word, for the original's whole-byte loads and stores of it.
+    #[inline(always)]
+    pub fn byte(self, i: usize) -> Field<u8> {
+        Field::at(self.0.byte_add(i as isize))
+    }
 }
 
 impl Field<f32> {

@@ -135,7 +135,7 @@ fn lu(t: GPtr<u8>) -> u32 {
 use sa_core::field::gf as kf;
 use sa_world::world::cworld::in_vehicle;
 use crate::views::EventGroup;
-use crate::views::{TaskComplexEnterCar, TaskComplexEnterCarFlags};
+use crate::views::{TaskComplexEnterCar};
 use sa_core::view::View;
 use sa_anim::ik::G_IK_CHAIN_MAN;
 use sa_input::pad::PADS_ARRAY;
@@ -322,7 +322,7 @@ impl TaskComplexEnterCar {
             } else {
                 4
             };
-            self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain(flags(self.ptr()) | f));
+            self.flags_10().byte(0).write(flags(self.ptr()) | f);
         }
         let v = veh(self.ptr());
         if v.is_null() || is_vehicle_healthy(v) == 0 || is_ped_healthy(ped) == 0 {
@@ -751,7 +751,7 @@ impl TaskComplexEnterCar {
                     };
                 }
                 if flags(self.ptr()) & 2 != 0 {
-                    self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain(flags(self.ptr()) & !2));
+                    self.flags_10().byte(0).write(flags(self.ptr()) & !2);
                     return sub(self.ptr(), FINISHED, ped);
                 }
                 if flags(self.ptr()) & 4 == 0 && is_car_slow_jack_required(veh(self.ptr()), door(self.ptr()), ped) == 0 {
@@ -800,7 +800,7 @@ impl TaskComplexEnterCar {
                 if flags(self.ptr()) & 4 == 0 {
                     return sub(self.ptr(), 0x327, ped);
                 }
-                self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain(flags(self.ptr()) & !4));
+                self.flags_10().byte(0).write(flags(self.ptr()) & !4);
                 if self.dragged_ped().is_some() {
                     sub(self.ptr(), 0x33D, ped)
                 } else {
@@ -904,7 +904,7 @@ impl TaskComplexEnterCar {
                 };
                 return (sub(self.ptr(), ty, ped), true);
             }
-            self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain(flags(self.ptr()) & !2));
+            self.flags_10().byte(0).write(flags(self.ptr()) & !2);
             return (sub(self.ptr(), FINISHED, ped), true);
         }
         if flags(self.ptr()) & 4 == 0 && is_car_quick_jack_possible(veh(self.ptr()), door(self.ptr()), ped) != 0 {

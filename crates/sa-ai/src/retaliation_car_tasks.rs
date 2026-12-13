@@ -29,7 +29,7 @@ use crate::bindings::create_sub_task_o_63e040 as enter_car_create_sub_task;
 use sa_world::bindings::ped_set_current_weapon_slot;
 use sa_world::bindings::simple_car_drive_ctor as car_drive_ctor;
 use crate::views::TaskManager;
-use crate::views::{PedIntelligence, TaskComplexDestroyCar, TaskComplexDestroyCarArmed, TaskComplexDragPedFromCar, TaskComplexEnterCarFlags};
+use crate::views::{PedIntelligence, TaskComplexDestroyCar, TaskComplexDestroyCarArmed, TaskComplexDragPedFromCar};
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
@@ -133,10 +133,10 @@ impl TaskComplexDragPedFromCar {
         entity_register_reference(v.into(), slot);
         let car = self.car().get();
         let p = self.ped().get();
-        let mut fl = self.flags_10().read().bits();
+        let mut fl = self.flags_10().byte(0).read();
         fl = if car.driver().get() == p { fl | 1 } else { fl & 0xFE };
-        self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain(fl));
-        self.flags_10().write(TaskComplexEnterCarFlags::from_bits_retain((fl & 0xFD) | 4));
+        self.flags_10().byte(0).write(fl);
+        self.flags_10().byte(0).write((fl & 0xFD) | 4);
         if car.is_null() {
             return enter_car_create_first_sub_task(self.into(), ped);
         }
