@@ -5856,3 +5856,28 @@
   register allocation, row_normalised's pointer-only signature); a dword-for-byte read at +0x1C/+0x1E caught by it
   was fixed before commit; writer gate 20/20 (agent) and 0 failures (integrator, 810 s, stacked on the globals
   chunk). No verify-all (policy).
+
+## 2026-12-13 — VERIFY-PROMOTE-1: CORPUS-2 coverage recordings
+
+- Four new corpus-start programs (tools/e2e/gen-programs.py, --check) aimed at implemented / L1 hooks the 13
+  recordings never call: cheat-themes (3,398 frames), cheat-vehicles (7,776), script-world (9,700) and missions
+  (17,100). script-world and missions poke SCM blocks into the unused MAIN.SCM tail and run them on script slot 88
+  ('hotr'): boat, mission train, Pay'n'Spray, six entry-exits, fires / gang wars / frenzy, a cut-scene, an RC
+  Bandit, twelve missions launched and failed in turn. Ammu-Nation is left out (the original hangs there in
+  determinism mode). The recordings live in target/e2e/corpus2 (main checkout). Together they call 656 more hooks.
+- Promotions: 581 hooks to L2 (AI 225, WORLD 85, VEH 55, AUDIO 34, RW 30, UNK-game 26, SCRIPT 26, POP 17, RENDER
+  15, CAM 14, HUD 12, STREAM 11, PED 10, WEAPON 9, COLL 4, PHYS 2, MATH 2, CALLED-ONLY 2, CORE 1, ANIM 1).
+  F1 54.87 % -> 58.77 % (8740 / 14871).
+- Port fixes found by the all-ports bisection and split runs: CCamera::GetArrPosForVehicleType (types 4 / 5 as the
+  original jump table), C3dMarkers::PlaceMarkerCone (checkpoint flag is argument 11), CTaskComplexWaitForPed::
+  ControlSubTask (the waited-for ped's task), CCheat::VillagePeopleCheat (the off branch), RC Bandit wheel checks
+  (return AX).
+- Verified: agent: writer gate 0 failures, verify-all 13/13 + 3 new recordings IDENTICAL (base 2f1d6194);
+  integrator, rebased onto the globals and skin chunks: writer gate GATE_FULL=1 0 failures (798 s), verify-all
+  int20 IDENTICAL 13/13, cheat-themes / cheat-vehicles / script-world IDENTICAL with every verified hook on Rust.
+- Open: missions diverges at frame 3753 (scripts) with all ports on Rust, through three port bugs that each diverge
+  alone: CMissionCleanup::Process (3753), CAutomobile::UpdateWheelMatrix (14456), CRunningScript::
+  ProcessCommands1700To1799 (15766); the recording stays out of verify-all until they are fixed (agent on it).
+  Real L2 mismatches, not promoted: CHandShaker::Process (1-2 ulp), CCam::Process_DW_HeliChaseCam;
+  CReplay::PlayBackThisFrameInterpolation (split mismatch, l2 run hangs in the replay). 4945 implemented / L1 hooks
+  remain uncalled by all 17 recordings.
