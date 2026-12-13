@@ -41,7 +41,8 @@
 # dependency closure of its packages, in catalog/ or in the Cargo / toolchain files) is SKIP with the reason; BASE
 # passed the full gate at integration, so its result is BASE's. GATE_FULL=1 runs every step regardless.
 # Env: GATE_SKIP="wasm32 l1test ..." skips steps (say so in the hand-back), L1_CASES (default 1000000),
-# CARGO_TARGET_DIR (default ./target), GATE_CLEAN=1 removes target/debug at the end (disk), MEM (systemd
+# SA_SHARED_TARGET (tools/lib/build.sh: the build directory shared by every checkout; `off` = ./target),
+# GATE_CLEAN=0 keeps its debug and wasm32 outputs (removed by default: disk), MEM (systemd
 # scope MemoryMax, default 6G), JOBS (cargo -j, default 8). Output: target/writer-gate/summary.txt + logs.
 # Exit 0 = every step passed.
 set -uo pipefail
@@ -50,7 +51,12 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 cd "$ROOT" || exit 2
 BASE="${1:-$(git merge-base HEAD master 2> /dev/null)}"
 [ -n "$BASE" ] || { echo "writer-gate: no BASE (give the revision you started from)" >&2; exit 2; }
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+# cargo builds in the shared build directory (tools/lib/build.sh, one for every checkout) unless
+# SA_SHARED_TARGET=off; the outputs later steps use are copied into ./target
+# shellcheck source=../lib/build.sh
+BUILD_ROOT="$ROOT"
+source "$ROOT/tools/lib/build.sh"
+SHARED_WRAP=(systemd-run --user --scope -q -p MemoryMax="${MEM:-6G}" -p MemorySwapMax=0)
 OUT="$ROOT/target/writer-gate"
 mkdir -p "$OUT"
 SUMMARY="$OUT/summary.txt"
@@ -68,7 +74,7 @@ disk_ok() {
     [ "$free" -ge 20 ] || { echo "writer-gate: only ${free} GB free on /home (keep >= 20 GB; delete target/debug)" >&2; return 1; }
 }
 cap() { systemd-run --user --scope -q -p MemoryMax="${MEM:-6G}" -p MemorySwapMax=0 "$@"; }
-cargo_step() { # cargo_step STEP DETAIL cargo-args...
+cargo_step() { # cargo_step STEP DETAIL [--out FILE...] -- cargo-args...
     local step="$1" detail="$2"
     shift 2
     if skip "$step"; then printf 'SKIP %-8s %s\n' "$step" "$detail" | tee -a "$SUMMARY"; return; fi
@@ -77,7 +83,7 @@ cargo_step() { # cargo_step STEP DETAIL cargo-args...
     if [ -n "$why" ]; then printf 'SKIP %-8s %s: %s\n' "$step" "$detail" "$why" | tee -a "$SUMMARY"; return; fi
     disk_ok || { res "$step" 0 "not run: disk"; return; }
     local t0=$SECONDS
-    cap cargo "$@" > "$OUT/$step.log" 2>&1
+    shared_cargo "$@" > "$OUT/$step.log" 2>&1
     local rc=$?
     res "$step" "$([ $rc = 0 ] && echo 1)" "$detail ($((SECONDS - t0)) s)$([ $rc = 0 ] || echo "; $(grep -m1 -E '^(error|warning)' "$OUT/$step.log"); log $OUT/$step.log")"
 }
@@ -90,7 +96,7 @@ if [ "${GATE_FULL:-0}" != 1 ]; then
         "wasm32=$(IFS=,; echo "${WASM_PKGS[*]}")" hooktest=sa-hook l1test=sa-oracle 2> "$OUT/inputs.log")" \
         || { INPUTS=""; echo "writer-gate: gate_inputs.py failed (see $OUT/inputs.log): running every step" | tee -a "$SUMMARY"; }
 fi
-echo "writer gate: base $(git rev-parse --short "$BASE"), target dir $CARGO_TARGET_DIR" | tee -a "$SUMMARY"
+echo "writer gate: base $(git rev-parse --short "$BASE"), build dir $SHARED_TARGET" | tee -a "$SUMMARY"
 
 # ---- hooks + queue -------------------------------------------------------------------------------
 python3 -I "$HERE/queue.py" gate "$BASE" > "$OUT/hooks.log" 2>&1
@@ -156,17 +162,18 @@ python3 -I "$HERE/commit_lint.py" --range "$BASE..HEAD" > "$OUT/commits.log" 2>&
 res commits "$([ $? = 0 ] && echo 1)" "$(tail -1 "$OUT/commits.log")$(grep -m1 '^FAIL' "$OUT/commits.log" | cut -c1-160 | sed 's/^/; /')"
 
 # ---- builds and tests ----------------------------------------------------------------------------
-cargo_step clippy "host clippy -D warnings, all targets" clippy "$J" --workspace --all-targets -- -D warnings
+cargo_step clippy "host clippy -D warnings, all targets" -- clippy "$J" --workspace --all-targets -- -D warnings
 cargo_step i686 "i686-pc-windows-gnu release build of sa-launcher + sa-hook" \
+    --out i686-pc-windows-gnu/release/sa_hook.dll i686-pc-windows-gnu/release/sa-launcher.exe -- \
     build "$J" --release --target i686-pc-windows-gnu -p sa-launcher -p sa-hook
 if ! skip i686; then
     cargo_step i686clip "i686 clippy -D warnings (sa-hook and every port crate)" \
-        clippy "$J" --release --target i686-pc-windows-gnu -p sa-hook -- -D warnings
+        -- clippy "$J" --release --target i686-pc-windows-gnu -p sa-hook -- -D warnings
 fi
 cargo_step wasm32 "wasm32-unknown-unknown build of sa-ports (every port crate) and the mod crates" \
-    build "$J" --target wasm32-unknown-unknown "${WASM_PKGS[@]/#/-p}"
-cargo_step hooktest "sa-hook lib tests" test "$J" -p sa-hook --lib
-cargo_step l1test "sa-oracle --test l1" test "$J" --release -p sa-oracle --test l1
+    -- build "$J" --target wasm32-unknown-unknown "${WASM_PKGS[@]/#/-p}"
+cargo_step hooktest "sa-hook lib tests" -- test "$J" -p sa-hook --lib
+cargo_step l1test "sa-oracle --test l1" -- test "$J" --release -p sa-oracle --test l1
 
 # ---- L1 runs of the new L1-pure hooks --------------------------------------------------------------
 L1S="$(sed -n 's/^L1 \(0x[0-9a-f]*\) .*/\1/p' "$OUT/hooks.log")"
@@ -175,8 +182,8 @@ if [ -z "$L1S" ]; then
 elif skip l1; then
     printf 'SKIP %-8s %s\n' l1 "$(echo "$L1S" | wc -w) L1-pure hooks not run" | tee -a "$SUMMARY"
 else
-    cap cargo build "$J" --release -p sa-oracle > "$OUT/l1-build.log" 2>&1
-    ORACLE="$CARGO_TARGET_DIR/release/sa-oracle"
+    shared_cargo --out release/sa-oracle -- build "$J" --release -p sa-oracle > "$OUT/l1-build.log" 2>&1
+    ORACLE="$ROOT/target/release/sa-oracle"
     "$ORACLE" list > "$OUT/l1-list.txt" 2>&1
     for a in $L1S; do
         if ! grep -qiE "\s$a\s" "$OUT/l1-list.txt"; then
@@ -189,6 +196,8 @@ else
     done
 fi
 
-[ "${GATE_CLEAN:-0}" = 1 ] && rm -rf "$CARGO_TARGET_DIR/debug"
-echo "writer gate: $FAILS failure(s) in $SECONDS s; summary $SUMMARY; $(du -sh "$CARGO_TARGET_DIR" 2> /dev/null | cut -f1) in $CARGO_TARGET_DIR, $(df -h --output=avail /home | tail -1 | tr -d ' ') free on /home"
+# disk: the debug and wasm32 outputs are only the gate's (GATE_CLEAN=0 keeps them; the i686 / release ones are
+# reused by verify-all and the e2e tools)
+[ "${GATE_CLEAN:-1}" = 1 ] && shared_clean debug wasm32-unknown-unknown
+echo "writer gate: $FAILS failure(s) in $SECONDS s; summary $SUMMARY; $(du -sh "$SHARED_TARGET" 2> /dev/null | cut -f1) in $SHARED_TARGET, $(df -h --output=avail /home | tail -1 | tr -d ' ') free on /home"
 exit $((FAILS > 0))

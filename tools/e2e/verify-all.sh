@@ -29,9 +29,18 @@ if [ ${#RECS[@]} -eq 0 ]; then
     for r in "$ROOT"/target/e2e/corpus/*.sarec; do RECS+=("$r"); done
 fi
 # Always test the current tree: build the DLL and launcher first (a stale DLL silently tests old code).
+# Built in the shared build directory (tools/lib/build.sh) and copied into this checkout's target/, where
+# port-l2.sh reads them; the host tools too (satool, sa-oracle: the spec and the trace comparison).
 if [ -z "${VERIFY_NO_BUILD:-}" ]; then
-    (cd "$SRC" && systemd-run --user --scope -q -p MemoryMax="${BUILD_MEM:-14G}" \
-        cargo build -q --release --target i686-pc-windows-gnu -p sa-launcher -p sa-hook) \
+    BUILD_ROOT="$SRC"
+    # shellcheck source=../lib/build.sh
+    source "$SRC/tools/lib/build.sh"
+    SHARED_WRAP=(systemd-run --user --scope -q -p MemoryMax="${BUILD_MEM:-14G}")
+    (cd "$SRC" && shared_cargo \
+        --out i686-pc-windows-gnu/release/sa_hook.dll i686-pc-windows-gnu/release/sa-launcher.exe -- \
+        build -q --release --target i686-pc-windows-gnu -p sa-launcher -p sa-hook &&
+        shared_cargo --out release/satool release/sa-oracle -- \
+        build -q --release -p sa-oracle-format -p sa-oracle) \
         || { echo "verify-all: build failed, nothing verified" >&2; exit 2; }
 fi
 OUT="$ROOT/target/verify-all/$TAG"
