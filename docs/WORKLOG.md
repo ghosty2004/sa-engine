@@ -5651,3 +5651,16 @@
   a vector constant for an identical store, a spill); atomic_stream_read inlines differently after the helper merge.
 - Verified: writer-gate GATE_FULL=1 0 failures; verify-all int7 (lanes 5-6) IDENTICAL 13/13, save files identical;
   writer gate 0 failures again after the rebase onto 368b2c33.
+
+## 2026-12-13 — READ-1: sa-rwcore world plugin on typed views (chunk 2)
+
+- worldplugin.rs, worldcreate.rs, world_callbacks.rs and the world-plugin functions of frontier_b.rs typed; new
+  hand-laid views RpWorldGlobals, RpWorldListEntry, RpCameraWorldExt, RpClumpWorldExt; new globals
+  WORLD_MODULE_OFFSET, WORLD_REGISTRY, SECTOR_REGISTRY, EMPTY_MESH_HEADER, TRI_STRIP_METHOD / TRI_STRIP_DATA (image
+  values checked); duplicated module / malloc / error helpers replaced by the shared ones.
+- sa-rwcore raw offsets 6293 -> 5953.
+- codegen_same over 10 files (609 functions): 563 identical, 32 registers / order, 14 explained (free_ties' new
+  signature with the same per-path accesses, addressing and block layout, a vector constant for identical stores,
+  four functions now emitted standalone).
+- Verified: writer gate 20/20 PASS on 661f89c4; verify-all int8 (lanes 5-6) IDENTICAL 13/13 (save-load: only the
+  SAVE-1 stack-residue bytes differ in the save files).
