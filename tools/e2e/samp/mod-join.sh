@@ -25,9 +25,10 @@
 # (SAMP_DATA=0: not, the mod then runs without SA:MP's own models).
 # EXTRA_CMDS: more server commands after the scripted ones, `;`-separated (`sleep|S` waits, `shot|NAME` copies the
 # newest complete presented frame to OUT/shots/NAME.png, `key|NAME` presses a key through the game's key file,
-# `SA_GAME_KEY_FILE`, `bot|ARGS` / `botwait` start samp-bot with ARGS and wait for it to leave: tools/e2e/samp/bot.sh),
+# `SA_GAME_KEY_FILE`, `click|X|Y` / `move|X|Y` click at / move the pointer to client pixel (X, Y) through the same
+# file (the SA:MP UI's cursor: scoreboard rows, the map), `bot|ARGS` / `botwait` start samp-bot with ARGS and wait for it to leave: tools/e2e/samp/bot.sh),
 # `expect|client|SECS|REGEX` / `expect|server|SECS|REGEX` wait up to SECS seconds for REGEX in the game's / the
-# server's log written since the last action (a server command, `key|`, `bot|`, or `mark`) and become goal.txt steps,
+# server's log written since the last action (a server command, `key|`, `click|`, `move|`, `bot|`, or `mark`) and become goal.txt steps,
 # then the lines of the file CMDS (tools/e2e/samp/objects.cmds, remote-sync.cmds), e.g.
 # 'td|~y~textdraw;dialog|1|0|Welcome|Hello;sleep|8'; SA_GAME_KEYS adds scripted keys (`tab:1500:1502`
 # opens the scoreboard). BOT=1: samp-rs's samp-bot (SAMP_BOT, default samp-rs/target/release/samp-bot) joins as
@@ -414,6 +415,7 @@ elif wait_log '\[cov\] spawn id=' 150; then
             sleep\|*) sleep "${c#sleep|}" ;;
             restart\|*) say "server restart"; server_kill; sleep "${c#restart|}"; server_start ;;
             key\|*) mark_logs; echo "${c#key|}" >> "$OUT/keys.txt" ;;
+            click\|* | move\|*) mark_logs; IFS='|' read -r verb px py <<< "$c"; echo "$verb $px $py" >> "$OUT/keys.txt" ;;
             bot\|*) mark_logs; say "samp-bot ${c#bot|}"; bot_start "${c#bot|}" ;;
             expect\|*) IFS='|' read -r _ side secs re <<< "$c"; expect_step "$side" "$secs" "$re" ;;
             mark) mark_logs ;;

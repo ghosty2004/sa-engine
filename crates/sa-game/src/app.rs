@@ -644,11 +644,32 @@ const LIVE_KEY_HOLD: u32 = 4;
 thread_local! {
     /// `SA_GAME_KEY_FILE`: the bytes read so far and the keys held, with the iteration that releases each.
     static LIVE_KEYS: std::cell::RefCell<(u64, Vec<(Key, u32)>)> = const { std::cell::RefCell::new((0, Vec::new())) };
+    /// `SA_GAME_KEY_FILE`'s pointer events still to come, with their iterations.
+    static LIVE_POINTER: std::cell::RefCell<Vec<(u32, InputEvent)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A pointer line of `SA_GAME_KEY_FILE`: `move X Y` (the pointer to client position (X, Y)) or `click X Y` (moved
+/// there, the left button down 2 iterations later and up 2 after that, as `SA_GAME_POINTER`'s `click`), as events
+/// with the iteration offsets they happen at.
+fn pointer_line(line: &str) -> Option<Vec<(u32, InputEvent)>> {
+    let mut f = line.split_whitespace();
+    let (verb, x, y) = (f.next()?, f.next()?.parse().ok()?, f.next()?.parse().ok()?);
+    let moved = (0, InputEvent::MouseMove { x, y });
+    match verb {
+        "move" => Some(vec![moved]),
+        "click" => Some(vec![
+            moved,
+            (2, InputEvent::MouseDown(MouseButton::Left)),
+            (4, InputEvent::MouseUp(MouseButton::Left)),
+        ]),
+        _ => None,
+    }
 }
 
 /// `SA_GAME_KEY_FILE=PATH` (evidence runs): the key names (as `SA_GAME_KEYS` names them) a test harness appends to
 /// the file while the game runs, one per line, each pressed at the iteration that reads it and held for
-/// [`LIVE_KEY_HOLD`] iterations, for keys timed by what the game shows rather than by iteration.
+/// [`LIVE_KEY_HOLD`] iterations, for keys timed by what the game shows rather than by iteration; and pointer lines
+/// ([`pointer_line`]: `move X Y`, `click X Y`).
 fn live_keys(n: u32, i: &mut InputState) {
     let Ok(path) = crate::env::var("SA_GAME_KEY_FILE") else { return };
     LIVE_KEYS.with_borrow_mut(|(read, held)| {
@@ -660,6 +681,8 @@ fn live_keys(n: u32, i: &mut InputState) {
                 if let Some(k) = key_named(line.trim()) {
                     i.key_down(k);
                     held.push((k, n + LIVE_KEY_HOLD));
+                } else if let Some(events) = pointer_line(line) {
+                    LIVE_POINTER.with_borrow_mut(|p| p.extend(events.into_iter().map(|(d, e)| (n + d, e))));
                 }
             }
             *read += end as u64 + 1;
@@ -672,6 +695,15 @@ fn live_keys(n: u32, i: &mut InputState) {
                 i.events.push(InputEvent::KeyUp { key: k });
                 false
             }
+        });
+    });
+    LIVE_POINTER.with_borrow_mut(|p| {
+        p.retain(|(at, e)| {
+            if *at > n {
+                return true;
+            }
+            i.events.push(*e);
+            false
         });
     });
 }

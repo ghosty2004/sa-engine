@@ -4,6 +4,8 @@
 #
 # F4: "class selection after the next death" with its client line; the next death goes to class selection (a class
 # request) instead of a respawn, and the class selection spawns again (mod-join.sh's `auto_spawn`).
+# Scoreboard: Tab opens it, a click selects the second row (an NPC) and a double click sends RPC 23
+# (OnPlayerClickPlayer, source 0); at 800x600 its rows are at y 134 (ours) and 152 (the NPC).
 clearnpcs
 clearvehs
 time|12
@@ -17,3 +19,18 @@ expect|server|25|\[cov\] class id=
 expect|client|25|entering class selection
 expect|server|25|\[cov\] spawn id=
 sleep|3
+pos|1700|-2600|13.55|0
+npc|RowBot|1705|-2595|13.55|0|0
+sleep|3
+key|tab
+sleep|2
+shot|scoreboard
+click|300|152
+sleep|1
+click|300|152
+sleep|0.15
+click|300|152
+expect|server|5|\[cov\] clickplayer id=[0-9]+ clicked=[0-9]+ source=0
+sleep|1
+shot|scoreboard_after
+clearnpcs
