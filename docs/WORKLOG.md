@@ -5576,3 +5576,16 @@
 - Catalogue: 51 rows promoted (sa-render 30 L2 + 6 L3, sa-pop 10 L2, sa-script 2 L2 + 1 L3, sa-weapon 1 L2);
   F1 54.52 % -> 54.87 % (8159 of 14871). Per-hook results kept in target/bl2-sweep-pop/.
 - Verified: writer-gate.sh all 20 steps PASS (catalogue-only change with existing per-hook evidence).
+
+## 2026-12-13 — READ-1: sa-core on named globals and views
+
+- sa-core raw offsets 837 -> 322 (sa-core in MOVED, baseline rewritten). Literal addresses and address constants
+  became named `globals!` statics; the new sa-core `shared_globals` declares once the globals of higher-crate classes
+  that sa-core's ports also use, re-exported by the owning crates (removes the duplicate declarations of TheCamera,
+  AudioEngine and gFireManager). New views CSimpleVariablesSaveStructure, CObjectSaveStructure, COctTree(Base),
+  CReference; CHEAT_FUNCTIONS and CGamma::ms_SavedGamma declared.
+- Verified: codegen_same against 313ae100 over all 78 touched files, 6703 functions identical or explained
+  (register / order, same address through another base register, symbol renames); writer gate all PASS on
+  290544f0. Pure refactor: no verify-all (2026-12-13 verification-cost decision).
+- Open: codegen_same renames only the "after" side (false "only before / after" pairs when the base already used
+  view methods); gameinit::init1 is a dead duplicate of mvpa_game::init1.
