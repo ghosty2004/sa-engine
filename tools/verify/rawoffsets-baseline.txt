@@ -591,7 +591,6 @@
 20	crates/sa-rwcore/src/matfx_env.rs
 35	crates/sa-rwcore/src/matfx_stream.rs
 24	crates/sa-rwcore/src/matrix.rs
-54	crates/sa-rwcore/src/mesh.rs
 1	crates/sa-rwcore/src/png_write.rs
 2	crates/sa-rwcore/src/rt_png.rs
 31	crates/sa-rwcore/src/rt_quat.rs
@@ -600,8 +599,6 @@
 5	crates/sa-rwcore/src/rxcompile.rs
 92	crates/sa-rwcore/src/rxpipeline.rs
 1	crates/sa-rwcore/src/skin.rs
-43	crates/sa-rwcore/src/trilist_mesh.rs
-225	crates/sa-rwcore/src/tristrip.rs
 36	crates/sa-rwcore/src/v3d_transform.rs
 17	crates/sa-rwcore/src/vector.rs
 4	crates/sa-rwcore/src/world_callbacks.rs

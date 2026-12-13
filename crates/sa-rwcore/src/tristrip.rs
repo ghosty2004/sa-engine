@@ -3,16 +3,8 @@
 //! counterpart: RenderWare). Reached whenever a geometry built at run time is unlocked
 //! (`_rpMeshOptimise`): plant models, road signs, the clothes builder's player model.
 //!
-//! Layouts (all from the bytes):
-//! - build-mesh triangle (0x14, `RpBuildMesh` +8): +0/+2/+4 u16 vertex indices, +8 material, +0xC
-//!   matIndex, +0xE textureIndex, +0x10 rasterIndex, +0x12 pipelineIndex (see `mesh.rs`);
-//! - strip (0x10, from the temporary freelist at MESHMODULE +4): +0 u16 buffer (allocated as
-//!   `capacity * 4` bytes), +4 count, +8 capacity, +0xC next;
-//! - triangle node (0x24, freelist): +0 triangle index, +4/+8/+0xC edges (v0-v1, v1-v2, v2-v0), +0x10
-//!   next / +0x14 previous in its bucket, +0x18 used, +0x1C used in the trial pass, u8 +0x20 number of
-//!   unused neighbours (the bucket index, 0..3);
-//! - edge (0x10, freelist): +0 u16 first vertex, +2 u16 second vertex, +4 first triangle, +8 second
-//!   triangle (the one that found it reversed), +0xC next in the edge list.
+//! The working data (`RpTriStrip`, `RpTriStripNode`, `RpTriStripEdge`, `RpTriStripGroup`) is the
+//! generator's own, from the bytes; the build mesh and its triangles are `mesh.rs`'s.
 //!
 //! Every call between these functions goes through `orig!` (each keeps its own hook); the CRT `qsort`
 //! (0x8247E0) sorts the triangles with the comparator 0x759640.
@@ -21,16 +13,20 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::mesh::mesh_module;
+use crate::mesh::{mesh_module, TRIANGLE_SIZE};
+
+use sa_core::view::{Field, View};
+use sa_core::views::{RpMaterial, RpMesh, RpMeshHeader, RwTexture};
 
 use crate::common::{copy_bytes, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, wr};
+use crate::views::{RpBuildMesh, RpBuildMeshTriangle, RpTriStrip, RpTriStripEdge, RpTriStripGroup, RpTriStripNode};
 
 /// Memory hints.
 const HINT_MESH: u32 = 0x10502;
 const HINT_MESH_ARRAY: u32 = 0x0101_0502;
 const HINT_STRIP: u32 = 0x30502;
 /// The triangle comparator (`qsort` callback).
-const MATERIAL_COMPARE: u32 = 0x759640;
+pub(crate) const MATERIAL_COMPARE: u32 = 0x759640;
 
 use crate::bindings::crt_qsort;
 use crate::bindings::free_list_create;
@@ -53,9 +49,31 @@ orig! {
     fn join_strips_call(list: GPtr<u8>, join_parity: u32) -> u32 = cdecl 0x75A660 => join_strips;
 }
 
-/// A pointer field.
-fn ptr(p: GPtr<u8>, off: isize) -> GPtr<u8> {
-    p8(rd::<u32>(p, off))
+/// The `i`th dword of a pointer array (or of the bucket heads).
+fn slot(base: GPtr<u8>, i: u32) -> Field<u32> {
+    Field::at(base.byte_add(4 * i as isize))
+}
+
+/// The `i`th index of a strip or mesh index buffer.
+fn index(buf: GPtr<u8>, i: u32) -> Field<u16> {
+    Field::at(buf.byte_add(2 * i as isize))
+}
+
+/// The `i`th build-mesh triangle of an array.
+fn triangle(tris: GPtr<u8>, i: u32) -> RpBuildMeshTriangle {
+    RpBuildMeshTriangle::from(tris).offset(i as isize)
+}
+
+fn tri_node(p: u32) -> RpTriStripNode {
+    RpTriStripNode::from(p8(p))
+}
+
+fn tri_edge(p: u32) -> RpTriStripEdge {
+    RpTriStripEdge::from(p8(p))
+}
+
+fn tri_strip(p: u32) -> RpTriStrip {
+    RpTriStrip::from(p8(p))
 }
 
 use sa_core::field::addr32 as addr;
@@ -72,12 +90,17 @@ fn free_tri(t: GPtr<u8>, flag: isize) -> u32 {
 
 /// Unused triangles on both sides of an edge (the triangle itself counts when unused).
 fn free_on(e: GPtr<u8>, flag: isize) -> u32 {
-    free_tri(ptr(e, 4), flag) + free_tri(ptr(e, 8), flag)
+    let e = RpTriStripEdge::from(e);
+    free_tri(p8(e.tri0().read()), flag) + free_tri(p8(e.tri1().read()), flag)
 }
 
-/// The used flag a pass tests: the trial passes (< 4) use +0x1C, the final one +0x18.
+/// The node's final and trial used flags as offsets, for the code that picks one per pass.
+const USED: isize = 0x18;
+const TRIAL_USED: isize = 0x1C;
+
+/// The used flag a pass tests: the trial one in the trial passes (< 4), else the final one.
 fn flag_of(pass: u32) -> isize {
-    if (pass as i32) < 4 { 0x1C } else { 0x18 }
+    if (pass as i32) < 4 { TRIAL_USED } else { USED }
 }
 
 /// `RpBuildMeshGenerateDefaultTriStrip(buildMesh, data)` (0x7591B0): the generator with winding 0
@@ -117,23 +140,24 @@ pub fn generate_tristrip_exhaustive(bm: GPtr<u8>, _data: u32, join_parity: u32) 
 /// temporaries are freed. NULL when the pointer array cannot be allocated. `hint` is the memory hint
 /// of the pointer array and the mesh pieces.
 fn generate_strips(bm: GPtr<u8>, hint: u32, join_parity: u32, strip_group: &dyn Fn(GPtr<u8>, u32, GPtr<u8>)) -> GPtr<u8> {
-    let sorted = rw_malloc(rd::<u32>(bm, 4) << 2, hint);
+    let bm = RpBuildMesh::from(bm);
+    let sorted = rw_malloc(bm.num_triangles().read() << 2, hint);
     if sorted.is_null() {
-        return p8(0);
+        return GPtr::NULL;
     }
     let mut i = 0u32;
-    while i < rd::<u32>(bm, 4) {
-        wr::<u32>(sorted, 4 * i as isize, rd::<u32>(bm, 8).wrapping_add(0x14 * i));
+    while i < bm.num_triangles().read() {
+        slot(sorted, i).write(bm.mesh_triangles().bits().read().wrapping_add(TRIANGLE_SIZE * i));
         i += 1;
     }
-    crt_qsort(sorted, rd::<u32>(bm, 4), 4, MATERIAL_COMPARE);
-    let sorted_at = |i: u32| ptr(sorted, 4 * i as isize);
-    let n = rd::<u32>(bm, 4);
+    crt_qsort(sorted, bm.num_triangles().read(), 4, MATERIAL_COMPARE);
+    let material_at = |i: u32| RpBuildMeshTriangle::from(p8(slot(sorted, i).read())).material().bits().read();
+    let n = bm.num_triangles().read();
     let mut ngroups = 1u32;
     if n >= 2 {
-        let mut m = rd::<u32>(sorted_at(0), 8);
+        let mut m = material_at(0);
         for i in 1..n {
-            let mi = rd::<u32>(sorted_at(i), 8);
+            let mi = material_at(i);
             if mi != m {
                 ngroups += 1;
                 m = mi;
@@ -142,30 +166,31 @@ fn generate_strips(bm: GPtr<u8>, hint: u32, join_parity: u32, strip_group: &dyn 
     }
     let out = rw_malloc(ngroups * 4, HINT_MESH_ARRAY);
     let groups = rw_malloc(ngroups * 12, HINT_MESH);
-    wr::<u32>(groups, 8, rd::<u32>(sorted_at(0), 8));
-    wr::<u32>(groups, 0, 0);
-    wr::<u32>(groups, 4, 0);
+    let group = |k: u32| RpTriStripGroup::from(groups).offset(k as isize);
+    group(0).material().write(material_at(0));
+    group(0).unused().write(0);
+    group(0).count().write(0);
     let mut ng = 1u32;
-    if rd::<u32>(bm, 4) >= 2 {
-        // `cur` = &groups[k].count
-        let mut cur = groups.byte_add(4);
+    if bm.num_triangles().read() >= 2 {
+        let mut cur = group(0);
         let mut i = 0u32;
-        while i < rd::<u32>(bm, 4) - 1 {
-            let next = rd::<u32>(sorted_at(i + 1), 8);
-            if rd::<u32>(sorted_at(i), 8) != next {
-                wr::<u32>(cur, 0x10, next);
-                wr::<u32>(cur, 8, 0);
-                wr::<u32>(cur, 0xC, i + 1);
-                wr::<u32>(cur, 0, i.wrapping_sub(rd::<u32>(cur, 0)) + 1);
+        while i < bm.num_triangles().read() - 1 {
+            let next = material_at(i + 1);
+            if material_at(i) != next {
+                let following = cur.offset(1);
+                following.material().write(next);
+                following.unused().write(0);
+                following.count().write(i + 1);
+                cur.count().write(i.wrapping_sub(cur.count().read()) + 1);
                 ng += 1;
-                cur = cur.byte_add(0xC);
+                cur = following;
             }
             i += 1;
         }
     }
-    let last = groups.byte_add(ng as isize * 12 - 8);
-    wr::<u32>(last, 0, rd::<u32>(bm, 4).wrapping_sub(rd::<u32>(last, 0)));
-    let fl = free_list_create(0x10, rd::<u32>(bm, 4) / 10 + 5, 4, HINT_MESH);
+    let last = group(ng - 1).count();
+    last.write(bm.num_triangles().read().wrapping_sub(last.read()));
+    let fl = free_list_create(RpTriStrip::SIZE as u32, bm.num_triangles().read() / 10 + 5, 4, HINT_MESH);
     mesh_module().tri_strip_list_entry_free_list().write(fl);
 
     let mut list = 0u32;
@@ -173,77 +198,82 @@ fn generate_strips(bm: GPtr<u8>, hint: u32, join_parity: u32, strip_group: &dyn 
     let mut cursor = 0u32;
     let mut nout = 0u32;
     for k in 0..ng {
-        let entry = groups.byte_add(12 * k as isize + 4);
-        let tris = rw_malloc(rd::<u32>(entry, 0) * 0x14, HINT_MESH);
+        let entry = group(k);
+        let tris = rw_malloc(entry.count().read() * TRIANGLE_SIZE, HINT_MESH);
         let mut j = 0u32;
-        while j < rd::<u32>(entry, 0) {
-            let src = sorted_at(cursor);
+        while j < entry.count().read() {
+            let src = p8(slot(sorted, cursor).read());
+            let dst = triangle(tris, j).ptr();
             for w in 0..5 {
-                wr::<u32>(tris, (0x14 * j + 4 * w) as isize, rd::<u32>(src, 4 * w as isize));
+                wr::<u32>(dst, 4 * w as isize, rd::<u32>(src, 4 * w as isize));
             }
             cursor += 1;
             j += 1;
         }
-        strip_group(tris, rd::<u32>(entry, 0), list_p);
+        strip_group(tris, entry.count().read(), list_p);
         join_strips_call(list_p, join_parity);
         let mut s = p8(list);
         while !s.is_null() {
-            let m = rw_malloc(rd::<u32>(s, 4) * 2 + 0xC, hint);
-            wr::<u32>(m, 8, rd::<u32>(entry, 4));
-            wr::<u32>(m, 4, rd::<u32>(s, 4));
-            wr::<u32>(m, 0, addr(m) + 0xC);
+            let st = RpTriStrip::from(s);
+            let m = rw_malloc(st.count().read() * 2 + RpMesh::SIZE as u32, hint);
+            let mesh = RpMesh::from(m);
+            mesh.material().bits().write(entry.material().read());
+            mesh.num_indices().write(st.count().read());
+            mesh.indices().bits().write(addr(m) + RpMesh::SIZE as u32);
             let mut j = 0u32;
-            while j < rd::<u32>(m, 4) {
-                wr::<u16>(ptr(m, 0), 2 * j as isize, rd::<u16>(ptr(s, 0), 2 * j as isize));
+            while j < mesh.num_indices().read() {
+                index(mesh.indices().read(), j).write(index(st.indices().read(), j).read());
                 j += 1;
             }
-            wr::<u32>(out, 4 * (nout & 0xFFFF) as isize, addr(m));
+            slot(out, nout & 0xFFFF).write(addr(m));
             nout += 1;
-            s = ptr(s, 0xC);
+            s = p8(st.next().read());
         }
         while list != 0 {
-            let s = p8(list);
-            list = rd::<u32>(s, 0xC);
-            rw_free(ptr(s, 0));
-            wr::<u32>(s, 0, 0);
-            rw_memory_free(strip_free_list(), s);
+            let s = RpTriStrip::from(p8(list));
+            list = s.next().read();
+            rw_free(s.indices().read());
+            s.indices().bits().write(0);
+            rw_memory_free(strip_free_list(), s.ptr());
         }
         rw_free(tris);
     }
     free_list_destroy(strip_free_list());
     let count = nout & 0xFFFF;
     mesh_module().tri_strip_list_entry_free_list().write(GPtr::NULL);
+    let piece_at = |i: u32| RpMesh::from(p8(slot(out, i).read()));
     let mut total = 0u32;
-    let mut size = 0x10u32;
+    let mut size = RpMeshHeader::SIZE as u32;
     for i in 0..count {
-        let c = rd::<u32>(ptr(out, 4 * i as isize), 4);
+        let c = piece_at(i).num_indices().read();
         total = total.wrapping_add(c);
-        size = size.wrapping_add(0xC + 2 * c);
+        size = size.wrapping_add(RpMesh::SIZE as u32 + 2 * c);
     }
     let h = mesh_header_alloc(size);
-    wr::<u32>(h, 0, 1);
-    wr::<u16>(h, 4, nout as u16);
+    let header = RpMeshHeader::from(h);
+    header.flags().write(1);
+    header.num_meshes().write(nout as u16);
     let serial = mesh_module().next_serial_num().read();
-    wr::<u32>(h, 0xC, 0);
-    wr::<u16>(h, 6, serial);
-    wr::<u32>(h, 8, total);
+    header.first_mesh_offset().write(0);
+    header.serial_num().write(serial);
+    header.total_indices_in_mesh().write(total);
     mesh_module().next_serial_num().update(|n| n.wrapping_add(1));
-    let mut mesh = h.byte_add(0x10);
-    let mut idx = addr(h) + 0x10 + 12 * count;
+    let mut mesh: RpMesh = header.offset(1).downcast();
+    let mut idx = addr(h) + RpMeshHeader::SIZE as u32 + RpMesh::SIZE as u32 * count;
     for i in 0..count {
-        let piece = ptr(out, 4 * i as isize);
-        wr::<u32>(mesh, 0, idx);
-        wr::<u32>(mesh, 4, rd::<u32>(piece, 4));
-        wr::<u32>(mesh, 8, rd::<u32>(piece, 8));
-        let bytes = rd::<u32>(piece, 4).wrapping_mul(2);
-        let src = ptr(piece, 0);
+        let piece = piece_at(i);
+        mesh.indices().bits().write(idx);
+        mesh.num_indices().write(piece.num_indices().read());
+        mesh.material().bits().write(piece.material().bits().read());
+        let bytes = piece.num_indices().read().wrapping_mul(2);
+        let src = piece.indices().read();
         for b in 0..bytes {
             wr::<u8>(p8(idx), b as isize, rd::<u8>(src, b as isize));
         }
         idx = idx.wrapping_add(bytes);
-        rw_free(piece);
-        wr::<u32>(out, 4 * i as isize, 0);
-        mesh = mesh.byte_add(0xC);
+        rw_free(piece.ptr());
+        slot(out, i).write(0);
+        mesh = mesh.offset(1);
     }
     rw_free(sorted);
     rw_free(out);
@@ -259,14 +289,16 @@ fn transparency(mat: GPtr<u8>) -> u32 {
     if mat.is_null() {
         return 0;
     }
-    let tex = ptr(mat, 0);
-    if !tex.is_null() {
-        let fmt = (u32::from(rd::<u8>(ptr(tex, 0), 0x23)) & 0xF) << 8;
+    let mat = RpMaterial::from(mat);
+    let tex = mat.texture().bits().read();
+    if tex != 0 {
+        let raster = RwTexture::from(p8(tex)).raster().get();
+        let fmt = (u32::from(raster.format().read()) & 0xF) << 8;
         if fmt == 0x100 || fmt == 0x300 || fmt == 0x500 {
             f = 0x10;
         }
     }
-    if rd::<u8>(mat, 7) != 0xFF {
+    if mat.color().alpha().read() != 0xFF {
         f |= 0x10;
     }
     f
@@ -280,47 +312,47 @@ fn transparency(mat: GPtr<u8>) -> u32 {
 #[hook(addr = 0x759640, conv = cdecl, name = "(missed by ghidra: data-code-immediate)", expect = "83 EC 0C 8B 44 24 10 8B 4C 24 14",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn material_compare(pa: GPtr<u8>, pb: GPtr<u8>) -> i32 {
-    let a = ptr(pa, 0);
-    let b = ptr(pb, 0);
-    let (ma, mb) = (ptr(a, 8), ptr(b, 8));
-    if addr(ma) == addr(mb) {
+    let a = RpBuildMeshTriangle::from(p8(Field::<u32>::at(pa).read()));
+    let b = RpBuildMeshTriangle::from(p8(Field::<u32>::at(pb).read()));
+    let (ma, mb) = (a.material().bits().read(), b.material().bits().read());
+    if ma == mb {
         return 0;
     }
     // slot of argument b holds a's transparency, slot of a holds b's
-    let ta = transparency(ma);
-    let tb = transparency(mb);
+    let ta = transparency(p8(ma));
+    let tb = transparency(p8(mb));
     let lt = |x: u16, y: u16, bit: u32| if x < y { bit } else { 0 };
-    let f = |p: GPtr<u8>, o: isize| rd::<u16>(p, o);
-    let key_a = lt(f(a, 0x10), f(b, 0x10), 8)
-        | lt(f(a, 0x12), f(b, 0x12), 4)
-        | lt(f(a, 0xE), f(b, 0xE), 2)
-        | lt(f(a, 0xC), f(b, 0xC), 1)
+    let key_a = lt(a.raster_index().read(), b.raster_index().read(), 8)
+        | lt(a.pipeline_index().read(), b.pipeline_index().read(), 4)
+        | lt(a.texture_index().read(), b.texture_index().read(), 2)
+        | lt(a.mat_index().read(), b.mat_index().read(), 1)
         | tb;
-    let key_b = lt(f(b, 0x10), f(a, 0x10), 8)
-        | lt(f(b, 0x12), f(a, 0x12), 4)
-        | lt(f(b, 0xE), f(a, 0xE), 2)
-        | lt(f(b, 0xC), f(a, 0xC), 1)
+    let key_b = lt(b.raster_index().read(), a.raster_index().read(), 8)
+        | lt(b.pipeline_index().read(), a.pipeline_index().read(), 4)
+        | lt(b.texture_index().read(), a.texture_index().read(), 2)
+        | lt(b.mat_index().read(), a.mat_index().read(), 1)
         | ta;
     key_b.wrapping_sub(key_a) as i32
 }
 
 /// Moves a triangle node out of its bucket (`buckets[node.count]`).
 fn bucket_unlink(t: GPtr<u8>, buckets: GPtr<u8>) {
-    let slot = 4 * isize::from(rd::<u8>(t, 0x20));
-    if rd::<u32>(buckets, slot) == addr(t) {
-        wr::<u32>(buckets, slot, rd::<u32>(t, 0x10));
-        let h = ptr(buckets, 4 * isize::from(rd::<u8>(t, 0x20)));
-        if !h.is_null() {
-            wr::<u32>(h, 0x14, 0);
+    let node = RpTriStripNode::from(t);
+    let head = slot(buckets, u32::from(node.free_neighbours().read()));
+    if head.read() == addr(t) {
+        head.write(node.next().read());
+        let h = slot(buckets, u32::from(node.free_neighbours().read())).read();
+        if h != 0 {
+            tri_node(h).prev().write(0);
         }
     } else {
-        let next = ptr(t, 0x10);
-        if !next.is_null() {
-            wr::<u32>(next, 0x14, rd::<u32>(t, 0x14));
+        let next = node.next().read();
+        if next != 0 {
+            tri_node(next).prev().write(node.prev().read());
         }
-        let prev = ptr(t, 0x14);
-        if !prev.is_null() {
-            wr::<u32>(prev, 0x10, rd::<u32>(t, 0x10));
+        let prev = node.prev().read();
+        if prev != 0 {
+            tri_node(prev).next().write(node.next().read());
         }
     }
 }
@@ -329,54 +361,53 @@ fn bucket_unlink(t: GPtr<u8>, buckets: GPtr<u8>) {
 /// `2 * n + 2` indices.
 fn work_strips(n: u32) -> (GPtr<u8>, GPtr<u8>) {
     let cap = 2 * n + 2;
-    let s1 = rw_memory_alloc(strip_free_list(), HINT_MESH);
-    wr::<u32>(s1, 4, 0);
-    wr::<u32>(s1, 8, cap);
-    wr::<u32>(s1, 0, addr(rw_malloc(cap * 4, HINT_MESH)));
-    let s2 = rw_memory_alloc(strip_free_list(), HINT_MESH);
-    wr::<u32>(s2, 8, cap);
-    wr::<u32>(s2, 4, 0);
-    wr::<u32>(s2, 0, addr(rw_malloc(cap * 4, HINT_MESH)));
-    (s1, s2)
+    let s1 = RpTriStrip::from(rw_memory_alloc(strip_free_list(), HINT_MESH));
+    s1.count().write(0);
+    s1.capacity().write(cap);
+    s1.indices().write(rw_malloc(cap * 4, HINT_MESH));
+    let s2 = RpTriStrip::from(rw_memory_alloc(strip_free_list(), HINT_MESH));
+    s2.capacity().write(cap);
+    s2.count().write(0);
+    s2.indices().write(rw_malloc(cap * 4, HINT_MESH));
+    (s1.ptr(), s2.ptr())
 }
 
 /// The adjacency of `n` triangles (0x75A090) with every node at the front of the bucket of its
 /// neighbour count. Returns the node array.
 fn adjacency_in_buckets(tris: GPtr<u8>, n: u32, bp: GPtr<u8>, fls: GPtr<u8>, edges: GPtr<u8>) -> GPtr<u8> {
     let arr = build_adjacency_call(n, fls, edges, tris);
-    let node = |i: u32| ptr(arr, 4 * i as isize);
+    let node = |i: u32| tri_node(slot(arr, i).read());
     for i in 0..n {
         let t = node(i);
-        let c = 4 * isize::from(rd::<u8>(t, 0x20));
-        wr::<u32>(t, 0x10, rd::<u32>(bp, c));
-        let nx = ptr(t, 0x10);
-        if !nx.is_null() {
-            wr::<u32>(nx, 0x14, addr(t));
+        t.next().write(slot(bp, u32::from(t.free_neighbours().read())).read());
+        let nx = t.next().read();
+        if nx != 0 {
+            tri_node(nx).prev().write(addr(t.ptr()));
         }
-        wr::<u32>(bp, 4 * isize::from(rd::<u8>(t, 0x20)), addr(t));
-        wr::<u32>(node(i), 0x14, 0);
+        slot(bp, u32::from(t.free_neighbours().read())).write(addr(t.ptr()));
+        node(i).prev().write(0);
     }
     arr
 }
 
 /// Frees the working strips, the edges, the nodes and the node array.
 fn free_work(n: u32, arr: GPtr<u8>, (s1, s2): (GPtr<u8>, GPtr<u8>), edges: u32, fls: [u32; 2]) {
-    rw_free(ptr(s2, 0));
-    wr::<u32>(s2, 0, 0);
-    rw_memory_free(strip_free_list(), s2);
-    rw_free(ptr(s1, 0));
-    wr::<u32>(s1, 0, 0);
-    rw_memory_free(strip_free_list(), s1);
+    for s in [s2, s1] {
+        let st = RpTriStrip::from(s);
+        rw_free(st.indices().read());
+        st.indices().bits().write(0);
+        rw_memory_free(strip_free_list(), s);
+    }
     let mut e = edges;
     while e != 0 {
-        let nx = rd::<u32>(p8(e), 0xC);
+        let nx = tri_edge(e).next().read();
         rw_memory_free(p8(fls[1]), p8(e));
         e = nx;
     }
     free_list_destroy(p8(fls[1]));
     for i in 0..n {
-        rw_memory_free(p8(fls[0]), ptr(arr, 4 * i as isize));
-        wr::<u32>(arr, 4 * i as isize, 0);
+        rw_memory_free(p8(fls[0]), p8(slot(arr, i).read()));
+        slot(arr, i).write(0);
     }
     free_list_destroy(p8(fls[0]));
     rw_free(arr);
@@ -384,64 +415,69 @@ fn free_work(n: u32, arr: GPtr<u8>, (s1, s2): (GPtr<u8>, GPtr<u8>), edges: u32, 
 
 /// A new strip at the front of `list` with capacity `cap` and `count` indices (buffer not set).
 fn push_strip(list: GPtr<u8>, cap: u32, count: u32) -> GPtr<u8> {
-    let st = rw_memory_alloc(strip_free_list(), HINT_STRIP);
-    wr::<u32>(st, 0xC, rd::<u32>(list, 0));
-    wr::<u32>(list, 0, addr(st));
-    wr::<u32>(st, 8, cap);
-    wr::<u32>(st, 4, count);
-    st
+    let st = RpTriStrip::from(rw_memory_alloc(strip_free_list(), HINT_STRIP));
+    let head = Field::<u32>::at(list);
+    st.next().write(head.read());
+    head.write(addr(st.ptr()));
+    st.capacity().write(cap);
+    st.count().write(count);
+    st.ptr()
 }
 
 /// The isolated triangle `t` as a 3-index strip at the front of `list`.
 fn isolated_strip(t: GPtr<u8>, tris: GPtr<u8>, list: GPtr<u8>) {
-    let idx = rd::<u32>(t, 0);
-    let st = push_strip(list, 3, 3);
+    let idx = RpTriStripNode::from(t).index().read();
+    let st = RpTriStrip::from(push_strip(list, 3, 3));
     let buf = rw_malloc(0xC, HINT_STRIP);
-    wr::<u32>(st, 0, addr(buf));
-    let tri = tris.byte_add(0x14 * idx as isize);
-    wr::<u16>(ptr(st, 0), 0, rd::<u16>(tri, 0));
-    wr::<u16>(ptr(st, 0), 2, rd::<u16>(tri, 2));
-    wr::<u16>(ptr(st, 0), 4, rd::<u16>(tri, 4));
+    st.indices().write(buf);
+    let tri = triangle(tris, idx).vert_index();
+    for k in 0..3 {
+        index(st.indices().read(), k).write(tri.at(k as usize).read());
+    }
 }
 
 /// Takes the head off bucket 0.
 fn pop_isolated(buckets: &mut [u32; 4]) {
-    buckets[0] = rd::<u32>(p8(buckets[0]), 0x10);
+    buckets[0] = tri_node(buckets[0]).next().read();
     if buckets[0] != 0 {
-        wr::<u32>(p8(buckets[0]), 0x14, 0);
+        tri_node(buckets[0]).prev().write(0);
     }
 }
 
 /// Starts the forward strip with `t`'s indices rotated by `r` and sets the edges the strip leaves
 /// forwards / backwards (`r` > 2 keeps them).
 fn start_strip(t: GPtr<u8>, r: u32, tris: GPtr<u8>, s1: GPtr<u8>, edges: &mut (u32, u32)) {
+    let node = RpTriStripNode::from(t);
+    let edge = |k: usize| node.edges().at(k).read();
     match r {
-        0 => *edges = (rd::<u32>(t, 8), rd::<u32>(t, 4)),
-        1 => *edges = (rd::<u32>(t, 0xC), rd::<u32>(t, 8)),
-        2 => *edges = (rd::<u32>(t, 4), rd::<u32>(t, 0xC)),
+        0 => *edges = (edge(1), edge(0)),
+        1 => *edges = (edge(2), edge(1)),
+        2 => *edges = (edge(0), edge(2)),
         _ => {}
     }
-    let tri = tris.byte_add(0x14 * rd::<u32>(t, 0) as isize);
-    let b1 = ptr(s1, 0);
-    wr::<u16>(b1, 0, rd::<u16>(tri, 2 * (r % 3) as isize));
-    wr::<u16>(b1, 2, rd::<u16>(tri, 2 * ((r + 1) % 3) as isize));
-    wr::<u16>(b1, 4, rd::<u16>(tri, 2 * ((r + 2) % 3) as isize));
-    wr::<u32>(s1, 4, 3);
+    let tri = triangle(tris, node.index().read()).vert_index();
+    let s1 = RpTriStrip::from(s1);
+    let b1 = s1.indices().read();
+    for k in 0..3 {
+        index(b1, k).write(tri.at(((r + k) % 3) as usize).read());
+    }
+    s1.count().write(3);
 }
 
 /// The backward strip from the forward strip's first two indices (swapped) across `edge`, padded
 /// to an even length with the index two back. Returns the triangles it added.
 fn extend_backwards(s1: GPtr<u8>, s2: GPtr<u8>, edge: u32, bp: GPtr<u8>, tris: GPtr<u8>, pass: u32) -> u32 {
-    let b2 = ptr(s2, 0);
-    wr::<u16>(b2, 0, rd::<u16>(ptr(s1, 0), 2));
-    wr::<u16>(ptr(s2, 0), 2, rd::<u16>(ptr(s1, 0), 0));
-    wr::<u32>(s2, 4, 2);
+    let (st1, st2) = (RpTriStrip::from(s1), RpTriStrip::from(s2));
+    let b2 = st2.indices().read();
+    index(b2, 0).write(index(st1.indices().read(), 1).read());
+    index(st2.indices().read(), 1).write(index(st1.indices().read(), 0).read());
+    st2.count().write(2);
     let added = extend_strip_call(s2, p8(edge), bp, tris, pass);
-    let c2 = rd::<u32>(s2, 4);
+    let c2 = st2.count().read();
     if c2 & 1 != 0 {
-        let b2 = ptr(s2, 0);
-        wr::<u16>(b2, 2 * c2 as isize, rd::<u16>(b2, 2 * c2 as isize - 4));
-        wr::<u32>(s2, 4, rd::<u32>(s2, 4) + 1);
+        let b2 = st2.indices().read();
+        index(b2, c2).write(index(b2, c2.wrapping_sub(2)).read());
+        st2.count().write(st2.count().read() + 1);
     }
     added
 }
@@ -450,34 +486,35 @@ fn extend_backwards(s1: GPtr<u8>, s2: GPtr<u8>, edge: u32, bp: GPtr<u8>, tris: G
 /// forward strip, or the forward strip alone. The forward copy takes `count * 4` bytes (twice its
 /// indices, as the original's `rep movsd`).
 fn emit_strip(s1: GPtr<u8>, s2: GPtr<u8>, back: bool, list: GPtr<u8>) {
+    let (s1, s2) = (RpTriStrip::from(s1), RpTriStrip::from(s2));
     if back {
-        let cap = rd::<u32>(s1, 4).wrapping_add(rd::<u32>(s2, 4)).wrapping_sub(2);
-        let st = push_strip(list, cap, 0);
-        wr::<u32>(st, 0, addr(rw_malloc(cap << 2, HINT_STRIP)));
-        while rd::<u32>(s2, 4) > 2 {
-            let c2 = rd::<u32>(s2, 4);
-            let v = rd::<u16>(ptr(s2, 0), 2 * c2 as isize - 2);
-            wr::<u16>(ptr(st, 0), 2 * rd::<u32>(st, 4) as isize, v);
-            wr::<u32>(st, 4, rd::<u32>(st, 4) + 1);
-            wr::<u32>(s2, 4, c2 - 1);
+        let cap = s1.count().read().wrapping_add(s2.count().read()).wrapping_sub(2);
+        let st = RpTriStrip::from(push_strip(list, cap, 0));
+        st.indices().write(rw_malloc(cap << 2, HINT_STRIP));
+        while s2.count().read() > 2 {
+            let c2 = s2.count().read();
+            let v = index(s2.indices().read(), c2 - 1).read();
+            index(st.indices().read(), st.count().read()).write(v);
+            st.count().write(st.count().read() + 1);
+            s2.count().write(c2 - 1);
         }
-        let dst = rd::<u32>(st, 0).wrapping_add(2 * rd::<u32>(st, 4));
-        copy_bytes(p8(dst), ptr(s1, 0), rd::<u32>(s1, 4) << 2);
-        wr::<u32>(st, 4, rd::<u32>(st, 8));
+        let dst = st.indices().bits().read().wrapping_add(2 * st.count().read());
+        copy_bytes(p8(dst), s1.indices().read(), s1.count().read() << 2);
+        st.count().write(st.capacity().read());
     } else {
-        let c1 = rd::<u32>(s1, 4);
-        let st = push_strip(list, c1, c1);
-        let buf = rw_malloc(rd::<u32>(s1, 4) << 2, HINT_STRIP);
-        wr::<u32>(st, 0, addr(buf));
-        copy_bytes(buf, ptr(s1, 0), rd::<u32>(s1, 4) << 2);
+        let c1 = s1.count().read();
+        let st = RpTriStrip::from(push_strip(list, c1, c1));
+        let buf = rw_malloc(s1.count().read() << 2, HINT_STRIP);
+        st.indices().write(buf);
+        copy_bytes(buf, s1.indices().read(), s1.count().read() << 2);
     }
 }
 
 /// Copies every node's final used flag into its trial flag.
 fn reset_trial_flags(arr: GPtr<u8>, n: u32) {
     for j in 1..=n {
-        let tj = ptr(arr, 4 * (j - 1) as isize);
-        wr::<u32>(tj, 0x1C, rd::<u32>(tj, 0x18));
+        let tj = tri_node(slot(arr, j - 1).read());
+        tj.trial_used().write(tj.used().read());
     }
 }
 
@@ -515,9 +552,9 @@ pub fn strip_material(tris: GPtr<u8>, n: u32, list: GPtr<u8>, winding: u32) -> u
             let mut best = 0u32;
             if buckets[0] != 0 {
                 isolated_strip(p8(buckets[0]), tris, list);
-                let t = p8(buckets[0]);
-                wr::<u32>(t, 0x18, 1);
-                wr::<u32>(t, 0x1C, 1);
+                let t = tri_node(buckets[0]);
+                t.used().write(1);
+                t.trial_used().write(1);
                 pop_isolated(&mut buckets);
                 stripped += 1;
             } else {
@@ -526,9 +563,9 @@ pub fn strip_material(tris: GPtr<u8>, n: u32, list: GPtr<u8>, winding: u32) -> u
                     bi += 1;
                 }
                 let head = |b: &[u32; 4]| p8(b[bi]);
-                let t = head(&buckets);
-                let (e0, e1, e2) = (ptr(t, 4), ptr(t, 8), ptr(t, 0xC));
-                let used = 0x18;
+                let edges = RpTriStripNode::from(head(&buckets)).edges();
+                let (e0, e1, e2) = (p8(edges.at(0).read()), p8(edges.at(1).read()), p8(edges.at(2).read()));
+                let used = USED;
                 let a = free_on(e2, used);
                 let c = free_on(e0, used);
                 let g = free_on(e1, used);
@@ -614,38 +651,38 @@ fn strip_material_exhaustive(tris: GPtr<u8>, n: u32, list: GPtr<u8>) {
         loop {
             if buckets[0] != 0 {
                 isolated_strip(p8(buckets[0]), tris, list);
-                wr::<u32>(p8(buckets[0]), 0x18, 1);
+                tri_node(buckets[0]).used().write(1);
                 pop_isolated(&mut buckets);
                 stripped += 1;
             } else {
                 let base = stripped;
                 let mut best_t = GPtr::NULL;
                 let mut best = i32::MIN;
-                for b in 1..4isize {
-                    let mut t = ptr(bp, 4 * b);
+                for b in 1..4u32 {
+                    let mut t = p8(slot(bp, b).read());
                     while !t.is_null() {
                         for r in 0..3u32 {
-                            if free_on(ptr(t, 4 * ((r + 1) % 3) as isize + 4), 0x18) == 0 {
+                            if free_on(p8(RpTriStripNode::from(t).edges().at(((r + 1) % 3) as usize).read()), USED) == 0 {
                                 continue;
                             }
                             reset_trial_flags(arr, n);
                             start_strip(t, r, tris, s1, &mut out_edges);
                             mark_used_call(t, bp, 1);
                             let added = extend_strip_call(s1, p8(out_edges.0), bp, tris, 1);
-                            let score = added.wrapping_add(1).wrapping_mul(2).wrapping_sub(rd::<u32>(s1, 4)) as i32;
+                            let score = added.wrapping_add(1).wrapping_mul(2).wrapping_sub(RpTriStrip::from(s1).count().read()) as i32;
                             if score > best {
                                 best = score;
                                 best_t = t;
                                 best_rot = r;
                             }
                         }
-                        t = ptr(t, 0x10);
+                        t = p8(RpTriStripNode::from(t).next().read());
                     }
                 }
                 start_strip(best_t, best_rot, tris, s1, &mut out_edges);
                 mark_used_call(best_t, bp, 4);
                 stripped = extend_strip_call(s1, p8(out_edges.0), bp, tris, 4).wrapping_add(base).wrapping_add(1);
-                let back = free_on(p8(out_edges.1), 0x18) > 0;
+                let back = free_on(p8(out_edges.1), USED) > 0;
                 if back {
                     stripped = stripped.wrapping_add(extend_backwards(s1, s2, out_edges.1, bp, tris, 4));
                 }
@@ -667,25 +704,27 @@ fn strip_material_exhaustive(tris: GPtr<u8>, n: u32, list: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn build_adjacency(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -> GPtr<u8> {
     let arr = rw_malloc(n * 4, HINT_STRIP);
-    wr::<u32>(fls, 0, addr(free_list_create(0x24, n, 4, HINT_STRIP)));
-    wr::<u32>(fls, 4, addr(free_list_create(0x10, (n >> 1) + 1, 4, HINT_STRIP)));
+    let (node_fl, edge_fl) = (slot(fls, 0), slot(fls, 1));
+    node_fl.write(addr(free_list_create(RpTriStripNode::SIZE as u32, n, 4, HINT_STRIP)));
+    edge_fl.write(addr(free_list_create(RpTriStripEdge::SIZE as u32, (n >> 1) + 1, 4, HINT_STRIP)));
+    let node = |i: u32| tri_node(slot(arr, i).read());
     for i in 0..n {
-        let t = rw_memory_alloc(ptr(fls, 0), HINT_STRIP);
-        wr::<u32>(arr, 4 * i as isize, addr(t));
-        wr::<u8>(t, 0x20, 0);
-        let t = ptr(arr, 4 * i as isize);
-        wr::<u32>(t, 0, i);
-        wr::<u32>(t, 0x14, 0);
-        wr::<u32>(t, 0x10, 0);
-        wr::<u32>(t, 0x18, 0);
-        let tri = tris.byte_add(0x14 * i as isize);
-        let v = |k: isize| rd::<u16>(tri, 2 * k);
-        let e = add_edge_call(ptr(fls, 4), edges, v(0), v(1), i, arr);
-        wr::<u32>(ptr(arr, 4 * i as isize), 4, addr(e));
-        let e = add_edge_call(ptr(fls, 4), edges, v(1), v(2), i, arr);
-        wr::<u32>(ptr(arr, 4 * i as isize), 8, addr(e));
-        let e = add_edge_call(ptr(fls, 4), edges, v(2), v(0), i, arr);
-        wr::<u32>(ptr(arr, 4 * i as isize), 0xC, addr(e));
+        let t = rw_memory_alloc(p8(node_fl.read()), HINT_STRIP);
+        slot(arr, i).write(addr(t));
+        RpTriStripNode::from(t).free_neighbours().write(0);
+        let t = node(i);
+        t.index().write(i);
+        t.prev().write(0);
+        t.next().write(0);
+        t.used().write(0);
+        let tri = triangle(tris, i).vert_index();
+        let v = |k: usize| tri.at(k).read();
+        let e = add_edge_call(p8(edge_fl.read()), edges, v(0), v(1), i, arr);
+        node(i).edges().at(0).write(addr(e));
+        let e = add_edge_call(p8(edge_fl.read()), edges, v(1), v(2), i, arr);
+        node(i).edges().at(1).write(addr(e));
+        let e = add_edge_call(p8(edge_fl.read()), edges, v(2), v(0), i, arr);
+        node(i).edges().at(2).write(addr(e));
     }
     arr
 }
@@ -697,26 +736,28 @@ pub fn build_adjacency(n: u32, fls: GPtr<u8>, edges: GPtr<u8>, tris: GPtr<u8>) -
 #[hook(addr = 0x75A1B0, conv = cdecl, name = "FUN_0075a1b0", expect = "53 66 8B 5C 24 10 56",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn add_edge(fl: GPtr<u8>, edges: GPtr<u8>, va: u16, vb: u16, index: u32, nodes: GPtr<u8>) -> GPtr<u8> {
-    let mut e = ptr(edges, 0);
-    while !e.is_null() {
-        if rd::<u16>(e, 2) == va && rd::<u16>(e, 0) == vb && rd::<u32>(e, 8) == 0 {
-            let t1 = ptr(e, 4);
-            wr::<u8>(t1, 0x20, rd::<u8>(t1, 0x20).wrapping_add(1));
-            let t = ptr(nodes, 4 * index as isize);
-            wr::<u8>(t, 0x20, rd::<u8>(t, 0x20).wrapping_add(1));
-            wr::<u32>(e, 8, rd::<u32>(nodes, 4 * index as isize));
-            return e;
+    let head = Field::<u32>::at(edges);
+    let mut e = head.read();
+    while e != 0 {
+        let edge = tri_edge(e);
+        if edge.v1().read() == va && edge.v0().read() == vb && edge.tri1().read() == 0 {
+            let t1 = tri_node(edge.tri0().read());
+            t1.free_neighbours().update(|c| c.wrapping_add(1));
+            let t = tri_node(slot(nodes, index).read());
+            t.free_neighbours().update(|c| c.wrapping_add(1));
+            edge.tri1().write(slot(nodes, index).read());
+            return edge.ptr();
         }
-        e = ptr(e, 0xC);
+        e = edge.next().read();
     }
-    let e = rw_memory_alloc(fl, HINT_STRIP);
-    wr::<u16>(e, 0, va);
-    wr::<u16>(e, 2, vb);
-    wr::<u32>(e, 8, 0);
-    wr::<u32>(e, 4, rd::<u32>(nodes, 4 * index as isize));
-    wr::<u32>(e, 0xC, rd::<u32>(edges, 0));
-    wr::<u32>(edges, 0, addr(e));
-    e
+    let edge = RpTriStripEdge::from(rw_memory_alloc(fl, HINT_STRIP));
+    edge.v0().write(va);
+    edge.v1().write(vb);
+    edge.tri1().write(0);
+    edge.tri0().write(slot(nodes, index).read());
+    edge.next().write(head.read());
+    head.write(addr(edge.ptr()));
+    edge.ptr()
 }
 
 /// Marks a triangle (0x75A250, cdecl `(node, buckets, pass)`): a trial pass (< 4, signed) only sets
@@ -727,34 +768,36 @@ pub fn add_edge(fl: GPtr<u8>, edges: GPtr<u8>, va: u16, vb: u16, index: u32, nod
 #[hook(addr = 0x75A250, conv = cdecl, name = "FUN_0075a250", expect = "83 7C 24 0C 04 7D 0C",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn mark_used(t: GPtr<u8>, buckets: GPtr<u8>, pass: u32) {
+    let node = RpTriStripNode::from(t);
     if (pass as i32) < 4 {
-        wr::<u32>(t, 0x1C, 1);
+        node.trial_used().write(1);
         return;
     }
-    wr::<u32>(t, 0x18, 1);
+    node.used().write(1);
     bucket_unlink(t, buckets);
-    for k in 0..3isize {
-        let e = ptr(t, 4 + 4 * k);
-        let t1 = ptr(e, 4);
-        let other = if !t1.is_null() && addr(t1) != addr(t) && rd::<u32>(t1, 0x18) == 0 {
+    for k in 0..3usize {
+        let e = tri_edge(node.edges().at(k).read());
+        let t1 = e.tri0().read();
+        let other = if t1 != 0 && t1 != addr(t) && tri_node(t1).used().read() == 0 {
             t1
         } else {
-            let t2 = ptr(e, 8);
-            if t2.is_null() || rd::<u32>(t2, 0x18) != 0 {
+            let t2 = e.tri1().read();
+            if t2 == 0 || tri_node(t2).used().read() != 0 {
                 continue;
             }
             t2
         };
-        bucket_unlink(other, buckets);
-        let c = rd::<u8>(other, 0x20).wrapping_sub(1);
-        wr::<u8>(other, 0x20, c);
-        let h = rd::<u32>(buckets, 4 * isize::from(c));
-        wr::<u32>(other, 0x10, h);
+        let other = tri_node(other);
+        bucket_unlink(other.ptr(), buckets);
+        let c = other.free_neighbours().read().wrapping_sub(1);
+        other.free_neighbours().write(c);
+        let h = slot(buckets, u32::from(c)).read();
+        other.next().write(h);
         if h != 0 {
-            wr::<u32>(p8(h), 0x14, addr(other));
+            tri_node(h).prev().write(addr(other.ptr()));
         }
-        wr::<u32>(buckets, 4 * isize::from(rd::<u8>(other, 0x20)), addr(other));
-        wr::<u32>(other, 0x14, 0);
+        slot(buckets, u32::from(other.free_neighbours().read())).write(addr(other.ptr()));
+        other.prev().write(0);
     }
 }
 
@@ -778,17 +821,19 @@ pub fn extend_strip(s: GPtr<u8>, edge: GPtr<u8>, buckets: GPtr<u8>, _tris: GPtr<
         return 0;
     }
     let flag = flag_of(pass);
+    let s = RpTriStrip::from(s);
     let append = |v: u16| {
-        let c = rd::<u32>(s, 4);
-        wr::<u16>(ptr(s, 0), 2 * c as isize, v);
-        wr::<u32>(s, 4, c + 1);
+        let c = s.count().read();
+        index(s.indices().read(), c).write(v);
+        s.count().write(c + 1);
     };
     loop {
-        let t1 = ptr(edge, 4);
+        let entry = RpTriStripEdge::from(edge);
+        let t1 = p8(entry.tri0().read());
         let t = if !t1.is_null() && rd::<u32>(t1, flag) == 0 {
             t1
         } else {
-            let t2 = ptr(edge, 8);
+            let t2 = p8(entry.tri1().read());
             if t2.is_null() || rd::<u32>(t2, flag) != 0 {
                 return count;
             }
@@ -796,37 +841,37 @@ pub fn extend_strip(s: GPtr<u8>, edge: GPtr<u8>, buckets: GPtr<u8>, _tris: GPtr<
         };
         count += 1;
         mark_used_call(t, buckets, pass);
-        let e0 = rd::<u32>(t, 4);
+        let node = RpTriStripNode::from(t);
+        let edges = node.edges();
+        let e0 = edges.at(0).read();
         let ea = addr(edge);
         let i: i32 = if ea == e0 {
             0
-        } else if ea == rd::<u32>(t, 8) {
+        } else if ea == edges.at(1).read() {
             1
-        } else if ea == rd::<u32>(t, 0xC) {
+        } else if ea == edges.at(2).read() {
             2
         } else {
             -1
         };
-        let opp = ptr(t, 4 + 4 * ((i + 1) % 3) as isize);
-        let nv = if rd::<u32>(opp, 4) == addr(t) { rd::<u16>(opp, 2) } else { rd::<u16>(opp, 0) };
-        let buf = ptr(s, 0);
-        let c = rd::<u32>(s, 4);
-        let last = rd::<u16>(buf, 2 * c as isize - 2);
-        let joins = |e: GPtr<u8>| {
-            let (a, b) = (rd::<u16>(e, 0), rd::<u16>(e, 2));
+        let opp = tri_edge(edges.at(((i + 1) % 3) as usize).read());
+        let nv = if opp.tri0().read() == addr(t) { opp.v1().read() } else { opp.v0().read() };
+        let buf = s.indices().read();
+        let c = s.count().read();
+        let last = index(buf, c.wrapping_sub(1)).read();
+        let joins = |e: u32| {
+            let e = tri_edge(e);
+            let (a, b) = (e.v0().read(), e.v1().read());
             (a == last && b == nv) || (a == nv && b == last)
         };
-        let m = [e0, rd::<u32>(t, 8), rd::<u32>(t, 0xC)]
-            .into_iter()
-            .find(|&e| joins(p8(e)))
-            .unwrap_or(0);
+        let m = [e0, edges.at(1).read(), edges.at(2).read()].into_iter().find(|&e| joins(e)).unwrap_or(0);
         if m != 0 && free_on(p8(m), flag) != 0 {
-            wr::<u16>(buf, 2 * c as isize, nv);
-            wr::<u32>(s, 4, rd::<u32>(s, 4) + 1);
+            index(buf, c).write(nv);
+            s.count().write(s.count().read() + 1);
             edge = p8(m);
             continue;
         }
-        for e in [e0, rd::<u32>(t, 8), rd::<u32>(t, 0xC)] {
+        for e in [e0, edges.at(1).read(), edges.at(2).read()] {
             if e != ea && e != m {
                 alt = e;
                 break;
@@ -836,10 +881,10 @@ pub fn extend_strip(s: GPtr<u8>, edge: GPtr<u8>, buckets: GPtr<u8>, _tris: GPtr<
             append(nv);
             return count;
         }
-        wr::<u16>(buf, 2 * c as isize, rd::<u16>(buf, 2 * c as isize - 4));
-        wr::<u32>(s, 4, c + 1);
-        wr::<u16>(ptr(s, 0), 2 * (c + 1) as isize, nv);
-        wr::<u32>(s, 4, rd::<u32>(s, 4) + 1);
+        index(buf, c).write(index(buf, c.wrapping_sub(2)).read());
+        s.count().write(c + 1);
+        index(s.indices().read(), c + 1).write(nv);
+        s.count().write(s.count().read() + 1);
         edge = p8(alt);
     }
 }
@@ -855,101 +900,102 @@ pub fn extend_strip(s: GPtr<u8>, edge: GPtr<u8>, buckets: GPtr<u8>, _tris: GPtr<
 #[hook(addr = 0x75A660, conv = cdecl, name = "FUN_0075a660", expect = "53 55 8B 6C 24 0C",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn join_strips(list: GPtr<u8>, join_parity: u32) -> u32 {
-    if rd::<u32>(list, 0) == 0 {
+    let head = Field::<u32>::at(list);
+    if head.read() == 0 {
         return 0;
     }
-    let j = rw_memory_alloc(strip_free_list(), HINT_STRIP);
-    wr::<u32>(j, 4, 0);
-    wr::<u32>(j, 8, 0);
-    let mut s = rd::<u32>(list, 0);
+    let j = RpTriStrip::from(rw_memory_alloc(strip_free_list(), HINT_STRIP));
+    j.count().write(0);
+    j.capacity().write(0);
+    let mut s = head.read();
     while s != 0 {
-        wr::<u32>(j, 8, rd::<u32>(j, 8).wrapping_add(rd::<u32>(p8(s), 4) + 6));
-        s = rd::<u32>(p8(s), 0xC);
+        j.capacity().write(j.capacity().read().wrapping_add(tri_strip(s).count().read() + 6));
+        s = tri_strip(s).next().read();
     }
-    wr::<u32>(j, 0, addr(rw_malloc(rd::<u32>(j, 8) << 2, HINT_STRIP)));
+    j.indices().write(rw_malloc(j.capacity().read() << 2, HINT_STRIP));
     let push = |v: u16| {
-        let c = rd::<u32>(j, 4);
-        wr::<u16>(ptr(j, 0), 2 * c as isize, v);
-        wr::<u32>(j, 4, c + 1);
+        let c = j.count().read();
+        index(j.indices().read(), c).write(v);
+        j.count().write(c + 1);
     };
-    let first = ptr(list, 0);
+    let first = tri_strip(head.read());
     let mut i = 0u32;
-    while i < rd::<u32>(first, 4) {
-        push(rd::<u16>(ptr(first, 0), 2 * i as isize));
+    while i < first.count().read() {
+        push(index(first.indices().read(), i).read());
         i += 1;
     }
-    rw_free(ptr(first, 0));
-    let mut rest = rd::<u32>(first, 0xC);
-    wr::<u32>(first, 0, 0);
-    rw_memory_free(strip_free_list(), first);
+    rw_free(first.indices().read());
+    let mut rest = first.next().read();
+    first.indices().bits().write(0);
+    rw_memory_free(strip_free_list(), first.ptr());
     while rest != 0 {
-        let c = rd::<u32>(j, 4);
-        let jb = ptr(j, 0);
-        let first_of = |s: u32| rd::<u16>(ptr(p8(s), 0), 0);
+        let c = j.count().read();
+        let jb = j.indices().read();
+        let first_of = |s: u32| index(tri_strip(s).indices().read(), 0).read();
         let find = |v: u16| {
             let mut s = rest;
             while s != 0 {
                 if first_of(s) == v {
                     return s;
                 }
-                s = rd::<u32>(p8(s), 0xC);
+                s = tri_strip(s).next().read();
             }
             0
         };
-        let last = rd::<u16>(jb, 2 * c as isize - 2);
+        let last = index(jb, c.wrapping_sub(1)).read();
         let mut chosen = find(last);
         if chosen != 0 {
             if c & 1 != 0 && join_parity != 0 {
-                wr::<u16>(jb, 2 * c as isize, first_of(chosen));
-                wr::<u32>(j, 4, rd::<u32>(j, 4) + 1);
+                index(jb, c).write(first_of(chosen));
+                j.count().write(j.count().read() + 1);
             }
         } else {
-            chosen = find(rd::<u16>(jb, 2 * c as isize - 4));
+            chosen = find(index(jb, c.wrapping_sub(2)).read());
             if chosen != 0 {
                 if c & 1 == 0 && join_parity != 0 {
-                    wr::<u16>(jb, 2 * c as isize, first_of(chosen));
-                    wr::<u16>(ptr(j, 0), 2 * rd::<u32>(j, 4) as isize + 2, first_of(chosen));
-                    wr::<u32>(j, 4, rd::<u32>(j, 4) + 2);
+                    index(jb, c).write(first_of(chosen));
+                    index(j.indices().read(), j.count().read() + 1).write(first_of(chosen));
+                    j.count().write(j.count().read() + 2);
                 } else {
-                    wr::<u16>(jb, 2 * c as isize, first_of(chosen));
-                    wr::<u32>(j, 4, rd::<u32>(j, 4) + 1);
+                    index(jb, c).write(first_of(chosen));
+                    j.count().write(j.count().read() + 1);
                 }
             } else {
                 chosen = rest;
-                let jb = ptr(j, 0);
-                wr::<u16>(jb, 2 * c as isize, rd::<u16>(jb, 2 * c as isize - 2));
-                wr::<u16>(ptr(j, 0), 2 * rd::<u32>(j, 4) as isize + 2, first_of(rest));
+                let jb = j.indices().read();
+                index(jb, c).write(index(jb, c.wrapping_sub(1)).read());
+                index(j.indices().read(), j.count().read() + 1).write(first_of(rest));
                 if c & 1 != 0 && join_parity != 0 {
-                    wr::<u16>(ptr(j, 0), 2 * rd::<u32>(j, 4) as isize + 4, first_of(rest));
-                    wr::<u32>(j, 4, rd::<u32>(j, 4) + 3);
+                    index(j.indices().read(), j.count().read() + 2).write(first_of(rest));
+                    j.count().write(j.count().read() + 3);
                 } else {
-                    wr::<u32>(j, 4, rd::<u32>(j, 4) + 2);
+                    j.count().write(j.count().read() + 2);
                 }
             }
         }
-        let cs = p8(chosen);
+        let cs = tri_strip(chosen);
         let mut i = 0u32;
-        while i < rd::<u32>(cs, 4) {
-            push(rd::<u16>(ptr(cs, 0), 2 * i as isize));
+        while i < cs.count().read() {
+            push(index(cs.indices().read(), i).read());
             i += 1;
         }
-        rw_free(ptr(cs, 0));
-        wr::<u32>(cs, 0, 0);
+        rw_free(cs.indices().read());
+        cs.indices().bits().write(0);
         if rest == chosen {
-            rest = rd::<u32>(cs, 0xC);
+            rest = cs.next().read();
         } else {
             let mut prev = rest;
-            let mut cur = rd::<u32>(p8(rest), 0xC);
+            let mut cur = tri_strip(rest).next().read();
             while cur != chosen {
                 prev = cur;
-                cur = rd::<u32>(p8(cur), 0xC);
+                cur = tri_strip(cur).next().read();
             }
-            wr::<u32>(p8(prev), 0xC, rd::<u32>(cs, 0xC));
+            tri_strip(prev).next().write(cs.next().read());
         }
-        rw_memory_free(strip_free_list(), cs);
+        rw_memory_free(strip_free_list(), cs.ptr());
     }
-    wr::<u32>(list, 0, addr(j));
-    wr::<u32>(j, 0xC, 0);
+    head.write(addr(j.ptr()));
+    j.next().write(0);
     1
 }
 

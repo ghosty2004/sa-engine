@@ -3338,3 +3338,167 @@ impl RwMatrixWeights {
         self.field(0xc)
     }
 }
+
+sa_core::view!(pub struct RpBuildMesh, size 0xc);
+
+impl RpBuildMesh {
+    #[inline(always)]
+    pub fn triangle_buffer_size(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_triangles(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn mesh_triangles(self) -> Field<Option<RpBuildMeshTriangle>> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RpBuildMeshTriangle, size 0x14);
+
+impl RpBuildMeshTriangle {
+    #[inline(always)]
+    pub fn vert_index(self) -> Array<Field<u16>, 3> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<Option<RpMaterial>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn mat_index(self) -> Field<u16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn texture_index(self) -> Field<u16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn raster_index(self) -> Field<u16> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pipeline_index(self) -> Field<u16> {
+        self.field(0x12)
+    }
+}
+
+sa_core::view!(pub struct RpTriStrip, size 0x10);
+
+impl RpTriStrip {
+    #[inline(always)]
+    pub fn indices(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn count(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn capacity(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RpTriStripNode, size 0x24);
+
+impl RpTriStripNode {
+    #[inline(always)]
+    pub fn index(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn edges(self) -> Array<Field<u32>, 3> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn prev(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn used(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn trial_used(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn free_neighbours(self) -> Field<u8> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct RpTriStripEdge, size 0x10);
+
+impl RpTriStripEdge {
+    #[inline(always)]
+    pub fn v0(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn v1(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn tri0(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn tri1(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RpTriStripGroup, size 0xc);
+
+impl RpTriStripGroup {
+    #[inline(always)]
+    pub fn unused(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn count(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<u32> {
+        self.field(0x8)
+    }
+}
