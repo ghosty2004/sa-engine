@@ -5675,3 +5675,22 @@
 - Integrations since the shared directory landed (sa-rwcore chunks 1 and 2) were built in freshly created worktrees,
   whose files are all newer than any artefact, so they compiled their own sources; master was re-gated in full.
 - Verified: writer-gate GATE_FULL=1 0 failures (662 s) from a fresh worktree on the fix.
+
+## 2026-12-13 — READ-1: sa-rwcore rasters / textures / images on typed views (chunk 3)
+
+- raster.rs, texture.rs, image.rs, image2.rs, imagemod.rs, dds.rs, raster_to_image.rs typed; the raster / image
+  parts of d3d9rast.rs, d3d9cam.rs, frontier_c.rs, bmp_read.rs, png_write.rs, rgba_to_pixel.rs, anisot.rs too. New
+  hand-laid views rwRasterGlobals, rwD3D9RasterExt, rwTextureGlobals, rwImageGlobals, rwImageFormat,
+  rwD3D9PixelFormat, rwD3D9FormatInfo, rxD3D9VideoMemoryRaster, rwD3D9Palette, ddsHeader, DXT block views;
+  RwImage / RwRect / rpTextureChunkInfo laid out from gta-reversed; RwTexture filter / addressing bytes.
+- New globals (image values checked) for the raster, texture and image modules; the duplicated extension-offset,
+  format-table and palette / VM-list constants of d3d9rast, d3d9cam, raster_to_image and image2 removed.
+- codegen_same fix: identifiers ending in a digit (module image2) were mis-parsed, so only 4 of image2's 64
+  functions were compared.
+- sa-rwcore raw offsets 5953 -> 4783.
+- codegen_same over 16 files (626 functions): 605 identical, 14 registers / order, 7 explained (the pixel-format
+  table zeroing now a memset of the same 512 bytes, table base in a register instead of a displacement, block
+  layout); a swapped dummy-raster store found by it was fixed before commit.
+- Left for later chunks: raster_copy / d3d9rastrender and the D3D device globals, core5 (streams), palquant.
+- Verified: writer gate 20/20 PASS on bcc87b07 (839 s); verify-all int10 IDENTICAL 13/13 (save-load SAVE-1
+  residue only).
