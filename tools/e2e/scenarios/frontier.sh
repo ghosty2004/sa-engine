@@ -144,6 +144,12 @@ mkdir -p "$OUT"
 export GLIBC_TUNABLES=glibc.malloc.mmap_max=0
 run() { # run FRAMES [args]
     n=$1; shift
+    # SCENARIO_ENV=FILE: no run; the scenario's SA_GAME_* variables, frame count and arguments go to FILE (KEY=VALUE
+    # lines) for another front end (tools/e2e/native_sp.py --web)
+    if [ -n "${SCENARIO_ENV:-}" ]; then
+        { env | grep '^SA_GAME_' || true; echo "FRAMES=$n"; echo "ARGS=$*"; } > "$SCENARIO_ENV"
+        exit 0
+    fi
     if [ -n "${PRESENT_DIR:-}" ]; then set -- "$@" --present-dir "$PRESENT_DIR"; fi
     if [ -n "${SA_GAME_IMAGE:-}" ]; then set -- "$@" --image "$SA_GAME_IMAGE"; fi
     if [ -n "${DOCS:-}" ]; then set -- "$@" --documents "$DOCS"; fi

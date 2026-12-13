@@ -22,14 +22,26 @@ running byte) and the user documents folder:
   loadgame  the player is where the save was made (County General)
   mission   the on-a-mission flag goes to 1 and a cutscene runs
 
-  .venv/bin/python -I tools/e2e/native_sp.py OUTDIR [SCENARIO ...] [--jobs N] [--every N]
+  .venv/bin/python -I tools/e2e/native_sp.py OUTDIR [SCENARIO ...] [--jobs N] [--every N] [--web webgpu|gl]
 
 OUTDIR/NAME/ holds each run's report.md, stdout / stderr and every N-th presented frame (frames/); OUTDIR/summary.tsv
 the verdicts. Env: SA_ROOT (checkout holding wine/gta-sa and target/l2cache; default the main checkout), SA_GAME (the
 i686 binary; default this checkout's release build), SAVE (the save loadgame / mission load; default the newest
 save-load save in SA_ROOT/target/l2cache, written by the original under Wine). At most --jobs (default 2) games run
 at once. Frames and saves come from the user's game files: never commit them.
+
+--web webgpu|gl: the same scenarios in the browser build (web/pkg from tools/web/build.sh) on WebGPU or WebGL2, one
+headless Chromium at a time (tools/web/headless.mjs, --gpu native: offscreen on the machine's GPU) on the page that
+tools/web/serve.py serves (the same game folder; loadgame / mission's save through --documents and ?documents=1).
+The scenario's SA_GAME_* scripts come from frontier.sh (SCENARIO_ENV) and go into the page's URL; the browser runs
+in real time (no --fixed-step): the scripts count the iterations that were not the frame limiter's waits
+(Session::script_clock), frames of whatever length the browser reaches. The
+checks are the native ones, from the dump lines in the page's console (game-log.txt) and its status (gGameState,
+blocked iterations, panics, script opcodes skipped); saveload's file check is left out (the browser's documents folder is memory only).
+--every N then means a screenshot every N seconds. Ports: 8650 + LANE (page), 9350 + LANE (Chromium; LANE
+default 1).
 """
+import json
 import os
 import re
 import shutil
@@ -37,6 +49,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -59,19 +72,21 @@ def main_checkout():
 
 def args():
     a = sys.argv[1:]
-    opts = {'--jobs': 2, '--every': 50}
+    opts = {'--jobs': 2, '--every': 50, '--web': None}
     rest = []
     i = 0
     while i < len(a):
         if a[i] in opts:
-            opts[a[i]] = int(a[i + 1])
+            opts[a[i]] = a[i + 1] if a[i] == '--web' else int(a[i + 1])
             i += 2
         else:
             rest.append(a[i])
             i += 1
     if not rest:
         sys.exit(__doc__)
-    return Path(rest[0]).resolve(), rest[1:] or ALL, opts['--jobs'], opts['--every']
+    if opts['--web'] not in (None, 'webgpu', 'gl'):
+        sys.exit('--web webgpu|gl')
+    return Path(rest[0]).resolve(), rest[1:] or ALL, opts['--jobs'], opts['--every'], opts['--web']
 
 
 def game_without_exe(src, dst):
@@ -108,15 +123,16 @@ def positions(d):
     return [(f32(w[0]), f32(w[1])) for _, w in d.get('0xB7CD98>14>30', []) if len(w) >= 2]
 
 
-def evidence(name, d, run, docs):
-    """The scenario's own checks: a list of failures."""
+def evidence(name, d, idle, docs):
+    """The scenario's own checks: a list of failures. `idle`: gGameState reached IDLE; `docs`: the user documents
+    folder (None: not on disk)."""
     pos = positions(d)
     cut = any(w[0] & 0xFF for _, w in d.get('0xB5F851', []))
     fail = []
     if name == 'newgame':
         if not cut:
             fail.append('no cutscene ran')
-        if ' → IDLE' not in (run / 'stdout.txt').read_text(errors='replace'):
+        if not idle:
             fail.append('gGameState never reached IDLE')
     elif name == 'cities':
         for city, test in [('Los Santos', lambda x, y: x > 1000 and y < -1000),
@@ -134,9 +150,9 @@ def evidence(name, d, run, docs):
             fail.append('never back outside')
     elif name == 'saveload':
         # the game resolves names case-insensitively and may create them in another case
-        user = next((p for p in docs.iterdir() if p.name.lower() == USER_FILES.lower()), None)
+        user = next((p for p in docs.iterdir() if p.name.lower() == USER_FILES.lower()), None) if docs else None
         files = [p.name.lower() for p in user.iterdir()] if user else []
-        if 'gtasasf1.b' not in files:
+        if docs and 'gtasasf1.b' not in files:
             fail.append('no slot 1 save written')
         mats = {a for a, _ in d.get('0xB7CD98>14>30', [])}
         if len(mats) < 2:
@@ -180,17 +196,101 @@ def run_one(name, out, game, save, every):
     blockers = re.search(r'## Blocker list \((\d+) distinct\)', text)
     if blockers and blockers.group(1) != '0':
         fail.append(f'{blockers.group(1)} blockers')
-    crash = [ln for ln in (run / 'stderr.txt').read_text(errors='replace').splitlines() if 'SIGSEGV' in ln or 'panicked' in ln]
+    # a static initialiser that panicked is caught and the boot goes on (natively): it must not happen either
+    crash = [ln for ln in (run / 'stderr.txt').read_text(errors='replace').splitlines() + text.splitlines()
+             if 'SIGSEGV' in ln or 'panicked' in ln]
     if crash:
         fail.append(crash[0][:200])
     if not fail:
-        fail = evidence(name, dumps(run / 'stderr.txt'), run, docs)
+        idle = ' → IDLE' in (run / 'stdout.txt').read_text(errors='replace')
+        fail = evidence(name, dumps(run / 'stderr.txt'), idle, docs)
     steps = m.group(1) if m else '-'
     return name, 'PASS' if not fail else 'FAIL', steps, f'{secs:.0f}', '; '.join(fail)
 
 
+def scenario_env(name, game, out):
+    """frontier.sh's script of scenario `name`: ({SA_GAME_* variable: value}, frames, arguments)."""
+    file = out / f'{name}.env'
+    env = {k: v for k, v in os.environ.items() if not k.startswith('SA_GAME_')}
+    env.update(GAME_DIR=str(game), SCENARIO_ENV=str(file), DOCS=str(out / 'unused-docs'))
+    subprocess.run(['sh', str(SCENARIO), name, str(out / 'unused-out')], env=env, check=True)
+    kv = dict(line.split('=', 1) for line in file.read_text().splitlines() if '=' in line)
+    frames, argv = int(kv.pop('FRAMES')), kv.pop('ARGS').split()
+    return kv, frames, argv
+
+
+def run_web(name, out, game, backend, every):
+    """One scenario in the browser build: (name, verdict, iterations, seconds, detail)."""
+    run = out / name
+    if run.exists():
+        shutil.rmtree(run)
+    run.mkdir(parents=True)
+    script, frames, argv = scenario_env(name, game, out)
+    lane = int(os.environ.get('LANE', '1'))
+    # stub=none: without the page's exploration stubs, as natively
+    q = {'autostart': '1', 'auto': '1', 'stub': 'none', 'backend': backend, 'inworld': '1' if '--start-in-world' in argv else '0',
+         'SA_GAME_DUMP': DUMP, **script}
+    if name in NEEDS_SAVE:
+        q['documents'] = '1'
+    url = f'http://127.0.0.1:{8650 + lane}/?' + urllib.parse.urlencode(q)
+    # a fresh browser profile per scenario: a page opened on the persistent block cache (OPFS) that the previous,
+    # killed browser left stays in its start-up prefetch
+    shutil.rmtree(HERE / f'target/web1-chrome-{9350 + lane}', ignore_errors=True)
+    start = time.time()
+    rc = subprocess.run(['node', str(HERE / 'tools/web/headless.mjs'), '--url', url, '--out', str(run),
+                         '--gpu', 'native', '--port', str(9350 + lane), '--frames', str(frames),
+                         '--seconds', os.environ.get('WEB_SECONDS', '1800'), '--every', str(every)],
+                        cwd=HERE, stdout=subprocess.DEVNULL).returncode
+    secs = time.time() - start
+    log = (run / 'log.txt').read_text(errors='replace') if (run / 'log.txt').exists() else ''
+    fail = [] if rc == 0 else [f'rc {rc}']
+    final = re.search(r"^final status: (.*?) progress ", log, re.M)
+    status = json.loads(final.group(1)) if final else {}
+    iters = status.get('scriptClock', 0)
+    if iters < frames:
+        fail.append(f'{iters} of {frames} frames')
+    if status.get('blocked'):
+        fail.append(f"{status['blocked']} blocked (last: {status.get('lastBlocked')})")
+    for bad in ('PANIC', 'page exception', 'chromium did not start'):
+        hit = next((ln for ln in log.splitlines() if bad in ln), None)
+        if hit:
+            fail.append(hit[:200])
+    if status.get('error'):
+        fail.append(f"error: {status['error']}"[:200])
+    game_log = run / 'game-log.txt'
+    if not game_log.exists():
+        game_log.write_text('')
+    # the page always sets SA_GAME_SCRIPT_SKIP (an unported opcode is skipped, not run): none may be hit
+    skipped = sorted({ln.split()[3] for ln in game_log.read_text(errors='replace').splitlines()
+                      if ln.startswith('script: skipped opcode')})
+    if skipped:
+        fail.append(f"skipped script opcodes {', '.join(skipped)}")
+    if not fail:
+        fail = evidence(name, dumps(game_log), re.search(r'gGameState \S+ -> 9 ', log) is not None, None)
+    return name, 'PASS' if not fail else 'FAIL', str(iters), f'{secs:.0f}', '; '.join(fail)
+
+
+def web(out, names, game, save, backend, every):
+    """The scenarios in the browser, one after another under one page server."""
+    docs = out / 'web-docs'
+    if docs.exists():
+        shutil.rmtree(docs)
+    (docs / USER_FILES).mkdir(parents=True)
+    if save:
+        shutil.copyfile(save, docs / USER_FILES / 'GTASAsf1.b')
+    lane = int(os.environ.get('LANE', '1'))
+    server = subprocess.Popen([sys.executable, '-I', str(HERE / 'tools/web/serve.py'), '--port', str(8650 + lane),
+                               '--game', str(game), '--documents', str(docs)], stdout=subprocess.DEVNULL)
+    try:
+        time.sleep(2)
+        return [run_web(n, out, game, backend, every) for n in names]
+    finally:
+        server.terminate()
+        server.wait()
+
+
 def main():
-    out, names, jobs, every = args()
+    out, names, jobs, every, web_backend = args()
     root = Path(os.environ.get('SA_ROOT') or main_checkout())
     out.mkdir(parents=True, exist_ok=True)
     game = out / 'game'
@@ -198,8 +298,11 @@ def main():
     save = Path(os.environ['SAVE']) if os.environ.get('SAVE') else newest_save(root)
     if save is None and NEEDS_SAVE & set(names):
         sys.exit('no save for loadgame / mission: set SAVE or record save-load (target/l2cache)')
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        rows = list(pool.map(lambda n: run_one(n, out, game, save, every), names))
+    if web_backend:
+        rows = web(out, names, game, save, web_backend, every)
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            rows = list(pool.map(lambda n: run_one(n, out, game, save, every), names))
     lines = ['scenario\tverdict\tsteps\tseconds\tdetail'] + ['\t'.join(r) for r in rows]
     (out / 'summary.tsv').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
