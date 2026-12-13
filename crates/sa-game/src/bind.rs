@@ -16,6 +16,7 @@ use sa_platform::kernel::Kernel;
 use sa_core::input::ComObj;
 use sa_core::mem::GPtr;
 use sa_core::orig::host;
+use sa_core::view::{Field, View};
 use sa_platform::input::{DiJoyState2, InputState};
 use sa_platform::vfs::{FileTable, Vfs};
 use sa_platform::win32::{MessageQueue, Win32Time, map_virtual_key};
@@ -156,6 +157,21 @@ pub(crate) fn time_period(_ms: u32) -> u32 {
 /// to date after every call on the stream. The buffer fields stay 0 (sa-platform buffers the file).
 type CrtFile = [u32; 8];
 
+sa_core::view!(
+    /// A stream's [`CrtFile`] record in game memory (`_flag`; `_file`, the [`FileTable`] handle).
+    struct CrtStream, size 0x20
+);
+
+impl CrtStream {
+    fn flag(self) -> Field<u32> {
+        self.field(0xC)
+    }
+
+    fn file(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
 /// `_flag` bits of the MSVC CRT: `_IOREAD`, `_IOWRT`, `_IOEOF`, `_IOERR`, `_IORW`.
 const IOREAD: u32 = 0x1;
 const IOWRT: u32 = 0x2;
@@ -165,7 +181,7 @@ const IORW: u32 = 0x80;
 
 /// The file table handle of a `FILE*` (0 for a null stream: no file of the table).
 pub(crate) fn handle(f: GPtr<u8>) -> u32 {
-    if f.is_null() { 0 } else { f.byte_add(0x10).cast::<u32>().read() }
+    if f.is_null() { 0 } else { CrtStream::from(f).file().read() }
 }
 
 /// Brings the stream's `_IOEOF` / `_IOERR` bits up to date with the file table.
@@ -173,16 +189,16 @@ fn sync_flag(p: &mut Platform, f: GPtr<u8>) {
     if f.is_null() {
         return;
     }
-    let h = handle(f);
-    let flag = f.byte_add(0xC).cast::<u32>();
-    let mut v = flag.read() & !(IOEOF | IOERR);
+    let stream = CrtStream::from(f);
+    let h = stream.file().read();
+    let mut v = stream.flag().read() & !(IOEOF | IOERR);
     if p.files.eof(h) {
         v |= IOEOF;
     }
     if p.files.error(h) {
         v |= IOERR;
     }
-    flag.write(v);
+    stream.flag().write(v);
 }
 
 pub(crate) fn fopen(path: GPtr<u8>, mode: GPtr<u8>) -> GPtr<u8> {
