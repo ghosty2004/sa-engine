@@ -1,6 +1,6 @@
 """READ-1 (ADR-006): rewrite raw field accesses with literal offsets into the typed views' accessors.
 
-    python3 -I tools/read1/convert.py [--dry] [--report] [--no-propagate] [--var NAME=View ...] CRATE-or-FILE...
+    python3 -I tools/read1/convert.py [--dry] [--out DIR] [--report] [--no-propagate] [--var NAME=View ...] CRATE-or-FILE...
 
 A CRATE (`sa-veh`) means every port file of `crates/CRATE/src` (not the generated ones, views.rs, bindings.rs,
 hooks.rs, lib.rs). What it rewrites, inside each `fn`:
@@ -21,7 +21,7 @@ from the file's one hooked class; `self.ptr()` / `self.into()` in an `impl View`
 and `let` locals from gta-reversed's signature of the hooked function / of the called function (`CPed* ped` -> Ped,
 by position; the catalogue's catalog/functions.csv points at the source file); parameters and locals that already
 are views (`ped: Ped`, `let m = ped.matrix().get().ptr()`); the pointer parameters of an unhooked helper from what
-its call sites in the crate pass (one definition of that name in the crate, every typed call site agreeing; two
+its call sites in the crate pass (one definition of that name in the crate, every call site typed and agreeing; two
 rounds, `--no-propagate` turns it off); a helper that only returns a typed pointer field types its callers' lets;
 `type Ptr = GPtr<u8>;` aliases count as plain pointers; `--var NAME=View` for the rest. A
 `let <name> = View::from(param);` goes at the top of a function that converted something. Accesses with no exact
@@ -32,6 +32,7 @@ The result is meant to compile to the same machine code: prove it with
 allocation, block order, inlining or closure-capture layout with the same loads and stores), then the writer gate
 and `tools/verify/rawoffsets.py --write-baseline`. Gta-reversed's sources are read from $SA_ROOT/re/gta-reversed.
 
+`--out DIR` writes the rewritten files under DIR (same relative paths) instead of in place, for a review or a diff.
 `--report` lists what is left, largest first: `untyped CLASS` = accesses on bases with no known class inside a hook
 of CLASS (`-` = no hook), `field VIEW` = accesses on a typed base where VIEW has no field of that type there.
 """
@@ -314,6 +315,9 @@ def read_expr(acc, ft, want):
         return acc + '.read_raw()'
     if ft == 'f32' and want in ('u32', 'i32'):
         return acc + '.bits().read()' + (' as i32' if want == 'i32' else '')
+    if (ft.startswith('Option<') or ft.startswith('GPtr<')) and want == 'u32':
+        OPT_ACC[acc] = OPT_ACC.get(acc, True) and ft.startswith('Option<')
+        return acc + '.bits().read()'
     return None
 
 
@@ -329,6 +333,8 @@ def write_expr(acc, ft, want, val):
         return acc + f'.write({ft}::from_bits_retain({val}))' if flags_usable(ft) else None
     if ft == 'bool' and want == 'u8':
         return acc + f'.write_raw({val})'
+    if (ft.startswith('Option<') or ft.startswith('GPtr<')) and want == 'u32':
+        return acc + (f'.clear()' if re.fullmatch(r'0(u32)?', val.strip()) else f'.bits().write({val})')
     if ft == 'f32' and want in ('u32', 'i32'):
         fl = float_literal(val)
         if fl:
@@ -426,7 +432,8 @@ WHERE, EXAMPLES = [''], {}
 
 def miss(key):
     MISSES[key] = MISSES.get(key, 0) + 1
-    EXAMPLES.setdefault(key, set()).add(WHERE[0])
+    w = EXAMPLES.setdefault(key, {})
+    w[WHERE[0]] = w.get(WHERE[0], 0) + 1
 
 
 def convert_span(src, bases, used_names):
@@ -453,7 +460,9 @@ def convert_span(src, bases, used_names):
                 if x and usable(x):
                     bases[base] = (x, gm.group(1) + '.get()')
             # a helper known to return a typed pointer field
-            hm2 = re.fullmatch(r'(\w+)\([\w.()]*\)', base)
+            hm2 = re.match(r'(\w+)\(', base)
+            if hm2 and args_of(base, hm2.end() - 1)[1] != len(base):
+                hm2 = None
             if hm2 and DEFS.get((CRATE[0], hm2.group(1))) == 1 and RETS.get((CRATE[0], hm2.group(1))):
                 x = RETS[(CRATE[0], hm2.group(1))]
                 if usable(x):
@@ -502,6 +511,20 @@ def flag_name(ft, mask):
     k = mask.bit_length() - 1
     n = FLAGC.get(ft, {}).get(k)
     return f'{ft}::{n}' if n else None
+
+
+def pointer_tests(src):
+    """`opt.bits().read() != 0` -> `opt.is_some()` for Option fields (the same 32-bit test)"""
+    def r(m):
+        acc = m.group(1)
+        before = src[:m.start()].rstrip()
+        if not OPT_ACC.get(acc) or not re.search(r'(^|[({,;]|&&|\|\||\bif|\breturn|=>|[^=!<>]=)$', before):
+            return m.group(0)
+        return ('' if m.group(2) == '!=' else '!') + acc + '.is_some()'
+    return re.sub(r'(?<=[(\s!{,])([\w.()]+?)\.bits\(\)\.read\(\) ([!=]=) 0(?![\w.])(?!\s*(?:as|[-+*/%<>&|^]))', r, src)
+
+
+OPT_ACC = {}
 
 
 def flags_post(src):
@@ -670,6 +693,34 @@ def add_imports(src, path, orig=''):
 CALLS, DEFS, CRATE, COLLECT, RETS = {}, {}, [''], [False], {}
 
 
+def embedded_at(view, off):
+    """The view embedded in `view` that starts at off (the outermost one), or None"""
+    if view not in V or off <= 0:
+        return None
+    for o, n, ft in chain_fields(view):
+        sz = size_of(ft) if ft in V else None
+        if sz and o <= off < o + sz:
+            return ft if o == off else embedded_at(ft, off - o)
+    return None
+
+
+def narrow(view, var, body):
+    """The innermost view at offset 0 of `view` that holds every access on var: a helper the callers hand an object
+    whose first member is the vector it reads (`mag(p)` on a ColModel's bounding box) takes that vector"""
+    ends = []
+    for am in ACCESS.finditer(body):
+        a = args_of(body, am.end() - 1)[0]
+        if a and len(a) > 1 and a[0] == var and re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', a[1]):
+            ends.append(int(a[1].replace('_', ''), 0) + PRIM.get(am.group(2), 4))
+    if not ends:
+        return view
+    while True:
+        first = next(((n, ft) for o, n, ft in chain_fields(view) if o == 0 and ft in V), None) if view in V else None
+        if not first or not size_of(first[1]) or max(ends) > size_of(first[1]) or not usable(first[1]):
+            return view
+        view = first[1]
+
+
 def record_return(fname, ret, body, bases):
     """A helper that only returns a typed pointer field (`fn ped(t) -> GPtr<u8> { rd(t, 0x10) }`) returns that view"""
     if not re.fullmatch(r'\s*->\s*(GPtr<u8>|' + '|'.join(ALIASES or ['GPtr<u8>']) + r')\s*', ret):
@@ -723,9 +774,11 @@ def propagate(paths, spec):
             convert_path(path, spec, True)
     COLLECT[0] = False
     MISSES.clear()
+    EXAMPLES.clear()
 
 
 ALIASES = set()
+OUT = ['']
 
 
 def convert_file(src, path, spec):
@@ -760,12 +813,16 @@ def convert_file(src, path, spec):
         # the hook's class names `this` (`name = "CBike::X"` / `this = "CBike"`) when the file gives no view for it
         attr = src[max(0, src.rfind('\n\n', 0, m.start())):m.start()]
         hm = re.search(r'this = "C(\w+)"', attr) or re.search(r'name = "C(\w+)::', attr)
+        am = re.search(r'\baddr = (0x[0-9A-Fa-f]+)', attr)
+        # an unregistered port documented as the function itself: "/// `CTaskSimpleInAir::ProcessPed(CPed*)` (0x680600"
+        dm = None if hm or am else re.match(r'\s*///\s*`C(\w+)::~?\w+(?:\([^`]*\))?`\s*\((0x[0-9A-Fa-f]+)\b', attr)
+        if dm and params and re.fullmatch(r'(?:mut )?this: GPtr<u8>', params[0]):
+            hm = dm
         fspec = dict(spec)
         if hm and usable(hm.group(1)) and 'this' not in spec:
             fspec['this'] = hm.group(1)
         # gta-reversed's signature of the hooked function types the other pointer parameters
-        am = re.search(r'\baddr = (0x[0-9A-Fa-f]+)', attr)
-        sig = SIGS.get(int(am.group(1), 16)) if am else None
+        sig = SIGS.get(int(am.group(1), 16)) if am else (SIGS.get(int(dm.group(2), 16)) if dm else None)
         if sig:
             rust = [re.fullmatch(r'(?:mut )?(\w+): (.+)', q) for q in params if q not in ('self', 'mut self')]
             rust = [r for r in rust if r]
@@ -783,9 +840,9 @@ def convert_file(src, path, spec):
         if not am and DEFS.get((CRATE[0], fname)) == 1:
             for i, q in enumerate(params):
                 pm = re.fullmatch(r'(?:mut )?(\w+): GPtr<u8>', q)
-                got = {v for v in CALLS.get((CRATE[0], fname, i), ()) if v}
-                if pm and pm.group(1) not in fspec and len(got) == 1:
-                    fspec[pm.group(1)] = got.pop()
+                got = CALLS.get((CRATE[0], fname, i), set())
+                if pm and pm.group(1) not in fspec and len(got) == 1 and None not in got:
+                    fspec[pm.group(1)] = narrow(got.pop(), pm.group(1), body)
         for p in params:
             pm = re.fullmatch(r'(?:mut )?(\w+): GPtr<u8>', p)
             if pm and pm.group(1) in fspec:
@@ -814,6 +871,17 @@ def convert_file(src, path, spec):
                 rv = SIGS.get(CALLEES[cm.group(1)], (None, None, None, None))[2]
                 if rv and usable(rv):
                     fspec[lm.group(1)] = rv
+            once = len(re.findall(r'\blet (?:mut )?' + lm.group(1) + r'\b', body)) == 1 and not re.search(
+                r'(?<![\w.])' + lm.group(1) + r'\s*=[^=]', body[lm.end():])
+            rhs = lm.group(2).strip()
+            # `let p = this;` and `let a = p.byte_add(0x138);` on an embedded view
+            if once and lm.group(1) not in fspec and rhs in fspec:
+                fspec[lm.group(1)] = fspec[rhs]
+            bm = re.fullmatch(r'(\w+)\.byte_add\((0x[0-9A-Fa-f_]+|\d+)\)', rhs)
+            if once and bm and lm.group(1) not in fspec and bm.group(1) in fspec:
+                ev = embedded_at(fspec[bm.group(1)], int(bm.group(2).replace('_', ''), 0))
+                if ev and usable(ev):
+                    fspec[lm.group(1)] = ev
             if cm and lm.group(1) not in fspec and DEFS.get((CRATE[0], cm.group(1))) == 1:
                 rv = RETS.get((CRATE[0], cm.group(1)))
                 if rv and usable(rv):
@@ -897,6 +965,7 @@ def convert_file(src, path, spec):
     res += src[pos:]
     res = flags_post(res)
     res = tokens_post(res)
+    res = pointer_tests(res)
     return res, total_left
 
 
@@ -1090,7 +1159,9 @@ def convert_path(path, spec, dry):
     res = collapse_double_parens(res)
     res = add_imports(res, path, src)
     if res != src and not dry:
-        open(path, 'w').write(res)
+        out = os.path.join(OUT[0], os.path.relpath(os.path.abspath(path), ROOT)) if OUT[0] else path
+        os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+        open(out, 'w').write(res)
     return res != src, left
 
 
@@ -1102,6 +1173,10 @@ def main():
     i = 0
     while i < len(args):
         a = args[i]
+        if a == '--out':
+            OUT[0] = os.path.abspath(args[i + 1])
+            i += 2
+            continue
         if a == '--var':
             k, v = args[i + 1].split('=')
             spec[k] = v
