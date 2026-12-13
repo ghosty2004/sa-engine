@@ -33,7 +33,7 @@ use sa_core::view::View;
 /// - that ped dead → a `CEventDeadPed(target, false, CTimer::m_snTimeInMilliseconds)` (word +0xE = 600) added to
 ///   `ped`'s event group (intelligence +0x68), null;
 /// - the timer set (+0x24) and out of time → null;
-/// - the difference: with a 0x4B8 task in `ped`'s intelligence, `ped matrix * task offset (+0x14)` minus the target
+/// - the difference: with a 0x4B8 task in the target's intelligence (0x683580: `[this+0xC]+0x47C`), `ped matrix * task offset (+0x14)` minus the target
 ///   position, else `ped` position minus the target position; `|d|^2 < f*f` (x87, `test ah, 5` / `jp`) → null;
 /// - else, facing (+0x18) on the counter's first pass: `ped+0x55C = LimitRadianAngle(GetRadianAngleBetweenPoints(
 ///   (target - ped).xy, 0, 0))`; the counter (+0x28) increments and wraps to 0 above 10; the sub task (+8).
@@ -59,7 +59,7 @@ pub fn wait_for_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if rd::<u8>(this, 0x24) != 0 && task_timer_is_out_of_time(this.byte_add(0x1C)) != 0 {
         return GPtr::NULL;
     }
-    let task = intel_find_task_by_type(ped.intelligence().read(), 0x4B8);
+    let task = intel_find_task_by_type(Ped::from(target).intelligence().read(), 0x4B8);
     let (dx, dy, dz) = if !task.is_null() {
         let mut v = [rd::<u32>(task, 0x14), rd::<u32>(task, 0x18), rd::<u32>(task, 0x1C)];
         let mut out = [0u32; 3];
