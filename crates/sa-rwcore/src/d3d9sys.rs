@@ -423,21 +423,21 @@ pub fn standard_not_implemented(_out: u32, _inout: u32, _n: i32) -> u32 {
 #[hook(addr = 0x7F6CB0, conv = cdecl, name = "WindowedModeHooks::RenderWare::D3D9SetPresentParameters", expect = "8A 44 24 08 83 EC 10",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn set_present_parameters(mode: u32, flags: u32, format: u32) {
-    let m = p8(mode);
+    let m = D3dDisplayMode::from(p8(mode));
     let fmt;
     if flags & 1 != 0 {
-        fmt = rd::<u32>(m, 0xC);
+        fmt = m.format().read();
         present_parameters().windowed().write(0);
         present_parameters().back_buffer_count().write(1);
-        let r = rd::<u32>(m, 8);
+        let r = m.refresh_rate().read();
         let max = FULL_SCREEN_REFRESH_RATE.get();
         present_parameters().full_screen_refresh_rate_in_hz().write(r);
         if r >= max {
             present_parameters().full_screen_refresh_rate_in_hz().write(max);
         }
         present_parameters().presentation_interval().write(0x8000_0000);
-        present_parameters().back_buffer_width().write(rd::<u32>(m, 0));
-        present_parameters().back_buffer_height().write(rd::<u32>(m, 4));
+        present_parameters().back_buffer_width().write(m.width().read());
+        present_parameters().back_buffer_height().write(m.height().read());
         present_parameters().swap_effect().write(2);
     } else {
         let mut rc = [0i32; 4];

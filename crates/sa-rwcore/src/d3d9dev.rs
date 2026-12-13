@@ -12,7 +12,7 @@ use sa_core::{hook, orig};
 use sa_core::view::{Array, Field, View};
 use sa_core::field::addr32 as a32;
 use sa_core::shared_globals::RW_D3D9_DEVICE;
-use sa_core::views::{RwRaster, RwSphere};
+use sa_core::views::{RwMatrix, RwRaster, RwSphere};
 
 use crate::common::{element, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr, x};
 use crate::d3d9state::device;
@@ -22,7 +22,8 @@ use crate::d3d9sys::{
     SOFTWARE_VERTEX_PROCESSING, STENCIL_CLEAR_VALUE, adapter_information, device_caps, mode_format,
 };
 use crate::views::{
-    RwBBox, RwCamera, RxD3D9LightCacheEntry, RxD3D9ResEntryHeader, RxD3D9VertexDeclarationItem, RxD3D9VertexStream,
+    D3dLight9, RwBBox, RwCamera, RxD3D9LightCacheEntry, RxD3D9ResEntryHeader, RxD3D9VertexDeclarationItem,
+    RxD3D9VertexStream,
 };
 
 sa_core::globals! {
@@ -598,7 +599,7 @@ pub fn get_transform(state: u32, out: GPtr<u8>) {
 #[hook(addr = 0x7FA520, conv = cdecl, name = "RwD3D9SetTransformWorld", expect = "55 8B EC 8B 45 08")]
 pub fn set_transform_world(m: GPtr<u8>) -> u32 {
     let cache = p8(transform(WORLD).read());
-    if !m.is_null() && rd::<u32>(m, 0xC) & 0x2_0000 == 0 {
+    if !m.is_null() && RwMatrix::from(m).flags().read() & 0x2_0000 == 0 {
         let st = world_staging();
         for row in 0..4isize {
             for c in 0..3isize {
@@ -685,11 +686,13 @@ pub fn enable_light(index: i32, enable: u32) -> u32 {
 /// compares); other types compare equal. Else 0.
 #[hook(addr = 0x7FA8B0, conv = cdecl, name = "FUN_007fa8b0", expect = "8B 44 24 04 8B 4C 24 08")]
 pub fn light_compare(a: GPtr<u8>, b: GPtr<u8>) -> u32 {
+    // The original walks constant tables of D3DLIGHT9 dword offsets: type and diffuse rgb, then per type
+    // POINT position and range, SPOT position, direction, range, theta and phi, DIRECTIONAL direction.
     let eq = |o: isize| rd::<u32>(a, o) == rd::<u32>(b, o);
     if !(eq(0) && eq(4) && eq(8) && eq(0xC)) {
         return 0;
     }
-    let fields: &[isize] = match rd::<u32>(a, 0) {
+    let fields: &[isize] = match D3dLight9::from(a).kind().read() {
         1 => &[0x34, 0x38, 0x3C, 0x4C],
         2 => &[0x34, 0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C, 0x60, 0x64],
         3 => &[0x40, 0x44, 0x48],

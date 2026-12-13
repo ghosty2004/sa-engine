@@ -2,28 +2,37 @@
 //! primitive and the shared render-state setup), see docs/arch/rw-port.md (PORT-RW-4). Ported from the
 //! 1.0 US bytes (0x7FB480..0x7FC1E2); `docs/re/specs/RW/RwD3D9Im2D.md` as a reading aid.
 //!
-//! State: 0xC980E0 "own Im2D vertex buffer" flag, 0xC980E4 vertex offset (in vertices), 0xC980E8 the
-//! vertex buffer (own, or the dynamic one of the last `RwD3D9DynamicVertexBufferLock`), 0xC980EC index
-//! offset, 0xC980F0 index buffer, 0xC980F4 vertex declaration. `RwIm2DVertex` = 0x1C bytes (x, y, z,
-//! rhw, colour, u, v); x / y get the frame-buffer raster's `nOffsetX/Y` (+0x1C/+0x1E, i16) added.
+//! `RwIm2DVertex` = 0x1C bytes (x, y, z, rhw, colour, u, v); x / y get the frame-buffer raster's
+//! `nOffsetX/Y` (+0x1C/+0x1E, i16) added.
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{g, p8, rd, wr};
+use sa_core::view::Field;
+use sa_core::views::RwRaster;
+
+use crate::common::{element, p8, rd, wr};
 use crate::d3d9state::device;
 use crate::d3d9sys::{CURRENT_CAMERA, device_caps};
+use crate::views::RwIm2DVertex;
 
-const OWN_VB: usize = 0xC980E0;
-const VOFF: usize = 0xC980E4;
-const VB: usize = 0xC980E8;
-const IOFF: usize = 0xC980EC;
-const IB: usize = 0xC980F0;
-const DECL: usize = 0xC980F4;
-/// RW primitive type -> D3DPRIMITIVETYPE.
-const PRIM_TABLE: u32 = 0x884888;
+sa_core::globals! {
+    list IM2D_GLOBALS;
+    /// Im2D draws into its own vertex buffer (else into the dynamic one)
+    static OWN_VB @ 0xC980E0: u32 = 0;
+    /// The vertex offset (in vertices) of the next draw
+    static VOFF @ 0xC980E4: u32 = 0;
+    /// The vertex buffer: the own one, or the dynamic one of the last `RwD3D9DynamicVertexBufferLock`
+    static VB @ 0xC980E8: u32 = 0;
+    /// The index offset of the next indexed draw
+    static IOFF @ 0xC980EC: u32 = 0;
+    static IB @ 0xC980F0: u32 = 0;
+    static DECL @ 0xC980F4: u32 = 0;
+    /// RW primitive type -> D3DPRIMITIVETYPE
+    static PRIM_TABLE @ 0x884888: [u32; 7] = [0, 2, 3, 4, 5, 6, 1];
+}
 /// Own vertex buffer capacity in vertices (0x40000 / 0x1C).
 const VB_VERTS: u32 = 0x2492;
 /// Index buffer capacity in indices.
@@ -65,16 +74,12 @@ orig! {
     pub fn raster_get_current_context() -> GPtr<u8> = cdecl 0x7FAE60 => unported;
 }
 
-use sa_core::field::gr32 as gu;
-
-use sa_core::field::gw32 as su;
-
 fn vb() -> GPtr<u8> {
-    p8(gu(VB))
+    p8(VB.get())
 }
 
 fn prim(ty: u32) -> u32 {
-    g::<u32>(PRIM_TABLE.wrapping_add(ty.wrapping_mul(4)) as usize).read()
+    element::<Field<u32>>(PRIM_TABLE.ptr().cast(), ty as usize).read()
 }
 
 /// The vertices for `n` new Im2D vertices: the own buffer (wrapping to 0 with DISCARD when they do not
@@ -82,25 +87,26 @@ fn prim(ty: u32) -> u32 {
 /// (0 on failure).
 fn lock_vertices(n: u32) -> u32 {
     let mut data: u32 = 0;
-    if gu(OWN_VB) != 0 {
-        let off = gu(VOFF);
+    if OWN_VB.get() != 0 {
+        let off = VOFF.get();
         if off.wrapping_add(n) > VB_VERTS {
-            su(VOFF, 0);
+            VOFF.set(0);
             buf_lock(vb(), 0, n.wrapping_mul(VSIZE), GPtr::from_raw(&mut data), 0x2800);
         } else {
             buf_lock(vb(), off.wrapping_mul(VSIZE), n.wrapping_mul(VSIZE), GPtr::from_raw(&mut data), 0x1800);
         }
     } else {
         let p: GPtr<u32> = GPtr::from_raw(&mut data);
-        dyn_lock(VSIZE, n, g(VB), p.addr() as u32, g(VOFF));
+        dyn_lock(VSIZE, n, VB.ptr(), p.addr() as u32, VOFF.ptr());
     }
     data
 }
 
 /// One vertex with the raster offset added to x / y (`fld offset; fadd x; fstp`), the rest copied.
 fn put_vertex(dst: GPtr<u8>, src: GPtr<u8>, ox: X87, oy: X87) {
-    wr::<f32>(dst, 0, ox.fadd_m(rd::<f32>(src, 0)).to_f32());
-    wr::<f32>(dst, 4, oy.fadd_m(rd::<f32>(src, 4)).to_f32());
+    let (to, from) = (RwIm2DVertex::from(dst), RwIm2DVertex::from(src));
+    to.x().write(ox.fadd_m(from.x().read()).to_f32());
+    to.y().write(oy.fadd_m(from.y().read()).to_f32());
     for o in (8..0x1C).step_by(4) {
         wr::<u32>(dst, o, rd::<u32>(src, o));
     }
@@ -115,8 +121,8 @@ fn copy_vertex(dst: GPtr<u8>, src: GPtr<u8>) {
 /// The frame-buffer raster's offsets (`fild` of the i16 fields).
 fn offsets(raster: GPtr<u8>) -> (X87, X87) {
     (
-        X87::from_i32(rd::<i16>(raster, 0x1C) as i32),
-        X87::from_i32(rd::<i16>(raster, 0x1E) as i32),
+        X87::from_i32(RwRaster::from(raster).offset_x().read() as i32),
+        X87::from_i32(RwRaster::from(raster).offset_y().read() as i32),
     )
 }
 
@@ -126,27 +132,27 @@ fn offsets(raster: GPtr<u8>) -> (X87, X87) {
 /// buffer releases everything and returns 0.
 #[hook(addr = 0x7FB480, conv = cdecl, name = "_rwD3D9Im2DRenderOpen", expect = "A1 1C BF C9 00 83 EC 20")]
 pub fn im2d_render_open() -> u32 {
-    su(OWN_VB, 0);
+    OWN_VB.set(0);
     if device_caps().dev_caps().read() & 0x1_0000 == 0
         && dev_get_available_texture_mem(device()) > 0x80_0000
-        && dev_create_vertex_buffer(device(), 0x4_0000, 0x228, 0, 0, VB as u32, 0) == 0
+        && dev_create_vertex_buffer(device(), 0x4_0000, 0x228, 0, 0, VB.addr(), 0) == 0
     {
-        su(OWN_VB, 1);
-        su(VOFF, 0);
+        OWN_VB.set(1);
+        VOFF.set(0);
     }
-    su(IOFF, 0);
-    if dev_create_index_buffer(device(), 0x4E20, 0x228, 0x65, 0, IB as u32, 0) != 0 {
-        if gu(DECL) != 0 {
-            delete_vertex_declaration(gu(DECL));
-            su(DECL, 0);
+    IOFF.set(0);
+    if dev_create_index_buffer(device(), 0x4E20, 0x228, 0x65, 0, IB.addr(), 0) != 0 {
+        if DECL.get() != 0 {
+            delete_vertex_declaration(DECL.get());
+            DECL.set(0);
         }
-        if gu(OWN_VB) != 0 && gu(VB) != 0 {
+        if OWN_VB.get() != 0 && VB.get() != 0 {
             com_release(vb());
-            su(VB, 0);
+            VB.set(0);
         }
-        if gu(IB) != 0 {
-            com_release(p8(gu(IB)));
-            su(IB, 0);
+        if IB.get() != 0 {
+            com_release(p8(IB.get()));
+            IB.set(0);
         }
         return 0;
     }
@@ -157,7 +163,7 @@ pub fn im2d_render_open() -> u32 {
         0, 0, 0x14, 0, 1, 0, 5, 0,
         0xFF, 0, 0, 0, 0x11, 0, 0, 0,
     ];
-    create_vertex_declaration(GPtr::from_raw(elements.as_mut_ptr()), g(DECL));
+    create_vertex_declaration(GPtr::from_raw(elements.as_mut_ptr()), DECL.ptr());
     1
 }
 
@@ -165,17 +171,17 @@ pub fn im2d_render_open() -> u32 {
 /// index buffer.
 #[hook(addr = 0x7FB5F0, conv = cdecl, name = "_rwD3D9Im2DRenderClose", expect = "A1 F4 80 C9 00 85 C0")]
 pub fn im2d_render_close() {
-    if gu(DECL) != 0 {
-        delete_vertex_declaration(gu(DECL));
-        su(DECL, 0);
+    if DECL.get() != 0 {
+        delete_vertex_declaration(DECL.get());
+        DECL.set(0);
     }
-    if gu(OWN_VB) != 0 && gu(VB) != 0 {
+    if OWN_VB.get() != 0 && VB.get() != 0 {
         com_release(vb());
-        su(VB, 0);
+        VB.set(0);
     }
-    if gu(IB) != 0 {
-        com_release(p8(gu(IB)));
-        su(IB, 0);
+    if IB.get() != 0 {
+        com_release(p8(IB.get()));
+        IB.set(0);
     }
 }
 
@@ -184,7 +190,7 @@ pub fn im2d_render_close() {
 /// then (tail call) the render-state flush.
 #[hook(addr = 0x7FB810, conv = cdecl, name = "FUN_007fb810", expect = "A1 F4 80 C9 00 50")]
 pub fn im2d_set_render_states() {
-    set_vertex_declaration(gu(DECL));
+    set_vertex_declaration(DECL.get());
     set_vertex_shader(0);
     set_pixel_shader(0);
     set_render_state(0x88, 0);
@@ -202,7 +208,7 @@ pub fn im2d_set_render_states() {
         set_tss(0, 5, 2);
         set_tss(0, 6, 0);
     }
-    set_stream_source(0, gu(VB), 0, VSIZE);
+    set_stream_source(0, VB.get(), 0, VSIZE);
     flush_cache();
 }
 
@@ -215,8 +221,8 @@ fn camera_raster() -> GPtr<u8> {
 fn draw(prim_d3d: u32, count: u32, n: u32) -> u32 {
     let _ = buf_unlock(vb());
     set_render_states_call();
-    let hr = dev_draw_primitive(device(), prim_d3d, gu(VOFF), count);
-    su(VOFF, gu(VOFF).wrapping_add(n));
+    let hr = dev_draw_primitive(device(), prim_d3d, VOFF.get(), count);
+    VOFF.set(VOFF.get().wrapping_add(n));
     (hr >= 0) as u32
 }
 
@@ -263,7 +269,7 @@ fn prim_count(ty: u32, n: i32) -> u32 {
 
 /// Copies `n` vertices (offsets applied when the raster has any; the `f32` offsets as stored locals).
 fn copy_offset(raster: GPtr<u8>, data: GPtr<u8>, n: i32, src: impl Fn(i32) -> GPtr<u8>) {
-    if rd::<i16>(raster, 0x1C) == 0 && rd::<i16>(raster, 0x1E) == 0 {
+    if RwRaster::from(raster).offset_x().read() == 0 && RwRaster::from(raster).offset_y().read() == 0 {
         for i in 0..n.max(0) {
             copy_vertex(data.byte_add(i as isize * 0x1C), src(i));
         }
@@ -319,15 +325,15 @@ pub fn im2d_render_indexed_primitive(ty: u32, verts: GPtr<u8>, num_verts: i32, i
     }
     copy_offset(raster, data, num_verts, |i| verts.byte_add(i as isize * 0x1C));
     let _ = buf_unlock(vb());
-    let ib = p8(gu(IB));
+    let ib = p8(IB.get());
     if ib.is_null() || num_indices > IB_INDICES as i32 {
         return 0;
     }
     let bytes = (num_indices as u32).wrapping_mul(2);
     let mut idata: u32 = 0;
-    let ioff = gu(IOFF);
+    let ioff = IOFF.get();
     let hr = if ioff.wrapping_add(num_indices as u32) > IB_INDICES {
-        su(IOFF, 0);
+        IOFF.set(0);
         buf_lock(ib, 0, bytes, GPtr::from_raw(&mut idata), 0x2800)
     } else {
         buf_lock(ib, ioff.wrapping_mul(2), bytes, GPtr::from_raw(&mut idata), 0x1800)
@@ -338,16 +344,16 @@ pub fn im2d_render_indexed_primitive(ty: u32, verts: GPtr<u8>, num_verts: i32, i
         for k in 0..bytes as isize {
             wr::<u8>(dst, k, rd::<u8>(src, k));
         }
-        let _ = buf_unlock(p8(gu(IB)));
+        let _ = buf_unlock(p8(IB.get()));
         set_render_states_call();
-        set_indices(gu(IB));
-        let hr = dev_draw_indexed_primitive(device(), prim(ty), gu(VOFF), 0, num_verts as u32, gu(IOFF), count);
-        su(IOFF, gu(IOFF).wrapping_add(num_indices as u32));
+        set_indices(IB.get());
+        let hr = dev_draw_indexed_primitive(device(), prim(ty), VOFF.get(), 0, num_verts as u32, IOFF.get(), count);
+        IOFF.set(IOFF.get().wrapping_add(num_indices as u32));
         hr
     } else {
         hr
     };
-    su(VOFF, gu(VOFF).wrapping_add(num_verts as u32));
+    VOFF.set(VOFF.get().wrapping_add(num_verts as u32));
     (hr >= 0) as u32
 }
 
@@ -363,4 +369,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = IM2D_GLOBALS;

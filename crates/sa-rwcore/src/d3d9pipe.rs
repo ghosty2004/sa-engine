@@ -13,12 +13,15 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::view::View;
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, rw_globals, wr, x};
+use sa_core::view::Field;
+use sa_core::views::{RpAtomic, RpGeometry, RwLlLink, RwMatrix, RwSphere};
+
+use crate::common::{element, p8, rd, rw_globals, wr, x};
+use crate::d3d9light::ambient_saturated;
+use crate::views::{RpLight, RpLightTie, RpTie, RpWorld, RpWorldSector};
 use crate::d3d9dev::{LAST_FVF, LAST_INDEX_BUFFER, LAST_PIXEL_SHADER, LAST_VERTEX_DECLARATION, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
-/// `AmbientSaturated` (r, g, b, a f32).
-const AMB: usize = 0x8E2418;
 /// RESOURCESMODULE offset in RwGlobals (the used-entries list pointer is at +0x24).
 const RES_MODULE_OFFSET: usize = 0xC9BC58;
 
@@ -69,8 +72,6 @@ orig! {
 }
 
 use sa_core::field::gr32 as gu;
-
-use sa_core::field::gw32 as su;
 
 /// The current camera (`RwGlobals` +0).
 fn current_camera() -> GPtr<u8> {
@@ -330,64 +331,70 @@ pub fn get_render_callback(node: GPtr<u8>) -> u32 {
 /// world sphere (`(r_l + r_a)^2 > d^2`, once per light frame). `_rwD3D9LightsEnable(any, 1)`.
 #[hook(addr = 0x757400, conv = cdecl, name = "_rxD3D9AtomicDefaultLightingCallback", expect = "83 EC 08 53 55")]
 pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
-    let flags = rd::<u32>(p8(rd::<u32>(atomic, 0x18)), 8);
-    let world = rd::<u32>(rw_globals().ptr(), 4);
+    let rp_atomic = RpAtomic::from(atomic);
+    let flags = RpGeometry::from(p8(rp_atomic.geometry().bits().read())).flags().read();
+    let world = rw_globals().cur_world().bits().read();
     if flags & 0x20 == 0 || world == 0 {
         lights_enable(0, 1);
         return;
     }
+    let ambient = ambient_saturated();
     for (i, v) in [0u32, 0, 0, 0x3F80_0000].into_iter().enumerate() {
-        su(AMB + i * 4, v);
+        element::<Field<u32>>(ambient.ptr(), i).write(v);
     }
-    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
+    let world = RpWorld::from(p8(rw_globals().cur_world().bits().read()));
     let mut any: u32 = 0;
-    let end = world.byte_add(0x3C);
-    let mut link = p8(rd::<u32>(world, 0x3C));
+    let end = world.directional_light_list().link().ptr();
+    let mut link = p8(world.directional_light_list().link().next().bits().read());
     while link != end {
         let light = link.byte_add(-0x34);
-        if !light.is_null() && rd::<u8>(light, 2) & 1 != 0 {
-            if rd::<u8>(light, 1) == 1 {
+        let rp_light = RpLight::from(light);
+        if !light.is_null() && rp_light.object().object().flags().read() & 1 != 0 {
+            if rp_light.object().object().sub_type().read() == 1 {
                 if flags & 0x10 != 0 {
                     light_directional_enable(light);
                     any = 1;
                 }
             } else {
                 for k in 0..3 {
-                    let a = g::<f32>(AMB + k * 4);
-                    a.write(x(a.read()).fadd_m(rd::<f32>(light, 0x18 + k as isize * 4)).to_f32());
+                    let a = element::<Field<f32>>(ambient.ptr(), k);
+                    let c = element::<Field<f32>>(rp_light.color().ptr(), k);
+                    a.write(x(a.read()).fadd_m(c.read()).to_f32());
                 }
                 any = 1;
             }
         }
-        link = p8(rd::<u32>(link, 0));
+        link = p8(RwLlLink::from(link).next().bits().read());
     }
     set_render_state(0x8B, if any != 0 { 0xFFFF_FFFF } else { 0 });
     if flags & 0x10 != 0 {
-        let gl = rw_globals().ptr();
-        wr::<u16>(gl, 0xA, rd::<u16>(gl, 0xA).wrapping_add(1));
-        let ties_end = atomic.byte_add(0x64);
-        let mut tie = p8(rd::<u32>(atomic, 0x64));
+        let globals = rw_globals();
+        globals.light_frame().write(globals.light_frame().read().wrapping_add(1));
+        let ties_end = rp_atomic.ll_world_sectors_in_atomic().link().ptr();
+        let mut tie = p8(rp_atomic.ll_world_sectors_in_atomic().link().next().bits().read());
         while tie != ties_end {
-            let sector = p8(rd::<u32>(tie, 8));
-            let lend = sector.byte_add(0x40);
-            let mut lt = p8(rd::<u32>(sector, 0x40));
+            let sector = RpWorldSector::from(p8(RpTie::from(tie.byte_add(-0xC)).world_sector().bits().read()));
+            let lend = sector.lights_in_world_sector().link().ptr();
+            let mut lt = p8(sector.lights_in_world_sector().link().next().bits().read());
             while lt != lend {
-                let light = p8(rd::<u32>(lt, 8));
-                let frame_no = rd::<u16>(rw_globals().ptr(), 0xA);
-                if !light.is_null() && rd::<u16>(light, 0x3C) != frame_no && rd::<u8>(light, 2) & 1 != 0 {
-                    wr::<u16>(light, 0x3C, frame_no);
-                    let pos = frame_get_ltm(p8(rd::<u32>(p8(rd::<u32>(lt, 8)), 4))).byte_add(0x30);
+                let light = p8(RpLightTie::from(lt).light().bits().read());
+                let frame_no = rw_globals().light_frame().read();
+                let rp_light = RpLight::from(light);
+                if !light.is_null() && rp_light.light_frame().read() != frame_no && rp_light.object().object().flags().read() & 1 != 0 {
+                    rp_light.light_frame().write(frame_no);
+                    let tied = RpLight::from(p8(RpLightTie::from(lt).light().bits().read()));
+                    let pos = RwMatrix::from(frame_get_ltm(tied.object().object().parent().read())).pos().ptr();
                     let s = atomic_get_world_bounding_sphere(atomic);
                     let d = squared_distance(s, pos);
-                    let light = p8(rd::<u32>(lt, 8));
-                    let r = x(rd::<f32>(light, 0x14)).fadd_m(rd::<f32>(s, 0xC));
+                    let light = p8(RpLightTie::from(lt).light().bits().read());
+                    let r = x(RpLight::from(light).radius().read()).fadd_m(RwSphere::from(s).radius().read());
                     if !r.fmul(r).fcom(d).test_any(0x41) {
                         any |= light_local_enable(light);
                     }
                 }
-                lt = p8(rd::<u32>(lt, 0));
+                lt = p8(RwLlLink::from(lt).next().bits().read());
             }
-            tie = p8(rd::<u32>(tie, 0));
+            tie = p8(RwLlLink::from(tie).next().bits().read());
         }
     }
     lights_enable(any, 1);

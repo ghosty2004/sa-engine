@@ -5,9 +5,10 @@ use sa_core::abi::HookReg;
 use sa_core::field::addr32 as a32;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::view::{Field, View};
+use sa_core::views::{RwRaster, RwRgba};
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, word, wr};
+use crate::common::{element, p8, rd, word, wr};
 use crate::d3d9dev::{CURRENT_DEPTH_STENCIL, NUM_LIGHTS, RESTORE_DEVICE_CALLBACK, light_entry, render_target};
 use crate::d3d9state::device;
 use crate::d3d9sys::{
@@ -18,7 +19,7 @@ use crate::d3d9sys::{
     VIEW_TRANSFORM, WINDOW_HANDLE, adapter_information, desktop_mode, device_caps, present_parameters,
     present_parameters_word,
 };
-use crate::views::{D3dMatrix, RwCamera};
+use crate::views::{D3dMatrix, RwCamera, RwD3D9RasterExt, RxD3D9DisplayMode};
 
 orig! {
     /// `IDirect3D9::CheckDeviceMultiSampleType(adapter, type, format, windowed, samples, quality*)` (+0x2C)
@@ -122,25 +123,25 @@ orig! {
        route = "L2", hazards = "uninit-locals", recs = "grove-walk")]
 pub fn camera_end_update(_out: u32, _camera: u32, _flags: u32) -> u32 {
     let cam = p8(CURRENT_CAMERA.get());
-    let fb = p8(rd::<u32>(cam, 0x60));
-    let parent = p8(rd::<u32>(fb, 0));
+    let fb = p8(RwCamera::from(cam).frame_buffer().bits().read());
+    let parent = p8(RwRaster::from(fb).parent().bits().read());
     let ext = ext_of(parent);
-    if rd::<u32>(ext, 0x1C) == 0 && rd::<u8>(parent, 0x20) == 5 && NEED_TO_COPY_FROM_BACK_BUFFER.get() != 0 {
-        let face = rd::<u8>(ext, 9);
-        let tex = p8(rd::<u32>(ext, 0));
+    if ext.swap_chain().bits().read() == 0 && RwRaster::from(parent).kind().read() == 5 && NEED_TO_COPY_FROM_BACK_BUFFER.get() != 0 {
+        let face = ext.cube_face().read();
+        let tex = p8(ext.texture().bits().read());
         let mut surf: u32 = 0;
         if face & 0xF != 0 {
             cube_get_cube_map_surface(tex, (face >> 4) as u32, 0, GPtr::from_raw(&mut surf));
         } else {
             tex_get_surface_level(tex, 0, GPtr::from_raw(&mut surf));
         }
-        let left = rd::<i16>(fb, 0x1C) as i32;
-        let top = rd::<i16>(fb, 0x1E) as i32;
+        let left = RwRaster::from(fb).offset_x().read() as i32;
+        let top = RwRaster::from(fb).offset_y().read() as i32;
         let mut rect = [
             left as u32,
             top as u32,
-            rd::<u32>(fb, 0xC).wrapping_add(left as u32),
-            rd::<u32>(fb, 0x10).wrapping_add(top as u32),
+            (RwRaster::from(fb).width().read() as u32).wrapping_add(left as u32),
+            (RwRaster::from(fb).height().read() as u32).wrapping_add(top as u32),
         ];
         let filter = (device_caps().stretch_rect_filter_caps().read() & 0x100_0100 != 0) as u32;
         let rp: GPtr<u8> = GPtr::from_raw(rect.as_mut_ptr()).cast();
@@ -303,14 +304,14 @@ pub fn change_video_mode(mode: i32) -> u32 {
         return 1;
     }
     CURRENT_MODE_INDEX.set((mode) as u32);
-    let e = p8(DISPLAY_MODES.get().wrapping_add(m));
-    let (w, h) = (rd::<u32>(e, 0), rd::<u32>(e, 4));
+    let entry = RxD3D9DisplayMode::from(p8(DISPLAY_MODES.get().wrapping_add(m)));
+    let (w, h) = (entry.mode().width().read(), entry.mode().height().read());
     adapter_information().mode().width().write(w);
     adapter_information().mode().height().write(h);
-    adapter_information().mode().refresh_rate().write(rd::<u32>(e, 8));
-    adapter_information().mode().format().write(rd::<u32>(e, 0xC));
-    adapter_information().flags().write(rd::<u32>(e, 0x10));
-    let depth = match rd::<u32>(e, 0xC) {
+    adapter_information().mode().refresh_rate().write(entry.mode().refresh_rate().read());
+    adapter_information().mode().format().write(entry.mode().format().read());
+    adapter_information().flags().write(entry.flags().read());
+    let depth = match entry.mode().format().read() {
         0x15 | 0x16 | 0x23 => 32,
         0x17..=0x19 => 16,
         _ => 0,
@@ -339,8 +340,12 @@ pub fn change_video_mode(mode: i32) -> u32 {
 // `_rwD3D9CameraBeginUpdate`, `_rwD3D9CameraClear`, `_rwD3D9RasterShowRaster` (they replace sa-game's
 // `rw_standin.rs` stand-ins).
 
-/// RW clear flags → `D3DCLEAR` (8 dwords).
-const CLEAR_FLAGS: usize = 0x8847E0;
+sa_core::globals! {
+    list CAMERA_GLOBALS;
+    /// RW clear flags -> `D3DCLEAR`
+    static CLEAR_FLAGS @ 0x8847E0: [u32; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+}
+
 const D3DERR_DEVICELOST: i32 = 0x8876_0868u32 as i32;
 const D3DERR_DEVICENOTRESET: i32 = 0x8876_0869u32 as i32;
 const D3DERR_INVALIDCALL: i32 = 0x8876_086Cu32 as i32;
@@ -389,8 +394,8 @@ fn rcb() {
         call_restore_cb(cb);
     }
 }
-fn ext_of(r: GPtr<u8>) -> GPtr<u8> {
-    crate::raster::ext(r).ptr()
+fn ext_of(r: GPtr<u8>) -> RwD3D9RasterExt {
+    crate::raster::ext(r)
 }
 fn set_rt(s: u32) {
     if render_target(0).read() != s {
@@ -409,10 +414,10 @@ fn viewport(x: u32, y: u32, w: u32, h: u32) {
     dev_set_viewport(device(), GPtr::from_raw(vp.as_mut_ptr()));
 }
 /// The level-0 surface of a camera texture's extension (cube face from the high nibble of +9).
-fn texture_surface(e: GPtr<u8>) -> u32 {
+fn texture_surface(e: RwD3D9RasterExt) -> u32 {
     let mut s: u32 = 0;
-    let cube = rd::<u8>(e, 9);
-    let tex = p8(rd::<u32>(e, 0));
+    let cube = e.cube_face().read();
+    let tex = p8(e.texture().bits().read());
     if cube & 0xF != 0 {
         cube_get_cube_map_surface(tex, (cube >> 4) as u32, 0, GPtr::from_raw(&mut s));
     } else {
@@ -426,15 +431,16 @@ fn texture_surface(e: GPtr<u8>) -> u32 {
 /// (`RwRasterCreate(w, h, 0, ZBUFFER)`, kept when it succeeds). Returns the camera's Z raster
 /// (the new one, or NULL when the re-creation failed).
 fn swap_chain_zbuffer(camera: GPtr<u8>, w: i32, h: i32) -> u32 {
-    let z = rd::<u32>(camera, 0x64);
-    if z == 0 || rd::<u32>(p8(z), 0) != z || (w == rd::<i32>(p8(z), 0xC) && h == rd::<i32>(p8(z), 0x10)) {
+    let rw_camera = RwCamera::from(camera);
+    let z = rw_camera.z_buffer().bits().read();
+    if z == 0 || RwRaster::from(p8(z)).parent().bits().read() != z || (w == RwRaster::from(p8(z)).width().read() && h == RwRaster::from(p8(z)).height().read()) {
         return z;
     }
-    wr::<u32>(camera, 0x64, 0);
+    rw_camera.z_buffer().clear();
     raster_destroy(p8(z));
     let nz = raster_create((w as u32) as i32, (h as u32) as i32, 0, 1);
     if !nz.is_null() {
-        wr::<u32>(camera, 0x64, nz.addr() as u32);
+        rw_camera.z_buffer().bits().write(nz.addr() as u32);
     }
     nz.addr() as u32
 }
@@ -444,27 +450,28 @@ fn swap_chain_zbuffer(camera: GPtr<u8>, w: i32, h: i32) -> u32 {
 /// (`RwD3D9CameraAttachWindow`, when the frame buffer is its own parent), the swap chain's surface
 /// and the Z raster's surface (or none) as render target / depth. Returns the frame buffer.
 fn swap_chain_targets(camera: GPtr<u8>) -> Option<GPtr<u8>> {
-    let mut fb = p8(rd::<u32>(camera, 0x60));
-    let top = p8(rd::<u32>(fb, 0));
+    let rw_camera = RwCamera::from(camera);
+    let mut fb = p8(rw_camera.frame_buffer().bits().read());
+    let top = p8(RwRaster::from(fb).parent().bits().read());
     let mut e = ext_of(top);
     let mut rc = [0i32; 4];
-    get_client_rect(rd::<u32>(e, 0x20), GPtr::from_raw(rc.as_mut_ptr()).cast());
+    get_client_rect(e.window().read(), GPtr::from_raw(rc.as_mut_ptr()).cast());
     if rc[2] == 0 || rc[3] == 0 {
         return None;
     }
-    let z = if rc[2] == rd::<i32>(top, 0x28) && rc[3] == rd::<i32>(top, 0x2C) {
+    let z = if rc[2] == RwRaster::from(top).original_width().read() && rc[3] == RwRaster::from(top).original_height().read() {
         swap_chain_zbuffer(camera, rc[2], rc[3])
     } else {
         if fb == top {
-            camera_attach_window(camera, rd::<u32>(e, 0x20));
-            fb = p8(rd::<u32>(camera, 0x60));
-            e = ext_of(p8(rd::<u32>(fb, 0)));
+            camera_attach_window(camera, e.window().read());
+            fb = p8(rw_camera.frame_buffer().bits().read());
+            e = ext_of(p8(RwRaster::from(fb).parent().bits().read()));
         }
-        rd::<u32>(camera, 0x64)
+        rw_camera.z_buffer().bits().read()
     };
-    set_rt(rd::<u32>(e, 0));
+    set_rt(e.texture().bits().read());
     if z != 0 {
-        set_ds(rd::<u32>(ext_of(p8(rd::<u32>(p8(z), 0))), 0));
+        set_ds(ext_of(p8(RwRaster::from(p8(z)).parent().bits().read())).texture().bits().read());
     } else if CURRENT_DEPTH_STENCIL.get() != 0 {
         CURRENT_DEPTH_STENCIL.set(0);
         dev_set_depth_stencil_surface(device(), 0);
@@ -592,9 +599,9 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
     set_transform(3, proj.ptr());
     ACTIVE_VIEW_PROJ_TRANSFORM.set(0);
 
-    let fb0 = p8(rd::<u32>(camera, 0x60));
-    let top = p8(rd::<u32>(fb0, 0));
-    let fb = if rd::<u32>(ext_of(top), 0x1C) != 0 {
+    let fb0 = p8(cam.frame_buffer().bits().read());
+    let top = p8(RwRaster::from(fb0).parent().bits().read());
+    let fb = if ext_of(top).swap_chain().bits().read() != 0 {
         match swap_chain_targets(camera) {
             Some(fb) => fb,
             None => return 0,
@@ -603,18 +610,18 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
         if main_window_ready().is_none() {
             return 0;
         }
-        if rd::<u8>(top, 0x20) == 5 {
+        if RwRaster::from(top).kind().read() == 5 {
             let e = ext_of(top);
             let surf = texture_surface(e);
             let mut desc = [0u32; 8];
             surf_get_desc(p8(surf), GPtr::from_raw(desc.as_mut_ptr()));
             if desc[2] & 1 != 0 {
                 set_rt(surf);
-                let z = rd::<u32>(camera, 0x64);
+                let z = cam.z_buffer().bits().read();
                 if z != 0 {
-                    let zp = p8(rd::<u32>(p8(z), 0));
-                    let zt = rd::<u32>(ext_of(zp), 0);
-                    if rd::<u8>(zp, 0x20) & 7 == 1 {
+                    let zp = p8(RwRaster::from(p8(z)).parent().bits().read());
+                    let zt = ext_of(zp).texture().bits().read();
+                    if RwRaster::from(zp).kind().read() & 7 == 1 {
                         set_ds(zt);
                     } else {
                         let mut zs: u32 = 0;
@@ -639,10 +646,10 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
         fb0
     };
     viewport(
-        rd::<i16>(fb, 0x1C) as i32 as u32,
-        rd::<i16>(fb, 0x1E) as i32 as u32,
-        rd::<u32>(fb, 0xC),
-        rd::<u32>(fb, 0x10),
+        RwRaster::from(fb).offset_x().read() as i32 as u32,
+        RwRaster::from(fb).offset_y().read() as i32 as u32,
+        RwRaster::from(fb).width().read() as u32,
+        RwRaster::from(fb).height().read() as u32,
     );
     test_state()
 }
@@ -660,6 +667,7 @@ pub fn camera_begin_update(_out: u32, camera: GPtr<u8>, _flags: u32) -> u32 {
        route = "L3-only", hazards = "heap-writes",
        note = "creates a D3D9 swap chain for another window (OS effects)")]
 pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
+    let rw_camera = RwCamera::from(camera);
     if present_parameters().windowed().read() == 0 || WINDOW_HANDLE.get() == hwnd {
         return 0;
     }
@@ -693,21 +701,21 @@ pub fn camera_attach_window(camera: GPtr<u8>, hwnd: u32) -> u32 {
     let fmt = desc[0] as usize;
     let fb = raster_create(w, h, 0, 0x82);
     if !fb.is_null() {
-        wr::<i32>(fb, 0xC, w);
-        wr::<i32>(fb, 0x10, h);
-        wr::<u32>(fb, 0x14, pixel_format(fmt as u32).depth().read() as u32);
-        wr::<u8>(fb, 0x23, pixel_format(fmt as u32).c_format().read());
+        RwRaster::from(fb).width().write(w);
+        RwRaster::from(fb).height().write(h);
+        RwRaster::from(fb).depth().write((pixel_format(fmt as u32).depth().read() as u32) as i32);
+        RwRaster::from(fb).format().write(pixel_format(fmt as u32).c_format().read());
         let e = ext_of(fb);
-        wr::<u32>(e, 0, surf);
-        wr::<u8>(e, 8, pixel_format(fmt as u32).alpha().read());
-        wr::<u32>(e, 0x18, desc[0]);
-        wr::<u32>(e, 0x20, hwnd);
-        wr::<u32>(e, 0x1C, sc);
-        wr::<u32>(camera, 0x60, fb.addr() as u32);
+        e.texture().bits().write(surf);
+        e.alpha().write(pixel_format(fmt as u32).alpha().read());
+        e.d3d_format().write(desc[0]);
+        e.window().write(hwnd);
+        e.swap_chain().bits().write(sc);
+        rw_camera.frame_buffer().bits().write(fb.addr() as u32);
     }
     let z = raster_create(w, h, 0, 1);
     if !z.is_null() {
-        wr::<u32>(camera, 0x64, z.addr() as u32);
+        rw_camera.z_buffer().bits().write(z.addr() as u32);
     }
     release(p8(surf));
     1
@@ -769,21 +777,23 @@ pub fn test_state() -> u32 {
        route = "L2", hazards = "none", recs = "boot,menus-hud",
        note = "device reset / window paths need OS effects (L3)")]
 pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
+    let rw_camera = RwCamera::from(camera);
+    let rw_rgba = RwRgba::from(color);
     let mut c: u32 = 0;
     let image = flags & 1;
     if image != 0 {
-        c = ((rd::<u8>(color, 3) as u32) << 24)
-            | ((rd::<u8>(color, 0) as u32) << 16)
-            | ((rd::<u8>(color, 1) as u32) << 8)
-            | rd::<u8>(color, 2) as u32;
+        c = ((rw_rgba.alpha().read() as u32) << 24)
+            | ((rw_rgba.red().read() as u32) << 16)
+            | ((rw_rgba.green().read() as u32) << 8)
+            | rw_rgba.blue().read() as u32;
     }
     let stencil = || STENCIL_CLEAR_VALUE.get();
-    let table = |f: u32| g::<u32>(CLEAR_FLAGS + 4 * f as usize).read();
-    let fb0 = p8(rd::<u32>(camera, 0x60));
-    let top = p8(rd::<u32>(fb0, 0));
-    if rd::<u32>(ext_of(top), 0x1C) != 0 {
+    let table = |f: u32| element::<Field<u32>>(CLEAR_FLAGS.ptr().cast(), f as usize).read();
+    let fb0 = p8(rw_camera.frame_buffer().bits().read());
+    let top = p8(RwRaster::from(fb0).parent().bits().read());
+    if ext_of(top).swap_chain().bits().read() != 0 {
         let Some(fb) = swap_chain_targets(camera) else { return 0 };
-        viewport(0, 0, rd::<u32>(fb, 0xC), rd::<u32>(fb, 0x10));
+        viewport(0, 0, RwRaster::from(fb).width().read() as u32, RwRaster::from(fb).height().read() as u32);
         dev_clear(device(), 0, 0, table(flags), c, 1.0, stencil());
         return 1;
     }
@@ -793,24 +803,24 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
     let fb = fb0;
     let vp = || {
         viewport(
-            rd::<i16>(fb, 0x1C) as i32 as u32,
-            rd::<i16>(fb, 0x1E) as i32 as u32,
-            rd::<u32>(fb, 0xC),
-            rd::<u32>(fb, 0x10),
+            RwRaster::from(fb).offset_x().read() as i32 as u32,
+            RwRaster::from(fb).offset_y().read() as i32 as u32,
+            RwRaster::from(fb).width().read() as u32,
+            RwRaster::from(fb).height().read() as u32,
         )
     };
-    if rd::<u8>(top, 0x20) == 5 {
+    if RwRaster::from(top).kind().read() == 5 {
         let e = ext_of(top);
         let surf = texture_surface(e);
         let mut desc = [0u32; 8];
         surf_get_desc(p8(surf), GPtr::from_raw(desc.as_mut_ptr()));
         let status: i32 = if desc[2] & 1 != 0 {
             set_rt(surf);
-            let z = rd::<u32>(camera, 0x64);
+            let z = rw_camera.z_buffer().bits().read();
             if z != 0 {
-                let zp = p8(rd::<u32>(p8(z), 0));
-                let zt = rd::<u32>(ext_of(zp), 0);
-                if rd::<u8>(zp, 0x20) & 7 == 1 {
+                let zp = p8(RwRaster::from(p8(z)).parent().bits().read());
+                let zt = ext_of(zp).texture().bits().read();
+                if RwRaster::from(zp).kind().read() & 7 == 1 {
                     set_ds(zt);
                 } else {
                     let mut zs: u32 = 0;
@@ -828,18 +838,18 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
         };
         vp();
         let mut cfl = table(flags);
-        if cfl & 6 != 0 && rd::<u32>(camera, 0x64) == 0 {
+        if cfl & 6 != 0 && !rw_camera.z_buffer().is_some() {
             cfl &= !6;
         }
         dev_clear(device(), 0, 0, cfl, c, 1.0, stencil());
         if status < 0 {
-            let x = rd::<i16>(fb, 0x1C) as i32;
-            let y = rd::<i16>(fb, 0x1E) as i32;
+            let x = RwRaster::from(fb).offset_x().read() as i32;
+            let y = RwRaster::from(fb).offset_y().read() as i32;
             let mut rect = [
                 x as u32,
                 y as u32,
-                rd::<u32>(fb, 0xC).wrapping_add(x as u32),
-                rd::<u32>(fb, 0x10).wrapping_add(y as u32),
+                (RwRaster::from(fb).width().read() as u32).wrapping_add(x as u32),
+                (RwRaster::from(fb).height().read() as u32).wrapping_add(y as u32),
             ];
             let filter = (device_caps().stretch_rect_filter_caps().read() & 0x100_0100 != 0) as u32;
             let rp: GPtr<u8> = GPtr::from_raw(rect.as_mut_ptr()).cast();
@@ -872,6 +882,7 @@ pub fn camera_clear(camera: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
        route = "L3-only", hazards = "none", recs = "boot,menus-hud",
        note = "presents the frame (OS effect)")]
 pub fn raster_show_raster(raster: GPtr<u8>, _dev: u32, flags: u32) -> u32 {
+    let rw_raster = RwRaster::from(raster);
     if INSIDE_SCENE.get() != 0 {
         dev_end_scene(device());
         INSIDE_SCENE.set(0);
@@ -896,7 +907,7 @@ pub fn raster_show_raster(raster: GPtr<u8>, _dev: u32, flags: u32) -> u32 {
         after_reset();
         rcb();
     }
-    let sc = rd::<u32>(ext_of(p8(rd::<u32>(raster, 0))), 0x1C);
+    let sc = ext_of(p8(rw_raster.parent().bits().read())).swap_chain().bits().read();
     let mut hr = if sc != 0 {
         swap_chain_present(p8(sc), 0, 0, 0, 0, 0)
     } else {
@@ -928,4 +939,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = CAMERA_GLOBALS;

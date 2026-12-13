@@ -21,76 +21,84 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::shared_globals::RW_D3D9_DEVICE;
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, word, x};
+use sa_core::mem::Global;
+use sa_core::rdata;
+use sa_core::view::{Field, View};
+use sa_core::views::{RwSurfaceProperties, RwTexture};
+
+use crate::common::{element, g, p8, rd, word, x};
+use crate::d3d9light::ambient_saturated;
 use crate::d3d9sys::{CURRENT_CAMERA, device_caps};
-use crate::views::{RwD3D9Palette, RwD3D9RasterExt};
-use sa_core::view::Field;
-
-const RS: u32 = 0xC991D0;
-const RS_DEV: u32 = 0xC98E88;
-const RS_LIST: u32 = 0xC98B40;
-const RS_COUNT: usize = 0xC9A5EC;
-const TSS: u32 = 0xC980F8;
-const TSS_DEV: u32 = 0xC99860;
-const TSS_LIST: u32 = 0xC99C80;
-const TSS_COUNT: usize = 0xC9A5F0;
-const SAMP: u32 = 0xC98938;
-const MATERIAL: usize = 0xC98AF8;
-const MATERIAL_STAGING: usize = 0x8E2538;
-/// Per-stage RW texture state (0x18 bytes per stage).
-const STAGE: u32 = 0xC9A508;
-
-// RW mirrors.
-const M_ZWRITE: usize = 0xC9A4C0;
-const M_ZTEST: usize = 0xC9A4C4;
-const M_STENCIL_ENABLE: usize = 0xC9A4C8;
-const M_STENCIL_FAIL: usize = 0xC9A4CC;
-const M_STENCIL_ZFAIL: usize = 0xC9A4D0;
-const M_STENCIL_PASS: usize = 0xC9A4D4;
-const M_STENCIL_FUNC: usize = 0xC9A4D8;
-const M_STENCIL_REF: usize = 0xC9A4DC;
-const M_STENCIL_MASK: usize = 0xC9A4E0;
-const M_STENCIL_WMASK: usize = 0xC9A4E4;
-const M_VERTEX_ALPHA: usize = 0xC9A4E8;
-const M_TEXTURE_ALPHA: usize = 0xC9A4EC;
-const M_CULL: usize = 0xC9A4F0;
-const M_FOG_ENABLE: usize = 0xC9A4F4;
-const M_FOG_TYPE: usize = 0xC9A4F8;
-const M_FOG_DENSITY: usize = 0xC9A4FC;
-const M_FOG_COLOR: usize = 0xC9A500;
-const M_SHADE: usize = 0xC9A504;
-const M_SRC_BLEND: usize = 0xC9A5C8;
-const M_DEST_BLEND: usize = 0xC9A5CC;
-const M_ALPHA_FUNC: usize = 0xC9A5D0;
-const M_ALPHA_TEST_WANTED: usize = 0xC9A5D4;
+use crate::views::{D3dMaterial9, RwCamera, RwD3D9Palette, RwD3D9RasterExt, RwD3D9StageState};
 
 sa_core::globals! {
     list STATE_GLOBALS;
+    /// Texture-stage states as (wanted value, queued) pairs, 33 per stage
+    static TEXTURE_STAGE_STATES @ 0xC980F8: [u32; 0x210] = [0; 0x210];
+    /// Sampler states as last sent, 14 per stage
+    static SAMPLER_STATES @ 0xC98938: [u32; 0x70] = [0; 0x70];
+    /// The D3DMATERIAL9 as last sent
+    static MATERIAL_CACHE @ 0xC98AF8: [u32; 17] = [0; 17];
+    /// The queued render states
+    static RENDER_STATE_QUEUE @ 0xC98B40: [u32; 0xD2] = [0; 0xD2];
+    /// Render states as last sent
+    static DEVICE_RENDER_STATES @ 0xC98E88: [u32; 0xD2] = [0; 0xD2];
+    /// Render states as (wanted value, queued) pairs
+    static RENDER_STATES @ 0xC991D0: [u32; 0x1A4] = [0; 0x1A4];
+    /// Texture-stage states as last sent
+    static DEVICE_TEXTURE_STAGE_STATES @ 0xC99860: [u32; 0x108] = [0; 0x108];
+    /// The queued texture-stage states as (stage, type) pairs
+    static TEXTURE_STAGE_STATE_QUEUE @ 0xC99C80: [u32; 0x210] = [0; 0x210];
+    static RW_ZWRITE @ 0xC9A4C0: u32 = 0;
+    static RW_ZTEST @ 0xC9A4C4: u32 = 0;
+    static RW_STENCIL_ENABLE @ 0xC9A4C8: u32 = 0;
+    static RW_STENCIL_FAIL @ 0xC9A4CC: u32 = 0;
+    static RW_STENCIL_ZFAIL @ 0xC9A4D0: u32 = 0;
+    static RW_STENCIL_PASS @ 0xC9A4D4: u32 = 0;
+    static RW_STENCIL_FUNC @ 0xC9A4D8: u32 = 0;
+    static RW_STENCIL_REF @ 0xC9A4DC: u32 = 0;
+    static RW_STENCIL_MASK @ 0xC9A4E0: u32 = 0;
+    static RW_STENCIL_WMASK @ 0xC9A4E4: u32 = 0;
+    static RW_VERTEX_ALPHA @ 0xC9A4E8: u32 = 0;
+    static RW_TEXTURE_ALPHA @ 0xC9A4EC: u32 = 0;
+    static RW_CULL @ 0xC9A4F0: u32 = 0;
+    static RW_FOG_ENABLE @ 0xC9A4F4: u32 = 0;
+    static RW_FOG_TYPE @ 0xC9A4F8: u32 = 0;
+    static RW_FOG_DENSITY @ 0xC9A4FC: u32 = 0;
+    static RW_FOG_COLOR @ 0xC9A500: u32 = 0;
+    static RW_SHADE @ 0xC9A504: u32 = 0;
+    /// The RW texture state of each of the 8 stages
+    static STAGE_STATES @ 0xC9A508: [u32; 48] = [0; 48];
+    static RW_SRC_BLEND @ 0xC9A5C8: u32 = 0;
+    static RW_DEST_BLEND @ 0xC9A5CC: u32 = 0;
+    static RW_ALPHA_FUNC @ 0xC9A5D0: u32 = 0;
+    static RW_ALPHA_TEST_WANTED @ 0xC9A5D4: u32 = 0;
+    /// The surface-properties key of the last `RwD3D9SetSurfaceProperties`: ambient light rgb, flags,
+    /// colour, diffuse and ambient
+    static KEY_AMBIENT_LIGHT @ 0xC9A5D8: [u32; 3] = [0; 3];
     /// The RpAnisot plugin's offset in `RwTexture` (`_rwD3D9SetMaxAnisotropy`)
     static ANISOT_PLUGIN_OFFSET @ 0xC9A5E8: u32 = 0;
+    static RENDER_STATE_QUEUE_COUNT @ 0xC9A5EC: u32 = 0;
+    static TEXTURE_STAGE_STATE_QUEUE_COUNT @ 0xC9A5F0: u32 = 0;
+    static KEY_FLAGS @ 0xC9A5F4: u32 = 0;
+    static KEY_COLOR @ 0xC9A5F8: u32 = 0;
+    static KEY_DIFFUSE @ 0xC9A5FC: u32 = 0;
+    static KEY_AMBIENT @ 0xC9A600: u32 = 0;
+    /// The D3DMATERIAL9 `RwD3D9SetSurfaceProperties` builds
+    static MATERIAL @ 0x8E2538: [u32; 17] = [
+        0, 0, 0, 0x3F80_0000, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0x3F80_0000, 0,
+    ];
+    /// RW to D3D mappings: shade modes, fog modes, blend factors, texture addressing, (min/mag, mip)
+    /// filter pairs, cull modes, stencil operations and compare functions
+    static SHADE_MODES @ 0x8848F0: [u32; 3] = [0, 1, 2];
+    static FOG_MODES @ 0x8848FC: [u32; 4] = [0, 3, 1, 2];
+    static BLEND_FACTORS @ 0x88490C: [u32; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    static ADDRESS_MODES @ 0x88493C: [u32; 5] = [0, 1, 2, 3, 4];
+    static FILTER_MODES @ 0x884950: [u32; 16] = [0, 0, 1, 0, 2, 0, 1, 1, 2, 1, 1, 2, 2, 2, 3, 2];
+    static CULL_MODES @ 0x884990: [u32; 4] = [0, 1, 2, 3];
+    static STENCIL_OPS @ 0x8849A0: [u32; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    static COMPARE_FUNCS @ 0x8849C4: [u32; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 }
-
-// Surface-properties key.
-const KEY_FLAGS: usize = 0xC9A5F4;
-const KEY_COLOR: usize = 0xC9A5F8;
-const KEY_DIFFUSE: usize = 0xC9A5FC;
-const KEY_AMBIENT: usize = 0xC9A600;
-const KEY_AMB_LIGHT: usize = 0xC9A5D8;
-/// `AmbientSaturated` (r, g, b f32), written by the light code.
-const AMB_LIGHT: usize = 0x8E2418;
-/// `1/255` (f32).
-const K_1_255: usize = 0x859A3C;
-
-// Mapping tables (u32, `.rdata`).
-const T_STENCIL_OP: u32 = 0x8849A0;
-const T_CMP: u32 = 0x8849C4;
-const T_SHADE: u32 = 0x8848F0;
-const T_CULL: u32 = 0x884990;
-const T_BLEND: u32 = 0x88490C;
-const T_ADDRESS: u32 = 0x88493C;
-const T_FOG: u32 = 0x8848FC;
-/// Filter pairs `(min/mag, mip)`.
-const T_FILTER: u32 = 0x884950;
 
 pub use crate::bindings::set_texture_internal as set_texture_internal_call;
 pub use crate::bindings::set_render_state as set_render_state_call;
@@ -150,24 +158,20 @@ fn cell(base: u32, index: u32, scale: u32) -> GPtr<u32> {
     g::<u32>(base.wrapping_add(index.wrapping_mul(scale)) as usize)
 }
 
-use sa_core::field::gr32 as gu;
-
-use sa_core::field::gw32 as su;
-
 /// `rs[s].value`.
 pub fn rs_value(s: u32) -> GPtr<u32> {
-    cell(RS, s, 8)
+    cell(RENDER_STATES.addr(), s, 8)
 }
 
 fn rs_queued(s: u32) -> GPtr<u32> {
-    cell(RS + 4, s, 8)
+    cell(RENDER_STATES.addr() + 4, s, 8)
 }
 
 /// `rsList[count++] = s` (the count re-read from memory).
 fn rs_append(s: u32) {
-    let n = gu(RS_COUNT);
-    cell(RS_LIST, n, 4).write(s);
-    su(RS_COUNT, n.wrapping_add(1));
+    let n = RENDER_STATE_QUEUE_COUNT.get();
+    cell(RENDER_STATE_QUEUE.addr(), n, 4).write(s);
+    RENDER_STATE_QUEUE_COUNT.set(n.wrapping_add(1));
 }
 
 /// Marks `s` queued (if it is not) without touching its value.
@@ -191,16 +195,16 @@ fn rs_set(s: u32, v: u32) {
     }
 }
 
-fn table(t: u32, i: u32) -> u32 {
-    cell(t, i, 4).read()
+fn table<const N: usize>(t: &Global<[u32; N]>, i: u32) -> u32 {
+    cell(t.addr(), i, 4).read()
 }
 
 fn samp(stage: u32, ty: u32) -> GPtr<u32> {
-    cell(SAMP, stage.wrapping_mul(14).wrapping_add(ty), 4)
+    cell(SAMPLER_STATES.addr(), stage.wrapping_mul(14).wrapping_add(ty), 4)
 }
 
-fn stage_field(stage: u32, off: u32) -> GPtr<u32> {
-    g::<u32>(STAGE.wrapping_add(stage.wrapping_mul(0x18)).wrapping_add(off) as usize)
+fn stage_state(stage: u32) -> RwD3D9StageState {
+    element(STAGE_STATES.ptr().cast(), stage as usize)
 }
 
 /// A direct `SetSamplerState` with the cache cell updated first (no compare).
@@ -214,43 +218,43 @@ fn sampler_direct(stage: u32, ty: u32, v: u32) {
 /// on every pass and cleared at the end.
 #[hook(addr = 0x7FC200, conv = cdecl, name = "_rwD3D9RenderStateFlushCache", expect = "A1 EC A5 C9 00 53")]
 pub fn flush_cache() {
-    if gu(RS_COUNT) != 0 {
+    if RENDER_STATE_QUEUE_COUNT.get() != 0 {
         let mut i = 0u32;
         loop {
-            let s = cell(RS_LIST, i, 4).read();
+            let s = cell(RENDER_STATE_QUEUE.addr(), i, 4).read();
             let v = rs_value(s).read();
-            let dev_v = cell(RS_DEV, s, 4);
+            let dev_v = cell(DEVICE_RENDER_STATES.addr(), s, 4);
             rs_queued(s).write(0);
             if dev_v.read() != v {
                 dev_v.write(v);
                 dev_set_render_state(device(), s, v);
             }
             i = i.wrapping_add(1);
-            if i >= gu(RS_COUNT) {
+            if i >= RENDER_STATE_QUEUE_COUNT.get() {
                 break;
             }
         }
-        su(RS_COUNT, 0);
+        RENDER_STATE_QUEUE_COUNT.set(0);
     }
-    if gu(TSS_COUNT) != 0 {
+    if TEXTURE_STAGE_STATE_QUEUE_COUNT.get() != 0 {
         let mut i = 0u32;
         loop {
-            let stage = cell(TSS_LIST, i, 8).read();
-            let ty = cell(TSS_LIST + 4, i, 8).read();
+            let stage = cell(TEXTURE_STAGE_STATE_QUEUE.addr(), i, 8).read();
+            let ty = cell(TEXTURE_STAGE_STATE_QUEUE.addr() + 4, i, 8).read();
             let idx = stage.wrapping_mul(33).wrapping_add(ty);
-            let v = cell(TSS, idx, 8).read();
-            let dev_v = cell(TSS_DEV, idx, 4);
-            cell(TSS + 4, idx, 8).write(0);
+            let v = cell(TEXTURE_STAGE_STATES.addr(), idx, 8).read();
+            let dev_v = cell(DEVICE_TEXTURE_STAGE_STATES.addr(), idx, 4);
+            cell(TEXTURE_STAGE_STATES.addr() + 4, idx, 8).write(0);
             if dev_v.read() != v {
                 dev_v.write(v);
                 dev_set_texture_stage_state(device(), stage, ty, v);
             }
             i = i.wrapping_add(1);
-            if i >= gu(TSS_COUNT) {
+            if i >= TEXTURE_STAGE_STATE_QUEUE_COUNT.get() {
                 break;
             }
         }
-        su(TSS_COUNT, 0);
+        TEXTURE_STAGE_STATE_QUEUE_COUNT.set(0);
     }
 }
 
@@ -275,16 +279,16 @@ pub fn get_render_state(state: u32, out: GPtr<u32>) {
 #[hook(addr = 0x7FC340, conv = cdecl, name = "RwD3D9SetTextureStageState", expect = "8B 4C 24 04 8B 54 24 08")]
 pub fn set_texture_stage_state(stage: u32, ty: u32, value: u32) {
     let idx = stage.wrapping_mul(33).wrapping_add(ty);
-    let v = cell(TSS, idx, 8);
+    let v = cell(TEXTURE_STAGE_STATES.addr(), idx, 8);
     if v.read() != value {
         v.write(value);
-        let q = cell(TSS + 4, idx, 8);
+        let q = cell(TEXTURE_STAGE_STATES.addr() + 4, idx, 8);
         if q.read() == 0 {
             q.write(1);
-            let n = gu(TSS_COUNT);
-            cell(TSS_LIST, n, 8).write(stage);
-            cell(TSS_LIST + 4, n, 8).write(ty);
-            su(TSS_COUNT, n.wrapping_add(1));
+            let n = TEXTURE_STAGE_STATE_QUEUE_COUNT.get();
+            cell(TEXTURE_STAGE_STATE_QUEUE.addr(), n, 8).write(stage);
+            cell(TEXTURE_STAGE_STATE_QUEUE.addr() + 4, n, 8).write(ty);
+            TEXTURE_STAGE_STATE_QUEUE_COUNT.set(n.wrapping_add(1));
         }
     }
 }
@@ -292,7 +296,7 @@ pub fn set_texture_stage_state(stage: u32, ty: u32, value: u32) {
 /// `RwD3D9GetTextureStageState` (0x7FC3A0).
 #[hook(addr = 0x7FC3A0, conv = cdecl, name = "RwD3D9GetTextureStageState", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn get_texture_stage_state(stage: u32, ty: u32, out: GPtr<u32>) {
-    out.write(cell(TSS, stage.wrapping_mul(33).wrapping_add(ty), 8).read());
+    out.write(cell(TEXTURE_STAGE_STATES.addr(), stage.wrapping_mul(33).wrapping_add(ty), 8).read());
 }
 
 /// `RwD3D9SetSamplerState` (0x7FC3C0): immediate when the cached value changes.
@@ -315,14 +319,14 @@ pub fn get_sampler_state(stage: u32, ty: u32, out: GPtr<u32>) {
 /// clear the surface key's flags word and `SetMaterial(m)`; returns `hr >= 0`.
 #[hook(addr = 0x7FC430, conv = cdecl, name = "RwD3D9SetMaterial", expect = "8B 54 24 04 53 B9 F8 8A C9 00")]
 pub fn set_material(m: GPtr<u8>) -> u32 {
-    let cache = p8(MATERIAL as u32);
+    let cache = MATERIAL_CACHE.ptr().cast();
     if (0..0x11).all(|i| rd::<u32>(cache, i * 4) == rd::<u32>(m, i * 4)) {
         return 1;
     }
     for i in 0..0x11 {
         crate::common::wr::<u32>(cache, i * 4, rd::<u32>(m, i * 4));
     }
-    su(KEY_FLAGS, 0);
+    KEY_FLAGS.set(0);
     (dev_set_material(device(), m) >= 0) as u32
 }
 
@@ -337,41 +341,49 @@ fn fild_u8(b: u8) -> sa_math::x87::X87 {
     sa_math::x87::X87::from_i32(b as i32)
 }
 
+fn material() -> D3dMaterial9 {
+    MATERIAL.place()
+}
+
 /// `RwD3D9SetSurfaceProperties` (0x7FC4D0). Key = (diffuse, ambient, colour dword, flags & 0x48, ambient
 /// light rgb), all integer compares. Builds the D3DMATERIAL9 at 0x8E2538 (only the words the original
 /// writes), queues AMBIENT / COLORVERTEX / AMBIENTMATERIALSOURCE / EMISSIVEMATERIALSOURCE, copies the
 /// material to the cache and calls `SetMaterial(0x8E2538)`; returns `hr >= 0`.
 #[hook(addr = 0x7FC4D0, conv = cdecl, name = "RwD3D9SetSurfaceProperties", expect = "8B 4C 24 04 8B 54 24 0C")]
 pub fn set_surface_properties(sp: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 {
+    let sp = RwSurfaceProperties::from(sp);
+    let colour = color.cast::<u32>();
     let f = flags & 0x48;
-    let key_same = gu(KEY_DIFFUSE) == rd::<u32>(sp, 8)
-        && gu(KEY_AMBIENT) == rd::<u32>(sp, 0)
-        && gu(KEY_COLOR) == rd::<u32>(color, 0)
-        && gu(KEY_FLAGS) == f
-        && gu(KEY_AMB_LIGHT) == gu(AMB_LIGHT)
-        && gu(KEY_AMB_LIGHT + 4) == gu(AMB_LIGHT + 4)
-        && gu(KEY_AMB_LIGHT + 8) == gu(AMB_LIGHT + 8);
+    let key_light = |i| element::<Field<u32>>(KEY_AMBIENT_LIGHT.ptr().cast(), i);
+    let light_word = |i| element::<Field<u32>>(ambient_saturated().ptr(), i);
+    let key_same = KEY_DIFFUSE.get() == sp.diffuse().bits().read()
+        && KEY_AMBIENT.get() == sp.ambient().bits().read()
+        && KEY_COLOR.get() == colour.read()
+        && KEY_FLAGS.get() == f
+        && key_light(0).read() == light_word(0).read()
+        && key_light(1).read() == light_word(1).read()
+        && key_light(2).read() == light_word(2).read();
     if key_same {
         return 1;
     }
-    su(KEY_DIFFUSE, rd::<u32>(sp, 8));
-    su(KEY_AMBIENT, rd::<u32>(sp, 0));
-    su(KEY_COLOR, rd::<u32>(color, 0));
-    su(KEY_AMB_LIGHT, gu(AMB_LIGHT));
-    su(KEY_AMB_LIGHT + 4, gu(AMB_LIGHT + 4));
-    su(KEY_FLAGS, f);
-    su(KEY_AMB_LIGHT + 8, gu(AMB_LIGHT + 8));
-    let mat = |off: usize| g::<f32>(MATERIAL_STAGING + off);
-    let amb_light = |i: usize| g::<f32>(AMB_LIGHT + i * 4).read();
-    let c = |i: isize| rd::<u8>(color, i);
-    if f & 0x40 != 0 && rd::<u32>(color, 0) != 0xFFFF_FFFF {
-        let k = g::<f32>(K_1_255).read();
-        let s = x(rd::<f32>(sp, 8)).fmul_m(k);
-        mat(0).write(fild_u8(c(0)).fmul(s).to_f32());
-        mat(4).write(fild_u8(c(1)).fmul(s).to_f32());
-        mat(8).write(fild_u8(c(2)).fmul(s).to_f32());
-        mat(0xC).write(fild_u8(c(3)).fmul_m(k).to_f32());
-        let amb = x(rd::<f32>(sp, 0)).fmul_m(k);
+    KEY_DIFFUSE.set(sp.diffuse().bits().read());
+    KEY_AMBIENT.set(sp.ambient().bits().read());
+    KEY_COLOR.set(colour.read());
+    key_light(0).write(light_word(0).read());
+    key_light(1).write(light_word(1).read());
+    KEY_FLAGS.set(f);
+    key_light(2).write(light_word(2).read());
+    let m = material();
+    let amb_light = |i| element::<Field<f32>>(ambient_saturated().ptr(), i).read();
+    let c = |i: usize| color.byte_add(i as isize).read();
+    if f & 0x40 != 0 && colour.read() != 0xFFFF_FFFF {
+        let k = rdata::ONE_OVER_255.get();
+        let s = x(sp.diffuse().read()).fmul_m(k);
+        m.diffuse().r().write(fild_u8(c(0)).fmul(s).to_f32());
+        m.diffuse().g().write(fild_u8(c(1)).fmul(s).to_f32());
+        m.diffuse().b().write(fild_u8(c(2)).fmul(s).to_f32());
+        m.diffuse().a().write(fild_u8(c(3)).fmul_m(k).to_f32());
+        let amb = x(sp.ambient().read()).fmul_m(k);
         if f & 8 != 0 {
             let d3dcolor =
                 ((c(3) as u32) << 24) | ((c(0) as u32) << 16) | ((c(1) as u32) << 8) | c(2) as u32;
@@ -379,12 +391,12 @@ pub fn set_surface_properties(sp: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 
             rs_set(0x8D, 1);
             rs_set(0x93, 1);
             rs_set(0x94, 0);
-            mat(0x10).write(0.0);
-            mat(0x14).write(0.0);
-            mat(0x18).write(0.0);
+            m.ambient().r().write(0.0);
+            m.ambient().g().write(0.0);
+            m.ambient().b().write(0.0);
             for i in 0..3 {
-                let v = fild_u8(c(i as isize)).fmul_m(amb_light(i)).fmul(amb).to_f32();
-                mat(0x30 + i * 4).write(v);
+                let v = fild_u8(c(i)).fmul_m(amb_light(i)).fmul(amb).to_f32();
+                element::<Field<f32>>(m.emissive().ptr(), i).write(v);
             }
         } else {
             rs_set(0x8B, 0xFFFF_FFFF);
@@ -392,22 +404,22 @@ pub fn set_surface_properties(sp: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 
             rs_set(0x93, 0);
             rs_set(0x94, 0);
             for i in 0..2 {
-                let v = fild_u8(c(i as isize)).fmul_m(amb_light(i)).fmul(amb).to_f32();
-                mat(0x10 + i * 4).write(v);
+                let v = fild_u8(c(i)).fmul_m(amb_light(i)).fmul(amb).to_f32();
+                element::<Field<f32>>(m.ambient().ptr(), i).write(v);
             }
-            mat(0x30).write(0.0);
-            mat(0x34).write(0.0);
+            m.emissive().r().write(0.0);
+            m.emissive().g().write(0.0);
             let b = fild_u8(c(2));
-            mat(0x38).write(0.0);
-            mat(0x18).write(b.fmul_m(amb_light(2)).fmul(amb).to_f32());
+            m.emissive().b().write(0.0);
+            m.ambient().b().write(b.fmul_m(amb_light(2)).fmul(amb).to_f32());
         }
     } else {
         // fld / fst: a signalling NaN is stored quieted.
-        let d = x(rd::<f32>(sp, 8)).to_f32();
-        mat(0).write(d);
-        mat(4).write(d);
-        mat(8).write(d);
-        g::<u32>(MATERIAL_STAGING + 0xC).write(0x3F80_0000);
+        let d = x(sp.diffuse().read()).to_f32();
+        m.diffuse().r().write(d);
+        m.diffuse().g().write(d);
+        m.diffuse().b().write(d);
+        m.diffuse().a().bits().write(0x3F80_0000);
         rs_set(0x8B, 0xFFFF_FFFF);
         rs_set(0x93, 0);
         if f & 8 != 0 {
@@ -416,25 +428,25 @@ pub fn set_surface_properties(sp: GPtr<u8>, color: GPtr<u8>, flags: u32) -> u32 
         } else {
             rs_set(0x8D, 0);
             rs_set(0x94, 0);
-            mat(0x30).write(0.0);
-            mat(0x34).write(0.0);
-            mat(0x38).write(0.0);
+            m.emissive().r().write(0.0);
+            m.emissive().g().write(0.0);
+            m.emissive().b().write(0.0);
         }
-        if rd::<u32>(sp, 0) != 0x3F80_0000 {
-            let a = rd::<f32>(sp, 0);
+        if sp.ambient().bits().read() != 0x3F80_0000 {
+            let a = sp.ambient().read();
             for i in 0..3 {
-                mat(0x10 + i * 4).write(x(amb_light(i)).fmul_m(a).to_f32());
+                element::<Field<f32>>(m.ambient().ptr(), i).write(x(amb_light(i)).fmul_m(a).to_f32());
             }
         } else {
             for i in 0..3 {
-                g::<u32>(MATERIAL_STAGING + 0x10 + i * 4).write(gu(AMB_LIGHT + i * 4));
+                element::<Field<u32>>(m.ambient().ptr(), i).write(light_word(i).read());
             }
         }
     }
     for i in 0..0x11 {
-        g::<u32>(MATERIAL + i * 4).write(gu(MATERIAL_STAGING + i * 4));
+        cell(MATERIAL_CACHE.addr(), i, 4).write(cell(MATERIAL.addr(), i, 4).read());
     }
-    (dev_set_material(device(), p8(MATERIAL_STAGING as u32)) >= 0) as u32
+    (dev_set_material(device(), m.ptr()) >= 0) as u32
 }
 
 pub use crate::bindings::flush_cache as flush_cache_call;
@@ -449,37 +461,37 @@ orig! {
 /// texture-stage states -1 (both), samplers -1, material and surface key 0, both lists empty.
 fn wipe_caches() {
     for i in 0..0xD2u32 {
-        cell(RS_DEV, i, 4).write(0xFFFF_FFFF);
+        cell(DEVICE_RENDER_STATES.addr(), i, 4).write(0xFFFF_FFFF);
     }
     for s in [0x22u32, 0x8B, 0x3A, 0x3B] {
-        cell(RS_DEV, s, 4).write(0);
+        cell(DEVICE_RENDER_STATES.addr(), s, 4).write(0);
     }
     for i in 0..0xD2u32 {
         rs_queued(i).write(0);
-        rs_value(i).write(cell(RS_DEV, i, 4).read());
+        rs_value(i).write(cell(DEVICE_RENDER_STATES.addr(), i, 4).read());
     }
     for i in 0..0x108u32 {
-        cell(TSS_DEV, i, 4).write(0xFFFF_FFFF);
+        cell(DEVICE_TEXTURE_STAGE_STATES.addr(), i, 4).write(0xFFFF_FFFF);
     }
-    su(RS_COUNT, 0);
+    RENDER_STATE_QUEUE_COUNT.set(0);
     for i in 0..0x108u32 {
-        cell(TSS, i, 8).write(0xFFFF_FFFF);
-        cell(TSS + 4, i, 8).write(0);
+        cell(TEXTURE_STAGE_STATES.addr(), i, 8).write(0xFFFF_FFFF);
+        cell(TEXTURE_STAGE_STATES.addr() + 4, i, 8).write(0);
     }
-    su(TSS_COUNT, 0);
+    TEXTURE_STAGE_STATE_QUEUE_COUNT.set(0);
     for i in 0..0x70u32 {
-        cell(SAMP, i, 4).write(0xFFFF_FFFF);
+        cell(SAMPLER_STATES.addr(), i, 4).write(0xFFFF_FFFF);
     }
-    su(KEY_DIFFUSE, 0);
+    KEY_DIFFUSE.set(0);
     for i in 0..0x11 {
-        su(MATERIAL + i * 4, 0);
+        cell(MATERIAL_CACHE.addr(), i, 4).write(0);
     }
-    su(KEY_AMBIENT, 0);
-    su(KEY_AMB_LIGHT, 0);
-    su(KEY_AMB_LIGHT + 4, 0);
-    su(KEY_AMB_LIGHT + 8, 0);
-    su(KEY_FLAGS, 0);
-    su(KEY_COLOR, 0);
+    KEY_AMBIENT.set(0);
+    for i in 0..3 {
+        element::<Field<u32>>(KEY_AMBIENT_LIGHT.ptr().cast(), i).write(0);
+    }
+    KEY_FLAGS.set(0);
+    KEY_COLOR.set(0);
 }
 
 /// Both table-fog caps (RasterCaps FOGTABLE 0x100 and WFOG 0x100000).
@@ -513,10 +525,10 @@ fn open_tail() {
 #[hook(addr = 0x7FCAC0, conv = cdecl, name = "_rwD3D9RenderStateOpen", expect = "53 55 56 83 CB FF 57")]
 pub fn render_state_open() {
     wipe_caches();
-    su(M_FOG_ENABLE, 0);
-    su(M_FOG_TYPE, 1);
-    su(M_FOG_DENSITY, 0x3F80_0000);
-    su(M_FOG_COLOR, 0);
+    RW_FOG_ENABLE.set(0);
+    RW_FOG_TYPE.set(1);
+    RW_FOG_DENSITY.set(0x3F80_0000);
+    RW_FOG_COLOR.set(0);
     rs_set(0x1C, 0);
     if table_fog() {
         rs_set(0x23, 3);
@@ -527,12 +539,12 @@ pub fn render_state_open() {
     }
     rs_set(0x22, 0);
     rs_set(9, 2);
-    su(M_SHADE, 2);
+    RW_SHADE.set(2);
     rs_set(0x17, 4);
     rs_set(0xE, 1);
     rs_set(7, 1);
-    su(M_ZWRITE, 1);
-    su(M_ZTEST, 1);
+    RW_ZWRITE.set(1);
+    RW_ZTEST.set(1);
     rs_set(0x34, 0);
     rs_set(0x35, 1);
     rs_set(0x36, 1);
@@ -541,36 +553,36 @@ pub fn render_state_open() {
     rs_set(0x39, 0);
     set_render_state_call(0x3A, 0xFFFF_FFFF);
     set_render_state_call(0x3B, 0xFFFF_FFFF);
-    su(M_STENCIL_FUNC, 8);
-    su(M_STENCIL_MASK, 0xFFFF_FFFF);
-    su(M_STENCIL_WMASK, 0xFFFF_FFFF);
-    su(M_STENCIL_ENABLE, 0);
-    su(M_STENCIL_FAIL, 1);
-    su(M_STENCIL_ZFAIL, 1);
-    su(M_STENCIL_PASS, 1);
-    su(M_STENCIL_REF, 0);
+    RW_STENCIL_FUNC.set(8);
+    RW_STENCIL_MASK.set(0xFFFF_FFFF);
+    RW_STENCIL_WMASK.set(0xFFFF_FFFF);
+    RW_STENCIL_ENABLE.set(0);
+    RW_STENCIL_FAIL.set(1);
+    RW_STENCIL_ZFAIL.set(1);
+    RW_STENCIL_PASS.set(1);
+    RW_STENCIL_REF.set(0);
     for stage in 0..8u32 {
         dev_set_texture(device(), stage, 0);
-        stage_field(stage, 0).write(0);
+        stage_state(stage).raster().write(0);
         if device_caps().texture_filter_caps().read() & 0x200 != 0 {
             if samp(stage, 6).read() != 2 {
                 sampler_direct(stage, 6, 2);
             }
             set_sampler_call(stage, 5, 2);
-            stage_field(stage, 0xC).write(2);
+            stage_state(stage).filter_mode().write(2);
         } else {
             set_sampler_call(stage, 6, 1);
             set_sampler_call(stage, 5, 1);
-            stage_field(stage, 0xC).write(1);
+            stage_state(stage).filter_mode().write(1);
         }
         set_sampler_call(stage, 7, 0);
         set_sampler_call(stage, 1, 1);
         set_sampler_call(stage, 2, 1);
-        stage_field(stage, 4).write(1);
-        stage_field(stage, 8).write(1);
+        stage_state(stage).address_u().write(1);
+        stage_state(stage).address_v().write(1);
         set_sampler_call(stage, 4, 0xFF00_0000);
-        stage_field(stage, 0x10).write(0xFF00_0000);
-        stage_field(stage, 0x14).write(1);
+        stage_state(stage).border_color().write(0xFF00_0000);
+        stage_state(stage).max_anisotropy().write(1);
         set_sampler_call(stage, 0xA, 1);
         if stage != 0 {
             set_tss_call(stage, 1, 1);
@@ -579,19 +591,19 @@ pub fn render_state_open() {
     }
     set_render_state_call(0x13, 5);
     set_render_state_call(0x14, 6);
-    su(M_SRC_BLEND, 5);
-    su(M_DEST_BLEND, 6);
+    RW_SRC_BLEND.set(5);
+    RW_DEST_BLEND.set(6);
     set_render_state_call(0x19, 5);
-    su(M_ALPHA_FUNC, 5);
-    su(M_ALPHA_TEST_WANTED, 1);
+    RW_ALPHA_FUNC.set(5);
+    RW_ALPHA_TEST_WANTED.set(1);
     set_render_state_call(0x18, 0);
     set_render_state_call(0x1B, 0);
     set_render_state_call(0xF, 0);
-    su(M_VERTEX_ALPHA, 0);
-    su(M_TEXTURE_ALPHA, 0);
+    RW_VERTEX_ALPHA.set(0);
+    RW_TEXTURE_ALPHA.set(0);
     set_render_state_call(0x89, 0);
     set_render_state_call(0x16, 2);
-    su(M_CULL, 2);
+    RW_CULL.set(2);
     open_tail();
 }
 
@@ -604,67 +616,67 @@ pub fn render_state_reset() {
     let fog_end = rs_value(0x25).read();
     let alpha_ref = rs_value(0x18).read();
     wipe_caches();
-    rs_set(0x26, gu(M_FOG_DENSITY));
-    rs_set(0x1C, gu(M_FOG_ENABLE));
-    let fog = table(T_FOG, gu(M_FOG_TYPE));
+    rs_set(0x26, RW_FOG_DENSITY.get());
+    rs_set(0x1C, RW_FOG_ENABLE.get());
+    let fog = table(&FOG_MODES, RW_FOG_TYPE.get());
     if table_fog() {
         rs_set(0x23, fog);
         rs_set(0x8C, 0);
     } else {
         rs_set(0x23, 0);
-        rs_set(0x8C, table(T_FOG, gu(M_FOG_TYPE)));
+        rs_set(0x8C, table(&FOG_MODES, RW_FOG_TYPE.get()));
     }
     rs_set(0x24, fog_start);
     rs_set(0x25, fog_end);
-    rs_set(0x22, gu(M_FOG_COLOR));
-    rs_set(9, table(T_SHADE, gu(M_SHADE)));
-    let zwrite = gu(M_ZWRITE);
+    rs_set(0x22, RW_FOG_COLOR.get());
+    rs_set(9, table(&SHADE_MODES, RW_SHADE.get()));
+    let zwrite = RW_ZWRITE.get();
     rs_set(0xE, zwrite);
-    if gu(M_ZTEST) != 0 {
+    if RW_ZTEST.get() != 0 {
         rs_set(0x17, 4);
         rs_set(7, 1);
     } else {
         rs_set(0x17, 8);
         rs_set(7, (zwrite != 0) as u32);
     }
-    rs_set(0x34, gu(M_STENCIL_ENABLE));
-    rs_set(0x35, table(T_STENCIL_OP, gu(M_STENCIL_FAIL)));
-    rs_set(0x36, table(T_STENCIL_OP, gu(M_STENCIL_ZFAIL)));
-    rs_set(0x37, table(T_STENCIL_OP, gu(M_STENCIL_PASS)));
-    set_render_state_call(0x38, table(T_CMP, gu(M_STENCIL_FUNC)));
-    set_render_state_call(0x39, gu(M_STENCIL_REF));
-    set_render_state_call(0x3A, gu(M_STENCIL_MASK));
-    set_render_state_call(0x3B, gu(M_STENCIL_WMASK));
+    rs_set(0x34, RW_STENCIL_ENABLE.get());
+    rs_set(0x35, table(&STENCIL_OPS, RW_STENCIL_FAIL.get()));
+    rs_set(0x36, table(&STENCIL_OPS, RW_STENCIL_ZFAIL.get()));
+    rs_set(0x37, table(&STENCIL_OPS, RW_STENCIL_PASS.get()));
+    set_render_state_call(0x38, table(&COMPARE_FUNCS, RW_STENCIL_FUNC.get()));
+    set_render_state_call(0x39, RW_STENCIL_REF.get());
+    set_render_state_call(0x3A, RW_STENCIL_MASK.get());
+    set_render_state_call(0x3B, RW_STENCIL_WMASK.get());
     for stage in 0..8u32 {
         dev_set_texture(device(), stage, 0);
-        stage_field(stage, 0).write(0);
-        let f = stage_field(stage, 0xC);
-        set_sampler_call(stage, 6, cell(T_FILTER, f.read(), 8).read());
-        set_sampler_call(stage, 5, cell(T_FILTER, f.read(), 8).read());
-        set_sampler_call(stage, 7, cell(T_FILTER + 4, f.read(), 8).read());
-        set_sampler_call(stage, 1, table(T_ADDRESS, stage_field(stage, 4).read()));
-        set_sampler_call(stage, 2, table(T_ADDRESS, stage_field(stage, 8).read()));
-        set_sampler_call(stage, 4, stage_field(stage, 0x10).read());
-        set_sampler_call(stage, 0xA, stage_field(stage, 0x14).read());
+        stage_state(stage).raster().write(0);
+        let f = stage_state(stage).filter_mode();
+        set_sampler_call(stage, 6, cell(FILTER_MODES.addr(), f.read(), 8).read());
+        set_sampler_call(stage, 5, cell(FILTER_MODES.addr(), f.read(), 8).read());
+        set_sampler_call(stage, 7, cell(FILTER_MODES.addr() + 4, f.read(), 8).read());
+        set_sampler_call(stage, 1, table(&ADDRESS_MODES, stage_state(stage).address_u().read()));
+        set_sampler_call(stage, 2, table(&ADDRESS_MODES, stage_state(stage).address_v().read()));
+        set_sampler_call(stage, 4, stage_state(stage).border_color().read());
+        set_sampler_call(stage, 0xA, stage_state(stage).max_anisotropy().read());
         if stage != 0 {
             set_tss_call(stage, 1, 1);
             set_tss_call(stage, 4, 1);
         }
     }
-    set_render_state_call(0x13, table(T_BLEND, gu(M_SRC_BLEND)));
-    set_render_state_call(0x14, table(T_BLEND, gu(M_DEST_BLEND)));
-    set_render_state_call(0x19, table(T_CMP, gu(M_ALPHA_FUNC)));
+    set_render_state_call(0x13, table(&BLEND_FACTORS, RW_SRC_BLEND.get()));
+    set_render_state_call(0x14, table(&BLEND_FACTORS, RW_DEST_BLEND.get()));
+    set_render_state_call(0x19, table(&COMPARE_FUNCS, RW_ALPHA_FUNC.get()));
     set_render_state_call(0x18, alpha_ref);
-    if gu(M_VERTEX_ALPHA) != 0 {
+    if RW_VERTEX_ALPHA.get() != 0 {
         set_render_state_call(0x1B, 1);
-        set_render_state_call(0xF, gu(M_ALPHA_TEST_WANTED));
+        set_render_state_call(0xF, RW_ALPHA_TEST_WANTED.get());
     } else {
         set_render_state_call(0x1B, 0);
         set_render_state_call(0xF, 0);
     }
-    su(M_TEXTURE_ALPHA, 0);
+    RW_TEXTURE_ALPHA.set(0);
     set_render_state_call(0x89, 0);
-    set_render_state_call(0x16, table(T_CULL, gu(M_CULL)));
+    set_render_state_call(0x16, table(&CULL_MODES, RW_CULL.get()));
     open_tail();
 }
 
@@ -673,10 +685,11 @@ pub fn render_state_reset() {
 /// TEXTUREADDRESS whose U and V differ (0 written).
 #[hook(addr = 0x7FD810, conv = cdecl, name = "_rwD3D9RWGetRenderState", expect = "8B 44 24 04 48 83 F8 1D")]
 pub fn rw_get_render_state(s: u32, out: GPtr<u32>) -> u32 {
-    let src = match s {
-        1 => STAGE as usize,
+    let stage0 = stage_state(0);
+    let src: Field<u32> = match s {
+        1 => stage0.raster(),
         2 => {
-            let (u, v) = (gu(STAGE as usize + 4), gu(STAGE as usize + 8));
+            let (u, v) = (stage0.address_u().read(), stage0.address_v().read());
             if u == v {
                 out.write(u);
                 return 1;
@@ -684,38 +697,38 @@ pub fn rw_get_render_state(s: u32, out: GPtr<u32>) -> u32 {
             out.write(0);
             return 0;
         }
-        3 => STAGE as usize + 4,
-        4 => STAGE as usize + 8,
-        6 => M_ZTEST,
-        7 => M_SHADE,
-        8 => M_ZWRITE,
-        9 => STAGE as usize + 0xC,
-        10 => M_SRC_BLEND,
-        11 => M_DEST_BLEND,
-        12 => M_VERTEX_ALPHA,
-        13 => STAGE as usize + 0x10,
-        14 => M_FOG_ENABLE,
-        15 => M_FOG_COLOR,
-        16 => M_FOG_TYPE,
+        3 => stage0.address_u(),
+        4 => stage0.address_v(),
+        6 => RW_ZTEST.place(),
+        7 => RW_SHADE.place(),
+        8 => RW_ZWRITE.place(),
+        9 => stage0.filter_mode(),
+        10 => RW_SRC_BLEND.place(),
+        11 => RW_DEST_BLEND.place(),
+        12 => RW_VERTEX_ALPHA.place(),
+        13 => stage0.border_color(),
+        14 => RW_FOG_ENABLE.place(),
+        15 => RW_FOG_COLOR.place(),
+        16 => RW_FOG_TYPE.place(),
         17 => {
             // fld / fstp dword: a signalling NaN comes out quieted.
-            out.cast::<f32>().write(x(g::<f32>(M_FOG_DENSITY).read()).to_f32());
+            out.cast::<f32>().write(x(RW_FOG_DENSITY.place::<Field<f32>>().read()).to_f32());
             return 1;
         }
-        20 => M_CULL,
-        21 => M_STENCIL_ENABLE,
-        22 => M_STENCIL_FAIL,
-        23 => M_STENCIL_ZFAIL,
-        24 => M_STENCIL_PASS,
-        25 => M_STENCIL_FUNC,
-        26 => M_STENCIL_REF,
-        27 => M_STENCIL_MASK,
-        28 => M_STENCIL_WMASK,
-        29 => M_ALPHA_FUNC,
-        30 => rs_value(0x18).addr(),
+        20 => RW_CULL.place(),
+        21 => RW_STENCIL_ENABLE.place(),
+        22 => RW_STENCIL_FAIL.place(),
+        23 => RW_STENCIL_ZFAIL.place(),
+        24 => RW_STENCIL_PASS.place(),
+        25 => RW_STENCIL_FUNC.place(),
+        26 => RW_STENCIL_REF.place(),
+        27 => RW_STENCIL_MASK.place(),
+        28 => RW_STENCIL_WMASK.place(),
+        29 => RW_ALPHA_FUNC.place(),
+        30 => Field::at(rs_value(0x18).cast()),
         _ => return 0,
     };
-    out.write(gu(src));
+    out.write(src.read());
     1
 }
 
@@ -723,15 +736,16 @@ pub fn rw_get_render_state(s: u32, out: GPtr<u32>) -> u32 {
 /// on a filter change sets MIN/MAG directly and MIP only when its cached value differs. Returns 1.
 #[hook(addr = 0x7FDB80, conv = cdecl, name = "FUN_007fdb80", expect = "83 3D 1C A5 C9 00 01")]
 pub fn rs_texture_filter(f: u32) -> u32 {
-    if (gu(STAGE as usize + 0x14) as i32) > 1 {
-        su(STAGE as usize + 0x14, 1);
+    let stage0 = stage_state(0);
+    if (stage0.max_anisotropy().read() as i32) > 1 {
+        stage0.max_anisotropy().write(1);
         samp(0, 0xA).write(1);
         dev_set_sampler_state(device(), 0, 0xA, 1);
     }
-    if f != gu(STAGE as usize + 0xC) {
-        let mip = cell(T_FILTER + 4, f, 8).read();
-        let mm = cell(T_FILTER, f, 8).read();
-        su(STAGE as usize + 0xC, f);
+    if f != stage0.filter_mode().read() {
+        let mip = cell(FILTER_MODES.addr() + 4, f, 8).read();
+        let mm = cell(FILTER_MODES.addr(), f, 8).read();
+        stage0.filter_mode().write(f);
         sampler_direct(0, 6, mm);
         sampler_direct(0, 5, mm);
         if samp(0, 7).read() != mip {
@@ -744,9 +758,9 @@ pub fn rs_texture_filter(f: u32) -> u32 {
 /// `_rwD3D9RenderStateSrcBlend` (0x7FDC30).
 #[hook(addr = 0x7FDC30, conv = cdecl, name = "_rwD3D9RenderStateSrcBlend", expect = "8B 4C 24 04 A1 C8 A5 C9 00")]
 pub fn rs_src_blend(v: u32) -> u32 {
-    if v != gu(M_SRC_BLEND) {
-        rs_store(0x13, table(T_BLEND, v));
-        su(M_SRC_BLEND, v);
+    if v != RW_SRC_BLEND.get() {
+        rs_store(0x13, table(&BLEND_FACTORS, v));
+        RW_SRC_BLEND.set(v);
     }
     1
 }
@@ -754,9 +768,9 @@ pub fn rs_src_blend(v: u32) -> u32 {
 /// `_rwD3D9RenderStateDestBlend` (0x7FDC80).
 #[hook(addr = 0x7FDC80, conv = cdecl, name = "_rwD3D9RenderStateDestBlend", expect = "8B 4C 24 04 A1 CC A5 C9 00")]
 pub fn rs_dest_blend(v: u32) -> u32 {
-    if v != gu(M_DEST_BLEND) {
-        rs_store(0x14, table(T_BLEND, v));
-        su(M_DEST_BLEND, v);
+    if v != RW_DEST_BLEND.get() {
+        rs_store(0x14, table(&BLEND_FACTORS, v));
+        RW_DEST_BLEND.set(v);
     }
     1
 }
@@ -764,15 +778,15 @@ pub fn rs_dest_blend(v: u32) -> u32 {
 /// The texture-alpha mirror turning on (stage 0, raster with alpha): with vertex alpha off, ALPHABLEND = 1
 /// (stored unconditionally) and ALPHATEST = the alpha-test-wanted flag when it differs.
 fn texture_alpha_on() {
-    if gu(M_TEXTURE_ALPHA) != 0 {
+    if RW_TEXTURE_ALPHA.get() != 0 {
         return;
     }
-    su(M_TEXTURE_ALPHA, 1);
-    if gu(M_VERTEX_ALPHA) != 0 {
+    RW_TEXTURE_ALPHA.set(1);
+    if RW_VERTEX_ALPHA.get() != 0 {
         return;
     }
     rs_store(0x1B, 1);
-    let w = gu(M_ALPHA_TEST_WANTED);
+    let w = RW_ALPHA_TEST_WANTED.get();
     if rs_value(0xF).read() != w {
         rs_store(0xF, w);
     }
@@ -781,11 +795,11 @@ fn texture_alpha_on() {
 /// The texture-alpha mirror turning off: with vertex alpha off, ALPHABLEND = 0 (unconditionally) and
 /// ALPHATEST = 0 when it is not 0.
 fn texture_alpha_off() {
-    if gu(M_TEXTURE_ALPHA) == 0 {
+    if RW_TEXTURE_ALPHA.get() == 0 {
         return;
     }
-    su(M_TEXTURE_ALPHA, 0);
-    if gu(M_VERTEX_ALPHA) != 0 {
+    RW_TEXTURE_ALPHA.set(0);
+    if RW_VERTEX_ALPHA.get() != 0 {
         return;
     }
     rs_store(0x1B, 0);
@@ -807,7 +821,7 @@ pub fn set_texture_internal(r: GPtr<u8>, stage: u32) -> u32 {
             texture_alpha_off();
         }
     }
-    let cur = stage_field(stage, 0);
+    let cur = stage_state(stage).raster();
     if cur.read() != r.addr() as u32 {
         cur.write(r.addr() as u32);
         if r.is_null() {
@@ -826,7 +840,7 @@ pub fn set_texture_internal(r: GPtr<u8>, stage: u32) -> u32 {
 /// `_rwD3D9GetCurrentTexture` (0x7FDE50): the stage's current raster.
 #[hook(addr = 0x7FDE50, conv = cdecl, name = "_rwD3D9GetCurrentTexture", expect = "8B 44 24 04 8D 04 40")]
 pub fn get_current_texture(stage: u32) -> u32 {
-    stage_field(stage, 0).read()
+    stage_state(stage).raster().read()
 }
 
 /// `_rwD3D9SetMaxAnisotropy` (0x7FDE60): stores the RpAnisot plugin offset.
@@ -845,29 +859,29 @@ pub fn set_texture(t: GPtr<u8>, stage: u32) -> u32 {
         if stage == 0 {
             texture_alpha_off();
         }
-        let cur = stage_field(stage, 0);
+        let cur = stage_state(stage).raster();
         if cur.read() != 0 {
             cur.write(0);
             dev_set_texture(device(), stage, 0);
         }
         return 1;
     }
-    let u = (rd::<u32>(t, 0x50) >> 8) & 0xF;
-    if u != stage_field(stage, 4).read() {
-        stage_field(stage, 4).write(u);
-        sampler_direct(stage, 1, table(T_ADDRESS, u));
+    let u = (RwTexture::from(t).filter_addressing().read() >> 8) & 0xF;
+    if u != stage_state(stage).address_u().read() {
+        stage_state(stage).address_u().write(u);
+        sampler_direct(stage, 1, table(&ADDRESS_MODES, u));
     }
-    let v = (rd::<u32>(t, 0x50) >> 12) & 0xF;
-    if v != stage_field(stage, 8).read() {
-        stage_field(stage, 8).write(v);
-        sampler_direct(stage, 2, table(T_ADDRESS, v));
+    let v = (RwTexture::from(t).filter_addressing().read() >> 12) & 0xF;
+    if v != stage_state(stage).address_v().read() {
+        stage_state(stage).address_v().write(v);
+        sampler_direct(stage, 2, table(&ADDRESS_MODES, v));
     }
-    let mut filter = rd::<u32>(t, 0x50) & 0xFF;
+    let mut filter = RwTexture::from(t).filter_addressing().read() & 0xFF;
     let off = ANISOT_PLUGIN_OFFSET.get();
     if (off as i32) > 0 {
         let an = Field::<u8>::at(t.byte_add(off as i32 as isize)).read() as u32;
-        if stage_field(stage, 0x14).read() != an {
-            stage_field(stage, 0x14).write(an);
+        if stage_state(stage).max_anisotropy().read() != an {
+            stage_state(stage).max_anisotropy().write(an);
             samp(0, 0xA).write(an);
             dev_set_sampler_state(device(), 0, 0xA, an);
         }
@@ -875,15 +889,15 @@ pub fn set_texture(t: GPtr<u8>, stage: u32) -> u32 {
             filter = 7;
         }
     }
-    if stage_field(stage, 0xC).read() != filter {
-        let mm = cell(T_FILTER, filter, 8).read();
-        stage_field(stage, 0xC).write(filter);
-        let mip = cell(T_FILTER + 4, filter, 8).read();
+    if stage_state(stage).filter_mode().read() != filter {
+        let mm = cell(FILTER_MODES.addr(), filter, 8).read();
+        stage_state(stage).filter_mode().write(filter);
+        let mip = cell(FILTER_MODES.addr() + 4, filter, 8).read();
         sampler_direct(stage, 6, mm);
         sampler_direct(stage, 5, mm);
         sampler_direct(stage, 7, mip);
     }
-    set_texture_internal_call(p8(rd::<u32>(t, 0)), stage);
+    set_texture_internal_call(p8(RwTexture::from(t).raster().bits().read()), stage);
     1
 }
 
@@ -891,17 +905,17 @@ pub fn set_texture(t: GPtr<u8>, stage: u32) -> u32 {
 /// ALPHABLEND = v (stored unconditionally) and ALPHATEST = wanted flag / 0 when it differs. Returns 1.
 #[hook(addr = 0x7FE0A0, conv = cdecl, name = "_rwD3D9RenderStateVertexAlphaEnable", expect = "8B 4C 24 04 33 D2 3B CA")]
 pub fn rs_vertex_alpha_enable(v: u32) -> u32 {
-    let m = gu(M_VERTEX_ALPHA);
+    let m = RW_VERTEX_ALPHA.get();
     if v != 0 {
         if m != 0 {
             return 1;
         }
-        su(M_VERTEX_ALPHA, 1);
-        if gu(M_TEXTURE_ALPHA) != 0 {
+        RW_VERTEX_ALPHA.set(1);
+        if RW_TEXTURE_ALPHA.get() != 0 {
             return 1;
         }
         rs_store(0x1B, 1);
-        let w = gu(M_ALPHA_TEST_WANTED);
+        let w = RW_ALPHA_TEST_WANTED.get();
         if rs_value(0xF).read() != w {
             rs_store(0xF, w);
         }
@@ -909,8 +923,8 @@ pub fn rs_vertex_alpha_enable(v: u32) -> u32 {
         if m == 0 {
             return 1;
         }
-        su(M_VERTEX_ALPHA, 0);
-        if gu(M_TEXTURE_ALPHA) != 0 {
+        RW_VERTEX_ALPHA.set(0);
+        if RW_TEXTURE_ALPHA.get() != 0 {
             return 1;
         }
         rs_store(0x1B, 0);
@@ -924,15 +938,15 @@ pub fn rs_vertex_alpha_enable(v: u32) -> u32 {
 /// `_rwD3D9RenderStateIsVertexAlphaEnable` (0x7FE190).
 #[hook(addr = 0x7FE190, conv = cdecl, name = "_rwD3D9RenderStateIsVertexAlphaEnable", expect = "A1 E8 A4 C9 00 C3")]
 pub fn rs_is_vertex_alpha_enable() -> u32 {
-    gu(M_VERTEX_ALPHA)
+    RW_VERTEX_ALPHA.get()
 }
 
 /// The stencil / shade / cull handlers: on a mirror change, `rs[state] = mapped value` stored
 /// unconditionally and queued, then the mirror. Return 1.
-fn mirrored(mirror: usize, state: u32, v: u32, mapped: impl FnOnce(u32) -> u32) -> u32 {
-    if v != gu(mirror) {
+fn mirrored(mirror: &Global<u32>, state: u32, v: u32, mapped: impl FnOnce(u32) -> u32) -> u32 {
+    if v != mirror.get() {
         rs_store(state, mapped(v));
-        su(mirror, v);
+        mirror.set(v);
     }
     1
 }
@@ -940,65 +954,65 @@ fn mirrored(mirror: usize, state: u32, v: u32, mapped: impl FnOnce(u32) -> u32) 
 /// `FUN_007fe1a0` (`_rwD3D9RenderStateStencilEnable`).
 #[hook(addr = 0x7FE1A0, conv = cdecl, name = "FUN_007fe1a0", expect = "8B 4C 24 04 A1 C8 A4 C9 00")]
 pub fn rs_stencil_enable(v: u32) -> u32 {
-    mirrored(M_STENCIL_ENABLE, 0x34, v, |v| v)
+    mirrored(&RW_STENCIL_ENABLE, 0x34, v, |v| v)
 }
 
 /// `FUN_007fe1f0` (`_rwD3D9RenderStateStencilFail`).
 #[hook(addr = 0x7FE1F0, conv = cdecl, name = "FUN_007fe1f0", expect = "8B 4C 24 04 A1 CC A4 C9 00")]
 pub fn rs_stencil_fail(v: u32) -> u32 {
-    mirrored(M_STENCIL_FAIL, 0x35, v, |v| table(T_STENCIL_OP, v))
+    mirrored(&RW_STENCIL_FAIL, 0x35, v, |v| table(&STENCIL_OPS, v))
 }
 
 /// `FUN_007fe240` (`_rwD3D9RenderStateStencilZFail`).
 #[hook(addr = 0x7FE240, conv = cdecl, name = "FUN_007fe240", expect = "8B 4C 24 04 A1 D0 A4 C9 00")]
 pub fn rs_stencil_zfail(v: u32) -> u32 {
-    mirrored(M_STENCIL_ZFAIL, 0x36, v, |v| table(T_STENCIL_OP, v))
+    mirrored(&RW_STENCIL_ZFAIL, 0x36, v, |v| table(&STENCIL_OPS, v))
 }
 
 /// `FUN_007fe290` (`_rwD3D9RenderStateStencilPass`).
 #[hook(addr = 0x7FE290, conv = cdecl, name = "FUN_007fe290", expect = "8B 4C 24 04 A1 D4 A4 C9 00")]
 pub fn rs_stencil_pass(v: u32) -> u32 {
-    mirrored(M_STENCIL_PASS, 0x37, v, |v| table(T_STENCIL_OP, v))
+    mirrored(&RW_STENCIL_PASS, 0x37, v, |v| table(&STENCIL_OPS, v))
 }
 
 /// `FUN_007fe2e0` (`_rwD3D9RenderStateStencilFunction`).
 #[hook(addr = 0x7FE2E0, conv = cdecl, name = "FUN_007fe2e0", expect = "8B 4C 24 04 A1 D8 A4 C9 00")]
 pub fn rs_stencil_function(v: u32) -> u32 {
-    mirrored(M_STENCIL_FUNC, 0x38, v, |v| table(T_CMP, v))
+    mirrored(&RW_STENCIL_FUNC, 0x38, v, |v| table(&COMPARE_FUNCS, v))
 }
 
 /// `FUN_007fe330` (`_rwD3D9RenderStateStencilRef`).
 #[hook(addr = 0x7FE330, conv = cdecl, name = "FUN_007fe330", expect = "8B 4C 24 04 A1 DC A4 C9 00")]
 pub fn rs_stencil_ref(v: u32) -> u32 {
-    mirrored(M_STENCIL_REF, 0x39, v, |v| v)
+    mirrored(&RW_STENCIL_REF, 0x39, v, |v| v)
 }
 
 /// `FUN_007fe380` (`_rwD3D9RenderStateStencilMask`).
 #[hook(addr = 0x7FE380, conv = cdecl, name = "FUN_007fe380", expect = "8B 4C 24 04 A1 E0 A4 C9 00")]
 pub fn rs_stencil_mask(v: u32) -> u32 {
-    mirrored(M_STENCIL_MASK, 0x3A, v, |v| v)
+    mirrored(&RW_STENCIL_MASK, 0x3A, v, |v| v)
 }
 
 /// `FUN_007fe3d0` (`_rwD3D9RenderStateStencilWriteMask`).
 #[hook(addr = 0x7FE3D0, conv = cdecl, name = "FUN_007fe3d0", expect = "8B 4C 24 04 A1 E4 A4 C9 00")]
 pub fn rs_stencil_write_mask(v: u32) -> u32 {
-    mirrored(M_STENCIL_WMASK, 0x3B, v, |v| v)
+    mirrored(&RW_STENCIL_WMASK, 0x3B, v, |v| v)
 }
 
 /// TEXTUREADDRESSU of stage 0 on change (direct sampler state 1).
 fn address_u0(v: u32) {
-    if v != gu(STAGE as usize + 4) {
-        let m = table(T_ADDRESS, v);
-        su(STAGE as usize + 4, v);
+    if v != stage_state(0).address_u().read() {
+        let m = table(&ADDRESS_MODES, v);
+        stage_state(0).address_u().write(v);
         sampler_direct(0, 1, m);
     }
 }
 
 /// TEXTUREADDRESSV of stage 0 on change (direct sampler state 2).
 fn address_v0(v: u32) {
-    if v != gu(STAGE as usize + 8) {
-        su(STAGE as usize + 8, v);
-        let m = table(T_ADDRESS, v);
+    if v != stage_state(0).address_v().read() {
+        stage_state(0).address_v().write(v);
+        let m = table(&ADDRESS_MODES, v);
         sampler_direct(0, 2, m);
     }
 }
@@ -1030,46 +1044,46 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
         8 => rs_zwrite_call(param),
         9 => rs_texture_filter_call(param),
         10 => {
-            if param != gu(M_SRC_BLEND) {
-                rs_store(0x13, table(T_BLEND, param));
-                su(M_SRC_BLEND, param);
+            if param != RW_SRC_BLEND.get() {
+                rs_store(0x13, table(&BLEND_FACTORS, param));
+                RW_SRC_BLEND.set(param);
             }
             1
         }
         11 => {
-            if param != gu(M_DEST_BLEND) {
-                rs_store(0x14, table(T_BLEND, param));
-                su(M_DEST_BLEND, param);
+            if param != RW_DEST_BLEND.get() {
+                rs_store(0x14, table(&BLEND_FACTORS, param));
+                RW_DEST_BLEND.set(param);
             }
             1
         }
         12 => rs_vertex_alpha_call(param),
         13 => rs_border_call(param),
         14 => {
-            let m = gu(M_FOG_ENABLE);
+            let m = RW_FOG_ENABLE.get();
             if param != 0 {
                 if m == 0 && device_caps().raster_caps().read() & 0x180 != 0 {
                     rs_store(0x1C, 1);
-                    su(M_FOG_ENABLE, 1);
+                    RW_FOG_ENABLE.set(1);
                 }
             } else if m != 0 {
                 rs_store(0x1C, 0);
-                su(M_FOG_ENABLE, 0);
+                RW_FOG_ENABLE.set(0);
             }
             1
         }
         15 => {
-            if param != gu(M_FOG_COLOR) {
+            if param != RW_FOG_COLOR.get() {
                 rs_store(0x22, param);
-                su(M_FOG_COLOR, param);
+                RW_FOG_COLOR.set(param);
             }
             1
         }
         16 => {
-            if param != gu(M_FOG_TYPE) {
+            if param != RW_FOG_TYPE.get() {
                 let caps = device_caps().raster_caps().read();
                 if caps & 0x100 != 0 && caps & 0x10_0000 != 0 {
-                    rs_store(0x23, table(T_FOG, param));
+                    rs_store(0x23, table(&FOG_MODES, param));
                     if rs_value(0x8C).read() != 0 {
                         rs_store(0x8C, 0);
                     }
@@ -1077,14 +1091,14 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
                     if rs_value(0x23).read() != 0 {
                         rs_store(0x23, 0);
                     }
-                    rs_store(0x8C, table(T_FOG, param));
+                    rs_store(0x8C, table(&FOG_MODES, param));
                 }
-                su(M_FOG_TYPE, param);
+                RW_FOG_TYPE.set(param);
             }
             if param == 1 {
-                let c = p8(CURRENT_CAMERA.get());
-                let fog_plane = rd::<u32>(c, 0x88);
-                let far_plane = rd::<u32>(c, 0x84);
+                let c = RwCamera::from(p8(CURRENT_CAMERA.get()));
+                let fog_plane = c.fog_plane().bits().read();
+                let far_plane = c.far_plane().bits().read();
                 rs_set(0x24, fog_plane);
                 rs_set(0x25, far_plane);
             }
@@ -1093,9 +1107,9 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
         17 => {
             // x87 compare: unordered counts as different, +0 == -0.
             let d = g::<u32>(param as usize).read();
-            if f32::from_bits(d) != f32::from_bits(gu(M_FOG_DENSITY)) {
+            if f32::from_bits(d) != f32::from_bits(RW_FOG_DENSITY.get()) {
                 rs_store(0x26, d);
-                su(M_FOG_DENSITY, d);
+                RW_FOG_DENSITY.set(d);
             }
             1
         }
@@ -1109,14 +1123,14 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
         27 => rs_stencil_mask_call(param),
         28 => rs_stencil_wmask_call(param),
         29 => {
-            if param != gu(M_ALPHA_FUNC) {
-                su(M_ALPHA_FUNC, param);
+            if param != RW_ALPHA_FUNC.get() {
+                RW_ALPHA_FUNC.set(param);
                 let wanted = (param != 8) as u32;
-                su(M_ALPHA_TEST_WANTED, wanted);
+                RW_ALPHA_TEST_WANTED.set(wanted);
                 if rs_value(0x1B).read() != 0 {
                     set_render_state_call(0xF, wanted);
                 }
-                rs_store(0x19, table(T_CMP, param));
+                rs_store(0x19, table(&COMPARE_FUNCS, param));
             }
             1
         }
@@ -1133,14 +1147,14 @@ pub fn rw_set_render_state(s: u32, param: u32) -> u32 {
 #[hook(addr = 0x7FEA70, conv = cdecl, name = "FUN_007fea70", expect = "8B 44 24 04 33 C9 3B C1")]
 pub fn rs_zwrite_enable(v: u32) -> u32 {
     let on = (v != 0) as u32;
-    if (gu(M_ZWRITE) != 0) as u32 == on {
+    if (RW_ZWRITE.get() != 0) as u32 == on {
         return 1;
     }
-    if gu(M_ZTEST) == 0 {
+    if RW_ZTEST.get() == 0 {
         rs_store(7, on);
     }
     rs_store(0xE, on);
-    su(M_ZWRITE, on);
+    RW_ZWRITE.set(on);
     1
 }
 
@@ -1149,28 +1163,28 @@ pub fn rs_zwrite_enable(v: u32) -> u32 {
 #[hook(addr = 0x7FEB70, conv = cdecl, name = "FUN_007feb70", expect = "8B 44 24 04 33 C9 3B C1")]
 pub fn rs_ztest_enable(v: u32) -> u32 {
     let on = (v != 0) as u32;
-    if (gu(M_ZTEST) != 0) as u32 == on {
+    if (RW_ZTEST.get() != 0) as u32 == on {
         return 1;
     }
-    if gu(M_ZWRITE) == 0 {
+    if RW_ZWRITE.get() == 0 {
         rs_store(7, on);
     }
     rs_store(0x17, if on != 0 { 4 } else { 8 });
-    su(M_ZTEST, on);
+    RW_ZTEST.set(on);
     1
 }
 
 /// `FUN_007fec70` (`_rwD3D9RenderStateShadeMode`).
 #[hook(addr = 0x7FEC70, conv = cdecl, name = "FUN_007fec70", expect = "8B 4C 24 04 A1 04 A5 C9 00")]
 pub fn rs_shade_mode(v: u32) -> u32 {
-    mirrored(M_SHADE, 9, v, |v| table(T_SHADE, v))
+    mirrored(&RW_SHADE, 9, v, |v| table(&SHADE_MODES, v))
 }
 
 /// `_rwD3D9RenderStateTextureBorderColor` (0x7FECC0): stage 0, direct sampler state 4 on change.
 #[hook(addr = 0x7FECC0, conv = cdecl, name = "_rwD3D9RenderStateTextureBorderColor", expect = "8B 44 24 04 8B 0D 18 A5 C9 00")]
 pub fn rs_texture_border_color(c: u32) -> u32 {
-    if c != gu(STAGE as usize + 0x10) {
-        su(STAGE as usize + 0x10, c);
+    if c != stage_state(0).border_color().read() {
+        stage_state(0).border_color().write(c);
         sampler_direct(0, 4, c);
     }
     1
@@ -1179,7 +1193,7 @@ pub fn rs_texture_border_color(c: u32) -> u32 {
 /// `FUN_007fed00` (`_rwD3D9RenderStateCullMode`).
 #[hook(addr = 0x7FED00, conv = cdecl, name = "FUN_007fed00", expect = "8B 4C 24 04 A1 F0 A4 C9 00")]
 pub fn rs_cull_mode(v: u32) -> u32 {
-    mirrored(M_CULL, 0x16, v, |v| table(T_CULL, v))
+    mirrored(&RW_CULL, 0x16, v, |v| table(&CULL_MODES, v))
 }
 
 /// `1 << (n & 31)` with `n` = index of the highest set bit (-1 for 0: gives 0x80000000; a negative value

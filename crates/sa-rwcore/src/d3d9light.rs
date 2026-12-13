@@ -1,50 +1,53 @@
 //! PORT-RW-4 module `d3d9light`: the D3D9 light plugin and the fixed-function light enables
 //! (0x755B90..0x756700). Ported from the 1.0 US bytes; `docs/re/specs/RW/RwD3D9Lights*.md` as reading aids.
 //!
-//! Light extension (`light + [0xC926B0]`, 0x10): +0 D3D index (-1 = none), +4/+8/+0xC attenuation
-//! (constant, linear, quadratic). State (raw cells, shared): 0xC926B4 max active lights, free-index stack
-//! (count 0xC926B8, capacity 0xC926BC, array 0xC926C4), next index 0xC926C0, current lights (array
-//! 0xC926C8, count 0xC926CC, capacity 0xC926D0), previous lights (0xC926D4 / 0xC926D8 / 0xC926DC),
-//! `AmbientSaturated` 0x8E2418..0x8E2424, D3DLIGHT9 templates 0xC92648 (directional) and 0xC925E0 (local).
+//! Each light carries an `RwD3D9LightExt` (its D3D light index, -1 = none, and its attenuation). The
+//! module owns the index bookkeeping (a stack of released indices, the current and previous enabled
+//! lists), the two D3DLIGHT9 templates and `AmbientSaturated`, which the pipelines read.
 //!
 //! `_rwD3D9LightsEnable` ends with a tail jump to `RwD3D9SetRenderState` after storing its arguments over
 //! its own argument slots (caller stack, not reproduced: the port calls it normally).
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::rdata;
+use sa_core::view::{Field, View};
+use sa_core::views::{RwLlLink, RwMatrix, RwV3d};
 use sa_core::hook;
 
-use crate::common::{f32_of, g, p8, rd, rw_free, rw_globals, rw_malloc, rw_realloc, wr, x};
+use crate::common::{element, f32_of, p8, plugin_data, rw_free, rw_globals, rw_malloc, rw_realloc, x};
+use crate::views::{D3dCaps9, D3dColorValue, D3dLight9, D3dVector, RpLight, RpWorld, RwD3D9LightExt, RwRgbaReal};
 
-/// Plugin offset of the light extension.
-const LIGHT_EXT_OFFSET: usize = 0xC926B0;
-const MAX_ACTIVE: usize = 0xC926B4;
-const FREE_COUNT: usize = 0xC926B8;
-const FREE_CAP: usize = 0xC926BC;
-const NEXT_INDEX: usize = 0xC926C0;
-const FREE_ARRAY: usize = 0xC926C4;
-const CUR_ARRAY: usize = 0xC926C8;
-const CUR_COUNT: usize = 0xC926CC;
-const CUR_CAP: usize = 0xC926D0;
-const PREV_ARRAY: usize = 0xC926D4;
-const PREV_COUNT: usize = 0xC926D8;
-const PREV_CAP: usize = 0xC926DC;
-/// `AmbientSaturated` (RwRGBAReal).
-const AMBIENT_SAT: u32 = 0x8E2418;
-/// Directional D3DLIGHT9 template.
-const DIR_TEMPLATE: u32 = 0xC92648;
-/// Local D3DLIGHT9 template.
-const LOCAL_TEMPLATE: u32 = 0xC925E0;
+sa_core::globals! {
+    list LIGHT_GLOBALS;
+    /// The local light template (point and spot lights)
+    static LOCAL_LIGHT_TEMPLATE @ 0xC925E0: [u32; 26] = [0; 26];
+    /// The directional light template
+    static DIRECTIONAL_LIGHT_TEMPLATE @ 0xC92648: [u32; 26] = [0; 26];
+    /// Plugin offset of the light extension
+    static LIGHT_EXT_OFFSET @ 0xC926B0: i32 = 0;
+    static MAX_ACTIVE_LIGHTS @ 0xC926B4: u32 = 0;
+    /// The stack of released D3D light indices
+    static FREE_INDEX_COUNT @ 0xC926B8: u32 = 0;
+    static FREE_INDEX_CAPACITY @ 0xC926BC: u32 = 0;
+    /// The next never-used D3D light index
+    static NEXT_INDEX @ 0xC926C0: u32 = 0;
+    static FREE_INDICES @ 0xC926C4: u32 = 0;
+    /// The lights enabled since the last `_rwD3D9LightsEnable`
+    static CURRENT_LIGHTS @ 0xC926C8: u32 = 0;
+    static CURRENT_COUNT @ 0xC926CC: u32 = 0;
+    static CURRENT_CAPACITY @ 0xC926D0: u32 = 0;
+    /// The lights `_rwD3D9LightsEnable` enabled last time
+    static PREVIOUS_LIGHTS @ 0xC926D4: u32 = 0;
+    static PREVIOUS_COUNT @ 0xC926D8: u32 = 0;
+    static PREVIOUS_CAPACITY @ 0xC926DC: u32 = 0;
+    /// `AmbientSaturated`: the summed ambient colour of the world's ambient lights
+    static AMBIENT_SATURATED @ 0x8E2418: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+}
+
 /// Allocation hint of the index arrays.
 const HINT: u32 = 0x0103_050D;
 const ONE_BITS: u32 = 0x3F80_0000;
-/// 0.0f (0x858B50).
-const ZERO_ADDR: usize = 0x858B50;
-/// pi (0x858CB8).
-const PI_ADDR: usize = 0x858CB8;
-/// 0.001f (0x858CDC).
-const MILLI_ADDR: usize = 0x858CDC;
 /// Plugin callbacks.
 const CB_CTOR: u32 = 0x755BC0;
 const CB_DTOR: u32 = 0x755BF0;
@@ -58,121 +61,165 @@ use sa_core::bindings::rw_d3d9_set_light;
 use crate::bindings::set_render_state as rw_d3d9_set_render_state;
 use crate::bindings::rp_light_get_cone_angle;
 
-fn ext(l: GPtr<u8>) -> GPtr<u8> {
-    l.byte_add(g::<i32>(LIGHT_EXT_OFFSET).read() as isize)
+/// `AmbientSaturated` (r, g, b, a).
+pub(crate) fn ambient_saturated() -> RwRgbaReal {
+    AMBIENT_SATURATED.place()
+}
+
+fn directional_template() -> D3dLight9 {
+    DIRECTIONAL_LIGHT_TEMPLATE.place()
+}
+
+fn local_template() -> D3dLight9 {
+    LOCAL_LIGHT_TEMPLATE.place()
+}
+
+fn ext(l: GPtr<u8>) -> RwD3D9LightExt {
+    RwD3D9LightExt::from(plugin_data(l, &LIGHT_EXT_OFFSET))
+}
+
+/// Entry `i` of a heap index array.
+fn index_at(array: u32, i: u32) -> Field<u32> {
+    Field::at(p8(array).byte_add(i as isize * 4))
+}
+
+fn copy_rgb(dst: D3dColorValue, src: RwRgbaReal) {
+    dst.r().bits().write(src.red().bits().read());
+    dst.g().bits().write(src.green().bits().read());
+    dst.b().bits().write(src.blue().bits().read());
+}
+
+fn copy_xyz(dst: D3dVector, src: RwV3d) {
+    dst.x().bits().write(src.x().bits().read());
+    dst.y().bits().write(src.y().bits().read());
+    dst.z().bits().write(src.z().bits().read());
+}
+
+fn zero_xyz(v: D3dVector) {
+    v.x().bits().write(0);
+    v.y().bits().write(0);
+    v.z().bits().write(0);
+}
+
+/// Opaque black: (0, 0, 0, 1).
+fn opaque_black(c: D3dColorValue) {
+    c.r().bits().write(0);
+    c.g().bits().write(0);
+    c.b().bits().write(0);
+    c.a().bits().write(ONE_BITS);
+}
+
+fn light_ltm(light: RpLight) -> RwMatrix {
+    RwMatrix::from(rw_frame_get_ltm(light.object().object().parent().read()))
 }
 
 /// Gives the light's extension a D3D index if it has none (free stack first, else the next new index).
-fn alloc_index(e: GPtr<u8>) {
-    if rd::<i32>(e, 0) >= 0 {
+fn alloc_index(e: RwD3D9LightExt) {
+    if e.index().read() >= 0 {
         return;
     }
-    let n = g::<u32>(FREE_COUNT).read();
+    let n = FREE_INDEX_COUNT.get();
     if n != 0 {
         let n = n.wrapping_sub(1);
-        g::<u32>(FREE_COUNT).write(n);
-        let arr = p8(g::<u32>(FREE_ARRAY).read());
-        wr::<u32>(e, 0, rd::<u32>(arr, n as isize * 4));
+        FREE_INDEX_COUNT.set(n);
+        e.index().write(index_at(FREE_INDICES.get(), n).read() as i32);
     } else {
-        wr::<u32>(e, 0, g::<u32>(NEXT_INDEX).read());
-        let c = g::<u32>(NEXT_INDEX);
-        c.write(c.read().wrapping_add(1));
+        e.index().write(NEXT_INDEX.get() as i32);
+        NEXT_INDEX.set(NEXT_INDEX.get().wrapping_add(1));
     }
 }
 
 /// Appends `index` to the current light list (capacity += 8, malloc/realloc, new slots zeroed).
 fn append_current(index: u32) {
-    let cap = g::<u32>(CUR_CAP).read();
-    if g::<u32>(CUR_COUNT).read() >= cap {
-        let arr = g::<u32>(CUR_ARRAY).read();
+    let cap = CURRENT_CAPACITY.get();
+    if CURRENT_COUNT.get() >= cap {
+        let arr = CURRENT_LIGHTS.get();
         let mut i = cap;
         let ncap = cap.wrapping_add(8);
-        g::<u32>(CUR_CAP).write(ncap);
+        CURRENT_CAPACITY.set(ncap);
         let p = if arr == 0 {
             rw_malloc(ncap.wrapping_mul(4), HINT)
         } else {
             rw_realloc(p8(arr), ncap.wrapping_mul(4), HINT)
         };
-        g::<u32>(CUR_ARRAY).write(p.addr() as u32);
-        while i < g::<u32>(CUR_CAP).read() {
+        CURRENT_LIGHTS.set(p.addr() as u32);
+        while i < CURRENT_CAPACITY.get() {
             i += 1;
-            wr::<u32>(p8(g::<u32>(CUR_ARRAY).read()), (i as isize - 1) * 4, 0);
+            index_at(CURRENT_LIGHTS.get(), i - 1).write(0);
         }
     }
-    let n = g::<u32>(CUR_COUNT).read();
-    wr::<u32>(p8(g::<u32>(CUR_ARRAY).read()), n as isize * 4, index);
-    g::<u32>(CUR_COUNT).write(g::<u32>(CUR_COUNT).read().wrapping_add(1));
+    let n = CURRENT_COUNT.get();
+    index_at(CURRENT_LIGHTS.get(), n).write(index);
+    CURRENT_COUNT.set(CURRENT_COUNT.get().wrapping_add(1));
 }
 
 /// Directional light body shared by `_rwD3D9LightDirectionalEnable` and `_rwD3D9LightsGlobalEnable`:
 /// index, template diffuse rgb and direction (LTM at), `RwD3D9SetLight`, append to the current list.
 fn directional(l: GPtr<u8>) {
+    let light = RpLight::from(l);
     let e = ext(l);
     alloc_index(e);
-    let t = p8(DIR_TEMPLATE);
-    wr::<u32>(t, 0x4, rd::<u32>(l, 0x18));
-    wr::<u32>(t, 0x8, rd::<u32>(l, 0x1C));
-    wr::<u32>(t, 0xC, rd::<u32>(l, 0x20));
-    let ltm = rw_frame_get_ltm(p8(rd::<u32>(l, 4)));
-    wr::<u32>(t, 0x40, rd::<u32>(ltm, 0x20));
-    wr::<u32>(t, 0x44, rd::<u32>(ltm, 0x24));
-    wr::<u32>(t, 0x48, rd::<u32>(ltm, 0x28));
-    rw_d3d9_set_light(rd::<i32>(e, 0) as u32, t);
-    append_current(rd::<u32>(e, 0));
+    let t = directional_template();
+    copy_rgb(t.diffuse(), light.color());
+    copy_xyz(t.direction(), light_ltm(light).forward());
+    rw_d3d9_set_light(e.index().read() as u32, t.ptr());
+    append_current(e.index().read() as u32);
 }
 
 /// Frees and clears the three index arrays and their counters (open/close prologue).
 fn free_lists() {
-    let a = g::<u32>(FREE_ARRAY).read();
+    let a = FREE_INDICES.get();
     if a != 0 {
         rw_free(p8(a));
-        g::<u32>(FREE_ARRAY).write(0);
+        FREE_INDICES.set(0);
     }
-    g::<u32>(FREE_COUNT).write(0);
-    g::<u32>(FREE_CAP).write(0);
-    g::<u32>(NEXT_INDEX).write(0);
-    let a = g::<u32>(CUR_ARRAY).read();
+    FREE_INDEX_COUNT.set(0);
+    FREE_INDEX_CAPACITY.set(0);
+    NEXT_INDEX.set(0);
+    let a = CURRENT_LIGHTS.get();
     if a != 0 {
         rw_free(p8(a));
-        g::<u32>(CUR_ARRAY).write(0);
+        CURRENT_LIGHTS.set(0);
     }
-    g::<u32>(CUR_COUNT).write(0);
-    g::<u32>(CUR_CAP).write(0);
-    let a = g::<u32>(PREV_ARRAY).read();
+    CURRENT_COUNT.set(0);
+    CURRENT_CAPACITY.set(0);
+    let a = PREVIOUS_LIGHTS.get();
     if a != 0 {
         rw_free(p8(a));
-        g::<u32>(PREV_ARRAY).write(0);
+        PREVIOUS_LIGHTS.set(0);
     }
-    g::<u32>(PREV_COUNT).write(0);
-    g::<u32>(PREV_CAP).write(0);
+    PREVIOUS_COUNT.set(0);
+    PREVIOUS_CAPACITY.set(0);
 }
 
 /// `_rpD3D9LightRegisterPlugin()` (0x755B90): the 0x10-byte extension (id 0x505); returns `offset >= 0`.
 #[hook(addr = 0x755B90, conv = cdecl, name = "_rpD3D9LightRegisterPlugin", expect = "68 E0 5C 75 00")]
 pub fn rp_d3d9_light_register_plugin() -> u32 {
     let off = rp_light_register_plugin(0x10, 0x505, CB_CTOR, CB_DTOR, CB_COPY);
-    g::<i32>(LIGHT_EXT_OFFSET).write(off);
+    LIGHT_EXT_OFFSET.set(off);
     (off >= 0) as u32
 }
 
 /// `RpD3D9LightSetAttenuationParams(light, params)` (0x755D20): 3 dwords to ext+4. EAX = params[2].
 #[hook(addr = 0x755D20, conv = cdecl, name = "RpD3D9LightSetAttenuationParams", expect = "8B 44 24 04 8B 0D B0 26 C9 00")]
 pub fn rp_d3d9_light_set_attenuation_params(l: GPtr<u8>, params: GPtr<u8>) -> u32 {
-    let d = ext(l).byte_add(4);
-    wr::<u32>(d, 0, rd::<u32>(params, 0));
-    wr::<u32>(d, 4, rd::<u32>(params, 4));
-    let v = rd::<u32>(params, 8);
-    wr::<u32>(d, 8, v);
+    let e = ext(l);
+    let param = |i| element::<Field<u32>>(params, i);
+    e.constant().bits().write(param(0).read());
+    e.linear().bits().write(param(1).read());
+    let v = param(2).read();
+    e.quadratic().bits().write(v);
     v
 }
 
 /// `RpD3D9LightGetAttenuationParams(light, params)` (0x755D50): 3 dwords from ext+4. EAX = params.
 #[hook(addr = 0x755D50, conv = cdecl, name = "RpD3D9LightGetAttenuationParams", expect = "8B 44 24 04 8B 0D B0 26 C9 00")]
 pub fn rp_d3d9_light_get_attenuation_params(l: GPtr<u8>, params: GPtr<u8>) -> GPtr<u8> {
-    let s = ext(l).byte_add(4);
-    wr::<u32>(params, 0, rd::<u32>(s, 0));
-    wr::<u32>(params, 4, rd::<u32>(s, 4));
-    wr::<u32>(params, 8, rd::<u32>(s, 8));
+    let e = ext(l);
+    let param = |i| element::<Field<u32>>(params, i);
+    param(0).write(e.constant().bits().read());
+    param(1).write(e.linear().bits().read());
+    param(2).write(e.quadratic().bits().read());
     params
 }
 
@@ -182,68 +229,33 @@ pub fn rp_d3d9_light_get_attenuation_params(l: GPtr<u8>, params: GPtr<u8>) -> GP
 #[hook(addr = 0x755D80, conv = cdecl, name = "_rwD3D9LightsOpen", expect = "A1 C4 26 C9 00")]
 pub fn rw_d3d9_lights_open() -> u32 {
     free_lists();
-    let caps = GPtr::from_addr(rw_d3d9_get_caps() as usize);
-    let m = rd::<u32>(caps, 0xA0);
-    g::<u32>(MAX_ACTIVE).write(m);
+    let caps = D3dCaps9::from(GPtr::<u8>::from_addr(rw_d3d9_get_caps() as usize));
+    let m = caps.max_active_lights().read();
+    MAX_ACTIVE_LIGHTS.set(m);
     if m == 0 {
-        g::<u32>(MAX_ACTIVE).write(0xFFFF_FFFF);
+        MAX_ACTIVE_LIGHTS.set(0xFFFF_FFFF);
     }
-    let a = p8(AMBIENT_SAT);
-    wr::<u32>(a, 0, 0);
-    wr::<u32>(a, 4, 0);
-    wr::<u32>(a, 8, 0);
-    wr::<u32>(a, 0xC, ONE_BITS);
-    let d = p8(DIR_TEMPLATE);
-    // Store order of 0x755E50..0x755F4A (offsets from 0xC92648).
-    let dir: [(isize, u32); 26] = [
-        (0x0, 3),
-        (0x4, 0),
-        (0x8, 0),
-        (0xC, 0),
-        (0x10, ONE_BITS),
-        (0x40, 0),
-        (0x44, 0),
-        (0x48, 0),
-        (0x14, 0),
-        (0x18, 0),
-        (0x1C, 0),
-        (0x20, ONE_BITS),
-        (0x24, 0),
-        (0x28, 0),
-        (0x2C, 0),
-        (0x30, ONE_BITS),
-        (0x34, 0),
-        (0x38, 0),
-        (0x3C, 0),
-        (0x4C, 0),
-        (0x50, 0),
-        (0x54, 0),
-        (0x58, 0),
-        (0x5C, 0),
-        (0x60, 0),
-        (0x64, 0),
-    ];
-    for (o, v) in dir {
-        wr::<u32>(d, o, v);
+    let a = ambient_saturated();
+    a.red().bits().write(0);
+    a.green().bits().write(0);
+    a.blue().bits().write(0);
+    a.alpha().bits().write(ONE_BITS);
+    // Store order of 0x755E50..0x755F4A.
+    let d = directional_template();
+    d.kind().write(3);
+    opaque_black(d.diffuse());
+    zero_xyz(d.direction());
+    opaque_black(d.specular());
+    opaque_black(d.ambient());
+    zero_xyz(d.position());
+    for f in [d.range(), d.falloff(), d.attenuation0(), d.attenuation1(), d.attenuation2(), d.theta(), d.phi()] {
+        f.bits().write(0);
     }
-    let l = p8(LOCAL_TEMPLATE);
-    for (o, v) in [
-        (0x4isize, 0u32),
-        (0x8, 0),
-        (0xC, 0),
-        (0x10, ONE_BITS),
-        (0x14, 0),
-        (0x18, 0),
-        (0x1C, 0),
-        (0x20, ONE_BITS),
-        (0x24, 0),
-        (0x28, 0),
-        (0x2C, 0),
-        (0x30, ONE_BITS),
-        (0x50, ONE_BITS),
-    ] {
-        wr::<u32>(l, o, v);
-    }
+    let l = local_template();
+    opaque_black(l.diffuse());
+    opaque_black(l.specular());
+    opaque_black(l.ambient());
+    l.falloff().bits().write(ONE_BITS);
     1
 }
 
@@ -260,14 +272,14 @@ pub fn rw_d3d9_lights_close() {
 /// D3DRS_AMBIENT, lit ? 0xFFFFFFFF : 0)`. Returns lit (0/1).
 #[hook(addr = 0x756070, conv = cdecl, name = "_rwD3D9LightsGlobalEnable", expect = "A1 24 7B C9 00")]
 pub fn rw_d3d9_lights_global_enable(flags: u32) -> u32 {
-    let a = p8(AMBIENT_SAT);
-    wr::<u32>(a, 0xC, ONE_BITS);
-    wr::<u32>(a, 0, 0);
-    wr::<u32>(a, 4, 0);
-    wr::<u32>(a, 8, 0);
-    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
-    let head = world.byte_add(0x3C);
-    let mut link = p8(rd::<u32>(world, 0x3C));
+    let a = ambient_saturated();
+    a.alpha().bits().write(ONE_BITS);
+    a.red().bits().write(0);
+    a.green().bits().write(0);
+    a.blue().bits().write(0);
+    let world = RpWorld::from(p8(rw_globals().cur_world().bits().read()));
+    let head = world.directional_light_list().link().ptr();
+    let mut link = p8(world.directional_light_list().link().next().bits().read());
     let mut lit = 0u32;
     if link == head {
         rw_d3d9_set_render_state(0x8B, 0);
@@ -275,18 +287,18 @@ pub fn rw_d3d9_lights_global_enable(flags: u32) -> u32 {
     }
     while link != head {
         let l = link.byte_add(-0x34);
-        if !l.is_null() && (flags as u8) & rd::<u8>(l, 2) != 0 {
-            if rd::<u8>(l, 1) == 1 {
+        let light = RpLight::from(l);
+        if !l.is_null() && (flags as u8) & light.object().object().flags().read() != 0 {
+            if light.object().object().sub_type().read() == 1 {
                 directional(l);
             } else {
-                for o in [0isize, 4, 8] {
-                    let v = x(rd::<f32>(a, o)).fadd_m(rd::<f32>(l, 0x18 + o));
-                    wr::<f32>(a, o, f32_of(v));
+                for (sum, c) in [(a.red(), light.color().red()), (a.green(), light.color().green()), (a.blue(), light.color().blue())] {
+                    sum.write(f32_of(x(sum.read()).fadd_m(c.read())));
                 }
             }
             lit = 1;
         }
-        link = p8(rd::<u32>(link, 0));
+        link = p8(RwLlLink::from(link).next().bits().read());
     }
     rw_d3d9_set_render_state(0x8B, if lit != 0 { 0xFFFF_FFFF } else { 0 });
     lit
@@ -307,61 +319,52 @@ pub fn rw_d3d9_light_directional_enable(l: GPtr<u8>) -> u32 {
 /// cone; other subTypes return 0. `RwD3D9SetLight`, append to the current list, 1.
 #[hook(addr = 0x756390, conv = cdecl, name = "_rwD3D9LightLocalEnable", expect = "A1 B0 26 C9 00")]
 pub fn rw_d3d9_light_local_enable(l: GPtr<u8>) -> u32 {
+    let light = RpLight::from(l);
     let e = ext(l);
     alloc_index(e);
-    let t = p8(LOCAL_TEMPLATE);
-    wr::<u32>(t, 0x4, rd::<u32>(l, 0x18));
-    wr::<u32>(t, 0x8, rd::<u32>(l, 0x1C));
-    wr::<u32>(t, 0xC, rd::<u32>(l, 0x20));
-    let ltm = rw_frame_get_ltm(p8(rd::<u32>(l, 4)));
-    wr::<u32>(t, 0x34, rd::<u32>(ltm, 0x30));
-    wr::<u32>(t, 0x38, rd::<u32>(ltm, 0x34));
-    wr::<u32>(t, 0x3C, rd::<u32>(ltm, 0x38));
-    let r = x(rd::<f32>(l, 0x14));
-    let equal = !r.fcom(x(g::<f32>(ZERO_ADDR).read())).test_parity(0x44);
-    wr::<f32>(t, 0x4C, f32_of(r));
+    let t = local_template();
+    copy_rgb(t.diffuse(), light.color());
+    let ltm = light_ltm(light);
+    copy_xyz(t.position(), ltm.pos());
+    let r = x(light.radius().read());
+    let equal = !r.fcom(x(rdata::ZERO.get())).test_parity(0x44);
+    t.range().write(f32_of(r));
     if equal {
         return 0;
     }
-    wr::<u32>(t, 0x54, rd::<u32>(e, 4));
-    wr::<f32>(t, 0x58, f32_of(x(rd::<f32>(e, 8)).fdiv(r)));
-    wr::<f32>(t, 0x5C, f32_of(r.fmul(r).fdivr_m(rd::<f32>(e, 0xC))));
-    match rd::<u8>(l, 1) {
+    t.attenuation0().bits().write(e.constant().bits().read());
+    t.attenuation1().write(f32_of(x(e.linear().read()).fdiv(r)));
+    t.attenuation2().write(f32_of(r.fmul(r).fdivr_m(e.quadratic().read())));
+    match light.object().object().sub_type().read() {
         0x80 => {
-            wr::<u32>(t, 0x0, 1);
-            wr::<u32>(t, 0x40, 0);
-            wr::<u32>(t, 0x44, 0);
-            wr::<u32>(t, 0x48, 0);
-            wr::<u32>(t, 0x60, 0);
-            wr::<u32>(t, 0x64, 0);
+            t.kind().write(1);
+            zero_xyz(t.direction());
+            t.theta().bits().write(0);
+            t.phi().bits().write(0);
         }
         0x81 => {
-            wr::<u32>(t, 0x0, 2);
-            wr::<u32>(t, 0x40, rd::<u32>(ltm, 0x20));
-            wr::<u32>(t, 0x44, rd::<u32>(ltm, 0x24));
-            wr::<u32>(t, 0x48, rd::<u32>(ltm, 0x28));
+            t.kind().write(2);
+            copy_xyz(t.direction(), ltm.forward());
             let a = rp_light_get_cone_angle(l).fdouble();
-            let below = !a.fcom(x(g::<f32>(PI_ADDR).read())).test_parity(0x05);
+            let below = !a.fcom(x(rdata::PI.get())).test_parity(0x05);
             if below {
-                wr::<f32>(t, 0x60, f32_of(a));
+                t.theta().write(f32_of(a));
             } else {
-                wr::<f32>(t, 0x60, f32_of(x(g::<f32>(MILLI_ADDR).read()).fsubr(a)));
+                t.theta().write(f32_of(x(rdata::ONE_THOUSANDTH.get()).fsubr(a)));
             }
-            wr::<f32>(t, 0x64, f32_of(a));
+            t.phi().write(f32_of(a));
         }
         0x82 => {
-            wr::<u32>(t, 0x0, 2);
-            wr::<u32>(t, 0x40, rd::<u32>(ltm, 0x20));
-            wr::<u32>(t, 0x44, rd::<u32>(ltm, 0x24));
-            wr::<u32>(t, 0x48, rd::<u32>(ltm, 0x28));
-            wr::<u32>(t, 0x60, 0);
+            t.kind().write(2);
+            copy_xyz(t.direction(), ltm.forward());
+            t.theta().bits().write(0);
             let a = rp_light_get_cone_angle(l).fdouble();
-            wr::<f32>(t, 0x64, f32_of(a));
+            t.phi().write(f32_of(a));
         }
         _ => return 0,
     }
-    rw_d3d9_set_light(rd::<i32>(e, 0) as u32, t);
-    append_current(rd::<u32>(e, 0));
+    rw_d3d9_set_light(e.index().read() as u32, t.ptr());
+    append_current(e.index().read() as u32);
     1
 }
 
@@ -374,27 +377,27 @@ pub fn rw_d3d9_lights_enable(enable: u32, _unused: u32) -> i32 {
     if enable == 0 {
         return rw_d3d9_set_render_state(0x89, 0) as i32;
     }
-    let mut count = g::<u32>(CUR_COUNT).read();
-    let max = g::<u32>(MAX_ACTIVE).read();
+    let mut count = CURRENT_COUNT.get();
+    let max = MAX_ACTIVE_LIGHTS.get();
     if count > max {
         count = max;
-        g::<u32>(CUR_COUNT).write(count);
+        CURRENT_COUNT.set(count);
     }
-    if g::<u32>(PREV_COUNT).read() != 0 {
+    if PREVIOUS_COUNT.get() != 0 {
         let mut i = 0u32;
         loop {
-            let idx = rd::<u32>(p8(g::<u32>(PREV_ARRAY).read()), i as isize * 4);
+            let idx = index_at(PREVIOUS_LIGHTS.get(), i).read();
             let mut k = 0u32;
-            let cur = p8(g::<u32>(CUR_ARRAY).read());
-            while k < count && rd::<u32>(cur, k as isize * 4) != idx {
+            let cur = CURRENT_LIGHTS.get();
+            while k < count && index_at(cur, k).read() != idx {
                 k += 1;
             }
             if k >= count {
                 rw_d3d9_enable_light((idx as i32) as u32, 0);
-                count = g::<u32>(CUR_COUNT).read();
+                count = CURRENT_COUNT.get();
             }
             i += 1;
-            if i >= g::<u32>(PREV_COUNT).read() {
+            if i >= PREVIOUS_COUNT.get() {
                 break;
             }
         }
@@ -402,27 +405,26 @@ pub fn rw_d3d9_lights_enable(enable: u32, _unused: u32) -> i32 {
     if count != 0 {
         let mut i = 0u32;
         while i < count {
-            let idx = rd::<u32>(p8(g::<u32>(CUR_ARRAY).read()), i as isize * 4);
+            let idx = index_at(CURRENT_LIGHTS.get(), i).read();
             rw_d3d9_enable_light((idx as i32) as u32, 1);
-            count = g::<u32>(CUR_COUNT).read();
+            count = CURRENT_COUNT.get();
             i += 1;
         }
-        let prev = g::<u32>(PREV_ARRAY).read();
-        g::<u32>(PREV_ARRAY).write(g::<u32>(CUR_ARRAY).read());
-        let cur_cap = g::<u32>(CUR_CAP).read();
-        g::<u32>(CUR_ARRAY).write(prev);
-        let prev_cap = g::<u32>(PREV_CAP).read();
-        g::<u32>(PREV_CAP).write(cur_cap);
-        g::<u32>(CUR_CAP).write(prev_cap);
-        g::<u32>(PREV_COUNT).write(count);
+        let prev = PREVIOUS_LIGHTS.get();
+        PREVIOUS_LIGHTS.set(CURRENT_LIGHTS.get());
+        let cur_cap = CURRENT_CAPACITY.get();
+        CURRENT_LIGHTS.set(prev);
+        let prev_cap = PREVIOUS_CAPACITY.get();
+        PREVIOUS_CAPACITY.set(cur_cap);
+        CURRENT_CAPACITY.set(prev_cap);
+        PREVIOUS_COUNT.set(count);
     } else {
-        g::<u32>(PREV_COUNT).write(0);
+        PREVIOUS_COUNT.set(0);
     }
-    g::<u32>(CUR_COUNT).write(0);
+    CURRENT_COUNT.set(0);
     rw_d3d9_set_render_state(0x89, 1) as i32
 }
 
-/// Every `#[hook]` of this module.
 /// `cb_LIGHTMODULE_RpLight_Ctor(light, offset, size)` (0x755BC0): with a light, its extension
 /// gets index -1, attenuation (1.0, 0.0, 5.0); returns the light (NULL for NULL). Written by STD-3,
 /// unverified.
@@ -431,11 +433,11 @@ pub fn light_ext_ctor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     if light.is_null() {
         return GPtr::NULL;
     }
-    let e = light.byte_add(g::<i32>(LIGHT_EXT_OFFSET).read() as isize);
-    wr::<i32>(e, 0, -1);
-    wr::<u32>(e, 4, 0x3F80_0000);
-    wr::<u32>(e, 8, 0);
-    wr::<u32>(e, 0xC, 0x40A0_0000);
+    let e = ext(light);
+    e.index().write(-1);
+    e.constant().bits().write(0x3F80_0000);
+    e.linear().bits().write(0);
+    e.quadratic().bits().write(0x40A0_0000);
     light
 }
 
@@ -448,39 +450,37 @@ pub fn light_ext_dtor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     if light.is_null() {
         return light;
     }
-    let e = light.byte_add(g::<i32>(LIGHT_EXT_OFFSET).read() as isize);
-    let idx = rd::<i32>(e, 0);
+    let idx = ext(light).index().read();
     if idx < 0 {
         return light;
     }
-    let used = g::<i32>(NEXT_INDEX).read();
-    let free = g::<i32>(FREE_COUNT).read();
+    let used = NEXT_INDEX.get() as i32;
+    let free = FREE_INDEX_COUNT.get() as i32;
     if free >= used.wrapping_sub(1) {
-        g::<i32>(FREE_COUNT).write(0);
-        g::<i32>(FREE_CAP).write(0);
-        g::<i32>(NEXT_INDEX).write(0);
-        let l = g::<u32>(FREE_ARRAY).read();
+        FREE_INDEX_COUNT.set(0);
+        FREE_INDEX_CAPACITY.set(0);
+        NEXT_INDEX.set(0);
+        let l = FREE_INDICES.get();
         if l != 0 {
             rw_free(p8(l));
-            g::<u32>(FREE_ARRAY).write(0);
+            FREE_INDICES.set(0);
         }
         return light;
     }
-    if free >= g::<i32>(FREE_CAP).read() {
-        let cap = g::<i32>(FREE_CAP).read().wrapping_add(0x100);
-        g::<i32>(FREE_CAP).write(cap);
-        let l = g::<u32>(FREE_ARRAY).read();
+    if free >= FREE_INDEX_CAPACITY.get() as i32 {
+        let cap = (FREE_INDEX_CAPACITY.get() as i32).wrapping_add(0x100);
+        FREE_INDEX_CAPACITY.set(cap as u32);
+        let l = FREE_INDICES.get();
         let n = if l == 0 {
-            rw_malloc((cap as u32).wrapping_mul(4), 0x103_050D)
+            rw_malloc((cap as u32).wrapping_mul(4), HINT)
         } else {
-            rw_realloc(p8(l), (cap as u32) << 2, 0x103_050D)
+            rw_realloc(p8(l), (cap as u32) << 2, HINT)
         };
-        g::<u32>(FREE_ARRAY).write(n.addr() as u32);
+        FREE_INDICES.set(n.addr() as u32);
     }
-    let l = p8(g::<u32>(FREE_ARRAY).read());
-    let f = g::<i32>(FREE_COUNT).read();
-    wr::<i32>(l, 4 * f as isize, idx);
-    g::<i32>(FREE_COUNT).write(f.wrapping_add(1));
+    let f = FREE_INDEX_COUNT.get();
+    index_at(FREE_INDICES.get(), f).write(idx as u32);
+    FREE_INDEX_COUNT.set(f.wrapping_add(1));
     light
 }
 
@@ -490,14 +490,15 @@ pub fn light_ext_dtor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
 #[hook(addr = 0x755CE0, conv = cdecl, name = "cb_LIGHTMODULE_RpLight_Copy", expect = "8B 54 24 08 8B 44 24 04")]
 pub fn light_ext_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     if !src.is_null() && !dst.is_null() {
-        let off = g::<i32>(LIGHT_EXT_OFFSET).read() as isize;
+        let (to, from) = (ext(dst).ptr(), ext(src).ptr());
         for i in 0..4 {
-            wr::<u32>(dst.byte_add(off), 4 * i, rd::<u32>(src.byte_add(off), 4 * i));
+            element::<Field<u32>>(to, i).write(element::<Field<u32>>(from, i).read());
         }
     }
     dst
 }
 
+/// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[
     HOOK_LIGHT_EXT_CTOR,
     HOOK_LIGHT_EXT_DTOR,
@@ -514,4 +515,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module (the light tables are shared cells, accessed raw).
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = LIGHT_GLOBALS;

@@ -1978,6 +1978,11 @@ impl D3dCaps9 {
     }
 
     #[inline(always)]
+    pub fn max_active_lights(self) -> Field<u32> {
+        self.field(0xa0)
+    }
+
+    #[inline(always)]
     pub fn vertex_shader_version(self) -> Field<u32> {
         self.field(0xc4)
     }
@@ -2279,6 +2284,301 @@ impl D3dMatrix {
     #[inline(always)]
     pub fn m44(self) -> Field<f32> {
         self.field(0x3c)
+    }
+}
+
+sa_core::view!(pub struct D3dColorValue, size 0x10);
+
+impl D3dColorValue {
+    #[inline(always)]
+    pub fn r(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn g(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn a(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct D3dVector, size 0xc);
+
+impl D3dVector {
+    #[inline(always)]
+    pub fn x(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn y(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn z(self) -> Field<f32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct D3dLight9, size 0x68);
+
+impl D3dLight9 {
+    #[inline(always)]
+    pub fn kind(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn diffuse(self) -> D3dColorValue {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn specular(self) -> D3dColorValue {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn ambient(self) -> D3dColorValue {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> D3dVector {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn direction(self) -> D3dVector {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn range(self) -> Field<f32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn falloff(self) -> Field<f32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn attenuation0(self) -> Field<f32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn attenuation1(self) -> Field<f32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn attenuation2(self) -> Field<f32> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn theta(self) -> Field<f32> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn phi(self) -> Field<f32> {
+        self.field(0x64)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9LightExt, size 0x10);
+
+impl RwD3D9LightExt {
+    #[inline(always)]
+    pub fn index(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn constant(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn linear(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn quadratic(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct D3dMaterial9, size 0x44);
+
+impl D3dMaterial9 {
+    #[inline(always)]
+    pub fn diffuse(self) -> D3dColorValue {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn ambient(self) -> D3dColorValue {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn specular(self) -> D3dColorValue {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn emissive(self) -> D3dColorValue {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn power(self) -> Field<f32> {
+        self.field(0x40)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9StageState, size 0x18);
+
+impl RwD3D9StageState {
+    #[inline(always)]
+    pub fn raster(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn address_u(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn address_v(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn filter_mode(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn border_color(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn max_anisotropy(self) -> Field<u32> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9StrideEntry, size 0x10);
+
+impl RwD3D9StrideEntry {
+    #[inline(always)]
+    pub fn stride(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn free_list(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn vb_list(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9FreeVBlock, size 0x14);
+
+impl RwD3D9FreeVBlock {
+    #[inline(always)]
+    pub fn offset(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn vertex_buffer(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn prev(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9CreatedVB, size 0x8);
+
+impl RwD3D9CreatedVB {
+    #[inline(always)]
+    pub fn vertex_buffer(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RwD3D9DynamicVB, size 0x14);
+
+impl RwD3D9DynamicVB {
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn used(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn vertex_buffer(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn owner(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<u32> {
+        self.field(0x10)
     }
 }
 
