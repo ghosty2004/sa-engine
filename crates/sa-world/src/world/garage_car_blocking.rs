@@ -12,7 +12,8 @@ use sa_stream::shared::model_infos;
 use super::common::{vehicle_pool, x};
 use crate::bindings::entity_get_col_model;
 use crate::bindings::placeable_get_matrix;
-use crate::views::{ColModel, Garage};
+use crate::views::Garage;
+use sa_stream::views::ColModel;
 use sa_core::bindings::matrix_mul_vec;
 
 #[hook]
@@ -65,7 +66,7 @@ impl Garage {
     pub fn is_entity_touching_3d(self, e: GPtr<u8>) -> u8 {
         let entity = Entity::from(e);
         let info = model_infos().at(entity.model_index().read() as i16 as usize).get();
-        let r = ColModel::from(info.col_model().read()).bound_sphere().radius().read();
+        let r = info.col_model().get().bound_sphere().radius().read();
         let coord = |k: usize| {
             let p = entity.position();
             [p.x(), p.y(), p.z()][k].read()

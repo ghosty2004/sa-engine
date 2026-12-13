@@ -30,6 +30,7 @@ use super::base::{
 };
 use super::weapon::rp_clump_for_all_atomics;
 use crate::shared::mi;
+pub use crate::modelinfo::vehicle::STR_NULL;
 
 /// +0x20: `m_nAnimFileIndex` (or, before `ConvertAnimFileIndex`, the anim file name).
 pub const ANIM_FILE: isize = 0x20;
@@ -43,8 +44,6 @@ sa_core::globals! {
     pub static PROT_SETCLUMP_B @ 0x5A6FDC: u32 = 0xFFE5_ADA4;
 }
 
-/// "null" (0x85BBDC)
-pub const STR_NULL: u32 = 0x85BBDC;
 /// 1.2f (0x858F08)
 pub const K_1_2: u32 = 0x3F99_999A;
 /// `CClumpModelInfo::AtomicSetupLightingCB` (0x4C4F30)
@@ -113,7 +112,7 @@ fn frame_of(object: GPtr<u8>) -> GPtr<u8> {
 /// `CClumpModelInfo::SetAnimFile(const char*)` (0x4C5200, `ret 4`).
 #[hook(addr = 0x4C5200, conv = thiscall, name = "CClumpModelInfo::SetAnimFile", expect = "56 8B 74 24 08", this = "CClumpModelInfo")]
 pub fn set_anim_file(this: MiPtr, name: GPtr<u8>) {
-    if stricmp(name, GPtr::from_addr(STR_NULL as usize)) == 0 {
+    if stricmp(name, STR_NULL.ptr().cast()) == 0 {
         return;
     }
     let mut len = 0u32;

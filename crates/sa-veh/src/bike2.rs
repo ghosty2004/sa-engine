@@ -322,9 +322,9 @@ impl Bike {
         wr::<u8>(self.into(), 0x834, 0);
         let mut m = [0u32; 16];
         let mp = GPtr::from_raw(m.as_mut_ptr()).cast::<u8>();
-        frame_world_matrix(self.bike_nodes().at(4).read(), mp);
+        frame_world_matrix(self.bike_nodes().at(4).read().into(), mp);
         let py = rd::<f32>(mp, 0x34);
-        frame_world_matrix(self.bike_nodes().at(5).read(), mp);
+        frame_world_matrix(self.bike_nodes().at(5).read().into(), mp);
         let d = x(py).fsub_m(rd::<f32>(mp, 0x34));
         wr::<f32>(self.into(), 0x82C, f32_of(d));
         wr::<f32>(self.into(), 0x830, f32_of(x(py).fdiv(d)));

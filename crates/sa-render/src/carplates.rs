@@ -4,6 +4,7 @@
 //! The plate texture is a 64x16x32 raster with eight 8x16 characters copied from the locked
 //! "platecharset" raster (4 characters per row, 32 bytes each, 16 lines per character row).
 
+use sa_core::rdata::MODE_READ;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -25,7 +26,6 @@ sa_core::globals! {
     pub static PLATE_MATERIAL @ 0xC3EF7C: u32 = 0;
     /// `CCustomCarPlateMgr::CurrentPlateType` (the design `SetupClump` passes to the callbacks)
     pub static CURRENT_PLATE_TYPE @ 0xC3EF80: u8 = 0;
-    pub static MODE_READ @ 0x85A53C: [u8; 2] = *b"r\0";
 }
 
 /// Strings of the exe: "vehicle" (0x86982C), "platecharset" (0x872560), "plateback1".."3" (0x872554,

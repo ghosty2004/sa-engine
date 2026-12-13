@@ -92,7 +92,7 @@ pub fn do_tank_doom_aiming(vehicle: GPtr<u8>, owner: GPtr<u8>, start: Vector, en
                 let p = Vector::from(entity_pos(c.ptr()));
                 let mut pc = [p.x().read(), p.y().read(), 0.0f32];
                 let col = BaseModelInfo::from(model_info((c.model_index().read() as i16) as i32)).col_model().read();
-                let rad = rd::<f32>(col, 0x24);
+                let rad = rd::<f32>(col.into(), 0x24);
                 let dl = dist_to_line(
                     GPtr::from_raw(s2.as_mut_ptr()).cast(),
                     GPtr::from_raw(e2.as_mut_ptr()).cast(),

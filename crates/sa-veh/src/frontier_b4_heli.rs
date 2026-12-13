@@ -450,13 +450,13 @@ impl Heli {
                     }
                 }
             }
-            let frame = self.car_nodes().at(12).read();
+            let frame: GPtr<u8> = self.car_nodes().at(12).read().into();
             if !le_or_nan(x(self.wheel_speed().at(1).read()), x(f32::from_bits(0x3C75_C290))) && !frame.is_null() {
                 let mut a = [0u32; 0x12];
                 let am: GPtr<u8> = GPtr::from_raw(a.as_mut_ptr()).cast();
                 matrix_attach(am, frame.byte_add(0x10), 0);
                 let mut atomic = [0u32; 1];
-                frame_for_all_objects(self.car_nodes().at(12).read(), 0x6A_0750, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
+                frame_for_all_objects(self.car_nodes().at(12).read().into(), 0x6A_0750, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
                 if atomic[0] != 0 {
                     let at = GPtr::<u8>::from_addr(atomic[0] as usize);
                     if rd::<u8>(at, 0x4C) & 2 != 0 {
@@ -500,7 +500,7 @@ impl Heli {
         if ge_or_nan(rot, x(f32::from_bits(0x3E1D_B22D))) || le_or_nan(rot, x(f32::from_bits(0x3B90_2DE0))) {
             return;
         }
-        let frame = self.car_nodes().at(12).read();
+        let frame: GPtr<u8> = self.car_nodes().at(12).read().into();
         if frame.is_null() {
             return;
         }

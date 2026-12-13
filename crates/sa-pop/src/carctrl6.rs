@@ -1658,7 +1658,8 @@ use sa_core::view::View;
 use sa_core::views::{Entity, EntityFlags, MatrixLink};
 use crate::views::CarPathLink;
 
-use sa_world::views::{AutoPilotMovementFlags, ColModel, Ped, Vehicle, VehicleFlags2};
+use sa_world::views::{AutoPilotMovementFlags, Ped, Vehicle, VehicleFlags2};
+use sa_stream::views::ColModel;
 orig! {
     /// `CPathFind::FindLinkBetweenNodes(CNodeAddress, CNodeAddress)` (0x451350, thiscall, hidden return pointer)
     fn find_link_between_nodes(this: GPtr<u8>, out: GPtr<u16>, a: u32, b: u32) -> GPtr<u16> = thiscall 0x451350 => crate::views::PathFind::find_link_between_nodes_port;

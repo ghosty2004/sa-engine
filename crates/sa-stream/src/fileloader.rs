@@ -26,6 +26,16 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::modelinfo::vehicle::sscanf_n;
+use crate::iplstore::{LOADED_BUILDINGS, NUM_LOADED_BUILDINGS};
+use crate::modelinfo::atomic::LOD_DIST_MULTIPLIER;
+use crate::views::{
+    BaseModelInfo, C2dEffect, ColBox, ColDef, ColFileBox, ColFileFaceV1, ColFileHeader, ColFileHeaderV2, ColFileHeaderV3,
+    ColFileSphereV1, ColModel, ColModelFlags, ColSphere, ColTriangle, CollisionData, CollisionDataFlags, EffectLightFlags,
+    FileCarGenerator, PedModelInfo, TimeInfo, VehicleModelInfo,
+};
+use sa_core::pool::Pool;
+use sa_core::view::{Field, View};
+use sa_core::views::{Entity, EntityFlags, RpAtomic, RpClump, Vector};
 use crate::shared::{field, model_info};
 
 sa_core::globals! {
@@ -56,15 +66,8 @@ fn rd16(p: GPtr<u8>, off: isize) -> i16 {
 fn wr16(p: GPtr<u8>, off: isize, v: i16) {
     field::<i16, u8>(p, off).write(v)
 }
-use sa_core::field::rd32;
-fn wr32(p: GPtr<u8>, off: isize, v: u32) {
-    field::<u32, u8>(p, off).write(v)
-}
 fn rdp(p: GPtr<u8>, off: isize) -> GPtr<u8> {
     field::<GPtr<u8>, u8>(p, off).read()
-}
-fn wrp(p: GPtr<u8>, off: isize, v: GPtr<u8>) {
-    field::<GPtr<u8>, u8>(p, off).write(v)
 }
 use sa_core::field::ptr_of as lp;
 use sa_math::fpu::fbits as f;
@@ -190,7 +193,7 @@ use call::*;
 
 /// Skips bytes `<= 0x20` (unsigned) up to the NUL.
 fn skip_ws(mut p: GPtr<u8>) -> GPtr<u8> {
-    while rd8(p, 0) <= 0x20 && rd8(p, 0) != 0 {
+    while p.read() <= 0x20 && p.read() != 0 {
         p = p.byte_add(1);
     }
     p
@@ -223,11 +226,11 @@ pub fn load_line_buffer(buffer: GPtr<GPtr<u8>>, size: GPtr<i32>) -> GPtr<u8> {
     let out0 = PC_SCRATCH.ptr().cast::<u8>();
     let mut out = out0;
     let mut src = buffer.read();
-    if size.read() <= 0 || rd8(src, 0) == 0 {
+    if size.read() <= 0 || src.read() == 0 {
         return GPtr::NULL;
     }
     loop {
-        let c = rd8(src, 0);
+        let c = src.read();
         if c == b'\n' || c == 0 {
             break;
         }
@@ -415,10 +418,10 @@ pub fn load_occlusion_volume(line: GPtr<u8>, filename: GPtr<u8>) {
     // z = height * 0.5f + bottomZ (x87 PC=24)
     let z = X87::from_f32(f(v[5])).fmul_m(0.5).fadd_m(f(v[2])).to_f32();
     let mut len = 0isize;
-    while rd8(filename, len) != 0 {
+    while filename.byte_add(len).read() != 0 {
         len += 1;
     }
-    let interior = rd8(filename, len - 7) == b'i' && rd8(filename, len - 6) == b'n' && rd8(filename, len - 5) == b't';
+    let interior = filename.byte_add(len - 7).read() == b'i' && filename.byte_add(len - 6).read() == b'n' && filename.byte_add(len - 5).read() == b't';
     occlusion_add_one(f(v[0]), f(v[1]), z, f(v[3]), f(v[4]), f(v[5]), f(v[6]), f(v[7]), f(v[8]), v[9], interior as u8);
 }
 
@@ -490,20 +493,21 @@ pub fn car_gen_angle(angle: f32) -> f32 {
 /// original pushes them (colours/delays zero-extended words, chances bytes, flags & 1 / & 2).
 #[hook(addr = 0x537990, conv = cdecl, name = "CFileLoader::LoadCarGenerator-0", expect = "8B 44 24 04 8A 48 1C")]
 pub fn load_car_generator_struct(g: GPtr<u8>, ipl: i32) {
-    let flags = rd8(g, 0x1C) as u32;
+    let g = FileCarGenerator::from(g);
+    let flags = Field::<u8>::at(g.flags().ptr()).read() as u32;
     let idx = create_car_generator(
-        f(rd32(g, 0)),
-        f(rd32(g, 4)),
-        f(rd32(g, 8)),
-        car_gen_angle(f(rd32(g, 0xC))),
-        (rd32(g, 0x10) as i32) as u32,
-        rd16(g, 0x14) as u16 as u32,
-        rd16(g, 0x18) as u16 as u32,
+        g.posn().x().read(),
+        g.posn().y().read(),
+        g.posn().z().read(),
+        car_gen_angle(g.angle().read()),
+        g.model_id().read() as u32,
+        Field::<u16>::at(g.primary_color().ptr()).read() as u32,
+        Field::<u16>::at(g.secondary_color().ptr()).read() as u32,
         flags & 1,
-        rd8(g, 0x20) as u32,
-        rd8(g, 0x24) as u32,
-        rd16(g, 0x28) as u16 as u32,
-        rd16(g, 0x2C) as u16 as u32,
+        Field::<u8>::at(g.alarm_chance().ptr()).read() as u32,
+        Field::<u8>::at(g.door_lock_chance().ptr()).read() as u32,
+        Field::<u16>::at(g.min_delay().ptr()).read() as u32,
+        Field::<u16>::at(g.max_delay().ptr()).read() as u32,
         ipl as u32,
         flags & 2,
     );
@@ -632,14 +636,7 @@ pub fn load_txd_parent(line: GPtr<u8>) {
     if p == -1 {
         p = add_txd_slot(pp);
     }
-    let pool = crate::shared::TXD_POOL.get().cast::<u8>();
-    let map = rdp(pool, 4);
-    let def = if (rd8(map, c as isize) as i8) < 0 {
-        GPtr::NULL
-    } else {
-        rdp(pool, 0).byte_add(12 * c as isize)
-    };
-    wr16(def, 6, p as i16);
+    crate::shared::txd_entry(c).parent_index().write(p as i16);
 }
 
 // ------------------------------------------------------------------------ RW file loaders ---
@@ -669,7 +666,7 @@ pub fn load_tex_dictionary(name: GPtr<u8>) -> GPtr<u8> {
 pub fn load_atomic_file_stream(stream: GPtr<u8>, id: i32) -> bool {
     let mi = v_as_atomic(model_info(id).cast());
     let mut common = false;
-    if !mi.is_null() && rd8(mi, 0x13) & 0x80 != 0 {
+    if !mi.is_null() && BaseModelInfo::from(mi).flags_lower_byte().read() & 0x80 != 0 {
         common = true;
         use_common_vehicle_tex_dicationary();
     }
@@ -685,7 +682,7 @@ pub fn load_atomic_file_stream(stream: GPtr<u8>, id: i32) -> bool {
         rp_clump_for_all_atomics(clump, 0x537150, clump.addr() as u32);
         rp_clump_destroy(clump);
     }
-    if rdp(mi, 0x1C).is_null() {
+    if BaseModelInfo::from(mi).rw_object().read().is_null() {
         return false;
     }
     if common {
@@ -751,17 +748,17 @@ pub fn finish_load_clump_file(stream: GPtr<u8>, id: i32) -> bool {
 pub fn load_clump_file_stream(stream: GPtr<u8>, id: i32) -> bool {
     let mi = model_info(id).cast::<u8>();
     let vehicle = v_get_model_type(mi) == 6;
-    if rd8(mi, 0x13) & 2 != 0 {
+    if BaseModelInfo::from(mi).flags_lower_byte().read() & 2 != 0 {
         let parent = rp_clump_create();
         let frame = rw_frame_create();
-        wrp(parent, 4, frame);
+        RpClump::from(parent).frame().write(frame.into());
         if rw_stream_find_chunk(stream, 0x10, GPtr::<u8>::cast::<u32>(GPtr::NULL), GPtr::<u8>::cast::<u32>(GPtr::NULL)) != 0 {
             loop {
                 let child = rp_clump_stream_read(stream);
                 if child.is_null() {
                     return false;
                 }
-                let cf = rw_frame_clone_and_link_clones(rdp(child, 4));
+                let cf = rw_frame_clone_and_link_clones(RpClump::from(child).frame().read().into());
                 rw_frame_add_child(frame, cf);
                 rp_clump_for_all_atomics(child, 0x537290, parent.addr() as u32);
                 rp_clump_destroy(child);
@@ -790,7 +787,7 @@ pub fn load_clump_file_stream(stream: GPtr<u8>, id: i32) -> bool {
     }
     v_set_clump(mi, clump);
     if id == 0x1FC {
-        wr8(mi, 0x4C, 2);
+        VehicleModelInfo::from(mi).num_doors().write(2);
     }
     true
 }
@@ -805,7 +802,7 @@ pub fn load_clump_file(name: GPtr<u8>) {
         if clump.is_null() {
             continue;
         }
-        let node = get_frame_node_name(rdp(clump, 4));
+        let node = get_frame_node_name(RpClump::from(clump).frame().read().into());
         let mi = get_model_info_full(node, GPtr::<u8>::cast::<i32>(GPtr::NULL)).cast::<u8>();
         if !mi.is_null() {
             v_set_clump(mi, clump);
@@ -839,7 +836,7 @@ pub fn set_related_model_info_cb(atomic: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> 
     let mi = v_as_atomic(model_info(id).cast());
     let mut name = [0u8; 24];
     let mut damaged = 0u8;
-    let node = get_frame_node_name(rdp(atomic, 4));
+    let node = get_frame_node_name(RpAtomic::from(atomic).frame().read().into());
     get_name_and_damage(node, GPtr::from_raw(name.as_mut_ptr()), lp(&mut damaged));
     attach_atomic(mi, atomic, damaged != 0, clump, ATOMIC_MODEL_ID.get());
     atomic
@@ -852,7 +849,7 @@ pub fn find_related_model_info_cb(atomic: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8>
     let mut name = [0u8; 24];
     let mut damaged = 0u8;
     let mut id = 0i32;
-    let node = get_frame_node_name(rdp(atomic, 4));
+    let node = get_frame_node_name(RpAtomic::from(atomic).frame().read().into());
     get_name_and_damage(node, GPtr::from_raw(name.as_mut_ptr()), lp(&mut damaged));
     let mi = get_model_info_full(GPtr::from_raw(name.as_mut_ptr()), GPtr::<u8>::cast::<i32>(lp(&mut id))).cast::<u8>();
     if !mi.is_null() {
@@ -907,8 +904,8 @@ pub fn load_object(line: GPtr<u8>) -> i32 {
         }
     }
     let mi = if flags & 0x1000 == 0 { add_atomic_model(id) } else { add_damage_atomic_model(id) };
-    wr32(mi, 0x18, dist);
-    wr32(mi, 4, get_uppercase_key(mp));
+    BaseModelInfo::from(mi).draw_distance().write(f(dist));
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(mp));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), tp);
     set_atomic_model_info_flags(mi, flags);
     id
@@ -945,15 +942,16 @@ pub fn load_time_object(line: GPtr<u8>) -> i32 {
     }
     let mi = add_time_model(id);
     let ti = v_get_time_info(mi);
-    wr32(mi, 0x18, dist);
-    wr32(mi, 4, get_uppercase_key(mp));
+    BaseModelInfo::from(mi).draw_distance().write(f(dist));
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(mp));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), tp);
-    wr8(ti, 0, on as u8);
-    wr8(ti, 1, off as u8);
+    let time_info = TimeInfo::from(ti);
+    time_info.time_on().write(on as u8);
+    time_info.time_off().write(off as u8);
     set_atomic_model_info_flags(mi, flags);
     let other = find_other_time_model(ti, mp);
     if !other.is_null() {
-        wr16(other, 2, id as i16);
+        TimeInfo::from(other).other_time_model().write(id as i16);
     }
     id
 }
@@ -972,8 +970,8 @@ pub fn load_weapon_object(line: GPtr<u8>) -> i32 {
     let ap = GPtr::from_raw(anim.as_mut_ptr());
     sscanf_n(line, s(0x868C18), &[lp(&mut id), mp, tp, ap, lp(&mut objs), lp(&mut dist)]);
     let mi = add_weapon_model(id);
-    wr32(mi, 4, get_uppercase_key(mp));
-    wr32(mi, 0x18, dist);
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(mp));
+    BaseModelInfo::from(mi).draw_distance().write(f(dist));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), tp);
     v_set_anim_file(mi, ap);
     set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), s(0x968FD0), 0);
@@ -992,7 +990,7 @@ pub fn load_clump_object(line: GPtr<u8>) -> i32 {
         return -1;
     }
     let mi = add_clump_model(id);
-    wr32(mi, 4, get_uppercase_key(mp));
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(mp));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), tp);
     set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), s(0x968A00), 0);
     id
@@ -1017,18 +1015,19 @@ pub fn load_animated_clump_object(line: GPtr<u8>) -> i32 {
         return -1;
     }
     let mi = add_clump_model(id);
-    wr32(mi, 4, get_uppercase_key(mp));
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(mp));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), tp);
-    wr32(mi, 0x18, dist);
+    BaseModelInfo::from(mi).draw_distance().write(f(dist));
     v_set_anim_file(mi, ap);
     set_base_model_info_flags(mi.cast::<crate::shared::CBaseModelInfo>(), flags);
+    let byte = BaseModelInfo::from(mi).flags_lower_byte();
     if flags & 0x20 != 0 {
-        wr8(mi, 0x13, rd8(mi, 0x13) | 4);
+        byte.update(|b| b | 4);
     } else {
-        wr8(mi, 0x13, rd8(mi, 0x13) & 0xFB);
+        byte.update(|b| b & 0xFB);
     }
     if !cmpsb_eq(ap, b"null\0") {
-        wr8(mi, 0x13, rd8(mi, 0x13) | 1);
+        byte.update(|b| b | 1);
     }
     id
 }
@@ -1075,229 +1074,233 @@ pub fn compress_vertex_component(v: f32) -> i16 {
 /// `FileLoader.cpp:637/672` (harmless).
 #[hook(addr = 0x537580, conv = cdecl, name = "CFileLoader::LoadCollisionModel", expect = "6A FF E9 DE 9A EC FF")]
 pub fn load_collision_model(data: GPtr<u8>, cm: GPtr<u8>) {
+    let cm = ColModel::from(cm);
     let mut p = data;
-    wr32(cm, 0x24, rd32(p, 0));
+    cm.bound_sphere().radius().bits().write(p.cast::<u32>().read());
     p = p.byte_add(4);
-    for k in 0..3 {
-        wr32(cm, 0x18 + 4 * k, rd32(p, 4 * k));
-    }
+    cm.bound_sphere().center().copy_from(Vector::from(p));
     p = p.byte_add(12);
-    for k in 0..3 {
-        wr32(cm, 4 * k, rd32(p, 4 * k));
-    }
+    cm.bound_box().min().copy_from(Vector::from(p));
     p = p.byte_add(12);
-    for k in 0..3 {
-        wr32(cm, 0xC + 4 * k, rd32(p, 4 * k));
-    }
+    cm.bound_box().max().copy_from(Vector::from(p));
     p = p.byte_add(12);
     let mem = operator_new(0x30);
     let cd = if mem.is_null() { GPtr::NULL } else { collision_data_ctor(mem) };
-    wrp(cm, 0x2C, cd);
+    cm.col_data().write(cd.into());
+    let cd = CollisionData::from(cd);
     // spheres
-    let n = rd16(p, 0);
+    let n = p.cast::<i16>().read();
     p = p.byte_add(4);
-    wr16(cd, 0, n);
+    cd.num_spheres().write(n);
     if n > 0 {
         let a = malloc((n as i32 * 0x14) as u32, 0);
-        wrp(cd, 8, a);
+        cd.spheres().write(a.into());
         let mut i = 0;
-        while i < rd16(cd, 0) as i32 {
+        while i < cd.num_spheres().read() as i32 {
+            let sphere = ColFileSphereV1::from(p);
+            let surface = sphere.surface();
             col_sphere_set(
-                a.byte_add(0x14 * i as isize),
-                f32::from_bits(rd32(p, 0)).to_bits(),
-                GPtr::<u8>::cast::<u32>(p.byte_add(4)),
-                ((rd8(p, 0x10) as u32) as u8) as u32,
-                ((rd8(p, 0x11) as u32) as u8) as u32,
-                ((rd8(p, 0x13) as u32) as u8) as u32,
+                ColSphere::from(a).offset(i as isize).ptr(),
+                sphere.radius().bits().read(),
+                sphere.center().ptr().cast::<u32>(),
+                surface.material().read() as u32,
+                surface.flag().read() as u32,
+                surface.light().read()[0] as u32,
             );
-            p = p.byte_add(0x14);
+            p = p.byte_add(ColFileSphereV1::SIZE as isize);
             i += 1;
         }
     } else {
-        wrp(cd, 8, GPtr::NULL);
+        cd.spheres().write(None);
     }
     // lines: count byte, skipped
-    let nl = rd8(p, 0);
+    let nl = p.read();
     p = p.byte_add(4);
-    wr8(cd, 6, nl);
+    cd.num_lines().write(nl);
     if (nl as i8) > 0 {
         p = p.byte_add(24 * nl as i8 as isize);
     } else {
-        wrp(cd, 0x10, GPtr::NULL);
+        cd.lines().write(None);
     }
-    wr8(cd, 6, 0);
-    wrp(cd, 0x10, GPtr::NULL);
+    cd.num_lines().write(0);
+    cd.lines().write(None);
     // boxes
-    let n = rd16(p, 0);
+    let n = p.cast::<i16>().read();
     p = p.byte_add(4);
-    wr16(cd, 2, n);
+    cd.num_boxes().write(n as u16);
     if n > 0 {
         let a = malloc((n as i32 * 0x1C) as u32, 0);
-        wrp(cd, 0xC, a);
+        cd.boxes().write(a.into());
         let mut i = 0;
-        while i < rd16(cd, 2) as i32 {
+        while i < cd.num_boxes().read() as i16 as i32 {
+            let b = ColFileBox::from(p);
+            let surface = b.surface();
             col_box_set(
-                a.byte_add(0x1C * i as isize),
-                p,
-                p.byte_add(0xC),
-                rd8(p, 0x18) as u32,
-                rd8(p, 0x19) as u32,
-                rd8(p, 0x1B) as u32,
+                ColBox::from(a).offset(i as isize).ptr(),
+                b.min().ptr(),
+                b.max().ptr(),
+                surface.material().read() as u32,
+                surface.flag().read() as u32,
+                surface.light().read()[0] as u32,
             );
-            p = p.byte_add(0x1C);
+            p = p.byte_add(ColFileBox::SIZE as isize);
             i += 1;
         }
     } else {
-        wrp(cd, 0xC, GPtr::NULL);
+        cd.boxes().write(None);
     }
     // vertices
-    let nv = rd32(p, 0) as i32;
+    let nv = p.cast::<i32>().read();
     p = p.byte_add(4);
     if nv > 0 {
         let a = malloc((nv.wrapping_mul(6)) as u32, 0);
-        wrp(cd, 0x14, a);
+        cd.vertices().write(a);
         for i in 0..nv as isize {
-            wr16(a, 6 * i, compress_vertex_component(f(rd32(p, 0))));
-            wr16(a, 6 * i + 2, compress_vertex_component(f(rd32(p, 4))));
-            wr16(a, 6 * i + 4, compress_vertex_component(f(rd32(p, 8))));
-            p = p.byte_add(12);
+            let v = Vector::from(p);
+            let out = a.byte_add(6 * i).cast::<i16>();
+            out.write(compress_vertex_component(v.x().read()));
+            out.wrapping_index(1).write(compress_vertex_component(v.y().read()));
+            out.wrapping_index(2).write(compress_vertex_component(v.z().read()));
+            p = p.byte_add(Vector::SIZE as isize);
         }
     } else {
-        wrp(cd, 0x14, GPtr::NULL);
+        cd.vertices().write(GPtr::NULL);
     }
     // faces
-    let n = rd16(p, 0);
+    let n = p.cast::<i16>().read();
     p = p.byte_add(4);
-    wr16(cd, 4, n);
+    cd.num_triangles().write(n as u16);
     if n > 0 {
         let a = malloc((n as i32 * 8) as u32, 0);
-        wrp(cd, 0x18, a);
+        cd.triangles().write(a.into());
         let mut i = 0i32;
-        while i < rd16(cd, 4) as i32 {
-            let t = a.byte_add(8 * i as isize);
-            wr16(t, 0, rd16(p, 0));
-            wr16(t, 2, rd16(p, 4));
-            wr16(t, 4, rd16(p, 8));
-            wr8(t, 6, rd8(p, 0xC));
-            wr8(t, 7, rd8(p, 0xF));
-            p = p.byte_add(0x10);
+        while i < cd.num_triangles().read() as i16 as i32 {
+            let t = ColTriangle::from(a).offset(i as isize);
+            let face = ColFileFaceV1::from(p);
+            t.a().write(Field::<u16>::at(face.a().ptr()).read());
+            t.b().write(Field::<u16>::at(face.b().ptr()).read());
+            t.c().write(Field::<u16>::at(face.c().ptr()).read());
+            t.material().write(face.surface().material().read());
+            t.light().write(face.surface().light().read());
+            p = p.byte_add(ColFileFaceV1::SIZE as isize);
             i += 1;
         }
-        wr16(cd, 4, i as i16);
+        cd.num_triangles().write(i as u16);
     } else {
-        wrp(cd, 0x18, GPtr::NULL);
+        cd.triangles().write(None);
     }
-    wr8(cd, 7, rd8(cd, 7) & 0xFB);
-    wrp(cd, 0x2C, GPtr::NULL);
-    wrp(cd, 0x28, GPtr::NULL);
-    wr32(rdp(cm, 0x2C), 0x24, 0);
-    if rd16(cd, 0) != 0 || rd16(cd, 2) != 0 || rd16(cd, 4) != 0 {
-        wr8(cm, 0x29, rd8(cm, 0x29) | 1);
+    cd.flags().byte_remove(CollisionDataFlags::HAS_SHADOW_INFO);
+    cd.shadow_triangles().write(None);
+    cd.shadow_vertices().write(GPtr::NULL);
+    cm.col_data().get().num_shadow_vertices().write(0);
+    if cd.num_spheres().read() != 0 || cd.num_boxes().read() != 0 || cd.num_triangles().read() != 0 {
+        cm.flags().byte_insert(ColModelFlags::HAS_COLLISION_VOLUMES);
     }
 }
 
-/// Header fields shared by COL2/3/4: bounds, flag bit 0 of cm+0x29, data copy into Malloc'd memory
+/// Header fields shared by COL2/3/4: bounds, the collision-volumes flag, data copy into Malloc'd memory
 /// behind a 0x30-byte CCollisionData (not constructed), counts and the face-group flag. Returns the
 /// collision data (null when the file has no data).
-fn col_v234_common(data: GPtr<u8>, size: u32, cm: GPtr<u8>, hdr_len: u32) -> GPtr<u8> {
-    // header: box (0x00..0x18), sphere (0x18..0x28), counts at 0x28.., flags 0x30, offsets 0x34..
-    for k in 0..4 {
-        wr32(cm, 0x18 + 4 * k, rd32(data, 0x18 + 4 * k));
-    }
-    for k in 0..6 {
-        wr32(cm, 4 * k, rd32(data, 4 * k));
-    }
-    let hflags = rd8(data, 0x30);
-    let b = rd8(cm, 0x29);
-    wr8(cm, 0x29, b ^ ((hflags >> 1 ^ b) & 1));
+fn col_v234_common(data: GPtr<u8>, size: u32, cm: ColModel, hdr_len: u32) -> GPtr<u8> {
+    let header = ColFileHeaderV2::from(data);
+    let sphere = header.bounds().sphere();
+    cm.bound_sphere().center().copy_from(sphere.center());
+    cm.bound_sphere().radius().bits().write(sphere.radius().bits().read());
+    let bounds = header.bounds().bounding_box();
+    cm.bound_box().min().copy_from(bounds.min());
+    cm.bound_box().max().copy_from(bounds.max());
+    let hflags = Field::<u8>::at(header.flags().ptr()).read();
+    let b = cm.flags().read().bits();
+    cm.flags().write(ColModelFlags::from_bits_retain(b ^ ((hflags >> 1 ^ b) & 1)));
     let len = size.wrapping_sub(hdr_len);
     if len == 0 {
         return GPtr::NULL;
     }
     let p = malloc(len.wrapping_add(0x30), 0);
-    wrp(cm, 0x2C, p);
+    cm.col_data().write(p.into());
     let src = data.byte_add(hdr_len as isize);
     for k in 0..len as isize {
-        wr8(p, 0x30 + k, rd8(src, k));
+        p.byte_add(CollisionData::SIZE as isize + k).write(src.byte_add(k).read());
     }
-    let cd = rdp(cm, 0x2C);
-    wr16(cd, 0, rd16(data, 0x28));
-    wr16(rdp(cm, 0x2C), 2, rd16(data, 0x2A));
-    wr8(rdp(cm, 0x2C), 6, rd8(data, 0x2E));
-    wr16(rdp(cm, 0x2C), 4, rd16(data, 0x2C));
+    let cd = cm.col_data().get();
+    cd.num_spheres().write(header.num_spheres().read() as i16);
+    cm.col_data().get().num_boxes().write(header.num_boxes().read());
+    cm.col_data().get().num_lines().write(header.num_lines().read());
+    cm.col_data().get().num_triangles().write(header.num_faces().read());
     p
 }
 
-fn col_ptr(cd: GPtr<u8>, off: isize, file_off: u32, base: GPtr<u8>, bias: isize) {
-    if file_off == 0 {
-        wrp(cd, off, GPtr::NULL);
-    } else {
-        wrp(cd, off, base.byte_add(file_off as i32 as isize + bias));
-    }
+/// A collision array in the copied data: `file_off` (null when 0) rebased by `bias` onto `base`.
+fn col_ptr(file_off: u32, base: GPtr<u8>, bias: isize) -> GPtr<u8> {
+    if file_off == 0 { GPtr::NULL } else { base.byte_add(file_off as i32 as isize + bias) }
 }
 
 /// `CFileLoader::LoadCollisionModelVer2` (0x537EE0, COL2): gr-deviations `FileLoader.cpp:719/729/
-/// 730/776` (keep-original): no CCollisionData construction, +0x20 not written.
+/// 730/776` (keep-original): no CCollisionData construction, the shadow face count not written.
 #[hook(addr = 0x537EE0, conv = cdecl, name = "CFileLoader::LoadCollisionModelVer2", expect = "83 EC 4C 53 56")]
 pub fn load_collision_model_ver2(data: GPtr<u8>, size: u32, cm: GPtr<u8>, _name: GPtr<u8>) {
+    let cm = ColModel::from(cm);
     let p = col_v234_common(data, size, cm, 0x4C);
     if !p.is_null() {
-        let hflags = rd8(data, 0x30);
-        let cd = || rdp(cm, 0x2C);
-        wr8(cd(), 7, rd8(cd(), 7) & 0xFE);
-        wr8(cd(), 7, rd8(cd(), 7) & 0xFB);
-        let b = rd8(cd(), 7);
-        wr8(cd(), 7, b ^ (((hflags >> 2) ^ b) & 2));
-        col_ptr(cd(), 8, rd32(data, 0x34), p, -0x38);
-        col_ptr(cd(), 0xC, rd32(data, 0x38), p, -0x38);
-        col_ptr(cd(), 0x10, rd32(data, 0x3C), p, -0x38);
-        col_ptr(cd(), 0x14, rd32(data, 0x40), p, -0x38);
-        col_ptr(cd(), 0x18, rd32(data, 0x44), p, -0x38);
-        wr32(cd(), 0x1C, 0);
-        wr8(cd(), 7, rd8(cd(), 7) & 0xFB);
-        wr32(cd(), 0x28, 0);
-        wr32(cd(), 0x2C, 0);
-        wr32(cd(), 0x24, 0);
-        wr8(cm, 0x29, rd8(cm, 0x29) | 2);
+        let header = ColFileHeaderV2::from(data);
+        let hflags = Field::<u8>::at(header.flags().ptr()).read();
+        let cd = || cm.col_data().get();
+        cd().flags().byte_remove(CollisionDataFlags::USES_DISKS);
+        cd().flags().byte_remove(CollisionDataFlags::HAS_SHADOW_INFO);
+        let b = cd().flags().read().bits();
+        cd().flags().write(CollisionDataFlags::from_bits_retain(b ^ (((hflags >> 2) ^ b) & 2)));
+        cd().spheres().write(col_ptr(header.off_spheres().read(), p, -0x38).into());
+        cd().boxes().write(col_ptr(header.off_boxes().read(), p, -0x38).into());
+        cd().lines().write(col_ptr(header.off_lines().read(), p, -0x38).into());
+        cd().vertices().write(col_ptr(header.off_verts().read(), p, -0x38));
+        cd().triangles().write(col_ptr(header.off_faces().read(), p, -0x38).into());
+        cd().triangle_planes().write(GPtr::NULL);
+        cd().flags().byte_remove(CollisionDataFlags::HAS_SHADOW_INFO);
+        cd().shadow_vertices().write(GPtr::NULL);
+        cd().shadow_triangles().write(None);
+        cd().num_shadow_vertices().write(0);
+        cm.flags().byte_insert(ColModelFlags::IS_SINGLE_COL_DATA_ALLOC);
     }
 }
 
-/// COL3/COL4 tail: +0x20 shadow faces, shadow pointers, has-shadow flag, shadow vertex count.
+/// COL3/COL4 tail: the shadow face count, shadow pointers, has-shadow flag, shadow vertex count.
 fn col_v34(data: GPtr<u8>, size: u32, cm: GPtr<u8>, hdr_len: u32, bias: isize) {
+    let cm = ColModel::from(cm);
     let p = col_v234_common(data, size, cm, hdr_len);
     if p.is_null() {
         return;
     }
-    let hflags = rd8(data, 0x30);
-    let cd = || rdp(cm, 0x2C);
-    wr8(cd(), 7, rd8(cd(), 7) & 0xFE);
-    let b = rd8(cd(), 7);
-    wr8(cd(), 7, b ^ (((hflags >> 2) ^ b) & 2));
-    let n_shadow_faces = rd32(data, 0x4C) as i32;
-    wr32(cd(), 0x20, n_shadow_faces as u32);
-    col_ptr(cd(), 8, rd32(data, 0x34), p, bias);
-    col_ptr(cd(), 0xC, rd32(data, 0x38), p, bias);
-    col_ptr(cd(), 0x10, rd32(data, 0x3C), p, bias);
-    col_ptr(cd(), 0x14, rd32(data, 0x40), p, bias);
-    col_ptr(cd(), 0x18, rd32(data, 0x44), p, bias);
-    let off_sv = rd32(data, 0x50);
-    let off_sf = rd32(data, 0x54);
-    col_ptr(cd(), 0x28, off_sv, p, bias);
-    col_ptr(cd(), 0x2C, off_sf, p, bias);
+    let header = ColFileHeaderV3::from(data);
+    let hflags = Field::<u8>::at(header.flags().ptr()).read();
+    let cd = || cm.col_data().get();
+    cd().flags().byte_remove(CollisionDataFlags::USES_DISKS);
+    let b = cd().flags().read().bits();
+    cd().flags().write(CollisionDataFlags::from_bits_retain(b ^ (((hflags >> 2) ^ b) & 2)));
+    let n_shadow_faces = header.num_shadow_faces().read() as i32;
+    cd().num_shadow_triangles().write(n_shadow_faces as u32);
+    cd().spheres().write(col_ptr(header.off_spheres().read(), p, bias).into());
+    cd().boxes().write(col_ptr(header.off_boxes().read(), p, bias).into());
+    cd().lines().write(col_ptr(header.off_lines().read(), p, bias).into());
+    cd().vertices().write(col_ptr(header.off_verts().read(), p, bias));
+    cd().triangles().write(col_ptr(header.off_faces().read(), p, bias).into());
+    let off_sv = header.off_shadow_verts().read();
+    let off_sf = header.off_shadow_faces().read();
+    cd().shadow_vertices().write(col_ptr(off_sv, p, bias));
+    cd().shadow_triangles().write(col_ptr(off_sf, p, bias).into());
     if off_sf != 0 && off_sv != 0 && n_shadow_faces > 0 {
-        wr8(cd(), 7, rd8(cd(), 7) | 4);
+        cd().flags().byte_insert(CollisionDataFlags::HAS_SHADOW_INFO);
     } else {
-        wr8(cd(), 7, rd8(cd(), 7) & 0xFB);
+        cd().flags().byte_remove(CollisionDataFlags::HAS_SHADOW_INFO);
     }
     let c = cd();
-    if rd8(c, 7) & 4 == 0 {
-        wr32(c, 0x24, 0);
+    if !c.flags().byte_intersects(CollisionDataFlags::HAS_SHADOW_INFO) {
+        c.num_shadow_vertices().write(0);
     } else {
-        let n = get_no_of_shadow_verts(c);
-        wr32(c, 0x24, n);
+        let n = get_no_of_shadow_verts(c.ptr());
+        c.num_shadow_vertices().write(n);
     }
-    wr32(cd(), 0x1C, 0);
-    wr8(cm, 0x29, rd8(cm, 0x29) | 2);
+    cd().triangle_planes().write(GPtr::NULL);
+    cm.flags().byte_insert(ColModelFlags::IS_SINGLE_COL_DATA_ALLOC);
 }
 
 /// `CFileLoader::LoadCollisionModelVer3` (0x537CE0, COL3): offsets biased by -0x44; has-shadow when
@@ -1335,8 +1338,9 @@ pub fn load_collision_file_buffer(buf: GPtr<u8>, size: u32, col_id: u8) -> bool 
     let mut remaining = size;
     let mut name = [0u8; 24];
     while remaining > 8 {
-        let fourcc = rd32(p, 0);
-        let fsize = rd32(p, 4);
+        let file_header = ColFileHeader::from(p);
+        let fourcc = Field::<u32>::at(file_header.info().fourcc().ptr()).read();
+        let fsize = file_header.info().size().read();
         let version = match fourcc {
             FOURCC_COLL => 0,
             FOURCC_COL2 => 1,
@@ -1344,28 +1348,28 @@ pub fn load_collision_file_buffer(buf: GPtr<u8>, size: u32, col_id: u8) -> bool 
             FOURCC_COL4 => 3,
             _ => return true,
         };
-        let data = p.byte_add(8);
+        let model_name = file_header.model_name().ptr();
         for (k, b) in name.iter_mut().enumerate().take(22) {
-            *b = rd8(data, k as isize);
+            *b = model_name.byte_add(k as isize).read();
         }
-        let id = rd16(data, 0x16) as u16 as i32;
-        let after = data.byte_add(0x18);
+        let id = file_header.model_id().read() as i32;
+        let after = p.byte_add(ColFileHeader::SIZE as isize);
         if id < 20000 {
             mi = model_info(id).cast();
         }
         let np = GPtr::from_raw(name.as_mut_ptr());
-        if mi.is_null() || rd32(mi, 4) != get_uppercase_key(np) {
-            let pool = crate::shared::COL_POOL.get().cast::<u8>();
-            let map = rdp(pool, 4);
+        if mi.is_null() || BaseModelInfo::from(mi).key().read() != get_uppercase_key(np) {
+            let pool = Pool::<ColDef, { ColDef::SIZE }>::at(crate::shared::COL_POOL.get());
+            let map = pool.byte_map().read();
             let def = |c: u8| {
-                if (rd8(map, c as isize) as i8) < 0 { GPtr::<u8>::NULL } else { rdp(pool, 0).byte_add(0x2C * c as isize) }
+                if (map.byte_add(c as isize).read() as i8) < 0 { ColDef::from_ptr(GPtr::NULL) } else { pool.slot(c as i32) }
             };
-            let end = rd16(def(col_id), 0x24) as i32;
-            let start = rd16(def(col_id), 0x22) as i32;
+            let end = def(col_id).model_id_end().read() as i32;
+            let start = def(col_id).model_id_start().read() as i32;
             mi = get_model_info_min_max(np, start, end);
         }
-        if !mi.is_null() && rd8(mi, 0x12) & 0x80 != 0 {
-            let mut col = rdp(mi, 0x14);
+        if !mi.is_null() && BaseModelInfo::from(mi).flags_upper_byte().read() & 0x80 != 0 {
+            let mut col: GPtr<u8> = BaseModelInfo::from(mi).col_model().read().into();
             if col.is_null() {
                 col = new_col_model();
                 set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), col, 1);
@@ -1377,7 +1381,7 @@ pub fn load_collision_file_buffer(buf: GPtr<u8>, size: u32, col_id: u8) -> bool 
                 2 => load_col_v3_call(after, len, col, np),
                 _ => load_col_v4_call(after, len, col, np),
             }
-            wr8(col, 0x28, col_id);
+            ColModel::from(col).col_slot().write(col_id);
             if v_get_model_type(mi) == 1 {
                 set_plant_friendly_flag(mi);
             }
@@ -1396,7 +1400,7 @@ pub fn load_collision_file_buffer(buf: GPtr<u8>, size: u32, col_id: u8) -> bool 
 /// are uninitialised locals in the original (0 / null here).
 #[hook(addr = 0x5B4E60, conv = cdecl, name = "CFileLoader::LoadCollisionFile-File", expect = "64 A1 00 00 00 00")]
 pub fn load_collision_file(filename: GPtr<u8>, col_id: u8) {
-    let f = open_file(filename, s(0x859C6C));
+    let f = open_file(filename, sa_core::game::STR_RB.ptr().cast());
     let mut hdr = [0u32; 2];
     let mut name = [0u8; 24];
     let mut version = 0;
@@ -1413,10 +1417,10 @@ pub fn load_collision_file(filename: GPtr<u8>, col_id: u8) {
         read(f, buf, hdr[1].wrapping_sub(0x18));
         let np = GPtr::from_raw(name.as_mut_ptr());
         let mi = get_model_info_full(np, GPtr::<u8>::cast::<i32>(GPtr::NULL)).cast::<u8>();
-        if mi.is_null() || rd8(mi, 0x12) & 0x80 == 0 {
+        if mi.is_null() || BaseModelInfo::from(mi).flags_upper_byte().read() & 0x80 == 0 {
             continue;
         }
-        let existing = rdp(mi, 0x14);
+        let existing: GPtr<u8> = BaseModelInfo::from(mi).col_model().read().into();
         if !existing.is_null() {
             col = existing;
         } else {
@@ -1429,7 +1433,7 @@ pub fn load_collision_file(filename: GPtr<u8>, col_id: u8) {
             2 => load_col_v3_call(buf, hdr[1].wrapping_sub(0x18), col, np),
             _ => {}
         }
-        wr8(col, 0x28, col_id);
+        ColModel::from(col).col_slot().write(col_id);
     }
     close_file(f);
 }
@@ -1444,29 +1448,30 @@ pub fn load_collision_file_first_time(buf: GPtr<u8>, size: u32, col_id: u8) -> b
     let mut remaining = size;
     let mut name = [0u8; 24];
     while remaining > 8 {
-        let version = match rd32(p, 0) {
+        let file_header = ColFileHeader::from(p);
+        let version = match Field::<u32>::at(file_header.info().fourcc().ptr()).read() {
             FOURCC_COL2 => 1,
             FOURCC_COL3 => 2,
             FOURCC_COLL => 0,
             _ => return true,
         };
-        let fsize = rd32(p, 4);
-        let data = p.byte_add(8);
+        let fsize = file_header.info().size().read();
+        let model_name = file_header.model_name().ptr();
         for (k, b) in name.iter_mut().enumerate().take(22) {
-            *b = rd8(data, k as isize);
+            *b = model_name.byte_add(k as isize).read();
         }
-        let mut id = rd16(data, 0x16) as u16 as i32;
-        let after = data.byte_add(0x18);
+        let mut id = file_header.model_id().read() as i32;
+        let after = p.byte_add(ColFileHeader::SIZE as isize);
         if id < 20000 {
             mi = model_info(id).cast();
         }
         let np = GPtr::from_raw(name.as_mut_ptr());
-        if mi.is_null() || rd32(mi, 4) != get_uppercase_key(np) {
+        if mi.is_null() || BaseModelInfo::from(mi).key().read() != get_uppercase_key(np) {
             mi = get_model_info_full(np, GPtr::<u8>::cast::<i32>(lp(&mut id))).cast::<u8>();
         }
         if !mi.is_null() {
             col_store_include_model_index(col_id as i32, id);
-            if rd8(mi, 0x12) & 0x80 != 0 {
+            if BaseModelInfo::from(mi).flags_upper_byte().read() & 0x80 != 0 {
                 let col = new_col_model();
                 let len = fsize.wrapping_sub(0x18);
                 match version {
@@ -1474,7 +1479,7 @@ pub fn load_collision_file_first_time(buf: GPtr<u8>, size: u32, col_id: u8) -> b
                     1 => load_col_v2_call(after, len, col, np),
                     _ => load_col_v3_call(after, len, col, np),
                 }
-                wr8(col, 0x28, col_id);
+                ColModel::from(col).col_slot().write(col_id);
                 set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), col, 1);
                 col_accel_add_cache_col(id, col);
             }
@@ -1520,9 +1525,9 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
     let mut misc = 0i32;
     let (mut wf, mut wr) = (0u32, 0u32);
     let mut upgrade_class = -1i32;
-    let mut slot = find_txd_slot(s(0x86982C));
+    let mut slot = find_txd_slot(crate::modelinfo::vehicle::STR_VEHICLE.ptr().cast());
     if slot == -1 {
-        slot = add_txd_slot(s(0x86982C));
+        slot = add_txd_slot(crate::modelinfo::vehicle::STR_VEHICLE.ptr().cast());
     }
     let p = |b: &mut [u8]| GPtr::from_raw(b.as_mut_ptr());
     sscanf_n(
@@ -1547,12 +1552,10 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
         ],
     );
     let mi = add_vehicle_model(id);
-    wr32(mi, 4, get_uppercase_key(p(&mut model)));
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(p(&mut model)));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), p(&mut txd));
-    let pool = crate::shared::TXD_POOL.get().cast::<u8>();
-    let ti = rd16(mi, 0xA) as isize;
-    let def = if (rd8(rdp(pool, 4), ti) as i8) < 0 { GPtr::NULL } else { rdp(pool, 0).byte_add(12 * ti) };
-    wr16(def, 6, slot as i16);
+    let vmi = VehicleModelInfo::from(mi);
+    crate::shared::txd_entry(vmi.txd_index().read() as i32).parent_index().write(slot as i16);
     v_set_anim_file(mi, p(&mut anims));
     if game_name[0] != 0 {
         let mut k = 0usize;
@@ -1566,16 +1569,16 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
             }
         }
     }
-    strncpy(mi.byte_add(0x32), p(&mut game_name), 8);
-    wr8(mi, 0x4E, flags as u8);
-    wr32(mi, 0x54, comps);
+    strncpy(vmi.game_name().ptr(), p(&mut game_name), 8);
+    vmi.vehicle_flags().write(flags as u8);
+    vmi.extra_comps().write(comps);
     let tp = p(&mut ty);
-    let wheels = |mi: GPtr<u8>, index: bool| {
+    let wheels = |vmi: VehicleModelInfo, index: bool| {
         if index {
-            wr16(mi, 0x48, misc as i16);
+            vmi.wheel_model_index().write(misc as i16);
         }
-        wr32(mi, 0x40, wf);
-        wr32(mi, 0x44, wr);
+        vmi.wheel_size_front().bits().write(wf);
+        vmi.wheel_size_rear().bits().write(wr);
     };
     let typed: Option<(u32, u8)> = if cmpsb_eq(tp, b"car\0") {
         Some((0, 1))
@@ -1607,26 +1610,26 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
     if let Some((t, w)) = typed {
         match w {
             1 => {
-                wr32(mi, 0x3C, t);
-                wheels(mi, true);
+                vmi.vehicle_type().write(t as i32);
+                wheels(vmi, true);
             }
             2 => {
-                wr16(mi, 0x48, misc as i16);
-                wr32(mi, 0x40, 0x3F80_0000);
-                wr32(mi, 0x44, 0x3F80_0000);
-                wr32(mi, 0x3C, t);
+                vmi.wheel_model_index().write(misc as i16);
+                vmi.wheel_size_front().write(1.0);
+                vmi.wheel_size_rear().write(1.0);
+                vmi.vehicle_type().write(t as i32);
             }
             3 => {
-                wr32(mi, 0x3C, t);
-                field::<f32, u8>(mi, 0x58).write(misc as f32);
-                wheels(mi, false);
+                vmi.vehicle_type().write(t as i32);
+                vmi.bike_steer_angle().write(misc as f32);
+                wheels(vmi, false);
             }
-            _ => wr32(mi, 0x3C, t),
+            _ => vmi.vehicle_type().write(t as i32),
         }
     }
     let h = get_handling_id(s(0xC2B9C8), p(&mut handling));
-    wr16(mi, 0x4A, h as i16);
-    wr8(mi, 0x4F, upgrade_class as u8);
+    vmi.handling_id().write(h as u16);
+    vmi.wheel_upgrade_class().write(upgrade_class as u8);
     let cp = p(&mut class);
     const CLASSES: [&[u8]; 12] = [
         b"normal\0",
@@ -1643,21 +1646,24 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
         b"bicycle\0",
     ];
     if let Some(k) = CLASSES.iter().position(|c| cmpsb_eq(cp, c)) {
-        wr8(mi, 0x4D, k as u8);
+        vmi.vehicle_class().write(k as u8);
     } else if cmpsb_eq(cp, b"ignore\0") {
-        wr8(mi, 0x4D, 0xFF);
+        vmi.vehicle_class().write(0xFF);
         return id;
     }
-    wr16(mi, 0x52, frq as i16);
+    vmi.frq().write(frq as u16);
     id
 }
+
+/// `CAnimManager::ms_numAnimAssocDefinitions` (declared by sa-anim, above this crate).
+const NUM_ANIM_ASSOC_DEFINITIONS: usize = 0xB4EA28;
 
 /// `CFileLoader::LoadPedObject` (0x5B7420): `"%d %s %s %s %s %s %x %x %s %d %d %s %s %s"`; the anim
 /// group is searched by exact name (index = count when missing); radios stored +1; the second voice
 /// is copied to +0x42.
 #[hook(addr = 0x5B7420, conv = cdecl, name = "CFileLoader::LoadPedObject", expect = "81 EC 28 01 00 00")]
 pub fn load_ped_object(line: GPtr<u8>) -> i32 {
-    let count = GPtr::<i32>::from_addr(0xB4EA28).read();
+    let count = GPtr::<i32>::from_addr(NUM_ANIM_ASSOC_DEFINITIONS).read();
     let mut id = -1i32;
     let mut model = [0u8; 24 + 64];
     let mut txd = [0u8; 24 + 64];
@@ -1692,20 +1698,21 @@ pub fn load_ped_object(line: GPtr<u8>) -> i32 {
         ],
     );
     let mi = add_ped_model(id);
-    wr32(mi, 4, get_uppercase_key(p(&mut model)));
+    BaseModelInfo::from(mi).key().write(get_uppercase_key(p(&mut model)));
     set_tex_dictionary(mi.cast::<crate::shared::CBaseModelInfo>(), p(&mut txd));
     v_set_anim_file(mi, p(&mut anim_file));
     set_col_model(mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), s(0x968DF0), 0);
-    wr32(mi, 0x28, find_ped_type(p(&mut ped_type)) as u32);
-    wr32(mi, 0x2C, get_ped_stat_type(p(&mut stat)) as u32);
+    let pmi = PedModelInfo::from(mi);
+    pmi.ped_type().write(find_ped_type(p(&mut ped_type)));
+    pmi.stat_type().write(get_ped_stat_type(p(&mut stat)));
     let mut group = count;
     let mut i = 0;
-    while i < GPtr::<i32>::from_addr(0xB4EA28).read() {
+    while i < GPtr::<i32>::from_addr(NUM_ANIM_ASSOC_DEFINITIONS).read() {
         let name = get_anim_group_name(i as u32);
         let mut k = 0isize;
         let eq = loop {
             let a = anim_group[k as usize];
-            if a != rd8(name, k) {
+            if a != name.byte_add(k).read() {
                 break false;
             }
             if a == 0 {
@@ -1719,17 +1726,17 @@ pub fn load_ped_object(line: GPtr<u8>) -> i32 {
         }
         i += 1;
     }
-    wr32(mi, 0x24, group as u32);
-    wr16(mi, 0x30, cars as i16);
-    wr16(mi, 0x32, flags as i16);
-    wr8(mi, 0x39, (radio2 as u8).wrapping_add(1));
-    wr8(mi, 0x38, (radio1 as u8).wrapping_add(1));
-    wr8(mi, 0x3A, find_ped_race_from_name(p(&mut model)));
+    pmi.anim_type().write(group);
+    pmi.cars_can_drive_mask().write(cars as u16);
+    pmi.ped_flags().write(flags as u16);
+    pmi.radio2().write((radio2 as u8).wrapping_add(1));
+    pmi.radio1().write((radio1 as u8).wrapping_add(1));
+    pmi.race().write(find_ped_race_from_name(p(&mut model)));
     let at = get_audio_ped_type(p(&mut audio));
-    wr16(mi, 0x3C, at as i16);
-    wr16(mi, 0x3E, get_voice(p(&mut voice1), at));
-    wr16(mi, 0x40, get_voice(p(&mut voice2), at));
-    wr16(mi, 0x42, rd16(mi, 0x3E));
+    pmi.ped_audio_type().write(at as u16);
+    pmi.voice_min().write(get_voice(p(&mut voice1), at) as u16);
+    pmi.voice_max().write(get_voice(p(&mut voice2), at) as u16);
+    pmi.voice_id().write(pmi.voice_min().read());
     id
 }
 
@@ -1761,20 +1768,23 @@ pub fn load_2d_effect(line: GPtr<u8>) {
     let mut ty = 0i32;
     sscanf_n(line, s(0x869A30), &[lp(&mut id), lp(&mut x), lp(&mut y), lp(&mut z), lp(&mut ty)]);
     push_current_txd();
-    set_current_txd(find_txd_slot(s(0x85C648)));
+    set_current_txd(find_txd_slot(crate::modelinfo::vehicle::STR_PARTICLE.ptr().cast()));
     let mi = model_info(id).cast::<u8>();
     let store = get_2d_effect_store();
-    let n = rd32(store, 0);
-    let fx = store.byte_add(4 + 0x40 * n as i32 as isize);
-    wr32(store, 0, n.wrapping_add(1));
+    let count = store.cast::<u32>();
+    let n = count.read();
+    let effect = C2dEffect::from(store.byte_add(4)).offset(n as i32 as isize);
+    let fx = effect.ptr();
+    count.write(n.wrapping_add(1));
     add_2d_effect(mi, fx);
-    wr32(fx, 0, x);
-    wr32(fx, 4, y);
-    wr32(fx, 8, z);
-    wr8(fx, 0xC, ty as u8);
+    effect.pos().x().bits().write(x);
+    effect.pos().y().bits().write(y);
+    effect.pos().z().bits().write(z);
+    effect.type_().write(ty as u8);
     let hdr = |id: &mut i32, x: &mut u32, y: &mut u32, z: &mut u32, ty: &mut i32| [lp(id), lp(x), lp(y), lp(z), lp(ty)];
     match ty as u32 {
         0 => {
+            let light = effect.light();
             let mut c = [0i32; 4];
             let [r, g, b, a] = &mut c;
             let h = hdr(&mut id, &mut x, &mut y, &mut z, &mut ty);
@@ -1783,30 +1793,30 @@ pub fn load_2d_effect(line: GPtr<u8>) {
             let mut shadow = [0u8; 100];
             let mut q = line;
             loop {
-                let ch = rd8(q, 0);
+                let ch = q.read();
                 q = q.byte_add(1);
                 if ch == b'"' {
                     break;
                 }
             }
             let mut k = 0usize;
-            while rd8(q, 0) != b'"' {
-                corona[k] = rd8(q, 0);
+            while q.read() != b'"' {
+                corona[k] = q.read();
                 k += 1;
                 q = q.byte_add(1);
             }
             corona[k] = 0;
             q = q.byte_add(1);
             loop {
-                let ch = rd8(q, 0);
+                let ch = q.read();
                 q = q.byte_add(1);
                 if ch == b'"' {
                     break;
                 }
             }
             let mut k = 0usize;
-            while rd8(q, 0) != b'"' {
-                shadow[k] = rd8(q, 0);
+            while q.read() != b'"' {
+                shadow[k] = q.read();
                 k += 1;
                 q = q.byte_add(1);
             }
@@ -1817,31 +1827,46 @@ pub fn load_2d_effect(line: GPtr<u8>) {
                 sscanf_n(
                     q.byte_add(1),
                     s(0x8699BC),
-                    &[fx.byte_add(0x14), fx.byte_add(0x18), fx.byte_add(0x1C), fx.byte_add(0x20), lp(d5), lp(d6), lp(d7), lp(d8), lp(d9), lp(d10), lp(d11), lp(d12), lp(d13)],
+                    &[
+                        light.corona_far_clip().ptr(),
+                        light.pointlight_range().ptr(),
+                        light.corona_size().ptr(),
+                        light.shadow_size().ptr(),
+                        lp(d5),
+                        lp(d6),
+                        lp(d7),
+                        lp(d8),
+                        lp(d9),
+                        lp(d10),
+                        lp(d11),
+                        lp(d12),
+                        lp(d13),
+                    ],
                 );
             }
-            wr8(fx, 0x10, c[0] as u8);
-            wr8(fx, 0x11, c[1] as u8);
-            wr8(fx, 0x12, c[2] as u8);
-            wr8(fx, 0x13, c[3] as u8);
-            wr8(fx, 0x29, d[0] as u8);
-            wr8(fx, 0x26, d[1] as u8);
-            wr8(fx, 0x27, d[2] as u8);
-            wr8(fx, 0x28, d[3] as u8);
-            wr16(fx, 0x24, d[4] as i16);
-            wr8(fx, 0x2A, d[5] as u8);
-            wr8(fx, 0x2B, d[6] as u8);
-            wr8(fx, 0x2C, d[7] as u8);
-            wr8(fx, 0x2D, d[8] as u8);
-            wrp(fx, 0x30, rw_texture_read(GPtr::from_raw(corona.as_mut_ptr()), GPtr::NULL));
-            wrp(fx, 0x34, rw_texture_read(GPtr::from_raw(shadow.as_mut_ptr()), GPtr::NULL));
+            light.color().red().write(c[0] as u8);
+            light.color().green().write(c[1] as u8);
+            light.color().blue().write(c[2] as u8);
+            light.color().alpha().write(c[3] as u8);
+            light.shadow_color_multiplier().write(d[0] as u8);
+            light.corona_flash_type().write(d[1] as u8);
+            light.corona_enable_reflection().write_raw(d[2] as u8);
+            light.corona_flare_type().write(d[3] as u8);
+            light.flags().write(EffectLightFlags::from_bits_retain(d[4] as u16));
+            light.shadow_z_distance().write(d[5] as i8);
+            light.offset_x().write(d[6] as i8);
+            light.offset_y().write(d[7] as i8);
+            light.offset_z().write(d[8] as i8);
+            light.corona_tex().write(rw_texture_read(GPtr::from_raw(corona.as_mut_ptr()), GPtr::NULL).into());
+            light.shadow_tex().write(rw_texture_read(GPtr::from_raw(shadow.as_mut_ptr()), GPtr::NULL).into());
             if d[4] as u8 & 4 != 0 {
-                wr8(fx, 0x24, rd8(fx, 0x24) & 0xFD);
+                // the second fog-type bit
+                Field::<u8>::at(light.flags().ptr()).update(|v| v & 0xFD);
             }
         }
         1 => {
             let h = hdr(&mut id, &mut x, &mut y, &mut z, &mut ty);
-            sscanf_n(line, s(0x8699A8), &[h[0], h[1], h[2], h[3], h[4], fx.byte_add(0x10)]);
+            sscanf_n(line, s(0x8699A8), &[h[0], h[1], h[2], h[3], h[4], effect.particle().name().ptr()]);
         }
         3 => {
             let (mut atype, mut d16, mut d17) = (0i32, 0i32, 0i32);
@@ -1850,25 +1875,29 @@ pub fn load_2d_effect(line: GPtr<u8>) {
             let mut t = [GPtr::NULL; 18];
             t[..5].copy_from_slice(&h);
             t[5] = lp(&mut atype);
-            for k in 0..9 {
-                t[6 + k] = fx.byte_add(0x10 + 4 * k as isize);
+            let attractor = effect.ped_attractor();
+            for (k, dir) in [attractor.queue_dir(), attractor.use_dir(), attractor.forward_dir()].into_iter().enumerate() {
+                t[6 + 3 * k] = dir.x().ptr();
+                t[7 + 3 * k] = dir.y().ptr();
+                t[8 + 3 * k] = dir.z().ptr();
             }
             t[15] = lp(&mut d16);
             t[16] = lp(&mut d17);
             t[17] = GPtr::from_raw(script.as_mut_ptr());
             sscanf_n(line, s(0x869970), &t);
-            wr8(fx, 0x34, atype as u8);
+            attractor.attractor_type().write(atype as u8);
+            let name = attractor.script_name().ptr();
             let mut k = 0;
             loop {
                 let c = script[k];
-                wr8(fx, 0x38 + k as isize, c);
+                name.byte_add(k as isize).write(c);
                 k += 1;
                 if c == 0 {
                     break;
                 }
             }
-            wr8(fx, 0x35, d16 as u8);
-            wr8(fx, 0x36, d17 as u8);
+            attractor.ped_existing_probability().write(d16 as u8);
+            attractor.field_36().write(d17 as u8);
         }
         5 => {
             // locals of conversions #7..#38 (see spec); #6 and #10 go into the effect
@@ -1933,18 +1962,23 @@ pub fn load_2d_effect(line: GPtr<u8>) {
             let h = hdr(&mut id, &mut x, &mut y, &mut z, &mut ty);
             let mut t = [GPtr::NULL; 16];
             t[..5].copy_from_slice(&h);
-            for k in 0..7 {
-                t[5 + k] = fx.byte_add(0x10 + 4 * k as isize);
-            }
+            let enex = effect.en_ex();
+            t[5] = enex.enter_angle().ptr();
+            t[6] = enex.radius().x().ptr();
+            t[7] = enex.radius().y().ptr();
+            t[8] = enex.exit_posn().x().ptr();
+            t[9] = enex.exit_posn().y().ptr();
+            t[10] = enex.exit_posn().z().ptr();
+            t[11] = enex.exit_angle().ptr();
             t[12] = lp(&mut d13);
             t[13] = lp(&mut d14);
             t[14] = GPtr::from_raw(name.as_mut_ptr());
             t[15] = lp(&mut d16);
             sscanf_n(line, s(0x8698C4), &t);
-            wr16(fx, 0x2C, d13 as i16);
-            wr8(fx, 0x2E, d14 as u8);
-            wr8(fx, 0x2F, d16 as u8);
-            strncpy(fx.byte_add(0x30), GPtr::from_raw(name.as_mut_ptr()), 8);
+            enex.interior_id().write(d13 as u16);
+            enex.flags1().write(d14 as u8);
+            enex.sky_color().write(d16 as u8);
+            strncpy(enex.interior_name().ptr(), GPtr::from_raw(name.as_mut_ptr()), 8);
         }
         7 => {
             let mut text = [[0u8; 33 + 64]; 4];
@@ -1963,32 +1997,36 @@ pub fn load_2d_effect(line: GPtr<u8>) {
                     &[h[0], h[1], h[2], h[3], h[4], lp(f6), lp(f7), lp(f8), lp(f9), lp(f10), lp(&mut d11), GPtr::from_raw(t1.as_mut_ptr()), GPtr::from_raw(t2.as_mut_ptr()), GPtr::from_raw(t3.as_mut_ptr()), GPtr::from_raw(t4.as_mut_ptr())],
                 );
             }
-            for (k, w) in v.iter().enumerate() {
-                wr32(fx, 0x10 + 4 * k as isize, *w);
-            }
-            wr16(fx, 0x24, d11 as i16);
+            let sign = effect.roadsign();
+            sign.size().x().bits().write(v[0]);
+            sign.size().y().bits().write(v[1]);
+            sign.rotation().x().bits().write(v[2]);
+            sign.rotation().y().bits().write(v[3]);
+            sign.rotation().z().bits().write(v[4]);
+            Field::<i16>::at(sign.flags().ptr()).write(d11 as i16);
             let m = call_malloc(0x40, 0);
-            wrp(fx, 0x28, m);
+            sign.text().write(m);
             for (k, t) in text.iter().enumerate() {
                 for (j, b) in t.iter().enumerate().take(16) {
-                    wr8(m, (0x10 * k + j) as isize, *b);
+                    m.byte_add((0x10 * k + j) as isize).write(*b);
                 }
             }
-            wrp(fx, 0x2C, GPtr::NULL);
+            sign.atomic().write(None);
         }
         8 => {
             let mut v = 0i32;
             let h = hdr(&mut id, &mut x, &mut y, &mut z, &mut ty);
             sscanf_n(line, s(0x8698B0), &[h[0], h[1], h[2], h[3], h[4], lp(&mut v)]);
-            wr32(fx, 0x10, v as u32);
+            effect.slot_machine_index().id().write(v);
         }
         9 => {
             let (mut dx, mut dy, mut usage) = (0u32, 0u32, 0i32);
             let h = hdr(&mut id, &mut x, &mut y, &mut z, &mut ty);
             sscanf_n(line, s(0x869898), &[h[0], h[1], h[2], h[3], h[4], lp(&mut dx), lp(&mut dy), lp(&mut usage)]);
-            wr32(fx, 0x10, dx);
-            wr32(fx, 0x14, dy);
-            wr8(fx, 0x18, usage as u8);
+            let cover = effect.cover_point();
+            cover.dir_of_cover().x().bits().write(dx);
+            cover.dir_of_cover().y().bits().write(dy);
+            cover.usage().write([usage as u8]);
         }
         10 => {
             let mut v = [0u32; 9];
@@ -2002,10 +2040,14 @@ pub fn load_2d_effect(line: GPtr<u8>) {
                     &[h[0], h[1], h[2], h[3], h[4], lp(a), lp(b), lp(c), lp(d), lp(e), lp(g), lp(i), lp(j), lp(k), lp(&mut dir)],
                 );
             }
-            for (k, w) in v.iter().enumerate() {
-                wr32(fx, 0x10 + 4 * k as isize, *w);
+            let escalator = effect.escalator();
+            let (bottom, top, end) = (escalator.bottom(), escalator.top(), escalator.end());
+            for (k, point) in [bottom, top, end].into_iter().enumerate() {
+                point.x().bits().write(v[3 * k]);
+                point.y().bits().write(v[3 * k + 1]);
+                point.z().bits().write(v[3 * k + 2]);
             }
-            wr8(fx, 0x34, (dir != 0) as u8);
+            escalator.direction().write((dir != 0) as u8);
         }
         _ => {}
     }
@@ -2177,18 +2219,19 @@ pub fn load_pickup(line: GPtr<u8>) {
 /// entity to the world. With the col cache not loading, indices past the count are added to it first.
 #[hook(addr = 0x5B51E0, conv = cdecl, name = "CFileLoader::LinkLods", expect = "53 56 8B 35 D8 C0 BC 00")]
 pub fn link_lods(extra: i32) {
-    let count = || GPtr::<i32>::from_addr(0xBCC0D8).read();
-    let list = GPtr::<GPtr<u8>>::from_addr(0xBCC0E0);
+    let count = || NUM_LOADED_BUILDINGS.get();
+    let list = LOADED_BUILDINGS.ptr().cast::<GPtr<u8>>();
     let n = count();
     for k in 0..n.max(0) {
-        let e = list.wrapping_index(k).read();
-        let lod = rd32(e, 0x30) as i32;
+        let e = Entity::from(list.wrapping_index(k).read());
+        let lod = e.lod_index().read();
         if lod == -1 {
-            wr32(e, 0x30, 0);
+            e.lod().write(None);
         } else {
             let l = list.wrapping_index(lod).read();
-            wrp(e, 0x30, l);
-            wr8(l, 0x34, rd8(l, 0x34).wrapping_add(1));
+            e.lod().write(l.into());
+            let l = Entity::from(l);
+            l.num_lod_children().write(l.num_lod_children().read().wrapping_add(1));
         }
     }
     if n.wrapping_add(extra) != 0 {
@@ -2203,34 +2246,33 @@ pub fn link_lods(extra: i32) {
                 false
             };
             if !skip {
-                let e = list.wrapping_index(i as i32).read();
-                let mi = model_info(rd16(e, 0x22) as i32).cast::<u8>();
-                let big = rd8(e, 0x34) > 0 || {
-                    let dist = X87::from_f32(f(GPtr::<u32>::from_addr(0xB6F118).read())).fmul_m(f(rd32(mi, 0x18)));
+                let e = Entity::from(list.wrapping_index(i as i32).read());
+                let mi = BaseModelInfo::from(model_info(e.model_index().read() as i16 as i32));
+                let big = e.num_lod_children().read() > 0 || {
+                    let dist = X87::from_f32(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read());
                     dist.to_f64() > 300.0
                 };
                 if big {
-                    setup_big_building(e);
+                    setup_big_building(e.ptr());
                 }
-                let lod = rdp(e, 0x30);
-                if !lod.is_null() {
-                    let lod_mi = model_info(rd16(lod, 0x22) as i32).cast::<u8>();
-                    let ent_mi = model_info(rd16(e, 0x22) as i32).cast::<u8>();
-                    let children = rd8(lod, 0x34);
+                if let Some(lod) = e.lod().read() {
+                    let lod_mi = BaseModelInfo::from(model_info(lod.model_index().read() as i16 as i32));
+                    let ent_mi = BaseModelInfo::from(model_info(e.model_index().read() as i16 as i32));
+                    let children = lod.num_lod_children().read();
                     if children == 1 {
-                        if rd32(e, 0x1C) & 0x10_0000 != 0 {
-                            wr32(lod, 0x1C, rd32(lod, 0x1C) | 0x10_0000);
+                        if e.flags().read().contains(EntityFlags::UNDERWATER) {
+                            lod.flags().update(|f| f | EntityFlags::UNDERWATER);
                         }
-                        let col = rdp(ent_mi, 0x14);
-                        if rdp(lod_mi, 0x14) != col && !col.is_null() {
-                            delete_collision_model(lod_mi.cast::<crate::shared::CBaseModelInfo>());
-                            set_col_model(lod_mi.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), rdp(ent_mi, 0x14), 0);
+                        let col: GPtr<u8> = ent_mi.col_model().read().into();
+                        if GPtr::<u8>::from(lod_mi.col_model().read()) != col && !col.is_null() {
+                            delete_collision_model(lod_mi.ptr().cast::<crate::shared::CBaseModelInfo>());
+                            set_col_model(lod_mi.ptr(), ent_mi.col_model().read().into(), 0);
                         }
-                    } else if rd8(ent_mi, 0x12) & 0x20 != 0 {
-                        wr32(ent_mi, 0x18, 0x43C8_0000);
+                    } else if ent_mi.flags_upper_byte().read() & 0x20 != 0 {
+                        ent_mi.draw_distance().write(400.0);
                     } else {
-                        wr8(lod, 0x34, children.wrapping_sub(1));
-                        wr32(e, 0x30, 0);
+                        lod.num_lod_children().write(children.wrapping_sub(1));
+                        e.lod().write(None);
                     }
                 }
             }
@@ -2346,12 +2388,12 @@ fn path_line(line: GPtr<u8>, idx: &mut i32, ty: &mut i32, id: &mut i32) {
 /// unused local.
 #[hook(addr = 0x5B8400, conv = cdecl, name = "CFileLoader::LoadObjectTypes", expect = "81 EC 10 01 00 00")]
 pub fn load_object_types(filename: GPtr<u8>) {
-    let f = open_file(filename, s(0x859C6C));
+    let f = open_file(filename, sa_core::game::STR_RB.ptr().cast());
     let mut state = 0;
     let (mut path_idx, mut path_ty, mut path_id) = (-1i32, 0i32, 0i32);
     let mut line = load_line_file(f);
     while !line.is_null() {
-        let c = rd8(line, 0);
+        let c = line.read();
         if c != 0 && c != b'#' {
             if state == 0 {
                 state = if tag4(line, b"objs") {
@@ -2377,7 +2419,7 @@ pub fn load_object_types(filename: GPtr<u8>) {
                 } else {
                     0
                 };
-            } else if rd8(line, 0) == b'e' && rd8(line, 1) == b'n' && rd8(line, 2) == b'd' {
+            } else if line.read() == b'e' && line.byte_add(1).read() == b'n' && line.byte_add(2).read() == b'd' {
                 state = 0;
             } else {
                 match state {
@@ -2421,14 +2463,14 @@ pub fn load_object_types(filename: GPtr<u8>) {
 /// LinkLods and RemoveRelatedIpls.
 #[hook(addr = 0x5B8700, conv = cdecl, name = "CFileLoader::LoadScene", expect = "51 8B 44 24 08")]
 pub fn load_scene(filename: GPtr<u8>) {
-    let count = GPtr::<i32>::from_addr(0xBCC0D8);
-    let list = GPtr::<GPtr<u8>>::from_addr(0xBCC0E0);
+    let count = NUM_LOADED_BUILDINGS.ptr();
+    let list = LOADED_BUILDINGS.ptr().cast::<GPtr<u8>>();
     let mut state = 0;
     count.write(0);
-    let f = open_file(filename, s(0x859C6C));
+    let f = open_file(filename, sa_core::game::STR_RB.ptr().cast());
     let mut line = load_line_file(f);
     while !line.is_null() {
-        let c = rd8(line, 0);
+        let c = line.read();
         if c != 0 && c != b'#' {
             if state == 0 {
                 const TAGS: [(&[u8; 4], i32); 13] = [
@@ -2449,7 +2491,7 @@ pub fn load_scene(filename: GPtr<u8>) {
                 if let Some((_, st)) = TAGS.iter().find(|(t, _)| tag4(line, t)) {
                     state = *st;
                 }
-            } else if rd8(line, 0) == b'e' && rd8(line, 1) == b'n' && rd8(line, 2) == b'd' {
+            } else if line.read() == b'e' && line.byte_add(1).read() == b'n' && line.byte_add(2).read() == b'd' {
                 state = 0;
             } else {
                 match state {
@@ -2508,12 +2550,12 @@ pub fn load_level(filename: GPtr<u8>) {
         prev = rw_tex_dictionary_create();
         rw_tex_dictionary_set_current(prev);
     }
-    let f = open_file(filename, s(0x85A53C));
+    let f = open_file(filename, sa_core::rdata::MODE_READ.ptr().cast());
     let mut buf = [0u8; 64 + 256];
     let bp = GPtr::from_raw(buf.as_mut_ptr());
     let mut line = load_line_file(f);
     while !line.is_null() {
-        if rd8(line, 0) != b'#' {
+        if line.read() != b'#' {
             if strncmp(s(0x869B70), line, 4) == 0 {
                 break;
             }

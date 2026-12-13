@@ -3769,7 +3769,8 @@ use sa_core::view::View;
 use sa_core::views::{Entity, EntityFlags, MatrixLink};
 use crate::views::{CarPathLink, PtrNode};
 
-use sa_world::views::{AutoPilot, AutoPilotCarCtrlFlags, AutoPilotMovementFlags, ColModel, Object, Ped, Vehicle, VehicleFlags};
+use sa_world::views::{AutoPilot, AutoPilotCarCtrlFlags, AutoPilotMovementFlags, Object, Ped, Vehicle, VehicleFlags};
+use sa_stream::views::ColModel;
 orig! {
     /// The unnamed heading test of the weave loops (0x421A50): `(float angle, CVector* p1, CVector* d1,
     /// CVector* p2, CVector* d2, CVector* p3, CVector* d3, CVector* p4, CVector* d4, float vx, float vy, float

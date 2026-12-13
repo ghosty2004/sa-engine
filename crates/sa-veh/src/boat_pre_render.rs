@@ -109,7 +109,7 @@ impl Boat {
             }
         }
         if (self.model_index().read() as i16) == 0x1E4 {
-            let fr = self.boat_nodes().at(4).read();
+            let fr: GPtr<u8> = self.boat_nodes().at(4).read().into();
             if !fr.is_null() {
                 matrix_attach(m, fr.byte_add(0x10), 0);
                 let mut saved = [rd::<u32>(m, 0x30), rd::<u32>(m, 0x34), rd::<u32>(m, 0x38)];
@@ -129,12 +129,12 @@ impl Boat {
         }
         let model = self.model_index().read() as i16;
         if model == 0x1AE || model == 0x1C5 || model == 0x1C6 {
-            let fr = self.boat_nodes().at(1).read();
+            let fr: GPtr<u8> = self.boat_nodes().at(1).read().into();
             if !fr.is_null() {
                 set_component_rotation(self.into(), fr, 2, self.scan().read(), 1);
                 if g::<u8>(0x96_914B).read() != 0 {
-                    let first = get_first_object(self.boat_nodes().at(1).read());
-                    let atomic = get_first_object(self.boat_nodes().at(1).read());
+                    let first = get_first_object(self.boat_nodes().at(1).read().into());
+                    let atomic = get_first_object(self.boat_nodes().at(1).read().into());
                     call_render_cb(rd::<u32>(first, 0x48), atomic);
                 }
             }

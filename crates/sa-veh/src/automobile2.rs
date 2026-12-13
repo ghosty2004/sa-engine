@@ -108,7 +108,7 @@ impl Automobile {
         wr::<u32>(tex, 0x54, rd::<u32>(tex, 0x54).wrapping_add(1));
         let plate = self.custom_car_plate().read();
         g::<u32>(0xC1BFD8).write(tex.addr() as u32);
-        rp_material_set_texture(mat, plate);
+        rp_material_set_texture(mat, plate.into());
     }
 
     #[hook(addr = 0x6A2F30, conv = thiscall, name = "CAutomobile::CustomCarPlate_AfterRenderingStop", expect = "8B 44 24 04 8B 40 24", this = "CAutomobile")]

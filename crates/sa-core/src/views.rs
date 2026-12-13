@@ -560,3 +560,721 @@ impl Rect {
         self.field(0xc)
     }
 }
+
+sa_core::view!(pub struct RwLlLink, size 0x8);
+
+impl RwLlLink {
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<RwLlLink>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn prev(self) -> Field<Option<RwLlLink>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RwLinkList, size 0x8);
+
+impl RwLinkList {
+    #[inline(always)]
+    pub fn link(self) -> RwLlLink {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct RwObject, size 0x8);
+
+impl RwObject {
+    #[inline(always)]
+    pub fn kind(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn sub_type(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn private_flags(self) -> Field<u8> {
+        self.field(0x3)
+    }
+
+    #[inline(always)]
+    pub fn parent(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RwObjectHasFrame, size 0x14);
+
+impl RwObjectHasFrame {
+    #[inline(always)]
+    pub fn object(self) -> RwObject {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn frame(self) -> RwLlLink {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn sync(self) -> Field<[u8; 4]> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RwMatrix, size 0x40);
+
+impl RwMatrix {
+    #[inline(always)]
+    pub fn right(self) -> RwV3d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn up(self) -> RwV3d {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn pad1(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn forward(self) -> RwV3d {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn pad2(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn pos(self) -> RwV3d {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn pad3(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+}
+
+sa_core::view!(pub struct RwSphere, size 0x10);
+
+impl RwSphere {
+    #[inline(always)]
+    pub fn center(self) -> RwV3d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RwRgba, size 0x4);
+
+impl RwRgba {
+    #[inline(always)]
+    pub fn red(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn green(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn blue(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn alpha(self) -> Field<u8> {
+        self.field(0x3)
+    }
+}
+
+sa_core::view!(pub struct RwSurfaceProperties, size 0xc);
+
+impl RwSurfaceProperties {
+    #[inline(always)]
+    pub fn ambient(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn specular(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn diffuse(self) -> Field<f32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RwRaster, size 0x34);
+
+impl RwRaster {
+    #[inline(always)]
+    pub fn parent(self) -> Field<Option<RwRaster>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn cp_pixels(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn palette(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn width(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn height(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn stride(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn offset_x(self) -> Field<i16> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn offset_y(self) -> Field<i16> {
+        self.field(0x1e)
+    }
+
+    #[inline(always)]
+    pub fn kind(self) -> Field<u8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u8> {
+        self.field(0x21)
+    }
+
+    #[inline(always)]
+    pub fn private_flags(self) -> Field<u8> {
+        self.field(0x22)
+    }
+
+    #[inline(always)]
+    pub fn format(self) -> Field<u8> {
+        self.field(0x23)
+    }
+
+    #[inline(always)]
+    pub fn original_pixels(self) -> Field<GPtr<u8>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn original_width(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn original_height(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn original_stride(self) -> Field<i32> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct RwTexDictionary, size 0x18);
+
+impl RwTexDictionary {
+    #[inline(always)]
+    pub fn object(self) -> RwObject {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn textures_in_dict(self) -> RwLinkList {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn in_instance(self) -> RwLlLink {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RwTexture, size 0x58);
+
+impl RwTexture {
+    #[inline(always)]
+    pub fn raster(self) -> Field<Option<RwRaster>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn dict(self) -> Field<Option<RwTexDictionary>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn in_dictionary(self) -> RwLlLink {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 32]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn mask(self) -> Field<[u8; 32]> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn filter_addressing(self) -> Field<u32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn ref_count(self) -> Field<i32> {
+        self.field(0x54)
+    }
+}
+
+sa_core::view!(pub struct RpMaterial, size 0x1c);
+
+impl RpMaterial {
+    #[inline(always)]
+    pub fn texture(self) -> Field<Option<RwTexture>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn color(self) -> RwRgba {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn pipeline(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn surface_props(self) -> RwSurfaceProperties {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn ref_count(self) -> Field<i16> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn pad(self) -> Field<i16> {
+        self.field(0x1a)
+    }
+}
+
+sa_core::view!(pub struct RpMaterialList, size 0xc);
+
+impl RpMaterialList {
+    #[inline(always)]
+    pub fn materials(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_materials(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn space(self) -> Field<i32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RpMesh, size 0xc);
+
+impl RpMesh {
+    #[inline(always)]
+    pub fn indices(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_indices(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<Option<RpMaterial>> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RpMeshHeader, size 0x10);
+
+impl RpMeshHeader {
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_meshes(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn serial_num(self) -> Field<u16> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn total_indices_in_mesh(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn first_mesh_offset(self) -> Field<u32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RpTriangle, size 0x8);
+
+impl RpTriangle {
+    #[inline(always)]
+    pub fn vert_index(self) -> Array<Field<u16>, 3> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn material_index(self) -> Field<u16> {
+        self.field(0x6)
+    }
+}
+
+sa_core::view!(pub struct RpMorphTarget, size 0x1c);
+
+impl RpMorphTarget {
+    #[inline(always)]
+    pub fn parent_geom(self) -> Field<Option<RpGeometry>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bounding_sphere(self) -> RwSphere {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn verts(self) -> Field<Option<RwV3d>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn normals(self) -> Field<Option<RwV3d>> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RpGeometry, size 0x60);
+
+impl RpGeometry {
+    #[inline(always)]
+    pub fn object(self) -> RwObject {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn locked_since_last_inst(self) -> Field<u16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn ref_count(self) -> Field<i16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn num_triangles(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn num_vertices(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn num_morph_targets(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn num_tex_coord_sets(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn material_list(self) -> RpMaterialList {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn triangles(self) -> Field<Option<RpTriangle>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn pre_lit_lum(self) -> Field<Option<RwRgba>> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn tex_coords(self) -> Array<Field<GPtr<u8>>, 8> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn mesh(self) -> Field<Option<RpMeshHeader>> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn rep_entry(self) -> Field<GPtr<u8>> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn morph_target(self) -> Field<Option<RpMorphTarget>> {
+        self.field(0x5c)
+    }
+}
+
+sa_core::view!(pub struct RwFrame, size 0xa4);
+
+impl RwFrame {
+    #[inline(always)]
+    pub fn object(self) -> RwObject {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn in_dirty_list_link(self) -> RwLlLink {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn modelling(self) -> RwMatrix {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ltm(self) -> RwMatrix {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn object_list(self) -> RwLinkList {
+        self.field(0x90)
+    }
+
+    #[inline(always)]
+    pub fn child(self) -> Field<Option<RwFrame>> {
+        self.field(0x98)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<RwFrame>> {
+        self.field(0x9c)
+    }
+
+    #[inline(always)]
+    pub fn root(self) -> Field<Option<RwFrame>> {
+        self.field(0xa0)
+    }
+}
+
+sa_core::view!(pub struct RpInterpolator, size 0x14);
+
+impl RpInterpolator {
+    #[inline(always)]
+    pub fn flags(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn start_morph_target(self) -> Field<i16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn end_morph_target(self) -> Field<i16> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn recip_time(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> Field<f32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RpAtomic, size 0x70);
+
+impl RpAtomic {
+    #[inline(always)]
+    pub fn object(self) -> RwObjectHasFrame {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn rep_entry(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn geometry(self) -> Field<Option<RpGeometry>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn bounding_sphere(self) -> RwSphere {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn world_bounding_sphere(self) -> RwSphere {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn clump(self) -> Field<Option<RpClump>> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn in_clump_link(self) -> RwLlLink {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn render_callback(self) -> Field<u32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn interpolator(self) -> RpInterpolator {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn render_frame(self) -> Field<u16> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn pad(self) -> Field<u16> {
+        self.field(0x62)
+    }
+
+    #[inline(always)]
+    pub fn ll_world_sectors_in_atomic(self) -> RwLinkList {
+        self.field(0x64)
+    }
+
+    #[inline(always)]
+    pub fn pipeline(self) -> Field<GPtr<u8>> {
+        self.field(0x6c)
+    }
+}
+
+sa_core::view!(pub struct RpClump, size 0x2c);
+
+impl RpClump {
+    #[inline(always)]
+    pub fn object(self) -> RwObject {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn atomic_list(self) -> RwLinkList {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn light_list(self) -> RwLinkList {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn camera_list(self) -> RwLinkList {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn in_world_link(self) -> RwLlLink {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn callback(self) -> Field<[u8; 4]> {
+        self.field(0x28)
+    }
+}

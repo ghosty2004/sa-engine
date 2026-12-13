@@ -1001,7 +1001,8 @@ use sa_core::view::View;
 use sa_core::views::Entity;
 use crate::views::{CarGenerator, CarGeneratorFlags, PathNode};
 
-use sa_world::views::{ColModel, Ped, PedFlags3, Vehicle};
+use sa_world::views::{Ped, PedFlags3, Vehicle};
+use sa_stream::views::ColModel;
 orig! {
     /// `CCarGenerator::CheckForBlockage(int32)` (0x6F32E0)
     fn check_for_blockage_call(this: GPtr<u8>, model: i32) -> u8 = thiscall 0x6F32E0 => crate::views::CarGenerator::check_for_blockage_port;

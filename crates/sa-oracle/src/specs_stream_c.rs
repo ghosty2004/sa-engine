@@ -14,6 +14,7 @@ use crate::specs::{ExpRet, RetKind::*, Spec};
 use sa_core::mem::GPtr;
 use sa_math::x87::X87;
 use sa_stream::modelinfo::vehicle;
+use sa_stream::views::VehicleModelInfo;
 
 /// Host pointer to region `r` of the expected image.
 fn tp<T>(c: &mut Ctx, r: usize) -> GPtr<T> {
@@ -86,7 +87,7 @@ pub fn all() -> Vec<Spec> {
         )
         .regions(vec![raw(0x14)])
         .args(vec![A::P(0)])
-        .rust(|c| ExpRet::Eax(vehicle::get_num_doors(tp(c, 0)) as u32)),
+        .rust(|c| ExpRet::Eax(VehicleModelInfo::from(tp::<u8>(c, 0)).get_num_doors_port() as u32)),
         b(
             "VehGetAnimFileIndex",
             "CVehicleModelInfo::GetAnimFileIndex",
@@ -96,7 +97,7 @@ pub fn all() -> Vec<Spec> {
         )
         .regions(vec![raw(VMI_WORDS)])
         .args(vec![A::P(0)])
-        .rust(|c| ExpRet::Eax(vehicle::get_anim_file_index(tp(c, 0)))),
+        .rust(|c| ExpRet::Eax(VehicleModelInfo::from(tp::<u8>(c, 0)).get_anim_file_index_port())),
         b(
             "LinkedAddUpgradeLink",
             "CLinkedUpgradeList::AddUpgradeLink",
@@ -144,8 +145,8 @@ pub fn all() -> Vec<Spec> {
             }
         })
         .rust(|c| {
-            let (m, d) = (tp(c, 0), tp(c, 1));
-            let p = vehicle::has_alpha_material_cb(m, d);
+            let (m, d) = (tp::<u8>(c, 0), tp::<u8>(c, 1));
+            let p: GPtr<u8> = vehicle::has_alpha_material_cb(m.into(), d).into();
             ExpRet::Eax(back(c, p))
         }),
         b(
@@ -167,7 +168,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(VMI_WORDS)])
         .args(vec![A::P(0)])
         .fix(remap_fix)
-        .rust(|c| ExpRet::Eax(vehicle::get_num_remaps(tp(c, 0)) as u32)),
+        .rust(|c| ExpRet::Eax(VehicleModelInfo::from(tp::<u8>(c, 0)).get_num_remaps_port() as u32)),
         b(
             "VehAddRemap",
             "CVehicleModelInfo::AddRemap",
@@ -180,7 +181,7 @@ pub fn all() -> Vec<Spec> {
         .fix(remap_fix)
         .rust(|c| {
             let t = c.i(1) as i16;
-            vehicle::add_remap(tp(c, 0), t);
+            VehicleModelInfo::from(tp::<u8>(c, 0)).add_remap_port(t);
             ExpRet::Void
         }),
         b(
@@ -200,7 +201,7 @@ pub fn all() -> Vec<Spec> {
             }
         })
         .rust(|c| {
-            let p = vehicle::get_custom_car_plate_text(tp(c, 0));
+            let p = VehicleModelInfo::from(tp::<u8>(c, 0)).get_custom_car_plate_text_port();
             ExpRet::Eax(back(c, p))
         }),
         b(
@@ -222,7 +223,7 @@ pub fn all() -> Vec<Spec> {
         .args(vec![A::P(0), A::I(g_byte_word)])
         .rust(|c| {
             let front = c.i(1) as u8;
-            let v = vehicle::get_wheel_size(tp(c, 0), front);
+            let v = VehicleModelInfo::from(tp::<u8>(c, 0)).get_wheel_size_port(front);
             st0(X87::from_f32(v))
         }),
         b(
@@ -235,7 +236,7 @@ pub fn all() -> Vec<Spec> {
         .regions(vec![raw(4)])
         .args(vec![A::P(0)])
         .rust(|c| {
-            vehicle::destructor(tp(c, 0));
+            VehicleModelInfo::from(tp::<u8>(c, 0)).destructor_port();
             ExpRet::Void
         }),
     ]

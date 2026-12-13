@@ -149,11 +149,11 @@ impl Automobile {
         }
         let frame = self.car_nodes().at(20).read();
         let mut w = [0f32; 3];
-        let src = if frame.is_null() {
+        let src = if frame.is_none() {
             let mut v = [0.0, 1.5, f32::from_bits(0x3FE6_6666)];
             matrix_mul_vec(ptr(&mut w), GPtr::<u8>::from(self.matrix().read()), ptr(&mut v))
         } else {
-            frame_get_ltm(frame).byte_add(0x30)
+            frame_get_ltm(frame.into()).byte_add(0x30)
         };
         let mut p = v3(src);
         let (hh, pp) = (self.doom_vertical_rotation().read(), self.doom_horizontal_rotation().read());
@@ -166,7 +166,7 @@ impl Automobile {
         let mut w2 = [0f32; 3];
         let r = multiply3x3(ptr(&mut w2), GPtr::<u8>::from(self.matrix().read()), ptr(&mut v));
         let mut d = v3(r);
-        if !frame.is_null() {
+        if !frame.is_none() {
             let k = fc(if swat { 0x872A54 } else { 0x872A50 });
             let zk = f32_of(x(d[2]).fmul_m(k));
             p[0] = f32_of(x(d[0]).fmul_m(k).fadd_m(p[0]));

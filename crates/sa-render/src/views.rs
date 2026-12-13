@@ -5,11 +5,11 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{AtomicModelInfo, BaseModelInfo, BoundingBox, C2dEffect, C2dEffectBase, ClumpModelInfo, ColBox, ColDef, ColFileBounds, ColFileBox, ColFileFace, ColFileFaceV1, ColFileHeader, ColFileHeaderV2, ColFileHeaderV3, ColFileInfo, ColFileSphereV1, ColFileSurface, ColLine, ColModel, ColSphere, ColSurface, ColTriangle, CollisionData, DamageAtomicModelInfo, EffectCoverPoint, EffectEnEx, EffectEscalator, EffectInterior, EffectLight, EffectParticle, EffectPedAttractor, EffectRoadsign, EffectSlotMachineWheel, FileCarGenerator, FileObjectInstance, IplDef, LinkedUpgradeList, LodAtomicModelInfo, LodTimeModelInfo, MinMaxBox, PedModelInfo, RwObjectNameIdAssocation, Sphere, StreamingFileDesc, StreamingInfo, StuntJump, TimeInfo, TimeModelInfo, TxdDef, UpgradePosnDesc, VehicleModelInfo, VehicleStructure, WeaponModelInfo};
 use sa_input::views::{Pad};
 use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
-use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
+use sa_world::views::{AutoPilot, CarPathLinkAddress, ColPoint, CutsceneObject, Dummy, DummyObject, Garage, HandObject, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, StoredCar, Vehicle, Weapon, WeaponInfo};
 use sa_pop::views::{Accident, AccidentManager, CarGenerator, CarPathLink, FixedDirection2D, FixedVector2D8, GangInfo, NodesSwitchedOnOrOff, PathFind, PathIntersectionInfo, PathNode, PtrNode, ZoneInfo};
 
 sa_core::view!(pub struct Rgba, size 0x4);
@@ -74,7 +74,7 @@ sa_core::view!(pub struct Sprite2d, size 0x4);
 
 impl Sprite2d {
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x0)
     }
 }
@@ -135,7 +135,7 @@ impl ShadowCamera {
     }
 
     #[inline(always)]
-    pub fn rw_render_texture(self) -> Field<GPtr<u8>> {
+    pub fn rw_render_texture(self) -> Field<Option<RwTexture>> {
         self.field(0x4)
     }
 }
@@ -301,7 +301,7 @@ impl RegisteredShadow {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x24)
     }
 
@@ -395,7 +395,7 @@ impl StaticShadow {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x30)
     }
 
@@ -514,7 +514,7 @@ impl PermanentShadow {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x2c)
     }
 
@@ -628,7 +628,7 @@ impl RegisteredCorona {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x10)
     }
 
@@ -771,12 +771,12 @@ impl Marker3d {
     }
 
     #[inline(always)]
-    pub fn atomic(self) -> Field<GPtr<u8>> {
+    pub fn atomic(self) -> Field<Option<RpAtomic>> {
         self.field(0x48)
     }
 
     #[inline(always)]
-    pub fn material(self) -> Field<GPtr<u8>> {
+    pub fn material(self) -> Field<Option<RpMaterial>> {
         self.field(0x4c)
     }
 
@@ -1677,7 +1677,7 @@ impl PpTriPlant {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x3c)
     }
 
@@ -1921,7 +1921,7 @@ impl CustomEnvMapPipeMaterialData {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x8)
     }
 }
@@ -1954,7 +1954,7 @@ impl CustomSpecMapPipeMaterialData {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x4)
     }
 }
@@ -2226,7 +2226,7 @@ impl FxPrimBp {
     }
 
     #[inline(always)]
-    pub fn textures(self) -> Array<Field<GPtr<u8>>, 4> {
+    pub fn textures(self) -> Array<Field<Option<RwTexture>>, 4> {
         self.field(0xc)
     }
 
@@ -2479,7 +2479,7 @@ impl FxManager {
     }
 
     #[inline(always)]
-    pub fn matrices(self) -> Array<Field<GPtr<u8>>, 8> {
+    pub fn matrices(self) -> Array<Field<Option<RwMatrix>>, 8> {
         self.field(0x8c)
     }
 
@@ -2613,7 +2613,7 @@ impl Fx {
     }
 
     #[inline(always)]
-    pub fn raster_to_render(self) -> Field<GPtr<u8>> {
+    pub fn raster_to_render(self) -> Field<Option<RwRaster>> {
         self.field(0x64)
     }
 
@@ -2755,12 +2755,12 @@ sa_core::view!(pub struct RenderInfo, size 0xa4);
 
 impl RenderInfo {
     #[inline(always)]
-    pub fn color1(self) -> Field<[u8; 4]> {
+    pub fn color1(self) -> RwRgba {
         self.field(0x0)
     }
 
     #[inline(always)]
-    pub fn color2(self) -> Field<[u8; 4]> {
+    pub fn color2(self) -> RwRgba {
         self.field(0x4)
     }
 
@@ -2840,7 +2840,7 @@ impl RenderInfo {
     }
 
     #[inline(always)]
-    pub fn flat_matrix(self) -> Field<[u8; 64]> {
+    pub fn flat_matrix(self) -> RwMatrix {
         self.field(0x38)
     }
 

@@ -337,18 +337,18 @@ impl Automobile {
         let mut speed = 0u32;
         let mut centre = [0u32; 3];
         let frame_pos = |fr: GPtr<u8>| [rd::<u32>(fr, 0x40), rd::<u32>(fr, 0x44), rd::<u32>(fr, 0x48)];
-        if model == 0x196 && !self.car_nodes().at(22).read().is_null() {
+        if model == 0x196 && !self.car_nodes().at(22).read().is_none() {
             speed = 0x3951_B717;
-            centre = frame_pos(self.car_nodes().at(22).read());
+            centre = frame_pos(self.car_nodes().at(22).read().into());
         } else if model == 0x1BB {
             speed = 0xB8D1_B717;
             centre = [g::<u32>(0x8D3174).read(), g::<u32>(0x8D3178).read(), g::<u32>(0x8D317C).read()];
-        } else if model == 0x1E6 && !self.car_nodes().at(20).read().is_null() {
+        } else if model == 0x1E6 && !self.car_nodes().at(20).read().is_none() {
             speed = 0x3951_B717;
-            centre = frame_pos(self.car_nodes().at(20).read());
-        } else if model == 0x250 && !self.car_nodes().at(24).read().is_null() {
+            centre = frame_pos(self.car_nodes().at(20).read().into());
+        } else if model == 0x250 && !self.car_nodes().at(24).read().is_none() {
             speed = 0x391D_4952;
-            centre = frame_pos(self.car_nodes().at(24).read());
+            centre = frame_pos(self.car_nodes().at(24).read().into());
         }
         // fild a; fisub b; fdiv ts
         let rate = || X87::from_i32(a).fsub(X87::from_i32(b)).fdiv_m(TIME_STEP.get());

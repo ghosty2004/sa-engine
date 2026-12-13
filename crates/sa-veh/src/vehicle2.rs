@@ -394,7 +394,7 @@ pub fn process_car_alarm(v: Vehicle) {
 pub fn delete_rw_object(v: Vehicle) {
     let txd = v.previous_remap_txd().read();
     if txd != -1 {
-        v.remap_texture().write(GPtr::NULL);
+        v.remap_texture().write(None);
         txd_store_remove_ref(i32::from(txd));
         v.previous_remap_txd().write(-1);
         v.remap_txd().write(-1);
@@ -506,7 +506,7 @@ orig! {
 /// into it: the upper 3 bytes are the model-info pointer's (kept).
 #[hook(addr = 0x6D10E0, conv = thiscall, name = "CVehicle::CustomCarPlate_TextureCreate", expect = "56 8B 74 24 08", this = "CVehicle")]
 pub fn custom_car_plate_texture_create(v: Vehicle, mi: GPtr<u8>) -> u8 {
-    v.custom_car_plate().write(GPtr::NULL);
+    v.custom_car_plate().write(None);
     if rd::<u32>(mi, 0x24) == 0 {
         return 0;
     }
@@ -514,14 +514,14 @@ pub fn custom_car_plate_texture_create(v: Vehicle, mi: GPtr<u8>) -> u8 {
     if !text.is_null() {
         let ty = (mi.addr() as u32 & 0xFFFF_FF00) | u32::from(rd::<u8>(mi, 0x31));
         let tex = create_plate_texture(text, ty);
-        v.custom_car_plate().write(tex);
+        v.custom_car_plate().write(tex.into());
         vmi_set_custom_car_plate_text(mi, GPtr::NULL);
         wr::<u8>(mi, 0x31, 0xFF);
         return 1;
     }
     let tex = rd::<GPtr<u8>>(rd::<GPtr<u8>>(mi, 0x24), 0);
     wr::<u32>(tex, 0x54, rd::<u32>(tex, 0x54).wrapping_add(1));
-    v.custom_car_plate().write(tex);
+    v.custom_car_plate().write(tex.into());
     1
 }
 
@@ -896,7 +896,7 @@ pub fn setup_render(v: Vehicle) {
     } else if g::<u8>(0x946750 + 20 * pending as usize).read() == 1 {
         if rd::<u32>(v.ptr(), 0x59C) != 0 {
             let old = i32::from(v.previous_remap_txd().read());
-            v.remap_texture().write(GPtr::NULL);
+            v.remap_texture().write(None);
             txd_store_remove_ref(old);
         }
         let s = v.remap_txd().read() as u16;
@@ -911,7 +911,7 @@ pub fn setup_render(v: Vehicle) {
             rd::<GPtr<u8>>(pool, 0).byte_add(idx as isize * 12)
         };
         let tex = get_first_texture(rd::<GPtr<u8>>(entry, 0));
-        v.remap_texture().write(tex);
+        v.remap_texture().write(tex.into());
         if !v.vehicle_flags2().byte_intersects(VehicleFlags2::DONT_SET_COLOUR_WHEN_REMAPPING) {
             v.primary_color().write(1);
         }
@@ -1175,7 +1175,7 @@ pub fn set_remap_tex_dictionary(v: Vehicle, txd: i32) {
         return;
     }
     if txd == -1 {
-        v.remap_texture().write(GPtr::NULL);
+        v.remap_texture().write(None);
         txd_store_remove_ref(cur);
         v.previous_remap_txd().write((txd as u16) as i16);
     }
@@ -1412,7 +1412,7 @@ pub fn set_remap(v: Vehicle, idx: i32) {
     if idx == -1 {
         let cur = v.previous_remap_txd().read();
         if cur != -1 {
-            v.remap_texture().write(GPtr::NULL);
+            v.remap_texture().write(None);
             txd_store_remove_ref(i32::from(cur));
             v.previous_remap_txd().write(-1);
             v.remap_txd().write(-1);
@@ -1425,7 +1425,7 @@ pub fn set_remap(v: Vehicle, idx: i32) {
         return;
     }
     if txd == -1 {
-        v.remap_texture().write(GPtr::NULL);
+        v.remap_texture().write(None);
         txd_store_remove_ref(cur);
         v.previous_remap_txd().write((txd as u16) as i16);
     }
@@ -2078,9 +2078,9 @@ pub fn destructor(v: Vehicle) {
         }
     }
     let tex = v.custom_car_plate().read();
-    if !tex.is_null() {
-        rw_texture_destroy(tex);
-        v.custom_car_plate().write(GPtr::NULL);
+    if !tex.is_none() {
+        rw_texture_destroy(tex.into());
+        v.custom_car_plate().write(None);
     }
     let r = ropes_find_rope(GPtr::from_addr(((v.ptr().addr() as u32).wrapping_add(0x1D)) as usize));
     if r >= 0 {

@@ -21,6 +21,10 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::shared::{field, model_info};
+use crate::views::{RwObjectNameIdAssocation, VehicleModelInfo, VehicleStructure};
+use sa_core::view::{Field, View};
+use sa_core::field::copy3;
+use sa_core::views::{RpAtomic, RpClump, RpMaterial, RpMesh, RpMeshHeader, RwFrame, RwMatrix, RwTexture};
 
 /// Field offsets of `CVehicleModelInfo` (gta-reversed `VehicleModelInfo.h`, checked against the bytes).
 pub mod vmi {
@@ -100,6 +104,34 @@ pub struct MaterialList {
 
 sa_core::globals! {
     list GLOBALS;
+    pub static STR_NULL @ 0x85BBDC: [u8; 5] = *b"null\0";
+    pub static STR_REMAP @ 0x85C5C0: [u8; 6] = *b"remap\0";
+    pub static STR_DAM @ 0x85C610: [u8; 5] = *b"_dam\0";
+    pub static STR_OK @ 0x85C60C: [u8; 4] = *b"_ok\0";
+    pub static STR_VLO @ 0x85C624: [u8; 5] = *b"_vlo\0";
+    pub static STR_WINDSCREEN @ 0x85C618: [u8; 11] = *b"windscreen\0";
+    pub static STR_TOPROTOR @ 0x85BF74: [u8; 9] = *b"toprotor\0";
+    pub static STR_REARROTOR @ 0x85C634: [u8; 10] = *b"rearrotor\0";
+    pub static STR_MOVING_ROTOR @ 0x85C1C4: [u8; 13] = *b"moving_rotor\0";
+    pub static STR_MOVING_ROTOR2 @ 0x85C1A4: [u8; 14] = *b"moving_rotor2\0";
+    pub static STR_BOAT_HI @ 0x85C62C: [u8; 8] = *b"boat_hi\0";
+    pub static STR_PARTICLE @ 0x85C648: [u8; 9] = *b"particle\0";
+    pub static STR_WHITE @ 0x85C640: [u8; 6] = *b"white\0";
+    pub static STR_DEFAULT @ 0x85C658: [u8; 8] = *b"DEFAULT\0";
+    pub static STR_STEREO @ 0x85BB20: [u8; 7] = *b"stereo\0";
+    pub static STR_HYDRALICS @ 0x85BB28: [u8; 10] = *b"hydralics\0";
+    pub static STR_END @ 0x8671EC: [u8; 4] = *b"end\0";
+    pub static STR_WHEEL @ 0x869650: [u8; 6] = *b"wheel\0";
+    pub static STR_MODS @ 0x869658: [u8; 5] = *b"mods\0";
+    pub static STR_LINK @ 0x869660: [u8; 5] = *b"link\0";
+    pub static STR_DATA_CARMODS_DAT @ 0x869668: [u8; 17] = *b"DATA\\CARMODS.DAT\0";
+    pub static FMT_D_D_D @ 0x869718: [u8; 9] = *b"%d %d %d\0";
+    pub static STR_DATA_CARCOLS_DAT @ 0x869724: [u8; 17] = *b"DATA\\CARCOLS.DAT\0";
+    pub static STR_VEHICLE @ 0x86982C: [u8; 8] = *b"vehicle\0";
+    pub static STR_VEHICLESTRUCT @ 0x869A9C: [u8; 14] = *b"VehicleStruct\0";
+    pub static STR_VEHICLELIGHTSON128 @ 0x869AAC: [u8; 19] = *b"vehiclelightson128\0";
+    pub static STR_VEHICLELIGHTS128 @ 0x869AC0: [u8; 17] = *b"vehiclelights128\0";
+    pub static STR_MODELS_GENERIC_VEHICLE_TXD @ 0x869AD4: [u8; 27] = *b"MODELS\\GENERIC\\VEHICLE.TXD\0";
     /// `CVehicleModelInfo::ms_linkedUpgrades`
     pub static LINKED_UPGRADES @ 0xB4E6D8: LinkedUpgradeList = LinkedUpgradeList::ZERO;
     /// `CVehicleModelInfo::ms_vehicleDescs` (RwObjectNameIdAssocation* per vehicle type)
@@ -170,20 +202,6 @@ fn cheat(addr: usize) -> bool {
 
 /// Original string literals and callback addresses.
 pub mod lit {
-    pub const NULL_STR: u32 = 0x85BBDC; // "null"
-    pub const REMAP: u32 = 0x85C5C0; // "remap"
-    pub const DAM: u32 = 0x85C610; // "_dam"
-    pub const OK: u32 = 0x85C60C; // "_ok"
-    pub const VLO: u32 = 0x85C624; // "_vlo"
-    pub const WINDSCREEN: u32 = 0x85C618; // "windscreen"
-    pub const TOPROTOR: u32 = 0x85BF74; // "toprotor"
-    pub const REARROTOR: u32 = 0x85C634; // "rearrotor"
-    pub const MOVING_ROTOR: u32 = 0x85C1C4; // "moving_rotor"
-    pub const MOVING_ROTOR2: u32 = 0x85C1A4; // "moving_rotor2"
-    pub const BOAT_HI: u32 = 0x85C62C; // "boat_hi"
-    pub const PARTICLE: u32 = 0x85C648; // "particle"
-    pub const WHITE: u32 = 0x85C640; // "white"
-    pub const DEFAULT: u32 = 0x85C658; // "DEFAULT"
     // CVisibilityPlugins render callbacks
     pub const RENDER_VEHICLE_HI_DETAIL_CB: u32 = 0x733240;
     pub const RENDER_VEHICLE_HI_DETAIL_ALPHA_CB: u32 = 0x733F80;
@@ -320,8 +338,6 @@ pub mod call {
         pub fn vehicle_structure_new(size: u32) -> GPtr<u8> = cdecl 0x4C9570 => crate::modelinfo::vehicle::vehicle_structure_operator_new;
         /// CVehicleStructure::CVehicleStructure (0x4C8D60)
         pub fn vehicle_structure_ctor(s: GPtr<u8>) -> GPtr<u8> = thiscall 0x4C8D60 => super::vehicle_structure_ctor;
-        /// CVehicleModelInfo::~CVehicleModelInfo (0x4C5920)
-        pub fn dtor(mi: GPtr<u8>) = thiscall 0x4C5920 => super::destructor;
         /// CRT `isdigit` (0x822789)
         pub fn isdigit(c: i32) -> i32 = cdecl 0x822789 => unported;
     }
@@ -348,10 +364,6 @@ fn wr32(p: GPtr<u8>, off: isize, v: u32) {
 fn rdp(p: GPtr<u8>, off: isize) -> GPtr<u8> {
     field::<GPtr<u8>, u8>(p, off).read()
 }
-fn wrp(p: GPtr<u8>, off: isize, v: GPtr<u8>) {
-    field::<GPtr<u8>, u8>(p, off).write(v)
-}
-use sa_core::field::rdf;
 
 /// `repe cmpsb` with `ecx = lit.len()` (the literal includes its NUL): equal iff the first `len`
 /// bytes match, comparing byte by byte and stopping at the first difference.
@@ -368,26 +380,31 @@ use sa_math::fpu::ftol32 as ftol;
 
 // ------------------------------------------------------------------------------- the class ---
 
-/// `CVehicleModelInfo::~CVehicleModelInfo` (0x4C5920): only the final vptr store (0x85BB9C).
-#[hook(addr = 0x4C5920, conv = thiscall, name = "CVehicleModelInfo::~CVehicleModelInfo", expect = "C7 01 9C BB 85 00", this = "CVehicleModelInfo")]
-pub fn destructor(mi: GPtr<u8>) {
-    wr32(mi, 0, 0x85BB9C);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::~CVehicleModelInfo` (0x4C5920): only the final vptr store (0x85BB9C).
+    #[hook(addr = 0x4C5920, conv = thiscall, name = "CVehicleModelInfo::~CVehicleModelInfo", expect = "C7 01 9C BB 85 00", this = "CVehicleModelInfo")]
+    pub fn destructor(self) {
+        self.vtable().write(0x85BB9C);
+    }
 }
 
-/// `CVehicleModelInfo::GetNumDoors` (0x4C73C0): `movsx` of the byte at +0x4C.
-#[hook(addr = 0x4C73C0, conv = thiscall, name = "CVehicleModelInfo::GetNumDoors", expect = "0F BE 41 4C C3", this = "CVehicleModelInfo")]
-pub fn get_num_doors(mi: GPtr<u8>) -> i32 {
-    rd8(mi, vmi::NUM_DOORS) as i8 as i32
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetNumDoors` (0x4C73C0): `movsx` of the byte at +0x4C.
+    #[hook(addr = 0x4C73C0, conv = thiscall, name = "CVehicleModelInfo::GetNumDoors", expect = "0F BE 41 4C C3", this = "CVehicleModelInfo")]
+    pub fn get_num_doors(self) -> i32 {
+        self.num_doors().read() as i8 as i32
+    }
 }
 
 /// `CLinkedUpgradeList::AddUpgradeLink` (0x4C74B0, `ret 8`): no bounds check.
 #[hook(addr = 0x4C74B0, conv = thiscall, name = "CLinkedUpgradeList::AddUpgradeLink", expect = "8B 41 78 66 8B 54 24 04")]
 pub fn add_upgrade_link(list: GPtr<u8>, u1: i16, u2: i16) {
-    let n = rd32(list, 0x78) as i32 as isize;
-    wr16(list, n * 2, u1);
-    let n = rd32(list, 0x78) as i32 as isize;
-    wr16(list, n * 2 + 0x3C, u2);
-    wr32(list, 0x78, rd32(list, 0x78).wrapping_add(1));
+    let list = crate::views::LinkedUpgradeList::from(list);
+    list.upgrade1().at(list.links_count().read() as usize).write(u1);
+    list.upgrade2().at(list.links_count().read() as usize).write(u2);
+    list.links_count().update(|n| n.wrapping_add(1));
 }
 
 /// `CLinkedUpgradeList::FindOtherUpgrade` (0x4C74D0, `ret 4`): searches from the last link down; the
@@ -395,15 +412,16 @@ pub fn add_upgrade_link(list: GPtr<u8>, u1: i16, u2: i16) {
 /// list); not found: `or ax, 0xFFFF` over the index 0.
 #[hook(addr = 0x4C74D0, conv = thiscall, name = "CLinkedUpgradeList::FindOtherUpgrade", expect = "8B 41 78 85 C0")]
 pub fn find_other_upgrade(list: GPtr<u8>, upgrade: i16) -> u32 {
-    let mut i = rd32(list, 0x78);
+    let list = crate::views::LinkedUpgradeList::from(list);
+    let mut i = list.links_count().read();
     while i != 0 {
         i = i.wrapping_sub(1);
-        let k = i as i32 as isize;
-        if rd16(list, k * 2) == upgrade {
-            return (i & 0xFFFF_0000) | rd16(list, k * 2 + 0x3C) as u16 as u32;
+        let (first, second) = (list.upgrade1().at(i as usize), list.upgrade2().at(i as usize));
+        if first.read() == upgrade {
+            return (i & 0xFFFF_0000) | second.read() as u16 as u32;
         }
-        if rd16(list, k * 2 + 0x3C) == upgrade {
-            return (i & 0xFFFF_0000) | rd16(list, k * 2) as u16 as u32;
+        if second.read() == upgrade {
+            return (i & 0xFFFF_0000) | first.read() as u16 as u32;
         }
     }
     0xFFFF
@@ -415,20 +433,23 @@ pub fn get_model_type(_mi: GPtr<u8>) -> u8 {
     6
 }
 
-/// `CVehicleModelInfo::GetAnimFileIndex` (0x4C7660).
-#[hook(addr = 0x4C7660, conv = thiscall, name = "CVehicleModelInfo::GetAnimFileIndex", expect = "8B 81 04 03 00 00", this = "CVehicleModelInfo")]
-pub fn get_anim_file_index(mi: GPtr<u8>) -> u32 {
-    rd32(mi, vmi::ANIM_BLOCK)
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetAnimFileIndex` (0x4C7660).
+    #[hook(addr = 0x4C7660, conv = thiscall, name = "CVehicleModelInfo::GetAnimFileIndex", expect = "8B 81 04 03 00 00", this = "CVehicleModelInfo")]
+    pub fn get_anim_file_index(self) -> u32 {
+        rd32(self.ptr(), vmi::ANIM_BLOCK)
+    }
 }
 
 /// `CVehicleModelInfo::HasAlphaMaterialCB` (0x4C77C0): alpha != 0xFF → `*data = 1`, return null.
 #[hook(addr = 0x4C77C0, conv = cdecl, name = "CVehicleModelInfo::HasAlphaMaterialCB", expect = "8B 44 24 04 80 78 07 FF")]
-pub fn has_alpha_material_cb(mat: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
-    if rd8(mat, 7) != 0xFF {
+pub fn has_alpha_material_cb(mat: RpMaterial, data: GPtr<u8>) -> Option<RpMaterial> {
+    if mat.color().alpha().read() != 0xFF {
         data.write(1);
-        return GPtr::NULL;
+        return None;
     }
-    mat
+    Some(mat)
 }
 
 /// The inline weather test of rule 2 (ONLY_WHEN_RAINING): Old/New weather type 16 or 8.
@@ -513,11 +534,14 @@ pub fn count_comps_in_rule(comps: i32) -> i32 {
     n
 }
 
-/// `CVehicleModelInfo::IsUpgradeAvailable` (0x4C8200, `ret 4`): parent component id >= 0.
-#[hook(addr = 0x4C8200, conv = thiscall, name = "CVehicleModelInfo::IsUpgradeAvailable", expect = "8B 44 24 04 8B 49 5C", this = "CVehicleModelInfo")]
-pub fn is_upgrade_available(mi: GPtr<u8>, upgrade: i32) -> bool {
-    let st = rdp(mi, vmi::VEHICLE_STRUCT);
-    (rd32(st, vs::UPGRADE_PARENT + (upgrade.wrapping_shl(5)) as isize) as i32) >= 0
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::IsUpgradeAvailable` (0x4C8200, `ret 4`): parent component id >= 0.
+    #[hook(addr = 0x4C8200, conv = thiscall, name = "CVehicleModelInfo::IsUpgradeAvailable", expect = "8B 44 24 04 8B 49 5C", this = "CVehicleModelInfo")]
+    pub fn is_upgrade_available(self, upgrade: i32) -> bool {
+        let st = self.vehicle_struct().get();
+        st.upgrades().at(upgrade as usize).parent_component_id().read() >= 0
+    }
 }
 
 /// Appends `(addr, value)` to the restore list (`*cursor` advances by 8).
@@ -534,17 +558,17 @@ fn push_restore(cursor: GPtr<GPtr<u8>>, addr: GPtr<u8>, value: u32) {
 /// light textures/surface props and the four editable body colours; every change is recorded in the
 /// restore list `*data` first.
 #[hook(addr = 0x4C8220, conv = cdecl, name = "CVehicleModelInfo::SetEditableMaterialsCB-RpMaterial", expect = "8B 44 24 04 8B 0D 7C E4 B4 00")]
-pub fn set_editable_materials_cb_material(mat: GPtr<u8>, data: GPtr<GPtr<u8>>) -> GPtr<u8> {
-    let rgb = rd32(mat, 4) & 0xFF_FFFF;
-    let color = field::<u8, u8>(mat, 4);
-    if !REMAP_TEXTURE.get().is_null() {
-        let tex = rdp(mat, 0);
-        if !tex.is_null() && rd8(tex, 0x10) == b'#' {
-            push_restore(data, mat, rd32(mat, 0));
-            wrp(mat, 0, REMAP_TEXTURE.get());
-        }
+pub fn set_editable_materials_cb_material(mat: RpMaterial, data: GPtr<GPtr<u8>>) -> RpMaterial {
+    let color = mat.color();
+    let rgb = color.whole::<u32>().read() & 0xFF_FFFF;
+    if !REMAP_TEXTURE.get().is_null()
+        && let Some(tex) = mat.texture().read()
+        && tex.name().ptr().read() == b'#'
+    {
+        push_restore(data, mat.texture().ptr(), Field::<u32>::at(mat.texture().ptr()).read());
+        mat.texture().write(REMAP_TEXTURE.get().into());
     }
-    if rdp(mat, 0) == LIGHTS_TEXTURE.get() {
+    if mat.texture().read() == LIGHTS_TEXTURE.get() {
         let light: i32 = match rgb {
             0x00AFFF => 0,
             0xC8FF00 => 1,
@@ -552,17 +576,17 @@ pub fn set_editable_materials_cb_material(mat: GPtr<u8>, data: GPtr<GPtr<u8>>) -
             0x003CFF => 3,
             _ => -1,
         };
-        push_restore(data, color, rd32(mat, 4));
-        wr32(mat, 4, rd32(mat, 4) | 0xFF_FFFF);
+        push_restore(data, color.ptr(), color.whole::<u32>().read());
+        color.whole::<u32>().update(|c| c | 0xFF_FFFF);
         if light != -1 && LIGHTS_ON.get()[light as usize] != 0 {
-            push_restore(data, mat, rd32(mat, 0));
-            let surf = field::<u8, u8>(mat, 0xC);
-            push_restore(data, surf, rd32(mat, 0xC));
-            wrp(mat, 0, LIGHTS_ON_TEXTURE.get());
+            push_restore(data, mat.texture().ptr(), Field::<u32>::at(mat.texture().ptr()).read());
+            let surf = mat.surface_props();
+            push_restore(data, surf.ptr(), surf.whole::<u32>().read());
+            mat.texture().write(LIGHTS_ON_TEXTURE.get().into());
             let p = LIGHT_SURF_PROPS.get();
-            field::<f32, u8>(mat, 0xC).write(p[0]);
-            field::<f32, u8>(mat, 0x10).write(p[1]);
-            field::<f32, u8>(mat, 0x14).write(p[2]);
+            surf.ambient().write(p[0]);
+            surf.specular().write(p[1]);
+            surf.diffuse().write(p[2]);
         }
     } else {
         let idx = match rgb {
@@ -573,11 +597,11 @@ pub fn set_editable_materials_cb_material(mat: GPtr<u8>, data: GPtr<GPtr<u8>>) -
             _ => return mat,
         };
         let col = CURRENT_COL.get()[idx] as usize;
-        push_restore(data, color, rd32(mat, 4));
-        let t = VEHICLE_COLOUR_TABLE.ptr().cast::<u8>();
-        wr8(mat, 4, rd8(t, col as isize * 4));
-        wr8(mat, 5, rd8(t, col as isize * 4 + 1));
-        wr8(mat, 6, rd8(t, col as isize * 4 + 2));
+        push_restore(data, color.ptr(), color.whole::<u32>().read());
+        let t = VEHICLE_COLOUR_TABLE.ptr().cast::<u8>().byte_add(col as isize * 4);
+        color.red().write(t.read());
+        color.green().write(t.byte_add(1).read());
+        color.blue().write(t.byte_add(2).read());
     }
     mat
 }
@@ -585,11 +609,11 @@ pub fn set_editable_materials_cb_material(mat: GPtr<u8>, data: GPtr<GPtr<u8>>) -
 /// `CVehicleModelInfo::RemoveWindowAlphaCB` (0x4C83B0): alpha < 0xFF (unsigned) → record and clear
 /// the whole colour dword. Returns the material in EAX (unchanged register).
 #[hook(addr = 0x4C83B0, conv = cdecl, name = "CVehicleModelInfo::RemoveWindowAlphaCB", expect = "8B 44 24 04 80 78 07 FF")]
-pub fn remove_window_alpha_cb(mat: GPtr<u8>, data: GPtr<GPtr<u8>>) -> GPtr<u8> {
-    if rd8(mat, 7) < 0xFF {
-        let color = field::<u8, u8>(mat, 4);
-        push_restore(data, color, rd32(mat, 4));
-        wr32(mat, 4, 0);
+pub fn remove_window_alpha_cb(mat: RpMaterial, data: GPtr<GPtr<u8>>) -> RpMaterial {
+    let color = mat.color();
+    if color.alpha().read() < 0xFF {
+        push_restore(data, color.ptr(), color.whole::<u32>().read());
+        color.whole::<u32>().write(0);
     }
     mat
 }
@@ -609,37 +633,46 @@ pub fn reset_editable_materials(_clump: GPtr<u8>) {
     }
 }
 
-/// `CVehicleModelInfo::SetVehicleColour` (0x4C84B0, `ret 0x10`): `ms_currentCol` and the four
-/// current colours of the model (store order of the original: [2], [0], [3], [1], +0x2D2, +0x2D5,
-/// +0x2D3, +0x2D4).
-#[hook(addr = 0x4C84B0, conv = thiscall, name = "CVehicleModelInfo::SetVehicleColour", expect = "8A 44 24 04 8A 54 24 08", this = "CVehicleModelInfo")]
-pub fn set_vehicle_colour(mi: GPtr<u8>, prim: u8, sec: u8, tert: u8, quat: u8) {
-    let c = CURRENT_COL.ptr().cast::<u8>();
-    c.wrapping_index(2).write(tert);
-    c.wrapping_index(0).write(prim);
-    c.wrapping_index(3).write(quat);
-    c.wrapping_index(1).write(sec);
-    wr8(mi, 0x2D2, prim);
-    wr8(mi, 0x2D5, quat);
-    wr8(mi, 0x2D3, sec);
-    wr8(mi, 0x2D4, tert);
-}
-
-/// `CVehicleModelInfo::GetNumRemaps` (0x4C86B0).
-#[hook(addr = 0x4C86B0, conv = thiscall, name = "CVehicleModelInfo::GetNumRemaps", expect = "81 C1 FA 02 00 00", this = "CVehicleModelInfo")]
-pub fn get_num_remaps(mi: GPtr<u8>) -> i32 {
-    let mut n = 0;
-    while rd16(mi, vmi::REMAP_TXDS + 2 * n as isize) != -1 && n < 4 {
-        n += 1;
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetVehicleColour` (0x4C84B0, `ret 0x10`): `ms_currentCol` and the four
+    /// current colours of the model (store order of the original: [2], [0], [3], [1], +0x2D2, +0x2D5,
+    /// +0x2D3, +0x2D4).
+    #[hook(addr = 0x4C84B0, conv = thiscall, name = "CVehicleModelInfo::SetVehicleColour", expect = "8A 44 24 04 8A 54 24 08", this = "CVehicleModelInfo")]
+    pub fn set_vehicle_colour(self, prim: u8, sec: u8, tert: u8, quat: u8) {
+        let c = CURRENT_COL.ptr().cast::<u8>();
+        c.wrapping_index(2).write(tert);
+        c.wrapping_index(0).write(prim);
+        c.wrapping_index(3).write(quat);
+        c.wrapping_index(1).write(sec);
+        self.current_primary_color().write(prim);
+        self.current_quaternary_color().write(quat);
+        self.current_secondary_color().write(sec);
+        self.current_tertiary_color().write(tert);
     }
-    n
 }
 
-/// `CVehicleModelInfo::AddRemap` (0x4C86D0, `ret 4`): no capacity check (the 5th goes to +0x302).
-#[hook(addr = 0x4C86D0, conv = thiscall, name = "CVehicleModelInfo::AddRemap", expect = "8D 91 FA 02 00 00", this = "CVehicleModelInfo")]
-pub fn add_remap(mi: GPtr<u8>, txd: i16) {
-    let n = get_num_remaps(mi);
-    wr16(mi, vmi::REMAP_TXDS + 2 * n as isize, txd);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetNumRemaps` (0x4C86B0).
+    #[hook(addr = 0x4C86B0, conv = thiscall, name = "CVehicleModelInfo::GetNumRemaps", expect = "81 C1 FA 02 00 00", this = "CVehicleModelInfo")]
+    pub fn get_num_remaps(self) -> i32 {
+        let mut n = 0;
+        while rd16(self.ptr(), vmi::REMAP_TXDS + 2 * n as isize) != -1 && n < 4 {
+            n += 1;
+        }
+        n
+    }
+}
+
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::AddRemap` (0x4C86D0, `ret 4`): no capacity check (the 5th goes to +0x302).
+    #[hook(addr = 0x4C86D0, conv = thiscall, name = "CVehicleModelInfo::AddRemap", expect = "8D 91 FA 02 00 00", this = "CVehicleModelInfo")]
+    pub fn add_remap(self, txd: i16) {
+        let n = self.get_num_remaps_port();
+        wr16(self.ptr(), vmi::REMAP_TXDS + 2 * n as isize, txd);
+    }
 }
 
 /// `CVehicleModelInfo::AddWheelUpgrade` (0x4C8700).
@@ -675,22 +708,31 @@ pub fn get_wheel_upgrade(set: i32, k: i32) -> i32 {
 #[sa_core::native(addr = 0x4C8770, conv = cdecl, name = "CVehicleModelInfo::DeleteVehicleColourTextures")]
 pub fn delete_vehicle_colour_textures() {}
 
-/// `CVehicleModelInfo::GetCustomCarPlateText` (0x4C8970): `this + 0x28`, or null when empty.
-#[hook(addr = 0x4C8970, conv = thiscall, name = "CVehicleModelInfo::GetCustomCarPlateText", expect = "8D 41 28 8A 08", this = "CVehicleModelInfo")]
-pub fn get_custom_car_plate_text(mi: GPtr<u8>) -> GPtr<u8> {
-    let t = field::<u8, u8>(mi, vmi::PLATE_TEXT);
-    if t.read() != 0 { t } else { GPtr::NULL }
-}
-
-/// `CVehicleModelInfo::SetCustomCarPlateText` (0x4C8980, `ret 4`): `strncpy(+0x28, text, 8)`.
-#[hook(addr = 0x4C8980, conv = thiscall, name = "CVehicleModelInfo::SetCustomCarPlateText", expect = "8B 44 24 04 85 C0", this = "CVehicleModelInfo")]
-pub fn set_custom_car_plate_text(mi: GPtr<u8>, text: GPtr<u8>) {
-    if !text.is_null() {
-        strncpy(field(mi, vmi::PLATE_TEXT), text, 8);
-    } else {
-        wr8(mi, vmi::PLATE_TEXT, 0);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetCustomCarPlateText` (0x4C8970): `this + 0x28`, or null when empty.
+    #[hook(addr = 0x4C8970, conv = thiscall, name = "CVehicleModelInfo::GetCustomCarPlateText", expect = "8D 41 28 8A 08", this = "CVehicleModelInfo")]
+    pub fn get_custom_car_plate_text(self) -> GPtr<u8> {
+        let t = self.plate_text().ptr();
+        if t.read() != 0 { t } else { GPtr::NULL }
     }
 }
+
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetCustomCarPlateText` (0x4C8980, `ret 4`): `strncpy(+0x28, text, 8)`.
+    #[hook(addr = 0x4C8980, conv = thiscall, name = "CVehicleModelInfo::SetCustomCarPlateText", expect = "8B 44 24 04 85 C0", this = "CVehicleModelInfo")]
+    pub fn set_custom_car_plate_text(self, text: GPtr<u8>) {
+        if !text.is_null() {
+            strncpy(self.plate_text().ptr(), text, 8);
+        } else {
+            self.plate_text().ptr().write(0);
+        }
+    }
+}
+
+/// The front seat's entry of `CVehicleStructure::m_avDummyPos` (`DUMMY_SEAT_FRONT`).
+const SEAT_FRONT_DUMMY: usize = 5;
 
 /// Model ids hard-coded in GetMaximumNumberOfPassengersFromNumberOfDoors.
 const MODEL_COACH: i32 = 0x1B5;
@@ -701,9 +743,9 @@ const MODEL_BUS: i32 = 0x1AF;
 /// 3 / 2 / 2 / 1 (model -1 still reads `ms_modelInfoPtrs[-1]` first, as the original).
 #[hook(addr = 0x4C89B0, conv = cdecl, name = "CVehicleModelInfo::GetMaximumNumberOfPassengersFromNumberOfDoors", expect = "83 EC 0C 56 8B 74 24 14")]
 pub fn get_maximum_number_of_passengers_from_number_of_doors(model: i32) -> i32 {
-    let mi = model_info(model).cast::<u8>();
-    let flags_of = || handling_flags(rd8(mi, vmi::HANDLING_ID));
-    let ty = rd32(mi, vmi::VEHICLE_TYPE) as i32;
+    let mi = VehicleModelInfo::from(model_info(model).cast::<u8>());
+    let flags_of = || handling_flags(mi.handling_id().read() as u8);
+    let ty = mi.vehicle_type().read();
     if ty == 5 || ty == 11 {
         return 0;
     }
@@ -714,12 +756,12 @@ pub fn get_maximum_number_of_passengers_from_number_of_doors(model: i32) -> i32 
     } else if model == 0x1A9 {
         1
     } else {
-        let d = rd8(mi, vmi::NUM_DOORS);
+        let d = mi.num_doors().read();
         if d == 0 {
             if ty == 9 || ty == 10 || ty == 2 || flags_of() & 0x200 != 0 {
-                let st = rdp(mi, vmi::VEHICLE_STRUCT);
-                // seat-front dummy (+0x3C) all zero (x87 `fcomp`, NaN unequal) → 0
-                if rdf(st, 0x3C) == 0.0 && rdf(st, 0x40) == 0.0 && rdf(st, 0x44) == 0.0 {
+                let seat = mi.vehicle_struct().get().av_dummy_pos().at(SEAT_FRONT_DUMMY);
+                // all zero (x87 `fcomp`, NaN unequal) → 0
+                if seat.x().read() == 0.0 && seat.y().read() == 0.0 && seat.z().read() == 0.0 {
                     return 0;
                 }
             } else if model == 0x1B9 || model == 0x234 {
@@ -754,20 +796,18 @@ pub fn setup_light_flags(vehicle: GPtr<u8>) {
 /// iterator over the 18 upgrade descriptors runs no-op element ctors (0x4C73F0) and is not called;
 /// then dummies = 0, parents = -1, extras = null, counters = 0 (spec CVehicleModelInfo.md).
 #[hook(addr = 0x4C8D60, conv = thiscall, name = "CVehicleModelInfo::CVehicleStructure::CVehicleStructure", expect = "83 EC 0C 53 55")]
-pub fn vehicle_structure_ctor(st: GPtr<u8>) -> GPtr<u8> {
-    for i in 0..15isize {
-        wr32(st, i * 12, 0);
-        wr32(st, i * 12 + 4, 0);
-        wr32(st, i * 12 + 8, 0);
+pub fn vehicle_structure_ctor(st: VehicleStructure) -> VehicleStructure {
+    for dummy in st.av_dummy_pos().iter() {
+        dummy.clear();
     }
-    for i in 0..18isize {
-        wr32(st, vs::UPGRADE_PARENT + i * 0x20, 0xFFFF_FFFF);
+    for upgrade in st.upgrades().iter() {
+        upgrade.parent_component_id().write(-1);
     }
-    for i in 0..6isize {
-        wr32(st, vs::EXTRAS + i * 4, 0);
+    for extra in st.extras().iter() {
+        extra.write(None);
     }
-    wr8(st, vs::NUM_EXTRAS, 0);
-    wr32(st, vs::MASK_DAMAGEABLE, 0);
+    st.num_extras().write(0);
+    st.mask_components_damagable().write(0);
     st
 }
 
@@ -780,13 +820,16 @@ pub fn upgrade_desc_ctor(this: GPtr<u8>) -> GPtr<u8> {
     this
 }
 
-/// `CVehicleModelInfo::GetWheelSize(bool front)` (0x6A06F0, `ret 4`, ST0).
-#[hook(addr = 0x6A06F0, conv = thiscall, name = "CVehicleModelInfo::GetWheelSize", expect = "8A 44 24 04 84 C0", this = "CVehicleModelInfo")]
-pub fn get_wheel_size(mi: GPtr<u8>, front: u8) -> f32 {
-    if front != 0 {
-        rdf(mi, vmi::WHEEL_SIZE_FRONT)
-    } else {
-        rdf(mi, vmi::WHEEL_SIZE_REAR)
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetWheelSize(bool front)` (0x6A06F0, `ret 4`, ST0).
+    #[hook(addr = 0x6A06F0, conv = thiscall, name = "CVehicleModelInfo::GetWheelSize", expect = "8A 44 24 04 84 C0", this = "CVehicleModelInfo")]
+    pub fn get_wheel_size(self, front: u8) -> f32 {
+        if front != 0 {
+            self.wheel_size_front().read()
+        } else {
+            self.wheel_size_rear().read()
+        }
     }
 }
 
@@ -800,7 +843,7 @@ pub fn find_texture_cb(name: GPtr<u8>) -> GPtr<u8> {
     }
     let cur = rw_tex_dictionary_get_current();
     let t = rw_tex_dictionary_find_named_texture(cur, name);
-    if strncmp(name, s(lit::REMAP), 5) != 0 {
+    if strncmp(name, STR_REMAP.ptr().cast(), 5) != 0 {
         return t;
     }
     if !t.is_null() {
@@ -847,82 +890,88 @@ pub fn stop_using_common_vehicle_tex_dicationary() {
     SAVED_TEXTURE_FIND_CALLBACK.set(0);
 }
 
-/// `CVehicleModelInfo::SetAnimFile` (0x4C7670, `ret 4`): "null" (`_stricmp`) → -1, else a copy of
-/// the name in `operator new(strlen + 1)`.
-#[hook(addr = 0x4C7670, conv = thiscall, name = "CVehicleModelInfo::SetAnimFile", expect = "56 8B 74 24 08", this = "CVehicleModelInfo")]
-pub fn set_anim_file(mi: GPtr<u8>, name: GPtr<u8>) {
-    if stricmp(name, s(lit::NULL_STR)) == 0 {
-        wr32(mi, vmi::ANIM_BLOCK, 0xFFFF_FFFF);
-        return;
-    }
-    let mut len = 0;
-    while rd8(name, len) != 0 {
-        len += 1;
-    }
-    let p = operator_new(len as u32 + 1);
-    wrp(mi, vmi::ANIM_BLOCK, p);
-    for k in 0..=len {
-        wr8(p, k, rd8(name, k));
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetAnimFile` (0x4C7670, `ret 4`): "null" (`_stricmp`) → -1, else a copy of
+    /// the name in `operator new(strlen + 1)`.
+    #[hook(addr = 0x4C7670, conv = thiscall, name = "CVehicleModelInfo::SetAnimFile", expect = "56 8B 74 24 08", this = "CVehicleModelInfo")]
+    pub fn set_anim_file(self, name: GPtr<u8>) {
+        if stricmp(name, STR_NULL.ptr().cast()) == 0 {
+            wr32(self.ptr(), vmi::ANIM_BLOCK, 0xFFFF_FFFF);
+            return;
+        }
+        let mut len = 0;
+        while rd8(name, len) != 0 {
+            len += 1;
+        }
+        let p = operator_new(len as u32 + 1);
+        self.anim_block().write(p);
+        for k in 0..=len {
+            wr8(p, k, rd8(name, k));
+        }
     }
 }
 
 /// `CVehicleModelInfo::HideDamagedAtomicCB` (0x4C7720): "_dam" → hidden (flags byte = 0) +
 /// SetAtomicFlag(2); "_ok" → SetAtomicFlag(1).
 #[hook(addr = 0x4C7720, conv = cdecl, name = "CVehicleModelInfo::HideDamagedAtomicCB", expect = "56 8B 74 24 08")]
-pub fn hide_damaged_atomic_cb(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
-    let frame = rdp(atomic, 4);
-    if !strstr(get_frame_node_name(frame), s(lit::DAM)).is_null() {
-        wr8(atomic, 2, 0);
-        set_atomic_flag(atomic, 2);
+pub fn hide_damaged_atomic_cb(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
+    let frame = atomic.frame().read().into();
+    if !strstr(get_frame_node_name(frame), STR_DAM.ptr().cast()).is_null() {
+        atomic.flags().write(0);
+        set_atomic_flag(atomic.ptr(), 2);
         return atomic;
     }
-    if !strstr(get_frame_node_name(frame), s(lit::OK)).is_null() {
-        set_atomic_flag(atomic, 1);
+    if !strstr(get_frame_node_name(frame), STR_OK.ptr().cast()).is_null() {
+        set_atomic_flag(atomic.ptr(), 1);
     }
     atomic
 }
 
 /// `CVehicleModelInfo::HideAllComponentsAtomicCB` (0x4C7790): flags byte = `(id & data) ? 0 : 4`.
 #[hook(addr = 0x4C7790, conv = cdecl, name = "CVehicleModelInfo::HideAllComponentsAtomicCB", expect = "56 8B 74 24 08")]
-pub fn hide_all_components_atomic_cb(atomic: GPtr<u8>, data: u32) -> GPtr<u8> {
-    let id = get_atomic_id(atomic);
-    wr8(atomic, 2, if id & data != 0 { 0 } else { 4 });
+pub fn hide_all_components_atomic_cb(atomic: RpAtomic, data: u32) -> RpAtomic {
+    let id = get_atomic_id(atomic.ptr());
+    atomic.flags().write(if id & data != 0 { 0 } else { 4 });
     atomic
 }
 
 /// `CVehicleModelInfo::SetAtomicRendererCB_Heli` (0x4C7A30).
 #[hook(addr = 0x4C7A30, conv = cdecl, name = "CVehicleModelInfo::SetAtomicRendererCB_Heli", expect = "56 8B 74 24 08")]
-pub fn set_atomic_renderer_cb_heli(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
-    let name = get_frame_node_name(rdp(atomic, 4));
-    if strncmp(name, s(lit::TOPROTOR), 8) == 0 {
-        set_atomic_render_callback(atomic, lit::RENDER_HELI_ROTOR_ALPHA_CB);
-    } else if strncmp(name, s(lit::REARROTOR), 9) == 0 {
-        set_atomic_render_callback(atomic, lit::RENDER_HELI_TAIL_ROTOR_ALPHA_CB);
+pub fn set_atomic_renderer_cb_heli(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
+    let name = get_frame_node_name(atomic.frame().read().into());
+    if strncmp(name, STR_TOPROTOR.ptr().cast(), 8) == 0 {
+        set_atomic_render_callback(atomic.ptr(), lit::RENDER_HELI_ROTOR_ALPHA_CB);
+    } else if strncmp(name, STR_REARROTOR.ptr().cast(), 9) == 0 {
+        set_atomic_render_callback(atomic.ptr(), lit::RENDER_HELI_TAIL_ROTOR_ALPHA_CB);
     } else {
-        set_atomic_render_callback(atomic, 0);
+        set_atomic_render_callback(atomic.ptr(), 0);
     }
     atomic
 }
 
-/// `CVehicleModelInfo::SetAtomicRenderCallbacks` (0x4C7B10): per vehicle type (+0x3C).
-#[hook(addr = 0x4C7B10, conv = thiscall, name = "CVehicleModelInfo::SetAtomicRenderCallbacks", expect = "8B 41 3C 83 F8 06", this = "CVehicleModelInfo")]
-pub fn set_atomic_render_callbacks(mi: GPtr<u8>) {
-    let clump = rdp(mi, 0x1C);
-    match rd32(mi, vmi::VEHICLE_TYPE) {
-        6 => {
-            rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_TRAIN, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        }
-        8 | 4 => {
-            rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_PLANE, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        }
-        5 => {
-            rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_BOAT, clump.addr() as u32);
-        }
-        3 => {
-            rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_REAL_HELI, clump.addr() as u32);
-        }
-        _ => {
-            rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB, clump.addr() as u32);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetAtomicRenderCallbacks` (0x4C7B10): per vehicle type (+0x3C).
+    #[hook(addr = 0x4C7B10, conv = thiscall, name = "CVehicleModelInfo::SetAtomicRenderCallbacks", expect = "8B 41 3C 83 F8 06", this = "CVehicleModelInfo")]
+    pub fn set_atomic_render_callbacks(self) {
+        let clump = self.rw_object().read();
+        match self.vehicle_type().read() {
+            6 => {
+                rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_TRAIN, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            }
+            8 | 4 => {
+                rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_PLANE, GPtr::<u8>::addr(GPtr::NULL) as u32);
+            }
+            5 => {
+                rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_BOAT, clump.addr() as u32);
+            }
+            3 => {
+                rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB_REAL_HELI, clump.addr() as u32);
+            }
+            _ => {
+                rp_clump_for_all_atomics(clump, lit::SET_ATOMIC_RENDERER_CB, clump.addr() as u32);
+            }
         }
     }
 }
@@ -943,53 +992,56 @@ pub fn clear_atomic_flag_cb(object: GPtr<u8>, data: u32) -> GPtr<u8> {
 
 /// `CVehicleModelInfo::GetOkAndDamagedAtomicCB` (0x4C7BD0): id bit0 → data[0], else bit1 → data[1].
 #[hook(addr = 0x4C7BD0, conv = cdecl, name = "CVehicleModelInfo::GetOkAndDamagedAtomicCB", expect = "56 8B 74 24 08")]
-pub fn get_ok_and_damaged_atomic_cb(atomic: GPtr<u8>, data: GPtr<GPtr<u8>>) -> GPtr<u8> {
-    if get_atomic_id(atomic) & 1 != 0 {
-        data.write(atomic);
+pub fn get_ok_and_damaged_atomic_cb(atomic: RpAtomic, data: GPtr<GPtr<u8>>) -> RpAtomic {
+    if get_atomic_id(atomic.ptr()) & 1 != 0 {
+        data.write(atomic.ptr());
         return atomic;
     }
-    if get_atomic_id(atomic) & 2 != 0 {
-        data.wrapping_index(1).write(atomic);
+    if get_atomic_id(atomic.ptr()) & 2 != 0 {
+        data.wrapping_index(1).write(atomic.ptr());
     }
     atomic
 }
 
-/// `CVehicleModelInfo::SetVehicleComponentFlags(RwFrame*, uint32 flags)` (0x4C7C10, `ret 8`).
-#[hook(addr = 0x4C7C10, conv = thiscall, name = "CVehicleModelInfo::SetVehicleComponentFlags", expect = "53 8B 5C 24 0C", this = "CVehicleModelInfo")]
-pub fn set_vehicle_component_flags(mi: GPtr<u8>, frame: GPtr<u8>, flags: u32) {
-    let hflags_addr = 0xC2B9DC + rd8(mi, vmi::HANDLING_ID) as usize * 0xE0 + 0xCC;
-    let hflags = || GPtr::<u32>::from_addr(hflags_addr).read();
-    let set = |f: u32| {
-        rw_frame_for_all_objects(frame, lit::SET_ATOMIC_FLAG_CB, GPtr::<u8>::addr(GPtr::from_addr(f as usize)) as u32);
-    };
-    if flags & 0x1000 != 0 {
-        set(0x80);
-    }
-    if flags & 0x40_0000 != 0 {
-        set(0x400);
-    }
-    if flags & 0x4_0000 != 0 {
-        set(0x2000);
-    }
-    if flags & 0x80 != 0 {
-        set(0x10);
-    } else if flags & 0x100 != 0 && (hflags() & 1 != 0 || flags & 0x60 == 0) {
-        set(0x20);
-    } else if flags & 0x20 != 0 {
-        set(4);
-    } else if flags & 0x40 != 0 {
-        set(8);
-    }
-    if flags & 0x8000 != 0 && ((hflags() as i32) < 0 || flags & 0x6000 != 0) {
-        set(0x8000);
-    }
-    if flags & 0x2000 != 0 {
-        set(0x100);
-    } else if flags & 0x4000 != 0 {
-        set(0x200);
-    }
-    if flags & 0x400 != 0 {
-        set(0x40);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetVehicleComponentFlags(RwFrame*, uint32 flags)` (0x4C7C10, `ret 8`).
+    #[hook(addr = 0x4C7C10, conv = thiscall, name = "CVehicleModelInfo::SetVehicleComponentFlags", expect = "53 8B 5C 24 0C", this = "CVehicleModelInfo")]
+    pub fn set_vehicle_component_flags(self, frame: GPtr<u8>, flags: u32) {
+        let hflags_addr = 0xC2B9DC + (self.handling_id().read() as u8) as usize * 0xE0 + 0xCC;
+        let hflags = || GPtr::<u32>::from_addr(hflags_addr).read();
+        let set = |f: u32| {
+            rw_frame_for_all_objects(frame, lit::SET_ATOMIC_FLAG_CB, GPtr::<u8>::addr(GPtr::from_addr(f as usize)) as u32);
+        };
+        if flags & 0x1000 != 0 {
+            set(0x80);
+        }
+        if flags & 0x40_0000 != 0 {
+            set(0x400);
+        }
+        if flags & 0x4_0000 != 0 {
+            set(0x2000);
+        }
+        if flags & 0x80 != 0 {
+            set(0x10);
+        } else if flags & 0x100 != 0 && (hflags() & 1 != 0 || flags & 0x60 == 0) {
+            set(0x20);
+        } else if flags & 0x20 != 0 {
+            set(4);
+        } else if flags & 0x40 != 0 {
+            set(8);
+        }
+        if flags & 0x8000 != 0 && ((hflags() as i32) < 0 || flags & 0x6000 != 0) {
+            set(0x8000);
+        }
+        if flags & 0x2000 != 0 {
+            set(0x100);
+        } else if flags & 0x4000 != 0 {
+            set(0x200);
+        }
+        if flags & 0x400 != 0 {
+            set(0x40);
+        }
     }
 }
 
@@ -1020,12 +1072,12 @@ pub fn choose_component_global(rule: i32, comps: i32) -> i32 {
 /// `CVehicleModelInfo::SetEditableMaterialsCB(RpAtomic*, void*)` (0x4C83E0): visible atomics only
 /// (flags byte bit 2); id bit 0x1000 → RemoveWindowAlphaCB first.
 #[hook(addr = 0x4C83E0, conv = cdecl, name = "CVehicleModelInfo::SetEditableMaterialsCB-RpAtomic", expect = "56 8B 74 24 08")]
-pub fn set_editable_materials_cb_atomic(atomic: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
-    if rd8(atomic, 2) & 4 != 0 {
-        if get_atomic_id(atomic) & 0x1000 != 0 {
-            rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::REMOVE_WINDOW_ALPHA_CB, data);
+pub fn set_editable_materials_cb_atomic(atomic: RpAtomic, data: GPtr<u8>) -> RpAtomic {
+    if atomic.flags().read() & 4 != 0 {
+        if get_atomic_id(atomic.ptr()) & 0x1000 != 0 {
+            rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::REMOVE_WINDOW_ALPHA_CB, data);
         }
-        rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::SET_EDITABLE_MATERIALS_CB_MAT, data);
+        rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::SET_EDITABLE_MATERIALS_CB_MAT, data);
     }
     atomic
 }
@@ -1041,56 +1093,59 @@ pub fn set_editable_materials(clump: GPtr<u8>) {
 }
 
 /// The colour pick of ChooseVehicleColour: advance the variation and copy the four colours.
-fn pick_colours(mi: GPtr<u8>, out: [GPtr<u8>; 4], shift: i32) {
-    let n = rd8(mi, vmi::NUM_COLOR_VARIATIONS) as i32;
-    let v = (rd8(mi, vmi::LAST_COLOR_VARIATION) as i32).wrapping_add(shift);
+fn pick_colours(mi: VehicleModelInfo, out: [GPtr<u8>; 4], shift: i32) {
+    let n = mi.num_color_variations().read() as i32;
+    let v = (mi.last_color_variation().read() as i32).wrapping_add(shift);
     // `cdq; idiv` (signed); n > 0 here
     let r = v.wrapping_rem(n);
-    wr8(mi, vmi::LAST_COLOR_VARIATION, r as u8);
-    out[0].write(rd8(mi, vmi::PRIMARY_COLORS + (r as u8) as isize));
-    out[1].write(rd8(mi, vmi::SECONDARY_COLORS + rd8(mi, vmi::LAST_COLOR_VARIATION) as isize));
-    out[2].write(rd8(mi, vmi::TERTIARY_COLORS + rd8(mi, vmi::LAST_COLOR_VARIATION) as isize));
-    out[3].write(rd8(mi, vmi::QUATERNARY_COLORS + rd8(mi, vmi::LAST_COLOR_VARIATION) as isize));
+    mi.last_color_variation().write(r as u8);
+    out[0].write(mi.primary_colors().at(r as u8 as usize).read());
+    out[1].write(mi.secondary_colors().at(mi.last_color_variation().read() as usize).read());
+    out[2].write(mi.tertiary_colors().at(mi.last_color_variation().read() as usize).read());
+    out[3].write(mi.quaternary_colors().at(mi.last_color_variation().read() as usize).read());
 }
 
-/// `CVehicleModelInfo::ChooseVehicleColour` (0x4C8500, `ret 0x14`): black-cars cheat → 0, pink-cars
-/// cheat → 0x7E; else the next variation, and once more when the player's vehicle is this model
-/// with exactly these colours.
-#[hook(addr = 0x4C8500, conv = thiscall, name = "CVehicleModelInfo::ChooseVehicleColour", expect = "53 55 56 8B F1", this = "CVehicleModelInfo")]
-pub fn choose_vehicle_colour(mi: GPtr<u8>, prim: GPtr<u8>, sec: GPtr<u8>, tert: GPtr<u8>, quat: GPtr<u8>, shift: i32) {
-    if rd8(mi, vmi::NUM_COLOR_VARIATIONS) == 0 || cheat(0x969151) {
-        prim.write(0);
-        sec.write(0);
-        tert.write(0);
-        quat.write(0);
-        return;
-    }
-    if cheat(0x969150) {
-        prim.write(0x7E);
-        sec.write(0x7E);
-        tert.write(0x7E);
-        quat.write(0x7E);
-        return;
-    }
-    let out = [prim, sec, tert, quat];
-    pick_colours(mi, out, shift);
-    if rd8(mi, vmi::NUM_COLOR_VARIATIONS) <= 1 {
-        return;
-    }
-    let veh = find_player_vehicle(-1, 0);
-    if veh.is_null() {
-        return;
-    }
-    let id = rd16(veh, 0x22) as i32;
-    if model_info(id).cast::<u8>() != mi {
-        return;
-    }
-    if rd8(veh, 0x434) == prim.read()
-        && rd8(veh, 0x435) == sec.read()
-        && rd8(veh, 0x436) == tert.read()
-        && rd8(veh, 0x437) == quat.read()
-    {
-        pick_colours(mi, out, shift);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::ChooseVehicleColour` (0x4C8500, `ret 0x14`): black-cars cheat → 0, pink-cars
+    /// cheat → 0x7E; else the next variation, and once more when the player's vehicle is this model
+    /// with exactly these colours.
+    #[hook(addr = 0x4C8500, conv = thiscall, name = "CVehicleModelInfo::ChooseVehicleColour", expect = "53 55 56 8B F1", this = "CVehicleModelInfo")]
+    pub fn choose_vehicle_colour(self, prim: GPtr<u8>, sec: GPtr<u8>, tert: GPtr<u8>, quat: GPtr<u8>, shift: i32) {
+        if self.num_color_variations().read() == 0 || cheat(0x969151) {
+            prim.write(0);
+            sec.write(0);
+            tert.write(0);
+            quat.write(0);
+            return;
+        }
+        if cheat(0x969150) {
+            prim.write(0x7E);
+            sec.write(0x7E);
+            tert.write(0x7E);
+            quat.write(0x7E);
+            return;
+        }
+        let out = [prim, sec, tert, quat];
+        pick_colours(self, out, shift);
+        if self.num_color_variations().read() <= 1 {
+            return;
+        }
+        let veh = find_player_vehicle(-1, 0);
+        if veh.is_null() {
+            return;
+        }
+        let id = rd16(veh, 0x22) as i32;
+        if model_info(id).cast::<u8>() != self.ptr() {
+            return;
+        }
+        if rd8(veh, 0x434) == prim.read()
+            && rd8(veh, 0x435) == sec.read()
+            && rd8(veh, 0x436) == tert.read()
+            && rd8(veh, 0x437) == quat.read()
+        {
+            pick_colours(self, out, shift);
+        }
     }
 }
 
@@ -1123,36 +1178,42 @@ pub fn set_env_map_coeff_cb(mat: GPtr<u8>, data: i32) -> GPtr<u8> {
     mat
 }
 
-/// `CVehicleModelInfo::scalar deleting destructor` (0x4C8E10, `ret 4`).
-#[hook(addr = 0x4C8E10, conv = thiscall, name = "CVehicleModelInfo::`scalar deleting destructor'", expect = "56 8B F1 E8 08 CB FF FF", this = "CVehicleModelInfo")]
-pub fn scalar_deleting_destructor(mi: GPtr<u8>, flags: u8) -> GPtr<u8> {
-    dtor(mi);
-    if flags & 1 != 0 {
-        free(mi);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::scalar deleting destructor` (0x4C8E10, `ret 4`).
+    #[hook(addr = 0x4C8E10, conv = thiscall, name = "CVehicleModelInfo::`scalar deleting destructor'", expect = "56 8B F1 E8 08 CB FF FF", this = "CVehicleModelInfo")]
+    pub fn scalar_deleting_destructor(self, flags: u8) -> GPtr<u8> {
+        self.destructor();
+        if flags & 1 != 0 {
+            free(self.ptr());
+        }
+        self.ptr()
     }
-    mi
 }
 
 /// `CVehicleModelInfo::SetEnvironmentMapAtomicCB` (0x4C9410).
 #[hook(addr = 0x4C9410, conv = cdecl, name = "CVehicleModelInfo::SetEnvironmentMapAtomicCB", expect = "8B 44 24 08 56")]
-pub fn set_environment_map_atomic_cb(atomic: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
-    rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::SET_ENVIRONMENT_MAP_CB, data);
+pub fn set_environment_map_atomic_cb(atomic: RpAtomic, data: GPtr<u8>) -> RpAtomic {
+    rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::SET_ENVIRONMENT_MAP_CB, data);
     atomic
 }
 
 /// `CVehicleModelInfo::SetEnvMapCoeffAtomicCB` (0x4C9430).
 #[hook(addr = 0x4C9430, conv = cdecl, name = "CVehicleModelInfo::SetEnvMapCoeffAtomicCB", expect = "8B 44 24 08 56")]
-pub fn set_env_map_coeff_atomic_cb(atomic: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
-    rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::SET_ENV_MAP_COEFF_CB, data);
+pub fn set_env_map_coeff_atomic_cb(atomic: RpAtomic, data: GPtr<u8>) -> RpAtomic {
+    rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::SET_ENV_MAP_COEFF_CB, data);
     atomic
 }
 
-/// `CVehicleModelInfo::DisableEnvMap` (0x4C97E0).
-#[hook(addr = 0x4C97E0, conv = thiscall, name = "CVehicleModelInfo::DisableEnvMap", expect = "8B 41 1C 85 C0", this = "CVehicleModelInfo")]
-pub fn disable_env_map(mi: GPtr<u8>) {
-    let clump = rdp(mi, 0x1C);
-    if !clump.is_null() {
-        rp_clump_for_all_atomics(clump, lit::SET_ENVIRONMENT_MAP_ATOMIC_CB, GPtr::<u8>::addr(GPtr::from_addr(0xFFFF)) as u32);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::DisableEnvMap` (0x4C97E0).
+    #[hook(addr = 0x4C97E0, conv = thiscall, name = "CVehicleModelInfo::DisableEnvMap", expect = "8B 41 1C 85 C0", this = "CVehicleModelInfo")]
+    pub fn disable_env_map(self) {
+        let clump = self.rw_object().read();
+        if !clump.is_null() {
+            rp_clump_for_all_atomics(clump, lit::SET_ENVIRONMENT_MAP_ATOMIC_CB, GPtr::<u8>::addr(GPtr::from_addr(0xFFFF)) as u32);
+        }
     }
 }
 
@@ -1174,25 +1235,31 @@ pub fn env_map_coeff_to_int(coeff: f32) -> i32 {
     ftol(X87::from_f64_exact(floor_f64(d)))
 }
 
-/// `CVehicleModelInfo::SetEnvMapCoeff(float)` (0x4C9800, `ret 4`): `floor` + `_ftol` run before the
-/// clump test.
-#[hook(addr = 0x4C9800, conv = thiscall, name = "CVehicleModelInfo::SetEnvMapCoeff", expect = "D9 44 24 04 56", this = "CVehicleModelInfo")]
-pub fn set_env_map_coeff(mi: GPtr<u8>, coeff: f32) {
-    let v = env_map_coeff_to_int(coeff);
-    let clump = rdp(mi, 0x1C);
-    if !clump.is_null() {
-        rp_clump_for_all_atomics(clump, lit::SET_ENV_MAP_COEFF_ATOMIC_CB, GPtr::<u8>::addr(GPtr::from_addr(v as u32 as usize)) as u32);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetEnvMapCoeff(float)` (0x4C9800, `ret 4`): `floor` + `_ftol` run before the
+    /// clump test.
+    #[hook(addr = 0x4C9800, conv = thiscall, name = "CVehicleModelInfo::SetEnvMapCoeff", expect = "D9 44 24 04 56", this = "CVehicleModelInfo")]
+    pub fn set_env_map_coeff(self, coeff: f32) {
+        let v = env_map_coeff_to_int(coeff);
+        let clump = self.rw_object().read();
+        if !clump.is_null() {
+            rp_clump_for_all_atomics(clump, lit::SET_ENV_MAP_COEFF_ATOMIC_CB, GPtr::<u8>::addr(GPtr::from_addr(v as u32 as usize)) as u32);
+        }
     }
 }
 
-/// `CVehicleModelInfo::Init` (0x4C7630): CClumpModelInfo::Init, then type = -1, wheel model = -1,
-/// bike steer angle = 999.99 (0x4479FF5C).
-#[hook(addr = 0x4C7630, conv = thiscall, name = "CVehicleModelInfo::Init", expect = "56 8B F1 E8 08 D8 FF FF", this = "CVehicleModelInfo")]
-pub fn init(mi: GPtr<u8>) {
-    clump_init(mi.cast::<crate::shared::CBaseModelInfo>());
-    wr32(mi, vmi::VEHICLE_TYPE, 0xFFFF_FFFF);
-    wr16(mi, vmi::WHEEL_MODEL_INDEX, -1);
-    wr32(mi, vmi::BIKE_STEER_ANGLE, 0x4479_FF5C);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::Init` (0x4C7630): CClumpModelInfo::Init, then type = -1, wheel model = -1,
+    /// bike steer angle = 999.99 (0x4479FF5C).
+    #[hook(addr = 0x4C7630, conv = thiscall, name = "CVehicleModelInfo::Init", expect = "56 8B F1 E8 08 D8 FF FF", this = "CVehicleModelInfo")]
+    pub fn init(self) {
+        clump_init(self.ptr().cast::<crate::shared::CBaseModelInfo>());
+        self.vehicle_type().write(-1);
+        self.wheel_model_index().write(-1);
+        self.bike_steer_angle().write(f32::from_bits(0x4479_FF5C));
+    }
 }
 
 /// CRT `operator delete` (0x8213AE).
@@ -1200,26 +1267,29 @@ mod del {
     pub use sa_core::bindings::crt_free as operator_delete;
 }
 
-/// `CVehicleModelInfo::ConvertAnimFileIndex` (0x4C76D0): name → anim block index, the name is freed
-/// with `operator delete` after the lookup.
-#[hook(addr = 0x4C76D0, conv = thiscall, name = "CVehicleModelInfo::ConvertAnimFileIndex", expect = "56 8B F1 8B 86 04 03 00 00", this = "CVehicleModelInfo")]
-pub fn convert_anim_file_index(mi: GPtr<u8>) {
-    if rd32(mi, vmi::ANIM_BLOCK) as i32 == -1 {
-        return;
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::ConvertAnimFileIndex` (0x4C76D0): name → anim block index, the name is freed
+    /// with `operator delete` after the lookup.
+    #[hook(addr = 0x4C76D0, conv = thiscall, name = "CVehicleModelInfo::ConvertAnimFileIndex", expect = "56 8B F1 8B 86 04 03 00 00", this = "CVehicleModelInfo")]
+    pub fn convert_anim_file_index(self) {
+        if rd32(self.ptr(), vmi::ANIM_BLOCK) as i32 == -1 {
+            return;
+        }
+        let idx = get_animation_block_index(self.anim_block().read());
+        del::operator_delete(self.anim_block().read());
+        wr32(self.ptr(), vmi::ANIM_BLOCK, idx as u32);
     }
-    let idx = get_animation_block_index(rdp(mi, vmi::ANIM_BLOCK));
-    del::operator_delete(rdp(mi, vmi::ANIM_BLOCK));
-    wr32(mi, vmi::ANIM_BLOCK, idx as u32);
 }
 
 /// "_vlo" / alpha-material / "windscreen" choice shared by the car and real-heli renderer CBs.
-fn car_render_cb(atomic: GPtr<u8>, name: GPtr<u8>) -> u32 {
-    if !strstr(name, s(lit::VLO)).is_null() {
+fn car_render_cb(atomic: RpAtomic, name: GPtr<u8>) -> u32 {
+    if !strstr(name, STR_VLO.ptr().cast()).is_null() {
         return lit::RENDER_VEHICLE_REALLY_LOW_DETAIL_CB;
     }
     let mut alpha = 0u8;
-    rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::HAS_ALPHA_MATERIAL_CB, GPtr::from_raw(&raw mut alpha));
-    if alpha != 0 || strncmp(name, s(lit::WINDSCREEN), 10) == 0 {
+    rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::HAS_ALPHA_MATERIAL_CB, GPtr::from_raw(&raw mut alpha));
+    if alpha != 0 || strncmp(name, STR_WINDSCREEN.ptr().cast(), 10) == 0 {
         lit::RENDER_VEHICLE_HI_DETAIL_ALPHA_CB
     } else {
         lit::RENDER_VEHICLE_HI_DETAIL_CB
@@ -1228,10 +1298,10 @@ fn car_render_cb(atomic: GPtr<u8>, name: GPtr<u8>) -> u32 {
 
 /// `CVehicleModelInfo::SetAtomicRendererCB` (0x4C77E0).
 #[hook(addr = 0x4C77E0, conv = cdecl, name = "CVehicleModelInfo::SetAtomicRendererCB", expect = "56 8B 74 24 08")]
-pub fn set_atomic_renderer_cb(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
-    let name = get_frame_node_name(rdp(atomic, 4));
+pub fn set_atomic_renderer_cb(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
+    let name = get_frame_node_name(atomic.frame().read().into());
     let cb = car_render_cb(atomic, name);
-    set_atomic_render_callback(atomic, cb);
+    set_atomic_render_callback(atomic.ptr(), cb);
     hide_damaged_atomic_call(atomic);
     atomic
 }
@@ -1240,15 +1310,15 @@ orig! {
     /// CVehicleModelInfo::HideDamagedAtomicCB (0x4C7720), called with data 0
     fn hide_damaged_atomic_cb_call(atomic: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> = cdecl 0x4C7720 => hide_damaged_atomic_cb;
 }
-fn hide_damaged_atomic_call(atomic: GPtr<u8>) {
-    hide_damaged_atomic_cb_call(atomic, GPtr::NULL);
+fn hide_damaged_atomic_call(atomic: RpAtomic) {
+    hide_damaged_atomic_cb_call(atomic.ptr(), GPtr::NULL);
 }
 
 /// `CVehicleModelInfo::SetAtomicRendererCB_RealHeli` (0x4C7870): "moving_rotor" / "moving_rotor2"
 /// (exact, `repe cmpsb` over 13/14 bytes), else as SetAtomicRendererCB.
 #[hook(addr = 0x4C7870, conv = cdecl, name = "CVehicleModelInfo::SetAtomicRendererCB_RealHeli", expect = "53 8B 5C 24 08")]
-pub fn set_atomic_renderer_cb_real_heli(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
-    let name = get_frame_node_name(rdp(atomic, 4));
+pub fn set_atomic_renderer_cb_real_heli(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
+    let name = get_frame_node_name(atomic.frame().read().into());
     let cb = if cmpsb_eq(name, b"moving_rotor\0") {
         lit::RENDER_HELI_ROTOR_ALPHA_CB
     } else if cmpsb_eq(name, b"moving_rotor2\0") {
@@ -1256,32 +1326,32 @@ pub fn set_atomic_renderer_cb_real_heli(atomic: GPtr<u8>, _data: GPtr<u8>) -> GP
     } else {
         car_render_cb(atomic, name)
     };
-    set_atomic_render_callback(atomic, cb);
+    set_atomic_render_callback(atomic.ptr(), cb);
     hide_damaged_atomic_call(atomic);
     atomic
 }
 
 /// The plane/train choice: "_vlo" → `vlo`, else alpha material → `alpha`, else `hi`.
-fn big_render_cb(atomic: GPtr<u8>, vlo: u32, hi: u32, alpha_cb: u32) -> u32 {
-    let name = get_frame_node_name(rdp(atomic, 4));
-    if !strstr(name, s(lit::VLO)).is_null() {
+fn big_render_cb(atomic: RpAtomic, vlo: u32, hi: u32, alpha_cb: u32) -> u32 {
+    let name = get_frame_node_name(atomic.frame().read().into());
+    if !strstr(name, STR_VLO.ptr().cast()).is_null() {
         return vlo;
     }
     let mut alpha = 0u8;
-    rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::HAS_ALPHA_MATERIAL_CB, GPtr::from_raw(&raw mut alpha));
+    rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::HAS_ALPHA_MATERIAL_CB, GPtr::from_raw(&raw mut alpha));
     if alpha != 0 { alpha_cb } else { hi }
 }
 
 /// `CVehicleModelInfo::SetAtomicRendererCB_Plane` (0x4C7930).
 #[hook(addr = 0x4C7930, conv = cdecl, name = "CVehicleModelInfo::SetAtomicRendererCB_Plane", expect = "56 8B 74 24 08")]
-pub fn set_atomic_renderer_cb_plane(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
+pub fn set_atomic_renderer_cb_plane(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
     let cb = big_render_cb(
         atomic,
         lit::RENDER_VEHICLE_REALLY_LOW_DETAIL_CB_BIG_VEHICLE,
         lit::RENDER_VEHICLE_HI_DETAIL_CB_BIG_VEHICLE,
         lit::RENDER_VEHICLE_HI_DETAIL_ALPHA_CB_BIG_VEHICLE,
     );
-    set_atomic_render_callback(atomic, cb);
+    set_atomic_render_callback(atomic.ptr(), cb);
     hide_damaged_atomic_call(atomic);
     atomic
 }
@@ -1289,77 +1359,76 @@ pub fn set_atomic_renderer_cb_plane(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u
 /// `CVehicleModelInfo::SetAtomicRendererCB_Boat` (0x4C79A0): the alpha test runs first; "boat_hi"
 /// (exact, 8 bytes) → hi; else "_vlo" → lo; else alpha → alpha; else hi.
 #[hook(addr = 0x4C79A0, conv = cdecl, name = "CVehicleModelInfo::SetAtomicRendererCB_Boat", expect = "53 8B 5C 24 08")]
-pub fn set_atomic_renderer_cb_boat(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
-    let name = get_frame_node_name(rdp(atomic, 4));
+pub fn set_atomic_renderer_cb_boat(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
+    let name = get_frame_node_name(atomic.frame().read().into());
     let mut alpha = 0u8;
-    rp_geometry_for_all_materials(rdp(atomic, 0x18), lit::HAS_ALPHA_MATERIAL_CB, GPtr::from_raw(&raw mut alpha));
+    rp_geometry_for_all_materials(atomic.geometry().read().into(), lit::HAS_ALPHA_MATERIAL_CB, GPtr::from_raw(&raw mut alpha));
     let cb = if cmpsb_eq(name, b"boat_hi\0") {
         lit::RENDER_VEHICLE_HI_DETAIL_CB_BOAT
-    } else if !strstr(name, s(lit::VLO)).is_null() {
+    } else if !strstr(name, STR_VLO.ptr().cast()).is_null() {
         lit::RENDER_VEHICLE_LO_DETAIL_CB_BOAT
     } else if alpha != 0 {
         lit::RENDER_VEHICLE_HI_DETAIL_ALPHA_CB_BOAT
     } else {
         lit::RENDER_VEHICLE_HI_DETAIL_CB_BOAT
     };
-    set_atomic_render_callback(atomic, cb);
+    set_atomic_render_callback(atomic.ptr(), cb);
     hide_damaged_atomic_call(atomic);
     atomic
 }
 
 /// `CVehicleModelInfo::SetAtomicRendererCB_Train` (0x4C7AA0).
 #[hook(addr = 0x4C7AA0, conv = cdecl, name = "CVehicleModelInfo::SetAtomicRendererCB_Train", expect = "56 8B 74 24 08")]
-pub fn set_atomic_renderer_cb_train(atomic: GPtr<u8>, _data: GPtr<u8>) -> GPtr<u8> {
+pub fn set_atomic_renderer_cb_train(atomic: RpAtomic, _data: GPtr<u8>) -> RpAtomic {
     let cb = big_render_cb(
         atomic,
         lit::RENDER_VEHICLE_REALLY_LOW_DETAIL_CB_BIG_VEHICLE,
         lit::RENDER_TRAIN_HI_DETAIL_CB,
         lit::RENDER_TRAIN_HI_DETAIL_ALPHA_CB,
     );
-    set_atomic_render_callback(atomic, cb);
+    set_atomic_render_callback(atomic.ptr(), cb);
     hide_damaged_atomic_call(atomic);
     atomic
 }
 
-/// `CVehicleModelInfo::GetWheelPosn(int32 wheel, CVector& out, bool local)` (0x4C7D20, `ret 0xC`).
-/// Planes (type 4) with `local == false`: the frame matrix transformed by every parent
-/// (RwMatrixTransform, combine 2 = postconcat); else the frame's modelling position.
-#[hook(addr = 0x4C7D20, conv = thiscall, name = "CVehicleModelInfo::GetWheelPosn", expect = "8B 44 24 04 55", this = "CVehicleModelInfo")]
-pub fn get_wheel_posn(mi: GPtr<u8>, wheel: i32, out: GPtr<u8>, local: u8) {
-    let id = WHEEL_FRAME_IDS.ptr().cast::<i32>().wrapping_index(wheel).read();
-    let frame = get_frame_from_id(rdp(mi, 0x1C), id);
-    if rd32(mi, vmi::VEHICLE_TYPE) == 4 && local == 0 {
-        let m = rw_matrix_create();
-        for k in 0..16isize {
-            wr32(m, 4 * k, rd32(frame, 0x10 + 4 * k));
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetWheelPosn(int32 wheel, CVector& out, bool local)` (0x4C7D20, `ret 0xC`).
+    /// Planes (type 4) with `local == false`: the frame matrix transformed by every parent
+    /// (RwMatrixTransform, combine 2 = postconcat); else the frame's modelling position.
+    #[hook(addr = 0x4C7D20, conv = thiscall, name = "CVehicleModelInfo::GetWheelPosn", expect = "8B 44 24 04 55", this = "CVehicleModelInfo")]
+    pub fn get_wheel_posn(self, wheel: i32, out: GPtr<u8>, local: u8) {
+        let id = WHEEL_FRAME_IDS.ptr().cast::<i32>().wrapping_index(wheel).read();
+        let frame = RwFrame::from(get_frame_from_id(self.rw_object().read(), id));
+        if self.vehicle_type().read() == 4 && local == 0 {
+            let m = rw_matrix_create();
+            for k in 0..16isize {
+                Field::<u32>::at(m.byte_add(4 * k)).write(Field::<u32>::at(frame.modelling().ptr().byte_add(4 * k)).read());
+            }
+            let mut p = frame.parent().read();
+            while let Some(parent) = p {
+                rw_matrix_transform(m, parent.modelling().ptr(), 2);
+                p = parent.parent().read();
+            }
+            copy3(out, RwMatrix::from(m).pos().ptr());
+            rw_matrix_destroy(m);
+            return;
         }
-        let mut p = rdp(frame, 4);
-        while !p.is_null() {
-            rw_matrix_transform(m, field(p, 0x10), 2);
-            p = rdp(p, 4);
-        }
-        wr32(out, 0, rd32(m, 0x30));
-        wr32(out, 4, rd32(m, 0x34));
-        wr32(out, 8, rd32(m, 0x38));
-        rw_matrix_destroy(m);
-        return;
+        copy3(out, frame.modelling().pos().ptr());
     }
-    wr32(out, 0, rd32(frame, 0x40));
-    wr32(out, 4, rd32(frame, 0x44));
-    wr32(out, 8, rd32(frame, 0x48));
 }
 
-/// `CVehicleModelInfo::GetOriginalCompPosition(CVector& out, int32 component)` (0x4C7DD0, `ret 8`).
-#[hook(addr = 0x4C7DD0, conv = thiscall, name = "CVehicleModelInfo::GetOriginalCompPosition", expect = "8B 44 24 08 8B 49 1C", this = "CVehicleModelInfo")]
-pub fn get_original_comp_position(mi: GPtr<u8>, out: GPtr<u8>, component: i32) -> bool {
-    let frame = get_frame_from_id(rdp(mi, 0x1C), component);
-    if frame.is_null() {
-        return false;
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::GetOriginalCompPosition(CVector& out, int32 component)` (0x4C7DD0, `ret 8`).
+    #[hook(addr = 0x4C7DD0, conv = thiscall, name = "CVehicleModelInfo::GetOriginalCompPosition", expect = "8B 44 24 08 8B 49 1C", this = "CVehicleModelInfo")]
+    pub fn get_original_comp_position(self, out: GPtr<u8>, component: i32) -> bool {
+        let Some(frame) = Option::<RwFrame>::from(get_frame_from_id(self.rw_object().read(), component)) else {
+            return false;
+        };
+        copy3(out, frame.modelling().pos().ptr());
+        true
     }
-    wr32(out, 0, rd32(frame, 0x40));
-    wr32(out, 4, rd32(frame, 0x44));
-    wr32(out, 8, rd32(frame, 0x48));
-    true
 }
 
 /// `_ftol((rand() & 0xFFFF) * (1/32768.f) * 3.0f)` as ChooseComponent computes it inline (x87 PC=24).
@@ -1374,76 +1443,82 @@ orig! {
     fn is_valid_comp_rule_call(rule: i32) -> bool = cdecl 0x4C7E10 => is_valid_comp_rule;
 }
 
-/// `CVehicleModelInfo::ChooseComponent` (0x4C8040). gr-deviations `VehicleModelInfo.cpp:344/348`
-/// (keep-original): the inline `_ftol(rand16 / 32768 * 3) < 2`, then `GetRandomNumberInRange`.
-#[hook(addr = 0x4C8040, conv = thiscall, name = "CVehicleModelInfo::ChooseComponent", expect = "A0 58 64 8A 00", this = "CVehicleModelInfo")]
-pub fn choose_component(mi: GPtr<u8>) -> i32 {
-    let c = COMPS_TO_USE.ptr().cast::<i8>();
-    if c.read() != -2 {
-        let v = c.read() as i32;
-        c.write(-2);
-        return v;
-    }
-    let comps = rd32(mi, vmi::EXTRA_COMPS);
-    let rule = comps >> 12 & 0xF;
-    if rule != 0 && rule_ok(rule, OLD_WEATHER_TYPE.get(), NEW_WEATHER_TYPE.get()) {
-        return choose_component_global_call(rule as i32, (comps & 0xFFF) as i32);
-    }
-    let r = sa_core::orig::at_site(0x4C80BC, sa_core::crt::rand);
-    if rand_0_to_3(r) < 2 {
-        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-        let mut list = [0i32; 6];
-        let n = get_list_of_components_call(comps_reload(mi), rd8(st, vs::NUM_EXTRAS) as i8 as i32, GPtr::from_raw(list.as_mut_ptr()));
-        if n != 0 {
-            let k = get_random_number_in_range(0, n);
-            return list[k as usize];
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::ChooseComponent` (0x4C8040). gr-deviations `VehicleModelInfo.cpp:344/348`
+    /// (keep-original): the inline `_ftol(rand16 / 32768 * 3) < 2`, then `GetRandomNumberInRange`.
+    #[hook(addr = 0x4C8040, conv = thiscall, name = "CVehicleModelInfo::ChooseComponent", expect = "A0 58 64 8A 00", this = "CVehicleModelInfo")]
+    pub fn choose_component(self) -> i32 {
+        let c = COMPS_TO_USE.ptr().cast::<i8>();
+        if c.read() != -2 {
+            let v = c.read() as i32;
+            c.write(-2);
+            return v;
         }
+        let comps = rd32(self.ptr(), vmi::EXTRA_COMPS);
+        let rule = comps >> 12 & 0xF;
+        if rule != 0 && rule_ok(rule, OLD_WEATHER_TYPE.get(), NEW_WEATHER_TYPE.get()) {
+            return choose_component_global_call(rule as i32, (comps & 0xFFF) as i32);
+        }
+        let r = sa_core::orig::at_site(0x4C80BC, sa_core::crt::rand);
+        if rand_0_to_3(r) < 2 {
+            let st = self.vehicle_struct().get();
+            let mut list = [0i32; 6];
+            let n = get_list_of_components_call(comps_reload(self.ptr()), st.num_extras().read() as i8 as i32, GPtr::from_raw(list.as_mut_ptr()));
+            if n != 0 {
+                let k = get_random_number_in_range(0, n);
+                return list[k as usize];
+            }
+        }
+        -1
     }
-    -1
 }
 
 fn comps_reload(mi: GPtr<u8>) -> u32 {
     rd32(mi, vmi::EXTRA_COMPS)
 }
 
-/// `CVehicleModelInfo::ChooseSecondComponent` (0x4C8120). gr-deviations `VehicleModelInfo.cpp:363/367`.
-#[hook(addr = 0x4C8120, conv = thiscall, name = "CVehicleModelInfo::ChooseSecondComponent", expect = "A0 59 64 8A 00", this = "CVehicleModelInfo")]
-pub fn choose_second_component(mi: GPtr<u8>) -> i32 {
-    let c = COMPS_TO_USE.ptr().cast::<i8>().wrapping_index(1);
-    if c.read() != -2 {
-        let v = c.read() as i32;
-        c.write(-2);
-        return v;
-    }
-    let comps = rd32(mi, vmi::EXTRA_COMPS);
-    let rule_b = comps >> 28;
-    if rule_b != 0 && rule_ok(rule_b, OLD_WEATHER_TYPE.get(), NEW_WEATHER_TYPE.get()) {
-        return choose_component_global_call(rule_b as i32, (comps >> 16 & 0xFFF) as i32);
-    }
-    let rule_a = comps >> 12 & 0xF;
-    if rule_a != 0 && is_valid_comp_rule_call(rule_a as i32) && get_random_number_in_range(0, 3) < 2 {
-        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-        let mut list = [0i32; 6];
-        let n = get_list_of_components_call(rd32(mi, vmi::EXTRA_COMPS), rd8(st, vs::NUM_EXTRAS) as i8 as i32, GPtr::from_raw(list.as_mut_ptr()));
-        if n != 0 {
-            let k = get_random_number_in_range(0, n);
-            return list[k as usize];
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::ChooseSecondComponent` (0x4C8120). gr-deviations `VehicleModelInfo.cpp:363/367`.
+    #[hook(addr = 0x4C8120, conv = thiscall, name = "CVehicleModelInfo::ChooseSecondComponent", expect = "A0 59 64 8A 00", this = "CVehicleModelInfo")]
+    pub fn choose_second_component(self) -> i32 {
+        let c = COMPS_TO_USE.ptr().cast::<i8>().wrapping_index(1);
+        if c.read() != -2 {
+            let v = c.read() as i32;
+            c.write(-2);
+            return v;
         }
+        let comps = rd32(self.ptr(), vmi::EXTRA_COMPS);
+        let rule_b = comps >> 28;
+        if rule_b != 0 && rule_ok(rule_b, OLD_WEATHER_TYPE.get(), NEW_WEATHER_TYPE.get()) {
+            return choose_component_global_call(rule_b as i32, (comps >> 16 & 0xFFF) as i32);
+        }
+        let rule_a = comps >> 12 & 0xF;
+        if rule_a != 0 && is_valid_comp_rule_call(rule_a as i32) && get_random_number_in_range(0, 3) < 2 {
+            let st = self.vehicle_struct().get();
+            let mut list = [0i32; 6];
+            let n = get_list_of_components_call(rd32(self.ptr(), vmi::EXTRA_COMPS), st.num_extras().read() as i8 as i32, GPtr::from_raw(list.as_mut_ptr()));
+            if n != 0 {
+                let k = get_random_number_in_range(0, n);
+                return list[k as usize];
+            }
+        }
+        -1
     }
-    -1
 }
 
 /// `CVehicleModelInfo::LoadEnvironmentMaps` (0x4C8780): "white" texture from the "particle" TXD
 /// (filter byte +0x50 = 2, +0x10 name byte = '@'); tail-jumps into PopCurrentTxd.
 #[hook(addr = 0x4C8780, conv = cdecl, name = "CVehicleModelInfo::LoadEnvironmentMaps", expect = "56 68 48 C6 85 00")]
 pub fn load_environment_maps() {
-    let slot = find_txd_slot(s(lit::PARTICLE));
+    let slot = find_txd_slot(STR_PARTICLE.ptr().cast());
     push_current_txd();
     set_current_txd(slot);
     if WHITE_TEXTURE.get().is_null() {
-        WHITE_TEXTURE.set(rw_texture_read(s(lit::WHITE), GPtr::NULL));
-        wr8(WHITE_TEXTURE.get(), 0x10, 0x40);
-        wr8(WHITE_TEXTURE.get(), 0x50, 2);
+        WHITE_TEXTURE.set(rw_texture_read(STR_WHITE.ptr().cast(), GPtr::NULL));
+        RwTexture::from(WHITE_TEXTURE.get()).name().ptr().write(b'@');
+        RwTexture::from(WHITE_TEXTURE.get()).filter_addressing().ptr().write(2);
     }
     pop_current_txd();
 }
@@ -1451,16 +1526,16 @@ pub fn load_environment_maps() {
 /// `CVehicleModelInfo::StoreAtomicUsedMaterialsCB` (0x4C8B60): appends every mesh material of
 /// atomics without id bit 0x2000 (the mesh header is re-read per mesh).
 #[hook(addr = 0x4C8B60, conv = cdecl, name = "CVehicleModelInfo::StoreAtomicUsedMaterialsCB", expect = "55 56 8B 74 24 0C")]
-pub fn store_atomic_used_materials_cb(atomic: GPtr<u8>, list: GPtr<u8>) -> GPtr<u8> {
-    let geo = rdp(atomic, 0x18);
-    let mesh0 = rdp(geo, 0x54).byte_add(0x10);
-    if get_atomic_id(atomic) & 0x2000 != 0 {
+pub fn store_atomic_used_materials_cb(atomic: RpAtomic, list: GPtr<u8>) -> RpAtomic {
+    let geo = atomic.geometry().get();
+    let meshes = RpMesh::from(GPtr::<u8>::from(geo.mesh().read()).byte_add(RpMeshHeader::SIZE as isize));
+    if get_atomic_id(atomic.ptr()) & 0x2000 != 0 {
         return atomic;
     }
     let mut k = 0isize;
-    while (k as i32) < rd16(rdp(geo, 0x54), 4) as u16 as i32 {
-        let mat = rdp(mesh0, 8 + 0xC * k);
-        rp_material_list_append_material(list, mat);
+    while (k as i32) < geo.mesh().get().num_meshes().read() as i32 {
+        let mat = meshes.offset(k).material().read();
+        rp_material_list_append_material(list, mat.into());
         k += 1;
     }
     atomic
@@ -1503,37 +1578,39 @@ pub fn assign_remap_txd(name: GPtr<u8>, slot: i16) {
     wr8(b, i, 0);
     let mi = get_model_info_min_max(b, 400, 0x276);
     if !mi.is_null() && model_type_of(mi) == 6 {
-        add_remap_call(mi, slot);
+        VehicleModelInfo::from(mi).add_remap(slot);
     }
 }
 
 orig! {
     /// `CBaseModelInfo::GetModelType` (vtable slot +0x10)
     fn model_type_vcall(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
-    fn add_remap_call(mi: GPtr<u8>, txd: i16) = thiscall 0x4C86D0 => add_remap;
 }
 fn model_type_of(mi: GPtr<u8>) -> u8 {
     model_type_vcall(mi)
 }
 
-/// `CVehicleModelInfo::SetCarCustomPlate` (0x4C9450): plate material/text cleared, type 0xFF, then a
-/// generated plate ("DEFAULT" seed) set up on the clump.
-#[hook(addr = 0x4C9450, conv = thiscall, name = "CVehicleModelInfo::SetCarCustomPlate", expect = "83 EC 10 56 8B F1", this = "CVehicleModelInfo")]
-pub fn set_car_custom_plate(mi: GPtr<u8>) {
-    wr32(mi, vmi::PLATE_MATERIAL, 0);
-    wr8(mi, vmi::PLATE_TEXT, 0);
-    wr8(mi, vmi::PLATE_TYPE, 0xFF);
-    let mut buf = [0u8; 9];
-    let d = s(lit::DEFAULT);
-    for (k, b) in buf.iter_mut().enumerate().take(8) {
-        *b = rd8(d, k as isize);
-    }
-    buf[8] = 0;
-    let p = GPtr::from_raw(buf.as_mut_ptr());
-    generate_plate_text(p, 8);
-    let m = plate_setup_clump(rdp(mi, 0x1C), p, rd8(mi, vmi::PLATE_TYPE));
-    if !m.is_null() {
-        wrp(mi, vmi::PLATE_MATERIAL, m);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetCarCustomPlate` (0x4C9450): plate material/text cleared, type 0xFF, then a
+    /// generated plate ("DEFAULT" seed) set up on the clump.
+    #[hook(addr = 0x4C9450, conv = thiscall, name = "CVehicleModelInfo::SetCarCustomPlate", expect = "83 EC 10 56 8B F1", this = "CVehicleModelInfo")]
+    pub fn set_car_custom_plate(self) {
+        wr32(self.ptr(), vmi::PLATE_MATERIAL, 0);
+        wr8(self.ptr(), vmi::PLATE_TEXT, 0);
+        self.plate_type().write(0xFF);
+        let mut buf = [0u8; 9];
+        let d = STR_DEFAULT.ptr().cast();
+        for (k, b) in buf.iter_mut().enumerate().take(8) {
+            *b = rd8(d, k as isize);
+        }
+        buf[8] = 0;
+        let p = GPtr::from_raw(buf.as_mut_ptr());
+        generate_plate_text(p, 8);
+        let m = plate_setup_clump(self.rw_object().read(), p, self.plate_type().read());
+        if !m.is_null() {
+            self.plate_material().write((m).into());
+        }
     }
 }
 
@@ -1571,18 +1648,21 @@ pub fn shutdown_environment_maps() {
     CAR_FRAME.set(GPtr::NULL);
 }
 
-/// `CVehicleModelInfo::SetRenderPipelines` (0x4C8900): car pipe setup, and once the env-map frame
-/// rotated 60 degrees around X.
-#[hook(addr = 0x4C8900, conv = thiscall, name = "CVehicleModelInfo::SetRenderPipelines", expect = "8B 41 1C 83 EC 0C", this = "CVehicleModelInfo")]
-pub fn set_render_pipelines(mi: GPtr<u8>) {
-    custom_car_pipe_clump_setup(rdp(mi, 0x1C));
-    if CAR_FRAME.get().is_null() {
-        let mut axis = [1.0f32, 0.0, 0.0];
-        let f = rw_frame_create();
-        CAR_FRAME.set(f);
-        rw_matrix_rotate(f.byte_add(0x10), GPtr::from_raw(axis.as_mut_ptr()).cast(), 60.0, 0);
-        rw_frame_update_objects(CAR_FRAME.get());
-        rw_frame_get_ltm(CAR_FRAME.get());
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetRenderPipelines` (0x4C8900): car pipe setup, and once the env-map frame
+    /// rotated 60 degrees around X.
+    #[hook(addr = 0x4C8900, conv = thiscall, name = "CVehicleModelInfo::SetRenderPipelines", expect = "8B 41 1C 83 EC 0C", this = "CVehicleModelInfo")]
+    pub fn set_render_pipelines(self) {
+        custom_car_pipe_clump_setup(self.rw_object().read());
+        if CAR_FRAME.get().is_null() {
+            let mut axis = [1.0f32, 0.0, 0.0];
+            let f = rw_frame_create();
+            CAR_FRAME.set(f);
+            rw_matrix_rotate(f.byte_add(0x10), GPtr::from_raw(axis.as_mut_ptr()).cast(), 60.0, 0);
+            rw_frame_update_objects(CAR_FRAME.get());
+            rw_frame_get_ltm(CAR_FRAME.get());
+        }
     }
 }
 
@@ -1603,13 +1683,14 @@ pub fn set_dirt_textures(mi: GPtr<u8>, level: i32) {
 /// materials get the car frame, the white texture when untextured, coefficient 0.25.
 #[hook(addr = 0x4C8840, conv = cdecl, name = "CVehicleModelInfo::SetEnvironmentMapCB", expect = "81 7C 24 08 FF FF 00 00")]
 pub fn set_environment_map_cb(mat: GPtr<u8>, data: u32) -> GPtr<u8> {
+    let material = RpMaterial::from(mat);
     if data == 0xFFFF {
         rp_mat_fx_material_set_effects(mat, 0);
         return mat;
     }
     if rp_mat_fx_material_get_effects(mat) as i32 == 2 {
         rp_mat_fx_material_set_env_map_frame(mat, CAR_FRAME.get());
-        if rdp(mat, 0).is_null() {
+        if material.texture().read().is_none() {
             rp_material_set_texture(mat, WHITE_TEXTURE.get());
         }
         rp_mat_fx_material_set_env_map_coefficient(mat, ENV_MAP_COEFF.get());
@@ -1617,47 +1698,42 @@ pub fn set_environment_map_cb(mat: GPtr<u8>, data: u32) -> GPtr<u8> {
     mat
 }
 
-/// `CVehicleModelInfo::ReduceMaterialsInVehicle` (0x4C8BD0): collects the used materials of the
-/// clump and the extras into a scratch-pad material list {Malloc(0x50), 0, 0x14}, timed with
-/// GetCurrentTimeInCycles (results unused), then clears atomic flag 0x2000 on the clump.
-#[hook(addr = 0x4C8BD0, conv = thiscall, name = "CVehicleModelInfo::ReduceMaterialsInVehicle", expect = "83 EC 0C 55 56", this = "CVehicleModelInfo")]
-pub fn reduce_materials_in_vehicle(mi: GPtr<u8>) {
-    let clump = rdp(mi, 0x1C);
-    lock_scratch_pad();
-    init_scratch_pad();
-    // RpMaterialList { materials, numMaterials, space }
-    let mut list = MaterialList { materials: GPtr::NULL, count: 0, space: 0x14 };
-    list.materials = malloc(0x50, 0);
-    let lp = GPtr::from_raw(&raw mut list).cast::<u8>();
-    get_current_time_in_cycles();
-    rp_clump_for_all_atomics(clump, lit::STORE_ATOMIC_USED_MATERIALS_CB, lp.addr() as u32);
-    let mut k = 0;
-    loop {
-        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-        if k >= rd8(st, vs::NUM_EXTRAS) as i8 as i32 {
-            break;
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::ReduceMaterialsInVehicle` (0x4C8BD0): collects the used materials of the
+    /// clump and the extras into a scratch-pad material list {Malloc(0x50), 0, 0x14}, timed with
+    /// GetCurrentTimeInCycles (results unused), then clears atomic flag 0x2000 on the clump.
+    #[hook(addr = 0x4C8BD0, conv = thiscall, name = "CVehicleModelInfo::ReduceMaterialsInVehicle", expect = "83 EC 0C 55 56", this = "CVehicleModelInfo")]
+    pub fn reduce_materials_in_vehicle(self) {
+        let clump = self.rw_object().read();
+        lock_scratch_pad();
+        init_scratch_pad();
+        // RpMaterialList { materials, numMaterials, space }
+        let mut list = MaterialList { materials: GPtr::NULL, count: 0, space: 0x14 };
+        list.materials = malloc(0x50, 0);
+        let lp = GPtr::from_raw(&raw mut list).cast::<u8>();
+        get_current_time_in_cycles();
+        rp_clump_for_all_atomics(clump, lit::STORE_ATOMIC_USED_MATERIALS_CB, lp.addr() as u32);
+        let mut k = 0;
+        loop {
+            let st = self.vehicle_struct().get();
+            if k >= st.num_extras().read() as i8 as i32 {
+                break;
+            }
+            store_atomic_used_materials_call(rdp(st.ptr(), vs::EXTRAS + 4 * k as isize), lp);
+            k += 1;
         }
-        store_atomic_used_materials_call(rdp(st, vs::EXTRAS + 4 * k as isize), lp);
-        k += 1;
+        get_current_time_in_cycles();
+        get_cycles_per_millisecond();
+        rp_material_list_deinitialize(lp);
+        release_scratch_pad();
+        clear_clump_for_all_atomics_flag(clump, 0x2000);
     }
-    get_current_time_in_cycles();
-    get_cycles_per_millisecond();
-    rp_material_list_deinitialize(lp);
-    release_scratch_pad();
-    clear_clump_for_all_atomics_flag(clump, 0x2000);
 }
 
 use sa_core::bindings::rw_frame_transform;
 orig! {
     fn store_atomic_used_materials_call(atomic: GPtr<u8>, list: GPtr<u8>) -> GPtr<u8> = cdecl 0x4C8B60 => store_atomic_used_materials_cb;
-    fn set_vehicle_component_flags_call(mi: GPtr<u8>, frame: GPtr<u8>, flags: u32) = thiscall 0x4C7C10 => set_vehicle_component_flags;
-    fn set_atomic_render_callbacks_call(mi: GPtr<u8>) = thiscall 0x4C7B10 => set_atomic_render_callbacks;
-    fn set_render_pipelines_call(mi: GPtr<u8>) = thiscall 0x4C8900 => set_render_pipelines;
-    fn preprocess_hierarchy_call(mi: GPtr<u8>) = thiscall 0x4C8E60 => preprocess_hierarchy;
-    fn reduce_materials_call(mi: GPtr<u8>) = thiscall 0x4C8BD0 => reduce_materials_in_vehicle;
-    fn set_car_custom_plate_call(mi: GPtr<u8>) = thiscall 0x4C9450 => set_car_custom_plate;
-    fn choose_component_call(mi: GPtr<u8>) -> i32 = thiscall 0x4C8040 => choose_component;
-    fn choose_second_component_call(mi: GPtr<u8>) -> i32 = thiscall 0x4C8120 => choose_second_component;
     /// CPool<CVehicleStructure>::New (0x4C94C0)
     fn vehicle_structure_pool_new(pool: GPtr<u8>) -> GPtr<u8> = thiscall 0x4C94C0 => unported;
     /// CVehicleStructure::~CVehicleStructure (0x4C7410)
@@ -1672,263 +1748,283 @@ fn vehicle_structure_pool() -> GPtr<u8> {
 }
 
 /// `RwObjectNameIdAssocation` entry of a vehicle description (12 bytes: name, hier id, flags).
-fn desc(table: GPtr<u8>, k: isize) -> (GPtr<u8>, i32, u32) {
-    (rdp(table, 12 * k), rd32(table, 12 * k + 4) as i32, rd32(table, 12 * k + 8))
+fn desc_name_at(table: GPtr<u8>, k: isize) -> GPtr<u8> {
+    RwObjectNameIdAssocation::from(table).offset(k).name().read()
 }
 
-/// `CVehicleModelInfo::PreprocessHierarchy` (0x4C8E60). Two passes over
-/// `ms_vehicleDescs[type]` (ported from the bytes; see the module notes):
-/// 1. entries with flags 0x20208: dummies (8: position through the ancestors, frame destroyed),
-///    upgrades (0x20000: position, rotation and parent hierarchy id), extras (atomic detached and
-///    stored); entries with 0x110000: the first atomic below the frame (0x10000 → wheel, else the
-///    "other" wheel atomic);
-/// 2. other entries: door count (0x10), ok/damaged pairs (2), component flags, wheel clones.
-#[hook(addr = 0x4C8E60, conv = thiscall, name = "CVehicleModelInfo::PreprocessHierarchy", expect = "55 8B EC 83 E4 F8", this = "CVehicleModelInfo")]
-pub fn preprocess_hierarchy(mi: GPtr<u8>) {
-    let hbase = 0xC2B9DC + rd8(mi, vmi::HANDLING_ID) as usize * 0xE0;
-    let table_slot = VEHICLE_DESCS.ptr().cast::<u32>().wrapping_index(rd32(mi, vmi::VEHICLE_TYPE) as i32);
-    let table = || GPtr::<u8>::from_addr(table_slot.read() as usize);
-    wr8(mi, vmi::NUM_DOORS, 0);
-    let mut wheel: GPtr<u8> = GPtr::NULL;
-    let mut other: GPtr<u8> = GPtr::NULL;
-    let clump_frame = || rdp(rdp(mi, 0x1C), 4);
-    if !rdp(table(), 0).is_null() {
-        let mut k = 0isize;
-        loop {
-            let (name, _, flags) = desc(table(), k);
-            if flags & 0x20208 != 0 {
-                let mut search: [GPtr<u8>; 2] = [name, GPtr::NULL];
-                rw_frame_for_all_children(clump_frame(), lit::FIND_FRAME_FROM_NAME_WITHOUT_ID_CB, GPtr::<u8>::addr(GPtr::from_raw(search.as_mut_ptr()).cast()) as u32);
-                let frame = search[1];
-                if !frame.is_null() {
-                    let (_, id, flags) = desc(table(), k);
-                    if flags & 8 != 0 {
-                        let (x, y, z) = (rd32(frame, 0x40), rd32(frame, 0x44), rd32(frame, 0x48));
-                        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-                        let d = st.byte_add(12 * id as isize);
-                        wr32(d, 0, x);
-                        wr32(d, 4, y);
-                        wr32(d, 8, z);
-                        let mut p = rdp(frame, 4);
-                        while !p.is_null() && !rdp(p, 4).is_null() {
-                            let id = desc(table(), k).1;
-                            let d = rdp(mi, vmi::VEHICLE_STRUCT).byte_add(12 * id as isize);
-                            rw_v3d_transform_points(d.cast::<f32>(), d.cast::<f32>(), 1, p.byte_add(0x10));
-                            p = rdp(p, 4);
+fn desc(table: GPtr<u8>, k: isize) -> (GPtr<u8>, i32, u32) {
+    let d = RwObjectNameIdAssocation::from(table).offset(k);
+    (d.name().read(), d.hierarchy_id().read() as i32, d.flags().read())
+}
+
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::PreprocessHierarchy` (0x4C8E60). Two passes over
+    /// `ms_vehicleDescs[type]` (ported from the bytes; see the module notes):
+    /// 1. entries with flags 0x20208: dummies (8: position through the ancestors, frame destroyed),
+    ///    upgrades (0x20000: position, rotation and parent hierarchy id), extras (atomic detached and
+    ///    stored); entries with 0x110000: the first atomic below the frame (0x10000 → wheel, else the
+    ///    "other" wheel atomic);
+    /// 2. other entries: door count (0x10), ok/damaged pairs (2), component flags, wheel clones.
+    #[hook(addr = 0x4C8E60, conv = thiscall, name = "CVehicleModelInfo::PreprocessHierarchy", expect = "55 8B EC 83 E4 F8", this = "CVehicleModelInfo")]
+    pub fn preprocess_hierarchy(self) {
+        let hbase = 0xC2B9DC + (self.handling_id().read() as u8) as usize * 0xE0;
+        let table_slot = VEHICLE_DESCS.ptr().cast::<u32>().wrapping_index((self.vehicle_type().read() as u32) as i32);
+        let table = || GPtr::<u8>::from_addr(table_slot.read() as usize);
+        self.num_doors().write(0);
+        let mut wheel: GPtr<u8> = GPtr::NULL;
+        let mut other: GPtr<u8> = GPtr::NULL;
+        let clump_frame = || RpClump::from(self.rw_object().read()).frame().read().into();
+        if !desc_name_at(table(), 0).is_null() {
+            let mut k = 0isize;
+            loop {
+                let (name, _, flags) = desc(table(), k);
+                if flags & 0x20208 != 0 {
+                    let mut search: [GPtr<u8>; 2] = [name, GPtr::NULL];
+                    rw_frame_for_all_children(clump_frame(), lit::FIND_FRAME_FROM_NAME_WITHOUT_ID_CB, GPtr::<u8>::addr(GPtr::from_raw(search.as_mut_ptr()).cast()) as u32);
+                    if let Some(frame) = Option::<RwFrame>::from(search[1]) {
+                        let (_, id, flags) = desc(table(), k);
+                        if flags & 8 != 0 {
+                            let pos = frame.modelling().pos();
+                            let (x, y, z) = (pos.x().bits().read(), pos.y().bits().read(), pos.z().bits().read());
+                            let d = self.vehicle_struct().get().av_dummy_pos().at(id as usize);
+                            d.x().bits().write(x);
+                            d.y().bits().write(y);
+                            d.z().bits().write(z);
+                            let mut p = frame.parent().read();
+                            while let Some(parent) = p
+                                && parent.parent().read().is_some()
+                            {
+                                let id = desc(table(), k).1;
+                                let d = self.vehicle_struct().get().av_dummy_pos().at(id as usize).ptr();
+                                rw_v3d_transform_points(d.cast::<f32>(), d.cast::<f32>(), 1, parent.modelling().ptr());
+                                p = parent.parent().read();
+                            }
+                            rw_frame_destroy(frame.ptr());
+                        } else if flags & 0x20000 != 0 {
+                            let hier = get_frame_hierarchy_id(frame.parent().read().into());
+                            let pos = frame.modelling().pos();
+                            let (x, y, z) = (pos.x().bits().read(), pos.y().bits().read(), pos.z().bits().read());
+                            let up = self.vehicle_struct().get().upgrades().at(id as usize).position();
+                            up.x().bits().write(x);
+                            up.y().bits().write(y);
+                            up.z().bits().write(z);
+                            quaternion_set(self.vehicle_struct().get().upgrades().at(id as usize).rotation().ptr(), frame.modelling().ptr());
+                            self.vehicle_struct().get().upgrades().at(id as usize).parent_component_id().write(hier);
+                        } else {
+                            let frame = frame.ptr();
+                            let atomic = get_first_object(frame);
+                            rp_clump_remove_atomic(self.rw_object().read(), atomic);
+                            rw_frame_remove_child(frame);
+                            self.set_vehicle_component_flags(frame, desc(table(), k).2);
+                            let st = self.vehicle_struct().get();
+                            let n = st.num_extras().read() as i8 as usize;
+                            st.extras().at(n).write(atomic.into());
+                            let st = self.vehicle_struct().get();
+                            st.num_extras().write(st.num_extras().read().wrapping_add(1));
                         }
-                        rw_frame_destroy(frame);
-                    } else if flags & 0x20000 != 0 {
-                        let hier = get_frame_hierarchy_id(rdp(frame, 4));
-                        let (x, y, z) = (rd32(frame, 0x40), rd32(frame, 0x44), rd32(frame, 0x48));
-                        let up = rdp(mi, vmi::VEHICLE_STRUCT).byte_add(vs::UPGRADES + 0x20 * id as isize);
-                        wr32(up, 0, x);
-                        wr32(up, 4, y);
-                        wr32(up, 8, z);
-                        quaternion_set(rdp(mi, vmi::VEHICLE_STRUCT).byte_add(0xC0 + 0x20 * id as isize), frame.byte_add(0x10));
-                        wr32(rdp(mi, vmi::VEHICLE_STRUCT), vs::UPGRADE_PARENT + 0x20 * id as isize, hier as u32);
-                    } else {
-                        let atomic = get_first_object(frame);
-                        rp_clump_remove_atomic(rdp(mi, 0x1C), atomic);
-                        rw_frame_remove_child(frame);
-                        set_vehicle_component_flags_call(mi, frame, desc(table(), k).2);
-                        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-                        let n = rd8(st, vs::NUM_EXTRAS) as i8 as isize;
-                        wrp(st, vs::EXTRAS + 4 * n, atomic);
-                        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-                        wr8(st, vs::NUM_EXTRAS, rd8(st, vs::NUM_EXTRAS).wrapping_add(1));
                     }
                 }
+                let (_, id, flags) = desc(table(), k);
+                if flags & 0x11_0000 != 0 {
+                    let mut search: [GPtr<u8>; 2] = [GPtr::from_addr(id as u32 as usize), GPtr::NULL];
+                    rw_frame_for_all_children(clump_frame(), lit::FIND_FRAME_FROM_ID_CB, GPtr::<u8>::addr(GPtr::from_raw(search.as_mut_ptr()).cast()) as u32);
+                    let mut f = search[1];
+                    while !f.is_null() {
+                        if !get_first_object(f).is_null() {
+                            if desc(table(), k).2 & 0x1_0000 != 0 {
+                                wheel = get_first_object(f);
+                            } else {
+                                other = get_first_object(f);
+                            }
+                            break;
+                        }
+                        f = get_first_child(f);
+                    }
+                }
+                k += 1;
+                if desc_name_at(table(), k).is_null() {
+                    break;
+                }
             }
+        }
+        if desc_name_at(table(), 0).is_null() {
+            return;
+        }
+        let mut k = 0isize;
+        loop {
             let (_, id, flags) = desc(table(), k);
-            if flags & 0x11_0000 != 0 {
+            if flags & 0x20208 == 0 {
                 let mut search: [GPtr<u8>; 2] = [GPtr::from_addr(id as u32 as usize), GPtr::NULL];
                 rw_frame_for_all_children(clump_frame(), lit::FIND_FRAME_FROM_ID_CB, GPtr::<u8>::addr(GPtr::from_raw(search.as_mut_ptr()).cast()) as u32);
-                let mut f = search[1];
-                while !f.is_null() {
-                    if !get_first_object(f).is_null() {
-                        if desc(table(), k).2 & 0x1_0000 != 0 {
-                            wheel = get_first_object(f);
-                        } else {
-                            other = get_first_object(f);
-                        }
-                        break;
+                let frame = search[1];
+                if !frame.is_null() {
+                    if desc(table(), k).2 & 0x10 != 0 {
+                        self.num_doors().write(self.num_doors().read().wrapping_add(1));
                     }
-                    f = get_first_child(f);
+                    if desc(table(), k).2 & 2 != 0 {
+                        let mut pair: [GPtr<u8>; 2] = [GPtr::NULL, GPtr::NULL];
+                        rw_frame_for_all_children(frame, lit::COLLAPSE_FRAMES_CB, frame.addr() as u32);
+                        rw_frame_update_objects(frame);
+                        rw_frame_for_all_objects(frame, lit::GET_OK_AND_DAMAGED_ATOMIC_CB, GPtr::<u8>::addr(GPtr::from_raw(pair.as_mut_ptr()).cast()) as u32);
+                        let (ok, dam) = (pair[0], pair[1]);
+                        if !ok.is_null() && !dam.is_null() {
+                            let (ok, dam) = (RpAtomic::from(ok), RpAtomic::from(dam));
+                            dam.render_callback().write(ok.render_callback().read());
+                            if dam.render_callback().read() == 0 {
+                                dam.render_callback().write(lit::ATOMIC_DEFAULT_RENDER_CB);
+                            }
+                            let hid = desc(table(), k).1 as u32;
+                            let st = self.vehicle_struct().get();
+                            st.mask_components_damagable().write(st.mask_components_damagable().read() | 1u32.wrapping_shl(hid & 31));
+                        }
+                    }
+                    self.set_vehicle_component_flags(frame, desc(table(), k).2);
+                    let flags = desc(table(), k).2;
+                    if flags & 0x1_0004 == 0 {
+                        if flags & 0x20_0000 != 0 && !other.is_null() {
+                            let c = rp_atomic_clone(other);
+                            rp_atomic_set_frame(c, frame);
+                            rp_clump_add_atomic(self.rw_object().read(), c);
+                            set_atomic_render_callback(c, lit::RENDER_WHEEL_ATOMIC_CB);
+                        }
+                    } else if !wheel.is_null() {
+                        if flags & 0x1_0000 == 0 {
+                            let c = rp_atomic_clone(wheel);
+                            rp_atomic_set_frame(c, frame);
+                            rp_clump_add_atomic(self.rw_object().read(), c);
+                            set_atomic_render_callback(c, lit::RENDER_WHEEL_ATOMIC_CB);
+                            let id = desc(table(), k).1;
+                            let hflags = GPtr::<u32>::from_addr(hbase + 0xCC).read();
+                            if id != 2 && id != 5 && hflags & 0x2000_0000 != 0 {
+                                let c = rp_atomic_clone(wheel);
+                                let f = rw_frame_create();
+                                rp_atomic_set_frame(c, f);
+                                rw_frame_add_child(frame, f);
+                                let x = (WHEEL_SCALE.get() * f32::from_bits(0xBE80_0000)).to_bits();
+                                let m = RwFrame::from(f).modelling();
+                                let fl = m.flags().read();
+                                m.forward().z().write(1.0);
+                                m.up().y().write(1.0);
+                                m.pos().x().bits().write(x);
+                                m.right().x().write(1.0);
+                                m.up().x().write(0.0);
+                                m.right().z().write(0.0);
+                                m.right().y().write(0.0);
+                                m.forward().y().write(0.0);
+                                m.forward().x().write(0.0);
+                                m.up().z().write(0.0);
+                                m.pos().z().write(0.0);
+                                m.pos().y().write(0.0);
+                                m.flags().write(fl | 0x2_0003);
+                                rp_clump_add_atomic(self.rw_object().read(), c);
+                                set_atomic_render_callback(c, lit::RENDER_WHEEL_ATOMIC_CB);
+                            }
+                        } else {
+                            rw_frame_for_all_children(frame, lit::COLLAPSE_FRAMES_CB, frame.addr() as u32);
+                            rw_frame_update_objects(frame);
+                            set_atomic_render_callback(wheel, lit::RENDER_WHEEL_ATOMIC_CB);
+                        }
+                    }
                 }
             }
             k += 1;
-            if rdp(table(), 12 * k).is_null() {
+            if desc_name_at(table(), k).is_null() {
                 break;
             }
         }
     }
-    if rdp(table(), 0).is_null() {
-        return;
-    }
-    let mut k = 0isize;
-    loop {
-        let (_, id, flags) = desc(table(), k);
-        if flags & 0x20208 == 0 {
-            let mut search: [GPtr<u8>; 2] = [GPtr::from_addr(id as u32 as usize), GPtr::NULL];
-            rw_frame_for_all_children(clump_frame(), lit::FIND_FRAME_FROM_ID_CB, GPtr::<u8>::addr(GPtr::from_raw(search.as_mut_ptr()).cast()) as u32);
-            let frame = search[1];
-            if !frame.is_null() {
-                if desc(table(), k).2 & 0x10 != 0 {
-                    wr8(mi, vmi::NUM_DOORS, rd8(mi, vmi::NUM_DOORS).wrapping_add(1));
-                }
-                if desc(table(), k).2 & 2 != 0 {
-                    let mut pair: [GPtr<u8>; 2] = [GPtr::NULL, GPtr::NULL];
-                    rw_frame_for_all_children(frame, lit::COLLAPSE_FRAMES_CB, frame.addr() as u32);
-                    rw_frame_update_objects(frame);
-                    rw_frame_for_all_objects(frame, lit::GET_OK_AND_DAMAGED_ATOMIC_CB, GPtr::<u8>::addr(GPtr::from_raw(pair.as_mut_ptr()).cast()) as u32);
-                    let (ok, dam) = (pair[0], pair[1]);
-                    if !ok.is_null() && !dam.is_null() {
-                        wr32(dam, 0x48, rd32(ok, 0x48));
-                        if rd32(dam, 0x48) == 0 {
-                            wr32(dam, 0x48, lit::ATOMIC_DEFAULT_RENDER_CB);
-                        }
-                        let hid = desc(table(), k).1 as u32;
-                        let st = rdp(mi, vmi::VEHICLE_STRUCT);
-                        wr32(st, vs::MASK_DAMAGEABLE, rd32(st, vs::MASK_DAMAGEABLE) | 1u32.wrapping_shl(hid & 31));
-                    }
-                }
-                set_vehicle_component_flags_call(mi, frame, desc(table(), k).2);
-                let flags = desc(table(), k).2;
-                if flags & 0x1_0004 == 0 {
-                    if flags & 0x20_0000 != 0 && !other.is_null() {
-                        let c = rp_atomic_clone(other);
-                        rp_atomic_set_frame(c, frame);
-                        rp_clump_add_atomic(rdp(mi, 0x1C), c);
-                        set_atomic_render_callback(c, lit::RENDER_WHEEL_ATOMIC_CB);
-                    }
-                } else if !wheel.is_null() {
-                    if flags & 0x1_0000 == 0 {
-                        let c = rp_atomic_clone(wheel);
-                        rp_atomic_set_frame(c, frame);
-                        rp_clump_add_atomic(rdp(mi, 0x1C), c);
-                        set_atomic_render_callback(c, lit::RENDER_WHEEL_ATOMIC_CB);
-                        let id = desc(table(), k).1;
-                        let hflags = GPtr::<u32>::from_addr(hbase + 0xCC).read();
-                        if id != 2 && id != 5 && hflags & 0x2000_0000 != 0 {
-                            let c = rp_atomic_clone(wheel);
-                            let f = rw_frame_create();
-                            rp_atomic_set_frame(c, f);
-                            rw_frame_add_child(frame, f);
-                            let x = (WHEEL_SCALE.get() * f32::from_bits(0xBE80_0000)).to_bits();
-                            let fl = rd32(f, 0x1C);
-                            wr32(f, 0x38, 0x3F80_0000);
-                            wr32(f, 0x24, 0x3F80_0000);
-                            wr32(f, 0x40, x);
-                            wr32(f, 0x10, 0x3F80_0000);
-                            wr32(f, 0x20, 0);
-                            wr32(f, 0x18, 0);
-                            wr32(f, 0x14, 0);
-                            wr32(f, 0x34, 0);
-                            wr32(f, 0x30, 0);
-                            wr32(f, 0x28, 0);
-                            wr32(f, 0x48, 0);
-                            wr32(f, 0x44, 0);
-                            wr32(f, 0x1C, fl | 0x2_0003);
-                            rp_clump_add_atomic(rdp(mi, 0x1C), c);
-                            set_atomic_render_callback(c, lit::RENDER_WHEEL_ATOMIC_CB);
-                        }
-                    } else {
-                        rw_frame_for_all_children(frame, lit::COLLAPSE_FRAMES_CB, frame.addr() as u32);
-                        rw_frame_update_objects(frame);
-                        set_atomic_render_callback(wheel, lit::RENDER_WHEEL_ATOMIC_CB);
-                    }
-                }
-            }
-        }
-        k += 1;
-        if rdp(table(), 12 * k).is_null() {
-            break;
-        }
-    }
 }
 
-/// `CVehicleModelInfo::SetClump(RpClump*)` (0x4C95C0, `ret 4`). gr-deviations
-/// `VehicleModelInfo.cpp:242` (keep-original): no dirt-material pass.
-#[hook(addr = 0x4C95C0, conv = thiscall, name = "CVehicleModelInfo::SetClump", expect = "6A FF 68 6B BC 83 00", this = "CVehicleModelInfo")]
-pub fn set_clump(mi: GPtr<u8>, clump: GPtr<u8>) {
-    let p = vehicle_structure_pool_new(vehicle_structure_pool());
-    let st = if p.is_null() { GPtr::NULL } else { vehicle_structure_ctor(p) };
-    wrp(mi, vmi::VEHICLE_STRUCT, st);
-    clump_set_clump(mi.cast::<crate::shared::CBaseModelInfo>(), clump);
-    set_atomic_render_callbacks_call(mi);
-    let ids = VEHICLE_DESCS.ptr().cast::<u32>().wrapping_index(rd32(mi, vmi::VEHICLE_TYPE) as i32).read();
-    clump_set_frame_ids(mi.cast::<crate::shared::CBaseModelInfo>(), GPtr::<u8>::from_addr(ids as usize));
-    set_render_pipelines_call(mi);
-    preprocess_hierarchy_call(mi);
-    reduce_materials_call(mi);
-    for k in 0..4 {
-        wr8(mi, vmi::CURRENT_COLORS + k, 0xFF);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::SetClump(RpClump*)` (0x4C95C0, `ret 4`). gr-deviations
+    /// `VehicleModelInfo.cpp:242` (keep-original): no dirt-material pass.
+    #[hook(addr = 0x4C95C0, conv = thiscall, name = "CVehicleModelInfo::SetClump", expect = "6A FF 68 6B BC 83 00", this = "CVehicleModelInfo")]
+    pub fn set_clump(self, clump: GPtr<u8>) {
+        let p = vehicle_structure_pool_new(vehicle_structure_pool());
+        let st = if p.is_null() { None } else { Some(vehicle_structure_ctor(p.into())) };
+        self.vehicle_struct().write(st);
+        clump_set_clump(self.ptr().cast::<crate::shared::CBaseModelInfo>(), clump);
+        self.set_atomic_render_callbacks();
+        let ids = VEHICLE_DESCS.ptr().cast::<u32>().wrapping_index((self.vehicle_type().read() as u32) as i32).read();
+        clump_set_frame_ids(self.ptr().cast::<crate::shared::CBaseModelInfo>(), GPtr::<u8>::from_addr(ids as usize));
+        self.set_render_pipelines();
+        self.preprocess_hierarchy();
+        self.reduce_materials_in_vehicle();
+        for colour in [self.current_primary_color(), self.current_secondary_color(), self.current_tertiary_color(), self.current_quaternary_color()] {
+            colour.write(0xFF);
+        }
+        self.set_car_custom_plate();
     }
-    set_car_custom_plate_call(mi);
 }
 
 /// Clones extra `comp` onto the clump under `parent` (CreateInstance).
-fn attach_extra(mi: GPtr<u8>, clump: GPtr<u8>, parent: GPtr<u8>, comp: i32) {
-    let st = rdp(mi, vmi::VEHICLE_STRUCT);
-    let extra = rdp(st, vs::EXTRAS + 4 * comp as isize);
-    if extra.is_null() {
+fn attach_extra(mi: VehicleModelInfo, clump: GPtr<u8>, parent: GPtr<u8>, comp: i32) {
+    let Some(extra) = mi.vehicle_struct().get().extras().at(comp as usize).read() else {
         return;
-    }
-    let c = rp_atomic_clone(extra);
+    };
+    let c = rp_atomic_clone(extra.ptr());
     let f = rw_frame_create();
-    let ex = rdp(rdp(mi, vmi::VEHICLE_STRUCT), vs::EXTRAS + 4 * comp as isize);
-    rw_frame_transform(f, rdp(ex, 4).byte_add(0x10), 0);
+    let ex = mi.vehicle_struct().get().extras().at(comp as usize).get();
+    rw_frame_transform(f, ex.frame().get().modelling().ptr(), 0);
     rp_atomic_set_frame(c, f);
     rp_clump_add_atomic(clump, c);
     rw_frame_add_child(parent, f);
 }
 
-/// `CVehicleModelInfo::CreateInstance` (0x4C9680): the clump plus up to two chosen extras
-/// (`ms_compsUsed`), then env maps off-flagged with data 0.
-#[hook(addr = 0x4C9680, conv = thiscall, name = "CVehicleModelInfo::CreateInstance", expect = "83 EC 08 56 57", this = "CVehicleModelInfo")]
-pub fn create_instance(mi: GPtr<u8>) -> GPtr<u8> {
-    let clump = clump_create_instance(mi);
-    let used = COMPS_USED.ptr().cast::<u8>();
-    if rd8(rdp(mi, vmi::VEHICLE_STRUCT), vs::NUM_EXTRAS) == 0 {
-        used.write(0xFF);
-        used.wrapping_index(1).write(0xFF);
-    } else {
-        let ty = rd32(mi, vmi::VEHICLE_TYPE) as i32;
-        let mut parent = GPtr::NULL;
-        if ty == 9 || ty == 10 || ty < 5 {
-            parent = get_frame_from_id(clump, 1);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::CreateInstance` (0x4C9680): the clump plus up to two chosen extras
+    /// (`ms_compsUsed`), then env maps off-flagged with data 0.
+    #[hook(addr = 0x4C9680, conv = thiscall, name = "CVehicleModelInfo::CreateInstance", expect = "83 EC 08 56 57", this = "CVehicleModelInfo")]
+    pub fn create_instance(self) -> GPtr<u8> {
+        let clump = clump_create_instance(self.ptr());
+        let used = COMPS_USED.ptr().cast::<u8>();
+        if self.vehicle_struct().get().num_extras().read() == 0 {
+            used.write(0xFF);
+            used.wrapping_index(1).write(0xFF);
+        } else {
+            let ty = self.vehicle_type().read();
+            let mut parent = GPtr::NULL;
+            if ty == 9 || ty == 10 || ty < 5 {
+                parent = get_frame_from_id(clump, 1);
+            }
+            if parent.is_null() {
+                parent = RpClump::from(clump).frame().read().into();
+            }
+            let c1 = self.choose_component();
+            if c1 != -1 {
+                attach_extra(self, clump, parent, c1);
+            }
+            used.write(c1 as u8);
+            let c2 = self.choose_second_component();
+            if c2 != -1 {
+                attach_extra(self, clump, parent, c2);
+            }
+            used.wrapping_index(1).write(c2 as u8);
         }
-        if parent.is_null() {
-            parent = rdp(clump, 4);
-        }
-        let c1 = choose_component_call(mi);
-        if c1 != -1 {
-            attach_extra(mi, clump, parent, c1);
-        }
-        used.write(c1 as u8);
-        let c2 = choose_second_component_call(mi);
-        if c2 != -1 {
-            attach_extra(mi, clump, parent, c2);
-        }
-        used.wrapping_index(1).write(c2 as u8);
+        rp_clump_for_all_atomics(clump, lit::SET_ENVIRONMENT_MAP_ATOMIC_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+        clump
     }
-    rp_clump_for_all_atomics(clump, lit::SET_ENVIRONMENT_MAP_ATOMIC_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-    clump
 }
 
-/// `CVehicleModelInfo::DeleteRwObject` (0x4C9890): the vehicle structure is destroyed and returned
-/// to its pool (inline CPool delete: map |= 0x80, first-free lowered), then
-/// CClumpModelInfo::DeleteRwObject (tail jump).
-#[hook(addr = 0x4C9890, conv = thiscall, name = "CVehicleModelInfo::DeleteRwObject", expect = "56 57 8B F9 8B 77 5C", this = "CVehicleModelInfo")]
-pub fn delete_rw_object(mi: GPtr<u8>) {
-    let st = rdp(mi, vmi::VEHICLE_STRUCT);
-    if !st.is_null() {
-        vehicle_structure_dtor(st);
-        let pool = vehicle_structure_pool().cast::<sa_core::pool::CPool<sa_core::pools::Slot<0x314>>>();
-        sa_core::pool::pool_delete(pool, st.cast());
-        wrp(mi, vmi::VEHICLE_STRUCT, GPtr::NULL);
+#[hook]
+impl VehicleModelInfo {
+    /// `CVehicleModelInfo::DeleteRwObject` (0x4C9890): the vehicle structure is destroyed and returned
+    /// to its pool (inline CPool delete: map |= 0x80, first-free lowered), then
+    /// CClumpModelInfo::DeleteRwObject (tail jump).
+    #[hook(addr = 0x4C9890, conv = thiscall, name = "CVehicleModelInfo::DeleteRwObject", expect = "56 57 8B F9 8B 77 5C", this = "CVehicleModelInfo")]
+    pub fn delete_rw_object(self) {
+        let st = self.vehicle_struct().get();
+        if !st.is_null() {
+            vehicle_structure_dtor(st.ptr());
+            let pool = vehicle_structure_pool().cast::<sa_core::pool::CPool<sa_core::pools::Slot<0x314>>>();
+            sa_core::pool::pool_delete(pool, st.ptr().cast());
+            self.vehicle_struct().write(None);
+        }
+        clump_delete_rw_object(self.ptr().cast::<crate::shared::CBaseModelInfo>());
     }
-    clump_delete_rw_object(mi.cast::<crate::shared::CBaseModelInfo>());
 }
 
 use sa_core::bindings::file_close as close_file;
@@ -1987,27 +2083,20 @@ pub fn setup_common_data() {
     new_chunk_loaded();
     load_environment_maps_call();
     new_chunk_loaded();
-    let mut slot = find_txd_slot(s(0x86982C));
+    let mut slot = find_txd_slot(STR_VEHICLE.ptr().cast());
     if slot == -1 {
-        slot = add_txd_slot(s(0x86982C));
+        slot = add_txd_slot(STR_VEHICLE.ptr().cast());
     }
-    load_txd(slot, s(0x869AD4));
+    load_txd(slot, STR_MODELS_GENERIC_VEHICLE_TXD.ptr().cast());
     txd_add_ref(slot);
     if slot != -1 {
-        let pool = crate::shared::TXD_POOL.get();
-        let map = rdp(pool.cast(), 4);
-        let def = if (rd8(map, slot as isize) as i8) < 0 {
-            GPtr::NULL
-        } else {
-            rdp(pool.cast(), 0).byte_add(12 * slot as isize)
-        };
-        VEHICLE_TXD.set(rdp(def, 0));
+        VEHICLE_TXD.set(crate::shared::txd_entry(slot).rw_dictionary().read().into());
     }
-    LIGHTS_TEXTURE.set(rw_tex_dictionary_find_named_texture(VEHICLE_TXD.get(), s(0x869AC0)));
-    LIGHTS_ON_TEXTURE.set(rw_tex_dictionary_find_named_texture(VEHICLE_TXD.get(), s(0x869AAC)));
+    LIGHTS_TEXTURE.set(rw_tex_dictionary_find_named_texture(VEHICLE_TXD.get(), STR_VEHICLELIGHTS128.ptr().cast()));
+    LIGHTS_ON_TEXTURE.set(rw_tex_dictionary_find_named_texture(VEHICLE_TXD.get(), STR_VEHICLELIGHTSON128.ptr().cast()));
     new_chunk_loaded();
     let p = operator_new(0x14);
-    let pool = if p.is_null() { GPtr::NULL } else { vehicle_structure_pool_ctor(p, sa_core::options::limit(sa_core::options::Limit::VehicleStructures) as i32, s(0x869A9C)) };
+    let pool = if p.is_null() { GPtr::NULL } else { vehicle_structure_pool_ctor(p, sa_core::options::limit(sa_core::options::Limit::VehicleStructures) as i32, STR_VEHICLESTRUCT.ptr().cast()) };
     GPtr::<GPtr<u8>>::from_addr(0xB4E680).write(pool);
     initialise_dirt_texture();
 }
@@ -2022,7 +2111,7 @@ pub fn load_vehicle_upgrades() {
     let mut delim: u32 = 0x002C_0920; // " \t,"
     let dp = GPtr::from_raw(&raw mut delim).cast::<u8>();
     let mut state: i32 = 0;
-    let f = open_file(s(0x869668), s(0x85A53C));
+    let f = open_file(STR_DATA_CARMODS_DAT.ptr().cast(), sa_core::rdata::MODE_READ.ptr().cast());
     NUM_WHEEL_UPGRADES.ptr().cast::<u32>().write(0);
     NUM_WHEEL_UPGRADES.ptr().cast::<u32>().wrapping_index(1).write(0);
     let mut id: i32 = 0;
@@ -2032,24 +2121,24 @@ pub fn load_vehicle_upgrades() {
     let id1p = GPtr::from_raw(&raw mut id1);
     let mut line = load_line(f);
     while !line.is_null() {
-        let c = rd8(line, 0);
+        let c = line.read();
         if c != b'#' && c != 0 {
             if state == 0 {
-                if strncmp(s(0x869660), line, 4) == 0 {
+                if strncmp(STR_LINK.ptr().cast(), line, 4) == 0 {
                     state = 1;
-                } else if strncmp(s(0x869658), line, 4) == 0 {
+                } else if strncmp(STR_MODS.ptr().cast(), line, 4) == 0 {
                     state = 2;
-                } else if strncmp(s(0x869650), line, 5) == 0 {
+                } else if strncmp(STR_WHEEL.ptr().cast(), line, 5) == 0 {
                     state = 3;
                 }
             } else {
-                if strncmp(s(0x8671EC), line, 3) == 0 {
+                if strncmp(STR_END.ptr().cast(), line, 3) == 0 {
                     state = 0;
                 }
                 match state {
                     3 => {
                         id = -1;
-                        sscanf_n(line, s(0x859508), &[GPtr::from_raw(&raw mut wheel_set).cast()]);
+                        sscanf_n(line, sa_core::rdata::FORMAT_INT.ptr().cast(), &[GPtr::from_raw(&raw mut wheel_set).cast()]);
                         strtok(line, dp);
                         let mut tok = strtok(GPtr::NULL, dp);
                         while !tok.is_null() {
@@ -2073,11 +2162,11 @@ pub fn load_vehicle_upgrades() {
                                 n += 1;
                                 tok = strtok(GPtr::NULL, dp);
                             }
-                            let m = get_model_info_full(s(0x85BB28), idp.cast::<i32>()).cast::<u8>();
-                            setup_vehicle_upgrade_flags(m, s(0x85BB28));
+                            let m = get_model_info_full(STR_HYDRALICS.ptr().cast(), idp.cast::<i32>()).cast::<u8>();
+                            setup_vehicle_upgrade_flags(m, STR_HYDRALICS.ptr().cast());
                             wr16(veh, vmi::UPGRADES + 2 * n, id as i16);
-                            let m = get_model_info_full(s(0x85BB20), idp.cast::<i32>()).cast::<u8>();
-                            setup_vehicle_upgrade_flags(m, s(0x85BB20));
+                            let m = get_model_info_full(STR_STEREO.ptr().cast(), idp.cast::<i32>()).cast::<u8>();
+                            setup_vehicle_upgrade_flags(m, STR_STEREO.ptr().cast());
                             wr16(veh, vmi::UPGRADES + 2 + 2 * n, id as i16);
                         }
                     }
@@ -2112,7 +2201,7 @@ pub fn load_vehicle_upgrades() {
 /// of a partial line).
 #[hook(addr = 0x5B6890, conv = cdecl, name = "CVehicleModelInfo::LoadVehicleColours", expect = "81 EC D8 04 00 00")]
 pub fn load_vehicle_colours() {
-    let f = open_file(s(0x869724), s(0x85A53C));
+    let f = open_file(STR_DATA_CARCOLS_DAT.ptr().cast(), sa_core::rdata::MODE_READ.ptr().cast());
     let mut buf = [0u8; 0x400 + 8];
     let b = GPtr::from_raw(buf.as_mut_ptr());
     let mut state = 0;
@@ -2123,7 +2212,7 @@ pub fn load_vehicle_colours() {
     while read_line(f, b, 0x400) {
         // skip leading bytes <= 0x20 up to NUL / '\n'
         let mut i = 0isize;
-        if rd8(b, 0) <= 0x20 {
+        if b.read() <= 0x20 {
             loop {
                 let c = rd8(b, i);
                 if c == 0 || c == b'\n' {
@@ -2145,21 +2234,21 @@ pub fn load_vehicle_colours() {
         }
         wr8(b, j, 0);
         let line = b.byte_add(start);
-        let c0 = rd8(line, 0);
+        let c0 = line.read();
         if c0 == b'#' || c0 == 0 {
             continue;
         }
         if state == 0 {
-            if c0 == b'c' && rd8(line, 1) == b'o' && rd8(line, 2) == b'l' {
+            if c0 == b'c' && line.byte_add(1).read() == b'o' && line.byte_add(2).read() == b'l' {
                 state = 1;
-            } else if c0 == b'c' && rd8(line, 1) == b'a' && rd8(line, 2) == b'r' && rd8(line, 3) == b'4' {
+            } else if c0 == b'c' && line.byte_add(1).read() == b'a' && line.byte_add(2).read() == b'r' && line.byte_add(3).read() == b'4' {
                 state = 3;
-            } else if c0 == b'c' && rd8(line, 1) == b'a' && rd8(line, 2) == b'r' {
+            } else if c0 == b'c' && line.byte_add(1).read() == b'a' && line.byte_add(2).read() == b'r' {
                 state = 2;
             }
             continue;
         }
-        if c0 == b'e' && rd8(line, 1) == b'n' && rd8(line, 2) == b'd' {
+        if c0 == b'e' && line.byte_add(1).read() == b'n' && line.byte_add(2).read() == b'd' {
             state = 0;
             continue;
         }
@@ -2167,7 +2256,7 @@ pub fn load_vehicle_colours() {
             1 => {
                 sscanf_n(
                     line,
-                    s(0x869718),
+                    FMT_D_D_D.ptr().cast(),
                     &[
                         GPtr::from_raw(&raw mut r).cast(),
                         GPtr::from_raw(&raw mut g).cast(),
@@ -2178,11 +2267,11 @@ pub fn load_vehicle_colours() {
                 wr8(colour, -1, r as u8);
                 wr8(colour, 1, bl as u8);
                 wr8(colour, 2, 0xFF);
-                if rd8(line, 0) != b'#' {
+                if line.read() != b'#' {
                     let mut p = line;
                     loop {
                         p = p.byte_add(1);
-                        if rd8(p, 0) == b'#' {
+                        if p.read() == b'#' {
                             break;
                         }
                     }
@@ -2226,81 +2315,81 @@ pub fn load_vehicle_colours() {
 }
 
 pub const HOOKS: &[HookReg] = &[
-    HOOK_DESTRUCTOR,
-    HOOK_GET_NUM_DOORS,
+    HOOK_VEHICLE_MODEL_INFO_DESTRUCTOR,
+    HOOK_VEHICLE_MODEL_INFO_GET_NUM_DOORS,
     HOOK_ADD_UPGRADE_LINK,
     HOOK_FIND_OTHER_UPGRADE,
-    HOOK_GET_ANIM_FILE_INDEX,
+    HOOK_VEHICLE_MODEL_INFO_GET_ANIM_FILE_INDEX,
     HOOK_HAS_ALPHA_MATERIAL_CB,
     HOOK_IS_VALID_COMP_RULE,
     HOOK_GET_LIST_OF_COMPONENTS_NOT_USED_BY_RULES,
     HOOK_COUNT_COMPS_IN_RULE,
-    HOOK_IS_UPGRADE_AVAILABLE,
+    HOOK_VEHICLE_MODEL_INFO_IS_UPGRADE_AVAILABLE,
     HOOK_SET_EDITABLE_MATERIALS_CB_MATERIAL,
     HOOK_REMOVE_WINDOW_ALPHA_CB,
     HOOK_RESET_EDITABLE_MATERIALS,
-    HOOK_SET_VEHICLE_COLOUR,
-    HOOK_GET_NUM_REMAPS,
-    HOOK_ADD_REMAP,
+    HOOK_VEHICLE_MODEL_INFO_SET_VEHICLE_COLOUR,
+    HOOK_VEHICLE_MODEL_INFO_GET_NUM_REMAPS,
+    HOOK_VEHICLE_MODEL_INFO_ADD_REMAP,
     HOOK_ADD_WHEEL_UPGRADE,
     HOOK_GET_NUM_WHEEL_UPGRADES,
     HOOK_GET_WHEEL_UPGRADE,
-    HOOK_GET_CUSTOM_CAR_PLATE_TEXT,
-    HOOK_SET_CUSTOM_CAR_PLATE_TEXT,
+    HOOK_VEHICLE_MODEL_INFO_GET_CUSTOM_CAR_PLATE_TEXT,
+    HOOK_VEHICLE_MODEL_INFO_SET_CUSTOM_CAR_PLATE_TEXT,
     HOOK_GET_MAXIMUM_NUMBER_OF_PASSENGERS_FROM_NUMBER_OF_DOORS,
     HOOK_SETUP_LIGHT_FLAGS,
     HOOK_VEHICLE_STRUCTURE_CTOR,
-    HOOK_GET_WHEEL_SIZE,
+    HOOK_VEHICLE_MODEL_INFO_GET_WHEEL_SIZE,
     HOOK_FIND_TEXTURE_CB,
     HOOK_USE_COMMON_VEHICLE_TEX_DICATIONARY,
     HOOK_STOP_USING_COMMON_VEHICLE_TEX_DICATIONARY,
-    HOOK_SET_ANIM_FILE,
+    HOOK_VEHICLE_MODEL_INFO_SET_ANIM_FILE,
     HOOK_HIDE_DAMAGED_ATOMIC_CB,
     HOOK_HIDE_ALL_COMPONENTS_ATOMIC_CB,
     HOOK_SET_ATOMIC_RENDERER_CB_HELI,
-    HOOK_SET_ATOMIC_RENDER_CALLBACKS,
+    HOOK_VEHICLE_MODEL_INFO_SET_ATOMIC_RENDER_CALLBACKS,
     HOOK_SET_ATOMIC_FLAG_CB,
     HOOK_CLEAR_ATOMIC_FLAG_CB,
     HOOK_GET_OK_AND_DAMAGED_ATOMIC_CB,
-    HOOK_SET_VEHICLE_COMPONENT_FLAGS,
+    HOOK_VEHICLE_MODEL_INFO_SET_VEHICLE_COMPONENT_FLAGS,
     HOOK_CHOOSE_COMPONENT_GLOBAL,
     HOOK_SET_EDITABLE_MATERIALS_CB_ATOMIC,
     HOOK_SET_EDITABLE_MATERIALS,
-    HOOK_CHOOSE_VEHICLE_COLOUR,
+    HOOK_VEHICLE_MODEL_INFO_CHOOSE_VEHICLE_COLOUR,
     HOOK_GET_MAT_FX_EFFECT_MATERIAL_CB,
     HOOK_SET_ENV_MAP_COEFF_CB,
-    HOOK_SCALAR_DELETING_DESTRUCTOR,
+    HOOK_VEHICLE_MODEL_INFO_SCALAR_DELETING_DESTRUCTOR,
     HOOK_SET_ENVIRONMENT_MAP_ATOMIC_CB,
     HOOK_SET_ENV_MAP_COEFF_ATOMIC_CB,
-    HOOK_DISABLE_ENV_MAP,
-    HOOK_SET_ENV_MAP_COEFF,
-    HOOK_INIT,
-    HOOK_CONVERT_ANIM_FILE_INDEX,
+    HOOK_VEHICLE_MODEL_INFO_DISABLE_ENV_MAP,
+    HOOK_VEHICLE_MODEL_INFO_SET_ENV_MAP_COEFF,
+    HOOK_VEHICLE_MODEL_INFO_INIT,
+    HOOK_VEHICLE_MODEL_INFO_CONVERT_ANIM_FILE_INDEX,
     HOOK_SET_ATOMIC_RENDERER_CB,
     HOOK_SET_ATOMIC_RENDERER_CB_REAL_HELI,
     HOOK_SET_ATOMIC_RENDERER_CB_PLANE,
     HOOK_SET_ATOMIC_RENDERER_CB_BOAT,
     HOOK_SET_ATOMIC_RENDERER_CB_TRAIN,
-    HOOK_GET_WHEEL_POSN,
-    HOOK_GET_ORIGINAL_COMP_POSITION,
-    HOOK_CHOOSE_COMPONENT,
-    HOOK_CHOOSE_SECOND_COMPONENT,
+    HOOK_VEHICLE_MODEL_INFO_GET_WHEEL_POSN,
+    HOOK_VEHICLE_MODEL_INFO_GET_ORIGINAL_COMP_POSITION,
+    HOOK_VEHICLE_MODEL_INFO_CHOOSE_COMPONENT,
+    HOOK_VEHICLE_MODEL_INFO_CHOOSE_SECOND_COMPONENT,
     HOOK_LOAD_ENVIRONMENT_MAPS,
     HOOK_STORE_ATOMIC_USED_MATERIALS_CB,
     HOOK_COLLAPSE_FRAMES_CB,
     HOOK_ASSIGN_REMAP_TXD,
-    HOOK_SET_CAR_CUSTOM_PLATE,
+    HOOK_VEHICLE_MODEL_INFO_SET_CAR_CUSTOM_PLATE,
     HOOK_SHUTDOWN_LIGHT_TEXTURE,
     HOOK_MOVE_OBJECTS_CB,
     HOOK_SHUTDOWN_ENVIRONMENT_MAPS,
-    HOOK_SET_RENDER_PIPELINES,
+    HOOK_VEHICLE_MODEL_INFO_SET_RENDER_PIPELINES,
     HOOK_SET_DIRT_TEXTURES,
     HOOK_SET_ENVIRONMENT_MAP_CB,
-    HOOK_REDUCE_MATERIALS_IN_VEHICLE,
-    HOOK_PREPROCESS_HIERARCHY,
-    HOOK_SET_CLUMP,
-    HOOK_CREATE_INSTANCE,
-    HOOK_DELETE_RW_OBJECT,
+    HOOK_VEHICLE_MODEL_INFO_REDUCE_MATERIALS_IN_VEHICLE,
+    HOOK_VEHICLE_MODEL_INFO_PREPROCESS_HIERARCHY,
+    HOOK_VEHICLE_MODEL_INFO_SET_CLUMP,
+    HOOK_VEHICLE_MODEL_INFO_CREATE_INSTANCE,
+    HOOK_VEHICLE_MODEL_INFO_DELETE_RW_OBJECT,
     HOOK_SETUP_COMMON_DATA,
     HOOK_LOAD_VEHICLE_UPGRADES,
     HOOK_LOAD_VEHICLE_COLOURS,

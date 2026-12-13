@@ -726,8 +726,8 @@ impl Automobile {
             for off in [0x618isize, 0x61C, 0x624, 0x628, 0x630, 0x634, 0x63C, 0x640] {
                 wr::<u32>(self.ptr(), off, 0x3F80_0000);
             }
-            wr::<u8>(get_first_object(self.car_nodes().at(6).read()), 2, 0);
-            wr::<u8>(get_first_object(self.car_nodes().at(3).read()), 2, 0);
+            wr::<u8>(get_first_object(self.car_nodes().at(6).read().into()), 2, 0);
+            wr::<u8>(get_first_object(self.car_nodes().at(3).read().into()), 2, 0);
         } else {
             let wide = self.vehicle_flags().byte_intersects(VehicleFlags::IS_VAN);
             self.doors().at(4).axis().write(2);
@@ -876,7 +876,7 @@ impl Automobile {
         self.right_door_open_for_drive_bys().write(0.0);
         self.left_door_open_for_drive_bys().write(0.0);
         if model == 0xFFFE {
-            wr::<u8>(get_first_object(self.car_nodes().at(5).read()), 2, 0);
+            wr::<u8>(get_first_object(self.car_nodes().at(5).read().into()), 2, 0);
             if self.model_index().read() == 0xFFFE {
                 let mut m1 = [0u32; 18];
                 let mut m2 = [0u32; 18];
@@ -884,8 +884,8 @@ impl Automobile {
                 let p2 = GPtr::<u32>::from_raw(m2.as_mut_ptr()).cast::<u8>();
                 wr::<u32>(p1, 0x40, 0);
                 wr::<u32>(p1, 0x44, 0);
-                matrix_attach(p1, self.car_nodes().at(2).read().byte_add(0x10), 0);
-                matrix_ctor_rw(p2, self.car_nodes().at(5).read().byte_add(0x10), 0);
+                matrix_attach(p1, self.car_nodes().at(2).get().modelling().ptr(), 0);
+                matrix_ctor_rw(p2, self.car_nodes().at(5).get().modelling().ptr(), 0);
                 let px = f32_of(x(rd::<f32>(p2, 0x30)).fadd_m(ONE_TENTH.get()));
                 matrix_set_translate(p1, f32::from_bits(px.to_bits()), f32::from_bits(0), f32::from_bits(rd::<u32>(p2, 0x38)));
                 matrix_update_rw(p1);

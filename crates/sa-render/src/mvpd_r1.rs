@@ -234,9 +234,9 @@ impl RealTimeShadow {
            route = "L2", hazards = "none")]
     pub fn get_shadow_rw_texture(self) -> GPtr<u8> {
         if self.blurred().read_raw() != 0 {
-            self.blur_camera().rw_render_texture().read()
+            self.blur_camera().rw_render_texture().read().into()
         } else {
-            self.camera().rw_render_texture().read()
+            self.camera().rw_render_texture().read().into()
         }
     }
 }
@@ -497,9 +497,9 @@ impl RealTimeShadow {
             draw_blurry_raster2_o(g::<u8>(0xC4039C), r);
         }
         if self.blurred().read_raw() != 0 {
-            self.blur_camera().rw_render_texture().read()
+            self.blur_camera().rw_render_texture().read().into()
         } else {
-            self.camera().rw_render_texture().read()
+            self.camera().rw_render_texture().read().into()
         }
     }
 }
@@ -760,13 +760,13 @@ fn sector_bounds_ok(e: Entity, a: &[u32; 20]) -> bool {
     let col = mi.col_model().read();
     let pos = GPtr::<u8>::from_addr(a[6] as usize);
     let lo = x(rd::<f32>(pos, 8)).fsub_m(f(15));
-    let hi = x(rd::<f32>(col, 0x14)).fadd_m(rd::<f32>(epos, 8));
+    let hi = x(rd::<f32>(col.into(), 0x14)).fadd_m(rd::<f32>(epos, 8));
     if jne_(hi, lo) {
         return false;
     }
     let m = e.matrix().get();
     let epos = if m.is_null() { e.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
-    !jp(x(rd::<f32>(col, 8)).fadd_m(rd::<f32>(epos, 8)), x(rd::<f32>(pos, 8)), 5)
+    !jp(x(rd::<f32>(col.into(), 8)).fadd_m(rd::<f32>(epos, 8)), x(rd::<f32>(pos, 8)), 5)
 }
 
 use sa_math::fpu::le_or_nan as jne_;

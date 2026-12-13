@@ -7,7 +7,7 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 
 use crate::world::common::{rd, wr};
-use crate::views::ColBox;
+use sa_stream::views::ColBox;
 use sa_core::view::View;
 
 /// `CColBox& CColBox::operator=(const CColBox& other)` (stub 0x40EEC0 `jmp 0x156D230`, thiscall, `ret 4`;

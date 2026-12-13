@@ -9,6 +9,7 @@
 //! original leaves unwritten when a `sscanf` fails stay zero here (the project file is well formed).
 //! The SEH frames of the originals are not needed (nothing between set-up and tear-down throws).
 
+use sa_core::rdata::FORMAT_INT;
 use sa_core::abi::{Fp, HookReg, stack_footprint};
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
@@ -935,15 +936,13 @@ pub use sa_core::bindings::rw_v3d_normalize;
 pub use sa_world::bindings::rw_v3d_transform_vectors;
 
 use sa_math::fpu::x as xf;
-use crate::carplates::MODE_READ;
+use sa_core::rdata::MODE_READ;
 use crate::waterlevel::SIN_TABLE;
 use crate::views::{FxEmitterBp, FxInfoManager, FxManager, FxPrimBp, FxSystemBp};
 use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `"%d"` (0x859508).
-    pub static FORMAT_INT @ 0x859508: [u8; 3] = *b"%d\0";
     pub static STR_NULL @ 0x859E24: [u8; 5] = *b"NULL\0";
     /// `"%s"` (0x85C714).
     pub static FORMAT_STRING @ 0x85C714: [u8; 3] = *b"%s\0";

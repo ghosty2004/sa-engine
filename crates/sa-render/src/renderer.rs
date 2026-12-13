@@ -758,7 +758,7 @@ fn mark_model_offscreen(mi: BaseModelInfo) {
 pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time_in_range: u8) -> i32 {
     let lod = Entity::from(rd::<GPtr<u8>>(e.into(), 0x30));
     let col = mi.col_model().read();
-    let a = x(rd::<f32>(col, 0x24)).fadd_m(FADE_OFFSET.get());
+    let a = x(rd::<f32>(col.into(), 0x24)).fadd_m(FADE_OFFSET.get());
     let mi_rw = rd::<u32>(mi.into(), 0x1C);
     let mut fade = k(0x41A0_0000); // 20.0
     let b = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read());

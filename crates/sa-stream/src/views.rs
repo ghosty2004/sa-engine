@@ -5,7 +5,274 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+
+sa_core::view!(pub struct MinMaxBox, size 0x18);
+
+impl MinMaxBox {
+    #[inline(always)]
+    pub fn min(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn max(self) -> Vector {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct BoundingBox: MinMaxBox, size 0x18);
+
+impl BoundingBox {
+
+}
+
+sa_core::view!(pub struct Sphere, size 0x10);
+
+impl Sphere {
+    #[inline(always)]
+    pub fn center(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct ColSurface, size 0x4);
+
+impl ColSurface {
+    #[inline(always)]
+    pub fn material(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn piece(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn lighting(self) -> Field<[u8; 1]> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn light(self) -> Field<u8> {
+        self.field(0x3)
+    }
+}
+
+sa_core::view!(pub struct ColSphere: Sphere, size 0x14);
+
+impl ColSphere {
+    #[inline(always)]
+    pub fn surface(self) -> ColSurface {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct ColBox: MinMaxBox, size 0x1c);
+
+impl ColBox {
+    #[inline(always)]
+    pub fn surface(self) -> ColSurface {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct ColLine, size 0x20);
+
+impl ColLine {
+    #[inline(always)]
+    pub fn start(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn start_size(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn end(self) -> Vector {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn end_size(self) -> Field<f32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct ColTriangle, size 0x8);
+
+impl ColTriangle {
+    #[inline(always)]
+    pub fn a(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn c(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn vert_indices(self) -> Array<Field<u16>, 3> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<u8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn light(self) -> Field<[u8; 1]> {
+        self.field(0x7)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct CollisionDataFlags: u8 {
+        const USES_DISKS = 1 << 0;
+        const HAS_FACE_GROUPS = 1 << 1;
+        const HAS_SHADOW_INFO = 1 << 2;
+    }
+}
+sa_core::flags_value!(CollisionDataFlags);
+
+sa_core::view!(pub struct CollisionData, size 0x30);
+
+impl CollisionData {
+    #[inline(always)]
+    pub fn num_spheres(self) -> Field<i16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_boxes(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn num_triangles(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn num_lines(self) -> Field<u8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn spheres(self) -> Field<Option<ColSphere>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn boxes(self) -> Field<Option<ColBox>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn lines(self) -> Field<Option<ColLine>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn disks(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn vertices(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn triangles(self) -> Field<Option<ColTriangle>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn triangle_planes(self) -> Field<GPtr<u8>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn num_shadow_triangles(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn num_shadow_vertices(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn shadow_vertices(self) -> Field<GPtr<u8>> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn shadow_triangles(self) -> Field<Option<ColTriangle>> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<CollisionDataFlags> {
+        self.field(0x7)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct ColModelFlags: u8 {
+        const HAS_COLLISION_VOLUMES = 1 << 0;
+        const IS_SINGLE_COL_DATA_ALLOC = 1 << 1;
+        const IS_ACTIVE = 1 << 2;
+    }
+}
+sa_core::flags_value!(ColModelFlags);
+
+sa_core::view!(pub struct ColModel, size 0x30);
+
+impl ColModel {
+    #[inline(always)]
+    pub fn bound_box(self) -> BoundingBox {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bound_sphere(self) -> Sphere {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn col_slot(self) -> Field<u8> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<ColModelFlags> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn col_data(self) -> Field<Option<CollisionData>> {
+        self.field(0x2c)
+    }
+}
 
 bitflags! {
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -92,7 +359,7 @@ impl BaseModelInfo {
     }
 
     #[inline(always)]
-    pub fn col_model(self) -> Field<GPtr<u8>> {
+    pub fn col_model(self) -> Field<Option<ColModel>> {
         self.field(0x14)
     }
 
@@ -131,6 +398,76 @@ impl ClumpModelInfo {
     }
 }
 
+sa_core::view!(pub struct AtomicModelInfo: BaseModelInfo, size 0x20);
+
+impl AtomicModelInfo {
+
+}
+
+sa_core::view!(pub struct DamageAtomicModelInfo: AtomicModelInfo, size 0x24);
+sa_core::view_upcasts!(DamageAtomicModelInfo => BaseModelInfo);
+
+impl DamageAtomicModelInfo {
+    #[inline(always)]
+    pub fn damaged_atomic(self) -> Field<Option<RpAtomic>> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct LodAtomicModelInfo: AtomicModelInfo, size 0x24);
+sa_core::view_upcasts!(LodAtomicModelInfo => BaseModelInfo);
+
+impl LodAtomicModelInfo {
+    #[inline(always)]
+    pub fn num_children(self) -> Field<i16> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn num_children_rendered(self) -> Field<i16> {
+        self.field(0x22)
+    }
+}
+
+sa_core::view!(pub struct TimeInfo, size 0x4);
+
+impl TimeInfo {
+    #[inline(always)]
+    pub fn time_on(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn time_off(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn other_time_model(self) -> Field<i16> {
+        self.field(0x2)
+    }
+}
+
+sa_core::view!(pub struct TimeModelInfo: AtomicModelInfo, size 0x24);
+sa_core::view_upcasts!(TimeModelInfo => BaseModelInfo);
+
+impl TimeModelInfo {
+    #[inline(always)]
+    pub fn time_info(self) -> TimeInfo {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct LodTimeModelInfo: LodAtomicModelInfo, size 0x28);
+sa_core::view_upcasts!(LodTimeModelInfo => AtomicModelInfo, BaseModelInfo);
+
+impl LodTimeModelInfo {
+    #[inline(always)]
+    pub fn lod_time_info(self) -> TimeInfo {
+        self.field(0x24)
+    }
+}
+
 sa_core::view!(pub struct WeaponModelInfo: ClumpModelInfo, size 0x28);
 sa_core::view_upcasts!(WeaponModelInfo => BaseModelInfo);
 
@@ -138,6 +475,1232 @@ impl WeaponModelInfo {
     #[inline(always)]
     pub fn weapon_type(self) -> Field<i32> {
         self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct PedModelInfo: ClumpModelInfo, size 0x44);
+sa_core::view_upcasts!(PedModelInfo => BaseModelInfo);
+
+impl PedModelInfo {
+    #[inline(always)]
+    pub fn anim_type(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn ped_type(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn stat_type(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn cars_can_drive_mask(self) -> Field<u16> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn ped_flags(self) -> Field<u16> {
+        self.field(0x32)
+    }
+
+    #[inline(always)]
+    pub fn hit_col_model(self) -> Field<Option<ColModel>> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn radio1(self) -> Field<u8> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn radio2(self) -> Field<u8> {
+        self.field(0x39)
+    }
+
+    #[inline(always)]
+    pub fn race(self) -> Field<u8> {
+        self.field(0x3a)
+    }
+
+    #[inline(always)]
+    pub fn ped_audio_type(self) -> Field<u16> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn voice_min(self) -> Field<u16> {
+        self.field(0x3e)
+    }
+
+    #[inline(always)]
+    pub fn voice_max(self) -> Field<u16> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn voice_id(self) -> Field<u16> {
+        self.field(0x42)
+    }
+}
+
+sa_core::view!(pub struct UpgradePosnDesc, size 0x20);
+
+impl UpgradePosnDesc {
+    #[inline(always)]
+    pub fn position(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn rotation(self) -> Field<[u8; 16]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn parent_component_id(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct VehicleStructure, size 0x314);
+
+impl VehicleStructure {
+    #[inline(always)]
+    pub fn av_dummy_pos(self) -> Array<Vector, 15> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn upgrades(self) -> Array<UpgradePosnDesc, 18> {
+        self.field(0xb4)
+    }
+
+    #[inline(always)]
+    pub fn extras(self) -> Array<Field<Option<RpAtomic>>, 6> {
+        self.field(0x2f4)
+    }
+
+    #[inline(always)]
+    pub fn num_extras(self) -> Field<u8> {
+        self.field(0x30c)
+    }
+
+    #[inline(always)]
+    pub fn mask_components_damagable(self) -> Field<u32> {
+        self.field(0x310)
+    }
+}
+
+sa_core::view!(pub struct VehicleModelInfo: ClumpModelInfo, size 0x308);
+sa_core::view_upcasts!(VehicleModelInfo => BaseModelInfo);
+
+impl VehicleModelInfo {
+    #[inline(always)]
+    pub fn plate_material(self) -> Field<Option<RpMaterial>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn plate_text(self) -> Field<[u8; 9]> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn plate_type(self) -> Field<u8> {
+        self.field(0x31)
+    }
+
+    #[inline(always)]
+    pub fn game_name(self) -> Field<[u8; 8]> {
+        self.field(0x32)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_type(self) -> Field<i32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn wheel_size_front(self) -> Field<f32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn wheel_size_rear(self) -> Field<f32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn wheel_model_index(self) -> Field<i16> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn handling_id(self) -> Field<u16> {
+        self.field(0x4a)
+    }
+
+    #[inline(always)]
+    pub fn num_doors(self) -> Field<u8> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_class(self) -> Field<u8> {
+        self.field(0x4d)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_flags(self) -> Field<u8> {
+        self.field(0x4e)
+    }
+
+    #[inline(always)]
+    pub fn wheel_upgrade_class(self) -> Field<u8> {
+        self.field(0x4f)
+    }
+
+    #[inline(always)]
+    pub fn times_used(self) -> Field<u8> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn field_51(self) -> Field<i8> {
+        self.field(0x51)
+    }
+
+    #[inline(always)]
+    pub fn frq(self) -> Field<u16> {
+        self.field(0x52)
+    }
+
+    #[inline(always)]
+    pub fn extra_comps(self) -> Field<u32> {
+        self.field(0x54)
+    }
+
+    #[inline(always)]
+    pub fn bike_steer_angle(self) -> Field<f32> {
+        self.field(0x58)
+    }
+
+    #[inline(always)]
+    pub fn vehicle_struct(self) -> Field<Option<VehicleStructure>> {
+        self.field(0x5c)
+    }
+
+    #[inline(always)]
+    pub fn field_60(self) -> Field<[u8; 464]> {
+        self.field(0x60)
+    }
+
+    #[inline(always)]
+    pub fn dirt_materials(self) -> Array<Field<Option<RpMaterial>>, 32> {
+        self.field(0x230)
+    }
+
+    #[inline(always)]
+    pub fn primary_colors(self) -> Array<Field<u8>, 8> {
+        self.field(0x2b0)
+    }
+
+    #[inline(always)]
+    pub fn secondary_colors(self) -> Array<Field<u8>, 8> {
+        self.field(0x2b8)
+    }
+
+    #[inline(always)]
+    pub fn tertiary_colors(self) -> Array<Field<u8>, 8> {
+        self.field(0x2c0)
+    }
+
+    #[inline(always)]
+    pub fn quaternary_colors(self) -> Array<Field<u8>, 8> {
+        self.field(0x2c8)
+    }
+
+    #[inline(always)]
+    pub fn num_color_variations(self) -> Field<u8> {
+        self.field(0x2d0)
+    }
+
+    #[inline(always)]
+    pub fn last_color_variation(self) -> Field<u8> {
+        self.field(0x2d1)
+    }
+
+    #[inline(always)]
+    pub fn current_primary_color(self) -> Field<u8> {
+        self.field(0x2d2)
+    }
+
+    #[inline(always)]
+    pub fn current_secondary_color(self) -> Field<u8> {
+        self.field(0x2d3)
+    }
+
+    #[inline(always)]
+    pub fn current_tertiary_color(self) -> Field<u8> {
+        self.field(0x2d4)
+    }
+
+    #[inline(always)]
+    pub fn current_quaternary_color(self) -> Field<u8> {
+        self.field(0x2d5)
+    }
+
+    #[inline(always)]
+    pub fn upgrades(self) -> Array<Field<i16>, 18> {
+        self.field(0x2d6)
+    }
+
+    #[inline(always)]
+    pub fn remap_txds(self) -> Array<Field<i16>, 4> {
+        self.field(0x2fa)
+    }
+
+    #[inline(always)]
+    pub fn anim_block(self) -> Field<GPtr<u8>> {
+        self.field(0x304)
+    }
+
+    #[inline(always)]
+    pub fn block_file_name(self) -> Field<GPtr<u8>> {
+        self.field(0x304)
+    }
+
+    #[inline(always)]
+    pub fn anim_block_index(self) -> Field<u32> {
+        self.field(0x304)
+    }
+}
+
+sa_core::view!(pub struct LinkedUpgradeList, size 0x7c);
+
+impl LinkedUpgradeList {
+    #[inline(always)]
+    pub fn upgrade1(self) -> Array<Field<i16>, 30> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn upgrade2(self) -> Array<Field<i16>, 30> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn links_count(self) -> Field<u32> {
+        self.field(0x78)
+    }
+}
+
+sa_core::view!(pub struct RwObjectNameIdAssocation, size 0xc);
+
+impl RwObjectNameIdAssocation {
+    #[inline(always)]
+    pub fn name(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn hierarchy_id(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x8)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct FileCarGeneratorFlags: u32 {
+        const FORCE_SPAWN = 1 << 0;
+        const IGNORE_POPULATION_LIMIT = 1 << 1;
+    }
+}
+sa_core::flags_value!(FileCarGeneratorFlags);
+
+sa_core::view!(pub struct FileCarGenerator, size 0x30);
+
+impl FileCarGenerator {
+    #[inline(always)]
+    pub fn posn(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn angle(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn model_id(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn primary_color(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn secondary_color(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<FileCarGeneratorFlags> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn alarm_chance(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn door_lock_chance(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn min_delay(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn max_delay(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct FileObjectInstanceFlags: u32 {
+        const REDUNDANT_STREAM = 1 << 8;
+        const DONT_STREAM = 1 << 9;
+        const UNDERWATER = 1 << 10;
+        const TUNNEL = 1 << 11;
+        const TUNNEL_TRANSITION = 1 << 12;
+    }
+}
+sa_core::flags_value!(FileObjectInstanceFlags);
+
+sa_core::view!(pub struct FileObjectInstance, size 0x28);
+
+impl FileObjectInstance {
+    #[inline(always)]
+    pub fn position(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn rotation(self) -> Field<[u8; 16]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn model_id(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn instance_type(self) -> Field<FileObjectInstanceFlags> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn lod_instance_index(self) -> Field<i32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn area_code(self) -> Bits<u32, 0, 8> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn reserved(self) -> Bits<u32, 13, 19> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct StuntJump, size 0x44);
+
+impl StuntJump {
+    #[inline(always)]
+    pub fn start(self) -> BoundingBox {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn end(self) -> BoundingBox {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn camera(self) -> Vector {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn reward(self) -> Field<i32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn done(self) -> Field<bool> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn found(self) -> Field<bool> {
+        self.field(0x41)
+    }
+}
+
+sa_core::view!(pub struct ColFileInfo, size 0x8);
+
+impl ColFileInfo {
+    #[inline(always)]
+    pub fn fourcc(self) -> Field<[u8; 4]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct ColFileHeader, size 0x20);
+
+impl ColFileHeader {
+    #[inline(always)]
+    pub fn info(self) -> ColFileInfo {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn model_name(self) -> Field<[u8; 22]> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn model_id(self) -> Field<u16> {
+        self.field(0x1e)
+    }
+}
+
+sa_core::view!(pub struct ColFileSurface, size 0x4);
+
+impl ColFileSurface {
+    #[inline(always)]
+    pub fn material(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn flag(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn brightness(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn light(self) -> Field<[u8; 1]> {
+        self.field(0x3)
+    }
+}
+
+sa_core::view!(pub struct ColFileBox: MinMaxBox, size 0x1c);
+
+impl ColFileBox {
+    #[inline(always)]
+    pub fn surface(self) -> ColFileSurface {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct ColFileSphereV1, size 0x14);
+
+impl ColFileSphereV1 {
+    #[inline(always)]
+    pub fn radius(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn center(self) -> Vector {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn surface(self) -> ColFileSurface {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct ColFileFaceV1, size 0x10);
+
+impl ColFileFaceV1 {
+    #[inline(always)]
+    pub fn a(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn c(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn surface(self) -> ColFileSurface {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct ColFileFace, size 0x8);
+
+impl ColFileFace {
+    #[inline(always)]
+    pub fn a(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn b(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn c(self) -> Field<u16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn material(self) -> Field<u8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn light(self) -> Field<u8> {
+        self.field(0x7)
+    }
+}
+
+sa_core::view!(pub struct ColFileBounds, size 0x28);
+
+impl ColFileBounds {
+    #[inline(always)]
+    pub fn bounding_box(self) -> BoundingBox {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn sphere(self) -> Sphere {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct ColFileHeaderV2, size 0x4c);
+
+impl ColFileHeaderV2 {
+    #[inline(always)]
+    pub fn bounds(self) -> ColFileBounds {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_spheres(self) -> Field<u16> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn num_boxes(self) -> Field<u16> {
+        self.field(0x2a)
+    }
+
+    #[inline(always)]
+    pub fn num_faces(self) -> Field<u16> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn num_lines(self) -> Field<u8> {
+        self.field(0x2e)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn off_spheres(self) -> Field<u32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn off_boxes(self) -> Field<u32> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
+    pub fn off_lines(self) -> Field<u32> {
+        self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn off_verts(self) -> Field<u32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn off_faces(self) -> Field<u32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn off_planes(self) -> Field<u32> {
+        self.field(0x48)
+    }
+}
+
+sa_core::view!(pub struct ColFileHeaderV3: ColFileHeaderV2, size 0x58);
+
+impl ColFileHeaderV3 {
+    #[inline(always)]
+    pub fn num_shadow_faces(self) -> Field<u32> {
+        self.field(0x4c)
+    }
+
+    #[inline(always)]
+    pub fn off_shadow_verts(self) -> Field<u32> {
+        self.field(0x50)
+    }
+
+    #[inline(always)]
+    pub fn off_shadow_faces(self) -> Field<u32> {
+        self.field(0x54)
+    }
+}
+
+sa_core::view!(pub struct C2dEffectBase, size 0x10);
+
+impl C2dEffectBase {
+    #[inline(always)]
+    pub fn pos(self) -> Vector {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn type_(self) -> Field<u8> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct C2dEffect: C2dEffectBase, size 0x40);
+
+impl C2dEffect {
+    #[inline(always)]
+    pub fn light(self) -> EffectLight {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn particle(self) -> EffectParticle {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn ped_attractor(self) -> EffectPedAttractor {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn en_ex(self) -> EffectEnEx {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn roadsign(self) -> EffectRoadsign {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn slot_machine_index(self) -> EffectSlotMachineWheel {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn cover_point(self) -> EffectCoverPoint {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn escalator(self) -> EffectEscalator {
+        self.field(0x10)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct EffectLightFlags: u16 {
+        const CHECK_OBSTACLES = 1 << 0;
+        const WITHOUT_CORONA = 1 << 3;
+        const ONLY_LONG_DISTANCE = 1 << 4;
+        const AT_DAY = 1 << 5;
+        const AT_NIGHT = 1 << 6;
+        const BLINKING1 = 1 << 7;
+        const ONLY_FROM_BELOW = 1 << 8;
+        const BLINKING2 = 1 << 9;
+        const UPDATE_HEIGHT_ABOVE_GROUND = 1 << 10;
+        const CHECK_DIRECTION = 1 << 11;
+        const BLINKING3 = 1 << 12;
+    }
+}
+sa_core::flags_value!(EffectLightFlags);
+
+sa_core::view!(pub struct EffectLight, size 0x30);
+
+impl EffectLight {
+    #[inline(always)]
+    pub fn color(self) -> RwRgba {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn corona_far_clip(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn pointlight_range(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn corona_size(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn shadow_size(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<EffectLightFlags> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn corona_flash_type(self) -> Field<u8> {
+        self.field(0x16)
+    }
+
+    #[inline(always)]
+    pub fn corona_enable_reflection(self) -> Field<bool> {
+        self.field(0x17)
+    }
+
+    #[inline(always)]
+    pub fn corona_flare_type(self) -> Field<u8> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn shadow_color_multiplier(self) -> Field<u8> {
+        self.field(0x19)
+    }
+
+    #[inline(always)]
+    pub fn shadow_z_distance(self) -> Field<i8> {
+        self.field(0x1a)
+    }
+
+    #[inline(always)]
+    pub fn offset_x(self) -> Field<i8> {
+        self.field(0x1b)
+    }
+
+    #[inline(always)]
+    pub fn offset_y(self) -> Field<i8> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn offset_z(self) -> Field<i8> {
+        self.field(0x1d)
+    }
+
+    #[inline(always)]
+    pub fn corona_tex(self) -> Field<Option<RwTexture>> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn shadow_tex(self) -> Field<Option<RwTexture>> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn field_38(self) -> Field<i32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn field_3_c(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn fog_type(self) -> Bits<u16, 1, 2> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct EffectParticle, size 0x18);
+
+impl EffectParticle {
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 24]> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct EffectPedAttractor, size 0x30);
+
+impl EffectPedAttractor {
+    #[inline(always)]
+    pub fn queue_dir(self) -> RwV3d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn use_dir(self) -> RwV3d {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn forward_dir(self) -> RwV3d {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn attractor_type(self) -> Field<u8> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn ped_existing_probability(self) -> Field<u8> {
+        self.field(0x25)
+    }
+
+    #[inline(always)]
+    pub fn field_36(self) -> Field<u8> {
+        self.field(0x26)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u8> {
+        self.field(0x27)
+    }
+
+    #[inline(always)]
+    pub fn script_name(self) -> Field<[u8; 8]> {
+        self.field(0x28)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct EffectEnExFlags: u8 {
+        const UNKN0X1 = 1 << 0;
+        const UNKN0X2 = 1 << 1;
+        const TIMED_EFFECT = 1 << 2;
+    }
+}
+sa_core::flags_value!(EffectEnExFlags);
+
+sa_core::view!(pub struct EffectEnEx, size 0x2c);
+
+impl EffectEnEx {
+    #[inline(always)]
+    pub fn enter_angle(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn radius(self) -> RwV2d {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn exit_posn(self) -> RwV3d {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn exit_angle(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn interior_id(self) -> Field<u16> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn flags1(self) -> Field<u8> {
+        self.field(0x1e)
+    }
+
+    #[inline(always)]
+    pub fn sky_color(self) -> Field<u8> {
+        self.field(0x1f)
+    }
+
+    #[inline(always)]
+    pub fn interior_name(self) -> Field<[u8; 8]> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn time_on(self) -> Field<u8> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn time_off(self) -> Field<u8> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn flags2(self) -> Field<EffectEnExFlags> {
+        self.field(0x2a)
+    }
+}
+
+sa_core::view!(pub struct EffectRoadsign, size 0x20);
+
+impl EffectRoadsign {
+    #[inline(always)]
+    pub fn size(self) -> RwV2d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn rotation(self) -> RwV3d {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<[u8; 2]> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn text(self) -> Field<GPtr<u8>> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn atomic(self) -> Field<Option<RpAtomic>> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct EffectSlotMachineWheel, size 0x4);
+
+impl EffectSlotMachineWheel {
+    #[inline(always)]
+    pub fn id(self) -> Field<i32> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct EffectCoverPoint, size 0xc);
+
+impl EffectCoverPoint {
+    #[inline(always)]
+    pub fn dir_of_cover(self) -> RwV2d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn usage(self) -> Field<[u8; 1]> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct EffectEscalator, size 0x28);
+
+impl EffectEscalator {
+    #[inline(always)]
+    pub fn bottom(self) -> RwV3d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn top(self) -> RwV3d {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn end(self) -> RwV3d {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn direction(self) -> Field<u8> {
+        self.field(0x24)
+    }
+}
+
+sa_core::view!(pub struct EffectInterior, size 0x24);
+
+impl EffectInterior {
+    #[inline(always)]
+    pub fn type_(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn group_id(self) -> Field<i8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn width(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn depth(self) -> Field<u8> {
+        self.field(0x3)
+    }
+
+    #[inline(always)]
+    pub fn height(self) -> Field<u8> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn door(self) -> Field<i8> {
+        self.field(0x5)
+    }
+
+    #[inline(always)]
+    pub fn door_start(self) -> Field<i8> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn door_end(self) -> Field<i8> {
+        self.field(0x7)
+    }
+
+    #[inline(always)]
+    pub fn r_door_start(self) -> Field<i8> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn r_door_end(self) -> Field<i8> {
+        self.field(0x9)
+    }
+
+    #[inline(always)]
+    pub fn door_start_a(self) -> Field<i8> {
+        self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn door_end_b(self) -> Field<i8> {
+        self.field(0xb)
+    }
+
+    #[inline(always)]
+    pub fn window_start(self) -> Field<i8> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn window_end(self) -> Field<i8> {
+        self.field(0xd)
+    }
+
+    #[inline(always)]
+    pub fn r_window_start(self) -> Field<i8> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn r_window_end(self) -> Field<i8> {
+        self.field(0xf)
+    }
+
+    #[inline(always)]
+    pub fn window_start_10(self) -> Field<i8> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn window_end_11(self) -> Field<i8> {
+        self.field(0x11)
+    }
+
+    #[inline(always)]
+    pub fn no_go_left(self) -> Array<Field<i8>, 3> {
+        self.field(0x12)
+    }
+
+    #[inline(always)]
+    pub fn no_go_bottom(self) -> Array<Field<i8>, 3> {
+        self.field(0x15)
+    }
+
+    #[inline(always)]
+    pub fn no_go_width(self) -> Array<Field<i8>, 3> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn no_go_depth(self) -> Array<Field<i8>, 3> {
+        self.field(0x1b)
+    }
+
+    #[inline(always)]
+    pub fn seed(self) -> Field<u8> {
+        self.field(0x1e)
+    }
+
+    #[inline(always)]
+    pub fn status(self) -> Field<u8> {
+        self.field(0x1f)
+    }
+
+    #[inline(always)]
+    pub fn rot(self) -> Field<f32> {
+        self.field(0x20)
     }
 }
 
@@ -207,5 +1770,154 @@ impl IplDef {
     #[inline(always)]
     pub fn is_large(self) -> Field<i8> {
         self.field(0x31)
+    }
+}
+
+sa_core::view!(pub struct ColDef, size 0x2c);
+
+impl ColDef {
+    #[inline(always)]
+    pub fn area(self) -> Rect {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 18]> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn model_id_start(self) -> Field<i16> {
+        self.field(0x22)
+    }
+
+    #[inline(always)]
+    pub fn model_id_end(self) -> Field<i16> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn ref_count(self) -> Field<u16> {
+        self.field(0x26)
+    }
+
+    #[inline(always)]
+    pub fn active(self) -> Field<bool> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn collision_is_required(self) -> Field<bool> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn procedural(self) -> Field<bool> {
+        self.field(0x2a)
+    }
+
+    #[inline(always)]
+    pub fn interior(self) -> Field<bool> {
+        self.field(0x2b)
+    }
+}
+
+sa_core::view!(pub struct TxdDef, size 0xc);
+
+impl TxdDef {
+    #[inline(always)]
+    pub fn rw_dictionary(self) -> Field<Option<RwTexDictionary>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn refs_count(self) -> Field<i16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn parent_index(self) -> Field<i16> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn hash(self) -> Field<u32> {
+        self.field(0x8)
+    }
+}
+
+bitflags! {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct StreamingInfoFlags: u8 {
+        const UNKN0X1 = 1 << 0;
+        const IS_GAME_REQUIRED = 1 << 1;
+        const IS_MISSION_REQUIRED = 1 << 2;
+        const KEEP_IN_MEMORY = 1 << 3;
+        const IS_PRIORITY_REQUEST = 1 << 4;
+        const IS_LOADING_SCENE = 1 << 5;
+    }
+}
+sa_core::flags_value!(StreamingInfoFlags);
+
+sa_core::view!(pub struct StreamingInfo, size 0x14);
+
+impl StreamingInfo {
+    #[inline(always)]
+    pub fn next_index(self) -> Field<i16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn prev_index(self) -> Field<i16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn next_index_on_cd(self) -> Field<i16> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<StreamingInfoFlags> {
+        self.field(0x6)
+    }
+
+    #[inline(always)]
+    pub fn img_id(self) -> Field<[u8; 1]> {
+        self.field(0x7)
+    }
+
+    #[inline(always)]
+    pub fn cd_offset(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn cd_size(self) -> Field<[u8; 4]> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn load_state(self) -> Field<u8> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct StreamingFileDesc, size 0x30);
+
+impl StreamingFileDesc {
+    #[inline(always)]
+    pub fn name(self) -> Field<[u8; 40]> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn is_not_player_img(self) -> Field<bool> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn stream_handle(self) -> Field<u32> {
+        self.field(0x2c)
     }
 }

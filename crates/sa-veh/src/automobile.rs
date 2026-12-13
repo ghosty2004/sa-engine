@@ -5,6 +5,7 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
+use sa_core::view::View;
 use sa_math::x87::X87;
 use sa_world::views::HandlingFlags;
 
@@ -132,7 +133,7 @@ impl Automobile {
     /// No range check.
     #[hook(addr = 0x6A2250, conv = thiscall, name = "CAutomobile::IsComponentPresent", expect = "8B 44 24 04 8B 94 81 48 06 00 00", this = "CAutomobile")]
     pub fn is_component_present(self, component: i32) -> u8 {
-        b(!self.car_nodes().at(component as usize).read().is_null())
+        b(!self.car_nodes().at(component as usize).read().is_none())
     }
 
     #[hook(addr = 0x6A29A0, conv = thiscall, name = "CAutomobile::ReduceHornCounter", expect = "8B 81 14 05 00 00", this = "CAutomobile")]
@@ -352,7 +353,7 @@ impl Automobile {
         let nodes = self.car_nodes();
         let wheel = |i: isize, node: usize, rear: bool, piece: u32| {
             // the frame's modelling matrix
-            matrix_attach(mp, nodes.at(node).read().byte_add(0x10), 0);
+            matrix_attach(mp, nodes.at(node).get().modelling().ptr(), 0);
             let size = if rear { info.wheel_size_rear() } else { info.wheel_size_front() };
             let radius = x(size.read()).fmul_m(HALF.get()).to_f32();
             col_sphere_set(spheres.byte_add(0x14 * i), radius.to_bits(), mp.byte_add(0x30).cast(), SURFACE_RUBBER, piece, 0xFF);
@@ -361,7 +362,7 @@ impl Automobile {
         wheel(1, CAR_WHEEL_LB, true, 0xF);
         wheel(2, CAR_WHEEL_RF, false, 0xE);
         wheel(3, CAR_WHEEL_RB, true, 0x10);
-        if !nodes.at(CAR_WHEEL_LM).read().is_null() && !nodes.at(CAR_WHEEL_RM).read().is_null() {
+        if !nodes.at(CAR_WHEEL_LM).read().is_none() && !nodes.at(CAR_WHEEL_RM).read().is_none() {
             wheel(4, CAR_WHEEL_LM, true, 0xF);
             wheel(5, CAR_WHEEL_RM, true, 0x10);
             wr::<u16>(col_data, 0, 6);

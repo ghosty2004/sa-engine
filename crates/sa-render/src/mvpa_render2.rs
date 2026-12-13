@@ -248,9 +248,9 @@ impl ShadowCamera {
             rw_raster_destroy(raster);
         }
         let tex = self.rw_render_texture().read();
-        if !tex.is_null() {
-            rw_texture_set_raster(tex, GPtr::NULL);
-            rw_texture_destroy(self.rw_render_texture().read());
+        if !tex.is_none() {
+            rw_texture_set_raster(tex.into(), GPtr::NULL);
+            rw_texture_destroy(self.rw_render_texture().read().into());
             wr::<u32>(self.into(), 4, 0);
         }
         rw_camera_destroy(self.rw_camera().read());
@@ -440,12 +440,12 @@ impl ShadowCamera {
             }
             wr::<GPtr<u8>>(self.rw_camera().read(), 0x60, raster);
             let tex = rw_texture_create(raster);
-            self.rw_render_texture().write(tex);
+            self.rw_render_texture().set_raw(tex);
             if tex.is_null() {
                 break 'b false;
             }
             wr::<u8>(tex, 0x51, 0x33);
-            wr::<u8>(self.rw_render_texture().read(), 0x50, 2);
+            wr::<u8>(self.rw_render_texture().read().into(), 0x50, 2);
             rw_camera_set_projection(self.rw_camera().read(), 2);
             true
         };

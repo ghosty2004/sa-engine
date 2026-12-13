@@ -94,7 +94,7 @@ pub fn cast_shadow_entity_xyz(
     }
     let cam = get_shadow_camera(rt);
     let mi = BaseModelInfo::from(g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (e.model_index().read() as i16) as isize as usize).read());
-    let cm = mi.col_model().read();
+    let cm: GPtr<u8> = mi.col_model().read().into();
     let cd = rd::<GPtr<u8>>(cm, 0x2C);
     if cd.is_null() {
         return;

@@ -6288,6 +6288,10 @@ CVehicleModelInfo,m_anRemapTxds,remap_txds,0x2fa,8,"struct std::array<short, 4>"
 CVehicleModelInfo,m_pAnimBlock,anim_block,0x304,4,CAnimBlock *,,,CClumpModelInfo,
 CVehicleModelInfo,m_animBlockFileName,block_file_name,0x304,4,char *,,,CClumpModelInfo,
 CVehicleModelInfo,m_nAnimBlockIndex,anim_block_index,0x304,4,uint32,,,CClumpModelInfo,
+CVehicleModelInfo::CLinkedUpgradeList,,,0x0,124,class,,,,
+CVehicleModelInfo::CLinkedUpgradeList,m_anUpgrade1,upgrade1,0x0,60,"struct std::array<short, 30>",,30,,
+CVehicleModelInfo::CLinkedUpgradeList,m_anUpgrade2,upgrade2,0x3c,60,"struct std::array<short, 30>",,30,,
+CVehicleModelInfo::CLinkedUpgradeList,m_nLinksCount,links_count,0x78,4,uint32,,,,
 CVehicleModelInfo::CVehicleStructure,,,0x0,788,class,,,,
 CVehicleModelInfo::CVehicleStructure,m_avDummyPos,av_dummy_pos,0x0,180,"struct std::array<class CVector, 15>",,15,,
 CVehicleModelInfo::CVehicleStructure,m_aUpgrades,upgrades,0xb4,576,"struct std::array<struct UpgradePosnDesc, 18>",,18,,
@@ -6508,6 +6512,55 @@ ColDef,m_bActive,active,0x28,1,_Bool,,,,source/game_sa/Collision/ColStore.h:15
 ColDef,m_bCollisionIsRequired,collision_is_required,0x29,1,_Bool,,,,source/game_sa/Collision/ColStore.h:16
 ColDef,m_bProcedural,procedural,0x2a,1,_Bool,,,,source/game_sa/Collision/ColStore.h:17
 ColDef,m_bInterior,interior,0x2b,1,_Bool,,,,source/game_sa/Collision/ColStore.h:18
+ColHelpers::FileHeader,,ColFileHeader,0x0,32,class,,,,
+ColHelpers::FileHeader,info,info,0x0,8,struct ColHelpers::FileHeader::FileInfo,,,,
+ColHelpers::FileHeader,modelName,model_name,0x8,22,char[22],,22,,
+ColHelpers::FileHeader,modelId,model_id,0x1e,2,uint16,,,,
+ColHelpers::FileHeader::FileInfo,,ColFileInfo,0x0,8,class,,,,
+ColHelpers::FileHeader::FileInfo,fourcc,fourcc,0x0,4,char[4],,4,,
+ColHelpers::FileHeader::FileInfo,size,size,0x4,4,uint32,,,,
+ColHelpers::TBox,,ColFileBox,0x0,28,class,,,CBox,
+ColHelpers::TBox,surface,surface,0x18,4,struct ColHelpers::TSurface,,,CBox,
+ColHelpers::TSurface,,ColFileSurface,0x0,4,class,,,,
+ColHelpers::TSurface,material,material,0x0,1,eSurfaceType,,,,
+ColHelpers::TSurface,flag,flag,0x1,1,uint8,,,,
+ColHelpers::TSurface,brightness,brightness,0x2,1,uint8,,,,
+ColHelpers::TSurface,light,light,0x3,1,struct tColLighting,,,,
+ColHelpers::V1::TFace,,ColFileFaceV1,0x0,16,class,,,,
+ColHelpers::V1::TFace,a,a,0x0,4,uint32,,,,
+ColHelpers::V1::TFace,b,b,0x4,4,uint32,,,,
+ColHelpers::V1::TFace,c,c,0x8,4,uint32,,,,
+ColHelpers::V1::TFace,surface,surface,0xc,4,struct ColHelpers::TSurface,,,,
+ColHelpers::V1::TSphere,,ColFileSphereV1,0x0,20,class,,,,
+ColHelpers::V1::TSphere,radius,radius,0x0,4,float,,,,
+ColHelpers::V1::TSphere,center,center,0x4,12,class CVector,,,,
+ColHelpers::V1::TSphere,surface,surface,0x10,4,struct ColHelpers::TSurface,,,,
+ColHelpers::V2::Header,,ColFileHeaderV2,0x0,76,class,,,,
+ColHelpers::V2::Header,bounds,bounds,0x0,40,struct ColHelpers::V2::TBounds,,,,
+ColHelpers::V2::Header,nSpheres,num_spheres,0x28,2,uint16,,,,
+ColHelpers::V2::Header,nBoxes,num_boxes,0x2a,2,uint16,,,,
+ColHelpers::V2::Header,nFaces,num_faces,0x2c,2,uint16,,,,
+ColHelpers::V2::Header,nLines,num_lines,0x2e,1,uint8,,,,
+ColHelpers::V2::Header,flags,flags,0x30,4,uint32,,,,
+ColHelpers::V2::Header,offSpheres,off_spheres,0x34,4,uint32,,,,
+ColHelpers::V2::Header,offBoxes,off_boxes,0x38,4,uint32,,,,
+ColHelpers::V2::Header,offLines,off_lines,0x3c,4,uint32,,,,
+ColHelpers::V2::Header,offVerts,off_verts,0x40,4,uint32,,,,
+ColHelpers::V2::Header,offFaces,off_faces,0x44,4,uint32,,,,
+ColHelpers::V2::Header,offPlanes,off_planes,0x48,4,uint32,,,,
+ColHelpers::V2::TBounds,,ColFileBounds,0x0,40,class,,,,
+ColHelpers::V2::TBounds,box,bounding_box,0x0,24,class CBoundingBox,,,,
+ColHelpers::V2::TBounds,sphere,sphere,0x18,16,class CSphere,,,,
+ColHelpers::V2::TFace,,ColFileFace,0x0,8,class,,,,
+ColHelpers::V2::TFace,a,a,0x0,2,uint16,,,,
+ColHelpers::V2::TFace,b,b,0x2,2,uint16,,,,
+ColHelpers::V2::TFace,c,c,0x4,2,uint16,,,,
+ColHelpers::V2::TFace,material,material,0x6,1,uint8,,,,
+ColHelpers::V2::TFace,light,light,0x7,1,uint8,,,,
+ColHelpers::V3::Header,,ColFileHeaderV3,0x0,88,class,,,ColHelpers::V2::Header,
+ColHelpers::V3::Header,nShdwFaces,num_shadow_faces,0x4c,4,uint32,,,ColHelpers::V2::Header,
+ColHelpers::V3::Header,offShdwVerts,off_shadow_verts,0x50,4,uint32,,,ColHelpers::V2::Header,
+ColHelpers::V3::Header,offShdwFaces,off_shadow_faces,0x54,4,uint32,,,ColHelpers::V2::Header,
 CompressedBox,,CompressedBox,0x0,12,class,,,,source/game_sa/CompressedBox.h:6
 CompressedBox,m_vecMin,min,0x0,6,"struct FixedVector<short, 8.000000e+00>",,,,source/game_sa/CompressedBox.h:8
 CompressedBox,m_vecMax,max,0x6,6,"struct FixedVector<short, 8.000000e+00>",,,,source/game_sa/CompressedBox.h:8
@@ -7130,24 +7183,118 @@ RenderInfo_t,m_SmokeColor,smoke_color,0x88,16,struct RwRGBAReal,,,,source/game_s
 RenderInfo_t,m_SmokeBrightness,smoke_brightness,0x98,4,float,,,,source/game_sa/Fx/RenderInfo.h:44
 RenderInfo_t,m_SmokeSize,smoke_size,0x9c,4,float,,,,source/game_sa/Fx/RenderInfo.h:45
 RenderInfo_t,m_SmokeLife,smoke_life,0xa0,4,float,,,,source/game_sa/Fx/RenderInfo.h:46
+RpAtomic,,RpAtomic,0x0,112,class,,,,source/game_sa/RenderWare/rw/rpworld.h:1580
+RpAtomic,object,object,0x0,20,struct RwObjectHasFrame,,,,source/game_sa/RenderWare/rw/rpworld.h:1582
+RpAtomic,repEntry,rep_entry,0x14,4,RwResEntry *,,,,source/game_sa/RenderWare/rw/rpworld.h:1585
+RpAtomic,geometry,geometry,0x18,4,RpGeometry *,,,,source/game_sa/RenderWare/rw/rpworld.h:1588
+RpAtomic,boundingSphere,bounding_sphere,0x1c,16,struct RwSphere,,,,source/game_sa/RenderWare/rw/rpworld.h:1591
+RpAtomic,worldBoundingSphere,world_bounding_sphere,0x2c,16,struct RwSphere,,,,source/game_sa/RenderWare/rw/rpworld.h:1592
+RpAtomic,clump,clump,0x3c,4,RpClump *,,,,source/game_sa/RenderWare/rw/rpworld.h:1595
+RpAtomic,inClumpLink,in_clump_link,0x40,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rpworld.h:1596
+RpAtomic,renderCallBack,render_callback,0x48,4,RpAtomicCallBackRender,,,,source/game_sa/RenderWare/rw/rpworld.h:1599
+RpAtomic,interpolator,interpolator,0x4c,20,struct RpInterpolator,,,,source/game_sa/RenderWare/rw/rpworld.h:1602
+RpAtomic,renderFrame,render_frame,0x60,2,RwUInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:1605
+RpAtomic,pad,pad,0x62,2,RwUInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:1606
+RpAtomic,llWorldSectorsInAtomic,ll_world_sectors_in_atomic,0x64,8,struct RwLinkList,,,,source/game_sa/RenderWare/rw/rpworld.h:1609
+RpAtomic,pipeline,pipeline,0x6c,4,RxPipeline *,,,,source/game_sa/RenderWare/rw/rpworld.h:1612
+RpClump,,RpClump,0x0,44,class,,,,source/game_sa/RenderWare/rw/rpworld.h:1542
+RpClump,object,object,0x0,8,struct RwObject,,,,source/game_sa/RenderWare/rw/rpworld.h:1544
+RpClump,atomicList,atomic_list,0x8,8,struct RwLinkList,,,,source/game_sa/RenderWare/rw/rpworld.h:1547
+RpClump,lightList,light_list,0x10,8,struct RwLinkList,,,,source/game_sa/RenderWare/rw/rpworld.h:1550
+RpClump,cameraList,camera_list,0x18,8,struct RwLinkList,,,,source/game_sa/RenderWare/rw/rpworld.h:1551
+RpClump,inWorldLink,in_world_link,0x20,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rpworld.h:1554
+RpClump,callback,callback,0x28,4,RpClumpCallBack,,,,source/game_sa/RenderWare/rw/rpworld.h:1557
+RpGeometry,,RpGeometry,0x0,96,class,,,,source/game_sa/RenderWare/rw/rpworld.h:843
+RpGeometry,object,object,0x0,8,struct RwObject,,,,source/game_sa/RenderWare/rw/rpworld.h:845
+RpGeometry,flags,flags,0x8,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:847
+RpGeometry,lockedSinceLastInst,locked_since_last_inst,0xc,2,RwUInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:849
+RpGeometry,refCount,ref_count,0xe,2,RwInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:850
+RpGeometry,numTriangles,num_triangles,0x10,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:852
+RpGeometry,numVertices,num_vertices,0x14,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:853
+RpGeometry,numMorphTargets,num_morph_targets,0x18,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:854
+RpGeometry,numTexCoordSets,num_tex_coord_sets,0x1c,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:855
+RpGeometry,matList,material_list,0x20,12,struct RpMaterialList,,,,source/game_sa/RenderWare/rw/rpworld.h:857
+RpGeometry,triangles,triangles,0x2c,4,RpTriangle *,,,,source/game_sa/RenderWare/rw/rpworld.h:859
+RpGeometry,preLitLum,pre_lit_lum,0x30,4,RwRGBA *,,,,source/game_sa/RenderWare/rw/rpworld.h:861
+RpGeometry,texCoords,tex_coords,0x34,32,RwTexCoords *[8],,8,,source/game_sa/RenderWare/rw/rpworld.h:863
+RpGeometry,mesh,mesh,0x54,4,RpMeshHeader *,,,,source/game_sa/RenderWare/rw/rpworld.h:865
+RpGeometry,repEntry,rep_entry,0x58,4,RwResEntry *,,,,source/game_sa/RenderWare/rw/rpworld.h:867
+RpGeometry,morphTarget,morph_target,0x5c,4,RpMorphTarget *,,,,source/game_sa/RenderWare/rw/rpworld.h:869
 RpHAnimBlendInterpFrame,,RpHAnimBlendInterpFrame,0x0,28,class,,,,source/game_sa/RpHAnimBlendInterpFrame.h:11
 RpHAnimBlendInterpFrame,q,q,0x0,16,struct RtQuat,,,,source/game_sa/RpHAnimBlendInterpFrame.h:12
 RpHAnimBlendInterpFrame,t,t,0x10,12,class CVector,,,,source/game_sa/RpHAnimBlendInterpFrame.h:13
+RpInterpolator,,RpInterpolator,0x0,20,class,,,,source/game_sa/RenderWare/rw/rpworld.h:1496
+RpInterpolator,flags,flags,0x0,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:1498
+RpInterpolator,startMorphTarget,start_morph_target,0x4,2,RwInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:1499
+RpInterpolator,endMorphTarget,end_morph_target,0x6,2,RwInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:1500
+RpInterpolator,time,time,0x8,4,RwReal,,,,source/game_sa/RenderWare/rw/rpworld.h:1501
+RpInterpolator,recipTime,recip_time,0xc,4,RwReal,,,,source/game_sa/RenderWare/rw/rpworld.h:1502
+RpInterpolator,position,position,0x10,4,RwReal,,,,source/game_sa/RenderWare/rw/rpworld.h:1503
+RpMaterial,,RpMaterial,0x0,28,class,,,,source/game_sa/RenderWare/rw/rpworld.h:196
+RpMaterial,texture,texture,0x0,4,RwTexture *,,,,source/game_sa/RenderWare/rw/rpworld.h:198
+RpMaterial,color,color,0x4,4,struct RwRGBA,,,,source/game_sa/RenderWare/rw/rpworld.h:199
+RpMaterial,pipeline,pipeline,0x8,4,RxPipeline *,,,,source/game_sa/RenderWare/rw/rpworld.h:200
+RpMaterial,surfaceProps,surface_props,0xc,12,struct RwSurfaceProperties,,,,source/game_sa/RenderWare/rw/rpworld.h:201
+RpMaterial,refCount,ref_count,0x18,2,RwInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:202
+RpMaterial,pad,pad,0x1a,2,RwInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:203
+RpMaterialList,,RpMaterialList,0x0,12,class,,,,source/game_sa/RenderWare/rw/rpworld.h:285
+RpMaterialList,materials,materials,0x0,4,RpMaterial **,,,,source/game_sa/RenderWare/rw/rpworld.h:287
+RpMaterialList,numMaterials,num_materials,0x4,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:288
+RpMaterialList,space,space,0x8,4,RwInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:289
+RpMesh,,RpMesh,0x0,12,class,,,,source/game_sa/RenderWare/rw/rpworld.h:451
+RpMesh,indices,indices,0x0,4,RxVertexIndex *,,,,source/game_sa/RenderWare/rw/rpworld.h:453
+RpMesh,numIndices,num_indices,0x4,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:454
+RpMesh,material,material,0x8,4,RpMaterial *,,,,source/game_sa/RenderWare/rw/rpworld.h:455
+RpMeshHeader,,RpMeshHeader,0x0,16,class,,,,source/game_sa/RenderWare/rw/rpworld.h:464
+RpMeshHeader,flags,flags,0x0,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:466
+RpMeshHeader,numMeshes,num_meshes,0x4,2,RwUInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:467
+RpMeshHeader,serialNum,serial_num,0x6,2,RwUInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:468
+RpMeshHeader,totalIndicesInMesh,total_indices_in_mesh,0x8,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:470
+RpMeshHeader,firstMeshOffset,first_mesh_offset,0xc,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rpworld.h:473
+RpMorphTarget,,RpMorphTarget,0x0,28,class,,,,source/game_sa/RenderWare/rw/rpworld.h:817
+RpMorphTarget,parentGeom,parent_geom,0x0,4,RpGeometry *,,,,source/game_sa/RenderWare/rw/rpworld.h:819
+RpMorphTarget,boundingSphere,bounding_sphere,0x4,16,struct RwSphere,,,,source/game_sa/RenderWare/rw/rpworld.h:820
+RpMorphTarget,verts,verts,0x14,4,RwV3d *,,,,source/game_sa/RenderWare/rw/rpworld.h:821
+RpMorphTarget,normals,normals,0x18,4,RwV3d *,,,,source/game_sa/RenderWare/rw/rpworld.h:822
+RpTriangle,,RpTriangle,0x0,8,class,,,,source/game_sa/RenderWare/rw/rpworld.h:836
+RpTriangle,vertIndex,vert_index,0x0,6,RwUInt16[3],,3,,source/game_sa/RenderWare/rw/rpworld.h:838
+RpTriangle,matIndex,material_index,0x6,2,RwUInt16,,,,source/game_sa/RenderWare/rw/rpworld.h:839
 RtQuat,,RtQuat,0x0,16,class,,,,source/game_sa/RenderWare/rw/rtquat.h:61
 RtQuat,imag,imag,0x0,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rtquat.h:63
 RtQuat,real,real,0xc,4,RwReal,,,,source/game_sa/RenderWare/rw/rtquat.h:64
+RwFrame,,RwFrame,0x0,164,class,,,,source/game_sa/RenderWare/rw/rwcore.h:4188
+RwFrame,object,object,0x0,8,struct RwObject,,,,source/game_sa/RenderWare/rw/rwcore.h:4190
+RwFrame,inDirtyListLink,in_dirty_list_link,0x8,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rwcore.h:4192
+RwFrame,modelling,modelling,0x10,64,struct RwMatrixTag,,,,source/game_sa/RenderWare/rw/rwcore.h:4195
+RwFrame,ltm,ltm,0x50,64,struct RwMatrixTag,,,,source/game_sa/RenderWare/rw/rwcore.h:4196
+RwFrame,objectList,object_list,0x90,8,struct RwLinkList,,,,source/game_sa/RenderWare/rw/rwcore.h:4198
+RwFrame,child,child,0x98,4,struct RwFrame *,,,,source/game_sa/RenderWare/rw/rwcore.h:4200
+RwFrame,next,next,0x9c,4,struct RwFrame *,,,,source/game_sa/RenderWare/rw/rwcore.h:4201
+RwFrame,root,root,0xa0,4,struct RwFrame *,,,,source/game_sa/RenderWare/rw/rwcore.h:4202
 RwLLLink,,RwLlLink,0x0,8,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:1426
 RwLLLink,next,next,0x0,4,RwLLLink *,,,,source/game_sa/RenderWare/rw/rwplcore.h:1428
 RwLLLink,prev,prev,0x4,4,RwLLLink *,,,,source/game_sa/RenderWare/rw/rwplcore.h:1429
-RwMatrixTag,,RwMatrixTag,0x0,64,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:3900
+RwLinkList,,RwLinkList,0x0,8,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:1455
+RwLinkList,link,link,0x0,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rwplcore.h:1457
+RwMatrixTag,,RwMatrix,0x0,64,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:3900
 RwMatrixTag,right,right,0x0,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rwplcore.h:3903
 RwMatrixTag,flags,flags,0xc,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rwplcore.h:3904
 RwMatrixTag,up,up,0x10,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rwplcore.h:3905
 RwMatrixTag,pad1,pad1,0x1c,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rwplcore.h:3906
-RwMatrixTag,at,at,0x20,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rwplcore.h:3907
+RwMatrixTag,at,forward,0x20,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rwplcore.h:3907
 RwMatrixTag,pad2,pad2,0x2c,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rwplcore.h:3908
 RwMatrixTag,pos,pos,0x30,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rwplcore.h:3909
 RwMatrixTag,pad3,pad3,0x3c,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rwplcore.h:3910
+RwObject,,RwObject,0x0,8,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:2085
+RwObject,type,kind,0x0,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwplcore.h:2087
+RwObject,subType,sub_type,0x1,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwplcore.h:2088
+RwObject,flags,flags,0x2,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwplcore.h:2089
+RwObject,privateFlags,private_flags,0x3,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwplcore.h:2090
+RwObject,parent,parent,0x4,4,void *,,,,source/game_sa/RenderWare/rw/rwplcore.h:2091
+RwObjectHasFrame,,RwObjectHasFrame,0x0,20,class,,,,source/game_sa/RenderWare/rw/rwcore.h:4400
+RwObjectHasFrame,object,object,0x0,8,struct RwObject,,,,source/game_sa/RenderWare/rw/rwcore.h:4402
+RwObjectHasFrame,lFrame,frame,0x8,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rwcore.h:4403
+RwObjectHasFrame,sync,sync,0x10,4,RwObjectHasFrameSyncFunction,,,,source/game_sa/RenderWare/rw/rwcore.h:4404
 RwObjectNameIdAssocation,,RwObjectNameIdAssocation,0x0,12,class,,,,source/game_sa/RwObjectNameIdAssocation.h:75
 RwObjectNameIdAssocation,m_pName,name,0x0,4,char *,,,,source/game_sa/RwObjectNameIdAssocation.h:76
 RwObjectNameIdAssocation,m_dwHierarchyId,hierarchy_id,0x4,4,uint32,,,,source/game_sa/RwObjectNameIdAssocation.h:77
@@ -7165,9 +7312,46 @@ RwRGBAReal,red,red,0x0,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:6508
 RwRGBAReal,green,green,0x4,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:6509
 RwRGBAReal,blue,blue,0x8,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:6510
 RwRGBAReal,alpha,alpha,0xc,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:6511
+RwRaster,,RwRaster,0x0,52,class,,,,source/game_sa/RenderWare/rw/rwcore.h:1622
+RwRaster,parent,parent,0x0,4,RwRaster *,,,,source/game_sa/RenderWare/rw/rwcore.h:1624
+RwRaster,cpPixels,cp_pixels,0x4,4,RwUInt8 *,,,,source/game_sa/RenderWare/rw/rwcore.h:1625
+RwRaster,palette,palette,0x8,4,RwUInt8 *,,,,source/game_sa/RenderWare/rw/rwcore.h:1626
+RwRaster,width,width,0xc,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1627
+RwRaster,height,height,0x10,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1627
+RwRaster,depth,depth,0x14,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1627
+RwRaster,stride,stride,0x18,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1628
+RwRaster,nOffsetX,offset_x,0x1c,2,RwInt16,,,,source/game_sa/RenderWare/rw/rwcore.h:1629
+RwRaster,nOffsetY,offset_y,0x1e,2,RwInt16,,,,source/game_sa/RenderWare/rw/rwcore.h:1629
+RwRaster,cType,kind,0x20,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwcore.h:1630
+RwRaster,cFlags,flags,0x21,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwcore.h:1631
+RwRaster,privateFlags,private_flags,0x22,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwcore.h:1632
+RwRaster,cFormat,format,0x23,1,RwUInt8,,,,source/game_sa/RenderWare/rw/rwcore.h:1633
+RwRaster,originalPixels,original_pixels,0x24,4,RwUInt8 *,,,,source/game_sa/RenderWare/rw/rwcore.h:1635
+RwRaster,originalWidth,original_width,0x28,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1636
+RwRaster,originalHeight,original_height,0x2c,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1637
+RwRaster,originalStride,original_stride,0x30,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:1638
+RwSphere,,RwSphere,0x0,16,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:1307
+RwSphere,center,center,0x0,12,struct RwV3d,,,,source/game_sa/RenderWare/rw/rwplcore.h:1309
+RwSphere,radius,radius,0xc,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1310
+RwSurfaceProperties,,RwSurfaceProperties,0x0,12,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:1492
+RwSurfaceProperties,ambient,ambient,0x0,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1494
+RwSurfaceProperties,specular,specular,0x4,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1495
+RwSurfaceProperties,diffuse,diffuse,0x8,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1496
 RwTexCoords,,RwTexCoords,0x0,8,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:1371
 RwTexCoords,u,u,0x0,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1373
 RwTexCoords,v,v,0x4,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1374
+RwTexDictionary,,RwTexDictionary,0x0,24,class,,,,source/game_sa/RenderWare/rw/rwcore.h:2635
+RwTexDictionary,object,object,0x0,8,struct RwObject,,,,source/game_sa/RenderWare/rw/rwcore.h:2637
+RwTexDictionary,texturesInDict,textures_in_dict,0x8,8,struct RwLinkList,,,,source/game_sa/RenderWare/rw/rwcore.h:2638
+RwTexDictionary,lInInstance,in_instance,0x10,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rwcore.h:2639
+RwTexture,,RwTexture,0x0,88,class,,,,source/game_sa/RenderWare/rw/rwcore.h:2657
+RwTexture,raster,raster,0x0,4,RwRaster *,,,,source/game_sa/RenderWare/rw/rwcore.h:2659
+RwTexture,dict,dict,0x4,4,RwTexDictionary *,,,,source/game_sa/RenderWare/rw/rwcore.h:2660
+RwTexture,lInDictionary,in_dictionary,0x8,8,struct RwLLLink,,,,source/game_sa/RenderWare/rw/rwcore.h:2661
+RwTexture,name,name,0x10,32,RwChar[32],,32,,source/game_sa/RenderWare/rw/rwcore.h:2663
+RwTexture,mask,mask,0x30,32,RwChar[32],,32,,source/game_sa/RenderWare/rw/rwcore.h:2664
+RwTexture,filterAddressing,filter_addressing,0x50,4,RwUInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:2667
+RwTexture,refCount,ref_count,0x54,4,RwInt32,,,,source/game_sa/RenderWare/rw/rwcore.h:2669
 RwV2d,,RwV2d,0x0,8,class,,,,source/game_sa/RenderWare/rw/rwplcore.h:1221
 RwV2d,x,x,0x0,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1223
 RwV2d,y,y,0x4,4,RwReal,,,,source/game_sa/RenderWare/rw/rwplcore.h:1224

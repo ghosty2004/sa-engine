@@ -54,7 +54,7 @@ sa_core::globals! {
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn calculate_fading_atomic_alpha(mi: BaseModelInfo, e: Entity, dist: u32) -> i32 {
     let mut range = 20.0f32;
-    let r = x(rd::<f32>(mi.col_model().read(), 0x24)).fadd_m(FADE_OFFSET.get());
+    let r = x(rd::<f32>(mi.col_model().read().into(), 0x24)).fadd_m(FADE_OFFSET.get());
     let lodm = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read()).to_f32();
     let mut a = if x(lodm).fcom(r).test_parity(0x05) { r } else { x(lodm) };
     if (e.lod_index().read() as u32) == 0 {

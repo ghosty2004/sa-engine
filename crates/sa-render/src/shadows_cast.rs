@@ -167,7 +167,7 @@ pub fn cast_shadow_entity_xy(
         }
     }
     let mi = BaseModelInfo::from(g::<GPtr<u8>>(MODEL_INFOS + 4 * i32::from(ent.model_index().read() as i16) as usize).read());
-    let cm = mi.col_model().read();
+    let cm: GPtr<u8> = mi.col_model().read().into();
     let cd = rd::<GPtr<u8>>(cm, 0x2c);
     if cd.is_null() || rd::<u16>(cd, 4) == 0 {
         return;

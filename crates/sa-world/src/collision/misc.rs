@@ -103,7 +103,7 @@ pub fn temp_col_models_shutdown() {
 }
 
 use sa_core::field::pa as temp_model;
-use crate::views::ColBox;
+use sa_stream::views::ColBox;
 use sa_core::view::View;
 
 pub use sa_stream::bindings::col_model_allocate_data as col_model_allocate_data_call;

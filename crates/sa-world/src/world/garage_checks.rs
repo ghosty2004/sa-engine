@@ -14,7 +14,8 @@ use crate::bindings::find_objects_intersecting_cube;
 use crate::bindings::placeable_allocate_matrix as allocate_matrix;
 use crate::bindings::vehicle_can_be_deleted as can_be_deleted;
 use crate::bindings::world_remove;
-use crate::views::{ColModel, Garage};
+use crate::views::Garage;
+use sa_stream::views::ColModel;
 use sa_core::bindings::matrix_mul_vec;
 use sa_stream::bindings::simple_transform_update_matrix as update_matrix;
 orig! {

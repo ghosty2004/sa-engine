@@ -144,7 +144,7 @@ fn set_boot_angle(this: Automobile, angle_off: isize) {
     this.doors().at(1).angle().write(f32::from_bits(rd::<u32>(this.ptr(), angle_off)));
     let mut buf = [0u32; 0x12];
     let m: GPtr<u8> = GPtr::from_raw(&mut buf as *mut [u32; 0x12]).cast();
-    matrix_ctor_rw(m, this.car_nodes().at(17).read().byte_add(0x10), 0);
+    matrix_ctor_rw(m, this.car_nodes().at(17).get().modelling().ptr(), 0);
     // locals [esp+4..]: rot x/y/z (zeroed), the saved position x/y/z; the angle is stored with
     // `fstp [esp + axis*4 + 4]` after x/y were saved and before z is: axis 3/4 overwrite the saved
     // x/y, axis 5 is overwritten by z (axes above 5 hit other stack slots: not modelled, the
@@ -203,7 +203,7 @@ impl Automobile {
         }
         let obj = spawn_flying_component(self.into(), 0x10, 2);
         audio_add_event_entity(self.ptr().byte_add(0x138), 0x5D, obj);
-        set_component_visibility(self.into(), self.car_nodes().at(16).read(), 0);
+        set_component_visibility(self.into(), self.car_nodes().at(16).read().into(), 0);
         dm_set_door_status(dm, 0, 4);
         obj
     }

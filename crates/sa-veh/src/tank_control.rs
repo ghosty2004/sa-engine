@@ -148,7 +148,7 @@ fn fire_cannon(this: Automobile) {
     let mut dir = read_vec(multiply3x3(vp(&mut out), this.matrix().get().ptr(), vp(&mut pt)));
     let mut t = CVector::default();
     let node = this.car_nodes().at(22).read();
-    if node.is_null() {
+    if node.is_none() {
         let fv = x(this.doom_vertical_rotation().read());
         let (s, c) = (fv.fsin(), fv.fcos());
         let (dx, dy, dz) = (gf(0xC1_C208), gf(0xC1_C20C), gf(0xC1_C210));
@@ -163,7 +163,7 @@ fn fire_cannon(this: Automobile) {
         let mut unread = CVector::default();
         matrix_mul_vec(vp(&mut unread), this.matrix().get().ptr(), vp(&mut off));
     } else {
-        t = read_vec(frame_get_ltm(node).byte_add(0x30));
+        t = read_vec(frame_get_ltm(node.into()).byte_add(0x30));
         let mut rel = CVector::default();
         let r = read_vec(vector_sub(vp(&mut rel), vp(&mut t), entity_pos(this.into())));
         let mut sp = CVector::default();

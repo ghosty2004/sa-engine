@@ -35,7 +35,7 @@ pub fn glass_window_responds_to_collision(e: GPtr<u8>, damage: f32, sx: f32, sy:
     }
     wr::<u32>(e, 0x140, flags | 0x10);
     let mi = BaseModelInfo::from(g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(e, 0x22) as usize).read());
-    let data = rd::<GPtr<u8>>(mi.col_model().read(), 0x2C);
+    let data = rd::<GPtr<u8>>(mi.col_model().read().into(), 0x2C);
     if !data.is_null() && rd::<i16>(data, 4) == 2 {
         let cv = rd::<GPtr<u8>>(data, 0x14);
         let mut v = [[0f32; 3]; 4];

@@ -219,7 +219,7 @@ impl Bike {
                 };
                 let off = f32_of(o);
                 let root = rd::<GPtr<u8>>(self.rw_object().read(), 4);
-                frame_matrix(frame, root, &mut mat);
+                frame_matrix(frame.into(), root, &mut mat);
                 px = mat[12];
                 py = mat[13];
                 pz = mat[14];
@@ -228,8 +228,8 @@ impl Bike {
                 } else if i == 2 {
                     self.wheel_orig_heights().at(1).write(f32::from_bits(pz));
                     let f = self.bike_nodes().at(3).read();
-                    if !f.is_null() {
-                        frame_matrix(f, root, &mut mat);
+                    if !f.is_none() {
+                        frame_matrix(f.into(), root, &mut mat);
                         let dy = x(f32::from_bits(py)).fsub_m(f32::from_bits(mat[13]));
                         let dz = x(f32::from_bits(pz)).fsub_m(f32::from_bits(mat[14]));
                         self.swing_arm_length().write(f32_of(dz.fmul(dz).fadd(dy.fmul(dy)).fsqrt()));
@@ -259,7 +259,7 @@ impl Bike {
             wr::<f32>(self.ptr(), 0x780 + 4 * i, f32_of(x(rd::<f32>(line, 8)).fsub_m(rd::<f32>(line, 0x18))));
         }
         if !already {
-            let f = self.bike_nodes().at(2).read();
+            let f: GPtr<u8> = self.bike_nodes().at(2).read().into();
             frame_matrix(f, f, &mut mat);
             self.fork_y_offset().write(f32::from_bits(mat[13]));
             self.fork_z_offset().write(f32::from_bits(mat[14]));

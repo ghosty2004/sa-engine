@@ -101,6 +101,22 @@ impl StreamingChannel {
 
 sa_core::globals! {
     list GLOBALS;
+    pub static STR_GENERIC @ 0x858A34: [u8; 8] = *b"generic\0";
+    pub static STR_DEF_BRIGHTNESS_PAL @ 0x86A808: [u8; 19] = *b"def_brightness_pal\0";
+    pub static STR_PE_BRADIOSITY @ 0x86A81C: [u8; 14] = *b"pe_bRadiosity\0";
+    pub static STR_PE_BOTTOMY @ 0x86A82C: [u8; 11] = *b"pe_bottomy\0";
+    pub static STR_PE_TOPY @ 0x86A838: [u8; 8] = *b"pe_topy\0";
+    pub static STR_PE_RIGHTX @ 0x86A840: [u8; 10] = *b"pe_rightx\0";
+    pub static STR_PE_LEFTX @ 0x86A84C: [u8; 9] = *b"pe_leftx\0";
+    pub static STR_PE_LIGHTINGBASEMULT @ 0x86A858: [u8; 20] = *b"pe_lightingbasemult\0";
+    pub static STR_PE_LIGHTINGBASECAP @ 0x86A86C: [u8; 19] = *b"pe_lightingbasecap\0";
+    pub static STR_PE_LIGHTCHANGERATE @ 0x86A880: [u8; 19] = *b"pe_lightchangerate\0";
+    pub static STR_DONTBUILDPATHS @ 0x86A894: [u8; 15] = *b"dontbuildpaths\0";
+    pub static STR_VEHICLES @ 0x86A8A4: [u8; 9] = *b"vehicles\0";
+    pub static STR_DEVKIT_MEMORY @ 0x86A8B0: [u8; 14] = *b"devkit_memory\0";
+    pub static STR_MEMORY @ 0x86A8C0: [u8; 7] = *b"memory\0";
+    pub static STR_INI_DELIMITERS @ 0x86A8C8: [u8; 4] = *b" ,\t\0";
+    pub static STR_STREAM_INI @ 0x86A8CC: [u8; 11] = *b"stream.ini\0";
     /// `CStreaming::ms_memoryAvailable`
     pub static MEMORY_AVAILABLE @ 0x8A5A80: u32 = 0x0186_A000;
     /// `CStreaming::desiredNumVehiclesLoaded`
@@ -280,15 +296,9 @@ const CUTSCENE_PROCESSING: usize = 0xB5F852;
 /// `CGame::CanSeeOutSideFromCurrArea`-style flag `CGame::bMissionPackGame`? no: `CRenderer::m_loadingPriority`
 /// (0xB76850) — the "very busy" flag read by IsVeryBusy/Update.
 const RENDERER_LOADING_PRIORITY: usize = 0xB76850;
-/// `CTimer::m_UserPause` / `m_CodePause` (0xB7CB49 / 0xB7CB48), `m_FrameCounter` (0xB7CB4C)
-const TIMER_USER_PAUSE: usize = 0xB7CB49;
-const TIMER_CODE_PAUSE: usize = 0xB7CB48;
-const TIMER_FRAME_COUNTER: usize = 0xB7CB4C;
 /// `CRenderer::ms_bRenderOutsideTunnels`?? (0xB745C1, gr `CRenderer::m_loadingPriority`-adjacent flag
 /// tested by Update before `AddModelsToRequestList`)
 const RENDERER_FLAG_B745C1: usize = 0xB745C1;
-/// `CWorld::Players[0].m_pPed` (0xB7CD98) and `FindPlayerPed` (0x56E210)
-const PLAYER0_PED: usize = 0xB7CD98;
 /// `CTheScripts::bPlayerIsOffTheMap`? `CGame::bMissionPackGame`: `0xA43088` (Update)
 const FLAG_A43088: usize = 0xA43088;
 /// `CStreaming::ms_pedsLoaded` special: `CWorld::ms_pPlayerTargetEntity`? no: the camera-target entity
@@ -2281,7 +2291,7 @@ pub fn stream_vehicles_and_peds_always(pos: GPtr<f32>) {
             }
         }
     }
-    if g::<u8>(TIMER_FRAME_COUNTER).read() & 0x3F == 0 && car_group_count_members(g(APPROPRIATE_LOADED_CARS)) < 3 {
+    if sa_core::timer::FRAME_COUNTER.ptr().cast::<u8>().read() & 0x3F == 0 && car_group_count_members(g(APPROPRIATE_LOADED_CARS)) < 3 {
         call_stream_one_new_car();
     }
     call_stream_zone_models_gangs(pos);
@@ -2895,13 +2905,11 @@ pub fn remove_model(id: i32) {
 #[hook(addr = 0x408C70, conv = cdecl, name = "CStreaming::RequestVehicleUpgrade", expect = "E9 FB 3C 16 01")]
 pub fn request_vehicle_upgrade(model: i32, flags_arg: i32) {
     call_request_model(model, flags_arg);
-    let other = linked_upgrades_find_other_upgrade(g(LINKED_UPGRADES), model as i16) as i16;
+    let other = linked_upgrades_find_other_upgrade(crate::modelinfo::vehicle::LINKED_UPGRADES.ptr().cast(), model as i16) as i16;
     if other != -1 {
         call_request_model(other as i32, flags_arg);
     }
 }
-/// `CVehicleModelInfo::ms_linkedUpgrades` (0xB4E6D8)
-const LINKED_UPGRADES: usize = 0xB4E6D8;
 
 /// `CStreaming::HasVehicleUpgradeLoaded(int32)` (0x407820 → 0x156A100, AL): loaded, and its linked
 /// upgrade (if any) loaded.
@@ -2909,7 +2917,7 @@ const LINKED_UPGRADES: usize = 0xB4E6D8;
 pub fn has_vehicle_upgrade_loaded(model: i32) -> bool {
     let st = load_state(model);
     if st == 1 {
-        let other = linked_upgrades_find_other_upgrade(g(LINKED_UPGRADES), model as i16) as i16;
+        let other = linked_upgrades_find_other_upgrade(crate::modelinfo::vehicle::LINKED_UPGRADES.ptr().cast(), model as i16) as i16;
         if other != -1 {
             return load_state(other as i32) == 1;
         }
@@ -3126,7 +3134,7 @@ pub fn request_special_model(id: i32, name: GPtr<u8>, flags_arg: i32) {
         GPtr::from_raw(&raw mut size),
     );
     mi_clear_tex_dictionary(m);
-    let txd_name = if txd_find_txd_slot(name) == -1 { GPtr::from_addr(0x858A34) } else { name };
+    let txd_name = if txd_find_txd_slot(name) == -1 { STR_GENERIC.ptr().cast() } else { name };
     mi_set_tex_dictionary(m.cast::<crate::shared::CBaseModelInfo>(), txd_name);
     let p = info(id);
     field::<u32, _>(p, 0x8).write(pos & 0xFF_FFFF);
@@ -3687,7 +3695,7 @@ pub fn re_init() {
         for id in range {
             call_remove_model(id);
             let m = mi(id);
-            field::<u32, u8>(m, 4).write(get_uppercase_key(g(0x858B54)));
+            field::<u32, u8>(m, 4).write(get_uppercase_key(sa_core::rdata::EMPTY_STRING.ptr().cast()));
         }
     }
 }
@@ -3761,7 +3769,7 @@ pub fn load_scene(pos: GPtr<f32>) {
     let lvl = zones_get_level_from_position(pos);
     let mut player_pos = [0f32; 3];
     LOADING_SCENE.set(GBool::TRUE);
-    if !g::<GPtr<u8>>(PLAYER0_PED).read().is_null() {
+    if !sa_core::pools::PLAYER0_PED.get().is_null() {
         let mut tmp = [0f32; 3];
         let p = find_player_coors(GPtr::from_raw(tmp.as_mut_ptr()), -1);
         player_pos = [p.read(), p.wrapping_index(1).read(), p.wrapping_index(2).read()];
@@ -3800,7 +3808,7 @@ pub fn load_scene(pos: GPtr<f32>) {
         set_flags(id, flags(id) & 0xDF);
     }
     LOADING_SCENE.set(GBool::FALSE);
-    if !g::<GPtr<u8>>(PLAYER0_PED).read().is_null() {
+    if !sa_core::pools::PLAYER0_PED.get().is_null() {
         population_manage_all_population();
     }
 }
@@ -3823,7 +3831,7 @@ pub fn load_scene_collision(pos: GPtr<f32>) {
 #[hook(addr = 0x40E670, conv = cdecl, name = "CStreaming::Update", expect = "A1 B8 4C 8E 00")]
 pub fn update() {
     g::<i32>(0xB729BC).write(NUM_MODELS_REQUESTED.get());
-    if g::<u8>(TIMER_USER_PAUSE).read() != 0 || g::<u8>(TIMER_CODE_PAUSE).read() != 0 {
+    if sa_core::timer::USER_PAUSE.ptr().cast::<u8>().read() != 0 || sa_core::timer::CODE_PAUSE.ptr().cast::<u8>().read() != 0 {
         return;
     }
     let ground = camera_calculate_ground_height(g(CAMERA), 0).to_f32();
@@ -3837,7 +3845,7 @@ pub fn update() {
             call_add_models_to_request_list(camera_pos(), 0);
         }
     }
-    if g::<u32>(TIMER_FRAME_COUNTER).read() & 0x7F == 0x6A {
+    if sa_core::timer::FRAME_COUNTER.get() & 0x7F == 0x6A {
         BOATS_NEEDED.set(GBool::FALSE);
         if !x(camera_pos().wrapping_index(2).read()).fcom(x(f32::from_bits(0x43FA_0000))).test_parity(0x05) {
             let c = camera_pos();
@@ -4194,7 +4202,7 @@ pub fn load_cd_directory() {
 /// accepted entry (a skipped entry breaks the chain).
 #[hook(addr = 0x5B6170, conv = cdecl, name = "CStreaming::LoadCdDirectory-char", expect = "83 EC 3C 8B 44 24 40")]
 pub fn load_cd_directory_file(path: GPtr<u8>, img: i32) {
-    let f = open_file(path, GPtr::from_addr(0x859C6C));
+    let f = open_file(path, sa_core::game::STR_RB.ptr().cast());
     if (f.addr() as u32 as i32) <= 0 {
         return;
     }
@@ -4252,7 +4260,7 @@ pub fn load_cd_directory_file(path: GPtr<u8>, img: i32) {
             }
             id += RESOURCE_ID_IPL;
         } else if is(0x86963C) {
-            sscanf_int(name.byte_add(5), GPtr::from_addr(0x859508), GPtr::from_raw(&raw mut id));
+            sscanf_int(name.byte_add(5), sa_core::rdata::FORMAT_INT.ptr().cast(), GPtr::from_raw(&raw mut id));
             id += RESOURCE_ID_DAT;
         } else if is(0x869638) {
             id = anim_register_anim_block(name) + RESOURCE_ID_IFP;
@@ -4295,40 +4303,39 @@ pub fn load_cd_directory_file(path: GPtr<u8>, img: i32) {
 #[hook(addr = 0x5BCCD0, conv = cdecl, name = "CStreaming::ReadIniFile", expect = "53 55 68 3C A5 85 00")]
 pub fn read_ini_file() {
     let mut memory_set = false;
-    let f = open_file(GPtr::from_addr(0x86A8CC), GPtr::from_addr(0x85A53C));
+    let f = open_file(STR_STREAM_INI.ptr().cast(), sa_core::rdata::MODE_READ.ptr().cast());
     let mut line = file_loader_load_line(f);
-    let s = |a: usize| GPtr::<u8>::from_addr(a);
     while !line.is_null() {
         let c = line.read();
         if c != b'#' && c != 0 {
-            let key = strtok(line, s(0x86A8C8));
-            let val = strtok(GPtr::NULL, s(0x86A8C8));
-            if stricmp(key, s(0x86A8C0)) == 0 && !memory_set {
+            let key = strtok(line, STR_INI_DELIMITERS.ptr().cast());
+            let val = strtok(GPtr::NULL, STR_INI_DELIMITERS.ptr().cast());
+            if stricmp(key, STR_MEMORY.ptr().cast()) == 0 && !memory_set {
                 MEMORY_AVAILABLE.set((atol(val) << 10) as u32);
-            } else if stricmp(key, s(0x86A8B0)) == 0 {
+            } else if stricmp(key, STR_DEVKIT_MEMORY.ptr().cast()) == 0 {
                 MEMORY_AVAILABLE.set((atol(val) << 10) as u32);
                 memory_set = true;
-            } else if stricmp(key, s(0x86A8A4)) == 0 {
+            } else if stricmp(key, STR_VEHICLES.ptr().cast()) == 0 {
                 DESIRED_NUM_VEHICLES_LOADED.set(atol(val));
-            } else if stricmp(key, s(0x86A894)) == 0 {
+            } else if stricmp(key, STR_DONTBUILDPATHS.ptr().cast()) == 0 {
                 g::<u8>(0x96F016).write(1);
-            } else if stricmp(key, s(0x86A880)) == 0 {
+            } else if stricmp(key, STR_PE_LIGHTCHANGERATE.ptr().cast()) == 0 {
                 g::<f32>(0x8D5168).write(atof(val) as f32);
-            } else if stricmp(key, s(0x86A86C)) == 0 {
+            } else if stricmp(key, STR_PE_LIGHTINGBASECAP.ptr().cast()) == 0 {
                 g::<f32>(0x8D516C).write(atof(val) as f32);
-            } else if stricmp(key, s(0x86A858)) == 0 {
+            } else if stricmp(key, STR_PE_LIGHTINGBASEMULT.ptr().cast()) == 0 {
                 g::<f32>(0x8D5170).write(atof(val) as f32);
-            } else if stricmp(key, s(0x86A84C)) == 0 {
+            } else if stricmp(key, STR_PE_LEFTX.ptr().cast()) == 0 {
                 g::<i32>(0x8D5150).write(atol(val));
-            } else if stricmp(key, s(0x86A840)) == 0 {
+            } else if stricmp(key, STR_PE_RIGHTX.ptr().cast()) == 0 {
                 g::<i32>(0x8D5154).write(atol(val));
-            } else if stricmp(key, s(0x86A838)) == 0 {
+            } else if stricmp(key, STR_PE_TOPY.ptr().cast()) == 0 {
                 g::<i32>(0x8D5158).write(atol(val));
-            } else if stricmp(key, s(0x86A82C)) == 0 {
+            } else if stricmp(key, STR_PE_BOTTOMY.ptr().cast()) == 0 {
                 g::<i32>(0x8D515C).write(atol(val));
-            } else if stricmp(key, s(0x86A81C)) == 0 {
+            } else if stricmp(key, STR_PE_BRADIOSITY.ptr().cast()) == 0 {
                 g::<u8>(0xC402CC).write((atol(val) != 0) as u8);
-            } else if stricmp(key, s(0x86A808)) == 0 {
+            } else if stricmp(key, STR_DEF_BRIGHTNESS_PAL.ptr().cast()) == 0 {
                 g::<i32>(0xBA6784).write(atol(val));
             }
         }

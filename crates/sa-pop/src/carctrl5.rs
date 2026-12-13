@@ -1807,7 +1807,8 @@ use sa_core::view::View;
 use sa_core::views::{Entity, EntityFlags};
 use crate::views::{CarPathLink, PathNode, ZoneInfo};
 
-use sa_world::views::{AutoPilotMovementFlags, ColModel, Vehicle, VehicleFlags, VehicleFlags2};
+use sa_world::views::{AutoPilotMovementFlags, Vehicle, VehicleFlags, VehicleFlags2};
+use sa_stream::views::ColModel;
 orig! {
     /// `CEntity` vtable slot 0x10 with one argument (0)
     fn entity_vslot_10(e: GPtr<u8>, a: u32) = thiscall vslot 0x10 => unported;

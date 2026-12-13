@@ -38,8 +38,6 @@
 use sa_core::mem::{GPtr, GameData};
 use sa_core::{hook, orig};
 
-use crate::shared::image;
-
 /// `CdStream` (0x30).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -84,6 +82,12 @@ const WAIT_TIMEOUT: u32 = 0x102;
 
 sa_core::globals! {
     list GLOBALS;
+    pub static NAME_GTA3_IMG @ 0x858AF4: [u8; 16] = *b"MODELS\\GTA3.IMG\0";
+    pub static NAME_CDSTREAM @ 0x858AD4: [u8; 9] = *b"CdStream\0";
+    pub static MSG_SYNC_SEMA @ 0x858A78: [u8; 37] = *b"%s: failed to create sync semaphore\n\0";
+    pub static MSG_STREAM_SEMA @ 0x858AA0: [u8; 39] = *b"%s: failed to create stream semaphore\n\0";
+    pub static MSG_THREAD @ 0x858A50: [u8; 39] = *b"%s: failed to create streaming thread\n\0";
+    pub static MSG_PREFIX @ 0x858AC8: [u8; 12] = *b"cdvd_stream\0";
     /// `gStreamFileCreateFlags`
     pub static STREAM_FILE_CREATE_FLAGS @ 0x8E3FE0: u32 = 0;
     /// `gStreamingInitialized` (the thread is running)
@@ -118,15 +122,6 @@ sa_core::globals! {
     pub static LAST_CD_STREAM_POSN @ 0x8E4898: u32 = 0;
 }
 
-/// "MODELS\\GTA3.IMG" (0x858AF4)
-pub const NAME_GTA3_IMG: u32 = 0x858AF4;
-/// "CdStream" (0x858AD4), the stream semaphore's name
-pub const NAME_CDSTREAM: u32 = 0x858AD4;
-/// printf arguments of CdStreamInitThread's failures: "%s" message strings and the prefix 0x858AC8
-pub const MSG_SYNC_SEMA: u32 = 0x858A78;
-pub const MSG_STREAM_SEMA: u32 = 0x858AA0;
-pub const MSG_THREAD: u32 = 0x858A50;
-pub const MSG_PREFIX: u32 = 0x858AC8;
 /// `CdStreamThread` (thread entry passed to CreateThread)
 pub const THREAD_ENTRY: u32 = 0x406560;
 
@@ -468,7 +463,7 @@ pub fn cd_stream_init_thread() {
         let sema = create_semaphore_a(0, 0, 2, GPtr::NULL);
         f_ptr(stream(i), SEMA).write(sema);
         if sema.is_null() {
-            printf_s(image(MSG_SYNC_SEMA), image(MSG_PREFIX));
+            printf_s(MSG_SYNC_SEMA.ptr().cast(), MSG_PREFIX.ptr().cast());
             return;
         }
         n = STREAM_COUNT.get();
@@ -479,16 +474,16 @@ pub fn cd_stream_init_thread() {
     QUEUE_HEAD.set(0);
     QUEUE_TAIL.set(0);
     QUEUE_SIZE.set(STREAM_COUNT.get().wrapping_add(1));
-    let sema = create_semaphore_a(0, 0, 5, image(NAME_CDSTREAM));
+    let sema = create_semaphore_a(0, 0, 5, NAME_CDSTREAM.ptr().cast());
     STREAM_SEMAPHORE.set(sema);
     if sema.is_null() {
-        printf_s(image(MSG_STREAM_SEMA), image(MSG_PREFIX));
+        printf_s(MSG_STREAM_SEMA.ptr().cast(), MSG_PREFIX.ptr().cast());
         return;
     }
     let t = create_thread(0, 0x10000, THREAD_ENTRY, 0, 4, STREAMING_THREAD_ID.ptr());
     STREAMING_THREAD.set(t);
     if t.is_null() {
-        printf_s(image(MSG_THREAD), image(MSG_PREFIX));
+        printf_s(MSG_THREAD.ptr().cast(), MSG_PREFIX.ptr().cast());
         return;
     }
     let p = get_thread_priority(get_current_thread());
@@ -566,7 +561,7 @@ pub fn cd_stream_init(count: i32) {
     STREAM_COUNT.set(count);
     let streams = local_alloc(0x40, (count as u32).wrapping_mul(0x30));
     CD_STREAMS.set(streams.cast());
-    cd_stream_open_call(image(NAME_GTA3_IMG), 0);
+    cd_stream_open_call(NAME_GTA3_IMG.ptr().cast(), 0);
     let ok = cd_stream_read_call(0, mem, 0, 1);
     crate::bindings::cd_stream_remove_images();
     STREAMING_INITIALIZED.set(1);

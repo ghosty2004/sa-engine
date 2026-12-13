@@ -24,6 +24,7 @@ use crate::shared::{field, info, model_info, ColDef, ColPool, COL_POOL, RESOURCE
 
 sa_core::globals! {
     list GLOBALS;
+    static STR_COLLISION_FILES @ 0x858BE4: [u8; 15] = *b"CollisionFiles\0";
     /// `CColStore::ms_EntityAreaCode`
     pub static ENTITY_AREA_CODE @ 0x965554: i32 = 0;
     /// `CColStore::ms_bCollisionNeeded`
@@ -65,11 +66,6 @@ const INTERIOR_PREFIXES: [(u32, u32); 13] = [
 ];
 /// "props", "props2" (exact `_stricmp`; "props2" called through a computed return)
 const INTERIOR_EXACT: [u32; 2] = [0x858BBC, 0x858BB4];
-/// "generic" (0x858A34), "CollisionFiles" (0x858BE4)
-const STR_GENERIC: u32 = 0x858A34;
-const STR_COLLISION_FILES: u32 = 0x858BE4;
-/// "LOADCOL" (0x858B88)
-const STR_LOADCOL: u32 = 0x858B88;
 
 pub use crate::bindings::col_accel_is_cache_loading;
 pub use crate::bindings::col_model_remove_collision_volumes;
@@ -168,6 +164,7 @@ use sa_math::fpu::ge_or_nan;
 use sa_math::fpu::le_or_nan;
 use sa_math::fpu::x;
 use sa_math::fpu::fbits as k;
+use crate::streaming::STR_GENERIC;
 
 /// `CColStore::FindColSlot(const char*)` (0x410390): `or eax, -1; ret` (the name is never read).
 /// Not hookable: `or eax,-1; ret` is 4 bytes.
@@ -485,11 +482,11 @@ pub fn initialise() {
         let pool = if p.is_null() {
             GPtr::NULL
         } else {
-            col_pool_ctor(p.cast(), 0xFF, GPtr::from_addr(STR_COLLISION_FILES as usize))
+            col_pool_ctor(p.cast(), 0xFF, STR_COLLISION_FILES.ptr().cast())
         };
         COL_POOL.set(pool);
     }
-    add_col_slot(GPtr::from_addr(STR_GENERIC as usize));
+    add_col_slot(STR_GENERIC.ptr().cast());
     let n = quad_tree_operator_new(0x28);
     let tree = if n.is_null() {
         GPtr::NULL
@@ -718,7 +715,8 @@ pub fn ensure_collision_is_in_memory(pos: GPtr<f32>) {
         {
             request_model(i + RESOURCE_ID_COL, 0x18);
             if camera_get_screen_fade_status(GPtr::from_addr(THE_CAMERA)) as i32 == 0 {
-                menu_message_screen(GPtr::from_addr(FRONT_END_MENU_MANAGER), GPtr::from_addr(STR_LOADCOL as usize), 0, 0);
+                // the text is the original's pointer 0x858B88: an empty string, the low byte of the float 1/128
+                menu_message_screen(GPtr::from_addr(FRONT_END_MENU_MANAGER), sa_core::rdata::ONE_OVER_128.ptr().cast(), 0, 0);
             }
             timer_suspend();
             load_all_requested_models(1);

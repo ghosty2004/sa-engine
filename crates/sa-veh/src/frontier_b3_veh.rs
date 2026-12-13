@@ -68,11 +68,11 @@ fn damage_body(this: Automobile, check_frame: bool) {
     }
     spawn_flying_component(this.into(), 5, 1);
     let frame = this.car_nodes().at(5).read();
-    if check_frame && frame.is_null() {
+    if check_frame && frame.is_none() {
         return;
     }
     let mut atomic = [0u32; 1];
-    frame_for_all_objects(frame, 0x6A_0750, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
+    frame_for_all_objects(frame.into(), 0x6A_0750, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
     if atomic[0] != 0 {
         wr::<u8>(GPtr::from_addr(atomic[0] as usize), 2, 0);
     }
@@ -214,11 +214,11 @@ impl Boat {
         add_explosion(self.into(), damager, 6, rd(p, 0), rd(p, 4), rd(p, 8), 0, 1, f32::from_bits(0xBF80_0000), hide as u8);
         darkel_register_car_blown_up(self.into(), 0);
         let part = self.boat_nodes().at(1).read();
-        if part.is_null() {
+        if part.is_none() {
             return;
         }
         let mut atomic = [0u32; 1];
-        frame_for_all_objects(part, 0x6F_00D0, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
+        frame_for_all_objects(part.into(), 0x6F_00D0, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
         if atomic[0] == 0 {
             return;
         }
@@ -229,7 +229,7 @@ impl Boat {
         }
         v_set_model_index_no_create(obj, 0x17B);
         object_ref_model_info(obj, i32::from(self.model_index().read() as i16));
-        let ltm = frame_get_ltm(self.boat_nodes().at(1).read());
+        let ltm = frame_get_ltm(self.boat_nodes().at(1).read().into());
         let frame = rw_frame_create();
         let clone = rp_atomic_clone(GPtr::from_addr(atomic[0] as usize));
         for k in 0..16 {
@@ -282,7 +282,7 @@ impl Boat {
         wr::<f32>(m, 0x38, f32_of(x(d[2]).fadd_m(rd::<f32>(m, 0x38))));
         world_add(obj);
         let mut atomic = [0u32; 1];
-        frame_for_all_objects(self.boat_nodes().at(1).read(), 0x6F_00D0, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
+        frame_for_all_objects(self.boat_nodes().at(1).read().into(), 0x6F_00D0, GPtr::from_raw(atomic.as_mut_ptr()).addr() as u32);
         if atomic[0] != 0 {
             wr::<u8>(GPtr::from_addr(atomic[0] as usize), 2, 0);
         }

@@ -22,6 +22,6 @@ pub use sa_world::bindings::entity_get_col_model;
 
 /// The model info of a vehicle model, read from `CModelInfo::ms_modelInfoPtrs` without a null test.
 #[inline]
-pub fn vehicle_model_info(model: i32) -> crate::views::VehicleModelInfo {
+pub fn vehicle_model_info(model: i32) -> sa_stream::views::VehicleModelInfo {
     model_info(model).into()
 }

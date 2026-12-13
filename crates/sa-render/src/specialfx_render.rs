@@ -20,7 +20,7 @@ use sa_core::bindings::ascii_to_gxt_char;
 use sa_core::bindings::font_set_scale;
 use crate::bindings::sprite_draw_rect as draw_rect;
 use crate::bindings::sprite2d_draw_2d_polygon as draw_2d_polygon_call;
-use crate::mvpc_fx1::FORMAT_INT;
+use sa_core::rdata::FORMAT_INT;
 use crate::postfx_render::SNAPSHOT_FRAMES;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::SNAPSHOT_ACTIVE;

@@ -132,7 +132,7 @@ impl Automobile {
                 if !d.fcom(x(f32::from_bits(0x3ECC_CCCD))).test_any(0x41) {
                     let obj = spawn_flying_component(self.into(), 0x10, 2);
                     audio_add_event_entity(self.ptr().byte_add(0x138), 0x5D, obj);
-                    set_component_visibility(self.into(), self.car_nodes().at(16).read(), 0);
+                    set_component_visibility(self.into(), self.car_nodes().at(16).read().into(), 0);
                     dm_set_door_status(dm, 0, 4);
                     if !obj.is_null() {
                         let r = crate::common::rand_at(0x6AA09B);

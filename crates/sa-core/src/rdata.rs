@@ -3,7 +3,8 @@
 //! gives the ones it uses a name for what they mean there (`const DOOR_OPEN_SPEED: Global<f32> =
 //! rdata::ONE_HUNDREDTH;`) and reads that; a value whose meaning is plain at the use (`ONE`, `ZERO`, `HALF` in
 //! arithmetic) is read directly. Code that loads one (`fld`, `fmul`, `fcomp` with a memory operand) reads it
-//! through these, as the original does; only immediates become Rust literals.
+//! through these, as the original does; only immediates become Rust literals. The string literals several
+//! crates pass to the CRT (`fopen` modes, `sscanf` formats) are named here once as well.
 
 crate::globals! {
     list GLOBALS;
@@ -244,4 +245,11 @@ crate::globals! {
     pub static TWO_HUNDRED_FIFTY_FOUR @ 0x86BE90: f32 = 254.0;
     pub static ONE_AND_SEVENTEEN_TWENTIETHS @ 0x86BEA4: f32 = 1.85;
     pub static MINUS_ONE_AND_A_HALF_DOUBLE @ 0x8725A0: f64 = -1.5;
+}
+
+crate::globals! {
+    list STRINGS;
+    pub static MODE_READ @ 0x85A53C: [u8; 2] = *b"r\0";
+    pub static FORMAT_INT @ 0x859508: [u8; 3] = *b"%d\0";
+    pub static EMPTY_STRING @ 0x858B54: [u8; 1] = *b"\0";
 }

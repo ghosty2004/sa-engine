@@ -425,7 +425,7 @@ orig! {
 
 orig! {
     /// `CVehicleModelInfo::GetWheelPosn` (0x4C7D20)
-    pub fn get_wheel_posn(mi: GPtr<u8>, wheel: i32, out: GPtr<u8>, local: u8) = thiscall 0x4C7D20 => crate::modelinfo::vehicle::get_wheel_posn;
+    pub fn get_wheel_posn(mi: GPtr<u8>, wheel: i32, out: GPtr<u8>, local: u8) = thiscall 0x4C7D20 => crate::views::VehicleModelInfo::get_wheel_posn_port;
 }
 
 orig! {
@@ -435,7 +435,7 @@ orig! {
 
 orig! {
     /// `CVehicleModelInfo::ChooseVehicleColour` (0x4C8500)
-    pub fn choose_vehicle_colour(mi: GPtr<u8>, c1: GPtr<u8>, c2: GPtr<u8>, c3: GPtr<u8>, c4: GPtr<u8>, inc: i32) = thiscall 0x4C8500 => crate::modelinfo::vehicle::choose_vehicle_colour;
+    pub fn choose_vehicle_colour(mi: GPtr<u8>, c1: GPtr<u8>, c2: GPtr<u8>, c3: GPtr<u8>, c4: GPtr<u8>, inc: i32) = thiscall 0x4C8500 => crate::views::VehicleModelInfo::choose_vehicle_colour_port;
 }
 
 orig! {

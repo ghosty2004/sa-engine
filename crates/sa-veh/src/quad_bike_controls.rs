@@ -377,20 +377,20 @@ impl QuadBike {
         let mut w = [0f32; 3];
         let wp = GPtr::from_raw(w.as_mut_ptr()).cast::<u8>();
         get_wheel_posn(mi, 1, wp, 0);
-        set_transmission_rotation(self.into(), self.car_nodes().at(16).read(), self.wheel_position().at(1).read(), self.wheel_position().at(3).read(), w[0], w[1], w[2], 0);
+        set_transmission_rotation(self.into(), self.car_nodes().at(16).read().into(), self.wheel_position().at(1).read(), self.wheel_position().at(3).read(), w[0], w[1], w[2], 0);
         get_wheel_posn(mi, 0, wp, 0);
         let axle = |susp: isize| x(rd::<f32>(self.ptr(), susp)).fsub_m(w[2]).fpatan(x(w[0]).fabs());
         let f = self.car_nodes().at(15).read();
-        if !f.is_null() {
-            spin(m, f, f32_of(axle(0x838)), matrix_set_rotate_y);
+        if !f.is_none() {
+            spin(m, f.into(), f32_of(axle(0x838)), matrix_set_rotate_y);
         }
         let f = self.car_nodes().at(14).read();
-        if !f.is_null() {
-            spin(m, f, f32_of(axle(0x840).fchs()), matrix_set_rotate_y);
+        if !f.is_none() {
+            spin(m, f.into(), f32_of(axle(0x840).fchs()), matrix_set_rotate_y);
         }
         let f = self.car_nodes().at(17).read();
-        if !f.is_null() {
-            spin(m, f, f32_of(x(g::<f32>(0x8D_3454).read()).fmul_m(rd::<f32>(self.ptr(), 0x9A0))), matrix_set_rotate_z);
+        if !f.is_none() {
+            spin(m, f.into(), f32_of(x(g::<f32>(0x8D_3454).read()).fmul_m(rd::<f32>(self.ptr(), 0x9A0))), matrix_set_rotate_z);
         }
         matrix_dtor(m);
     }

@@ -10,7 +10,8 @@ use sa_core::{hook, orig};
 use super::common::{vehicle_pool, STATUS_WRECKED};
 use crate::bindings::entity_get_col_model;
 use crate::bindings::world_remove;
-use crate::views::{ColModel, DoorState, Garage, VehicleKind};
+use crate::views::{DoorState, Garage, VehicleKind};
+use sa_stream::views::ColModel;
 use sa_core::bindings::matrix_mul_vec;
 orig! {
     /// `CVehicle` scalar deleting destructor (vtable slot 0)

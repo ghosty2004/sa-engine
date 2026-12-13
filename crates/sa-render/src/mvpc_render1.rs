@@ -446,7 +446,7 @@ pub fn shiny_texts_register_one(
 }
 
 use sa_math::fpu::fbits as kf;
-use crate::carplates::MODE_READ;
+use sa_core::rdata::MODE_READ;
 use crate::checkpoint_render::FINISH_FLAG_TEX;
 use crate::mirrors_render::M_FLAGS;
 use crate::mirrors_render::M_TYPE;

@@ -1,11 +1,6 @@
-//! STD-5: `CFileLoader::LoadObjectInstance(CFileObjectInstance*, const char*)` (0x538090), the IPL
+//! `CFileLoader::LoadObjectInstance(CFileObjectInstance*, const char*)` (0x538090), the IPL
 //! `inst` entry → entity, ported from the 1.0 US bytes (gta-reversed `FileLoader.cpp` as the reading
 //! aid; the bytes win). The SEH frame of the `new` calls is not reproduced.
-//!
-//! `CFileObjectInstance`: +0 position, +0xC rotation (x, y, z, w), +0x1C model id, +0x20 flags (low
-//! byte = area; 0x100 redundant stream, 0x200 don't stream, 0x400 underwater, 0x800 tunnel, 0x1000
-//! tunnel transition), +0x24 LOD index. Entity: +4 the simple transform (position, heading +0x10), +0x14
-//! matrix, +0x1C flags, +0x22 model index, +0x2F area, +0x30 LOD index.
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -21,6 +16,12 @@ use crate::bindings::set_matrix_for_train_crossing;
 use sa_core::bindings::matrix_set_rotate_z_only as set_rotate_z_only;
 use sa_core::bindings::rect_restrict;
 use crate::bindings::allocate_static_matrix;
+use crate::modelinfo::model_indices::MI_TRAINCROSSING;
+use crate::shared::model_infos;
+use crate::views::{BaseModelInfo, ColModelFlags, FileObjectInstance, FileObjectInstanceFlags};
+use sa_core::rdata;
+use sa_core::view::{Field, View};
+use sa_core::views::{Entity, EntityFlags, Vector};
 orig! {
     /// `CDummy::operator new(size)` (0x5326E0)
     fn dummy_new(size: u32) -> GPtr<u8> = cdecl 0x5326E0 => unported;
@@ -40,28 +41,20 @@ orig! {
     fn col_store_get_bounding_box(slot: u32) -> GPtr<u8> = cdecl 0x410800 => unported;
 }
 
-/// `CModelInfo::ms_modelInfoPtrs`.
-const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `_CIacos`.
 const CI_ACOS: usize = 0x822380;
 
-use sa_core::field::rd32;
-use sa_core::field::rdf;
-use sa_core::field::wr32;
-fn or_flags(e: GPtr<u8>, bits: u32) {
-    wr32(e, 0x1C, rd32(e, 0x1C) | bits);
+fn model_info(id: u32) -> Option<BaseModelInfo> {
+    model_infos().at(id as usize).read()
 }
-fn model_info(id: u32) -> GPtr<u8> {
-    GPtr::from_addr(GPtr::<u32>::from_addr(MODEL_INFO_PTRS + 4 * id as usize).read() as usize)
-}
-fn matrix(e: GPtr<u8>) -> GPtr<u8> {
-    GPtr::from_addr(rd32(e, 0x14) as usize)
+fn matrix(e: Entity) -> GPtr<u8> {
+    e.matrix().read().into()
 }
 /// The matrix, allocated (and set from the simple transform) when the entity has none.
-fn ensure_matrix(e: GPtr<u8>) {
-    if rd32(e, 0x14) == 0 {
-        allocate_matrix(e);
-        update_matrix(e.byte_add(4), matrix(e));
+fn ensure_matrix(e: Entity) {
+    if e.matrix().read().is_none() {
+        allocate_matrix(e.ptr());
+        update_matrix(e.placement().ptr(), matrix(e));
     }
 }
 
@@ -78,111 +71,114 @@ fn ensure_matrix(e: GPtr<u8>) {
 #[hook(addr = 0x538090, conv = cdecl, name = "CFileLoader::LoadObjectInstance-inst", expect = "6A FF 68 31 C9 83 00 64 A1 00",
        route = "L2", hazards = "heap-writes,x87-transcendental", recs = "new-game")]
 pub fn load_object_instance(inst: GPtr<u8>, _name: GPtr<u8>) -> GPtr<u8> {
-    let id = rd32(inst, 0x1C);
-    let mi = model_info(id);
-    if mi.is_null() {
+    let inst = FileObjectInstance::from(inst);
+    let id = inst.model_id().read() as u32;
+    let Some(mi) = model_info(id) else {
         return GPtr::NULL;
-    }
+    };
     let e;
-    if mi.byte_add(0x10).cast::<i16>().read() != -1 {
+    if mi.object_info_index().read() != -1 {
         let p = dummy_new(0x38);
-        e = if p.is_null() { p } else { dummy_object_ctor(p) };
-        set_model_index_no_create(e, rd32(inst, 0x1C));
-        if is_object_glass(e) != 0 {
-            let mi2 = model_info(e.byte_add(0x22).cast::<i16>().read() as i32 as u32);
-            if u32::from(mi2.byte_add(0x12).cast::<u16>().read()) & 0x7800 != 0x2800 {
-                wr32(e, 0x1C, rd32(e, 0x1C) & !0x80);
+        e = Entity::from(if p.is_null() { p } else { dummy_object_ctor(p) });
+        set_model_index_no_create(e.ptr(), inst.model_id().read() as u32);
+        if is_object_glass(e.ptr()) != 0 {
+            let mi2 = model_infos().at(e.model_index().read() as i16 as i32 as u32 as usize).get();
+            if mi2.flags().read().bits() as u32 & 0x7800 != 0x2800 {
+                e.flags().update(|f| f - EntityFlags::IS_VISIBLE);
             }
         }
     } else {
-        let animated = model_type(mi) == 5 && mi.byte_add(0x13).read() & 1 != 0;
+        let animated = model_type(mi.ptr()) == 5 && mi.flags_lower_byte().read() & 1 != 0;
         let p = building_new(0x38);
-        e = if p.is_null() {
+        e = Entity::from(if p.is_null() {
             p
         } else if animated {
             animated_building_ctor(p)
         } else {
             building_ctor(p)
-        };
-        set_model_index_no_create(e, rd32(inst, 0x1C));
-        if mi.byte_add(0x12).read() & 0x10 != 0 {
-            or_flags(e, 0x10000);
+        });
+        set_model_index_no_create(e.ptr(), inst.model_id().read() as u32);
+        if mi.flags_upper_byte().read() & 0x10 != 0 {
+            e.flags().update(|f| f | EntityFlags::DONT_CAST_SHADOWS_ON);
         }
-        let dd = rdf(mi, 0x18);
-        if dd < GPtr::<f32>::from_addr(0x858CA0).read() {
-            wr32(e, 0x1C, rd32(e, 0x1C) & !0x80);
+        let dd = mi.draw_distance().read();
+        if dd < rdata::TWO.get() {
+            e.flags().update(|f| f - EntityFlags::IS_VISIBLE);
         }
     }
-    let lim = GPtr::<f32>::from_addr(0x858C28).read();
-    let zero = GPtr::<f32>::from_addr(0x858B50).read();
-    let (rx, ry) = (rdf(inst, 0xC), rdf(inst, 0x10));
+    let lim = rdata::ONE_TWENTIETH.get();
+    let zero = rdata::ZERO.get();
+    let rotation = Vector::from(inst.rotation().ptr());
+    let w = Field::<f32>::at(inst.rotation().ptr().byte_add(12));
+    let (rx, ry) = (rotation.x().read(), rotation.y().read());
     // `fabs; fcomp; test ah, 0x41; je` = greater (ordered)
     let quat = X87::from_f32(rx).fabs().to_f64() > f64::from(lim)
         || X87::from_f32(ry).fabs().to_f64() > f64::from(lim)
-        || (rd32(inst, 0x20) & 0x200 != 0 && rx != zero && ry != zero);
+        || (inst.instance_type().read().contains(FileObjectInstanceFlags::DONT_STREAM) && rx != zero && ry != zero);
     if quat {
-        for o in [0xC, 0x10, 0x14] {
-            inst.byte_add(o).cast::<f32>().write(X87::from_f32(rdf(inst, o)).fchs().to_f32());
+        for c in [rotation.x(), rotation.y(), rotation.z()] {
+            c.write(X87::from_f32(c.read()).fchs().to_f32());
         }
-        allocate_static_matrix(e);
-        let mut q = [rd32(inst, 0xC), rd32(inst, 0x10), rd32(inst, 0x14), X87::from_f32(rdf(inst, 0x18)).to_f32().to_bits()];
+        allocate_static_matrix(e.ptr());
+        let mut q = [rotation.x().bits().read(), rotation.y().bits().read(), rotation.z().bits().read(), X87::from_f32(w.read()).to_f32().to_bits()];
         ensure_matrix(e);
         set_rotate_quat(matrix(e), GPtr::from_raw(q.as_mut_ptr()).cast());
     } else {
-        let a = X87::from_f64_exact(sa_core::orig::x87_unary(CI_ACOS, f64::from(rdf(inst, 0x18))));
-        let rz = rdf(inst, 0x14);
-        let h = if rz < zero { a.fdouble() } else { a.fmul_m(GPtr::<f32>::from_addr(0x858B18).read()) }.to_f32();
-        if rd32(e, 0x14) != 0 {
+        let a = X87::from_f64_exact(sa_core::orig::x87_unary(CI_ACOS, f64::from(w.read())));
+        let rz = rotation.z().read();
+        let h = if rz < zero { a.fdouble() } else { a.fmul_m(rdata::MINUS_TWO.get()) }.to_f32();
+        if e.matrix().read().is_some() {
             set_rotate_z_only(matrix(e), h);
         } else {
-            e.byte_add(0x10).cast::<f32>().write(h);
+            e.placement().heading().write(h);
         }
     }
-    let pos = if rd32(e, 0x14) != 0 { matrix(e).byte_add(0x30) } else { e.byte_add(4) };
-    for k in 0..3isize {
-        pos.byte_add(4 * k).cast::<f32>().write(X87::from_f32(rdf(inst, 4 * k)).to_f32());
+    let pos = e.position();
+    let src = inst.position();
+    for (dst, c) in [(pos.x(), src.x()), (pos.y(), src.y()), (pos.z(), src.z())] {
+        dst.write(X87::from_f32(c.read()).to_f32());
     }
-    let fl = rd32(inst, 0x20);
-    if fl & 0x400 != 0 {
-        or_flags(e, 0x10_0000);
+    let fl = inst.instance_type().read();
+    if fl.contains(FileObjectInstanceFlags::UNDERWATER) {
+        e.flags().update(|f| f | EntityFlags::UNDERWATER);
     }
-    if fl & 0x800 != 0 {
-        or_flags(e, 0x4000_0000);
+    if fl.contains(FileObjectInstanceFlags::TUNNEL) {
+        e.flags().update(|f| f | EntityFlags::TUNNEL);
     }
-    if fl & 0x1000 != 0 {
-        or_flags(e, 0x8000_0000);
+    if fl.contains(FileObjectInstanceFlags::TUNNEL_TRANSITION) {
+        e.flags().update(|f| f | EntityFlags::TUNNEL_TRANSITION);
     }
-    if fl & 0x100 != 0 {
-        or_flags(e, 0x2000_0000);
+    if fl.contains(FileObjectInstanceFlags::REDUNDANT_STREAM) {
+        e.flags().update(|f| f | EntityFlags::UNIMPORTANT_STREAM);
     }
-    e.byte_add(0x2F).write(fl as u8);
-    wr32(e, 0x30, rd32(inst, 0x24));
-    if rd32(inst, 0x1C) == u32::from(GPtr::<u16>::from_addr(0x8CD6B4).read()) {
+    e.area_code().write(fl.bits() as u8);
+    e.lod_index().write(inst.lod_instance_index().read());
+    if inst.model_id().read() as u32 == u32::from(MI_TRAINCROSSING.get()) {
         ensure_matrix(e);
-        allocate_static_matrix(e);
+        allocate_static_matrix(e.ptr());
         ensure_matrix(e);
         set_matrix_for_train_crossing(matrix(e), f32::from_bits(0x3FAC_E9CC));
     }
-    let cm = GPtr::<u8>::from_addr(rd32(model_info(e.byte_add(0x22).cast::<i16>().read() as i32 as u32), 0x14) as usize);
-    if !cm.is_null() {
-        if cm.byte_add(0x29).read() & 1 == 0 {
-            wr32(e, 0x1C, rd32(e, 0x1C) & !1);
+    let cm = model_infos().at(e.model_index().read() as i16 as i32 as u32 as usize).get().col_model().read();
+    if let Some(cm) = cm {
+        if !cm.flags().read().contains(ColModelFlags::HAS_COLLISION_VOLUMES) {
+            e.flags().update(|f| f - EntityFlags::USES_COLLISION);
         } else {
-            let slot = cm.byte_add(0x28).read();
+            let slot = cm.col_slot().read();
             if slot != 0 {
                 let mut rect = [0u32; 4];
-                let r = get_bound_rect(e, GPtr::from_raw(rect.as_mut_ptr()).cast());
+                let r = get_bound_rect(e.ptr(), GPtr::from_raw(rect.as_mut_ptr()).cast());
                 let bb = col_store_get_bounding_box(u32::from(slot));
                 rect_restrict(bb, r);
             }
         }
-        let pos = if rd32(e, 0x14) != 0 { matrix(e).byte_add(0x30) } else { e.byte_add(4) };
-        let mcm = GPtr::<u8>::from_addr(rd32(mi, 0x14) as usize);
-        if X87::from_f32(rdf(mcm, 8)).fadd_m(rdf(pos, 8)).to_f64() < f64::from(zero) {
-            or_flags(e, 0x10_0000);
+        let pos = e.position();
+        let mcm = mi.col_model().get();
+        if X87::from_f32(mcm.bound_box().min().z().read()).fadd_m(pos.z().read()).to_f64() < f64::from(zero) {
+            e.flags().update(|f| f | EntityFlags::UNDERWATER);
         }
     }
-    e
+    e.ptr()
 }
 
 /// Every `#[hook]` of this module.

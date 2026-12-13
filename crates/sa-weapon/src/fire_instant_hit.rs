@@ -609,7 +609,7 @@ pub fn fire_instant_hit(
             let off = cf(off);
             point_lights_add_light(0, m[0], m[1], m[2], 0.0, 0.0, 0.0, 3.0, 0.25, cf(0x3E61_47AE), 0.0, 0, 0,
                 GPtr::NULL);
-            let flash = if etype(firer.ptr()) == 3 && !firer.downcast::<Ped>().gunflash_object().read().is_null() { 0 } else { 1 };
+            let flash = if etype(firer.ptr()) == 3 && !firer.downcast::<Ped>().gunflash_object().read().is_none() { 0 } else { 1 };
             fx_trigger_gunshot(g(G_FX), firer.ptr(), fptr(&mut m), fptr(&mut dir), flash);
             let mut pos = [
                 x(dir[0]).fmul_m(off).fsubr_m(m[0]).to_f32(),

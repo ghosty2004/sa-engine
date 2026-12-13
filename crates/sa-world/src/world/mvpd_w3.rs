@@ -954,7 +954,7 @@ fn cutscene_object_attach_matrix(this: CutsceneObject, with_anim_update: bool) {
         let h = get_anim_hierarchy_from_clump(rd::<GPtr<u8>>(this.attachment_object().get().ptr(), 0x18));
         rp_h_anim_hierarchy_get_matrix_array(h).byte_add((this.attach_bone().read() as i32).wrapping_shl(6) as isize)
     } else {
-        rw_frame_get_ltm(this.attach_to_frame().read())
+        rw_frame_get_ltm(this.attach_to_frame().read().into())
     };
     matrix_ctor_rw(t, rw, 0);
     matrix_assign(this.matrix().get().ptr(), t);

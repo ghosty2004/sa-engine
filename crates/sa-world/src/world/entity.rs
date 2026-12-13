@@ -17,7 +17,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use super::common::{ftol32, g, rd, wr, x, xi};
-use crate::views::BoundingBox;
+use sa_stream::views::BoundingBox;
 use crate::views::Dummy;
 use crate::world::common::CAMERA_MIRROR_ACTIVE;
 use sa_core::view::View;

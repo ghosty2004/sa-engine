@@ -187,7 +187,7 @@ impl Automobile {
                 && !trailer.is_null()
                 && matches!(tm(trailer), 0x25E..=0x260));
         if hitch {
-            let frame: GPtr<u8> = self.car_nodes().at(20).read();
+            let frame: GPtr<u8> = self.car_nodes().at(20).read().into();
             if !frame.is_null() {
                 let ltm = frame_get_ltm(frame);
                 for o in [0, 4, 8] {

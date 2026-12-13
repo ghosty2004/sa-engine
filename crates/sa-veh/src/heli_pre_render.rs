@@ -133,10 +133,10 @@ impl Heli {
             }
             self.second_rotor_z().write((f32_of(v)) as i32);
         }
-        spin(m, self.car_nodes().at(12).read(), self.rotor_z().read() as f32, matrix_set_rotate_z);
-        spin(m, self.car_nodes().at(13).read(), self.rotor_z().read() as f32, matrix_set_rotate_z);
-        spin(m, self.car_nodes().at(14).read(), self.second_rotor_z().read() as f32, matrix_set_rotate_x);
-        spin(m, self.car_nodes().at(15).read(), self.second_rotor_z().read() as f32, matrix_set_rotate_x);
+        spin(m, self.car_nodes().at(12).read().into(), self.rotor_z().read() as f32, matrix_set_rotate_z);
+        spin(m, self.car_nodes().at(13).read().into(), self.rotor_z().read() as f32, matrix_set_rotate_z);
+        spin(m, self.car_nodes().at(14).read().into(), self.second_rotor_z().read() as f32, matrix_set_rotate_x);
+        spin(m, self.car_nodes().at(15).read().into(), self.second_rotor_z().read() as f32, matrix_set_rotate_x);
         store_shadow_for_vehicle(self.into(), 2);
         matrix_dtor(m);
     }

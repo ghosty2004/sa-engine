@@ -26,10 +26,13 @@ use sa_core::platform::TXD_PLUGIN_OFFSET;
 use sa_core::pool;
 use sa_core::{hook, orig};
 
-use crate::shared::{RESOURCE_ID_TXD, TXD_POOL, TxdDef, TxdPool, field, image, nonnull};
+use crate::shared::{RESOURCE_ID_TXD, TXD_POOL, TxdDef, TxdPool, field, nonnull};
 
 sa_core::globals! {
     list GLOBALS;
+    pub static NAME_TEX_DICTIONARY @ 0x872AF0: [u8; 14] = *b"TexDictionary\0";
+    pub static NAME_STAR @ 0x872AEC: [u8; 2] = *b"*\0";
+    pub static FMT_S @ 0x85C714: [u8; 3] = *b"%s\0";
     /// `CTxdStore::defaultTxds` (int16[4])
     pub static DEFAULT_TXDS @ 0xC88004: [i16; 4] = [0; 4];
     /// `CTxdStore::ms_pStoredTxd`
@@ -48,12 +51,6 @@ pub const FIND_CB: u32 = 0x731720;
 pub const LOAD_CB: u32 = 0x731710;
 /// `RemoveIfRefCountIsGreaterThanOne` (0x731680).
 pub const REMOVE_IF_REF_CB: u32 = 0x731680;
-/// "TexDictionary" (0x872AF0)
-pub const NAME_TEX_DICTIONARY: u32 = 0x872AF0;
-/// "*" (0x872AEC)
-pub const NAME_STAR: u32 = 0x872AEC;
-/// "%s" (0x85C714)
-pub const FMT_S: u32 = 0x85C714;
 /// `rwID_TEXDICTIONARY`
 pub const RW_ID_TEXDICTIONARY: u32 = 0x16;
 
@@ -428,13 +425,13 @@ pub fn initialise() {
         let p = if m.is_null() {
             GPtr::NULL
         } else {
-            txd_pool_ctor(m, sa_core::options::limit(sa_core::options::Limit::TextureDictionaries) as i32, image(NAME_TEX_DICTIONARY))
+            txd_pool_ctor(m, sa_core::options::limit(sa_core::options::Limit::TextureDictionaries) as i32, NAME_TEX_DICTIONARY.ptr().cast())
         };
         TXD_POOL.set(p);
     }
     for k in 0..4 {
         let d = txd_pool_new(TXD_POOL.get());
-        let idx = fill_new_slot(d, image(NAME_STAR));
+        let idx = fill_new_slot(d, NAME_STAR.ptr().cast());
         DEFAULT_TXDS.ptr().cast::<i16>().wrapping_index(k).write(idx as i16);
     }
     rw_texture_set_find_call_back(FIND_CB);
@@ -487,7 +484,7 @@ pub fn game_shutdown() {
 pub fn load_txd_filename(i: i32, filename: GPtr<u8>) -> u8 {
     let mut buf = [0u8; 0x104];
     let b = GPtr::from_raw(buf.as_mut_ptr());
-    sprintf_s(b, image(FMT_S), filename);
+    sprintf_s(b, FMT_S.ptr().cast(), filename);
     let s = loop {
         let s = rw_stream_open(2, 1, b);
         if !s.is_null() {

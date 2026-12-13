@@ -26,9 +26,9 @@ use super::entity::{
     OBJECT_POOL,
 };
 use crate::views::{
-    ColModel, ColModelFlags, ColPoint, CutsceneObject, DummyObject, HandObject, Object, ObjectData, ObjectFlags,
-    ObjectType, Rope,
+    ColPoint, CutsceneObject, DummyObject, HandObject, Object, ObjectData, ObjectFlags, ObjectType, Rope,
 };
+use sa_stream::views::{ColModel, ColModelFlags};
 
 sa_core::globals! {
     list GLOBALS;
@@ -312,7 +312,7 @@ impl Object {
     /// (original) before `CTxdStore::AddRef`.
     #[hook(addr = 0x59F350, conv = thiscall, name = "CObject::SetRemapTexture", expect = "8B 44 24 04 89 81 6C 01 00 00", this = "CObject")]
     pub fn set_remap_texture(self, tex: GPtr<u8>, txd: i32) {
-        self.remap_texture().write(tex);
+        self.remap_texture().write(tex.into());
         self.remap_txd().write(txd as i16);
         if txd != -1 {
             txd_store_add_ref(txd);
@@ -515,7 +515,7 @@ impl Object {
                 return 0;
             }
         }
-        let col = ColModel::from(model_infos().at(model as usize).get().col_model().read());
+        let col = model_infos().at(model as usize).get().col_model().get();
         let h = x(col.bound_box().max().z().read()).fsub_m(col.bound_box().min().z().read());
         // fcom 1.25; test ah,5; jp: only Less goes on
         if h.fcom(x(COVER_MAX_HEIGHT.get())).test_parity(0x05) {
@@ -840,7 +840,7 @@ impl Object {
             self.object_flags().write(f);
             ObjectData::set_object_data(i32::from(model), self.into());
             let m = i32::from(self.model_index().read() as i16);
-            let col = ColModel::from(model_infos().at(m as usize).get().col_model().read());
+            let col = model_infos().at(m as usize).get().col_model().get();
             if col.flags().read().contains(ColModelFlags::HAS_COLLISION_VOLUMES) {
                 col_store_add_ref(i32::from(col.col_slot().read()));
                 self.object_flags().update(|f| f | ObjectFlags::HAS_NO_MODEL);
@@ -908,7 +908,7 @@ impl Object {
         self.object_flags().write(f - ObjectFlags::IS_TARGETABLE);
         self.area_code().write(0xD);
         self.remap_txd().write(-1);
-        self.remap_texture().write(GPtr::NULL);
+        self.remap_texture().write(None);
         self.physical_flags().write(pf);
         self.control_code_list().write(GPtr::NULL);
         let m = i32::from(self.model_index().read() as i16);
@@ -949,7 +949,7 @@ impl Object {
         }
         if self.has_no_model().get() != 0 {
             let info = model_infos().at(self.model_index().read() as i16 as usize).get();
-            let col = ColModel::from(info.col_model().read());
+            let col = info.col_model().get();
             col_store_remove_ref(i32::from(col.col_slot().read()));
         }
         let pool = object_pool();
@@ -1041,7 +1041,7 @@ impl ObjectData {
             }
             COL_RESPONSE_SWINGING => {
                 obj.physical_flags().update(|f| f | PhysicalFlags::INFINITE_MASS);
-                let col = ColModel::from(model_infos().at(model as usize).get().col_model().read());
+                let col = model_infos().at(model as usize).get().col_model().get();
                 let z = x(col.bound_box().min().z().read()).fmul_m(SWINGING_CENTRE_OF_MASS_SCALE.get()).to_f32();
                 object_set_centre_of_mass(obj.into(), 0.0, 0.0, z);
             }

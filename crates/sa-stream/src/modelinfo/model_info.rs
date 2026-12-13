@@ -28,6 +28,7 @@ use sa_core::{hook, orig};
 
 use super::base::{f, vcall_get_model_type, vcall_init, MiPtr};
 use crate::shared::{mi, model_info, model_info_slot, NUM_MODEL_INFOS};
+pub use crate::streaming::STR_GENERIC;
 
 /// `CStore<T, N>` with element size `S`.
 #[repr(C)]
@@ -248,8 +249,6 @@ pub fn model_stores() -> [StoreRef; 9] {
     ]
 }
 
-/// "generic" (0x858A34)
-pub const STR_GENERIC: u32 = 0x858A34;
 /// `CTempColModels::ms_colModelBBox`.. (0x968E50, eight col models 0x30 apart)
 pub const TEMP_COL_MODELS: u32 = 0x968E50;
 /// First of the eight temp atomic models `Initialise` creates.
@@ -567,7 +566,7 @@ pub fn initialise() {
         vcall_init(p);
         model_info_slot(FIRST_TEMP_MODEL + k).write(p);
         set_col_model(p.cast::<crate::shared::CBaseModelInfo>().cast::<u8>(), GPtr::from_addr((TEMP_COL_MODELS + 0x30 * k as u32) as usize), 0);
-        set_tex_dictionary(p.cast::<crate::shared::CBaseModelInfo>(), GPtr::from_addr(STR_GENERIC as usize));
+        set_tex_dictionary(p.cast::<crate::shared::CBaseModelInfo>(), STR_GENERIC.ptr().cast());
         if k > 0 {
             f::<u32>(p, mi::DRAW_DISTANCE).write(0x42A0_0000);
         }

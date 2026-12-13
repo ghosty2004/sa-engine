@@ -5,202 +5,12 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{AtomicModelInfo, BaseModelInfo, BoundingBox, C2dEffect, C2dEffectBase, ClumpModelInfo, ColBox, ColDef, ColFileBounds, ColFileBox, ColFileFace, ColFileFaceV1, ColFileHeader, ColFileHeaderV2, ColFileHeaderV3, ColFileInfo, ColFileSphereV1, ColFileSurface, ColLine, ColModel, ColSphere, ColSurface, ColTriangle, CollisionData, DamageAtomicModelInfo, EffectCoverPoint, EffectEnEx, EffectEscalator, EffectInterior, EffectLight, EffectParticle, EffectPedAttractor, EffectRoadsign, EffectSlotMachineWheel, FileCarGenerator, FileObjectInstance, IplDef, LinkedUpgradeList, LodAtomicModelInfo, LodTimeModelInfo, MinMaxBox, PedModelInfo, RwObjectNameIdAssocation, Sphere, StreamingFileDesc, StreamingInfo, StuntJump, TimeInfo, TimeModelInfo, TxdDef, UpgradePosnDesc, VehicleModelInfo, VehicleStructure, WeaponModelInfo};
 use sa_input::views::{Pad};
 use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
-use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, HandlingFlags, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
+use sa_world::views::{AutoPilot, CarPathLinkAddress, ColPoint, CutsceneObject, Dummy, DummyObject, Garage, HandObject, HandlingFlags, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, StoredCar, Vehicle, Weapon, WeaponInfo};
 use sa_pop::views::{Accident, AccidentManager, CarGenerator, CarPathLink, FixedDirection2D, FixedVector2D8, GangInfo, NodesSwitchedOnOrOff, PathFind, PathIntersectionInfo, PathNode, PtrNode, ZoneInfo};
-
-sa_core::view!(pub struct VehicleModelInfo: ClumpModelInfo, size 0x308);
-sa_core::view_upcasts!(VehicleModelInfo => BaseModelInfo);
-
-impl VehicleModelInfo {
-    #[inline(always)]
-    pub fn plate_material(self) -> Field<GPtr<u8>> {
-        self.field(0x24)
-    }
-
-    #[inline(always)]
-    pub fn plate_text(self) -> Field<[u8; 9]> {
-        self.field(0x28)
-    }
-
-    #[inline(always)]
-    pub fn plate_type(self) -> Field<u8> {
-        self.field(0x31)
-    }
-
-    #[inline(always)]
-    pub fn game_name(self) -> Field<[u8; 8]> {
-        self.field(0x32)
-    }
-
-    #[inline(always)]
-    pub fn vehicle_type(self) -> Field<i32> {
-        self.field(0x3c)
-    }
-
-    #[inline(always)]
-    pub fn wheel_size_front(self) -> Field<f32> {
-        self.field(0x40)
-    }
-
-    #[inline(always)]
-    pub fn wheel_size_rear(self) -> Field<f32> {
-        self.field(0x44)
-    }
-
-    #[inline(always)]
-    pub fn wheel_model_index(self) -> Field<i16> {
-        self.field(0x48)
-    }
-
-    #[inline(always)]
-    pub fn handling_id(self) -> Field<u16> {
-        self.field(0x4a)
-    }
-
-    #[inline(always)]
-    pub fn num_doors(self) -> Field<u8> {
-        self.field(0x4c)
-    }
-
-    #[inline(always)]
-    pub fn vehicle_class(self) -> Field<u8> {
-        self.field(0x4d)
-    }
-
-    #[inline(always)]
-    pub fn vehicle_flags(self) -> Field<u8> {
-        self.field(0x4e)
-    }
-
-    #[inline(always)]
-    pub fn wheel_upgrade_class(self) -> Field<u8> {
-        self.field(0x4f)
-    }
-
-    #[inline(always)]
-    pub fn times_used(self) -> Field<u8> {
-        self.field(0x50)
-    }
-
-    #[inline(always)]
-    pub fn field_51(self) -> Field<i8> {
-        self.field(0x51)
-    }
-
-    #[inline(always)]
-    pub fn frq(self) -> Field<u16> {
-        self.field(0x52)
-    }
-
-    #[inline(always)]
-    pub fn extra_comps(self) -> Field<[u8; 4]> {
-        self.field(0x54)
-    }
-
-    #[inline(always)]
-    pub fn bike_steer_angle(self) -> Field<f32> {
-        self.field(0x58)
-    }
-
-    #[inline(always)]
-    pub fn vehicle_struct(self) -> Field<GPtr<u8>> {
-        self.field(0x5c)
-    }
-
-    #[inline(always)]
-    pub fn field_60(self) -> Field<[u8; 464]> {
-        self.field(0x60)
-    }
-
-    #[inline(always)]
-    pub fn dirt_materials(self) -> Array<Field<GPtr<u8>>, 32> {
-        self.field(0x230)
-    }
-
-    #[inline(always)]
-    pub fn primary_colors(self) -> Array<Field<u8>, 8> {
-        self.field(0x2b0)
-    }
-
-    #[inline(always)]
-    pub fn secondary_colors(self) -> Array<Field<u8>, 8> {
-        self.field(0x2b8)
-    }
-
-    #[inline(always)]
-    pub fn tertiary_colors(self) -> Array<Field<u8>, 8> {
-        self.field(0x2c0)
-    }
-
-    #[inline(always)]
-    pub fn quaternary_colors(self) -> Array<Field<u8>, 8> {
-        self.field(0x2c8)
-    }
-
-    #[inline(always)]
-    pub fn num_color_variations(self) -> Field<u8> {
-        self.field(0x2d0)
-    }
-
-    #[inline(always)]
-    pub fn last_color_variation(self) -> Field<u8> {
-        self.field(0x2d1)
-    }
-
-    #[inline(always)]
-    pub fn current_primary_color(self) -> Field<u8> {
-        self.field(0x2d2)
-    }
-
-    #[inline(always)]
-    pub fn current_secondary_color(self) -> Field<u8> {
-        self.field(0x2d3)
-    }
-
-    #[inline(always)]
-    pub fn current_tertiary_color(self) -> Field<u8> {
-        self.field(0x2d4)
-    }
-
-    #[inline(always)]
-    pub fn current_quaternary_color(self) -> Field<u8> {
-        self.field(0x2d5)
-    }
-
-    #[inline(always)]
-    pub fn upgrades(self) -> Array<Field<i16>, 18> {
-        self.field(0x2d6)
-    }
-
-    #[inline(always)]
-    pub fn remap_txds(self) -> Array<Field<i16>, 4> {
-        self.field(0x2fa)
-    }
-
-    #[inline(always)]
-    pub fn anim_block(self) -> Field<Option<AnimBlock>> {
-        self.field(0x304)
-    }
-
-    #[inline(always)]
-    pub fn block_file_name(self) -> Field<GPtr<u8>> {
-        self.field(0x304)
-    }
-
-    #[inline(always)]
-    pub fn anim_block_index(self) -> Field<u32> {
-        self.field(0x304)
-    }
-
-    #[inline(always)]
-    pub fn col_model(self) -> Field<Option<ColModel>> {
-        self.field(0x14)
-    }
-}
 
 sa_core::view!(pub struct TransmissionGear, size 0xc);
 
@@ -932,7 +742,7 @@ impl Automobile {
     }
 
     #[inline(always)]
-    pub fn car_nodes(self) -> Array<Field<GPtr<u8>>, 25> {
+    pub fn car_nodes(self) -> Array<Field<Option<RwFrame>>, 25> {
         self.field(0x648)
     }
 
@@ -1655,7 +1465,7 @@ sa_core::view_upcasts!(Bike => Physical, Entity, Placeable);
 
 impl Bike {
     #[inline(always)]
-    pub fn bike_nodes(self) -> Array<Field<GPtr<u8>>, 10> {
+    pub fn bike_nodes(self) -> Array<Field<Option<RwFrame>>, 10> {
         self.field(0x5a0)
     }
 
@@ -1970,7 +1780,7 @@ impl Boat {
     }
 
     #[inline(always)]
-    pub fn boat_nodes(self) -> Array<Field<GPtr<u8>>, 12> {
+    pub fn boat_nodes(self) -> Array<Field<Option<RwFrame>>, 12> {
         self.field(0x5b0)
     }
 
@@ -2178,7 +1988,7 @@ impl Train {
     }
 
     #[inline(always)]
-    pub fn train_nodes(self) -> Array<Field<GPtr<u8>>, 17> {
+    pub fn train_nodes(self) -> Array<Field<Option<RwFrame>>, 17> {
         self.field(0x668)
     }
 

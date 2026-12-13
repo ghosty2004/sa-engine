@@ -97,6 +97,7 @@ pub mod timer;
 pub mod video;
 pub mod view;
 pub mod placeable;
+pub mod rw_object;
 pub mod vector;
 pub mod views;
 

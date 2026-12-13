@@ -158,16 +158,16 @@ impl PlayerInfo {
     #[hook(addr = 0x56EA80, conv = thiscall, name = "CPlayerInfo::DeletePlayerSkin", expect = "56 8B F1 8B 86 84 01 00 00", this = "CPlayerInfo")]
     pub fn delete_player_skin(self) {
         let texture = self.skin_texture().read();
-        if !texture.is_null() {
-            rw_texture_destroy(texture);
-            self.skin_texture().write(GPtr::NULL);
+        if !texture.is_none() {
+            rw_texture_destroy(texture.into());
+            self.skin_texture().write(None);
         }
     }
 
     #[hook(addr = 0x571920, conv = thiscall, name = "CPlayerInfo::Constructor", expect = "53 56 57 8B F9", this = "CPlayerInfo")]
     pub fn constructor(self) -> Self {
         self.player_data().construct();
-        self.skin_texture().write(GPtr::NULL);
+        self.skin_texture().write(None);
         self.parachute_requested().write(false);
         self.parachute_timer().write(0);
         self
@@ -177,7 +177,7 @@ impl PlayerInfo {
     pub fn load_player_skin(self) {
         // `DeletePlayerSkin`, inlined
         self.delete_player_skin_port();
-        self.skin_texture().write(get_skin_texture(self.skin_name().ptr()));
+        self.skin_texture().write(get_skin_texture(self.skin_name().ptr()).into());
     }
 
     #[hook(addr = 0x5717F0, conv = thiscall, name = "CPlayerInfo::SetPlayerSkin", expect = "8B 44 24 04 56", this = "CPlayerInfo")]
@@ -185,7 +185,7 @@ impl PlayerInfo {
         crt_strncpy(self.skin_name().ptr(), name, 32);
         // `DeletePlayerSkin`, inlined
         self.delete_player_skin_port();
-        self.skin_texture().write(get_skin_texture(self.skin_name().ptr()));
+        self.skin_texture().write(get_skin_texture(self.skin_name().ptr()).into());
     }
 
     fn release_parachute(self) {
@@ -308,7 +308,7 @@ impl PlayerPedData {
         self.melee_weapon_anim_referenced().write(0);
         self.melee_weapon_anim_referenced_extra().write(0);
         self.set_initial_state();
-        self.special_atomic().write(GPtr::NULL);
+        self.special_atomic().write(None);
         self.fire_hs_missile_pressed_time().write(0);
         self.last_hs_missile_target().write(None);
         self.last_hs_missile_los().write(HsMissileLos::LAST_HS_MISSILE_LOS);

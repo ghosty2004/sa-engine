@@ -29,7 +29,8 @@ use sa_world::world::common::entity_pos;
 use sa_world::world::mvpb_world::entity_update_rw_matrix;
 use sa_core::view::View;
 use sa_core::views::Entity;
-use sa_world::views::{ColModel, Vehicle, VehicleFlags, VehicleFlags2};
+use sa_world::views::{Vehicle, VehicleFlags, VehicleFlags2};
+use sa_stream::views::ColModel;
 
 orig! {
     /// `CRoadBlocks::ClearSpaceForRoadBlockObject(CVector, CVector)` (0x461020, cdecl, both vectors by value, AL)

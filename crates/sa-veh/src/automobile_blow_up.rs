@@ -85,7 +85,7 @@ impl Automobile {
             }
             spawn_flying_component(self.into(), 5, 1);
             let mut atomic = [0u32; 1];
-            frame_for_all_objects(self.car_nodes().at(5).read(), 0x6A_0750, GPtr::<u8>::addr(GPtr::from_raw(&mut atomic as *mut [u32; 1]).cast()) as u32);
+            frame_for_all_objects(self.car_nodes().at(5).read().into(), 0x6A_0750, GPtr::<u8>::addr(GPtr::from_raw(&mut atomic as *mut [u32; 1]).cast()) as u32);
             if atomic[0] != 0 {
                 wr::<u8>(GPtr::from_addr(atomic[0] as usize), 2, 0);
             }
@@ -235,7 +235,7 @@ impl Automobile {
             }
             if !detach {
                 let mut atomic = [0u32; 1];
-                frame_for_all_objects(self.car_nodes().at(5).read(), 0x6A_0750, GPtr::<u8>::addr(GPtr::from_raw(&mut atomic as *mut [u32; 1]).cast()) as u32);
+                frame_for_all_objects(self.car_nodes().at(5).read().into(), 0x6A_0750, GPtr::<u8>::addr(GPtr::from_raw(&mut atomic as *mut [u32; 1]).cast()) as u32);
                 if atomic[0] != 0 {
                     wr::<u8>(GPtr::from_addr(atomic[0] as usize), 2, 0);
                 }

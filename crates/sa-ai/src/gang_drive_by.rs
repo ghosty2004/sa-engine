@@ -206,7 +206,7 @@ impl TaskSimpleGangDriveBy {
                 }
                 wr::<u32>(self.ptr(), 0x28, 0x48);
             }
-            if ped_is_player(ped.ptr()) == 0 && ped.weapon_object().read().is_null() {
+            if ped_is_player(ped.ptr()) == 0 && ped.weapon_object().read().is_none() {
                 let wi = get_weapon_info(rd::<i32>(current_weapon(ped.ptr()), 0), 1);
                 ped_add_weapon_model(ped.ptr(), rd::<i32>(wi, 0xC));
             }

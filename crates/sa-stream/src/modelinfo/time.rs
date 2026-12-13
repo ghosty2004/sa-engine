@@ -20,6 +20,8 @@ use crate::shared::{mi, model_info, NUM_MODEL_INFOS};
 
 sa_core::globals! {
     list GLOBALS;
+    pub static STR_NT @ 0x85BB94: [u8; 4] = *b"_nt\0";
+    pub static STR_DY @ 0x85BB90: [u8; 4] = *b"_dy\0";
 }
 
 pub use crate::bindings::strstr;
@@ -35,10 +37,6 @@ orig! {
 /// A `CTimeInfo` pointer.
 pub type TimeInfoPtr = GPtr<u8>;
 
-/// "_nt" (0x85BB94)
-pub const STR_NT: u32 = 0x85BB94;
-/// "_dy" (0x85BB90)
-pub const STR_DY: u32 = 0x85BB90;
 
 /// `CTimeInfo::GetTimeOn` (0x407320): `movzx eax, byte [ecx]` (unhookable: 4 bytes).
 #[sa_core::native(addr = 0x407320, conv = thiscall, name = "CTimeInfo::GetTimeOn")]
@@ -83,15 +81,15 @@ pub fn find_other_time_model(this: TimeInfoPtr, name: GPtr<u8>) -> GPtr<u8> {
         }
     }
     let bp = GPtr::from_raw(buf.as_mut_ptr());
-    let nt = strstr(bp, GPtr::from_addr(STR_NT as usize));
+    let nt = strstr(bp, STR_NT.ptr().cast());
     if !nt.is_null() {
-        strncpy(nt, GPtr::from_addr(STR_DY as usize), 4);
+        strncpy(nt, STR_DY.ptr().cast(), 4);
     } else {
-        let dy = strstr(bp, GPtr::from_addr(STR_DY as usize));
+        let dy = strstr(bp, STR_DY.ptr().cast());
         if dy.is_null() {
             return GPtr::NULL;
         }
-        strncpy(dy, GPtr::from_addr(STR_NT as usize), 4);
+        strncpy(dy, STR_NT.ptr().cast(), 4);
     }
     let key = get_uppercase_key(bp);
     for i in 0..NUM_MODEL_INFOS as i32 {

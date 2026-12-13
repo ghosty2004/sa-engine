@@ -5,10 +5,10 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{AtomicModelInfo, BaseModelInfo, BoundingBox, C2dEffect, C2dEffectBase, ClumpModelInfo, ColBox, ColDef, ColFileBounds, ColFileBox, ColFileFace, ColFileFaceV1, ColFileHeader, ColFileHeaderV2, ColFileHeaderV3, ColFileInfo, ColFileSphereV1, ColFileSurface, ColLine, ColModel, ColSphere, ColSurface, ColTriangle, CollisionData, DamageAtomicModelInfo, EffectCoverPoint, EffectEnEx, EffectEscalator, EffectInterior, EffectLight, EffectParticle, EffectPedAttractor, EffectRoadsign, EffectSlotMachineWheel, FileCarGenerator, FileObjectInstance, IplDef, LinkedUpgradeList, LodAtomicModelInfo, LodTimeModelInfo, MinMaxBox, PedModelInfo, RwObjectNameIdAssocation, Sphere, StreamingFileDesc, StreamingInfo, StuntJump, TimeInfo, TimeModelInfo, TxdDef, UpgradePosnDesc, VehicleModelInfo, VehicleStructure, WeaponModelInfo};
 use sa_input::views::{Pad};
-use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
+use sa_world::views::{AutoPilot, CarPathLinkAddress, ColPoint, CutsceneObject, Dummy, DummyObject, Garage, HandObject, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, StoredCar, Vehicle, Weapon, WeaponInfo};
 use sa_pop::views::{Accident, AccidentManager, CarGenerator, CarPathLink, FixedDirection2D, FixedVector2D8, GangInfo, NodesSwitchedOnOrOff, PathFind, PathIntersectionInfo, PathNode, PtrNode, ZoneInfo};
 
 sa_core::view!(pub struct CamTweak, size 0x10);

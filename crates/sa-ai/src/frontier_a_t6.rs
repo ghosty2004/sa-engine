@@ -541,7 +541,7 @@ impl TaskSimpleJetPack {
            this = "CTaskSimpleJetPack",
            unverified = "frontier2-a9-r", route = "L2", hazards = "x87-transcendental,heap-writes")]
     pub fn render_jet_pack(self, ped: Ped) {
-        if self.jet_pack_clump().read().is_null() || self.is_finished().read() {
+        if self.jet_pack_clump().read().is_none() || self.is_finished().read() {
             for o in [0x64, 0x68] {
                 let fx = rd::<GPtr<u8>>(self.ptr(), o);
                 if !fx.is_null() {
@@ -554,7 +554,7 @@ impl TaskSimpleJetPack {
         }
         let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
         let src = rp_hanim_hierarchy_get_matrix_array(hier).byte_add(0xC0);
-        let frame = rd::<GPtr<u8>>(self.jet_pack_clump().read(), 4);
+        let frame = rd::<GPtr<u8>>(self.jet_pack_clump().read().into(), 4);
         let m = frame.byte_add(0x10);
         for k in 0..16 {
             wr::<u32>(m, k * 4, rd::<u32>(src, k * 4));
@@ -581,7 +581,7 @@ impl TaskSimpleJetPack {
         let r = d.fmul_m(rdata::FIFTY_SEVEN_POINT_295776.get()).fmul_m(g::<f32>(0x8D2F84).read()).to_f32();
 
         for (name, left) in [(0x8705F4usize, true), (0x8705E8, false)] {
-            let jb = clump_get_frame_from_name(self.jet_pack_clump().read(), GPtr::from_addr(name));
+            let jb = clump_get_frame_from_name(self.jet_pack_clump().read().into(), GPtr::from_addr(name));
             if jb.is_null() {
                 continue;
             }
@@ -611,7 +611,7 @@ impl TaskSimpleJetPack {
             rotate_jet_ball(jm, pos, rx, ry);
         }
         rw_frame_update_objects(frame);
-        rp_clump_render(self.jet_pack_clump().read());
+        rp_clump_render(self.jet_pack_clump().read().into());
         jet_pack_do_effect_o(self.ptr(), ped.ptr());
         wr::<u32>(self.ptr(), 0x3C, rd::<u32>(ped.ptr(), 0x558));
     }

@@ -34,6 +34,13 @@ use crate::shared::image;
 
 sa_core::globals! {
     list GLOBALS;
+    pub static STR_LOADSCS @ 0x866CC4: [u8; 8] = *b"loadscs\0";
+    pub static STR_LOADSCS_TXD @ 0x866CF0: [u8; 12] = *b"loadscs.txd\0";
+    pub static STR_MODELS_TXD @ 0x866CFC: [u8; 12] = *b"MODELS\\TXD\\\0";
+    pub static STR_NVIDIA @ 0x866CE8: [u8; 7] = *b"nvidia\0";
+    pub static STR_EAX @ 0x866CE4: [u8; 4] = *b"eax\0";
+    pub static STR_TITLE @ 0x866CD8: [u8; 12] = *b"title_pc_US\0";
+    pub static STR_LOADSC_D @ 0x866CCC: [u8; 9] = *b"loadsc%d\0";
     /// `m_PopUpMessage[16]`
     pub static POP_UP_MESSAGE @ 0xBAB268: [u8; 16] = [0; 16];
     /// `m_LoadingGxtMsg2[80]` (GxtChar = 1 byte)
@@ -84,16 +91,6 @@ sa_core::globals! {
     pub static CHUNK_BAR_APPEARED @ 0x8D0944: i32 = -1;
 }
 
-/// "loadscs" (0x866CC4), "loadscs.txd" (0x866CF0), "MODELS\\TXD\\" (0x866CFC), "" (0x858B54),
-/// "nvidia" (0x866CE8), "eax" (0x866CE4), "title_pc_US" (0x866CD8), "loadsc%d" (0x866CCC)
-pub const STR_LOADSCS: u32 = 0x866CC4;
-pub const STR_LOADSCS_TXD: u32 = 0x866CF0;
-pub const STR_MODELS_TXD: u32 = 0x866CFC;
-pub const STR_EMPTY: u32 = 0x858B54;
-pub const STR_NVIDIA: u32 = 0x866CE8;
-pub const STR_EAX: u32 = 0x866CE4;
-pub const STR_TITLE: u32 = 0x866CD8;
-pub const STR_LOADSC_D: u32 = 0x866CCC;
 /// `HudColour` (CHudColours), `AudioEngine`
 const HUD_COLOUR: u32 = 0xBAB22C;
 const AUDIO_ENGINE: u32 = 0xB6BC90;
@@ -189,7 +186,7 @@ fn release_splashes() {
             sprite_delete(s);
         }
     }
-    let slot = find_txd_slot(image(STR_LOADSCS));
+    let slot = find_txd_slot(STR_LOADSCS.ptr().cast());
     if slot != -1 {
         remove_txd(slot);
         remove_txd_slot(slot);
@@ -246,9 +243,9 @@ pub fn render_splash() {
 #[hook(addr = 0x5900B0, conv = cdecl, name = "CLoadingScreen::LoadSplashes", expect = "83 EC 40 53 55")]
 #[allow(clippy::needless_range_loop)] // k is also the draw counter of the original loop
 pub fn load_splashes(use_id: u8, id: u8) {
-    set_dir(image(STR_MODELS_TXD));
-    let slot = add_txd_slot(image(STR_LOADSCS));
-    load_txd(slot, image(STR_LOADSCS_TXD));
+    set_dir(STR_MODELS_TXD.ptr().cast());
+    let slot = add_txd_slot(STR_LOADSCS.ptr().cast());
+    load_txd(slot, STR_LOADSCS_TXD.ptr().cast());
     txd_add_ref(slot);
     push_current_txd();
     set_current_txd(slot);
@@ -276,16 +273,16 @@ pub fn load_splashes(use_id: u8, id: u8) {
     let buf = GPtr::from_raw(name.as_mut_ptr());
     for i in 0..7 {
         if use_id != 0 {
-            sprintf0(buf, image(if id == 1 { STR_NVIDIA } else { STR_EAX }));
+            sprintf0(buf, if id == 1 { STR_NVIDIA.ptr().cast() } else { STR_EAX.ptr().cast() });
         } else if i == 0 {
-            sprintf0(buf, image(STR_TITLE));
+            sprintf0(buf, STR_TITLE.ptr().cast());
         } else {
-            sprintf1(buf, image(STR_LOADSC_D), out[i as usize] as u32);
+            sprintf1(buf, STR_LOADSC_D.ptr().cast(), out[i as usize] as u32);
         }
         sprite_set_texture(splash(i), buf);
     }
     pop_current_txd();
-    set_dir(image(STR_EMPTY));
+    set_dir(sa_core::rdata::EMPTY_STRING.ptr().cast());
 }
 
 /// `CLoadingScreen::DisplayMessage(const char*)` (0x590220, cdecl): `strcpy` into the 16-byte

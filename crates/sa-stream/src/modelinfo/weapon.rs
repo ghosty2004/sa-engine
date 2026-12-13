@@ -14,10 +14,9 @@ use crate::shared::mi;
 
 sa_core::globals! {
     list GLOBALS;
+    pub static STR_GUNFLASH @ 0x85A728: [u8; 9] = *b"gunflash\0";
 }
 
-/// "gunflash" (0x85A728)
-pub const STR_GUNFLASH: u32 = 0x85A728;
 /// `CClumpModelInfo::SetAtomicRendererCB` (0x4C5280), passed as a callback
 pub const SET_ATOMIC_RENDERER_CB: u32 = 0x4C5280;
 /// `CVisibilityPlugins::RenderWeaponCB` (0x733670), passed as callback data
@@ -64,7 +63,7 @@ pub fn init(this: MiPtr) {
 pub fn set_clump(this: MiPtr, clump: GPtr<u8>) {
     clump_set_clump(this.cast::<crate::shared::CBaseModelInfo>(), clump);
     rp_clump_for_all_atomics(clump, SET_ATOMIC_RENDERER_CB, GPtr::<u8>::addr(GPtr::from_addr(RENDER_WEAPON_CB as usize)) as u32);
-    let frame = get_frame_from_name(clump, GPtr::from_addr(STR_GUNFLASH as usize));
+    let frame = get_frame_from_name(clump, STR_GUNFLASH.ptr().cast());
     if frame.is_null() {
         return;
     }

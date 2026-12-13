@@ -5,7 +5,7 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
 
 sa_core::view!(pub struct AnimBlock, size 0x20);
 
@@ -393,7 +393,7 @@ impl AnimBlendFrameData {
     }
 
     #[inline(always)]
-    pub fn frame(self) -> Field<GPtr<u8>> {
+    pub fn frame(self) -> Field<Option<RwFrame>> {
         self.field(0x10)
     }
 
@@ -690,7 +690,7 @@ impl BoneNode {
     }
 
     #[inline(always)]
-    pub fn world_mat(self) -> Field<[u8; 64]> {
+    pub fn world_mat(self) -> RwMatrix {
         self.field(0x3c)
     }
 

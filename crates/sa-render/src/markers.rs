@@ -265,7 +265,7 @@ impl Marker3d {
         set_atomic_render_callback(atomic, 0);
         let geom = rd::<GPtr<u8>>(atomic, 0x18);
         wr::<u32>(geom, 8, rd::<u32>(geom, 8) | 0x40);
-        self.atomic().write(atomic);
+        self.atomic().write(atomic.into());
         matrix_attach(self.into(), rd::<GPtr<u8>>(atomic, 4).byte_add(0x10), 0);
         wr::<u32>(self.into(), 0x4C, rd::<GPtr<u32>>(geom, 0x20).read());
         wr::<u32>(self.into(), 0x6C, size);
@@ -284,7 +284,7 @@ impl Marker3d {
         wr::<u32>(self.into(), 0x8C, 0x477F_FF00);
         wr::<u32>(self.into(), 0x98, 0);
         self.on_screen_test_time().write(g::<u32>(TIME_MS).read());
-        u8::from(!self.atomic().read().is_null())
+        u8::from(!self.atomic().read().is_none())
     }
 }
 
@@ -861,7 +861,7 @@ impl Marker3d {
             matrix_scale_xyz(mp, f32::from_bits(K_ONE), f32::from_bits(K_ONE), f32::from_bits(0x41A0_0000));
         }
         matrix_update_rw(mp);
-        rw_frame_update_objects(rd::<GPtr<u8>>(self.atomic().read(), 4));
+        rw_frame_update_objects(rd::<GPtr<u8>>(self.atomic().read().into(), 4));
         let ty = self.type_().read();
         if ty == 0 || ty == 5 || ty == 6 {
             self.color().a().write(0xFF);
@@ -871,14 +871,14 @@ impl Marker3d {
             self.color().a().write(if a > 0x7F { a - 1 } else { a + 1 });
         }
         LAST_MARKER_ALPHA.set(self.color().a().read());
-        wr::<u32>(self.material().read(), 4, rd::<u32>(self.into(), 0x58));
+        wr::<u32>(self.material().read().into(), 4, rd::<u32>(self.into(), 0x58));
         set_bright_marker_colours(rd::<u32>(self.into(), 0x70));
         rw_render_state_set(8, 0);
         if self.type_().read() == 3 {
             rw_render_state_set(0x14, 1);
         }
         let atomic = self.atomic().read();
-        atomic_render_callback(rd::<u32>(atomic, 0x48), atomic);
+        atomic_render_callback(rd::<u32>(atomic.into(), 0x48), atomic.into());
         rw_render_state_set(8, 1);
         reset_ambient_and_directional_colours();
         matrix_dtor(mp);

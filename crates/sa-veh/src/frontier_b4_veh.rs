@@ -39,14 +39,14 @@ impl MonsterTruck {
         let mut w = [0f32; 3];
         let wp = GPtr::from_raw(w.as_mut_ptr()).cast::<u8>();
         get_wheel_posn(mi, 0, wp, 0);
-        set_transmission_rotation(self.into(), self.car_nodes().at(19).read(), self.wheel_position().at(0).read(), self.wheel_position().at(2).read(), w[0], w[1], w[2], 1);
+        set_transmission_rotation(self.into(), self.car_nodes().at(19).read().into(), self.wheel_position().at(0).read(), self.wheel_position().at(2).read(), w[0], w[1], w[2], 1);
         get_wheel_posn(mi, 1, wp, 0);
-        set_transmission_rotation(self.into(), self.car_nodes().at(20).read(), self.wheel_position().at(1).read(), self.wheel_position().at(3).read(), w[0], w[1], w[2], 0);
+        set_transmission_rotation(self.into(), self.car_nodes().at(20).read().into(), self.wheel_position().at(1).read(), self.wheel_position().at(3).read(), w[0], w[1], w[2], 0);
         if (self.model_index().read() as i16) == 0x196 {
             let bed = self.car_nodes().at(22).read();
-            if !bed.is_null() {
+            if !bed.is_none() {
                 let angle = f32_of(xi(i32::from(self.misc_component_angle().read())).fmul_m(g::<f32>(0x8D_33A8).read()));
-                set_component_rotation(self.into(), bed, 0, angle, 1);
+                set_component_rotation(self.into(), bed.into(), 0, angle, 1);
             }
         }
         matrix_dtor(m);

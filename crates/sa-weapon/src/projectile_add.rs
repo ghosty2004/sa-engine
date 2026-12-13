@@ -261,7 +261,7 @@ impl ProjectileInfo {
                 slot.write(obj.ptr());
                 if !obj.is_null() {
                     let mi = BaseModelInfo::from(g::<GPtr<u8>>((MODEL_INFOS as u32).wrapping_add((i32::from(obj.model_index().read() as i16) * 4) as u32) as usize).read());
-                    let cm = mi.col_model().read();
+                    let cm: GPtr<u8> = mi.col_model().read().into();
                     let data = rp(cm, 0x2C);
                     let radius = || x(rf(cm, 0x24)).fmul_m(cf(0x3F40_0000)).to_f32();
                     if data.is_null() {

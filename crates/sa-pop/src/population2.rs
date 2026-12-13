@@ -768,7 +768,8 @@ use sa_core::views::Entity;
 use crate::views::{PtrNode, ZoneInfo};
 
 use sa_stream::views::BaseModelInfo;
-use sa_world::views::{ColModel, Object, Ped, PedFlags2, Vehicle};
+use sa_world::views::{Object, Ped, PedFlags2, Vehicle};
+use sa_stream::views::ColModel;
 use sa_core::views::{EntityFlags, PhysicalFlags};
 
 /// `LoadPedGroups` / `LoadCarGroups`: one group per data line (`,` and `\r` become spaces; tokens up to

@@ -5,8 +5,8 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_world::views::{AutoPilot, BoundingBox, CarPathLinkAddress, ColBox, ColLine, ColModel, ColPoint, ColSphere, ColSurface, ColTriangle, CollisionData, CutsceneObject, Dummy, DummyObject, Garage, HandObject, MinMaxBox, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, Sphere, StoredCar, Vehicle, Weapon, WeaponInfo};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_world::views::{AutoPilot, CarPathLinkAddress, ColPoint, CutsceneObject, Dummy, DummyObject, Garage, HandObject, NodeAddress, Object, ObjectData, Ped, Pickup, Rope, StoredCar, Vehicle, Weapon, WeaponInfo};
 use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
 
 sa_core::view!(pub struct Task, size 0x8);
@@ -4558,7 +4558,7 @@ impl TaskComplexWalkRoundFire {
     }
 
     #[inline(always)]
-    pub fn fire_bound_sphere(self) -> Sphere {
+    pub fn fire_bound_sphere(self) -> Field<[u8; 16]> {
         self.field(0x10)
     }
 
@@ -6240,7 +6240,7 @@ impl TaskSimpleJetPack {
     }
 
     #[inline(always)]
-    pub fn jet_pack_clump(self) -> Field<GPtr<u8>> {
+    pub fn jet_pack_clump(self) -> Field<Option<RpClump>> {
         self.field(0x40)
     }
 

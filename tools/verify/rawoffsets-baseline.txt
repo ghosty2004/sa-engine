@@ -592,6 +592,17 @@
 41	crates/sa-script/src/search_lights_checkpoints.rs
 1	crates/sa-script/src/streamed_script_load.rs
 22	crates/sa-script/src/the_scripts_init.rs
+3	crates/sa-stream/src/colstore.rs
+5	crates/sa-stream/src/fileloader.rs
+3	crates/sa-stream/src/iplstore.rs
+2	crates/sa-stream/src/loading_screen.rs
+1	crates/sa-stream/src/modelinfo/base.rs
+1	crates/sa-stream/src/modelinfo/clump.rs
+1	crates/sa-stream/src/modelinfo/model_info.rs
+2	crates/sa-stream/src/modelinfo/ped.rs
+10	crates/sa-stream/src/modelinfo/vehicle.rs
+1	crates/sa-stream/src/rw_gta_stream.rs
+65	crates/sa-stream/src/streaming.rs
 133	crates/sa-veh/src/air2.rs
 4	crates/sa-veh/src/automobile.rs
 36	crates/sa-veh/src/automobile2.rs

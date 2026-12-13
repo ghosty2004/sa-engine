@@ -113,6 +113,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::timer::TIMER_GLOBALS,
     crate::pool::POOL_GLOBALS,
     crate::rdata::GLOBALS,
+    crate::rdata::STRINGS,
     crate::pools::GLOBALS,
     crate::quadtree::GLOBALS,
     crate::references::GLOBALS,

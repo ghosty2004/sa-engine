@@ -38,6 +38,13 @@ pub trait View: Copy {
         self.ptr().is_null()
     }
 
+    /// The whole object as one value of type `T`: the original loads or stores a small struct (an RGBA, a
+    /// packed pair) in one access.
+    #[inline(always)]
+    fn whole<T>(self) -> Field<T> {
+        Field::at(self.ptr())
+    }
+
     /// The same object as a derived class (the original's `static_cast` down the hierarchy, unchecked: the
     /// caller knows the class, e.g. from `GetTaskType` or `IsSimple`).
     #[inline(always)]
@@ -272,6 +279,14 @@ where
     }
 }
 
+impl Field<f32> {
+    /// The float's bits, for the original's dword moves of it (a copy through the FPU could change a NaN).
+    #[inline(always)]
+    pub fn bits(self) -> Field<u32> {
+        Field::at(self.0)
+    }
+}
+
 impl Field<bool> {
     /// The byte as stored, for code that passes or compares it unchanged.
     #[inline(always)]
@@ -305,6 +320,12 @@ impl<V: View + 'static> Field<Option<V>> {
     #[inline(always)]
     pub fn set(self, v: V) {
         self.0.cast::<GPtr<u8>>().write(v.ptr())
+    }
+
+    /// Stores a pointer as a call returned it, null or not, without testing it first.
+    #[inline(always)]
+    pub fn set_raw(self, p: GPtr<u8>) {
+        self.0.cast::<GPtr<u8>>().write(p)
     }
 
     /// Stores a null pointer: a store of the original's 32-bit word, also where a host build's pointers are

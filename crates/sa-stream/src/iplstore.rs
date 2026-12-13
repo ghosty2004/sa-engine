@@ -30,13 +30,22 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::shared::{IPL_POOL, IplDef, RESOURCE_ID_IPL, field, image, info, model_info, nonnull, null_deref};
+pub use crate::streaming::STR_GENERIC;
 
 sa_core::globals! {
     list GLOBALS;
+    pub static STR_BNRY @ 0x858A2C: [u8; 5] = *b"bnry\0";
+    pub static STR_IPL_FILES @ 0x858A3C: [u8; 10] = *b"IPL Files\0";
+    pub static STR_LOADCOL @ 0x858A18: [u8; 8] = *b"LOADCOL\0";
+    pub static STR_STREAM_SUFFIX @ 0x85897C: [u8; 8] = *b"_stream\0";
     /// `CIplStore::ms_currentIPLAreaCode`
     pub static CURRENT_IPL_AREA_CODE @ 0x8E3EF8: i32 = 0;
     /// `ppCurrIplInstance`
     pub static CURR_IPL_INSTANCE @ 0x8E3EFC: GPtr<GPtr<u8>> = GPtr::NULL;
+    /// `gNumLoadedBuildings`
+    pub static NUM_LOADED_BUILDINGS @ 0xBCC0D8: i32 = 0;
+    /// `gpLoadedBuildings`
+    pub static LOADED_BUILDINGS @ 0xBCC0E0: [GPtr<u8>; 4096] = [GPtr::NULL; 4096];
     /// `NumIplEntityIndexArrays`
     pub static NUM_IPL_ENTITY_INDEX_ARRAYS @ 0x8E3F00: i32 = 0;
     /// `IplEntityIndexArrays[40]`
@@ -60,18 +69,12 @@ pub const CB_SET_IF_IPL_IS_REQUIRED: u32 = 0x404660;
 pub const CB_SET_IF_IPL_IS_REQUIRED_REDUCED_BB: u32 = 0x404690;
 /// `CTheScripts::MissionCleanUp` entries: { u8 type; int32 handle } x 75
 pub const MISSION_CLEANUP: u32 = 0xA90850;
-/// "bnry" (0x858A2C), "generic" (0x858A34), "IPL Files" (0x858A3C), "LOADCOL" (0x858A18)
-pub const STR_BNRY: u32 = 0x858A2C;
-pub const STR_GENERIC: u32 = 0x858A34;
-pub const STR_IPL_FILES: u32 = 0x858A3C;
-pub const STR_LOADCOL: u32 = 0x858A18;
 /// Interior IPL names compared by SetupRelatedIpls (`_stricmp`, in the original's order).
 pub const INTERIOR_NAMES: [u32; 13] = [
     0x858A04, 0x8589F8, 0x8589EC, 0x8589E0, 0x8589D4, 0x8589C8, 0x8589BC, 0x8589B4, 0x8589AC,
     0x8589A4, 0x85899C, 0x858990, 0x858984,
 ];
 /// "_stream" as two dwords (0x85897C, 0x858980)
-pub const STR_STREAM_SUFFIX: u32 = 0x85897C;
 const THE_CAMERA: u32 = 0xB6F028;
 const FRONT_END_MENU_MANAGER: u32 = 0xBA6748;
 
@@ -494,7 +497,7 @@ pub fn setup_related_ipls(path: GPtr<u8>, index: i32, buildings: GPtr<GPtr<u8>>)
         }
     }
     // "_stream" stored as two dwords (8 bytes incl. NUL)
-    let suffix: GPtr<[u8; 8]> = image(STR_STREAM_SUFFIX);
+    let suffix: GPtr<[u8; 8]> = STR_STREAM_SUFFIX.ptr().cast();
     name.byte_add(n as isize).cast::<[u8; 8]>().write(suffix.read());
     CURR_IPL_INSTANCE.set(buildings);
     let tmp: GPtr<IplDef> = name.byte_add(0x20).cast();
@@ -672,7 +675,7 @@ pub fn ensure_ipls_are_in_memory(posn: GPtr<f32>) {
         {
             request_model(i + RESOURCE_ID_IPL, 0x18);
             if get_screen_fade_status(image(THE_CAMERA)) as i32 == 0 {
-                message_screen(image(FRONT_END_MENU_MANAGER), image(STR_LOADCOL), 0, 0);
+                message_screen(image(FRONT_END_MENU_MANAGER), STR_LOADCOL.ptr().cast(), 0, 0);
             }
             timer_suspend();
             load_all_requested_models(1);
@@ -937,7 +940,7 @@ fn lods_of(d: GPtr<IplDef>) -> GPtr<GPtr<u8>> {
 pub fn load_ipl_bounding_box(slot: i32, data: GPtr<u8>, size: i32) -> u8 {
     let d = nonnull(at(slot), "CIplStore::LoadIplBoundingBox");
     let lods = lods_of(d);
-    if strncmp(data, image(STR_BNRY), 4) == 0 {
+    if strncmp(data, STR_BNRY.ptr().cast(), 4) == 0 {
         let count = field::<i16, _>(data, 4).read();
         if count <= 0 {
             return 1;
@@ -993,10 +996,10 @@ pub fn initialise() {
     IPLS_NEEDED_AT_POSN.set(0);
     if pool().is_null() {
         let m = operator_new(0x14);
-        let p = if m.is_null() { GPtr::NULL } else { ipl_pool_ctor(m, 0x100, image(STR_IPL_FILES)) };
+        let p = if m.is_null() { GPtr::NULL } else { ipl_pool_ctor(m, 0x100, STR_IPL_FILES.ptr().cast()) };
         IPL_POOL.set(p.cast());
     }
-    add_ipl_slot_call(image(STR_GENERIC));
+    add_ipl_slot_call(STR_GENERIC.ptr().cast());
     let node = quad_operator_new(0x28);
     let node = if node.is_null() {
         GPtr::NULL
@@ -1072,7 +1075,7 @@ pub fn load_ipl(slot: i32, data: GPtr<u8>, size: i32) -> u8 {
         return ok;
     }
     let lods = lods_of(d);
-    if strncmp(data, image(STR_BNRY), 4) == 0 {
+    if strncmp(data, STR_BNRY.ptr().cast(), 4) == 0 {
         let count = field::<i16, _>(data, 4).read();
         if count > 0 {
             let rel = field::<u32, _>(data, 0x1C);

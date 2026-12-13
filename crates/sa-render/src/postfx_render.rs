@@ -106,7 +106,7 @@ use sa_core::field::gf;
 use sa_core::field::gr8 as gb;
 
 use sa_core::field::gr32 as gd;
-use crate::carplates::MODE_READ;
+use sa_core::rdata::MODE_READ;
 use crate::clouds_render::UNDER_WATERNESS;
 use crate::clouds_render::WATER_FX_START;
 use crate::fx_emitter_render::HEAT_HAZE_ENABLED;

@@ -76,7 +76,7 @@ pub fn render_weapon_peds_for_pc() {
     }
     while link.addr() != WEAPON_PEDS_HEAD {
         let ped = Ped::from(rd::<GPtr<u8>>(link, 0));
-        if !ped.is_null() && !ped.weapon_object().read().is_null() {
+        if !ped.is_null() && !ped.weapon_object().read().is_none() {
             ped_setup_lighting(ped.into());
             let bone = if active_weapon_type(ped) == 0x2E { 3 } else { 0x18 };
             let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
@@ -86,7 +86,7 @@ pub fn render_weapon_peds_for_pc() {
                 let c = ped.rw_object().read();
                 src = if c.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(c, 4).byte_add(0x10) };
             }
-            let frame = rd::<GPtr<u8>>(ped.weapon_object().read(), 4);
+            let frame = rd::<GPtr<u8>>(ped.weapon_object().read().into(), 4);
             let m = frame.byte_add(0x10);
             copy_matrix(m, src);
             if active_weapon_type(ped) == 0x2E {
@@ -95,7 +95,7 @@ pub fn render_weapon_peds_for_pc() {
             }
             ped_set_gun_flash_alpha(ped.into(), 0);
             rw_frame_update_objects(frame);
-            rp_clump_render(ped.weapon_object().read());
+            rp_clump_render(ped.weapon_object().read().into());
             let ty = active_weapon_type(ped);
             let info = get_weapon_info(ty as i32, ((ped_get_weapon_skill(ped.into()) as u32) as i32) as u8);
             if (rd::<u32>(info, 0x18) >> 11) & 1 != 0 {
@@ -106,7 +106,7 @@ pub fn render_weapon_peds_for_pc() {
                 rw_matrix_translate(m, GPtr::from_addr(0x8D6098), 1);
                 ped_set_gun_flash_alpha(ped.into(), 1);
                 rw_frame_update_objects(frame);
-                rp_clump_render(ped.weapon_object().read());
+                rp_clump_render(ped.weapon_object().read().into());
             }
             ped_reset_gun_flash_alpha(ped.into());
         }

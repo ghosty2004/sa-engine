@@ -326,3 +326,11 @@ pub use sa_core::field::gu as image;
 
 /// `HOOKS` placeholder so `shared` fits the per-module pattern (no ports here).
 pub const HOOKS: &[sa_core::abi::HookReg] = &[];
+
+/// `CTxdStore::ms_pTxdPool->GetAt(slot)` as the original inlines it: the byte map's entry first, then the slot
+/// (a null view for a free slot, which the callers do not test).
+pub fn txd_entry(slot: i32) -> crate::views::TxdDef {
+    use sa_core::view::View;
+    let pool = sa_core::pool::Pool::<crate::views::TxdDef, { crate::views::TxdDef::SIZE }>::at(TXD_POOL.get());
+    if pool.is_free(slot) { crate::views::TxdDef::from_ptr(GPtr::NULL) } else { pool.slot(slot) }
+}

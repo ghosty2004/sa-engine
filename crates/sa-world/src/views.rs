@@ -5,8 +5,8 @@
 use sa_core::mem::GPtr;
 use sa_core::view::bitflags::bitflags;
 use sa_core::view::{Array, Bits, Field, Value, View};
-use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
-use sa_stream::views::{BaseModelInfo, ClumpModelInfo, IplDef, WeaponModelInfo};
+use sa_core::views::{Entity, EntityInfo, FixedVector8, Matrix, MatrixLink, Physical, Placeable, Rect, RpAtomic, RpClump, RpGeometry, RpInterpolator, RpMaterial, RpMaterialList, RpMesh, RpMeshHeader, RpMorphTarget, RpTriangle, RwFrame, RwLinkList, RwLlLink, RwMatrix, RwObject, RwObjectHasFrame, RwRaster, RwRgba, RwSphere, RwSurfaceProperties, RwTexDictionary, RwTexture, RwV2d, RwV3d, SimpleTransform, Vector, Vector2D};
+use sa_stream::views::{AtomicModelInfo, BaseModelInfo, BoundingBox, C2dEffect, C2dEffectBase, ClumpModelInfo, ColBox, ColDef, ColFileBounds, ColFileBox, ColFileFace, ColFileFaceV1, ColFileHeader, ColFileHeaderV2, ColFileHeaderV3, ColFileInfo, ColFileSphereV1, ColFileSurface, ColLine, ColModel, ColSphere, ColSurface, ColTriangle, CollisionData, DamageAtomicModelInfo, EffectCoverPoint, EffectEnEx, EffectEscalator, EffectInterior, EffectLight, EffectParticle, EffectPedAttractor, EffectRoadsign, EffectSlotMachineWheel, FileCarGenerator, FileObjectInstance, IplDef, LinkedUpgradeList, LodAtomicModelInfo, LodTimeModelInfo, MinMaxBox, PedModelInfo, RwObjectNameIdAssocation, Sphere, StreamingFileDesc, StreamingInfo, StuntJump, TimeInfo, TimeModelInfo, TxdDef, UpgradePosnDesc, VehicleModelInfo, VehicleStructure, WeaponModelInfo};
 use sa_input::views::{Pad};
 use sa_anim::views::{AnimAssocDefinition, AnimBlendAssocGroup, AnimBlendAssociation, AnimBlendClumpData, AnimBlendFrameData, AnimBlendHierarchy, AnimBlendLink, AnimBlendNode, AnimBlendSequence, AnimBlendStaticAssociation, AnimBlock, BoneInfo, BoneNode, BoneNodeLink, BoneNodeList, BoneNodeManager, CutsceneParticleEffect, IkChain, IkChainLink, IkChainList, IkChainManager, KeyFrame, KeyFrameCompressed, KeyFrameTrans, KeyFrameTransCompressed, PedIk, RpHAnimBlendInterpFrame, VehAnimGroupGeneralTiming, VehAnimGroupInOutTiming, VehicleAnimGroup};
 
@@ -461,17 +461,17 @@ impl Ped {
     }
 
     #[inline(always)]
-    pub fn weapon_object(self) -> Field<GPtr<u8>> {
+    pub fn weapon_object(self) -> Field<Option<RpClump>> {
         self.field(0x4f4)
     }
 
     #[inline(always)]
-    pub fn gunflash_object(self) -> Field<GPtr<u8>> {
+    pub fn gunflash_object(self) -> Field<Option<RwFrame>> {
         self.field(0x4f8)
     }
 
     #[inline(always)]
-    pub fn goggles_object(self) -> Field<GPtr<u8>> {
+    pub fn goggles_object(self) -> Field<Option<RpClump>> {
         self.field(0x4fc)
     }
 
@@ -1456,7 +1456,7 @@ impl Vehicle {
     }
 
     #[inline(always)]
-    pub fn custom_car_plate(self) -> Field<GPtr<u8>> {
+    pub fn custom_car_plate(self) -> Field<Option<RwTexture>> {
         self.field(0x588)
     }
 
@@ -1486,7 +1486,7 @@ impl Vehicle {
     }
 
     #[inline(always)]
-    pub fn remap_texture(self) -> Field<GPtr<u8>> {
+    pub fn remap_texture(self) -> Field<Option<RwTexture>> {
         self.field(0x59c)
     }
 
@@ -1710,7 +1710,7 @@ impl Object {
     }
 
     #[inline(always)]
-    pub fn remap_texture(self) -> Field<GPtr<u8>> {
+    pub fn remap_texture(self) -> Field<Option<RwTexture>> {
         self.field(0x16c)
     }
 
@@ -1895,140 +1895,6 @@ impl Pickup {
     }
 }
 
-sa_core::view!(pub struct MinMaxBox, size 0x18);
-
-impl MinMaxBox {
-    #[inline(always)]
-    pub fn min(self) -> Vector {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn max(self) -> Vector {
-        self.field(0xc)
-    }
-}
-
-sa_core::view!(pub struct BoundingBox: MinMaxBox, size 0x18);
-
-impl BoundingBox {
-
-}
-
-sa_core::view!(pub struct Sphere, size 0x10);
-
-impl Sphere {
-    #[inline(always)]
-    pub fn center(self) -> Vector {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn radius(self) -> Field<f32> {
-        self.field(0xc)
-    }
-}
-
-sa_core::view!(pub struct ColSurface, size 0x4);
-
-impl ColSurface {
-    #[inline(always)]
-    pub fn material(self) -> Field<u8> {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn piece(self) -> Field<u8> {
-        self.field(0x1)
-    }
-
-    #[inline(always)]
-    pub fn lighting(self) -> Field<[u8; 1]> {
-        self.field(0x2)
-    }
-
-    #[inline(always)]
-    pub fn light(self) -> Field<u8> {
-        self.field(0x3)
-    }
-}
-
-sa_core::view!(pub struct ColSphere: Sphere, size 0x14);
-
-impl ColSphere {
-    #[inline(always)]
-    pub fn surface(self) -> ColSurface {
-        self.field(0x10)
-    }
-}
-
-sa_core::view!(pub struct ColBox: MinMaxBox, size 0x1c);
-
-impl ColBox {
-    #[inline(always)]
-    pub fn surface(self) -> ColSurface {
-        self.field(0x18)
-    }
-}
-
-sa_core::view!(pub struct ColLine, size 0x20);
-
-impl ColLine {
-    #[inline(always)]
-    pub fn start(self) -> Vector {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn start_size(self) -> Field<f32> {
-        self.field(0xc)
-    }
-
-    #[inline(always)]
-    pub fn end(self) -> Vector {
-        self.field(0x10)
-    }
-
-    #[inline(always)]
-    pub fn end_size(self) -> Field<f32> {
-        self.field(0x1c)
-    }
-}
-
-sa_core::view!(pub struct ColTriangle, size 0x8);
-
-impl ColTriangle {
-    #[inline(always)]
-    pub fn a(self) -> Field<u16> {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn b(self) -> Field<u16> {
-        self.field(0x2)
-    }
-
-    #[inline(always)]
-    pub fn c(self) -> Field<u16> {
-        self.field(0x4)
-    }
-
-    #[inline(always)]
-    pub fn vert_indices(self) -> Array<Field<u16>, 3> {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn material(self) -> Field<u8> {
-        self.field(0x6)
-    }
-
-    #[inline(always)]
-    pub fn light(self) -> Field<[u8; 1]> {
-        self.field(0x7)
-    }
-}
-
 sa_core::view!(pub struct ColPoint, size 0x2c);
 
 impl ColPoint {
@@ -2090,139 +1956,6 @@ impl ColPoint {
     #[inline(always)]
     pub fn depth(self) -> Field<f32> {
         self.field(0x28)
-    }
-}
-
-bitflags! {
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct CollisionDataFlags: u8 {
-        const USES_DISKS = 1 << 0;
-        const HAS_FACE_GROUPS = 1 << 1;
-        const HAS_SHADOW_INFO = 1 << 2;
-    }
-}
-sa_core::flags_value!(CollisionDataFlags);
-
-sa_core::view!(pub struct CollisionData, size 0x30);
-
-impl CollisionData {
-    #[inline(always)]
-    pub fn num_spheres(self) -> Field<i16> {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn num_boxes(self) -> Field<u16> {
-        self.field(0x2)
-    }
-
-    #[inline(always)]
-    pub fn num_triangles(self) -> Field<u16> {
-        self.field(0x4)
-    }
-
-    #[inline(always)]
-    pub fn num_lines(self) -> Field<u8> {
-        self.field(0x6)
-    }
-
-    #[inline(always)]
-    pub fn spheres(self) -> Field<Option<ColSphere>> {
-        self.field(0x8)
-    }
-
-    #[inline(always)]
-    pub fn boxes(self) -> Field<Option<ColBox>> {
-        self.field(0xc)
-    }
-
-    #[inline(always)]
-    pub fn lines(self) -> Field<Option<ColLine>> {
-        self.field(0x10)
-    }
-
-    #[inline(always)]
-    pub fn disks(self) -> Field<GPtr<u8>> {
-        self.field(0x10)
-    }
-
-    #[inline(always)]
-    pub fn vertices(self) -> Field<GPtr<u8>> {
-        self.field(0x14)
-    }
-
-    #[inline(always)]
-    pub fn triangles(self) -> Field<Option<ColTriangle>> {
-        self.field(0x18)
-    }
-
-    #[inline(always)]
-    pub fn triangle_planes(self) -> Field<GPtr<u8>> {
-        self.field(0x1c)
-    }
-
-    #[inline(always)]
-    pub fn num_shadow_triangles(self) -> Field<u32> {
-        self.field(0x20)
-    }
-
-    #[inline(always)]
-    pub fn num_shadow_vertices(self) -> Field<u32> {
-        self.field(0x24)
-    }
-
-    #[inline(always)]
-    pub fn shadow_vertices(self) -> Field<GPtr<u8>> {
-        self.field(0x28)
-    }
-
-    #[inline(always)]
-    pub fn shadow_triangles(self) -> Field<Option<ColTriangle>> {
-        self.field(0x2c)
-    }
-
-    #[inline(always)]
-    pub fn flags_7(self) -> Field<CollisionDataFlags> {
-        self.field(0x7)
-    }
-}
-
-bitflags! {
-    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    pub struct ColModelFlags: u8 {
-        const HAS_COLLISION_VOLUMES = 1 << 0;
-        const IS_SINGLE_COL_DATA_ALLOC = 1 << 1;
-        const IS_ACTIVE = 1 << 2;
-    }
-}
-sa_core::flags_value!(ColModelFlags);
-
-sa_core::view!(pub struct ColModel, size 0x30);
-
-impl ColModel {
-    #[inline(always)]
-    pub fn bound_box(self) -> BoundingBox {
-        self.field(0x0)
-    }
-
-    #[inline(always)]
-    pub fn bound_sphere(self) -> Sphere {
-        self.field(0x18)
-    }
-
-    #[inline(always)]
-    pub fn col_slot(self) -> Field<u8> {
-        self.field(0x28)
-    }
-
-    #[inline(always)]
-    pub fn flags(self) -> Field<ColModelFlags> {
-        self.field(0x29)
-    }
-
-    #[inline(always)]
-    pub fn col_data(self) -> Field<Option<CollisionData>> {
-        self.field(0x2c)
     }
 }
 
@@ -2493,7 +2226,7 @@ impl HandObject {
     }
 
     #[inline(always)]
-    pub fn texture(self) -> Field<GPtr<u8>> {
+    pub fn texture(self) -> Field<Option<RwTexture>> {
         self.field(0x184)
     }
 
@@ -2513,7 +2246,7 @@ sa_core::view_upcasts!(CutsceneObject => Physical, Entity, Placeable);
 
 impl CutsceneObject {
     #[inline(always)]
-    pub fn attach_to_frame(self) -> Field<GPtr<u8>> {
+    pub fn attach_to_frame(self) -> Field<Option<RwFrame>> {
         self.field(0x17c)
     }
 

@@ -119,8 +119,8 @@ impl Sprite2d {
     #[hook(addr = 0x727240, conv = thiscall, name = "CSprite2d::Delete", expect = "56 8B F1 8B 06", this = "CSprite2d")]
     pub fn delete(self) {
         let tex = self.texture().read();
-        if !tex.is_null() {
-            rw_texture_destroy(tex);
+        if !tex.is_none() {
+            rw_texture_destroy(tex.into());
             wr::<u32>(self.into(), 0, 0);
         }
     }
@@ -133,13 +133,13 @@ impl Sprite2d {
     #[hook(addr = 0x727270, conv = thiscall, name = "CSprite2d::SetTexture-", expect = "56 8B F1 8B 06", this = "CSprite2d")]
     pub fn set_texture(self, name: GPtr<u8>) {
         let tex = self.texture().read();
-        if !tex.is_null() {
-            rw_texture_destroy(tex);
+        if !tex.is_none() {
+            rw_texture_destroy(tex.into());
             wr::<u32>(self.into(), 0, 0);
         }
         if !name.is_null() {
             let t = rw_texture_read(name, GPtr::NULL);
-            self.texture().write(t);
+            self.texture().write(t.into());
         }
     }
 }
@@ -152,7 +152,7 @@ impl Sprite2d {
     pub fn set_texture_mask(self, name: GPtr<u8>, mask: GPtr<u8>) {
         if !name.is_null() && !mask.is_null() {
             let t = rw_texture_read(name, mask);
-            self.texture().write(t);
+            self.texture().write(t.into());
         }
     }
 }
@@ -164,15 +164,15 @@ impl Sprite2d {
     #[hook(addr = 0x7272E0, conv = thiscall, name = "CSprite2d::SetAddressingUV", expect = "8B 01 85 C0 74 35", this = "CSprite2d")]
     pub fn set_addressing_uv(self, u: u32, v: u32) -> GPtr<u8> {
         let tex = self.texture().read();
-        if tex.is_null() {
+        if tex.is_none() {
             return GPtr::NULL;
         }
-        let f = rd::<u32>(tex, 0x50);
-        wr::<u32>(tex, 0x50, f ^ ((u << 8 ^ f) & 0xF00));
+        let f = rd::<u32>(tex.into(), 0x50);
+        wr::<u32>(tex.into(), 0x50, f ^ ((u << 8 ^ f) & 0xF00));
         let tex = self.texture().read();
-        let f = rd::<u32>(tex, 0x50);
-        wr::<u32>(tex, 0x50, f ^ ((v << 12 ^ f) & 0xF000));
-        tex
+        let f = rd::<u32>(tex.into(), 0x50);
+        wr::<u32>(tex.into(), 0x50, f ^ ((v << 12 ^ f) & 0xF000));
+        tex.into()
     }
 }
 
@@ -183,13 +183,13 @@ impl Sprite2d {
     #[hook(addr = 0x727320, conv = thiscall, name = "CSprite2d::SetAddressing", expect = "8B 11 85 D2 74 25", this = "CSprite2d")]
     pub fn set_addressing(self, mode: u32) -> GPtr<u8> {
         let tex = self.texture().read();
-        if tex.is_null() {
+        if tex.is_none() {
             return GPtr::NULL;
         }
         let m = mode & 0xF;
-        let f = rd::<u32>(tex, 0x50);
-        wr::<u32>(tex, 0x50, ((m << 4 | m) << 8) | (f & 0xFFFF_00FF));
-        self.texture().read()
+        let f = rd::<u32>(tex.into(), 0x50);
+        wr::<u32>(tex.into(), 0x50, ((m << 4 | m) << 8) | (f & 0xFFFF_00FF));
+        self.texture().read().into()
     }
 }
 
@@ -435,7 +435,7 @@ impl Sprite2d {
     #[hook(addr = 0x727B30, conv = thiscall, name = "CSprite2d::SetRenderState", expect = "8B 01 85 C0 75 0F", this = "CSprite2d")]
     pub fn set_render_state(self) {
         let tex = self.texture().read();
-        let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
+        let raster = if tex.is_none() { 0 } else { rd::<u32>(tex.into(), 0) };
         rw_render_state_set(RS_TEXTURERASTER, raster);
     }
 }
@@ -522,7 +522,7 @@ impl Sprite2d {
     pub fn draw_rect_coloured(self, r: GPtr<u8>, c: GPtr<u8>) {
         set_vertices_rect_call(r, c, c, c, c);
         let tex = self.texture().read();
-        let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
+        let raster = if tex.is_none() { 0 } else { rd::<u32>(tex.into(), 0) };
         rw_render_state_set(RS_TEXTURERASTER, raster);
         rw_im2d_render_primitive(5, GPtr::from_addr(VERTICES), 4);
         rw_render_state_set(RS_TEXTURERASTER, 0);
@@ -539,7 +539,7 @@ impl Sprite2d {
         let mut r = [px, sa_math::fpu::x(py).fadd_m(h).to_f32(), sa_math::fpu::x(px).fadd_m(w).to_f32(), py];
         set_vertices_rect_call(GPtr::from_raw(r.as_mut_ptr()).cast(), c, c, c, c);
         let tex = self.texture().read();
-        let raster = if tex.is_null() { 0 } else { rd::<u32>(tex, 0) };
+        let raster = if tex.is_none() { 0 } else { rd::<u32>(tex.into(), 0) };
         rw_render_state_set(RS_TEXTURERASTER, raster);
         rw_im2d_render_primitive(5, GPtr::from_addr(VERTICES), 4);
         rw_render_state_set(RS_TEXTURERASTER, 0);
