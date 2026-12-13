@@ -181,7 +181,7 @@ impl Bike {
             sq = sq.fchs();
         }
         g::<f32>(0xC1_C804).write(f32_of(sq));
-        let pt = rd::<i8>(self.ptr(), 0x424);
+        let pt = self.auto_pilot().vehicle_recording_id().read();
         if pt < 0 || g::<u8>((0x97_D6C0i64 + i64::from(pt)) as usize).read() != 0 {
             let h = Vehicle::from(self).handling_data().read();
             let a = x(rd::<f32>(h, 0xA0)).fmul_m(PI_OVER_180.get()).fmul_m(g::<f32>(0xC1_C804).read());

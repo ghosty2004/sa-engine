@@ -75,6 +75,7 @@ use sa_core::timer::TIME_MS;
 use sa_world::world::cworld::PLAYER_IN_FOCUS;
 use sa_world::views::VehicleFlags;
 use sa_core::game::CURR_AREA;
+use sa_core::views::Entity;
 
 /// The explicit path asks `CanVehicleBeDamaged` instead. Health then drops by `(i - threshold) *
 /// collisionDamageMultiplier * 0.6 * factor` (x7 for 0x1AC hit by the player, x30 for
@@ -284,11 +285,12 @@ fn damage_effects(
     threshold: f32,
     factor: f32,
 ) {
+    let automobile = Automobile::from(this);
     let zero = X87::zero();
-    if rd::<u8>(this, 0x428) & 1 != 0
+    if automobile.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER)
         && !find_player_vehicle(-1, 0).is_null()
         && damager == find_player_vehicle(-1, 0)
-        && rd::<u8>(this, 0x36) & 0xF8 != 0x20
+        && automobile.info().status().get() != 4
     {
         let pv = find_player_vehicle(-1, 0);
         let mine = X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(this.byte_add(0x44)))).to_f32();
@@ -306,8 +308,8 @@ fn damage_effects(
             }
         }
     }
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 && !le(x(*dmg), c(0x4248_0000)) {
-        let mut f = x(*dmg).fdiv_m(rd::<f32>(this, 0x8C)).fmul_m(EIGHT_HUNDRED.get()).fadd_m(HUNDRED.get());
+    if automobile.info().status().get() == 0 && !le(x(*dmg), c(0x4248_0000)) {
+        let mut f = x(*dmg).fdiv_m(automobile.mass().read()).fmul_m(EIGHT_HUNDRED.get()).fadd_m(HUNDRED.get());
         if !ge(c(0x437A_0000), f) {
             f = c(0x437A_0000);
         }
@@ -316,8 +318,8 @@ fn damage_effects(
         start_shake(get_pad(0), time as u32, u32::from(freq), 2000);
     }
     if !damager.is_null() && etype(damager) == 2 {
-        wr::<u8>(this, 0x508, 0x31);
-        wr::<GPtr<u8>>(this, 0x50C, damager);
+        automobile.last_weapon_damage_type().write(0x31);
+        automobile.last_damage_entity().set_raw(damager);
         register_reference(damager.into(), this.byte_add(0x50C));
     }
     let dm = this.byte_add(0x5A0);
@@ -326,7 +328,7 @@ fn damage_effects(
     for (i, l) in lights.iter_mut().enumerate() {
         *l = get_light_status(dm, i as u32);
     }
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 {
+    if automobile.info().status().get() == 0 {
         let idx = usize::from(PLAYER_IN_FOCUS.get());
         g::<u32>(0xB7_CE68 + idx * 0x190).write(TIME_MS.get());
     }
@@ -337,31 +339,31 @@ fn damage_effects(
         let i = x(factor).fmul_m(*dmg).to_f32();
         dmg_draw_car_colliding_particles(this, coors, i, weapon);
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(automobile.matrix().read());
     if !le(ld(m, 0x28), zero) || !le(x(ms2), c(0x3E99_999A)) {
         component_damage(this, *dmg, comp, coors, dir, weapon);
     }
 
     // 0x6A8044
-    let h = rd::<GPtr<u8>>(this, 0x384);
+    let h = automobile.handling_data().get();
     let mut d = x(*dmg)
         .fsub_m(threshold)
-        .fmul_m(rd::<f32>(h, 0xC8))
+        .fmul_m(h.collision_damage_multiplier().read())
         .fmul_m(THREE_FIFTHS.get())
         .fmul_m(factor)
         .to_f32();
-    let model = rd::<u16>(this, 0x22);
+    let model = automobile.model_index().read();
     if model == 0x1AC {
-        let e = rd::<GPtr<u8>>(this, 0xDC);
-        if !e.is_null() && rd::<u8>(e, 0x36) & 0xF8 == 0 {
+        let e = GPtr::<u8>::from(automobile.damage_entity().read());
+        if !e.is_null() && Entity::from(e).info().status().get() == 0 {
             d = x(d).fmul_m(SEVEN.get()).to_f32();
         }
     }
     if model == 0x1D1 || model == 0x1F5 || model == 0x234 {
         d = x(d).fmul_m(THIRTY.get()).to_f32();
     }
-    let culprit = rd::<GPtr<u8>>(this, 0xDC);
-    if !culprit.is_null() && rd::<u16>(culprit, 0x22) == 0x1B0 {
+    let culprit = GPtr::<u8>::from(automobile.damage_entity().read());
+    if !culprit.is_null() && Entity::from(culprit).model_index().read() == 0x1B0 {
         d = x(d).fmul_m(FIFTEEN.get()).to_f32();
     }
     *dmg = d;
@@ -464,10 +466,11 @@ fn health_damage(this: Automobile, d: f32, culprit: GPtr<u8>) {
 }
 
 fn component_damage(this: GPtr<u8>, dmg: f32, comp: u32, coors: GPtr<u8>, dir: GPtr<u8>, weapon: u32) {
+    let automobile = Automobile::from(this);
     let dm = this.byte_add(0x5A0);
-    let mass = || rd::<f32>(this, 0x8C);
+    let mass = || automobile.mass().read();
     let apply = |part: i32| {
-        let h = rd::<GPtr<u8>>(this, 0x384);
+        let h = GPtr::<u8>::from(automobile.handling_data().read());
         let mult = rd::<f32>(h, 0xC8);
         apply_damage(dm, this, (part as u32) as i32, x(dmg).fmul_m(FOUR.get()).to_f32(), mult);
     };
@@ -486,7 +489,7 @@ fn component_damage(this: GPtr<u8>, dmg: f32, comp: u32, coors: GPtr<u8>, dir: G
         18 => apply(0xF),
         2 => {
             apply(0x10);
-            let m = rd::<GPtr<u8>>(this, 0x14);
+            let m = GPtr::<u8>::from(automobile.matrix().read());
             // A14: dir . right, A10: (coors - pos) . right / bbox max x
             let side_dir = X87::from_f64_exact(dot_product(dir, m).to_f64()).to_f32();
             let pos = if m.is_null() {
@@ -532,7 +535,7 @@ fn component_damage(this: GPtr<u8>, dmg: f32, comp: u32, coors: GPtr<u8>, dir: G
         }
         3 => {
             apply(0x11);
-            let m = rd::<GPtr<u8>>(this, 0x14);
+            let m = GPtr::<u8>::from(automobile.matrix().read());
             let pos = if m.is_null() {
                 this.byte_add(4)
             } else {
@@ -542,7 +545,7 @@ fn component_damage(this: GPtr<u8>, dmg: f32, comp: u32, coors: GPtr<u8>, dir: G
             let r = vector_sub(GPtr::from_raw(out.as_mut_ptr()).cast(), coors, pos);
             let a10 = X87::from_f64_exact(dot_product(r, m).to_f64()).to_f32();
             let v = x(a10).fdiv_m(rd::<f32>(get_col_model(this), 0xC));
-            let van = rd::<u8>(this, 0x429) & 1 != 0;
+            let van = automobile.vehicle_flags().byte_intersects(VehicleFlags::IS_VAN);
             let mut bits = 0u32;
             if van && !le(v, c(0x3DCC_CCCD)) && heavy(0x8D_3158) {
                 bits = 0x40;

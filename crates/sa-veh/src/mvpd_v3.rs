@@ -32,6 +32,7 @@ use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_core::timer::TIME_MS;
 use sa_world::views::VehicleFlags;
 use sa_core::timer::TIME_STEP;
+use crate::views::BikeFlags;
 
 
 /// Compressions is below 1.0 (`test ah, 5; jnp`).
@@ -40,9 +41,10 @@ fn any_compressed(this: GPtr<u8>) -> bool {
 }
 
 fn occupant_in_water(this: GPtr<u8>, ped: Ped, is_driver: bool) {
+    let bike = Bike::from(this);
     ped.physical_flags().write(PhysicalFlags::from_bits_retain(ped.physical_flags().read().bits() | 0x800_0000));
     if is_driver {
-        if ped_is_player(ped.into()) == 0 && rd::<u8>(this, 0x614) & 4 != 0 {
+        if ped_is_player(ped.into()) == 0 && bike.bike_flags().read().contains(BikeFlags::WATER_TIGHT) {
             return;
         }
         if ped_is_player(ped.into()) != 0 {
@@ -52,7 +54,7 @@ fn occupant_in_water(this: GPtr<u8>, ped: Ped, is_driver: bool) {
         if ped_is_player(ped.into()) != 0 {
             player_handle_breath(ped.into(), 1, 0x3F80_0000);
         }
-        if ped_is_player(ped.into()) == 0 && rd::<u8>(this, 0x614) & 4 != 0 {
+        if ped_is_player(ped.into()) == 0 && bike.bike_flags().read().contains(BikeFlags::WATER_TIGHT) {
             return;
         }
     }
@@ -76,7 +78,7 @@ fn occupant_in_water(this: GPtr<u8>, ped: Ped, is_driver: bool) {
         );
         event_group_add(group(ped.into()), evp, 0);
         if is_driver {
-            wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xEF);
+            bike.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
         }
         kob_dtor(evp);
         return;

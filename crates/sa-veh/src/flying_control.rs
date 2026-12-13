@@ -36,6 +36,8 @@ use sa_world::bindings::{
     vector_mul_scalar, vector_scale, vector_sub,
 };
 use sa_core::timer::TIME_STEP;
+use sa_world::views::VehicleFlags;
+use sa_core::views::Matrix;
 
 orig! {
     pub(crate) fn height_above_ceiling(v: GPtr<u8>, h: f32, model: u32) -> X87 = reg("args = ecx stack stack; pop") 0x6D2600 => crate::vehicle2::height_above_ceiling;
@@ -167,9 +169,9 @@ fn dodo(fc: &mut Fc) {
     let f = rv(m, 0x10);
     let fws = f32_of(x(f[1]).fmul_m(fc.v[1]).fadd(x(f[0]).fmul_m(fc.v[0])).fadd(x(f[2]).fmul_m(fc.v[2])));
     let scale_v = f32_of(sq_mag(&mut fc.v).fmul_m(fws).fmul_m(fws));
-    let mass = rd::<f32>(this, 0x8C);
-    let turn_mass = rd::<f32>(this, 0x90);
-    let yaw = x(rd::<f32>(this, 0x494))
+    let mass = Vehicle::from(this).mass().read();
+    let turn_mass = Vehicle::from(this).turn_mass().read();
+    let yaw = x(Vehicle::from(this).steer_angle().read())
         .fmul(q(0.001))
         .fadd(x(side_frac).fmul(q(0.003)))
         .fmul_m(ts())
@@ -200,7 +202,7 @@ fn dodo(fc: &mut Fc) {
     let mut lift = f32_of(
         x(up_frac).fmul(q(3.5)).fadd(q(0.5)).fmul_m(mass).fmul_m(ts()).fmul_m(scale_v).fmul(q(0.05)),
     );
-    let status = rd::<u8>(this, 0x36) >> 3;
+    let status = Vehicle::from(this).info().status().get();
     if (status == 0 || status == 8)
         && lt(x(ts()).fmul_m(mass).fmul_m(c(0x3C03_126F)), x(lift))
         && gt(height_above_ceiling(this, pos_z(this), 0), x(ZERO.get()))
@@ -214,7 +216,7 @@ fn dodo(fc: &mut Fc) {
     mv(this, lu);
     turn(this, lu, p);
     let p = pow(q(f64::from_bits(0x3FEC_CCCC_C000_0000)), ts());
-    wr::<f32>(this, 0x54, f32_of(p.fmul_m(rd::<f32>(this, 0x54))));
+    Vehicle::from(this).turn_speed().y().write(f32_of(p.fmul_m(Vehicle::from(this).turn_speed().y().read())));
 }
 
 /// Componentwise, each `fld a; fadd b; fstp` (the inlined point sums).
@@ -277,8 +279,8 @@ fn plane(fc: &mut Fc) {
     let d = x(f[1]).fmul_m(fc.v[1]).fadd(x(f[0]).fmul_m(fc.v[0])).fadd(x(f[2]).fmul_m(fc.v[2]));
     let fws = f32_of(d);
     let fws2 = f32_of(d.fmul_m(fws));
-    let mass = rd::<f32>(this, 0x8C);
-    let turn_mass = rd::<f32>(this, 0x90);
+    let mass = Vehicle::from(this).mass().read();
+    let turn_mass = Vehicle::from(this).turn_mass().read();
     if fc.model == 1 {
         let a = mul_l([0.0, 0.0, c(0x3B83_126F)], mass);
         mv(this, mul_l(a, ts()));
@@ -291,13 +293,13 @@ fn plane(fc: &mut Fc) {
             fc.accel = f32_of(xi(acc.wrapping_sub(brk)).fmul_m(c(0x3B80_8081)));
         }
     }
-    let fh = rd::<GPtr<u8>>(this, 0x388);
-    let id = rd::<u16>(this, 0x22);
+    let fh = Vehicle::from(this).flying_handling_data().read();
+    let id = Vehicle::from(this).model_index().read();
     // `true`: the ground / water block at 0x6D8E6F; `false`: the air block at 0x6D8EFE
     let ground = rd::<u32>(this, 0x590) == 0
         && (id == 0x21B
             || [0x7D4, 0x7D8, 0x7DC, 0x7E0].iter().any(|&o| rd::<u32>(this, o) != 0x3F80_0000)
-            || (id == 0x1CC && rd::<u32>(this, 0x40) & 0x100 != 0 && le_or_nan(x(fws), x(c(0x3E4C_CCCD)))))
+            || (id == 0x1CC && Vehicle::from(this).physical_flags().read().bits() & 0x100 != 0 && le_or_nan(x(fws), x(c(0x3E4C_CCCD)))))
         && le_or_nan(x(fc.accel), x(ZERO.get()));
     if ground {
         let braking = lt(x(fc.accel), x(ZERO.get())) && {
@@ -377,7 +379,7 @@ fn plane(fc: &mut Fc) {
     let o = speed_at(this, tail);
     let tside = dot_zyx(o, m, 0).fmul_m(c(0xBF80_0000));
     let ys = rd::<f32>(fh, 0x10);
-    let (adj, yaw_acc) = if rd::<u16>(this, 0x22) == 0x21B {
+    let (adj, yaw_acc) = if Vehicle::from(this).model_index().read() == 0x21B {
         let hi = if le_or_nan(x(fws), x(thrust)) { x(thrust) } else { x(fws) };
         let adj = if fcom_parity(x(fws), x(ZERO.get()), 0x41) {
             hi
@@ -407,11 +409,11 @@ fn plane(fc: &mut Fc) {
     let h = cross_product(vp(&mut out), vp(&mut fw), vp(&mut zup));
     let mut h = rv(h, 0);
     let m = mat(this.into());
-    if !gt(x(rd::<f32>(m, 0x28)), x(ZERO.get())) {
+    if !gt(x(Matrix::from(m).up().z().read()), x(ZERO.get())) {
         h = h.map(|e| f32_of(x(e).fmul_m(c(0xBF80_0000))));
     }
-    let side_sign = if le_or_nan(x(rd::<f32>(m, 8)), x(ZERO.get())) { x(1.0) } else { x(c(0xBF80_0000)) };
-    let fz = x(rd::<f32>(m, 0x18)).fabs().fsubr_m(ONE.get());
+    let side_sign = if le_or_nan(x(Matrix::from(m).right().z().read()), x(ZERO.get())) { x(1.0) } else { x(c(0xBF80_0000)) };
+    let fz = x(Matrix::from(m).forward().z().read()).fabs().fsubr_m(ONE.get());
     let dot = dot_zyx(h, m, 0);
     let t = fz.fmul(dot.fsubr_m(ONE.get()).fmul(side_sign));
     let p = add3(fc.com, rv(m, 0x20));
@@ -523,12 +525,12 @@ fn clamp_tilt(w: [f32; 3], m: GPtr<u8>, o: isize, fl: f32) -> f32 {
 fn heli(fc: &mut Fc) {
     let this = fc.this;
     let pad = fc.pad;
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let pw = pow(x(rd::<f32>(fh, 0x3C)), ts());
     for o in [0x44, 0x48, 0x4C] {
         wr::<f32>(this, o, f32_of(pw.fmul_m(rd::<f32>(this, o))));
     }
-    let mass = rd::<f32>(this, 0x8C);
+    let mass = Vehicle::from(this).mass().read();
     let one128 = c(0x3C00_0000);
     let one255 = c(0x3B80_8081);
     let force = if fc.model == 8 {
@@ -543,7 +545,7 @@ fn heli(fc: &mut Fc) {
             let brk = i32::from(pad_get_brake(pad) as u16 as i16);
             xi(acc.wrapping_sub(brk)).fmul_m(one255)
         };
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let p = if gt(x(fws), x(ZERO.get())) || gt(a, x(ZERO.get())) {
             f32_of(a.fsub(x(fws).fmul_m(rd::<f32>(fh, 8))).fmul_m(rd::<f32>(fh, 4)))
         } else {
@@ -590,11 +592,11 @@ fn heli(fc: &mut Fc) {
     } else {
         let m = mat(this.into());
         let mut td = rv(m, 0x20);
-        if rd::<u8>(this, 0x42B) & 0x10 != 0 {
+        if Vehicle::from(this).vehicle_flags().byte_intersects(VehicleFlags::HELI_MINIMUM_TILT) {
             td[0] = f32_of(asin(x(td[0])).fmul_m(FOUR.get()).fsin());
             td[1] = f32_of(asin(x(td[1])).fmul_m(FOUR.get()).fsin());
             td[2] = f32_of(acos(x(td[2])).fmul_m(FOUR.get()).fcos());
-        } else if rd::<u16>(this, 0x22) == 0x208 {
+        } else if Vehicle::from(this).model_index().read() == 0x208 {
             td = hydra_nozzle_dir(this, m);
         }
         let mut tas = f32_of(x(fc.v[2]).fmul_m(td[2]).fadd(x(fc.v[1]).fmul_m(td[1])).fadd(x(fc.v[0]).fmul_m(td[0])));
@@ -612,12 +614,12 @@ fn heli(fc: &mut Fc) {
                 }
             }
         }
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let rta = f32_of(x(fc.accel).fmul_m(rd::<f32>(fh, 4)).fadd_m(c(0x3EE6_6666)));
-        let s = f32_of(x(0.5).fsub_m(rd::<f32>(this, 0x4C)));
+        let s = f32_of(x(0.5).fsub_m(Vehicle::from(this).move_speed().z().read()));
         let hover = mul_l(mul_l(mul_l(mul_l([0.0, 0.0, 1.0], s), c(0x3C03_126F)), mass), ts());
         mv(this, hover);
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let mut rta = f32_of(x(tas).fmul_m(rd::<f32>(fh, 8)).fsubr_m(rta));
         if gt(height_above_ceiling(this, pos_z(this), fc.model), x(ZERO.get())) {
             rta = f32_of(height_above_ceiling(this, pos_z(this), fc.model).fadd_m(TEN.get()).fdivr_m(rta).fmul_m(TEN.get()));
@@ -627,22 +629,22 @@ fn heli(fc: &mut Fc) {
         mul_l(mul_l(mul_l(d8, rta), mass), ts())
     };
     mv(this, force);
-    let tm = rd::<f32>(this, 0x90);
+    let tm = Vehicle::from(this).turn_mass().read();
     // level-seeking roll and pitch (0x6D9EF9)
     let m = mat(this.into());
-    let fh = rd::<GPtr<u8>>(this, 0x388);
-    if gt(x(rd::<f32>(m, 0x28)), x(ZERO.get())) {
+    let fh = Vehicle::from(this).flying_handling_data().read();
+    if gt(x(Matrix::from(m).up().z().read()), x(ZERO.get())) {
         let mut w = [0.0, 0.0, 1.0f32];
         let mut ws = scale(rd::<f32>(fh, 0x38), GPtr::from_addr(0xC8_13E0));
         vector_add_assign(vp(&mut w), vp(&mut ws));
         vector_normalise(GPtr::from_raw(w.as_mut_ptr()).cast());
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let m = mat(this.into());
         let tilt = clamp_tilt(w, m, 0, rd::<f32>(fh, 0x28));
         let p = add_l(rv(m, 0), fc.com);
         let k = f32_of(x(tilt).fchs().fmul_m(rd::<f32>(fh, 0x2C)).fmul_m(ts()).fmul_m(tm));
         turn(this, scale(k, m.byte_add(0x20)), p);
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let m = mat(this.into());
         let tilt = clamp_tilt(w, m, 0x10, rd::<f32>(fh, 0x28));
         let p = add_l(rv(m, 0x10), fc.com);
@@ -650,14 +652,14 @@ fn heli(fc: &mut Fc) {
         turn(this, scale(k, m.byte_add(0x20)), p);
     } else {
         let fl = rd::<f32>(fh, 0x28);
-        let tilt = if ge_or_nan(x(rd::<f32>(m, 8)), x(ZERO.get())) { f32_of(x(fl).fchs()) } else { fl };
+        let tilt = if ge_or_nan(x(Matrix::from(m).right().z().read()), x(ZERO.get())) { f32_of(x(fl).fchs()) } else { fl };
         let p = add_l(rv(m, 0), fc.com);
         let k = f32_of(x(tilt).fmul_m(rd::<f32>(fh, 0x2C)).fmul_m(ts()).fmul_m(tm));
         turn(this, scale(k, m.byte_add(0x20)), p);
         let m = mat(this.into());
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let fl = rd::<f32>(fh, 0x28);
-        let tilt = if ge_or_nan(x(rd::<f32>(m, 0x18)), x(ZERO.get())) { f32_of(x(fl).fchs()) } else { fl };
+        let tilt = if ge_or_nan(x(Matrix::from(m).forward().z().read()), x(ZERO.get())) { f32_of(x(fl).fchs()) } else { fl };
         let p = add_l(rv(m, 0x10), fc.com);
         let k = f32_of(x(tilt).fmul_m(rd::<f32>(fh, 0x2C)).fmul_m(ts()).fmul_m(tm));
         turn(this, scale(k, m.byte_add(0x20)), p);
@@ -708,8 +710,8 @@ fn heli(fc: &mut Fc) {
             }
         }
     }
-    if rd::<u8>(this, 0x42B) & 0x10 != 0 {
-        let fh = rd::<GPtr<u8>>(this, 0x388);
+    if Vehicle::from(this).vehicle_flags().byte_intersects(VehicleFlags::HELI_MINIMUM_TILT) {
+        let fh = Vehicle::from(this).flying_handling_data().read();
         let (p, al) = (rd::<f32>(fh, 0x20), rd::<f32>(fh, 0x2C));
         let t = asin(x(p).fdiv_m(al)).fmul_m(0.25).fsin().fdiv_m(p).fmul_m(al);
         fc.ud = f32_of(x(fc.ud).fmul(t));
@@ -717,26 +719,26 @@ fn heli(fc: &mut Fc) {
     }
     // pitch and roll (0x6DA4AE)
     let m = mat(this.into());
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let p = add3(fc.com, rv(m, 0x10));
-    let u = |k: f32| (x(k).fmul_m(rd::<f32>(m, 0x20)), x(k).fmul_m(rd::<f32>(m, 0x24)), x(k).fmul_m(rd::<f32>(m, 0x28)));
+    let u = |k: f32| (x(k).fmul_m(Matrix::from(m).up().x().read()), x(k).fmul_m(Matrix::from(m).up().y().read()), x(k).fmul_m(Matrix::from(m).up().z().read()));
     let (a, b, cz) = u(fc.ud);
     turn(this, chain3(a, b, cz, rd::<f32>(fh, 0x20), tm), p);
     let m = mat(this.into());
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let p = add3(fc.com, rv(m, 0));
-    let (a, b, cz) = (x(fc.lr).fmul_m(rd::<f32>(m, 0x20)), x(fc.lr).fmul_m(rd::<f32>(m, 0x24)), x(fc.lr).fmul_m(rd::<f32>(m, 0x28)));
+    let (a, b, cz) = (x(fc.lr).fmul_m(Matrix::from(m).up().x().read()), x(fc.lr).fmul_m(Matrix::from(m).up().y().read()), x(fc.lr).fmul_m(Matrix::from(m).up().z().read()));
     turn(this, chain3(a, b, cz, rd::<f32>(fh, 0x18), tm), p);
     // side slip and yaw (0x6DA679)
     let m = mat(this.into());
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let r = rv(m, 0);
     let side = f32_of(dot_zyx(fc.v, m, 0).fmul_m(c(0xBF80_0000)));
     let abs = f32_of(x(side).fabs());
     let k = x(abs).fmul_m(rd::<f32>(fh, 0x14)).fmul_m(side);
     mv(this, side_force(r, k, mass));
     let m = mat(this.into());
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let r = rv(m, 0);
     let k = x(abs)
         .fmul_m(rd::<f32>(fh, 0x10))
@@ -745,17 +747,17 @@ fn heli(fc: &mut Fc) {
         .fmul_m(ts())
         .fmul_m(tm);
     let f = [f32_of(x(r[0]).fmul(k)), f32_of(x(r[1]).fmul(k)), f32_of(x(r[2]).fmul(k))];
-    let nfz = f32_of(x(rd::<f32>(m, 0x18)).fchs());
+    let nfz = f32_of(x(Matrix::from(m).forward().z().read()).fchs());
     let p = [
-        f32_of(x(rd::<f32>(m, 0x10)).fchs().fadd_m(fc.com[0])),
-        f32_of(x(rd::<f32>(m, 0x14)).fchs().fadd_m(fc.com[1])),
+        f32_of(x(Matrix::from(m).forward().x().read()).fchs().fadd_m(fc.com[0])),
+        f32_of(x(Matrix::from(m).forward().y().read()).fchs().fadd_m(fc.com[1])),
         f32_of(x(nfz).fadd_m(fc.com[2])),
     ];
     turn(this, f, p);
     let m = mat(this.into());
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let p = add3(fc.com, rv(m, 0));
-    let (a, b, cz) = (x(fc.skid).fmul_m(rd::<f32>(m, 0x10)), x(fc.skid).fmul_m(rd::<f32>(m, 0x14)), x(fc.skid).fmul_m(rd::<f32>(m, 0x18)));
+    let (a, b, cz) = (x(fc.skid).fmul_m(Matrix::from(m).forward().x().read()), x(fc.skid).fmul_m(Matrix::from(m).forward().y().read()), x(fc.skid).fmul_m(Matrix::from(m).forward().z().read()));
     turn(this, chain3(a, b, cz, rd::<f32>(fh, 0xC), tm), p);
 }
 
@@ -765,7 +767,7 @@ fn heli(fc: &mut Fc) {
 /// torque from the damped difference (times the exponent) about forward / up / right.
 fn resistance(fc: &Fc) {
     let this = fc.this;
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     let mut dd = [0f32; 3];
     let tr = [0x40, 0x44, 0x48].map(|o| f32_of(pow(x(rd::<f32>(fh, o)), ts())));
     let mut lt = [0f32; 3];
@@ -782,7 +784,7 @@ fn resistance(fc: &Fc) {
         6 | 8 => f32_of(X87::from_f64_exact(vector_magnitude(ms.cast())).fadd_m(ONE.get())),
         _ => 1.0,
     };
-    let fh = rd::<GPtr<u8>>(this, 0x388);
+    let fh = Vehicle::from(this).flying_handling_data().read();
     for i in 0..3 {
         let sr = rd::<f32>(fh, 0x4C + 4 * i as isize);
         if gt(x(sr), x(ZERO.get())) {
@@ -809,7 +811,7 @@ fn resistance(fc: &Fc) {
             let da = f32_of(x(dd[i]).fmul(a));
             let db = x(dd[i]).fmul(b);
             let dc = x(dd[i]).fmul_m(cz);
-            let tm = x(rd::<f32>(this, 0x90));
+            let tm = x(Vehicle::from(this).turn_mass().read());
             let f = [f32_of(x(da).fmul(tm)), f32_of(db.fmul(tm)), f32_of(dc.fmul(tm))];
             turn(this, f, add3(fc.com, rv(m, pt)));
         }

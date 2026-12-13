@@ -95,9 +95,10 @@ fn wheel(
     speeds: GPtr<u8>,
     points: GPtr<u8>,
 ) {
+    let automobile = Automobile::from(this);
     let ii = i as isize;
     let thrust = if drive { accel } else { 0.0 };
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(automobile.matrix().read());
     let cp = this.byte_add(0x724 + 0x2C * ii);
     let normal = cp.byte_add(0x10);
     // V20: wheel forward, V4c: wheel right
@@ -112,7 +113,7 @@ fn wheel(
     let mut right = rv(cross_product(GPtr::from_raw(&mut out).cast(), fp, normal), 0);
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(GPtr::from_raw(&mut right).cast()));
     if let Some((sin, cos)) = steer
-        && (!hydra_check || rd::<u16>(this, 0x22) != 0x208)
+        && (!hydra_check || automobile.model_index().read() != 0x208)
     {
         {
             let mut a = smul(sin, &mut right);
@@ -151,18 +152,18 @@ fn wheel(
         adh = X87::from_f64_exact(get_wet_multiplier(si, surf))
             .fmul_m(adh)
             .to_f32();
-        let h = rd::<GPtr<u8>>(this, 0x384);
+        let h = automobile.handling_data().get();
         let k = c(F1)
             .fsub_m(rd::<f32>(this, 0x7D4 + 4 * ii))
             .fmul_m(FOUR.get())
-            .fmul_m(rd::<f32>(h, 0xAC))
+            .fmul_m(h.suspension_force_level().read())
             .fmul_m(bias)
             .to_f32();
         adh = x(min_f(2.0, k)).fmul_m(adh).to_f32();
-        let flags = rd::<u32>(this, 0x38C);
+        let flags = automobile.handling_flags_int_value().read() as u32;
         if flags & 0x20_0000 != 0 && get_adhesion_group(si, u32::from(rd::<u8>(cp, 0x23))) as i32 > 2 {
             adh = x(adh).fmul_m(ONE_AND_TWO_FIFTHS.get()).to_f32();
-        } else if rd::<u32>(this, 0x38C) & 0x10_0000 != 0
+        } else if automobile.handling_flags_int_value().read() as u32 & 0x10_0000 != 0
             && get_adhesion_group(si, u32::from(rd::<u8>(cp, 0x23))) as i32 > 2
         {
             adh = x(adh).fmul_m(ONE_AND_THREE_TWENTIETHS.get()).to_f32();
@@ -173,7 +174,7 @@ fn wheel(
     let burst = get_wheel_status(this.byte_add(0x5A0), i as u32) == 1;
     let adhesion = if burst {
         x(adh)
-            .fmul_m(rd::<f32>(this, 0x5A0))
+            .fmul_m(automobile.damage_manager().wheel_damage_effect().read())
             .fmul_m(traction_bias)
             .to_f32()
     } else {
@@ -186,7 +187,7 @@ fn wheel(
         GPtr::from_raw(&mut right).cast(),
         speeds.byte_add(0xC * ii),
         points.byte_add(0xC * ii),
-        i32::from(rd::<u8>(this, 0x960)),
+        i32::from(automobile.num_contact_wheels().read()),
         thrust,
         brk,
         adhesion,

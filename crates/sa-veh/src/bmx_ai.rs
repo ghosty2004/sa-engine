@@ -76,6 +76,7 @@ use sa_math::fpu::ge_or_nan as ge;
 use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_core::timer::TIME_STEP;
+use sa_world::views::AutoPilotCarCtrlFlags;
 
 fn sq3(p: GPtr<u8>, off: isize) -> X87 {
     let (a, b, cc) = (ld(p, off), ld(p, off + 4), ld(p, off + 8));
@@ -102,7 +103,7 @@ impl Bmx {
            note = "the original continues through the protection fragment 0x401797 (`mov eax, [esi+0x460]; jmp 0x6C1A04`); own argument slot rewritten")]
     pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
         let mi = crate::common::model_info(i32::from(self.model_index().read() as i16));
-        wr::<u8>(self.ptr(), 0x3DB, rd::<u8>(self.ptr(), 0x3DB) & 0xFC);
+        self.auto_pilot().car_ctrl_flags().write(AutoPilotCarCtrlFlags::from_bits_retain(self.auto_pilot().car_ctrl_flags().read().bits() & 0xFC));
         self.is_freewheeling().write_raw(0);
         match self.info().status().get() {
             0 => {
@@ -234,12 +235,13 @@ impl Bmx {
 }
 
 fn player(this: GPtr<u8>, flags: GPtr<u32>) {
-    let driver = rd::<GPtr<u8>>(this, 0x460);
+    let bmx = Bmx::from(this);
+    let driver = GPtr::<u8>::from(bmx.driver().read());
     v_process_control_inputs(this, u32::from(rd::<u8>(driver, 0x598)));
-    let pad = get_pad_from_player(rd::<GPtr<u8>>(this, 0x460));
-    let ped = rd::<GPtr<u8>>(this, 0x460);
-    let bh = rd::<GPtr<u8>>(this, 0x63C);
-    let h = rd::<GPtr<u8>>(this, 0x384);
+    let pad = get_pad_from_player(GPtr::<u8>::from(bmx.driver().read()));
+    let ped = GPtr::<u8>::from(bmx.driver().read());
+    let bh = GPtr::<u8>::from(bmx.bike_handling().read());
+    let h = bmx.handling_data().get();
     let lean = rd::<f32>(this, 0x650);
     let min_speed = |this: GPtr<u8>| {
         if !le(st0(vector_magnitude(GPtr::<u8>::cast::<u32>(this.byte_add(0x44)))), c(0x3DCC_CCCD)) {
@@ -253,25 +255,25 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         wr::<f32>(
             this,
             0xA8,
-            ld(bh, 0xC).fmul_m(lean).fadd_m(rd::<f32>(h, 0x18)).to_f32(),
+            ld(bh, 0xC).fmul_m(lean).fadd_m(h.centre_of_mass().y().read()).to_f32(),
         );
-        let braking = x(rd::<f32>(this, 0x4A0)).fcom(X87::zero()).test_parity(0x44)
-            || rd::<u8>(this, 0x428) & 0x20 != 0;
-        if braking && rd::<u8>(this, 0x804) != 0 {
+        let braking = x(bmx.brake_pedal().read()).fcom(X87::zero()).test_parity(0x44)
+            || bmx.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON);
+        if braking && bmx.no_of_contact_wheels().read() != 0 {
             None
         } else {
             let mv = min_speed(this);
-            let f = if rd::<u16>(this, 0x22) == 0x1D4 {
+            let f = if bmx.model_index().read() == 0x1D4 {
                 ld(this, 0x49C)
                     .fmul_m(SEVEN_TENTHS.get())
                     .fadd_m(f32::from_bits(0x3E99_999A))
             } else {
                 ld(this, 0x49C).fadd_m(ONE.get()).fmul_m(HALF.get())
             };
-            let bh = rd::<GPtr<u8>>(this, 0x63C);
+            let bh = bmx.bike_handling().get();
             Some(
-                f.fmul_m(rd::<f32>(bh, 0x10))
-                    .fmul_m(rd::<f32>(this, 0x90))
+                f.fmul_m(bh.lean_bak_force().read())
+                    .fmul_m(bmx.turn_mass().read())
                     .fmul_m(rd::<f32>(this, 0x650))
                     .fmul(mv)
                     .to_f32(),
@@ -281,16 +283,16 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         wr::<f32>(
             this,
             0xA8,
-            ld(bh, 4).fmul_m(lean).fadd_m(rd::<f32>(h, 0x18)).to_f32(),
+            ld(bh, 4).fmul_m(lean).fadd_m(h.centre_of_mass().y().read()).to_f32(),
         );
-        if ge(ld(this, 0x4A0), X87::zero()) && rd::<u8>(this, 0x804) != 0 {
+        if ge(ld(this, 0x4A0), X87::zero()) && bmx.no_of_contact_wheels().read() != 0 {
             None
         } else {
             let mv = min_speed(this);
-            let bh = rd::<GPtr<u8>>(this, 0x63C);
+            let bh = GPtr::<u8>::from(bmx.bike_handling().read());
             Some(
                 ld(bh, 8)
-                    .fmul_m(rd::<f32>(this, 0x90))
+                    .fmul_m(bmx.turn_mass().read())
                     .fmul(mv)
                     .fmul_m(rd::<f32>(this, 0x650))
                     .to_f32(),
@@ -298,7 +300,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         }
     };
     if let Some(k) = torque {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = GPtr::<u8>::from(bmx.matrix().read());
         let mut pc = CVector::default();
         let point = rv(
             vector_add(
@@ -317,14 +319,14 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         apply_turn_force(this, force, point);
     }
     prune_references(this.into());
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 {
+    if bmx.info().status().get() == 0 {
         do_drive_by_shootings(this);
     }
     do_soft_ground_resistance(this, flags);
 
     // in-air steering roll (all compressions exactly 1.0)
     if (0..4isize).all(|i| rd::<u32>(this, 0x710 + 4 * i) == F1) {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = GPtr::<u8>::from(bmx.matrix().read());
         let d = st0(dot_product(this.byte_add(0x50), m.byte_add(0x20)).to_f64()).to_f32();
         let lim = c(0x3D23_D70A);
         let lr0 = || i32::from((get_steering_left_right(pad) as u32) as u16 as i16);
@@ -334,12 +336,12 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             !ge(lim.fchs(), x(d)) && !le(xi(lr0()), X87::zero())
         };
         if wants {
-            let m = rd::<GPtr<u8>>(this, 0x14);
+            let m = GPtr::<u8>::from(bmx.matrix().read());
             let t = ts();
             let lr = lr0();
             let s = xi(lr)
                 .fmul_m(ONE_OVER_128.get())
-                .fmul_m(rd::<f32>(this, 0x90))
+                .fmul_m(bmx.turn_mass().read())
                 .fmul_m(t)
                 .fmul_m(ONE_OVER_500_8714C4.get())
                 .to_f32();
@@ -350,14 +352,14 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         }
     }
     process_bunny_hop(this);
-    let assoc = get_association(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0x460), 0x18), 0xD0);
+    let assoc = get_association(bmx.driver().get().rw_object().read(), 0xD0);
     let strong = !le(st0(control_button_sprint(ped, 1)), c(0x3F99_999A))
         || (!le(st0(get_button_sprint_results(ped, 1)), c(F1))
             && !assoc.is_null()
             && !le(ld(assoc, 0x18), c(0x3F00_0000)));
     if strong {
-        wr::<u8>(this, 0x614, rd::<u8>(this, 0x614) | 0x20);
-        wr::<u32>(this, 0x818, rd::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x1C));
+        bmx.bike_flags().update(|f| f | BikeFlags::PLAYER_BOOST);
+        wr::<u32>(this, 0x818, rd::<u32>(Ped::from(ped).player_data().read(), 0x1C));
     } else {
         let acc = get_accelerate(pad) as u16 as i16;
         let r = xi(i32::from(acc))
@@ -374,16 +376,16 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             {
                 wr::<u32>(this, 0x49C, F1);
             }
-        } else if ge(ld(rd::<GPtr<u8>>(ped, 0x480), 0x18), X87::zero()) {
+        } else if ge(ld(Ped::from(ped).player_data().read(), 0x18), X87::zero()) {
             wr::<u32>(this, 0x818, 0);
         } else if get_accelerate_just_down(pad) as u8 != 0 {
             wr::<u32>(this, 0x818, 0x409C_CCCD);
         } else {
             let v = ld(this, 0x818).fsub_m(TWO_FIFTHS_8714D0.get()).to_f32();
-            wr::<f32>(this, 0x818, st0(max_f(0.0, v).to_f64()).to_f32());
+            bmx.control_pedaling().write(st0(max_f(0.0, v).to_f64()).to_f32());
         }
     }
-    update_stats_when_cycling(u32::from((rd::<u8>(this, 0x614) >> 5) & 1), this);
+    update_stats_when_cycling(u32::from((bmx.bike_flags().read().bits() >> 5) & 1), this);
     if car_gun_just_down(pad) as u32 & 0xFFFF != 0 {
         activate_bomb(this);
     }

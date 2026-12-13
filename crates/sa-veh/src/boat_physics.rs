@@ -34,6 +34,7 @@ use sa_world::bindings::{
 use sa_stream::bindings::{entity_is_visible, ped_is_player};
 use sa_world::physical::shared::{ci_pow, cv};
 use sa_world::world::common::entity_pos;
+use crate::views::Boat;
 
 orig! {
     fn process_buoyancy_boat(b: GPtr<u8>, v: GPtr<u8>, buoyancy: f32, turn: GPtr<u8>, force: GPtr<u8>, under: u32) -> u8
@@ -302,12 +303,13 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
 
 #[allow(clippy::too_many_arguments)]
 fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: bool, player: bool, pad: GPtr<u8>) {
-    let mat = || rd::<GPtr<u8>>(this, 0x14);
-    let gas = || x(rd::<f32>(this, 0x49C));
-    let hd = || rd::<GPtr<u8>>(this, 0x384);
+    let boat_view = Boat::from(this);
+    let mat = || GPtr::<u8>::from(boat_view.matrix().read());
+    let gas = || x(boat_view.gas_pedal().read());
+    let hd = || GPtr::<u8>::from(boat_view.handling_data().read());
     let mut speed = 1.0f32;
     if le_or_nan(gas().fabs(), x(0.05)) {
-        let v = CVector::new(rd::<f32>(this, 0x44), rd::<f32>(this, 0x48), 0.0).magnitude_2d_x87();
+        let v = CVector::new(boat_view.move_speed().x().read(), boat_view.move_speed().y().read(), 0.0).magnitude_2d_x87();
         speed = f32_of(v);
         if le_or_nan(v, x(ONE_HUNDREDTH.get())) {
             return;
@@ -340,7 +342,7 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
         f32_of(x(tp[1]).fadd_m(rd::<f32>(p, 4))),
         f32_of(x(tp[2]).fadd_m(rd::<f32>(p, 8))),
     ];
-    let a = x(traction).fmul_m(rd::<f32>(this, 0x494)).fchs();
+    let a = x(traction).fmul_m(boat_view.steer_angle().read()).fchs();
     let sin = f32_of(a.fsin());
     let cos = f32_of(a.fcos());
     let mut level = 0f32;
@@ -359,21 +361,21 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     let g = gas().fabs();
     let mut slowing = false;
     let (mut t1, mut t2, mut t3) = ([0f32; 3], [0f32; 3], [0f32; 3]);
-    if le_or_nan(g, x(ONE_HUNDREDTH.get())) || rd::<u16>(this, 0x22) == MODEL_SKIMMER {
+    if le_or_nan(g, x(ONE_HUNDREDTH.get())) || boat_view.model_index().read() == MODEL_SKIMMER {
         slowing = true;
     } else {
         if lt(g, x(0.5)) {
             slowing = true;
         }
-        let st = x(rd::<f32>(this, 0x494));
+        let st = x(boat_view.steer_angle().read());
         let st = if lt(st, x(ZERO.get())) { st.fchs() } else { st };
         let mut steer = [f32_of(x(sin).fchs()), cos, f32_of(st.fmul_m(MINUS_ONE.get()))];
         let mut f = multiply3x3(vp(&mut t1), mat(), vp(&mut steer));
         f = vector_scale(vp(&mut t2), depth, f);
-        f = vector_mul_scalar(vp(&mut t3), f, rd::<f32>(this, 0x49C));
+        f = vector_mul_scalar(vp(&mut t3), f, boat_view.gas_pedal().read());
         f = vector_mul_scalar(vp(&mut t1), f, 40.0);
         f = vector_mul_scalar(vp(&mut t2), f, rd::<f32>(hd(), 0x7C));
-        f = vector_mul_scalar(vp(&mut t3), f, rd::<f32>(this, 0x8C));
+        f = vector_mul_scalar(vp(&mut t3), f, boat_view.mass().read());
         let mut fv = rd3(f);
         if gt(x(fv[2]), x(0.2)) {
             let k = x(ONE_AND_ONE_FIFTH.get()).fsub_m(fv[2]);
@@ -402,7 +404,7 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
             let side = mul_s(&mut t2, side, ts());
             apply_turn_force(this, cv(side), cv(rd3(m.byte_add(0x20))));
         }
-        if gt(gas(), x(ZERO.get())) && rd::<u8>(this, 0x36) & 0xF8 == 0 {
+        if gt(gas(), x(ZERO.get())) && boat_view.info().status().get() == 0 {
             // the stern point, transformed and dropped (gta-reversed: "this code does nothing")
             let cm = col_model(this);
             let mut v = [0.0, rd::<f32>(cm, 4), 0.0];
@@ -414,7 +416,7 @@ fn thrust(this: GPtr<u8>, h: GPtr<u8>, post: bool, boat: GPtr<u8>, on_water: boo
     }
     // the steering drag
     let mut tl = f32_of(dot(this.byte_add(0x44), mat().byte_add(0x10)).fmul_m(rd::<f32>(hd(), 0xA4)));
-    let lim = x(rd::<f32>(this, 0x90)).fmul_m(ONE_HUNDREDTH.get());
+    let lim = x(boat_view.turn_mass().read()).fmul_m(ONE_HUNDREDTH.get());
     if !le_or_nan(x(tl), lim) {
         tl = f32_of(lim);
     }

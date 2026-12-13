@@ -217,6 +217,7 @@ impl Plane {
 }
 
 fn gear(this: GPtr<u8>, id: i32) {
+    let plane = Plane::from(this);
     let pad = pad_get_pad((id as u32) as i32);
     let one = 0x3F80_0000u32;
     let rate = || x(ts()).fmul_m(ONE_FIFTIETH_871904.get());
@@ -228,33 +229,33 @@ fn gear(this: GPtr<u8>, id: i32) {
     let toggle = rd::<u16>(pad, 0x26) != 0
         && rd::<u16>(pad, 0x56) == 0
         && [0x7D4isize, 0x7D8, 0x7DC, 0x7E0].iter().all(|&o| rd::<u32>(this, o) == one)
-        && !jp5(x(rd::<f32>(rd::<GPtr<u8>>(this, 0x388), 0x30)), x(ONE.get()))
-        && rd::<i16>(this, 0x22) != 0x1D0;
-    let g9 = rd::<f32>(this, 0x9CC);
+        && !jp5(x(plane.flying_handling_data().get().gear_up_r().read()), x(ONE.get()))
+        && plane.model_index().read() as i16 != 0x1D0;
+    let g9 = plane.landing_gear_angle().read();
     if toggle {
         if !x(g9).fcom(x(0.0)).test_parity(0x44) {
             set_wheels(2);
-            wr::<f32>(this, 0x9CC, f32_of(rate().fadd_m(rd::<f32>(this, 0x9CC))));
+            plane.landing_gear_angle().write(f32_of(rate().fadd_m(plane.landing_gear_angle().read())));
         } else if rd::<u32>(this, 0x9CC) == one {
-            wr::<f32>(this, 0x9CC, f32_of(rate().fsub_m(ONE.get())));
+            plane.landing_gear_angle().write(f32_of(rate().fsub_m(ONE.get())));
         } else {
-            wr::<f32>(this, 0x9CC, f32_of(x(g9).fmul_m(MINUS_ONE.get())));
+            plane.landing_gear_angle().write(f32_of(x(g9).fmul_m(MINUS_ONE.get())));
         }
         return;
     }
     if x(g9).fcom(x(0.0)) == Cmp::Less {
-        let v = rate().fadd_m(rd::<f32>(this, 0x9CC));
-        wr::<f32>(this, 0x9CC, f32_of(v));
+        let v = rate().fadd_m(plane.landing_gear_angle().read());
+        plane.landing_gear_angle().write(f32_of(v));
         if !v.fcom(x(0.0)).c0() {
-            let h = rd::<GPtr<u8>>(this, 0x384);
+            let h = plane.handling_data().get();
             wr::<u32>(this, 0x9CC, 0);
-            let air = x(rd::<f32>(h, 0x10)).fdiv_m(THOUSAND_871900.get());
+            let air = x(h.drag_mult().read()).fdiv_m(THOUSAND_871900.get());
             set_wheels(0);
-            wr::<f32>(this, 0x98, f32_of(air.fmul_m(HALF.get())));
+            plane.air_resistance().write(f32_of(air.fmul_m(HALF.get())));
         }
-    } else if !jne_mask(x(g9), x(0.0), 0x41) && !jp5(x(rd::<f32>(this, 0x9CC)), x(ONE.get())) {
-        let v = rate().fadd_m(rd::<f32>(this, 0x9CC));
-        wr::<f32>(this, 0x9CC, f32_of(v));
+    } else if !jne_mask(x(g9), x(0.0), 0x41) && !jp5(x(plane.landing_gear_angle().read()), x(ONE.get())) {
+        let v = rate().fadd_m(plane.landing_gear_angle().read());
+        plane.landing_gear_angle().write(f32_of(v));
         if !v.fcom(x(ONE.get())).c0() {
             plane_set_gear_up(this.into());
         }

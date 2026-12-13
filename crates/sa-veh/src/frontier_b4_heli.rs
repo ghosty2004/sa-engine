@@ -99,7 +99,7 @@ impl Heli {
                 self.search_light_intensity().write(0.0);
                 break 'light;
             }
-            let mission = rd::<u8>(self.ptr(), 0x3BA);
+            let mission = self.auto_pilot().car_mission().read();
             let mut light = false;
             let mut target = GPtr::<u8>::NULL;
             let player_in_air = || {
@@ -110,8 +110,8 @@ impl Heli {
                 light = true;
                 shoot = true;
                 target = find_player_entity(-1);
-            } else if mission == 0x27 && !rd::<GPtr<u8>>(self.ptr(), 0x41C).is_null() && self.heli_flags().read() & 2 != 0 {
-                target = rd::<GPtr<u8>>(self.ptr(), 0x41C);
+            } else if mission == 0x27 && !GPtr::<u8>::from(self.auto_pilot().target_entity().read()).is_null() && self.heli_flags().read() & 2 != 0 {
+                target = GPtr::<u8>::from(self.auto_pilot().target_entity().read());
                 light = true;
             } else if self.info().status().get() == 0 && self.model_index().read() == 0x1F1 && self.search_light_enabled().read_raw() != 0 {
                 light = true;
@@ -281,7 +281,7 @@ impl Heli {
             let next = if ge_or_nan(roll, x(g::<f32>(0x8D_33A4).read())) { 0x96 } else { 0x190 };
             self.time_for_minigun_firing().write(now().wrapping_add(next));
         }
-        if rd::<u8>(self.ptr(), 0x3BA) == 0x28 && (self.num_swat_occupants().read() as u8) != 0 {
+        if self.auto_pilot().car_mission().read() == 0x28 && (self.num_swat_occupants().read() as u8) != 0 {
             send_down_swat(self.into());
             interesting_events_add(GPtr::from_addr(0xC0_B058), 0x1A, self.into());
         }
@@ -332,7 +332,7 @@ impl Heli {
            route = "L2", hazards = "heap-writes,x87-transcendental",
            note = "rand at_site 0x6C6A36; FSQRT distance; Magnitude / FindGroundZFor3DCoord ST0 read as f64; creates a ped, tasks and a rope")]
     pub fn send_down_swat(self) -> u8 {
-        let tp = entity_pos(rd::<GPtr<u8>>(self.ptr(), 0x41C));
+        let tp = entity_pos(GPtr::<u8>::from(self.auto_pilot().target_entity().read()));
         let t = [rd::<f32>(tp, 0), rd::<f32>(tp, 4), rd::<f32>(tp, 8)];
         if (self.num_swat_occupants().read() as u8) == 0 || self.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) || g::<u8>(0x8E_6314).read() != 1 {
             return 0;

@@ -285,7 +285,7 @@ impl Train {
                 return;
             }
         }
-        if rd::<u8>(self.ptr(), 0x5CB) & 0xF == 0 {
+        if self.num_passengers_to_leave().get() == 0 {
             return;
         }
         let slot = self.ptr().byte_add(0x5CC);

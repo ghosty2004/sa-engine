@@ -20,12 +20,14 @@ use sa_core::bindings::matrix_update_rw;
 use sa_stream::bindings::ped_is_player;
 use sa_core::bindings::matrix_rotate_z;
 use sa_core::timer::TIME_STEP;
+use crate::views::Boat;
 
 /// Kept as in the original: when all 32 points stay alive the count is not written. A phase B
 /// native: the loop branches back to 0x6F0E23, inside the 5 bytes a hook would patch (and a caller
 /// keeps ECX across the call).
 #[sa_core::native(addr = 0x6F0E20, conv = thiscall, name = "CBoat::PruneWakeTrail")]
 pub fn boat_prune_wake_trail(this: GPtr<u8>) {
+    let boat = Boat::from(this);
     let ts = || TIME_STEP.get();
     let mut i: u16 = 0;
     loop {
@@ -44,7 +46,7 @@ pub fn boat_prune_wake_trail(this: GPtr<u8>) {
             return;
         }
     }
-    wr::<u16>(this, 0x644, i);
+    boat.num_wake_coords().write(i);
 }
 
 #[hook(addr = 0x6D1E20, conv = thiscall, name = "CVehicle::CanPedOpenLocks", this = "CVehicle",

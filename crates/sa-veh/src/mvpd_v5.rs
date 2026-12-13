@@ -305,6 +305,7 @@ use sa_core::pools::PLAYER0_PED;
 use sa_core::timer::TIME_MS;
 use sa_world::views::VehicleFlags;
 use sa_core::timer::TIME_STEP;
+use sa_world::views::AutoPilotCarCtrlFlags;
 orig! {
     fn process_control_inputs_virtual(v: GPtr<u8>, pad: u32) = thiscall vslot 0x60 => unported;
     fn play_car_horn_virtual(v: GPtr<u8>) = thiscall vslot 0xD8 => unported;
@@ -320,8 +321,8 @@ impl Bike {
            note = "the original keeps the wheelie torque / the time step in its own flags-pointer argument slot (it holds the pointer in ebx)")]
     pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
         let mi = model_info(i32::from(self.model_index().read() as i16));
-        wr::<u8>(self.ptr(), 0x3DB, rd::<u8>(self.ptr(), 0x3DB) & 0xFC);
-        let idx = rd::<i8>(self.ptr(), 0x424);
+        self.auto_pilot().car_ctrl_flags().write(AutoPilotCarCtrlFlags::from_bits_retain(self.auto_pilot().car_ctrl_flags().read().bits() & 0xFC));
+        let idx = self.auto_pilot().vehicle_recording_id().read();
         if idx >= 0 && g::<u8>((0x97_D6C0 + idx as i32) as usize).read() == 0 {
             flags.write(flags.read().wrapping_add(2));
             return 0;
@@ -349,7 +350,7 @@ impl Bike {
                 update_car_ai(self.into());
                 physical_process_control(self.into());
                 update_car_on_rails(self.into());
-                let speed = f32_of(x(rd::<f32>(self.ptr(), 0x3C8)).fmul_m(ONE_FIFTIETH.get()));
+                let speed = f32_of(x(self.auto_pilot().speed().read()).fmul_m(ONE_FIFTIETH.get()));
                 let old = self.num_drive_wheels_on_ground().read();
                 self.num_drive_wheels_on_ground_last_frame().write(old);
                 self.no_of_contact_wheels().write(2);
@@ -362,7 +363,7 @@ impl Bike {
                     let w = X87::from_f64_exact(process_wheel_rotation(self.into(), 0, fwd, self.ptr().byte_add(0x44), r));
                     wr::<f32>(self.ptr(), off, f32_of(w.fmul_m(ts).fadd_m(rd::<f32>(self.ptr(), off))));
                 }
-                if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 {
+                if self.auto_pilot().car_ctrl_flags().read().bits() & 3 != 0 {
                     play_car_horn_virtual(self.into());
                 }
                 let t = self.horn_counter().read();
@@ -376,7 +377,7 @@ impl Bike {
             3 | 12 => {
                 update_car_ai(self.into());
                 steer_ai_car_with_physics(self.into());
-                if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 {
+                if self.auto_pilot().car_ctrl_flags().read().bits() & 3 != 0 {
                     play_car_horn_virtual(self.into());
                 }
                 add2();
@@ -459,7 +460,7 @@ fn player_ai(this: GPtr<u8>, flags: GPtr<u32>) {
     let lean = rd::<f32>(this, 0x650);
     let back = !x(lean).fcom(x(0.0)).test_parity(0x05);
     let (lean_k, ctl_off, torque_k) = if back { (0xC, 0x49C, 0x10) } else { (4, 0x4A0, 8) };
-    wr::<f32>(this, 0xA8, f32_of(x(rd::<f32>(bh, lean_k)).fmul_m(lean).fadd_m(rd::<f32>(h, 0x18))));
+    wr::<f32>(this, 0xA8, f32_of(x(rd::<f32>(bh, lean_k)).fmul_m(lean).fadd_m(HandlingData::from(h).centre_of_mass().y().read())));
     let skip_check = if back {
         x(rd::<f32>(this, 0x4A0)).fcom(x(0.0)).test_parity(0x44) || rd::<u8>(this, 0x428) & 0x20 != 0
     } else {

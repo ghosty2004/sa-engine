@@ -17,6 +17,7 @@ orig! {
 }
 
 use sa_core::field::gf as kf;
+use sa_world::views::Vehicle;
 
 fn fixed_group(group: u32, t1: bool) -> bool {
     let k = group.wrapping_sub(0x58);
@@ -35,6 +36,7 @@ fn fixed_group(group: u32, t1: bool) -> bool {
        unverified = "std14-veh-2", route = "L2", hazards = "stack-residue,uninit-locals", recs = "enter-car",
        note = "the interpolated ratio is stored over the time argument's slot; default groups of the last cases read the pushed `this` and argument slots as floats")]
 pub fn process_open_door(this: GPtr<u8>, ped: GPtr<u8>, component: u32, group: u32, anim: u32, time: u32) {
+    let vehicle = Vehicle::from(this);
     let door = match component {
         8 => 3,
         9 => 5,
@@ -48,7 +50,7 @@ pub fn process_open_door(this: GPtr<u8>, ped: GPtr<u8>, component: u32, group: u
     let t = x(f32::from_bits(time));
     let open = |ratio: f32, sound: u32| v_open_door(this, ped, component, door, ratio.to_bits(), sound);
     let cur = || X87::from_f64_exact(v_door_angle_open_ratio(this, door));
-    let hgroup = u32::from(rd::<u8>(rd::<GPtr<u8>>(this, 0x384), 0xDE));
+    let hgroup = u32::from(rd::<u8>(vehicle.handling_data().read(), 0xDE));
     // the stack slots the original uses as locals: L (the pushed ecx = this), the group / component / anim
     // argument slots
     let mut l = this.addr() as u32;

@@ -22,6 +22,7 @@ use sa_world::bindings::pad_get_car_gun_fired;
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::TIME_MS;
 use sa_world::world::common::CAM_ENTITY;
+use sa_world::views::VehicleFlags;
 
 fn set_target(this: GPtr<u8>, tx: u32, ty: u32, tz: u32, alt: u32) {
     wr::<u32>(this, 0x3EC, tx);
@@ -43,8 +44,8 @@ impl Automobile {
     pub fn tell_heli_to_go_to_coors(self, tx: u32, ty: u32, tz: u32, alt_min: u32, alt_max: u32) {
         let heading_set = ne(self.aircraft_go_to_heading().read(), 0.0);
         set_target(self.into(), tx, ty, tz, alt_min);
-        wr::<u8>(self.into(), 0x3BA, 0x14);
-        wr::<u8>(self.into(), 0x3D0, 100);
+        self.auto_pilot().car_mission().write(0x14);
+        self.auto_pilot().cruise_speed().write(100);
         wr::<u32>(self.into(), 0x9A8, alt_max);
         if heading_set {
             return;
@@ -73,15 +74,15 @@ impl Automobile {
     pub fn tell_plane_to_go_to_coors(self, tx: u32, ty: u32, tz: u32, alt: u32, height: u32) {
         let low = x(f32::from_bits(height)).fcom(x(f32::from_bits(tz))).test_any(0x41);
         set_target(self.into(), tx, ty, tz, alt);
-        wr::<u8>(self.into(), 0x3BA, 0x16);
-        wr::<u8>(self.into(), 0x3D0, 0);
+        self.auto_pilot().car_mission().write(0x16);
+        self.auto_pilot().cruise_speed().write(0);
         wr::<u32>(self.into(), 0x9A8, if low { tz } else { height });
         if !ne(self.aircraft_go_to_heading().read(), 0.0) {
             let m: MatrixLink = self.matrix().get();
             let a = X87::from_f64_exact(get_atan_of_xy(m.forward().x().read(), m.forward().y().read()));
             self.aircraft_go_to_heading().write(a.to_f32());
         }
-        wr::<u8>(self.into(), 0x428, rd::<u8>(self.into(), 0x428) | 0x10);
+        self.vehicle_flags().byte_insert(VehicleFlags::ENGINE_ON);
     }
 }
 

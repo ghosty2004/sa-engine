@@ -114,7 +114,7 @@ impl Bike {
 
     #[hook(addr = 0x6B7130, conv = thiscall, name = "CBike::PlayHornIfNecessary", expect = "F6 81 DB 03 00 00 03", this = "CBike")]
     pub fn play_horn_if_necessary(self) {
-        if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 {
+        if self.auto_pilot().car_ctrl_flags().read().bits() & 3 != 0 {
             v_play_car_horn(self.into());
         }
     }

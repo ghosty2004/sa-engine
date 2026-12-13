@@ -127,8 +127,8 @@ impl Plane {
         if !self.vehicle_flags().byte_intersects(VehicleFlags::CAN_BE_DAMAGED) {
             return;
         }
-        if self.info().status().get() != 0 && rd::<u8>(self.ptr(), 0x3BA) != 0x39 && (self.model_index().read() as i16) != 0x1D0 {
-            wr::<u8>(self.ptr(), 0x3BA, 0x39);
+        if self.info().status().get() != 0 && self.auto_pilot().car_mission().read() != 0x39 && (self.model_index().read() as i16) != 0x1D0 {
+            self.auto_pilot().car_mission().write(0x39);
             self.health().write(0.0);
             return;
         }
@@ -165,8 +165,8 @@ impl Heli {
             return;
         }
         let rc = |m: i16| m == 0x1D1 || m == 0x1F5;
-        if self.info().status().get() != 0 && rd::<u8>(self.ptr(), 0x3BA) != 0x3A && !rc(self.model_index().read() as i16) {
-            wr::<u8>(self.ptr(), 0x3BA, 0x3A);
+        if self.info().status().get() != 0 && self.auto_pilot().car_mission().read() != 0x3A && !rc(self.model_index().read() as i16) {
+            self.auto_pilot().car_mission().write(0x3A);
             self.health().write(0.0);
             return;
         }

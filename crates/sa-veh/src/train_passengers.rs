@@ -13,6 +13,7 @@ use sa_world::bindings::{enter_car_as_driver_ctor, enter_car_as_passenger_ctor, 
 use sa_core::bindings::find_player_ped;
 use sa_world::world::common::entity_pos;
 use sa_world::world::cworld::in_vehicle;
+use crate::views::Train;
 
 orig! {
     fn v_task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -46,6 +47,7 @@ fn eligible(ped: GPtr<u8>) -> bool {
 #[hook(addr = 0x6F8170, conv = thiscall, name = "CTrain::AddNearbyPedAsRandomPassenger", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
+    let train = Train::from(this);
     let player = find_player_ped(-1);
     if rd::<GPtr<u8>>(player, 0x58C) == this {
         return;
@@ -79,12 +81,12 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
         }
         wr::<u32>(slot, 0, 0);
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = train.matrix().get();
     let pos = entity_pos(this);
     let dot = x(rd::<f32>(pos, 8))
-        .fmul_m(rd::<f32>(m, 8))
-        .fadd(x(rd::<f32>(pos, 4)).fmul_m(rd::<f32>(m, 4)))
-        .fadd(x(rd::<f32>(pos, 0)).fmul_m(rd::<f32>(m, 0)));
+        .fmul_m(m.right().z().read())
+        .fadd(x(rd::<f32>(pos, 4)).fmul_m(m.right().y().read()))
+        .fadd(x(rd::<f32>(pos, 0)).fmul_m(m.right().x().read()));
     let plane = dot.fchs().to_f32();
     let pool = g::<GPtr<u8>>(PED_POOL).read();
     let mut best = GPtr::<u8>::NULL;
@@ -108,7 +110,7 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
         if gt(dist, x(f32::from_bits(g::<u32>(0x87_2368).read()))) {
             continue;
         }
-        let side = vector_dot_product(entity_pos(ped), rd::<GPtr<u8>>(this, 0x14)).fadd_m(plane);
+        let side = vector_dot_product(entity_pos(ped), GPtr::<u8>::from(train.matrix().read())).fadd_m(plane);
         let zero = x(ZERO.get());
         let wrong_side = match other_side {
             0 => gt(side, zero),
@@ -131,15 +133,15 @@ pub fn add_nearby_ped_as_random_passenger(this: GPtr<u8>) {
     let inv_m = GPtr::from_raw(inv.as_mut_ptr().cast::<u8>());
     wr::<u32>(inv_m, 0x40, 0);
     wr::<u32>(inv_m, 0x44, 0);
-    matrix_invert(rd::<GPtr<u8>>(this, 0x14), inv_m);
+    matrix_invert(GPtr::<u8>::from(train.matrix().read()), inv_m);
     let mut out = [0u32; 3];
     let local = matrix_mul_vec(GPtr::from_raw(out.as_mut_ptr().cast::<u8>()), inv_m, door_pos);
     let mut offset = [rd::<u32>(local, 0), rd::<u32>(local, 4), rd::<u32>(local, 8)];
     let offset_p = GPtr::from_raw(offset.as_mut_ptr().cast::<u8>());
     if other_side != 0 {
-        vector_add_assign(offset_p, rd::<GPtr<u8>>(this, 0x14));
+        vector_add_assign(offset_p, GPtr::<u8>::from(train.matrix().read()));
     } else {
-        vector_sub_assign(offset_p, rd::<GPtr<u8>>(this, 0x14));
+        vector_sub_assign(offset_p, GPtr::<u8>::from(train.matrix().read()));
     }
     let mem = task_new(0x58);
     let seek = if mem.is_null() {

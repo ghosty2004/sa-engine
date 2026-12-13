@@ -100,6 +100,9 @@ use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_world::world::cworld::PLAYER_IN_FOCUS;
 use sa_core::timer::TIME_STEP;
+use sa_world::views::HandlingFlags;
+use crate::views::HandlingData;
+use sa_world::views::AutoPilotCarCtrlFlags;
 
 #[hook]
 impl Automobile {
@@ -121,8 +124,8 @@ impl Automobile {
            note = "the parking probe's CColPoint is uninitialised in the original (zeroed here; ProcessLineOfSight writes it on a hit); the in-air control reuses argument slots for min/max operands")]
     pub fn process_ai(self, flags: GPtr<u32>) -> u8 {
         let col = get_col_model(self.into());
-        wr::<u8>(self.ptr(), 0x3DB, rd::<u8>(self.ptr(), 0x3DB) & 0xFC);
-        let idx = rd::<i8>(self.ptr(), 0x424);
+        self.auto_pilot().car_ctrl_flags().write(AutoPilotCarCtrlFlags::from_bits_retain(self.auto_pilot().car_ctrl_flags().read().bits() & 0xFC));
+        let idx = self.auto_pilot().vehicle_recording_id().read();
         if idx >= 0 && g::<u8>((0x97_D6C0 + idx as i32) as usize).read() == 0 {
             return 0;
         }
@@ -318,6 +321,7 @@ fn stop_inputs(this: Automobile) -> u8 {
 }
 
 fn chase_flags(this: GPtr<u8>, flags: GPtr<u32>) {
+    let automobile = Automobile::from(this);
     let pv = find_player_vehicle(-1, 0);
     let chase = 'c: {
         if pv.is_null() || find_player_vehicle(-1, 0) == this {
@@ -332,7 +336,7 @@ fn chase_flags(this: GPtr<u8>, flags: GPtr<u32>) {
         if rd::<i32>(wanted, 0x2C) <= 3 {
             break 'c false;
         }
-        matches!(rd::<u8>(this, 0x3BA), 2..=5)
+        matches!(automobile.auto_pilot().car_mission().read(), 2..=5)
     };
     if chase {
         let sp = find_player_speed(-1);
@@ -354,12 +358,13 @@ fn chase_flags(this: GPtr<u8>, flags: GPtr<u32>) {
             return;
         }
     }
-    if rd::<u16>(this, 0x22) == 0x1B9 && rd::<u8>(this, 0x36) & 0xF8 != 0x40 {
+    if automobile.model_index().read() == 0x1B9 && automobile.info().status().get() != 8 {
         flags.write(flags.read() | 1);
     }
 }
 
 fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
+    let automobile = Automobile::from(this);
     let copy_com = |this: GPtr<u8>| {
         let h = rd::<GPtr<u8>>(this, 0x384);
         for k in 0..3isize {
@@ -369,52 +374,53 @@ fn centre_of_mass(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>) {
     if flags.read() & 1 != 0 || g::<u8>(0x96_914C).read() != 0 {
         let z = ld(this, 0x878)
             .fmul_m(THREE_TENTHS.get())
-            .fsub_m(rd::<f32>(this, 0x898));
-        wr::<f32>(this, 0xAC, z.to_f32());
+            .fsub_m(automobile.front_height_above_road().read());
+        automobile.centre_of_mass().z().write(z.to_f32());
         return;
     }
-    if rd::<u8>(this, 0x36) & 0xF8 != 0x18 {
+    if automobile.info().status().get() != 3 {
         copy_com(this);
         return;
     }
-    let mut f = rd::<u32>(this, 0x38C);
+    let mut f = automobile.handling_flags_int_value().read() as u32;
     if f & 0x1_0000 != 0 {
         let cd = rd::<GPtr<u8>>(col, 0x2C);
-        if rd::<u8>(this, 0x3BA) != 0 && !cd.is_null() && rd::<i8>(cd, 6) > 0 {
+        if automobile.auto_pilot().car_mission().read() != 0 && !cd.is_null() && rd::<i8>(cd, 6) > 0 {
             let lines = rd::<GPtr<u8>>(cd, 0x10);
             f |= 8;
             let y = ld(lines, 0x24).fadd_m(rd::<f32>(lines, 4)).fmul_m(HALF.get());
-            wr::<f32>(this, 0xA8, y.to_f32());
+            automobile.centre_of_mass().y().write(y.to_f32());
         } else {
             copy_com(this);
             f &= 0xFFFF_FFF7;
         }
-        wr::<u32>(this, 0x38C, f);
+        automobile.handling_flags_int_value().write(f as i32);
     }
-    if rd::<u8>(this, 0x38C) & 4 != 0 {
-        let h = rd::<GPtr<u8>>(this, 0x384);
+    if automobile.handling_flags().byte_intersects(HandlingFlags::NPC_ANTI_ROLL) {
+        let h = automobile.handling_data().get();
         let z = ld(col, 8)
-            .fsub_m(rd::<f32>(h, 0x1C))
+            .fsub_m(h.centre_of_mass().z().read())
             .fmul_m(TWO_FIFTHS.get())
-            .fadd_m(rd::<f32>(h, 0x1C));
-        wr::<f32>(this, 0xAC, z.to_f32());
+            .fadd_m(h.centre_of_mass().z().read());
+        automobile.centre_of_mass().z().write(z.to_f32());
     }
 }
 
 fn park_probe(this: GPtr<u8>) {
+    let automobile = Automobile::from(this);
     let al = rd::<u8>(this, 0x42C);
-    if al & 8 == 0 || al & 4 != 0 || rd::<u8>(this, 0x4A4) == 2 || rd::<u8>(this, 0x3BA) != 1 {
+    if al & 8 == 0 || al & 4 != 0 || automobile.created_by().read() == 2 || automobile.auto_pilot().car_mission().read() != 1 {
         return;
     }
     let fc = FRAME_COUNTER.get();
     if (u32::from(rd::<u8>(this, 0x20)).wrapping_add(fc)) & 0xF != 0 {
         return;
     }
-    let model = rd::<u16>(this, 0x22);
+    let model = automobile.model_index().read();
     if model == 0x1A4 || model == 0x1B6 {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(automobile.matrix().read());
     let pos = pos_ptr(this);
     let mut a = CVector::default();
     let ap = vector_mul_scalar(GPtr::from_raw(&mut a).cast(), m, 3.0);
@@ -449,13 +455,14 @@ fn park_probe(this: GPtr<u8>) {
 }
 
 fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
+    let automobile = Automobile::from(this);
     if !remote {
-        let d = rd::<GPtr<u8>>(this, 0x460);
-        if d.is_null() || matches!(rd::<u32>(d, 0x530), 0x3D | 0x3A | 0x3F) {
+        let d = GPtr::<u8>::from(automobile.driver().read());
+        if d.is_null() || matches!(Ped::from(d).ped_state().read() as u32, 0x3D | 0x3A | 0x3F) {
             return 0;
         }
     }
-    let d = rd::<GPtr<u8>>(this, 0x460);
+    let d = GPtr::<u8>::from(automobile.driver().read());
     let pad = if d.is_null() {
         GPtr::from_addr(0)
     } else {
@@ -468,14 +475,14 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
             v_process_control_inputs(this, slot as u32);
         }
     } else {
-        let n = rd::<u32>(rd::<GPtr<u8>>(this, 0x460), 0x598);
+        let n = automobile.driver().get().ped_type().read() as u32;
         if n == 0 || n == 1 {
             v_process_control_inputs(this, n);
         }
     }
     let sub = rd::<u32>(this, 0x594);
-    let model = rd::<u16>(this, 0x22);
-    if rd::<u8>(this, 0x36) & 0xF8 == 0
+    let model = automobile.model_index().read();
+    if automobile.info().status().get() == 0
         && sub != 3
         && (model == 0x21B || sub != 4)
         && model != 0x259
@@ -486,38 +493,38 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
 
     // the centre-of-mass lean in the air
     let t = player_field(0xB7_CE98).read();
-    let h = rd::<GPtr<u8>>(this, 0x384);
+    let h = GPtr::<u8>::from(automobile.handling_data().read());
     let sub = rd::<u32>(this, 0x594);
     if t > 500 && sub != 3 && sub != 4 {
         let v = (t - 500).min(1000);
         let mut lean = xi(v as i32).fmul_m(ONE_OVER_500.get()).to_f32();
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = GPtr::<u8>::from(automobile.matrix().read());
         if !le(ld(m, 0x28), c(0xBECC_CCCD)) && !pad.is_null() {
             if le(ld(m, 8), X87::zero()) {
                 lean = x(lean).fmul_m(MINUS_ONE.get()).to_f32();
             }
             let lr = (get_steering_left_right(pad) as u32) as u16 as i16;
-            let h = rd::<GPtr<u8>>(this, 0x384);
+            let h = automobile.handling_data().get();
             let z = xi(i32::from(lr))
                 .fmul_m(ONE_OVER_128.get())
                 .fmul_m(rd::<f32>(col, 0x14))
                 .fmul_m(g::<f32>(0x8D_3138).read())
                 .fmul_m(lean)
-                .fadd_m(rd::<f32>(h, 0x1C));
-            wr::<f32>(this, 0xAC, z.to_f32());
+                .fadd_m(h.centre_of_mass().z().read());
+            automobile.centre_of_mass().z().write(z.to_f32());
         } else {
             let z = x(g::<f32>(0x8D_3138).read())
                 .fmul_m(rd::<f32>(col, 0x14))
                 .fmul_m(HALF.get())
-                .fsubr_m(rd::<f32>(h, 0x1C));
-            wr::<f32>(this, 0xAC, z.to_f32());
+                .fsubr_m(HandlingData::from(h).centre_of_mass().z().read());
+            automobile.centre_of_mass().z().write(z.to_f32());
         }
     } else {
         wr::<u32>(this, 0xAC, rd::<u32>(h, 0x1C));
     }
 
     let sub = rd::<u32>(this, 0x594);
-    if rd::<u8>(this, 0x960) == 0 && !pad.is_null() && sub != 3 && sub != 4 {
+    if automobile.num_contact_wheels().read() == 0 && !pad.is_null() && sub != 3 && sub != 4 {
         air_control(this, pad, sub);
     }
     do_soft_ground_resistance(this, flags);
@@ -525,6 +532,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
 }
 
 fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
+    let automobile = Automobile::from(this);
     // La0: the control strength
     let base = if sub == 1 {
         f32::from_bits(0x3B23_D70A)
@@ -533,10 +541,10 @@ fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
             .fmul_m(SEVEN_TEN_THOUSANDTHS.get())
             .to_f32()
     };
-    let r = c(0x453B_8000).fdiv_m(rd::<f32>(this, 0x90)).to_f32();
+    let r = c(0x453B_8000).fdiv_m(automobile.turn_mass().read()).to_f32();
     let strength = st0(min_f(1.0f32.to_bits(), r.to_bits()).to_f64())
         .fmul_m(base)
-        .fmul_m(rd::<f32>(this, 0x90))
+        .fmul_m(automobile.turn_mass().read())
         .to_f32();
     // L9c: left/right, La4: up/down
     let lr = (get_steering_left_right(pad) as u32) as u16 as i16;
@@ -584,13 +592,13 @@ fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
         apply_turn_force(this, force, point);
     };
     if get_hand_brake(pad) as u32 & 0xFFFF != 0 {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = GPtr::<u8>::from(automobile.matrix().read());
         let d = st0(dot_product(this.byte_add(0x50), m.byte_add(0x20)).to_f64());
         if wants(d, lr) {
             turn(this, 0x10, 0, lr);
         }
     } else if get_accelerate(pad) & 0xFFFF == 0 {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = GPtr::<u8>::from(automobile.matrix().read());
         let d = st0(dot_product(this.byte_add(0x50), m.byte_add(0x10)).to_f64());
         if wants(d, lr) {
             turn(this, 0x20, 0, lr);
@@ -599,7 +607,7 @@ fn air_control(this: GPtr<u8>, pad: GPtr<u8>, sub: u32) {
     if get_accelerate(pad) & 0xFFFF != 0 {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(automobile.matrix().read());
     let d = st0(dot_product(this.byte_add(0x50), m).to_f64());
     if wants(d, ud) {
         turn(this, 0x10, 0x20, ud);

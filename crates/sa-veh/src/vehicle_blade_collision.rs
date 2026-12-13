@@ -276,6 +276,7 @@ pub fn blade_col_sector_list(this: Vehicle, list: GPtr<u8>, col: GPtr<u8>, matri
 }
 
 fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: &CVector, mult: u32) {
+    let vehicle = Vehicle::from(this);
     let saved = rd::<u32>(this, 0x9C);
     wr::<u32>(this, 0x9C, g::<u32>(0x87_1DA4).read());
     let mut any = false;
@@ -314,9 +315,9 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
         let mut out = CVector::default();
         let cr = rv(cross_product(vp(&mut out), vp(&mut rr), vp(&mut v)));
         let mut f = CVector::new(
-            f32_of(x(cr.x).fadd_m(rd::<f32>(this, 0x44))),
-            f32_of(x(cr.y).fadd_m(rd::<f32>(this, 0x48))),
-            f32_of(x(cr.z).fadd_m(rd::<f32>(this, 0x4C))),
+            f32_of(x(cr.x).fadd_m(vehicle.move_speed().x().read())),
+            f32_of(x(cr.y).fadd_m(vehicle.move_speed().y().read())),
+            f32_of(x(cr.z).fadd_m(vehicle.move_speed().z().read())),
         );
         let force = f32_of(vector_normalise_and_mag(vp(&mut f)).fmul_m(k(0x4170_0000)));
         fx_add_sparks(GPtr::from_addr(G_FX), vp(&mut p), vp(&mut f), force, 16, CVector::default(), 1, f32::from_bits(0x3E4C_CCCD), 1.0);
@@ -325,7 +326,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
             if !rs.fcom(x(k(0x3E19_999A))).test_any(0x41) {
                 apply_soft_collision(this, e, cp, GPtr::from_raw(&mut intensity as *mut f32));
                 let pt = CVector::new(f32_of(x(p.x).fsub_m(c.x)), f32_of(x(p.y).fsub_m(c.y)), f32_of(x(p.z).fsub_m(c.z)));
-                let km = x(gf(0x87_1DA8)).fmul_m(rd::<f32>(this, 0x90));
+                let km = x(gf(0x87_1DA8)).fmul_m(vehicle.turn_mass().read());
                 let fo = CVector::new(f32_of(x(cr.x).fmul(km)), f32_of(x(cr.y).fmul(km)), f32_of(x(cr.z).fmul(km)));
                 apply_turn_force(this, fo, pt);
                 wr::<u32>(this, 0x84C, 0x3E19_999A);
@@ -333,7 +334,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
                 wr::<f32>(this, 0x84C, f32_of(x(rd::<f32>(this, 0x84C)).fmul_m(k(0xBF80_0000))));
             }
         }
-        let mut d = x(gf(0x87_1DAC)).fmul_m(rd::<f32>(this, 0x8C)).fmul_m(k(0x39AE_C33E));
+        let mut d = x(gf(0x87_1DAC)).fmul_m(vehicle.mass().read()).fmul_m(k(0x39AE_C33E));
         if d.fcom(x(intensity)).test_any(0x41) {
             d = x(intensity);
         }
@@ -343,7 +344,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
         let now = TIME_MS.get();
         let t = g::<u32>(ROTOR_DMG_TIME).read();
         if now > t || now < t.wrapping_sub(2000) {
-            let status = rd::<u8>(this, 0x36) >> 3;
+            let status = vehicle.info().status().get();
             let ae = GPtr::<u8>::from_addr(AUDIO_ENGINE);
             if status == 0 {
                 let cam = rv(camera_get_game_cam_position(GPtr::from_addr(0xB6_F028)));

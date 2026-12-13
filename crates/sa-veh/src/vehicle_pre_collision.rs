@@ -130,6 +130,7 @@ pub fn vehicle_special_entity_pre_collision_stuff(
 }
 
 fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, ignored: GPtr<u8>, stuck: GPtr<u8>) {
+    let vehicle = Vehicle::from(this);
     let of = rd::<u32>(other, 0x140);
     if of & 0x100 != 0 && !x(rd::<f32>(rd::<GPtr<u8>>(other, 0x14), 0x28)).fcom(x(k(0x85BA50))).test_parity(5) {
         set(disabled);
@@ -143,7 +144,7 @@ fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, i
     if rd::<u8>(other, 0x13C) != 3 && of & 0x40 == 0 && entity_get_is_static(other) as u8 != 0 {
         return;
     }
-    if matches!(rd::<u16>(this, 0x22), 0x196 | 0x1E6 | 0x212) {
+    if matches!(vehicle.model_index().read(), 0x196 | 0x1E6 | 0x212) {
         if rec || recording(other) {
             set(stuck);
         }
@@ -167,7 +168,7 @@ fn object_case(this: GPtr<u8>, other: GPtr<u8>, rec: bool, disabled: GPtr<u8>, i
     let r = matrix_mul_vec(GPtr::from_raw(out.as_mut_ptr()).cast(), rd::<GPtr<u8>>(other, 0x14), d_p);
     let mut p = [rd::<u32>(r, 0), rd::<u32>(r, 4), rd::<u32>(r, 8)];
     let p_p: GPtr<u8> = GPtr::from_raw(p.as_mut_ptr()).cast();
-    let tm = rd::<GPtr<u8>>(this, 0x14);
+    let tm = GPtr::<u8>::from(vehicle.matrix().read());
     let above = !x(rd::<f32>(entity_pos(this), 8)).fcom(x(f32::from_bits(p[2]))).test_any(0x41);
     let hit = above || {
         let inv = matrix_invert(tm, cm_p);

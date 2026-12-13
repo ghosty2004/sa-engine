@@ -206,9 +206,9 @@ impl Automobile {
             return;
         }
         if (self.sub_kind().read().into_raw() as u32) == 4 && self.info().status().get() != 0 {
-            let k = (i32::from(rd::<i8>(self.ptr(), 0x3BA)) - 0x16) as u32;
+            let k = (i32::from(self.auto_pilot().car_mission().read() as i8) - 0x16) as u32;
             if k <= 0x29 && matches!(k, 0 | 13 | 14 | 15 | 37 | 40 | 41) {
-                wr::<u8>(self.ptr(), 0x3BA, 0x39);
+                self.auto_pilot().car_mission().write(0x39);
                 return;
             }
         }

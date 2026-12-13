@@ -204,7 +204,8 @@ pub fn fire_heat_seaking_missile(this: Vehicle, target: GPtr<u8>, ty: u32, use_r
 /// (x87; NaN keeps the dot), `(f32(k * f.x * timeStep), f32(f32(k * f.y) * timeStep), f32(f32(k *
 /// f.z) * timeStep))`.
 fn forward_travel(this: GPtr<u8>, f: CVector) -> CVector {
-    let dot = || x(rd::<f32>(this, 0x4C)).fmul_m(f.z).fadd(x(rd::<f32>(this, 0x48)).fmul_m(f.y)).fadd(x(f.x).fmul_m(rd::<f32>(this, 0x44)));
+    let vehicle = Vehicle::from(this);
+    let dot = || x(vehicle.move_speed().z().read()).fmul_m(f.z).fadd(x(vehicle.move_speed().y().read()).fmul_m(f.y)).fadd(x(f.x).fmul_m(vehicle.move_speed().x().read()));
     let k = if lt(dot(), x(ZERO.get())) { x(ZERO.get()) } else { dot() };
     let ts = gf(0xB7_CB5C);
     let kfy = f32_of(k.fmul_m(f.y));
@@ -338,11 +339,12 @@ pub fn do_plane_gun_fire_fx(this: Vehicle, weapon: GPtr<u8>, particle: GPtr<u8>,
 /// The shell position of a plane gun: `f32(f32(timeStep * moveSpeed) + matrix * pos)` per
 /// component.
 fn gun_shell(this: GPtr<u8>, pos: &mut CVector) -> CVector {
+    let vehicle = Vehicle::from(this);
     let ts = gf(0xB7_CB5C);
     let v = |o: isize| f32_of(x(ts).fmul_m(rd::<f32>(this, o)));
     let (vx, vy, vz) = (v(0x44), v(0x48), v(0x4C));
     let mut out = CVector::default();
-    let t = read_vec(matrix_mul_vec(vp(&mut out), rd::<GPtr<u8>>(this, 0x14), vp(pos)));
+    let t = read_vec(matrix_mul_vec(vp(&mut out), GPtr::<u8>::from(vehicle.matrix().read()), vp(pos)));
     CVector::new(f32_of(x(vx).fadd_m(t.x)), f32_of(x(vy).fadd_m(t.y)), f32_of(x(vz).fadd_m(t.z)))
 }
 

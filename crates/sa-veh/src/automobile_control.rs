@@ -129,6 +129,7 @@ use sa_core::timer::TIME_MS;
 use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_world::world::common::CAM_ENTITY;
+use sa_world::views::Vehicle;
 
 fn status(this: Automobile) -> u8 {
     this.info().status().get()
@@ -169,7 +170,7 @@ impl Automobile {
         let mut explode = false;
         let sub = self.sub_kind().read().into_raw() as u32;
         if sub == 4 || sub == 3 {
-            let mission = rd::<u8>(self.ptr(), 0x3BA);
+            let mission = self.auto_pilot().car_mission().read();
             let crashing = mission == 0x39
                 || mission == 0x3A
                 || (rd::<u8>(self.ptr(), 0x36) & 0xF8 == 0
@@ -361,15 +362,16 @@ impl Automobile {
 }
 
 fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
+    let automobile = Automobile::from(this);
     let one = 0x3F80_0000u32;
     // Lbd: idle
-    let idle = rd::<u8>(this, 0x42B) & 1 == 0 && !any_nonzero3(this, 0x44) && rd::<u32>(this, 0x7F0) != one;
+    let idle = !automobile.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) && !any_nonzero3(this, 0x44) && rd::<u32>(this, 0x7F0) != one;
     let damaged_by = |kind: u8| {
         if le(ld(this, 0xD8), X87::zero()) {
             return false;
         }
-        let e = rd::<GPtr<u8>>(this, 0xDC);
-        !e.is_null() && rd::<u8>(e, 0x36) & 7 == kind
+        let e = GPtr::<u8>::from(automobile.damage_entity().read());
+        !e.is_null() && Entity::from(e).info().kind().get() == kind
     };
     // force limit (register), torque limit (Lc4), moving-speed limit (Ld8)
     let (force_lim, torque_lim, speed_lim) = if rd::<u32>(this, 0x594) == 4 {
@@ -386,15 +388,15 @@ fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
     };
     // force = (force + moveSpeed) * 0.5, torque = (torque + turnSpeed) * 0.5
     let half = f32::from_bits(0x3F00_0000);
-    let fx = ld(this, 0x74).fadd_m(rd::<f32>(this, 0x44));
-    let fy = ld(this, 0x78).fadd_m(rd::<f32>(this, 0x48));
-    let fz = ld(this, 0x7C).fadd_m(rd::<f32>(this, 0x4C)).to_f32();
+    let fx = ld(this, 0x74).fadd_m(automobile.move_speed().x().read());
+    let fy = ld(this, 0x78).fadd_m(automobile.move_speed().y().read());
+    let fz = ld(this, 0x7C).fadd_m(automobile.move_speed().z().read()).to_f32();
     st(this, 0x74, fx.fmul_m(half));
     st(this, 0x78, fy.fmul_m(half));
     st(this, 0x7C, x(fz).fmul_m(half));
-    let tx = ld(this, 0x80).fadd_m(rd::<f32>(this, 0x50));
-    let ty = ld(this, 0x54).fadd_m(rd::<f32>(this, 0x84));
-    let tz = ld(this, 0x58).fadd_m(rd::<f32>(this, 0x88)).to_f32();
+    let tx = ld(this, 0x80).fadd_m(automobile.turn_speed().x().read());
+    let ty = ld(this, 0x54).fadd_m(automobile.torque().y().read());
+    let tz = ld(this, 0x58).fadd_m(automobile.torque().z().read()).to_f32();
     st(this, 0x80, tx.fmul_m(half));
     st(this, 0x84, ty.fmul_m(half));
     st(this, 0x88, x(tz).fmul_m(half));
@@ -414,7 +416,7 @@ fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
         if damaged_by(3) {
             break 'r false;
         }
-        if rd::<u32>(this, 0x40) & 0x100 != 0 {
+        if automobile.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
             let cm = CAM_ENTITY.get();
             let cam = if cm.is_null() {
                 GPtr::from_addr(0xB6_F02C)
@@ -430,15 +432,15 @@ fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
         true
     };
     if !reset && !idle {
-        wr::<u8>(this, 0xB8, 0);
+        automobile.fake_physics().write(0);
     } else {
-        let n = rd::<u8>(this, 0xB8).wrapping_add(1);
-        wr::<u8>(this, 0xB8, n);
+        let n = automobile.fake_physics().read().wrapping_add(1);
+        automobile.fake_physics().write(n);
         if n > 10 || idle {
             let p = pos_ptr(this);
             if area_check_stub(rd::<u32>(p, 0), rd::<u32>(p, 4)) == 0 {
-                if !idle || rd::<u8>(this, 0xB8) > 10 {
-                    wr::<u8>(this, 0xB8, 10);
+                if !idle || automobile.fake_physics().read() > 10 {
+                    automobile.fake_physics().write(10);
                 }
                 for off in [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58] {
                     wr::<u32>(this, off, 0);
@@ -450,35 +452,36 @@ fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
 
     // keep physics for: helis with rotor speed, 0x1BF/0x1A1 without contact wheels and damage,
     // the Vortex, cars on shallow water with the cheat
-    let h = rd::<GPtr<u8>>(this, 0x384);
-    let model = rd::<u16>(this, 0x22);
-    let keep = (HandlingData::from(h).model_flags().read().contains(HandlingModelFlags::IS_HELI) && !le(ld(this, 0x84C), X87::zero()))
+    let h = automobile.handling_data().get();
+    let model = automobile.model_index().read();
+    let keep = (h.model_flags().read().contains(HandlingModelFlags::IS_HELI) && !le(ld(this, 0x84C), X87::zero()))
         || ((model == 0x1BF || model == 0x1A1)
-            && rd::<u8>(this, 0x960) == 0
+            && automobile.num_contact_wheels().read() == 0
             && !ld(this, 0xD8).fcom(X87::zero()).test_parity(0x41))
         || model == 0x21B
         || (g::<u8>(CHEAT_CARS_ON_WATER).read() != 0 && wheel_on_shallow_water(this, 0x7D4));
     if keep {
         *skip = false;
-        wr::<u8>(this, 0xB8, 0);
+        automobile.fake_physics().write(0);
     }
 }
 
 #[allow(clippy::needless_range_loop)]
 fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
-    if rd::<u8>(this, 0x42B) & 1 == 0 {
+    let automobile = Automobile::from(this);
+    if !automobile.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
         v_process_control_collision_check(this, 1);
     }
-    let hit_wall = (rd::<u32>(this, 0x1C) >> 12) & 1;
-    let was_submerged = (rd::<u32>(this, 0x40) >> 8) & 1 != 0;
+    let hit_wall = (automobile.flags().read().bits() >> 12) & 1;
+    let was_submerged = automobile.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER);
     let post_collision = !le(ld(this, 0xD8), X87::zero()) && !le(ld(this, 0xE8), c(0x3DCC_CCCD));
     physical_process_control(this);
-    if rd::<u16>(this, 0x22) == 0x1CC {
+    if automobile.model_index().read() == 0x1CC {
         let mi = g::<GPtr<u8>>(0xA9_B7F8).read();
         let id = rd::<i16>(mi, 0x4A) as i32 as u32;
         let h = get_boat_pointer(GPtr::from_addr(HANDLING_MGR), id as u8);
         process_boat_control(this, h, this.byte_add(0x94C), hit_wall, u32::from(post_collision));
-        let f = rd::<u32>(this, 0x40);
+        let f = automobile.physical_flags().read().bits();
         wr::<u32>(
             this,
             0x40,
@@ -491,11 +494,11 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     } else {
         process_buoyancy(this);
     }
-    if !was_submerged && rd::<u32>(this, 0x40) & 0x100 != 0 {
-        let d = rd::<GPtr<u8>>(this, 0x460);
+    if !was_submerged && automobile.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
+        let d = GPtr::<u8>::from(automobile.driver().read());
         if !d.is_null() && ped_is_player(d) != 0 {
-            reset_player_breath(rd::<GPtr<u8>>(this, 0x460));
-        } else if rd::<u8>(this, 0x488) > 0 {
+            reset_player_breath(GPtr::<u8>::from(automobile.driver().read()));
+        } else if automobile.max_passengers().read() > 0 {
             let mut i = 0u32;
             loop {
                 let p = rd::<GPtr<u8>>(this, 0x464 + 4 * i as isize);
@@ -503,16 +506,16 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
                     reset_player_breath(rd::<GPtr<u8>>(this, 0x464 + 4 * i as isize));
                 }
                 i += 1;
-                if i >= u32::from(rd::<u8>(this, 0x488)) {
+                if i >= u32::from(automobile.max_passengers().read()) {
                     break;
                 }
             }
         }
     }
-    if rd::<u16>(this, 0x22) == 0x1D0 {
+    if automobile.model_index().read() == 0x1D0 {
         v_process_flying_car_stuff(this);
     }
-    if rd::<u8>(this, 0x868) & 0x80 == 0 {
+    if !automobile.automobile_flags().read().contains(AutomobileFlags::IS_MONSTER_TRUCK) {
         for i in 0..4isize {
             let r = ld(this, 0x878 + 4 * i)
                 .fdiv_m(rd::<f32>(this, 0x888 + 4 * i))
@@ -554,11 +557,11 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
                 points[i] = CVector::new(rd::<f32>(disk, 0), rd::<f32>(disk, 4), rd::<f32>(disk, 8));
                 points[i].z = x(points[i].z).fsub_m(rd::<f32>(disk, 0xC)).to_f32();
                 let pi = GPtr::from_raw(&mut points[i]).cast::<u8>();
-                multiply3x3(GPtr::from_raw(&mut out).cast(), rd::<GPtr<u8>>(this, 0x14), pi);
+                multiply3x3(GPtr::from_raw(&mut out).cast(), GPtr::<u8>::from(automobile.matrix().read()), pi);
             } else {
                 multiply3x3(
                     GPtr::from_raw(&mut out).cast(),
-                    rd::<GPtr<u8>>(this, 0x14),
+                    GPtr::<u8>::from(automobile.matrix().read()),
                     base.byte_add(0x20 * ii + 0x10),
                 );
             }
@@ -582,14 +585,14 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
         }
     }
 
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = automobile.matrix().get();
     // Lc4: speed along the forward axis
     let mut fwd_speed = ld(this, 0x4C)
-        .fmul_m(rd::<f32>(m, 0x18))
-        .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 0x14)))
-        .fadd(ld(this, 0x44).fmul_m(rd::<f32>(m, 0x10)))
+        .fmul_m(m.forward().z().read())
+        .fadd(ld(this, 0x48).fmul_m(m.forward().y().read()))
+        .fadd(ld(this, 0x44).fmul_m(m.forward().x().read()))
         .to_f32();
-    if rd::<u8>(this, 0x42B) & 0x20 != 0
+    if automobile.vehicle_flags().byte_intersects(VehicleFlags::AUDIO_CHANGING_GEAR)
         && !le(ld(this, 0x49C), c(0x3ECC_CCCD))
         && !ge(ld(this, 0x4A0), c(0x3DCC_CCCD))
         && !le(x(fwd_speed), c(0x3E19_999A))
@@ -601,15 +604,15 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
         }
     }
 
-    let h = rd::<GPtr<u8>>(this, 0x384);
+    let h = automobile.handling_data().get();
     // L9c: brake
     let brake = ld(this, 0x4A0)
-        .fmul_m(rd::<f32>(h, 0x94))
+        .fmul_m(h.brake_deceleration().read())
         .fmul_m(sa_core::timer::TIME_STEP.get())
         .to_f32();
-    wr::<u8>(this, 0x962, rd::<u8>(this, 0x961));
-    wr::<u8>(this, 0x960, 0);
-    wr::<u8>(this, 0x961, 0);
+    automobile.num_drive_wheels_on_ground_last_frame().write(automobile.num_drive_wheels_on_ground().read());
+    automobile.num_contact_wheels().write(0);
+    automobile.num_drive_wheels_on_ground().write(0);
     for i in 0..4isize {
         let wc = 0x7F4 + 4 * i;
         if ge(ld(this, 0x7D4 + 4 * i), c(0x3F80_0000)) {
@@ -624,20 +627,20 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
         } else {
             wr::<u32>(this, wc, 0x4080_0000);
         }
-        wr::<u8>(this, 0x960, rd::<u8>(this, 0x960).wrapping_add(1));
-        let drive = match rd::<u8>(rd::<GPtr<u8>>(this, 0x384), 0x74) {
+        automobile.num_contact_wheels().write(automobile.num_contact_wheels().read().wrapping_add(1));
+        let drive = match automobile.handling_data().get().transmission_data().drive_type().read() {
             0x34 => true,
             0x46 => i == 0 || i == 2,
             0x52 => i == 1 || i == 3,
             _ => false,
         };
         if drive {
-            wr::<u8>(this, 0x961, rd::<u8>(this, 0x961).wrapping_add(1));
+            automobile.num_drive_wheels_on_ground().write(automobile.num_drive_wheels_on_ground().read().wrapping_add(1));
         }
     }
 
     // Lcc: cheat type
-    let cheat_type: u32 = if rd::<u32>(this, 0x38C) & 0x8_0000 != 0 && !ge(ld(this, 0x8A4), X87::zero()) {
+    let cheat_type: u32 = if automobile.handling_flags_int_value().read() as u32 & 0x8_0000 != 0 && !ge(ld(this, 0x8A4), X87::zero()) {
         2
     } else if extra & 1 != 0 || g::<u8>(CHEAT_PERFECT_HANDLING).read() != 0 {
         1
@@ -646,8 +649,8 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     };
     // Ld8: acceleration
     let mut accel: f32 = 0.0;
-    let h = rd::<GPtr<u8>>(this, 0x384);
-    if rd::<u8>(this, 0x428) & 0x10 != 0 && !HandlingData::from(h).model_flags().read().intersects(HandlingModelFlags::IS_HELI | HandlingModelFlags::IS_PLANE) {
+    let h = GPtr::<u8>::from(automobile.handling_data().read());
+    if automobile.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) && !HandlingData::from(h).model_flags().read().intersects(HandlingModelFlags::IS_HELI | HandlingModelFlags::IS_PLANE) {
         let a = calculate_drive_acceleration(
             h.byte_add(0x2C),
             this.byte_add(0x49C),
@@ -656,23 +659,23 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
             GPtr::from_raw(&mut fwd_speed).cast(),
             this.byte_add(0x808),
             this.byte_add(0x80C),
-            u32::from(rd::<u8>(this, 0x961)),
+            u32::from(automobile.num_drive_wheels_on_ground().read()),
             cheat_type,
         );
-        accel = X87::from_f64_exact(a).fdiv_m(rd::<f32>(this, 0x94)).to_f32();
+        accel = X87::from_f64_exact(a).fdiv_m(automobile.velocity_frequency().read()).to_f32();
     }
     // Ld0: traction
-    let h = rd::<GPtr<u8>>(this, 0x384);
-    let t = if rd::<u8>(this, 0x36) & 0xF8 == 0x18 {
+    let h = automobile.handling_data().get();
+    let t = if automobile.info().status().get() == 3 {
         ld(this, 0x8A0)
-            .fmul_m(rd::<f32>(h, 0x28))
+            .fmul_m(h.traction_multiplier().read())
             .fmul_m(g::<f32>(0xC1_BFEC).read())
     } else {
-        gf(0xC1_BFEC).fmul_m(rd::<f32>(h, 0x28))
+        gf(0xC1_BFEC).fmul_m(h.traction_multiplier().read())
     };
-    let mut traction = t.fmul_m(QUARTER.get()).fdiv_m(rd::<f32>(this, 0x94)).to_f32();
+    let mut traction = t.fmul_m(QUARTER.get()).fdiv_m(automobile.velocity_frequency().read()).to_f32();
     if g::<u8>(CHEAT_PERFECT_HANDLING).read() != 0
-        || (rd::<u16>(this, 0x22) == 0x21B && !ld(this, 0x994).fcom(X87::zero()).test_parity(0x44))
+        || (automobile.model_index().read() == 0x21B && !ld(this, 0x994).fcom(X87::zero()).test_parity(0x44))
     {
         traction = x(traction).fmul_m(4.0).to_f32();
     }
@@ -690,7 +693,7 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
 
     steer_limit(this, fwd_speed, traction);
 
-    let flags = rd::<u32>(this, 0x38C);
+    let flags = automobile.handling_flags_int_value().read() as u32;
     let rear_first = (flags >> 23) & 1 != 0;
     let sp = GPtr::from_raw(speeds.as_mut_ptr()).cast::<u8>();
     let pp = GPtr::from_raw(points.as_mut_ptr()).cast::<u8>();
@@ -705,7 +708,7 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     if !rear_first {
         process_car_wheel_pair(this, 0, 2, front_steer(this), sp, pp, tb, ab, bb, 1);
     }
-    let f = rd::<u32>(this, 0x38C);
+    let f = automobile.handling_flags_int_value().read() as u32;
     let rear_steer = if f & 0x20 != 0 {
         ld(this, 0x494).fchs().to_f32().to_bits()
     } else if f & 0x40 != 0 {
@@ -720,33 +723,34 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
 
     let s = status(this.into());
     if s == 0 {
-        let no_check = rd::<u32>(this, 0x38C) & 0x2_0000 != 0
+        let no_check = automobile.handling_flags_int_value().read() as u32 & 0x2_0000 != 0
             || g::<u8>(CHEAT_PERFECT_HANDLING).read() != 0
             || extra & 0x10 != 0;
         process_siren_and_horn(this, u32::from(!no_check));
     } else {
-        let horn = rd::<u16>(this, 0x45C);
-        if (horn == 0 || horn == 0xFFFF || s == 5) && rd::<u32>(this, 0x514) > 0 {
-            wr::<u32>(this, 0x514, rd::<u32>(this, 0x514) - 1);
+        let horn = automobile.alarm_state().read();
+        if (horn == 0 || horn == 0xFFFF || s == 5) && automobile.horn_counter().read() > 0 {
+            automobile.horn_counter().write(automobile.horn_counter().read() - 1);
         }
     }
-    if rd::<u16>(this, 0x22) != 0x1D0 {
+    if automobile.model_index().read() != 0x1D0 {
         v_process_flying_car_stuff(this);
     }
 }
 
 fn gear_change_nose_down(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 && rd::<u8>(rd::<GPtr<u8>>(this, 0x384), 0xCC) & 2 == 0 {
-        let t = rd::<u32>(this, 0x870);
+    let automobile = Automobile::from(this);
+    if automobile.info().status().get() == 0 && !automobile.handling_data().get().model_flags().byte_intersects(HandlingModelFlags::IS_BUS) {
+        let t = automobile.bus_door_timer_end().read();
         if t == 0 {
-            wr::<u32>(this, 0x870, 1000);
+            automobile.bus_door_timer_end().write(1000);
         } else {
             let dec = ftol32(
                 gf(TIME_STEP)
                     .fmul_m(ONE_FIFTIETH.get())
                     .fmul_m(THOUSAND.get()),
             ) as u32;
-            wr::<u32>(this, 0x870, t.saturating_sub(dec));
+            automobile.bus_door_timer_end().write(t.saturating_sub(dec));
         }
     }
     let one = c(0x3F80_0000);
@@ -755,7 +759,7 @@ fn gear_change_nose_down(this: GPtr<u8>) {
     if !(front && rear) {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(automobile.matrix().read());
     let minus1 = f32::from_bits(0xBF80_0000);
     let point = CVector::new(
         ld(m, 0x10).fmul_m(minus1).to_f32(),
@@ -768,14 +772,15 @@ fn gear_change_nose_down(this: GPtr<u8>) {
     }
     let k = tm.fmul_m(MINUS_ONE_OVER_125.get());
     let force = CVector::new(
-        k.fmul_m(rd::<f32>(m, 0x20)).to_f32(),
-        k.fmul_m(rd::<f32>(m, 0x24)).to_f32(),
-        k.fmul_m(rd::<f32>(m, 0x28)).to_f32(),
+        k.fmul_m(MatrixLink::from(m).up().x().read()).to_f32(),
+        k.fmul_m(MatrixLink::from(m).up().y().read()).to_f32(),
+        k.fmul_m(MatrixLink::from(m).up().z().read()).to_f32(),
     );
     apply_turn_force(this, force, point);
 }
 
 fn steer_limit(this: GPtr<u8>, fwd_speed: f32, traction: f32) {
+    let automobile = Automobile::from(this);
     let gmul = 0x8D_3214;
     if le(gf(gmul), X87::zero()) {
         return;
@@ -789,15 +794,15 @@ fn steer_limit(this: GPtr<u8>, fwd_speed: f32, traction: f32) {
         if le(ld(this, 0x7F4), X87::zero()) && le(ld(this, 0x7F8), X87::zero()) {
             break 'l None;
         }
-        if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+        if automobile.info().status().get() != 0 {
             break 'l None;
         }
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = automobile.matrix().get();
         // Lcc: speed along the right axis
         let right = ld(this, 0x4C)
-            .fmul_m(rd::<f32>(m, 8))
-            .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 4)))
-            .fadd(ld(this, 0x44).fmul_m(rd::<f32>(m, 0)))
+            .fmul_m(m.right().z().read())
+            .fadd(ld(this, 0x48).fmul_m(m.right().y().read()))
+            .fadd(ld(this, 0x44).fmul_m(m.right().x().read()))
             .to_f32();
         // L2c: a CColPoint with only surface A (wheelbase 0x3C) and B (tarmac 1) written
         let mut cp = [0u8; 0x2C];
@@ -815,7 +820,7 @@ fn steer_limit(this: GPtr<u8>, fwd_speed: f32, traction: f32) {
         // La4 = min(q, 1.0) as stored
         let a = if ge(one, q) { q.to_f32() } else { 1.0 };
         let asin = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, x(a).to_f64()));
-        let lim = asin.fdiv(ld(rd::<GPtr<u8>>(this, 0x384), 0xA0).fmul_m(PI_OVER_180.get()));
+        let lim = asin.fdiv(ld(GPtr::<u8>::from(automobile.handling_data().read()), 0xA0).fmul_m(PI_OVER_180.get()));
         let steer = ld(this, 0x494);
         let r = x(right);
         if !ge(steer, X87::zero()) {
@@ -825,16 +830,17 @@ fn steer_limit(this: GPtr<u8>, fwd_speed: f32, traction: f32) {
         } else if !le(steer, X87::zero()) && !ge(r, c(0xBD4C_CCCD)) {
             break 'l None;
         }
-        if rd::<u8>(this, 0x428) & 0x20 != 0 {
+        if automobile.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
             break 'l None;
         }
         if ge(one, lim) { Some(lim) } else { None }
     };
     let k = limited.unwrap_or(one);
-    st(this, 0x494, k.fmul_m(rd::<f32>(this, 0x494)));
+    st(this, 0x494, k.fmul_m(automobile.steer_angle().read()));
 }
 
 fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
+    let automobile = Automobile::from(this);
     // Ld0: suspension shake, Lc4: roughness shake, Ld8: wheel-spin rate
     let mut susp = 0.0f32;
     let mut rough = 0.0f32;
@@ -850,7 +856,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
                 susp = change;
             }
         }
-        if !ge(ld(this, comp), c(0x3F80_0000)) && rd::<u8>(this, 0x36) & 0xF8 == 0 {
+        if !ge(ld(this, comp), c(0x3F80_0000)) && automobile.info().status().get() == 0 {
             let r = get_roughness(
                 GPtr::from_addr(SURFACE_INFOS),
                 u32::from(rd::<u8>(this, 0x747 + 0x2C * i)),
@@ -865,7 +871,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
         if !wc.fcom(X87::zero()).test_parity(0x41) {
             let gas = ld(this, 0x49C);
             if !le(gas, c(0x3F00_0000)) || !ge(gas, c(0xBF00_0000)) {
-                let id = usize::from(rd::<u8>(rd::<GPtr<u8>>(this, 0x384), 0));
+                let id = usize::from(rd::<u8>(GPtr::<u8>::from(automobile.handling_data().read()), 0));
                 let drive = g::<u8>(0xC2_BA50 + id * 0xE0).read();
                 in_air_spin = if i == 0 || i == 2 {
                     drive != 0x52
@@ -882,7 +888,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
         wr::<u32>(this, comp + 0x10, rd::<u32>(this, comp));
         wr::<u32>(this, comp, 0x3F80_0000);
     }
-    let four = rd::<u8>(rd::<GPtr<u8>>(this, 0x384), 0x74) == 0x34;
+    let four = automobile.handling_data().get().transmission_data().drive_type().read() == 0x34;
     let rate = x(spin).fmul_m(if four { 0.25 } else { 0.5 });
     let spin_s = rate.to_f32();
     let rf = if ge(rate, ld(this, 0x4BC)) {
@@ -898,7 +904,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
     let v = c(0x3F80_0000)
         .fsub(p)
         .fmul_m(spin_s)
-        .fadd(p.fmul_m(rd::<f32>(this, 0x4BC)));
+        .fadd(p.fmul_m(automobile.wheel_spin_for_audio().read()));
     st(this, 0x4BC, v);
 
     if TIME_MS.get() & 0x7FF > 0x320 {
@@ -913,14 +919,14 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
     if le(x(susp), X87::zero()) && le(x(rough), X87::zero()) {
         return;
     }
-    if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    if automobile.info().status().get() != 0 {
         return;
     }
     let s2 = sq3(this, 0x44);
     if le(s2, c(0x3C23_D70B)) {
         return;
     }
-    let sp = s2.fsqrt().fdiv_m(rd::<f32>(this, 0x8C));
+    let sp = s2.fsqrt().fdiv_m(automobile.mass().read());
     let ts = sa_core::timer::TIME_STEP.get();
     let (freq, time) = if !le(x(susp), X87::zero()) {
         let mut f = sp.fmul_m(susp).fmul_m(FOUR_HUNDRED_THOUSAND.get()).fadd_m(HUNDRED.get());
@@ -1021,9 +1027,10 @@ fn hydraulic_roll(this: Automobile) {
 
 /// 0x6B31E5..0x6B32EC: tractor / trailer link maintenance.
 fn tow_links(this: GPtr<u8>) {
-    let tractor = rd::<GPtr<u8>>(this, 0x4C4);
+    let automobile = Automobile::from(this);
+    let tractor = GPtr::<u8>::from(automobile.towing_vehicle().read());
     if !tractor.is_null() {
-        if rd::<u8>(this, 0x36) & 0xF8 != 0x50 {
+        if automobile.info().status().get() != 0xa {
             v_break_tow_link(this);
             return;
         }
@@ -1033,8 +1040,8 @@ fn tow_links(this: GPtr<u8>) {
             moved = true;
         }
         update_trailer_link(this, 0, 0);
-        let tractor = rd::<GPtr<u8>>(this, 0x4C4);
-        if !tractor.is_null() && rd::<u8>(this, 0x36) & 0xF8 == 0x50 {
+        let tractor = GPtr::<u8>::from(automobile.towing_vehicle().read());
+        if !tractor.is_null() && automobile.info().status().get() == 0xa {
             if moved {
                 update_tractor_link(tractor, 0, 1);
             }
@@ -1042,21 +1049,22 @@ fn tow_links(this: GPtr<u8>) {
         }
         return;
     }
-    let trailer = rd::<GPtr<u8>>(this, 0x4C8);
+    let trailer = GPtr::<u8>::from(automobile.vehicle_being_towed().read());
     if trailer.is_null() {
         return;
     }
-    if rd::<u8>(trailer, 0x36) & 0xF8 != 0x50 {
+    if Vehicle::from(trailer).info().status().get() != 0xa {
         clean_up_old_reference(trailer.into(), this.byte_add(0x4C8));
         wr::<u32>(this, 0x4C8, 0);
-    } else if rd::<GPtr<u8>>(trailer, 0x4C4) == this {
+    } else if GPtr::<u8>::from(Vehicle::from(trailer).towing_vehicle().read()) == this {
         remove_from_moving_list(this);
         add_to_moving_list(this);
     }
 }
 
 fn rest_checks(this: GPtr<u8>, skip: bool) {
-    let f = rd::<u32>(this, 0x40);
+    let automobile = Automobile::from(this);
+    let f = automobile.physical_flags().read().bits();
     if f & 4 != 0 && f & 8 != 0 {
         for off in (0x44isize..0x74).step_by(4) {
             wr::<u32>(this, off, 0);
@@ -1066,14 +1074,14 @@ fn rest_checks(this: GPtr<u8>, skip: bool) {
     if skip {
         return;
     }
-    if ne(ld(this, 0x49C), X87::zero()) && rd::<u8>(this, 0x36) & 0xF8 != 0x28 {
+    if ne(ld(this, 0x49C), X87::zero()) && automobile.info().status().get() != 5 {
         return;
     }
     let lim = c(0x3BA3_D70A);
     if (0..3).any(|k| ge(ld(this, 0x44 + 4 * k).fabs(), lim)) {
         return;
     }
-    if !le(ld(this, 0xD8), X87::zero()) && rd::<GPtr<u8>>(this, 0xDC) == find_player_ped(-1) {
+    if !le(ld(this, 0xD8), X87::zero()) && GPtr::<u8>::from(automobile.damage_entity().read()) == find_player_ped(-1) {
         return;
     }
     let sub = rd::<u32>(this, 0x594);
@@ -1083,24 +1091,24 @@ fn rest_checks(this: GPtr<u8>, skip: bool) {
     if sub == 3 && ne(ld(this, 0x998), X87::zero()) {
         return;
     }
-    let w = rd::<u16>(this, 0x86C);
-    if ne(xi(i32::from(w)), X87::zero()) && w != rd::<u16>(this, 0x86E) {
+    let w = automobile.misc_component_angle().read();
+    if ne(xi(i32::from(w)), X87::zero()) && w != automobile.misc_component_angle_prev().read() {
         return;
     }
-    if rd::<u32>(this, 0x40) & 0x100 != 0 {
+    if automobile.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
         return;
     }
-    let tractor = rd::<GPtr<u8>>(this, 0x4C4);
+    let tractor = GPtr::<u8>::from(automobile.towing_vehicle().read());
     if !tractor.is_null() && any_nonzero3(tractor, 0x44) {
         return;
     }
     if (0..4).all(|i| ge(ld(this, 0x7E4 + 4 * i), c(0x3F80_0000))) {
         return;
     }
-    if rd::<u16>(this, 0x22) == 0x21B
+    if automobile.model_index().read() == 0x21B
         || (g::<u8>(CHEAT_CARS_ON_WATER).read() != 0 && wheel_on_shallow_water(this, 0x7E4))
     {
-        wr::<u8>(this, 0xB8, 0);
+        automobile.fake_physics().write(0);
         return;
     }
     wr::<u32>(this, 0x44, 0);

@@ -81,7 +81,7 @@ impl Boat {
         if rd::<i32>(wanted, 0x2C) > 0 && self.model_index().read() == 0x1AE {
             let pv = find_player_vehicle(-1, 0);
             if !pv.is_null() && get_vehicle_appearance(pv) == 4 {
-                let mission = rd::<i8>(self.ptr(), 0x3BA);
+                let mission = self.auto_pilot().car_mission().read() as i8;
                 if mission >= 2 && (mission <= 5 || mission == 0x15) {
                     let now = time_ms();
                     if now > self.next_talk_timer().read() {

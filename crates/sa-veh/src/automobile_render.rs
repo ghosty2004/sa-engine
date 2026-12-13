@@ -323,7 +323,8 @@ fn simple_wheel_contacts(this: Automobile) {
 }
 
 fn wheel_particles(this: GPtr<u8>, speed: f32) {
-    let spinning = rd::<u32>(this, 0x96C) == 2 || rd::<u32>(this, 0x974) == 2;
+    let automobile = Automobile::from(this);
+    let spinning = automobile.wheel_states().at(1).read() as u32 == 2 || automobile.wheel_states().at(3).read() as u32 == 2;
     for i in 0..4i32 {
         let ii = i as isize;
         let mut flags = if (i == 0 || i == 2) && !spinning { 4 } else { 0 };
@@ -818,9 +819,10 @@ fn strut(
 }
 
 fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut StackMatrix) {
-    let model = rd::<u16>(this, 0x22);
+    let automobile = Automobile::from(this);
+    let model = automobile.model_index().read();
     let ts = ts();
-    let u86c = || xi(i32::from(rd::<u16>(this, 0x86C)));
+    let u86c = || xi(i32::from(automobile.misc_component_angle().read()));
     let gas_rate = |this: GPtr<u8>| {
         let r = if le(ld(this, 0x49C).fabs(), X87::zero()) {
             f32::from_bits(0x3E99_999A)
@@ -847,8 +849,8 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             set_transmission_rotation(
                 this,
                 frame(this, 0x17),
-                rd::<f32>(this, 0x83C),
-                rd::<f32>(this, 0x844),
+                automobile.wheel_position().at(1).read(),
+                automobile.wheel_position().at(3).read(),
                 p.x,
                 p.y,
                 p.z,
@@ -860,7 +862,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             set_component_rotation(this, frame(this, 0x14), 0, a, 1);
         }
         0x20C => {
-            if rd::<u8>(this, 0x36) & 0xF8 == 0x28 {
+            if automobile.info().status().get() == 5 {
                 return;
             }
             let k = f32::from_bits(0xBE32_B8C3);
@@ -870,9 +872,9 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
                 .fadd_m(HALF.get())
                 .fmul_m(ts)
                 .fmul_m(ONE_FIFTIETH_871054.get())
-                .fadd_m(rd::<f32>(this, 0x958))
+                .fadd_m(automobile.prop_rotate().read())
                 .to_f32();
-            wr::<f32>(this, 0x958, v);
+            automobile.prop_rotate().write(v);
             set_component_rotation(this, frame(this, 0x15), 1, v, 1);
             set_component_rotation(this, frame(this, 0x15), 0, k, 0);
         }
@@ -910,15 +912,15 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             set_component_rotation(this, frame(this, 0x18), 1, a, 0);
         }
         0x1B0 | 0x259 => {
-            set_component_rotation(this, frame(this, 0x14), 2, rd::<f32>(this, 0x94C), 1);
-            set_component_rotation(this, frame(this, 0x15), 0, rd::<f32>(this, 0x950), 1);
+            set_component_rotation(this, frame(this, 0x14), 2, automobile.doom_vertical_rotation().read(), 1);
+            set_component_rotation(this, frame(this, 0x15), 0, automobile.doom_horizontal_rotation().read(), 1);
         }
         0x197 => {
-            set_component_rotation(this, frame(this, 0x14), 0, rd::<f32>(this, 0x950), 1);
-            set_component_rotation(this, frame(this, 0x14), 2, rd::<f32>(this, 0x94C), 0);
+            set_component_rotation(this, frame(this, 0x14), 0, automobile.doom_horizontal_rotation().read(), 1);
+            set_component_rotation(this, frame(this, 0x14), 2, automobile.doom_vertical_rotation().read(), 0);
         }
         0x1DD => {
-            set_component_rotation(this, frame(this, 0x14), 0, rd::<f32>(this, 0x958), 1);
+            set_component_rotation(this, frame(this, 0x14), 0, automobile.prop_rotate().read(), 1);
         }
         _ => {}
     }

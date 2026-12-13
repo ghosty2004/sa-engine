@@ -25,6 +25,7 @@ use crate::common::*;
 use sa_core::mem::GPtr;
 use sa_stream::bindings::ped_is_player;
 use sa_world::world::gamelogic::GAME_STATE;
+use sa_world::views::Vehicle;
 
 orig! {
     fn remove_triangle_planes(cm: GPtr<u8>) = cdecl 0x4185A0 => unported;
@@ -52,15 +53,16 @@ pub fn compress_vector(dst: GPtr<u8>, src: GPtr<u8>) {
 #[hook(addr = 0x6DF3D0, conv = thiscall, name = "CVehicle::GetSpecialColModel", expect = "56 8B F1 90 E9 38 B0 D2 FF",
        route = "L2", hazards = "heap-writes")]
 pub fn get_special_col_model(this: GPtr<u8>) -> u8 {
-    let idx = rd::<i8>(this, 0x48B);
+    let vehicle = Vehicle::from(this);
+    let idx = vehicle.vehicle_special_col_index().read();
     if idx > -1 && g::<GPtr<u8>>(SPECIAL_VEHICLES + 4 * idx as usize).read() == this {
         return 1;
     }
     let Some(slot) = (0..4usize).find(|&i| g::<u32>(SPECIAL_VEHICLES + 4 * i).read() == 0) else {
         return 0;
     };
-    wr(this, 0x40, rd::<u32>(this, 0x40) | 0x400_0000);
-    wr::<u8>(this, 0x48B, slot as u8);
+    wr(this, 0x40, vehicle.physical_flags().read().bits() | 0x400_0000);
+    vehicle.vehicle_special_col_index().write((slot as u8) as i8);
     let cell = g::<GPtr<u8>>(SPECIAL_VEHICLES + 4 * slot);
     cell.write(this);
     entity_register_reference(this, cell.cast());
@@ -69,7 +71,7 @@ pub fn get_special_col_model(this: GPtr<u8>) -> u8 {
     if rd::<u32>(scm, 0x2C) == 0 {
         col_model_allocate_data(scm);
     }
-    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();
+    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * vehicle.model_index().read() as i16 as usize).read();
     col_model_assign(scm, rd::<GPtr<u8>>(mi, 0x14));
     let h = SPECIAL_HYDRAULICS + 0x28 * slot;
     g::<u32>(h).write(0x42C8_0000);
@@ -96,31 +98,32 @@ fn has_misc(m: u16) -> bool {
        note = "the component position of a model without a moving part is the original's uninitialised local (zero here); the SEH frame is not reproduced")]
 #[allow(clippy::too_many_lines)]
 pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
+    let automobile = Automobile::from(this);
     let angle = f32::from_bits(angle_bits);
     let zero = x(gf(0x85_8B50));
     let mut pad = GPtr::<u8>::NULL;
-    let model = rd::<u16>(this, 0x22);
+    let model = automobile.model_index().read();
     if has_misc(model) {
-        wr(this, 0x86E, rd::<u16>(this, 0x86C));
+        wr(this, 0x86E, automobile.misc_component_angle().read());
     }
-    if rd::<u8>(this, 0x36) & 0xF8 != 0 {
-        if rd::<u8>(this, 0x4A4) != 2 || lt(x(angle), zero) {
+    if automobile.info().status().get() != 0 {
+        if automobile.created_by().read() != 2 || lt(x(angle), zero) {
             return 0;
         }
         if !(has_misc(model) || model == 0x220) {
             return 0;
         }
     } else {
-        let drv = rd::<GPtr<u8>>(this, 0x460);
+        let drv = GPtr::<u8>::from(automobile.driver().read());
         if drv.is_null() || ped_is_player(drv) == 0 || GAME_STATE.get() != 0 {
             return 0;
         }
-        pad = get_pad_from_player(rd::<GPtr<u8>>(this, 0x460));
+        pad = get_pad_from_player(GPtr::<u8>::from(automobile.driver().read()));
     }
     let limit = || g::<i16>(0x8D_314C).read();
-    let model = rd::<u16>(this, 0x22);
+    let model = automobile.model_index().read();
     if model == 0x20C || model == 0x220 {
-        wr(this, 0x86E, rd::<u16>(this, 0x86C));
+        wr(this, 0x86E, automobile.misc_component_angle().read());
         if !x(angle).fcom(zero).test_any(0x01) {
             wr(this, 0x86C, ftol32(xi(i32::from(limit())).fmul_m(angle)) as u16);
             return 0;
@@ -133,17 +136,17 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
             let ts = gf(0xB7_CB5C);
             let v2 = get_car_gun_up_down(pad);
             let t = ftol32(xi(i32::from(v2) * 2).fmul_m(ts).fmul_m(gf(0x87_1008)).fmul_m(gf(0x85_8B88))) as i16;
-            let a = i32::from(rd::<u16>(this, 0x86C)) - i32::from(t);
+            let a = i32::from(automobile.misc_component_angle().read()) - i32::from(t);
             let r = min_f(xi(i32::from(limit())).to_f32().to_bits(), xi(a).to_f32().to_bits());
             wr(this, 0x86C, ftol32(r) as u16);
         } else {
-            if rd::<u16>(this, 0x86C) == 0 {
+            if automobile.misc_component_angle().read() == 0 {
                 return 0;
             }
             let ts = gf(0xB7_CB5C);
             let v2 = get_car_gun_up_down(pad);
             let t = ftol32(xi(i32::from(v2) + 100).fmul_m(ts).fmul_m(gf(0x87_1008)).fmul_m(gf(0x85_8B88))) as i16;
-            let a = i32::from(rd::<u16>(this, 0x86C)) - i32::from(t);
+            let a = i32::from(automobile.misc_component_angle().read()) - i32::from(t);
             let r = max_f(0.0, xi(a).to_f32());
             wr(this, 0x86C, ftol32(r) as u16);
         }
@@ -155,30 +158,30 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
     if get_special_col_model_o(this) == 0 {
         return 0;
     }
-    let scm = g::<u8>(SPECIAL_MODELS + 0x30 * i32::from(rd::<i8>(this, 0x48B)) as usize);
+    let scm = g::<u8>(SPECIAL_MODELS + 0x30 * i32::from(automobile.vehicle_special_col_index().read()) as usize);
     let scd = rd::<GPtr<u8>>(scm, 0x2C);
     if x(angle).fcom(zero).test_any(0x01)
         && (pad.is_null() || !gt(fabs(xi(i32::from(get_car_gun_up_down(pad)))), x(gf(0x85_862C)))) {
-        wr(this, 0x86E, rd::<u16>(this, 0x86C));
+        wr(this, 0x86E, automobile.misc_component_angle().read());
         return 0;
     }
-    wr(this, 0x86E, rd::<u16>(this, 0x86C));
+    wr(this, 0x86E, automobile.misc_component_angle().read());
     if !x(angle).fcom(zero).test_any(0x01) {
         wr(this, 0x86C, ftol32(xi(i32::from(limit())).fmul_m(angle)) as u16);
     } else {
         let mut mult = gf(0x87_1008);
-        if rd::<u16>(this, 0x22) == 0x212 {
+        if automobile.model_index().read() == 0x212 {
             mult = if !lt(xi(i32::from(get_car_gun_up_down(pad))), zero) { gf(0x87_101C) } else { gf(0x87_1018) };
         }
         let ts = gf(0xB7_CB5C);
         let s = pad_step(get_car_gun_up_down(pad), ts, mult);
-        let mut v = i32::from(s) + i32::from(rd::<u16>(this, 0x86C));
+        let mut v = i32::from(s) + i32::from(automobile.misc_component_angle().read());
         if v < 0 {
             v = 0;
         } else {
             let ts = gf(0xB7_CB5C);
             let s = pad_step(get_car_gun_up_down(pad), ts, mult);
-            v = i32::from(s) + i32::from(rd::<u16>(this, 0x86C));
+            v = i32::from(s) + i32::from(automobile.misc_component_angle().read());
         }
         wr(this, 0x86C, v as u16);
         if i32::from(v as u16) > i32::from(limit()) {
@@ -188,12 +191,12 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
     let mut mat = [0u32; 18];
     let mp: GPtr<u8> = GPtr::from_raw(mat.as_mut_ptr()).cast();
     let mut c = [0u32; 3];
-    let angle_f = |k: usize| xi(i32::from(rd::<u16>(this, 0x86C))).fmul_m(gf(k)).to_f32();
+    let angle_f = |k: usize| xi(i32::from(automobile.misc_component_angle().read())).fmul_m(gf(k)).to_f32();
     let node_pos = |off: isize| {
         let n = rd::<GPtr<u8>>(this, off);
         [rd::<u32>(n, 0x40), rd::<u32>(n, 0x44), rd::<u32>(n, 0x48)]
     };
-    match rd::<u16>(this, 0x22) {
+    match automobile.model_index().read() {
         0x1E6 if rd::<u32>(this, 0x698) != 0 => {
             matrix_set_rotate_x(mp, angle_f(0x87_1010));
             c = node_pos(0x698);

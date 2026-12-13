@@ -24,6 +24,7 @@ orig! {
 
 use sa_pop::carctrl3::time_ms as now;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use crate::views::Plane;
 fn crosshair(r: u8, gb: u8, size: u32) {
     g::<u8>(0xC8_A84C).write(r);
     g::<u8>(0xC8_A84D).write(gb);
@@ -101,10 +102,11 @@ pub fn vehicle_get_plane_weapon_firing_status(this: Vehicle, is_firing: GPtr<u8>
 }
 
 fn hydra(this: GPtr<u8>, pad: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
+    let plane = Plane::from(this);
     wr::<u32>(ordnance, 0, 0);
     let t0 = now();
-    if pad_car_gun_just_down(pad) == 1 && now() > rd::<u32>(this, 0x4D4).wrapping_add(2000) {
-        let m = rd::<GPtr<u8>>(this, 0x14);
+    if pad_car_gun_just_down(pad) == 1 && now() > plane.gun_firing_time().read().wrapping_add(2000) {
+        let m = GPtr::<u8>::from(plane.matrix().read());
         let p = if m.is_null() { this.byte_add(4) } else { m.byte_add(0x30) };
         let pos = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
         let mut a = [0u32; 3];
@@ -119,14 +121,14 @@ fn hydra(this: GPtr<u8>, pad: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
         let s = |k: usize| f32_of(x(f32::from_bits(t1[k])).fadd_m(pos[k]));
         let (sx, sy, sz) = (s(0), s(1), s(2));
         add_projectile(this, 0x3A, sx, sy, sz, f32::from_bits(0), m.byte_add(0x10), GPtr::NULL);
-        wr::<u32>(this, 0x4D4, now());
+        plane.gun_firing_time().write(now());
     }
     if pad_car_gun_just_down(pad) == 2 {
-        if weapon_effects_is_locked_on(0) != 0 && rd::<u32>(this, 0x9DC) != 0 {
-            let t = scan_and_mark_target(this, rd::<GPtr<u8>>(this, 0x9E0));
+        if weapon_effects_is_locked_on(0) != 0 && plane.fire_missile_pressed_time().read() != 0 {
+            let t = scan_and_mark_target(this, GPtr::<u8>::from(plane.last_missile_target().read()));
             if !t.is_null()
-                && t == rd::<GPtr<u8>>(this, 0x9E0)
-                && t0.wrapping_sub(rd::<u32>(this, 0x9DC)) > 1500
+                && t == GPtr::<u8>::from(plane.last_missile_target().read())
+                && t0.wrapping_sub(plane.fire_missile_pressed_time().read()) > 1500
             {
                 wr::<u32>(ordnance, 0, 2);
                 crosshair(0xFF, 0, 0x3F80_0000);
@@ -138,30 +140,30 @@ fn hydra(this: GPtr<u8>, pad: GPtr<u8>, ordnance: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     if pad_get_enter_targeting(pad) != 0 {
-        wr::<u32>(this, 0x9DC, t0);
+        plane.fire_missile_pressed_time().write(t0);
         wr::<u32>(this, 0x9E0, 0);
         return GPtr::NULL;
     }
     if pad_get_target(pad) == 0 {
-        wr::<u32>(this, 0x9DC, 0);
+        plane.fire_missile_pressed_time().write(0);
         wr::<u32>(this, 0x9E0, 0);
         return GPtr::NULL;
     }
-    if rd::<u32>(this, 0x9DC) == 0 {
-        wr::<u32>(this, 0x9DC, t0);
+    if plane.fire_missile_pressed_time().read() == 0 {
+        plane.fire_missile_pressed_time().write(t0);
     }
-    let t = scan_and_mark_target(this, rd::<GPtr<u8>>(this, 0x9E0));
-    if t.is_null() || t != rd::<GPtr<u8>>(this, 0x9E0) {
-        wr::<u32>(this, 0x9DC, t0);
+    let t = scan_and_mark_target(this, GPtr::<u8>::from(plane.last_missile_target().read()));
+    if t.is_null() || t != GPtr::<u8>::from(plane.last_missile_target().read()) {
+        plane.fire_missile_pressed_time().write(t0);
     }
-    let d = t0.wrapping_sub(rd::<u32>(this, 0x9DC));
+    let d = t0.wrapping_sub(plane.fire_missile_pressed_time().read());
     g::<u32>(0xC8_A83C).write(0);
     if d > 1500 {
         crosshair(0xFF, 0, 0x3F80_0000);
     } else {
         crosshair(0xFF, 0xFF, 0);
     }
-    wr::<GPtr<u8>>(this, 0x9E0, t);
+    plane.last_missile_target().set_raw(t);
     GPtr::NULL
 }
 

@@ -87,6 +87,7 @@ use sa_core::timer::TIME_MS;
 use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_core::timer::TIME_STEP;
+use sa_core::views::Matrix;
 
 /// A stack `CMatrix` (0x48 bytes) with the inline constructor (attach / owns zero).
 struct StackMatrix([u32; 0x12]);
@@ -193,6 +194,7 @@ impl Bike {
 }
 
 fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
+    let bike = Bike::from(this);
     let steer = ld(this, 0x494);
     let mut d = CVector::new(steer.fsin().fchs().to_f32(), steer.fcos().to_f32(), 0.0);
     // Lf8: the front wheel direction, L110: the rear (forward)
@@ -213,11 +215,11 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
             gp(&mut sp),
             r,
         ));
-        wr::<f32>(this, 0x758, w.to_f32());
+        bike.wheel_angular_velocity().at(0).write(w.to_f32());
         wr::<f32>(
             this,
             0x750,
-            w.fmul_m(ts()).fadd_m(rd::<f32>(this, 0x750)).to_f32(),
+            w.fmul_m(ts()).fadd_m(bike.wheel_pitch_angles().at(0).read()).to_f32(),
         );
     }
     if !le(ld(this, 0x738), X87::zero()) || !le(ld(this, 0x73C), X87::zero()) {
@@ -232,11 +234,11 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
             gp(&mut sp),
             r,
         ));
-        wr::<f32>(this, 0x75C, w.to_f32());
+        bike.wheel_angular_velocity().at(1).write(w.to_f32());
         wr::<f32>(
             this,
             0x754,
-            w.fmul_m(ts()).fadd_m(rd::<f32>(this, 0x754)).to_f32(),
+            w.fmul_m(ts()).fadd_m(bike.wheel_pitch_angles().at(1).read()).to_f32(),
         );
     }
 }
@@ -270,17 +272,18 @@ fn wheel_point(
 }
 
 fn wheel_particles(this: GPtr<u8>, bmx: bool) {
+    let bike_view = Bike::from(this);
     let spinning = rd::<u32>(this, 0x810) == 2;
     let (vx, vy, vz) = (ld(this, 0x44), ld(this, 0x48), ld(this, 0x4C));
     let speed = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt().to_f32();
     for pair in 0..2isize {
         let wheel: isize = if pair == 0 {
-            if !x(rd::<f32>(this, 0x720)).fcom(c(F1)).test_any(1) && !ge(ld(this, 0x724), c(F1)) {
+            if !x(bike_view.ratio_history().at(0).read()).fcom(c(F1)).test_any(1) && !ge(ld(this, 0x724), c(F1)) {
                 1
             } else {
                 0
             }
-        } else if !x(rd::<f32>(this, 0x72C)).fcom(c(F1)).test_any(1) && !ge(ld(this, 0x728), c(F1)) {
+        } else if !x(bike_view.ratio_history().at(3).read()).fcom(c(F1)).test_any(1) && !ge(ld(this, 0x728), c(F1)) {
             2
         } else {
             3
@@ -305,9 +308,9 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
         let cp = this.byte_add(0x660 + 0x2C * wheel);
         let m = mat(this.into());
         let mut from = CVector::new(
-            s.fmul_m(rd::<f32>(m, 0)).fadd_m(rd::<f32>(cp, 0)).to_f32(),
-            ld(cp, 4).fadd(s.fmul_m(rd::<f32>(m, 4))).to_f32(),
-            ld(cp, 8).fadd(s.fmul_m(rd::<f32>(m, 8))).to_f32(),
+            s.fmul_m(Matrix::from(m).right().x().read()).fadd_m(rd::<f32>(cp, 0)).to_f32(),
+            ld(cp, 4).fadd(s.fmul_m(Matrix::from(m).right().y().read())).to_f32(),
+            ld(cp, 8).fadd(s.fmul_m(Matrix::from(m).right().z().read())).to_f32(),
         );
         if rd::<u8>(this, 0x74C + pair) != 0 {
             flags += 1;
@@ -415,7 +418,7 @@ fn police_lights(this: GPtr<u8>) {
     };
     let z = ld(m, 0x18).fadd_m(rd::<f32>(p, 8)).fadd(uz).to_f32();
     let y = ld(m, 0x14).fadd_m(rd::<f32>(p, 4)).to_f32();
-    let xx = ld(p, 0).fadd_m(rd::<f32>(m, 0x10)).to_f32();
+    let xx = ld(p, 0).fadd_m(Matrix::from(m).forward().x().read()).to_f32();
     let k = f32::from_bits(0x3A80_0000);
     add_light(
         0,
@@ -436,6 +439,7 @@ fn police_lights(this: GPtr<u8>) {
 }
 
 fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
+    let bike = Bike::from(this);
     let mp = l190.ptr();
     let save = |mp: GPtr<u8>| rv(mp, 0x30);
     let restore_add = |mp: GPtr<u8>, s: CVector| {
@@ -472,7 +476,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
         if !bars.is_null() {
             matrix_attach(mp, bars.byte_add(0x10), 0);
             let s = save(mp);
-            let st = rd::<u8>(this, 0x36) >> 3;
+            let st = bike.info().status().get();
             if st != 4 && st != 5 {
                 matrix_set_translate(mp, s.x, s.y, s.z);
             } else {
@@ -487,8 +491,8 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
     let arm = frame_at(this, 0x5AC);
     if !arm.is_null() {
         let v = ld(this, 0x764)
-            .fsub_m(rd::<f32>(this, 0x76C))
-            .fdiv_m(rd::<f32>(this, 0x798));
+            .fsub_m(bike.wheel_orig_heights().at(1).read())
+            .fdiv_m(bike.swing_arm_length().read());
         let a = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, v.to_f64()))
             .fmul_m(MINUS_ONE.get())
             .to_f32();
@@ -500,20 +504,20 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
     }
     matrix_attach(mp, frame_at(this, 0x5B0).byte_add(0x10), 0);
     let lines = rd::<GPtr<u8>>(rd::<GPtr<u8>>(col, 0x2C), 0x10);
-    let z = ld(this, 0x760).fsub_m(rd::<f32>(this, 0x7A0)).to_f32();
+    let z = ld(this, 0x760).fsub_m(bike.fork_z_offset().read()).to_f32();
     let y = ld(lines, 0x24)
         .fadd_m(rd::<f32>(lines, 4))
         .fmul_m(HALF.get())
-        .fsub_m(rd::<f32>(this, 0x79C))
+        .fsub_m(bike.fork_y_offset().read())
         .fsub(
             ld(this, 0x760)
-                .fsub_m(rd::<f32>(this, 0x768))
-                .fmul_m(rd::<f32>(this, 0x7A4)),
+                .fsub_m(bike.wheel_orig_heights().at(0).read())
+                .fmul_m(bike.steer_angle_tan().read()),
         )
         .to_f32();
     let s = CVector::new(rd::<f32>(mp, 0x30), y, z);
-    if rd::<u8>(this, 0x65C) == 1 {
-        let r = rd::<f32>(this, 0x750);
+    if bike.wheel_status().at(0).read() == 1 {
+        let r = bike.wheel_pitch_angles().at(0).read();
         matrix_set_rotate(
             mp,
             r,
@@ -521,7 +525,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             x(r).fsin().fmul_m(ONE_TWENTIETH.get()).to_f32(),
         );
     } else {
-        matrix_set_rotate_x(mp, rd::<f32>(this, 0x750));
+        matrix_set_rotate_x(mp, bike.wheel_pitch_angles().at(0).read());
     }
     restore_add(mp, s);
     matrix_update_rw(mp);
@@ -530,8 +534,8 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
     matrix_update_rw(mp);
     matrix_attach(mp, frame_at(this, 0x5B4).byte_add(0x10), 0);
     let s = save(mp);
-    if rd::<u8>(this, 0x65D) == 1 {
-        let r = rd::<f32>(this, 0x754);
+    if bike.wheel_status().at(1).read() == 1 {
+        let r = bike.wheel_pitch_angles().at(1).read();
         matrix_set_rotate(
             mp,
             r,
@@ -539,7 +543,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
             x(r).fsin().fmul_m(SEVEN_HUNDREDTHS.get()).to_f32(),
         );
     } else {
-        matrix_set_rotate_x(mp, rd::<f32>(this, 0x754));
+        matrix_set_rotate_x(mp, bike.wheel_pitch_angles().at(1).read());
     }
     restore_add(mp, s);
     matrix_update_rw(mp);
@@ -599,6 +603,7 @@ impl Bmx {
 }
 
 fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatrix) {
+    let bike = Bike::from(this);
     let mp = l16c.ptr();
     let save = |mp: GPtr<u8>| rv(mp, 0x30);
     let restore_add = |mp: GPtr<u8>, s: CVector| {
@@ -635,7 +640,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         if !bars.is_null() {
             matrix_attach(mp, bars.byte_add(0x10), 0);
             let s = save(mp);
-            let st = rd::<u8>(this, 0x36) >> 3;
+            let st = bike.info().status().get();
             if st != 4 && st != 5 {
                 matrix_set_translate(mp, s.x, s.y, s.z);
             } else {
@@ -650,8 +655,8 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
     let arm = frame_at(this, 0x5AC);
     if !arm.is_null() {
         let v = ld(this, 0x764)
-            .fsub_m(rd::<f32>(this, 0x76C))
-            .fdiv_m(rd::<f32>(this, 0x798));
+            .fsub_m(bike.wheel_orig_heights().at(1).read())
+            .fdiv_m(bike.swing_arm_length().read());
         let a = X87::from_f64_exact(sa_core::orig::x87_unary(0x82_1E70, v.to_f64()))
             .fmul_m(MINUS_ONE.get())
             .to_f32();
@@ -665,20 +670,20 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
     let mut s = save(mp);
     if follow {
         let lines = rd::<GPtr<u8>>(rd::<GPtr<u8>>(col, 0x2C), 0x10);
-        s.z = ld(this, 0x760).fsub_m(rd::<f32>(this, 0x7A0)).to_f32();
+        s.z = ld(this, 0x760).fsub_m(bike.fork_z_offset().read()).to_f32();
         s.y = ld(lines, 0x24)
             .fadd_m(rd::<f32>(lines, 4))
             .fmul_m(HALF.get())
-            .fsub_m(rd::<f32>(this, 0x79C))
+            .fsub_m(bike.fork_y_offset().read())
             .fsub(
                 ld(this, 0x760)
-                    .fsub_m(rd::<f32>(this, 0x768))
-                    .fmul_m(rd::<f32>(this, 0x7A4)),
+                    .fsub_m(bike.wheel_orig_heights().at(0).read())
+                    .fmul_m(bike.steer_angle_tan().read()),
             )
             .to_f32();
     }
-    if rd::<u8>(this, 0x65C) == 1 {
-        let r = rd::<f32>(this, 0x750);
+    if bike.wheel_status().at(0).read() == 1 {
+        let r = bike.wheel_pitch_angles().at(0).read();
         matrix_set_rotate(
             mp,
             r,
@@ -686,17 +691,17 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             x(r).fsin().fmul_m(ONE_FIFTIETH.get()).to_f32(),
         );
     } else {
-        matrix_set_rotate_x(mp, rd::<f32>(this, 0x750));
+        matrix_set_rotate_x(mp, bike.wheel_pitch_angles().at(0).read());
     }
     restore_add(mp, s);
     matrix_update_rw(mp);
     matrix_attach(mp, frame_at(this, 0x5B4).byte_add(0x10), 0);
     let mut s = save(mp);
     if follow && frame_at(this, 0x5AC).is_null() {
-        s.z = rd::<f32>(this, 0x764);
+        s.z = bike.wheel_suspension_heights().at(1).read();
     }
-    if rd::<u8>(this, 0x65D) == 1 {
-        let r = rd::<f32>(this, 0x754);
+    if bike.wheel_status().at(1).read() == 1 {
+        let r = bike.wheel_pitch_angles().at(1).read();
         matrix_set_rotate(
             mp,
             r,
@@ -704,7 +709,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             x(r).fsin().fmul_m(ONE_OVER_25.get()).to_f32(),
         );
     } else {
-        matrix_set_rotate_x(mp, rd::<f32>(this, 0x754));
+        matrix_set_rotate_x(mp, bike.wheel_pitch_angles().at(1).read());
     }
     restore_add(mp, s);
     matrix_update_rw(mp);
@@ -714,8 +719,8 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
         let mut lift = 0.0f32;
         let mut pitch = 0.0f32;
         if !follow {
-            let front = ld(this, 0x760).fsub_m(rd::<f32>(this, 0x768));
-            let rear = ld(this, 0x764).fsub_m(rd::<f32>(this, 0x76C));
+            let front = ld(this, 0x760).fsub_m(bike.wheel_orig_heights().at(0).read());
+            let rear = ld(this, 0x764).fsub_m(bike.wheel_orig_heights().at(1).read());
             lift = c(F1)
                 .fsub_m(rd::<f32>(this, 0x830))
                 .fmul(front)

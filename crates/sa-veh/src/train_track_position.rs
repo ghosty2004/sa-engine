@@ -13,9 +13,10 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::{Cmp, X87};
 
-use crate::common::{f32_of, g, jne_mask, jp5, model_info, rd, wr, x, xi};
+use crate::common::{f32_of, g, jne_mask, jp5, model_info, rd, x, xi};
 
 use crate::bindings::get_lighting_from_collision as train_node_get_lighting;
+use crate::views::TrainFlags;
 
 fn num_nodes(track: usize) -> i32 {
     g::<i32>(0xC3_8014 + 4 * track).read()
@@ -99,31 +100,32 @@ impl Train {
 }
 
 fn found(this: GPtr<u8>, i: i32, next: i32, t: f32, p0: (f32, f32), p1: (f32, f32)) {
-    let track = rd::<u8>(this, 0x5C0) as usize;
+    let train = Train::from(this);
+    let track = train.track_id().read() as u8 as usize;
     let base = nodes(track);
     let third = f32::from_bits(0x3EAA_AAAB);
     let a = xi(i32::from(rd::<u16>(base.byte_add(10 * i as isize), 6))).fmul_m(third);
     let b = xi(i32::from(rd::<u16>(base.byte_add(10 * next as isize), 6))).fmul_m(third);
     let pos = a.fadd(b.fsub(a).fmul_m(t));
-    wr::<f32>(this, 0x5A8, f32_of(pos));
-    let col = rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(this, 0x22))), 0x14);
+    train.current_rail_distance().write(f32_of(pos));
+    let col = rd::<GPtr<u8>>(model_info(i32::from(train.model_index().read() as i16)), 0x14);
     let half = x(rd::<f32>(col, 0x10)).fsub_m(rd::<f32>(col, 4)).fmul_m(HALF.get());
     let pos = pos.fsub(half);
-    wr::<f32>(this, 0x5A8, f32_of(pos));
+    train.current_rail_distance().write(f32_of(pos));
     if pos.fcom(x(0.0)) == Cmp::Less {
         let total = g::<f32>(0xC3_7FEC + 4 * track).read();
-        wr::<f32>(this, 0x5A8, f32_of(pos.fadd_m(total)));
+        train.current_rail_distance().write(f32_of(pos.fadd_m(total)));
     }
-    let (mx, my, mz) = (rd::<f32>(this, 0x44), rd::<f32>(this, 0x48), rd::<f32>(this, 0x4C));
+    let (mx, my, mz) = (train.move_speed().x().read(), train.move_speed().y().read(), train.move_speed().z().read());
     let speed = x(mz).fmul(x(mz)).fadd(x(my).fmul(x(my))).fadd(x(mx).fmul_m(mx)).fsqrt();
-    wr::<f32>(this, 0x5A4, f32_of(speed));
+    train.train_speed().write(f32_of(speed));
     let ex = x(p1.0).fsub_m(p0.0);
     let ey = x(p1.1).fsub_m(p0.1);
     let dot = ey.fmul_m(my).fadd(x(mz).fmul_m(ZERO.get())).fadd(ex.fmul_m(mx));
     let along = !jne_mask(dot, x(0.0), 0x41);
-    let flag = (rd::<u8>(this, 0x5B8) >> 6) & 1 != 0;
+    let flag = train.train_flags().byte_intersects(TrainFlags::CLOCKWISE_DIRECTION);
     if flag == along {
-        wr::<f32>(this, 0x5A4, f32_of(speed.fchs()));
+        train.train_speed().write(f32_of(speed.fchs()));
     }
 }
 

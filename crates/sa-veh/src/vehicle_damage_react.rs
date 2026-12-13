@@ -10,6 +10,7 @@ use sa_core::hook;
 use crate::common::{ftol32, rand_at, rand_frac, rd};
 
 use sa_world::bindings::ik_look_at;
+use sa_world::views::Vehicle;
 
 const IK_CHAIN_MAN: usize = 0xC15448;
 const NAME: u32 = 0x871E68;
@@ -22,15 +23,16 @@ fn look(ped: GPtr<u8>, target: GPtr<u8>, time: i32) {
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() at 0x6D549B, 0x6D54DD, 0x6D553E, 0x6D5572")]
 pub fn react_to_vehicle_damage(this: GPtr<u8>, causer: GPtr<u8>) {
+    let vehicle = Vehicle::from(this);
     let m = MINUS_THREE_THOUSAND.get();
     let t = 2000i32.wrapping_sub(ftol32(rand_frac(rand_at(0x6D549B)).fmul_m(m)));
-    let driver = rd::<GPtr<u8>>(this, 0x460);
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
     if !driver.is_null() {
         if rd::<u32>(this, 0x464) != 0 {
             if rand_at(0x6D54DD) < 0x3FFF {
-                look(rd::<GPtr<u8>>(this, 0x460), rd::<GPtr<u8>>(this, 0x464), t);
+                look(GPtr::<u8>::from(vehicle.driver().read()), GPtr::<u8>::from(vehicle.passengers().at(0).read()), t);
             } else {
-                look(rd::<GPtr<u8>>(this, 0x460), causer, t);
+                look(GPtr::<u8>::from(vehicle.driver().read()), causer, t);
             }
         } else {
             look(driver, causer, t);
@@ -39,9 +41,9 @@ pub fn react_to_vehicle_damage(this: GPtr<u8>, causer: GPtr<u8>) {
     let t = 2000i32.wrapping_sub(ftol32(rand_frac(rand_at(0x6D553E)).fmul_m(m)));
     if rd::<u32>(this, 0x464) != 0 {
         if rand_at(0x6D5572) < 0x3FFF {
-            look(rd::<GPtr<u8>>(this, 0x464), rd::<GPtr<u8>>(this, 0x460), t);
+            look(GPtr::<u8>::from(vehicle.passengers().at(0).read()), GPtr::<u8>::from(vehicle.driver().read()), t);
         } else {
-            look(rd::<GPtr<u8>>(this, 0x464), causer, t);
+            look(GPtr::<u8>::from(vehicle.passengers().at(0).read()), causer, t);
         }
     }
 }

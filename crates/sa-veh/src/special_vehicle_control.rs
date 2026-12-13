@@ -20,6 +20,7 @@ use sa_world::bindings::ped_say;
 use crate::bindings::call_extend_suspension as monster_truck_extend_suspension;
 use sa_world::bindings::min_f;
 use sa_core::timer::TIME_STEP;
+use sa_world::views::AutoPilotCarCtrlFlags;
 
 #[hook]
 impl MonsterTruck {
@@ -128,7 +129,7 @@ impl Bike {
             return;
         }
         if v < 4 {
-            if !driver.is_null() && rd::<u8>(self.ptr(), 0x3DB) & 1 != 0 {
+            if !driver.is_null() && self.auto_pilot().car_ctrl_flags().read().contains(AutoPilotCarCtrlFlags::HONK_AT_CAR) {
                 ped_say(driver.into(), 0x16, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
             self.horn_counter().write(0x2D);

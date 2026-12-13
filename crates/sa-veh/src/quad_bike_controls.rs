@@ -29,6 +29,7 @@ use sa_pop::carctrl3::time_step;
 use sa_core::timer::TIME_STEP;
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
 use sa_world::views::VehicleFlags;
+use sa_world::views::AutoPilotCarCtrlFlags;
 fn mouse_state() -> GPtr<i32> {
     g::<i32>(0xC1_CC04)
 }
@@ -255,8 +256,8 @@ impl QuadBike {
             return crate::trailer_ai::automobile_process_ai(self.into(), flags);
         }
         entity_get_col_model(self.into());
-        wr::<u8>(self.ptr(), 0x3DB, rd::<u8>(self.ptr(), 0x3DB) & 0xFC);
-        let rec = rd::<i8>(self.ptr(), 0x424);
+        self.auto_pilot().car_ctrl_flags().write(AutoPilotCarCtrlFlags::from_bits_retain(self.auto_pilot().car_ctrl_flags().read().bits() & 0xFC));
+        let rec = self.auto_pilot().vehicle_recording_id().read();
         if rec >= 0 && g::<u8>(0x97_D6C0 + rec as usize).read() == 0 {
             return 0;
         }

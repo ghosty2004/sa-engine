@@ -127,6 +127,9 @@ use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_world::world::replay_playback::REPLAY_MODE;
 use sa_core::timer::TIME_STEP;
+use sa_core::views::PhysicalFlags;
+use sa_core::views::Matrix;
+use crate::views::BikeHandlingData;
 
 pub(crate) fn mat(this: Vehicle) -> GPtr<u8> {
     this.matrix().get().ptr()
@@ -262,9 +265,9 @@ impl Bike {
             }
             let m = mat(self.into());
             let d = ld(self.into(), 0xE8)
-                .fmul_m(rd::<f32>(m, 8))
-                .fadd(ld(self.into(), 0xE4).fmul_m(rd::<f32>(m, 4)))
-                .fadd(ld(self.into(), 0xE0).fmul_m(rd::<f32>(m, 0)));
+                .fmul_m(Matrix::from(m).right().z().read())
+                .fadd(ld(self.into(), 0xE4).fmul_m(Matrix::from(m).right().y().read()))
+                .fadd(ld(self.into(), 0xE0).fmul_m(Matrix::from(m).right().x().read()));
             if le(d.fabs(), c(0x3F00_0000)) {
                 break 'h false;
             }
@@ -283,16 +286,17 @@ impl Bike {
 }
 
 fn stability(this: GPtr<u8>) {
+    let bike = Bike::from(this);
     // L158: forward damping, L15c: roll damping, L164: the speed factor, L154 (unused here)
     let l158 = g::<f32>(0x8D_323C).read();
     let mut l15c = g::<f32>(0x8D_3238).read();
     let mut l164 = 1.0f32;
     let mut local = CVector::default();
     multiply3x3_transposed(gp(&mut local), this.byte_add(0x50), mat(this.into()));
-    let damp = if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    let damp = if bike.info().status().get() != 0 {
         x(l15c)
-    } else if !x(rd::<f32>(this, 0x710)).fcom(c(F1)).test_any(1)
-        && !x(rd::<f32>(this, 0x714)).fcom(c(F1)).test_any(1)
+    } else if !x(bike.wheel_ratios().at(0).read()).fcom(c(F1)).test_any(1)
+        && !x(bike.wheel_ratios().at(1).read()).fcom(c(F1)).test_any(1)
     {
         // both front compressions at rest: the wheels are in the air
         l164 = f32::from_bits(0x42C8_0000);
@@ -302,13 +306,13 @@ fn stability(this: GPtr<u8>) {
         let rear_down = !ge(ld(this, 0x718), c(F1)) || !ge(ld(this, 0x71C), c(F1));
         let m = mat(this.into());
         if rear_down && !le(ld(m, 0x18), X87::zero()) {
-            let bh = rd::<GPtr<u8>>(this, 0x63C);
-            let t = ld(bh, 0x2C).fsub_m(rd::<f32>(m, 0x18)).fabs().fmul_m(l188);
+            let bh = GPtr::<u8>::from(bike.bike_handling().read());
+            let t = ld(bh, 0x2C).fsub_m(Matrix::from(m).forward().z().read()).fabs().fmul_m(l188);
             if !le(t, c(0x3D4C_CCCD)) {
                 c(0x3D4C_CCCD).fsubr_m(l15c)
             } else {
                 ld(bh, 0x2C)
-                    .fsub_m(rd::<f32>(m, 0x18))
+                    .fsub_m(Matrix::from(m).forward().z().read())
                     .fabs()
                     .fmul_m(l188)
                     .fsubr_m(l15c)
@@ -331,13 +335,13 @@ fn stability(this: GPtr<u8>) {
         if ge(ld(m, 0x18), X87::zero()) {
             x(l15c)
         } else {
-            let bh = rd::<GPtr<u8>>(this, 0x63C);
-            let t = ld(bh, 0x30).fsub_m(rd::<f32>(m, 0x18)).fabs().fmul_m(l14c);
+            let bh = GPtr::<u8>::from(bike.bike_handling().read());
+            let t = ld(bh, 0x30).fsub_m(Matrix::from(m).forward().z().read()).fabs().fmul_m(l14c);
             if !le(t, x(l188)) {
                 x(l188).fadd_m(NINE_TENTHS.get()).fmul_m(l15c)
             } else {
                 ld(bh, 0x30)
-                    .fsub_m(rd::<f32>(m, 0x18))
+                    .fsub_m(Matrix::from(m).forward().z().read())
                     .fabs()
                     .fmul_m(l14c)
                     .fadd_m(NINE_TENTHS.get())
@@ -363,7 +367,7 @@ fn stability(this: GPtr<u8>) {
     let l118 = x(local.x).fmul_m(p15c).fsub_m(local.x).to_f32();
     let s2 = p158.fmul_m(local.y).fsub_m(local.y);
     let m = mat(this.into());
-    let tm = rd::<f32>(this, 0x90);
+    let tm = bike.turn_mass().read();
     let minus1 = f32::from_bits(0xBF80_0000);
     let (ux, uy, uz) = (
         ld(m, 0x20).fmul_m(minus1),
@@ -382,17 +386,17 @@ fn stability(this: GPtr<u8>) {
     let mut out = CVector::default();
     let r = multiply3x3(gp(&mut out), m, this.byte_add(0xA4));
     let point = CVector::new(
-        ld(r, 0).fadd_m(rd::<f32>(m, 0)).to_f32(),
-        ld(r, 4).fadd_m(rd::<f32>(m, 4)).to_f32(),
-        ld(r, 8).fadd_m(rd::<f32>(m, 8)).to_f32(),
+        ld(r, 0).fadd_m(Matrix::from(m).right().x().read()).to_f32(),
+        ld(r, 4).fadd_m(Matrix::from(m).right().y().read()).to_f32(),
+        ld(r, 8).fadd_m(Matrix::from(m).right().z().read()).to_f32(),
     );
     apply_turn_force(this, force, point);
     // around forward: L118 times up
     let m = mat(this.into());
-    let tm = rd::<f32>(this, 0x90);
-    let z = x(l118).fmul_m(rd::<f32>(m, 0x28));
-    let l134 = x(l118).fmul_m(rd::<f32>(m, 0x24)).to_f32();
-    let l180 = x(l118).fmul_m(rd::<f32>(m, 0x20)).to_f32();
+    let tm = bike.turn_mass().read();
+    let z = x(l118).fmul_m(Matrix::from(m).up().z().read());
+    let l134 = x(l118).fmul_m(Matrix::from(m).up().y().read()).to_f32();
+    let l180 = x(l118).fmul_m(Matrix::from(m).up().x().read()).to_f32();
     let force = CVector::new(
         x(l180).fmul_m(tm).to_f32(),
         x(l134).fmul_m(tm).to_f32(),
@@ -401,15 +405,16 @@ fn stability(this: GPtr<u8>) {
     let mut out = CVector::default();
     let r = multiply3x3(gp(&mut out), m, this.byte_add(0xA4));
     let point = CVector::new(
-        ld(r, 0).fadd_m(rd::<f32>(m, 0x10)).to_f32(),
-        ld(r, 4).fadd_m(rd::<f32>(m, 0x14)).to_f32(),
-        ld(r, 8).fadd_m(rd::<f32>(m, 0x18)).to_f32(),
+        ld(r, 0).fadd_m(Matrix::from(m).forward().x().read()).to_f32(),
+        ld(r, 4).fadd_m(Matrix::from(m).forward().y().read()).to_f32(),
+        ld(r, 8).fadd_m(Matrix::from(m).forward().z().read()).to_f32(),
     );
     apply_turn_force(this, force, point);
 }
 
 fn fake_physics(this: GPtr<u8>, st: u8, f: &mut Frame) {
-    let idle = rd::<u8>(this, 0x42B) & 1 == 0
+    let bike = Bike::from(this);
+    let idle = !bike.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED)
         && !(0..3isize).any(|k| ld(this, 0x44 + 4 * k).fcom(X87::zero()).test_parity(0x44))
         && rd::<u32>(this, 0x72C) != F1;
     let (fl, tl, sl) = if st == 5 {
@@ -438,11 +443,11 @@ fn fake_physics(this: GPtr<u8>, st: u8, f: &mut Frame) {
                 && !ge(ld(this, 0xD4), x(f32::from_bits(sl)))
         };
     if !rest && !idle {
-        wr::<u8>(this, 0xB8, 0);
+        bike.fake_physics().write(0);
         return;
     }
-    let n = rd::<u8>(this, 0xB8).wrapping_add(1);
-    wr::<u8>(this, 0xB8, n);
+    let n = bike.fake_physics().read().wrapping_add(1);
+    bike.fake_physics().write(n);
     if n <= 10 && !idle {
         return;
     }
@@ -450,8 +455,8 @@ fn fake_physics(this: GPtr<u8>, st: u8, f: &mut Frame) {
     if area_check_stub(rd::<u32>(p, 0), rd::<u32>(p, 4)) != 0 {
         return;
     }
-    if !idle || rd::<u8>(this, 0xB8) > 10 {
-        wr::<u8>(this, 0xB8, 10);
+    if !idle || bike.fake_physics().read() > 10 {
+        bike.fake_physics().write(10);
     }
     for off in [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58] {
         wr::<u32>(this, off, 0);
@@ -460,9 +465,10 @@ fn fake_physics(this: GPtr<u8>, st: u8, f: &mut Frame) {
 }
 
 fn skipped(this: GPtr<u8>) {
+    let bike = Bike::from(this);
     skip_physics(this);
-    wr::<u8>(this, 0x42B, rd::<u8>(this, 0x42B) & 0xDE);
-    let locked = (rd::<u8>(this, 0x614) >> 4) & 1 != 0;
+    bike.vehicle_flags().byte_remove(VehicleFlags::VEHICLE_COL_PROCESSED | VehicleFlags::AUDIO_CHANGING_GEAR);
+    let locked = bike.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND);
     if locked && !ge(ld(this, 0x644), c(0x3EB2_B8C3)) {
         wr::<f32>(
             this,
@@ -489,7 +495,7 @@ fn skipped(this: GPtr<u8>) {
     } else if !le(c(0xBF80_0000), rz) {
         -1.0
     } else {
-        rd::<f32>(m, 8)
+        Matrix::from(m).right().z().read()
     };
     let a = asin(l164);
     let v = x(p)
@@ -552,14 +558,15 @@ fn physics(this: Bike, f: &mut Frame) {
 }
 
 fn pedal_push(this: GPtr<u8>) {
-    if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    let bike = Bike::from(this);
+    if bike.info().status().get() != 0 {
         return;
     }
-    let d = rd::<GPtr<u8>>(this, 0x460);
+    let d = GPtr::<u8>::from(bike.driver().read());
     if d.is_null() {
         return;
     }
-    let a = get_association(rd::<GPtr<u8>>(d, 0x18), 0xC7);
+    let a = get_association(Ped::from(d).rw_object().read(), 0xC7);
     if a.is_null()
         || le(ld(a, 0x18), c(0x3F00_0000))
         || le(ld(a, 0x20), c(0x3D75_C28F))
@@ -572,7 +579,7 @@ fn pedal_push(this: GPtr<u8>) {
     } else {
         f32::from_bits(0x3F19_999A)
     };
-    wr::<f32>(this, 0x98, ld(this, 0x98).fmul_m(k).to_f32());
+    bike.air_resistance().write(ld(this, 0x98).fmul_m(k).to_f32());
     if le(ld(this, 0x49C), c(0x3F00_0000)) {
         return;
     }
@@ -584,13 +591,13 @@ fn pedal_push(this: GPtr<u8>) {
         return;
     }
     let s = x(ts())
-        .fmul_m(rd::<f32>(this, 0x8C))
+        .fmul_m(bike.mass().read())
         .fmul_m(ZERO_POINT_0016000001.get())
         .to_f32();
     let mut out = CVector::default();
     let force = rv(scalar_mul_vector(gp(&mut out), s, m.byte_add(0x10)), 0);
     apply_move_force(this, force);
-    wr::<u8>(this, 0x614, rd::<u8>(this, 0x614) | 0x20);
+    bike.bike_flags().update(|f| f | BikeFlags::PLAYER_BOOST);
 }
 
 fn suspension(this: GPtr<u8>, f: &mut Frame) {
@@ -770,15 +777,16 @@ struct WheelInputs {
 }
 
 fn wheels(this: GPtr<u8>, f: &mut Frame) {
+    let bike = Bike::from(this);
     let m = mat(this.into());
     // L118: speed along forward
     let mut fwd_speed = ld(this, 0x4C)
-        .fmul_m(rd::<f32>(m, 0x18))
-        .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 0x14)))
-        .fadd(ld(this, 0x44).fmul_m(rd::<f32>(m, 0x10)))
+        .fmul_m(Matrix::from(m).forward().z().read())
+        .fadd(ld(this, 0x48).fmul_m(Matrix::from(m).forward().y().read()))
+        .fadd(ld(this, 0x44).fmul_m(Matrix::from(m).forward().x().read()))
         .to_f32();
     let cheat = u32::from(g::<u8>(0x96_914C).read());
-    let h = rd::<GPtr<u8>>(this, 0x384);
+    let h = GPtr::<u8>::from(bike.handling_data().read());
     let a = calculate_drive_acceleration(
         h.byte_add(0x2C),
         this.byte_add(0x49C),
@@ -787,14 +795,14 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         gp(&mut fwd_speed),
         GPtr::from_addr(0),
         GPtr::from_addr(0),
-        u32::from(rd::<u8>(this, 0x805)),
+        u32::from(bike.num_drive_wheels_on_ground().read()),
         cheat,
     );
-    let accel = st0(a).fdiv_m(rd::<f32>(this, 0x94)).to_f32();
-    let h = rd::<GPtr<u8>>(this, 0x384);
-    let brake = ld(h, 0x94).fmul_m(rd::<f32>(this, 0x4A0)).fmul_m(ts()).to_f32();
-    let st = rd::<u8>(this, 0x36) >> 3;
-    let neutral = st != 0 && st != 8 && rd::<u8>(h, 0xD0) & 8 != 0;
+    let accel = st0(a).fdiv_m(bike.velocity_frequency().read()).to_f32();
+    let h = GPtr::<u8>::from(bike.handling_data().read());
+    let brake = ld(h, 0x94).fmul_m(bike.brake_pedal().read()).fmul_m(ts()).to_f32();
+    let st = bike.info().status().get();
+    let neutral = st != 0 && st != 8 && HandlingData::from(h).handling_flags().byte_intersects(HandlingFlags::NPC_NEUTRAL_HANDL);
     let (bf, br, tf, tr) = if neutral {
         (1.0, 1.0, 1.0, 1.0)
     } else {
@@ -802,16 +810,16 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         (
             ld(h, 0x98).fadd(ld(h, 0x98)).to_f32(),
             c(F1)
-                .fsub_m(rd::<f32>(h, 0x98))
-                .fadd(c(F1).fsub_m(rd::<f32>(h, 0x98)))
+                .fsub_m(HandlingData::from(h).brake_bias().read())
+                .fadd(c(F1).fsub_m(HandlingData::from(h).brake_bias().read()))
                 .to_f32(),
             tfv,
             c(0x4000_0000).fsub_m(tfv).to_f32(),
         )
     };
-    wr::<u8>(this, 0x806, rd::<u8>(this, 0x805));
-    wr::<u8>(this, 0x804, 0);
-    wr::<u8>(this, 0x805, 0);
+    bike.num_drive_wheels_on_ground_last_frame().write(bike.num_drive_wheels_on_ground().read());
+    bike.no_of_contact_wheels().write(0);
+    bike.num_drive_wheels_on_ground().write(0);
     for i in 0..4isize {
         let wc = 0x730 + 4 * i;
         if ge(ld(this, 0x710 + 4 * i), c(F1)) {
@@ -826,27 +834,27 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         } else {
             wr::<u32>(this, wc, 0x4080_0000);
         }
-        let n = rd::<u8>(this, 0x804).wrapping_add(1);
-        wr::<u8>(this, 0x804, n);
+        let n = bike.no_of_contact_wheels().read().wrapping_add(1);
+        bike.no_of_contact_wheels().write(n);
         if i == 2 || i == 3 {
-            wr::<u8>(this, 0x805, 1);
+            bike.num_drive_wheels_on_ground().write(1);
         }
         let nrm = this.byte_add(0x670 + 0x2C * i);
         if n == 1 {
             wv(this, 0x618, rv(nrm, 0));
         } else {
-            wr::<f32>(this, 0x618, ld(this, 0x618).fadd_m(rd::<f32>(nrm, 0)).to_f32());
-            wr::<f32>(this, 0x61C, ld(nrm, 4).fadd_m(rd::<f32>(this, 0x61C)).to_f32());
-            wr::<f32>(this, 0x620, ld(nrm, 8).fadd_m(rd::<f32>(this, 0x620)).to_f32());
+            bike.ave_ground_normal().x().write(ld(this, 0x618).fadd_m(rd::<f32>(nrm, 0)).to_f32());
+            bike.ave_ground_normal().y().write(ld(nrm, 4).fadd_m(bike.ave_ground_normal().y().read()).to_f32());
+            bike.ave_ground_normal().z().write(ld(nrm, 8).fadd_m(bike.ave_ground_normal().z().read()).to_f32());
         }
     }
-    let n = rd::<u8>(this, 0x804);
+    let n = bike.no_of_contact_wheels().read();
     if n > 0 {
         let inv = c(F1).fdiv(xi(i32::from(n))).to_f32();
         let v = CVector::new(
-            x(inv).fmul_m(rd::<f32>(this, 0x618)).to_f32(),
-            x(inv).fmul_m(rd::<f32>(this, 0x61C)).to_f32(),
-            x(inv).fmul_m(rd::<f32>(this, 0x620)).to_f32(),
+            x(inv).fmul_m(bike.ave_ground_normal().x().read()).to_f32(),
+            x(inv).fmul_m(bike.ave_ground_normal().y().read()).to_f32(),
+            x(inv).fmul_m(bike.ave_ground_normal().z().read()).to_f32(),
         );
         wv(this, 0x618, v);
         let m = mat(this.into());
@@ -869,7 +877,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         0.0,
         rd::<f32>(lines, 4),
         ld(this, 0x710 + 4 * front as isize)
-            .fmul_m(rd::<f32>(this, 0x770))
+            .fmul_m(bike.suspension_length().at(0).read())
             .fsubr_m(rd::<f32>(lines, 8))
             .fsub(ld(f.mi, 0x40).fmul_m(HALF.get()))
             .to_f32(),
@@ -886,16 +894,16 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         0.0,
         rd::<f32>(lines, 0x64),
         ld(this, 0x710 + 4 * rear as isize)
-            .fmul_m(rd::<f32>(this, 0x778))
+            .fmul_m(bike.suspension_length().at(2).read())
             .fsubr_m(rd::<f32>(lines, 0x48))
             .fsub(ld(f.mi, 0x44).fmul_m(HALF.get()))
             .to_f32(),
     );
     let mut out = CVector::default();
     let rear_point = rv(multiply3x3(gp(&mut out), mat(this.into()), gp(&mut rp)), 0);
-    let h = rd::<GPtr<u8>>(this, 0x384);
+    let h = GPtr::<u8>::from(bike.handling_data().read());
     let traction = ld(h, 0x28)
-        .fmul_m(rd::<f32>(this, 0x794))
+        .fmul_m(bike.extra_traction_mult().read())
         .fmul_m(g::<f32>(0xC1_C818).read())
         .fmul_m(QUARTER.get())
         .to_f32();
@@ -914,18 +922,18 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
     };
     lean_target(this, &wi, fwd_speed);
     f.old_speed = rv(this, 0x44);
-    let h = rd::<GPtr<u8>>(this, 0x384);
-    let rear_first = HandlingData::from(h).handling_flags().read().contains(HandlingFlags::PROC_REARWHEEL_FIRST);
+    let h = bike.handling_data().get();
+    let rear_first = h.handling_flags().read().contains(HandlingFlags::PROC_REARWHEEL_FIRST);
     if !rear_first {
         front_wheel(this, f, &mut wi, false);
     }
     rear_wheel(this, f, &mut wi);
-    if rd::<u16>(this, 0x7A8) != 0 && rd::<u32>(this, 0x810) == 1 {
+    if bike.brakes_on().read() != 0 && rd::<u32>(this, 0x810) == 1 {
         let v = x(ts())
             .fmul_m(ONE_OVER_500.get())
-            .fsubr_m(rd::<f32>(this, 0x7AC))
+            .fsubr_m(bike.tyre_temp().read())
             .to_f32();
-        wr::<f32>(this, 0x7AC, v);
+        bike.tyre_temp().write(v);
         if !ge(x(v), X87::zero()) {
             wr::<u32>(this, 0x7AC, 0);
         }
@@ -935,7 +943,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
             0x7AC,
             x(ts())
                 .fmul_m(ONE_OVER_200.get())
-                .fadd_m(rd::<f32>(this, 0x7AC))
+                .fadd_m(bike.tyre_temp().read())
                 .to_f32(),
         );
     }
@@ -951,19 +959,20 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
     if !ge(ld(this, 0x49C), X87::zero()) && rd::<u32>(this, 0x810) == 1 {
         wr::<u32>(this, 0x810, 0);
     }
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 {
+    if bike.info().status().get() == 0 {
         process_siren_and_horn(this, 1);
     } else {
-        let hc = rd::<u32>(this, 0x514);
+        let hc = bike.horn_counter().read();
         if hc > 0 {
-            wr::<u32>(this, 0x514, hc - 1);
+            bike.horn_counter().write(hc - 1);
         }
     }
 }
 
 fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
-    let st = rd::<u8>(this, 0x36) >> 3;
-    let flags = rd::<u8>(this, 0x614);
+    let bike = Bike::from(this);
+    let st = bike.info().status().get();
+    let flags = bike.bike_flags().read().bits();
     if st != 0 && flags & 0x10 != 0 && flags & 8 == 0 {
         if !ge(ld(this, 0x644), c(0x3EB2_B8C3)) {
             wr::<f32>(
@@ -1004,22 +1013,22 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
         cp[0x20] = 0x3C;
         cp[0x23] = 1;
         let si = GPtr::from_addr(SURFACE_INFOS);
-        let bh = rd::<GPtr<u8>>(this, 0x63C);
+        let bh = bike.bike_handling().get();
         let l184 = st0(get_adhesive_limit(si, GPtr::from_raw(cp.as_mut_ptr())))
-            .fmul_m(rd::<f32>(bh, 0x20))
+            .fmul_m(bh.speed_steer().read())
             .fmul_m(wi.traction)
             .fmul_m(FOUR.get())
             .to_f32();
         let surf = u32::from(rd::<u8>(this, 0x683 + 0x2C * wi.rear as isize));
         let gr = get_adhesion_group(si, surf);
         let a = if gr == 3 || get_adhesion_group(si, surf) == 4 {
-            x(l184).fmul_m(rd::<f32>(rd::<GPtr<u8>>(this, 0x63C), 0x24))
+            x(l184).fmul_m(bike.bike_handling().get().slip_steer().read())
         } else {
             x(l184)
         };
         let q = a.fdiv(x(fwd_speed).fmul_m(fwd_speed));
         let l120 = if ge(one, q) { q.to_f32() } else { 1.0 };
-        let h = rd::<GPtr<u8>>(this, 0x384);
+        let h = GPtr::<u8>::from(bike.handling_data().read());
         let mut v = asin(l120).fdiv(ld(h, 0xA0).fmul_m(PI_OVER_180.get()));
         let steer = ld(this, 0x494);
         let dbl = if !ge(steer, X87::zero()) && !ge(ld(this, 0x648), X87::zero()) {
@@ -1032,12 +1041,12 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
         }
         if ge(one, v) { v } else { one }
     };
-    let lim = if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    let lim = if bike.info().status().get() != 0 {
         one
     } else {
         lim
     };
-    wr::<f32>(this, 0x644, lim.fmul_m(rd::<f32>(this, 0x494)).to_f32());
+    wr::<f32>(this, 0x644, lim.fmul_m(bike.steer_angle().read()).to_f32());
 }
 
 fn wheel_axes(this: GPtr<u8>, mut fwd: CVector, normal: GPtr<u8>, upright: bool) -> (CVector, CVector) {
@@ -1065,6 +1074,7 @@ fn wheel_axes(this: GPtr<u8>, mut fwd: CVector, normal: GPtr<u8>, upright: bool)
 }
 
 fn wheel_adhesion(this: GPtr<u8>, idx: usize, mult: f32, burst_off: isize) -> (f32, f32) {
+    let bike = Bike::from(this);
     let cp = this.byte_add(0x660 + 0x2C * idx as isize);
     wr::<u8>(cp, 0x20, 0x3C);
     let si = GPtr::from_addr(SURFACE_INFOS);
@@ -1077,7 +1087,7 @@ fn wheel_adhesion(this: GPtr<u8>, idx: usize, mult: f32, burst_off: isize) -> (f
             _ => {}
         }
     }
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 {
+    if bike.info().status().get() == 0 {
         adh = st0(get_wet_multiplier(si, u32::from(rd::<u8>(cp, 0x23))))
             .fmul_m(adh)
             .to_f32();
@@ -1109,11 +1119,12 @@ fn wheel_speed(this: GPtr<u8>, point: CVector, idx: usize) -> CVector {
 }
 
 fn front_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs, second: bool) {
+    let bike = Bike::from(this);
     if le(ld(this, 0x730), X87::zero()) && le(ld(this, 0x734), X87::zero()) {
         let v = ld(this, 0x758).fmul_m(NINETEEN_TWENTIETHS.get()).to_f32();
-        wr::<f32>(this, 0x758, v);
+        bike.wheel_angular_velocity().at(0).write(v);
         let r = if second { x(v).fmul_m(ts()) } else { x(v) };
-        wr::<f32>(this, 0x750, r.fadd_m(rd::<f32>(this, 0x750)).to_f32());
+        bike.wheel_pitch_angles().at(0).write(r.fadd_m(bike.wheel_pitch_angles().at(0).read()).to_f32());
         return;
     }
     let lean = ld(this, 0x644);
@@ -1142,7 +1153,7 @@ fn front_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs, second: bool
         this.byte_add(0x758),
         g::<i32>(FRONT_STATE),
         0,
-        u32::from(rd::<u8>(this, 0x65C)),
+        u32::from(bike.wheel_status().at(0).read()),
     );
     if f.extra & 4 != 0 {
         let s = g::<u32>(FRONT_STATE).read();
@@ -1153,8 +1164,9 @@ fn front_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs, second: bool
 }
 
 fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
+    let bike = Bike::from(this);
     if le(ld(this, 0x738), X87::zero()) && le(ld(this, 0x73C), X87::zero()) {
-        if rd::<u8>(this, 0x428) & 0x20 != 0 {
+        if bike.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
             wr::<u32>(this, 0x75C, 0);
         } else if x(wi.accel).fcom(X87::zero()).test_parity(0x44) {
             if !le(x(wi.accel), X87::zero()) {
@@ -1177,8 +1189,8 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
             this,
             0x754,
             x(ts())
-                .fmul_m(rd::<f32>(this, 0x75C))
-                .fadd_m(rd::<f32>(this, 0x754))
+                .fmul_m(bike.wheel_angular_velocity().at(1).read())
+                .fadd_m(bike.wheel_pitch_angles().at(1).read())
                 .to_f32(),
         );
         return;
@@ -1210,20 +1222,20 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
         );
         apply_turn_force(this, f.points[2], v);
     };
-    if rd::<u8>(this, 0x428) & 0x20 != 0 {
+    if bike.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
         rbrake = f32::from_bits(0x469C_4000);
         wr::<u32>(this, 0x7AC, F1);
-    } else if rd::<u16>(this, 0x7A8) != 0 {
-        let k = ld(this, 0x494).fmul_m(rd::<f32>(this, 0x90)).fmul_m(tm_k);
+    } else if bike.brakes_on().read() != 0 {
+        let k = ld(this, 0x494).fmul_m(bike.turn_mass().read()).fmul_m(tm_k);
         rbrake = 0.0;
         rtrac = 0.0;
         burnout_force(this, f, k);
     } else if !ge(ld(this, 0x7AC), c(F1)) && !le(ld(this, 0x49C), c(0x3F40_0000)) {
-        rtrac = x(wi.traction).fmul_m(rd::<f32>(this, 0x7AC)).to_f32();
+        rtrac = x(wi.traction).fmul_m(bike.tyre_temp().read()).to_f32();
         let k = c(F1)
-            .fsub_m(rd::<f32>(this, 0x7AC))
-            .fmul_m(rd::<f32>(this, 0x494))
-            .fmul_m(rd::<f32>(this, 0x90))
+            .fsub_m(bike.tyre_temp().read())
+            .fmul_m(bike.steer_angle().read())
+            .fmul_m(bike.turn_mass().read())
             .fmul_m(tm_k);
         burnout_force(this, f, k);
     }
@@ -1251,7 +1263,7 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
         this.byte_add(0x75C),
         g::<i32>(REAR_STATE),
         1,
-        u32::from(rd::<u8>(this, 0x65D)),
+        u32::from(bike.wheel_status().at(1).read()),
     );
     if f.extra & 4 != 0 {
         let s = g::<u32>(REAR_STATE).read();
@@ -1262,11 +1274,12 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
 }
 
 fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
+    let bike = Bike::from(this);
     // L188: the rider's lean from animation 0xC3
     let mut anim = 0.0f32;
-    let d = rd::<GPtr<u8>>(this, 0x460);
+    let d = GPtr::<u8>::from(bike.driver().read());
     if !d.is_null() {
-        let a = get_association(rd::<GPtr<u8>>(d, 0x18), 0xC3);
+        let a = get_association(Ped::from(d).rw_object().read(), 0xC3);
         if !a.is_null() {
             anim = ld(a, 0x18).fmul_m(ZERO_POINT_17453294.get()).to_f32();
         }
@@ -1282,8 +1295,8 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
         wv(this, 0x618, r);
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(this.byte_add(0x618)));
     }
-    let v = if f.extra & 2 == 0 && rd::<u8>(this, 0x614) & 8 == 0 {
-        if rd::<u8>(this, 0x614) & 0x10 != 0 {
+    let v = if f.extra & 2 == 0 && !bike.bike_flags().read().contains(BikeFlags::GETTING_PICKED_UP) {
+        if bike.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
             let p = pow(
                 X87::from_f64_exact(f64::from_bits(0x3FEF_0A3D_8000_0000)),
                 x(ts()),
@@ -1313,19 +1326,19 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
         let side = this.byte_add(0x624);
         let num = if rd::<u32>(this, 0xFC) != 0 {
             X87::zero()
-        } else if rd::<u8>(this, 0x804) == 0 {
-            let h = rd::<GPtr<u8>>(this, 0x384);
+        } else if bike.no_of_contact_wheels().read() == 0 {
+            let h = GPtr::<u8>::from(bike.handling_data().read());
             ld(h, 0xA0)
                 .fmul_m(PI_OVER_180.get())
-                .fdivr_m(rd::<f32>(this, 0x494))
+                .fdivr_m(bike.steer_angle().read())
                 .fmul_m(ts())
                 .fmul_m(MINUS_ONE_OVER_250.get())
         } else {
-            let (dx, dy, dz) = if rd::<u32>(this, 0x40) & 4 != 0 {
+            let (dx, dy, dz) = if bike.physical_flags().read().contains(PhysicalFlags::DISABLE_COLLISION_FORCE) {
                 let d = (
-                    x(f.old_speed.x).fsub_m(rd::<f32>(this, 0x630)),
-                    x(f.old_speed.y).fsub_m(rd::<f32>(this, 0x634)),
-                    x(f.old_speed.z).fsub_m(rd::<f32>(this, 0x638)),
+                    x(f.old_speed.x).fsub_m(bike.old_speed_for_playback().x().read()),
+                    x(f.old_speed.y).fsub_m(bike.old_speed_for_playback().y().read()),
+                    x(f.old_speed.z).fsub_m(bike.old_speed_for_playback().z().read()),
                 );
                 wv(this, 0x630, f.old_speed);
                 d
@@ -1346,9 +1359,9 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
             x(ts())
         };
         let mut l184 = num.fdiv(step.fmul_m(ONE_OVER_125.get())).to_f32();
-        let bh = rd::<GPtr<u8>>(this, 0x63C);
-        let lim = if rd::<u8>(this, 0x65C) == 1 {
-            c(0x3ECC_CCCD).fmul_m(rd::<f32>(bh, 0x14))
+        let bh = GPtr::<u8>::from(bike.bike_handling().read());
+        let lim = if bike.wheel_status().at(0).read() == 1 {
+            c(0x3ECC_CCCD).fmul_m(BikeHandlingData::from(bh).max_lean().read())
         } else {
             ld(bh, 0x14)
         };
@@ -1368,19 +1381,20 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
 }
 
 fn after_physics(this: GPtr<u8>, f: &mut Frame) {
-    if !ge(ld(this, 0x4C0), c(0x437A_0000)) && rd::<u8>(this, 0x36) & 0xF8 != 0x28 {
+    let bike = Bike::from(this);
+    if !ge(ld(this, 0x4C0), c(0x437A_0000)) && bike.info().status().get() != 5 {
         if rd::<u32>(this, 0x594) != 0xA {
-            let rw = rd::<GPtr<u8>>(this, 0x18);
+            let rw = bike.rw_object().read();
             let frame = if rw.is_null() {
                 GPtr::from_addr(0)
             } else {
                 rd::<GPtr<u8>>(rw, 4).byte_add(0x10)
             };
             if rd::<u32>(this, 0x57C) == 0 && !frame.is_null() {
-                let vs = rd::<GPtr<u8>>(crate::common::model_info(i32::from(rd::<i16>(this, 0x22))), 0x5C);
+                let vs = rd::<GPtr<u8>>(crate::common::model_info(i32::from(bike.model_index().read() as i16)), 0x5C);
                 let mut off = rv(vs, 0x54);
                 let fx = create_fx_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x85_AA5C), gp(&mut off), frame, 0);
-                wr::<GPtr<u8>>(this, 0x57C, fx);
+                bike.fire_particle().write(fx);
                 if !fx.is_null() {
                     fx_play(fx);
                     let mut ev = [0u32; 12];
@@ -1393,15 +1407,15 @@ fn after_physics(this: GPtr<u8>, f: &mut Frame) {
         }
         let ms = ftol32(x(ts()).fmul_m(ONE_FIFTIETH.get()).fmul_m(THOUSAND.get())) as u32;
         let t = X87::from_f64_exact(f64::from(ms))
-            .fadd_m(rd::<f32>(this, 0x7BC))
+            .fadd_m(bike.blow_up_timer().read())
             .to_f32();
-        wr::<f32>(this, 0x7BC, t);
+        bike.blow_up_timer().write(t);
         if !le(x(t), c(0x459C_4000)) {
-            v_blow_up_car(this, rd::<GPtr<u8>>(this, 0x800), 0);
+            v_blow_up_car(this, GPtr::<u8>::from(bike.damager().read()), 0);
         }
     } else {
         wr::<u32>(this, 0x7BC, 0);
-        let fx = rd::<GPtr<u8>>(this, 0x57C);
+        let fx = bike.fire_particle().read();
         if !fx.is_null() {
             fx_kill(fx);
             wr::<u32>(this, 0x57C, 0);
@@ -1409,43 +1423,44 @@ fn after_physics(this: GPtr<u8>, f: &mut Frame) {
     }
     process_delayed_explosion(this);
     pad_shake(this);
-    wr::<u8>(this, 0x42B, rd::<u8>(this, 0x42B) & 0xDE);
-    if rd::<u8>(this, 0x429) & 0x20 == 0 {
+    bike.vehicle_flags().byte_remove(VehicleFlags::VEHICLE_COL_PROCESSED | VehicleFlags::AUDIO_CHANGING_GEAR);
+    if !bike.vehicle_flags().byte_intersects(VehicleFlags::WARNED_PEDS) {
         scan_for_ped_danger(this);
     }
-    let pf = rd::<u32>(this, 0x40);
+    let pf = bike.physical_flags().read().bits();
     if pf & 4 != 0 && pf & 8 != 0 {
         for off in (0x44isize..0x74).step_by(4) {
             wr::<u32>(this, off, 0);
         }
     } else if !f.skip
-        && (!ld(this, 0x49C).fcom(X87::zero()).test_parity(0x44) || rd::<u8>(this, 0x36) & 0xF8 == 0x28)
+        && (!ld(this, 0x49C).fcom(X87::zero()).test_parity(0x44) || bike.info().status().get() == 5)
         && (0..3isize).all(|k| !ge(ld(this, 0x44 + 4 * k).fabs(), c(0x3BA3_D70A)))
-        && (le(ld(this, 0xD8), X87::zero()) || rd::<GPtr<u8>>(this, 0xDC) != find_player_ped(-1))
+        && (le(ld(this, 0xD8), X87::zero()) || GPtr::<u8>::from(bike.damage_entity().read()) != find_player_ped(-1))
     {
         wr::<u32>(this, 0x58, 0);
         for off in [0x44isize, 0x48, 0x4C] {
             wr::<u32>(this, off, 0);
         }
     }
-    if f.extra & 2 == 0 && rd::<u8>(this, 0x614) & 0x18 == 0 {
+    if f.extra & 2 == 0 && bike.bike_flags().read().bits() & 0x18 == 0 {
         return;
     }
     alignment(this.into(), f);
-    if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    if bike.info().status().get() != 0 {
         return;
     }
     wheelie_control(this, f);
 }
 
 fn pad_shake(this: GPtr<u8>) {
+    let bike = Bike::from(this);
     let ms2 = sq3(this, 0x44).to_f32();
     let mut susp = 0.0f32;
     let mut rough = 0.0f32;
     for i in 0..4isize {
         let comp = 0x710 + 4 * i;
         let change = ld(this, comp + 0x10).fsub_m(rd::<f32>(this, comp)).to_f32();
-        let st = rd::<u8>(this, 0x36) >> 3;
+        let st = bike.info().status().get();
         if !le(x(change), c(0x3E99_999A))
             && (i == 0 || i == 2)
             && !le(x(ms2), c(0x3D23_D70B))
@@ -1454,7 +1469,7 @@ fn pad_shake(this: GPtr<u8>) {
         {
             susp = change;
         }
-        if !ge(ld(this, comp), c(0x3F80_0000)) && rd::<u8>(this, 0x36) & 0xF8 == 0 {
+        if !ge(ld(this, comp), c(0x3F80_0000)) && bike.info().status().get() == 0 {
             let r = get_roughness(
                 GPtr::from_addr(SURFACE_INFOS),
                 u32::from(rd::<u8>(this, 0x683 + 0x2C * i)),
@@ -1476,14 +1491,14 @@ fn pad_shake(this: GPtr<u8>) {
     if le(x(susp), X87::zero()) && le(x(rough), X87::zero()) {
         return;
     }
-    if rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    if bike.info().status().get() != 0 {
         return;
     }
     let s2 = sq3(this, 0x44);
     if le(s2, c(0x3C23_D70B)) {
         return;
     }
-    let sp = s2.fsqrt().fdiv_m(rd::<f32>(this, 0x8C));
+    let sp = s2.fsqrt().fdiv_m(bike.mass().read());
     let t = ts();
     let (freq, time) = if !le(x(susp), X87::zero()) {
         let mut fr = sp.fmul_m(susp).fmul_m(FOUR_HUNDRED_THOUSAND.get()).fadd_m(HUNDRED.get());
@@ -1507,8 +1522,8 @@ fn alignment(this: Bike, f: &mut Frame) {
     let m = mat(this.into());
     // L160: right . groundNormal clamped to [-1, 1]
     let d = ld(this.into(), 0x620)
-        .fmul_m(rd::<f32>(m, 8))
-        .fadd(ld(this.into(), 0x61C).fmul_m(rd::<f32>(m, 4)))
+        .fmul_m(Matrix::from(m).right().z().read())
+        .fadd(ld(this.into(), 0x61C).fmul_m(Matrix::from(m).right().y().read()))
         .fadd(ld(m, 0).fmul_m(this.ave_ground_normal().x().read()));
     let l160 = if !le(d, c(F1)) {
         1.0
@@ -1522,9 +1537,9 @@ fn alignment(this: Bike, f: &mut Frame) {
     f.old_speed = rv(r, 0);
     let m = mat(this.into());
     let point = CVector::new(
-        x(f.old_speed.x).fadd_m(rd::<f32>(m, 0)).to_f32(),
-        x(f.old_speed.y).fadd_m(rd::<f32>(m, 4)).to_f32(),
-        x(f.old_speed.z).fadd_m(rd::<f32>(m, 8)).to_f32(),
+        x(f.old_speed.x).fadd_m(Matrix::from(m).right().x().read()).to_f32(),
+        x(f.old_speed.y).fadd_m(Matrix::from(m).right().y().read()).to_f32(),
+        x(f.old_speed.z).fadd_m(Matrix::from(m).right().z().read()).to_f32(),
     );
     let k = if f.extra & 2 != 0 {
         0xBD8F_5C29
@@ -1532,9 +1547,9 @@ fn alignment(this: Bike, f: &mut Frame) {
         0xBDCC_CCCD
     };
     let s = x(l160).fmul_m(this.turn_mass().read()).fmul_m(f32::from_bits(k));
-    let ux = s.fmul_m(rd::<f32>(m, 0x20));
-    let uy = s.fmul_m(rd::<f32>(m, 0x24)).to_f32();
-    let uz = s.fmul_m(rd::<f32>(m, 0x28)).to_f32();
+    let ux = s.fmul_m(Matrix::from(m).up().x().read());
+    let uy = s.fmul_m(Matrix::from(m).up().y().read()).to_f32();
+    let uz = s.fmul_m(Matrix::from(m).up().z().read()).to_f32();
     let t = ts();
     let force = CVector::new(
         ux.fmul_m(t).to_f32(),
@@ -1556,6 +1571,7 @@ fn speed_capped(this: GPtr<u8>) -> X87 {
 }
 
 fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
+    let bike = Bike::from(this);
     let zero = X87::zero();
     let m = mat(this.into());
     // `fcomp 0; test ah, 0x41; jp` leaves the block for a positive counter
@@ -1583,8 +1599,8 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
         apply_turn_force(this, force, point);
     };
     if front_air && !le(ld(m, 0x18), zero) && (!le(ld(this, 0x738), zero) || !le(ld(this, 0x73C), zero)) {
-        let bh = rd::<GPtr<u8>>(this, 0x63C);
-        let t = ld(bh, 0x2C).fsub_m(rd::<f32>(m, 0x18));
+        let bh = GPtr::<u8>::from(bike.bike_handling().read());
+        let t = ld(bh, 0x2C).fsub_m(Matrix::from(m).forward().z().read());
         let s = if !le(t, c(0x3E19_999A)) {
             let v = t.fsubr_m(THREE_TENTHS.get());
             if le(zero, v) { v } else { zero }
@@ -1598,34 +1614,34 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
         // the steering roll around right at `com + forward`
         let m = mat(this.into());
         let point = CVector::new(
-            x(f.old_speed.x).fadd_m(rd::<f32>(m, 0x10)).to_f32(),
-            x(f.old_speed.y).fadd_m(rd::<f32>(m, 0x14)).to_f32(),
-            x(f.old_speed.z).fadd_m(rd::<f32>(m, 0x18)).to_f32(),
+            x(f.old_speed.x).fadd_m(Matrix::from(m).forward().x().read()).to_f32(),
+            x(f.old_speed.y).fadd_m(Matrix::from(m).forward().y().read()).to_f32(),
+            x(f.old_speed.z).fadd_m(Matrix::from(m).forward().z().read()).to_f32(),
         );
-        let bh = rd::<GPtr<u8>>(this, 0x63C);
+        let bh = GPtr::<u8>::from(bike.bike_handling().read());
         let k = ld(bh, 0x34)
             .fmul_m(rd::<f32>(this, 0x644))
-            .fmul_m(rd::<f32>(this, 0x90))
+            .fmul_m(bike.turn_mass().read())
             .fmul_m(ts())
             .fmul_m(half);
         let force = CVector::new(
-            k.fmul_m(rd::<f32>(m, 0)).to_f32(),
-            k.fmul_m(rd::<f32>(m, 4)).to_f32(),
-            k.fmul_m(rd::<f32>(m, 8)).to_f32(),
+            k.fmul_m(Matrix::from(m).right().x().read()).to_f32(),
+            k.fmul_m(Matrix::from(m).right().y().read()).to_f32(),
+            k.fmul_m(Matrix::from(m).right().z().read()).to_f32(),
         );
         apply_turn_force(this, force, point);
-        let bh = rd::<GPtr<u8>>(this, 0x63C);
+        let bh = bike.bike_handling().get();
         let m = mat(this.into());
         let k = sq3(this, 0x44)
             .fsqrt()
-            .fmul_m(rd::<f32>(this, 0x8C))
-            .fmul_m(rd::<f32>(bh, 0x34))
+            .fmul_m(bike.mass().read())
+            .fmul_m(bh.wheelie_steer().read())
             .fmul_m(rd::<f32>(this, 0x644))
             .fmul_m(ts())
             .fmul_m(g::<f32>(0x8D_3288).read());
-        let fx = k.fmul_m(rd::<f32>(m, 0));
-        let fy = k.fmul_m(rd::<f32>(m, 4)).to_f32();
-        let fz = k.fmul_m(rd::<f32>(m, 8)).to_f32();
+        let fx = k.fmul_m(Matrix::from(m).right().x().read());
+        let fy = k.fmul_m(Matrix::from(m).right().y().read()).to_f32();
+        let fz = k.fmul_m(Matrix::from(m).right().z().read()).to_f32();
         let sp = sq3(this, 0x44).fsqrt().to_f32();
         let force = CVector::new(
             fx.fmul_m(sp).to_f32(),
@@ -1647,8 +1663,8 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
     if !rear_air || ge(ld(m, 0x18), zero) || (le(ld(this, 0x730), zero) && le(ld(this, 0x734), zero)) {
         return;
     }
-    let bh = rd::<GPtr<u8>>(this, 0x63C);
-    let t = ld(bh, 0x30).fsub_m(rd::<f32>(m, 0x18));
+    let bh = GPtr::<u8>::from(bike.bike_handling().read());
+    let t = ld(bh, 0x30).fsub_m(Matrix::from(m).forward().z().read());
     let s = if !le(t, c(0x3E19_999A)) {
         let v = t.fsubr_m(THREE_TENTHS.get());
         if le(zero, v) { v } else { zero }
@@ -1667,10 +1683,10 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
     pitch(this, f, s, 0x3C, mv);
     let m = mat(this.into());
     let l138 = ld(this, 0x4C)
-        .fmul_m(rd::<f32>(m, 8))
-        .fadd(ld(this, 0x48).fmul_m(rd::<f32>(m, 4)))
-        .fadd(ld(m, 0).fmul_m(rd::<f32>(this, 0x44)))
-        .fmul_m(rd::<f32>(this, 0x90))
+        .fmul_m(Matrix::from(m).right().z().read())
+        .fadd(ld(this, 0x48).fmul_m(Matrix::from(m).right().y().read()))
+        .fadd(ld(m, 0).fmul_m(bike.move_speed().x().read()))
+        .fmul_m(bike.turn_mass().read())
         .fmul_m(ts())
         .fmul_m(g::<f32>(0x8D_3280).read())
         .to_f32();
@@ -1688,9 +1704,9 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
     let k = x(l138).fchs();
     let m = mat(this.into());
     let force = CVector::new(
-        k.fmul_m(rd::<f32>(m, 0)).to_f32(),
-        k.fmul_m(rd::<f32>(m, 4)).to_f32(),
-        k.fmul_m(rd::<f32>(m, 8)).to_f32(),
+        k.fmul_m(Matrix::from(m).right().x().read()).to_f32(),
+        k.fmul_m(Matrix::from(m).right().y().read()).to_f32(),
+        k.fmul_m(Matrix::from(m).right().z().read()).to_f32(),
     );
     apply_turn_force(this, force, point);
 }

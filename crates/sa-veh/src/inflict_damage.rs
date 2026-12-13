@@ -24,6 +24,10 @@ use crate::bindings::can_vehicle_be_damaged;
 use crate::common::*;
 use sa_core::mem::GPtr;
 use sa_world::world::cworld::PLAYER_IN_FOCUS;
+use sa_world::views::VehicleFlags2;
+use sa_world::views::VehicleFlags;
+use sa_world::views::Vehicle;
+use sa_world::views::Ped;
 
 orig! {
     fn v_burst_tyre(v: GPtr<u8>, piece: u32, b: u32) -> u8 = thiscall vslot 0xB0 => unported;
@@ -45,17 +49,18 @@ fn player_info() -> GPtr<u8> {
        note = "rand at_site 0x6D7D68/0x6D7E3F/0x6D824B; the original reuses its damager / coords argument slots as temporaries; the SEH frame is not reproduced")]
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, intensity: f32, cx: f32, cy: f32, cz: f32) {
+    let vehicle = Vehicle::from(this);
     let mut damageable: u8 = 0;
     if can_vehicle_be_damaged(this, damager, weapon as u32, GPtr::from_raw(&mut damageable)) == 0 {
         return;
     }
     let mut intensity = intensity;
-    if rd::<u8>(this, 0x36) & 0xF8 == 0 && !get_percentage_progress().fcom(x(gf(0x85_8628))).test_any(0x01) {
+    if vehicle.info().status().get() == 0 && !get_percentage_progress().fcom(x(gf(0x85_8628))).test_any(0x01) {
         intensity = x(intensity).fmul_m(gf(0x85_8B8C)).to_f32();
     }
     if !le_or_nan(x(intensity), x(gf(0x85_862C)))
         && (damager == find_player_ped(-1) || damager == find_player_vehicle(-1, 0))
-        && rd::<u8>(this, 0x36) & 0xF8 != 0x28
+        && vehicle.info().status().get() != 5
     {
         let pi = player_info();
         wr(pi, 0x140, rd::<u32>(pi, 0x140).wrapping_add(2));
@@ -80,8 +85,8 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             }
             chance != 0
         } else {
-            let drv = rd::<GPtr<u8>>(this, 0x460);
-            !(rd::<u16>(this, 0x22) == 0x20B && !drv.is_null() && rd::<u32>(drv, 0x598) == 6) && chance != 0
+            let drv = GPtr::<u8>::from(vehicle.driver().read());
+            !(vehicle.model_index().read() == 0x20B && !drv.is_null() && Ped::from(drv).ped_type().read() as u32 == 6) && chance != 0
         };
         if go && (rd::<u8>(this, 0x42B) as i8) >= 0 && (rand_at(0x6D_7E3F) & 0x7F) < chance {
             if rd::<u32>(this, 0x590) == 9 {
@@ -93,20 +98,20 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             }
         }
     }
-    if rd::<u8>(this, 0x42E) & 0x40 != 0
+    if vehicle.vehicle_flags2().byte_intersects(VehicleFlags2::PETROL_TANK_IS_WEAK_POINT)
         && damageable != 0
         && !damager.is_null()
         && rd::<u8>(damager, 0x36) & 7 == 3
         && ped_is_player(damager) != 0
     {
-        let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();
+        let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * vehicle.model_index().read() as i16 as usize).read();
         let cap = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x60);
         let mut gas = [rd::<u32>(cap, 0), rd::<u32>(cap, 4), rd::<u32>(cap, 8)];
         let mut zero = [0u32; 3];
         let gp: GPtr<u8> = GPtr::from_raw(gas.as_mut_ptr()).cast();
         if vector_ne(gp, GPtr::from_raw(zero.as_mut_ptr()).cast()) != 0 {
             let mut w = [0u32; 3];
-            let o = matrix_mul_vec(GPtr::from_raw(w.as_mut_ptr()).cast(), rd::<GPtr<u8>>(this, 0x14), gp);
+            let o = matrix_mul_vec(GPtr::from_raw(w.as_mut_ptr()).cast(), GPtr::<u8>::from(vehicle.matrix().read()), gp);
             let d = [
                 x(cx).fsub_m(rd::<f32>(o, 0)).to_f32().to_bits(),
                 x(cy).fsub_m(rd::<f32>(o, 4)).to_f32().to_bits(),
@@ -123,15 +128,15 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
     if (sub == 3 || sub == 4) && (rd::<u8>(this, 0x42C) as i8) >= 0 && !matches!(weapon, 0x33 | 0x10 | 0x13 | 0x14) {
         intensity = x(intensity).fmul_m(gf(0x85_8EE8)).to_f32();
     }
-    if !le_or_nan(x(rd::<f32>(this, 0x4C0)), x(gf(0x85_8B50))) {
+    if !le_or_nan(x(vehicle.health().read()), x(gf(0x85_8B50))) {
         wr(this, 0x508, weapon as u8);
         if !damager.is_null() {
             let slot = this.byte_add(0x50C);
             wr(slot, 0, damager);
             entity_register_reference(damager, slot);
         }
-        if !le_or_nan(x(rd::<f32>(this, 0x4C0)), x(intensity)) {
-            let old = rd::<f32>(this, 0x4C0);
+        if !le_or_nan(x(vehicle.health().read()), x(intensity)) {
+            let old = vehicle.health().read();
             wr(this, 0x4C0, x(old).fsub_m(intensity).to_f32());
             let status = u32::from(rd::<u8>(this, 0x36)) >> 3;
             if matches!(status, 0 | 2 | 3) && !damager.is_null() && rd::<u8>(damager, 0x36) & 7 == 3 {
@@ -143,12 +148,12 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
                     wr::<u32>(ep, 0, 0x86_D640);
                     event_vehicle_damage_dtor(ep);
                 };
-                let drv = rd::<GPtr<u8>>(this, 0x460);
+                let drv = GPtr::<u8>::from(vehicle.driver().read());
                 if !drv.is_null() {
                     notify(drv);
                 }
                 let mut i = 0usize;
-                while i < usize::from(rd::<u8>(this, 0x488)) {
+                while i < usize::from(vehicle.max_passengers().read()) {
                     let p = rd::<GPtr<u8>>(this, 0x464 + 4 * i as isize);
                     if !p.is_null() {
                         notify(p);
@@ -157,7 +162,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
                 }
             }
             let k = x(gf(0x85_9F80));
-            if !x(old).fcom(k).test_any(0x01) && lt(x(rd::<f32>(this, 0x4C0)), k) && rd::<u32>(this, 0x590) == 0 {
+            if !x(old).fcom(k).test_any(0x01) && lt(x(vehicle.health().read()), k) && rd::<u32>(this, 0x590) == 0 {
                 set_engine_status(this.byte_add(0x5A0), 0xE1);
                 let slot = this.byte_add(0x928);
                 wr(slot, 0, damager);
@@ -189,7 +194,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             }
         }
     }
-    if rd::<u8>(this, 0x428) & 1 != 0 && damager == find_player_ped(-1) {
+    if vehicle.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER) && damager == find_player_ped(-1) {
         player_set_wanted_level_no_drop(find_player_ped(-1), 1);
     }
 }

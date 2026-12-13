@@ -9,7 +9,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{rd, wr, x};
+use crate::common::{rd, x};
 use sa_core::mem::GPtr;
 
 use crate::bindings::ped_get_bike_riding_skill;
@@ -27,6 +27,7 @@ orig! {
 }
 
 use sa_math::fpu::fbits as c;
+use crate::views::Bike;
 
 fn knock_off_class(p: GPtr<u8>) -> u32 {
     rd::<u32>(p, 0x474) & 0x1800_0000
@@ -187,7 +188,8 @@ pub fn damage_knock_off_rider(
        expect = "6A FF 68 68 9F 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_knock_off_bike_destructor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_B2E0);
+    let bike = Bike::from(this);
+    bike.vtable().write(0x85_B2E0);
     let p = rd::<GPtr<u8>>(this, 0x38);
     if !p.is_null() {
         entity_clean_up_old_reference(p.into(), this.byte_add(0x38));
@@ -196,7 +198,7 @@ pub fn event_knock_off_bike_destructor(this: GPtr<u8>) {
     if !v.is_null() {
         entity_clean_up_old_reference(v.into(), this.byte_add(0x30));
     }
-    wr::<u32>(this, 0, 0x85_AB38);
+    bike.vtable().write(0x85_AB38);
 }
 
 /// This module's registrations.

@@ -141,13 +141,13 @@ impl Bike {
         }
         wr::<u32>(rd::<GPtr<u8>>(cd, 0x10), 8, FAR);
         setup_suspension_lines_call(self.into());
-        let f3db = rd::<u8>(self.ptr(), 0x3DB) & 0xFB;
-        wr::<u8>(self.ptr(), 0x3BA, 0);
-        wr::<u8>(self.ptr(), 0x3BB, 0);
-        wr::<u8>(self.ptr(), 0x3DB, f3db);
+        let f3db = self.auto_pilot().car_ctrl_flags().read().bits() & 0xFB;
+        self.auto_pilot().car_mission().write(0);
+        self.auto_pilot().temp_action().write(0);
+        self.auto_pilot().car_ctrl_flags().write(AutoPilotCarCtrlFlags::from_bits_retain(f3db));
         self.info().status().set(2);
         let f429 = rd::<u8>(self.ptr(), 0x429) & 0xF0;
-        wr::<u32>(self.ptr(), 0x3AC, TIME_MS.get());
+        self.auto_pilot().time_to_start_mission().write(TIME_MS.get());
         self.num_passengers().write(0);
         wr::<u8>(self.ptr(), 0x429, f429);
         self.lean_matrix_calculated().write_raw(0);
@@ -496,6 +496,7 @@ use sa_core::timer::TIME_STEP;
 use sa_world::views::VehicleFlags;
 use sa_world::world::common::CAM_ENTITY;
 use sa_world::world::common::FX_SMOKE_HUGE;
+use sa_world::views::AutoPilotCarCtrlFlags;
 
 const EXHAUST_GUARD: usize = 0xC1_CDB8;
 const EXHAUST_BACK: usize = 0xC1_CDB4;

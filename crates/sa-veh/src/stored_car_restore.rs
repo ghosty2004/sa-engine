@@ -25,6 +25,7 @@ use crate::bindings::plane_ctor;
 use sa_core::bindings::quad_bike_ctor;
 use sa_core::bindings::trailer_ctor;
 use crate::bindings::vehicle_setup_upgrades_after_load;
+use sa_world::views::StoredCar;
 
 /// The original writes +0x614 of a null bike when the pool is full.
 #[hook(addr = 0x447E40, conv = thiscall, name = "CStoredCar::RestoreCar",
@@ -32,7 +33,8 @@ use crate::bindings::vehicle_setup_upgrades_after_load;
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "creates a vehicle (pools)")]
 pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
-    let mi = u32::from(rd::<u16>(this, 0x12));
+    let stored_car = StoredCar::from(this);
+    let mi = u32::from(stored_car.model_index().read());
     streaming_request_model(mi as i32, 8);
     for k in 0..15 {
         let u = rd::<i16>(this, 0x14 + 2 * k);
@@ -40,7 +42,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
             streaming_request_vehicle_upgrade(i32::from(u), 0);
         }
     }
-    let mi = u32::from(rd::<u16>(this, 0x12));
+    let mi = u32::from(stored_car.model_index().read());
     if g::<u8>(0x8E_4CD0 + (mi as usize) * 20).read() != 1 {
         return GPtr::NULL;
     }
@@ -52,13 +54,13 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     }
     g::<u8>(0x8A_6459).write(rd::<u8>(this, 0x38));
     g::<u8>(0x8A_6458).write(rd::<u8>(this, 0x37));
-    let mi = u32::from(rd::<u16>(this, 0x12));
+    let mi = u32::from(stored_car.model_index().read());
     let info = g::<GPtr<u8>>(0xA9_B0C8 + (mi as usize) * 4).read();
     let make = |size: u32, f: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
         let v = vehicle_new(size);
         if v.is_null() { v } else { f(v) }
     };
-    let mi = u32::from(rd::<u16>(this, 0x12));
+    let mi = u32::from(stored_car.model_index().read());
     let veh = match rd::<u32>(info, 0x3C).wrapping_sub(1) {
         0 => make(0x99C, &|v| monster_truck_ctor(v, mi as i32, 1)),
         1 => make(0x9BC, &|v| quad_bike_ctor(v, mi as i32, 1)),
@@ -88,9 +90,9 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
         wr::<u32>(veh, 0xC, rd::<u32>(this, 8));
     }
     let k = f32::from_bits(0x3C23_D70A);
-    let a = xi(i32::from(rd::<i8>(this, 0x3C))).fmul_m(k);
-    let b = xi(i32::from(rd::<i8>(this, 0x3D))).fmul_m(k);
-    let c = xi(i32::from(rd::<i8>(this, 0x3E))).fmul_m(k);
+    let a = xi(i32::from(stored_car.packed_forward_x().read() as i8)).fmul_m(k);
+    let b = xi(i32::from(stored_car.packed_forward_y().read() as i8)).fmul_m(k);
+    let c = xi(i32::from(stored_car.packed_forward_z().read() as i8)).fmul_m(k);
     let mat = |o: isize, v: f32| wr::<f32>(rd::<GPtr<u8>>(veh, 0x14), o, v);
     mat(0x10, a.to_f32());
     mat(0x14, b.to_f32());
@@ -104,16 +106,16 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u32>(rd::<GPtr<u8>>(veh, 0x14), 0x28, 0x3F80_0000);
     let b42a = rd::<u8>(veh, 0x42A);
     wr::<u32>(veh, 0x460, 0);
-    wr::<u8>(veh, 0x1D2, rd::<u8>(this, 0x36));
-    wr::<u32>(veh, 0x38C, rd::<u32>(this, 0xC));
+    wr::<u8>(veh, 0x1D2, stored_car.radio_station().read());
+    wr::<u32>(veh, 0x38C, stored_car.handling_flags().read());
     wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0x7F);
     wr::<u8>(veh, 0x42A, b42a | 2);
     wr::<u32>(veh, 0x4F8, 1);
     if rd::<u32>(veh, 0x590) == 0 {
         let l = rd::<u8>(veh, 0x4A8);
-        wr::<u8>(veh, 0x4A8, (l & !7) | (rd::<u8>(this, 0x39) & 7));
+        wr::<u8>(veh, 0x4A8, (l & !7) | (stored_car.bomb_type().read() & 7));
     }
-    let fl = rd::<u8>(this, 0x10);
+    let fl = stored_car.stored_car_flags().read();
     let or40 = |v: u32| wr::<u32>(veh, 0x40, rd::<u32>(veh, 0x40) | v);
     if fl & 1 != 0 {
         or40(0x40000);
@@ -144,14 +146,14 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
         wr::<u16>(veh, 0x43A + 2 * k, rd::<u16>(this, 0x14 + 2 * k));
     }
     vehicle_setup_upgrades_after_load(veh.into());
-    vehicle_set_remap(veh, i32::from(rd::<i8>(this, 0x3A)));
+    vehicle_set_remap(veh, i32::from(stored_car.paint_job().read() as i8));
     wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xEF);
-    wr::<u8>(veh, 0x48A, rd::<u8>(this, 0x3B));
-    wr::<u8>(veh, 0x434, rd::<u8>(this, 0x32));
-    wr::<u8>(veh, 0x435, rd::<u8>(this, 0x33));
-    wr::<u8>(veh, 0x436, rd::<u8>(this, 0x34));
+    wr::<u8>(veh, 0x48A, stored_car.nitro_boosts().read());
+    wr::<u8>(veh, 0x434, stored_car.primary_color().read());
+    wr::<u8>(veh, 0x435, stored_car.secondary_color().read());
+    wr::<u8>(veh, 0x436, stored_car.tertiary_color().read());
     wr::<u8>(veh, 0x42F, rd::<u8>(veh, 0x42F) | 4);
-    wr::<u8>(veh, 0x437, rd::<u8>(this, 0x35));
+    wr::<u8>(veh, 0x437, stored_car.quaternary_color().read());
     veh
 }
 

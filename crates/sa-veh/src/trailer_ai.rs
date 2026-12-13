@@ -17,6 +17,8 @@ use sa_world::world::common::placeable_heading as heading;
 use sa_core::mem::GPtr;
 
 use crate::bindings::{set_component_rotation, automobile_process_suspension, is_playback_going_on_for_car, process_car_wheel_pair};
+use sa_world::views::Vehicle;
+use crate::views::Trailer;
 orig! {
     pub(crate) fn automobile_pre_render(v: GPtr<u8>) = thiscall 0x6AAB50 => unported;
     pub(crate) fn automobile_process_ai(v: GPtr<u8>, flags: GPtr<u8>) -> u8 = thiscall 0x6B4800 => unported;
@@ -29,20 +31,21 @@ orig! {
 #[hook(addr = 0x6CF590, conv = thiscall, name = "CTrailer::ProcessAI", expect = "8B 44 24 04 53 56 50 8B F1 E8",
        route = "L2", hazards = "x87-transcendental,heap-writes")]
 pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
+    let trailer = Trailer::from(this);
     let r = automobile_process_ai(this, flags);
-    let status = rd::<u8>(this, 0x36) >> 3;
+    let status = trailer.info().status().get();
     if status == 4 {
-        if !le_or_nan(x(rd::<f32>(this, 0x9EC)), x(gf(0x85_8B8C))) || rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
+        if !le_or_nan(x(trailer.trailer_towed_ratio().read()), x(gf(0x85_8B8C))) || rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
             scan_for_tow_link_o(this);
         }
         return r;
     }
-    let tractor = rd::<GPtr<u8>>(this, 0x4C4);
+    let tractor = GPtr::<u8>::from(trailer.towing_vehicle().read());
     if status != 0xA || tractor.is_null() {
         return r;
     }
     if rd::<u32>(this, 0x9EC) != 0xC47A_0000 {
-        wr(this, 0x4A0, x(rd::<f32>(tractor, 0x4A0)).to_f32());
+        wr(this, 0x4A0, x(Vehicle::from(tractor).brake_pedal().read()).to_f32());
         return r;
     }
     let mut a = heading(tractor);
@@ -60,7 +63,8 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
 #[hook(addr = 0x6CF030, conv = thiscall, name = "CTrailer::ScanForTowLink", expect = "83 EC 68 57 8B F9 8B 87",
        route = "L2", hazards = "heap-writes")]
 pub fn scan_for_tow_link(this: GPtr<u8>) {
-    if rd::<u32>(this, 0x4C4) != 0 || is_playback_going_on_for_car(this) != 0 || rd::<u16>(this, 0x22) == 0x262 {
+    let trailer = Trailer::from(this);
+    if rd::<u32>(this, 0x4C4) != 0 || is_playback_going_on_for_car(this) != 0 || trailer.model_index().read() == 0x262 {
         return;
     }
     let mut hitch = [0f32; 3];
@@ -95,7 +99,8 @@ pub fn scan_for_tow_link(this: GPtr<u8>) {
 #[hook(addr = 0x6CEEA0, conv = thiscall, name = "CTrailer::GetTowHitchPos", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00",
        route = "L2", hazards = "none")]
 pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tractor: GPtr<u8>) -> u8 {
-    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();
+    let trailer = Trailer::from(this);
+    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * trailer.model_index().read() as i16 as usize).read();
     let d = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x6C);
     for k in 0..3isize {
         wr(out, 4 * k, rd::<u32>(d, 4 * k));
@@ -111,10 +116,10 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
         }
         wr::<u32>(out, 0, 0);
         wr(out, 4, x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x10)).fadd_m(gf(0x85_8624)).to_f32());
-        wr(out, 8, x(gf(0x85_8B8C)).fsub_m(rd::<f32>(this, 0x898)).to_f32());
+        wr(out, 8, x(gf(0x85_8B8C)).fsub_m(trailer.front_height_above_road().read()).to_f32());
     }
     let mut t = [0u32; 3];
-    let r = matrix_mul_vec(GPtr::from_raw(t.as_mut_ptr()).cast(), rd::<GPtr<u8>>(this, 0x14), out);
+    let r = matrix_mul_vec(GPtr::from_raw(t.as_mut_ptr()).cast(), GPtr::<u8>::from(trailer.matrix().read()), out);
     for k in 0..3isize {
         wr(out, 4 * k, rd::<u32>(r, 4 * k));
     }
@@ -134,6 +139,7 @@ fn down(this: GPtr<u8>) -> [f32; 3] {
 #[hook(addr = 0x6CF6A0, conv = thiscall, name = "CTrailer::ProcessSuspension", expect = "83 EC 5C 53 55 56 57 8B",
        route = "L2", hazards = "heap-writes")]
 pub fn trailer_process_suspension(this: GPtr<u8>) {
+    let trailer = Trailer::from(this);
     automobile_process_suspension(this);
     if rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
         return;
@@ -142,7 +148,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
     let mut points = [[0f32; 3]; 2];
     let mut speeds = [[0f32; 3]; 2];
     let active = |i: usize| {
-        let r2 = x(rd::<f32>(this, 0x9F0));
+        let r2 = x(trailer.trailer_towed_ratio2().read());
         lt(x(rd::<f32>(this, 0x9E0 + 4 * i as isize)), r2) && !le_or_nan(r2, x(gf(0x85_8B1C)))
     };
     let pos = |this: GPtr<u8>| {
@@ -153,7 +159,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
         if !active(i) {
             continue;
         }
-        let comp = x(rd::<f32>(this, 0x9E0 + 4 * i as isize)).fdiv_m(rd::<f32>(this, 0x9F0)).to_f32();
+        let comp = x(rd::<f32>(this, 0x9E0 + 4 * i as isize)).fdiv_m(trailer.trailer_towed_ratio2().read()).to_f32();
         let mut d = down(this);
         let cp = this.byte_add(0x988 + 0x2C * i as isize);
         let p = pos(this);
@@ -192,7 +198,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
         apply_spring_dampening(this, gf(0x8D_3468), impulse[i], GPtr::from_raw(d.as_mut_ptr()).cast(),
                                GPtr::from_raw(points[i].as_mut_ptr()).cast(), GPtr::from_raw(speeds[i].as_mut_ptr()).cast());
     }
-    let status = rd::<u8>(this, 0x36) >> 3;
+    let status = trailer.info().status().get();
     if status == 0xA || status == 0xB {
         return;
     }
@@ -207,7 +213,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
             dm_set_wheel_status(dm, i as i32, 2);
         }
     }
-    let traction = x(gf(0xC1_CB28)).fmul_m(rd::<f32>(rd::<GPtr<u8>>(this, 0x384), 0x28)).fmul_m(gf(0x85_8C84)).to_f32();
+    let traction = x(gf(0xC1_CB28)).fmul_m(trailer.handling_data().get().traction_multiplier().read()).fmul_m(gf(0x85_8C84)).to_f32();
     process_car_wheel_pair(this, 0, 1, 0, GPtr::from_raw(speeds.as_mut_ptr()).cast(), GPtr::from_raw(points.as_mut_ptr()).cast(),
                            traction.to_bits(), 0, 0x447A_0000, 1);
     dm_set_wheel_status(dm, 0, saved[0]);
@@ -217,45 +223,46 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
 #[hook(addr = 0x6CFAC0, conv = thiscall, name = "CTrailer::PreRender", expect = "6A FF 68 78 86 84 00 64",
        route = "L2", hazards = "heap-writes", note = "the SEH frame is not reproduced")]
 pub fn trailer_pre_render(this: GPtr<u8>) {
+    let trailer = Trailer::from(this);
     automobile_pre_render(this);
-    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * rd::<i16>(this, 0x22) as usize).read();
+    let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * trailer.model_index().read() as i16 as usize).read();
     let cd = rd::<GPtr<u8>>(rd::<GPtr<u8>>(mi, 0x14), 0x2C);
     let mut mat = [0u32; 18];
     let mp: GPtr<u8> = GPtr::from_raw(mat.as_mut_ptr()).cast();
-    let node = rd::<GPtr<u8>>(this, 0x698);
+    let node = GPtr::<u8>::from(trailer.car_nodes().at(20).read());
     if !node.is_null() && rd::<i8>(cd, 6) > 4 {
         let zero = x(gf(0x85_8B50));
         let moving = [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58].iter().any(|&o| x(rd::<f32>(this, o)).fcom(zero).test_parity(0x44));
-        if moving || rd::<u8>(this, 0xB8) == 0 {
+        if moving || trailer.fake_physics().read() == 0 {
             matrix_attach(mp, node.byte_add(0x10), 0);
-            let mut s = x(rd::<f32>(this, 0x9E4)).fadd_m(rd::<f32>(this, 0x9E0)).fmul_m(gf(0x85_8B8C));
+            let mut s = x(trailer.support_ratios().at(1).read()).fadd_m(trailer.support_ratios().at(0).read()).fmul_m(gf(0x85_8B8C));
             let (px, py) = (rd::<f32>(mp, 0x30), rd::<f32>(mp, 0x34));
-            if !le_or_nan(s, x(rd::<f32>(this, 0x9EC))) {
-                s = x(rd::<f32>(this, 0x9EC));
+            if !le_or_nan(s, x(trailer.trailer_towed_ratio().read())) {
+                s = x(trailer.trailer_towed_ratio().read());
             }
             let l = rd::<GPtr<u8>>(cd, 0x10);
             let vr = x(py).fdiv_m(rd::<f32>(l, 0x84));
             let sd = x(rd::<f32>(l, 0x98)).fsub_m(rd::<f32>(l, 0x88)).fmul(s);
-            let t = sd.fadd_m(rd::<f32>(l, 0x88)).fmul(vr).fsub(x(gf(0x85_8624)).fsub(vr).fmul_m(rd::<f32>(this, 0x898)));
+            let t = sd.fadd_m(rd::<f32>(l, 0x88)).fmul(vr).fsub(x(gf(0x85_8624)).fsub(vr).fmul_m(trailer.front_height_above_road().read()));
             let mut z = t.to_f32().to_bits();
-            if !le_or_nan(t, x(rd::<f32>(this, 0x9E8))) {
+            if !le_or_nan(t, x(trailer.height().read())) {
                 z = rd::<u32>(this, 0x9E8);
             }
             matrix_set_translate(mp, px, py, f32::from_bits(z));
             matrix_update_rw(mp);
         }
     }
-    if rd::<u16>(this, 0x22) == 0x262 {
+    if trailer.model_index().read() == 0x262 {
         let two_pi = gf(0x85_8CBC);
-        if !le_or_nan(x(rd::<f32>(this, 0x958)), x(two_pi)) {
-            wr(this, 0x958, x(rd::<f32>(this, 0x958)).fsub_m(two_pi).to_f32());
+        if !le_or_nan(x(trailer.prop_rotate().read()), x(two_pi)) {
+            wr(this, 0x958, x(trailer.prop_rotate().read()).fsub_m(two_pi).to_f32());
         }
-        let m = rd::<GPtr<u8>>(this, 0x14);
+        let m = trailer.matrix().get();
         let dot = || {
-            x(rd::<f32>(this, 0x4C))
-                .fmul_m(rd::<f32>(m, 0x18))
-                .fadd(x(rd::<f32>(this, 0x48)).fmul_m(rd::<f32>(m, 0x14)))
-                .fadd(x(rd::<f32>(this, 0x44)).fmul_m(rd::<f32>(m, 0x10)))
+            x(trailer.move_speed().z().read())
+                .fmul_m(m.forward().z().read())
+                .fadd(x(trailer.move_speed().y().read()).fmul_m(m.forward().y().read()))
+                .fadd(x(trailer.move_speed().x().read()).fmul_m(m.forward().x().read()))
         };
         let k = x(gf(0x85_8B1C));
         let zero = x(gf(0x85_8B50));
@@ -266,9 +273,9 @@ pub fn trailer_pre_render(this: GPtr<u8>) {
         } else {
             dot()
         };
-        let a = v.fmul_m(gf(0xB7_CB5C)).fsubr_m(rd::<f32>(this, 0x958)).to_f32();
+        let a = v.fmul_m(gf(0xB7_CB5C)).fsubr_m(trailer.prop_rotate().read()).to_f32();
         wr(this, 0x958, a);
-        set_component_rotation(this, rd::<GPtr<u8>>(this, 0x69C), 0, a, 1);
+        set_component_rotation(this, GPtr::<u8>::from(trailer.car_nodes().at(21).read()), 0, a, 1);
     }
     matrix_dtor(mp);
 }

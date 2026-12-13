@@ -54,6 +54,8 @@ orig! {
 }
 
 use sa_world::world::common::task_manager;
+use crate::views::TrainFlags;
+use sa_world::views::AutoPilotCarCtrlFlags;
 
 fn set_respect(of: GPtr<u8>, with: GPtr<u8>) {
     if rd::<u8>(of, 0x484) != 2 {
@@ -374,7 +376,7 @@ impl Train {
         let total = || g::<f32>(0xC37FEC).read();
         let hi = x(total()).fmul_m(HALF.get());
         let lo = x(total()).fmul_m(MINUS_HALF.get());
-        let fwd = (rd::<u8>(self.ptr(), 0x5B8) >> 6) & 1 != 0;
+        let fwd = self.train_flags().byte_intersects(TrainFlags::CLOCKWISE_DIRECTION);
         for s in 0..6usize {
             let mut d = x(g::<f32>(0xC38034 + 4 * s).read()).fsub_m(self.current_rail_distance().read());
             d = if fwd { d.fadd_m(FORTY.get()) } else { d.fsub_m(FORTY.get()) };
@@ -458,7 +460,7 @@ impl Automobile {
         if r < 2 {
             self.horn_counter().write(0x2D);
         } else if r < 4 {
-            if !driver.is_null() && rd::<u8>(self.ptr(), 0x3DB) & 1 != 0 {
+            if !driver.is_null() && self.auto_pilot().car_ctrl_flags().read().contains(AutoPilotCarCtrlFlags::HONK_AT_CAR) {
                 ped_say(driver.into(), 0x16, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
             }
             self.horn_counter().write(0x2D);
@@ -472,7 +474,7 @@ impl Automobile {
     #[hook(addr = 0x6A3820, conv = thiscall, name = "CAutomobile::PlayHornIfNecessary", this = "CAutomobile", expect = "56 8B F1 F6 86 DB 03 00 00 03",
            route = "L2", hazards = "none")]
     pub fn play_horn_if_necessary(self) {
-        if rd::<u8>(self.ptr(), 0x3DB) & 3 != 0 && has_car_stopped_because_of_light_call(self.into()) == 0 {
+        if self.auto_pilot().car_ctrl_flags().read().bits() & 3 != 0 && has_car_stopped_because_of_light_call(self.into()) == 0 {
             play_car_horn_virtual(self.into());
         }
     }
@@ -527,21 +529,21 @@ impl Automobile {
             return 0;
         }
         let cur = rd::<u32>(self.ptr(), 0x390);
-        if path_nodes(cur & 0xFFFF) == 0 || path_nodes(u32::from(rd::<u16>(self.ptr(), 0x394))) == 0 {
+        if path_nodes(cur & 0xFFFF) == 0 || path_nodes(u32::from(self.auto_pilot().starting_route_node().area_id().read())) == 0 {
             return 0;
         }
-        if link_has_light(cur, || rd::<u16>(self.ptr(), 0x394), || rd::<u16>(self.ptr(), 0x396)) {
+        if link_has_light(cur, || self.auto_pilot().starting_route_node().area_id().read(), || self.auto_pilot().starting_route_node().node_id().read()) {
             return 1;
         }
-        if rd::<u16>(self.ptr(), 0x398) == 0xFFFF {
+        if self.auto_pilot().ending_route_node().area_id().read() == 0xFFFF {
             return 0;
         }
         let end = rd::<u32>(self.ptr(), 0x398);
         if path_nodes(end & 0xFFFF) == 0 {
             return 0;
         }
-        let cur_area = rd::<u16>(self.ptr(), 0x390);
-        u8::from(link_has_light(end, || cur_area, || rd::<u16>(self.ptr(), 0x392)))
+        let cur_area = self.auto_pilot().current_address().area_id().read();
+        u8::from(link_has_light(end, || cur_area, || self.auto_pilot().current_address().node_id().read()))
     }
 
     /// For status 0, 8 or 3 (+0x36 >> 3) with the flying-cars cheat (0x969160), a moving car

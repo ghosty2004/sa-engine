@@ -73,6 +73,7 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::TIME_MS;
 use sa_stream::modelinfo::atomic::LOD_DIST_MULTIPLIER;
 use sa_core::timer::TIME_STEP;
+use sa_core::views::MatrixLink;
 /// The original reuses its matrix argument slot for the facing value (`A4`).
 #[hook(addr = 0x6e1a60, conv = thiscall, name = "CVehicle::DoVehicleLights", this = "CVehicle",
        expect = "A0 18 CC C1 00",
@@ -303,7 +304,8 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
 }
 
 fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
-    let vs = rd::<GPtr<u8>>(crate::common::model_info(i32::from(rd::<i16>(this, 0x22))), 0x5C);
+    let vehicle = Vehicle::from(this);
+    let vs = rd::<GPtr<u8>>(crate::common::model_info(i32::from(vehicle.model_index().read() as i16)), 0x5C);
     let hp = rv(vs, 0x18);
     let z = X87::zero();
     if !x(hp.x).fcom(z).test_parity(0x44)
@@ -312,12 +314,12 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
     {
         return;
     }
-    let m = rd::<GPtr<u8>>(this, 0x14);
+    let m = GPtr::<u8>::from(vehicle.matrix().read());
     let (fx, fy, fz): (X87, f32, f32) = if m.is_null() {
         let h = ld(this, 0x10);
         (h.fsin().fchs(), h.fcos().to_f32(), 0.0)
     } else {
-        (ld(m, 0x10), rd::<f32>(m, 0x14), rd::<f32>(m, 0x18))
+        (ld(m, 0x10), MatrixLink::from(m).forward().y().read(), MatrixLink::from(m).forward().z().read())
     };
     let k = f32::from_bits(0x3D4C_CCCD);
     let oz = x(fz).fmul_m(k).to_f32();
@@ -353,10 +355,10 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
         return;
     }
     let facing = x(facing).fsqrt().to_f32();
-    let sub6 = rd::<u32>(this, 0x594) == 6 && rd::<u16>(this, 0x22) != 0x1C1;
+    let sub6 = rd::<u32>(this, 0x594) == 6 && vehicle.model_index().read() != 0x1C1;
     let th = if sub6 { c(0x3F59_999A) } else { c(0x3F66_6666) };
     let angle = facing.to_bits();
-    let bright = HandlingData::from(rd::<GPtr<u8>>(this, 0x384)).handling_flags().read().contains(HandlingFlags::HALOGEN_LIGHTS);
+    let bright = HandlingData::from(vehicle.handling_data().read()).handling_flags().read().contains(HandlingFlags::HALOGEN_LIGHTS);
     let range = || x(LOD_DIST_MULTIPLIER.get()).fmul_m(ONE_HUNDRED_FIFTY.get()).to_f32().to_bits();
     let (id_far, id_glow) = if right { (6u32, 2u32) } else { (7, 3) };
     if !le(x(facing), th) && !ge(x(dist), c(0x4220_0000)) {

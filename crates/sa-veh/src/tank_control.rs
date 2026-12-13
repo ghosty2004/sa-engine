@@ -17,7 +17,7 @@ use sa_math::vector::CVector;
 use sa_math::x87::X87;
 use sa_world::world::common::entity_pos;
 
-use crate::common::{f32_of, rd, wr, x, xi};
+use crate::common::{f32_of, x, xi};
 use crate::mvpd_v1::read_vec;
 
 use crate::bindings::get_car_gun_left_right;
@@ -67,13 +67,14 @@ fn rc_tiger(this: Automobile) {
 /// |xy|) + 15 degrees` (stored f32); each moves by at most `timeStep * 0.015` / `timeStep * 0.005`
 /// and takes the target when within that step.
 fn follow_camera(this: GPtr<u8>, cam: usize) {
+    let automobile = Automobile::from(this);
     let mut front = read_vec(GPtr::from_addr(cam + 0xB6_F32C));
     let mut out = CVector::default();
-    let fd = read_vec(multiply3x3_vm(vp(&mut out), vp(&mut front), rd::<GPtr<u8>>(this, 0x14)));
+    let fd = read_vec(multiply3x3_vm(vp(&mut out), vp(&mut front), GPtr::<u8>::from(automobile.matrix().read())));
     let mut v = x(fd.x).fchs().fpatan(x(fd.y));
     let m2d = x(fd.x).fmul_m(fd.x).fadd(x(fd.y).fmul_m(fd.y)).fsqrt();
     let hf = f32_of(x(fd.z).fpatan(m2d).fadd_m(gf(0x87_1068)));
-    let f = || rd::<f32>(this, 0x94C);
+    let f = || automobile.doom_vertical_rotation().read();
     // `fcompp; test ah, 0x41; jne`: above f + pi wraps down; else below f - pi (`test ah, 5; jp`) wraps up
     if gt(v, x(f()).fadd_m(gf(PI))) {
         v = v.fsub_m(gf(TWO_PI));
@@ -89,15 +90,15 @@ fn follow_camera(this: GPtr<u8>, cam: usize) {
     } else {
         v
     };
-    wr::<f32>(this, 0x94C, f32_of(nv));
-    let hd = x(hf).fsub_m(rd::<f32>(this, 0x950));
+    automobile.doom_vertical_rotation().write(f32_of(nv));
+    let hd = x(hf).fsub_m(automobile.doom_horizontal_rotation().read());
     let t2 = f32_of(x(gf(TIME_STEP)).fmul_m(gf(0x87_1070)));
     if gt(hd, x(t2)) {
-        wr::<f32>(this, 0x950, f32_of(x(t2).fadd_m(rd::<f32>(this, 0x950))));
+        automobile.doom_horizontal_rotation().write(f32_of(x(t2).fadd_m(automobile.doom_horizontal_rotation().read())));
     } else if lt(hd, x(t2).fchs()) {
-        wr::<f32>(this, 0x950, f32_of(x(rd::<f32>(this, 0x950)).fsub_m(t2)));
+        automobile.doom_horizontal_rotation().write(f32_of(x(automobile.doom_horizontal_rotation().read()).fsub_m(t2)));
     } else {
-        wr::<f32>(this, 0x950, hf);
+        automobile.doom_horizontal_rotation().write(hf);
     }
 }
 

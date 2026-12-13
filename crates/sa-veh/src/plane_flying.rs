@@ -115,7 +115,8 @@ const AILERON: Surface =
     Surface { field: 0x990, hi: 0x8D_3428, hi2: 0x8D_3424, ten: 0x8D_3420, rounded_damp: false, site: 0x6C_BD37, site2: 0x6C_BDA5 };
 
 fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
-    if rd::<u8>(this, 0x42B) & 0x40 != 0 {
+    let plane = Plane::from(this);
+    if plane.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) {
         return;
     }
     if le_or_nan(x(sf), x(f32::from_bits(0x3E99_999A))) && rand_at(0x6C_BE43) & 7 != 0 {
@@ -127,7 +128,7 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
     let dy = x(rd::<f32>(vp_, 4)).fsub_m(rd::<f32>(cam, 4));
     let dz = x(rd::<f32>(vp_, 8)).fsub_m(rd::<f32>(cam, 8));
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-    if !lt(d2, x(6400.0)) && rd::<u8>(this, 0x36) & 0xF8 != 0 {
+    if !lt(d2, x(6400.0)) && plane.info().status().get() != 0 {
         return;
     }
     let node = rd::<GPtr<u8>>(this, 0x648 + comp as isize * 4);
@@ -136,7 +137,7 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
     }
     let mut np = [rd::<f32>(node, 0x40), rd::<f32>(node, 0x44), rd::<f32>(node, 0x48)];
     let mut tmp = [0f32; 3];
-    let r = matrix_mul_vec(vp(&mut tmp), rd::<GPtr<u8>>(this, 0x14), vp(&mut np));
+    let r = matrix_mul_vec(vp(&mut tmp), GPtr::<u8>::from(plane.matrix().read()), vp(&mut np));
     let mut p = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
     let mut mult = [0u32; 7];
     let mp: GPtr<u8> = GPtr::from_raw(mult.as_mut_ptr()).cast();
@@ -144,9 +145,9 @@ fn smoke_puff(this: GPtr<u8>, comp: u32, smoke: f32, sf: f32) {
     let q = f32::from_bits(0x3E80_0000);
     let k50 = 50.0f32;
     let mut vel = [
-        f32_of(x(rd::<f32>(this, 0x44)).fmul_m(q).fmul_m(k50)),
-        f32_of(x(rd::<f32>(this, 0x48)).fmul_m(q).fmul_m(k50)),
-        f32_of(x(f32_of(x(rd::<f32>(this, 0x4C)).fmul_m(q))).fmul_m(k50)),
+        f32_of(x(plane.move_speed().x().read()).fmul_m(q).fmul_m(k50)),
+        f32_of(x(plane.move_speed().y().read()).fmul_m(q).fmul_m(k50)),
+        f32_of(x(f32_of(x(plane.move_speed().z().read()).fmul_m(q))).fmul_m(k50)),
     ];
     for (i, site) in [0x6C_BF80u32, 0x6C_BFA7, 0x6C_BFCE].into_iter().enumerate() {
         let j = rand01(site).fmul_m(ZERO_POINT_20000005.get()).fadd_m(NINE_TENTHS.get());
@@ -669,19 +670,20 @@ impl Plane {
 }
 
 fn hydra(this: GPtr<u8>) {
-    let ang = xi(i32::from(rd::<u16>(this, 0x86C))).fmul_m(k::HALF_PI).fdiv(xi(i32::from(g::<i16>(0x8D_33C4).read())));
+    let plane = Plane::from(this);
+    let ang = xi(i32::from(plane.misc_component_angle().read())).fmul_m(k::HALF_PI).fdiv(xi(i32::from(g::<i16>(0x8D_33C4).read())));
     let a = f32_of(ang);
-    set_component_rotation(this, rd::<GPtr<u8>>(this, 0x660), 0, a, 1);
-    set_component_rotation(this, rd::<GPtr<u8>>(this, 0x654), 0, a, 1);
+    set_component_rotation(this, GPtr::<u8>::from(plane.car_nodes().at(6).read()), 0, a, 1);
+    set_component_rotation(this, GPtr::<u8>::from(plane.car_nodes().at(3).read()), 0, a, 1);
     let kill_dust = || {
-        let d = rd::<GPtr<u8>>(this, 0x580);
+        let d = plane.dust_particle().read();
         if !d.is_null() {
             fx_kill(d);
             wr::<u32>(this, 0x580, 0);
             wr::<u32>(this, 0x984, 0);
         }
     };
-    if rd::<u8>(this, 0x428) & 0x10 == 0 {
+    if !plane.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) {
         for j in 0..4isize {
             let f = rd::<GPtr<u8>>(this, 0x9E8 + j * 4);
             if !f.is_null() {
@@ -692,17 +694,17 @@ fn hydra(this: GPtr<u8>) {
         kill_dust();
         return;
     }
-    let t = f32_of(x(rd::<f32>(this, 0x994)).fadd_m(ONE.get()).fmul_m(0.5));
-    if i32::from(rd::<u16>(this, 0x86C)) >= i32::from(g::<i16>(0x8D_33C8).read()) {
+    let t = f32_of(x(plane.acceleration_break_status().read()).fadd_m(ONE.get()).fmul_m(0.5));
+    if i32::from(plane.misc_component_angle().read()) >= i32::from(g::<i16>(0x8D_33C8).read()) {
         do_heli_dust_effect(this, t, 2.0);
     } else {
         kill_dust();
     }
-    let f6 = rd::<GPtr<u8>>(this, 0x660).byte_add(0x10);
-    let f3 = rd::<GPtr<u8>>(this, 0x654).byte_add(0x10);
+    let f6 = GPtr::<u8>::from(plane.car_nodes().at(6).read()).byte_add(0x10);
+    let f3 = GPtr::<u8>::from(plane.car_nodes().at(3).read()).byte_add(0x10);
     let mut v: [f32; 3];
     for j in 0..4isize {
-        let rw = rd::<GPtr<u8>>(this, 0x18);
+        let rw = plane.rw_object().read();
         if rw.is_null() {
             continue;
         }
@@ -734,7 +736,7 @@ fn hydra(this: GPtr<u8>) {
         v = o.map(f32::from_bits);
         let mut tmp_b = [0u32; 0x12];
         let tmp = buf(&mut tmp_b);
-        matrix_mul(tmp, rd::<GPtr<u8>>(this, 0x14), frame);
+        matrix_mul(tmp, GPtr::<u8>::from(plane.matrix().read()), frame);
         fx_system_set_matrix(rd::<GPtr<u8>>(this, slot), tmp);
         fx_set_offset_pos(rd::<GPtr<u8>>(this, slot), vp(&mut v));
         fx_set_const_time(rd::<GPtr<u8>>(this, slot), 1, t);
@@ -743,11 +745,12 @@ fn hydra(this: GPtr<u8>) {
 }
 
 fn vortex(this: GPtr<u8>, mi: GPtr<u8>, mat: GPtr<u8>, n23: GPtr<u8>) {
+    let plane = Plane::from(this);
     let cd = rd::<GPtr<u8>>(entity_get_col_model(this), 0x2C);
     let mut out = [0f32; 3];
     get_wheel_posn(mi, 0, vp(&mut out), 0);
     matrix_attach(mat, n23.byte_add(0x10), 0);
-    let mm = rd::<GPtr<u8>>(this, 0x14);
+    let mm = GPtr::<u8>::from(plane.matrix().read());
     let lim = gf(0x8D_3414);
     let two = gf(0x8D_3418);
     wr::<f32>(mat, 0x24, clamp_tilt(dot_speed(this.into(), mm.byte_add(0x10)).fmul_m(two), lim));

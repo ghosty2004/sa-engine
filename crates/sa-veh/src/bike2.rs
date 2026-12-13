@@ -50,6 +50,7 @@ pub use sa_world::bindings::anim_blend_animation as blend_animation;
 pub use crate::bindings::bike_calculate_lean_matrix as calculate_lean_matrix_call;
 pub use sa_world::bindings::matrix_copy_ctor;
 pub use crate::bindings::process_rider_anims;
+use sa_world::views::VehicleFlags;
 orig! {
     pub fn bike_destructor_call(bk: GPtr<u8>) = thiscall 0x6B57A0 => destructor;
     pub fn bmx_destructor_call(bk: GPtr<u8>) = thiscall 0x6BF9D0 => crate::views::Bike::bmx_destructor_port;
@@ -511,7 +512,7 @@ impl Bike {
         self.gas_pedal().write(0.0);
         let pd = rd::<GPtr<u8>>(find_player_ped(-1), 0x480);
         wr::<u32>(pd, 0x1C, 0);
-        if rd::<u8>(self.into(), 0x428) & 0x20 != 0 {
+        if self.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
             return;
         }
         let one = ONE.get();
