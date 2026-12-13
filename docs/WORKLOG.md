@@ -5622,3 +5622,18 @@
   nothing across checkouts (workspace crates miss).
 - Verified: writer-gate GATE_FULL=1 0 failures; verify-all vshared1 (lanes 1-2) IDENTICAL 13/13 (save-load: only the
   SAVE-1 stack-residue bytes differ in the save files).
+
+## 2026-12-13 — Native single-player check without gta_sa.exe; native save / load fixed
+
+- tools/e2e/native_sp.py runs sa-game --image builtin in a view of the install without gta_sa.exe (offscreen, fixed
+  step, two at a time) over six frontier.sh scenarios, each checked from memory dumps and the documents folder:
+  newgame (intro, cutscenes, drop-off), cities (LS, car teleported to SF and LV, Angel Pine), enex (Binco in / out),
+  saveload (save slot 1, load from the pause menu), loadgame (a save the original wrote), mission (the marker at CJ's
+  house: mission flag and two cutscenes). frontier.sh takes GAME_DIR.
+- Fixed: natively fopen returned the file table handle as the FILE*; CFileMgr::GetErrorReadWrite 0x538A50 reads
+  `_flag`, so every native save and load crashed. sa-game now hands out an MSVC FILE record per stream whose EOF /
+  error bits follow the file table.
+- Verified: native_sp.py 6/6 PASS in 175 s; writer gate 0 failures (the Windows hook DLL's inputs are unchanged, so
+  verify-all is unaffected).
+- Open: whitish squares in the outdoor cemetery cutscene with heat haze 1.0 (probably CPostEffects::HeatHazeFX, not
+  yet compared with the original); documents-folder names created in lower case; the browser part is next.
