@@ -9,8 +9,9 @@ use sa_core::hook;
 
 use crate::common::*;
 use crate::views::{Event, EventAcquaintancePedHate, EventAttractor, EventBuildingCollision, EventGroupEvent, EventInAir, EventLeanOnVehicle, EventObjectCollision, EventPedCollisionWithPed, EventPedCollisionWithPlayer, EventPlayerCommandToGroupAttack, EventPotentialWalkIntoPed, EventPotentialWalkIntoVehicle, EventSeenCop, EventVehicleDamage, TaskComplexBeInCouple, TaskComplexEnterCarAsDriver, TaskComplexEvasiveStep, TaskComplexGangFollower, TaskComplexGoToAttractor, TaskComplexInAirAndLand, TaskComplexLeaveCar, TaskComplexObserveTrafficLights, TaskComplexObserveTrafficLightsAndAchieveHeading, TaskComplexPartnerChat, TaskComplexPartnerDeal, TaskComplexPlayHandSignalAnim, TaskComplexSequence, TaskComplexWalkRoundObject, TaskComplexWander, TaskComplexWanderGang, TaskGangHasslePed, TaskGoToVehicleAndLean, TaskSimpleCarDriveTimed, TaskSimpleCarSetPedOut, TaskSimpleEvasiveStep, TaskSimpleHoldEntity, TaskSimpleInAir, TaskSimpleLand, TaskSimpleNone, TaskSimplePause, TaskSimplePlayHandSignalAnim, TaskSimpleRunAnim, TaskSimpleRunNamedAnim, TaskSimpleStandStill};
-use sa_core::view::View;
 use crate::views::EventSoundQuiet;
+use crate::views::TaskComplex;
+use crate::views::EventAcquaintancePed;
 
 #[hook]
 impl Event {
@@ -25,7 +26,8 @@ impl Event {
 /// Not hookable: the body up to its `ret` is shorter than the 5-byte patch.
 #[sa_core::native(addr = 0x420F10, conv = thiscall, name = "CEventAcquaintancePed::GetSourceEntity")]
 pub fn event_acquaintance_ped_get_source_entity_420f10(this: GPtr<u8>) -> u32 {
-    rd::<u32>(this, 0x14)
+    let event_acquaintance_ped = EventAcquaintancePed::from(this);
+    event_acquaintance_ped.acquaintance_ped().bits().read()
 }
 
 /// `CEventAcquaintancePedHate::GetEventType` (0x420F40): `mov eax, 0x24; ret` -> 36.
@@ -48,7 +50,8 @@ impl EventAcquaintancePedHate {
 /// Not hookable: the body up to its `ret` is shorter than the 5-byte patch.
 #[sa_core::native(addr = 0x421190, conv = thiscall, name = "CTaskComplex::GetSubTask")]
 pub fn task_complex_get_sub_task_421190(this: GPtr<u8>) -> u32 {
-    rd::<u32>(this, 0x8)
+    let task_complex = TaskComplex::from(this);
+    task_complex.sub_task().bits().read()
 }
 
 /// `CTaskComplex::IsSimple` (0x4211A0): `xor al, al; ret` -> false (AL).
@@ -297,7 +300,8 @@ pub fn event_potential_walk_into_ped_get_life_time_4ae770(_this: GPtr<u8>) -> u3
 /// Not hookable: the body up to its `ret` is shorter than the 5-byte patch.
 #[sa_core::native(addr = 0x4AE780, conv = thiscall, name = "CEventPotentialWalkIntoPed::GetSourceEntity")]
 pub fn event_potential_walk_into_ped_get_source_entity_4ae780(this: GPtr<u8>) -> u32 {
-    rd::<u32>(this, 0x20)
+    let event_potential_walk_into_ped = EventPotentialWalkIntoPed::from(this);
+    event_potential_walk_into_ped.ped().bits().read()
 }
 
 #[hook]
@@ -402,7 +406,8 @@ pub fn event_sound_quiet_get_event_type_5dea60(_this: GPtr<u8>) -> u32 {
 /// Not hookable: the body up to its `ret` is shorter than the 5-byte patch.
 #[sa_core::native(addr = 0x5DEA80, conv = thiscall, name = "CEventSoundQuiet::GetSourceEntity")]
 pub fn event_sound_quiet_get_source_entity_5dea80(this: GPtr<u8>) -> u32 {
-    rd::<u32>(this, 0x14)
+    let event_sound_quiet = EventSoundQuiet::from(this);
+    event_sound_quiet.entity().bits().read()
 }
 
 /// `CEventSoundQuiet::GetLocalSoundLevel` (0x5DEA90): `fld dword ptr [ecx + 0x18]; ret` (ST0).
@@ -641,7 +646,7 @@ impl TaskComplexEvasiveStep {
     /// `CTaskComplexEvasiveStep::ControlSubTask` (0x653550): `mov eax, dword ptr [ecx + 8]; ret 4`.
     #[hook(addr = 0x653550, conv = thiscall, name = "CTaskComplexEvasiveStep::ControlSubTask", expect = "8B 41 08 C2 04 00")]
     pub fn control_sub_task(self, _a0: u32) -> u32 {
-        rd::<u32>(self.ptr(), 0x8)
+        self.sub_task().bits().read()
     }
 }
 
@@ -707,7 +712,7 @@ impl TaskComplexGoToAttractor {
     /// `CTaskComplexGoToAttractor::ControlSubTask` (0x66B710): `mov eax, dword ptr [ecx + 8]; ret 4`.
     #[hook(addr = 0x66B710, conv = thiscall, name = "CTaskComplexGoToAttractor::ControlSubTask", expect = "8B 41 08 C2 04 00")]
     pub fn control_sub_task(self, _a0: u32) -> u32 {
-        rd::<u32>(self.ptr(), 0x8)
+        self.sub_task().bits().read()
     }
 }
 

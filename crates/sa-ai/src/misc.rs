@@ -396,7 +396,7 @@ pub fn ped_groups_get_group_id_5f7ee0(group: u32) -> i32 {
 /// member slots of group 0 (0xC0992C..=0xC09948) is `ped`.
 #[hook(addr = 0x5F7F10, conv = cdecl, name = "CPedGroups::IsInPlayersGroup", expect = "8B 4C 24 04 8B 81 80 04 00 00")]
 pub fn ped_groups_is_in_players_group_5f7f10(ped: Ped) -> u8 {
-    if rd::<u32>(ped.ptr(), 0x480) != 0 {
+    if ped.player_data().bits().read() != 0 {
         return 0;
     }
     let p = ped.ptr().addr() as u32;
@@ -967,7 +967,7 @@ pub fn vehicle_scanner_scan_for_vehicles_in_range_5ffe60(this: GPtr<u8>, ped: Pe
     if ped_is_alive(ped.into()) as u8 == 0 {
         return;
     }
-    if rd::<u32>(ped.ptr(), 0x58C) == 0 || ped.ped_flags().read().bits() & 0x100 == 0 {
+    if ped.vehicle().bits().read() == 0 || ped.ped_flags().read().bits() & 0x100 == 0 {
         entity_scanner_scan_in_range(this, 0, ped.into());
         return;
     }
@@ -1305,7 +1305,7 @@ pub fn interesting_events_ctor_6023a0(this: GPtr<u8>) -> GPtr<u8> {
     interesting_events.flags().write(InterestingEventsFlags::from_bits_retain((interesting_events.flags().read().bits() & 0xFE) | 0xE));
     interesting_events.interesting_event().write(-1);
     interesting_events.last_scan_time_update().write(0);
-    wr::<u32>(this, 0x138, 0x41F0_0000);
+    interesting_events.radius().write(30.0);
     interesting_events.current_frame_counter().write(g::<u32>(0xB7CB4C).read().wrapping_sub(1));
     for i in 0..8 {
         for k in 0..3 {

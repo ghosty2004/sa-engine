@@ -212,7 +212,7 @@ impl Marker3d {
     /// `C3dMarker::C3dMarker()` (0x720F60, thiscall): attach matrix and owns flag 0; returns `this`.
     #[hook(addr = 0x720F60, conv = thiscall, name = "C3dMarker::C3dMarker", expect = "8B C1 33 C9 89 48 40")]
     pub fn constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x40, 0);
+        self.mat().attach_matrix().clear();
         wr::<u32>(self.into(), 0x44, 0);
         self.into()
     }
@@ -268,22 +268,22 @@ impl Marker3d {
         wr::<u32>(geom, 8, rd::<u32>(geom, 8) | 0x40);
         self.atomic().write(atomic.into());
         matrix_attach(self.into(), rd::<GPtr<u8>>(atomic, 4).byte_add(0x10), 0);
-        wr::<u32>(self.into(), 0x4C, rd::<GPtr<u32>>(geom, 0x20).read());
-        wr::<u32>(self.into(), 0x6C, size);
-        wr::<u32>(self.into(), 0x68, size);
+        self.material().bits().write(rd::<GPtr<u32>>(geom, 0x20).read());
+        self.size().bits().write(size);
+        self.std_size().bits().write(size);
         self.color().r().write(r as u8);
         self.color().g().write(gg as u8);
         self.color().b().write(b as u8);
         self.color().a().write(a as u8);
         self.pulse_period().write(pulse_period as u16);
-        wr::<u32>(self.into(), 0x64, pulse_fraction);
+        self.pulse_fraction().bits().write(pulse_fraction);
         self.rotate_rate().write((rotate_rate as u16) as i16);
         self.start_time().write(g::<u32>(TIME_MS).read());
-        wr::<u32>(self.into(), 0x90, 0);
-        wr::<u32>(self.into(), 0x94, 0);
+        self.last_position().x().write(0.0);
+        self.last_position().y().write(0.0);
         self.type_().write(ty);
-        wr::<u32>(self.into(), 0x8C, 0x477F_FF00);
-        wr::<u32>(self.into(), 0x98, 0);
+        self.roof_height().write(65535.0);
+        self.last_position().z().write(0.0);
         self.on_screen_test_time().write(g::<u32>(TIME_MS).read());
         u8::from(!self.atomic().read().is_none())
     }
@@ -307,7 +307,7 @@ impl Marker3d {
     #[hook(addr = 0x724E10, conv = thiscall, name = "C3dMarker::SetZCoordinateIfNotUpToDate", expect = "56 8B F1 D9 46 30")]
     pub fn set_z_coordinate_if_not_up_to_date(self, z: u32) {
         if !z_up_to_date(self.into()) {
-            wr::<u32>(self.into(), 0x38, z);
+            self.mat().pos().z().bits().write(z);
         }
     }
 }
@@ -335,8 +335,8 @@ impl Marker3d {
         let z1 = f32_of(x(self.mat().pos().z().read()).fadd_m(k(K_ONE)));
         let mut found = 0u32;
         let gz = X87::from_f64_exact(find_ground_z_for_3d_coord_st0(
-            f32::from_bits(rd::<u32>(self.into(), 0x30)),
-            f32::from_bits(rd::<u32>(self.into(), 0x34)),
+            f32::from_bits(self.mat().pos().x().bits().read()),
+            f32::from_bits(self.mat().pos().y().bits().read()),
             z1,
             GPtr::from_raw(&mut found).cast(),
             GPtr::NULL,
@@ -820,7 +820,7 @@ impl Marker3d {
     /// destroyed (`~CMatrix`); the SEH frame is not reproduced (the callees do not throw).
     #[hook(addr = 0x7223D0, conv = thiscall, name = "C3dMarker::Render", expect = "64 A1 00 00 00 00")]
     pub fn render(self) {
-        if rd::<u32>(self.into(), 0x48) == 0 {
+        if !self.atomic().is_some() {
             return;
         }
         rw_render_state_set(0x14, if self.type_().read() == 1 { 1 } else { 2 });
@@ -836,7 +836,7 @@ impl Marker3d {
             let n = self.ptr().byte_add(0x78);
             // `fcomp 0.0` + `test ah, 0x44` + `jp`: taken unless equal
             let is_zero = |v: f32| !jp(x(v), x(0.0), 0x44);
-            if !(is_zero(self.normal().x().read()) && is_zero(self.normal().y().read()) && rd::<u32>(self.into(), 0x80) == K_ONE) {
+            if !(is_zero(self.normal().x().read()) && is_zero(self.normal().y().read()) && self.normal().z().bits().read() == K_ONE) {
                 let mut up = [0u32, 0, K_ONE];
                 let mut tmp = [0u32; 3];
                 let tp = GPtr::<u8>::from_raw(tmp.as_mut_ptr().cast());
@@ -857,7 +857,7 @@ impl Marker3d {
             matrix_mul_assign(mp, rp);
             matrix_dtor(rp);
         }
-        matrix_scale(mp, rd::<u32>(self.into(), 0x6C));
+        matrix_scale(mp, self.size().bits().read());
         if self.type_().read() == 2 {
             matrix_scale_xyz(mp, f32::from_bits(K_ONE), f32::from_bits(K_ONE), f32::from_bits(0x41A0_0000));
         }
@@ -873,7 +873,7 @@ impl Marker3d {
         }
         LAST_MARKER_ALPHA.set(self.color().a().read());
         wr::<u32>(self.material().read().into(), 4, rd::<u32>(self.into(), 0x58));
-        set_bright_marker_colours(rd::<u32>(self.into(), 0x70));
+        set_bright_marker_colours(self.brightness().bits().read());
         rw_render_state_set(8, 0);
         if self.type_().read() == 3 {
             rw_render_state_set(0x14, 1);
@@ -917,11 +917,11 @@ pub fn direction_arrows_draw() {
             saved = true;
         }
         let clump = GPtr::<u8>::from_addr(g::<u32>(0xC7C6F0).read() as usize);
-        let mut pos = [rd::<u32>(e.into(), 4), rd::<u32>(e.into(), 8), rd::<u32>(e.into(), 0xC)];
+        let mut pos = [e.placement().posn().x().bits().read(), e.placement().posn().y().bits().read(), e.placement().posn().z().bits().read()];
         let frame = rd::<GPtr<u8>>(clump, 4);
         rw_frame_set_identity(frame);
         rw_frame_translate(frame, GPtr::from_raw(pos.as_mut_ptr().cast()), 0);
-        let mut dir = [rd::<u32>(e.into(), 0x14), rd::<u32>(e.into(), 0x18), e.flags().read().bits()];
+        let mut dir = [e.matrix().bits().read(), e.rw_object().bits().read(), e.flags().read().bits()];
         let dp = GPtr::<u8>::from_raw(dir.as_mut_ptr().cast());
         let mut fm = [0u32; 0x12];
         let fmp = GPtr::<u8>::from_raw(fm.as_mut_ptr().cast());
@@ -980,8 +980,8 @@ pub fn direction_arrows_draw() {
         rw_frame_update_objects(frame);
         let c = USER_MARKER_COLOUR.ptr().cast::<u8>();
         c.write(rd::<u32>(e.into(), 0x20) as u8);
-        c.wrapping_index(1).write(rd::<u32>(e.into(), 0x24) as u8);
-        c.wrapping_index(2).write(rd::<u32>(e.into(), 0x28) as u8);
+        c.wrapping_index(1).write(e.references().bits().read() as u8);
+        c.wrapping_index(2).write(e.streaming_link().bits().read() as u8);
         c.wrapping_index(3).write(rd::<u32>(e.into(), 0x2C) as u8);
         rp_clump_for_all_atomics(clump, USER_MARKER_ATOMIC_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
         rp_clump_render(clump);
@@ -1092,7 +1092,7 @@ pub fn user_3d_marker_delete_all() {
 #[hook(addr = 0x7210D0, conv = cdecl, name = "C3dMarkers::User3dMarkerAtomicCB", expect = "8B 44 24 04 8B 48 18")]
 pub fn user_3d_marker_atomic_cb(atomic: GPtr<u8>, _data: u32) -> GPtr<u8> {
     let rp_atomic = RpAtomic::from(atomic);
-    let mat = rd::<GPtr<u8>>(rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x20), 0);
+    let mat = rd::<GPtr<u8>>(rp_atomic.geometry().get().material_list().materials().read(), 0);
     wr::<u32>(mat, 4, USER_MARKER_COLOUR.get());
     GPtr::NULL
 }
@@ -1139,9 +1139,9 @@ pub fn direction_arrow_set(px: u32, py: u32, pz: u32, size: u32, r: u32, gg: u32
         return;
     };
     let e = Entity::from(arrow(i));
-    wr::<u32>(e.into(), 4, px);
+    e.placement().posn().x().bits().write(px);
     e.placement().posn().z().write(f32_of(x(f32::from_bits(pz)).fadd_m(k(K_THREE))));
-    wr::<u32>(e.into(), 8, py);
+    e.placement().posn().y().bits().write(py);
     for (o, v) in [(0x10, size), (0x14, dx), (0x18, dy), (0x1C, dz), (0x20, r), (0x24, gg), (0x28, b), (0x2C, a)] {
         wr::<u32>(e.into(), o, v);
     }

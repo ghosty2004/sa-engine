@@ -12,6 +12,7 @@ use crate::common::*;
 use sa_core::rdata;
 use sa_core::timer::TIME_MS;
 use crate::views::Task;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `CVehicleAnimGroupData::m_vehicleAnimGroups` (0x94 bytes each)
 const VEH_ANIM_GROUPS: u32 = 0xC1CDC0;
@@ -76,8 +77,8 @@ impl TaskSimplePickUpBike {
            route = "L2", hazards = "heap-writes", recs = "car-ai")]
     pub fn start_anim(self, ped: Ped) {
         let door = self.target_door().read() as u32;
-        let veh = self.veh().get().ptr();
-        let rz = x(rd::<f32>(rd::<GPtr<u8>>(veh, 0x14), 8)).fcom(x(rdata::ZERO.get()));
+        let veh = self.veh().get();
+        let rz = x(rd::<f32>(GPtr::<u8>::from(veh.matrix().read()), 8)).fcom(x(rdata::ZERO.get()));
         let anim = if door == 0xA || door == 0xB {
             if rz.test_any(0x41) { 0x161 } else { 0x15F }
         } else if rz.test_parity(0x05) {
@@ -85,10 +86,10 @@ impl TaskSimplePickUpBike {
         } else {
             0x160
         };
-        let id = u32::from(rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE));
+        let id = u32::from(rd::<u8>(veh.handling_data().read(), 0xDE));
         let ag: GPtr<u8> = GPtr::from_addr(id.wrapping_mul(0x94).wrapping_add(VEH_ANIM_GROUPS) as usize);
         let group = veh_anim_group_get_group(ag, anim as i32) as u32;
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, anim, f32::from_bits(0x4100_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4100_0000));
         self.anim().write(a.into());
         assoc_set_finish_callback(a, PICK_UP_BIKE_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -114,8 +115,8 @@ impl TaskSimplePickUpBike {
         if a.is_null() {
             return 0;
         }
-        let id = rd::<u16>(a, 0x2C);
-        if (0x15F..=0x162).contains(&id) && !x(rd::<f32>(a, 0x20)).fcom(x(g::<f32>(0x86F0DC).read())).test_any(0x41) {
+        let id = AnimBlendAssociation::from(a).anim_id().read() as u16;
+        if (0x15F..=0x162).contains(&id) && !x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(g::<f32>(0x86F0DC).read())).test_any(0x41) {
             wr::<u8>(veh, 0x614, fl | 8);
         }
         0
@@ -150,7 +151,7 @@ impl TaskComplexGotoDoorAndOpen {
             }
             return 0;
         }
-        rd::<u32>(self.ptr(), 8)
+        self.sub_task().bits().read()
     }
 }
 
@@ -187,12 +188,12 @@ impl TaskSimpleSwim {
            route = "L2", hazards = "ax-al-return,heap-writes", recs = "air-water")]
     pub fn make_abortable(self, ped: Ped, priority: i32, event: GPtr<u8>) -> u8 {
         if priority == 2 {
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
+            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
             ped.move_state().write(1);
             ped.swimming_move_state().write(1);
             let anim = rd::<u32>(self.ptr(), 0xC);
             if anim != 0xBF {
-                let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), anim);
+                let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), anim);
                 if !a.is_null() {
                     wr::<f32>(a, 0x1C, -1000.0);
                 }
@@ -248,10 +249,10 @@ impl TaskSimpleCarJumpOut {
         self.finished_anim().write(false);
         self.anim().write(None);
         wr::<GPtr<u8>>(self.ptr(), 0x10, veh);
-        wr::<u32>(self.ptr(), 0x14, 0);
+        self.initial_veh_speed().write(0.0);
         self.door_flags_to_clear().write(0);
         self.num_getting_in_to_clear().write(0);
-        wr::<u32>(self.ptr(), 0x20, lineup);
+        self.line_up_task().bits().write(lineup);
         if !veh.is_null() {
             entity_register_reference(veh.into(), self.veh().ptr());
             let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
@@ -318,22 +319,22 @@ impl TaskSimpleIkLookAt {
             self.target_entity_existed().write(false);
         }
         wr::<u32>(self.ptr(), 0x2C, bone);
-        wr::<u32>(self.ptr(), 0x30, ox);
-        wr::<u32>(self.ptr(), 0x34, oy);
-        wr::<u32>(self.ptr(), 0x38, oz);
+        self.offset_pos().x().bits().write(ox);
+        self.offset_pos().y().bits().write(oy);
+        self.offset_pos().z().bits().write(oz);
         self.use_torso().write_raw(b as u8);
         self.duration().write(time as i32);
-        wr::<u32>(self.ptr(), 0x3C, speed);
+        self.speed().bits().write(speed);
         self.blend_duration().write(blend as i32);
         let now = TIME_MS.get();
         self.end_time().write((time.wrapping_add(now)) as i32);
-        wr::<u32>(self.ptr(), 0x4C, 0x3F80_0000);
+        self.target_blend().write(1.0);
         self.target_time().write((now.wrapping_add(blend)) as i32);
         self.is_blending_out().write(0);
         let chain: GPtr<u8> = self.ik_chain().read().into();
         if !chain.is_null() {
             ik_chain_update_entity(chain, rd::<u32>(slot, 0));
-            let (x0, y0, z0) = (rd::<u32>(self.ptr(), 0x30), rd::<u32>(self.ptr(), 0x34), rd::<u32>(self.ptr(), 0x38));
+            let (x0, y0, z0) = (self.offset_pos().x().bits().read(), self.offset_pos().y().bits().read(), self.offset_pos().z().bits().read());
             ik_chain_update_offset(self.ik_chain().read().into(), rd::<u32>(self.ptr(), 0x2C), x0, y0, z0);
             ik_chain_update_target(self.ik_chain().read().into(), 1);
         }
@@ -365,20 +366,20 @@ impl TaskSimpleIkPointArm {
             self.target_entity_existed().write(false);
         }
         wr::<u32>(self.ptr(), 0x2C, bone);
-        wr::<u32>(self.ptr(), 0x30, ox);
-        wr::<u32>(self.ptr(), 0x34, oy);
-        wr::<u32>(self.ptr(), 0x38, oz);
-        wr::<u32>(self.ptr(), 0x3C, speed);
+        self.offset_pos().x().bits().write(ox);
+        self.offset_pos().y().bits().write(oy);
+        self.offset_pos().z().bits().write(oz);
+        self.speed().bits().write(speed);
         self.blend_duration().write(blend as i32);
         let now = TIME_MS.get();
         self.end_time().write((now.wrapping_add(0xF423F)) as i32);
-        wr::<u32>(self.ptr(), 0x4C, 0x3F80_0000);
+        self.target_blend().write(1.0);
         self.target_time().write((now.wrapping_add(blend)) as i32);
         self.is_blending_out().write(0);
         let chain: GPtr<u8> = self.ik_chain().read().into();
         if !chain.is_null() {
             ik_chain_update_entity(chain, rd::<u32>(slot, 0));
-            let (x0, y0, z0) = (rd::<u32>(self.ptr(), 0x30), rd::<u32>(self.ptr(), 0x34), rd::<u32>(self.ptr(), 0x38));
+            let (x0, y0, z0) = (self.offset_pos().x().bits().read(), self.offset_pos().y().bits().read(), self.offset_pos().z().bits().read());
             ik_chain_update_offset(self.ik_chain().read().into(), rd::<u32>(self.ptr(), 0x2C), x0, y0, z0);
             ik_chain_update_target(self.ik_chain().read().into(), 1);
         }
@@ -417,7 +418,7 @@ impl TaskComplexInWater {
         }
         if ped.created_by().read() == 2 && !intel_find_task_by_type(ped.intelligence().read(), 0x384).is_null() {
             let src = intel_find_task_by_type(ped.intelligence().read(), 0x384).byte_add(0xC);
-            let mut v = [Task::from(src).vtable().read(), rd::<u32>(src, 4), rd::<u32>(src, 8)];
+            let mut v = [Task::from(src).vtable().read(), Task::from(src).parent().bits().read(), rd::<u32>(src, 8)];
             let t = task_new(0x64);
             if t.is_null() {
                 return t;

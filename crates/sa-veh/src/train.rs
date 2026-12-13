@@ -77,7 +77,7 @@ impl Train {
 
     #[hook(addr = 0x6F5E50, conv = cdecl, name = "CTrain::SetTrainCruiseSpeed", expect = "D9 44 24 08 E8 E7 BC 12 00")]
     pub fn set_train_cruise_speed(train: Train, speed: f32) {
-        wr::<u8>(train.ptr(), 0x3D0, ftol32(x(speed)) as u8);
+        train.auto_pilot().cruise_speed().write(ftol32(x(speed)) as u8);
     }
 
     #[hook(addr = 0x6F5E70, conv = cdecl, name = "CTrain::FindCaboose", expect = "8B 44 24 04 8B 88 D4 05 00 00")]

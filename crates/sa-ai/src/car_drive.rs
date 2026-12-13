@@ -29,6 +29,7 @@ use sa_core::view::View;
 use sa_core::rdata;
 use sa_world::views::Ped;
 use crate::views::TaskComplexCarDriveWander;
+use sa_world::views::Vehicle;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_get_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -72,10 +73,10 @@ impl TaskComplexCarDriveWander {
     /// Cruise speed from the task's float (+0x10): `veh->+0x3D0 = (u8)_ftol(+0x10)`, then `veh->+0x3C8 =
     /// (float)veh->+0x3D0` (fild of the zero-extended byte).
     fn set_cruise_speed(self) {
-        let veh = self.veh().get().ptr();
-        wr::<u8>(veh, 0x3D0, ftol32(x(self.cruise_speed().read())) as u8);
-        let veh = self.veh().get().ptr();
-        wr::<f32>(veh, 0x3C8, f32_of(xi(rd::<u8>(veh, 0x3D0) as i32)));
+        let veh = self.veh().get();
+        veh.auto_pilot().cruise_speed().write(ftol32(x(self.cruise_speed().read())) as u8);
+        let veh = self.veh().get();
+        veh.auto_pilot().speed().write(f32_of(xi(veh.auto_pilot().cruise_speed().read() as i32)));
     }
 }
 
@@ -112,12 +113,12 @@ impl TaskComplexCarDriveWander {
             car_ctrl_join_car_with_road_system(veh);
             let v = self.veh().get().ptr();
             wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
-            wr::<u8>(self.veh().get().ptr(), 0x3BA, 1);
+            self.veh().get().auto_pilot().car_mission().write(1);
             self.set_cruise_speed();
-            wr::<u8>(self.veh().get().ptr(), 0x3B9, rd::<u8>(self.ptr(), 0x18));
+            self.veh().get().auto_pilot().car_driving_style().write(rd::<u8>(self.ptr(), 0x18));
         }
         set_flag_428(self.veh().get().ptr());
-        wr::<u32>(self.veh().get().ptr(), 0x3AC, sa_core::timer::TIME_MS.get());
+        self.veh().get().auto_pilot().time_to_start_mission().write(sa_core::timer::TIME_MS.get());
     }
 }
 
@@ -134,12 +135,12 @@ impl TaskComplexCarDriveMission {
         car_ctrl_join_car_with_road_system(veh);
         let v = self.veh().get().ptr();
         wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
-        wr::<u8>(self.veh().get().ptr(), 0x3BA, self.car_mission().read());
+        self.veh().get().auto_pilot().car_mission().write(self.car_mission().read());
         TaskComplexCarDriveWander::from(self.ptr()).set_cruise_speed();
-        wr::<u8>(self.veh().get().ptr(), 0x3B9, rd::<u8>(self.ptr(), 0x18));
-        wr::<u32>(self.veh().get().ptr(), 0x41C, rd::<u32>(self.ptr(), 0x24));
+        self.veh().get().auto_pilot().car_driving_style().write(rd::<u8>(self.ptr(), 0x18));
+        self.veh().get().auto_pilot().target_entity().bits().write(self.target_vehicle().bits().read());
         let now = sa_core::timer::TIME_MS.get();
-        wr::<u32>(self.veh().get().ptr(), 0x3AC, now);
+        self.veh().get().auto_pilot().time_to_start_mission().write(now);
         let target = self.target_vehicle().get().ptr();
         if !target.is_null() {
             entity_register_reference(target.into(), self.veh().get().ptr().byte_add(0x41C));
@@ -164,8 +165,8 @@ impl TaskComplexDriveToPoint {
                 ftol32(x(self.cruise_speed().read())) as u8,
             );
         }
-        wr::<u8>(self.veh().get().ptr(), 0x3B9, rd::<u8>(self.ptr(), 0x18));
-        wr::<u32>(self.veh().get().ptr(), 0x3AC, sa_core::timer::TIME_MS.get());
+        self.veh().get().auto_pilot().car_driving_style().write(rd::<u8>(self.ptr(), 0x18));
+        self.veh().get().auto_pilot().time_to_start_mission().write(sa_core::timer::TIME_MS.get());
     }
 }
 
@@ -180,7 +181,7 @@ impl TaskComplexCarDrive {
     /// the pool is full.
     #[hook(addr = 0x642FA0, conv = thiscall, name = "CTaskComplexCarDrive::CreateSubTask", expect = "64 A1 00 00 00 00")]
     pub fn create_sub_task(self, ty: i32, ped: Ped) -> GPtr<u8> {
-        let veh = || rd::<u32>(self.ptr(), 0xC);
+        let veh = || self.veh().bits().read();
         match ty {
             0x2BC => {
                 let t = task_new(0x50);
@@ -376,7 +377,7 @@ impl TaskComplexDriveToPoint {
     pub fn drive(self, ped: GPtr<u8>) -> GPtr<u8> {
         let sub = self.sub_task().get().ptr();
         let veh = self.veh().get().ptr();
-        let m = rd::<GPtr<u8>>(veh, 0x14);
+        let m = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
         let pos = if m.is_null() {
             veh.byte_add(4)
         } else {
@@ -391,14 +392,14 @@ impl TaskComplexDriveToPoint {
             car_drive_create_sub_task_orig(self.ptr(), 0x516, ped)
         };
         if !dist.fcom(x(self.radius().read())).test_parity(5) {
-            wr::<u8>(veh, 0x3BA, 0);
+            Vehicle::from(veh).auto_pilot().car_mission().write(0);
             return finish();
         }
-        if !dist.fcom(x(g::<f32>(0x86E6A4).read())).test_parity(5) && rd::<u8>(veh, 0x3BA) == 0 {
+        if !dist.fcom(x(g::<f32>(0x86E6A4).read())).test_parity(5) && Vehicle::from(veh).auto_pilot().car_mission().read() == 0 {
             return finish();
         }
-        if rd::<u8>(veh, 0x3D0) == 0 {
-            wr::<u8>(veh, 0x3D0, ftol32(x(self.cruise_speed().read())) as u8);
+        if Vehicle::from(veh).auto_pilot().cruise_speed().read() == 0 {
+            Vehicle::from(veh).auto_pilot().cruise_speed().write(ftol32(x(self.cruise_speed().read())) as u8);
         }
         if drive_to_point_is_target_blocked_orig(self.ptr(), ped) != 0 {
             return finish();

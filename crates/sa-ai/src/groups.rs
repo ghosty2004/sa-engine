@@ -96,7 +96,7 @@ impl PedGroup {
         wr(self.into(), 0x30, self);
         self.is_mission_group().write_raw(0);
         wr(self.into(), 8, self);
-        wr::<u32>(self.ptr(), 0, 0);
+        self.ped().clear();
         self.members_enter_leaders_vehicle().write_raw(1);
         self.into()
     }
@@ -121,9 +121,9 @@ impl PedGroupIntelligence {
         }
         self.decision_maker_type().write(-1);
         self.task_seq_id().write(-1);
-        wr::<u32>(self.ptr(), 0x28C, 0xC09910);
-        wr::<u32>(self.ptr(), 0x290, 0);
-        wr::<u32>(self.ptr(), 0x294, 0);
+        self.default_task_allocator().bits().write(0xC09910);
+        self.primary_task_allocator().clear();
+        self.event_response_task_allocator().clear();
         self.into()
     }
 }
@@ -207,7 +207,7 @@ impl PedGroupMembership {
         {
             membership_remove_member(self.into(), i);
         }
-        if rd::<u32>(self.ptr(), 0x20) != 0 {
+        if self.members().at(7).is_some() {
             membership_remove_member(self.into(), 7);
         }
         membership_add_member(self.into(), ped.into(), 7);
@@ -229,13 +229,13 @@ impl PedGroupMembership {
             }
             membership_remove_member(self.into(), i);
         }
-        if rd::<u32>(self.ptr(), 0x20) == 0 {
+        if !self.members().at(7).is_some() {
             if let Some(i) = (0..7).find(|&i| !member(self.into(), i).is_null()) {
                 let p = member(self.into(), i);
                 membership_remove_member(self.into(), i);
                 membership_add_member(self.into(), p, 7);
             }
-            if rd::<u32>(self.ptr(), 0x20) == 0 {
+            if !self.members().at(7).is_some() {
                 return;
             }
         }

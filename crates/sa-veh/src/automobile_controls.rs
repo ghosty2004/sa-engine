@@ -250,8 +250,8 @@ fn steering(this: GPtr<u8>, id: i32) {
 fn pedals(this: GPtr<u8>, id: i32, fwd: f32, pedal: f32, leaving: bool) {
     let automobile = Automobile::from(this);
     if leaving {
-        wr::<u32>(this, 0x4A0, 0x3F80_0000);
-        wr::<u32>(this, 0x49C, 0);
+        automobile.brake_pedal().write(1.0);
+        automobile.gas_pedal().write(0.0);
         return;
     }
     let mut a = x(fwd);
@@ -269,7 +269,7 @@ fn pedals(this: GPtr<u8>, id: i32, fwd: f32, pedal: f32, leaving: bool) {
             return;
         }
         automobile.gas_pedal().write(pedal);
-        wr::<u32>(this, 0x4A0, 0);
+        automobile.brake_pedal().write(0.0);
         return;
     }
     let fwd_neg = x(fwd).fcom(x(0.0)).c0();
@@ -277,25 +277,25 @@ fn pedals(this: GPtr<u8>, id: i32, fwd: f32, pedal: f32, leaving: bool) {
     if !fwd_neg {
         if !ped_neg {
             automobile.gas_pedal().write(pedal);
-            wr::<u32>(this, 0x4A0, 0);
+            automobile.brake_pedal().write(0.0);
         } else {
-            wr::<u32>(this, 0x49C, 0);
+            automobile.gas_pedal().write(0.0);
             automobile.brake_pedal().write(f32_of(x(pedal).fchs()));
         }
         return;
     }
     if ped_neg {
         automobile.gas_pedal().write(pedal);
-        wr::<u32>(this, 0x4A0, 0);
+        automobile.brake_pedal().write(0.0);
         return;
     }
     if !jne_mask(x(automobile.gas_pedal().read()), x(0.5), 0x41)
         && !jne_mask(x(fwd), x(f32::from_bits(0xBE19_999A)), 0x41)
     {
         automobile.gas_pedal().write(pedal);
-        wr::<u32>(this, 0x4A0, 0);
+        automobile.brake_pedal().write(0.0);
     } else {
-        wr::<u32>(this, 0x49C, 0);
+        automobile.gas_pedal().write(0.0);
         automobile.brake_pedal().write(pedal);
     }
 }

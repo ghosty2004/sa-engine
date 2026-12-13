@@ -21,6 +21,7 @@ use sa_world::world::common::CAM_VECTOR;
 use sa_world::views::Vehicle;
 use sa_core::view::View;
 use sa_stream::views::ColModel;
+use sa_world::views::VehicleFlags2;
 
 sa_core::globals! {
     list GLOBALS;
@@ -172,7 +173,7 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
             // 16/pi (0x8722D8)
             let w1 = x(rd::<f32>(veh.into(), 0x648)).fabs().fmul_m(k(0x40a2_f983)).fadd_m(1.0);
             let mut w = w1;
-            if rd::<u8>(veh.into(), 0x36) & 0xf8 == 0x20 {
+            if veh.info().status().get() == 4 {
                 let rz = x(mat.right().z().read()).fabs();
                 // 0.6 (0x858CC8)
                 if !jne(rz, x(k(0x3f19_999a)), 0x41) {
@@ -239,7 +240,7 @@ pub fn store_shadow_for_vehicle(veh: Vehicle, ty: u32) {
             front = upxy;
         }
     }
-    let flag: u8 = if rd::<u8>(veh.into(), 0x42c) & 0x80 != 0 { 1 } else { u8::from(veh == find_player_vehicle(-1, 0)) };
+    let flag: u8 = if veh.vehicle_flags2().byte_intersects(VehicleFlags2::IS_RC_VEHICLE) { 1 } else { u8::from(veh == find_player_vehicle(-1, 0)) };
     let flag_dword = (scale & 0xffff_ff00) | u32::from(flag);
     let (vx, vy, vz) = (x(veh.move_speed().x().read()), x(veh.move_speed().y().read()), x(veh.move_speed().z().read()));
     let speed = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt().fmul_m(g::<f32>(TIME_STEP).read());

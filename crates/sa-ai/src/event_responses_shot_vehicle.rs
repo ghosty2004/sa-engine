@@ -556,7 +556,7 @@ impl EventHandler {
         let vy = x(Vehicle::from(veh).move_speed().y().read());
         let vz = x(Vehicle::from(veh).move_speed().z().read());
         let speed = f32_of(vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt());
-        let mut impulse = rd::<u32>(e, 0x10);
+        let mut impulse = event_vehicle_collision.damage_intensity().bits().read();
         if event_vehicle_collision.evade_type().read() == 1 {
             let t = task_new(0x1C);
             if !t.is_null() {
@@ -586,7 +586,7 @@ impl EventHandler {
                 }
                 new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, impulse))
             } else {
-                new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, rd::<u32>(e, 0x10)))
+                new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, event_vehicle_collision.damage_intensity().bits().read()))
             };
             set(self.ptr(), t);
             let p = ped(self.ptr());
@@ -650,7 +650,7 @@ impl EventHandler {
             return;
         }
         if !x(speed).fcom(x(gf(K_HIT_SPEED_SLOW))).test_any(0x41) {
-            set(self.ptr(), new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, rd::<u32>(e, 0x10))));
+            set(self.ptr(), new_task(0x28, |t| hit_ped_with_car_ctor(t, veh, event_vehicle_collision.damage_intensity().bits().read())));
         }
         self.anger_check(veh.into());
     }

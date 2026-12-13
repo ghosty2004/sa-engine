@@ -180,7 +180,7 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
         for (j, p) in pin.iter_mut().enumerate() {
             get_triangle_point(cd.cast(), GPtr::<f32>::from_raw(p.as_mut_ptr()).cast(), i32::from(rd::<u16>(tri, 2 * j as isize)));
         }
-        if rd::<u32>(ent.into(), 0x14) == 0 {
+        if !ent.matrix().is_some() {
             allocate_matrix(ent.into());
             simple_transform_update_matrix(ent.ptr().byte_add(4), ent.matrix().get().into());
         }
@@ -214,7 +214,7 @@ pub fn add_loc_tris(entry: GPtr<u8>, centre: GPtr<u8>, mask: i32, start: i32, en
             wr::<u8>(head, 0x48, rd::<u8>(head, 0x48) | 4);
         } else if rd::<u8>(head, 0x48) & 1 == 0 {
             loc_tri_release(head);
-            g::<u32>(rd::<u32>(entry, 4) as usize + 4 * cur as usize).write(0);
+            g::<u32>(plant_col_ent_entry.objects().bits().read() as usize + 4 * cur as usize).write(0);
         }
     }
 }

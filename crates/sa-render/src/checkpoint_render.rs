@@ -36,10 +36,10 @@ orig! {
 /// fraction, rotateRate (+0xE), fwd, false)`.
 fn place_torus(this: GPtr<u8>, pos: u32, alpha: u32) {
     let checkpoint = Checkpoint::from(this);
-    place_marker_call(checkpoint.id().read() as u32, 4, pos, rd::<u32>(this, 0x2C), u32::from(checkpoint.colour().r().read()),
+    place_marker_call(checkpoint.id().read() as u32, 4, pos, checkpoint.size().bits().read(), u32::from(checkpoint.colour().r().read()),
         u32::from(checkpoint.colour().g().read()), u32::from(checkpoint.colour().b().read()), alpha, u32::from(checkpoint.pulse_period().read()),
-        rd::<u32>(this, 0x28), u32::from(checkpoint.rotate_rate().read() as u16), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x20),
-        rd::<u32>(this, 0x24), 0);
+        checkpoint.pulse_fraction().bits().read(), u32::from(checkpoint.rotate_rate().read() as u16), checkpoint.fwd().x().bits().read(), checkpoint.fwd().y().bits().read(),
+        checkpoint.fwd().z().bits().read(), 0);
 }
 
 #[hook]
@@ -115,7 +115,7 @@ impl Checkpoint {
                 }
                 let size = x(self.size().read()).fmul_m(k(0x3FC0_0000)).to_f32();
                 place_marker_call(self.id().read() as u32, 2, pos_addr, size.to_bits(), r, gg, b, 0x80,
-                    u32::from(self.pulse_period().read()), rd::<u32>(self.into(), 0x28), 1, 0, 0, 0, flag);
+                    u32::from(self.pulse_period().read()), self.pulse_fraction().bits().read(), 1, 0, 0, 0, flag);
                 if arrow && self.type_().read() == 0 {
                     let fx = x(self.fwd().x().read()).fchs().to_f32();
                     let fy = x(self.fwd().y().read()).fchs().to_f32();

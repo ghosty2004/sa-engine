@@ -7,7 +7,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use crate::common::{ftol32, rand_at, rand_frac, rd};
+use crate::common::{ftol32, rand_at, rand_frac};
 
 use sa_world::bindings::ik_look_at;
 use sa_world::views::Vehicle;
@@ -28,7 +28,7 @@ pub fn react_to_vehicle_damage(this: GPtr<u8>, causer: GPtr<u8>) {
     let t = 2000i32.wrapping_sub(ftol32(rand_frac(rand_at(0x6D549B)).fmul_m(m)));
     let driver = GPtr::<u8>::from(vehicle.driver().read());
     if !driver.is_null() {
-        if rd::<u32>(this, 0x464) != 0 {
+        if vehicle.passengers().at(0).is_some() {
             if rand_at(0x6D54DD) < 0x3FFF {
                 look(GPtr::<u8>::from(vehicle.driver().read()), GPtr::<u8>::from(vehicle.passengers().at(0).read()), t);
             } else {
@@ -39,7 +39,7 @@ pub fn react_to_vehicle_damage(this: GPtr<u8>, causer: GPtr<u8>) {
         }
     }
     let t = 2000i32.wrapping_sub(ftol32(rand_frac(rand_at(0x6D553E)).fmul_m(m)));
-    if rd::<u32>(this, 0x464) != 0 {
+    if vehicle.passengers().at(0).is_some() {
         if rand_at(0x6D5572) < 0x3FFF {
             look(GPtr::<u8>::from(vehicle.passengers().at(0).read()), GPtr::<u8>::from(vehicle.driver().read()), t);
         } else {

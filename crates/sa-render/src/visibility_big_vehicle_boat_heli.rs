@@ -74,7 +74,8 @@ fn atomic_id(atomic: GPtr<u8>) -> u32 {
 
 /// The clump's frame (`atomic->clump->frame`).
 fn clump_frame(atomic: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x3C), 4)
+    let rp_atomic = RpAtomic::from(atomic);
+    rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4)
 }
 
 /// The tests that render the big-vehicle atomic without the camera-facing check: the distance at most the near

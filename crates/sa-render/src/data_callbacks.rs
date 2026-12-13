@@ -11,6 +11,7 @@ use sa_math::fpu::x;
 use crate::common::{g, rd, wr};
 use sa_core::bindings::crt_strncpy;
 use sa_rwcore::bindings::{frame_get_ltm, rp_geometry_lock, rp_geometry_unlock, rw_stream_write};
+use sa_core::views::RpClump;
 
 orig! {
     /// A pipeline's instance callback `(object, instance data, reinstance)`
@@ -138,7 +139,8 @@ pub fn spec_mat_stream_write(s: GPtr<u8>, len: u32, material: GPtr<u8>, _offset:
 #[hook(addr = 0x7336F0, conv = cdecl, name = "CVisibilityPlugins::VehicleVisibilityCB", expect = "56 8B 74 24 08 8B 46 04 50",
        unverified = "frontier2-game1", route = "L2", hazards = "none")]
 pub fn vehicle_visibility_cb(clump: GPtr<u8>) -> u32 {
-    let ltm = frame_get_ltm(GPtr::from_addr(rd::<u32>(clump, 4) as usize));
+    let rp_clump = RpClump::from(clump);
+    let ltm = frame_get_ltm(GPtr::from_addr(rp_clump.object().parent().bits().read() as usize));
     let cam = GPtr::<u8>::from_addr(g::<u32>(CAMERA_POSN).read() as usize);
     let dx = x(rd::<f32>(ltm, 0x30)).fsub_m(rd::<f32>(cam, 0));
     let dy = x(rd::<f32>(ltm, 0x34)).fsub_m(rd::<f32>(cam, 4));

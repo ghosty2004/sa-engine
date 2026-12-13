@@ -23,6 +23,9 @@ use sa_world::views::Ped;
 use sa_world::views::PedFlags;
 use crate::views::{TaskComplexCarSlowBeDraggedOutAndStandUp, TaskComplexFleePoint, TaskComplexGetOnBoatSeat, TaskComplexScreamInCarThenLeave, TaskComplexShuffleSeats, TaskInteriorBeInShop, TaskSimpleDrown};
 use crate::views::TaskComplexOpenPassengerDoor;
+use sa_world::views::VehicleFlags;
+use sa_world::views::Vehicle;
+use sa_core::views::Entity;
 
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18)
@@ -164,7 +167,7 @@ impl TaskComplexWalkRoundCar {
             return 0;
         }
         let v = self.veh().get().ptr();
-        u8::from(!v.is_null() && rd::<u8>(v, 0x429) & 4 != 0)
+        u8::from(!v.is_null() && Vehicle::from(v).vehicle_flags().byte_intersects(VehicleFlags::IS_BIG))
     }
 }
 
@@ -200,7 +203,7 @@ pub fn vt_85b8dc_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if e.is_null() {
         return 1;
     }
-    let m = i32::from(rd::<i16>(e, 0x22));
+    let m = i32::from(Entity::from(e).model_index().read() as i16);
     if m != i32::from(g::<u16>(0x8C_D674).read()) && m != i32::from(g::<u16>(0x8C_D678).read()) {
         return 1;
     }
@@ -310,8 +313,8 @@ impl TaskSimpleDie {
     pub fn constructor(self, anim: GPtr<u8>, block: GPtr<u8>, flags: u32, blend: u32, speed: u32) -> GPtr<u8> {
         task_simple_ctor(self.ptr());
         self.anim_flags().write(flags as i32);
-        wr::<u32>(self.ptr(), 0x1C, speed);
-        wr::<u32>(self.ptr(), 0x18, blend);
+        self.speed().bits().write(speed);
+        self.blend_delta().bits().write(blend);
         self.vtable().write(0x86_DDBC);
         wr::<u32>(self.ptr(), 8, 0);
         wr::<u32>(self.ptr(), 0xC, 0xF);

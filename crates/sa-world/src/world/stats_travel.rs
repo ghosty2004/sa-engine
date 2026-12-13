@@ -196,7 +196,7 @@ pub fn update_stats_when_flying(v: GPtr<u8>) {
         return;
     }
     let s = speed_sq(v).fsqrt();
-    let upz = x(rd::<f32>(GPtr::<u8>::from(vehicle.matrix().read()), 0x28));
+    let upz = x(vehicle.matrix().get().up().z().read());
     let f = if above(s, f32::from_bits(0x3FA6_6666)) || !upz.fcom(x(0.0)).test_parity(0x05) {
         1.5
     } else if above(s, 0.5) {

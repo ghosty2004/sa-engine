@@ -72,6 +72,7 @@ use sa_world::bindings::set_ped_in_as_passenger_ctor as t_set_in_passenger;
 use crate::bindings::car_shuffle_ctor as t_shuffle;
 use crate::bindings::t_wait_until_ped_out;
 use sa_core::views::EntityFlags;
+use sa_world::views::PedFlags;
 orig! {
     /// `CTaskComplex::CreateFirstSubTask` (vtable +0x24)
     fn v_create_first_sub_task(t: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x24 => unported;
@@ -124,10 +125,12 @@ fn flags(t: GPtr<u8>) -> u8 {
     rd::<u8>(t, 0x10)
 }
 fn door(t: GPtr<u8>) -> i32 {
-    rd::<i32>(t, 0x14)
+    let task_complex_enter_car = TaskComplexEnterCar::from(t);
+    task_complex_enter_car.target_door().read()
 }
 fn lu(t: GPtr<u8>) -> u32 {
-    rd::<u32>(t, 0x38)
+    let task_complex_enter_car = TaskComplexEnterCar::from(t);
+    task_complex_enter_car.line_up_utility().bits().read()
 }
 use sa_core::field::gf as kf;
 use sa_world::world::cworld::in_vehicle;
@@ -273,7 +276,7 @@ impl TaskComplexEnterCar {
             return sub(self.ptr(), 0x2CB, ped.ptr());
         }
         let t = sub(self.ptr(), 0x320, ped.ptr());
-        if !t.is_null() && ped.physical_flags().read().bits() & 0x100 != 0 && rd::<u8>(ped.ptr(), 0x46C) & 1 == 0 {
+        if !t.is_null() && ped.physical_flags().read().bits() & 0x100 != 0 && !ped.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             let v = veh(self.ptr());
             if matches!(rd::<u16>(v, 0x22), 0x1CC | 0x21B | 0x1BF | 0x1A1)
                 && get_nearest_car_door(ped.ptr(), v, self.target_door_pos().ptr(), self.target_door().ptr()) != 0
@@ -443,7 +446,7 @@ impl TaskComplexEnterCar {
                     }
                 }
                 new_task(0x1C, |t| {
-                    t_wait_until_ped_out(t, GPtr::<u8>::from_addr(rd::<u32>(self.ptr(), 0x40) as usize), GPtr::from_raw(r.as_mut_ptr()).cast())
+                    t_wait_until_ped_out(t, GPtr::<u8>::from_addr(self.dragged_ped().bits().read() as usize), GPtr::from_raw(r.as_mut_ptr()).cast())
                 })
             }
             FINISHED => {
@@ -627,7 +630,7 @@ impl TaskComplexEnterCar {
         let mut local = [0u32; 16];
         let lp = GPtr::from_raw(local.as_mut_ptr()).cast::<u8>();
         event_dragged_out_car_ctor(lp, v, ped, u32::from(rd::<GPtr<u8>>(v, 0x460) == j));
-        EventGroup::from(rd::<GPtr<u8>>(self.dragged_ped().get().ptr(), 0x47C).byte_add(0x68)).add(lp.into(), 1);
+        EventGroup::from(self.dragged_ped().get().intelligence().read().byte_add(0x68)).add(lp.into(), 1);
         let j = self.dragged_ped().get().ptr();
         if rd::<GPtr<u8>>(veh(self.ptr()), 0x460) == j {
             leader_event(j, 0x14, event_leader_exited_car_ctor);
@@ -969,7 +972,7 @@ impl TaskComplexEnterCar {
             let t = new_task(0x2C, |t| {
                 t_0x648b90(t, veh(self.ptr()), d, self.dragged_ped_down_time().read() as u32, ped, 1)
             });
-            intelligence_add_task_primary_maybe_in_group(rd::<GPtr<u8>>(self.dragged_ped().get().ptr(), 0x47C), t, 1);
+            intelligence_add_task_primary_maybe_in_group(self.dragged_ped().get().intelligence().read(), t, 1);
             let v = veh(self.ptr());
             if self.dragged_ped().get().ptr() == rd::<GPtr<u8>>(v, 0x460) && rd::<u32>(v, 0x464) != 0 {
                 let t = new_task(0x2C, |t| {

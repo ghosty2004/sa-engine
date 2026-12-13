@@ -32,6 +32,7 @@ use crate::views::EventGroup;
 use crate::views::PedIntelligence;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::views::EntityFlags;
 
 /// `FUN_00606580(CPed* ped, int32 enabled)` (thiscall, `ret 8`; `this` unused). Nothing when `enabled` is 0, the ped
 /// lacks flag +0x1C bit 0, its simplest active task is no go-to task, or the go-to move state is 1. `target` = that
@@ -47,7 +48,7 @@ use sa_core::view::View;
        route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the event and the sphere live on the Rust stack; argument slots reused as locals")]
 pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
-    if enabled == 0 || rd::<u8>(ped.ptr(), 0x1C) & 1 == 0 {
+    if enabled == 0 || !ped.flags().byte_intersects(EntityFlags::USES_COLLISION) {
         return;
     }
     let intel = PedIntelligence::from(ped.intelligence().read());

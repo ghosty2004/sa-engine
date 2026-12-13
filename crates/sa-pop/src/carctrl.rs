@@ -15,6 +15,7 @@ use crate::population::{
 };
 
 use sa_world::views::Vehicle;
+use sa_world::views::VehicleFlags;
 
 sa_core::globals! {
     list GLOBALS;
@@ -241,7 +242,8 @@ pub fn switch_vehicle_to_real_physics(veh: Vehicle) {
 /// 4 permanent; removing clamps every counter at 0.
 #[hook(addr = 0x424000, conv = cdecl, name = "CCarCtrl::UpdateCarCount", expect = "8A 44 24 08 8B 4C 24 04")]
 pub fn update_car_count(veh: GPtr<u8>, remove: u8) {
-    let by = u32::from(rd::<u8>(veh, 0x4A4)).wrapping_sub(1);
+    let vehicle = Vehicle::from(veh);
+    let by = u32::from(vehicle.created_by().read()).wrapping_sub(1);
     if by > 3 {
         return;
     }
@@ -254,7 +256,7 @@ pub fn update_car_count(veh: GPtr<u8>, remove: u8) {
     if remove == 0 {
         match by {
             0 => {
-                if rd::<u8>(veh, 0x428) & 1 != 0 {
+                if vehicle.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER) {
                     law.write(law.read().wrapping_add(1));
                 }
                 nrc.write(nrc.read().wrapping_add(1));
@@ -273,7 +275,7 @@ pub fn update_car_count(veh: GPtr<u8>, remove: u8) {
     } else {
         match by {
             0 => {
-                if rd::<u8>(veh, 0x428) & 1 != 0 {
+                if vehicle.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER) {
                     dec(law);
                 }
                 dec(nrc);

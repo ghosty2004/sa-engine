@@ -145,7 +145,7 @@ impl QuadBike {
             multiply3x3_vm(GPtr::from_raw(t.as_mut_ptr()).cast(), self.ptr().byte_add(0x50), GPtr::<u8>::from(self.matrix().read()));
             let one = 0x3F80_0000u32;
             let k995 = ZERO_POINT_995.get();
-            let fwd_z = || x(rd::<f32>(self.matrix().get().into(), 0x18));
+            let fwd_z = || x(self.matrix().get().forward().z().read());
             let (a, b) = if self.wheels_suspension_compression().at(0).read().to_bits() == one && self.wheels_suspension_compression().at(2).read().to_bits() == one {
                 let lifted = !ge_or_nan(x(self.wheels_suspension_compression().at(1).read()), x(1.0)) || !ge_or_nan(x(self.wheels_suspension_compression().at(3).read()), x(1.0));
                 if lifted && !le_or_nan(fwd_z(), x(0.0)) {
@@ -270,8 +270,8 @@ impl QuadBike {
             return 0;
         }
         prune_references(self.into());
-        let has = |ty: i32| !tm_find_active_task_by_type(rd::<GPtr<u8>>(self.driver().get().into(), 0x47C).byte_add(4), ty).is_null();
-        if has(0x329) || has(0x337) || has(0x339) || rd::<u32>(self.driver().get().into(), 0x530) == 0x3F {
+        let has = |ty: i32| !tm_find_active_task_by_type(self.driver().get().intelligence().read().byte_add(4), ty).is_null();
+        if has(0x329) || has(0x337) || has(0x339) || self.driver().get().ped_state().read() as u32 == 0x3F {
             self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
             self.brake_pedal().write(1.0);
             self.gas_pedal().write(0.0);
@@ -300,13 +300,13 @@ impl QuadBike {
             }
         };
         let ts = || TIME_STEP.get();
-        if !ge_or_nan(lean(), x(0.0)) && !ge_or_nan(dot, x(rd::<f32>(self.handling().get().into(), 0xC))) {
+        if !ge_or_nan(lean(), x(0.0)) && !ge_or_nan(dot, x(self.handling().get().lean_bak_com().read())) {
             let brake_free = !sa_math::fpu::fcom_parity(x(self.brake_pedal().read()), x(0.0), 0x44) && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON);
             force = lean_force(0x10, brake_free);
             let k = f32_of(x(ts()).fmul_m(force).fchs());
             quad_turn_force(self.into(), m.ptr().byte_add(0x20), k, m.ptr().byte_add(0x10));
         } else if !le_or_nan(lean(), x(0.0))
-            && !le_or_nan(dot, x(rd::<f32>(self.handling().get().into(), 4)).fchs())
+            && !le_or_nan(dot, x(self.handling().get().lean_fwd_com().read()).fchs())
         {
             let braking = !le_or_nan(x(self.brake_pedal().read()), x(0.0));
             force = lean_force(8, braking);

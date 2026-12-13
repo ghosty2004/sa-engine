@@ -253,7 +253,7 @@ impl Boat {
         for k in 0..3 {
             wr::<u32>(obj, 0x44 + 4 * k, rd::<u32>(self.ptr(), 0x44 + 4 * k));
         }
-        let up_z = || x(rd::<f32>(self.matrix().get().into(), 0x28));
+        let up_z = || x(self.matrix().get().up().z().read());
         let upright = || sa_math::fpu::gt(up_z(), x(0.0));
         wr::<u32>(obj, 0x4C, if upright() { 0x3E99_999A } else { 0 });
         let t = [

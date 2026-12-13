@@ -83,9 +83,9 @@ fn seek_ctor(this: GPtr<u8>, vtbl: u32, calc_vtbl: u32, extra: isize, args: [u32
         wr::<u32>(this, off, *a);
     }
     task_complex_seek_entity_standard.vtable().write(vtbl);
-    wr::<u32>(this, 0x1C, args[4]);
-    wr::<u32>(this, 0x20, 0);
-    wr::<u32>(this, 0x24, args[5]);
+    task_complex_seek_entity_standard.move_state_radius().bits().write(args[4]);
+    task_complex_seek_entity_standard.min_entity_dist2_d().write(0.0);
+    task_complex_seek_entity_standard.follow_node_threshold_height_change().bits().write(args[5]);
     for o in [0x28, 0x2C] {
         wr::<u32>(this, o, 0);
     }
@@ -139,9 +139,10 @@ impl TaskComplexSeekEntityXyOffset {
 /// `d² = dx² + dy²` (x87 order) from the ped to the calculator's seek position (computed into a
 /// stack vector through the calculator at +0x40).
 fn seek_dist2(this: GPtr<u8>, ped: Ped) -> X87 {
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
     let mut l = [0u32; 3];
     let lp = buf(&mut l);
-    calc_compute_pos(this.byte_add(0x40), ped, rd::<u32>(this, 0xC), lp);
+    calc_compute_pos(this.byte_add(0x40), ped, task_complex_seek_entity_standard.entity_to_seek().bits().read(), lp);
     let pp = ent_pos(ped.into());
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(lp, 0));
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(lp, 4));
@@ -167,7 +168,7 @@ fn far_task_type(this: GPtr<u8>, d2: X87) -> i32 {
 /// instance's `CreateSubTask`.
 pub(crate) fn seek_create_next_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, create: fn(GPtr<u8>, i32, GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
     let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
-    if rd::<u32>(this, 0xC) == 0 {
+    if !task_complex_seek_entity_standard.entity_to_seek().is_some() {
         return create(this, 0x516, ped.into());
     }
     let t = task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()));
@@ -190,7 +191,7 @@ pub(crate) fn seek_create_next_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, cre
             create(this, ty, ped.into())
         }
         0xCB => {
-            if rd::<u32>(ped.ptr(), 0xFC) != 0 {
+            if ped.attached_to().is_some() {
                 create(this, 0xCB, ped.into())
             } else {
                 task_create_first_sub_task(this, ped)
@@ -245,10 +246,10 @@ pub(crate) fn seek_create_first_sub_task(this: GPtr<u8>, ped: Ped, fo: isize, cr
         task_complex_seek_entity_standard.seek_timer().interval().write(iv);
         task_complex_seek_entity_standard.seek_timer().started().write_raw(1);
     }
-    if rd::<u32>(this, 0xC) == 0 {
+    if !task_complex_seek_entity_standard.entity_to_seek().is_some() {
         return create(this, 0xDB, ped.into());
     }
-    if ped.ped_flags().read().bits() & 0x100 != 0 && rd::<u32>(ped.ptr(), 0x58C) != 0 {
+    if ped.ped_flags().read().bits() & 0x100 != 0 && ped.vehicle().is_some() {
         return create(this, 0x2C0, ped.into());
     }
     let d2 = seek_dist2(this, ped);
@@ -315,6 +316,7 @@ pub fn seek_entity_xy_create_sub_task_665270(this: GPtr<u8>, ty: i32, ped: Ped) 
 /// The shared body of the two `CreateSubTask` instances: the flags at `flags` (+0x48 / +0x54) and the move state at
 /// `flags - 4` (+0x44 / +0x50); otherwise the bytes are the same.
 pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isize) -> GPtr<u8> {
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
     match ty {
         0xDB => {
             let e = task_new(0x1C);
@@ -333,7 +335,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
                     GPtr::NULL
                 } else {
                     let (a, b) = (g::<u32>(0x86FC80).read(), g::<u32>(0x86FC7C).read());
-                    turn_to_face_ctor(t, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), b, a)
+                    turn_to_face_ctor(t, GPtr::from_addr(task_complex_seek_entity_standard.entity_to_seek().bits().read() as usize), b, a)
                 };
                 sequence_add_task(s, t);
             }
@@ -347,7 +349,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             if e.is_null() {
                 GPtr::NULL
             } else {
-                leave_car_ctor(e, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 0)
+                leave_car_ctor(e, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
             }
         }
         0x2CF => {
@@ -355,7 +357,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             if e.is_null() {
                 return GPtr::NULL;
             }
-            car_drive_simple_ctor(e, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), GPtr::NULL, 0);
+            car_drive_simple_ctor(e, GPtr::from_addr(ped.vehicle().bits().read() as usize), GPtr::NULL, 0);
             wr::<u32>(e, 0, 0x859E50);
             wr::<u32>(e, 0x60, 0x7D0);
             wr::<u32>(e, 0x64, 0);
@@ -371,14 +373,14 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             } else {
                 let mut l = [0u32; 6];
                 let lp = buf(&mut l);
-                calc_compute_pos(this.byte_add(0x40), ped, rd::<u32>(this, 0xC), lp);
+                calc_compute_pos(this.byte_add(0x40), ped, task_complex_seek_entity_standard.entity_to_seek().bits().read(), lp);
                 copy3(lp.byte_add(0xC), lp);
                 go_to_point_and_stand_still_ctor(
                     e,
                     rd::<u32>(this, flags - 4),
                     GPtr::<u8>::cast::<u32>(lp.byte_add(0xC)),
-                    f32::from_bits(rd::<u32>(this, 0x18)),
-                    f32::from_bits(rd::<u32>(this, 0x1C)),
+                    f32::from_bits(task_complex_seek_entity_standard.max_entity_dist2_d().bits().read()),
+                    f32::from_bits(task_complex_seek_entity_standard.move_state_radius().bits().read()),
                     0,
                     0,
                 )
@@ -394,15 +396,15 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             }
             let mut l = [0u32; 6];
             let lp = buf(&mut l);
-            calc_compute_pos(this.byte_add(0x40), ped, rd::<u32>(this, 0xC), lp);
+            calc_compute_pos(this.byte_add(0x40), ped, task_complex_seek_entity_standard.entity_to_seek().bits().read(), lp);
             copy3(lp.byte_add(0xC), lp);
             follow_node_route_ctor(
                 e,
                 rd::<u32>(this, flags - 4),
                 lp.byte_add(0xC),
-                rd::<u32>(this, 0x18),
-                rd::<u32>(this, 0x1C),
-                rd::<u32>(this, 0x24),
+                task_complex_seek_entity_standard.max_entity_dist2_d().bits().read(),
+                task_complex_seek_entity_standard.move_state_radius().bits().read(),
+                task_complex_seek_entity_standard.follow_node_threshold_height_change().bits().read(),
                 0,
                 0xFFFF_FFFF,
                 1,
@@ -414,7 +416,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
                 GPtr::NULL
             } else {
                 let (a, b) = (g::<u32>(0x86FC80).read(), g::<u32>(0x86FC7C).read());
-                turn_to_face_ctor(e, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), b, a)
+                turn_to_face_ctor(e, GPtr::from_addr(task_complex_seek_entity_standard.entity_to_seek().bits().read() as usize), b, a)
             }
         }
         _ => GPtr::NULL,
@@ -578,7 +580,7 @@ pub(crate) fn seek_control_sub_task_at(
                 }
             }
         }
-        if rd::<u32>(ped.ptr(), 0xFC) != 0 {
+        if ped.attached_to().is_some() {
             if boat.is_null() {
                 ped_dettach_from_entity(ped.into());
             }
@@ -593,7 +595,7 @@ pub(crate) fn seek_control_sub_task_at(
         if task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) != 0x38A && task_get_task_type(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read())) != 0x387 {
             break 'f;
         }
-        if rd::<u32>(this, 0xC) == 0 {
+        if !task_complex_seek_entity_standard.entity_to_seek().is_some() {
             if task_make_abortable(GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()), ped, 1, 0) != 0 {
                 r = GPtr::NULL;
             }
@@ -671,9 +673,9 @@ pub(crate) fn seek_control_sub_task_at(
                 GPtr::<u8>::from(task_complex_seek_entity_standard.sub_task().read()),
                 ped.into(),
                 out,
-                rd::<u32>(this, 0x18),
-                rd::<u32>(this, 0x1C),
-                rd::<u32>(this, 0x24),
+                task_complex_seek_entity_standard.max_entity_dist2_d().bits().read(),
+                task_complex_seek_entity_standard.move_state_radius().bits().read(),
+                task_complex_seek_entity_standard.follow_node_threshold_height_change().bits().read(),
                 0,
             );
         } else {
@@ -691,12 +693,12 @@ pub(crate) fn seek_control_sub_task_at(
                         if t.is_null() {
                             return GPtr::NULL;
                         }
-                        let (a, b, c) = (rd::<u32>(this, 0x24), rd::<u32>(this, 0x1C), rd::<u32>(this, 0x18));
+                        let (a, b, c) = (task_complex_seek_entity_standard.follow_node_threshold_height_change().bits().read(), task_complex_seek_entity_standard.move_state_radius().bits().read(), task_complex_seek_entity_standard.max_entity_dist2_d().bits().read());
                         let pos = seek_pos(this, lp.byte_add(0x4C), ped.into());
                         return follow_node_route_ctor(t, rd::<u32>(this, mso), pos, c, b, a, 0, 0xFFFF_FFFF, 1);
                     }
                 } else {
-                    TaskComplexGoToPointAndStandStill::from(sub).go_to_point(out, rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C), 0);
+                    TaskComplexGoToPointAndStandStill::from(sub).go_to_point(out, task_complex_seek_entity_standard.max_entity_dist2_d().bits().read(), task_complex_seek_entity_standard.move_state_radius().bits().read(), 0);
                 }
             }
         }

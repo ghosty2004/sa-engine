@@ -77,11 +77,11 @@ impl PedGroupIntelligence {
         }
         v_delete(ev.into(), 1);
         let e2 = self.event_response_task_allocator().get();
-        wr::<u32>(self.ptr(), 4, 0);
+        self.current_event().clear();
         if !e2.is_null() {
             v_delete(e2.into(), 1);
         }
-        wr::<u32>(self.ptr(), 0x294, 0);
+        self.event_response_task_allocator().clear();
         for i in 0..8isize {
             self.delete_slot(0x10 + 0x14 * i);
         }

@@ -26,6 +26,7 @@ pub use sa_world::bindings::rope_release_picked_up_object;
 pub use sa_world::bindings::ropes_find_rope;
 use sa_core::views::RpGeometry;
 use sa_core::views::RpAtomic;
+use sa_world::views::Vehicle;
 orig! {
     pub fn rope_pick_up_object(rope: GPtr<u8>, e: GPtr<u8>) = thiscall 0x5569C0 => unported;
 }
@@ -142,7 +143,8 @@ pub fn get_num_contact_wheels(_v: Veh) -> i32 {
 /// `-colModel->bbox.min.z` of the model (fld, fmul -1.0; ST0 is not rounded to f32 by a store).
 #[hook(addr = 0x6D63F0, conv = thiscall, name = "CVehicle::GetHeightAboveRoad", expect = "0F BF 41 22 8B 0C 85 C8 B0 A9 00", this = "CVehicle")]
 pub fn get_height_above_road(v: Veh) -> X87 {
-    let mi = model_info(i32::from(rd::<i16>(v, 0x22)));
+    let vehicle = Vehicle::from(v);
+    let mi = model_info(i32::from(vehicle.model_index().read() as i16));
     let col = rd::<GPtr<u8>>(mi, 0x14);
     x(rd::<f32>(col, 8)).fmul_m(MINUS_ONE.get())
 }
@@ -158,22 +160,26 @@ pub fn add_moving_collision_speed(_v: Veh, out: GPtr<[f32; 3]>, _point: u32) -> 
 
 #[hook(addr = 0x6D3000, conv = thiscall, name = "CVehicle::SetGettingInFlags", expect = "8A 91 86 04 00 00", this = "CVehicle")]
 pub fn set_getting_in_flags(v: Veh, flags: u32) {
-    wr::<u8>(v, 0x486, rd::<u8>(v, 0x486) | flags as u8);
+    let vehicle = Vehicle::from(v);
+    vehicle.getting_in_flags().write(vehicle.getting_in_flags().read() | flags as u8);
 }
 
 #[hook(addr = 0x6D3020, conv = thiscall, name = "CVehicle::SetGettingOutFlags", expect = "8A 91 87 04 00 00", this = "CVehicle")]
 pub fn set_getting_out_flags(v: Veh, flags: u32) {
-    wr::<u8>(v, 0x487, rd::<u8>(v, 0x487) | flags as u8);
+    let vehicle = Vehicle::from(v);
+    vehicle.getting_out_flags().write(vehicle.getting_out_flags().read() | flags as u8);
 }
 
 #[hook(addr = 0x6D3040, conv = thiscall, name = "CVehicle::ClearGettingInFlags", expect = "8A 44 24 04 90", this = "CVehicle")]
 pub fn clear_getting_in_flags(v: Veh, flags: u32) {
-    wr::<u8>(v, 0x486, rd::<u8>(v, 0x486) & !(flags as u8));
+    let vehicle = Vehicle::from(v);
+    vehicle.getting_in_flags().write(vehicle.getting_in_flags().read() & !(flags as u8));
 }
 
 #[hook(addr = 0x6D3060, conv = thiscall, name = "CVehicle::ClearGettingOutFlags", expect = "8A 44 24 04 8A 91 87 04 00 00", this = "CVehicle")]
 pub fn clear_getting_out_flags(v: Veh, flags: u32) {
-    wr::<u8>(v, 0x487, rd::<u8>(v, 0x487) & !(flags as u8));
+    let vehicle = Vehicle::from(v);
+    vehicle.getting_out_flags().write(vehicle.getting_out_flags().read() & !(flags as u8));
 }
 
 #[hook(addr = 0x6D3B60, conv = thiscall, name = "CVehicle::InitWinch", expect = "8A 44 24 04 8A 91 A8 04 00 00", this = "CVehicle")]
@@ -185,11 +191,12 @@ pub fn init_winch(v: Veh, kind: u32) {
 
 #[hook(addr = 0x6D3B30, conv = thiscall, name = "CVehicle::SetHasslePosId", expect = "8B C1 8A 4C 24 08", this = "CVehicle")]
 pub fn set_hassle_pos_id(v: Veh, id: u32, set: u32) {
+    let vehicle = Vehicle::from(v);
     let bit = 1u8.wrapping_shl(u32::from(id as u8) & 0x1F);
     // `shl dl, cl` masks the count to 5 bits; counts 8..31 give 0
     let bit = if (id as u8 & 0x1F) >= 8 { 0 } else { bit };
-    let cur = rd::<u8>(v, 0x51B);
-    wr::<u8>(v, 0x51B, if set as u8 != 0 { cur | bit } else { cur ^ bit });
+    let cur = vehicle.hassle_pos_id().read() as u8;
+    vehicle.hassle_pos_id().write((if set as u8 != 0 { cur | bit } else { cur ^ bit }) as i8);
 }
 
 /// The material colour's alpha (+7) = the alpha byte; EAX = the material (continue).
@@ -225,7 +232,8 @@ pub fn is_driver_model(v: Veh, model: i32) -> u8 {
 
 #[hook(addr = 0x6D2370, conv = thiscall, name = "CVehicle::IsLawEnforcementVehicle", expect = "0F BF 41 22 05 55 FE FF FF", this = "CVehicle")]
 pub fn is_law_enforcement_vehicle(v: Veh) -> u8 {
-    let m = i32::from(rd::<i16>(v, 0x22));
+    let vehicle = Vehicle::from(v);
+    let m = i32::from(vehicle.model_index().read() as i16);
     b(matches!(
         m,
         427 | 430 | 432 | 433 | 490 | 523 | 528 | 596..=599 | 601
@@ -234,7 +242,8 @@ pub fn is_law_enforcement_vehicle(v: Veh) -> u8 {
 
 #[hook(addr = 0x6D1E60, conv = thiscall, name = "CVehicle::CanDoorsBeDamaged", expect = "8B 81 F8 04 00 00", this = "CVehicle")]
 pub fn can_doors_be_damaged(v: Veh) -> u8 {
-    b(matches!(rd::<u32>(v, 0x4F8), 0 | 1 | 7))
+    let vehicle = Vehicle::from(v);
+    b(matches!(vehicle.door_lock().read() as u32, 0 | 1 | 7))
 }
 
 // --- lighting ---------------------------------------------------------------------------------
@@ -257,10 +266,11 @@ pub fn update_lighting_from_stored_polys(v: Veh) {
 
 #[hook(addr = 0x6D1150, conv = thiscall, name = "CVehicle::CustomCarPlate_TextureDestroy", expect = "56 8B F1 8B 86 88 05 00 00", this = "CVehicle")]
 pub fn custom_car_plate_texture_destroy(v: Veh) {
-    let t = rd::<GPtr<u8>>(v, 0x588);
+    let vehicle = Vehicle::from(v);
+    let t = GPtr::<u8>::from(vehicle.custom_car_plate().read());
     if !t.is_null() {
         rw_texture_destroy(t);
-        wr::<u32>(v, 0x588, 0);
+        vehicle.custom_car_plate().clear();
     }
 }
 
@@ -308,7 +318,8 @@ pub fn pick_up_entity_with_winch(v: Veh, e: GPtr<u8>) {
 
 #[hook(addr = 0x6D3630, conv = thiscall, name = "CVehicle::RemoveUpgrade", expect = "8B 44 24 04 8B 49 18", this = "CVehicle")]
 pub fn remove_upgrade(v: Veh, upgrade: u32) {
-    rp_clump_for_all_atomics(rd::<GPtr<u8>>(v, 0x18), 0x6D3300, GPtr::<u8>::addr(GPtr::from_addr(upgrade as usize)) as u32);
+    let vehicle = Vehicle::from(v);
+    rp_clump_for_all_atomics(vehicle.rw_object().read(), 0x6D3300, GPtr::<u8>::addr(GPtr::from_addr(upgrade as usize)) as u32);
 }
 
 #[hook(addr = 0x6D0B40, conv = cdecl, name = "CVehicle::Shutdown", expect = "56 BE 78 CC C1 00")]

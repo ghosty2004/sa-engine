@@ -196,7 +196,7 @@ impl FxEmitter {
     pub fn init(self, bp: u32, system: u32) -> u8 {
         wr(self.into(), 4, bp);
         wr(self.into(), 8, system);
-        wr::<u32>(self.into(), 0x10, 0);
+        self.emission_intensity().write(0.0);
         1
     }
 }
@@ -206,7 +206,7 @@ impl FxEmitter {
     /// `FxEmitter_c::Reset()` (0x4A2570): +0x10 = 0.
     #[hook(addr = 0x4A2570, conv = thiscall, name = "FxEmitter_c::Reset_Reversed", expect = "C7 41 10 00 00 00 00", this = "FxEmitter_c")]
     pub fn reset(self) {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.emission_intensity().write(0.0);
     }
 }
 
@@ -416,7 +416,7 @@ impl FxSystemBp {
     #[hook(addr = 0x4AA0D0, conv = thiscall, name = "FxSystemBP_c::Constructor", expect = "56 8B F1 E8 D8 EC FF FF", this = "FxSystemBP_c")]
     pub fn constructor(self) -> GPtr<u8> {
         list_item_ctor(self.into());
-        wr::<u32>(self.into(), 0x20, 0);
+        self.bounding_sphere().clear();
         self.into()
     }
 }
@@ -779,7 +779,7 @@ impl FxManager {
         list_ctor(self.ptr().byte_add(0x1C));
         frustum_info_ctor(self.ptr().byte_add(0x34));
         memory_pool_ctor(self.ptr().byte_add(0xAC));
-        wr::<u32>(self.into(), 0x18, 0);
+        self.fx_emitters().clear();
         self.into()
     }
 }
@@ -871,7 +871,7 @@ impl FxSystemBp {
     /// centre and the radius (raw dword).
     #[hook(addr = 0x4AA200, conv = thiscall, name = "FxSystemBP_c::SetBoundingSphere", expect = "56 8B F1 8B 46 20", this = "FxSystemBP_c")]
     pub fn set_bounding_sphere(self, centre: GPtr<u8>, radius: u32) {
-        if rd::<u32>(self.into(), 0x20) != 0 || jne(x(f32::from_bits(radius)), x(0.0), 0x41) {
+        if self.bounding_sphere().bits().read() != 0 || jne(x(f32::from_bits(radius)), x(0.0), 0x41) {
             return;
         }
         let p = pool_get_mem(g(FX_POOL), 0x14, 4);

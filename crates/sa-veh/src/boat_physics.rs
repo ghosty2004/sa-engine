@@ -35,6 +35,8 @@ use sa_stream::bindings::{entity_is_visible, ped_is_player};
 use sa_world::physical::shared::{ci_pow, cv};
 use sa_world::world::common::entity_pos;
 use crate::views::Boat;
+use sa_world::views::VehicleFlags;
+use sa_world::views::Ped;
 
 orig! {
     fn process_buoyancy_boat(b: GPtr<u8>, v: GPtr<u8>, buoyancy: f32, turn: GPtr<u8>, force: GPtr<u8>, under: u32) -> u8
@@ -107,19 +109,19 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
         on_water = true;
         let still = |o: isize| lt(x(rd::<f32>(this.into(), o)).fabs(), X87::from_f64_exact(0.05));
         if lt(up_z(), x(-0.6)) && still(0x44) && still(0x48) {
-            wr::<u8>(this.into(), 0x42B, rd::<u8>(this.into(), 0x42B) | 0x40);
+            this.vehicle_flags().byte_insert(VehicleFlags::IS_DROWNING);
             let driver = GPtr::<u8>::from(this.driver().read());
             if !driver.is_null() {
-                wr::<u32>(driver, 0x40, rd::<u32>(driver, 0x40) | 0x800_0000);
+                Ped::from(driver).physical_flags().write(PhysicalFlags::from_bits_retain(Ped::from(driver).physical_flags().read().bits() | 0x800_0000));
                 crate::mvpd_v5::drown_occupant(this.into(), driver);
             }
         } else {
-            wr::<u8>(this.into(), 0x42B, rd::<u8>(this.into(), 0x42B) & 0xBF);
+            this.vehicle_flags().byte_remove(VehicleFlags::IS_DROWNING);
         }
     } else {
         this.physical_flags().update(|f| f.difference(PhysicalFlags::SUBMERGED_IN_WATER));
         on_water = false;
-        wr::<u8>(this.into(), 0x42B, rd::<u8>(this.into(), 0x42B) & 0xBF);
+        this.vehicle_flags().byte_remove(VehicleFlags::IS_DROWNING);
     }
     let imm = g::<f32>(MOD_BUOYANCY + 0xBC).read();
     let mut force = force;
@@ -191,7 +193,7 @@ fn control(this: Vehicle, h: GPtr<u8>, last_depth: GPtr<u8>, collided: bool, pos
         let point = [f32_of(x(turn[0]).fsub(ofx)), f32_of(x(turn[1]).fsub_m(ofy)), f32_of(x(turn[2]).fsub_m(ofz))];
         apply_turn_force(this.into(), cv(lift), cv(point));
     }
-    let player = rd::<u8>(this.into(), 0x36) & 0xF8 == 0;
+    let player = this.info().status().get() == 0;
     let mut pad = GPtr::<u8>::NULL;
     if player {
         let driver = GPtr::<u8>::from(this.driver().read());
@@ -488,7 +490,7 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
     let (vx, vy, vz) = (x(this.move_speed().x().read()), x(this.move_speed().y().read()), x(this.move_speed().z().read()));
     let sq_x = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
     let sq = f32_of(sq_x);
-    if le_or_nan(sq_x, x(f32::from_bits(0x3B23_D70B))) || le_or_nan(x(rd::<f32>(this.matrix().get().into(), 0x28)), x(ZERO.get())) {
+    if le_or_nan(sq_x, x(f32::from_bits(0x3B23_D70B))) || le_or_nan(x(this.matrix().get().up().z().read()), x(ZERO.get())) {
         return;
     }
     if crate::automobile_render::get_looking_forward_first_person(GPtr::from_addr(0xB6_F028)) != 0
@@ -496,7 +498,7 @@ pub fn do_boat_splashes(this: Vehicle, damping: f32) {
     {
         return;
     }
-    let cruise = rd::<u8>(this.ptr(), 0x3BA) == 1;
+    let cruise = this.auto_pilot().car_mission().read() == 1;
     if cruise && g::<u8>(0xB7_CB4C).read() & 2 != 0 {
         return;
     }

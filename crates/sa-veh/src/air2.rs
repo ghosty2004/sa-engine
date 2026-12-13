@@ -57,6 +57,10 @@ pub use crate::bindings::get_plane_num_guns;
 pub use crate::bindings::set_component_atomic_alpha;
 pub use sa_world::bindings::fx_get_composite_matrix;
 pub use sa_world::bindings::fx_prt_mult_ctor;
+use sa_world::views::VehicleFlags;
+use crate::views::Plane;
+use sa_world::views::Ped;
+use crate::views::Heli;
 orig! {
     pub fn generate_heli(ped: GPtr<u8>, police: u32) -> GPtr<u8> = cdecl 0x6C6520 => crate::frontier_b3_veh::heli_generate_heli;
     pub fn entity_vdelete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -69,7 +73,8 @@ const FX_MAN: usize = 0xA9AE80;
 
 #[hook(addr = 0x6CAB70, conv = thiscall, name = "CPlane::Render", expect = "A1 84 CB B7 00", this = "CPlane")]
 pub fn plane_render(p: Ptr) {
-    wr::<u32>(p, 0x4D0, now().wrapping_add(3000));
+    let plane = Plane::from(p);
+    plane.time_till_we_need_this_car().write(now().wrapping_add(3000));
     vehicle_render(p);
 }
 
@@ -192,8 +197,9 @@ pub fn render_all_heli_search_lights() {
 
 #[hook(addr = 0x6CACB0, conv = thiscall, name = "CPlane::OpenDoor", expect = "64 A1 00 00 00 00", this = "CPlane")]
 pub fn plane_open_door(p: Ptr, ped: GPtr<u8>, comp: i32, door: i32, ratio: f32, sound: u32) {
+    let plane = Plane::from(p);
     automobile_open_door(p, ped, comp, door, ratio, sound);
-    if rd::<u16>(p, 0x22) != 0x201 || g::<u8>(0xC1CAFC).read() == 0 {
+    if plane.model_index().read() != 0x201 || g::<u8>(0xC1CAFC).read() == 0 {
         return;
     }
     let frame = rd::<GPtr<u8>>(p, 0x648 + 4 * comp as isize);
@@ -212,15 +218,16 @@ pub fn plane_open_door(p: Ptr, ped: GPtr<u8>, comp: i32, door: i32, ratio: f32, 
 
 #[hook(addr = 0x6C4400, conv = thiscall, name = "CHeli::Render", expect = "51 8B 15 84 CB B7 00", this = "CHeli")]
 pub fn heli_render(h: Ptr) {
+    let heli = Heli::from(h);
     let t = now();
-    let mi = crate::common::model_info(i32::from(rd::<i16>(h, 0x22)));
-    wr::<u32>(h, 0x4D0, t.wrapping_add(3000));
+    let mi = crate::common::model_info(i32::from(heli.model_index().read() as i16));
+    heli.time_till_we_need_this_car().write(t.wrapping_add(3000));
     set_vehicle_colour(
         mi,
-        u32::from(rd::<u8>(h, 0x434)),
-        u32::from(rd::<u8>(h, 0x435)),
-        u32::from(rd::<u8>(h, 0x436)),
-        u32::from(rd::<u8>(h, 0x437)),
+        u32::from(heli.primary_color().read()),
+        u32::from(heli.secondary_color().read()),
+        u32::from(heli.tertiary_color().read()),
+        u32::from(heli.quaternary_color().read()),
     );
     for (off, alpha) in [(0x678, 0xFF), (0x680, 0xFF), (0x67C, 0), (0x684, 0)] {
         let frame = rd::<GPtr<u8>>(h, off);
@@ -366,37 +373,38 @@ pub fn plane_ctor(p: Ptr, mi: i32, created_by: u32) -> Ptr {
 
 #[hook(addr = 0x6C9260, conv = thiscall, name = "CPlane::ProcessControl", expect = "83 EC 74 56 8B F1", this = "CPlane")]
 pub fn plane_process_control(p: Ptr) {
-    if rd::<u8>(p, 0x36) & 0xF8 == 0 && matches!(rd::<u16>(p, 0x22), 0x200 | 0x201) {
-        let drv = rd::<GPtr<u8>>(p, 0x460);
-        let n = i32::from(!drv.is_null() && rd::<u32>(drv, 0x598) == 1);
+    let plane = Plane::from(p);
+    if plane.info().status().get() == 0 && matches!(plane.model_index().read(), 0x200 | 0x201) {
+        let drv = GPtr::<u8>::from(plane.driver().read());
+        let n = i32::from(!drv.is_null() && Ped::from(drv).ped_type().read() as u32 == 1);
         let pad = get_pad((n as u32) as i32);
         if rd::<u16>(pad, 0x26) != 0 && rd::<u16>(pad, 0x56) == 0 {
-            wr::<u8>(p, 0xA00, u8::from(rd::<u8>(p, 0xA00) == 0));
+            plane.smoke_ejector_enabled().write_raw(u8::from(plane.smoke_ejector_enabled().read_raw() == 0));
         }
     }
-    if rd::<u8>(p, 0xA00) != 0
-        && !(rd::<u8>(p, 0x428) & 0x10 != 0 && rd::<u8>(p, 0x42B) & 0x40 == 0 && rd::<u32>(p, 0x460) != 0)
+    if plane.smoke_ejector_enabled().read_raw() != 0
+        && !(rd::<u8>(p, 0x428) & 0x10 != 0 && !plane.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) && plane.driver().is_some())
     {
-        wr::<u8>(p, 0xA00, 0);
+        plane.smoke_ejector_enabled().write_raw(0);
     }
-    if rd::<u16>(p, 0x22) == 0x1CC {
+    if plane.model_index().read() == 0x1CC {
         for w in 0..4 {
             set_wheel_status(p.byte_add(0x5A0), w, 2);
         }
     }
     automobile_process_control(p);
-    let v = rd::<u32>(p, 0x9A0);
+    let v = plane.stall_counter().read();
     wr::<u16>(p, 0x1B4, v as u16);
     if v != 0 {
-        wr::<u32>(p, 0x9A0, 0);
+        plane.stall_counter().write(0);
     }
     process_weapons(p);
-    if rd::<u16>(p, 0x22) == 0x21B {
+    if plane.model_index().read() == 0x21B {
         for off in [0x968, 0x96C, 0x970, 0x974] {
             wr::<u32>(p, off, 0);
         }
     }
-    let fx = rd::<GPtr<u8>>(p, 0x9F8);
+    let fx = plane.smoke_particle().read();
     if fx.is_null() {
         return;
     }
@@ -405,15 +413,15 @@ pub fn plane_process_control(p: Ptr) {
             .fmul_m(ONE_FIFTIETH.get())
             .fmul_m(MINUS_THOUSAND.get()),
     );
-    wr::<i32>(p, 0x9FC, rd::<i32>(p, 0x9FC).wrapping_add(add));
+    plane.smoke_timer().write(((plane.smoke_timer().read() as i32).wrapping_add(add)) as u32);
     let mut m = [0u32; 0x10];
     let mp = GPtr::from_raw(&raw mut m).cast::<u8>();
     fx_get_composite_matrix(fx, mp);
     let k = FIVE.get();
-    let nz = x(rd::<f32>(p, 0x4C)).fchs().to_f32();
+    let nz = x(plane.move_speed().z().read()).fchs().to_f32();
     let mut vel = [
-        x(rd::<f32>(p, 0x44)).fchs().fmul_m(k).to_f32(),
-        x(rd::<f32>(p, 0x48)).fchs().fmul_m(k).to_f32(),
+        x(plane.move_speed().x().read()).fchs().fmul_m(k).to_f32(),
+        x(plane.move_speed().y().read()).fchs().fmul_m(k).to_f32(),
         x(nz).fmul_m(k).to_f32(),
     ];
     let vp = GPtr::from_raw(&raw mut vel).cast::<u8>();
@@ -433,9 +441,9 @@ pub fn plane_process_control(p: Ptr) {
             0,
         );
     }
-    if rd::<i32>(p, 0x9FC) <= 0 || rd::<u8>(p, 0x42B) & 0x40 != 0 {
-        fx_kill(rd::<GPtr<u8>>(p, 0x9F8));
-        wr::<u32>(p, 0x9F8, 0);
+    if (plane.smoke_timer().read() as i32) <= 0 || plane.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) {
+        fx_kill(plane.smoke_particle().read());
+        plane.smoke_particle().clear();
     }
 }
 

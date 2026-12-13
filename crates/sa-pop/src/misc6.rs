@@ -9,6 +9,7 @@ use sa_math::x87::X87;
 use crate::common::{ftol32, g, jne_mask, jp5, model_info, rd, x, xi};
 
 use crate::misc::{allocate_matrix, update_matrix};
+use sa_stream::views::C2dEffect;
 
 
 /// Globals owned by this module: none.
@@ -150,7 +151,7 @@ pub fn display_actual_light(e: Entity) {
     let mut centre = [0f32; 3];
     for i in 0..count {
         let eff = get_2d_effect(mi.into(), i);
-        if rd::<u8>(eff, 0xC) != 0 {
+        if C2dEffect::from(eff).type_().read() != 0 {
             continue;
         }
         let m = matrix(e);
@@ -159,13 +160,13 @@ pub fn display_actual_light(e: Entity) {
         for k in 0..3 {
             centre[k] = x(centre[k]).fadd_m(lp[k]).to_f32();
         }
-        let red = rd::<u8>(eff, 0x10);
+        let red = C2dEffect::from(eff).light().color().red().read();
         let cs: u32 = if red > 200 {
-            if rd::<u8>(eff, 0x11) > 100 { 1 } else { 2 }
+            if C2dEffect::from(eff).light().color().green().read() > 100 { 1 } else { 2 }
         } else {
             0
         };
-        let y_pos = !jne_mask(x(rd::<f32>(eff, 4)), X87::zero(), 0x41);
+        let y_pos = !jne_mask(x(C2dEffect::from(eff).pos().y().read()), X87::zero(), 0x41);
         if y_pos == same_dir || cs != state {
             continue;
         }

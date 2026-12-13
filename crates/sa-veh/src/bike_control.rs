@@ -417,7 +417,7 @@ fn fake_physics(this: GPtr<u8>, st: u8, f: &mut Frame) {
     let bike = Bike::from(this);
     let idle = !bike.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED)
         && !(0..3isize).any(|k| ld(this, 0x44 + 4 * k).fcom(X87::zero()).test_parity(0x44))
-        && rd::<u32>(this, 0x72C) != F1;
+        && bike.ratio_history().at(3).bits().read() != F1;
     let (fl, tl, sl) = if st == 5 {
         (0x3BC4_9BA6u32, 0x3AC4_9BA6u32, 0x3C75_C28Fu32)
     } else {
@@ -936,7 +936,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
             .to_f32();
         bike.tyre_temp().write(v);
         if !ge(x(v), X87::zero()) {
-            wr::<u32>(this, 0x7AC, 0);
+            bike.tyre_temp().write(0.0);
         }
     } else if !ge(ld(this, 0x7AC), c(F1)) {
         wr::<f32>(
@@ -1168,7 +1168,7 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
     let bike = Bike::from(this);
     if le(ld(this, 0x738), X87::zero()) && le(ld(this, 0x73C), X87::zero()) {
         if bike.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
-            wr::<u32>(this, 0x75C, 0);
+            bike.wheel_angular_velocity().at(1).write(0.0);
         } else if x(wi.accel).fcom(X87::zero()).test_parity(0x44) {
             if !le(x(wi.accel), X87::zero()) {
                 if !ge(ld(this, 0x75C), c(F1)) {
@@ -1225,7 +1225,7 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
     };
     if bike.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) {
         rbrake = f32::from_bits(0x469C_4000);
-        wr::<u32>(this, 0x7AC, F1);
+        bike.tyre_temp().bits().write(F1);
     } else if bike.brakes_on().read() != 0 {
         let k = ld(this, 0x494).fmul_m(bike.turn_mass().read()).fmul_m(tm_k);
         rbrake = 0.0;
@@ -1325,7 +1325,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
         wv(this, 0x624, r);
         vector_normalise(GPtr::<u8>::cast::<[f32;3]>(this.byte_add(0x624)));
         let side = this.byte_add(0x624);
-        let num = if rd::<u32>(this, 0xFC) != 0 {
+        let num = if bike.attached_to().is_some() {
             X87::zero()
         } else if bike.no_of_contact_wheels().read() == 0 {
             let h = GPtr::<u8>::from(bike.handling_data().read());
@@ -1391,7 +1391,7 @@ fn after_physics(this: GPtr<u8>, f: &mut Frame) {
             } else {
                 rd::<GPtr<u8>>(rw, 4).byte_add(0x10)
             };
-            if rd::<u32>(this, 0x57C) == 0 && !frame.is_null() {
+            if bike.fire_particle().bits().read() == 0 && !frame.is_null() {
                 let vs = rd::<GPtr<u8>>(crate::common::model_info(i32::from(bike.model_index().read() as i16)), 0x5C);
                 let mut off = rv(vs, 0x54);
                 let fx = create_fx_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x85_AA5C), gp(&mut off), frame, 0);
@@ -1415,11 +1415,11 @@ fn after_physics(this: GPtr<u8>, f: &mut Frame) {
             v_blow_up_car(this, GPtr::<u8>::from(bike.damager().read()), 0);
         }
     } else {
-        wr::<u32>(this, 0x7BC, 0);
+        bike.blow_up_timer().write(0.0);
         let fx = bike.fire_particle().read();
         if !fx.is_null() {
             fx_kill(fx);
-            wr::<u32>(this, 0x57C, 0);
+            bike.fire_particle().clear();
         }
     }
     process_delayed_explosion(this);
@@ -1438,7 +1438,7 @@ fn after_physics(this: GPtr<u8>, f: &mut Frame) {
         && (0..3isize).all(|k| !ge(ld(this, 0x44 + 4 * k).fabs(), c(0x3BA3_D70A)))
         && (le(ld(this, 0xD8), X87::zero()) || GPtr::<u8>::from(bike.damage_entity().read()) != find_player_ped(-1))
     {
-        wr::<u32>(this, 0x58, 0);
+        bike.turn_speed().z().write(0.0);
         for off in [0x44isize, 0x48, 0x4C] {
             wr::<u32>(this, off, 0);
         }

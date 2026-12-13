@@ -9,10 +9,11 @@ use crate::views::InformGroupEvent;
 
 /// Drops the ped reference at +0, deletes the event at `event` and marks the entry free (time -1).
 fn release(entry: GPtr<u8>, event: isize, time: isize) {
-    let ped = rd::<GPtr<u8>>(entry, 0);
+    let inform_group_event = InformGroupEvent::from(entry);
+    let ped = GPtr::<u8>::from(inform_group_event.ped().read());
     if !ped.is_null() {
         entity_clean_up_old_reference(ped.into(), entry);
-        wr::<u32>(entry, 0, 0);
+        inform_group_event.ped().clear();
     }
     let ev = rd::<GPtr<u8>>(entry, event);
     if !ev.is_null() {

@@ -68,7 +68,6 @@ fn ik() -> GPtr<u8> {
 
 use sa_world::world::common::entity_pos as pos_of;
 use sa_world::views::Ped;
-use sa_core::view::View;
 use sa_core::rdata;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -215,7 +214,7 @@ pub fn sit_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
 // CTaskSimpleSitDown / CTaskSimpleStandUp
 
 fn blend_with_callback(this: GPtr<u8>, ped: Ped, step_anim: u32, seat_anim: u32, cb: u32) {
-    let clump = rd::<u32>(ped.ptr(), 0x18);
+    let clump = ped.rw_object().bits().read();
     let a = if rd::<u8>(this, 8) != 0 {
         anim_blend_animation(GPtr::from_addr(clump as usize), 0x35, step_anim, f32::from_bits(0x4080_0000))
     } else {

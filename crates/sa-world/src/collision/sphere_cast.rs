@@ -152,7 +152,7 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     if ns == 0 {
         this_collision_data.num_spheres().write(0);
         free_field(this, 8);
-        wr::<u32>(this, 8, 0);
+        this_collision_data.spheres().clear();
     } else {
         if this_collision_data.num_spheres().read() != ns {
             this_collision_data.num_spheres().write(ns);
@@ -171,7 +171,7 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     if nl == 0 {
         this_collision_data.num_lines().write(0);
         free_field(this, 0x10);
-        wr::<u32>(this, 0x10, 0);
+        this_collision_data.lines().clear();
     } else {
         let cur = this_collision_data.num_lines().read();
         let this_disks = this_collision_data.flags().read().contains(CollisionDataFlags::USES_DISKS);
@@ -202,7 +202,7 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     if nb == 0 {
         this_collision_data.num_boxes().write(0);
         free_field(this, 0xC);
-        wr::<u32>(this, 0xC, 0);
+        this_collision_data.boxes().clear();
     } else {
         if this_collision_data.num_boxes().read() as i16 != nb {
             this_collision_data.num_boxes().write(nb as u16);
@@ -222,9 +222,9 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
     if nt == 0 {
         this_collision_data.num_triangles().write(0);
         free_field(this, 0x18);
-        wr::<u32>(this, 0x18, 0);
+        this_collision_data.triangles().clear();
         free_field(this, 0x14);
-        wr::<u32>(this, 0x14, 0);
+        this_collision_data.vertices().clear();
     } else {
         let nv = vertex_count(rd(src, 0x18), nt as i32 as u32, 0);
         free_field(this, 0x14);
@@ -253,9 +253,9 @@ pub fn col_data_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
         this_collision_data.num_shadow_triangles().write(0);
         this_collision_data.num_shadow_vertices().write(0);
         free_field(this, 0x2C);
-        wr::<u32>(this, 0x2C, 0);
+        this_collision_data.shadow_triangles().clear();
         free_field(this, 0x28);
-        wr::<u32>(this, 0x28, 0);
+        this_collision_data.shadow_vertices().clear();
         return this;
     }
     let nv = vertex_count(rd(src, 0x2C), nst, 0);

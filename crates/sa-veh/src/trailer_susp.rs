@@ -27,7 +27,7 @@ pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
     let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * trailer.model_index().read() as i16 as usize).read();
     let cm = entity_get_col_model(this);
     let cd = rd::<GPtr<u8>>(cm, 0x2C);
-    if rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
+    if trailer.trailer_towed_ratio().bits().read() == 0xC47A_0000 {
         automobile_setup_suspension_lines(this);
         return;
     }

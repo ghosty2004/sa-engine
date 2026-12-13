@@ -182,7 +182,7 @@ impl Bmx {
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
                 let occupied =
-                    rd::<u32>(self.ptr(), 0x460) != 0 || rd::<u32>(self.ptr(), 0x464) != 0 || self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED);
+                    self.driver().bits().read() != 0 || self.passengers().at(0).bits().read() != 0 || self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED);
                 if occupied && !self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
                     add_flags(flags);
                 }
@@ -359,7 +359,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             && !le(ld(assoc, 0x18), c(0x3F00_0000)));
     if strong {
         bmx.bike_flags().update(|f| f | BikeFlags::PLAYER_BOOST);
-        wr::<u32>(this, 0x818, rd::<u32>(Ped::from(ped).player_data().read(), 0x1C));
+        bmx.control_pedaling().bits().write(rd::<u32>(Ped::from(ped).player_data().read(), 0x1C));
     } else {
         let acc = get_accelerate(pad) as u16 as i16;
         let r = xi(i32::from(acc))
@@ -370,16 +370,16 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
         let rate = st0(max_f(0.5, r).to_f64()).to_f32();
         handle_sprint_energy(ped, 0, rate);
         if !le(st0(get_button_sprint_results(ped, 1)), X87::zero()) {
-            wr::<u32>(this, 0x818, 0x409C_CCCD);
+            bmx.control_pedaling().write(4.9);
             if !ld(this, 0x49C).fcom(X87::zero()).test_parity(0x44)
                 && !ld(this, 0x4A0).fcom(X87::zero()).test_parity(0x44)
             {
-                wr::<u32>(this, 0x49C, F1);
+                bmx.gas_pedal().bits().write(F1);
             }
         } else if ge(ld(Ped::from(ped).player_data().read(), 0x18), X87::zero()) {
-            wr::<u32>(this, 0x818, 0);
+            bmx.control_pedaling().write(0.0);
         } else if get_accelerate_just_down(pad) as u8 != 0 {
-            wr::<u32>(this, 0x818, 0x409C_CCCD);
+            bmx.control_pedaling().write(4.9);
         } else {
             let v = ld(this, 0x818).fsub_m(TWO_FIFTHS_8714D0.get()).to_f32();
             bmx.control_pedaling().write(st0(max_f(0.0, v).to_f64()).to_f32());

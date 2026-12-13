@@ -261,7 +261,7 @@ impl EventDamage {
             return;
         }
         let weapon = self.weapon_type().read() as u32;
-        if weapon == 0x35 || (ped.physical_flags().read().bits() & 0x100 != 0 && rd::<u8>(ped.ptr(), 0x46C) & 1 == 0) {
+        if weapon == 0x35 || (ped.physical_flags().read().bits() & 0x100 != 0 && !ped.ped_flags().byte_intersects(PedFlags::IS_STANDING)) {
             self.anim_id().write(0x8C);
             return;
         }
@@ -275,7 +275,7 @@ impl EventDamage {
             let t1 = v_task_type(tm_get_simplest_active_task(tm()));
             if t1 == 0xCF || v_task_type(tm_get_simplest_active_task(tm())) == 0xCD {
                 self.flags().write(EventDamageFlags::from_bits_retain(self.flags().read().bits() | 2));
-                let a = clump_get_first_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x800);
+                let a = clump_get_first_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x800);
                 self.anim_id().write(if a.is_null() { 0x24 } else { 0x27 });
                 return;
             }
@@ -448,7 +448,7 @@ pub fn knock_off_bike_set_ped_safe_position(this: GPtr<u8>, ped: Ped) -> u8 {
     }
     let mut result = 1u8;
     let flag = u32::from(
-        !x(ped.health().read()).fcom(x(k(K_ZERO))).test_parity(0x41) || rd::<u32>(this, 0x30) != 0,
+        !x(ped.health().read()).fcom(x(k(K_ZERO))).test_parity(0x41) || event_knock_off_bike.ped().is_some(),
     );
     g::<GPtr<u8>>(0xB7CD68).write(veh());
     ped.entity_ignored_collision().write(veh().into());

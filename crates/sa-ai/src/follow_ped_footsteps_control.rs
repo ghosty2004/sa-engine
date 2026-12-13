@@ -81,7 +81,7 @@ impl TaskComplexFollowPedFootsteps {
             return self.sub_task().get().ptr();
         }
         let followed = self.target_ped().get().ptr();
-        if rd::<u32>(followed, 0x46C) & 0x100 != 0 {
+        if Ped::from(followed).ped_flags().read().bits() & 0x100 != 0 {
             return switch_to(0x38B);
         }
         if rd::<i32>(ped.intelligence().read(), 0x274) > g::<i32>(0x86C938).read() {

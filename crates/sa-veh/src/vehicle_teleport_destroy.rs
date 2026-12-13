@@ -35,8 +35,8 @@ fn teleport(this: Vehicle, px: u32, py: u32, pz: u32, reset: u32, extra: impl Fn
         this.placement().posn().z().write(f32::from_bits(pz));
     } else {
         m.pos().x().write(f32::from_bits(px));
-        wr::<u32>(this.matrix().get().ptr(), 0x34, py);
-        wr::<u32>(this.matrix().get().ptr(), 0x38, pz);
+        this.matrix().get().pos().y().bits().write(py);
+        this.matrix().get().pos().z().bits().write(pz);
     }
     if reset as u8 != 0 {
         placeable_set_orientation(this.into(), f32::from_bits(0), f32::from_bits(0), f32::from_bits(0));

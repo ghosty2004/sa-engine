@@ -56,7 +56,8 @@ orig! {
 }
 
 fn bank_loader(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0xD98)
+    let ae_audio_hardware = AeAudioHardware::from(this);
+    GPtr::<u8>::from(ae_audio_hardware.mp3_bank_loader().read())
 }
 
 fn stream_thread(this: GPtr<u8>) -> GPtr<u8> {
@@ -64,7 +65,8 @@ fn stream_thread(this: GPtr<u8>) -> GPtr<u8> {
 }
 
 fn streaming_channel(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0xE10)
+    let ae_audio_hardware = AeAudioHardware::from(this);
+    GPtr::<u8>::from(ae_audio_hardware.streaming_channel().read())
 }
 
 /// The channel index `slot + idx` when `slot >= 0` and `idx < channels[slot]` (u16 compare), else None.

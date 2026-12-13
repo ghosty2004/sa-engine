@@ -348,7 +348,8 @@ fn seq_index(i: i32) -> i32 {
 
 /// The vehicle status (+0x36 bits 3..7) is `STATUS_SIMPLE` (2).
 fn status_simple(veh: GPtr<u8>) -> bool {
-    rd::<u8>(veh, 0x36) & 0xF8 == 0x10
+    let vehicle = Vehicle::from(veh);
+    vehicle.info().status().get() == 2
 }
 
 /// The `(wrongWay, otherNone)` lane flags of `link` seen from node `from`: attached → (B == 0, A == 0), else
@@ -1346,8 +1347,9 @@ pub fn mellow_out_chase_speed(veh: Vehicle) {
 /// towards. The original stores the candidate's status in its argument slot.
 #[hook(addr = 0x41D660, conv = cdecl, name = "CCarAI::MakeWayForCarWithSiren", expect = "83 EC 24 55 8B 6C 24 2C")]
 pub fn make_way_for_car_with_siren(siren: GPtr<u8>) {
-    let svx = rd::<f32>(siren, 0x44);
-    let svy = rd::<f32>(siren, 0x48);
+    let vehicle = Vehicle::from(siren);
+    let svx = vehicle.move_speed().x().read();
+    let svy = vehicle.move_speed().y().read();
     let speed = x(svx).fmul_m(svx).fadd(x(svy).fmul_m(svy)).fsqrt().to_f32();
     if lt_k(x(speed), kf(0x858B1C)) {
         return;
@@ -1528,12 +1530,13 @@ fn give_cop_in_car(veh: GPtr<u8>, ped: Ped, partner: GPtr<u8>, driver: u32) {
 /// tasks for both; at level <= 1 a passenger when asked or for `GetRandomNumberInRange(0, 100) < 50`.
 #[hook(addr = 0x41C070, conv = cdecl, name = "CCarAI::AddPoliceCarOccupants", expect = "90 E9 79 51 FE FF")]
 pub fn add_police_car_occupants(veh: GPtr<u8>, always: u8) {
+    let vehicle = Vehicle::from(veh);
     let f = rd::<u8>(veh, 0x42A);
     if f & 0x40 != 0 {
         return;
     }
     wr(veh, 0x42A, f | 0x40);
-    match rd::<i16>(veh, 0x22) {
+    match vehicle.model_index().read() as i16 {
         427 | 490 => {
             set_up_driver(veh, -1, 0, 0);
             for seat in 0..3 {

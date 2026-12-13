@@ -25,7 +25,8 @@ orig! {
 
 /// The model's collision model (`CModelInfo::ms_modelInfoPtrs[model]` +0x14).
 fn col_model(e: GPtr<u8>) -> GPtr<u8> {
-    let mi = g::<GPtr<u8>>(0xA9B0C8 + 4 * rd::<i16>(e, 0x22) as isize as usize).read();
+    let entity = Entity::from(e);
+    let mi = g::<GPtr<u8>>(0xA9B0C8 + 4 * entity.model_index().read() as i16 as isize as usize).read();
     rd::<GPtr<u8>>(mi, 0x14)
 }
 
@@ -171,8 +172,9 @@ use crate::world::common::entity_pos as ent_pos;
 /// `r * r > dx * dx + dy * dy` in the original order (`(pos.x - p.x)^2 + (pos.y - p.y)^2` summed as `x + y`
 /// after squaring y first); NaN is outside.
 fn within_2d(pos: GPtr<u8>, p: GPtr<u8>, r: f32) -> bool {
-    let a = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(p, 4));
-    let b = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(p, 0));
+    let vector = Vector::from(p);
+    let a = x(rd::<f32>(pos, 4)).fsub_m(vector.y().read());
+    let b = x(rd::<f32>(pos, 0)).fsub_m(vector.x().read());
     let s = b.fmul(b).fadd(a.fmul(a));
     !x(r).fmul_m(r).fcom(s).test_any(0x41)
 }
@@ -953,7 +955,7 @@ fn cutscene_object_attach_matrix(this: CutsceneObject, with_anim_update: bool) {
         if with_anim_update {
             entity_update_rp_h_anim(owner.into());
         }
-        let h = get_anim_hierarchy_from_clump(rd::<GPtr<u8>>(this.attachment_object().get().ptr(), 0x18));
+        let h = get_anim_hierarchy_from_clump(this.attachment_object().get().rw_object().read());
         rp_h_anim_hierarchy_get_matrix_array(h).byte_add((this.attach_bone().read() as i32).wrapping_shl(6) as isize)
     } else {
         rw_frame_get_ltm(this.attach_to_frame().read().into())
@@ -972,7 +974,7 @@ fn cutscene_object_attach_matrix(this: CutsceneObject, with_anim_update: bool) {
 #[hook(addr = 0x5B1B90, conv = thiscall, name = "CCutsceneObject::ProcessControl", this = "CCutsceneObject",
        expect = "64 A1 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn cutscene_object_process_control(this: CutsceneObject) {
-    if this.attach_bone().read() != 0 && rd::<u32>(this.ptr(), 0x180) != 0 {
+    if this.attach_bone().read() != 0 && this.attachment_object().is_some() {
         let f = this.flags().read().bits();
         if (f >> 6) & 1 == 0 {
             this.flags().write(EntityFlags::from_bits_retain(f | 0x40));
@@ -981,7 +983,7 @@ pub fn cutscene_object_process_control(this: CutsceneObject) {
     }
     physical_process_control(this.into());
     if this.attach_bone().read() != 0 {
-        let attached = rd::<u32>(this.ptr(), 0x180) != 0;
+        let attached = this.attachment_object().is_some();
         cutscene_object_attach_matrix(this, true);
         if attached {
             this.flags().write(EntityFlags::from_bits_retain(this.flags().read().bits() & !0x40));
@@ -1017,9 +1019,9 @@ pub fn cutscene_object_process_control(this: CutsceneObject) {
     let px = x(this.force().x().read()).fadd_m(this.world_position().x().read()).to_f32();
     let py = x(this.force().y().read()).fadd_m(this.world_position().y().read()).to_f32();
     let pz = x(this.force().z().read()).fadd_m(this.world_position().z().read()).to_f32();
-    wr::<f32>(this.matrix().get().ptr(), 0x30, px);
-    wr::<f32>(this.matrix().get().ptr(), 0x34, py);
-    wr::<f32>(this.matrix().get().ptr(), 0x38, pz);
+    this.matrix().get().pos().x().write(px);
+    this.matrix().get().pos().y().write(py);
+    this.matrix().get().pos().z().write(pz);
 }
 
 /// `CCutsceneObject::PreRender()` (0x5B1E00, SEH frame for the temporary matrices): attached objects take the
@@ -1052,7 +1054,7 @@ pub fn cutscene_object_pre_render(this: CutsceneObject) {
         entity_update_rp_h_anim(this.into());
     }
     shadow_manager_do_shadow_this_frame(GPtr::from_addr(0xC40350), this.into());
-    if rd::<u32>(this.ptr(), 0x134) == 0 {
+    if this.shadow_data().bits().read() == 0 {
         let i = 4 * g::<u32>(0xB79FD0).read() as usize;
         let t = |a: usize| g::<u32>(a + i).read();
         shadows_store_shadow_for_ped_object(this.into(), t(0xB79E90), t(0xB79E50), t(0xB79F90), t(0xB79F50), t(0xB79F10), t(0xB79ED0));

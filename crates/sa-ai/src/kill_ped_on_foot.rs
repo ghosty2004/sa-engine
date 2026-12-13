@@ -227,20 +227,20 @@ impl TaskComplexKillPedOnFoot {
             }
             0xCB => alloc(0x20, &|t| stand_still_ctor(t, 0, 0, 0, f32::from_bits(0x4100_0000))),
             0x2BF => {
-                let r = alloc(0x54, &|t| drag_ped_from_car_ctor(t, GPtr::from_addr(rd::<u32>(self.ptr(), 0x10) as usize), 0));
+                let r = alloc(0x54, &|t| drag_ped_from_car_ctor(t, GPtr::from_addr(self.target().bits().read() as usize), 0));
                 self.restart_timer();
                 r
             }
-            0x2C0 => alloc(0x34, &|t| leave_car_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 1)),
-            0x2CF => alloc(0x70, &|t| car_drive_timed_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 2000)),
+            0x2C0 => alloc(0x34, &|t| leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 1)),
+            0x2CF => alloc(0x70, &|t| car_drive_timed_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 2000)),
             0x3E9 => {
-                let r = alloc(0x38, &|t| kill_melee_ctor(t, rd::<u32>(self.ptr(), 0x10)));
+                let r = alloc(0x38, &|t| kill_melee_ctor(t, self.target().bits().read()));
                 self.restart_timer();
                 r
             }
             0x3EA => {
                 let r = alloc(0x5C, &|t| {
-                    TaskComplexKillPedOnFootArmed::from(t).constructor(rd::<u32>(self.ptr(), 0x10), self.ped_flags().read() as u32, self.action_delay().read() as u32, self.action_chance().read() as u32, (self.competence().read() as i8) as i32 as u32, )
+                    TaskComplexKillPedOnFootArmed::from(t).constructor(self.target().bits().read(), self.ped_flags().read() as u32, self.action_delay().read() as u32, self.action_chance().read() as u32, (self.competence().read() as i8) as i32 as u32, )
                 });
                 wr::<u8>(r, 0x35, (self.flags_c().read().bits() >> 4) & 1);
                 self.flags_c().write(TaskComplexKillPedOnFootFlags::from_bits_retain(self.flags_c().read().bits() & 0xEF));
@@ -263,7 +263,7 @@ impl TaskComplexKillPedOnFoot {
                     }
                 }
                 let time = random_in_range(0, 1500) as u32;
-                alloc(0x18, &|t| signal_at_ped_ctor(t, GPtr::from_addr(rd::<u32>(self.ptr(), 0x10) as usize), time, 1))
+                alloc(0x18, &|t| signal_at_ped_ctor(t, GPtr::from_addr(self.target().bits().read() as usize), time, 1))
             }
             0x516 => {
                 ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFBF_FFFF));
@@ -605,7 +605,7 @@ impl TaskComplexKillPedOnFoot {
         let dist = f32_of(d[2].fmul(d[2]).fadd(d[1].fmul(d[1])).fadd(d[0].fmul(d[0])).fsqrt());
         let player = if ped_is_player(target(self.into())) != 0 { target(self.into()) } else { GPtr::NULL };
         let ty = 'ty: {
-            if rd::<u32>(ped.ptr(), 0x58C) != 0 && in_vehicle(ped) {
+            if ped.vehicle().bits().read() != 0 && in_vehicle(ped) {
                 break 'ty 0x2C0;
             }
             self.maybe_arm(ped.into(), player, true, || x(dist).fcom(x(g::<f32>(GANG_GUN_DIST).read())));

@@ -112,11 +112,11 @@ impl AeUserRadioTrackManager {
             return GPtr::NULL;
         }
         let rec = (track as i32 as isize) * 12;
-        let buf = crt_new_821195(rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0) as usize), rec + 4).wrapping_add(1));
-        file_mgr_seek(f, rd::<i32>(g::<u8>(rd::<u32>(self.into(), 0) as usize), rec), 0);
-        file_read(f, buf, rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0) as usize), rec + 4));
+        let buf = crt_new_821195(rd::<u32>(g::<u8>(self.user_tracks_info().bits().read() as usize), rec + 4).wrapping_add(1));
+        file_mgr_seek(f, rd::<i32>(g::<u8>(self.user_tracks_info().bits().read() as usize), rec), 0);
+        file_read(f, buf, rd::<u32>(g::<u8>(self.user_tracks_info().bits().read() as usize), rec + 4));
         file_close(f);
-        let len = rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0) as usize), rec + 4);
+        let len = rd::<u32>(g::<u8>(self.user_tracks_info().bits().read() as usize), rec + 4);
         wr::<u8>(buf, len as isize, 0);
         buf
     }
@@ -142,7 +142,7 @@ pub fn load_user_track(this: u32, track: u32) -> u32 {
         return 0;
     }
     let rec = t as isize * 12;
-    let ty = rd::<i32>(g::<u8>(rd::<u32>(me.into(), 0) as usize), rec + 8);
+    let ty = rd::<i32>(g::<u8>(me.user_tracks_info().bits().read() as usize), rec + 8);
     if rd::<u8>(me.into(), ty as isize + 8) == 0 {
         return 0;
     }
@@ -150,7 +150,7 @@ pub fn load_user_track(this: u32, track: u32) -> u32 {
     if path.is_null() {
         return 0;
     }
-    if rd::<i32>(g::<u8>(rd::<u32>(me.into(), 0) as usize), rec + 8) == 4 {
+    if rd::<i32>(g::<u8>(me.user_tracks_info().bits().read() as usize), rec + 8) == 4 {
         let m = crt_new(0xC4);
         if m.is_null() {
             return 0;
@@ -170,7 +170,7 @@ pub fn load_user_track(this: u32, track: u32) -> u32 {
         crt_free_8214bd(stream);
         return 0;
     }
-    let dec = match rd::<i32>(g::<u8>(rd::<u32>(me.into(), 0) as usize), rec + 8) {
+    let dec = match rd::<i32>(g::<u8>(me.user_tracks_info().bits().read() as usize), rec + 8) {
         1 => {
             let d = crt_new(0x28);
             if d.is_null() { 0 } else { vorbis_decoder_ctor(d.addr() as u32, stream.addr() as u32, 1) }
@@ -204,11 +204,11 @@ impl AeMfDecoder {
            route = "L2", hazards = "heap-writes")]
     pub fn constructor(self, path: GPtr<u8>, track: u32) -> u32 {
         AeStreamingDecoder::from(self.ptr()).constructor(GPtr::NULL);
-        wr::<u32>(self.into(), 8, path.addr() as u32);
+        self.filename().bits().write(path.addr() as u32);
         self.vtable().write(MF_DECODER_VTABLE);
         self.initialized().write(false);
         self.unknown2().at(0).write(0);
-        wr::<u32>(self.into(), 0x14, 0);
+        self.unknown2().at(1).write(0);
         self.track_id().write(track as i32);
         self.ptr().addr() as u32
     }

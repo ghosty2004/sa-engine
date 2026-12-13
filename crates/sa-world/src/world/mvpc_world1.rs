@@ -158,7 +158,7 @@ pub fn process_vertical_line(origin: GPtr<u8>, distance: f32, cp: GPtr<u8>, out:
     g::<u32>(TOTAL_CROSSINGS).write(0);
     let sx = sector_coord(X87::from_f32(vector.x().read()));
     let sy = sector_coord(X87::from_f32(vector.y().read()));
-    let mut end = [rd::<u32>(origin, 0), rd::<u32>(origin, 4), distance.to_bits()];
+    let mut end = [vector.x().bits().read(), vector.y().bits().read(), distance.to_bits()];
     let cx = clamp_sector(sx);
     let cy = clamp_sector(sy);
     let mut lb = [0u32; 8];
@@ -517,11 +517,13 @@ pub fn test_sphere_against_sector_list(list: GPtr<u8>, x: f32, y: f32, z: f32, r
 /// right when `o.x < t.x` (NaN goes right to left), each column from the previous end y to the next,
 /// ascending when `start < end`, else descending. `visit(x, y)` false stops the walk (returns false).
 fn walk_sectors(o: GPtr<u8>, t: GPtr<u8>, mut visit: impl FnMut(i32, i32) -> bool) -> bool {
+    let o_vector = Vector::from(o);
+    let t_vector = Vector::from(t);
     let sc = |v: f32| sector_coord(X87::from_f32(v));
-    let ox = sc(rd::<f32>(o, 0));
-    let oy = sc(rd::<f32>(o, 4));
-    let tx = sc(rd::<f32>(t, 0));
-    let ty = sc(rd::<f32>(t, 4));
+    let ox = sc(o_vector.x().read());
+    let oy = sc(o_vector.y().read());
+    let tx = sc(t_vector.x().read());
+    let ty = sc(t_vector.y().read());
     let mut column = |x: i32, a: i32, b: i32| -> bool {
         if a < b {
             let mut y = a;
@@ -569,18 +571,18 @@ fn walk_sectors(o: GPtr<u8>, t: GPtr<u8>, mut visit: impl FnMut(i32, i32) -> boo
         return true;
     }
     let mut f = Fpu::new();
-    f.fld(rd::<f32>(t, 0));
-    f.fcomp_m(rd::<f32>(o, 0));
+    f.fld(t_vector.x().read());
+    f.fcomp_m(o_vector.x().read());
     let right = !f.jne(0x41);
-    let dy = X87::from_f32(rd::<f32>(t, 4)).fsub_m(rd::<f32>(o, 4));
-    let dx = X87::from_f32(rd::<f32>(t, 0)).fsub_m(rd::<f32>(o, 0));
+    let dy = X87::from_f32(t_vector.y().read()).fsub_m(o_vector.y().read());
+    let dx = X87::from_f32(t_vector.x().read()).fsub_m(o_vector.x().read());
     let disp = dy.fdiv(dx).to_f32();
     let end_y = |col: i32| -> i32 {
         let v = X87::from_i32(col - 60)
             .fmul_m(FIFTY.get())
-            .fsub_m(rd::<f32>(o, 0))
+            .fsub_m(o_vector.x().read())
             .fmul_m(disp)
-            .fadd_m(rd::<f32>(o, 4));
+            .fadd_m(o_vector.y().read());
         sector_coord(v)
     };
     if right {

@@ -142,7 +142,7 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
         start_anim_end(this);
         return;
     }
-    let clump = || rd::<u32>(ped.ptr(), 0x18);
+    let clump = || ped.rw_object().bits().read();
     match cmd {
         0 => start_anim_idle(this, ped),
         2 => {
@@ -301,7 +301,7 @@ fn start_anim_idle(this: GPtr<u8>, ped: Ped) {
     let idle = rd::<GPtr<u8>>(this, 0x20);
     wr::<i8>(this, 0x24, set);
     if idle.is_null() {
-        let clump = rd::<u32>(ped.ptr(), 0x18);
+        let clump = ped.rw_object().bits().read();
         let a = anim_blend_animation(GPtr::from_addr(clump as usize), combo_group(set), 0xDF, f32::from_bits(0x4100_0000));
         wr::<GPtr<u8>>(this, 0x20, a);
         anim_set_delete_callback(a, FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
@@ -309,7 +309,7 @@ fn start_anim_idle(this: GPtr<u8>, ped: Ped) {
         && !x(rd::<f32>(idle, 0x1C)).fcom(x(c(0x858B50))).test_parity(0x41)
     {
         // blend amount < 1.0 and blend delta <= 0.0 (each `jp` leaves on NaN)
-        let clump = rd::<u32>(ped.ptr(), 0x18);
+        let clump = ped.rw_object().bits().read();
         let a = anim_blend_animation(GPtr::from_addr(clump as usize), combo_group(set), 0xDF, f32::from_bits(0x4100_0000));
         wr::<GPtr<u8>>(this, 0x20, a);
     }
@@ -347,7 +347,7 @@ fn start_anim_move(this: GPtr<u8>, ped: Ped, cmd: u8) {
         ped.swimming_move_state().write((ped.move_state().read() as u32) as i32);
     }
     let group = || ped.anim_group().read();
-    let clump = || rd::<u32>(ped.ptr(), 0x18);
+    let clump = || ped.rw_object().bits().read();
     match cmd {
         0x11 => {
             let g_ = group();
@@ -609,11 +609,11 @@ fn strike_entity(
             if hit_level(k) < 4 {
                 return;
             }
-            let mat = ped.matrix().get().ptr();
+            let mat = ped.matrix().get();
             let f15 = c(0x858CE8);
-            let z15 = x(rd::<f32>(mat, 0x18)).fmul_m(f15);
-            let y15 = x(rd::<f32>(mat, 0x14)).fmul_m(f15);
-            let x15 = x(rd::<f32>(mat, 0x10)).fmul_m(f15);
+            let z15 = x(mat.forward().z().read()).fmul_m(f15);
+            let y15 = x(mat.forward().y().read()).fmul_m(f15);
+            let x15 = x(mat.forward().x().read()).fmul_m(f15);
             tries += 1;
             let x15 = f32_of(x15);
             let fr = radius(k);

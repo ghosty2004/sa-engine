@@ -10,6 +10,7 @@ use sa_math::x87::X87;
 use super::common::{g, rd, wr, x};
 use sa_core::views::Vector2D;
 use sa_core::views::Matrix;
+use crate::views::Vehicle;
 
 /// `CPools::ms_pVehiclePool`
 const VEHICLE_POOL: usize = 0xB74494;
@@ -42,11 +43,11 @@ orig! {
 pub fn placeable_set_matrix(this: Placeable, m: GPtr<u8>) {
     let matrix_view = Matrix::from(m);
     if this.matrix().get().ptr().is_null() {
-        if rd::<u32>(m, 0x28) == 0x3F80_0000 {
+        if matrix_view.up().z().bits().read() == 0x3F80_0000 {
             let y = x(matrix_view.pos().y().read()).to_f32();
             let z = x(matrix_view.pos().z().read()).to_f32();
             let h = x(matrix_view.forward().x().read()).fchs().fpatan(x(matrix_view.forward().y().read()));
-            this.placement().posn().x().write(f32::from_bits(rd::<u32>(m, 0x30)));
+            this.placement().posn().x().write(f32::from_bits(matrix_view.pos().x().bits().read()));
             this.placement().posn().y().write(y);
             this.placement().posn().z().write(z);
             this.placement().heading().write(h.to_f32());
@@ -148,12 +149,13 @@ pub fn release_mission_trains() {
 #[hook(addr = 0x6F2D90, conv = thiscall, name = "CSpecialPlateHandler::Add", expect = "8B 81 F0 00 00 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn special_plate_handler_add(this: GPtr<u8>, id: i32, text: GPtr<u8>) {
-    let n = rd::<i32>(this, 0xF0);
+    let vehicle = Vehicle::from(this);
+    let n = vehicle.last_collision_posn().y().bits().read() as i32;
     if n == 15 {
         return;
     }
     wr::<i32>(this, (n << 4) as isize, id);
-    let n = rd::<i32>(this, 0xF0);
+    let n = vehicle.last_collision_posn().y().bits().read() as i32;
     let mut d = this.byte_add(((n << 4) + 4) as isize);
     let mut s = text;
     loop {
@@ -165,7 +167,7 @@ pub fn special_plate_handler_add(this: GPtr<u8>, id: i32, text: GPtr<u8>) {
             break;
         }
     }
-    wr::<i32>(this, 0xF0, rd::<i32>(this, 0xF0).wrapping_add(1));
+    vehicle.last_collision_posn().y().bits().write(((vehicle.last_collision_posn().y().bits().read() as i32).wrapping_add(1)) as u32);
 }
 
 /// `CPlane::SwitchAmbientPlanes(bool on)` (0x6CCC50, cdecl): when ambient planes are currently on
@@ -258,8 +260,9 @@ pub fn find_nearest_entry_exit(pos: GPtr<u8>, range: f32, ignore_area: i32) -> i
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "CPool<T>::Clear instance (catalogue name 'Clear')")]
 pub fn pool_clear(this: GPtr<u8>) {
+    let vehicle = Vehicle::from(this);
     let mut i = 0i32;
-    while i < rd::<i32>(this, 8) {
+    while i < vehicle.placement().posn().y().bits().read() as i32 {
         let m = rd::<GPtr<u8>>(this, 4).byte_add(i as isize);
         m.write(m.read() | 0x80);
         let m = rd::<GPtr<u8>>(this, 4).byte_add(i as isize);

@@ -30,6 +30,8 @@ use crate::bindings::drive_by_start_anim;
 use crate::views::TaskInteriorBeInOffice;
 use crate::views::TaskComplexWanderMedic;
 use crate::views::TaskAllocatorAttack;
+use sa_anim::views::AnimFlags;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     /// virtual `CEvent::GetEventType()` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -61,7 +63,7 @@ impl TaskSimpleJetPack {
             wr::<u32>(self.ptr(), o, 0);
         }
         self.hover_time().write(hover as i32);
-        wr::<u32>(self.ptr(), 0x54, height);
+        self.cruise_height().bits().write(height);
         self.start_hover().write(0);
         self.target_entity().write(entity.into());
         self.thrust_stop().write(false);
@@ -73,9 +75,9 @@ impl TaskSimpleJetPack {
             entity_register_reference(entity.into(), self.target_entity().ptr());
         }
         if !pos.is_null() {
-            wr::<u32>(self.ptr(), 0x48, pos.read());
-            wr::<u32>(self.ptr(), 0x4C, pos.wrapping_index(1).read());
-            wr::<u32>(self.ptr(), 0x50, pos.wrapping_index(2).read());
+            self.target_pos().x().bits().write(pos.read());
+            self.target_pos().y().bits().write(pos.wrapping_index(1).read());
+            self.target_pos().z().bits().write(pos.wrapping_index(2).read());
         }
         self.thruster_fx().at(0).write(GPtr::NULL);
         self.thruster_fx().at(1).write(GPtr::NULL);
@@ -123,12 +125,12 @@ impl TaskComplexGoToPointAiming {
         slow: f32,
     ) -> GPtr<u8> {
         task_complex_ctor(self.ptr().addr() as u32);
-        wr::<u32>(self.ptr(), 0x14, ax);
-        wr::<u32>(self.ptr(), 0x18, ay);
+        self.aim_pos().x().bits().write(ax);
+        self.aim_pos().y().bits().write(ay);
         self.move_state().write(move_state as i32);
         self.vtable().write(0x86FE00);
         self.aim_at_entity().write(aim.into());
-        wr::<u32>(self.ptr(), 0x1C, az);
+        self.aim_pos().z().bits().write(az);
         if !aim.is_null() {
             entity_register_reference(aim.into(), self.aim_at_entity().ptr());
         }
@@ -157,14 +159,14 @@ impl TaskComplexFollowLeaderInFormation {
            route = "L2", hazards = "heap-writes")]
     pub fn constructor(self, group: u32, leader: GPtr<u8>, offset: GPtr<u32>, f: u32) -> GPtr<u8> {
         task_complex_ctor(self.ptr().addr() as u32);
-        wr::<u32>(self.ptr(), 0xC, group);
+        self.group().bits().write(group);
         self.vtable().write(0x870C3C);
         self.leader().write(leader.into());
-        wr::<u32>(self.ptr(), 0x14, offset.read());
-        wr::<u32>(self.ptr(), 0x18, offset.wrapping_index(1).read());
-        wr::<u32>(self.ptr(), 0x1C, offset.wrapping_index(2).read());
+        self.pos().x().bits().write(offset.read());
+        self.pos().y().bits().write(offset.wrapping_index(1).read());
+        self.pos().z().bits().write(offset.wrapping_index(2).read());
         self.int().write(4);
-        wr::<u32>(self.ptr(), 0x24, f);
+        self.dist().bits().write(f);
         if !leader.is_null() {
             entity_register_reference(leader.into(), self.leader().ptr());
         }
@@ -318,11 +320,11 @@ impl TaskSimpleGangDriveBy {
         self.next_command().write(7);
         if drive_by_start_anim(self.ptr(), ped.ptr()) != 0 {
             self.last_command().write((self.next_command().read() as u8) as i8);
-            let a = self.anim_assoc().get().ptr();
+            let a = self.anim_assoc().get();
             if priority == 2 {
-                wr::<u32>(a, 0x1C, 0xC47A0000);
-            } else if rd::<u8>(a, 0x2E) & 1 == 0 {
-                wr::<u16>(a, 0x2E, rd::<u16>(a, 0x2E) | 1);
+                a.blend_delta().write(-1000.0);
+            } else if !a.flags().byte_intersects(AnimFlags::IS_PLAYING) {
+                a.flags().write(AnimFlags::from_bits_retain(a.flags().read().bits() | 1));
             }
         }
         let pd = ped.player_data().read();
@@ -334,12 +336,12 @@ impl TaskSimpleGangDriveBy {
         }
         let a = self.anim_assoc().get().ptr();
         if !a.is_null() {
-            if rd::<u8>(a, 0x2E) & 1 == 0 {
-                let d = x(rd::<f32>(a, 0x1C));
+            if !AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PLAYING) {
+                let d = x(AnimBlendAssociation::from(a).blend_delta().read());
                 if gt(d, x(0.0))
-                    || (!le_or_nan(x(rd::<f32>(a, 0x18)), x(0.0)) && !fcom_c0(x(rd::<f32>(a, 0x1C)), x(0.0)))
+                    || (!le_or_nan(x(AnimBlendAssociation::from(a).blend_amount().read()), x(0.0)) && !fcom_c0(x(AnimBlendAssociation::from(a).blend_delta().read()), x(0.0)))
                 {
-                    wr::<u32>(a, 0x1C, 0xC1000000);
+                    AnimBlendAssociation::from(a).blend_delta().write(-8.0);
                 }
             }
             anim_set_delete_callback(self.anim_assoc().get().ptr(), 0x4D1390, 0);
@@ -519,7 +521,7 @@ pub fn interior_be_in_office_get_info_for_ped_to_use(this: GPtr<u8>, time: GPtr<
         } else {
             time.write(0x1388 - rand_scaled(0x6753A0, 0x86E630));
         }
-        if rd::<u32>(this, 0x14) != 0 {
+        if task_interior_be_in_office.curr_int_info().bits().read() != 0 {
             break;
         }
     }
@@ -543,7 +545,7 @@ impl TaskSimpleJetPack {
         v_make_abortable(self.ptr(), ped, 1, GPtr::NULL);
         self.thrust_stop().write(false);
         self.thrust_fwd().write(0);
-        wr::<u32>(self.ptr(), 0x10, 0);
+        self.thrust_strafe().write(0.0);
     }
 }
 
@@ -619,11 +621,11 @@ orig! {
 #[hook(addr = 0x693440, conv = thiscall, name = "CTaskSimpleHoldEntity::ChoosePutDownHeight", expect = "83 EC 38 56 8B 74 24 40",
        route = "L2", hazards = "heap-writes")]
 pub fn hold_entity_choose_put_down_height(this: GPtr<u8>, ped: Ped) {
-    let m = ped.matrix().get().ptr();
+    let m = ped.matrix().get();
     let k = rdata::THIRTEEN_TWENTIETHS.get();
-    let fx = x(rd::<f32>(m, 0x10)).fmul_m(k).to_f32();
-    let fy = x(rd::<f32>(m, 0x14)).fmul_m(k).to_f32();
-    let fz = x(rd::<f32>(m, 0x18)).fmul_m(k);
+    let fx = x(m.forward().x().read()).fmul_m(k).to_f32();
+    let fy = x(m.forward().y().read()).fmul_m(k).to_f32();
+    let fz = x(m.forward().z().read()).fmul_m(k);
     let pos = sa_world::world::common::entity_pos(ped.ptr());
     let z = fz.fadd_m(rd::<f32>(pos, 8));
     let y = x(fy).fadd_m(rd::<f32>(pos, 4)).to_f32();

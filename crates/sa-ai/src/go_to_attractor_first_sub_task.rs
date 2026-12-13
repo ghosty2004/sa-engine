@@ -59,8 +59,8 @@ impl TaskComplexGoToAttractor {
                     wr::<f32>(ped.matrix().get().ptr(), 0x30 + 4 * i as isize, x(*f).to_f32());
                 }
             }
-            wr::<u32>(ped.ptr(), 0x55C, rd::<u32>(self.ptr(), 0x1C));
-            wr::<u32>(ped.ptr(), 0x558, rd::<u32>(self.ptr(), 0x1C));
+            ped.aiming_rotation().bits().write(self.attr_heading().bits().read());
+            ped.current_rotation().bits().write(self.attr_heading().bits().read());
             let t = task_new(0x20);
             return if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 0, 0, 0, f32::from_bits(0x4100_0000)) };
         }
@@ -85,7 +85,7 @@ impl TaskComplexGoToAttractor {
         let turn = if t.is_null() {
             GPtr::NULL
         } else {
-            heading_task_ctor(t, self.attr_posn().ptr(), rd::<u32>(self.ptr(), 0x1C), 0x3F00_0000)
+            heading_task_ctor(t, self.attr_posn().ptr(), self.attr_heading().bits().read(), 0x3F00_0000)
         };
         sequence_add_task(seq, turn);
         seq

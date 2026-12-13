@@ -14,6 +14,7 @@ use sa_core::hook;
 use sa_math::x87::X87;
 
 use crate::vm::{collect_parameters_call, update_compare_flag_call, Scr};
+use sa_world::views::Vehicle;
 
 /// `CTheScripts::ScriptParams` (0xA43C78)
 const SCRIPT_PARAMS: usize = 0xA43C78;
@@ -202,6 +203,7 @@ fn vehicle_stopped(v: GPtr<u8>) -> bool {
 /// `UpdateCompareFlag` (over an uninitialised dword). Show → `HighlightImportantArea(this + IP, x1, f32(o.y - ry),
 /// f32(o.x + rx), f32(o.y + ry), 3D ? o.z : -100)`; `DbgFlag` and 2D → `DrawDebugSquare` of the same rectangle.
 fn locate_char_vs(this: Scr, is3d: bool, in_veh: bool, p: [f32; 3], o: [f32; 3], kind: u8) {
+    let running_script = RunningScript::from(this);
     let (rx, ry) = (param_f32(2), param_f32(3));
     let (rz, show) = if is3d { (param_f32(4), param_u32(5)) } else { (0.0, param_u32(4)) };
     let x1 = x(o[0]).fsub_m(rx).to_f32();
@@ -222,7 +224,7 @@ fn locate_char_vs(this: Scr, is3d: bool, in_veh: bool, p: [f32; 3], o: [f32; 3],
     let x2 = x(o[0]).fadd_m(rx).to_f32();
     let y1 = x(o[1]).fsub_m(ry).to_f32();
     if show != 0 {
-        let id = (this.addr() as u32).wrapping_add(rd::<u32>(this, 0x14));
+        let id = (this.addr() as u32).wrapping_add(running_script.ip().bits().read());
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), if is3d { o[2].to_bits() } else { K_MINUS_100 });
     }
     if GPtr::<u8>::from_addr(DBG_FLAG).read() != 0 && !is3d {
@@ -386,7 +388,7 @@ pub fn the_scripts_is_ped_stopped(ped: Ped) -> u8 {
     let flags = ped.ped_flags().read().bits();
     let v = ped.vehicle().get().ptr();
     if flags & 0x100 != 0 && !v.is_null() {
-        let speed = rd::<f32>(v, 0xD4);
+        let speed = Vehicle::from(v).moving_speed().read();
         let k = x(sa_core::timer::TIME_STEP.get()).fmul_m(f32::from_bits(K_0_01));
         return u8::from(!k.fcom(x(speed)).c0());
     }
@@ -428,6 +430,7 @@ fn swap_if_greater(a: &mut f32, b: &mut f32) {
 /// dword). Show set → `HighlightImportantArea(this + IP, x1, y1, x2, y2, 3D ? f32((z2 + z1) * 0.5) : -100)`.
 /// `CTheScripts::DbgFlag` and 2D → `DrawDebugSquare(x1, y1, x2, y2)`.
 fn area_check(this: Scr, is3d: bool, p: [f32; 3], failed: bool, pass: impl Fn() -> bool) {
+    let running_script = RunningScript::from(this);
     let (mut x1, mut y1) = (param_f32(1), param_f32(2));
     let (mut x2, mut y2, mut z1, mut z2, show);
     if is3d {
@@ -453,7 +456,7 @@ fn area_check(this: Scr, is3d: bool, p: [f32; 3], failed: bool, pass: impl Fn() 
         && pass();
     update_compare_flag_call(this, u32::from(result));
     if show != 0 {
-        let id = (this.addr() as u32).wrapping_add(rd::<u32>(this, 0x14));
+        let id = (this.addr() as u32).wrapping_add(running_script.ip().bits().read());
         let z = if is3d { x(z2).fadd_m(z1).fmul_m(0.5).to_f32().to_bits() } else { K_MINUS_100 };
         highlight_important_area(id, x1.to_bits(), y1.to_bits(), x2.to_bits(), y2.to_bits(), z);
     }

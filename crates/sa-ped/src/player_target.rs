@@ -1130,8 +1130,8 @@ pub fn compute_3rd_person_mouse_target(this: GPtr<u8>, use_cam: u32) {
         world_reset_line_test_options();
     }
     if tgt.is_null() {
-        if rd::<u32>(this, 0x79C) != 0 && (player_ped.field_7_a0().read() as u32) < g::<u32>(0xB7CB84).read() {
-            wr::<u32>(this, 0x79C, 0);
+        if player_ped.p3rd_person_mouse_target().bits().read() != 0 && (player_ped.field_7_a0().read() as u32) < g::<u32>(0xB7CB84).read() {
+            player_ped.p3rd_person_mouse_target().clear();
         }
         return;
     }
@@ -1330,7 +1330,7 @@ pub fn find_weapon_lock_on_target(this: GPtr<u8>) -> u8 {
         if !old.is_null() {
             entity_clean_up_old_reference(old.into(), this.byte_add(0x71C));
         }
-        wr::<u32>(this, 0x71C, 0);
+        player_ped.targeted_object().clear();
         return 0;
     }
     let mut best = GPtr::<u8>::NULL;
@@ -1510,7 +1510,7 @@ fn pull_toward_camera(v: &mut [f32; 3]) {
 #[hook(addr = 0x60BA80, conv = thiscall, name = "CPlayerPed::DrawTriangleForMouseRecruitPed", expect = "83 EC 58 57 8B F9", this = "CPlayerPed")]
 pub fn draw_triangle_for_mouse_recruit_ped(this: GPtr<u8>) {
     let player_ped = PlayerPed::from(this);
-    if rd::<u32>(this, 0x79C) == 0 {
+    if !player_ped.p3rd_person_mouse_target().is_some() {
         return;
     }
     for (s, v) in [(8, 0), (6, 1), (10, 5), (11, 6), (12, 1), (1, 0), (29, 8)] {
@@ -1787,7 +1787,7 @@ pub fn set_real_move_anim(this: GPtr<u8>) {
                 let a = add_animation(clump(), 0, if half { 6 } else { 7 });
                 wr::<f32>(a, 0x18, 1.0);
                 assoc_set_delete_callback(a, 0x5DFD70, this.addr() as u32);
-                wr::<u32>(this, 0x560, 0);
+                player_ped.heading_change_rate().write(0.0);
                 or_flags(sprint, 4);
                 wr::<f32>(sprint, 0x1C, -1000.0);
                 clear_playing(walk);

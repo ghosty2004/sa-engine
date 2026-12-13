@@ -58,7 +58,8 @@ use sa_core::views::EntityFlags;
 use sa_world::views::Ped;
 use sa_core::view::View;
 fn secondary(ped: GPtr<u8>) -> GPtr<u8> {
-    GPtr::<u8>::from(TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).get_task_secondary(4))
+    let ped_view = Ped::from(ped);
+    GPtr::<u8>::from(TaskManager::from(ped_view.intelligence().read().byte_add(4)).get_task_secondary(4))
 }
 
 #[hook]
@@ -91,8 +92,8 @@ impl TaskSimpleHoldEntity {
         if self.entity_requires_processing().read_raw() != 0 {
             self.entity_requires_processing().write_raw(0);
             if v_task_type(self.into()) == 0x135
-                && rd::<u32>(self.ptr(), 8) == 0
-                && rd::<u32>(self.ptr(), 0x30) == 0
+                && self.entity_to_hold().bits().read() == 0
+                && self.anim_blend_hierarchy().bits().read() == 0
                 && rd::<u32>(self.ptr(), 0x24) == 0
             {
                 let mut taken = false;
@@ -148,7 +149,7 @@ impl TaskSimpleHoldEntity {
         if self.entity_dropped().read_raw() != 0 {
             return 1;
         }
-        if rd::<u32>(self.ptr(), 0x20) != 0xBF || rd::<u32>(self.ptr(), 0x30) != 0 {
+        if rd::<u32>(self.ptr(), 0x20) != 0xBF || self.anim_blend_hierarchy().is_some() {
             let assoc = self.anim_blend_association().get();
             if assoc.is_null() {
                 self.start_anim(ped);

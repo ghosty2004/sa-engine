@@ -72,8 +72,8 @@ pub fn wind_modifiers_register_one(px: f32, py: f32, pz: f32, ty: u32, power: u3
     wr::<f32>(e.into(), 0, px);
     e.placement().posn().x().write(py);
     e.placement().posn().y().write(pz);
-    wr::<u32>(e.into(), 0xC, ty);
-    wr::<u32>(e.into(), 0x10, power);
+    e.placement().posn().z().bits().write(ty);
+    e.placement().heading().bits().write(power);
     WIND_NUMBER.set(n + 1);
 }
 

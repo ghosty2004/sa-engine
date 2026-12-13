@@ -238,7 +238,7 @@ impl AeAudioChannel {
     pub fn audio_channel_ctor(self, ds: u32, id: u32, rate: u32, bits: u32) -> GPtr<u8> {
         let bits = bits as u16;
         wr::<u16>(self.into(), 0x55, bits);
-        wr::<u32>(self.into(), 4, ds);
+        self.direct_sound().bits().write(ds);
         self.channel_id().write(id as u16);
         wr::<u32>(self.into(), 0x4F, u32::from(bits >> 3).wrapping_mul(rate));
         self.vtable().write(0x85F03C);
@@ -252,8 +252,8 @@ impl AeAudioChannel {
         self.original_frequency().write(rate);
         wr::<u16>(self.into(), 0x47, 1);
         self.volume().write(f32::from_bits(0xC2C8_0000)); // -100.0
-        wr::<u32>(self.into(), 8, 0);
-        wr::<u32>(self.into(), 0xC, 0);
+        self.direct_sound_buffer().clear();
+        self.direct_sound3_d_buffer().clear();
         self.paused().write(false);
         self.looped().write(false);
         self.should_stop().write(false);

@@ -66,6 +66,11 @@ use sa_world::bindings::ped_set_move_state;
 use sa_world::bindings::ped_set_ped_state;
 use sa_core::bindings::crt_new as operator_new;
 use sa_core::views::EntityFlags;
+use sa_world::views::VehicleFlags2;
+use sa_world::views::VehicleFlags;
+use sa_core::views::PhysicalFlags;
+use sa_anim::views::AnimFlags;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     // ---- CVehicle virtual slots ----
     /// `CVehicle::OpenDoor(CPed*, int32 component, eDoors door, float ratio, bool playSound)` (vtable +0x6C)
@@ -341,7 +346,7 @@ impl TaskSimpleCarAlign {
             return;
         }
         let door = self.door().read() as i32;
-        let m = rd::<GPtr<u8>>(veh, 0x14);
+        let m = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
         let mut v = [rd::<f32>(m, 0), rd::<f32>(m, 4), rd::<f32>(m, 8)];
         if door == 0xA || door == 0xB {
             let k = rdata::MINUS_ONE.get();
@@ -419,7 +424,7 @@ impl TaskSimpleCarAlign {
             0x160
         };
         let group = vehicle_anim_group_get_group(veh_anim_group((self.veh().get().ptr()).into()), anim as i32) as u32;
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, anim, f32::from_bits(0x4080_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4080_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x645E40, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -435,7 +440,7 @@ impl TaskSimpleCarOpenDoorFromOutside {
         let mut anim = 0u32;
         let mut group = 0u32;
         open_door_compute_anim_id_orig(self.ptr(), slot(&mut group), slot(&mut anim));
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, anim, f32::from_bits(0x4080_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4080_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x646020, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -451,7 +456,7 @@ impl TaskSimpleCarCloseDoorFromInside {
         let mut anim = 0u32;
         let mut group = 0u32;
         close_inside_compute_anim_id_orig(self.ptr(), slot(&mut group), slot(&mut anim));
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, anim, f32::from_bits(0x447A_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x447A_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x646490, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -490,7 +495,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
             return;
         }
         let veh = self.veh().get().ptr();
-        wr::<u8>(veh, 0xB8, 0);
+        Vehicle::from(veh).fake_physics().write(0);
         let k = rdata::ONE_THOUSANDTH.get();
         for off in [0x44isize, 0x48, 0x4C, 0x50, 0x54, 0x58] {
             let veh = self.veh().get().ptr();
@@ -508,7 +513,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
             if rd::<u32>(veh, 0x590) == 0 && damage_get_engine_status(veh.byte_add(0x5A0)) >= 0xE1 {
                 engine_bad = true;
             }
-            let input = if rd::<u16>(pad, 0x10E) != 0 || rd::<i32>(self.veh().get().ptr(), 0x4F8) == 6 {
+            let input = if rd::<u16>(pad, 0x10E) != 0 || self.veh().get().door_lock().read() == 6 {
                 false
             } else {
                 pad_get_target(pad) != 0
@@ -516,7 +521,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
                         .iter()
                         .any(|&o| rd::<u16>(pad, o) != 0)
             };
-            let finish = input || rd::<u32>(self.veh().get().ptr(), 0x490) != 0 || engine_bad;
+            let finish = input || self.veh().get().fire().bits().read() != 0 || engine_bad;
             if finish {
                 let veh = self.veh().get().ptr();
                 if rd::<u32>(veh, 0x590) == 0 {
@@ -535,7 +540,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
         }
         let gp = slot(&mut v).byte_add(4);
         close_outside_compute_anim_id_orig(self.ptr(), gp, slot(&mut anim));
-        let a = anim_add_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(gp, 0), anim);
+        let a = anim_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(gp, 0), anim);
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x646680, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -566,7 +571,7 @@ impl TaskSimpleCarGetIn {
         {
             group = 0x58;
         }
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, anim, f32::from_bits(0x4080_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4080_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x6467F0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -634,14 +639,14 @@ impl TaskSimpleCarOpenDoorFromOutside {
             open_door_start_anim_orig(self.ptr(), ped.ptr());
             let v = self.veh().get().ptr();
             if !v.is_null() {
-                let d = rd::<GPtr<u8>>(v, 0x460);
+                let d = GPtr::<u8>::from(Vehicle::from(v).driver().read());
                 if !d.is_null()
                     && ped_is_player(d) != 0
                     && self.disallow_player_driver_to_exit_car().read()
                     && !ped.is_null()
                     && ped.ped_type().read() == 6
                 {
-                    let d = rd::<GPtr<u8>>(self.veh().get().ptr(), 0x460);
+                    let d = GPtr::<u8>::from(self.veh().get().driver().read());
                     wr::<u32>(d, 0x474, rd::<u32>(d, 0x474) & 0xFBFF_FFFF);
                     self.has_set_player_can_exit_car_flag().write(true);
                 }
@@ -649,9 +654,9 @@ impl TaskSimpleCarOpenDoorFromOutside {
         }
         let veh = self.veh().get().ptr();
         let rec = veh_anim_group(veh.into());
-        let a = self.anim().get().ptr();
+        let a = self.anim().get();
         let total = rd::<f32>(rec, 0x20);
-        let t = rd::<f32>(a, 0x20);
+        let t = a.current_time().read();
         if !x(t).fcom(x(total)).test_parity(5) && rd::<u32>(veh, 0x590) == 0 {
             let door = self.door().read() as u32;
             let comp = match (door as i32).wrapping_sub(8) {
@@ -668,16 +673,16 @@ impl TaskSimpleCarOpenDoorFromOutside {
             v_veh_open_door(veh, ped.ptr(), door, comp, f32_of(r), 0);
             return 0;
         }
-        let id = rd::<i16>(a, 0x2C) as i32 as u32;
+        let id = a.anim_id().read() as i32 as u32;
         let group = vehicle_anim_group_get_group(rec, id as i32) as u32;
-        let a = self.anim().get().ptr();
-        let t = f32_of(x(rd::<f32>(a, 0x20)));
+        let a = self.anim().get();
+        let t = f32_of(x(a.current_time().read()));
         v_veh_process_open_door(
             self.veh().get().ptr(),
             ped.ptr(),
             self.door().read() as u32,
             group,
-            rd::<i16>(a, 0x2C) as i32 as u32,
+            a.anim_id().read() as i32 as u32,
             t,
         );
         0
@@ -729,16 +734,16 @@ impl TaskSimpleCarCloseDoorFromInside {
     /// The common tail: `ProcessOpenDoor(ped, door +0x14, GetGroup(anim id), anim id, anim time)` with the anim
     /// at +0xC (id = word +0x2C sign-extended, time +0x20) and the vehicle at +0x10.
     fn process_open_door_from_anim(self, ped: GPtr<u8>) {
-        let id = rd::<i16>(self.anim().get().ptr(), 0x2C) as i32 as u32;
+        let id = self.anim().get().anim_id().read() as i32 as u32;
         let group = vehicle_anim_group_get_group(veh_anim_group((self.veh().get().ptr()).into()), id as i32) as u32;
-        let a = self.anim().get().ptr();
-        let t = f32_of(x(rd::<f32>(a, 0x20)));
+        let a = self.anim().get();
+        let t = f32_of(x(a.current_time().read()));
         v_veh_process_open_door(
             self.veh().get().ptr(),
             ped,
             self.door().read(),
             group,
-            rd::<i16>(a, 0x2C) as i32 as u32,
+            a.anim_id().read() as i32 as u32,
             t,
         );
     }
@@ -768,7 +773,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
         let mut group = 0u32;
         let mut anim = ped.addr() as u32;
         close_outside_compute_anim_id_orig(self.ptr(), slot(&mut group), slot(&mut anim));
-        let t = f32_of(x(rd::<f32>(self.anim().get().ptr(), 0x20)));
+        let t = f32_of(x(self.anim().get().current_time().read()));
         v_veh_process_open_door(
             self.veh().get().ptr(),
             ped,
@@ -799,11 +804,11 @@ impl TaskSimpleCarGetIn {
             if g::<u8>(0x969164).read() != 0 && ped_is_player(ped) != 0 {
                 let v = self.veh().get().ptr();
                 if !v.is_null() {
-                    wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) | 0x80_0000);
-                    let v = self.veh().get().ptr();
-                    wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) | 0x4_0000);
-                    let v = self.veh().get().ptr();
-                    wr::<u8>(v, 0x42A, rd::<u8>(v, 0x42A) & 0xDF);
+                    Vehicle::from(v).physical_flags().write(PhysicalFlags::from_bits_retain(Vehicle::from(v).physical_flags().read().bits() | 0x80_0000));
+                    let v = self.veh().get();
+                    v.physical_flags().write(PhysicalFlags::from_bits_retain(v.physical_flags().read().bits() | 0x4_0000));
+                    let v = self.veh().get();
+                    v.vehicle_flags().byte_remove(VehicleFlags::CAN_BE_DAMAGED);
                 }
             }
             return 1;
@@ -816,24 +821,24 @@ impl TaskSimpleCarGetIn {
             return 0;
         }
         let a = self.anim().get().ptr();
-        if a.is_null() || rd::<u8>(a, 0x2E) & 1 == 0 {
+        if a.is_null() || !AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PLAYING) {
             return 0;
         }
-        if !matches!(rd::<u16>(a, 0x2C), 0x167..=0x16A) {
+        if !matches!(AnimBlendAssociation::from(a).anim_id().read() as u16, 0x167..=0x16A) {
             return 0;
         }
         let lim = x(g::<f32>(0x8D2ED4).read()).fmul_m(rdata::ONE_THIRTIETH.get());
-        if lim.fcom(x(rd::<f32>(a, 0x20))).test_parity(5) {
+        if lim.fcom(x(AnimBlendAssociation::from(a).current_time().read())).test_parity(5) {
             return 0;
         }
         let f = x(TIME_STEP.get())
-            .fmul_m(rd::<f32>(veh, 0x8C))
+            .fmul_m(Vehicle::from(veh).mass().read())
             .fmul_m(g::<f32>(0x8D2ED0).read());
         let mut out = [0u32; 3];
         let r = vector_scale(
             slot(&mut out),
             f32_of(f),
-            rd::<GPtr<u8>>(veh, 0x14).byte_add(0x10),
+            GPtr::<u8>::from(Vehicle::from(veh).matrix().read()).byte_add(0x10),
         );
         physical_apply_move_force(veh, sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(r, 0)), f32::from_bits(rd::<u32>(r, 4)), f32::from_bits(rd::<u32>(r, 8))));
         0
@@ -922,10 +927,11 @@ fn set_ped_in_player_bits(this: GPtr<u8>, ped: Ped) {
 /// Ped state shared by both tasks after the seat is taken: `UpdateStatEnteringVehicle`,
 /// `SetMoveState(0)`, ped vtable +0x5C, +0x1C bit 0 cleared, vehicle +0x45C word 0xFFFF -> 15000.
 fn set_ped_in_ped_state(this: GPtr<u8>, ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     ped_update_stat_entering_vehicle(ped);
     ped_set_move_state(ped, 0);
     v_ped_slot_5c(ped);
-    wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) & 0xFFFF_FFFE);
+    ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
     let v = rd::<GPtr<u8>>(this, 0x10);
     if rd::<u16>(v, 0x45C) == 0xFFFF {
         wr::<u16>(v, 0x45C, 0x3A98);
@@ -949,8 +955,8 @@ impl TaskSimpleCarSetPedInAsDriver {
     #[hook(addr = 0x64B950, conv = thiscall, name = "CTaskSimpleCarSetPedInAsDriver::ProcessPed", expect = "6A FF 64 A1 00 00 00 00")]
     pub fn process_ped(self, ped: Ped) -> u8 {
         set_ped_vehicle_ref(self.ptr(), ped.ptr());
-        throw_out_occupant(self.ptr(), ped.ptr(), || rd::<GPtr<u8>>(self.target_vehicle().get().ptr(), 0x460));
-        wr::<u32>(ped.ptr(), 0x55C, rd::<u32>(ped.ptr(), 0x558));
+        throw_out_occupant(self.ptr(), ped.ptr(), || GPtr::<u8>::from(self.target_vehicle().get().driver().read()));
+        ped.aiming_rotation().bits().write(ped.current_rotation().bits().read());
         if self.warping_in_to_car().read() {
             warp_ped_to_vehicle(self.ptr(), ped);
         }
@@ -977,7 +983,7 @@ impl TaskSimpleCarSetPedInAsDriver {
         wr::<u8>(
             v,
             0x428,
-            if rd::<u8>(v, 0x42D) & 2 == 0 {
+            if !Vehicle::from(v).vehicle_flags2().byte_intersects(VehicleFlags2::ENGINE_BROKEN) {
                 b | 0x10
             } else {
                 b & 0xEF
@@ -1002,15 +1008,15 @@ impl TaskSimpleCarSetPedInAsDriver {
         }
         let n = self.num_getting_in_to_clear().read();
         if n != 0 {
-            let v = self.target_vehicle().get().ptr();
-            wr::<u8>(v, 0x485, rd::<u8>(v, 0x485).wrapping_sub(n));
+            let v = self.target_vehicle().get();
+            v.num_getting_in().write(v.num_getting_in().read().wrapping_sub(n));
         }
         car_enter_exit_remove_get_in_anims(ped.ptr());
         car_enter_exit_add_in_car_anim(self.target_vehicle().get().ptr(), ped.ptr(), 1);
         ped_remove_weapon_when_entering_vehicle(ped.ptr(), 0);
         let v = self.target_vehicle().get().ptr();
         let fl = ped.ped_flags().read().bits();
-        if rd::<u8>(v, 0x429) & 2 != 0 && rd::<u16>(v, 0x22) != 0x1AF {
+        if Vehicle::from(v).vehicle_flags().byte_intersects(VehicleFlags::IS_BUS) && Vehicle::from(v).model_index().read() != 0x1AF {
             ped.ped_flags().write(PedFlags::from_bits_retain(fl & 0xFFFF_DFFF));
         } else {
             ped.ped_flags().write(PedFlags::from_bits_retain(fl | 0x2000));
@@ -1019,7 +1025,7 @@ impl TaskSimpleCarSetPedInAsDriver {
         let t = if t.is_null() {
             GPtr::NULL
         } else if !self.warping_in_to_car().read() {
-            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize), 0)
+            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::from_addr(self.utility().bits().read() as usize), 0)
         } else {
             car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::NULL, 0)
         };
@@ -1062,11 +1068,11 @@ impl TaskSimpleCarSetPedInAsPassenger {
         }
         set_ped_vehicle_ref(self.ptr(), ped.ptr());
         let fl = ped.ped_flags().read().bits();
-        wr::<u32>(ped.ptr(), 0x55C, rd::<u32>(ped.ptr(), 0x558));
+        ped.aiming_rotation().bits().write(ped.current_rotation().bits().read());
         ped.ped_flags().write(PedFlags::from_bits_retain(fl | 0x100));
         set_ped_in_player_bits(self.ptr(), ped);
         let v = self.target_vehicle().get().ptr();
-        let seat = if rd::<u8>(v, 0x429) & 2 != 0 {
+        let seat = if Vehicle::from(v).vehicle_flags().byte_intersects(VehicleFlags::IS_BUS) {
             -1
         } else {
             let s = car_enter_exit_compute_passenger_index_from_car_door(v, (self.target_door().read() as u32) as i32);
@@ -1092,11 +1098,11 @@ impl TaskSimpleCarSetPedInAsPassenger {
         }
         let n = self.num_getting_in_to_clear().read();
         if n != 0 {
-            let v = self.target_vehicle().get().ptr();
-            wr::<u8>(v, 0x485, rd::<u8>(v, 0x485).wrapping_sub(n));
+            let v = self.target_vehicle().get();
+            v.num_getting_in().write(v.num_getting_in().read().wrapping_sub(n));
         }
         ped_remove_weapon_when_entering_vehicle(ped.ptr(), 0);
-        let bit = rd::<u8>(self.target_vehicle().get().ptr(), 0x429) & 2 != 0;
+        let bit = self.target_vehicle().get().vehicle_flags().byte_intersects(VehicleFlags::IS_BUS);
         let fl = ped.ped_flags().read().bits();
         ped.ped_flags().write(PedFlags::from_bits_retain(if bit { fl & 0xFFFF_DFFF } else { fl | 0x2000 }));
         car_enter_exit_remove_get_in_anims(ped.ptr());
@@ -1113,7 +1119,7 @@ impl TaskSimpleCarSetPedInAsPassenger {
         let t = if t.is_null() {
             GPtr::NULL
         } else {
-            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::from_addr(rd::<u32>(self.ptr(), 0x18) as usize), 0)
+            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::from_addr(self.utility().bits().read() as usize), 0)
         };
         TaskManager::from(ped.intelligence().read().byte_add(4)).set_task(t.into(), 4, 0);
         1
@@ -1135,10 +1141,10 @@ impl TaskComplexEnterCar {
     pub fn set_vehicle_flags(self, ped: GPtr<u8>) {
         let f = car_enter_exit_compute_door_flag(self.car().get().ptr(), self.target_door().read() as u32, 1);
         vehicle_set_getting_in_flags(self.car().get().ptr(), f);
-        let v = self.car().get().ptr();
+        let v = self.car().get();
         self.door_flags_set().write(f as u8);
         self.num_getting_in_set().write(1);
-        wr::<u8>(v, 0x485, rd::<u8>(v, 0x485).wrapping_add(1));
+        v.num_getting_in().write(v.num_getting_in().read().wrapping_add(1));
         let d2 = self.target_door_opposite_to_flag().read() as u32;
         if d2 == 0 {
             return;
@@ -1157,7 +1163,7 @@ impl TaskComplexEnterCar {
     /// (+0x14) is one to open (`CarHasDoorToOpen`) but not openable (`CarHasOpenableDoor(veh, door, ped)`).
     #[hook(addr = 0x63AC10, conv = thiscall, name = "CTaskComplexEnterCar::PrepareVehicleForPedEnter", expect = "51 56 8B F1 8B 46 0C")]
     pub fn prepare_vehicle_for_ped_enter(self, ped: GPtr<u8>) {
-        let b = rd::<u8>(self.car().get().ptr(), 0x3D0);
+        let b = self.car().get().auto_pilot().cruise_speed().read();
         if b != 0 {
             self.cruise_speed().write(f32_of(xi(i32::from(b))));
         }
@@ -1167,7 +1173,7 @@ impl TaskComplexEnterCar {
         {
             return;
         }
-        wr::<u8>(self.car().get().ptr(), 0x3D0, 0);
+        self.car().get().auto_pilot().cruise_speed().write(0);
     }
 
     /// `CTaskComplexEnterCar::PreparePedForVehicleEnter(CPed*)` (0x63AC80, `this` unused): ped +0x1C bit 0
@@ -1224,7 +1230,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
     #[hook(addr = 0x6458A0, conv = thiscall, name = "CTaskComplexGoToCarDoorAndStandStill::IsVehicleInRange", expect = "8B 41 0C 8B 50 14", preserve = "ecx")]
     pub fn is_vehicle_in_range(self, ped: Ped) -> u32 {
         let v = self.vehicle().get().ptr();
-        let vm = rd::<GPtr<u8>>(v, 0x14);
+        let vm = GPtr::<u8>::from(Vehicle::from(v).matrix().read());
         let vp = if vm.is_null() {
             v.byte_add(4)
         } else {

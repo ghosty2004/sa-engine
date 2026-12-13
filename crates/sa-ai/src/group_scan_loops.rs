@@ -69,7 +69,7 @@ impl EventLeaderEnteredCarAsDriver {
             if p.is_null() {
                 continue;
             }
-            if Ped::from(p).ped_flags().read().bits() & 0x100 == 0 || rd::<u32>(p, 0x58C) != rd::<u32>(self.ptr(), 0x14) {
+            if Ped::from(p).ped_flags().read().bits() & 0x100 == 0 || Ped::from(p).vehicle().bits().read() != self.vehicle().bits().read() {
                 return 1;
             }
             if GPtr::<u8>::addr(GPtr::<u8>::from(TaskManager::from(Ped::from(p).intelligence().read().byte_add(4)).find_active_task_by_type(0x2C0))) as u32 != 0 {
@@ -315,7 +315,7 @@ impl TaskComplexUseScriptedBrain {
     pub fn create_first_sub_task(self, ped: u32) -> u32 {
         let t = brain_task_of(ped);
         if t != 0 {
-            wr::<u32>(self.ptr(), 0x18, t);
+            self.curr_task().bits().write(t);
             return v_clone(GPtr::from_addr(t as usize));
         }
         self.curr_task().write(None);
@@ -328,7 +328,7 @@ impl TaskComplexUseScriptedBrain {
     #[hook(addr = 0x6359C0, conv = thiscall, name = "CTaskComplexUseScriptedBrain::CreateNextSubTask", expect = "64 A1 00 00 00 00 6A FF",
            route = "L2", hazards = "heap-writes")]
     pub fn create_next_sub_task(self, ped: u32) -> u32 {
-        let cur = rd::<u32>(self.ptr(), 0x18);
+        let cur = self.curr_task().bits().read();
         if cur != 0 {
             brain_store_clear_task(cur);
             self.curr_task().write(None);
@@ -337,7 +337,7 @@ impl TaskComplexUseScriptedBrain {
             return 0;
         }
         let t = brain_task_of(ped);
-        wr::<u32>(self.ptr(), 0x18, t);
+        self.curr_task().bits().write(t);
         if t != 0 {
             return v_clone(GPtr::from_addr(t as usize));
         }
@@ -584,7 +584,7 @@ impl TaskSimpleGoToPointFine {
         let mut v = [tx, ty, tz];
         simple_go_to_ctor(self.ptr(), 4, GPtr::from_raw(v.as_mut_ptr()).cast(), radius);
         self.vtable().write(0x86F964);
-        wr::<u32>(self.ptr(), 0x20, ratio);
+        self.move_ratio().bits().write(ratio);
         self.ptr()
     }
 }

@@ -180,6 +180,7 @@ use sa_core::views::Vector;
 use crate::views::TaskComplexFollowPointRouteFlags;
 use crate::views::TaskComplexFollowPointRoute;
 use sa_world::views::NodeAddress;
+use sa_stream::views::ColSphere;
 
 /// `fcomp` + `fnstsw` + `test ah, 0x41` + `jne` (taken unless ST0 > m).
 fn gt(a: X87, b: X87) -> bool {
@@ -246,8 +247,9 @@ pub fn fpr_get_sub_task_type(this: GPtr<u8>) -> u32 {
 
 /// The current route point (`route + 4 + 12 * index`).
 fn fpr_point(this: GPtr<u8>) -> GPtr<u8> {
-    let i = rd::<i32>(this, 0x24);
-    rd::<GPtr<u8>>(this, 0x20).byte_add((i as isize).wrapping_mul(12).wrapping_add(4))
+    let task_complex_follow_point_route = TaskComplexFollowPointRoute::from(this);
+    let i = task_complex_follow_point_route.curr_point_idx().read() as i32;
+    task_complex_follow_point_route.route().read().byte_add((i as isize).wrapping_mul(12).wrapping_add(4))
 }
 
 /// `CTaskComplexFollowPointRoute::CreateTask(eTaskType, CPed*)` (0x669090, `ret 8`): 0x2C0 leave car
@@ -265,7 +267,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
             if t.is_null() {
                 return t;
             }
-            leave_car_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 0)
+            leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
         }
         0xC8 => {
             let t = task_new(8);
@@ -290,7 +292,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
             go_to_point_ctor(t, task_complex_follow_point_route.move_state().read() as u32, fpr_point(this), g::<u32>(0x86FC78).read(), 0, flag as u8)
         }
         0x387 => {
-            let mut slow = rd::<u32>(this, 0x1C);
+            let mut slow = task_complex_follow_point_route.slow_down_distance().bits().read();
             match rd::<u32>(this, 0xC) {
                 1 => {
                     if task_complex_follow_point_route.route_traversals().read() == 0 {
@@ -309,7 +311,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
             if t.is_null() {
                 return t;
             }
-            go_to_point_and_stand_still_ctor(t, task_complex_follow_point_route.move_state().read() as u32, GPtr::<u8>::cast::<u32>(fpr_point(this)), f32::from_bits(rd::<u32>(this, 0x18)), f32::from_bits(slow), 0, door)
+            go_to_point_and_stand_still_ctor(t, task_complex_follow_point_route.move_state().read() as u32, GPtr::<u8>::cast::<u32>(fpr_point(this)), f32::from_bits(task_complex_follow_point_route.target_radius().bits().read()), f32::from_bits(slow), 0, door)
         }
         0x39E => {
             let t = task_new(0x24);
@@ -533,9 +535,9 @@ pub fn fpr_ctor(this: GPtr<u8>, ms: u32, route: GPtr<u8>, mode: u32, radius: u32
     }
     task_complex_follow_point_route.route().write(r);
     point_route_copy_63a040(r, route);
-    wr::<u32>(this, 0x1C, slow);
+    task_complex_follow_point_route.slow_down_distance().bits().write(slow);
     let f = rd::<u32>(this, 0x28) | 2;
-    wr::<u32>(this, 0x18, radius);
+    task_complex_follow_point_route.target_radius().bits().write(radius);
     task_complex_follow_point_route.curr_point_idx().write(0);
     task_complex_follow_point_route.route_traversals().write(0);
     wr::<u32>(this, 0x28, f);
@@ -695,7 +697,7 @@ impl TaskComplexFollowNodeRoute {
                 if t.is_null() {
                     return t;
                 }
-                leave_car_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 0)
+                leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
             }
             0xCB => {
                 let t = task_new(0x20);
@@ -1136,7 +1138,7 @@ impl TaskComplexWander {
                 if t.is_null() {
                     return t;
                 }
-                leave_car_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 0)
+                leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
             }
             0xE1 | 0xE3 => {
                 let t = task_new(0x14);
@@ -1156,7 +1158,7 @@ impl TaskComplexWander {
                 if t.is_null() {
                     return t;
                 }
-                car_drive_timed_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0x7D0)
+                car_drive_timed_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0x7D0)
             }
             0x384 => {
                 let mut l = [0u32; 3];
@@ -1222,7 +1224,7 @@ impl TaskComplexWander {
                 if t.is_null() {
                     return t;
                 }
-                car_drive_timed_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0x7D0)
+                car_drive_timed_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0x7D0)
             }
             0x2CF => v_create_first_sub_task(self.into(), ped),
             0x384 | 0xF4 => self.wander_next_walk(ped),
@@ -1820,11 +1822,12 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     /// `CPedGeometryAnalyser::ComputeRouteRoundSphere(ped, sphere, start, target, +0x34, +0x28)`, its EAX returned.
     #[hook(addr = 0x66A7B0, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ComputeRouteRoundSphere", expect = "83 EC 18 8D 41 10")]
     pub fn compute_route_round_sphere(self, ped: Ped, s: GPtr<u8>) -> u32 {
+        let col_sphere = ColSphere::from(s);
         let mut from = [self.start_pt().x().read().to_bits(), self.start_pt().y().read().to_bits(), self.start_pt().z().read().to_bits()];
         let mut to = [self.target_pt().x().read().to_bits(), self.target_pt().y().read().to_bits(), self.target_pt().z().read().to_bits()];
         from[2] = rd::<u32>(ent_pos(ped.into()), 8);
         to[2] = rd::<u32>(ent_pos(ped.into()), 8);
-        wr::<u32>(s, 8, rd::<u32>(ent_pos(ped.into()), 8));
+        col_sphere.center().z().bits().write(rd::<u32>(ent_pos(ped.into()), 8));
         let (fp, tp) = (buf(&mut from), buf(&mut to));
         geom_compute_route_round_sphere(ped.into(), s, fp, tp, self.ptr().byte_add(0x34), self.ptr().byte_add(0x28))
     }

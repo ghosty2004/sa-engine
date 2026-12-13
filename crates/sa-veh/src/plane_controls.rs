@@ -236,7 +236,7 @@ fn gear(this: GPtr<u8>, id: i32) {
         if !x(g9).fcom(x(0.0)).test_parity(0x44) {
             set_wheels(2);
             plane.landing_gear_angle().write(f32_of(rate().fadd_m(plane.landing_gear_angle().read())));
-        } else if rd::<u32>(this, 0x9CC) == one {
+        } else if plane.landing_gear_angle().bits().read() == one {
             plane.landing_gear_angle().write(f32_of(rate().fsub_m(ONE.get())));
         } else {
             plane.landing_gear_angle().write(f32_of(x(g9).fmul_m(MINUS_ONE.get())));
@@ -248,7 +248,7 @@ fn gear(this: GPtr<u8>, id: i32) {
         plane.landing_gear_angle().write(f32_of(v));
         if !v.fcom(x(0.0)).c0() {
             let h = plane.handling_data().get();
-            wr::<u32>(this, 0x9CC, 0);
+            plane.landing_gear_angle().write(0.0);
             let air = x(h.drag_mult().read()).fdiv_m(THOUSAND_871900.get());
             set_wheels(0);
             plane.air_resistance().write(f32_of(air.fmul_m(HALF.get())));

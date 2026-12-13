@@ -534,7 +534,7 @@ impl IdleCam {
         }
         let now = time_ms_f32();
         let cam = 0xB6F19C + 0x238 * u32::from(CAMERA_ACTIVE_CAM.get());
-        wr::<u32>(self.ptr(), 0x98, cam);
+        self.cam().bits().write(cam);
         let frame = sa_core::timer::FRAME_COUNTER.get();
         if self.last_frame_processed().read() < frame.wrapping_sub(1) {
             let f = g::<u8>(0xC0B184);

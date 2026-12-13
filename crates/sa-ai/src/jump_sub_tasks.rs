@@ -136,7 +136,7 @@ impl TaskSimpleClimb {
             wr::<u8>(self.ptr(), o, 0);
         }
         self.climb_entity().write(e.into());
-        wr::<u32>(self.ptr(), 0x2C, 0);
+        self.anim().clear();
         if !e.is_null() {
             entity_register_reference(e.into(), self.ptr().byte_add(0x24));
         }

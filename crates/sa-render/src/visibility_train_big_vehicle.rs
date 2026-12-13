@@ -110,7 +110,7 @@ pub fn render_train_hi_detail_cb(atomic: GPtr<u8>) -> GPtr<u8> {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
-    let clump_frame = rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4);
+    let clump_frame = rp_atomic.clump().get().object().parent().read();
     let id = atomic_id(atomic);
     if !always_visible(id) {
         let a = frame_get_ltm(rp_atomic.object().object().parent().read());
@@ -140,7 +140,7 @@ pub fn render_train_hi_detail_alpha_cb(atomic: GPtr<u8>) -> GPtr<u8> {
         return atomic;
     }
     set_unique_materials_by_lod1(atomic);
-    let clump_frame = rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4);
+    let clump_frame = rp_atomic.clump().get().object().parent().read();
     let a = frame_get_ltm(rp_atomic.object().object().parent().read());
     let id = atomic_id(atomic);
     let b = frame_get_ltm(clump_frame);

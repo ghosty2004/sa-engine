@@ -73,11 +73,11 @@ impl PedGroupIntelligence {
             if !p(self.into(), 4).is_null() {
                 v_delete(p(self.into(), 4), 1);
             }
-            wr::<u32>(self.ptr(), 4, 0);
+            self.current_event().clear();
             if !p(self.into(), 0x294).is_null() {
                 v_delete(p(self.into(), 0x294), 1);
             }
-            wr::<u32>(self.ptr(), 0x294, 0);
+            self.event_response_task_allocator().clear();
         }
         let mut changed = false;
         for k in 0..8isize {
@@ -139,11 +139,11 @@ impl PedGroupIntelligence {
                 }
                 let h = p(self.into(), 8);
                 self.current_event().write(h.into());
-                wr::<u32>(self.ptr(), 8, 0);
+                self.highest_priority_event().clear();
                 if !p(self.into(), 0x294).is_null() {
                     v_delete(p(self.into(), 0x294), 1);
                 }
-                wr::<u32>(self.ptr(), 0x294, 0);
+                self.event_response_task_allocator().clear();
                 let a = self.compute_event_response_tasks();
                 self.event_response_task_allocator().write(a.into());
             }
@@ -156,7 +156,7 @@ impl PedGroupIntelligence {
         let h = p(self.into(), 8);
         if !h.is_null() && p(self.into(), 4) != h {
             v_delete(h, 1);
-            wr::<u32>(self.ptr(), 8, 0);
+            self.highest_priority_event().clear();
         }
         if p(self.into(), 0x290).is_null() && !p(self.into(), 4).is_null() && !p(self.into(), 0x294).is_null() {
             v_alloc_process_group(p(self.into(), 0x294), self.into());

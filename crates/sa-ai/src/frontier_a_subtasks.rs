@@ -110,7 +110,7 @@ pub fn medic_treat_injured_ped_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<
     let veh = || GPtr::<u8>::from(task_complex_medic_treat_injured_ped.vehicle().read());
     match ty {
         0xCB => new_task(0x20, |m| stand_still_ctor(m, 0x2710, 0, 0, 8.0)),
-        0x65 => new_task(0x10, |m| treat_accident_ctor(m, rd::<u32>(this, 0x18))),
+        0x65 => new_task(0x10, |m| treat_accident_ctor(m, task_complex_medic_treat_injured_ped.accident().bits().read())),
         0x2BC => new_task(0x50, |m| enter_car_as_passenger_ctor(m, veh(), 0xB, 0)),
         0x2BD => new_task(0x50, |m| enter_car_as_driver_ctor(m, veh())),
         0x2C0 => {
@@ -159,9 +159,9 @@ pub fn use_swat_rope_create_sub_task(_this: GPtr<u8>, ty: i32, ped: GPtr<u8>) ->
         0xCA => new_task(0x18, |m| pause_ctor(m, 0x186A0)),
         0x516 => {
             ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
-            wr::<u32>(ped, 0x44, 0);
-            wr::<u32>(ped, 0x48, 0);
-            wr::<u32>(ped, 0x4C, 0);
+            ped_view.move_speed().x().write(0.0);
+            ped_view.move_speed().y().write(0.0);
+            ped_view.move_speed().z().write(0.0);
             GPtr::NULL
         }
         _ => GPtr::NULL,
@@ -321,7 +321,7 @@ impl TaskComplexShuffleSeats {
                 }
                 new_task(0x20, |m| set_ped_in_as_passenger_ctor(m, veh(), self.target_door().read() as u32, self.task_utility_line_up_ped_with_car().read().into()))
             }
-            0x328 => new_task(0x1C, |m| car_shuffle_ctor(m, veh(), self.origin_door().read() as u32, rd::<u32>(self.ptr(), 0x24))),
+            0x328 => new_task(0x1C, |m| car_shuffle_ctor(m, veh(), self.origin_door().read() as u32, self.task_utility_line_up_ped_with_car().bits().read())),
             0x32C => {
                 vehicle_remove_passenger(veh(), ped);
                 new_task(0x1C, |m| set_ped_in_as_driver_ctor(m, veh(), self.task_utility_line_up_ped_with_car().read().into()))
@@ -604,7 +604,7 @@ fn far_or_fast(veh: Vehicle, offset: GPtr<u8>) -> bool {
 impl TaskComplexCopInCar {
     /// Flag byte +0x30 with bit 3 set to the target's in-vehicle bit (+0x46C bit 8), as the bytes' xor sequence.
     fn with_target_in_vehicle_bit(self, f: u8) -> u8 {
-        let b = (((rd::<u32>(self.suspect().get().ptr(), 0x46C) >> 8) as u8) << 3 ^ f) & 8;
+        let b = (((self.suspect().get().ped_flags().read().bits() >> 8) as u8) << 3 ^ f) & 8;
         f ^ b
     }
 }
@@ -631,24 +631,24 @@ impl TaskComplexCopInCar {
         let target = self.suspect().get().ptr();
         let abort = || v_make_abortable(sub, ped, 1, GPtr::NULL) != 0;
         let create = |ty: i32| cop_in_car_create_sub_task_call(self.ptr(), ty, ped);
-        if target.is_null() || rd::<i32>(target, 0x530) == 0x37 {
+        if target.is_null() || Ped::from(target).ped_state().read() == 0x37 {
             return if abort() { create(0x516) } else { sub };
         }
         let v = self.vehicle().get().ptr();
-        if !v.is_null() && rd::<u32>(v, 0x460) == 0 && rd::<u8>(v, 0x3BA) != 0 {
-            wr::<u8>(v, 0x3BA, 0);
+        if !v.is_null() && Vehicle::from(v).driver().bits().read() == 0 && Vehicle::from(v).auto_pilot().car_mission().read() != 0 {
+            Vehicle::from(v).auto_pilot().car_mission().write(0);
         }
         let f = self.flags_30().read().bits();
         if f & 1 == 0 {
             let p = self.cop().get().ptr();
-            if p.is_null() || rd::<i32>(p, 0x530) == 0x37 {
+            if p.is_null() || Ped::from(p).ped_state().read() == 0x37 {
                 self.flags_30().write(TaskComplexCopInCarFlags::from_bits_retain(f | 1));
             }
         }
         match v_task_type(self.sub_task().get().ptr()) {
             0x2D4 => {
-                let t = self.suspect().get().ptr();
-                if ((rd::<u32>(t, 0x46C) >> 5) ^ u32::from(self.flags_30().read().bits())) & 8 != 0 && abort() {
+                let t = self.suspect().get();
+                if ((t.ped_flags().read().bits() >> 5) ^ u32::from(self.flags_30().read().bits())) & 8 != 0 && abort() {
                     let nf = self.with_target_in_vehicle_bit(self.flags_30().read().bits());
                     self.flags_30().write(TaskComplexCopInCarFlags::from_bits_retain(nf));
                     return create(0x2D4);
@@ -682,7 +682,7 @@ impl TaskComplexCopInCar {
                     return sub;
                 }
                 let t = self.suspect().get().ptr();
-                let tv = rd::<GPtr<u8>>(t, 0x58C);
+                let tv = GPtr::<u8>::from(Ped::from(t).vehicle().read());
                 if in_vehicle(t) && !tv.is_null() && tv != self.vehicle().get().ptr() {
                     let mut a = [0f32; 3];
                     let ap = sa_core::field::vec3f_ptr(&mut a);
@@ -711,18 +711,18 @@ impl TaskComplexCopInCar {
             }
             0x44F => {
                 let t = self.suspect().get().ptr();
-                let tv = rd::<GPtr<u8>>(t, 0x58C);
+                let tv = GPtr::<u8>::from(Ped::from(t).vehicle().read());
                 let cv = self.vehicle().get().ptr();
                 if !in_vehicle(t) || tv.is_null() || tv == cv || cv.is_null() || self.flags_30().read().bits() & 1 == 0 {
                     return sub;
                 }
-                if le_or_nan(x(rd::<f32>(cv, 0x4C0)), x(0.0)) || rd::<u32>(cv, 0x490) != 0 {
+                if le_or_nan(x(Vehicle::from(cv).health().read()), x(0.0)) || Vehicle::from(cv).fire().bits().read() != 0 {
                     return sub;
                 }
                 if vehicle_is_upside_down(cv) != 0 || vehicle_is_on_its_side(self.vehicle().get().ptr()) != 0 {
                     return sub;
                 }
-                let tv = rd::<GPtr<u8>>(self.suspect().get().ptr(), 0x58C);
+                let tv = GPtr::<u8>::from(self.suspect().get().vehicle().read());
                 let mut a = [0f32; 3];
                 let ap = sa_core::field::vec3f_ptr(&mut a);
                 vector_sub(ap, entity_pos(self.vehicle().get().ptr()), entity_pos(ped));

@@ -16,6 +16,7 @@ use crate::views::AeVehicleAudioEntity;
 use sa_core::view::View;
 use crate::data::{AC_INHIBIT_FOR_LOW_SPEED_LIMIT, AC_LOOP_INTERVAL, AUDIO_EVENT_VOLUMES, BOAT_FREQ_MULT, BOAT_UNDERWATER_FREQ, BOAT_UNDERWATER_VOL, DRIVE_SKID_ENABLED, DRIVE_SKID_GAS_MULT, DUMMY_FREQ_FLAG_MULT, DUMMY_IDLE_FREQ_BASE, DUMMY_IDLE_FREQ_RANGE, DUMMY_IDLE_RATIO_DIV, DUMMY_IDLE_VOL_BASE, DUMMY_IDLE_VOL_RANGE, DUMMY_REV_FREQ_BASE, DUMMY_REV_FREQ_RANGE, DUMMY_REV_RATIO_OFFSET, DUMMY_REV_VOL_BASE, DUMMY_REV_VOL_RANGE, DUMMY_VOL_FLAG_OFFSET, DUMMY_VOL_TRAILER_OFFSET, EVENT_VOLUME_OFFSET, FLYING_METAL_MAX_SPEED_SQ, FLYING_METAL_MIN, GAS_PEDAL_STEP_DOWN, GAS_PEDAL_STEP_UP, NON_DRIVE_SKID_ENABLED, NON_DRIVE_SKID_SLIDE_MULT, NON_DRIVE_SKID_SPIN_MULT, PE_VOL_BASE_1, PE_VOL_BASE_2, PE_VOL_BASE_3, PE_VOL_BASE_4, PE_VOL_EXTRA_MULT, PE_VOL_RANGE_1, PE_VOL_RANGE_2, PE_VOL_RANGE_3, PE_VOL_RANGE_4, PE_VOL_SINGLE_GEAR, REVERSE_SPEED_BASE, REVERSE_SPEED_MULT, REVERSE_VOL_OFFSET};
 use sa_core::rdata::{ONE_AND_TWO_THIRDS};
+use sa_world::views::Vehicle;
 
 sa_core::globals! {
     list GLOBALS;
@@ -104,7 +105,8 @@ orig! {
 
 /// Radio types 0, 2, 3 (`+0x9B`, signed) have a radio the player hears.
 fn has_radio(this: GPtr<u8>) -> bool {
-    matches!(rd::<i8>(this, 0x9B), 0 | 2 | 3)
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
+    matches!(ae_vehicle_audio_entity.au_settings().radio_type().read() as i8, 0 | 2 | 3)
 }
 
 /// The inlined five-point curve of `GetFreqForIdle` / `GetBaseVolumeForBicycleTyre`: `i` = first point
@@ -151,9 +153,9 @@ impl AeVehicleAudioEntity {
     /// fields cleared; returns `this`.
     #[hook(addr = 0x4F63E0, conv = thiscall, name = "CAEVehicleAudioEntity::Constructor", expect = "8B C1 33 C9 89 48 10")]
     pub fn constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.temp_sound().physical_entity().clear();
         self.vtable().write(0x862CEC);
-        wr::<u32>(self.into(), 0x194, 0);
+        self.skid_sound().temp_sound().physical_entity().clear();
         self.skid_sound().vtable().write(0x85F438);
         self.skid_sound().is_in_use().write(0);
         self.skid_sound().sounds().at(0).write(None);
@@ -227,7 +229,7 @@ impl AeVehicleAudioEntity {
         if pos < 0 || self.ac_play_position_last_frame().read() < 0 {
             return 0;
         }
-        let s = rd::<u32>(self.into(), 0x108);
+        let s = self.engine_sounds().at(4).sound().bits().read();
         if s == 0 {
             return 0;
         }
@@ -458,7 +460,8 @@ fn clamp01(t: X87) -> X87 {
 
 /// The common tail: `(flag 0x40 of vehicle +0x42B ? f32(mult * freq) : freq) * st0`.
 fn dummy_freq_tail(this: GPtr<u8>, st0: X87, freq: f32) -> X87 {
-    let veh: GPtr<u8> = g(rd::<u32>(this, 4) as usize);
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
+    let veh: GPtr<u8> = g(ae_vehicle_audio_entity.entity().bits().read() as usize);
     let mut f = freq;
     if rd::<u8>(veh, 0x42B) & 0x40 != 0 {
         f = x(DUMMY_FREQ_FLAG_MULT.get()).fmul_m(f).to_f32();
@@ -472,7 +475,7 @@ impl AeVehicleAudioEntity {
     /// curve for audio type 2 (+0xA9) else 1.0, with the vehicle-flag factor.
     #[hook(addr = 0x4F5310, conv = thiscall, name = "CAEVehicleAudioEntity::GetFrequencyForDummyIdle", expect = "56 8B F1 8B 46 04")]
     pub fn get_frequency_for_dummy_idle(self, ratio: f32, fwd: u32) -> X87 {
-        let veh: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let veh: GPtr<u8> = g(self.entity().bits().read() as usize);
         if rd::<u16>(veh, 0x22) == 0x1C9 {
             return x(g::<f32>(FLT_1).read());
         }
@@ -514,7 +517,8 @@ impl AeVehicleAudioEntity {
 /// The common tail of the dummy volumes: `vol` -= flag offset (vehicle +0x42B bit 0x40), += trailer
 /// offset when vehicle +0x4C8 is set (each stored as f32); returns `(st0 + m_EventVolume) + vol`.
 fn dummy_vol_tail(this: GPtr<u8>, st0: X87, vol: f32) -> X87 {
-    let veh: GPtr<u8> = g(rd::<u32>(this, 4) as usize);
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
+    let veh: GPtr<u8> = g(ae_vehicle_audio_entity.entity().bits().read() as usize);
     let mut v = vol;
     if rd::<u8>(veh, 0x42B) & 0x40 != 0 {
         v = x(v).fsub_m(DUMMY_VOL_FLAG_OFFSET.get()).to_f32();
@@ -522,7 +526,7 @@ fn dummy_vol_tail(this: GPtr<u8>, st0: X87, vol: f32) -> X87 {
     if rd::<u32>(veh, 0x4C8) != 0 {
         v = x(DUMMY_VOL_TRAILER_OFFSET.get()).fadd_m(v).to_f32();
     }
-    st0.fadd_m(rd::<f32>(this, 0xA0)).fadd_m(v)
+    st0.fadd_m(ae_vehicle_audio_entity.au_settings().engine_volume_offset().read()).fadd_m(v)
 }
 
 /// `AudioLog10(f32(GetPiecewiseLinear(fwd, 5, curve))) * [0x858BA4]`
@@ -539,7 +543,7 @@ impl AeVehicleAudioEntity {
     /// multiplied directly, as the original does ([`audio_log10`]).
     #[hook(addr = 0x4F51F0, conv = thiscall, name = "CAEVehicleAudioEntity::GetVolumeForDummyIdle", expect = "56 8B F1 8B 46 04")]
     pub fn get_volume_for_dummy_idle(self, ratio: f32, fwd: f32) -> X87 {
-        let veh: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let veh: GPtr<u8> = g(self.entity().bits().read() as usize);
         if rd::<u16>(veh, 0x22) == 0x1C9 {
             return x(DUMMY_IDLE_VOL_BASE.get()).fsub_m(g::<f32>(FLT_8CA4).read());
         }
@@ -631,7 +635,7 @@ pub fn get_vol_for_player_engine_sound(this: AeVehicleAudioEntity, params: GPtr<
         4 => return get_vol_for_player_engine_sound(this, params, 2),
         _ => x(f32::from_bits(state)),
     };
-    let veh: GPtr<u8> = g(rd::<u32>(this.into(), 4) as usize);
+    let veh: GPtr<u8> = g(this.entity().bits().read() as usize);
     if rd::<u8>(veh, 0x42B) & 0x40 != 0 {
         v = v.fsub_m(DUMMY_VOL_FLAG_OFFSET.get());
     }
@@ -876,9 +880,10 @@ impl AeVehicleAudioEntity {
 
 /// `m_EventVolume` (+0xD8) = `f32(fild((int8)m_pAudioEventVolumes[0x4D]) - 1.5)`.
 fn set_event_volume_from_table(this: GPtr<u8>) {
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
     let tab: GPtr<u8> = g(AUDIO_EVENT_VOLUMES.get() as usize);
     let v = xi(rd::<i8>(tab, 0x4D) as i32).fsub_m(EVENT_VOLUME_OFFSET.get());
-    wr::<f32>(this, 0xD8, v.to_f32());
+    ae_vehicle_audio_entity.event_volume().write(v.to_f32());
 }
 
 #[hook]
@@ -939,7 +944,7 @@ impl AeVehicleAudioEntity {
         if !self.is_initialized().read() {
             return;
         }
-        let veh: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let veh: GPtr<u8> = g(self.entity().bits().read() as usize);
         if self.is_player_driver().read() {
             let d = PLAYER_DRIVER.get();
             if d != 0 && !self.is_player_driver_about_to_exit().read() {
@@ -949,14 +954,14 @@ impl AeVehicleAudioEntity {
                 }
             }
         }
-        let wrecked = rd::<u8>(g::<u8>(rd::<u32>(self.into(), 4) as usize), 0x36) & 0xF8 == 0x28;
+        let wrecked = rd::<u8>(g::<u8>(self.entity().bits().read() as usize), 0x36) & 0xF8 == 0x28;
         if wrecked && !self.is_wrecked_vehicle().read() {
             self.just_wrecked_vehicle();
         }
         self.is_wrecked_vehicle().write_raw(wrecked as u8);
         let drv = rd::<u32>(veh, 0x460);
         let bl = drv != 0 && ped_is_player(g(drv as usize)) != 0;
-        let f = find_vehicle_of_player() == rd::<u32>(self.into(), 4);
+        let f = find_vehicle_of_player() == self.entity().bits().read();
         let a5 = |t: GPtr<u8>| rd::<u8>(t, 0xA5) != 0;
         let a6 = |t: GPtr<u8>| rd::<u8>(t, 0xA6) != 0;
         // Labels as in the exe: A 0x502335, B 0x502362, C 0x50237A, E 0x502381, D 0x502385, F 0x5023A8.
@@ -1010,8 +1015,9 @@ impl AeVehicleAudioEntity {
     /// (+0x49C) by at most the config steps; other types untouched. `this` is unused.
     #[hook(addr = 0x4F5EB0, conv = thiscall, name = "CAEVehicleAudioEntity::UpdateGasPedalAudio", expect = "8B 44 24 04 D9 80 9C 04 00 00")]
     pub fn update_gas_pedal_audio(self, veh: GPtr<u8>, ty: i32) {
+        let vehicle = Vehicle::from(veh);
         // fld; fabs; fstp [esp+4]: |v| rounded to f32
-        let v = f32::from_bits(rd::<u32>(veh, 0x49C) & 0x7FFF_FFFF);
+        let v = f32::from_bits(vehicle.gas_pedal().bits().read() & 0x7FFF_FFFF);
         let off = match ty {
             0 => 0x964,
             9 => 0x808,
@@ -1044,7 +1050,7 @@ impl AeVehicleAudioEntity {
     /// types 0/2/3.
     #[hook(addr = 0x4F5B20, conv = thiscall, name = "CAEVehicleAudioEntity::TurnOnRadioForVehicle", expect = "8B 41 04 8B 90 60 04 00 00")]
     pub fn turn_on_radio_for_vehicle(self) {
-        let veh: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let veh: GPtr<u8> = g(self.entity().bits().read() as usize);
         PLAYER_ATTACHED_FOR_RADIO.set(rd::<u32>(veh, 0x460));
         let settings = self.au_settings();
         VEHICLE_AUDIO_SETTINGS_FOR_RADIO.set(settings.ptr().addr() as u32);

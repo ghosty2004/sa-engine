@@ -174,7 +174,7 @@ pub fn create_police_chase(target: Vehicle, ped_type: i32, node: u32) -> u8 {
             .to_f32(),
     );
     let radius = rd::<f32>(
-        rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(v, 0x22))), 0x14),
+        rd::<GPtr<u8>>(model_info(i32::from(Vehicle::from(v).model_index().read() as i16)), 0x14),
         0x24,
     );
     if entity_get_is_on_screen(target.into()) == 0 && camera_is_sphere_visible(g::<u8>(THE_CAMERA), pp.cast::<u8>(), radius) != 0
@@ -213,7 +213,7 @@ pub fn create_police_chase(target: Vehicle, ped_type: i32, node: u32) -> u8 {
         v.byte_add(0x44).cast::<u32>().wrapping_index(k).write(s);
     }
     wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
-    wr::<u8>(v, 0x42C, rd::<u8>(v, 0x42C) | 1);
+    Vehicle::from(v).vehicle_flags2().byte_insert(VehicleFlags2::CREATED_AS_POLICE_VEHICLE);
     change_law_enforcer_state(v, 1);
     world_add(v);
     place_on_road(Vehicle::from(v), true);
@@ -234,10 +234,10 @@ pub fn create_police_chase(target: Vehicle, ped_type: i32, node: u32) -> u8 {
     event_acquaintance_ped_ctor(GPtr::<u8>::addr(evp.cast::<u8>()) as u32, GPtr::<u8>::addr(target.driver().get().into()) as u32);
     evp.write(0x0085_8E68);
     wr::<u16>(evp.cast(), 0xE, 0x451);
-    let intel = rd::<GPtr<u8>>(rd::<GPtr<u8>>(v, 0x460), 0x47C);
+    let intel = rd::<GPtr<u8>>(GPtr::<u8>::from(Vehicle::from(v).driver().read()), 0x47C);
     event_group_add(intel.byte_add(0x68), evp.cast::<u8>(), 0);
-    wr::<u16>(v, 0x4A6, 0xFF);
-    wr::<u8>(v, 0x42C, rd::<u8>(v, 0x42C) | 0x40);
+    Vehicle::from(v).extended_removal_range().write(0xff);
+    Vehicle::from(v).vehicle_flags2().byte_insert(VehicleFlags2::NEVER_USE_SMALLER_REMOVAL_RANGE);
     evp.write(0x0085_8E68);
     event_acquaintance_ped_dtor(evp);
     1

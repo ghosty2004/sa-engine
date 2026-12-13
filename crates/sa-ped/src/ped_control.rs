@@ -436,7 +436,7 @@ pub fn process_control(this: GPtr<u8>) {
             let destroy = ped_view.ped_flags3().byte_intersects(PedFlags3::DONT_RENDER)
                 || (rd::<u8>(this, 0x1C) as i8) >= 0
                 || (ped_view.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) && !get_task_swim(ped_view.intelligence().read()).is_null())
-                || rd::<u32>(this, 0x4F4) == 0;
+                || !ped_view.weapon_object().is_some();
             if destroy {
                 let fx = rd::<GPtr<u8>>(w, 0x18);
                 if !fx.is_null() {
@@ -501,9 +501,9 @@ pub fn process_control(this: GPtr<u8>) {
     let f2 = ped_view.ped_flags2().read().bits();
     if (f2 as i32) < 0
         && (rd::<u8>(this, 0x46C) & 1 != 0 || f2 & 0x80000 != 0)
-        && rd::<u32>(this, 0x568) == 0
+        && ped_view.standing_on_entity().bits().read() == 0
         && f2 & 0x200000 == 0
-        && rd::<u32>(this, 0x588) == NO_GROUND_Z
+        && ped_view.field_588().bits().read() == NO_GROUND_Z
     {
         // fcomp 0.01f; test ah, 5; jp skip: go on Less only
         let m = X87::from_f64_exact(magnitude_sqr(this.byte_add(0x44)).to_f64());
@@ -517,7 +517,7 @@ pub fn process_control(this: GPtr<u8>) {
                 let pmat = GPtr::<u8>::from(ped_view.matrix().read());
                 if process_col_models(pmat, pcol, vmat, vcol, GPtr::from_addr(COL_POINTS as usize), GPtr::NULL, GPtr::NULL, 0) == 0 {
                     ped_view.ped_flags2().update(|f| f - PedFlags2::KNOCKED_OFF_BIKE);
-                    wr::<u32>(this, 0x128, 0);
+                    ped_view.entity_ignored_collision().clear();
                 }
             } else {
                 ped_view.ped_flags2().write(PedFlags2::from_bits_retain(f2 & 0x7FFF_FFFF));
@@ -541,7 +541,7 @@ pub fn process_control(this: GPtr<u8>) {
     ped_view.physical_flags().update(|f| f - PhysicalFlags::SUBMERGED_IN_WATER);
     ped_view.ped_flags3().write(PedFlags3::from_bits_retain(ped_view.ped_flags3().read().bits() & 0x7FFF_FFFE));
     wr::<u32>(this, 0x478, rd::<u32>(this, 0x478) & 0xFFEF_BEFF);
-    wr::<u32>(this, 0x588, NO_GROUND_Z);
+    ped_view.field_588().bits().write(NO_GROUND_Z);
 
     // 9. gun flash fades
     gun_flash_fade(this, 0x504);
@@ -601,15 +601,15 @@ pub fn process_control(this: GPtr<u8>) {
         // fcomp qword 0.25; test ah, 0x41; jne skip
         if !x(ped_view.move_speed().z().read()).fcom(X87::from_f64_exact(0.25)).test_any(0x41) {
             if !ped_view.player_data().read().is_null() {
-                wr::<u32>(this, 0x4C, 0x3E80_0000);
+                ped_view.move_speed().z().write(0.25);
             } else {
                 let k = sa_core::orig::x87_binary(0x822130, f64::from(f32c(0x3F73_3333)), f64::from(g::<f32>(TIME_STEP).read()));
                 let mut out = [0u32; 3];
                 let r = vector_mul_scalar(lp(&mut out).cast(), this.byte_add(0x44), k as f32);
                 let r = r.cast::<u32>();
-                wr::<u32>(this, 0x44, r.read());
-                wr::<u32>(this, 0x48, r.wrapping_index(1).read());
-                wr::<u32>(this, 0x4C, r.wrapping_index(2).read());
+                ped_view.move_speed().x().bits().write(r.read());
+                ped_view.move_speed().y().bits().write(r.wrapping_index(1).read());
+                ped_view.move_speed().z().bits().write(r.wrapping_index(2).read());
             }
         }
     }
@@ -628,7 +628,7 @@ pub fn process_control(this: GPtr<u8>) {
         && zero_eq(ped_view.anim_moving_shift_local().y().read())
         && ped_view.ped_state().read() != 0x29
         && !ped_view.ped_flags().read().contains(PedFlags::IS_IN_THE_AIR)
-        && rd::<u32>(this, 0x568) == 0;
+        && !ped_view.standing_on_entity().is_some();
     if skip {
         physical_skip_physics(this);
     } else {
@@ -703,7 +703,7 @@ pub fn process_control(this: GPtr<u8>) {
     // 21. ped count
     let f1 = ped_view.ped_flags().read().bits();
     if f1 & 0x100 != 0 {
-        if rd::<u32>(this, 0x58C) == 0 {
+        if !ped_view.vehicle().is_some() {
             ped_view.ped_flags().write(PedFlags::from_bits_retain(f1 & 0xFFFF_FEFF));
         } else {
             update_ped_count(this, 1);
@@ -766,7 +766,7 @@ pub fn cop_process_control(this: GPtr<u8>) {
     if ped.ped_state().read() == 0x36 {
         return;
     }
-    if rd::<u32>(this, 0x71C) != 0 {
+    if ped.targeted_object().is_some() {
         ped_say(this, 0xDC, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     }
     if rd::<u8>(this, 0x79D) == 0 {
@@ -862,7 +862,7 @@ pub fn cop_add_criminal_to_kill(this: GPtr<u8>, criminal: GPtr<u8>) -> i32 {
     wr::<u32>(criminal, 0x478, rd::<u32>(criminal, 0x478) | 0x800);
     criminal_ped.time_till_we_need_this_ped().write(g::<u32>(TIME_MS).read().wrapping_add(0x493E0));
     criminal_ped.ped_flags2().update(|f| f | PedFlags2::CULL_EXTRA_FAR_AWAY);
-    wr::<u32>(criminal, 0x790, 0x3E99_999A);
+    criminal_ped.removal_dist_multiplier().write(0.3);
     let veh = GPtr::<u8>::from(criminal_ped.vehicle().read());
     if !veh.is_null() {
         Vehicle::from(veh).extended_removal_range().write(0xff);
@@ -922,11 +922,11 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
         }
         let d = f32_of(gv.fsub_m(ped.current_rotation().read()));
         if !npc {
-            wr::<u32>(this, 0x564, 0x3F80_0000);
+            ped.move_anim().write(1.0);
         } else {
             let dc = x(d).fcom(X87::zero());
             if !dc.c0() && x(ped.move_anim().read()).fcom(X87::zero()) == Cmp::Less {
-                wr::<u32>(this, 0x564, 0x3DCC_CCCD);
+                ped.move_anim().write(0.1);
             } else if dc == Cmp::Less && x(ped.move_anim().read()).fcom(X87::zero()) == Cmp::Greater {
                 ped.move_anim().write(x(f32c(0x3DCC_CCCD)).fchs().to_f32());
             }
@@ -938,7 +938,7 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
             let ma = x(ts.read()).fmul_m(f32c(0x3DCC_CCCD)).fadd_m(ped.move_anim().read());
             ped.move_anim().write(f32_of(ma));
             if ma.fcom(x(1.0)) == Cmp::Greater {
-                wr::<u32>(this, 0x564, 0x3F80_0000);
+                ped.move_anim().write(1.0);
             }
             turned = true;
         } else if x(-1.0).fmul(t).fcom(x(d)) == Cmp::Greater {
@@ -946,7 +946,7 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
             let ma = x(ts.read()).fmul_m(f32c(0x3DCC_CCCD)).fsubr_m(ped.move_anim().read());
             ped.move_anim().write(f32_of(ma));
             if ma.fcom(x(-1.0)) == Cmp::Less {
-                wr::<u32>(this, 0x564, 0xBF80_0000);
+                ped.move_anim().write(-1.0);
             }
             turned = true;
         } else if npc && x(f32c(0x3DCC_CCCD)).fmul_m(s).fcom(fabs(x(d))) == Cmp::Less {
@@ -973,7 +973,7 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
                 ped.move_state().write(1);
             }
         }
-        wr::<u32>(this, 0x524, 0);
+        ped.ped_ik().body_roll().write(0.0);
     }
 
     // Part 2: slope
@@ -996,7 +996,7 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
             && is_stairs(g::<u8>(SURFACE_INFOS), u32::from(ped.contact_surface().read())) == 0
             && rd::<u32>(this, 0x478) & 0x4000 == 0
         {
-            wr::<u32>(this, 0x520, 0);
+            ped.ped_ik().slope_roll().write(0.0);
             roll_pitch(this, false);
         } else {
             let mut k = 0.0f32;
@@ -1008,12 +1008,12 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
             if fabs(x(ped.ped_ik().slope_pitch().read())).fcom(x(f32c(0x3C23_D70A))) == Cmp::Greater {
                 ped.ped_ik().slope_pitch().write(f32_of(x(k).fmul_m(ped.ped_ik().slope_pitch().read())));
             } else {
-                wr::<u32>(this, 0x518, 0);
+                ped.ped_ik().slope_pitch().write(0.0);
             }
             if fabs(x(ped.ped_ik().slope_roll().read())).fcom(x(f32c(0x3CA3_D70A))) == Cmp::Greater {
                 ped.ped_ik().slope_roll().write(f32_of(x(k).fmul_m(ped.ped_ik().slope_roll().read())));
             } else {
-                wr::<u32>(this, 0x520, 0);
+                ped.ped_ik().slope_roll().write(0.0);
             }
         }
     } else if ped.move_state().read() >= 4 && npc {
@@ -1021,15 +1021,15 @@ pub fn calculate_new_velocity(this: GPtr<u8>) {
             // dead store: the next instruction (0x5E519F) zeroes the roll
             ped.ped_ik().slope_roll().write(f32_of(pow_09_ts().fmul_m(ped.ped_ik().slope_roll().read())));
         }
-        wr::<u32>(this, 0x520, 0);
+        ped.ped_ik().slope_roll().write(0.0);
     }
 
     // Part 3: anim moving shift
     let clamp0 = |v: X87| if X87::zero().fcom(v) == Cmp::Greater { X87::zero() } else { v };
     let sf = f32_of(clamp0(x(1.0).fsub(x(nf).fmul_m(nf))).fsqrt());
     let b = clamp0(x(1.0).fsub(x(nr).fmul_m(nr)));
-    wr::<u32>(this, 0x550, 0);
-    wr::<u32>(this, 0x554, 0);
+    ped.anim_moving_shift().x().write(0.0);
+    ped.anim_moving_shift().y().write(0.0);
     let v = x(sf).fmul_m(ped.anim_moving_shift_local().y().read());
     let m = ped.matrix().get();
     let vx = v.fmul_m(m.forward().x().read());
@@ -1257,7 +1257,7 @@ pub fn do_foot_landed(this: GPtr<u8>, left_foot: u8, make_wobble: u8) {
     call_foot_dust_particles(this, pp.cast(), 4, 0);
 
     if make_wobble != 0 {
-        wr::<u32>(this, 0x758, 0x40C9_0FDB);
+        ped.wobble().write(6.2831855);
         let sx = x(ped.anim_moving_shift().x().read());
         let sy = x(ped.anim_moving_shift().y().read());
         let w = sx.fmul(sx).fadd(sy.fmul(sy)).fmul_m(20.0).fadd_m(f32c(0x3ECC_CCCD));
@@ -1316,15 +1316,16 @@ fn skate_volume(mult: f32) -> u32 {
 /// The step sound (volume, speed) of 0x5E5C8D / 0x5E5DB5: ducking (-18, 0.8); move state 6 (-6, 1.1), 7 (0, 1.2),
 /// else (-12, 0.9); anim group 0x45 (not when ducking): -6 and -0.1.
 fn step_sound(this: GPtr<u8>, ducking: bool) -> (f32, f32) {
+    let ped = Ped::from(this);
     if ducking {
         return (f32c(0xC190_0000), f32c(0x3F4C_CCCD));
     }
-    let (mut vol, mut spd) = match rd::<i32>(this, 0x534) {
+    let (mut vol, mut spd) = match ped.move_state().read() {
         6 => (f32c(0xC0C0_0000), f32c(0x3F8C_CCCD)),
         7 => (0.0, f32c(0x3F99_999A)),
         _ => (f32c(0xC140_0000), f32c(0x3F66_6666)),
     };
-    if rd::<i32>(this, 0x4D4) == 0x45 {
+    if ped.anim_group().read() as i32 == 0x45 {
         vol = f32_of(x(vol).fsub_m(6.0));
         spd = f32_of(x(spd).fsub_m(f32c(0x3DCC_CCCD)));
     }
@@ -1342,7 +1343,7 @@ pub fn play_foot_steps(this: GPtr<u8>) {
     let ped = Ped::from(this);
     let first = clump_get_first_association(ped.rw_object().read());
     let wrs = u32::from(matches!(rd::<i16>(first, 0x2C), 0..=2));
-    let skater = rd::<u32>(this, 0x59C) == g::<u32>(PED_STATS_PTRS).read().wrapping_add(0x820);
+    let skater = ped.stats().bits().read() == g::<u32>(PED_STATS_PTRS).read().wrapping_add(0x820);
     let f1 = ped.ped_flags().read().bits();
     if f1 & 0x1000_0000 != 0 {
         let n = ped.death_time_ms().read() as u32;
@@ -1995,7 +1996,7 @@ pub fn render(this: GPtr<u8>) {
     }
     let pd = ped.player_data().read();
     let draw_weapon = pd.is_null() || rd::<u32>(pd, 0x34) & 0x1000 != 0;
-    if rd::<u32>(this, 0x4F4) != 0
+    if ped.weapon_object().bits().read() != 0
         && draw_weapon
         && (!ped.physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) || get_task_swim(ped.intelligence().read()).is_null())
         && intel_get_task_hold(ped.intelligence().read(), 0).is_null()
@@ -2005,7 +2006,7 @@ pub fn render(this: GPtr<u8>) {
             ped_reset_gun_flash_alpha(this);
         }
     }
-    if rd::<u32>(this, 0x4FC) != 0 {
+    if ped.goggles_object().is_some() {
         let h = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
         let idx = hanim_id_get_index(h, 5);
         let m = hanim_get_matrix_array(h).byte_add((idx << 6) as isize);
@@ -2153,7 +2154,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
                 };
                 if draw {
                     realtime_shadow_do_shadow_this_frame(g::<u8>(REALTIME_SHADOW_MAN), this);
-                    dummy = rd::<u32>(this, 0x134) == 0;
+                    dummy = ped_view.shadow_data().bits().read() == 0;
                 }
             }
         }
@@ -2269,7 +2270,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
         let mut p = [rd::<u32>(m, 0x30), rd::<u32>(m, 0x34), rd::<u32>(m, 0x38)];
         let mut d = [0u32; 3];
         scalar_mul_vector(lp(&mut d).cast(), f32c(0x3F19_999A), GPtr::<u8>::from(ped_view.matrix().read()).byte_add(0x20));
-        fx_add_blood(g::<u8>(G_FX), lp(&mut p).cast(), lp(&mut d).cast(), 0x10, f32::from_bits(rd::<u32>(this, 0x12C)));
+        fx_add_blood(g::<u8>(G_FX), lp(&mut p).cast(), lp(&mut d).cast(), 0x10, f32::from_bits(ped_view.contact_surface_brightness().bits().read()));
     }
 
     // rain splashes on the ped's col spheres
@@ -2342,7 +2343,7 @@ pub fn pre_render_after_test(this: GPtr<u8>) {
     if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         let v = GPtr::<u8>::from(ped_view.vehicle().read());
         if !v.is_null() {
-            wr::<u32>(this, 0x12C, rd::<u32>(v, 0x12C));
+            ped_view.contact_surface_brightness().bits().write(rd::<u32>(v, 0x12C));
         }
     }
 }
@@ -2396,10 +2397,11 @@ fn stunt_record(this: GPtr<u8>, time_off: isize, dist_off: isize, best_time: isi
 
 /// Block 1 of `CPlayerInfo::Process` (0x56F9A2-0x5700EE): two-wheel / wheelie / stoppie counters.
 fn stunt_counters(this: GPtr<u8>) {
+    let player_info = PlayerInfo::from(this);
     let eq1 = |v: f32| x(v).fcom(x(1.0)) == Cmp::Equal;
     let lt1 = |v: f32| x(v).fcom(x(1.0)) == Cmp::Less;
-    let ped = rd::<GPtr<u8>>(this, 0);
-    let veh = if rd::<u32>(ped, 0x46C) & 0x100 != 0 { rd::<GPtr<u8>>(ped, 0x58C) } else { GPtr::NULL };
+    let ped = player_info.ped().get();
+    let veh = if ped.ped_flags().read().bits() & 0x100 != 0 { GPtr::<u8>::from(ped.vehicle().read()) } else { GPtr::NULL };
     // exits: Z0 0x5700D0, Z1 0x5700D6, Z2 0x5700E2, Z3 0x5700BC, Z4 0x5700EE
     enum Exit {
         Z0,
@@ -2417,9 +2419,9 @@ fn stunt_counters(this: GPtr<u8>) {
         match rd::<i32>(veh, 0x590) {
             0 => {
                 if rd::<u8>(veh, 0x960) < 3 {
-                    wr::<u32>(this, 0x100, rd::<u32>(this, 0x100).wrapping_add(dt_ms() as u32));
+                    player_info.car_less3_wheel_counter().write(player_info.car_less3_wheel_counter().read().wrapping_add(dt_ms() as u32));
                 } else {
-                    wr::<u32>(this, 0x100, 0);
+                    player_info.car_less3_wheel_counter().write(0);
                 }
                 let acc = if eq1(w(0x7EC)) && eq1(w(0x7F0)) {
                     Some(lt1(w(0x7E4)) && lt1(w(0x7E8)) && undamaged())
@@ -2428,23 +2430,23 @@ fn stunt_counters(this: GPtr<u8>) {
                 } else {
                     None
                 };
-                let f8 = rd::<u32>(this, 0xF8);
+                let f8 = player_info.car_two_wheel_counter().read();
                 match acc {
                     Some(true) => {
-                        wr::<u32>(this, 0xF8, f8.wrapping_add(dt_ms() as u32));
-                        wr::<f32>(this, 0xFC, f32_of(x(rd::<f32>(veh, 0xD4)).fadd_m(rd::<f32>(this, 0xFC))));
+                        player_info.car_two_wheel_counter().write(f8.wrapping_add(dt_ms() as u32));
+                        player_info.car_two_wheel_dist().write(f32_of(x(rd::<f32>(veh, 0xD4)).fadd_m(player_info.car_two_wheel_dist().read())));
                         stunt_time_buffer(this, 0.5);
                         Exit::Z2
                     }
                     Some(false) => {
-                        if f8 > 0 && rd::<u32>(this, 0x114) < 0x1F4 {
+                        if f8 > 0 && player_info.temp_buffer_counter().read() < 0x1F4 {
                             stunt_dec(this);
                             return Exit::Z2;
                         }
                         if f8 >= 0x7D0 {
                             stunt_record(this, 0xF8, 0xFC, 0x118, 0x11C, 0x13, 0xC);
                         }
-                        wr::<u32>(this, 0xFC, 0);
+                        player_info.car_two_wheel_dist().write(0.0);
                         Exit::Z1
                     }
                     None => {
@@ -2454,7 +2456,7 @@ fn stunt_counters(this: GPtr<u8>) {
                         if f8 >= 0x7D0 {
                             stunt_record(this, 0xF8, 0xFC, 0x118, 0x11C, 0x13, 0xC);
                         }
-                        wr::<u32>(this, 0xFC, 0);
+                        player_info.car_two_wheel_dist().write(0.0);
                         Exit::Z1
                     }
                 }
@@ -2488,19 +2490,19 @@ fn stunt_counters(this: GPtr<u8>) {
                     wr::<u32>(this, 0x10C, 0);
                     wr::<u32>(this, 0x110, 0);
                 };
-                if eq1(w(0x720)) && eq1(w(0x724)) && rd::<u32>(this, 0x10C) == 0 {
+                if eq1(w(0x720)) && eq1(w(0x724)) && player_info.bike_front_wheel_counter().read() == 0 {
                     if acc_test(0x728, 0x72C) {
                         acc_tail(this, 0x104, 0x108);
                         return Exit::Z4;
                     }
-                    if rd::<u32>(this, 0x104) > 0 && rd::<u32>(this, 0x114) < 0x1F4 {
+                    if player_info.bike_rear_wheel_counter().read() > 0 && player_info.temp_buffer_counter().read() < 0x1F4 {
                         dec_tail(this);
                         return Exit::Z4;
                     }
                     end_rear(this);
                     return Exit::Z3;
                 }
-                if rd::<u32>(this, 0x104) > 0 {
+                if player_info.bike_rear_wheel_counter().read() > 0 {
                     end_rear(this);
                     return Exit::Z3;
                 }
@@ -2509,7 +2511,7 @@ fn stunt_counters(this: GPtr<u8>) {
                         acc_tail(this, 0x10C, 0x110);
                         return Exit::Z4;
                     }
-                    if rd::<u32>(this, 0x10C) > 0 && rd::<u32>(this, 0x114) < 0x1F4 {
+                    if player_info.bike_front_wheel_counter().read() > 0 && player_info.temp_buffer_counter().read() < 0x1F4 {
                         dec_tail(this);
                         return Exit::Z4;
                     }
@@ -2528,20 +2530,20 @@ fn stunt_counters(this: GPtr<u8>) {
         Exit::Z4 => (false, false, false, false),
     };
     if z3 {
-        wr::<u32>(this, 0x114, 0);
-        wr::<u32>(this, 0xF8, 0);
-        wr::<u32>(this, 0x100, 0);
+        player_info.temp_buffer_counter().write(0);
+        player_info.car_two_wheel_counter().write(0);
+        player_info.car_less3_wheel_counter().write(0);
     }
     if z0 {
-        wr::<u32>(this, 0x100, 0);
+        player_info.car_less3_wheel_counter().write(0);
     }
     if z1 {
-        wr::<u32>(this, 0x114, 0);
-        wr::<u32>(this, 0xF8, 0);
+        player_info.temp_buffer_counter().write(0);
+        player_info.car_two_wheel_counter().write(0);
     }
     if z2 {
-        wr::<u32>(this, 0x104, 0);
-        wr::<u32>(this, 0x10C, 0);
+        player_info.bike_rear_wheel_counter().write(0);
+        player_info.bike_front_wheel_counter().write(0);
     }
 }
 
@@ -2571,78 +2573,79 @@ fn new_enter_as_driver(veh: GPtr<u8>) -> GPtr<u8> {
 /// Blocks 4-6 of `CPlayerInfo::Process` (0x5702AA-0x570A9E): leaving a vehicle, stealing an object, entering the
 /// nearest car. Returns false when the exit gate fails (the caller then clears `m_bTryingToExitCar`).
 fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
-    let ped = rd::<GPtr<u8>>(this, 0);
-    if pad_get_target(pad) != 0 || rd::<u32>(ped, 0x474) & 0x0400_0000 == 0 || rd::<u8>(ped, 0x478) & 2 != 0 {
+    let player_info = PlayerInfo::from(this);
+    let ped = GPtr::<u8>::from(player_info.ped().read());
+    if pad_get_target(pad) != 0 || PlayerPed::from(ped).ped_flags3().read().bits() & 0x0400_0000 == 0 || PlayerPed::from(ped).ped_flags4().read().bits() & 2 != 0 {
         return false;
     }
     if pad_exit_vehicle_just_down(pad) == 0
-        && !(rd::<u8>(this, 0xD5) != 0 && pad_get_exit_vehicle(pad) != 0 && rd::<u32>(rd::<GPtr<u8>>(this, 0), 0x46C) & 0x100 != 0)
+        && !(player_info.trying_to_exit_car().read_raw() != 0 && pad_get_exit_vehicle(pad) != 0 && player_info.ped().get().ped_flags().read().contains(PedFlags::IN_VEHICLE))
     {
         return false;
     }
-    let ped = rd::<GPtr<u8>>(this, 0);
-    wr::<u8>(this, 0xD5, 0);
-    if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-        if rd::<u32>(this, 0xB0) != 0 {
+    let ped = GPtr::<u8>::from(player_info.ped().read());
+    player_info.trying_to_exit_car().write_raw(0);
+    if PlayerPed::from(ped).ped_flags().read().bits() & 0x100 != 0 {
+        if player_info.remote_vehicle().is_some() {
             return true;
         }
-        let under = rd::<GPtr<u8>>(rd::<GPtr<u8>>(ped, 0x58C), 0x48C);
+        let under = rd::<GPtr<u8>>(GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read()), 0x48C);
         if !under.is_null() && bridge_this_is_a_bridge_object_moving_up(i32::from(rd::<i16>(under, 0x22))) != 0 {
             return true;
         }
-        let ped = rd::<GPtr<u8>>(this, 0);
-        let veh = rd::<GPtr<u8>>(ped, 0x58C);
+        let ped = GPtr::<u8>::from(player_info.ped().read());
+        let veh = GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read());
         let st = rd::<u8>(veh, 0x36) >> 3;
         if st == 5 || st == 6 || rd::<i32>(veh, 0x4F8) == 4 {
             return true;
         }
-        let t = task_mgr_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
-        if !t.is_null() && task_make_abortable(t, rd::<GPtr<u8>>(this, 0), 1, 0) == 0 {
-            wr::<u8>(this, 0xD5, 1);
+        let t = task_mgr_get_active_task(PlayerPed::from(ped).intelligence().read().byte_add(4));
+        if !t.is_null() && task_make_abortable(t, GPtr::<u8>::from(player_info.ped().read()), 1, 0) == 0 {
+            player_info.trying_to_exit_car().write_raw(1);
             return true;
         }
-        let ped = rd::<GPtr<u8>>(this, 0);
-        let veh = rd::<GPtr<u8>>(ped, 0x58C);
+        let ped = GPtr::<u8>::from(player_info.ped().read());
+        let veh = GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read());
         if rd::<i32>(veh, 0x590) == 5 {
-            let task = new_leave_car(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x58C));
-            set_primary_task(rd::<GPtr<u8>>(this, 0), task);
-            let ped = rd::<GPtr<u8>>(this, 0);
-            wr::<u32>(ped, 0x470, rd::<u32>(ped, 0x470) | 0x80);
+            let task = new_leave_car(GPtr::<u8>::from(player_info.ped().get().vehicle().read()));
+            set_primary_task(GPtr::<u8>::from(player_info.ped().read()), task);
+            let ped = player_info.ped().get();
+            ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x80));
             return true;
         }
         if vehicle_can_ped_step_out_car(veh, 0) != 0 || {
-            let ped = rd::<GPtr<u8>>(this, 0);
-            vehicle_can_ped_jump_out_car(rd::<GPtr<u8>>(ped, 0x58C), ped) != 0
+            let ped = GPtr::<u8>::from(player_info.ped().read());
+            vehicle_can_ped_jump_out_car(GPtr::<u8>::from(PlayerPed::from(ped).vehicle().read()), ped) != 0
         } {
-            let task = new_leave_car(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x58C));
-            set_primary_task(rd::<GPtr<u8>>(this, 0), task);
-            wr::<u8>(this, 0xD5, 1);
+            let task = new_leave_car(GPtr::<u8>::from(player_info.ped().get().vehicle().read()));
+            set_primary_task(GPtr::<u8>::from(player_info.ped().read()), task);
+            player_info.trying_to_exit_car().write_raw(1);
             player_info_give_player_parachute(this);
             return true;
         }
-        if rd::<u8>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x58C), 0x36) & 0xF8 == 0 {
-            wr::<u8>(this, 0xD5, 1);
+        if rd::<u8>(GPtr::<u8>::from(player_info.ped().get().vehicle().read()), 0x36) & 0xF8 == 0 {
+            player_info.trying_to_exit_car().write_raw(1);
         }
         return true;
     }
 
     // on foot: steal an object
-    if rd::<u32>(ped, 0xFC) != 0 {
+    if PlayerPed::from(ped).attached_to().bits().read() != 0 {
         return true;
     }
     let obj = player_info_find_object_to_steal(this, ped);
-    let s = task_mgr_get_simplest_active_task(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C).byte_add(4));
-    let hold = intel_get_task_hold(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C), 0);
+    let s = task_mgr_get_simplest_active_task(player_info.ped().get().intelligence().read().byte_add(4));
+    let hold = intel_get_task_hold(player_info.ped().get().intelligence().read(), 0);
     if task_get_type(s) == 0xFE
-        || !get_task_fighting(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C)).is_null()
+        || !get_task_fighting(player_info.ped().get().intelligence().read()).is_null()
         || (!hold.is_null() && rd::<u32>(hold, 8) != 0)
     {
         return true;
     }
     if !obj.is_null() {
-        let ped = rd::<GPtr<u8>>(this, 0);
-        let t = task_mgr_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
-        if !t.is_null() && task_make_abortable(t, rd::<GPtr<u8>>(this, 0), 1, 0) == 0 {
+        let ped = GPtr::<u8>::from(player_info.ped().read());
+        let t = task_mgr_get_active_task(PlayerPed::from(ped).intelligence().read().byte_add(4));
+        if !t.is_null() && task_make_abortable(t, GPtr::<u8>::from(player_info.ped().read()), 1, 0) == 0 {
             return true;
         }
         let task = task_operator_new(0x34);
@@ -2659,13 +2662,13 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
     // nearest car (block 5)
     let mut found = [0u32; 1];
     let mut dist = [0u32; 1];
-    let p = pos_ptr(rd::<GPtr<u8>>(this, 0)).cast::<f32>();
+    let p = pos_ptr(GPtr::<u8>::from(player_info.ped().read())).cast::<f32>();
     let min_x = f32_of(x(p.read()).fsub_m(10.0));
-    let p = pos_ptr(rd::<GPtr<u8>>(this, 0)).cast::<f32>();
+    let p = pos_ptr(GPtr::<u8>::from(player_info.ped().read())).cast::<f32>();
     let max_x = f32_of(x(p.read()).fadd_m(10.0));
-    let p = pos_ptr(rd::<GPtr<u8>>(this, 0)).cast::<f32>();
+    let p = pos_ptr(GPtr::<u8>::from(player_info.ped().read())).cast::<f32>();
     let min_y = f32_of(x(p.wrapping_index(1).read()).fsub_m(10.0));
-    let p = pos_ptr(rd::<GPtr<u8>>(this, 0)).cast::<f32>();
+    let p = pos_ptr(GPtr::<u8>::from(player_info.ped().read())).cast::<f32>();
     let max_y = f32_of(x(p.wrapping_index(1).read()).fadd_m(10.0));
     let sector = |v: f32| ftol32(X87::from_f64_exact(floor_f(f32_of(x(v).fmul_m(f32c(0x3CA3_D70A)).fadd_m(60.0)).to_bits())));
     let x0 = sector(min_x);
@@ -2681,7 +2684,7 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
             player_info_find_closest_car_sector_list(
                 this,
                 list,
-                rd::<GPtr<u8>>(this, 0),
+                GPtr::<u8>::from(player_info.ped().read()),
                 min_x.to_bits(),
                 min_y.to_bits(),
                 max_x.to_bits(),
@@ -2708,28 +2711,28 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
     if vehicle_can_be_driven(veh) == 0 {
         return true;
     }
-    if !get_task_jet_pack(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C)).is_null() {
-        let ped = rd::<GPtr<u8>>(this, 0);
-        jet_pack_drop_jet_pack(get_task_jet_pack(rd::<GPtr<u8>>(ped, 0x47C)), ped);
+    if !get_task_jet_pack(player_info.ped().get().intelligence().read()).is_null() {
+        let ped = GPtr::<u8>::from(player_info.ped().read());
+        jet_pack_drop_jet_pack(get_task_jet_pack(PlayerPed::from(ped).intelligence().read()), ped);
     }
     if rd::<i32>(veh, 0x590) == 5 {
-        if rd::<u32>(veh, 0x460) != 0 || !active_task_aborted(rd::<GPtr<u8>>(this, 0)) {
+        if rd::<u32>(veh, 0x460) != 0 || !active_task_aborted(GPtr::<u8>::from(player_info.ped().read())) {
             return true;
         }
-        set_primary_task(rd::<GPtr<u8>>(this, 0), new_enter_as_driver(veh));
+        set_primary_task(GPtr::<u8>::from(player_info.ped().read()), new_enter_as_driver(veh));
         return true;
     }
-    let ped = rd::<GPtr<u8>>(this, 0);
-    let t = task_mgr_get_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let ped = GPtr::<u8>::from(player_info.ped().read());
+    let t = task_mgr_get_active_task(PlayerPed::from(ped).intelligence().read().byte_add(4));
     if !t.is_null() {
         let mut swim_door = false;
-        if task_get_type(t) == 0x10C && !get_task_swim(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C)).is_null() {
+        if task_get_type(t) == 0x10C && !get_task_swim(player_info.ped().get().intelligence().read()).is_null() {
             let m = rd::<u16>(veh, 0x22);
             if matches!(m, 0x1CC | 0x21B | 0x1BF | 0x1A1) {
                 let mut door = [0u32; 1];
                 let mut pos = [0u32; 3];
-                if car_enter_exit_get_nearest_car_door(rd::<GPtr<u8>>(this, 0), veh, lp(&mut pos).cast(), lp(&mut door).cast()) != 0 {
-                    let swim = get_task_swim(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0), 0x47C));
+                if car_enter_exit_get_nearest_car_door(GPtr::<u8>::from(player_info.ped().read()), veh, lp(&mut pos).cast(), lp(&mut door).cast()) != 0 {
+                    let swim = get_task_swim(player_info.ped().get().intelligence().read());
                     wr::<u32>(swim, 0x14, pos[0]);
                     wr::<u32>(swim, 0x18, pos[1]);
                     wr::<u32>(swim, 0x1C, pos[2]);
@@ -2738,7 +2741,7 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
                 }
             }
         }
-        if !swim_door && task_make_abortable(t, rd::<GPtr<u8>>(this, 0), 1, 0) == 0 {
+        if !swim_door && task_make_abortable(t, GPtr::<u8>::from(player_info.ped().read()), 1, 0) == 0 {
             return true;
         }
     }
@@ -2774,12 +2777,12 @@ fn leave_or_enter(this: GPtr<u8>, pad: GPtr<u8>, player_index: i32) -> bool {
         if drv == veh {
             let t = task_operator_new(0x50);
             let t = if t.is_null() { t } else { task_enter_car_as_passenger_ctor(t, veh, 0, 0) };
-            set_primary_task(rd::<GPtr<u8>>(this, 0), t);
+            set_primary_task(GPtr::<u8>::from(player_info.ped().read()), t);
         } else if pas == veh || (drv.is_null() && pas.is_null()) {
-            set_primary_task(rd::<GPtr<u8>>(this, 0), new_enter_as_driver(veh));
+            set_primary_task(GPtr::<u8>::from(player_info.ped().read()), new_enter_as_driver(veh));
         }
     } else {
-        set_primary_task(rd::<GPtr<u8>>(this, 0), new_enter_as_driver(veh));
+        set_primary_task(GPtr::<u8>::from(player_info.ped().read()), new_enter_as_driver(veh));
     }
     true
 }
@@ -3001,7 +3004,7 @@ pub fn player_info_process(this: GPtr<u8>, player_index: i32) {
     let pd = GPtr::<u8>::from(player_info.ped().get().player_data().read());
     let w = if pd.is_null() { GPtr::NULL } else { rd::<GPtr<u8>>(pd, 0) };
     if rd::<u32>(w, 0x2C) == 0 || scripts_is_player_on_a_mission() != 0 {
-        wr::<u32>(this, 0x148, 0);
+        player_info.current_chase_value().write(0.0);
     } else {
         let f = g::<u32>(CHASE_INIT);
         if f.read() & 1 == 0 {

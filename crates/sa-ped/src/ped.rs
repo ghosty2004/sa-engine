@@ -88,7 +88,8 @@ pub fn ped_pool_ref(ped: GPtr<u8>) -> i32 {
 }
 
 fn state(p: GPtr<u8>) -> i32 {
-    rd::<i32>(p, 0x530)
+    let ped = Ped::from(p);
+    ped.ped_state().read()
 }
 
 fn weapon(p: GPtr<u8>, slot: i32) -> GPtr<u8> {
@@ -272,7 +273,7 @@ pub fn is_player(this: GPtr<u8>) -> u8 {
 #[hook(addr = 0x5DFD60, conv = thiscall, name = "CPed::RestoreHeadingRate", expect = "90 E9 00 3B E2 FF", this = "CPed")]
 pub fn restore_heading_rate(this: GPtr<u8>) {
     let ped = Ped::from(this);
-    wr::<u32>(this, 0x560, rd::<u32>(ped.stats().read(), 0x20));
+    ped.heading_change_rate().bits().write(rd::<u32>(ped.stats().read(), 0x20));
 }
 
 /// `CPed::RestoreHeadingRateCB(CAnimBlendAssociation*, void* ped)` (0x5DFD70, cdecl)
@@ -363,7 +364,7 @@ pub fn clear_all(this: GPtr<u8>) {
     ped.ped_state().write(0);
     ped.move_state().write(0);
     ped.ped_flags2().write(PedFlags2::from_bits_retain(g2));
-    wr::<u32>(this, 0x128, 0);
+    ped.entity_ignored_collision().clear();
 }
 
 /// `CPed::SetIdle` (0x5E7980): unless state 1/0x15/9: state 0x16 becomes 1; move state 1.
@@ -412,7 +413,7 @@ pub fn set_look_flag_heading(this: GPtr<u8>, heading: u32, _b: u32, over: u32) {
         return;
     }
     ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !8) | 4));
-    wr::<u32>(this, 0x73C, heading);
+    ped.look_direction().bits().write(heading);
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
@@ -437,7 +438,7 @@ pub fn set_look_flag_entity(this: GPtr<u8>, ent: GPtr<u8>, _b: u32, over: u32) {
     }
     look_ref(this).write(ent);
     register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
-    wr::<u32>(this, 0x73C, 0x4974_23F0);
+    ped.look_direction().write(999999.0);
     ped.look_time().write(0);
     look_tail(this);
 }
@@ -690,7 +691,7 @@ pub fn turn_body(this: GPtr<u8>) -> u8 {
         ped.look_direction().write(X87::from_f64_exact(a).to_f32());
     }
     let mut f = Fpu::new();
-    f.push(X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(this, 0x73C)))));
+    f.push(X87::from_f64_exact(limit_radian_angle(f32::from_bits(ped.look_direction().bits().read()))));
     f.fld(ped.current_rotation().read());
     f.fld(PI);
     f.fadd_st(1);
@@ -780,7 +781,7 @@ pub fn set_look_heading(this: GPtr<u8>, heading: u32) {
         return;
     }
     ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !8) | 4));
-    wr::<u32>(this, 0x73C, heading);
+    ped.look_direction().bits().write(heading);
     let e = look_ref(this).read();
     if !e.is_null() {
         clean_up_old_reference(e.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
@@ -808,7 +809,7 @@ pub fn set_look_entity(this: GPtr<u8>, ent: GPtr<u8>) {
     }
     look_ref(this).write(ent);
     register_reference(ent.into(), GPtr::<GPtr<u8>>::cast::<u8>(look_ref(this)));
-    wr::<u32>(this, 0x73C, 0x4974_23F0);
+    ped.look_direction().write(999999.0);
     ped.look_time().write(0);
     look_tail(this);
 }
@@ -926,7 +927,7 @@ pub fn release_cover_point(this: GPtr<u8>) {
     let cp = ped.cover_point().read();
     if !cp.is_null() {
         release_cover_point_for_ped(cp, this);
-        wr::<u32>(this, 0x788, 0);
+        ped.cover_point().clear();
     }
 }
 
@@ -948,10 +949,11 @@ pub fn set_ped_state(this: GPtr<u8>, s: i32) {
 /// for peds in control: `SetOrientation(0, 0, heading)`.
 #[hook(addr = 0x5E52E0, conv = thiscall, name = "CPed::CalculateNewOrientation", expect = "80 3D 88 30 A4 00 01", this = "CPed")]
 pub fn calculate_new_orientation(this: GPtr<u8>) {
+    let ped = Ped::from(this);
     if g::<u8>(0xA43088).read() == 1 || !can_look(this) {
         return;
     }
-    set_orientation(this, f32::from_bits(0), f32::from_bits(0), f32::from_bits(rd::<u32>(this, 0x558)));
+    set_orientation(this, f32::from_bits(0), f32::from_bits(0), f32::from_bits(ped.current_rotation().bits().read()));
 }
 
 /// `CPed::GetWeaponSkill()` (0x5E6580, AL): of the active slot's weapon type.

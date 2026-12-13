@@ -353,7 +353,7 @@ pub fn rope_remove(this: Rope) {
         let att = this.rope_attach_object().get();
         wr::<u32>(att.into(), 0x40, rd::<u32>(att.into(), 0x40) & 0x7FFF_FFFF);
         let holder = this.attached_entity().get();
-        wr::<u32>(this.into(), 0x318, 0);
+        this.rope_attach_object().clear();
         holder.flags().write(EntityFlags::from_bits_retain(holder.flags().read().bits() | 1));
         this.flags1().write(0x3C);
     }
@@ -364,7 +364,7 @@ pub fn rope_remove(this: Rope) {
         if !h.is_null() {
             entity_delete(h.into(), 1);
         }
-        wr::<u32>(this.into(), 0x314, 0);
+        this.attached_entity().clear();
     }
 }
 
@@ -576,14 +576,14 @@ impl ProcSurfaceInfo {
         }
         f.fld(spacing);
         f.fmul_m(spacing);
-        wr::<u32>(self.into(), 0x20, a7);
-        wr::<u32>(self.into(), 0x1C, a6);
-        wr::<u32>(self.into(), 8, spacing_bits);
+        self.max_scale().bits().write(a7);
+        self.min_scale().bits().write(a6);
+        self.spacing().bits().write(spacing_bits);
         f.fdivr_m(k(0x3F80_0000));
-        wr::<u32>(self.into(), 0x2C, a10);
-        wr::<u32>(self.into(), 0x28, a9);
-        wr::<u32>(self.into(), 0x24, a8);
-        wr::<u32>(self.into(), 0x30, a11);
+        self.offset_min_z().bits().write(a10);
+        self.max_scale_z().bits().write(a9);
+        self.min_scale_z().bits().write(a8);
+        self.offset_max_z().bits().write(a11);
         self.align().write_raw(align as u8);
         self.squared_spacing_radius().write(f.fstp());
         f.fld(min_dist);

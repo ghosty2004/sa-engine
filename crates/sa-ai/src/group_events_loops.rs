@@ -93,9 +93,9 @@ impl EventLeaderExitedCarAsDriver {
             if p.is_null() {
                 continue;
             }
-            if rd::<u32>(p, 0x58C) != 0 && Ped::from(p).ped_flags().read().bits() & 0x100 != 0 {
+            if Ped::from(p).vehicle().bits().read() != 0 && Ped::from(p).ped_flags().read().bits() & 0x100 != 0 {
                 let l = membership_get_leader(m);
-                if rd::<u32>(p, 0x58C) == rd::<u32>(l, 0x58C) {
+                if Ped::from(p).vehicle().bits().read() == Ped::from(l).vehicle().bits().read() {
                     return 1;
                 }
             }

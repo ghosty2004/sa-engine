@@ -208,7 +208,7 @@ impl TaskSimpleIkChain {
         }
         if self.duration().read() != -1 && now > self.end_time().read() {
             ik_manager_remove_ik_chain(g::<u8>(IK_CHAIN_MAN), chain);
-            wr::<u32>(self.ptr(), 0x10, 0);
+            self.ik_chain().clear();
             return 1;
         }
         if self.target_entity_existed().read_raw() != 0 && rd::<u32>(self.ptr(), 0x28) == 0 {

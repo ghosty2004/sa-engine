@@ -443,9 +443,9 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
     }
     // 0x5231ED
     f.fld(rd(b, 0x1C));
-    wr::<u32>(this, 0xC0, 0);
-    wr::<u32>(this, 0xB0, 0);
-    wr::<u32>(this, 0xC4, 0x447A_0000);
+    cam.beta_speed().write(0.0);
+    cam.alpha_speed().write(0.0);
+    cam.distance().write(1000.0);
     f.fcomp_m(PED_ZOOM_BASE.get());
     if !f.jp(0x44) {
         let v = PED_ZOOM_TOTAL.get();
@@ -453,7 +453,7 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
         wr::<u32>(b, 0x1C, v);
     }
     if !keep_angles() {
-        wr::<u32>(this, 0xAC, 0);
+        cam.vertical_angle().write(0.0);
         if rd::<u8>(ped, 0x46C) & 1 != 0 {
             clamped_asin_of_dot(f, b, 0x3C, ped);
             f.fchs();
@@ -774,7 +774,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     } else {
         f.fld(k(K_1));
         f.fcomp_m(rd(this, 0x198));
-        let v = if f.jp(0x5) { rd::<u32>(this, 0x198) } else { K_1 };
+        let v = if f.jp(0x5) { cam.front().z().bits().read() } else { K_1 };
         wr::<u32>(b, 0x3C, v);
     }
     f.fld(rd(b, 0x3C));
@@ -1032,7 +1032,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fabs();
     f.fcomp_m(ONE_TEN_THOUSANDTH_8CCE7C.get());
     if !f.jp(0x5) {
-        wr::<u32>(this, 0xC0, 0);
+        cam.beta_speed().write(0.0);
     }
     let mouse = || USE_MOUSE_3RD_PERSON.get() != 0 && rd::<u16>(pad(), 0x10E) == 0;
     if mouse() {
@@ -1042,7 +1042,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
         f.fmul_m(K_0_0125.get());
         f.fmulp(1);
         f.fmul_m(d(MOUSE_ACCEL_HORZNTL));
-        wr::<u32>(this, 0xC0, 0);
+        cam.beta_speed().write(0.0);
         wr::<f32>(b, 0x30, f.fst());
     } else {
         f.fld(ts());
@@ -1061,7 +1061,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     cam.alpha_speed().write(f.fst());
     f.fcomp_m(rd(b, 0x10));
     if !f.jne(0x41) {
-        wr::<u32>(this, 0xB0, rd::<u32>(b, 0x10));
+        cam.alpha_speed().bits().write(rd::<u32>(b, 0x10));
     } else {
         f.fld(rd(b, 0x10));
         f.fchs();
@@ -1077,7 +1077,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fabs();
     f.fcomp_m(ONE_TEN_THOUSANDTH_8CCE78.get());
     if !f.jp(0x5) {
-        wr::<u32>(this, 0xB0, 0);
+        cam.alpha_speed().write(0.0);
     }
     f.fld(ts());
     f.fmul_m(rd(this, 0xB0));
@@ -1098,7 +1098,7 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
             auto_pitch(this, b, f);
         } else {
             f.fld(rd(b, 0x24));
-            wr::<u32>(this, 0xB0, 0);
+            cam.alpha_speed().write(0.0);
         }
     } else {
         f.fld(rd(b, 0x3C));
@@ -1110,14 +1110,14 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fcomp_m(rd(b, 0x4C));
     if !f.jne(0x41) {
         wr::<u32>(alpha, 0, rd::<u32>(b, 0x4C));
-        wr::<u32>(this, 0xB0, 0);
+        cam.alpha_speed().write(0.0);
     } else {
         f.fld(rd(b, 0x50));
         f.fchs();
         f.fcom_m(rd(alpha, 0));
         if !f.jne(0x41) {
             wr::<f32>(alpha, 0, f.fstp());
-            wr::<u32>(this, 0xB0, 0);
+            cam.alpha_speed().write(0.0);
         } else {
             f.fstp_st(0);
         }
@@ -1361,6 +1361,7 @@ fn look_at_camera_top(b: GPtr<u8>, f: &mut Fpu) {
 /// 0x524090: the automatic pitch toward `P = -pitchBase` (stored in `B+0x48`) after a fade: steps of at
 /// most 0.05, leaves the step in ST0 and `B+0x24`; `alphaSpeed = 0`.
 fn auto_pitch(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     let alpha = this.byte_add(0xAC);
     f.fld(rd(b, 0x28));
     f.fchs();
@@ -1370,7 +1371,7 @@ fn auto_pitch(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     if !f.jne(0x41) {
         wr::<u32>(b, 0x24, K_0_05);
         f.fld(rd(b, 0x24));
-        wr::<u32>(this, 0xB0, 0);
+        cam.alpha_speed().write(0.0);
         return;
     }
     f.fld(rd(alpha, 0));
@@ -1378,7 +1379,7 @@ fn auto_pitch(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(b, 0x48));
     if !f.jp(0x5) {
         f.fsub_m(rd(alpha, 0));
-        wr::<u32>(this, 0xB0, 0);
+        cam.alpha_speed().write(0.0);
         wr::<f32>(b, 0x24, f.fstp());
         f.fld(rd(b, 0x24));
         return;
@@ -1388,7 +1389,7 @@ fn auto_pitch(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     if !f.jp(0x5) {
         wr::<u32>(b, 0x24, 0xBD4C_CCCD);
         f.fld(rd(b, 0x24));
-        wr::<u32>(this, 0xB0, 0);
+        cam.alpha_speed().write(0.0);
         return;
     }
     f.fld(rd(alpha, 0));
@@ -1396,14 +1397,14 @@ fn auto_pitch(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     if !f.jne(0x41) {
         f.fld(rd(b, 0x48));
         f.fsub_m(rd(alpha, 0));
-        wr::<u32>(this, 0xB0, 0);
+        cam.alpha_speed().write(0.0);
         wr::<f32>(b, 0x24, f.fstp());
         f.fld(rd(b, 0x24));
         return;
     }
     wr::<u32>(b, 0x24, 0);
     f.fld(rd(b, 0x24));
-    wr::<u32>(this, 0xB0, 0);
+    cam.alpha_speed().write(0.0);
 }
 
 /// Registrations of this module.

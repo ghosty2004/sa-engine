@@ -433,12 +433,12 @@ impl Camera {
     #[hook(addr = 0x50AB50, conv = thiscall, name = "CCamera::GetScreenRect", expect = "56 8B 74 24 08", this = "CCamera", preserve = "ecx")]
     pub fn get_screen_rect(self, rect: GPtr<u8>) {
         let rect_view = Rect::from(rect);
-        wr::<u32>(rect, 0, 0);
+        rect_view.left().write(0.0);
         let mut f = Fpu::new();
         f.fild(RS_MAXIMUM_WIDTH.get());
         rect_view.right().write(f.fstp());
         if !self.wide_screen_on().read() {
-            wr::<u32>(rect, 4, 0);
+            rect_view.top().write(0.0);
             f.fild(RS_MAXIMUM_HEIGHT.get());
             rect_view.bottom().write(f.fstp());
             return;
@@ -516,7 +516,7 @@ impl Camera {
                 target = g::<GPtr<u8>>(PLAYERS + focus * PLAYER_INFO_SIZE).read();
             }
         } else if mode == 0 {
-            match rd::<u8>(self.target_entity().get().ptr(), 0x36) & 7 {
+            match self.target_entity().get().info().kind().get() {
                 3 => mode = 4,
                 2 => mode = 0x12,
                 _ => {}
@@ -633,7 +633,7 @@ pub fn calculate_derived_values_in(this: GPtr<u8>, for_mirror: u8, oriented: u8,
     let ux = x(camera.camera_matrix().forward().x().read());
     let uy = x(camera.camera_matrix().forward().y().read());
     if !ux.fcom(zero).test_parity(0x44) && !uy.fcom(zero).test_parity(0x44) {
-        wr::<u32>(this, 0x984, 0x38D1_B717);
+        camera.camera_matrix().forward().x().write(0.0001);
     } else if oriented != 0 {
         let a = x(camera.camera_matrix().forward().x().read()).fpatan(x(camera.camera_matrix().forward().y().read()));
         camera.orientation().write(a.to_f32());
@@ -652,7 +652,7 @@ pub fn calculate_derived_values_in(this: GPtr<u8>, for_mirror: u8, oriented: u8,
     f.fcom_m(rdata::ZERO.get());
     if !f.jp(0x44) {
         f.fstp_st(0);
-        wr::<u32>(this, 0xDC, 0x3F80_0000);
+        camera.cam_front_x_norm().write(1.0);
     } else {
         f.fdivr_m(rdata::ONE.get()); // 0x858624: 1.0
         f.fld_st(0);
@@ -1004,7 +1004,7 @@ impl Camera {
             mode,
             0x10 | 7 | 0x27 | 0x28 | 0x34 | 0x2A | 0x2B | 0x29 | 0x2D | 0x2E | 0x22 | 8 | 0x33
         );
-        let ped_target = aiming && rd::<u8>(self.target_entity().get().ptr(), 0x36) & 7 == 3;
+        let ped_target = aiming && self.target_entity().get().info().kind().get() == 3;
         let kf = if ped_target {
             rdata::HALF.get()
         } else {
@@ -1231,7 +1231,7 @@ impl Camera {
         for i in 0..0x358 {
             wr::<u32>(self.ptr(), 0x18 + 4 * i, 0);
         }
-        wr::<u32>(self.ptr(), 0x954, 0);
+        self.rw_camera().clear();
         let tc = the_camera();
         tc.initialise_scriptable_components();
         apply(self.ptr(), &[(0x27, 1, 0), (0x3E, 1, 0), (0x140, 4, 0), (0x1C, 1, 0)]);

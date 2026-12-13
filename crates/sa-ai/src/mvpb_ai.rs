@@ -348,7 +348,7 @@ impl PedGroupMembership {
     #[hook(addr = 0x5F69C0, conv = thiscall, name = "CPedGroupMembership::IsLeader", this = "CPedGroupMembership",
            expect = "8B 44 24 04 85 C0", route = "L2", hazards = "none")]
     pub fn is_leader(self, ped: Ped) -> u32 {
-        u32::from(!ped.is_null() && rd::<u32>(self.ptr(), 0x20) == ped.ptr().addr() as u32)
+        u32::from(!ped.is_null() && self.members().at(7).bits().read() == ped.ptr().addr() as u32)
     }
 }
 
@@ -509,7 +509,7 @@ impl EntityScanner {
         let e = self.closest_entity_in_range().get();
         if !e.is_null() {
             clean_up_old_reference(e, self.ptr().byte_add(0x4C));
-            wr::<u32>(self.ptr(), 0x4C, 0);
+            self.closest_entity_in_range().clear();
         }
     }
 }

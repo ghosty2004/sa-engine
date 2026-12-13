@@ -132,7 +132,7 @@ pub fn get_walk_anim_speed(this: GPtr<u8>) -> X87 {
 pub fn set_aim_flag_heading(this: GPtr<u8>, heading: u32) {
     let ped = Ped::from(this);
     let f1 = ped.ped_flags().read().bits();
-    wr::<u32>(this, 0x73C, heading);
+    ped.look_direction().bits().write(heading);
     let slot = this.byte_add(0x738);
     let e = rd::<GPtr<u8>>(slot, 0);
     ped.ped_flags().write(PedFlags::from_bits_retain((f1 & 0xFFFF_FFDF) | 0x10));
@@ -204,7 +204,7 @@ pub fn flag_to_destroy_when_next_processed(this: GPtr<u8>) {
     let cp = ped.cover_point().read();
     if !cp.is_null() {
         cover_point_release_for_ped(cp, this);
-        wr::<u32>(this, 0x788, 0);
+        ped.cover_point().clear();
     }
     if ped.ped_flags3().read().contains(PedFlags3::CLEAR_RADAR_BLIP_ON_DEATH) {
         let pool = g::<GPtr<u8>>(PED_POOL).read();

@@ -50,7 +50,7 @@ const LIFT: u32 = 0x3CE5_6042;
 /// `e->GetMatrix()` made current (`AllocateMatrix` + `m_placement.UpdateMatrix` when it has none),
 /// copied into the RwMatrix `out`.
 fn entity_rw_matrix(e: Entity, out: GPtr<u8>) {
-    if rd::<u32>(e.into(), 0x14) == 0 {
+    if !e.matrix().is_some() {
         allocate_matrix(e.into());
         simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }

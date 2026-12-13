@@ -157,8 +157,8 @@ pub fn automobile_vehicle_damage(
             && !ge(d, gf(0x8D_31C8).fchs())
             && !le(x(dmg).fdiv_m(this.mass().read()), gf(0x8D_31C4))
         {
-            wr::<u8>(this.ptr(), 0x3BB, 0x13);
-            wr::<u32>(this.ptr(), 0x3BC, TIME_MS.get().wrapping_add(4000));
+            this.auto_pilot().temp_action().write(0x13);
+            this.auto_pilot().temp_action_time().write(TIME_MS.get().wrapping_add(4000));
         }
         if (CURR_AREA.get() as u32) != 0 && !le(d.fabs(), gf(0x8D_31C8)) {
             if damager.is_null() {
@@ -222,7 +222,7 @@ fn automobile_vehicle_damage_tail(
     threshold: f32,
     factor: f32,
 ) {
-    let player_status = rd::<u8>(this.ptr(), 0x36) & 0xF8 == 0;
+    let player_status = this.info().status().get() == 0;
     if !player_status {
         if this.physical_flags().read().contains(PhysicalFlags::INVULNERABLE)
             && !damager.is_null()
@@ -242,7 +242,7 @@ fn automobile_vehicle_damage_tail(
     {
         return;
     }
-    if !le(x(dmg), x(threshold)) && rd::<u8>(this.ptr(), 0x36) & 0xF8 != 0x28 {
+    if !le(x(dmg), x(threshold)) && this.info().status().get() != 5 {
         damage_effects(
             this.into(), &mut dmg, comp, damager, coors, dir, weapon, threshold, factor,
         );

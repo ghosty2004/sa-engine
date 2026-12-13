@@ -25,6 +25,7 @@ use crate::bindings::vector_mul_scalar as vec_mul_scalar;
 use crate::bindings::world_remove;
 use crate::views::PickupFlags;
 use crate::views::Pickup;
+use crate::views::Vehicle;
 orig! {
     /// `CSetPiece::GetSpawnCoord1(CVector2D* out)` (0x4997A0, `ret 4`); returns `out`
     fn set_piece_get_spawn_coord1(sp: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> = thiscall 0x4997A0 => unported;
@@ -63,21 +64,22 @@ fn set_status_simple(v: GPtr<u8>) {
 /// The slow cop car of types 1/8: cruise speed 4 (24 for type 8) also as the float speed +0x3C8, driving
 /// style 1, mission 0x18, destination the raw target at `t_off` (z 0), needed for 25 s, then its occupants.
 fn setup_slow_car(sp: GPtr<u8>, car: GPtr<u8>, t_off: isize) {
+    let vehicle = Vehicle::from(car);
     set_status_simple(car);
-    wr::<u8>(car, 0x3D0, 4);
+    vehicle.auto_pilot().cruise_speed().write(4);
     if rd::<u8>(sp, 0x1C) == 8 {
-        wr::<u8>(car, 0x3D0, 0x18);
+        vehicle.auto_pilot().cruise_speed().write(0x18);
     }
-    let speed = rd::<u8>(car, 0x3D0);
-    wr::<u8>(car, 0x3B9, 1);
-    wr::<u8>(car, 0x3BA, 0x18);
-    wr::<f32>(car, 0x3C8, xi(i32::from(speed)).to_f32());
+    let speed = vehicle.auto_pilot().cruise_speed().read();
+    vehicle.auto_pilot().car_driving_style().write(1);
+    vehicle.auto_pilot().car_mission().write(0x18);
+    vehicle.auto_pilot().speed().write(xi(i32::from(speed)).to_f32());
     let tx = coord(sp, t_off);
     let ty = coord(sp, t_off + 2);
-    wr::<f32>(car, 0x3EC, tx);
-    wr::<f32>(car, 0x3F0, ty);
-    wr::<u32>(car, 0x3F4, 0);
-    wr::<u32>(car, 0x4D0, now().wrapping_add(25000));
+    vehicle.auto_pilot().destination_coors().x().write(tx);
+    vehicle.auto_pilot().destination_coors().y().write(ty);
+    vehicle.auto_pilot().destination_coors().z().write(0.0);
+    vehicle.time_till_we_need_this_car().write(now().wrapping_add(25000));
     car_ai_add_police_car_occupants(car, 0);
 }
 
@@ -103,25 +105,27 @@ fn approaching(sp: GPtr<u8>, s_off: isize) -> bool {
 /// The quick cop car of types 2/3/6/7: cruise speed 16, driving style / mission (`style`, `mission`), temp action
 /// 9 (go forward) until now + 100, needed for 10 s, move speed `forward * 2/3` (0x40FEC0), then its occupants.
 fn setup_quick_car(car: GPtr<u8>, style: u8, mission: u8) {
+    let vehicle = Vehicle::from(car);
     set_status_simple(car);
-    wr::<u8>(car, 0x3D0, 0x10);
-    wr::<u8>(car, 0x3B9, style);
-    wr::<u8>(car, 0x3BA, mission);
-    wr::<u8>(car, 0x3BB, 9);
-    wr::<u32>(car, 0x3BC, now().wrapping_add(100));
-    wr::<u32>(car, 0x4D0, now().wrapping_add(10000));
-    let m = rd::<GPtr<u8>>(car, 0x14);
+    vehicle.auto_pilot().cruise_speed().write(0x10);
+    vehicle.auto_pilot().car_driving_style().write(style);
+    vehicle.auto_pilot().car_mission().write(mission);
+    vehicle.auto_pilot().temp_action().write(9);
+    vehicle.auto_pilot().temp_action_time().write(now().wrapping_add(100));
+    vehicle.time_till_we_need_this_car().write(now().wrapping_add(10000));
+    let m = GPtr::<u8>::from(vehicle.matrix().read());
     let mut out = [0f32; 3];
     let r = vec_mul_scalar(GPtr::from_raw(&mut out).cast(), m.byte_add(0x10), f32::from_bits(0x3F2AAAAB));
-    wr::<u32>(car, 0x44, rd::<u32>(r, 0));
-    wr::<u32>(car, 0x48, rd::<u32>(r, 4));
-    wr::<u32>(car, 0x4C, rd::<u32>(r, 8));
+    vehicle.move_speed().x().bits().write(rd::<u32>(r, 0));
+    vehicle.move_speed().y().bits().write(rd::<u32>(r, 4));
+    vehicle.move_speed().z().bits().write(rd::<u32>(r, 8));
     car_ai_add_police_car_occupants(car, 0);
 }
 
 /// One quick car: the approach test on the spawn at `s_off`, then target/spawn coord (`second` picks the
 /// `...2` getters), TryToGenerateCopCar, the setup and the generation time.
 fn quick_car(sp: GPtr<u8>, s_off: isize, second: bool, style: u8, mission: u8) {
+    let pickup = Pickup::from(sp);
     if !approaching(sp, s_off) {
         return;
     }
@@ -139,7 +143,7 @@ fn quick_car(sp: GPtr<u8>, s_off: isize, second: bool, style: u8, mission: u8) {
         return;
     }
     setup_quick_car(car, style, mission);
-    wr::<u32>(sp, 0, now());
+    pickup.revenue_value().bits().write(now());
 }
 
 /// The cop of types 4/5: the ground z under the raw target at `z_off` (`FindGroundZForCoord`, stored as a
@@ -183,7 +187,8 @@ fn setup_cop(sp: GPtr<u8>, cop: GPtr<u8>, z_off: isize, xy_off: isize) {
        route = "L2", hazards = "heap-writes",
        note = "creates cop cars/peds and tasks (pool allocations, writes into them); FindGroundZForCoord result stored as float")]
 pub fn set_piece_update(this: GPtr<u8>) {
-    let t = rd::<u32>(this, 0);
+    let pickup = Pickup::from(this);
+    let t = pickup.revenue_value().bits().read();
     if t != 0 && now() <= t.wrapping_add(0x9C40) {
         return;
     }
@@ -231,7 +236,7 @@ pub fn set_piece_update(this: GPtr<u8>) {
             }
             setup_slow_car(this, car1, 0x14);
             setup_slow_car(this, car2, 0x18);
-            wr::<u32>(this, 0, now());
+            pickup.revenue_value().bits().write(now());
         }
         2 | 3 => {
             if wanted() < 2 || !in_vehicle() {
@@ -262,7 +267,7 @@ pub fn set_piece_update(this: GPtr<u8>) {
                 }
                 setup_cop(this, cop2, 0x18, 0x14);
             }
-            wr::<u32>(this, 0, now());
+            pickup.revenue_value().bits().write(now());
         }
         6 | 7 => {
             if wanted() < 2 || !in_vehicle() {
@@ -447,21 +452,22 @@ fn any_vehicle_touching(pk: GPtr<u8>, r: u32) -> bool {
 
 /// The mine and floating-package types 9..14 (the first switch, table 0x458894).
 fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
-    let obj = || rd::<GPtr<u8>>(pk, 4);
+    let pickup = Pickup::from(pk);
+    let obj = || GPtr::<u8>::from(pickup.object().read());
     match rd::<u8>(pk, 0x1C) {
         9 => {
             if vehicle.is_null() || sphere_touch(vehicle, obj(), F2) {
                 return;
             }
             wr::<u8>(pk, 0x1C, 10);
-            wr::<u32>(pk, 0xC, now().wrapping_add(10000));
+            pickup.regeneration_time().write(now().wrapping_add(10000));
         }
         t @ (10 | 12) => {
             if t == 12 {
                 let l = water_level_at(obj().into());
                 float_on_water(pk, l, false);
             }
-            let late = now() > rd::<u32>(pk, 0xC);
+            let late = now() > pickup.regeneration_time().read();
             let touching = any_vehicle_touching(pk, F1_5);
             if !(late || touching) {
                 return;
@@ -478,7 +484,7 @@ fn update_mines(pk: GPtr<u8>, vehicle: GPtr<u8>, removed: &mut u8) {
                 return;
             }
             wr::<u8>(pk, 0x1C, 12);
-            wr::<u32>(pk, 0xC, now().wrapping_add(10000));
+            pickup.regeneration_time().write(now().wrapping_add(10000));
         }
         13 => {
             let o = obj();
@@ -767,7 +773,8 @@ fn collect(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: 
 /// The default types (not 9..14): the pick-up test, the weapon rules, the collect conditions and the
 /// collection.
 fn update_default(pk: GPtr<u8>, player: GPtr<u8>, vehicle: GPtr<u8>, id: i32, removed: &mut u8) {
-    let obj = || rd::<GPtr<u8>>(pk, 4);
+    let pickup = Pickup::from(pk);
+    let obj = || GPtr::<u8>::from(pickup.object().read());
     let mi = i32::from(rd::<i16>(obj(), 0x22));
     let mut picked = false;
     if mi == mi_g(0x8CD5D0) {

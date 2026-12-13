@@ -880,7 +880,7 @@ pub fn paired_attractor_set_partnership(this: GPtr<u8>, partner: GPtr<u8>, lead:
     wr::<GPtr<u8>>(this, 0x10, partner);
     entity_register_reference(partner.into(), this.byte_add(0x10));
     task_complex_use_paired_attractor.is_leader().write_raw(lead as u8);
-    wr::<u32>(this, 0x18, pair);
+    task_complex_use_paired_attractor.current_fx_pair().bits().write(pair);
 }
 
 /// `CTaskComplexUsePairedAttractor::ClearPartnership()` (0x633220): the partner reference is cleaned up and cleared
@@ -894,7 +894,7 @@ pub fn paired_attractor_clear_partnership(this: GPtr<u8>) {
         wr::<u32>(this, 0x10, 0);
     }
     task_complex_use_paired_attractor.is_leader().write_raw(0);
-    wr::<u32>(this, 0x18, 0);
+    task_complex_use_paired_attractor.current_fx_pair().clear();
 }
 
 /// `CTaskComplexUsePairedAttractor::SeekPartnership(CPed*)` (0x638AE0, `ret 4`). The effect pairs of the attractor's
@@ -905,7 +905,7 @@ pub fn paired_attractor_clear_partnership(this: GPtr<u8>) {
 #[hook(addr = 0x638AE0, conv = thiscall, name = "CTaskComplexUsePairedAttractor::SeekPartnership", expect = "83 EC 0C 56 8B F1")]
 pub fn paired_attractor_seek_partnership(this: GPtr<u8>, ped: Ped) {
     let task_complex_use_paired_attractor = TaskComplexUsePairedAttractor::from(this);
-    let pairs = scripted_2d_effects_get_effect_pairs(rd::<GPtr<u8>>(GPtr::<u8>::from(task_complex_use_paired_attractor.attractor().read()), 4));
+    let pairs = scripted_2d_effects_get_effect_pairs(task_complex_use_paired_attractor.attractor().get().fx().read());
     if rd::<i32>(pairs, 0) <= 0 {
         return;
     }

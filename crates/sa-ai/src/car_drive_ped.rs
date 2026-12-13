@@ -23,6 +23,7 @@ use crate::bindings::vehicle_set_window_open_flag;
 use sa_world::views::Vehicle;
 use sa_world::views::PedFlags;
 use sa_core::views::Entity;
+use sa_world::views::VehicleFlags;
 orig! {
     /// `CVehicle::ClearWindowOpenFlag(uint8)` (0x6D30B0, `ret 4`)
     fn vehicle_clear_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D30B0 => unported;
@@ -80,13 +81,13 @@ impl TaskSimpleCarDrive {
             }
             enable = 0;
         } else {
-            let door = if rd::<GPtr<u8>>(veh, 0x460) == ped.ptr() {
+            let door = if GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == ped.ptr() {
                 Some(10)
-            } else if rd::<GPtr<u8>>(veh, 0x464) == ped.ptr() {
+            } else if GPtr::<u8>::from(Vehicle::from(veh).passengers().at(0).read()) == ped.ptr() {
                 Some(8)
-            } else if rd::<GPtr<u8>>(veh, 0x468) == ped.ptr() {
+            } else if GPtr::<u8>::from(Vehicle::from(veh).passengers().at(1).read()) == ped.ptr() {
                 Some(11)
-            } else if rd::<GPtr<u8>>(veh, 0x46C) == ped.ptr() {
+            } else if GPtr::<u8>::from(Vehicle::from(veh).passengers().at(2).read()) == ped.ptr() {
                 Some(9)
             } else {
                 None
@@ -95,9 +96,9 @@ impl TaskSimpleCarDrive {
                 vehicle_set_window_open_flag(veh, d);
             }
         }
-        let veh = ped.vehicle().get().ptr();
-        let anim = if rd::<GPtr<u8>>(veh, 0x464) == ped.ptr() || rd::<GPtr<u8>>(veh, 0x46C) == ped.ptr() { 0xA3 } else { 0xA2 };
-        let assoc = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), anim);
+        let veh = ped.vehicle().get();
+        let anim = if GPtr::<u8>::from(veh.passengers().at(0).read()) == ped.ptr() || GPtr::<u8>::from(veh.passengers().at(2).read()) == ped.ptr() { 0xA3 } else { 0xA2 };
+        let assoc = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), anim);
         if enable == 0 {
             if !assoc.is_null() {
                 wr::<u32>(assoc, 0x1C, 0xC080_0000);
@@ -139,19 +140,19 @@ impl TaskSimpleCarDrive {
             let can = damage_get_door_status_component(self.vehicle().get().ptr().byte_add(0x5A0), door) == 0
                 && car_enter_exit_car_has_door_to_close(self.vehicle().get().ptr(), door) == 0
                 && vehicle_can_ped_lean_out(self.vehicle().get().ptr(), ped.ptr()) != 0;
-            let v = self.vehicle().get().ptr();
-            let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * rd::<i16>(v, 0x22) as isize as usize).read();
+            let v = self.vehicle().get();
+            let mi = GPtr::<GPtr<u8>>::from_addr(MODEL_INFOS + 4 * v.model_index().read() as i16 as isize as usize).read();
             let data = rd::<GPtr<u8>>(mi, 0x5C);
             let seat = [rd::<f32>(data, 0x78), rd::<f32>(data, 0x7C), rd::<f32>(data, 0x80)];
             let z = x(rdata::ZERO.get());
             if seat.iter().all(|s| !x(*s).fcom(z).test_parity(0x44)) {
                 return;
             }
-            if rd::<u8>(v, 0x429) & 8 != 0 {
+            if v.vehicle_flags().byte_intersects(VehicleFlags::LOW_VEHICLE) {
                 return;
             }
             let h = x(seat[2]).fsub_m(rd::<f32>(data, 0x38));
-            let group = usize::from(rd::<u8>(rd::<GPtr<u8>>(v, 0x384), 0xDE));
+            let group = usize::from(rd::<u8>(v.handling_data().read(), 0xDE));
             let low = (GPtr::<u32>::from_addr(VEHICLE_ANIM_GROUPS + group * 0x94).read() >> 3) & 1 != 0;
             let (lo, hi) = if low { (K_BOP_LOW_MIN, K_BOP_LOW_MAX) } else { (K_BOP_MIN, K_BOP_MAX) };
             if !h.fcom(x(g::<f32>(lo).read())).test_parity(5) {
@@ -161,7 +162,7 @@ impl TaskSimpleCarDrive {
                 return;
             }
         }
-        anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, anim, f32::from_bits(0x4080_0000));
+        anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4080_0000));
         if self.bopping_start_time().read() == -1 {
             car_drive_start_bopping(self.ptr(), ped.ptr());
             self.arm_bopping_start_time().write((self.bopping_start_time().read() as u32) as i32);
@@ -376,7 +377,7 @@ impl TaskSimpleCarDrive {
             v_vehicle_process_driving_anims(self.vehicle().get().ptr(), ped, u32::from(retune));
             car_drive_process_bopping(self.ptr(), ped, 1);
         };
-        if ped_is_player(ped) != 0 && rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x460) == ped {
+        if ped_is_player(ped) != 0 && GPtr::<u8>::from(self.vehicle().get().driver().read()) == ped {
             let pad = player_get_pad(ped);
             if g::<u8>(DRIVE_BY_SWITCH).read() != 0 && can_drive_by() {
                 drive_by(0);
@@ -388,14 +389,14 @@ impl TaskSimpleCarDrive {
             let pv = GPtr::<u8>::from(ped_view.vehicle().read());
             if Vehicle::from(pv).model_index().read() != 0x23A && rd::<u32>(pv, 0x590) == 6 && door_is_closed(pv.byte_add(0x608)) == 0 {
                 if !any_input(pad) {
-                    let group = u32::from(rd::<u8>(rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x384), 0xDE));
+                    let group = u32::from(rd::<u8>(self.vehicle().get().handling_data().read(), 0xDE));
                     let g = vehicle_anim_group_for_anim(group, 0x182);
                     v_vehicle_process_open_door(GPtr::<u8>::from(ped_view.vehicle().read()), ped, 10, g, 0x182, 0x3F80_0000);
                 }
             } else if rd::<u32>(pv, 0x590) != 0 || damage_get_door_status(pv.byte_add(0x5A0), 2) != 1 {
                 driver_anims(ped);
             } else if v_vehicle_is_door_missing(GPtr::<u8>::from(ped_view.vehicle().read()), 2) == 0 {
-                let assoc = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x182);
+                let assoc = clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x182);
                 let pv = ped_view.vehicle().get();
                 let held = pv.getting_out_flags().read() & 1 != 0 || pv.getting_in_flags().read() & 1 != 0;
                 if !held && assoc.is_null() && !any_input(pad) {
@@ -405,21 +406,21 @@ impl TaskSimpleCarDrive {
                     return 0;
                 }
                 if !assoc.is_null() {
-                    let group = u32::from(rd::<u8>(rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x384), 0xDE));
+                    let group = u32::from(rd::<u8>(self.vehicle().get().handling_data().read(), 0xDE));
                     let g = vehicle_anim_group_for_anim(group, rd::<i16>(assoc, 0x2C) as i32 as u32);
                     let time = rd::<u32>(assoc, 0x20);
                     v_vehicle_process_open_door(GPtr::<u8>::from(ped_view.vehicle().read()), ped, 10, g, 0x182, time);
                 }
                 car_drive_process_bopping(self.ptr(), ped, 0);
             }
-        } else if rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x460) == ped {
+        } else if GPtr::<u8>::from(self.vehicle().get().driver().read()) == ped {
             driver_anims(ped);
         } else if vehicle_is_passenger(self.vehicle().get().ptr(), ped) != 0 {
             if self.flags_5c().read().bits() & 0x18 == 0 {
                 let data = v_vehicle_get_ride_anim_data(self.vehicle().get().ptr());
                 if !data.is_null() {
                     let d = v_vehicle_get_ride_anim_data(self.vehicle().get().ptr());
-                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), rd::<u32>(d, 0), 0xCD, f32::from_bits(0x4100_0000));
+                    anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), rd::<u32>(d, 0), 0xCD, f32::from_bits(0x4100_0000));
                 }
                 self.flags_5c().write(TaskSimpleCarDriveFlags::from_bits_retain(self.flags_5c().read().bits() | 0x10));
             }
@@ -428,7 +429,7 @@ impl TaskSimpleCarDrive {
                 let active = usize::from(sa_core::input::CAMERA_ACTIVE_CAM.get());
                 g::<u16>(CAMERA_CAM0_MODE + active * 0x238).read() == 0x31
             } {
-                let rhs = u32::from(rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x468) != ped);
+                let rhs = u32::from(GPtr::<u8>::from(self.vehicle().get().passengers().at(1).read()) != ped);
                 drive_by(rhs);
             }
         }
@@ -445,7 +446,7 @@ impl TaskSimpleCarDrive {
                 hold_entity_play_anim(t, anim, 0);
             }
         }
-        if !clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0xA9).is_null() {
+        if !clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0xA9).is_null() {
             if ik_is_looking(ik, ped) != 0 {
                 ik_abort_look_at(ik, ped, 250);
             }
@@ -456,10 +457,10 @@ impl TaskSimpleCarDrive {
             car_drive_trigger_ik(self.ptr(), ped);
         }
         if ped_view.created_by().read() == 1 && GPtr::<u8>::from_addr(ped_groups_get_peds_group(ped.addr() as u32) as usize).is_null() {
-            let v = self.vehicle().get().ptr();
-            if rd::<u32>(v, 0x460) == 0 && GPtr::<u8>::from(Vehicle::from(v).passengers().at(0).read()) == ped {
+            let v = self.vehicle().get();
+            if v.driver().bits().read() == 0 && GPtr::<u8>::from(v.passengers().at(0).read()) == ped {
                 if self.field_1_c().read() as u8 == 0 {
-                    wr::<u32>(self.ptr(), 0x14, TIME_MS.get());
+                    self.task_timer().bits().write(TIME_MS.get());
                     self.field_18().write(4000);
                     self.field_1_c().write(1);
                 }
@@ -483,7 +484,7 @@ impl TaskSimpleCarDrive {
             }
         }
         if (u32::from(ped_view.random_seed().read()).wrapping_add(FRAME_COUNTER.get())) & 0x3FFF == 0 {
-            let driver = rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x460);
+            let driver = GPtr::<u8>::from(self.vehicle().get().driver().read());
             if !driver.is_null() && driver != ped && ped_is_player(driver) != 0 {
                 if !move_speed_2d(self.vehicle().get().ptr()).fcom(x(rdata::SEVEN_TENTHS.get())).test_any(0x41) {
                     ped_say(ped, 0x20, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);

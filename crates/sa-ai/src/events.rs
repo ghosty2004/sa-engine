@@ -14,6 +14,7 @@ use crate::bindings::event_pool_new;
 use sa_core::bindings::ped_is_alive;
 use crate::bindings::membership_is_member;
 use crate::views::EventEditableResponse;
+use crate::views::EventHandler;
 orig! {
     /// `CEventAcquaintancePed::AffectsPed(CPed*)` (0x4AFA30)
     fn acquaintance_ped_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x4AFA30 => unported;
@@ -464,7 +465,7 @@ impl EventGroupEvent {
             return GPtr::NULL;
         }
         let c = ev_clone(self.event().get().ptr());
-        group_event_ctor(e, GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), c)
+        group_event_ctor(e, GPtr::from_addr(self.ped().bits().read() as usize), c)
     }
 }
 
@@ -477,7 +478,7 @@ impl EventPotentialWalkIntoVehicle {
         if e.is_null() {
             GPtr::NULL
         } else {
-            walk_into_vehicle_ctor(e, GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize), self.move_state().read() as u32)
+            walk_into_vehicle_ctor(e, GPtr::from_addr(self.vehicle().bits().read() as usize), self.move_state().read() as u32)
         }
     }
 }
@@ -501,7 +502,7 @@ impl EventLeanOnVehicle {
         if e.is_null() {
             GPtr::NULL
         } else {
-            lean_on_vehicle_ctor(e, GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), self.lean_anim_duration_in_ms().read() as u32)
+            lean_on_vehicle_ctor(e, GPtr::from_addr(self.vehicle().bits().read() as usize), self.lean_anim_duration_in_ms().read() as u32)
         }
     }
 }
@@ -517,7 +518,7 @@ impl EventPotentialWalkIntoPed {
         }
         walk_into_ped_ctor(
             e,
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x20) as usize),
+            GPtr::from_addr(self.ped().bits().read() as usize),
             self.target_point().ptr(),
             self.move_state().read() as u32,
         )
@@ -553,8 +554,8 @@ impl EventObjectCollision {
         object_collision_ctor(
             e,
             u32::from(self.piece_type().read() as u16),
-            rd::<u32>(self.ptr(), 0x10),
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.damage_intensity().bits().read(),
+            GPtr::from_addr(self.object().bits().read() as usize),
             self.impact_normal().ptr(),
             self.impact_pos().ptr(),
             i32::from(self.move_state().read()) as u16,
@@ -575,8 +576,8 @@ impl EventBuildingCollision {
         building_collision_ctor(
             e,
             u32::from(self.piece_type().read() as u16),
-            rd::<u32>(self.ptr(), 0x10),
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.damage_intensity().bits().read(),
+            GPtr::from_addr(self.building().bits().read() as usize),
             self.impact_normal().ptr(),
             self.impact_pos().ptr(),
             i32::from(self.move_state().read()) as u16,
@@ -597,8 +598,8 @@ impl EventPedCollisionWithPed {
         ped_collision_ctor(
             e,
             u32::from(self.piece_type().read() as u16),
-            rd::<u32>(self.ptr(), 0x10),
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            self.damage_intensity().bits().read(),
+            GPtr::from_addr(self.victim().bits().read() as usize),
             self.collision_impact_velocity().ptr(),
             self.collision_pos().ptr(),
             i32::from(self.movestate().read() as i16) as u16,
@@ -623,7 +624,7 @@ impl EventPedCollisionWithPlayer {
             e,
             u32::from(self.piece_type().read() as u16),
             f,
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
+            GPtr::from_addr(self.victim().bits().read() as usize),
             self.collision_impact_velocity().ptr(),
             self.collision_pos().ptr(),
             i32::from(self.movestate().read() as i16) as u16,
@@ -662,8 +663,8 @@ impl EventGroupEvent {
         self.time_active().write(0);
         self.valid().write(false);
         self.vtable().write(0x85AE48);
-        wr::<u32>(self.ptr(), 0xC, ped.addr() as u32);
-        wr::<u32>(self.ptr(), 0x10, ev);
+        self.ped().bits().write(ped.addr() as u32);
+        self.event().bits().write(ev);
         if !ped.is_null() {
             entity_register_reference(ped.into(), self.ped().ptr());
         }
@@ -762,12 +763,13 @@ orig! {
 /// `+0x24 = new CTaskGangHasslePed(ped, 0, 10000, 30000)` (task pool; null when that fails).
 #[hook(addr = 0x4B99F0, conv = thiscall, name = "CEventHandler::ComputeSexyPedResponse", expect = "64 A1 00 00 00 00")]
 pub fn event_handler_compute_sexy_ped_response_4b99f0(this: GPtr<u8>, ev: GPtr<u8>, _a1: u32, _a2: u32) {
+    let event_handler = EventHandler::from(this);
     let ped = rd::<GPtr<u8>>(ev, 0x14);
     if ped.is_null() {
         return;
     }
     match i32::from(rd::<i16>(ev, 0xE)) {
-        0xC8 => wr::<u32>(this, 0x24, 0),
+        0xC8 => event_handler.event_response_task().clear(),
         0x4BC => {
             let t = task_new(0x2C);
             let r = if t.is_null() {
@@ -775,7 +777,7 @@ pub fn event_handler_compute_sexy_ped_response_4b99f0(this: GPtr<u8>, ev: GPtr<u
             } else {
                 gang_hassle_ped_ctor(t, ped, 0, 10000, 30000)
             };
-            wr::<u32>(this, 0x24, r.addr() as u32);
+            event_handler.event_response_task().bits().write(r.addr() as u32);
         }
         _ => {}
     }

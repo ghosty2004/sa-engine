@@ -10,6 +10,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::PedScanner;
 
 /// `CInformGroupEventQueue::ms_entries` (8 x 0x10: +0 ped, +4, +8 event, +0xC time)
 const INFORM_GROUP_QUEUE: usize = 0xA9B018;
@@ -84,7 +85,7 @@ pub fn object_scanner_ctor(this: GPtr<u8>) -> GPtr<u8> {
 /// `ScanForEntitiesInRange(2, ped)`.
 #[hook(addr = 0x5FFF30, conv = thiscall, name = "CObjectScanner::ScanForObjectsInRange", expect = "56 8B 74 24 08")]
 pub fn object_scanner_scan_for_objects_in_range(this: GPtr<u8>, ped: Ped) {
-    if rd::<u32>(ped.ptr(), 0x58C) != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
+    if ped.vehicle().bits().read() != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
         return;
     }
     if ped_is_alive(ped.into()) as u8 != 0 {
@@ -96,7 +97,8 @@ pub fn object_scanner_scan_for_objects_in_range(this: GPtr<u8>, ped: Ped) {
 /// Not hookable: `mov eax, [ecx+0x4C]; ret` is 4 bytes.
 #[sa_core::native(addr = 0x5FFF20, conv = thiscall, name = "CPedScanner::GetClosestPedInRange")]
 pub fn ped_scanner_get_closest_ped_in_range(this: GPtr<u8>) -> u32 {
-    rd::<u32>(this, 0x4C)
+    let ped_scanner = PedScanner::from(this);
+    ped_scanner.closest_entity_in_range().bits().read()
 }
 
 /// `CDecisionMakerTypesFileLoader::ReStart` (0x607D00, static): removes decision makers 10..19 (the argument pushed
@@ -157,9 +159,9 @@ impl TaskComplexBeInGroup {
     pub fn constructor(self, id: u32, leader: u8) -> GPtr<u8> {
         task_complex_ctor(self.ptr().addr() as u32);
         self.group_id().write(id as i32);
-        wr::<u32>(self.ptr(), 0x14, 0);
-        wr::<u32>(self.ptr(), 0x18, 0);
-        wr::<u32>(self.ptr(), 0x20, 0);
+        self.ped().clear();
+        self.main_task().clear();
+        self.secondary_task().clear();
         self.vtable().write(0x86E22C);
         self.is_leader().write_raw(leader);
         self.main_task_id().write(200);

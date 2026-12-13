@@ -17,6 +17,7 @@ use crate::vm::{collect_parameters_call, update_compare_flag_call};
 use sa_core::bindings::{general_get_radian_angle_between_points, vector2d_normalise};
 use sa_world::bindings::world_process_vertical_line;
 use sa_world::world::common::entity_pos;
+use crate::views::RunningScript;
 
 /// `ScriptParams[k]` (0xA43C78) as a dword.
 fn param(k: usize) -> u32 {
@@ -207,13 +208,14 @@ fn z_ok(zr: Option<(f32, f32)>, pz: f32) -> bool {
 /// with id `this + this->m_pBaseIP` and z = `(zmax + zmin) * 0.5`, or -100.0 for the 2D commands), then the debug
 /// square of a 2D command when the debug flag byte 0x859CF8 is set.
 fn highlight(this: GPtr<u8>, ar: &Quad, on: u32, z: Option<(f32, f32)>) {
+    let running_script = RunningScript::from(this);
     let (x3, y3, x4, y4) = (ar.x3.to_bits(), ar.y3.to_bits(), ar.x4.to_bits(), ar.y4.to_bits());
     if on != 0 {
         let z = match z {
             Some((zmin, zmax)) => X87::from_f32(zmax).fadd_m(zmin).fmul_m(0.5).to_f32().to_bits(),
             None => 0xC2C80000,
         };
-        let id = rd::<u32>(this, 0x14).wrapping_add(this.addr() as u32);
+        let id = running_script.ip().bits().read().wrapping_add(this.addr() as u32);
         highlight_important_angled_area(id, ar.x1, ar.y1, ar.x2, ar.y2, x3, y3, x4, y4, z);
     }
     if GPtr::<u8>::from_addr(0x859CF8).read() != 0 && z.is_none() {

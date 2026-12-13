@@ -166,7 +166,8 @@ fn bone(this: GPtr<u8>, i: i32) -> BoneNode {
 
 /// The first of `m_Bones` whose tag (+8) equals `tag`, else null (the inlined `GetBoneNodeFromTag`).
 fn find_bone(this: GPtr<u8>, tag: i32) -> GPtr<u8> {
-    let n = rd::<i32>(this, 0xC);
+    let ik_chain = IkChain::from(this);
+    let n = ik_chain.bones_count().read();
     let mut i = 0;
     while i < n {
         let b = bone(this, i);

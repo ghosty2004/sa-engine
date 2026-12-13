@@ -12,6 +12,7 @@ use sa_math::x87::X87;
 use sa_world::collision::fpu::Fpu;
 
 use crate::common::{ftol32, g, rd, wr};
+use sa_world::views::VehicleFlags2;
 
 
 /// Globals owned by this module: none.
@@ -1024,11 +1025,11 @@ pub fn steer_ai_car_with_physics(veh: Vehicle) {
     }
     switch_between_physics_and_ghost(veh.into());
     let m = i32::from(veh.auto_pilot().car_mission().read() as i8) - 15;
-    wr::<u32>(veh.into(), 0x420, 0);
+    veh.auto_pilot().obstructing_entity().clear();
     if (m as u32) <= 0x28 {
         match MISSION_WITHOUT_TARGET[m as usize] {
-            0 if rd::<u32>(veh.into(), 0x41C) == 0 => veh.auto_pilot().car_mission().write(0),
-            1 if rd::<u32>(veh.into(), 0x41C) == 0 => veh.auto_pilot().car_mission().write(0x2A),
+            0 if !veh.auto_pilot().target_entity().is_some() => veh.auto_pilot().car_mission().write(0),
+            1 if !veh.auto_pilot().target_entity().is_some() => veh.auto_pilot().car_mission().write(0x2A),
             _ => {}
         }
     }
@@ -3027,8 +3028,9 @@ pub fn steer_ai_heli_towards_target_coors(veh: Vehicle) {
 /// normalised direction has a dot product above 0.8 with the forward → bit 4 set (fire).
 #[hook(addr = 0x429520, conv = cdecl, name = "CCarCtrl::TestWhetherToFirePlaneGuns", expect = "83 EC 0C 56 8B 74 24 14")]
 pub fn test_whether_to_fire_plane_guns(veh: GPtr<u8>, target: GPtr<u8>) {
+    let vehicle = Vehicle::from(veh);
     let flags = rd::<u8>(veh, 0x42C);
-    let kind = rd::<u8>(veh, 0x513);
+    let kind = vehicle.vehicle_weapon_in_use().read();
     wr::<u8>(veh, 0x42C, flags & 0xEF);
     if (kind != 0 && kind != 1) || target.is_null() {
         return;
@@ -3045,7 +3047,7 @@ pub fn test_whether_to_fire_plane_guns(veh: GPtr<u8>, target: GPtr<u8>) {
     }
     let dp = GPtr::from_raw(d.as_mut_ptr());
     vector_normalise(dp.cast::<[f32;3]>());
-    let m = MatrixLink::from(rd::<GPtr<u8>>(veh, 0x14));
+    let m = MatrixLink::from(GPtr::<u8>::from(vehicle.matrix().read()));
     let dot = x_(vx(dp, 2))
         .fmul_m(m.forward().z().read())
         .fadd(x_(vx(dp, 1)).fmul_m(m.forward().y().read()))
@@ -3053,7 +3055,7 @@ pub fn test_whether_to_fire_plane_guns(veh: GPtr<u8>, target: GPtr<u8>) {
     if le41(dot, x_(k(0x3F4C_CCCD))) {
         return;
     }
-    wr::<u8>(veh, 0x42C, rd::<u8>(veh, 0x42C) | 0x10);
+    vehicle.vehicle_flags2().byte_insert(VehicleFlags2::FIRE_GUN);
 }
 
 /// `CCarCtrl::GetAIPlaneToAttackPlayer(CAutomobile*)` (0x429780): flies toward the player's position plus
@@ -3819,7 +3821,7 @@ pub fn weave_for_other_car(other: Vehicle, veh: Vehicle, a: GPtr<f32>, b: GPtr<f
     }
     if mission == 0x37
         && other.info().kind().get() == 3
-        && rd::<u32>(other.into(), 0x46C) & 0x100 != 0
+        && other.passengers().at(2).bits().read() & 0x100 != 0
         && rd::<GPtr<u8>>(other.into(), 0x58C) == veh.auto_pilot().target_entity().read()
     {
         return;

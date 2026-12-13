@@ -86,35 +86,35 @@ pub fn setup_lighting(this: GPtr<u8>) -> u32 {
 #[hook(addr = 0x5E3990, conv = thiscall, name = "CPed::RemoveWeaponModel", expect = "53 56 8B F1 8B 86 98 05 00 00", this = "CPed")]
 pub fn remove_weapon_model(this: GPtr<u8>, model: i32) {
     let p = this;
-    let ty = rd::<u32>(p, 0x598);
+    let ty = Ped::from(p).ped_type().read() as u32;
     if ty == 0 || ty == 1 {
-        let w = p.byte_add(0x5A0 + isize::from(rd::<i8>(p, 0x718)) * 0x1C);
+        let w = p.byte_add(0x5A0 + isize::from(Ped::from(p).active_weapon_slot().read()) * 0x1C);
         let fx = rd::<GPtr<u8>>(w, 0x18);
         if !fx.is_null() {
             fx_destroy_system(g::<u8>(FX_MAN), fx);
             wr::<u32>(w, 0x18, 0);
         }
     }
-    let clump = rd::<GPtr<u8>>(p, 0x4F4);
+    let clump = GPtr::<u8>::from(Ped::from(p).weapon_object().read());
     if !clump.is_null() {
         let matches = model == -1 || {
             let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS.wrapping_add((model as usize).wrapping_mul(4))).read();
             get_clump_model_info(clump) == mi
         };
         if matches {
-            model_info_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(get_clump_model_info(rd::<GPtr<u8>>(p, 0x4F4))));
-            let atomic = get_first_atomic(rd::<GPtr<u8>>(p, 0x4F4));
+            model_info_remove_ref(GPtr::<u8>::cast::<sa_stream::shared::CBaseModelInfo>(get_clump_model_info(GPtr::<u8>::from(Ped::from(p).weapon_object().read()))));
+            let atomic = get_first_atomic(GPtr::<u8>::from(Ped::from(p).weapon_object().read()));
             if !atomic.is_null() && !GPtr::<u8>::from_addr(rp_skin_geometry_get_skin(rd::<GPtr<u8>>(atomic, 0x18)) as usize).is_null() {
-                rp_clump_for_all_atomics(rd::<GPtr<u8>>(p, 0x4F4), 0x734B90, GPtr::<u8>::addr(GPtr::NULL) as u32);
+                rp_clump_for_all_atomics(GPtr::<u8>::from(Ped::from(p).weapon_object().read()), 0x734B90, GPtr::<u8>::addr(GPtr::NULL) as u32);
             }
-            rp_clump_destroy(rd::<GPtr<u8>>(p, 0x4F4));
-            wr::<u32>(p, 0x4F4, 0);
-            wr::<u32>(p, 0x4F8, 0);
+            rp_clump_destroy(GPtr::<u8>::from(Ped::from(p).weapon_object().read()));
+            Ped::from(p).weapon_object().clear();
+            Ped::from(p).gunflash_object().clear();
         }
     }
-    wr::<u16>(p, 0x504, 0);
-    wr::<u16>(p, 0x508, 0);
-    wr::<i32>(p, 0x740, -1);
+    Ped::from(p).weapon_gunflash_alpha_mp1().write(0);
+    Ped::from(p).weapon_gunflash_alpha_mp2().write(0);
+    Ped::from(p).weapon_model_id().write(-1);
 }
 
 /// `CPed::AddWeaponModel(int32 modelIndex)` (0x5E5ED0, `ret 4`). Nothing for -1 or when the active slot's
@@ -129,32 +129,32 @@ pub fn add_weapon_model(this: GPtr<u8>, model: i32) {
     if model == -1 {
         return;
     }
-    let slot = isize::from(rd::<i8>(p, 0x718)) * 0x1C;
+    let slot = isize::from(Ped::from(p).active_weapon_slot().read()) * 0x1C;
     if rd::<u8>(p, 0x5B5 + slot) != 0 {
         return;
     }
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS.wrapping_add((model as usize).wrapping_mul(4))).read();
-    if !rd::<GPtr<u8>>(p, 0x4F4).is_null() {
+    if !GPtr::<u8>::from(Ped::from(p).weapon_object().read()).is_null() {
         remove_weapon_model_call(p, -1);
     }
     let inst = model_info_create_instance(mi);
-    wr::<GPtr<u8>>(p, 0x4F4, inst);
+    Ped::from(p).weapon_object().set_raw(inst);
     if inst.is_null() {
-        wr::<u32>(p, 0x4F8, 0);
+        Ped::from(p).gunflash_object().clear();
     } else {
-        wr::<GPtr<u8>>(p, 0x4F8, get_frame_from_name(inst, GPtr::from_addr(GUNFLASH_NAME as usize)));
+        Ped::from(p).gunflash_object().set_raw(get_frame_from_name(inst, GPtr::from_addr(GUNFLASH_NAME as usize)));
     }
     model_info_add_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
-    wr::<i32>(p, 0x740, model);
-    let ty = rd::<u32>(p, 0x598);
+    Ped::from(p).weapon_model_id().write(model);
+    let ty = Ped::from(p).ped_type().read() as u32;
     if ty != 0 && ty != 1 {
         return;
     }
-    let w = p.byte_add(0x5A0 + isize::from(rd::<i8>(p, 0x718)) * 0x1C);
+    let w = p.byte_add(0x5A0 + isize::from(Ped::from(p).active_weapon_slot().read()) * 0x1C);
     if rd::<u32>(w, 0) != 0x12 || model != 0x158 || rd::<u32>(w, 0x18) != 0 {
         return;
     }
-    let h = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(p, 0x18));
+    let h = get_anim_hierarchy_from_skin_clump(Ped::from(p).rw_object().read());
     let idx = rp_hanim_id_get_index(h, 0x18);
     let mats = rp_hanim_hierarchy_get_matrix_array(h);
     let mut pos = [0f32; 3];
@@ -215,8 +215,8 @@ pub fn give_weapon(this: GPtr<u8>, ty: u32, ammo: u32, _like_unused: u32) -> u32
             weapon_shutdown(w);
         }
         weapon_initialise(w, ty, ammo, p);
-        let active = i32::from(rd::<i8>(p, 0x718));
-        if slot as i32 == active && rd::<u32>(p, 0x46C) & 0x100 == 0 {
+        let active = i32::from(Ped::from(p).active_weapon_slot().read());
+        if slot as i32 == active && Ped::from(p).ped_flags().read().bits() & 0x100 == 0 {
             let t = rd::<u32>(p, 0x5A0 + active as isize * 0x1C);
             add_weapon_model_call(p, rd::<i32>(weapon_info(t), 0xC));
         }
@@ -233,11 +233,11 @@ pub fn give_weapon(this: GPtr<u8>, ty: u32, ammo: u32, _like_unused: u32) -> u32
 #[hook(addr = 0x5E8910, conv = thiscall, name = "CPed::RequestDelayedWeapon", expect = "57 8B F9 8B 87 10 07 00 00", this = "CPed")]
 pub fn request_delayed_weapon(this: GPtr<u8>) {
     let p = this;
-    if rd::<u32>(p, 0x710) == 0x37 {
+    if Ped::from(p).delayed_weapon().read() as u32 == 0x37 {
         return;
     }
-    let m1 = rd::<i32>(weapon_info(rd::<u32>(p, 0x710)), 0xC);
-    let m2 = rd::<i32>(weapon_info(rd::<u32>(p, 0x710)), 0x10);
+    let m1 = rd::<i32>(weapon_info(Ped::from(p).delayed_weapon().read() as u32), 0xC);
+    let m2 = rd::<i32>(weapon_info(Ped::from(p).delayed_weapon().read() as u32), 0x10);
     if m1 != -1 {
         request_model(m1, 8);
     }
@@ -251,8 +251,8 @@ pub fn request_delayed_weapon(this: GPtr<u8>) {
     if m2 != -1 && !loaded(m2) {
         return;
     }
-    give_weapon_call(p, (rd::<u32>(p, 0x710) as i32) as u32, rd::<u32>(p, 0x714), 1);
-    wr::<u32>(p, 0x710, 0x37);
+    give_weapon_call(p, (Ped::from(p).delayed_weapon().read() as u32 as i32) as u32, Ped::from(p).delayed_weapon_ammo().read(), 1);
+    Ped::from(p).delayed_weapon().write(0x37);
 }
 
 /// `CPed::GiveDelayedWeapon(eWeaponType, uint32 ammo)` (0x5E89B0, `ret 8`): non-player peds holding an
@@ -261,16 +261,16 @@ pub fn request_delayed_weapon(this: GPtr<u8>) {
 #[hook(addr = 0x5E89B0, conv = thiscall, name = "CPed::GiveDelayedWeapon", expect = "56 8B F1 8B 86 98 05 00 00", this = "CPed")]
 pub fn give_delayed_weapon(this: GPtr<u8>, ty: u32, ammo: u32) {
     let p = this;
-    let pt = rd::<u32>(p, 0x598);
+    let pt = Ped::from(p).ped_type().read() as u32;
     if pt != 0 && pt != 1 {
-        let t = intel_get_task_hold(rd::<GPtr<u8>>(p, 0x47C), 0);
+        let t = intel_get_task_hold(Ped::from(p).intelligence().read(), 0);
         if !t.is_null() && !rd::<GPtr<u8>>(t, 8).is_null() && rd::<u8>(t, 0x18) == 6 {
             drop_entity_that_this_ped_is_holding(p, 1);
         }
     }
-    if rd::<u32>(p, 0x710) == 0x37 {
-        wr::<u32>(p, 0x714, ammo);
-        wr::<u32>(p, 0x710, ty);
+    if Ped::from(p).delayed_weapon().read() as u32 == 0x37 {
+        Ped::from(p).delayed_weapon_ammo().write(ammo);
+        Ped::from(p).delayed_weapon().write(ty as i32);
         request_delayed_weapon_call(p);
     }
 }
@@ -285,7 +285,7 @@ pub fn remove_weapon_anims(this: GPtr<u8>, _unused: i32, delta: u32) {
     let p = this;
     let mut blend = false;
     for _ in 0..0x22 {
-        let a = clump_get_association(rd::<GPtr<u8>>(p, 0x18), 0xE0);
+        let a = clump_get_association(Ped::from(p).rw_object().read(), 0xE0);
         if a.is_null() {
             continue;
         }
@@ -299,7 +299,7 @@ pub fn remove_weapon_anims(this: GPtr<u8>, _unused: i32, delta: u32) {
     }
     if blend {
         let q = if delta & 0x7F80_0000 == 0x7F80_0000 && delta & 0x7F_FFFF != 0 { delta | 0x40_0000 } else { delta };
-        blend_animation(rd::<GPtr<u8>>(p, 0x18), rd::<u32>(p, 0x4D4), 3, f32::from_bits(q ^ 0x8000_0000));
+        blend_animation(Ped::from(p).rw_object().read(), Ped::from(p).anim_group().read(), 3, f32::from_bits(q ^ 0x8000_0000));
     }
 }
 

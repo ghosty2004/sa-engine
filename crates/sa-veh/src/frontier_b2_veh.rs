@@ -325,10 +325,11 @@ impl Train {
 /// references (`this` +0x4C4 = tractor, tractor +0x4C8 = `this`, each `RegisterReference`d) and
 /// both vehicles moved to the end of the moving list (removed, then added, `this` first).
 fn link_trailer(this: GPtr<u8>, tractor: GPtr<u8>) {
+    let vehicle = Vehicle::from(tractor);
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x50);
     wr::<GPtr<u8>>(this, 0x4C4, tractor);
     entity_register_reference(tractor, this.byte_add(0x4C4));
-    wr::<GPtr<u8>>(tractor, 0x4C8, this);
+    vehicle.vehicle_being_towed().set_raw(this);
     entity_register_reference(this, tractor.byte_add(0x4C8));
     remove_from_moving_list(this);
     remove_from_moving_list(rd(this, 0x4C4));

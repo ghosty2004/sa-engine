@@ -32,6 +32,7 @@ use sa_core::view::Value;
 use sa_core::view::View;
 use sa_core::views::MatrixLink;
 use sa_world::views::{Ped, Vehicle, VehicleFlags2};
+use sa_world::views::VehicleFlags;
 
 /// Globals owned by this module: none.
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -60,7 +61,8 @@ fn lp(v: &mut [f32; 3]) -> GPtr<f32> {
 }
 
 fn law(veh: GPtr<u8>) -> bool {
-    rd::<u8>(veh, 0x428) & 1 != 0
+    let vehicle = Vehicle::from(veh);
+    vehicle.vehicle_flags().byte_intersects(VehicleFlags::IS_LAW_ENFORCER)
 }
 
 /// `FindPlayerCoors(&tmp, -1)` into a fresh local.

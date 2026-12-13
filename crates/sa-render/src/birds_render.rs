@@ -99,7 +99,7 @@ pub fn birds_render() {
             continue;
         }
         let mut m = [0u32; 18];
-        matrix_set_translate(GPtr::<u32>::from_raw(m.as_mut_ptr()).cast(), f32::from_bits(rd::<u32>(bird.into(), 0)), f32::from_bits(rd::<u32>(bird.into(), 4)), f32::from_bits(rd::<u32>(bird.into(), 8)));
+        matrix_set_translate(GPtr::<u32>::from_raw(m.as_mut_ptr()).cast(), f32::from_bits(bird.posn().x().bits().read()), f32::from_bits(bird.posn().y().bits().read()), f32::from_bits(bird.posn().z().bits().read()));
         let mode = bird.bird_mode().read();
         let period = bird.wing_stillness().read();
         let ms = g::<u32>(TIME_MS).read();

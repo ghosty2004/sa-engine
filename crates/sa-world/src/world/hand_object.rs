@@ -61,7 +61,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
     let bone = rp_h_anim_id_get_index(h, (if left as u8 != 0 { 0x21 } else { 0x17 }) as u32);
     hand_object.bone_index().write(bone as u32);
     entity_set_model_index(this, model);
-    rp_anim_blend_clump_init(GPtr::from_addr(rd::<u32>(this, 0x18) as usize));
+    rp_anim_blend_clump_init(GPtr::from_addr(hand_object.rw_object().bits().read() as usize));
     let mi = model_info(rd::<i16>(ped, 0x22) as i32);
     let txd = rd::<i16>(mi, 0xA) as i32;
     let pool = g::<GPtr<u8>>(TXD_POOL).read();
@@ -73,10 +73,10 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
     };
     let dict = rd::<u32>(slot, 0);
     let mut tex = GPtr::<u8>::addr(tex_dict_find_hash_named_texture(GPtr::from_addr(dict as usize), rd::<u32>(mi, 4))) as u32;
-    wr::<u32>(this, 0x184, tex);
+    hand_object.texture().bits().write(tex);
     if tex == 0 {
         tex = GPtr::<u8>::addr(get_first_texture(GPtr::from_addr(dict as usize))) as u32;
-        wr::<u32>(this, 0x184, tex);
+        hand_object.texture().bits().write(tex);
     }
     hand_object.flags().write(EntityFlags::from_bits_retain((hand_object.flags().read().bits() & !1) | 0x1000_0400));
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x10);
@@ -98,7 +98,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_pre_render(this: GPtr<u8>) {
     let hand_object = HandObject::from(this);
-    let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(rd::<u32>(GPtr::<u8>::from(hand_object.ped().read()), 0x18) as usize));
+    let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(hand_object.ped().get().rw_object().bits().read() as usize));
     entity_update_rp_h_anim(GPtr::<u8>::from(hand_object.ped().read()));
     let ped = hand_object.ped().get();
     ped.flags().write(EntityFlags::from_bits_retain(ped.flags().read().bits() | 0x80_0000));
@@ -134,8 +134,8 @@ pub fn hand_object_pre_render(this: GPtr<u8>) {
             }
         }
     }
-    let ped = GPtr::<u8>::from(hand_object.ped().read());
-    wr::<u32>(this, 0x12C, rd::<u32>(ped, 0x12C));
+    let ped = hand_object.ped().get();
+    hand_object.contact_surface_brightness().bits().write(ped.contact_surface_brightness().bits().read());
     let rw = hand_object.rw_object().read();
     if !rw.is_null() {
         let rwm = rd::<u32>(rw, 4).wrapping_add(0x10);
@@ -155,10 +155,11 @@ pub fn hand_object_pre_render(this: GPtr<u8>) {
 #[hook(addr = 0x59EE80, conv = thiscall, name = "CHandObject::Render", expect = "56 8B F1 8B 46 18 50 E8",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_render(this: GPtr<u8>) {
-    let a = get_first_atomic(GPtr::from_addr(rd::<u32>(this, 0x18) as usize));
+    let hand_object = HandObject::from(this);
+    let a = get_first_atomic(GPtr::from_addr(hand_object.rw_object().bits().read() as usize));
     let geo = rd::<GPtr<u8>>(a, 0x18);
     let mat = rd::<u32>(rd::<GPtr<u8>>(geo, 0x20), 0);
-    rp_material_set_texture(GPtr::from_addr(mat as usize), GPtr::from_addr(rd::<u32>(this, 0x184) as usize));
+    rp_material_set_texture(GPtr::from_addr(mat as usize), GPtr::from_addr(hand_object.texture().bits().read() as usize));
     object_render(this);
 }
 

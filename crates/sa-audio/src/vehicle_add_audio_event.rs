@@ -61,8 +61,9 @@ fn init(snd: GPtr<u8>, this: GPtr<u8>, slot: u32, sfx: u32, volume: f32) {
 /// The ped-event volume: bikes (audio type +0x80 == 1) subtract `[0x858B3C]`, BMX (2) `[0x858B44]`
 /// (`fld; fsub dword; fstp dword`).
 fn ped_event_volume(this: GPtr<u8>, event: u32) -> f32 {
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
     let v = event_volume(event);
-    match rd::<i8>(this, 0x80) {
+    match ae_vehicle_audio_entity.au_settings().vehicle_audio_type().read() as i8 {
         1 => x(v).fsub_m(gf(0x858B3C)).to_f32(),
         2 => x(v).fsub_m(gf(0x858B44)).to_f32(),
         _ => v,
@@ -104,13 +105,14 @@ fn suspension(snd: AeSound, this: GPtr<u8>, event: u32, extra: usize, sfx: u32, 
 /// `Initialise`'s 1.0), +0x20 `var`, +0x18 = 2.0, flags word +0x56 = 0x80, registered with the vehicle
 /// (`this + 4`), event +0xC, requested.
 fn registered(snd: AeSound, this: GPtr<u8>, speed: Option<u32>, var: u32, event: u32) {
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
     if let Some(s) = speed {
         snd.speed().write(f32::from_bits(s));
     }
     snd.speed_variance().write(f32::from_bits(var));
     snd.roll_off_factor().write(f32::from_bits(TWO));
     snd.flags().write(AeSoundFlags::from_bits_retain(0x80));
-    sound_register_with_physical_entity(snd.into(), g(rd::<u32>(this, 4) as usize));
+    sound_register_with_physical_entity(snd.into(), g(ae_vehicle_audio_entity.entity().bits().read() as usize));
     snd.event().write(event as i32);
     sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
 }

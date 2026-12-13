@@ -557,7 +557,7 @@ impl TaskComplexKillPedOnFootArmed {
             return 0;
         }
         let leader = membership_get_leader(GPtr::from_addr(grp as usize + 8));
-        if leader.is_null() || ped_is_player(leader) == 0 || rd::<u32>(leader, 0x71C) == 0 {
+        if leader.is_null() || ped_is_player(leader) == 0 || Ped::from(leader).targeted_object().bits().read() == 0 {
             return 0;
         }
         let slot = isize::from(Ped::from(leader).active_weapon_slot().read());

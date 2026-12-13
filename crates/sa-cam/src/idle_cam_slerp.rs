@@ -177,15 +177,15 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
                     idle_cam.zoom_to().write(nearest);
                     if old != 0 {
                         idle_cam.time_zoom_started().write(time);
-                        wr::<u32>(this, 0x5C, rd::<u32>(this, 0x70));
+                        idle_cam.zoom_from().bits().write(idle_cam.cur_fov().bits().read());
                     }
                 }
             }
         } else if old == 2 {
             wr::<u32>(this, 0x58, 1);
-            wr::<u32>(this, 0x60, rd::<u32>(this, 0x6C));
+            idle_cam.zoom_to().bits().write(idle_cam.zoom_farthest().bits().read());
             idle_cam.time_zoom_started().write(time);
-            wr::<u32>(this, 0x5C, rd::<u32>(this, 0x70));
+            idle_cam.zoom_from().bits().write(idle_cam.cur_fov().bits().read());
         }
     }
     let state = rd::<u32>(this, 0x58);
@@ -194,9 +194,9 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
     }
     if idle_cam.force_a_zoom_out().read_raw() != 0 && state == 2 {
         idle_cam.time_zoom_started().write(time);
-        wr::<u32>(this, 0x5C, rd::<u32>(this, 0x70));
+        idle_cam.zoom_from().bits().write(idle_cam.cur_fov().bits().read());
         wr::<u32>(this, 0x58, 1);
-        wr::<u32>(this, 0x60, rd::<u32>(this, 0x6C));
+        idle_cam.zoom_to().bits().write(idle_cam.zoom_farthest().bits().read());
     }
     let state = rd::<u32>(this, 0x58);
     idle_cam.force_a_zoom_out().write_raw(0);
@@ -227,16 +227,16 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
             if x(idle_cam.cur_fov().read()).fsub_m(idle_cam.zoom_farthest().read()).fabs().fcom(x(1.0)).test_parity(0x05) {
                 interpolate(this);
             } else {
-                let f = rd::<u32>(this, 0x6C);
+                let f = idle_cam.zoom_farthest().bits().read();
                 wr::<u32>(this, 0x58, 3);
-                wr::<u32>(this, 0x70, f);
+                idle_cam.cur_fov().bits().write(f);
             }
         }
         2 => idle_cam.cur_fov().write(nearest),
-        3 => wr::<u32>(this, 0x70, rd::<u32>(this, 0x6C)),
+        3 => idle_cam.cur_fov().bits().write(idle_cam.zoom_farthest().bits().read()),
         _ => {}
     }
-    wr::<u32>(GPtr::<u8>::from(idle_cam.cam().read()), 0xB4, rd::<u32>(this, 0x70));
+    idle_cam.cam().get().fov().bits().write(idle_cam.cur_fov().bits().read());
 }
 
 use sa_core::field::copy3;

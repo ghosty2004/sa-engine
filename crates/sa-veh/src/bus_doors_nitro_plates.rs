@@ -40,18 +40,19 @@ impl Automobile {
 }
 
 fn bus_door(this: GPtr<u8>, door: u32, comp: u32, lock: u8) {
-    if v_is_door_missing(this, door) != 0 || rd::<u8>(this, 0x486) & lock != 0 {
+    let automobile = Automobile::from(this);
+    if v_is_door_missing(this, door) != 0 || automobile.getting_in_flags().read() & lock != 0 {
         return;
     }
     let ratio = if v_is_door_closed(this, door) == 0 {
-        let d = now().wrapping_sub(rd::<u32>(this, 0x870)).wrapping_add(500);
+        let d = now().wrapping_sub(automobile.bus_door_timer_end().read()).wrapping_add(500);
         let mut f = xi(d as i32);
         if (d as i32) < 0 {
             f = f.fadd_m(TWO_TO_THE_32.get());
         }
         f.fmul_m(ONE_OVER_500.get()).fsubr_m(ONE.get()).to_f32()
     } else {
-        wr::<u32>(this, 0x870, now());
+        automobile.bus_door_timer_end().write(now());
         0.0
     };
     v_open_door(this, 0, comp, door, ratio, 1);

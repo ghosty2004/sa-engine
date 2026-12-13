@@ -786,9 +786,9 @@ impl Automobile {
             wr::<f32>(self.ptr(), 0x8CC + 4 * k, f32_of(v));
         }
         let model = self.model_index().read();
-        if model == 0x20D && rd::<u32>(self.ptr(), 0x69C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
+        if model == 0x20D && self.car_nodes().at(21).bits().read() != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
             bouncing_panel_set_panel(self.ptr().byte_add(0x6AC), 0x15, 2, 0x3F80_0000);
-        } else if model == 0x213 && rd::<u32>(self.ptr(), 0x68C) != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
+        } else if model == 0x213 && self.car_nodes().at(17).bits().read() != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {
             bouncing_panel_set_panel(self.ptr().byte_add(0x6AC), 0x11, 1, 0x3F80_0000);
         }
         if (self.handling_flags_int_value().read() as u32) & 0x1000_0000 != 0 {

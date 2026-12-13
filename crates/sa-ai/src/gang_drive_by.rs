@@ -43,6 +43,9 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_world::views::Ped;
 use sa_core::views::Entity;
 use sa_anim::views::AnimBlendAssociation;
+use sa_world::views::WeaponInfo;
+use sa_world::views::Vehicle;
+use sa_anim::views::AnimFlags;
 orig! {
     /// the player's anim choice (0x621960, `ret 4`)
     fn drive_by_player_choose(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x621960 => gang_drive_by_player_choose_anim;
@@ -150,7 +153,7 @@ impl TaskSimpleGangDriveBy {
     pub fn process_ped(self, ped: Ped) -> u8 {
         let wt = rd::<i32>(current_weapon(ped.ptr()), 0);
         let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()));
-        if !wi.is_null() && rd::<u32>(wi, 0) != 1 {
+        if !wi.is_null() && WeaponInfo::from(wi).weapon_fire().read() as u32 != 1 {
             return 1;
         }
         let veh = ped.vehicle().get().ptr();
@@ -186,18 +189,18 @@ impl TaskSimpleGangDriveBy {
                 wr::<u32>(self.ptr(), 0x28, 0x4B);
                 self.seat_rhs().write(false);
             } else if rd::<u32>(veh, 0x590) == 9 {
-                let grp = if rd::<u32>(veh, 0x640) == 2 && rd::<GPtr<u8>>(veh, 0x460) == ped.ptr() { 0x4A } else { 0x49 };
+                let grp = if rd::<u32>(veh, 0x640) == 2 && GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == ped.ptr() { 0x4A } else { 0x49 };
                 wr::<u32>(self.ptr(), 0x28, grp);
                 self.seat_rhs().write(false);
             } else {
                 if sub == 0 {
-                    let door = if rd::<GPtr<u8>>(veh, 0x464) == ped.ptr() {
+                    let door = if GPtr::<u8>::from(Vehicle::from(veh).passengers().at(0).read()) == ped.ptr() {
                         self.seat_rhs().write(true);
                         Some(8)
-                    } else if rd::<GPtr<u8>>(veh, 0x468) == ped.ptr() {
+                    } else if GPtr::<u8>::from(Vehicle::from(veh).passengers().at(1).read()) == ped.ptr() {
                         self.seat_rhs().write(false);
                         Some(0xB)
-                    } else if rd::<GPtr<u8>>(veh, 0x46C) == ped.ptr() {
+                    } else if GPtr::<u8>::from(Vehicle::from(veh).passengers().at(2).read()) == ped.ptr() {
                         self.seat_rhs().write(true);
                         Some(9)
                     } else {
@@ -211,7 +214,7 @@ impl TaskSimpleGangDriveBy {
             }
             if ped_is_player(ped.ptr()) == 0 && ped.weapon_object().read().is_none() {
                 let wi = get_weapon_info(rd::<i32>(current_weapon(ped.ptr()), 0), 1);
-                ped_add_weapon_model(ped.ptr(), rd::<i32>(wi, 0xC));
+                ped_add_weapon_model(ped.ptr(), WeaponInfo::from(wi).model_id1().read());
             }
         }
         if ped_is_player(ped.ptr()) != 0 {
@@ -226,10 +229,10 @@ impl TaskSimpleGangDriveBy {
             }
         }
         if drive_by_start_anim(self.ptr(), ped.ptr()) != 0 {
-            let a = self.anim_assoc().get().ptr();
-            if rd::<u8>(a, 0x2E) & 1 != 0
-                && gt(x(rd::<f32>(a, 0x20)), x(T_AIM))
-                && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_AIM))
+            let a = self.anim_assoc().get();
+            if a.flags().byte_intersects(AnimFlags::IS_PLAYING)
+                && gt(x(a.current_time().read()), x(T_AIM))
+                && le_ordered(x(a.current_time().read()).fsub_m(a.time_step().read()), x(T_AIM))
                 && matches!(self.last_command().read(), 2 | 3)
             {
                 drive_by_fire(self.ptr(), ped.ptr());
@@ -238,11 +241,11 @@ impl TaskSimpleGangDriveBy {
             let held = rd::<u8>(a, 0x2E) & 1;
             let mut handled = false;
             if held == 0 && self.attack_timer().read() <= 0 && matches!(self.next_command().read(), 2 | 3) {
-                let len = x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
-                if gt(len, x(rd::<f32>(a, 0x20))) || !x(rd::<f32>(a, 0x1C)).fcom(x(0.0)).test_any(1) {
-                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
-                    let wi = self.weapon_info().get().ptr();
-                    let n = ftol32(xi(i32::from(rd::<i16>(wi, 0x20))).fmul_m(0.5));
+                let len = x(rd::<f32>(GPtr::<u8>::from(AnimBlendAssociation::from(a).hierarchy().read()), 0x10));
+                if gt(len, x(AnimBlendAssociation::from(a).current_time().read())) || !x(AnimBlendAssociation::from(a).blend_delta().read()).fcom(x(0.0)).test_any(1) {
+                    AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_PLAYING);
+                    let wi = self.weapon_info().get();
+                    let n = ftol32(xi(i32::from(wi.ammo_clip().read() as i16)).fmul_m(0.5));
                     self.burst_shots().write((general_random_int_in_range(1, n) as u8) as i8);
                     self.last_command().write((self.next_command().read() as u8) as i8);
                     self.next_command().write(0);
@@ -251,25 +254,25 @@ impl TaskSimpleGangDriveBy {
             }
             if !handled {
                 if held == 0 && self.next_command().read() == 7 {
-                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+                    AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_PLAYING);
                     self.last_command().write((self.next_command().read() as u8) as i8);
                     self.next_command().write(7);
-                } else if held == 0 && i32::from(rd::<i16>(a, 0x2C)) != self.required_anim_id().read() {
-                    wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
+                } else if held == 0 && i32::from(AnimBlendAssociation::from(a).anim_id().read()) != self.required_anim_id().read() {
+                    AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_PLAYING);
                 } else if self.last_command().read() == 1
                     && held != 0
-                    && i32::from(rd::<i16>(a, 0x2C)) == self.required_anim_id().read()
-                    && gt(x(rd::<f32>(a, 0x20)), x(T_RESTART))
-                    && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_RESTART))
+                    && i32::from(AnimBlendAssociation::from(a).anim_id().read()) == self.required_anim_id().read()
+                    && gt(x(AnimBlendAssociation::from(a).current_time().read()), x(T_RESTART))
+                    && le_ordered(x(AnimBlendAssociation::from(a).current_time().read()).fsub_m(AnimBlendAssociation::from(a).time_step().read()), x(T_RESTART))
                 {
-                    wr::<u16>(a, 0x2E, rd::<u16>(a, 0x2E) & 0xFFFE);
+                    AnimBlendAssociation::from(a).flags().write(AnimFlags::from_bits_retain(AnimBlendAssociation::from(a).flags().read().bits() & 0xFFFE));
                     assoc_set_current_time(self.anim_assoc().get().ptr(), T_RESTART);
                 }
             }
             let a = self.anim_assoc().get().ptr();
-            if i32::from(rd::<i16>(a, 0x2C)) == self.required_anim_id().read()
-                && gt(x(rd::<f32>(a, 0x20)), x(T_FIRE))
-                && le_ordered(x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28)), x(T_FIRE))
+            if i32::from(AnimBlendAssociation::from(a).anim_id().read()) == self.required_anim_id().read()
+                && gt(x(AnimBlendAssociation::from(a).current_time().read()), x(T_FIRE))
+                && le_ordered(x(AnimBlendAssociation::from(a).current_time().read()).fsub_m(AnimBlendAssociation::from(a).time_step().read()), x(T_FIRE))
             {
                 if rd::<u32>(current_weapon(ped.ptr()), 4) == 2 && self.next_command().read() <= 2 {
                     self.next_command().write(2);
@@ -279,8 +282,8 @@ impl TaskSimpleGangDriveBy {
                     let shoot = matches!(next, 2 | 3) || (self.last_command().read() == 3 && self.burst_shots().read() > 0);
                     if shoot && self.in_range_to_shoot().read() {
                         assoc_set_current_time(a, T_RESTART);
-                        let a2 = self.anim_assoc().get().ptr();
-                        wr::<u8>(a2, 0x2E, rd::<u8>(a2, 0x2E) | 1);
+                        let a2 = self.anim_assoc().get();
+                        a2.flags().byte_insert(AnimFlags::IS_PLAYING);
                         let next = self.next_command().read();
                         if next > self.last_command().read() {
                             self.last_command().write(next);
@@ -293,8 +296,8 @@ impl TaskSimpleGangDriveBy {
                         }
                     } else if next == 1 {
                         assoc_set_current_time(a, T_RESTART);
-                        let a2 = self.anim_assoc().get().ptr();
-                        wr::<u16>(a2, 0x2E, rd::<u16>(a2, 0x2E) & 0xFFFE);
+                        let a2 = self.anim_assoc().get();
+                        a2.flags().write(AnimFlags::from_bits_retain(a2.flags().read().bits() & 0xFFFE));
                         self.last_command().write(1);
                         self.next_command().write(0);
                         self.attack_timer().write(-1);
@@ -306,8 +309,8 @@ impl TaskSimpleGangDriveBy {
         if last != 0 && last < 4 {
             let a = self.anim_assoc().get().ptr();
             if !a.is_null()
-                && (gt(x(rd::<f32>(a, 0x18)), x(0.5))
-                    || (gt(x(rd::<f32>(a, 0x1C)), x(0.0)) && rd::<u8>(a, 0x2E) & 1 == 0))
+                && (gt(x(AnimBlendAssociation::from(a).blend_amount().read()), x(0.5))
+                    || (gt(x(AnimBlendAssociation::from(a).blend_delta().read()), x(0.0)) && !AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PLAYING)))
             {
                 drive_by_point_gun(self.ptr(), ped.ptr());
             }
@@ -349,9 +352,9 @@ impl TaskSimpleGangDriveBy {
         if ped_is_player(ped.ptr()) != 0 {
             weapon_update(current_weapon(ped.ptr()), ped.ptr());
         }
-        let veh = ped.vehicle().get().ptr();
-        let vx = x(rd::<f32>(veh, 0x44));
-        let vy = x(rd::<f32>(veh, 0x48));
+        let veh = ped.vehicle().get();
+        let vx = x(veh.move_speed().x().read());
+        let vy = x(veh.move_speed().y().read());
         let sq = vx.fmul(vx).fadd(vy.fmul(vy));
         if gt(sq, x(0.5)) {
             ped_say(ped.ptr(), 0x1F, 0, 1.0, 0, 0, 0);

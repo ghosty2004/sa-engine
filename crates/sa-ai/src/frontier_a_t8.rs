@@ -71,6 +71,9 @@ use sa_world::views::{Ped, Vehicle};
 use sa_world::views::PedFlags;
 use crate::views::{TaskComplexFleeEntity, TaskComplexFleePoint, TaskComplexGoToPointAiming, TaskComplexKillPedOnFootStealth, TaskComplexSeekCoverUntilTargetDead};
 use sa_stream::views::ColModel;
+use sa_core::views::Entity;
+use sa_anim::views::AnimFlags;
+use sa_anim::views::AnimBlendAssociation;
 
 // ------------------------------------------------------------------------------------------- medic
 
@@ -145,7 +148,7 @@ impl TaskComplexMedicTreatInjuredPed {
                 if gt(hypot_x87(dy, dx), x(g::<f32>(0x86F448).read()))
                     || gt(x(dz).fabs(), x(rdata::TWO.get()))
                 {
-                    self.deal_with_next(ped, rd::<u32>(self.ptr(), 0x18))
+                    self.deal_with_next(ped, self.accident().bits().read())
                 } else {
                     medic_create_sub_task(self.ptr(), 0x65)
                 }
@@ -256,7 +259,7 @@ impl TaskComplexMedicTreatInjuredPed {
                 if self.left_car_once().read() != 0 || partner.is_null() {
                     return sub;
                 }
-                let t = tm_get_active_task(rd::<GPtr<u8>>(partner, 0x47C).byte_add(4));
+                let t = tm_get_active_task(Ped::from(partner).intelligence().read().byte_add(4));
                 if t.is_null() || task_get_type(t) != 0x64 || !current(t) {
                     return sub;
                 }
@@ -554,12 +557,12 @@ impl TaskComplexGoToPointAiming {
                     return sub;
                 }
                 let p = entity_pos(ped.ptr());
-                let m = ped.matrix().get().ptr();
+                let m = ped.matrix().get();
                 let dx = x(self.move_pos().x().read()).fsub_m(rd::<f32>(p, 0));
                 let dy = x(self.move_pos().y().read()).fsub_m(rd::<f32>(p, 4));
                 let dz = x(self.move_pos().z().read()).fsub_m(rd::<f32>(p, 8));
-                let r = dz.fmul_m(rd::<f32>(m, 8)).fadd(dy.fmul_m(rd::<f32>(m, 4))).fadd(dx.fmul_m(rd::<f32>(m, 0))).to_f32();
-                let f = dz.fmul_m(rd::<f32>(m, 0x18)).fadd(dy.fmul_m(rd::<f32>(m, 0x14))).fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
+                let r = dz.fmul_m(m.right().z().read()).fadd(dy.fmul_m(m.right().y().read())).fadd(dx.fmul_m(m.right().x().read())).to_f32();
+                let f = dz.fmul_m(m.forward().z().read()).fadd(dy.fmul_m(m.forward().y().read())).fadd(dx.fmul_m(m.forward().x().read()))
                     .fmul_m(rdata::MINUS_ONE.get());
                 let len2 = f.fmul(f).fadd(x(r).fmul_m(r));
                 let rad = x(self.move_target_radius().read());
@@ -581,8 +584,8 @@ impl TaskComplexGoToPointAiming {
                     let t = if m.is_null() {
                         GPtr::NULL
                     } else {
-                        use_gun_ctor(m, self.aim_at_entity().get().ptr(), rd::<u32>(self.ptr(), 0x14), rd::<u32>(self.ptr(), 0x18),
-                            rd::<u32>(self.ptr(), 0x1C), 1, 1, 0)
+                        use_gun_ctor(m, self.aim_at_entity().get().ptr(), self.aim_pos().x().bits().read(), self.aim_pos().y().bits().read(),
+                            self.aim_pos().z().bits().read(), 1, 1, 0)
                     };
                     TaskManager::from(intel().byte_add(4)).set_task_secondary(t.into(), 0);
                 } else if !intel_get_task_use_gun(intel()).is_null() {
@@ -769,9 +772,9 @@ impl TaskComplexKillPedOnFootStealth {
                 *v = x(rd::<f32>(tp, k as isize * 4)).fsub_m(rd::<f32>(pp, k as isize * 4)).to_f32();
             }
             vector_normalise(GPtr::from_raw(d.as_mut_ptr()).cast());
-            let m = ped.matrix().get().ptr();
-            let dot = x(d[2]).fmul_m(rd::<f32>(m, 0x18)).fadd(x(d[1]).fmul_m(rd::<f32>(m, 0x14)))
-                .fadd(x(d[0]).fmul_m(rd::<f32>(m, 0x10))).to_f32();
+            let m = ped.matrix().get();
+            let dot = x(d[2]).fmul_m(m.forward().z().read()).fadd(x(d[1]).fmul_m(m.forward().y().read()))
+                .fadd(x(d[0]).fmul_m(m.forward().x().read())).to_f32();
             let v = intel_can_see_entity_with_lights(ped.intelligence().read(), self.target().get().ptr(), 1);
             if gt(st0(v), x(rdata::ZERO.get())) && gt(x(dot), x(g::<f32>(0xC0B034).read())) {
                 store_pos();
@@ -1070,9 +1073,9 @@ impl TaskComplexDieInCar {
                     v_delete(c, 1);
                 }
             };
-            pass_on(rd::<GPtr<u8>>(ped.vehicle().get().ptr(), 0x460));
+            pass_on(GPtr::<u8>::from(ped.vehicle().get().driver().read()));
             let mut i = 0;
-            while i < i32::from(rd::<u8>(ped.vehicle().get().ptr(), 0x488)) {
+            while i < i32::from(ped.vehicle().get().max_passengers().read()) {
                 pass_on(rd::<GPtr<u8>>(ped.vehicle().get().ptr(), 0x464 + i as isize * 4));
                 i += 1;
             }
@@ -1086,7 +1089,7 @@ impl TaskComplexDieInCar {
         if v_vehicle_can_ped_step_out_car(ped.vehicle().get().ptr(), 0) != 0 {
             return sub(0x2C1);
         }
-        if get_vehicle_appearance(ped.vehicle().get().ptr()) == 1 && rd::<GPtr<u8>>(ped.vehicle().get().ptr(), 0x460) == ped.ptr() {
+        if get_vehicle_appearance(ped.vehicle().get().ptr()) == 1 && GPtr::<u8>::from(ped.vehicle().get().driver().read()) == ped.ptr() {
             self.prepare_ped_vehicle_for_ped_death_port(ped.vehicle().get().ptr());
             self.time_ms().write(sa_core::timer::TIME_MS.get());
             self.offset().write(2000);
@@ -1207,11 +1210,11 @@ impl TaskComplexFollowLeaderInFormation {
         }
         let leader = self.leader().get().ptr();
         let abort = || task_make_abortable(self.sub_task().get().ptr(), ped, 0, GPtr::NULL) != 0;
-        if rd::<u32>(leader, 0x46C) & 0x100 != 0 && rd::<u32>(leader, 0x58C) != 0 {
+        if Ped::from(leader).ped_flags().read().bits() & 0x100 != 0 && Ped::from(leader).vehicle().bits().read() != 0 {
             let ty = task_get_type(self.sub_task().get().ptr());
             if ty == 0x38B {
                 set_value_and_restart_timer_6955d0(self.sub_task().get().ptr(),
-                    vehicle_col_radius((rd::<GPtr<u8>>(self.leader().get().ptr(), 0x58C)).into()));
+                    vehicle_col_radius((GPtr::<u8>::from(self.leader().get().vehicle().read())).into()));
                 if !gt(x(self.dist().read()), x(rdata::ZERO.get())) {
                     return sub;
                 }
@@ -1231,7 +1234,7 @@ impl TaskComplexFollowLeaderInFormation {
             if task_get_type(self.sub_task().get().ptr()) != 0xCB || ped_groups_get_peds_group(ped.addr() as u32) != 0 {
                 return sub;
             }
-            let veh = rd::<GPtr<u8>>(self.leader().get().ptr(), 0x58C);
+            let veh = GPtr::<u8>::from(self.leader().get().vehicle().read());
             let r = vehicle_col_radius(veh.into());
             let v = x(r).fmul_m(r).to_f32();
             let m = ped_leader_dist2(ped, self.leader().get().ptr());
@@ -1240,7 +1243,7 @@ impl TaskComplexFollowLeaderInFormation {
                     return sub;
                 }
                 return crate::common::new_task(0x50, |t| {
-                    enter_car_as_passenger_ctor(t, rd::<GPtr<u8>>(self.leader().get().ptr(), 0x58C), 0, 0)
+                    enter_car_as_passenger_ctor(t, GPtr::<u8>::from(self.leader().get().vehicle().read()), 0, 0)
                 });
             }
             let f = self.dist().read();
@@ -1319,7 +1322,7 @@ impl TaskComplexTrackEntity {
             add(1, x(self.offset_posn().y().read()));
         }
         let e = self.to_track().get().ptr();
-        if matches!(rd::<u8>(e, 0x36) & 7, 2 | 3) {
+        if matches!(Entity::from(e).info().kind().get(), 2 | 3) {
             let ts = TIME_STEP.get();
             let vx = x(ts).fmul_m(rd::<f32>(e, 0x44));
             let vy = x(ts).fmul_m(rd::<f32>(e, 0x48));
@@ -1380,13 +1383,13 @@ impl TaskComplexTrackEntity {
         let r = x(self.float40().read()).fsqrt().fmul_m(c(0x858B3C));
         self.float40().write(r.to_f32());
         if self.a().read() == 0 && gt(r, x(c(0x858CA0))) {
-            wr::<u32>(self.ptr(), 0x40, 0x4000_0000);
+            self.float40().write(2.0);
         }
         let step = c(0x86F9C4);
         if gt(x(self.float40().read()).fsub_m(self.move_ratio().read()), x(step)) {
             self.move_ratio().write(x(step).fadd_m(self.move_ratio().read()).to_f32());
         } else {
-            wr::<u32>(self.ptr(), 0x3C, rd::<u32>(self.ptr(), 0x40));
+            self.move_ratio().bits().write(self.float40().bits().read());
         }
     }
 
@@ -1462,13 +1465,13 @@ impl TaskSimpleChoking {
         }
         let attacker = self.attacker().get().ptr();
         if !attacker.is_null() && ped_is_player(ped.ptr()) == 0 && !self.is_teargas().read() {
-            let m = ped.matrix().get().ptr();
+            let m = ped.matrix().get();
             let pp = entity_pos(ped.ptr());
             let ap = entity_pos(self.attacker().get().ptr());
             let dx = x(rd::<f32>(ap, 0)).fsub_m(rd::<f32>(pp, 0));
             let dy = x(rd::<f32>(ap, 4)).fsub_m(rd::<f32>(pp, 4));
             let dz = x(rd::<f32>(ap, 8)).fsub_m(rd::<f32>(pp, 8));
-            let dot = dz.fmul_m(rd::<f32>(m, 0x18)).fadd(dy.fmul_m(rd::<f32>(m, 0x14))).fadd(dx.fmul_m(rd::<f32>(m, 0x10)));
+            let dot = dz.fmul_m(m.forward().z().read()).fadd(dy.fmul_m(m.forward().y().read())).fadd(dx.fmul_m(m.forward().x().read()));
             if gt(dot, x(rdata::ZERO.get())) {
                 ped.aiming_rotation().write(dx.fchs().fpatan(dy).to_f32());
             }
@@ -1487,9 +1490,9 @@ impl TaskSimpleChoking {
             blend(0x15);
             let r = rand_at(0x62057C);
             let v = xi(r).fmul_m(rdata::ONE_OVER_32767.get()).fmul_m(rdata::QUARTER.get()).fadd_m(rdata::THREE_QUARTERS.get());
-            wr::<f32>(self.anim().get().ptr(), 0x24, v.to_f32());
+            self.anim().get().speed().write(v.to_f32());
         } else if self.time_remaining().read() == 0 {
-            if rd::<i16>(anim, 0x2C) == 0x15 {
+            if AnimBlendAssociation::from(anim).anim_id().read() == 0x15 {
                 assoc_set_finish_callback(anim, 0x4D1390, 0);
                 blend(0xA);
                 let e = sa_core::timer::TIME_MS.get().wrapping_sub(self.time_started().read());
@@ -1498,9 +1501,9 @@ impl TaskSimpleChoking {
                     self.time_remaining().write(general_random_int_in_range(8000, 12000) as u32);
                 }
             } else {
-                wr::<u32>(anim, 0x1C, 0xC080_0000);
-                let a = self.anim().get().ptr();
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
+                AnimBlendAssociation::from(anim).blend_delta().write(-4.0);
+                let a = self.anim().get();
+                a.flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
             }
         }
         ped_say(ped.ptr(), 0x154, 0, 1.0, 0, 0, 0);

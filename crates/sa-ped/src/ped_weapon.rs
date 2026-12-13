@@ -241,10 +241,10 @@ pub fn remove_goggles_model_port(this: GPtr<u8>) {
     }
     rp_clump_destroy(GPtr::<u8>::from(ped.goggles_object().read()));
     let flag = ped.goggles_state().read();
-    wr::<u32>(this, 0x4FC, 0);
+    ped.goggles_object().clear();
     if !flag.is_null() {
         flag.write(0);
-        wr::<u32>(this, 0x500, 0);
+        ped.goggles_state().clear();
     }
 }
 
@@ -308,7 +308,7 @@ pub fn dress(this: GPtr<u8>) {
         ped.ped_state().write(1);
     }
     world_add(this);
-    wr::<u32>(this, 0x560, rd::<u32>(ped.stats().read(), 0x20));
+    ped.heading_change_rate().bits().write(rd::<u32>(ped.stats().read(), 0x20));
 }
 
 // --- hook list (generated) ---

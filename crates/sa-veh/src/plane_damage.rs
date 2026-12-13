@@ -159,9 +159,9 @@ impl Plane {
             return;
         }
         if node == 0x10 && sa_core::orig::at_site(0x6C_C85A, sa_core::crt::rand) & 1 != 0 {
-            if rd::<u32>(self.ptr(), 0x68C) != 0 && sa_core::orig::at_site(0x6C_C86D, sa_core::crt::rand) & 1 != 0 {
+            if self.car_nodes().at(17).bits().read() != 0 && sa_core::orig::at_site(0x6C_C86D, sa_core::crt::rand) & 1 != 0 {
                 node = 0x11;
-            } else if rd::<u32>(self.ptr(), 0x690) != 0 {
+            } else if self.car_nodes().at(18).is_some() {
                 node = 0x12;
             }
         }

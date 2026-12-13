@@ -55,7 +55,7 @@ pub fn event_5f6190_ctor(this: GPtr<u8>, a: u32, entity: GPtr<u8>, flag: u32, d:
     wr::<u8>(this, 0x14, flag as u8);
     event_vehicle_damage.vtable().write(0x86C6D0);
     wr::<GPtr<u8>>(this, 0x10, entity);
-    wr::<u32>(this, 0x18, d);
+    event_vehicle_damage.attacker().bits().write(d);
     if !entity.is_null() {
         entity_register_reference(entity.into(), this.byte_add(0x10));
     }

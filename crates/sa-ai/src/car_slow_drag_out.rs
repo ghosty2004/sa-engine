@@ -60,6 +60,8 @@ use sa_core::bindings::crt_new as operator_new;
 use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
+use sa_core::views::MatrixLink;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int32 priority, const CEvent*)` (vtable +0x18)
     fn v_make_abortable(t: GPtr<u8>, ped: GPtr<u8>, priority: i32, event: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -195,7 +197,7 @@ impl TaskSimpleCarSlowDragPedOut {
             if !veh.is_null() {
                 let door = self.target_door().read() as u32;
                 let jacked = if door == DOOR_DRIVER {
-                    rd::<GPtr<u8>>(veh, 0x460)
+                    GPtr::<u8>::from(Vehicle::from(veh).driver().read())
                 } else {
                     let i = compute_passenger_index_from_car_door(veh, door as i32);
                     let v = self.vehicle().get().ptr();
@@ -216,7 +218,7 @@ impl TaskSimpleCarSlowDragPedOut {
         let mut l = [self.ptr().addr() as u32, ped.addr() as u32];
         let p = buf(&mut l);
         slow_drag_ped_out_compute_anim_id_o(self.ptr(), p, p.byte_add(4));
-        let time = rd::<u32>(self.anim_assoc().get().ptr(), 0x20);
+        let time = self.anim_assoc().get().current_time().bits().read();
         let v = self.vehicle().get().ptr();
         v_vehicle_process_open_door(v, ped, self.target_door().read() as u32, l[0], l[1], time);
         0
@@ -252,7 +254,7 @@ pub fn slow_be_dragged_out_start_anim(this: GPtr<u8>, ped: Ped) {
     let mut l = [this.addr() as u32, ped.ptr().addr() as u32];
     let p = buf(&mut l);
     slow_be_dragged_out_compute_anim_id(this, p, p.byte_add(4));
-    let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), l[0], l[1], f32::from_bits(0x447A_0000));
+    let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), l[0], l[1], f32::from_bits(0x447A_0000));
     task_simple_car_slow_be_dragged_out.anim().set_raw(a);
     anim_set_finish_callback(a, 0x6483A0, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     let f = task_simple_car_slow_be_dragged_out.anim().get().flags().read().bits();
@@ -274,13 +276,13 @@ impl TaskSimpleCarSlowBeDraggedOut {
             return 1;
         }
         if self.has_anim_finished().read() {
-            if !rp_anim_blend_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x27).is_null()
-                || !rp_anim_blend_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x24).is_null()
+            if !rp_anim_blend_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x27).is_null()
+                || !rp_anim_blend_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x24).is_null()
             {
                 return 1;
             }
             let id = if self.front_anim().read() { 0x27 } else { 0x24 };
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, id, f32::from_bits(0x447A_0000));
+            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, f32::from_bits(0x447A_0000));
             return 0;
         }
         let a = self.anim().get().ptr();
@@ -291,14 +293,14 @@ impl TaskSimpleCarSlowBeDraggedOut {
         if ped.ped_flags().read().bits() & 0x100 == 0 {
             return 1;
         }
-        if x(rd::<f32>(a, 0x20)).fcom(x(g::<f32>(BE_DRAGGED_OUT_LINE_UP_TIME).read())) == Cmp::Greater {
+        if x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(g::<f32>(BE_DRAGGED_OUT_LINE_UP_TIME).read())) == Cmp::Greater {
             wr::<u32>(self.line_up_utility().read().into(), 0x14, 2);
         }
         if self.is_dragged_by_self().read() {
             let mut l = [self.ptr().addr() as u32, ped.ptr().addr() as u32];
             let p = buf(&mut l);
             slow_be_dragged_out_compute_anim_id(self.ptr(), p, p.byte_add(4));
-            let time = rd::<u32>(self.anim().get().ptr(), 0x20);
+            let time = self.anim().get().current_time().bits().read();
             let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
             v_vehicle_process_open_door(v, ped.ptr(), self.door().read() as u32, l[0], l[1], time);
         }
@@ -326,7 +328,7 @@ impl TaskSimpleCarSetPedSlowDraggedOut {
     #[allow(clippy::too_many_lines)]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
         let ped_view = Ped::from(ped);
-        if rd::<u32>(ped, 0x58C) == 0 || rd::<u32>(self.ptr(), 8) == 0 {
+        if ped_view.vehicle().bits().read() == 0 || rd::<u32>(self.ptr(), 8) == 0 {
             return 1;
         }
         car_enter_exit_compute_door_flag(rd::<GPtr<u8>>(self.ptr(), 8), self.door().read() as u32, 1);
@@ -392,23 +394,23 @@ impl TaskSimpleCarSetPedSlowDraggedOut {
         ];
         let mut pos = [0u32; 3];
         multiply3x3(buf(&mut pos), pm, buf(&mut offset));
-        let base = if rd::<u32>(ped, 0x14) != 0 { GPtr::<u8>::from(ped_view.matrix().read()).byte_add(0x30) } else { ped.byte_add(4) };
+        let base = if ped_view.matrix().is_some() { GPtr::<u8>::from(ped_view.matrix().read()).byte_add(0x30) } else { ped.byte_add(4) };
         for (i, c) in pos.iter_mut().enumerate() {
             *c = f32_of(x(f32::from_bits(*c)).fadd_m(rd::<f32>(base, i as isize * 4))).to_bits();
         }
         ped_placement_find_z_coor_for_ped(GPtr::<u8>::cast::<f32>(buf(&mut pos)));
-        wr::<u32>(ped, 0x44, 0);
-        wr::<u32>(ped, 0x48, 0);
-        wr::<u32>(ped, 0x4C, 0);
+        ped_view.move_speed().x().write(0.0);
+        ped_view.move_speed().y().write(0.0);
+        ped_view.move_speed().z().write(0.0);
         let m = GPtr::<u8>::from(ped_view.matrix().read());
         if m.is_null() {
-            wr::<u32>(ped, 4, pos[0]);
-            wr::<u32>(ped, 8, pos[1]);
-            wr::<u32>(ped, 0xC, pos[2]);
+            ped_view.placement().posn().x().bits().write(pos[0]);
+            ped_view.placement().posn().y().bits().write(pos[1]);
+            ped_view.placement().posn().z().bits().write(pos[2]);
         } else {
-            wr::<u32>(m, 0x30, pos[0]);
-            wr::<u32>(GPtr::<u8>::from(ped_view.matrix().read()), 0x34, pos[1]);
-            wr::<u32>(GPtr::<u8>::from(ped_view.matrix().read()), 0x38, pos[2]);
+            MatrixLink::from(m).pos().x().bits().write(pos[0]);
+            ped_view.matrix().get().pos().y().bits().write(pos[1]);
+            ped_view.matrix().get().pos().z().bits().write(pos[2]);
         }
         let veh = rd::<GPtr<u8>>(self.ptr(), 8);
         let vm = rd::<GPtr<u8>>(veh, 0x14);
@@ -546,7 +548,7 @@ impl TaskComplexCarSlowBeDraggedOutAndStandUp {
             if !veh.is_null() {
                 vehicle_audio_player_about_to_exit_as_driver(veh.byte_add(0x138));
             }
-        } else if rd::<GPtr<u8>>(veh, 0x460) == ped.ptr() {
+        } else if GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == ped.ptr() {
             ped_set_radio_station(ped.ptr());
         }
         let veh = ped.vehicle().get().ptr();

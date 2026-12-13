@@ -12,6 +12,7 @@ use sa_core::abi::HookReg;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `CPedGroups::ms_activeGroups` (bool[8])
 const ACTIVE: usize = 0xC098E0;
@@ -87,7 +88,7 @@ impl TaskSimpleDuck {
         }
         let up = self.move_anim().get().ptr();
         if !up.is_null() {
-            wr::<f32>(up, 0x1C, -8.0);
+            AnimBlendAssociation::from(up).blend_delta().write(-8.0);
             assoc_set_finish_callback(self.move_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
             self.move_anim().write(None);
         }
@@ -133,7 +134,7 @@ impl TaskSimpleDuck {
     /// The shared tail of `IsTaskInUseByOtherTasks` / `StopFireGun` (from the down-association test on).
     fn in_use_tail(self) -> u32 {
         let down = self.duck_anim().get().ptr();
-        if down.is_null() || !x(rd::<f32>(down, 0x18)).fcom(x(rdata::ONE.get())).test_parity(0x05) {
+        if down.is_null() || !x(AnimBlendAssociation::from(down).blend_amount().read()).fcom(x(rdata::ONE.get())).test_parity(0x05) {
             return 1;
         }
         if self.is_aborting().read() as u8 != 0 || (self.shot_whizzing_counter().read() as u16) as i16 > 0 {

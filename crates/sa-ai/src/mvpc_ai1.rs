@@ -47,6 +47,7 @@ use crate::views::EventScriptCommand;
 use crate::views::EventPotentialWalkIntoVehicle;
 use crate::views::EventEditableResponse;
 use crate::views::Event;
+use crate::views::Task;
 orig! {
     /// `CEventHandler::ComputeDamageResponse(CEvent*, CTask* active, CTask* simplest, CTask*)` (0x4C0170, `ret 0x10`)
     fn r_damage(h: GPtr<u8>, ev: GPtr<u8>, active: GPtr<u8>, simplest: GPtr<u8>, extra: GPtr<u8>) = thiscall 0x4C0170 => crate::views::EventHandler::compute_damage_response_port;
@@ -220,7 +221,7 @@ impl EventHandler {
             93 => {
                 let t = task_new_o(0xC);
                 let r = if t.is_null() { 0 } else { stuck_in_air_ctor(t.addr() as u32) };
-                wr::<u32>(self.ptr(), 0x24, r);
+                self.event_response_task().bits().write(r);
             }
             _ => {}
         }
@@ -305,7 +306,7 @@ impl EventHandler {
         if ms == 1 {
             return;
         }
-        if GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr(rd::<u32>(self.ptr(), 0) as usize)) as u32) as usize)) as u32 != 0 {
+        if GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr(self.ped().bits().read() as usize)) as u32) as usize)) as u32 != 0 {
             ms = 6;
         }
         let door = intel_is_ped_going_for_car_door(self.ped().get().intelligence().read());
@@ -448,20 +449,20 @@ pub fn compute_entity_bounding_box_corners(z: u32, e: GPtr<u8>, corners: GPtr<u8
 pub fn anim_blend_association_dtor(this: GPtr<u8>) {
     let event_handler = EventHandler::from(this);
     let nodes = GPtr::<u8>::from(event_handler.history().stored_event_active().read());
-    wr::<u32>(this, 0, 0x85C6D0);
+    event_handler.ped().bits().write(0x85C6D0);
     if !nodes.is_null() {
         free_align(nodes);
     }
     let prev = GPtr::<u8>::from(event_handler.history().current_non_temp_event().read());
     if !prev.is_null() {
-        Event::from(prev).vtable().write(rd::<u32>(this, 4));
+        Event::from(prev).vtable().write(event_handler.history().aborted_task().bits().read());
     }
     let next = GPtr::<u8>::from(event_handler.history().aborted_task().read());
     if !next.is_null() {
-        wr::<u32>(next, 4, rd::<u32>(this, 8));
+        Task::from(next).parent().bits().write(event_handler.history().current_non_temp_event().bits().read());
     }
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 8, 0);
+    event_handler.history().aborted_task().clear();
+    event_handler.history().current_non_temp_event().clear();
     if (rd::<u16>(this, 0x2E) >> 14) & 1 != 0 {
         remove_anim_block_ref(rd::<u32>(rd::<GPtr<u8>>(this, 0x14), 0xC));
     }
@@ -484,8 +485,9 @@ pub fn anim_blend_association_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<
 #[hook(addr = 0x48DF30, conv = thiscall, name = "thunk_FUN_01562470", expect = "E9 3B 45 0D 01",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_scratch_head_ctor(this: GPtr<u8>) -> GPtr<u8> {
+    let event_handler = EventHandler::from(this);
     run_anim_ctor2(this, 0, 0x87, 0x4080_0000, 0x1A5, 0x85A128, 0);
-    wr::<u32>(this, 0, 0x85A100);
+    event_handler.ped().bits().write(0x85A100);
     this
 }
 
@@ -503,11 +505,12 @@ pub fn task_simple_scratch_head_dtor(this: GPtr<u8>) {
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "boot-time element constructor run by the CRT initialiser of the vehicle model-info store")]
 pub fn vehicle_model_info_ctor(this: GPtr<u8>) -> GPtr<u8> {
+    let event_handler = EventHandler::from(this);
     base_model_info_ctor(this);
     wr::<u32>(this, 0x5C, 0);
     wr::<u8>(this, 0x2D0, 0);
     wr::<u8>(this, 0x4E, 0);
-    wr::<u32>(this, 0, 0x85C5C8);
+    event_handler.ped().bits().write(0x85C5C8);
     wr::<u32>(this, 0x304, 0xFFFF_FFFF);
     for k in 0..9isize {
         wr::<u32>(this, 0x2D6 + 4 * k, 0xFFFF_FFFF);
@@ -573,8 +576,9 @@ pub fn vehicle_structure_dtor(this: GPtr<u8>) {
 /// The CRT-initialiser store constructors (`CStore<T, N>::CStore`): the CRT vector constructor over the N elements at
 /// +4, then the count (+0) = 0. Returns `this`.
 fn store_ctor(this: GPtr<u8>, size: u32, n: u32, ctor: u32, dtor: u32) -> GPtr<u8> {
+    let event_handler = EventHandler::from(this);
     eh_vector_ctor(this.byte_add(4), size, n, ctor, dtor);
-    wr::<u32>(this, 0, 0);
+    event_handler.ped().clear();
     this
 }
 
@@ -647,7 +651,8 @@ pub fn store_ped_ctor(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x66D440, conv = thiscall, name = "FUN_0066d440", expect = "53 56 57 68 80 A3 46 00",
        route = "split", hazards = "none", recs = "grove-walk", note = "one-time CRT initialiser")]
 pub fn init_c18db8_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0);
+    let event_handler = EventHandler::from(this);
+    event_handler.ped().clear();
     eh_vector_ctor(this.byte_add(4), 0x28, 8, 0x46AE30, 0x46A380);
     for off in [4isize, 0x1C, 0x2C, 0x44, 0x54, 0x6C, 0x7C, 0x94, 0xA4, 0xBC, 0xCC, 0xE4, 0xF4, 0x10C, 0x11C, 0x134] {
         wr::<u8>(this, off, 0);
@@ -665,22 +670,23 @@ pub fn init_c18db8_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes,stack-residue", recs = "grove-walk",
        note = "overwrites its own first argument slot with -1 and passes its address on")]
 pub fn acq_scanner_scan(this: GPtr<u8>, ped: Ped, ents: GPtr<u8>, n: i32) {
+    let event_handler = EventHandler::from(this);
     if rd::<u8>(this, 8) == 0 {
-        wr::<u32>(this, 4, g::<u32>(0x8D2358).read());
-        wr::<u32>(this, 0, g::<u32>(TIME_MS).read());
+        event_handler.history().aborted_task().bits().write(g::<u32>(0x8D2358).read());
+        event_handler.ped().bits().write(g::<u32>(TIME_MS).read());
         wr::<u8>(this, 8, 1);
     }
     if rd::<u8>(this, 9) != 0 {
-        wr::<u32>(this, 0, g::<u32>(TIME_MS).read());
+        event_handler.ped().bits().write(g::<u32>(TIME_MS).read());
         wr::<u8>(this, 9, 0);
     }
-    let end = rd::<u32>(this, 4).wrapping_add(rd::<u32>(this, 0));
+    let end = event_handler.history().aborted_task().bits().read().wrapping_add(event_handler.ped().bits().read());
     let now = g::<u32>(TIME_MS).read();
     if now < end {
         return;
     }
-    wr::<u32>(this, 0, now);
-    wr::<u32>(this, 4, g::<u32>(0x8D2358).read());
+    event_handler.ped().bits().write(now);
+    event_handler.history().aborted_task().bits().write(g::<u32>(0x8D2358).read());
     wr::<u8>(this, 8, 1);
     if acq_scanner_can_scan_o(this, ped) != 0 {
         let mut outs = [0u32, 0xFFFF_FFFF];

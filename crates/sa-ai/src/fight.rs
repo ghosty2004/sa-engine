@@ -10,6 +10,8 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::view::View;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::views::Entity;
+use sa_anim::views::AnimFlags;
 
 /// `CAnimBlendAssociation` finish/delete callback that does nothing (`CDefaultAnimCallback::DefaultAnimCB`).
 const DEFAULT_ANIM_CB: u32 = 0x4D1390;
@@ -131,13 +133,13 @@ pub fn duck_ctor(this: GPtr<u8>, control: u32, length: u32, whizz: u32) -> GPtr<
     task_simple_duck.is_finished().write(0);
     task_simple_duck.is_aborting().write(0);
     task_simple_duck.vtable().write(0x870BC4);
-    wr::<u32>(this, 0x1C, 0);
-    wr::<u32>(this, 0x20, 0);
+    task_simple_duck.move_cmd().x().write(0.0);
+    task_simple_duck.move_cmd().y().write(0.0);
     task_simple_duck.duck_control_type().write(control as u8);
     task_simple_duck.count_down_frames().write(-1);
     task_simple_duck.start_time().write(sa_core::timer::TIME_MS.get());
-    wr::<u32>(this, 0x10, 0);
-    wr::<u32>(this, 0x14, 0);
+    task_simple_duck.duck_anim().clear();
+    task_simple_duck.move_anim().clear();
     task_simple_duck.length_of_duck().write(length as u16);
     task_simple_duck.shot_whizzing_counter().write((whizz as u16) as i16);
     this
@@ -225,17 +227,17 @@ impl TaskSimpleDuck {
         if priority == 2 {
             let a = self.duck_anim().get().ptr();
             if !a.is_null() {
-                if (rd::<u8>(a, 0x2E) >> 4) & 1 != 0 {
-                    wr::<u32>(a, 0x1C, 0xC47A_0000);
+                if AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PARTIAL) {
+                    AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
                 } else {
-                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
+                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
                 }
                 anim_set_finish_callback(self.duck_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 self.duck_anim().write(None);
             }
             let m = self.move_anim().get().ptr();
             if !m.is_null() {
-                wr::<u32>(m, 0x1C, 0xC47A_0000);
+                AnimBlendAssociation::from(m).blend_delta().write(-1000.0);
                 anim_set_finish_callback(self.move_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 self.move_anim().write(None);
             }
@@ -252,7 +254,7 @@ impl TaskSimpleDuck {
         }
         let m = self.move_anim().get().ptr();
         if !m.is_null() {
-            let id = rd::<u16>(m, 0x2C);
+            let id = AnimBlendAssociation::from(m).anim_id().read() as u16;
             if id == 0x39 || id == 0x3B {
                 return 0;
             }
@@ -260,13 +262,13 @@ impl TaskSimpleDuck {
         let delta: u32 = if priority == 1 { 0xC100_0000 } else { 0xC080_0000 };
         let a = self.duck_anim().get().ptr();
         if !a.is_null() {
-            if !cmp_zero(rd::<f32>(a, 0x18), 0x41) && !cmp_zero(rd::<f32>(a, 0x1C), 0x01) {
-                if (rd::<u8>(a, 0x2E) >> 4) & 1 != 0 {
-                    wr::<u32>(a, 0x1C, delta);
+            if !cmp_zero(AnimBlendAssociation::from(a).blend_amount().read(), 0x41) && !cmp_zero(AnimBlendAssociation::from(a).blend_delta().read(), 0x01) {
+                if AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PARTIAL) {
+                    AnimBlendAssociation::from(a).blend_delta().bits().write(delta);
                 }
                 // fld delta; fchs; fstp: an exact sign flip.
                 let neg = f32_of(x(f32::from_bits(delta)).fchs()).to_bits();
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(neg));
+                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(neg));
                 ped.swimming_move_state().write(1);
             }
             if priority == 1 {
@@ -276,12 +278,12 @@ impl TaskSimpleDuck {
         }
         let m = self.move_anim().get().ptr();
         if !m.is_null() {
-            if !cmp_zero(rd::<f32>(m, 0x18), 0x41) && !cmp_zero(rd::<f32>(m, 0x1C), 0x01) {
-                let id = rd::<u16>(m, 0x2C);
+            if !cmp_zero(AnimBlendAssociation::from(m).blend_amount().read(), 0x41) && !cmp_zero(AnimBlendAssociation::from(m).blend_delta().read(), 0x01) {
+                let id = AnimBlendAssociation::from(m).anim_id().read() as u16;
                 if priority == 1 || id == 0x38 || id == 0x3A {
-                    wr::<u32>(m, 0x1C, delta);
-                    let m2 = self.move_anim().get().ptr();
-                    wr::<u8>(m2, 0x2E, rd::<u8>(m2, 0x2E) & 0xFE);
+                    AnimBlendAssociation::from(m).blend_delta().bits().write(delta);
+                    let m2 = self.move_anim().get();
+                    m2.flags().byte_remove(AnimFlags::IS_PLAYING);
                 }
             }
             if priority == 1 {
@@ -308,7 +310,7 @@ impl TaskSimpleDuck {
     /// and +0x1C = 1 (moveX > 0) or -1. Returns true.
     #[hook(addr = 0x6923F0, conv = thiscall, name = "CTaskSimpleDuck::ControlDuckMove", expect = "8B 41 1C 3D 00 00 80 3F")]
     pub fn control_duck_move(self, move_x: u32, move_y: u32) -> u8 {
-        let dir = rd::<u32>(self.ptr(), 0x1C);
+        let dir = self.move_cmd().x().bits().read();
         self.is_in_control().write(1);
         if dir == 0x3F80_0000 || dir == 0xBF80_0000 {
             return 1;
@@ -322,7 +324,7 @@ impl TaskSimpleDuck {
         } else if !diff.fcom(step.fchs()).test_parity(0x05) {
             self.move_cmd().y().write(f32_of(x(self.move_cmd().y().read()).fsub(step)));
         } else {
-            wr::<u32>(self.ptr(), 0x20, move_y);
+            self.move_cmd().y().bits().write(move_y);
         }
         // fld; fabs: the absolute value of a loaded f32 is exact.
         if x(my.abs()).fcom(x(rdata::ONE_TENTH.get())).test_parity(0x05) {
@@ -331,11 +333,11 @@ impl TaskSimpleDuck {
         if x(mx.abs()).fcom(x(rdata::NINE_TENTHS.get())).test_any(0x41) {
             return 1;
         }
-        wr::<u32>(self.ptr(), 0x20, 0);
+        self.move_cmd().y().write(0.0);
         if !cmp_zero(mx, 0x41) {
-            wr::<u32>(self.ptr(), 0x1C, 0x3F80_0000);
+            self.move_cmd().x().write(1.0);
         } else {
-            wr::<u32>(self.ptr(), 0x1C, 0xBF80_0000);
+            self.move_cmd().x().write(-1.0);
         }
         1
     }
@@ -420,7 +422,7 @@ impl TaskSimpleDuck {
         {
             let m = self.move_anim().get().ptr();
             if !m.is_null() {
-                let id = rd::<u16>(m, 0x2C);
+                let id = AnimBlendAssociation::from(m).anim_id().read() as u16;
                 if id != 0x38 && id != 0x3A {
                     return;
                 }
@@ -431,7 +433,7 @@ impl TaskSimpleDuck {
             } else {
                 0x3B
             };
-            let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, anim, f32::from_bits(0x4100_0000));
+            let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4100_0000));
             self.move_anim().write(r.into());
             anim_set_finish_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             return;
@@ -440,14 +442,14 @@ impl TaskSimpleDuck {
             let m = self.move_anim().get().ptr();
             let blend = if m.is_null() {
                 true
-            } else if rd::<u16>(m, 0x2C) != 0x38 {
+            } else if AnimBlendAssociation::from(m).anim_id().read() as u16 != 0x38 {
                 false
             } else {
                 anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 true
             };
             if blend {
-                let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x3A, f32::from_bits(0x4100_0000));
+                let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x3A, f32::from_bits(0x4100_0000));
                 self.move_anim().write(r.into());
                 anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             }
@@ -459,14 +461,14 @@ impl TaskSimpleDuck {
             let m = self.move_anim().get().ptr();
             let blend = if m.is_null() {
                 true
-            } else if rd::<u16>(m, 0x2C) != 0x3A {
+            } else if AnimBlendAssociation::from(m).anim_id().read() as u16 != 0x3A {
                 false
             } else {
                 anim_set_finish_callback(m, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 true
             };
             if blend {
-                let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x38, f32::from_bits(0x4100_0000));
+                let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x38, f32::from_bits(0x4100_0000));
                 self.move_anim().write(r.into());
                 anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             }
@@ -474,10 +476,10 @@ impl TaskSimpleDuck {
         } else {
             let m = self.move_anim().get().ptr();
             if !m.is_null() {
-                let id = rd::<u16>(m, 0x2C);
+                let id = AnimBlendAssociation::from(m).anim_id().read() as u16;
                 if id == 0x38 || id == 0x3A {
-                    wr::<u8>(m, 0x2E, rd::<u8>(m, 0x2E) & 0xFE);
-                    wr::<u32>(self.move_anim().get().ptr(), 0x1C, 0xC080_0000);
+                    AnimBlendAssociation::from(m).flags().byte_remove(AnimFlags::IS_PLAYING);
+                    self.move_anim().get().blend_delta().write(-4.0);
                 }
             }
             return;
@@ -489,7 +491,7 @@ impl TaskSimpleDuck {
         } else {
             speed
         };
-        wr::<f32>(self.move_anim().get().ptr(), 0x24, f32_of(v));
+        self.move_anim().get().speed().write(f32_of(v));
     }
 
     /// `CTaskSimpleDuck::ProcessPed(CPed*)` (0x694390). See the inline comments; returns true when the task
@@ -562,7 +564,7 @@ impl TaskSimpleDuck {
         }
         let a = self.duck_anim().get().ptr();
         if a.is_null() {
-            let w = clump_get_association_id(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0xA);
+            let w = clump_get_association_id(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xA);
             if !w.is_null() {
                 wr::<u32>(w, 0x1C, 0xC000_0000);
             }
@@ -571,18 +573,18 @@ impl TaskSimpleDuck {
             } else {
                 (0x8D, 0x37)
             };
-            let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, anim, f32::from_bits(0x4080_0000));
+            let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4080_0000));
             self.duck_anim().write(r.into());
             anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
-            let o = clump_get_association_id(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), other);
+            let o = clump_get_association_id(GPtr::from_addr(ped.rw_object().bits().read() as usize), other);
             if !o.is_null() && !cmp_zero(rd::<f32>(o, 0x18), 0x41) && !cmp_zero(rd::<f32>(o, 0x1C), 0x01) {
                 if (rd::<u8>(o, 0x2E) >> 4) & 1 != 0 {
                     wr::<u32>(o, 0x1C, 0xC080_0000);
                 } else {
-                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 3, f32::from_bits(0x4080_0000));
+                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 3, f32::from_bits(0x4080_0000));
                 }
             }
-        } else if !x(rd::<f32>(a, 0x18))
+        } else if !x(AnimBlendAssociation::from(a).blend_amount().read())
             .fcom(x(g::<f32>(0x862CD0).read()))
             .test_any(0x41)
         {
@@ -732,9 +734,9 @@ impl TaskSimpleFight {
         if self.is_finished().read() {
             if !self.idle_anim().get().ptr().is_null() {
                 anim_set_delete_callback(self.idle_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-                let a = self.idle_anim().get().ptr();
-                if !cmp_zero(rd::<f32>(a, 0x18), 0x41) && !cmp_zero(rd::<f32>(a, 0x1C), 0x01) {
-                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
+                let a = self.idle_anim().get();
+                if !cmp_zero(a.blend_amount().read(), 0x41) && !cmp_zero(a.blend_delta().read(), 0x01) {
+                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
                 }
                 self.idle_anim().write(None);
             }
@@ -757,7 +759,7 @@ impl TaskSimpleFight {
                 return 0;
             }
             let a = self.anim().get().ptr();
-            if !a.is_null() && rd::<u16>(a, 0x2C) == 0x2F {
+            if !a.is_null() && AnimBlendAssociation::from(a).anim_id().read() as u16 == 0x2F {
                 return 0;
             }
         }
@@ -814,7 +816,7 @@ impl TaskSimpleFight {
             } else {
                 pm.byte_add(0x30)
             };
-            let tm = rd::<GPtr<u8>>(t, 0x14);
+            let tm = GPtr::<u8>::from(Entity::from(t).matrix().read());
             let tp = if tm.is_null() {
                 t.byte_add(4)
             } else {
@@ -890,7 +892,7 @@ impl TaskSimpleFight {
         };
         let m = melee_info(combo);
         self.combo_set().write(combo as i8);
-        let r = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(m, 0), 0xDF, f32::from_bits(0x4080_0000));
+        let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(m, 0), 0xDF, f32::from_bits(0x4080_0000));
         self.idle_anim().write(r.into());
         anim_set_delete_callback(r, 0x61DAE0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         ped_set_move_state(ped.ptr(), 1);
@@ -909,14 +911,14 @@ impl TaskSimpleFight {
             // Generic (non-combo) moves.
             let st = self.last_command().read();
             if st == 8 || st == 0xA {
-                let a = self.anim().get().ptr();
-                let ratio = x(rd::<f32>(a, 0x20)).fdiv_m(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
+                let a = self.anim().get();
+                let ratio = x(a.current_time().read()).fdiv_m(rd::<f32>(GPtr::<u8>::from(a.hierarchy().read()), 0x10));
                 if !ratio.fcom(x(g::<f32>(0x8D2E94).read())).test_any(0x41)
-                    && !x(rd::<f32>(a, 0x1C))
+                    && !x(a.blend_delta().read())
                         .fcom(x(rdata::MINUS_FOUR.get()))
                         .test_any(0x41)
                 {
-                    wr::<u32>(a, 0x1C, 0xC080_0000);
+                    a.blend_delta().write(-4.0);
                     return;
                 }
             }
@@ -924,12 +926,12 @@ impl TaskSimpleFight {
                 if self.next_command().read() == 3 {
                     self.next_command().write(0);
                 } else {
-                    let a = self.anim().get().ptr();
-                    if !x(rd::<f32>(a, 0x1C))
+                    let a = self.anim().get();
+                    if !x(a.blend_delta().read())
                         .fcom(x(rdata::MINUS_FOUR.get()))
                         .test_any(0x41)
                     {
-                        wr::<u32>(a, 0x1C, 0xC080_0000);
+                        a.blend_delta().write(-4.0);
                     }
                 }
             }
@@ -937,29 +939,29 @@ impl TaskSimpleFight {
         }
         if self.last_command().read() == 2 {
             if self.next_command().read() == 2 {
-                let a = self.anim().get().ptr();
-                if rd::<u8>(a, 0x2E) & 1 != 0 {
+                let a = self.anim().get();
+                if a.flags().byte_intersects(AnimFlags::IS_PLAYING) {
                     // Loops the anim back to +0x48 when it crosses +0x48 or +0x4C this frame
                     // (time < lim && time + delta >= lim).
                     let cross = |lim: f32| {
-                        !x(rd::<f32>(a, 0x20)).fcom(x(lim)).test_parity(0x05)
-                            && !x(rd::<f32>(a, 0x28))
-                                .fadd_m(rd::<f32>(a, 0x20))
+                        !x(a.current_time().read()).fcom(x(lim)).test_parity(0x05)
+                            && !x(a.time_step().read())
+                                .fadd_m(a.current_time().read())
                                 .fcom(x(lim))
                                 .test_any(0x01)
                     };
                     if cross(rd::<f32>(m, 0x48)) || cross(rd::<f32>(m, 0x4C)) {
-                        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
+                        a.flags().byte_remove(AnimFlags::IS_PLAYING);
                         anim_set_current_time(self.anim().get().ptr(), f32::from_bits(rd::<u32>(m, 0x48)));
                     }
                 }
             } else {
-                let a = self.anim().get().ptr();
-                if rd::<u8>(a, 0x2E) & 1 == 0
-                    && !cmp_zero(rd::<f32>(a, 0x18), 0x41)
-                    && !cmp_zero(rd::<f32>(a, 0x1C), 0x01)
+                let a = self.anim().get();
+                if !a.flags().byte_intersects(AnimFlags::IS_PLAYING)
+                    && !cmp_zero(a.blend_amount().read(), 0x41)
+                    && !cmp_zero(a.blend_delta().read(), 0x01)
                 {
-                    wr::<u32>(a, 0x1C, 0xC080_0000);
+                    a.blend_delta().write(-4.0);
                 }
                 if self.next_command().read() as i8 >= 0xB {
                     anim_set_delete_callback(self.anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
@@ -972,19 +974,19 @@ impl TaskSimpleFight {
             return;
         }
         let a = self.anim().get().ptr();
-        if x(rd::<f32>(a, 0x18))
+        if x(AnimBlendAssociation::from(a).blend_amount().read())
             .fcom(x(rdata::NINE_TENTHS.get()))
             .test_any(0x41)
-            || cmp_zero(rd::<f32>(a, 0x1C), 0x01)
+            || cmp_zero(AnimBlendAssociation::from(a).blend_delta().read(), 0x01)
         {
             return;
         }
         let i = isize::from(self.current_move().read());
         let hit_time = rd::<f32>(m, 8 + i * 4);
         // The strike frame: current time (+0x20) past the strike time, previous time (+0x20 - +0x28) before it.
-        if !x(rd::<f32>(a, 0x20)).fcom(x(hit_time)).test_any(0x41)
-            && !x(rd::<f32>(a, 0x28))
-                .fsubr_m(rd::<f32>(a, 0x20))
+        if !x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(hit_time)).test_any(0x41)
+            && !x(AnimBlendAssociation::from(a).time_step().read())
+                .fsubr_m(AnimBlendAssociation::from(a).current_time().read())
                 .fcom(x(hit_time))
                 .test_parity(0x05)
         {
@@ -1021,7 +1023,7 @@ impl TaskSimpleFight {
             return;
         }
         // 0x629EF7: past the chain time (+0x1C[i]) with a pending combo command 0xB..0xE: chain the next move.
-        if x(rd::<f32>(a, 0x20))
+        if x(AnimBlendAssociation::from(a).current_time().read())
             .fcom(x(rd::<f32>(m, 0x1C + i * 4)))
             .test_any(0x01)
         {

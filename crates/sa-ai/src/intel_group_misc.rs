@@ -222,7 +222,7 @@ impl TaskSimpleHoldEntity {
     #[hook(addr = 0x691700, conv = thiscall, name = "CTaskSimpleHoldEntity::CanThrowEntity", expect = "8B 41 08 85 C0",
            route = "L2", hazards = "none")]
     pub fn can_throw_entity(self) -> u32 {
-        let e = rd::<u32>(self.ptr(), 8);
+        let e = self.entity_to_hold().bits().read();
         if e == 0 {
             return 0;
         }

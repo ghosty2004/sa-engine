@@ -634,7 +634,7 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     ped_ctor(this, 0);
     let data = PLAYER0_DATA.wrapping_add((player_id as u32).wrapping_mul(0x190));
     player_ped.vtable().write(PLAYER_PED_VTABLE);
-    wr::<u32>(this, 0x480, data);
+    player_ped.player_data().bits().write(data);
     player_ped_data_allocate_data(GPtr::from_addr(data as usize));
     ped_set_model_index(this, 0);
     player_ped_set_initial_state(this, group_created);
@@ -642,7 +642,7 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     if !r.is_null() {
         entity_clean_up_old_reference(r.into(), this.byte_add(0x71C));
     }
-    wr::<u32>(this, 0x71C, 0);
+    player_ped.targeted_object().clear();
     ped_set_ped_state(this, 1);
     g::<i32>(PLAYIDLES_BLOCK).write(get_animation_block_index(sa_core::options::player_idles_block_name()));
     if group_created as u8 == 0 {
@@ -665,7 +665,7 @@ pub fn player_ped_ctor(this: GPtr<u8>, player_id: i32, group_created: u32) -> GP
     player_ped.health().write(m);
     player_ped.fighting_style().write(0xF);
     player_ped.allowed_attack_moves().write(0xf);
-    wr::<u32>(this, 0x79C, 0);
+    player_ped.p3rd_person_mouse_target().clear();
     player_ped.field_7_a0().write(0);
     ped_speech_initialise(this.byte_add(0x294), this);
     let intel = player_ped.intelligence().read();

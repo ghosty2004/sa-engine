@@ -117,7 +117,7 @@ impl Camera {
         self.fraction_inter_to_stop_moving().write(f32::from_bits(0x3E80_0000)); // 0.25
         self.fraction_inter_to_stop_catch_up().write(f32::from_bits(0x3F40_0000)); // 0.75
         if AIM_MODES_TURN_PED.contains(&active_cam(self).mode().read())
-            && rd::<u8>(self.target_entity().get().ptr(), 0x36) & 7 == 3
+            && self.target_entity().get().info().kind().get() == 3
         {
             let a = front_atan(self.ptr()).fsub_m(k(0x3FC9_0FDB)); // pi/2 [0x858FE4]
             wr::<f32>(self.target_entity().get().ptr(), 0x558, a.to_f32());

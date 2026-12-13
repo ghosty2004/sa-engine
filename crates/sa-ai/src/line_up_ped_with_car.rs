@@ -35,6 +35,7 @@ use sa_core::bindings::rt_quat_convert_from_matrix;
 use sa_core::bindings::rt_quat_setup_slerp_cache;
 use sa_anim::bindings::vehicle_anim_group_get_group as veh_anim_group_get_group;
 use sa_anim::views::AnimBlendAssociation;
+use sa_world::views::VehicleFlags;
 orig! {
     /// `FUN_0064e4b0(int32 animGroup, int32 animId)` (0x64E4B0, cdecl, ST0): the group's critical blend time
     fn veh_anim_critical_blend_time(group: u32, anim: u32) -> f64 = cdecl 0x64E4B0 => unported;
@@ -68,7 +69,8 @@ fn anim_group_ptr(group: u32) -> GPtr<u8> {
 
 /// `assoc->m_fCurrentTime / assoc->m_pHierarchy->m_fTotalLength` (ST0, unrounded).
 fn anim_progress(a: GPtr<u8>) -> X87 {
-    x(rd::<f32>(a, 0x20)).fdiv_m(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10))
+    let anim_blend_association = AnimBlendAssociation::from(a);
+    x(anim_blend_association.current_time().read()).fdiv_m(rd::<f32>(GPtr::<u8>::from(anim_blend_association.hierarchy().read()), 0x10))
 }
 
 /// `CTaskUtilityLineUpPedWithCar::GetLocalPositionToOpenCarDoor(CVector* out, CVehicle*, float, assoc)`
@@ -91,7 +93,7 @@ pub fn line_up_get_local_position_to_open_car_door(this: GPtr<u8>, out: GPtr<u8>
     let mi: GPtr<u8> =
         GPtr::from_addr(g::<u32>(MODEL_INFOS + (veh.model_index().read() as i16) as isize as usize * 4).read() as usize);
     let door = task_utility_line_up_ped_with_car.door_idx().read();
-    let tf = if rd::<u8>(veh.ptr(), 0x429) & 1 != 0 && (door == 0xB || door == 9) {
+    let tf = if veh.vehicle_flags().byte_intersects(VehicleFlags::IS_VAN) && (door == 0xB || door == 9) {
         0.0f32
     } else {
         x(f32::from_bits(t))

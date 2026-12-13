@@ -17,6 +17,7 @@ use sa_core::mem::GPtr;
 use sa_math::x87::{Cmp, X87};
 
 use crate::common::{rd, wr, x};
+use crate::views::AnimBlendSequenceFlags;
 
 sa_core::globals! {
     list GLOBALS;
@@ -163,7 +164,7 @@ impl VehicleAnimGroup {
             if n > 0 {
                 let last = i32::from(n) - 1;
                 let frames = seq.frames().read();
-                let stride = if (rd::<u8>(seq.ptr(), 4) >> 1) & 1 != 0 { 0x20 } else { 0x14 };
+                let stride = if seq.flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) { 0x20 } else { 0x14 };
                 let t = frames.byte_add((last.wrapping_mul(stride) + 0x14) as isize);
                 for k in 0..3 {
                     wr::<u32>(o, 4 * k, rd::<u32>(t, 4 * k));

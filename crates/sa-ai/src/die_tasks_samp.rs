@@ -15,6 +15,7 @@ use crate::views::TaskComplexDieFlags;
 use sa_anim::views::PedIkFlags;
 use sa_world::views::PedFlags;
 use sa_core::views::EntityFlags;
+use sa_anim::views::AnimFlags;
 
 /// `CTaskSimpleDie::FinishAnimDieCB`
 const DIE_CB: u32 = 0x62FC10;
@@ -64,9 +65,9 @@ impl TaskSimpleDie {
     #[hook(addr = 0x637520, conv = thiscall, name = "CTaskSimpleDie::StartAnim", expect = "56 8B F1 8B 46 10",
            route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
     pub fn start_anim(self, ped: Ped) {
-        let hier = rd::<u32>(self.ptr(), 0x10);
-        let delta = rd::<u32>(self.ptr(), 0x18);
-        let clump = rd::<u32>(ped.ptr(), 0x18);
+        let hier = self.hierarchy().bits().read();
+        let delta = self.blend_delta().bits().read();
+        let clump = ped.rw_object().bits().read();
         let a = if hier != 0 {
             anim_blend_animation_hier(GPtr::from_addr(clump as usize), GPtr::from_addr(hier as usize), self.anim_flags().read() as u32, f32::from_bits(delta))
         } else {
@@ -74,13 +75,13 @@ impl TaskSimpleDie {
         };
         self.association().write(a.into());
         assoc_set_finish_callback(a, DIE_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
-        let a = self.association().get().ptr();
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xF7);
+        let a = self.association().get();
+        a.flags().byte_remove(AnimFlags::IS_FINISH_AUTO_REMOVE);
         if !x(self.speed().read()).fcom(x(rdata::ZERO.get())).test_any(0x41) {
-            wr::<u32>(self.association().get().ptr(), 0x24, rd::<u32>(self.ptr(), 0x1C));
+            self.association().get().speed().bits().write(self.speed().bits().read());
         }
         ped_clear_all(ped.ptr());
-        wr::<u32>(ped.ptr(), 0x540, 0);
+        ped.health().write(0.0);
         ped_stop_non_partial_anims(ped.ptr());
         ped.death_time_ms().write((sa_core::timer::TIME_MS.get()) as i32);
     }
@@ -143,7 +144,7 @@ impl TaskComplexEnterCar {
         let ty = v_task_type(v_sub_task(self.ptr()));
         const TYPES: [i32; 16] = [0x2C0, 0x322, 0x323, 0x324, 0xCB, 0x331, 0x334, 0x330, 0x2CB, 0x2CF, 0x327, 0x325,
                                   0x328, 0x321, 0x32C, 0x32B];
-        if TYPES.contains(&ty) { rd::<u32>(self.ptr(), 0xC) } else { 0 }
+        if TYPES.contains(&ty) { self.car().bits().read() } else { 0 }
     }
 }
 
@@ -223,7 +224,7 @@ impl TaskComplexDie {
         if t.is_null() {
             return t;
         }
-        simple_die_ctor(t, rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C))
+        simple_die_ctor(t, rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().bits().read(), self.anim_speed().bits().read())
     }
 }
 

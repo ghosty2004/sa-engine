@@ -319,8 +319,8 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
             GPtr::NULL
         }
     };
-    let mut drv_off = off(rd::<u32>(veh, 0x460) != 0);
-    let mut psg_off = off(rd::<u32>(veh, 0x464) != 0);
+    let mut drv_off = off(vehicle.driver().bits().read() != 0);
+    let mut psg_off = off(vehicle.passengers().at(0).bits().read() != 0);
     let mut lf = [0f32; 3];
     let mut rf = [0f32; 3];
     get_position_to_open_car_door_o(vp(&mut lf), veh, 10);
@@ -544,11 +544,11 @@ pub fn get_nearest_car_passenger_door(
     };
     let vtype = rd::<u32>(veh, 0x590);
     if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
-        if !(occupied && rd::<u32>(veh, 0x464) != 0) && !getting_in(4) && !no_room(8) {
+        if !(occupied && vehicle.passengers().at(0).is_some()) && !getting_in(4) && !no_room(8) {
             try_door(&mut fr, 8, 0x30, 0x3C, 0x14);
             found = 1;
         }
-    } else if !(occupied && rd::<u32>(veh, 0x464) != 0) {
+    } else if !(occupied && vehicle.passengers().at(0).is_some()) {
         if !getting_in(2) && !no_room(11) {
             try_door(&mut fr, 11, 0x3C, 0x24, 0xC);
             found = 1;
@@ -562,11 +562,11 @@ pub fn get_nearest_car_passenger_door(
         let node_ok = |node: isize| {
             !HandlingData::from(vehicle.handling_data().read()).model_flags().read().contains(HandlingModelFlags::FORCE_DOOR_CHECK) || (vtype == 0 && rd::<u32>(veh, node) != 0)
         };
-        if node_ok(0x674) && !(occupied && rd::<u32>(veh, 0x468) != 0) && !getting_in(2) && !no_room(11) {
+        if node_ok(0x674) && !(occupied && vehicle.passengers().at(1).is_some()) && !getting_in(2) && !no_room(11) {
             try_door(&mut fr, 11, 0x48, 0x24, 0xC);
             found = 1;
         }
-        if node_ok(0x66C) && !(occupied && rd::<u32>(veh, 0x46C) != 0) && !getting_in(8) && !no_room(9) {
+        if node_ok(0x66C) && !(occupied && vehicle.passengers().at(2).is_some()) && !getting_in(8) && !no_room(9) {
             try_door(&mut fr, 9, 0x48, 0x30, 0x1C);
             found = 1;
         }

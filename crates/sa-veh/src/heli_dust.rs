@@ -29,7 +29,6 @@ use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as pos_ptr;
 use sa_core::timer::FRAME_COUNTER;
-use sa_core::view::View;
 use sa_world::world::common::CAM_ENTITY;
 
 #[hook]
@@ -94,7 +93,7 @@ impl Automobile {
                 event_danger_dtor(ep);
             }
         }
-        if rd::<u32>(self.ptr(), 0x580) == 0 {
+        if self.dust_particle().bits().read() == 0 {
             let mut zero = [0u32; 3];
             let fx = create_fx_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x85_AA04), buf(&mut zero), GPtr::NULL, 1);
             self.dust_particle().write(fx);

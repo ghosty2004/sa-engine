@@ -154,6 +154,7 @@ impl Cam {
     #[hook(addr = 0x517130, conv = thiscall, name = "CCam::GetCoreDataForDWCineyCamMode", expect = "90 E9 CE 0C EF FF", this = "CCam")]
     #[allow(clippy::too_many_arguments)]
     pub fn get_core_data_for_dw_ciney_cam_mode(self, e_out: GPtr<u8>, v_out: GPtr<u8>, dest: GPtr<u8>, src: GPtr<u8>, up: GPtr<u8>, right: GPtr<u8>, fwd: GPtr<u8>, vel: GPtr<u8>, speed: GPtr<u8>, ang_vel: GPtr<u8>, ang_speed: GPtr<u8>, sphere: GPtr<u8>) {
+        let up_vector = Vector::from(up);
         let right_vector = Vector::from(right);
         let fwd_vector = Vector::from(fwd);
         let t = self.cam_target_entity().get();
@@ -172,9 +173,9 @@ impl Cam {
         copy3(src, GPtr::from_addr(0xB6FE8C));
         let m = rd::<GPtr<u8>>(ent(), 0x14);
         if m.is_null() {
-            wr::<u32>(up, 0, 0);
-            wr::<u32>(up, 4, 0);
-            wr::<u32>(up, 8, 0x3F80_0000);
+            up_vector.x().write(0.0);
+            up_vector.y().write(0.0);
+            up_vector.z().write(1.0);
         } else {
             copy3(up, Matrix::from(m).up().ptr());
         }
@@ -185,7 +186,7 @@ impl Cam {
             let s = f32_of(x(rd::<f32>(e, 0x10)).fsin());
             right_vector.x().write(c);
             right_vector.y().write(s);
-            wr::<u32>(right, 8, 0);
+            right_vector.z().write(0.0);
         } else {
             copy3(right, m);
         }
@@ -196,7 +197,7 @@ impl Cam {
             let c = f32_of(x(rd::<f32>(e, 0x10)).fcos());
             fwd_vector.x().write(s);
             fwd_vector.y().write(c);
-            wr::<u32>(fwd, 8, 0);
+            fwd_vector.z().write(0.0);
         } else {
             copy3(fwd, Matrix::from(m).forward().ptr());
         }
@@ -1506,9 +1507,9 @@ impl Cam {
                         break 'next;
                     }
                     let cm = get_col_model(e);
-                    stu(b, 0x3C, rd::<u32>(cm, 0xC));
-                    stu(b, 0x40, rd::<u32>(cm, 0x10));
-                    stu(b, 0x44, rd::<u32>(cm, 0x14));
+                    stu(b, 0x3C, ColModel::from(cm).bound_box().max().x().bits().read());
+                    stu(b, 0x40, ColModel::from(cm).bound_box().max().y().bits().read());
+                    stu(b, 0x44, ColModel::from(cm).bound_box().max().z().bits().read());
                     let mx = get_matrix(rd::<GPtr<u8>>(slot, 0));
                     let o = Vector::from(matrix_mul_vec(b.byte_add(0x80), mx, b.byte_add(0x3C)));
                     let (ox, oy, oz) = (o.x().read().to_bits(), o.y().read().to_bits(), o.z().read().to_bits());

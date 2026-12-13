@@ -13,6 +13,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::views::PedStuckChecker;
+use sa_core::views::EntityFlags;
 
 /// `CTimer::ms_fTimeStep` (owned by CTimer).
 const TIME_STEP: usize = 0xB7CB5C;
@@ -217,17 +218,18 @@ fn push_out(this: GPtr<u8>, ped: Ped, cnt: f32, d: &[u32; 3]) -> Next {
 
 /// Steps 2..8 of the spec (0x602C59-0x60341E).
 fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
+    let ped_view = Ped::from(ped);
     let ped_stuck_checker = PedStuckChecker::from(this);
-    if rd::<u8>(ped, 0x46C) & 1 != 0 || (rd::<u32>(ped, 0x46C) >> 1) & 1 != 0 {
+    if ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) || ped_view.ped_flags().read().contains(PedFlags::WAS_STANDING) {
         return Next::Reset;
     }
-    let damaged = !rd::<GPtr<u8>>(ped, 0xDC).is_null() && !x(rd::<f32>(ped, 0xD8)).fcom(cf(0x858B50)).test_any(0x41);
-    if !damaged && (ped_is_player(ped) == 0 || (rd::<u32>(ped, 0x1C) >> 4) & 1 == 0) {
+    let damaged = !GPtr::<u8>::from(ped_view.damage_entity().read()).is_null() && !x(ped_view.damage_intensity().read()).fcom(cf(0x858B50)).test_any(0x41);
+    if !damaged && (ped_is_player(ped) == 0 || !ped_view.flags().read().contains(EntityFlags::IS_STUCK)) {
         return Next::Reset;
     }
-    if !intel_get_task_swim(rd::<GPtr<u8>>(ped, 0x47C)).is_null()
-        || !intel_get_task_jet_pack(rd::<GPtr<u8>>(ped, 0x47C)).is_null()
-        || !intel_get_task_climb(rd::<GPtr<u8>>(ped, 0x47C)).is_null()
+    if !intel_get_task_swim(ped_view.intelligence().read()).is_null()
+        || !intel_get_task_jet_pack(ped_view.intelligence().read()).is_null()
+        || !intel_get_task_climb(ped_view.intelligence().read()).is_null()
     {
         return Next::Reset;
     }
@@ -255,7 +257,7 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
             return stuck(this, ped);
         }
     }
-    match rd::<u8>(ped, 0xB9) {
+    match ped_view.num_entities_collided().read() {
         0 => Next::Tail,
         1 => push_out(this, Ped::from(ped), cnt, &d),
         _ => {
@@ -282,7 +284,7 @@ fn body(this: GPtr<u8>, ped: GPtr<u8>) -> Next {
 pub fn test_ped_stuck(this: GPtr<u8>, ped: Ped, events: GPtr<u8>) -> u8 {
     let ped_stuck_checker = PedStuckChecker::from(this);
     let st = ped.ped_state().read();
-    if rd::<u8>(ped.ptr(), 0x1C) & 1 == 0 || !ped.attached_to().get().is_null() || st == 0x36 || st == 0x37 {
+    if !ped.flags().byte_intersects(EntityFlags::USES_COLLISION) || !ped.attached_to().get().is_null() || st == 0x36 || st == 0x37 {
         ped_stuck_checker.radius().write(0);
         ped_stuck_checker.state().write(0);
         return 0;

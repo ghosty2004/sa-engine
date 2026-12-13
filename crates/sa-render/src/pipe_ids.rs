@@ -9,6 +9,7 @@ use sa_core::{hook, orig};
 use crate::common::{g, rd};
 
 use crate::bindings::get_extra_vert_colour_ptr as get_extra_vert_colour_ptr_call;
+use sa_core::views::RpAtomic;
 orig! {
     /// `PipelinePlugin::GetPipelineID(atomic)` (0x72FC40)
     fn get_pipeline_id_call(atomic: GPtr<u8>) -> u32 = cdecl 0x72FC40 => get_pipeline_id;
@@ -50,8 +51,9 @@ pub fn get_extra_vert_colour_ptr(geom: GPtr<u8>) -> u32 {
 #[hook(addr = 0x5D7F40, conv = cdecl, name = "CCustomBuildingRenderer::IsCBPCPipelineAttached", expect = "56 8B 74 24 08 56",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn is_cbpc_pipeline_attached(atomic: GPtr<u8>) -> u32 {
+    let rp_atomic = RpAtomic::from(atomic);
     let id = get_pipeline_id_call(atomic);
-    let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
+    let geom = GPtr::<u8>::from_addr(rp_atomic.geometry().bits().read() as usize);
     if id == 0x53F2_009C || id == 0x53F2_0098 {
         return 1;
     }

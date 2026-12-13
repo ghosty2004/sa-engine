@@ -22,6 +22,7 @@ use sa_core::rdata::ZERO;
 use sa_core::timer::FRAME_COUNTER;
 use sa_core::timer::TIME_STEP;
 use sa_core::view::View;
+use sa_core::views::MatrixLink;
 orig! {
     /// `CTrain::FindNearestTrain(CVector pos, bool enginesOnly)` (0x6F7090, cdecl, by value)
     fn find_nearest_train(px: f32, py: f32, pz: f32, engines_only: u32) -> GPtr<u8> = cdecl 0x6F7090 => unported;
@@ -84,7 +85,7 @@ pub fn object_process_train_crossing_behaviour(this: Object) {
         return;
     }
     let m = this.matrix().get().ptr();
-    let a = ci_acos(x(rd::<f32>(m, 0x28)));
+    let a = ci_acos(x(MatrixLink::from(m).up().z().read()));
     let s = x(TIME_STEP.get()).fmul_m(ONE_OVER_200.get());
     let angle = if this.object_flags().read().bits() & 0x800 != 0 {
         let v = a.fsub(s);

@@ -313,10 +313,11 @@ impl TaskAllocatorPlayerCommandAttack {
 
 /// Whether a member is skipped by the drive-by allocator: none, a player, or the driver of its vehicle.
 fn driveby_skips(m: GPtr<u8>) -> bool {
+    let ped = Ped::from(m);
     if m.is_null() || ped_is_player(m) != 0 {
         return true;
     }
-    rd::<u32>(m, 0x46C) & 0x100 != 0 && rd::<GPtr<u8>>(rd::<GPtr<u8>>(m, 0x58C), 0x460) == m
+    ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && GPtr::<u8>::from(ped.vehicle().get().driver().read()) == m
 }
 
 /// A stack `CTaskSimpleGangDriveBy(target, null, 60, 90, AI_ALL_DIRN, false)` set as the member's event response.
@@ -789,8 +790,8 @@ impl TaskComplexTrackEntity {
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let (px, py, pz) = (rd::<u32>(self.ptr(), 0x44), rd::<u32>(self.ptr(), 0x48), rd::<u32>(self.ptr(), 0x4C));
-            return go_to_point_fine_ctor_b(t, rd::<u32>(self.ptr(), 0x3C), px, py, pz, 0x3E80_0000, 0);
+            let (px, py, pz) = (self.go_to_pos().x().bits().read(), self.go_to_pos().y().bits().read(), self.go_to_pos().z().bits().read());
+            return go_to_point_fine_ctor_b(t, self.move_ratio().bits().read(), px, py, pz, 0x3E80_0000, 0);
         }
         let t = task_new(0x60);
         if t.is_null() {

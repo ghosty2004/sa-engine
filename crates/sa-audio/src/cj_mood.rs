@@ -13,6 +13,7 @@ use crate::common::*;
 use sa_core::bindings::find_player_ped;
 use sa_world::bindings::membership_get_member;
 use sa_world::bindings::count_members_excluding_leader as membership_count_excluding_leader;
+use sa_world::views::Ped;
 orig! {
     /// `CAEPedSpeechAudioEntity::IsCJDressedInForGangSpeech()` (0x4E4270, static)
     fn is_cj_dressed_in_for_gang_speech() -> u8 = cdecl 0x4E4270 => unported;
@@ -69,7 +70,7 @@ impl AePedSpeechAudioEntity {
                 if p.is_null() {
                     continue;
                 }
-                if rd::<u32>(p, 0x598) == 8 {
+                if Ped::from(p).ped_type().read() as u32 == 8 {
                     gang = true;
                     continue;
                 }

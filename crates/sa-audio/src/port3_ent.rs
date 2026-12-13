@@ -552,7 +552,7 @@ impl AePedAudioEntity {
     pub fn play_shirt_flap(self, volume: u32, speed: u32) {
         let mut local = StackSound::new();
         let twin = self.twin_loop_sound_entity();
-        let ped: GPtr<u8> = g(rd::<u32>(self.into(), 0x94) as usize);
+        let ped: GPtr<u8> = g(self.ped().bits().read() as usize);
         if (self.twin_loop_sound_entity().is_in_use().read() as u16) == 0 {
             twin.initialise(5, 0x13, 0x14, self.ptr().addr() as u32, 200, 1000, 0xFFFF_FFFF, 0xFFFF_FFFF);
             let p = Vector::from(entity_position(ped));
@@ -597,7 +597,7 @@ impl AePedAudioEntity {
     /// speed)`, else the twin loop stops (`StopSoundAndForget`, a tail call in the original).
     #[hook(addr = 0x4E2EE0, conv = thiscall, name = "CAEPedAudioEntity::Service", expect = "83 EC 18 53 56")]
     pub fn service(self) {
-        let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 0x94) as usize));
+        let ped = Ped::from(g::<u8>(self.ped().bits().read() as usize));
         let mut vol = f32::from_bits(0xC2C8_0000);
         let mut speed = 1.0f32;
         let mut a1 = 0.0f32;
@@ -605,14 +605,14 @@ impl AePedAudioEntity {
         if ped_is_player(ped.into()) == 0 {
             return;
         }
-        let attached = rd::<u32>(ped.into(), 0xFC);
+        let attached = ped.attached_to().bits().read();
         let on_foot = !((attached != 0 && rd::<u8>(g(attached as usize), 0x36) & 7 == 2)
             || ped.ped_flags().read().bits() & 0x100 != 0);
-        if (ped.ped_state().read() as u32) == 0x32 && rd::<u32>(ped.into(), 0x58C) != 0 {
-            let vp: GPtr<u8> = g(rd::<u32>(ped.into(), 0x58C) as usize);
+        if (ped.ped_state().read() as u32) == 0x32 && ped.vehicle().is_some() {
+            let vp: GPtr<u8> = g(ped.vehicle().bits().read() as usize);
             let sub = rd::<u32>(vp, 0x590);
             if sub == 9 || (sub == 0 && vcall_vehicle_9c(vp) != 0) {
-                let vp: GPtr<u8> = g(rd::<u32>(ped.into(), 0x58C) as usize);
+                let vp: GPtr<u8> = g(ped.vehicle().bits().read() as usize);
                 let mut m = magnitude_at(vp, 0x44);
                 let zero = x(c(0x858B50));
                 if !m.fcom(zero).test_parity(0x05) {
@@ -628,7 +628,7 @@ impl AePedAudioEntity {
                 }
             }
         }
-        let intel = rd::<u32>(ped.into(), 0x47C);
+        let intel = ped.intelligence().bits().read();
         let parachute = intel != 0 && intelligence_get_using_parachute(g(intel as usize)) != 0;
         if on_foot {
             let s = f32_of(magnitude_at(ped.into(), 0x44).fdiv_m(ZERO_POINT_SEVEN.get()));
@@ -642,11 +642,11 @@ impl AePedAudioEntity {
                     )
                 }
             } else {
-                let assoc = GPtr::<u8>::addr(anim_get_association(GPtr::from_addr(rd::<u32>(ped.into(), 0x18) as usize), GPtr::from_addr(0x85F1E4))) as u32;
+                let assoc = GPtr::<u8>::addr(anim_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), GPtr::from_addr(0x85F1E4))) as u32;
                 if assoc != 0 {
                     a1 = clamp01(rd::<f32>(g(assoc as usize), 0x18));
                 }
-                let assoc = GPtr::<u8>::addr(anim_get_association(GPtr::from_addr(rd::<u32>(ped.into(), 0x18) as usize), GPtr::from_addr(0x85F1D8))) as u32;
+                let assoc = GPtr::<u8>::addr(anim_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), GPtr::from_addr(0x85F1D8))) as u32;
                 if assoc != 0 {
                     a2 = clamp01(rd::<f32>(g(assoc as usize), 0x18));
                 }
@@ -1117,16 +1117,16 @@ impl AePedSpeechAudioEntity {
         if !self.is_initialized().read() || !self.is_playing_speech().read() {
             return;
         }
-        let ped: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let ped: GPtr<u8> = g(self.entity().bits().read() as usize);
         let intel = rd::<u32>(ped, 0x47C);
         if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize).byte_add(4).into(), 3).into()) as u32 != 0 {
-            let intel = rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x47C);
+            let intel = rd::<u32>(g(self.entity().bits().read() as usize), 0x47C);
             let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize).byte_add(4).into(), 3).into()) as u32;
             task_facial_stop_all(g(t as usize));
         }
         let slot = AePedSpeechSlot::from(speech_slot_at(rd::<u16>(self.into(), 0xA8)));
         if slot.status().read() == 5 {
-            let snd = rd::<u32>(self.into(), 0xA0);
+            let snd = self.sound().bits().read();
             if snd != 0 {
                 sound_stop_sound_and_forget(g(snd as usize));
             }
@@ -1170,7 +1170,7 @@ impl AePedSpeechAudioEntity {
     /// 0..5: +0x90 = 1 and, for types other than 5, +0x96 = 1 for ped types (+0x28) 5 / 0x16, else 0.
     #[hook(addr = 0x4E68D0, conv = thiscall, name = "CAEPedSpeechAudioEntity::Initialise", expect = "8B 44 24 04 53 33 DB")]
     pub fn initialise(self, entity: u32) {
-        wr::<u32>(self.into(), 4, entity);
+        self.entity().bits().write(entity);
         self.sound().write(None);
         self.event_volume().write(f32::from_bits(0xC2C8_0000));
         self.last_g_ctx().write(0xFFFF);
@@ -1230,7 +1230,7 @@ impl AeGlobalWeaponAudioEntity {
     /// (null when the allocation fails) at +0xA0. Returns `this`.
     #[hook(addr = 0x5075B0, conv = thiscall, name = "CAEGlobalWeaponAudioEntity::Constructor", expect = "6A FF 68 23 C6 83 00")]
     pub fn constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.temp_sound().physical_entity().clear();
         for off in [0x84, 0x88, 0x8C, 0x9C] {
             wr::<u32>(self.into(), off, 0);
         }
@@ -1248,7 +1248,7 @@ impl AeGlobalWeaponAudioEntity {
         } else {
             0
         };
-        wr::<u32>(self.into(), 0xA0, phys);
+        self.physical().bits().write(phys);
         self.into()
     }
 }
@@ -1362,7 +1362,7 @@ impl AeTwinLoopSoundEntity {
         );
         sp.play_time().write(pos1 as i16);
         let s1 = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, sp.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xA0, s1);
+        self.sounds().at(0).bits().write(s1);
         let pos2 = twin_play_pos(self.into(), 0x9C);
         sound_initialise(
             sp.into(),
@@ -1383,7 +1383,7 @@ impl AeTwinLoopSoundEntity {
         );
         sp.play_time().write(pos2 as i16);
         let s2 = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, sp.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xA4, s2);
+        self.sounds().at(1).bits().write(s2);
         let now = TIME_MS_PAUSE_MODE.get();
         let r = ae_random_int(self.swap_time_min().read() as i32, self.swap_time_max().read() as i32);
         self.time_to_swap_sounds_ms().write((r as u32).wrapping_add(now));
@@ -1461,9 +1461,10 @@ use sa_world::bindings::surface_is_audio_wood;
 
 /// `GetRandomNumberInRange(min, max)` redrawn while it equals the last bullet-hit id (+0x202, int16).
 fn bullet_hit_id(this: GPtr<u8>, min: i32, max: i32) -> u32 {
+    let ae_collision_audio_entity = AeCollisionAudioEntity::from(this);
     loop {
         let r = ae_random_int(min, max) as u32;
-        if r as u16 != rd::<u16>(this, 0x202) {
+        if r as u16 != ae_collision_audio_entity.last_bullet_hit_sound_id().read() as u16 {
             return r;
         }
     }
@@ -1715,7 +1716,8 @@ fn u32_to_f32(v: u32) -> f32 {
 /// volume, 2.0, 0.0, 1.0, 0, 0x84, 0, 0)`, registered with the ped, event +0x14 = `event`, client value
 /// +0x18 = `(float)(uint32)time`, `RequestNewSound`.
 fn ped_event_sound(this: GPtr<u8>, slot: u32, id: u32, volume: f32, event: u32, time: u32) {
-    let ped = rd::<u32>(this, 0x94);
+    let ae_ped_audio_entity = AePedAudioEntity::from(this);
+    let ped = ae_ped_audio_entity.ped().bits().read();
     let p = Vector::from(entity_position(g(ped as usize)));
     let s = this.byte_add(8);
     sound_initialise(
@@ -1735,9 +1737,9 @@ fn ped_event_sound(this: GPtr<u8>, slot: u32, id: u32, volume: f32, event: u32, 
         0,
         0,
     );
-    sound_register_with_physical_entity(s, GPtr::from_addr(rd::<u32>(this, 0x94) as usize));
-    wr::<u32>(this, 0x14, event);
-    wr::<f32>(this, 0x18, u32_to_f32(time));
+    sound_register_with_physical_entity(s, GPtr::from_addr(ae_ped_audio_entity.ped().bits().read() as usize));
+    ae_ped_audio_entity.temp_sound().event().write(event as i32);
+    ae_ped_audio_entity.temp_sound().client_variable().write(u32_to_f32(time));
     sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, s.addr() as u32);
 }
 
@@ -1807,6 +1809,7 @@ fn bank_ready_or_load(bank: u32, slot: u32) -> bool {
 /// position, volume, 1.0, 0.0, 1.0, 0, 0x84, 0, 0)`, registered with the physical, event +0x14,
 /// client value +0x18 = `(float)(uint32)` now, `RequestNewSound`.
 fn weapon_physical_sound(this: GPtr<u8>, physical: u32, slot: u32, id: u32, volume: f32, event: u32) {
+    let ae_weapon_audio_entity = AeWeaponAudioEntity::from(this);
     let p = Vector::from(entity_position(g(physical as usize)));
     let s = this.byte_add(8);
     sound_initialise(
@@ -1827,8 +1830,8 @@ fn weapon_physical_sound(this: GPtr<u8>, physical: u32, slot: u32, id: u32, volu
         0,
     );
     sound_register_with_physical_entity(s, GPtr::from_addr(physical as usize));
-    wr::<u32>(this, 0x14, event);
-    wr::<f32>(this, 0x18, u32_to_f32(TIME_MS.get()));
+    ae_weapon_audio_entity.temp_sound().event().write(event as i32);
+    ae_weapon_audio_entity.temp_sound().client_variable().write(u32_to_f32(TIME_MS.get()));
     sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, s.addr() as u32);
 }
 
@@ -1974,11 +1977,11 @@ impl AePedAudioEntity {
     /// (slot 0x13, id 0x1A) -> +0x9C, (5, 0xA) -> +0xA0, (0, 0) -> +0xA4.
     #[hook(addr = 0x4E28A0, conv = thiscall, name = "CAEPedAudioEntity::TurnOnJetPack", expect = "56 8B F1 8B 8E 94 00 00 00")]
     pub fn turn_on_jet_pack(self) {
-        if rd::<u32>(self.into(), 0x94) == 0
+        if self.ped().bits().read() == 0
             || self.jet_pack_playing().read()
-            || rd::<u32>(self.into(), 0xA0) != 0
-            || rd::<u32>(self.into(), 0x9C) != 0
-            || rd::<u32>(self.into(), 0xA4) != 0
+            || self.jet_pack_sound1().bits().read() != 0
+            || self.jet_pack_sound0().bits().read() != 0
+            || self.jet_pack_sound2().is_some()
         {
             return;
         }
@@ -1988,7 +1991,7 @@ impl AePedAudioEntity {
         self.volume3().write(f32::from_bits(g::<u32>(0x8AE610).read()));
         self.jet_pack_sound_speed_mult().write(f32::from_bits(g::<u32>(0x8AE618).read()));
         for (slot, id, off) in [(0x13u32, 0x1Au32, 0x9Cisize), (5, 0xA, 0xA0), (0, 0, 0xA4)] {
-            let p = Vector::from(entity_position(g(rd::<u32>(self.into(), 0x94) as usize)));
+            let p = Vector::from(entity_position(g(self.ped().bits().read() as usize)));
             let s = self.temp_sound();
             sound_initialise(
                 s.into(),

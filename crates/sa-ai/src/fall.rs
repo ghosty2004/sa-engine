@@ -12,6 +12,9 @@ use sa_anim::views::PedIkFlags;
 use sa_world::views::PedFlags3;
 use sa_world::views::PedFlags2;
 use sa_anim::views::AnimBlendAssociation;
+use sa_core::views::MatrixLink;
+use sa_core::views::Entity;
+use sa_anim::views::AnimFlags;
 
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
@@ -125,7 +128,7 @@ impl TaskSimpleInAir {
         let old = self.flags().read().bits();
         let bits = ((((fall_glide & 1) << 1) | (vault & 1)) << 1) | (old & 0xF8) | (glide & 1);
         self.anim().write(None);
-        wr::<u32>(self.ptr(), 0x20, 0);
+        self.min_z_speed().write(0.0);
         self.process_counter().write(0);
         self.vtable().write(0x8704D8);
         self.flags().write(TaskSimpleInAirFlags::from_bits_retain(bits));
@@ -153,7 +156,7 @@ pub fn land_finish_anim_cb(assoc: GPtr<u8>, task: GPtr<u8>) {
     if !assoc.is_null() {
         let id = anim_blend_association.anim_id().read() as u16;
         if id == 0x77 || id == 0xA {
-            wr::<u32>(assoc, 0x1C, 0xC2C8_0000);
+            anim_blend_association.blend_delta().write(-100.0);
         }
     }
 }
@@ -162,10 +165,10 @@ impl TaskSimpleLand {
     /// The foot-landed tests: anim time (+0x20) >= `c` and time - delta (+0x28) < `c` (ordered).
     fn foot_landed(self, c: usize) -> u8 {
         let a = self.anim().get().ptr();
-        if a.is_null() || x(rd::<f32>(a, 0x20)).fcom(gf(c)).test_any(1) {
+        if a.is_null() || x(AnimBlendAssociation::from(a).current_time().read()).fcom(gf(c)).test_any(1) {
             return 0;
         }
-        let t = x(rd::<f32>(a, 0x20)).fsub_m(rd::<f32>(a, 0x28));
+        let t = x(AnimBlendAssociation::from(a).current_time().read()).fsub_m(AnimBlendAssociation::from(a).time_step().read());
         (!t.fcom(gf(c)).test_parity(5)) as u8
     }
 }
@@ -375,8 +378,8 @@ fn in_air_done(this: GPtr<u8>, ped: Ped) -> u8 {
 /// Ground contact (0x680A44): done when the ped stands less than [0x859918] above the line hit (colpoint z), is
 /// standing (+0x46C bit 0) or attached (+0xFC); otherwise the task goes on (the climb test at 0x680A7A).
 fn in_air_landed(this: GPtr<u8>, ped: Ped, hit_z: f32) -> Option<u8> {
-    let m = ped.matrix().get().ptr();
-    let h = x(rd::<f32>(m, 0x38)).fsub_m(hit_z);
+    let m = ped.matrix().get();
+    let h = x(m.pos().z().read()).fsub_m(hit_z);
     if !h.fcom(gf(0x859918)).test_parity(5) {
         return Some(in_air_done(this, ped));
     }
@@ -404,9 +407,9 @@ fn in_air_landed(this: GPtr<u8>, ped: Ped, hit_z: f32) -> Option<u8> {
 /// rerun): native sa-game reaches it whenever the player falls (a spawn sets the ped 0.5 m above the point).
 pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     let m = ped.matrix().get().ptr();
-    let mut pos = [rd::<u32>(m, 0x30), f32_of(x(rd::<f32>(m, 0x34))).to_bits(), f32_of(x(rd::<f32>(m, 0x38))).to_bits()];
-    let z_end = f32_of(x(rd::<f32>(m, 0x38)).fsub_m(gm(0x858B90)));
-    let clump = rd::<u32>(ped.ptr(), 0x18);
+    let mut pos = [MatrixLink::from(m).pos().x().bits().read(), f32_of(x(MatrixLink::from(m).pos().y().read())).to_bits(), f32_of(x(MatrixLink::from(m).pos().z().read())).to_bits()];
+    let z_end = f32_of(x(MatrixLink::from(m).pos().z().read()).fsub_m(gm(0x858B90)));
+    let clump = ped.rw_object().bits().read();
     if rd::<u8>(this, 0x34) != 0 {
         if rd::<u8>(this, 0x35) != 0 {
             wr::<u32>(this, 0x2C, time_ms());
@@ -429,15 +432,15 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             let mut a = clump_get_association(GPtr::from_addr(clump as usize), 0x76);
             wr::<GPtr<u8>>(this, 0x1C, a);
             if a.is_null() {
-                a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x80);
+                a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x80);
                 wr::<GPtr<u8>>(this, 0x1C, a);
             }
             if assoc_fading(rd::<GPtr<u8>>(this, 0x1C)) {
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x76, f32::from_bits(0x4080_0000));
+                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x76, f32::from_bits(0x4080_0000));
             }
         } else if fl & 2 != 0 {
             if !x(ped.move_speed().z().read()).fcom(gf(0x8703A8)).test_parity(0x41) {
-                let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x79, f32::from_bits(0x4080_0000));
+                let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x79, f32::from_bits(0x4080_0000));
                 wr::<GPtr<u8>>(this, 0x1C, a);
                 assoc_set_delete_callback(a, IN_AIR_DELETE_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
                 wr::<u32>(rd::<GPtr<u8>>(this, 0x1C), 0x1C, 0x3F00_0000);
@@ -445,11 +448,11 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             }
         } else {
             if rd::<u32>(this, 0x1C) == 0 {
-                let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x80);
+                let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x80);
                 wr::<GPtr<u8>>(this, 0x1C, a);
             }
             if assoc_fading(rd::<GPtr<u8>>(this, 0x1C)) {
-                let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x79, f32::from_bits(0x4080_0000));
+                let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x79, f32::from_bits(0x4080_0000));
                 wr::<GPtr<u8>>(this, 0x1C, a);
             }
         }
@@ -460,7 +463,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     }
     'body: {
         let a = rd::<GPtr<u8>>(this, 0x1C);
-        if !a.is_null() && rd::<u16>(a, 0x2C) == 0x80 && rd::<u8>(ped.ptr(), 0x46C) & 1 == 0 {
+        if !a.is_null() && rd::<u16>(a, 0x2C) == 0x80 && !ped.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             let cur = x(rd::<f32>(a, 0x20));
             let total = x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
             if !total.fcom(cur).test_any(0x41)
@@ -496,7 +499,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             let fwd = m.byte_add(0x10);
             let dot = f32_of(
                 x(ped.move_speed().z().read())
-                    .fmul_m(rd::<f32>(m, 0x18))
+                    .fmul_m(MatrixLink::from(m).forward().z().read())
                     .fadd(x(ped.move_speed().y().read()).fmul_m(rd::<f32>(fwd, 4)))
                     .fadd(x(ped.move_speed().x().read()).fmul_m(rd::<f32>(fwd, 0))),
             );
@@ -515,11 +518,11 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         }
         // 0x6809AF
         if !x(ped.move_speed().z().read()).fcom(x(rd::<f32>(this, 0x20))).test_parity(5) {
-            wr::<u32>(this, 0x20, rd::<u32>(ped.ptr(), 0x4C));
+            wr::<u32>(this, 0x20, ped.move_speed().z().bits().read());
         }
         let mut cp = [0u32; 0xB];
         let mut hit_ent = [0u32; 1];
-        let ground = if rd::<u8>(ped.ptr(), 0x46C) & 1 != 0 {
+        let ground = if ped.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             true
         } else {
             world_process_vertical_line(
@@ -558,7 +561,7 @@ pub fn in_air_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             break 'body;
         }
         assoc_set_delete_callback(a, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        let n = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x78, f32::from_bits(0x4080_0000));
+        let n = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x78, f32::from_bits(0x4080_0000));
         wr::<GPtr<u8>>(this, 0x1C, n);
         assoc_set_delete_callback(n, IN_AIR_DELETE_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     }
@@ -621,8 +624,8 @@ impl TaskSimpleGetUp {
         }
         let a = self.anim().get().ptr();
         let early = a.is_null() || {
-            let cur = x(rd::<f32>(a, 0x20));
-            let part = x(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10)).fmul_m(gm(0x858F34));
+            let cur = x(AnimBlendAssociation::from(a).current_time().read());
+            let part = x(rd::<f32>(GPtr::<u8>::from(AnimBlendAssociation::from(a).hierarchy().read()), 0x10)).fmul_m(gm(0x858F34));
             !part.fcom(cur).test_any(0x41)
         };
         if early {
@@ -696,7 +699,7 @@ impl TaskComplexEvasiveStep {
         match ty {
             0x1F5 => {
                 let t = task_new(0x14);
-                if t.is_null() { GPtr::NULL } else { evasive_step_simple_ctor(t, rd::<u32>(self.ptr(), 0x18)) }
+                if t.is_null() { GPtr::NULL } else { evasive_step_simple_ctor(t, self.entity().bits().read()) }
             }
             0x386 => {
                 let t = task_new(0x18);
@@ -720,7 +723,7 @@ impl TaskSimpleEvasiveStep {
     /// its +0x2E bit 2 and sets `FinishAnimEvasiveStepCB` (0x653290) with this task.
     #[hook(addr = 0x655EA0, conv = thiscall, name = "CTaskSimpleEvasiveStep::StartAnim", expect = "8B 44 24 04 56")]
     pub fn start_anim(self, ped: Ped) {
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x7E, f32::from_bits(0x4100_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x7E, f32::from_bits(0x4100_0000));
         self.assoc().write(a.into());
         wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFB);
         assoc_set_finish_callback(self.assoc().get().ptr(), 0x653290, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
@@ -751,7 +754,7 @@ impl TaskSimpleGetUp {
         if prio == 2 {
             let a = self.anim().get().ptr();
             if !a.is_null() {
-                wr::<u32>(a, 0x1C, 0xC47A_0000);
+                AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
             }
             return done(ped);
         }
@@ -801,14 +804,14 @@ impl TaskSimpleFall {
     /// true. Otherwise false.
     #[hook(addr = 0x678370, conv = thiscall, name = "CTaskSimpleFall::MakeAbortable", expect = "53 8B 5C 24 08")]
     pub fn make_abortable(self, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 {
-        let mut up = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x7D);
+        let mut up = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x7D);
         if up.is_null() {
-            up = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x7C);
+            up = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x7C);
         }
         if prio == 2 {
-            let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(self.ptr(), 0xC));
+            let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(self.ptr(), 0xC));
             if !a.is_null() {
-                wr::<u32>(a, 0x1C, 0xC47A_0000);
+                AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
             }
             if !up.is_null() {
                 wr::<u32>(up, 0x1C, 0xC47A_0000);
@@ -833,7 +836,7 @@ impl TaskSimpleFall {
         }
         let a = self.anim().get().ptr();
         if !a.is_null() {
-            wr::<f32>(a, 0x1C, f32_of(v));
+            AnimBlendAssociation::from(a).blend_delta().write(f32_of(v));
             assoc_set_finish_callback(self.anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
         }
         self.anim().write(None);
@@ -890,10 +893,10 @@ impl TaskSimpleFall {
         let id = rd::<u32>(self.ptr(), 0xC);
         let me = self.ptr().addr() as u32;
         if id == 0xBF {
-            let mut a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x69);
+            let mut a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x69);
             self.anim().write(a.into());
             if a.is_null() {
-                a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x6A);
+                a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x6A);
                 self.anim().write(a.into());
             }
             let a = self.anim().get().ptr();
@@ -902,25 +905,25 @@ impl TaskSimpleFall {
             }
             return 1;
         }
-        let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), id);
+        let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), id);
         self.anim().write(a.into());
         if !a.is_null() {
             assoc_set_current_time(a, 0.0);
-            wr::<u32>(self.anim().get().ptr(), 0x18, 0);
-            wr::<u32>(self.anim().get().ptr(), 0x1C, 0x4100_0000);
-            let a = self.anim().get().ptr();
-            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 5);
-            let a = self.anim().get().ptr();
-            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xF7);
+            self.anim().get().blend_amount().write(0.0);
+            self.anim().get().blend_delta().write(8.0);
+            let a = self.anim().get();
+            a.flags().byte_insert(AnimFlags::IS_PLAYING | AnimFlags::IS_BLEND_AUTO_REMOVE);
+            let a = self.anim().get();
+            a.flags().byte_remove(AnimFlags::IS_FINISH_AUTO_REMOVE);
             assoc_set_finish_callback(self.anim().get().ptr(), 0x6786B0, GPtr::<u8>::addr(GPtr::from_addr(me as usize)) as u32);
             return 1;
         }
         let (id, grp) = (rd::<u32>(self.ptr(), 0xC), rd::<u32>(self.ptr(), 0x10));
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), grp, id, f32::from_bits(0x4100_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), grp, id, f32::from_bits(0x4100_0000));
         self.anim().write(a.into());
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
-        let a = self.anim().get().ptr();
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xF7);
+        AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
+        let a = self.anim().get();
+        a.flags().byte_remove(AnimFlags::IS_FINISH_AUTO_REMOVE);
         assoc_set_finish_callback(self.anim().get().ptr(), 0x6786B0, GPtr::<u8>::addr(GPtr::from_addr(me as usize)) as u32);
         if rd::<u32>(self.ptr(), 0xC) == 0x6A {
             assoc_set_current_time(self.anim().get().ptr(), f32::from_bits(0x3ECC_CCCD));
@@ -943,14 +946,14 @@ impl TaskSimpleFall {
             fl & 0x10 != 0 || (fl as i32) < 0
         };
         if ped_is_player(ped) != 0 && falling(ped) && !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
-            let first = clump_get_first_association_flags(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x10);
+            let first = clump_get_first_association_flags(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x10);
             let mut up = if !first.is_null() && matches!(rd::<u16>(first, 0x2C), 0x7C | 0x7D) {
                 first
             } else {
-                clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x7C)
+                clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x7C)
             };
             if up.is_null() {
-                up = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x7D);
+                up = clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x7D);
             }
             if up.is_null() {
                 if first.is_null() {
@@ -963,7 +966,7 @@ impl TaskSimpleFall {
                 }
                 let bit = (rd::<u16>(first, 0x2E) as u32 >> 0xB) & 1 != 0;
                 let id = if bit { 0x7D } else { 0x7C };
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, id, f32::from_bits(0x4100_0000));
+                anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0, id, f32::from_bits(0x4100_0000));
                 return;
             }
             if x(rd::<f32>(up, 0x18)).fcom(gf(0x858C24)).test_any(0x41)
@@ -980,16 +983,16 @@ impl TaskSimpleFall {
         if !falling(ped) || !ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) || ped_view.ped_flags().read().contains(PedFlags::WAS_STANDING) {
             return;
         }
-        let mut a = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x7C);
+        let mut a = clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x7C);
         if a.is_null() {
-            a = clump_get_association(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x7D);
+            a = clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x7D);
         }
         if !a.is_null() {
             ped_view.ped_flags2().update(|f| f - PedFlags2::KNOCKED_UP_INTO_AIR);
             wr::<u32>(a, 0x24, 0x4040_0000);
             return;
         }
-        let f = clump_get_first_association_flags(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0x10);
+        let f = clump_get_first_association_flags(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x10);
         if f.is_null() || rd::<u8>(f, 0x2E) & 1 != 0 {
             return;
         }
@@ -1056,7 +1059,7 @@ impl TaskSimpleGetUp {
         }
         let a = ped.entity_ignored_collision().get().ptr();
         if !a.is_null()
-            && rd::<u8>(a, 0x36) & 7 == 2
+            && Entity::from(a).info().kind().get() == 2
             && rd::<u32>(a, 0x590) != 9
             && rd::<u32>(a, 0x594) != 2
             && vehicle_is_pointer_valid(a) != 0
@@ -1068,16 +1071,16 @@ impl TaskSimpleGetUp {
             let mi = |e: GPtr<u8>| g::<GPtr<u8>>(0xA9B0C8 + (rd::<i16>(e, 0x22) as i32 as usize).wrapping_mul(4)).read();
             let vc = rd::<u32>(mi(ped.entity_ignored_collision().get().ptr()), 0x14);
             let pc = rd::<u32>(mi(ped.ptr()), 0x14);
-            let pm = rd::<u32>(ped.ptr(), 0x14);
+            let pm = ped.matrix().bits().read();
             let vm = GPtr::<u8>::addr(placeable_get_matrix(ped.entity_ignored_collision().get().ptr())) as u32;
             if collision_process_col_models(GPtr::from_addr(pm as usize), GPtr::from_addr(pc as usize), GPtr::from_addr(vm as usize), GPtr::from_addr(vc as usize), GPtr::from_addr(0xC18F98), GPtr::NULL, GPtr::NULL, 0) > 0 {
                 return get_up_damage(ped, veh);
             }
         }
         ped.entity_ignored_collision().write(None);
-        let f = clump_get_first_association_flags(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x800);
+        let f = clump_get_first_association_flags(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x800);
         let id = if f.is_null() { 0x70 } else { 0x73 };
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, id, f32::from_bits(0x447A_0000));
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, f32::from_bits(0x447A_0000));
         self.anim().write(a.into());
         assoc_set_finish_callback(a, 0x678110, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         ped_set_ped_state(ped.ptr(), 1);

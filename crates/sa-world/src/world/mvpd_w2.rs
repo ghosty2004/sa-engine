@@ -33,6 +33,7 @@ use crate::bindings::clear_space_for_mission_entity;
 use crate::bindings::find_ground_z_for_coord;
 use crate::bindings::placeable_set_heading;
 use crate::bindings::skip_can_be_activated as skip_can_be_activated_o;
+use sa_core::views::MatrixLink;
 orig! {
     /// entity virtual +0x38 (`Teleport(CVector, bool)`)
     fn v_teleport(e: GPtr<u8>, x: f32, y: f32, z: f32, b: u32) = thiscall vslot 0x38 => unported;
@@ -355,7 +356,7 @@ pub fn object_process_garage_door_behaviour(this: Object) {
     let door = rd::<f32>(gar, 0x38);
     let mat = this.matrix().get().ptr();
     if rd::<u8>(gar, 0x4E) & 8 != 0 {
-        wr::<f32>(mat, 0x38, h.fmul_m(door).fmul_m(g::<f32>(0x8599A4).read()).fadd_m(bz).to_f32());
+        MatrixLink::from(mat).pos().z().write(h.fmul_m(door).fmul_m(g::<f32>(0x8599A4).read()).fadd_m(bz).to_f32());
         let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * (this.garage_door_garage_index().read() as u8) as i8 as isize) as usize);
         let mut t = rd::<f32>(gar, 0x38);
         if rd::<u8>(gar, 0x4E) & 0x10 != 0 {
@@ -363,12 +364,12 @@ pub fn object_process_garage_door_behaviour(this: Object) {
         }
         garage_build_rotated_door_matrix(this.into(), t);
     } else if rd::<u8>(gar, 0x4C) == 0x2C {
-        wr::<f32>(mat, 0x38, x(bz).fsub(h.fmul_m(door)).to_f32());
+        MatrixLink::from(mat).pos().z().write(x(bz).fsub(h.fmul_m(door)).to_f32());
     } else if rd::<u8>(gar, 0x4C) == 0x2D {
-        let v = x(door).fmul_m(rd::<f32>(mat, 0)).fmul_m(g::<f32>(0x859030).read());
-        wr::<f32>(mat, 0x30, x(bx).fsub(v).to_f32());
+        let v = x(door).fmul_m(MatrixLink::from(mat).right().x().read()).fmul_m(g::<f32>(0x859030).read());
+        MatrixLink::from(mat).pos().x().write(x(bx).fsub(v).to_f32());
     } else {
-        wr::<f32>(mat, 0x38, h.fmul_m(door).fmul_m(g::<f32>(0x8599A0).read()).fadd_m(bz).to_f32());
+        MatrixLink::from(mat).pos().z().write(h.fmul_m(door).fmul_m(g::<f32>(0x8599A0).read()).fadd_m(bz).to_f32());
     }
     let gar = GPtr::<u8>::from_addr((0x96C048 + 0xD8 * (this.garage_door_garage_index().read() as u8) as i8 as isize) as usize);
     let bit = ((rd::<u8>(gar, 0x4E) as u32) >> 6) & 1;

@@ -25,6 +25,7 @@ use crate::views::{CoverPoint, EventPlayerCommandToGroup, PedGroupMembership, Pe
 use sa_core::view::View;
 use crate::views::{TaskComplexLeaveCarAsPassengerWait, TaskComplexUseScriptedBrain};
 use sa_world::views::Ped;
+use sa_world::views::Vehicle;
 orig! {
     /// `CPedList::FillUpHoles` (0x699E20)
     fn ped_list_fill_up_holes(l: GPtr<u8>) -> u32 = thiscall 0x699E20 => unported;
@@ -87,8 +88,8 @@ impl PedGroupMembership {
         for i in 0..8 {
             r = membership_add_member(self.ptr(), GPtr::from_addr(rd::<u32>(other, 4 + 4 * i as isize) as usize), i);
         }
-        wr::<u32>(self.ptr(), 0, rd::<u32>(other, 0));
-        wr::<u32>(self.ptr(), 0x24, rd::<u32>(other, 0x24));
+        self.group().bits().write(rd::<u32>(other, 0));
+        self.separation_range().bits().write(rd::<u32>(other, 0x24));
         r
     }
 
@@ -127,7 +128,7 @@ impl PedGroupMembership {
     #[hook(addr = 0x5FB240, conv = thiscall, name = "CPedGroupMembership::AppointNewLeader", expect = "56 8B F1 8B 46 20",
            route = "L2", hazards = "heap-writes")]
     pub fn appoint_new_leader(self) -> u32 {
-        let leader = rd::<u32>(self.ptr(), 0x20);
+        let leader = self.members().at(7).bits().read();
         if leader != 0 {
             return leader;
         }
@@ -375,7 +376,7 @@ impl TaskComplexLeaveCarAsPassengerWait {
            route = "L2", hazards = "none")]
     pub fn get_next_passenger_to_leave(self) -> u32 {
         let v = self.veh().get().ptr();
-        let n = i32::from(rd::<u8>(v, 0x488));
+        let n = i32::from(Vehicle::from(v).max_passengers().read());
         for i in 0..n.max(0) as isize {
             let p = rd::<u32>(v, 0x464 + 4 * i);
             if p != 0 {
@@ -454,14 +455,14 @@ impl TaskComplexUseScriptedBrain {
                 break;
             }
         }
-        if t != rd::<u32>(self.ptr(), 0x18) && v_make_abortable(self.sub_task().get().ptr(), ped, 1, 0) != 0 {
-            wr::<u32>(self.ptr(), 0x18, t);
+        if t != self.curr_task().bits().read() && v_make_abortable(self.sub_task().get().ptr(), ped, 1, 0) != 0 {
+            self.curr_task().bits().write(t);
             if t == 0 {
                 return 0;
             }
             return v_clone(GPtr::from_addr(t as usize));
         }
-        rd::<u32>(self.ptr(), 8)
+        self.sub_task().bits().read()
     }
 }
 

@@ -384,7 +384,7 @@ fn zoom(this: GPtr<u8>, f: &mut Fpu) {
         }
     }
     if reset_speed {
-        wr::<u32>(this, 0xB8, 0);
+        cam.fov_speed().write(0.0);
     }
     // 0x51089B: the upper limit 70 for the FOV and the target
     f.fld(rd(fov, 0));
@@ -420,6 +420,7 @@ fn zoom(this: GPtr<u8>, f: &mut Fpu) {
 /// when either is below the turn, beta = the heading and the turn ends; otherwise beta moves by the turn towards the
 /// heading (down when `D <= 2pi - D`).
 fn driveby_turn(this: GPtr<u8>, f: &mut Fpu) {
+    let cam = Cam::from(this);
     // fcomp qword 0.0; test ah, 0x41; jne: only a positive turn
     f.fld(d(DRIVEBY_TURN));
     f.fcomp_m(0.0);
@@ -442,7 +443,7 @@ fn driveby_turn(this: GPtr<u8>, f: &mut Fpu) {
         !f.jp(0x5)
     };
     if done {
-        wr::<u32>(this, 0xBC, g::<u32>(DRIVEBY_HEADING).read());
+        cam.horizontal_angle().bits().write(g::<u32>(DRIVEBY_HEADING).read());
         f.fstp_st(0);
         g::<u32>(DRIVEBY_TURN).write(0);
         return;
@@ -499,8 +500,8 @@ fn look_input(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu, bl: u8) {
         f.fmulp(1);
         fl(f, b, 0x60);
         f.fmul_m(d(MOUSE_ACCEL_VERTICAL));
-        wr::<u32>(this, 0xB0, 0);
-        wr::<u32>(this, 0xC0, 0);
+        cam.alpha_speed().write(0.0);
+        cam.beta_speed().write(0.0);
         f.fmul_m(rd(b, 0x20));
     } else {
         let t = GPtr::<u8>::from(cam.cam_target_entity().read());

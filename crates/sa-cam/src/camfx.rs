@@ -14,6 +14,8 @@ use sa_math::x87::X87;
 
 use crate::common::{active_cam, ftol32, jne, jp, k, rd, wr, x};
 use sa_world::views::Vehicle;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
 
 sa_core::globals! {
     list GLOBALS;
@@ -179,8 +181,9 @@ impl Camera {
 /// The duck test shared by the ducking functions: `GetTaskDuck(true)` non-null, ped flag
 /// +0x46C bit 0x4000000 and task byte +0x19 clear.
 fn ped_is_ducking(ped: GPtr<u8>) -> bool {
+    let ped_view = Ped::from(ped);
     let task = get_task_duck(rd(ped, 0x47C), 1);
-    !task.is_null() && rd::<u32>(ped, 0x46C) & 0x0400_0000 != 0 && rd::<u8>(task, 0x19) == 0
+    !task.is_null() && ped_view.ped_flags().read().contains(PedFlags::IS_DUCKING) && rd::<u8>(task, 0x19) == 0
 }
 
 use sa_world::world::stats_travel::speed_sq as move_speed_sq;

@@ -46,7 +46,7 @@ impl Automobile {
             let mut dir = [self.move_speed().x().read().to_bits(), self.move_speed().y().read().to_bits(), self.move_speed().z().read().to_bits()];
             let dp: GPtr<u8> = GPtr::from_raw(&mut dir as *mut [u32; 3]).cast();
             let mag = X87::from_f64_exact(vector_normalise_and_mag(dp).to_f64());
-            let mut p = [rd::<u32>(pos, 0), rd::<u32>(pos, 4), rd::<u32>(pos, 8)];
+            let mut p = [vector.x().bits().read(), vector.y().bits().read(), vector.z().bits().read()];
             let across = CVector::new(self.move_speed().x().read(), self.move_speed().y().read(), self.move_speed().z().read());
             let amount = ((f / 10) + 4) & 0x3F;
             let sf = mag.fmul_m(MINUS_TEN.get()).to_f32();

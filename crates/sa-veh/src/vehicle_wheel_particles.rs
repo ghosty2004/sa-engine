@@ -30,6 +30,7 @@ use sa_core::bindings::random_float_in_range as random_in_range;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_core::views::Vector;
 use sa_world::views::ColPoint;
+use sa_world::views::VehicleFlags2;
 orig! {
     fn make_dirty(v: GPtr<u8>, cp: GPtr<u8>) = thiscall 0x6D2BF0 => crate::vehicle2::make_dirty;
     fn add_wheel_dirt_and_water(v: GPtr<u8>, cp: GPtr<u8>, below: u32, band: u32, in_water: u32) -> u32 = thiscall 0x6D2D50 => crate::vehicle2::add_wheel_dirt_and_water;
@@ -101,7 +102,7 @@ pub fn vehicle_add_single_wheel_particles(
         ld(cam, 8).fsub_m(rd::<f32>(pos, 8)),
     );
     let d2 = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx));
-    if !le(d2, c(0x441C_4000)) && rd::<u8>(this.into(), 0x42D) & 1 == 0 {
+    if !le(d2, c(0x441C_4000)) && !this.vehicle_flags2().byte_intersects(VehicleFlags2::ALWAYS_SKID_MARKS) {
         return 0;
     }
     let fc = FRAME_COUNTER.get();
@@ -183,7 +184,7 @@ pub fn vehicle_add_single_wheel_particles(
             if !le(x(skid_ratio), c(0x3CF5_C28F)) {
                 add_wheel_dirt_and_water(this.into(), cp, u32::from(below), 0, u32::from(in_water));
             }
-            let sliding = rd::<u8>(this.into(), 0x42D) & 1 != 0 && wheel_id & 1 != 0 && {
+            let sliding = this.vehicle_flags2().byte_intersects(VehicleFlags2::ALWAYS_SKID_MARKS) && wheel_id & 1 != 0 && {
                 let (vx, vy) = (ld(this.into(), 0x44), ld(this.into(), 0x48));
                 !le(vx.fmul(vx).fadd(vy.fmul(vy)).fsqrt(), c(0x3D23_D70A))
             };

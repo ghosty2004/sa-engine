@@ -180,7 +180,7 @@ impl Automobile {
                 wheel_particles(self.into(), speed);
             }
         }
-        if rd::<u32>(self.ptr(), 0x654) != 0 {
+        if self.car_nodes().at(3).is_some() {
             middle_wheel_particles(self, speed);
         }
         if cam_no_rain() == 0
@@ -235,10 +235,10 @@ impl Automobile {
         for node in [2, 5, 4, 7] {
             update_wheel_matrix(self.into(), node, edi);
         }
-        if rd::<u32>(self.ptr(), 0x654) != 0 {
+        if self.car_nodes().at(3).is_some() {
             update_wheel_matrix(self.into(), 3, edi);
         }
-        if rd::<u32>(self.ptr(), 0x660) != 0 {
+        if self.car_nodes().at(6).is_some() {
             update_wheel_matrix(self.into(), 6, edi);
         }
         if self.model_index().read() != 0x1B0 {
@@ -967,12 +967,12 @@ fn tow_arm(this: Automobile, l100: &mut StackMatrix) {
         x(hitch.y).fsub_m(bar.y).to_f32(),
         x(hitch.z).fsub_m(bar.z).to_f32(),
     );
-    let m = this.matrix().get().ptr();
+    let m = this.matrix().get();
     let gl = g::<f32>(0x8D_3148).read();
     let v = x(d.z)
-        .fmul_m(rd::<f32>(m, 0x18))
-        .fadd(x(d.y).fmul_m(rd::<f32>(m, 0x14)))
-        .fadd(x(d.x).fmul_m(rd::<f32>(m, 0x10)))
+        .fmul_m(m.forward().z().read())
+        .fadd(x(d.y).fmul_m(m.forward().y().read()))
+        .fadd(x(d.x).fmul_m(m.forward().x().read()))
         .fdiv_m(gl)
         .to_f32();
     let asin = |v: f32| st0(sa_core::orig::x87_unary(0x82_1E70, x(v).to_f64()));
@@ -993,12 +993,12 @@ fn combine(this: Automobile, mi: GPtr<u8>, l100: &mut StackMatrix) {
     if !le(ld(this.into(), 0x958), two_pi) {
         this.prop_rotate().write(ld(this.into(), 0x958).fsub(two_pi).to_f32());
     }
-    let m = this.matrix().get().ptr();
+    let m = this.matrix().get();
     let sp = || {
         ld(this.into(), 0x4C)
-            .fmul_m(rd::<f32>(m, 0x18))
-            .fadd(ld(this.into(), 0x48).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(ld(this.into(), 0x44).fmul_m(rd::<f32>(m, 0x10)))
+            .fmul_m(m.forward().z().read())
+            .fadd(ld(this.into(), 0x48).fmul_m(m.forward().y().read()))
+            .fadd(ld(this.into(), 0x44).fmul_m(m.forward().x().read()))
     };
     let v = if !le(sp(), c(0x3DCC_CCCD)) {
         if le(sp(), c(0x3DCC_CCCD)) {
@@ -1068,7 +1068,7 @@ impl Automobile {
     pub fn do_hover_suspension_ratios(self) {
         use sa_math::fpu::{fcom_any, fcom_parity, f32_of};
         let k = f32::from_bits;
-        if !fcom_parity(x(rd::<f32>(self.matrix().get().into(), 0x28)), x(k(0x3E99_999A)), 5) {
+        if !fcom_parity(x(self.matrix().get().up().z().read()), x(k(0x3E99_999A)), 5) {
             return;
         }
         if self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING) {

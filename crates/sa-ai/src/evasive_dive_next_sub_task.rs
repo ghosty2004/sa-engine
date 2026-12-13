@@ -35,7 +35,7 @@ impl TaskComplexEvasiveDiveAndGetUp {
             0x1F7 => create_sub_task(self.ptr(), 0xCA),
             0xCD => create_sub_task(self.ptr(), 0x516),
             0xCA => {
-                let a = X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(rd::<u32>(ped.ptr(), 0x558))))
+                let a = X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(ped.current_rotation().bits().read())))
                     .fsub(X87::from_f64_exact(f64::from_bits(0x3FF9_21FB_6000_0000)))
                     .to_f32();
                 ped.current_rotation().write(a);

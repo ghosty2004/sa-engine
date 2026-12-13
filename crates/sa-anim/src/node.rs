@@ -23,7 +23,7 @@ use sa_core::orig;
 use sa_math::x87::{Cmp, X87};
 use sa_math::x87::ci_acos;
 
-use crate::common::{rd, wr, x};
+use crate::common::{rd, x};
 use crate::sequence::{self, FLAG_ROT, FLAG_TRANS, K_INV1024, K_INV4096, k_inv60};
 
 sa_core::globals! {
@@ -146,21 +146,22 @@ impl AnimBlendNode {
 /// The shared key-frame advance of `NextKeyFrame*`: `None` = ran off the end of a non-looped
 /// sequence (current = last, remaining time 0, AL = 0); `Some(looped)` otherwise (previous fixed up).
 fn advance(this: GPtr<u8>, compressed: bool) -> Option<u8> {
+    let anim_blend_node = AnimBlendNode::from(this);
     let s = seq(AnimBlendNode::from(this));
     let n = i32::from(sequence::num_frames(AnimBlendSequence::from(s)));
     let mut looped = 0u8;
-    wr::<i16>(this, 0xA, kf_curr(AnimBlendNode::from(this)));
+    anim_blend_node.kf_prev().write(kf_curr(AnimBlendNode::from(this)));
     if le_zero(x(rem(AnimBlendNode::from(this)))) {
         loop {
             let c = kf_curr(AnimBlendNode::from(this)).wrapping_add(1);
-            wr::<i16>(this, 8, c);
+            anim_blend_node.kf_curr().write(c);
             if i32::from(c) >= n {
                 if assoc(AnimBlendNode::from(this)).flags().byte_intersects(AnimFlags::IS_LOOPED) {
-                    wr::<i16>(this, 8, 0);
+                    anim_blend_node.kf_curr().write(0);
                     looped = 1;
                 } else {
-                    wr::<i16>(this, 8, c.wrapping_sub(1));
-                    wr::<u32>(this, 0xC, 0);
+                    anim_blend_node.kf_curr().write(c.wrapping_sub(1));
+                    anim_blend_node.kf_remaining_time().write(0.0);
                     return None;
                 }
             }
@@ -169,14 +170,14 @@ fn advance(this: GPtr<u8>, compressed: bool) -> Option<u8> {
             } else {
                 x(rd::<f32>(ukf(s, kf_curr(AnimBlendNode::from(this))), 0x10))
             };
-            wr::<f32>(this, 0xC, t.fadd_m(rem(AnimBlendNode::from(this))).to_f32());
+            anim_blend_node.kf_remaining_time().write(t.fadd_m(rem(AnimBlendNode::from(this))).to_f32());
             if !le_zero(x(rem(AnimBlendNode::from(this)))) {
                 break;
             }
         }
     }
     let p = kf_curr(AnimBlendNode::from(this)).wrapping_sub(1);
-    wr::<i16>(this, 0xA, if p < 0 { p.wrapping_add(n as i16) } else { p });
+    anim_blend_node.kf_prev().write(if p < 0 { p.wrapping_add(n as i16) } else { p });
     Some(looped)
 }
 
@@ -516,23 +517,25 @@ impl AnimBlendNode {
 
 /// The `Update*` time step: while playing `rem -= timeStep`, at <= 0 `next()`; returns the looped flag.
 fn step(this: GPtr<u8>, next: fn(GPtr<u8>) -> u8) -> u8 {
+    let anim_blend_node = AnimBlendNode::from(this);
     let a = assoc(AnimBlendNode::from(this));
     if !a.flags().byte_intersects(AnimFlags::IS_PLAYING) {
         return 0;
     }
     let r = x(rem(AnimBlendNode::from(this))).fsub_m(a.time_step().read());
-    wr::<f32>(this, 0xC, r.to_f32());
+    anim_blend_node.kf_remaining_time().write(r.to_f32());
     if le_zero(r) { next(this) } else { 0 }
 }
 
 /// `rot = b * Slerp(prev, cur, m_Theta, m_InvSin, t)`.
 fn slerp_scaled(this: GPtr<u8>, rot: GPtr<f32>, p: &mut [u32; 4], c: &mut [u32; 4], t: f32, b: f32) {
+    let anim_blend_node = AnimBlendNode::from(this);
     quat_slerp(
         rot,
         GPtr::from_raw(p.as_mut_ptr()).cast(),
         GPtr::from_raw(c.as_mut_ptr()).cast(),
-        rd::<f32>(this, 0),
-        rd::<f32>(this, 4),
+        anim_blend_node.theta().read(),
+        anim_blend_node.inv_sin_theta().read(),
         t,
     );
     for k in 0..4 {

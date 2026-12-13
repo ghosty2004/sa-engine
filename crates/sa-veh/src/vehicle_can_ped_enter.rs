@@ -20,7 +20,7 @@ fn len2(p: GPtr<u8>, off: isize) -> X87 {
        expect = "83 EC 0C 8B 41 14 83 C0 20",
        route = "L2", hazards = "ax-al-return", recs = "grove-walk,driving")]
 pub fn vehicle_can_ped_enter_car(this: Vehicle) -> u8 {
-    let up_z = rd::<f32>(this.matrix().get().into(), 0x28);
+    let up_z = this.matrix().get().up().z().read();
     if (this.kind().read().into_raw() as u32) != 9
         && !x(up_z).fcom(x(f32::from_bits(0x3DCC_CCCD))).test_parity(0x41)
         && !x(up_z).fcom(x(f32::from_bits(0xBDCC_CCCD))).test_any(0x01)

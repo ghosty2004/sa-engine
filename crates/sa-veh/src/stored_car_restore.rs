@@ -81,13 +81,13 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     };
     let m = rd::<GPtr<u8>>(veh, 0x14);
     if !m.is_null() {
-        wr::<u32>(m, 0x30, rd::<u32>(this, 0));
-        wr::<u32>(rd::<GPtr<u8>>(veh, 0x14), 0x34, rd::<u32>(this, 4));
-        wr::<u32>(rd::<GPtr<u8>>(veh, 0x14), 0x38, rd::<u32>(this, 8));
+        wr::<u32>(m, 0x30, stored_car.posn().x().bits().read());
+        wr::<u32>(rd::<GPtr<u8>>(veh, 0x14), 0x34, stored_car.posn().y().bits().read());
+        wr::<u32>(rd::<GPtr<u8>>(veh, 0x14), 0x38, stored_car.posn().z().bits().read());
     } else {
-        wr::<u32>(veh, 4, rd::<u32>(this, 0));
-        wr::<u32>(veh, 8, rd::<u32>(this, 4));
-        wr::<u32>(veh, 0xC, rd::<u32>(this, 8));
+        wr::<u32>(veh, 4, stored_car.posn().x().bits().read());
+        wr::<u32>(veh, 8, stored_car.posn().y().bits().read());
+        wr::<u32>(veh, 0xC, stored_car.posn().z().bits().read());
     }
     let k = f32::from_bits(0x3C23_D70A);
     let a = xi(i32::from(stored_car.packed_forward_x().read() as i8)).fmul_m(k);

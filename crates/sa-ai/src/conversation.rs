@@ -161,7 +161,7 @@ impl ConversationForPed {
         if !dist.fcom(cf(0x858B90)).test_any(0x41) {
             return 0;
         }
-        let pm = rd::<GPtr<u8>>(self.ped().get().ptr(), 0x14);
+        let pm = GPtr::<u8>::from(self.ped().get().matrix().read());
         let fm = rd::<GPtr<u8>>(find_player_ped(-1), 0x14);
         let dot = x(rd::<f32>(fm, 0x18))
             .fmul_m(rd::<f32>(pm, 0x18))
@@ -178,7 +178,7 @@ impl ConversationForPed {
             return 0;
         }
         let ped = self.ped().get().ptr();
-        if rd::<GPtr<u8>>(ped, 0x764) == find_player_ped(-1) && now() < rd::<u32>(ped, 0x768).wrapping_add(6000) {
+        if GPtr::<u8>::from(Ped::from(ped).last_entity_damage().read()) == find_player_ped(-1) && now() < (Ped::from(ped).field_768().read() as u32).wrapping_add(6000) {
             return 0;
         }
         if random as u8 != 0 {

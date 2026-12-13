@@ -158,7 +158,7 @@ impl AeVehicleAudioEntity {
     /// the original (zeroed here).
     #[hook(addr = 0x4F96A0, conv = thiscall, name = "CAEVehicleAudioEntity::GetAircraftNearPosition", expect = "8A 81 80 00 00 00")]
     pub fn get_aircraft_near_position(self, out: Vector) -> GPtr<u8> {
-        let ent: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let ent: GPtr<u8> = g(self.entity().bits().read() as usize);
         let v: [u32; 3] = if self.au_settings().vehicle_audio_type().read() == 4 {
             let mut v = [0u32; 3];
             let comp = UNKNOWN_8CBD4C.get() as i32;
@@ -361,7 +361,7 @@ const VEHICLE_TYPE_FOR_AUDIO_INDEX: [u8; 0x27] = [
 /// AX-only result (the upper EAX is the caller's leftover on some paths): hooked by PORT-AUDIO-3 through an
 /// `sa_core::abi::Ax` wrapper in `port3_lead.rs`.
 pub fn vehicle_get_vehicle_type_for_audio(this: AeVehicleAudioEntity) -> u16 {
-    if !this.is_initialized().read() || rd::<u32>(this.into(), 4) == 0 {
+    if !this.is_initialized().read() || !this.entity().is_some() {
         return 2;
     }
     let ty = this.au_settings().vehicle_audio_type_for_name().read() as i8 as i32 as u32;
@@ -717,7 +717,7 @@ impl AePedlessSpeechAudioEntity {
             return;
         }
         if rd::<u16>(speech_slot(rd::<i16>(self.into(), 0xA8)), 0) == 5 {
-            let s = rd::<u32>(self.into(), 0xA0);
+            let s = self.sound().bits().read();
             if s != 0 {
                 sound_stop_and_forget(g(s as usize));
             }
@@ -841,7 +841,7 @@ impl AePedSpeechAudioEntity {
         if g::<i16>(0xB61408).read() >= 0 && g::<i16>(0xB61404).read() >= 0 {
             let s1 = AeSound::from(speech_slot(g::<i16>(0xB61408).read()));
             if speaking(s1.bank_slot().read() as i16) {
-                AePedSpeechAudioEntity::from(g::<u8>(rd::<u32>(s1.into(), 4) as usize)).stop_current_speech();
+                AePedSpeechAudioEntity::from(g::<u8>(s1.audio_entity().bits().read() as usize)).stop_current_speech();
             }
             clear_speech_slot(AePedSpeechSlot::from(speech_slot(g::<i16>(0xB61408).read())));
             let s2 = AePedSpeechSlot::from(speech_slot(g::<i16>(0xB61404).read()));
@@ -910,16 +910,16 @@ impl AeFireAudioEntity {
         let pos = pos as u16 as i16;
         if pos <= 0 {
             if pos == -1 {
-                if sound == rd::<u32>(self.into(), 0x7C) {
+                if sound == self.sound_left().bits().read() {
                     self.sound_left().write(None);
-                } else if sound == rd::<u32>(self.into(), 0x80) {
+                } else if sound == self.sound_right().bits().read() {
                     self.sound_right().write(None);
                 }
             }
             return;
         }
         let s: GPtr<u8> = g(sound as usize);
-        let fx = rd::<u32>(self.into(), 0x84);
+        let fx = self.fx_system().bits().read();
         if fx != 0 {
             let mut m = [0u32; 16];
             fx_get_composite_matrix(g(fx as usize), GPtr::from_raw(m.as_mut_ptr()).cast());
@@ -950,13 +950,13 @@ impl AeFireAudioEntity {
                 }
             }
             4 => {
-                let fx = rd::<u32>(self.into(), 0x84);
+                let fx = self.fx_system().bits().read();
                 if fx != 0 && fx_get_play_status(g(fx as usize)) == 1 {
                     wr::<u32>(s, 0x14, 0xC2C8_0000);
                 }
             }
             3 => {
-                let fx = rd::<u32>(self.into(), 0x84);
+                let fx = self.fx_system().bits().read();
                 if fx != 0 && fx_get_play_status(g(fx as usize)) == 1 {
                     let v = rd::<f32>(s, 0x14);
                     if v > g::<f32>(0x859014).read() {
@@ -1014,7 +1014,7 @@ impl AePedlessSpeechAudioEntity {
             wr::<u32>(r, 0, 0);
         }
         let s = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xA0, s);
+        self.sound().bits().write(s);
         if s != 0 {
             wr::<u32>(speech_slot(rd::<i16>(self.into(), 0xA8)), 8, s);
             wr::<u16>(speech_slot(rd::<i16>(self.into(), 0xA8)), 0, 5);
@@ -1147,7 +1147,7 @@ impl AePedAudioEntity {
     /// ped and requested. Then +0x80 = now (also when it was already playing).
     #[hook(addr = 0x4E2790, conv = thiscall, name = "CAEPedAudioEntity::HandleSwimWake", expect = "53 8B 5C 24 08")]
     pub fn handle_swim_wake(self, event: u32) {
-        let ped = rd::<u32>(self.into(), 0x94);
+        let ped = self.ped().bits().read();
         if sound_manager().are_sounds_of_this_event_playing_for_this_entity_and_physical(event, self.ptr().addr() as u32, ped)
             == 0
         {
@@ -1158,7 +1158,7 @@ impl AePedAudioEntity {
                 return;
             }
             let vol = event_volume(event) - g::<f32>(0x858BA4).read();
-            let p = entity_pos(g(rd::<u32>(self.into(), 0x94) as usize));
+            let p = entity_pos(g(self.ped().bits().read() as usize));
             let snd = self.temp_sound();
             sound_initialise(
                 snd.into(),
@@ -1180,7 +1180,7 @@ impl AePedAudioEntity {
             self.temp_sound().speed().write(f32::from_bits(0x3F40_0000));
             self.temp_sound().flags().write(AeSoundFlags::from_bits_retain(0x84));
             self.temp_sound().event().write(event as i32);
-            sound_register_with_physical_entity(snd.into(), g(rd::<u32>(self.into(), 0x94) as usize));
+            sound_register_with_physical_entity(snd.into(), g(self.ped().bits().read() as usize));
             sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
         }
         self.last_swim_wake_trigger_time_ms().write(sa_core::timer::TIME_MS.get());
@@ -1214,7 +1214,7 @@ impl AePedAudioEntity {
             (table & 0xFFFF_0000) | c as u32
         };
         self.sfx_id().write(sfx as u16 as i16);
-        let p = entity_pos(g(rd::<u32>(self.into(), 0x94) as usize));
+        let p = entity_pos(g(self.ped().bits().read() as usize));
         let snd = self.temp_sound();
         sound_initialise(
             snd.into(),
@@ -1235,7 +1235,7 @@ impl AePedAudioEntity {
         );
         self.temp_sound().speed_variance().write(f32::from_bits(0x3D70_D845));
         sound_set_flags(snd.into(), 0x80, 1);
-        sound_register_with_physical_entity(snd.into(), g(rd::<u32>(self.into(), 0x94) as usize));
+        sound_register_with_physical_entity(snd.into(), g(self.ped().bits().read() as usize));
         sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
     }
 
@@ -1247,7 +1247,7 @@ impl AePedAudioEntity {
     /// ped and requested.
     #[hook(addr = 0x4E18E0, conv = thiscall, name = "CAEPedAudioEntity::HandleLandingEvent", expect = "53 55 56 57 8B F9")]
     pub fn handle_landing_event(self, event: u32) {
-        let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 0x94) as usize));
+        let ped = Ped::from(g::<u8>(self.ped().bits().read() as usize));
         if ped.ped_flags().read().bits() & 0x200 != 0 {
             return;
         }
@@ -1270,7 +1270,7 @@ impl AePedAudioEntity {
             }
             (0x29u32, if event == 0x3A { 6 } else { 0 }, 0u32)
         };
-        let p = entity_pos(g(rd::<u32>(self.into(), 0x94) as usize));
+        let p = entity_pos(g(self.ped().bits().read() as usize));
         let snd = self.temp_sound();
         sound_initialise(
             snd.into(),
@@ -1289,7 +1289,7 @@ impl AePedAudioEntity {
             0x3D70_D845,
             play_pos,
         );
-        sound_register_with_physical_entity(snd.into(), g(rd::<u32>(self.into(), 0x94) as usize));
+        sound_register_with_physical_entity(snd.into(), g(self.ped().bits().read() as usize));
         sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
     }
 
@@ -1300,7 +1300,7 @@ impl AePedAudioEntity {
     /// registered with the ped and requested.
     #[hook(addr = 0x4E17E0, conv = thiscall, name = "CAEPedAudioEntity::HandleSkateEvent", expect = "53 56 57 8B F9")]
     pub fn handle_skate_event(self, event: u32, vol_offset: f32, speed: u32) {
-        let ped: GPtr<u8> = g(rd::<u32>(self.into(), 0x94) as usize);
+        let ped: GPtr<u8> = g(self.ped().bits().read() as usize);
         if rd::<u32>(ped, 0x46C) & 0x200 != 0 {
             return;
         }
@@ -1312,7 +1312,7 @@ impl AePedAudioEntity {
             return;
         }
         let sfx = (event != 0x38) as u32 + 7;
-        let p = entity_pos(g(rd::<u32>(self.into(), 0x94) as usize));
+        let p = entity_pos(g(self.ped().bits().read() as usize));
         let snd = self.temp_sound();
         sound_initialise(
             snd.into(),
@@ -1331,7 +1331,7 @@ impl AePedAudioEntity {
             0x3D70_D845,
             0,
         );
-        sound_register_with_physical_entity(snd.into(), g(rd::<u32>(self.into(), 0x94) as usize));
+        sound_register_with_physical_entity(snd.into(), g(self.ped().bits().read() as usize));
         sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
     }
 }
@@ -1349,7 +1349,7 @@ impl AeFireAudioEntity {
         // the original's `CAESound` local (entry ESP - 0x80) is uninitialised: its stack residue (`peek`)
         let mut buf = crate::port3_lead::stack_local::<0x1D>(0x4DD270, -0x80);
         let snd = AeSound::from(GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>());
-        wr::<u32>(snd.into(), 8, 0);
+        snd.physical_entity().clear();
         let vol = event_volume(event);
         let p = Vector::from(g::<u8>(posn as usize));
         let me = self.ptr().addr() as u32;
@@ -1374,7 +1374,7 @@ impl AeFireAudioEntity {
         snd.speed_variance().write(f32::from_bits(0x3D75_C290));
         let r = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
         let vol2 = vol + g::<f32>(0x858BA4).read();
-        wr::<u32>(self.into(), 0x7C, r);
+        self.sound_left().bits().write(r);
         sound_initialise(
             snd.into(),
             0,
@@ -1395,7 +1395,7 @@ impl AeFireAudioEntity {
         snd.speed_variance().write(f32::from_bits(0x3D75_C290));
         snd.event().write(4);
         let r = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0x80, r);
+        self.sound_right().bits().write(r);
         sound_destructor(snd.into());
     }
 }
@@ -1696,9 +1696,9 @@ impl AeCollisionAudioEntity {
             }
             let d = AeSoundManager::from(g::<u8>(data as usize));
             if (d.num_allocated_physical_channels().read() as i16) > 0 {
-                rd::<u8>(g(rd::<u32>(d.into(), 8) as usize), 0x10)
+                rd::<u8>(g(d.virtually_playing_sound_list().at(0).audio_entity().bits().read() as usize), 0x10)
             } else if d.audio_hardware_handle().read() > 0 {
-                rd::<u8>(g(rd::<u32>(d.into(), 0xC) as usize), 0x18)
+                rd::<u8>(g(d.virtually_playing_sound_list().at(0).physical_entity().bits().read() as usize), 0x18)
             } else if (d.virtually_playing_sound_list().at(0).bank_slot().read() as i16) > 0 {
                 rd::<u8>(g(d.virtually_playing_sound_list().at(0).volume().read().to_bits() as usize), 6)
             } else {
@@ -1763,7 +1763,7 @@ impl AePedAudioEntity {
     /// `SetFlags(4, 1)`; then requested.
     #[hook(addr = 0x4E1A40, conv = thiscall, name = "CAEPedAudioEntity::HandlePedSwing", expect = "83 EC 08 53 55")]
     pub fn handle_ped_swing(self, event: u32, anim_sfx: u32, delay: u32) {
-        let ped = rd::<u32>(self.into(), 0x94);
+        let ped = self.ped().bits().read();
         let slot = rd::<u8>(g(ped as usize), 0x718) as i8 as i32;
         let weapon = (slot.wrapping_mul(0x1C) as u32)
             .wrapping_add(ped)
@@ -1803,7 +1803,7 @@ impl AePedAudioEntity {
                 }
             }
         }
-        let p = entity_pos(g(rd::<u32>(self.into(), 0x94) as usize));
+        let p = entity_pos(g(self.ped().bits().read() as usize));
         let vol = ev_vol + offset;
         let snd = self.temp_sound();
         sound_initialise(
@@ -1823,7 +1823,7 @@ impl AePedAudioEntity {
             0x3D23_D70A,
             0,
         );
-        sound_register_with_physical_entity(snd.into(), g(rd::<u32>(self.into(), 0x94) as usize));
+        sound_register_with_physical_entity(snd.into(), g(self.ped().bits().read() as usize));
         if delay != 0 {
             self.temp_sound().speed_variance().write(0.0);
             self.temp_sound().speed().write(0.0);
@@ -1851,7 +1851,7 @@ impl AePedAudioEntity {
                     wr::<u32>(self.into(), off, 0);
                     return;
                 }
-                let ped = rd::<u32>(self.into(), 0x94);
+                let ped = self.ped().bits().read();
                 if ped != 0 {
                     let p = entity_pos(g(ped as usize));
                     sound_set_position(s.ptr().addr() as u32, p[0], p[1], p[2]);
@@ -1859,7 +1859,7 @@ impl AePedAudioEntity {
                 return;
             }
         }
-        if sound == rd::<u32>(self.into(), 0x150) {
+        if sound == self.field_150().bits().read() {
             if pos == -1 {
                 self.field_150().write(None);
             }
@@ -1994,7 +1994,7 @@ impl AeWaterCannonAudioEntity {
     /// original's `push ecx` slot with only its low byte written: `(this & ~0xFF) | on` (reproduced).
     #[hook(addr = 0x5030D0, conv = thiscall, name = "CAEWaterCannonAudioEntity::Service", expect = "51 53 56 8B F1")]
     pub fn service(self) {
-        let cannon: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let cannon: GPtr<u8> = g(self.entity().bits().read() as usize);
         if !self.initialized().read()
             || audio_hardware().is_sound_bank_loaded(0x3B, 0) == 0
             || audio_hardware().is_sound_bank_loaded(0x27, 2) == 0
@@ -2441,7 +2441,7 @@ impl AePedSpeechAudioEntity {
         } else if self.is_playing_speech().read() {
             return NONE;
         }
-        if ped_is_alive(g(rd::<u32>(self.into(), 4) as usize)) as u8 == 0 && pain == 0 {
+        if ped_is_alive(g(self.entity().bits().read() as usize)) as u8 == 0 && pain == 0 {
             return NONE;
         }
         if self.is_global_context_important_for_streaming(ctx) != 0 || force_audible as u8 != 0 || front_end as u8 != 0 {
@@ -2454,11 +2454,11 @@ impl AePedSpeechAudioEntity {
         if self.ped_audio_type().read() == 2 {
             if A_PLAYER_SPEAKING.get() != 0
                 && !self.is_playing_speech().read()
-                && rd::<u32>(self.into(), 4) == GPtr::<u8>::addr(find_player_ped(0)) as u32
+                && self.entity().bits().read() == GPtr::<u8>::addr(find_player_ped(0)) as u32
             {
                 return NONE;
             }
-            if rd::<u32>(self.into(), 4) != GPtr::<u8>::addr(find_player_ped(0)) as u32 {
+            if self.entity().bits().read() != GPtr::<u8>::addr(find_player_ped(0)) as u32 {
                 return NONE;
             }
         }
@@ -2468,7 +2468,7 @@ impl AePedSpeechAudioEntity {
         } else {
             g(0xB6F02C)
         };
-        let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 4) as usize));
+        let ped = Ped::from(g::<u8>(self.entity().bits().read() as usize));
         let m = rd::<u32>(ped.into(), 0x14);
         let pos: GPtr<u8> = if m != 0 {
             g(m as usize + 0x30)
@@ -2505,10 +2505,10 @@ impl AePedSpeechAudioEntity {
         self.is_frontend().write_raw(front_end as u8);
         self.is_forced_audible().write_raw(force_audible as u8);
         self.event_volume().write(vol);
-        let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 4) as usize));
+        let ped = Ped::from(g::<u8>(self.entity().bits().read() as usize));
         if rd::<u32>(ped.into(), 0x58C) != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ae_find_vehicle_of_player();
-            if rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x58C) == v && c != 0x151 {
+            if rd::<u32>(g(self.entity().bits().read() as usize), 0x58C) == v && c != 0x151 {
                 self.is_frontend().write(true);
             }
         }
@@ -2568,18 +2568,18 @@ impl AePedSpeechAudioEntity {
             if back {
                 wr::<u16>(speech_slot(a8 as i16), 0, 4);
             }
-            let ped: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+            let ped: GPtr<u8> = g(self.entity().bits().read() as usize);
             wr::<u16>(self.into(), 0xA8, 0xFFFF);
             self.is_forced_audible().write(false);
             let intel = rd::<u32>(ped, 0x47C);
             if intel != 0 && GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32 != 0 {
-                let intel = rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x47C);
+                let intel = rd::<u32>(g(self.entity().bits().read() as usize), 0x47C);
                 let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32;
                 task_facial_stop_all(g(t as usize));
             }
         } else {
             wr::<u16>(speech_slot(rd::<i16>(self.into(), 0xA8)), 0, 5);
-            let ped = rd::<u32>(self.into(), 4);
+            let ped = self.entity().bits().read();
             let p: GPtr<u8> = g(ped as usize);
             if rd::<u32>(p, 0x46C) & 0x8000 != 0 && rd::<u8>(p, 0x754) == 2 {
                 sound_stop_sound(g(sound as usize));
@@ -2697,7 +2697,7 @@ impl AePedAudioEntity {
     /// requested. The original keeps the volumes in its argument slots.
     #[hook(addr = 0x4E13A0, conv = thiscall, name = "CAEPedAudioEntity::HandleFootstepEvent", expect = "53 8B D9 8B 83 94 00 00 00")]
     pub fn handle_footstep_event(self, event: u32, vol_offset: f32, speed: u32, surface: u32) {
-        let ped0: GPtr<u8> = g(rd::<u32>(self.into(), 0x94) as usize);
+        let ped0: GPtr<u8> = g(self.ped().bits().read() as usize);
         if rd::<u32>(ped0, 0x46C) & 0x200 != 0 {
             return;
         }
@@ -2705,11 +2705,11 @@ impl AePedAudioEntity {
         let r = crate::common::ae_random_int(-3, 3);
         let mut vol = r as f32 + vol;
         let si = || -> GPtr<u8> { g(0xB79538) };
-        let ped_surface = || rd::<u8>(g(rd::<u32>(self.into(), 0x94) as usize), 0xBA) as u32;
+        let ped_surface = || rd::<u8>(g(self.ped().bits().read() as usize), 0xBA) as u32;
         let mut play_pos = 0u32;
         // (slot, sfx) or None for the generic step
         let mut chosen: Option<(u32, u32)> = None;
-        if GPtr::<u8>::addr(find_player_ped(-1)) as u32 == rd::<u32>(self.into(), 0x94) {
+        if GPtr::<u8>::addr(find_player_ped(-1)) as u32 == self.ped().bits().read() {
             if (surface_is_audio_water(si(), surface as u8 as u32) as u32) as u8 != 0
                 || (surface_is_audio_water(si(), ped_surface()) as u32) as u8 != 0
             {
@@ -2764,7 +2764,7 @@ impl AePedAudioEntity {
         let Some((slot, sfx)) = chosen else {
             return;
         };
-        let p = entity_pos(g(rd::<u32>(self.into(), 0x94) as usize));
+        let p = entity_pos(g(self.ped().bits().read() as usize));
         let snd = self.temp_sound();
         sound_initialise(
             snd.into(),
@@ -2783,7 +2783,7 @@ impl AePedAudioEntity {
             0x3D70_D845,
             play_pos,
         );
-        sound_register_with_physical_entity(snd.into(), g(rd::<u32>(self.into(), 0x94) as usize));
+        sound_register_with_physical_entity(snd.into(), g(self.ped().bits().read() as usize));
         sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
     }
 }
@@ -2811,7 +2811,7 @@ impl AeVehicleAudioEntity {
         } else {
             (false, false)
         };
-        if rd::<u8>(g(rd::<u32>(self.into(), 4) as usize), 0x42B) & 0x40 != 0 {
+        if rd::<u8>(g(self.entity().bits().read() as usize), 0x42B) & 0x40 != 0 {
             smoke = false;
             fire = true;
         }
@@ -2837,7 +2837,7 @@ impl AeVehicleAudioEntity {
             vehicle_stop_engine_sound(self.into(), 0x130);
         }
         if fire && rd::<u8>(veh, 0x428) & 0x10 != 0 {
-            let flag = rd::<u8>(g(rd::<u32>(self.into(), 4) as usize), 0x42B) & 0x40 != 0;
+            let flag = rd::<u8>(g(self.entity().bits().read() as usize), 0x42B) & 0x40 != 0;
             let mut vol = UNKNOWN_B6BAA8.get() * ratio + MINUS_TWENTY_FOUR_8CC00C.get();
             let mut spd = UNKNOWN_B6BAAC.get() * ratio + ZERO_POINT_NINE_8CC014.get();
             if flag {
@@ -2902,7 +2902,7 @@ impl AeVehicleAudioEntity {
         let mut ratio = 0.0f32;
         if rd::<u8>(veh, 0x428) & 0x10 != 0 {
             ratio = vehicle_speed_ratio(params);
-            if rd::<u8>(g(rd::<u32>(self.into(), 4) as usize), 0x36) & 0xF8 == 0x20 {
+            if rd::<u8>(g(self.entity().bits().read() as usize), 0x36) & 0xF8 == 0x20 {
                 ratio = 0.0;
             }
             let ds = self.state().read() as i8 as i32 as u32;
@@ -2954,7 +2954,7 @@ impl AeVehicleAudioEntity {
             3 => Some(0x8CBEF4usize),
             _ => return,
         };
-        let p = entity_pos(g(rd::<u32>(self.into(), 4) as usize));
+        let p = entity_pos(g(self.entity().bits().read() as usize));
         let snd = self.temp_sound();
         sound_initialise(
             snd.into(),
@@ -3016,7 +3016,7 @@ impl AeWeaponAudioEntity {
         let s = AeSound::from(g::<u8>(sound as usize));
         if p < 0 {
             if p == -1 {
-                if sound == rd::<u32>(self.into(), 0x9C) {
+                if sound == self.flame_thrower_idle_gas_loop_sound().bits().read() {
                     self.flame_thrower_idle_gas_loop_sound().write(None);
                 } else if (s.event().read() as u32) == 8 && self.mini_gun_state().read() == 2 {
                     self.mini_gun_state().write(3);
@@ -3080,7 +3080,7 @@ impl AeWeaponAudioEntity {
             }
             5 => {
                 if expired(0x90, 300) {
-                    self.play_mini_gun_stop_sound(rd::<u32>(s.into(), 8));
+                    self.play_mini_gun_stop_sound(s.physical_entity().bits().read());
                 }
                 let st = self.mini_gun_state().read();
                 if st != 0 && st != 1 {
@@ -3090,7 +3090,7 @@ impl AeWeaponAudioEntity {
             }
             6 => {
                 if expired(0x90, 300) {
-                    self.play_mini_gun_stop_sound(rd::<u32>(s.into(), 8));
+                    self.play_mini_gun_stop_sound(s.physical_entity().bits().read());
                 }
                 if self.mini_gun_state().read() != 1 {
                     sound_stop_and_forget(s.into());
@@ -3127,7 +3127,7 @@ impl AeWeaponAudioEntity {
                 1 => {
                     fade_up(0x1C, gf(0x858B10), gf(0x858624));
                     if expired(0x94, 300) {
-                        self.play_chainsaw_stop_sound(rd::<u32>(s.into(), 8));
+                        self.play_chainsaw_stop_sound(s.physical_entity().bits().read());
                     }
                 }
                 _ => sound_stop_and_forget(s.into()),
@@ -3164,7 +3164,7 @@ impl AeDoorAudioEntity {
         // the original's `CAESound` local (entry ESP - 0x80) is uninitialised: its stack residue (`peek`)
         let mut buf = crate::port3_lead::stack_local::<0x1D>(0x4DC6D0, -0x80);
         let snd = AeSound::from(GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>());
-        wr::<u32>(snd.into(), 8, 0);
+        snd.physical_entity().clear();
         if audio_hardware().is_sound_bank_loaded(0x33, 0x1F) == 0 {
             audio_hardware().load_sound_bank(0x33, 0x1F);
         } else {
@@ -3217,7 +3217,7 @@ impl AeFireAudioEntity {
         // the original's `CAESound` local (entry ESP - 0x80) is uninitialised: its stack residue (`peek`)
         let mut buf = crate::port3_lead::stack_local::<0x1D>(0x4DD0D0, -0x80);
         let snd = AeSound::from(GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>());
-        wr::<u32>(snd.into(), 8, 0);
+        snd.physical_entity().clear();
         let v = ((SN_LAST_FIRE_FREQUENCY_INDEX.get() as i8 as i32 + 1) % 5) as i8;
         let me = self.ptr().addr() as u32;
         SN_LAST_FIRE_FREQUENCY_INDEX.set(v as u8);
@@ -3242,7 +3242,7 @@ impl AeFireAudioEntity {
             0,
         );
         let r = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0x7C, r);
+        self.sound_left().bits().write(r);
         if audio_hardware().is_sound_bank_loaded(0x8A, 0x13) != 0 {
             let speed2 = g::<f32>(speed_at).read() * g::<f32>(0x858CC8).read();
             let vol2 = vol - g::<f32>(0x85F100).read();
@@ -3480,10 +3480,10 @@ impl AePedSpeechAudioEntity {
         self.is_frontend().write_raw(front_end as u8);
         self.is_forced_audible().write_raw(force_audible as u8);
         self.event_volume().write(event_volume(0x35));
-        let ped = Ped::from(g::<u8>(rd::<u32>(self.into(), 4) as usize));
-        if rd::<u32>(ped.into(), 0x58C) != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
+        let ped = Ped::from(g::<u8>(self.entity().bits().read() as usize));
+        if ped.vehicle().bits().read() != 0 && ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ae_find_vehicle_of_player();
-            if rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x58C) == v {
+            if rd::<u32>(g(self.entity().bits().read() as usize), 0x58C) == v {
                 self.is_frontend().write(true);
             }
         }
@@ -3539,8 +3539,8 @@ impl AePedSpeechAudioEntity {
         // the original's `CAESound` local (entry ESP - 0x80) is uninitialised: its stack residue (`peek`)
         let mut buf = crate::port3_lead::stack_local::<0x1D>(0x4E5CD0, -0x80);
         let snd = AeSound::from(GPtr::from_raw(buf.as_mut_ptr()).cast::<u8>());
-        wr::<u32>(snd.into(), 8, 0);
-        let ent = rd::<u32>(self.into(), 4);
+        snd.physical_entity().clear();
+        let ent = self.entity().bits().read();
         if ent != 0 {
             let pos = entity_pos(g(ent as usize));
             let slot = rd::<u16>(self.into(), 0xA8).wrapping_add(0x14) as u32;
@@ -3595,13 +3595,13 @@ impl AePedSpeechAudioEntity {
                 snd.volume().write(f32::from_bits(UNKNOWN_8C80EC.get()));
             }
             let r = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-            wr::<u32>(self.into(), 0xA0, r);
+            self.sound().bits().write(r);
             if r != 0 {
                 wr::<u32>(speech_slot(rd::<i16>(self.into(), 0xA8)), 8, r);
                 wr::<u16>(speech_slot(rd::<i16>(self.into(), 0xA8)), 0, 5);
                 let c = self.last_g_ctx().read();
                 if c != 0x152 && c != 0x151 {
-                    let intel = rd::<u32>(g(rd::<u32>(self.into(), 4) as usize), 0x47C);
+                    let intel = rd::<u32>(g(self.entity().bits().read() as usize), 0x47C);
                     let t = GPtr::<u8>::addr(task_manager_get_task_secondary(g::<u8>(intel as usize + 4).into(), 3).into()) as u32;
                     task_facial_set_request(GPtr::<u8>::addr(g(t as usize)) as u32, 7, 0xAF0, 0xFFFF_FFFF, 0);
                 }
@@ -3860,7 +3860,7 @@ impl AeWeaponAudioEntity {
     /// 0x9E volume, 0.66, 1.0, 1.0, 0, flags 0x84, 0, 0), registered with the physical, requested -> +0x9C.
     #[hook(addr = 0x503870, conv = thiscall, name = "CAEWeaponAudioEntity::PlayFlameThrowerIdleGasLoop", expect = "53 56 57 8B F9")]
     pub fn play_flame_thrower_idle_gas_loop(self, physical: u32) {
-        if rd::<u32>(self.into(), 0x9C) != 0 {
+        if self.flame_thrower_idle_gas_loop_sound().is_some() {
             return;
         }
         let phys: GPtr<u8> = g(physical as usize);
@@ -3886,7 +3886,7 @@ impl AeWeaponAudioEntity {
         );
         sound_register_with_physical_entity(snd.into(), phys);
         let r = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0x9C, r);
+        self.flame_thrower_idle_gas_loop_sound().bits().write(r);
     }
 
     /// No physical or bank 0x24 not in slot 0x28 -> chainsaw state +0x80 = 4. Otherwise, unless the state

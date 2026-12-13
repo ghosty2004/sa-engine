@@ -16,6 +16,7 @@ use sa_math::x87::{Cmp, X87};
 
 use crate::common::{g, rd, wr, x};
 use crate::ik::{get_anim_hierarchy_from_skin_clump, rp_hanim_id_get_index, rw_v3d_length};
+use sa_core::views::Entity;
 
 sa_core::globals! {
     list GLOBALS;
@@ -415,7 +416,8 @@ pub fn attach_object_to_bone(attachment: GPtr<u8>, object: GPtr<u8>, bone: i32) 
 /// matrix pointer area) as the original loads it.
 #[hook(addr = 0x5B0480, conv = cdecl, name = "CCutsceneMgr::AttachObjectToFrame", expect = "8B 4C 24 0C 8B 44 24 08")]
 pub fn attach_object_to_frame(attachment: GPtr<u8>, object: GPtr<u8>, frame: GPtr<u8>) {
-    let f = rp_anim_blend_clump_find_frame(rd::<GPtr<u8>>(object, 0x18), frame);
+    let entity = Entity::from(object);
+    let f = rp_anim_blend_clump_find_frame(entity.rw_object().read(), frame);
     let v = rd::<u32>(f, 0x10);
     wr::<u32>(attachment, 0x180, 0);
     wr::<u32>(attachment, 0x17C, v);
@@ -425,7 +427,8 @@ pub fn attach_object_to_frame(attachment: GPtr<u8>, object: GPtr<u8>, frame: GPt
 /// 0`, `+0x17C = object's RW object's parent (+4)`.
 #[hook(addr = 0x5B04B0, conv = cdecl, name = "CCutsceneMgr::AttachObjectToParent", expect = "8B 44 24 08 8B 48 18")]
 pub fn attach_object_to_parent(attachment: GPtr<u8>, object: GPtr<u8>) {
-    let v = rd::<u32>(rd::<GPtr<u8>>(object, 0x18), 4);
+    let entity = Entity::from(object);
+    let v = rd::<u32>(entity.rw_object().read(), 4);
     wr::<u32>(attachment, 0x180, 0);
     wr::<u32>(attachment, 0x17C, v);
 }

@@ -262,8 +262,8 @@ impl EventHandler {
                     wt as u32,
                     event_damage.anim_group().read(),
                     event_damage.anim_id().read(),
-                    f32::from_bits(rd::<u32>(ev, 0x30)),
-                    f32::from_bits(rd::<u32>(ev, 0x34)),
+                    f32::from_bits(event_damage.anim_blend().bits().read()),
+                    f32::from_bits(event_damage.anim_speed().bits().read()),
                     stealth as u8,
                     (falling[0]) as u8,
                     dir[0],
@@ -347,7 +347,7 @@ fn death_anim_from_simplest(ped: Ped, ev: GPtr<u8>, t: GPtr<u8>) {
         return;
     }
     let pick_by_flags = || {
-        if clump_get_first_association_flags(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x800).is_null() {
+        if clump_get_first_association_flags(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x800).is_null() {
             0x24
         } else {
             0x27
@@ -504,11 +504,11 @@ impl EventHandler {
                 return false;
             }
             let aid = rd::<i32>(ev, 0x2C);
-            let clump = rd::<u32>(ped.ptr(), 0x18);
+            let clump = ped.rw_object().bits().read();
             if (0x1C..=0x1F).contains(&aid) {
                 let mut a = clump_get_association(GPtr::from_addr(clump as usize), aid as u32);
                 if a.is_null() {
-                    a = anim_add_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(ev, 0x28), rd::<u32>(ev, 0x2C));
+                    a = anim_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(ev, 0x28), rd::<u32>(ev, 0x2C));
                 }
                 wr::<u32>(a, 0x18, 0);
                 wr::<u32>(a, 0x1C, rd::<u32>(ev, 0x30));
@@ -869,17 +869,17 @@ impl EventHandlerHistory {
             if !s.is_null() {
                 v_delete(s.into(), 1);
             }
-            wr::<u32>(self.ptr(), 0xC, 0);
+            self.stored_event_active().clear();
             let t = self.current_temp_event().get();
             if !t.is_null() {
                 v_delete(t.into(), 1);
             }
-            wr::<u32>(self.ptr(), 8, 0);
+            self.current_temp_event().clear();
             return;
         }
         if !self.current_non_temp_event().get().is_null() {
             self.store_active_event();
-            wr::<u32>(self.ptr(), 4, 0);
+            self.current_non_temp_event().clear();
         }
         let t = self.current_temp_event().get();
         if !t.is_null() {
@@ -897,12 +897,12 @@ impl EventHandlerHistory {
         if !t.is_null() {
             v_delete(t.into(), 1);
         }
-        wr::<u32>(self.ptr(), 8, 0);
+        self.current_temp_event().clear();
         let n = self.current_non_temp_event().get();
         if !n.is_null() {
             v_delete(n.into(), 1);
         }
-        wr::<u32>(self.ptr(), 4, 0);
+        self.current_non_temp_event().clear();
     }
 
     /// `CEventHandlerHistory::TakesPriorityOverCurrentEvent(const CEvent&)` (0x4BC580, `ret 4`): with a non-temp
@@ -940,16 +940,16 @@ impl EventHandler {
         if !s.is_null() {
             v_delete(s.into(), 1);
         }
-        wr::<u32>(self.ptr(), 0xC, 0);
+        self.history().current_temp_event().clear();
         let t = self.history().current_non_temp_event().get();
         if !t.is_null() {
             v_delete(t.into(), 1);
         }
-        wr::<u32>(self.ptr(), 8, 0);
+        self.history().current_non_temp_event().clear();
         let r = self.history().stored_event_active().get();
         if !r.is_null() {
             v_delete(r.into(), 1);
-            wr::<u32>(self.ptr(), 0x10, 0);
+            self.history().stored_event_active().clear();
         }
     }
 }
@@ -1108,7 +1108,7 @@ impl EventHandler {
                 if clear {
                     wr::<u32>(h, 0, 0);
                 }
-                if rd::<u32>(self.ptr(), 0x24) != 0 {
+                if self.event_response_task().is_some() {
                     EventHandlerHistory::from(h).record_current_event_port(self.ped().read().into(), ev);
                 }
                 self.set_event_response_task(ev);

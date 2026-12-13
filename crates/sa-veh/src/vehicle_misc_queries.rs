@@ -77,16 +77,16 @@ impl Automobile {
         }
         let model = self.model_index().read() as i16;
         let k = |bits: u32| xi(i32::from(v)).fmul_m(f32::from_bits(bits));
-        if model == 0x196 && rd::<u32>(self.ptr(), 0x6A0) != 0 {
+        if model == 0x196 && self.car_nodes().at(22).is_some() {
             return k(0x3951_B717);
         }
         if model == 0x1BB {
             return k(0xB8D1_B717);
         }
-        if model == 0x1E6 && rd::<u32>(self.ptr(), 0x698) != 0 {
+        if model == 0x1E6 && self.car_nodes().at(20).is_some() {
             return k(0x3951_B717);
         }
-        if model == 0x250 && rd::<u32>(self.ptr(), 0x6A8) != 0 {
+        if model == 0x250 && self.car_nodes().at(24).is_some() {
             return k(0x391D_4952);
         }
         if model == 0x212 {

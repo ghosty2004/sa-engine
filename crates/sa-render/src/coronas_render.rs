@@ -110,7 +110,7 @@ pub fn render_reflections() {
         let e = Entity::from(rd::<GPtr<u8>>(c, 0x38));
         // [esp+0x20]
         let mut pos = if !e.is_null() {
-            if rd::<u32>(e.into(), 0x14) == 0 {
+            if !e.matrix().is_some() {
                 placeable_allocate_matrix(e.into());
                 simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
             }
@@ -493,10 +493,10 @@ pub fn coronas_render() {
         if ent.is_null() {
             p = [rd::<u32>(c, 0), rd::<u32>(c, 4), rd::<u32>(c, 8)];
         } else {
-            let m = if rd::<u8>(ent.into(), 0x36) & 7 == 2 && rd::<u32>(ent.into(), 0x594) == 9 {
+            let m = if ent.info().kind().get() == 2 && rd::<u32>(ent.into(), 0x594) == 9 {
                 ent.ptr().byte_add(0x5CC)
             } else {
-                if rd::<u32>(ent.into(), 0x14) == 0 {
+                if !ent.matrix().is_some() {
                     cr_allocate_matrix(ent.into());
                     cr_update_matrix(ent.ptr().byte_add(4), ent.matrix().get().into());
                 }

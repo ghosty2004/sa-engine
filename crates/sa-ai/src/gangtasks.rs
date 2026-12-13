@@ -525,15 +525,15 @@ impl TaskComplexGangFollower {
         self.dword44().write(0);
         self.byte48().write(0);
         self.byte49().write(0);
-        wr::<u32>(self.ptr(), 0xC, group);
+        self.ped_group().bits().write(group);
         self.byte3_c().write(b as u8);
-        wr::<u32>(self.ptr(), 0x2C, vx);
-        wr::<u32>(self.ptr(), 0x30, vy);
-        wr::<u32>(self.ptr(), 0x34, vz);
-        wr::<u32>(self.ptr(), 0x20, vx);
-        wr::<u32>(self.ptr(), 0x24, vy);
-        wr::<u32>(self.ptr(), 0x28, vz);
-        wr::<u32>(self.ptr(), 0x38, f);
+        self.dword2_c().x().bits().write(vx);
+        self.dword2_c().y().bits().write(vy);
+        self.dword2_c().z().bits().write(vz);
+        self.dword20().x().bits().write(vx);
+        self.dword20().y().bits().write(vy);
+        self.dword20().z().bits().write(vz);
+        self.dword38().bits().write(f);
         let fl = self.flags().read() | 0x14;
         let leader_ref = self.leader().ptr();
         wr::<GPtr<u8>>(leader_ref, 0, leader);
@@ -541,9 +541,9 @@ impl TaskComplexGangFollower {
         if !leader.is_null() {
             entity_register_reference(leader.into(), leader_ref);
             let p = ent_pos(rd::<GPtr<u8>>(leader_ref, 0));
-            wr::<u32>(self.ptr(), 0x14, rd::<u32>(p, 0));
-            wr::<u32>(self.ptr(), 0x18, rd::<u32>(p, 4));
-            wr::<u32>(self.ptr(), 0x1C, rd::<u32>(p, 8));
+            self.ped_posn().x().bits().write(rd::<u32>(p, 0));
+            self.ped_posn().y().bits().write(rd::<u32>(p, 4));
+            self.ped_posn().z().bits().write(rd::<u32>(p, 8));
         }
         self.flags().write(self.flags().read() & 0xFC);
         let player = world_find_player_ped(0);
@@ -566,7 +566,7 @@ impl TaskComplexGangFollower {
     pub fn calculate_offset_position(self, out: GPtr<u8>) {
         let task_complex_gang_follower = TaskComplexGangFollower::from(out);
         let leader = self.leader().get().ptr();
-        let ms = rd::<i32>(leader, 0x534);
+        let ms = Ped::from(leader).move_state().read();
         let running = ms == 4 || ms == 6 || ms == 7;
         if running {
             let idx = u32::from(self.byte3_c().read());
@@ -574,7 +574,7 @@ impl TaskComplexGangFollower {
             let oy = g::<u32>(idx.wrapping_mul(8).wrapping_add(0xC1972C) as usize).read();
             let mut v = [ox, oy, 0u32];
             let vp: GPtr<u8> = GPtr::from_raw(&mut v as *mut [u32; 3]).cast();
-            vector_from_multiply_3x3(self.dword20().ptr(), rd::<GPtr<u8>>(leader, 0x14), vp);
+            vector_from_multiply_3x3(self.dword20().ptr(), GPtr::<u8>::from(Ped::from(leader).matrix().read()), vp);
             self.flags().write(self.flags().read() & 0xEF);
         } else {
             let p = ent_pos(leader);
@@ -585,22 +585,22 @@ impl TaskComplexGangFollower {
             let far = !sum.fcom(x(c(0x86F838))).test_any(0x41);
             if far || self.flags().read() & 0x10 == 0 {
                 let p = ent_pos(leader);
-                wr::<u32>(self.ptr(), 0x14, rd::<u32>(p, 0));
-                wr::<u32>(self.ptr(), 0x18, rd::<u32>(p, 4));
+                self.ped_posn().x().bits().write(rd::<u32>(p, 0));
+                self.ped_posn().y().bits().write(rd::<u32>(p, 4));
                 let z = rd::<u32>(p, 8);
                 let idx = u32::from(self.byte3_c().read());
-                wr::<u32>(self.ptr(), 0x1C, z);
+                self.ped_posn().z().bits().write(z);
                 let ox = g::<u32>(idx.wrapping_mul(8).wrapping_add(0xC196E8) as usize).read();
                 let oy = g::<u32>(idx.wrapping_mul(8).wrapping_add(0xC196EC) as usize).read();
-                wr::<u32>(self.ptr(), 0x20, ox);
-                wr::<u32>(self.ptr(), 0x24, oy);
-                wr::<u32>(self.ptr(), 0x28, 0);
+                self.dword20().x().bits().write(ox);
+                self.dword20().y().bits().write(oy);
+                self.dword20().z().write(0.0);
                 self.flags().write(self.flags().read() | 0x10);
             }
         }
-        task_complex_gang_follower.vtable().write(rd::<u32>(self.ptr(), 0x20));
-        wr::<u32>(out, 4, rd::<u32>(self.ptr(), 0x24));
-        wr::<u32>(out, 8, rd::<u32>(self.ptr(), 0x28));
+        task_complex_gang_follower.vtable().write(self.dword20().x().bits().read());
+        task_complex_gang_follower.parent().bits().write(self.dword20().y().bits().read());
+        task_complex_gang_follower.sub_task().bits().write(self.dword20().z().bits().read());
     }
 
     /// `CTaskComplexGangFollower::CreateFirstSubTask(CPed*)` (0x666160, `ret 4`). No leader: ped +0x478 bit 16 cleared,
@@ -619,7 +619,7 @@ impl TaskComplexGangFollower {
         let in_veh = (ped.ped_flags().read().bits() >> 8) & 1 != 0;
         if in_veh {
             let v = ped.vehicle().get().ptr();
-            if !v.is_null() && rd::<GPtr<u8>>(leader, 0x58C) == v {
+            if !v.is_null() && GPtr::<u8>::from(Ped::from(leader).vehicle().read()) == v {
                 let mem = task_new(0x60);
                 if mem.is_null() {
                     return GPtr::NULL;
@@ -657,9 +657,9 @@ impl TaskComplexGangFollower {
                 )
             };
             let (ox, oy, oz) = (
-                rd::<u32>(self.ptr(), 0x20),
-                rd::<u32>(self.ptr(), 0x24),
-                rd::<u32>(self.ptr(), 0x28),
+                self.dword20().x().bits().read(),
+                self.dword20().y().bits().read(),
+                self.dword20().z().bits().read(),
             );
             wr::<u32>(t, 0x44, ox);
             wr::<u32>(t, 0x48, oy);
@@ -701,13 +701,13 @@ impl TaskComplexPartner {
         task_complex_ctor(self.ptr().addr() as u32);
         self.lead_speaker().write_raw(lead as u8);
         self.make_ped_always_face_partner().write_raw(face as u8);
-        wr::<u32>(self.ptr(), 0x3C, dist);
+        self.distance_multiplier().bits().write(dist);
         self.update_direction_count().write((upd as u8) as i8);
-        wr::<u32>(self.ptr(), 0x40, vx);
-        wr::<u32>(self.ptr(), 0x44, vy);
+        self.point().x().bits().write(vx);
+        self.point().y().bits().write(vy);
         self.vtable().write(0x870664);
         self.partner().write(partner.into());
-        wr::<u32>(self.ptr(), 0x48, vz);
+        self.point().z().bits().write(vz);
         self.partner_state().write(1);
         self.task_completed().write(false);
         self.first_to_target_flag().write(-1);
@@ -829,7 +829,7 @@ impl TaskComplexBeInCouple {
         if mem.is_null() {
             return GPtr::NULL;
         }
-        walk_alongside_ped_ctor(mem, self.partner().get().ptr(), rd::<u32>(self.ptr(), 0x18))
+        walk_alongside_ped_ctor(mem, self.partner().get().ptr(), self.give_up_dist().bits().read())
     }
 }
 

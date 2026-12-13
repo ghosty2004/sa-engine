@@ -19,6 +19,7 @@ use sa_core::mem::GPtr;
 use crate::bindings::{set_component_rotation, automobile_process_suspension, is_playback_going_on_for_car, process_car_wheel_pair};
 use sa_world::views::Vehicle;
 use crate::views::Trailer;
+use sa_core::views::Vector;
 orig! {
     pub(crate) fn automobile_pre_render(v: GPtr<u8>) = thiscall 0x6AAB50 => unported;
     pub(crate) fn automobile_process_ai(v: GPtr<u8>, flags: GPtr<u8>) -> u8 = thiscall 0x6B4800 => unported;
@@ -35,7 +36,7 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     let r = automobile_process_ai(this, flags);
     let status = trailer.info().status().get();
     if status == 4 {
-        if !le_or_nan(x(trailer.trailer_towed_ratio().read()), x(gf(0x85_8B8C))) || rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
+        if !le_or_nan(x(trailer.trailer_towed_ratio().read()), x(gf(0x85_8B8C))) || trailer.trailer_towed_ratio().bits().read() == 0xC47A_0000 {
             scan_for_tow_link_o(this);
         }
         return r;
@@ -44,7 +45,7 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
     if status != 0xA || tractor.is_null() {
         return r;
     }
-    if rd::<u32>(this, 0x9EC) != 0xC47A_0000 {
+    if trailer.trailer_towed_ratio().bits().read() != 0xC47A_0000 {
         wr(this, 0x4A0, x(Vehicle::from(tractor).brake_pedal().read()).to_f32());
         return r;
     }
@@ -64,7 +65,7 @@ pub fn trailer_process_ai(this: GPtr<u8>, flags: GPtr<u8>) -> u8 {
        route = "L2", hazards = "heap-writes")]
 pub fn scan_for_tow_link(this: GPtr<u8>) {
     let trailer = Trailer::from(this);
-    if rd::<u32>(this, 0x4C4) != 0 || is_playback_going_on_for_car(this) != 0 || trailer.model_index().read() == 0x262 {
+    if trailer.towing_vehicle().bits().read() != 0 || is_playback_going_on_for_car(this) != 0 || trailer.model_index().read() == 0x262 {
         return;
     }
     let mut hitch = [0f32; 3];
@@ -99,6 +100,7 @@ pub fn scan_for_tow_link(this: GPtr<u8>) {
 #[hook(addr = 0x6CEEA0, conv = thiscall, name = "CTrailer::GetTowHitchPos", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00",
        route = "L2", hazards = "none")]
 pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tractor: GPtr<u8>) -> u8 {
+    let vector = Vector::from(out);
     let vehicle = Vehicle::from(tractor);
     let trailer = Trailer::from(this);
     let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * trailer.model_index().read() as i16 as usize).read();
@@ -115,7 +117,7 @@ pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tra
         if always as u8 == 0 {
             return 0;
         }
-        wr::<u32>(out, 0, 0);
+        vector.x().write(0.0);
         wr(out, 4, x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x10)).fadd_m(gf(0x85_8624)).to_f32());
         wr(out, 8, x(gf(0x85_8B8C)).fsub_m(trailer.front_height_above_road().read()).to_f32());
     }
@@ -142,7 +144,7 @@ fn down(this: GPtr<u8>) -> [f32; 3] {
 pub fn trailer_process_suspension(this: GPtr<u8>) {
     let trailer = Trailer::from(this);
     automobile_process_suspension(this);
-    if rd::<u32>(this, 0x9EC) == 0xC47A_0000 {
+    if trailer.trailer_towed_ratio().bits().read() == 0xC47A_0000 {
         return;
     }
     let mut impulse = [0f32; 2];
@@ -247,7 +249,7 @@ pub fn trailer_pre_render(this: GPtr<u8>) {
             let t = sd.fadd_m(rd::<f32>(l, 0x88)).fmul(vr).fsub(x(gf(0x85_8624)).fsub(vr).fmul_m(trailer.front_height_above_road().read()));
             let mut z = t.to_f32().to_bits();
             if !le_or_nan(t, x(trailer.height().read())) {
-                z = rd::<u32>(this, 0x9E8);
+                z = trailer.height().bits().read();
             }
             matrix_set_translate(mp, px, py, f32::from_bits(z));
             matrix_update_rw(mp);

@@ -10,6 +10,7 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use sa_core::views::Vector;
 use crate::views::TaskSimpleHoldEntity;
+use sa_anim::views::PedIkFlags;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -182,7 +183,7 @@ impl TaskSimpleStandStill {
                     }
                 };
                 if !ducked {
-                    anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, self.blend_data().read());
+                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, self.blend_data().read());
                 }
                 let pd = ped.player_data().read();
                 if !pd.is_null() {
@@ -194,7 +195,7 @@ impl TaskSimpleStandStill {
             ped_set_move_state(ped.into(), 1);
         }
         if self.use_anim_idle_stance().read_raw() != 0 {
-            let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 3);
+            let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 3);
             if !a.is_null() && !x(rd::<f32>(a, 0x18)).fcom(gf(0x862CD0)).test_any(0x41) {
                 return 1;
             }
@@ -358,15 +359,16 @@ impl TaskSimpleGoToPoint {
     /// 0x20 (the quadrant bits and the IK bit cleared, "new target" set).
     #[hook(addr = 0x645700, conv = thiscall, name = "CTaskSimpleGoToPoint::UpdatePoint", expect = "8A 44 24 0C 84 C0")]
     pub fn update_point(self, target: GPtr<u8>, radius: f32, force: u8) {
+        let vector = Vector::from(target);
         if force == 0
             && vector_ne(self.ptr().byte_add(0xC), target) == 0
             && !x(self.radius().read()).fcom(x(radius)).test_parity(0x44)
         {
             return;
         }
-        self.target_point().x().write(f32::from_bits(rd::<u32>(target, 0)));
-        self.target_point().y().write(f32::from_bits(rd::<u32>(target, 4)));
-        self.target_point().z().write(f32::from_bits(rd::<u32>(target, 8)));
+        self.target_point().x().write(f32::from_bits(vector.x().bits().read()));
+        self.target_point().y().write(f32::from_bits(vector.y().bits().read()));
+        self.target_point().z().write(f32::from_bits(vector.z().bits().read()));
         let b = self.go_to_flags().read().bits();
         self.radius().write(radius);
         self.go_to_flags().write(TaskSimpleGoToFlags::from_bits_retain((b & 0xF0) | 0x20));
@@ -494,7 +496,7 @@ impl TaskSimpleGoToPoint {
     /// flag byte in its own argument slot (Rust locals here).
     #[hook(addr = 0x66D710, conv = thiscall, name = "CTaskSimpleGoToPoint::ProcessPed", expect = "83 EC 28 53 56 8B 74 24 34")]
     pub fn process_ped(self, ped: Ped) -> u8 {
-        wr::<u32>(ped.ptr(), 0x528, rd::<u32>(ped.ptr(), 0x528) | 8);
+        ped.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
         if goto_has_circled_target(self.into(), ped.into()) != 0 {
             let f = self.go_to_point_flags().read().bits();
             if f & 0x10 == 0 {
@@ -687,9 +689,9 @@ impl TaskComplexGoToPointAndStandStill {
                 return;
             }
         }
-        self.target_point().x().write(f32::from_bits(rd::<u32>(target, 0)));
-        self.target_point().y().write(f32::from_bits(rd::<u32>(target, 4)));
-        self.target_point().z().write(f32::from_bits(rd::<u32>(target, 8)));
+        self.target_point().x().write(f32::from_bits(vector.x().bits().read()));
+        self.target_point().y().write(f32::from_bits(vector.y().bits().read()));
+        self.target_point().z().write(f32::from_bits(vector.z().bits().read()));
         self.radius().write(f32::from_bits(radius));
         let b = self.flags_24().read().bits();
         self.move_state_radius().write(f32::from_bits(ms_radius));
@@ -788,7 +790,7 @@ impl TaskComplexGoToPointAndStandStill {
             }
             0x2C0 => {
                 let t = task_new(0x34);
-                if t.is_null() { GPtr::NULL } else { leave_car_ctor(t, GPtr::from_addr(rd::<u32>(ped.ptr(), 0x58C) as usize), 0, 0, 1, 0) }
+                if t.is_null() { GPtr::NULL } else { leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0) }
             }
             0x384 => {
                 let t = task_new(0x30);
@@ -924,7 +926,7 @@ impl TaskComplexTurnToFaceEntityOrCoord {
             return GPtr::NULL;
         }
         if ent {
-            turn_ctor_entity(t, GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), self.change_rate_mult().read().to_bits(), self.max_heading().read().to_bits())
+            turn_ctor_entity(t, GPtr::from_addr(self.entity_to_face().bits().read() as usize), self.change_rate_mult().read().to_bits(), self.max_heading().read().to_bits())
         } else {
             turn_ctor_coords(t, self.ptr().byte_add(0x14), self.change_rate_mult().read().to_bits(), self.max_heading().read().to_bits())
         }
@@ -935,7 +937,7 @@ impl TaskComplexTurnToFaceEntityOrCoord {
     /// tolerance +0x24)` (pool slot 0x18: +0x14 bit 0 cleared, vtable 0x86FD74).
     #[hook(addr = 0x670850, conv = thiscall, name = "CTaskComplexTurnToFaceEntityOrCoord::CreateFirstSubTask", expect = "64 A1 00 00 00 00")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        if self.face_entity().read_raw() != 0 && rd::<u32>(self.ptr(), 0xC) == 0 {
+        if self.face_entity().read_raw() != 0 && !self.entity_to_face().is_some() {
             return GPtr::NULL;
         }
         let h = f32_of(self.compute_target_heading(ped));
@@ -962,7 +964,7 @@ impl TaskComplexTurnToFaceEntityOrCoord {
         if self.face_entity().read_raw() == 0 {
             return self.sub_task().read().into();
         }
-        let h = if rd::<u32>(self.ptr(), 0xC) != 0 {
+        let h = if self.entity_to_face().is_some() {
             self.compute_target_heading(ped)
         } else {
             x(ped.current_rotation().read())
@@ -1008,7 +1010,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
         }
         0x32A => {
             let t = alloc(0x14);
-            if t.is_null() { GPtr::NULL } else { car_wait_for_door_ctor(t, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), task_complex_go_to_car_door_and_stand_still.target_door().read() as u32, 0) }
+            if t.is_null() { GPtr::NULL } else { car_wait_for_door_ctor(t, GPtr::from_addr(task_complex_go_to_car_door_and_stand_still.vehicle().bits().read() as usize), task_complex_go_to_car_door_and_stand_still.target_door().read() as u32, 0) }
         }
         0x33C => {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 8));
@@ -1017,7 +1019,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
                 return GPtr::NULL;
             }
             let ms = task_complex_go_to_car_door_and_stand_still.move_state().read() as u32;
-            car_go_near_door_ctor(t, rd::<u32>(this, 0xC), task_complex_go_to_car_door_and_stand_still.target_door().read() as u32, this.byte_add(0x38), ms)
+            car_go_near_door_ctor(t, task_complex_go_to_car_door_and_stand_still.vehicle().bits().read(), task_complex_go_to_car_door_and_stand_still.target_door().read() as u32, this.byte_add(0x38), ms)
         }
         0x384 => {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 8));
@@ -1025,7 +1027,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let r = rd::<u32>(this, 0x18);
+            let r = task_complex_go_to_car_door_and_stand_still.target_radius().bits().read();
             goto_point_ctor_call(t, task_complex_go_to_car_door_and_stand_still.move_state().read() as u32, this.byte_add(0x38), r, 1, 0)
         }
         0x389 => {
@@ -1034,7 +1036,7 @@ pub fn car_door_create_sub_task_port(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<
                 return GPtr::NULL;
             }
             let (k2, k1) = (g::<u32>(0x86FC9C).read(), g::<u32>(0x86FC98).read());
-            let route = rd::<u32>(this, 0x4C);
+            let route = task_complex_go_to_car_door_and_stand_still.route_to_door().bits().read();
             follow_point_route_ctor(t, task_complex_go_to_car_door_and_stand_still.move_state().read() as u32, GPtr::from_addr(route as usize), 0, k1, k2, 0, 0, 0)
         }
         _ => GPtr::NULL,
@@ -1079,7 +1081,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
             }
             0x389 => {
                 let mut o = [0u32; 3];
-                let r = get_position_to_open_car_door(buf(&mut o), GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), (self.target_door().read() as u32) as i32);
+                let r = get_position_to_open_car_door(buf(&mut o), GPtr::from_addr(self.vehicle().bits().read() as usize), (self.target_door().read() as u32) as i32);
                 self.target_pt().x().write(f32::from_bits(rd::<u32>(r, 0)));
                 self.target_pt().y().write(f32::from_bits(rd::<u32>(r, 4)));
                 self.target_pt().z().write(f32::from_bits(rd::<u32>(r, 8)));
@@ -1108,7 +1110,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
 
     /// A blocked path to the target door computes a route (0x389), else `open` follows.
     fn car_door_route_or(self, ped: Ped, open: u32) -> GPtr<u8> {
-        if path_to_door_blocked(ped.into(), GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), self.ptr().byte_add(0x38)) != 0 {
+        if path_to_door_blocked(ped.into(), GPtr::from_addr(self.vehicle().bits().read() as usize), self.ptr().byte_add(0x38)) != 0 {
             self.compute_route_to_door(ped.into());
             car_door_create_sub_task(self.into(), 0x389, ped.into())
         } else {
@@ -1135,9 +1137,9 @@ impl TaskComplexGoToCarDoorAndStandStill {
         if self.is_driver().read_raw() != 0 {
             if door != 0 {
                 self.target_door().write(door as i32);
-                self.car_door_set_target(rd::<u32>(self.ptr(), 0xC), door);
+                self.car_door_set_target(self.vehicle().bits().read(), door);
             } else {
-                if get_nearest_car_door(ped.into(), GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), self.ptr().byte_add(0x38), self.ptr().byte_add(0x34)) == 0 {
+                if get_nearest_car_door(ped.into(), GPtr::from_addr(self.vehicle().bits().read() as usize), self.ptr().byte_add(0x38), self.ptr().byte_add(0x34)) == 0 {
                     return car_door_create_sub_task(self.into(), 0xCB, ped.into());
                 }
                 self.car_door_start_timer();
@@ -1146,16 +1148,16 @@ impl TaskComplexGoToCarDoorAndStandStill {
         }
         if door == 0 {
             let (pos, dp) = (self.ptr().byte_add(0x38), self.ptr().byte_add(0x34));
-            if get_nearest_car_passenger_door(ped.into(), GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), pos, dp, 1, 1, 1) != 0 {
+            if get_nearest_car_passenger_door(ped.into(), GPtr::from_addr(self.vehicle().bits().read() as usize), pos, dp, 1, 1, 1) != 0 {
                 self.car_door_start_timer();
                 return self.car_door_route_or(ped, 0x384);
             }
-            if get_nearest_car_passenger_door(ped.into(), GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), pos, dp, 1, 0, 1) == 0 {
+            if get_nearest_car_passenger_door(ped.into(), GPtr::from_addr(self.vehicle().bits().read() as usize), pos, dp, 1, 0, 1) == 0 {
                 return car_door_create_sub_task(self.into(), 0xCB, ped.into());
             }
             return self.car_door_route_or(ped, 0x33C);
         }
-        let idx = compute_passenger_index_from_car_door(GPtr::from_addr(rd::<u32>(self.ptr(), 0xC) as usize), door as i32);
+        let idx = compute_passenger_index_from_car_door(GPtr::from_addr(self.vehicle().bits().read() as usize), door as i32);
         let veh = self.vehicle().get();
         let occ = rd::<GPtr<u8>>(veh.ptr(), (idx.wrapping_mul(4) + 0x464) as isize);
         if !occ.is_null() && rd::<u32>(occ, 0x46C) & 0x2000_0000 != 0 {

@@ -58,7 +58,8 @@ pub fn find_respected_friend_in_inform_range(this: GPtr<u8>) -> u8 {
 #[hook(addr = 0x420F30, conv = thiscall, name = "FUN_00420f30", expect = "C7 01 68 8E 85 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_dtor_420f30(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x858E68);
+    let ped_intelligence = PedIntelligence::from(this);
+    ped_intelligence.ped().bits().write(0x858E68);
     event_base_dtor(this.cast::<u32>());
 }
 
@@ -69,12 +70,12 @@ pub fn event_dtor_420f30(this: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn walk_into_object_dtor(this: GPtr<u8>) {
     let ped_intelligence = PedIntelligence::from(this);
-    wr::<u32>(this, 0, 0x85AF18);
+    ped_intelligence.ped().bits().write(0x85AF18);
     let e = GPtr::<u8>::from(ped_intelligence.task_manager().primary_tasks().at(4).read());
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), this.byte_add(0x14));
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    ped_intelligence.ped().bits().write(0x85AB38);
 }
 
 /// Every `#[hook]` of this module.

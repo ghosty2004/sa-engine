@@ -72,8 +72,8 @@ pub fn event_vehicle_collision_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         let target = simplest.byte_add(0xC);
         let side = compute_entity_hit_side_ped(ped.ptr(), GPtr::<u8>::from(event_vehicle_collision.vehicle().read()));
         if side == compute_entity_hit_side_pos(target, GPtr::<u8>::from(event_vehicle_collision.vehicle().read())) as i32 {
-            let v = GPtr::<u8>::from(event_vehicle_collision.vehicle().read());
-            if rd::<u32>(v, 0x4C4) == 0 && rd::<u32>(v, 0x4C8) == 0 {
+            let v = event_vehicle_collision.vehicle().get();
+            if v.towing_vehicle().bits().read() == 0 && v.vehicle_being_towed().bits().read() == 0 {
                 return 0;
             }
             let mut planes = [0u32; 12];

@@ -36,6 +36,8 @@ use sa_stream::views::VehicleModelInfo;
 use sa_core::views::RwTexture;
 use sa_world::views::ColPoint;
 use sa_stream::views::BaseModelInfo;
+use sa_core::views::Vector;
+use sa_world::views::AutoPilotCarCtrlFlags;
 orig! {
     pub fn set_dirt_textures(mi: GPtr<u8>, level: i32) = cdecl 0x5D5DB0 => unported;
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -207,14 +209,14 @@ orig! {
 /// `matrix.up.z <= -0.9` (fcomp + `test ah, 0x41` + `jp`: NaN gives false).
 #[hook(addr = 0x6D1D90, conv = thiscall, name = "CVehicle::IsUpsideDown", expect = "83 EC 0C 8B 49 14", this = "CVehicle")]
 pub fn is_upside_down(v: Vehicle) -> u8 {
-    let z = rd::<f32>(v.matrix().get().into(), 0x28);
+    let z = v.matrix().get().up().z().read();
     b(!x(z).fcom(x(MINUS_NINE_TENTHS.get())).test_parity(0x41))
 }
 
 /// `right.z >= 0.8` (not below) or `right.z <= -0.8`; NaN gives false.
 #[hook(addr = 0x6D1DD0, conv = thiscall, name = "CVehicle::IsOnItsSide", expect = "83 EC 0C 8B 41 14", this = "CVehicle")]
 pub fn is_on_its_side(v: Vehicle) -> u8 {
-    let z = x(rd::<f32>(v.matrix().get().into(), 8));
+    let z = x(v.matrix().get().right().z().read());
     if !z.fcom(x(FOUR_FIFTHS.get())).test_any(0x01) {
         return 1;
     }
@@ -361,7 +363,7 @@ pub fn process_delayed_explosion(v: Vehicle) {
 #[hook(addr = 0x6D2570, conv = thiscall, name = "CVehicle::ActivateBombWhenEntered", expect = "56 8B F1 8B 86 60 04 00 00", this = "CVehicle")]
 pub fn activate_bomb_when_entered(v: Vehicle) {
     let f = rd::<u8>(v.ptr(), 0x42C);
-    if rd::<u32>(v.ptr(), 0x460) == 0 {
+    if !v.driver().is_some() {
         wr::<u8>(v.ptr(), 0x42C, f & 0xDF);
         return;
     }
@@ -512,7 +514,7 @@ orig! {
 pub fn custom_car_plate_texture_create(v: Vehicle, mi: GPtr<u8>) -> u8 {
     let vehicle_model_info = VehicleModelInfo::from(mi);
     v.custom_car_plate().write(None);
-    if rd::<u32>(mi, 0x24) == 0 {
+    if !vehicle_model_info.plate_material().is_some() {
         return 0;
     }
     let text = vmi_get_custom_car_plate_text(mi);
@@ -524,7 +526,7 @@ pub fn custom_car_plate_texture_create(v: Vehicle, mi: GPtr<u8>) -> u8 {
         vehicle_model_info.plate_type().write(0xFF);
         return 1;
     }
-    let tex = rd::<GPtr<u8>>(GPtr::<u8>::from(vehicle_model_info.plate_material().read()), 0);
+    let tex = GPtr::<u8>::from(vehicle_model_info.plate_material().get().texture().read());
     RwTexture::from(tex).ref_count().write(((RwTexture::from(tex).ref_count().read() as u32).wrapping_add(1)) as i32);
     v.custom_car_plate().write(tex.into());
     1
@@ -537,7 +539,7 @@ pub fn custom_car_plate_texture_create(v: Vehicle, mi: GPtr<u8>) -> u8 {
 #[hook(addr = 0x6D5400, conv = thiscall, name = "CVehicle::CanBeDriven", expect = "8B 81 94 05 00 00", this = "CVehicle")]
 pub fn can_be_driven(v: Vehicle) -> u8 {
     let ty = v.sub_kind().read().into_raw() as u32;
-    if ty == 0xB || (ty == 6 && rd::<u8>(v.into(), 0x5C0) != 0) || rd::<u8>(v.into(), 0x42C) & 0x80 != 0 {
+    if ty == 0xB || (ty == 6 && rd::<u8>(v.into(), 0x5C0) != 0) || v.vehicle_flags2().byte_intersects(VehicleFlags2::IS_RC_VEHICLE) {
         return 0;
     }
     let mi = mi_of(v);
@@ -899,7 +901,7 @@ pub fn setup_render(v: Vehicle) {
     if pending < 0 {
         v.vehicle_flags2().byte_remove(VehicleFlags2::DONT_SET_COLOUR_WHEN_REMAPPING);
     } else if g::<u8>(0x946750 + 20 * pending as usize).read() == 1 {
-        if rd::<u32>(v.ptr(), 0x59C) != 0 {
+        if v.remap_texture().is_some() {
             let old = i32::from(v.previous_remap_txd().read());
             v.remap_texture().write(None);
             txd_store_remove_ref(old);
@@ -931,7 +933,7 @@ pub fn setup_render(v: Vehicle) {
         u32::from(v.quaternary_color().read()),
     );
     vmi_setup_light_flags(v.into());
-    g::<u32>(0xB4E47C).write(rd::<u32>(v.ptr(), 0x59C));
+    g::<u32>(0xB4E47C).write(v.remap_texture().bits().read());
     vmi_set_editable_materials(v.rw_object().read());
 }
 
@@ -963,7 +965,7 @@ fn turn_small(v: Vehicle) -> bool {
 /// `|moveSpeed.z| <= 0.05`, false otherwise.
 #[hook(addr = 0x6D1F30, conv = thiscall, name = "CVehicle::CanPedStepOutCar", expect = "83 EC 0C 8B 41 14", this = "CVehicle")]
 pub fn can_ped_step_out_car(v: Vehicle, ignore_speed: u32) -> u8 {
-    let z = x(rd::<f32>(v.matrix().get().into(), 0x28));
+    let z = x(v.matrix().get().up().z().read());
     let c = |a: usize| x(g::<f32>(a).read());
     let tilted = z.fcom(c(0x858B1C)).test_parity(0x41) || z.fcom(c(0x858EF4)).test_any(0x01);
     if !tilted {
@@ -1142,7 +1144,7 @@ pub fn remove_winch(v: Vehicle) {
 /// AL only.
 #[hook(addr = 0x6D22F0, conv = thiscall, name = "CVehicle::IsVehicleNormal", expect = "8B 91 60 04 00 00", this = "CVehicle")]
 pub fn is_vehicle_normal(v: Vehicle) -> u8 {
-    b(rd::<u32>(v.ptr(), 0x460) != 0
+    b(v.driver().bits().read() != 0
         && v.num_passengers().read() == 0
         && v.info().status().get() != 5
         && rd::<u8>(mi_of(v), 0x4D) != 0xFF)
@@ -1385,7 +1387,7 @@ pub fn extinguish_car_fire(v: Vehicle) {
     if !fire.is_null() {
         fire.write(fire.read() & 0xFD);
         fire_extinguish(v.fire().read());
-        wr::<u32>(v.into(), 0x490, 0);
+        v.fire().clear();
     }
     if (v.kind().read().into_raw() as u32) == 0 {
         let dm = v.ptr().byte_add(0x5A0);
@@ -1406,7 +1408,7 @@ pub fn remove_replacement_upgrade(v: Vehicle, node: u32) {
     rw_frame_for_all_objects(f, 0x6D33B0, GPtr::<u8>::addr(GPtr::from_addr(sp as usize)) as u32);
     rw_frame_for_all_children(f, 0x6D3420, GPtr::<u8>::addr(GPtr::from_addr(sp as usize)) as u32);
     let f2 = clump_get_frame_from_id(rd::<GPtr<u8>>(mi_of(v), 0x1C), node as i32);
-    g::<u32>(0xC1CB58).write(rd::<u32>(v.ptr(), 0x18));
+    g::<u32>(0xC1CB58).write(v.rw_object().bits().read());
     rw_frame_for_all_objects(f2, 0x6D3450, GPtr::<u8>::addr(GPtr::from_addr((f.addr() as u32) as usize)) as u32);
 }
 
@@ -1475,12 +1477,13 @@ pub fn can_ped_lean_out(v: Vehicle, ped: GPtr<u8>) -> u8 {
 
 /// / `GetTowBarPos` body: `out = matrix * (0, colModel bbox y (+off) + sign * 1.0, 0)`.
 fn tow_pos(v: Vehicle, out: GPtr<u8>, off: isize, add: bool) {
-    wr::<u32>(out, 0, 0);
+    let vector = Vector::from(out);
+    vector.x().write(0.0);
     let cm = rd::<GPtr<u8>>(mi_of(v), 0x14);
-    wr::<u32>(out, 8, 0);
+    vector.z().write(0.0);
     let y = x(rd::<f32>(cm, off));
     let one = ONE.get();
-    wr::<f32>(out, 4, if add { y.fadd_m(one) } else { y.fsub_m(one) }.to_f32());
+    vector.y().write(if add { y.fadd_m(one) } else { y.fsub_m(one) }.to_f32());
     let mut tmp = [0u32; 3];
     let tp = GPtr::from_raw(&raw mut tmp).cast::<u8>();
     let r = matrix_mul_vec(tp.cast::<u8>(), GPtr::<u8>::from(v.matrix().read()), out);
@@ -1984,10 +1987,10 @@ pub fn constructor(v: Vehicle, created_by: u32) -> GPtr<u8> {
     }
     v.handling_data().write(GPtr::NULL);
     v.handling_flags_int_value().write(0);
-    wr::<u8>(v.ptr(), 0x3BA, 0);
-    wr::<u8>(v.ptr(), 0x3BB, 0);
-    wr::<u32>(v.ptr(), 0x3AC, TIME_MS.get());
-    wr::<u8>(v.ptr(), 0x3DB, rd::<u8>(v.ptr(), 0x3DB) & 0xFB);
+    v.auto_pilot().car_mission().write(0);
+    v.auto_pilot().temp_action().write(0);
+    v.auto_pilot().time_to_start_mission().write(TIME_MS.get());
+    v.auto_pilot().car_ctrl_flags().update(|f| f - AutoPilotCarCtrlFlags::AVOID_LEVEL_TRANSITIONS);
     v.remap_txd().write(-1);
     v.previous_remap_txd().write(-1);
     for off in [0x59C, 0x578, 0x57C, 0x580, 0x588] {
@@ -2138,7 +2141,7 @@ pub fn process_weapons(v: Vehicle) {
         target = get_plane_weapon_firing_status(v.into(), lp, lp.byte_add(4));
         select_plane_weapon_o(v.into(), locals[0], locals[1]);
         (locals[0] as u8, locals[1])
-    } else if rd::<u8>(v.into(), 0x42C) & 0x10 != 0 {
+    } else if v.vehicle_flags2().byte_intersects(VehicleFlags2::FIRE_GUN) {
         let ord = if v.model_index().read() == 0x208 && v.vehicle_weapon_in_use().read() == 3 {
             2
         } else {
@@ -2154,10 +2157,10 @@ pub fn process_weapons(v: Vehicle) {
         3 if ord != 0 => {
             let s = v.info().status().get();
             if s != 0 && s != 8 {
-                target = if matches!(rd::<u8>(v.into(), 0x3BA), 0x23 | 0x3B | 0x3F) {
+                target = if matches!(v.auto_pilot().car_mission().read(), 0x23 | 0x3B | 0x3F) {
                     find_player_vehicle(-1, 0)
                 } else {
-                    rd::<GPtr<u8>>(v.into(), 0x41C)
+                    GPtr::<u8>::from(v.auto_pilot().target_entity().read())
                 };
             }
             if !target.is_null() {
@@ -2226,7 +2229,7 @@ pub fn add_damaged_vehicle_particles(v: Vehicle) {
     } else {
         rd::<GPtr<u8>>(clump, 4).byte_add(0x10)
     };
-    if rd::<u32>(v.ptr(), 0x578) == 0 && !m.is_null() {
+    if v.overheat_particle().bits().read() == 0 && !m.is_null() {
         let s = rd::<GPtr<u8>>(mi_of(v), 0x5C).byte_add(0x54);
         let mut pos = [rd::<u32>(s, 0), rd::<u32>(s, 4), rd::<u32>(s, 8)];
         let name = if electric { 0x871E4C } else { 0x871E3C };
@@ -2288,7 +2291,7 @@ pub fn add_wheel_dirt_and_water(v: Vehicle, cp: GPtr<u8>, below: u32, band: u32,
     if below == 0 && surface_is_sand(si, surf()) == 0 {
         return 0;
     }
-    let (px, py, pz) = (rd::<u32>(cp, 0), rd::<u32>(cp, 4), rd::<u32>(cp, 8));
+    let (px, py, pz) = (col_point.point().x().bits().read(), col_point.point().y().bits().read(), col_point.point().z().bits().read());
     let light = || v.contact_surface_brightness().read().to_bits();
     if in_water as u8 != 0 {
         fx_add_wheel_spray(fx, v.into(), px, py, pz, band, 1, light());

@@ -274,7 +274,7 @@ impl TaskSimpleWaitUntilPedIsOutCar {
             ped.aiming_rotation().write(st0(general_limit_radian_angle(a)).to_f32());
             stand_still_dtor(st);
         }
-        let f = rd::<u32>(self.ped_to_wait_for().get().ptr(), 0x46C) >> 8;
+        let f = self.ped_to_wait_for().get().ped_flags().read().bits() >> 8;
         (f & 0xFFFF_FF00) | (!f & 1)
     }
 }
@@ -303,7 +303,7 @@ impl TaskComplexGoToPointAiming {
                 let gun = if t.is_null() {
                     GPtr::NULL
                 } else {
-                    let (px, py, pz) = (rd::<u32>(self.ptr(), 0x14), rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C));
+                    let (px, py, pz) = (self.aim_pos().x().bits().read(), self.aim_pos().y().bits().read(), self.aim_pos().z().bits().read());
                     use_gun_ctor(t, self.aim_at_entity().get().ptr(), px, py, pz, n, n, 0)
                 };
                 TaskManager::from(tm()).set_task_secondary(gun.into(), 0);
@@ -585,9 +585,9 @@ impl TaskSimpleSwim {
                         == self.ped().get().ptr()
                 {
                     led = true;
-                    let leader = self.ped().get().ptr();
-                    if !get_task_swim(rd::<GPtr<u8>>(leader, 0x47C)).is_null() {
-                        let ts = get_task_swim(rd::<GPtr<u8>>(self.ped().get().ptr(), 0x47C));
+                    let leader = self.ped().get();
+                    if !get_task_swim(leader.intelligence().read()).is_null() {
+                        let ts = get_task_swim(self.ped().get().intelligence().read());
                         if TaskSimpleSwim::from(ts).swim_state().read() == 2 {
                             let mut out = [0f32; 3];
                             let o = vector_sub(GPtr::from_raw(out.as_mut_ptr()).cast(), self.pos().ptr(), entity_pos(ped.ptr())).cast::<f32>();
@@ -606,10 +606,10 @@ impl TaskSimpleSwim {
             }
         }
         let follow = self.ped().get().ptr();
-        let on_ground = !follow.is_null() && rd::<u8>(follow, 0x46C) & 1 != 0 && rd::<u32>(follow, 0x40) & 0x100 == 0;
+        let on_ground = !follow.is_null() && Ped::from(follow).ped_flags().byte_intersects(PedFlags::IS_STANDING) && Ped::from(follow).physical_flags().read().bits() & 0x100 == 0;
         let climb = on_ground
             || (rd::<u32>(ped.ptr(), 0x478) & 0x2000 != 0
-                && rd::<u32>(follow, 0x40) & 0x100 == 0
+                && Ped::from(follow).physical_flags().read().bits() & 0x100 == 0
                 && !self.target_dist_2d(ped.ptr()).fcom(x(rdata::ONE.get())).test_parity(5));
         if climb
             && (u32::from(rd::<u8>(ped.ptr(), 0x20)).wrapping_add(FRAME_COUNTER.get()).wrapping_sub(4)) & 0x7F == 0
@@ -617,8 +617,8 @@ impl TaskSimpleSwim {
         {
             self.swim_state().write(5);
         }
-        wr::<u32>(self.ptr(), 0x30, 0);
-        wr::<u32>(self.ptr(), 0x2C, 0);
+        self.aiming_rotation().write(0.0);
+        self.upper_torso_rotation_x().write(0.0);
         if led || ped_is_player(ped.ptr()) != 0 {
             return;
         }
@@ -673,7 +673,7 @@ impl TaskComplexGoToPointAiming {
         new_task(0x38, |m| {
             let (vx, vy, vz) = vec_at(self.ptr(), 0x14);
             go_to_point_aiming_ctor(m, self.move_state().read() as u32, self.move_pos().ptr().cast(), self.aim_at_entity().get().ptr(), vx, vy, vz,
-                rd::<u32>(self.ptr(), 0x2C), rd::<u32>(self.ptr(), 0x30))
+                self.move_target_radius().bits().read(), self.slow_down_distance().bits().read())
         })
     }
 }
@@ -730,9 +730,9 @@ impl TaskComplexTrackEntity {
         let t = new_task(0x58, |m| {
             let (vx, vy, vz) = vec_at(self.ptr(), 0x10);
             track_entity_ctor(m, self.to_track().get().ptr(), vx, vy, vz, u32::from(self.a().read()), time as i32,
-                rd::<u32>(self.ptr(), 0x24), rd::<u32>(self.ptr(), 0x28), u32::from(self.f().read()))
+                self.range_min().bits().read(), self.range_max().bits().read(), u32::from(self.f().read()))
         });
-        wr::<u32>(t, 0x3C, rd::<u32>(self.ptr(), 0x3C));
+        wr::<u32>(t, 0x3C, self.move_ratio().bits().read());
         t
     }
 }
@@ -749,7 +749,7 @@ impl TaskSimpleIkChain {
             let (ox, oy, oz) = vec_at(self.ptr(), 0x1C);
             let (tx, ty, tz) = vec_at(self.ptr(), 0x30);
             ik_chain_ctor(m, 0x858B54, i32::from(self.effector_bone().read() as i16), ox, oy, oz, i32::from(self.pivot_bone().read() as i16),
-                rd::<u32>(self.ptr(), 0x28), rd::<u32>(self.ptr(), 0x2C), tx, ty, tz, rd::<u32>(self.ptr(), 0x3C), self.duration().read() as u32,
+                rd::<u32>(self.ptr(), 0x28), rd::<u32>(self.ptr(), 0x2C), tx, ty, tz, self.speed().bits().read(), self.duration().read() as u32,
                 self.blend_duration().read() as u32)
         });
         if self.ik_chain().read().is_some() {
@@ -773,9 +773,9 @@ pub fn interior_be_in_house_get_info_for_ped_to_use(this: GPtr<u8>, ped: Ped, ti
     let task_interior_be_in_house = TaskInteriorBeInHouse::from(this);
     let pt = ped.ped_type().read();
     let (a, b) = if (7..=0x10).contains(&pt) { (0, 0x64) } else { (0x5A, 0xA) };
-    wr::<u32>(this, 0x14, 0);
+    task_interior_be_in_house.int_info().clear();
     let find = |ty: i32| find_interior_info(task_interior_be_in_house.int_grp().read(), ty, this.byte_add(0x14), this.byte_add(0x10));
-    let none = || rd::<u32>(this, 0x14) == 0;
+    let none = || task_interior_be_in_house.int_info().bits().read() == 0;
     let r = rand_scaled(0x6750ED, 0x858628);
     if r < a {
         let (first, second) = if rand_at(0x675118) < 0x3FFF { (3, 4) } else { (4, 3) };
@@ -825,7 +825,7 @@ impl TaskInteriorBeInHouse {
     pub fn create_first_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
         let mut time = ped.addr() as i32;
         be_in_house_get_info_o(self.ptr(), ped, GPtr::from_raw(&mut time));
-        new_go_to_info(rd::<u32>(self.ptr(), 0x14), rd::<u32>(self.ptr(), 0x10), time as u32, 1)
+        new_go_to_info(self.int_info().bits().read(), self.int().bits().read(), time as u32, 1)
     }
 
     /// `CTaskInteriorBeInHouse::CreateNextSubTask(CPed* ped)` (0x676200, `ret 4`): ped +0x474 bit 7 set, then as
@@ -836,7 +836,7 @@ impl TaskInteriorBeInHouse {
         ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x80));
         let mut time = ped.ptr().addr() as i32;
         be_in_house_get_info_o(self.ptr(), ped.ptr(), GPtr::from_raw(&mut time));
-        new_go_to_info(rd::<u32>(self.ptr(), 0x14), rd::<u32>(self.ptr(), 0x10), time as u32, 0)
+        new_go_to_info(self.int_info().bits().read(), self.int().bits().read(), time as u32, 0)
     }
 }
 
@@ -851,7 +851,7 @@ impl TaskInteriorBeInOffice {
         ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x80));
         let mut time = ped.ptr().addr() as i32;
         be_in_office_get_info_o(self.ptr(), GPtr::from_raw(&mut time));
-        new_go_to_info(rd::<u32>(self.ptr(), 0x14), rd::<u32>(self.ptr(), 0x10), time as u32, 0)
+        new_go_to_info(self.curr_int_info().bits().read(), self.curr_int().bits().read(), time as u32, 0)
     }
 }
 
@@ -889,7 +889,7 @@ impl TaskInteriorShopKeeper {
         if t.is_null() {
             return GPtr::NULL;
         }
-        let (interior, info) = (rd::<u32>(self.ptr(), 0x1C), rd::<u32>(self.ptr(), 0x18));
+        let (interior, info) = (self.int().bits().read(), self.int_info().bits().read());
         task_complex_ctor(t.addr() as u32);
         wr::<u8>(t, 0x18, flag);
         wr::<u32>(t, 0, 0x8702E8);

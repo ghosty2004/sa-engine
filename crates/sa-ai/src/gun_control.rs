@@ -22,6 +22,7 @@ use crate::views::TaskManager;
 use crate::views::TaskSimpleUseGun;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_world::views::PedFlags3;
 
 /// `CTimer::m_snTimeInMilliseconds`, `CTimer::ms_fTimeStep`.
 const TIME_MS: usize = 0xB7_CB84;
@@ -239,7 +240,7 @@ pub fn gun_control_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         cmd = 5;
     } else {
         let ducking = (ped.ped_flags().read().bits() >> 0x1A) & 1 != 0;
-        let arm = if ducking { ped.ped_flags3().read().bits() & 0x4_0000 != 0 } else { rd::<u8>(ped.ptr(), 0x476) & 1 != 0 };
+        let arm = if ducking { ped.ped_flags3().read().bits() & 0x4_0000 != 0 } else { ped.ped_flags3().byte_intersects(PedFlags3::RIGHT_ARM_BLOCKED) };
         if arm {
             cmd = 1;
             blocked = true;

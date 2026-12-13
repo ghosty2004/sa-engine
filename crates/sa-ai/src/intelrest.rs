@@ -196,7 +196,7 @@ impl PedIntelligence {
         for i in 0..16 {
             wr::<u32>(self.ptr(), 0xE0 + 4 * i, 0);
         }
-        wr::<u32>(self.ptr(), 0x120, 0);
+        self.vehicle_scanner().closest_entity_in_range().clear();
         wr::<u32>(self.ptr(), 0xDC, 0x10);
         self.vehicle_scanner().vtable().write(0x86CD84);
         wr::<u32>(self.ptr(), 0x128, 0);
@@ -204,7 +204,7 @@ impl PedIntelligence {
         for i in 0..16 {
             wr::<u32>(self.ptr(), 0x130 + 4 * i, 0);
         }
-        wr::<u32>(self.ptr(), 0x170, 0);
+        self.ped_scanner().closest_entity_in_range().clear();
         wr::<u32>(self.ptr(), 0x12C, 0x10);
         self.ped_scanner().vtable().write(0x86CD88);
         self.mental_state().anger_at_player().write(0);
@@ -227,9 +227,9 @@ impl PedIntelligence {
             self.seeing_range().write(f32::from_bits(g::<u32>(0x86C930).read()));
             self.hearing_range().write(f32::from_bits(g::<u32>(0x86C930).read()));
         }
-        wr::<u32>(self.ptr(), 0x288, 0);
-        wr::<u32>(self.ptr(), 0x28C, 0);
-        wr::<u32>(self.ptr(), 0x290, 0);
+        self.interesting_entities().at(0).clear();
+        self.interesting_entities().at(1).clear();
+        self.interesting_entities().at(2).clear();
         self.into()
     }
 

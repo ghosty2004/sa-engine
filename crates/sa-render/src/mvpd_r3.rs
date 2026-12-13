@@ -125,9 +125,9 @@ pub fn rope_render(this: Rope) {
         return;
     }
     g::<u32>(0xC4D970).write(0x8000_0000);
-    g::<u32>(0xC4D958).write(rd::<u32>(this.into(), 0));
-    g::<u32>(0xC4D95C).write(rd::<u32>(this.into(), 4));
-    g::<u32>(0xC4D960).write(rd::<u32>(this.into(), 8));
+    g::<u32>(0xC4D958).write(this.segments().at(0).x().bits().read());
+    g::<u32>(0xC4D95C).write(this.segments().at(0).y().bits().read());
+    g::<u32>(0xC4D960).write(this.segments().at(0).z().bits().read());
     g::<u32>(0xC4D994).write(0x8000_0000);
     g::<u32>(0xC4D97C).write(0x4431_547B);
     g::<u32>(0xC4D980).write(0x4465_0CCD);
@@ -446,8 +446,8 @@ pub fn render_buffered_one_xlu_sprite(px: f32, py: f32, pz: f32, w: f32, h: f32,
         wr::<f32>(e.into(), 0, xs[c as usize]);
         e.placement().posn().x().write(ys[c as usize]);
         e.placement().posn().y().write(z);
-        wr::<u32>(e.into(), 0xC, recip_z);
-        wr::<u32>(e.into(), 0x10, col);
+        e.placement().posn().z().bits().write(recip_z);
+        e.placement().heading().bits().write(col);
         wr::<f32>(e.into(), 0x14, us[c as usize]);
         wr::<f32>(e.into(), 0x18, vs[c as usize]);
     }

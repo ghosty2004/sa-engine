@@ -2,7 +2,6 @@
 //! version as a reading aid). Unverified (docs/verify/HOWTO.md).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
 use sa_core::hook;
 
 use crate::common::*;
@@ -10,6 +9,7 @@ use crate::common::*;
 use crate::bindings::event_handler_current_type as get_current_event_type;
 use crate::views::EventStuckInAir;
 use sa_core::view::View;
+use sa_world::views::Ped;
 
 #[hook]
 impl EventStuckInAir {
@@ -23,11 +23,11 @@ impl EventStuckInAir {
         if ped.is_null() {
             return 0x3F;
         }
-        let intel = rd::<GPtr<u8>>(ped, 0x47C);
+        let intel = Ped::from(ped).intelligence().read();
         if get_current_event_type(intel.byte_add(0x34)) == 0x5D {
             return 0x3F;
         }
-        let intel = rd::<GPtr<u8>>(self.ped().get().ptr(), 0x47C);
+        let intel = self.ped().get().intelligence().read();
         if rd::<i32>(intel, 0x70) > 1 { 0x4B } else { 0x3F }
     }
 }

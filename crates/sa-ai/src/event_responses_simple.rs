@@ -567,7 +567,7 @@ impl EventHandler {
     pub fn compute_interior_use_info_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
         let event_interior_use_info = EventInteriorUseInfo::from(e);
         set(self.ptr(), new_task(0x1C, |t| {
-            interior_use_info_ctor(t, rd::<u32>(e, 0xC), rd::<u32>(e, 0x10), event_interior_use_info.action_anim_time().read(), u32::from(event_interior_use_info.loop_action().read() as u8))
+            interior_use_info_ctor(t, event_interior_use_info.interior_info().bits().read(), event_interior_use_info.interior().bits().read(), event_interior_use_info.action_anim_time().read(), u32::from(event_interior_use_info.loop_action().read() as u8))
         }));
     }
 
@@ -576,7 +576,7 @@ impl EventHandler {
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_pass_object_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
         let event_pass_object = EventPassObject::from(e);
-        set(self.ptr(), new_task(0x30, |t| pass_object_ctor(t, GPtr::from_addr(rd::<u32>(e, 0xC) as usize), u32::from(event_pass_object.dont_pass_object().read_raw()))));
+        set(self.ptr(), new_task(0x30, |t| pass_object_ctor(t, GPtr::from_addr(event_pass_object.giver().bits().read() as usize), u32::from(event_pass_object.dont_pass_object().read_raw()))));
     }
 
     /// `CEventHandler::ComputePlayerWantedLevelResponse` (0x4BB280): +0x24 = `CTaskComplexPolicePursuit`.
@@ -656,7 +656,7 @@ impl EventHandler {
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_potential_walk_into_fire_response(self, e: GPtr<u8>, _active: GPtr<u8>, simplest: GPtr<u8>) {
         let event_potential_walk_into_fire = EventPotentialWalkIntoFire::from(e);
-        let radius = rd::<u32>(e, 0x24);
+        let radius = event_potential_walk_into_fire.radius().bits().read();
         let pos = e.byte_add(0x14);
         if simplest.is_null() || task_is_go_to_task(simplest) == 0 {
             return;

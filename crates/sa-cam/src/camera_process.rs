@@ -158,7 +158,7 @@ impl Camera {
         }
         // 3.
         let target_slot = self.target_entity().ptr();
-        if rd::<u32>(self.ptr(), 0x958) == 0 {
+        if !self.target_entity().is_some() {
             let ped = find_player_ped(-1);
             wr(self.ptr(), 0x958, ped);
             register_reference(ped.into(), target_slot);
@@ -168,7 +168,7 @@ impl Camera {
             let i = if j.is_some() { other_cam(i as u8) } else { i };
             let slot = cam_of(self, i).ptr().byte_add(0x21C);
             if rd::<u32>(slot, 0) == 0 {
-                wr::<u32>(slot, 0, rd::<u32>(self.ptr(), 0x958));
+                wr::<u32>(slot, 0, self.target_entity().bits().read());
                 register_reference(rd(slot, 0), slot);
             }
         }

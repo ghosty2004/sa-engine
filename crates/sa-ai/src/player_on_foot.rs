@@ -18,6 +18,8 @@ use sa_anim::manager::{anim_blocks, assoc_group};
 use sa_core::view::View;
 use crate::bindings::intel_clear_task_duck_secondary;
 use sa_input::views::Pad;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags;
 
 /// `CTimer::m_FrameCounter` (0xB7CB4C)
 const TIMER_FRAME_COUNTER: usize = 0xB7CB4C;
@@ -183,7 +185,7 @@ impl TaskSimplePlayerOnFoot {
         let r: u8;
         if prio == 2 {
             wr::<u32>(ped.player_data().read(), 0x14, 0);
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(1000f32.to_bits()));
+            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(1000f32.to_bits()));
             r = 1;
         } else if prio == 1 {
             let tm = task_manager(ped);
@@ -212,7 +214,7 @@ impl TaskSimplePlayerOnFoot {
             return 0;
         }
         let target = ped.ptr().byte_add(0x71C);
-        if rd::<u32>(ped.ptr(), 0x71C) == 0
+        if ped.targeted_object().bits().read() == 0
             && rd::<u8>(ped.player_data().read(), 0x34) & 8 == 0
             && camera_using_1st_person_weapon_mode(g::<u8>(THE_CAMERA)) == 0
         {
@@ -225,7 +227,7 @@ impl TaskSimplePlayerOnFoot {
             return r;
         }
         if v_event_type(ev) == 9 && !(rd::<u8>(ev, 0x40) != 0 && rd::<u8>(ev, 0xC) != 0) {
-            if rd::<u32>(ped.ptr(), 0xFC) != 0 {
+            if ped.attached_to().is_some() {
                 return r;
             }
             if rd::<u8>(ev, 0x25) & 2 == 0 {
@@ -275,7 +277,7 @@ impl TaskSimplePlayerOnFoot {
         let lr = f32::from((pad_get_ped_walk_left_right(pad) as u32) as i16);
         let ud = f32::from((pad_get_ped_walk_up_down(pad) as u32) as i16);
         let mut r = x(ud).fmul_m(ud).fadd(x(lr).fmul_m(lr)).fsqrt().fmul_m(g::<f32>(K_STICK_SCALE).read()).to_f32();
-        if rd::<u32>(ped.ptr(), 0xFC) != 0 {
+        if ped.attached_to().is_some() {
             r = 0.0;
         }
         let capped = rd::<u16>(pad, 0x2A) != 0 && !x(r).fcom(X87::one()).test_any(0x41);
@@ -335,8 +337,8 @@ impl TaskSimplePlayerOnFoot {
             }
         }
         player_set_real_move_anim(ped.into());
-        clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0xB);
-        clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0xC);
+        clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xB);
+        clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xC);
         let ducked = pad_duck_just_down(pad) != 0 && duck_can_ped_duck(ped.into()) != 0;
         if ducked && no_jump_duck == 0 {
             intel_set_task_duck_secondary(intel(ped), 0);
@@ -353,7 +355,7 @@ impl TaskSimplePlayerOnFoot {
             }
         }
         self.play_idle_animations_port(ped);
-        wr::<u32>(ped.ptr(), 0x528, rd::<u32>(ped.ptr(), 0x528) | 8);
+        ped.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
     }
 }
 
@@ -365,7 +367,7 @@ fn try_jump(ped: Ped, pad: GPtr<u8>) -> bool {
     if (rd::<u32>(current_weapon_info(ped), 0x18) >> 9) & 1 != 0 {
         return false;
     }
-    if pad_jump_just_down(pad) == 0 || pad_get_target(pad) != 0 || rd::<u32>(ped.ptr(), 0xFC) != 0 {
+    if pad_jump_just_down(pad) == 0 || pad_get_target(pad) != 0 || ped.attached_to().is_some() {
         return false;
     }
     let cam = u32::from(g::<u8>(CAMERA_ACTIVE_CAM).read());
@@ -407,7 +409,7 @@ impl TaskSimplePlayerOnFoot {
         let block_idx = self.player_idles_anim_block_id().read() as i32;
         let block = anim_blocks().at(block_idx as usize).ptr();
         let dt = pad_get_touched_time_delta(pad) as i32;
-        let clump = rd::<u32>(ped.ptr(), 0x18);
+        let clump = ped.rw_object().bits().read();
         if dt > 10000 {
             streaming_request_model(block_idx + 0x63E7, 2);
             if rd::<u8>(block, 0x10) == 0 {
@@ -422,7 +424,7 @@ impl TaskSimplePlayerOnFoot {
                 }
                 a = anim_get_next_association(a);
             }
-            if rd::<u8>(ped.ptr(), 0x46C) & 0xC != 0 {
+            if ped.ped_flags().byte_intersects(PedFlags::IS_LOOKING | PedFlags::IS_RESTORING_LOOK) {
                 return;
             }
             if dt.wrapping_sub(g::<i32>(LAST_TOUCH_TIME_DELTA).read()) <= 20000 {
@@ -522,7 +524,7 @@ impl TaskSimplePlayerOnFoot {
         let mut sx = x(lr).fmul_m(k).to_f32();
         let mut sy = x(ud).fmul_m(k).to_f32();
         let mut r = x(sx).fmul_m(sx).fadd(x(sy).fmul_m(sy)).fsqrt().to_f32();
-        if rd::<u32>(ped.ptr(), 0xFC) != 0 {
+        if ped.attached_to().is_some() {
             r = 0.0;
         } else if !x(r).fcom(X87::one()).test_any(0x41) {
             r = 1.0;
@@ -542,7 +544,7 @@ impl TaskSimplePlayerOnFoot {
                 && (rd::<u32>(rd::<GPtr<u8>>(intel_get_task_use_gun(intel(ped)), 0x30), 0x18) >> 1) & 1 == 0
             {
                 if !x(r).fcom(x(half)).test_any(0x41) {
-                    let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x32, f32::from_bits(blend_delta()));
+                    let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x32, f32::from_bits(blend_delta()));
                     wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
                     wr::<u32>(ped.player_data().read(), 0x14, 0x3F80_0000);
                     let mut mv = [1.0f32, 0.0];
@@ -554,7 +556,7 @@ impl TaskSimplePlayerOnFoot {
             if x(r).fcom(x(half)).test_any(0x41) {
                 return;
             }
-            let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), u32::from(sprint), f32::from_bits(blend_delta()));
+            let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), u32::from(sprint), f32::from_bits(blend_delta()));
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
             wr::<u32>(ped.player_data().read(), 0x14, 0x3FC0_0000);
             let st = if sprint { 6 } else { 4 };
@@ -645,7 +647,7 @@ impl TaskSimplePlayerOnFoot {
            note = "FSIN/FCOS/FSQRT/FPATAN of the aiming move direction; argument slot overwritten (see doc)")]
     pub fn player_control_zelda_weapon(self, ped: Ped) {
         let gun = intel_get_task_use_gun(intel(ped));
-        if gun.is_null() || rd::<u32>(ped.ptr(), 0xFC) != 0 {
+        if gun.is_null() || ped.attached_to().is_some() {
             return;
         }
         let pad = player_get_pad(ped.into());
@@ -676,7 +678,7 @@ impl TaskSimplePlayerOnFoot {
                 let a = X87::from_f64_exact(general_limit_radian_angle(a1));
                 let s = a.fsin().fchs().to_f32();
                 let c = a.fcos().to_f32();
-                if rd::<u32>(ped.ptr(), 0x71C) != 0 {
+                if ped.targeted_object().is_some() {
                     let m = if game_logic_is_player_allowed_to_go_in_this_direction(ped.into(), s, c, 0.0, 0.0) == 0 { x(z) } else { x(rf) };
                     let mat = ped.matrix().get();
                     let row = |o: isize| rd::<f32>(mat.ptr(), o);
@@ -1085,7 +1087,7 @@ impl TaskSimplePlayerOnFoot {
         let mut s20: u8 = 0;
         let mut bl: u8;
         let target = ped.targeted_object().get();
-        let clump = || rd::<u32>(ped.ptr(), 0x18);
+        let clump = || ped.rw_object().bits().read();
         if target.is_null() && pad_get_target(pad) == 0 && tm_secondary(ped, 0).is_null() {
             bl = 0;
             if pad_melee_attack_just_down(pad, 0) != 0 {
@@ -1143,7 +1145,7 @@ impl TaskSimplePlayerOnFoot {
             a
         };
         let mut s10: u8 = 0;
-        if rd::<u32>(ped.ptr(), 0x71C) != 0 || pad_get_target(pad) != 0 {
+        if ped.targeted_object().bits().read() != 0 || pad_get_target(pad) != 0 {
             s10 = 1;
         }
         bl = pad_melee_attack_just_down(pad, u32::from(s10));
@@ -1259,7 +1261,7 @@ fn ppw_gun(ped: Ped, pad: GPtr<u8>, wi: GPtr<u8>) {
             if use_gun_require_pistol_whip(ped.into(), ped.targeted_object().read().into()) != 0 {
                 s20 = 5;
             } else if rd::<u32>(weapon_slot(ped), 4) == 2 {
-                if pad_get_target(pad) != 0 || rd::<u32>(ped.ptr(), 0x71C) != 0 || rd::<u8>(player_data(ped), 0x34) & 8 != 0 {
+                if pad_get_target(pad) != 0 || ped.targeted_object().bits().read() != 0 || rd::<u8>(player_data(ped), 0x34) & 8 != 0 {
                     s20 = 1;
                 } else {
                     return;
@@ -1354,16 +1356,16 @@ fn ppw_reload(ped: Ped, wi: GPtr<u8>) {
             && g::<u8>(CROUCH_RELOAD_ENABLED).read() != 0
             && !intel_get_task_duck(intel(ped), 1).is_null()
             && duck_is_task_in_use_by_other_tasks(intel_get_task_duck(intel(ped), 1)) == 0
-            && clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), weapon_info_get_crouch_reload_anim_id(wi)).is_null()
+            && clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), weapon_info_get_crouch_reload_anim_id(wi)).is_null()
         {
             let group = rd::<u32>(wi, 0x1C);
             let id = weapon_info_get_crouch_reload_anim_id(wi);
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, id, f32::from_bits(0x4080_0000));
+            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, id, f32::from_bits(0x4080_0000));
         }
     } else {
         let id = |wi: GPtr<u8>| if (rd::<u32>(wi, 0x18) >> 0xC) & 1 != 0 { 0xE2 } else { 0 };
-        if clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), id(wi)).is_null() {
-            anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(wi, 0x1C), id(wi), f32::from_bits(0x4080_0000));
+        if clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), id(wi)).is_null() {
+            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(wi, 0x1C), id(wi), f32::from_bits(0x4080_0000));
         }
     }
 }
@@ -1522,7 +1524,7 @@ fn ppw_use_gun_aim(ped: Ped) {
 fn ppw_not_aiming(ped: Ped, pad: GPtr<u8>, wi: GPtr<u8>) {
     let pd = || player_data(ped);
     let target = || ped.targeted_object().get();
-    if (pad_get_target(pad) != 0 || rd::<u32>(ped.ptr(), 0xFC) != 0)
+    if (pad_get_target(pad) != 0 || ped.attached_to().is_some())
         && rd::<u8>(pd(), 0x20) == (ped.active_weapon_slot().read() as u8)
         && (ped.move_state().read() as u32) != 7
         && camera_using_1st_person_weapon_mode(cam()) != 0
@@ -1572,7 +1574,7 @@ impl TaskSimplePlayerOnFoot {
     /// The look-at part of `ProcessPlayerWeapon` (from 0x6870FC).
     fn ppw_look(self, ped: Ped, wi: GPtr<u8>) {
         let pd = player_data(ped);
-        let has = u32::from(rd::<u32>(ped.ptr(), 0x71C) != 0) << 2;
+        let has = u32::from(ped.targeted_object().is_some()) << 2;
         wr::<u32>(pd, 0x34, (rd::<u32>(pd, 0x34) & !4) | has);
         let t = ped.targeted_object().get();
         let mut abort_check = t.is_null();
@@ -1647,17 +1649,17 @@ impl TaskSimplePlayerOnFoot {
         let ty = rd::<u32>(weapon_slot(ped), 0);
         let wi = weapon_info_get(ty as i32, ((ped_get_weapon_skill(ped.into()) as u32) as i32) as u8);
         let pd = || player_data(ped);
-        if rd::<u8>(pd(), 0x34) & 4 != 0 && rd::<u32>(ped.ptr(), 0x71C) == 0 {
+        if rd::<u8>(pd(), 0x34) & 4 != 0 && !ped.targeted_object().is_some() {
             camera_clear_player_weapon_mode(cam());
             weapon_effects_clear_cross_hair(ped.ped_type().read() as u32);
         }
         ped.weapon_accuracy().write(if rd::<u8>(wi, 0x18) & 1 != 0 { 0x5F } else { 0x64 });
         if pad_weapon_just_down(pad, ped.into()) as u8 != 0
-            && (rd::<u32>(ped.ptr(), 0x71C) != 0 || (g::<u8>(CAMERA_USE_MOUSE_3RD_PERSON).read() != 0 && rd::<u32>(ped.ptr(), 0x79C) != 0))
+            && (ped.targeted_object().bits().read() != 0 || (g::<u8>(CAMERA_USE_MOUSE_3RD_PERSON).read() != 0 && rd::<u32>(ped.ptr(), 0x79C) != 0))
         {
             player_has_just_attacked_someone(ped.into());
         }
-        if rd::<u32>(ped.ptr(), 0x730) == 0 && (rd::<u32>(wi, 0x18) >> 2) & 1 != 0 {
+        if ped.fire().bits().read() == 0 && (rd::<u32>(wi, 0x18) >> 2) & 1 != 0 {
             let enter = pad_get_enter_targeting(pad) != 0
                 || g::<u8>(CAMERA_JUMPED_OUT_OF_1ST_PERSON).read() != 0
                 || (pad_get_target(pad) != 0 && self.frame_counter().read() < g::<u32>(TIMER_FRAME_COUNTER).read().wrapping_sub(1));

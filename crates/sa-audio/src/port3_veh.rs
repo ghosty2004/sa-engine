@@ -14,6 +14,7 @@ use sa_core::{hook, orig};
 
 #[allow(unused_imports)]
 use crate::common::{GPtr, X87, audio_engine, audio_hardware, g, rd, sound_manager, wr, x};
+use sa_core::views::Physical;
 
 sa_core::globals! {
     list GLOBALS;
@@ -50,6 +51,7 @@ impl AeVehicleAudioEntity {
     /// +0x8B0 / +0x7B8.
     #[hook(addr = 0x501E10, conv = thiscall, name = "CAEVehicleAudioEntity::ProcessVehicle", expect = "83 EC 4C 53 33 DB", peek = 0x4C)]
     pub fn process_vehicle(self, veh: GPtr<u8>) {
+        let physical = Physical::from(veh);
         let mut buf = [0u32; 0x4C / 4];
         for (i, w) in buf.iter_mut().enumerate() {
             *w = sa_core::abi::peek_stack(0x501E10, -0x4C + 4 * i as i32).unwrap_or(0);
@@ -73,15 +75,15 @@ impl AeVehicleAudioEntity {
         wr::<u32>(p, 0x10, veh.addr() as u32);
         let h = rd::<u32>(veh, 0x384);
         wr::<u32>(p, 0x14, if h != 0 { h.wrapping_add(0x2C) } else { 0 });
-        wr::<i32>(p, 0x18, (rd::<i16>(veh, 0x22) as i32).wrapping_sub(400));
-        let speed = if rd::<u8>(veh, 0x36) & 0xF8 == 0x10 {
+        wr::<i32>(p, 0x18, (physical.model_index().read() as i16 as i32).wrapping_sub(400));
+        let speed = if physical.info().status().get() == 2 {
             x(rd::<f32>(veh, 0x3C8)).fmul_m(gf(0x858B38))
         } else {
-            let m = Matrix::from(g::<u8>(rd::<u32>(veh, 0x14) as usize));
-            x(rd::<f32>(veh, 0x4C))
+            let m = Matrix::from(g::<u8>(physical.matrix().bits().read() as usize));
+            x(physical.move_speed().z().read())
                 .fmul_m(m.forward().z().read())
-                .fadd(x(rd::<f32>(veh, 0x48)).fmul_m(m.forward().y().read()))
-                .fadd(x(rd::<f32>(veh, 0x44)).fmul_m(m.forward().x().read()))
+                .fadd(x(physical.move_speed().y().read()).fmul_m(m.forward().y().read()))
+                .fadd(x(physical.move_speed().x().read()).fmul_m(m.forward().x().read()))
         };
         wr::<f32>(p, 0x1C, speed.to_f32());
         let vtype = rd::<u32>(veh, 0x590);
@@ -223,7 +225,7 @@ impl AeVehicleAudioEntity {
         let s = sound.ptr().addr() as u32;
         let ev = sound.event().read() as u32;
         if ev == 0x5D {
-            let phys = rd::<u32>(sound.into(), 8);
+            let phys = sound.physical_entity().bits().read();
             if phys == 0 {
                 return;
             }
@@ -255,7 +257,7 @@ impl AeVehicleAudioEntity {
         } else {
             let ty = self.au_settings().vehicle_audio_type().read();
             let mut buf = [0u32; 3];
-            let p = if matches!(ty, 4..=6) && rd::<u32>(self.into(), 0x100) == s {
+            let p = if matches!(ty, 4..=6) && self.engine_sounds().at(3).sound().bits().read() == s {
                 let out = self.get_aircraft_near_position(Vector::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>())));
                 let o = Vector::from(out);
                 [o.x().read().to_bits(), o.y().read().to_bits(), o.z().read().to_bits()]
@@ -265,7 +267,7 @@ impl AeVehicleAudioEntity {
             sound_set_position(sound.ptr().addr() as u32, p[0], p[1], p[2]);
         }
         let ty = self.au_settings().vehicle_audio_type().read();
-        if (ty == 0 || ty == 1) && rd::<u32>(self.into(), 0x108) == s {
+        if (ty == 0 || ty == 1) && self.engine_sounds().at(4).sound().bits().read() == s {
             self.ac_play_position_last_frame().write((self.ac_play_position_this_frame().read() as u16) as i16);
             self.ac_play_position_this_frame().write(pos16 as i16);
         }
@@ -952,7 +954,7 @@ fn play_simple_sound(
 ) {
     let mut buf = stack_sound(hook, -0x80);
     let local = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-    wr::<u32>(local.into(), 8, 0);
+    local.physical_entity().clear();
     let vol = with_event_volume(this, volume);
     if rd::<u16>(this, cur) == sfx as u16 {
         if sfx as u16 != 0xFFFF {
@@ -1034,7 +1036,7 @@ impl AeVehicleAudioEntity {
     pub fn start_vehicle_engine_sound(self, ty: u32, speed: u32, volume: u32) {
         let mut buf = stack_sound(0x4F7F20, -0x80);
         let local = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-        wr::<u32>(local.into(), 8, 0);
+        local.physical_entity().clear();
         let idx = ty as u16 as i16 as isize;
         let vol = with_event_volume(self.into(), volume);
         let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
@@ -1203,7 +1205,7 @@ impl AeVehicleAudioEntity {
             ),
             _ => x(f32::from_bits(state)),
         };
-        let veh: GPtr<u8> = g(rd::<u32>(self.into(), 4) as usize);
+        let veh: GPtr<u8> = g(self.entity().bits().read() as usize);
         if rd::<u8>(veh, 0x42B) & 0x40 != 0 {
             f = f.fmul_m(DUMMY_FREQ_FLAG_MULT.get());
         }
@@ -1295,7 +1297,7 @@ impl AeVehicleAudioEntity {
                 }
                 let cf = c.to_f32();
                 self.horn_volume().write(cf);
-                let s = rd::<u32>(self.into(), 0x178);
+                let s = self.horn_sound().bits().read();
                 if s != 0 {
                     if !c.fcom(x(m100)).test_any(0x41) {
                         wr::<f32>(g::<u8>(s as usize), 0x14, cf);
@@ -1311,7 +1313,7 @@ impl AeVehicleAudioEntity {
                     return;
                 }
                 self.horn_volume().write(x(horn_vol).fadd_m(self.au_settings().engine_volume_offset().read()).to_f32());
-                if !horn_bank_loaded() || rd::<u32>(self.into(), 0x178) != 0 {
+                if !horn_bank_loaded() || self.horn_sound().is_some() {
                     return;
                 }
                 start_horn = Some(x(self.au_settings().horn_pitch().read()).to_f32().to_bits());
@@ -1327,14 +1329,14 @@ impl AeVehicleAudioEntity {
             self.temp_sound().flags().write(AeSoundFlags::from_bits_retain(4));
             self.temp_sound().roll_off_factor().write(f32::from_bits(0x4020_0000));
             let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, GPtr::<u8>::addr(self.temp_sound().into()) as u32);
-            wr::<u32>(self.into(), 0x178, got);
+            self.horn_sound().bits().write(got);
         }
         let sv = siren_vol.to_bits();
         let cur = siren && !fast;
         let prev = self.is_siren_on().read() && !self.is_fast_siren_on().read();
         if cur {
             if !prev {
-                if audio_hardware().is_sound_bank_loaded(0x4A, 0x11) == 0 || rd::<u32>(self.into(), 0x17C) != 0 {
+                if audio_hardware().is_sound_bank_loaded(0x4A, 0x11) == 0 || self.siren_sound().is_some() {
                     return;
                 }
                 let veh: GPtr<u8> = g(rd::<u32>(params, 0x10) as usize);
@@ -1351,14 +1353,14 @@ impl AeVehicleAudioEntity {
                 self.temp_sound().flags().write(AeSoundFlags::from_bits_retain(4));
                 self.temp_sound().roll_off_factor().write(f32::from_bits(0x4040_0000));
                 let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, GPtr::<u8>::addr(self.temp_sound().into()) as u32);
-                wr::<u32>(self.into(), 0x17C, got);
+                self.siren_sound().bits().write(got);
             }
         } else if prev {
             forget(self.into(), 0x17C);
         }
         let was_fast = self.is_fast_siren_on().read();
         if fast {
-            if was_fast || audio_hardware().is_sound_bank_loaded(0x4A, 0x11) == 0 || rd::<u32>(self.into(), 0x180) != 0 {
+            if was_fast || audio_hardware().is_sound_bank_loaded(0x4A, 0x11) == 0 || self.fast_siren_sound().is_some() {
                 return;
             }
             init_temp_sound(self.into(), 0x11, 0xB, sv);
@@ -1367,7 +1369,7 @@ impl AeVehicleAudioEntity {
             self.temp_sound().flags().write(AeSoundFlags::from_bits_retain(4));
             self.temp_sound().roll_off_factor().write(f32::from_bits(0x4040_0000));
             let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, GPtr::<u8>::addr(self.temp_sound().into()) as u32);
-            wr::<u32>(self.into(), 0x180, got);
+            self.fast_siren_sound().bits().write(got);
         } else if was_fast {
             forget(self.into(), 0x180);
         }
@@ -1435,10 +1437,10 @@ impl AeVehicleAudioEntity {
         if !v.fcom(x(gf(FLT_M100))).test_any(0x41) {
             self.update_generic_vehicle_sound(0xB, slot, bank, sfx, speed, v.to_f32().to_bits(), 0x3FC0_0000);
         } else {
-            let s = rd::<u32>(self.into(), 0x140);
+            let s = self.engine_sounds().at(11).sound().bits().read();
             if s != 0 {
                 sound_set_flags(g(s as usize), 4, 0);
-                sound_stop_sound(g(rd::<u32>(self.into(), 0x140) as usize));
+                sound_stop_sound(g(self.engine_sounds().at(11).sound().bits().read() as usize));
                 self.engine_sounds().at(11).sound().write(None);
             }
         }
@@ -1467,7 +1469,7 @@ impl AeVehicleAudioEntity {
     pub fn request_new_player_car_engine_sound(self, ty: u32, speed: u32, volume: u32) -> sa_core::abi::Ax {
         let mut buf = stack_sound(0x4F7A50, -0x80);
         let local = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-        wr::<u32>(local.into(), 8, 0);
+        local.physical_entity().clear();
         let fail = sa_core::abi::Ax(0xFFFF);
         let slot = self.dummy_slot().read();
         if slot == 0xFFFF {
@@ -1724,7 +1726,7 @@ impl AeVehicleAudioEntity {
     pub fn play_aircraft_sound(self, ty: u32, slot: u32, sfx: u32, volume: u32, speed: u32) {
         let mut buf = stack_sound(0x4F93C0, -0x80);
         let local = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-        wr::<u32>(local.into(), 8, 0);
+        local.physical_entity().clear();
         let idx = ty as u16 as i16 as isize;
         let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
         if cur != 0 {
@@ -1793,7 +1795,7 @@ impl AeVehicleAudioEntity {
     pub fn play_bicycle_sound(self, ty: u32, slot: u32, sfx: u32, volume: u32, speed: u32) {
         let mut buf = stack_sound(0x4F9710, -0x80);
         let local = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-        wr::<u32>(local.into(), 8, 0);
+        local.physical_entity().clear();
         let e0 = self.dummy_slot().read();
         if e0 == 0xFFFF {
             return;
@@ -1809,7 +1811,7 @@ impl AeVehicleAudioEntity {
             return;
         }
         if idx == 3 {
-            if rd::<u32>(self.into(), 0x100) != 0 {
+            if self.engine_sounds().at(3).sound().is_some() {
                 return;
             }
             let r = ae_random_int(0, 3) as i16 as usize;
@@ -1838,7 +1840,7 @@ impl AeVehicleAudioEntity {
             local.flags().write(AeSoundFlags::from_bits_retain(0x24));
             local.play_time().write(pick_pos as i16);
             let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, local.ptr().addr() as u32);
-            wr::<u32>(self.into(), 0x100, got);
+            self.engine_sounds().at(3).sound().bits().write(got);
             return;
         }
         let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
@@ -2098,7 +2100,7 @@ impl AeVehicleAudioEntity {
         } else {
             0.0
         };
-        if rd::<u8>(g::<u8>(rd::<u32>(self.into(), 4) as usize), 0x36) & 0xF8 == 0x20 {
+        if rd::<u8>(g::<u8>(self.entity().bits().read() as usize), 0x36) & 0xF8 == 0x20 {
             t = 0.0;
         }
         if !x(t).fcom(X87::from_f64_exact(ONE_TWENTIETH_F64.get())).test_parity(0x05) {
@@ -2431,6 +2433,7 @@ orig! {
 /// + [0x8CBEC0]), f32([0xB6BA70] * t + [0x8CBD64]))`; when the tyre lost contact since the last frame
 /// (`flag` static set): `PlayBicycleSound(3, +0xE0, 1, chain volume, 1.0)`. `flag` = contact.
 fn bicycle_body(this: GPtr<u8>, params: GPtr<u8>, flag: usize) {
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
     let tr: GPtr<u8> = g(rd::<u32>(params, 0x14) as usize);
     let r = x(rd::<f32>(params, 0x1C)).fdiv_m(rd::<f32>(tr, 0x58));
     let veh = || -> GPtr<u8> { g(rd::<u32>(params, 0x10) as usize) };
@@ -2458,7 +2461,7 @@ fn bicycle_body(this: GPtr<u8>, params: GPtr<u8>, flag: usize) {
     let arg = x(w).fmul_m(gf(0x858C84)).fmul_m(t).to_f32();
     let chain_vol = crate::utility::audio_log10(arg)
         .fmul_m(gf(FLT_20))
-        .fadd_m(rd::<f32>(this, 0xD8))
+        .fadd_m(ae_vehicle_audio_entity.event_volume().read())
         .fadd_m(MINUS_EIGHT.get())
         .to_f32();
     let k = UNKNOWN_B6BA6C.get();
@@ -2480,11 +2483,11 @@ fn bicycle_body(this: GPtr<u8>, params: GPtr<u8>, flag: usize) {
     };
     let tyre_vol = crate::utility::audio_log10(tv)
         .fmul_m(gf(FLT_20))
-        .fadd_m(rd::<f32>(this, 0xD8))
+        .fadd_m(ae_vehicle_audio_entity.event_volume().read())
         .fadd_m(MINUS_FIFTEEN_8CBEC0.get())
         .to_f32();
     let tyre_speed = x(UNKNOWN_B6BA70.get()).fmul_m(t).fadd_m(ZERO_POINT_FOUR_8CBD64.get()).to_f32();
-    let slot = || rd::<u16>(this, 0xE0) as u32;
+    let slot = || ae_vehicle_audio_entity.dummy_slot().read() as u32;
     AeVehicleAudioEntity::from(this).play_bicycle_sound(1, slot(), 0, chain_vol.to_bits(), chain_speed.to_bits());
     AeVehicleAudioEntity::from(this).play_bicycle_sound(2, slot(), 1, tyre_vol.to_bits(), tyre_speed.to_bits());
     if !contact && g::<u8>(flag).read() != 0 {
@@ -2563,10 +2566,11 @@ fn aircraft_throttle(p: f32) -> X87 {
 /// The RC prologue shared by `ProcessDummyRCPlane` / `ProcessDummyRCHeli`: false when the dummy bank
 /// is not ready or the vehicle is wrecked (all twelve engine sounds cancelled).
 fn rc_ready(this: GPtr<u8>) -> bool {
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
     if !dummy_engine_bank_ready(this) {
         return false;
     }
-    if rd::<u8>(this, 0xA8) != 0 {
+    if ae_vehicle_audio_entity.is_wrecked_vehicle().read_raw() != 0 {
         for i in 0..12u32 {
             AeVehicleAudioEntity::from(this).cancel_vehicle_engine_sound(i);
         }
@@ -2578,7 +2582,8 @@ fn rc_ready(this: GPtr<u8>) -> bool {
 /// The RC pedal term: 0.1 accelerating, -0.05 braking (wins), else 0; the pedals come from
 /// `GetAccelAndBrake` for the player's own RC vehicle (`s_pPlayerDriver` and +0xA5), else are cleared.
 fn rc_pedal_term(this: GPtr<u8>, params: GPtr<u8>) -> f32 {
-    if PLAYER_DRIVER.get() != 0 && rd::<u8>(this, 0xA5) != 0 {
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
+    if PLAYER_DRIVER.get() != 0 && ae_vehicle_audio_entity.is_player_driver().read_raw() != 0 {
         AeVehicleAudioEntity::from(this).get_accel_and_brake(params);
     } else {
         wr::<u16>(params, 0x20, 0);
@@ -2597,10 +2602,11 @@ fn rc_pedal_term(this: GPtr<u8>, params: GPtr<u8>) -> f32 {
 /// The speed smoothing of the RC aircraft: +0x22C (initialised to `s` while negative) moves towards
 /// `s` by at most `[0x862D04]`; then `PlayAircraftSound(2, +0xE0, 0, volume, s)`.
 fn rc_finish(this: GPtr<u8>, s: f32, vol: f32) {
-    if !x(rd::<f32>(this, 0x22C)).fcom(x(gf(FLT_0))).test_parity(0x05) {
-        wr::<f32>(this, 0x22C, s);
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
+    if !x(ae_vehicle_audio_entity.current_rotor_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        ae_vehicle_audio_entity.current_rotor_frequency().write(s);
     }
-    let cur = rd::<f32>(this, 0x22C);
+    let cur = ae_vehicle_audio_entity.current_rotor_frequency().read();
     let s = if x(s).fcom(x(cur)).test_any(0x01) {
         let n = x(cur).fsub_m(F32_0_0053333323.get());
         if x(s).fcom(n).test_any(0x41) {
@@ -2616,8 +2622,8 @@ fn rc_finish(this: GPtr<u8>, s: f32, vol: f32) {
             s
         }
     };
-    wr::<f32>(this, 0x22C, s);
-    AeVehicleAudioEntity::from(this).play_aircraft_sound(2, rd::<u16>(this, 0xE0) as u32, 0, vol.to_bits(), s.to_bits());
+    ae_vehicle_audio_entity.current_rotor_frequency().write(s);
+    AeVehicleAudioEntity::from(this).play_aircraft_sound(2, ae_vehicle_audio_entity.dummy_slot().read() as u32, 0, vol.to_bits(), s.to_bits());
 }
 
 #[hook]
@@ -3258,10 +3264,11 @@ fn ai_distance_volume(this: GPtr<u8>, p: f32) -> f32 {
 
 /// The +0x22C speed smoothing (by at most `[0x862D04]`, set while negative); returns the new speed.
 fn smooth_22c(this: GPtr<u8>, s: f32) -> f32 {
-    if !x(rd::<f32>(this, 0x22C)).fcom(x(gf(FLT_0))).test_parity(0x05) {
-        wr::<f32>(this, 0x22C, s);
+    let ae_vehicle_audio_entity = AeVehicleAudioEntity::from(this);
+    if !x(ae_vehicle_audio_entity.current_rotor_frequency().read()).fcom(x(gf(FLT_0))).test_parity(0x05) {
+        ae_vehicle_audio_entity.current_rotor_frequency().write(s);
     }
-    let cur = rd::<f32>(this, 0x22C);
+    let cur = ae_vehicle_audio_entity.current_rotor_frequency().read();
     let s = if x(s).fcom(x(cur)).test_any(0x01) {
         let n = x(cur).fsub_m(F32_0_0053333323.get());
         if x(s).fcom(n).test_any(0x41) {
@@ -3277,7 +3284,7 @@ fn smooth_22c(this: GPtr<u8>, s: f32) -> f32 {
             s
         }
     };
-    wr::<f32>(this, 0x22C, s);
+    ae_vehicle_audio_entity.current_rotor_frequency().write(s);
     s
 }
 

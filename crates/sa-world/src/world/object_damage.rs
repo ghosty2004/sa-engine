@@ -33,6 +33,7 @@ use crate::views::ObjectData;
 use crate::views::Object;
 use sa_core::views::EntityFlags;
 use sa_core::views::Entity;
+use crate::views::ObjectFlags;
 orig! {
     /// `CEntity::DeleteRwObject()` (vtable +0x20)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -55,17 +56,18 @@ use crate::world::common::entity_pos as ent_pos;
 /// cleared), off the moving list unless static, static (+0x1C bit 2), explosion proof (+0x40 bit
 /// 23), move and turn speed zeroed, `broken` sets +0x140 bit 10, then `DeleteRwObject`.
 fn smash(e: GPtr<u8>, broken: bool) {
-    wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) & 0xFFFF_FF7E);
+    let object = Object::from(e);
+    object.flags().write(EntityFlags::from_bits_retain(object.flags().read().bits() & 0xFFFF_FF7E));
     if get_is_static(e) as u8 == 0 {
         remove_from_moving_list(e);
     }
-    wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) | 4);
-    wr::<u32>(e, 0x40, rd::<u32>(e, 0x40) | 0x80_0000);
+    object.flags().update(|f| f | EntityFlags::IS_STATIC);
+    object.physical_flags().update(|f| f | PhysicalFlags::EXPLOSION_PROOF);
     for k in 0..6 {
         wr::<u32>(e, 0x44 + 4 * k, 0);
     }
     if broken {
-        wr::<u32>(e, 0x140, rd::<u32>(e, 0x140) | 0x400);
+        object.object_flags().update(|f| f | ObjectFlags::IS_BROKEN);
     }
     v_delete_rw_object(e);
 }
@@ -106,7 +108,7 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
     let h = x(damage).fmul_m(ObjectData::from(info).col_damage_multiplier().read()).fsubr_m(object.health().read());
     object.health().write(h.to_f32());
     if !h.fcom(x(0.0)).test_parity(0x05) {
-        wr::<u32>(this, 0x154, 0);
+        object.health().write(0.0);
     }
     if object.col_damage_effect().read() == 0 {
         return;
@@ -140,8 +142,8 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
     }
     object.last_weapon_damage().write(weapon as u8);
     let mut destroyed = false;
-    let info = GPtr::<u8>::from(object.object_info().read());
-    let big = !x(damage).fmul_m(ObjectData::from(info).col_damage_multiplier().read()).fcom(x(F_150)).test_any(0x41);
+    let info = object.object_info().get();
+    let big = !x(damage).fmul_m(info.col_damage_multiplier().read()).fcom(x(F_150)).test_any(0x41);
     if big || !x(object.health().read()).fcom(x(0.0)).test_parity(0x44) {
         match object.col_damage_effect().read() {
             1 => {
@@ -165,18 +167,18 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
                 }
             }
             200 | 202 => {
-                let mut vel = [rd::<u32>(info, 0x38), rd::<u32>(info, 0x3C), rd::<u32>(info, 0x40)];
-                let dm = x(damage).fmul_m(ObjectData::from(info).col_damage_multiplier().read());
-                let sm = x(ObjectData::from(info).smash_multiplier().read()).fmul_m(F_150);
+                let mut vel = [info.break_velocity().x().bits().read(), info.break_velocity().y().bits().read(), info.break_velocity().z().bits().read()];
+                let dm = x(damage).fmul_m(info.col_damage_multiplier().read());
+                let sm = x(info.smash_multiplier().read()).fmul_m(F_150);
                 let just_faces = u32::from(!sm.fcom(dm).test_parity(0x05));
-                break_manager_add(g(0xBB_4240), this, p(&mut vel), rd::<u32>(info, 0x44), just_faces);
+                break_manager_add(g(0xBB_4240), this, p(&mut vel), info.break_velocity_rand().bits().read(), just_faces);
                 smash(this, true);
                 destroyed = true;
             }
             _ => {}
         }
         if !object.flags().byte_intersects(EntityFlags::USES_COLLISION | EntityFlags::IS_VISIBLE) {
-            wr::<u32>(this, 0x154, 0);
+            object.health().write(0.0);
         }
     }
     if destroyed {
@@ -211,8 +213,8 @@ pub fn object_damage(this: GPtr<u8>, damage: f32, origin: GPtr<u8>, dir: GPtr<u8
     } else {
         let mut m = [0u32; 0x12];
         matrix_copy_ctor(p(&mut m), GPtr::<u8>::from(object.matrix().read()));
-        let info = GPtr::<u8>::from(object.object_info().read());
-        let mut off = [rd::<u32>(info, 0x24), rd::<u32>(info, 0x28), rd::<u32>(info, 0x2C)];
+        let info = object.object_info().get();
+        let mut off = [info.fx_offset().x().bits().read(), info.fx_offset().y().bits().read(), info.fx_offset().z().bits().read()];
         let mut out = [0u32; 3];
         multiply3x3_mv(p(&mut out), p(&mut m), p(&mut off));
         // the rotated offset (stored back into `off` by the original) is not used

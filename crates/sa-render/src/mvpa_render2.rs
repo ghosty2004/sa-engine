@@ -240,10 +240,10 @@ impl ShadowCamera {
         if !tex.is_none() {
             rw_texture_set_raster(tex.into(), GPtr::NULL);
             rw_texture_destroy(self.rw_render_texture().read().into());
-            wr::<u32>(self.into(), 4, 0);
+            self.rw_render_texture().clear();
         }
         rw_camera_destroy(self.rw_camera().read());
-        wr::<u32>(self.into(), 0, 0);
+        self.rw_camera().clear();
     }
 }
 
@@ -259,7 +259,7 @@ impl RealTimeShadow {
         shadow_camera_destroy_call(self.ptr().byte_add(8));
         shadow_camera_destroy_call(self.ptr().byte_add(0x14));
         let light = PointLight::from(self.light().read());
-        wr::<u32>(self.into(), 0, 0);
+        self.owner().clear();
         self.rw_object_type().write((-1i32) as u32);
         if light.is_null() {
             return;
@@ -268,7 +268,7 @@ impl RealTimeShadow {
         rw_object_has_frame_set_frame(light.into(), GPtr::NULL);
         rw_frame_destroy(frame);
         rp_light_destroy(self.light().read());
-        wr::<u32>(self.into(), 0x28, 0);
+        self.light().clear();
     }
 }
 

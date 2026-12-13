@@ -133,12 +133,12 @@ pub fn ped_data_deallocate(this: GPtr<u8>) {
         wanted_scanner_destructor(w);
         crt_free(w);
     }
-    wr::<u32>(this, 0, 0);
+    player_ped_data.wanted().clear();
     let c = player_ped_data.ped_clothes_desc().read();
     if !c.is_null() {
         crt_free(c);
     }
-    wr::<u32>(this, 4, 0);
+    player_ped_data.ped_clothes_desc().clear();
 }
 
 /// `CPlayerPedData::~CPlayerPedData` (0x571840): as `DeAllocateData`, each pointer cleared only when set.
@@ -149,12 +149,12 @@ pub fn ped_data_destructor(this: GPtr<u8>) {
     if !w.is_null() {
         wanted_scanner_destructor(w);
         crt_free(w);
-        wr::<u32>(this, 0, 0);
+        player_ped_data.wanted().clear();
     }
     let c = player_ped_data.ped_clothes_desc().read();
     if !c.is_null() {
         crt_free(c);
-        wr::<u32>(this, 4, 0);
+        player_ped_data.ped_clothes_desc().clear();
     }
 }
 

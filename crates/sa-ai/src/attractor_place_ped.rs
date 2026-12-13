@@ -25,6 +25,7 @@ use sa_core::field::ptr_of as pa;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::views::Entity;
+use sa_core::views::MatrixLink;
 
 /// `LimitRadianAngle(f32(GetRadianAngleBetweenPoints(x, y, 0, 0)))` stored as f32.
 fn use_angle(dx: u32, dy: u32) -> f32 {
@@ -50,7 +51,7 @@ pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: Ped, forward: f3
     if entity.is_null() {
         matrix_set_unity(pa(&mut mat));
     } else {
-        if rd::<u32>(entity, 0x14) == 0 {
+        if !entity_view.matrix().is_some() {
             placeable_allocate_matrix(entity.into());
             simple_transform_update_matrix(entity.byte_add(4), GPtr::<u8>::from(entity_view.matrix().read()));
         }
@@ -79,13 +80,13 @@ pub fn place_ped_at_effect(fx: GPtr<u8>, entity: GPtr<u8>, ped: Ped, forward: f3
     find_z_coor_for_ped(GPtr::<u8>::cast::<f32>(pa(&mut p)));
     let m = ped.matrix().get().ptr();
     if m.is_null() {
-        wr::<u32>(ped.ptr(), 4, p[0]);
-        wr::<u32>(ped.ptr(), 8, p[1]);
-        wr::<u32>(ped.ptr(), 0xC, p[2]);
+        ped.placement().posn().x().bits().write(p[0]);
+        ped.placement().posn().y().bits().write(p[1]);
+        ped.placement().posn().z().bits().write(p[2]);
     } else {
-        wr::<u32>(m, 0x30, p[0]);
-        wr::<f32>(ped.matrix().get().ptr(), 0x34, x(f32::from_bits(p[1])).to_f32());
-        wr::<f32>(ped.matrix().get().ptr(), 0x38, x(f32::from_bits(p[2])).to_f32());
+        MatrixLink::from(m).pos().x().bits().write(p[0]);
+        ped.matrix().get().pos().y().write(x(f32::from_bits(p[1])).to_f32());
+        ped.matrix().get().pos().z().write(x(f32::from_bits(p[2])).to_f32());
     }
     let a = use_angle(use_dir[0], use_dir[1]);
     ped.aiming_rotation().write(a);

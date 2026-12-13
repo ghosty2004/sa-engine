@@ -32,6 +32,7 @@ use crate::views::TaskComplexGoToCarDoorAndStandStill;
 use sa_core::view::View;
 use sa_world::views::Ped;
 use sa_world::views::PedFlags3;
+use sa_world::views::Vehicle;
 impl TaskComplexGoToCarDoorAndStandStill {
     fn set_target(self, p: [u32; 3]) {
         for (k, c) in p.iter().enumerate() {
@@ -65,10 +66,10 @@ impl TaskComplexGoToCarDoorAndStandStill {
             return GPtr::NULL;
         }
         if ped.ped_type().read() as u32 != 6 {
-            let d = rd::<GPtr<u8>>(v, 0x460);
+            let d = GPtr::<u8>::from(Vehicle::from(v).driver().read());
             if !d.is_null()
                 && ped_is_player(d) != 0
-                && rd::<u32>(rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x460), 0x530) == 0x3F
+                && rd::<u32>(GPtr::<u8>::from(self.vehicle().get().driver().read()), 0x530) == 0x3F
             {
                 return create_sub_task(self.ptr(), 0xCB, ped.ptr());
             }
@@ -123,7 +124,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
             let p2 = door_pos(self.ptr());
             self.set_target(p2);
             let st = self.sub_task().get().ptr();
-            go_to_point_update_point(st, self.target_pt().ptr(), f32::from_bits(rd::<u32>(self.ptr(), 0x18)), 0);
+            go_to_point_update_point(st, self.target_pt().ptr(), f32::from_bits(self.target_radius().bits().read()), 0);
             return self.sub_task().get().ptr();
         }
         let mut out = p;
@@ -139,7 +140,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
             let st = self.sub_task().get().ptr();
             self.set_target(out);
             self.target_door().write(door as i32);
-            go_to_point_update_point(st, self.target_pt().ptr(), f32::from_bits(rd::<u32>(self.ptr(), 0x18)), 0);
+            go_to_point_update_point(st, self.target_pt().ptr(), f32::from_bits(self.target_radius().bits().read()), 0);
             return st;
         }
         if driver {

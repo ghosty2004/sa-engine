@@ -145,7 +145,7 @@ impl FxManager {
             s = next;
         }
         list_remove_all(self.into());
-        wr::<u32>(self.into(), 0x18, 0);
+        self.fx_emitters().clear();
         list_remove_all(self.ptr().byte_add(0x1C));
         remove_txd_slot(rd(self.into(), 0x28));
         for i in 0..8isize {

@@ -103,7 +103,7 @@ pub(crate) fn gun_dummy_position(this: Vehicle) -> ([u32; 3], bool) {
 pub(crate) fn player_driver_pad(this: Vehicle) -> Option<i32> {
     let d = this.driver().get();
     if !d.is_null() && ped_is_player(d.into()) != 0 {
-        let n = rd::<u32>(this.driver().get().ptr(), 0x598);
+        let n = this.driver().get().ped_type().read() as u32;
         if n == 0 || n == 1 {
             return Some(n as i32);
         }

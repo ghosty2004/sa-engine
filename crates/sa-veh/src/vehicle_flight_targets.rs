@@ -23,12 +23,14 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::timer::TIME_MS;
 use sa_world::world::common::CAM_ENTITY;
 use sa_world::views::VehicleFlags;
+use crate::views::Plane;
 
 fn set_target(this: GPtr<u8>, tx: u32, ty: u32, tz: u32, alt: u32) {
-    wr::<u32>(this, 0x3EC, tx);
-    wr::<u32>(this, 0x9B0, alt);
-    wr::<u32>(this, 0x3F0, ty);
-    wr::<u32>(this, 0x3F4, tz);
+    let plane = Plane::from(this);
+    plane.auto_pilot().destination_coors().x().bits().write(tx);
+    plane.min_altitude().bits().write(alt);
+    plane.auto_pilot().destination_coors().y().bits().write(ty);
+    plane.auto_pilot().destination_coors().z().bits().write(tz);
     wr::<u8>(this, 0x36, (rd::<u8>(this, 0x36) & 7) | 0x18);
 }
 

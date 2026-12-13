@@ -62,8 +62,8 @@ pub fn use_effect_make_abortable(this: GPtr<u8>, ped: Ped, prio: u32, event: GPt
     }
     let a = GPtr::<u8>::from(task_complex_use_effect.ped_attractor().read());
     attractor_manager_deregister_ped(get_ped_attractor_manager(), ped.into(), a);
-    wr::<u32>(this, 0x14, 0);
-    wr::<u32>(this, 0x18, 0);
+    task_complex_use_effect.ped_attractor().clear();
+    task_complex_use_effect.ped().clear();
     if event.is_null() || v_task_type(GPtr::<u8>::from(task_complex_use_effect.sub_task().read())) != 0x393 {
         return 1;
     }

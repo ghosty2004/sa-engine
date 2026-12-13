@@ -184,9 +184,9 @@ impl TaskSimpleFightingControl {
                     }
                 }
             } else {
-                let target = self.target().get().ptr();
+                let target = self.target().get();
                 let mut started = false;
-                if rd::<u8>(target, 0x36) & 7 == 3 && self.some_time().read() == 0 {
+                if target.info().kind().get() == 3 && self.some_time().read() == 0 {
                     let r = random_float_in_range(0.0, 100.0);
                     let k = x(gf(0x8D_2E54)).fmul_m(skill).fmul_m(gf(0x85_9038));
                     if !le_or_nan(k, r) {

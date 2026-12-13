@@ -36,7 +36,7 @@ pub fn event_vehicle_collision_ctor(
     event_vehicle_collision.valid().write_raw(0);
     event_vehicle_collision.piece_type().write((piece as u16) as i16);
     event_vehicle_collision.evade_type().write((evade as u16) as i16);
-    wr::<u32>(this, 0x10, damage);
+    event_vehicle_collision.damage_intensity().bits().write(damage);
     event_vehicle_collision.vtable().write(0x85_AC28);
     event_vehicle_collision.vehicle().set_raw(veh);
     for o in [0, 4, 8] {

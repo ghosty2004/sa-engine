@@ -9,6 +9,7 @@ use sa_core::abi::HookReg;
 use sa_core::hook;
 
 use crate::common::*;
+use crate::views::EntityScanner;
 
 const REPEAT_SECTORS: usize = 0xB992B8;
 
@@ -41,6 +42,7 @@ fn sector_of(v: X87) -> i32 {
 #[hook(addr = 0x5FFA20, conv = thiscall, name = "CEntityScanner::ScanForEntitiesInRange", expect = "83 EC 64 53 8B D9 8B 43 04",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: Ped) {
+    let entity_scanner = EntityScanner::from(this);
     let c = rd::<i32>(this, 4);
     let first = c == 0;
     let c = c.wrapping_add(1);
@@ -150,7 +152,7 @@ pub fn scan_for_entities_in_range(this: GPtr<u8>, kind: i32, ped: Ped) {
     }
     let first = rd::<GPtr<u8>>(slots, 0);
     if !first.is_null() {
-        wr::<u32>(this, 0x4C, first.addr() as u32);
+        entity_scanner.closest_entity_in_range().bits().write(first.addr() as u32);
         register_reference(first.into(), this.byte_add(0x4C));
     }
 }

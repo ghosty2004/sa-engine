@@ -980,7 +980,7 @@ fn drag_ground_probe(
         return None;
     }
     let e = Entity::from(GPtr::<u8>::from_addr(ent as usize));
-    wr::<u32>(veh.into(), 0x48C, ent);
+    veh.entity_we_are_on().bits().write(ent);
     let vf = Entity::from(veh).flags().read().bits();
     let vf = vf ^ ((vf ^ e.flags().read().bits()) & 0x4000_0000);
     Entity::from(veh).flags().write(EntityFlags::from_bits_retain(vf));

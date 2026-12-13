@@ -500,13 +500,14 @@ pub fn cop_ped_deleting_dtor(this: GPtr<u8>, flags: u32) -> GPtr<u8> {
 
 /// Releases the anim block whose group index is in the player data dword at `off` (0x48 / 0x4C).
 fn release_player_anim_block(this: GPtr<u8>, off: isize) {
-    let d = rd::<GPtr<u8>>(this, 0x480);
+    let player_ped = PlayerPed::from(this);
+    let d = GPtr::<u8>::from(player_ped.player_data().read());
     let k = rd::<u32>(d, off);
     if k != 0 {
         let groups = g::<GPtr<u8>>(ANIM_ASSOC_GROUPS).read();
         let blk = rd::<u32>(groups, (k.wrapping_mul(20)) as isize);
         remove_anim_block_ref(((blk.wrapping_sub(ANIM_BLOCKS) as i32) >> 5) as u32);
-        wr::<u32>(rd::<GPtr<u8>>(this, 0x480), off, 0);
+        wr::<u32>(GPtr::<u8>::from(player_ped.player_data().read()), off, 0);
     }
 }
 

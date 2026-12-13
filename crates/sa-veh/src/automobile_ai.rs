@@ -520,7 +520,7 @@ fn player(this: GPtr<u8>, col: GPtr<u8>, flags: GPtr<u32>, remote: bool) -> u8 {
             automobile.centre_of_mass().z().write(z.to_f32());
         }
     } else {
-        wr::<u32>(this, 0xAC, rd::<u32>(h, 0x1C));
+        automobile.centre_of_mass().z().bits().write(HandlingData::from(h).centre_of_mass().z().bits().read());
     }
 
     let sub = rd::<u32>(this, 0x594);

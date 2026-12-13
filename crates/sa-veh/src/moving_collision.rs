@@ -197,23 +197,23 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
         [rd::<u32>(n, 0x40), rd::<u32>(n, 0x44), rd::<u32>(n, 0x48)]
     };
     match automobile.model_index().read() {
-        0x1E6 if rd::<u32>(this, 0x698) != 0 => {
+        0x1E6 if automobile.car_nodes().at(20).is_some() => {
             matrix_set_rotate_x(mp, angle_f(0x87_1010));
             c = node_pos(0x698);
         }
-        0x196 if rd::<u32>(this, 0x594) == 1 && rd::<u32>(this, 0x6A0) != 0 => {
+        0x196 if rd::<u32>(this, 0x594) == 1 && automobile.car_nodes().at(22).is_some() => {
             matrix_set_rotate_x(mp, angle_f(0x8D_33A8));
             c = node_pos(0x6A0);
         }
-        0x250 if rd::<u32>(this, 0x6A8) != 0 => {
+        0x250 if automobile.car_nodes().at(24).is_some() => {
             matrix_set_rotate_x(mp, angle_f(0x8D_33C0));
             c = node_pos(0x6A8);
         }
-        0x1BB if rd::<u32>(this, 0x698) != 0 => {
+        0x1BB if automobile.car_nodes().at(20).is_some() => {
             matrix_set_rotate_x(mp, angle_f(0x87_100C));
             c = node_pos(0x698);
         }
-        0x212 if rd::<u32>(this, 0x698) != 0 => {
+        0x212 if automobile.car_nodes().at(20).is_some() => {
             matrix_set_translate(mp, 0.0, 0.0, angle_f(0x87_1014));
             c = [0; 3];
         }

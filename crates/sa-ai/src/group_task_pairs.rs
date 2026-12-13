@@ -215,10 +215,10 @@ impl EventHandlerHistory {
     #[hook(addr = 0x4B8C20, conv = thiscall, name = "CEventHandlerHistory::TickStoredEvent", expect = "8B 41 0C 85 C0",
            route = "L2", hazards = "heap-writes")]
     pub fn tick_stored_event(self, _ped: GPtr<u8>) {
-        let stored = rd::<u32>(self.ptr(), 0xC);
-        if stored != 0 && rd::<u32>(self.ptr(), 8) == 0 {
-            wr::<u32>(self.ptr(), 4, stored);
-            wr::<u32>(self.ptr(), 0xC, 0);
+        let stored = self.stored_event_active().bits().read();
+        if stored != 0 && !self.current_temp_event().is_some() {
+            self.current_non_temp_event().bits().write(stored);
+            self.stored_event_active().clear();
         }
     }
 
@@ -227,7 +227,7 @@ impl EventHandlerHistory {
            route = "L2", hazards = "heap-writes", note = "frees an event (event pool)")]
     pub fn clear_temp_event(self) {
         delete_if_set(self.current_temp_event().read().into());
-        wr::<u32>(self.ptr(), 8, 0);
+        self.current_temp_event().clear();
     }
 
     /// `CEventHandlerHistory::ClearNonTempEvent` (0x4B8C60): deletes the non-temporary event (+4) if set and clears it.
@@ -236,7 +236,7 @@ impl EventHandlerHistory {
            note = "frees an event (event pool)")]
     pub fn clear_non_temp_event(self) {
         delete_if_set(self.current_non_temp_event().read().into());
-        wr::<u32>(self.ptr(), 4, 0);
+        self.current_non_temp_event().clear();
     }
 
     /// `CEventHandlerHistory::GetCurrentEventPriority` (0x4B8C80): the priority of the temporary event (+8), else of the

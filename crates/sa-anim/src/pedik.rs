@@ -21,6 +21,7 @@ use sa_math::x87::{Cmp, X87};
 
 use crate::common::{g, rd, wr, x};
 use crate::ik::rt_quat_rotate;
+use sa_core::views::RwFrame;
 
 sa_core::globals! {
     list GLOBALS;
@@ -59,10 +60,11 @@ impl PedIk {
     /// returns `out`.
     #[hook(addr = 0x5FD8F0, conv = cdecl, name = "CPedIK::GetWorldMatrix", expect = "8B 44 24 04 53")]
     pub fn get_world_matrix(frame: GPtr<u8>, out: GPtr<u8>) -> GPtr<u8> {
+        let rw_frame = RwFrame::from(frame);
         for k in 0..16 {
             wr::<u32>(out, 4 * k, rd::<u32>(frame, 0x10 + 4 * k));
         }
-        let mut p = rd::<GPtr<u8>>(frame, 4);
+        let mut p = rw_frame.object().parent().read();
         while !p.is_null() {
             rw_matrix_transform(out, p.byte_add(0x10), 2);
             p = rd::<GPtr<u8>>(p, 4);

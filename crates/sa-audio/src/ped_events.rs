@@ -57,7 +57,7 @@ impl AePedAudioEntity {
         let mut buf = [0u32; 0x74 / 4];
         let sound = GPtr::from_raw(buf.as_mut_ptr().cast::<u8>());
         wr::<u32>(sound, 8, 0);
-        if self.can_add_event().read() && rd::<u32>(self.into(), 0x94) != 0 {
+        if self.can_add_event().read() && self.ped().is_some() {
             match event {
                 0x36 | 0x37 => self.handle_footstep_event(event, f32::from_bits(vol), speed, surface),
                 0x38 | 0x39 => self.handle_skate_event(event, f32::from_bits(vol), speed),

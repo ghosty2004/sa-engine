@@ -677,7 +677,7 @@ fn distance_smoothing(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     wr::<f32>(b, 0x10, f.fst());
     f.fcomp_m(rd(this, 0xC4));
     if !f.jp(0x5) {
-        wr::<u32>(this, 0xC4, rd::<u32>(b, 0x10));
+        cam_view.distance().bits().write(rd::<u32>(b, 0x10));
         return;
     }
     f.fld(K_0_92.get());

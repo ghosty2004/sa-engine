@@ -8,6 +8,7 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::{ftol32, g, jne_mask, jp5, rand_at, rd, wr, x, xi};
+use sa_world::views::AutoPilot;
 
 
 /// Globals owned by this module: none.
@@ -182,8 +183,9 @@ pub fn stop_car_if_nodes_are_invalid(veh: Vehicle) -> u8 {
 /// `CAutoPilot::RemoveOnePathNode()` (stub 0x41B950 → 0x1562000): shift the node list (+0x68) down by one.
 #[hook(addr = 0x41B950, conv = thiscall, name = "CAutoPilot::RemoveOnePathNode", expect = "E9 AB 66 14 01")]
 pub fn auto_pilot_remove_one_path_node(this: GPtr<u8>) {
-    let n = rd::<i16>(this, 0x88).wrapping_sub(1);
-    wr::<i16>(this, 0x88, n);
+    let auto_pilot = AutoPilot::from(this);
+    let n = (auto_pilot.path_find_nodes_count().read() as i16).wrapping_sub(1);
+    auto_pilot.path_find_nodes_count().write(n as u16);
     let mut i: i16 = 0;
     if n <= 0 {
         return;
@@ -192,7 +194,7 @@ pub fn auto_pilot_remove_one_path_node(this: GPtr<u8>) {
         let v = rd::<u32>(this, 0x6C + 4 * isize::from(i));
         wr::<u32>(this, 0x68 + 4 * isize::from(i), v);
         i = i.wrapping_add(1);
-        if i >= rd::<i16>(this, 0x88) {
+        if i >= auto_pilot.path_find_nodes_count().read() as i16 {
             break;
         }
     }
@@ -201,8 +203,9 @@ pub fn auto_pilot_remove_one_path_node(this: GPtr<u8>) {
 /// `thunk_FUN_01563560` (stub 0x421120 → 0x1563560): `CAutoPilot` speed step +0x50 (int8) + 1, at most 120.
 #[hook(addr = 0x421120, conv = thiscall, name = "thunk_FUN_01563560", expect = "E9 3B 24 14 01")]
 pub fn auto_pilot_speed_step(this: GPtr<u8>) {
-    let v = i32::from(rd::<i8>(this, 0x50)) + 1;
-    wr::<u8>(this, 0x50, if v >= 120 { 120 } else { v as u8 });
+    let auto_pilot = AutoPilot::from(this);
+    let v = i32::from(auto_pilot.field_50().read()) + 1;
+    auto_pilot.field_50().write((if v >= 120 { 120 } else { v as u8 }) as i8);
 }
 
 use sa_core::bindings::general_random_int_in_range as random_int_in_range;

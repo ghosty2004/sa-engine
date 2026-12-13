@@ -288,11 +288,11 @@ impl TaskSimpleHoldEntity {
         wr::<u32>(self.ptr(), 0x20, anim);
         wr::<u32>(self.ptr(), 0x24, group);
         self.disallow_dropping_on_anim_end().write_raw(no_drop);
-        wr::<u32>(self.ptr(), 0x2C, 0);
-        wr::<u32>(self.ptr(), 0x30, 0);
+        self.anim_block().clear();
+        self.anim_blend_hierarchy().clear();
         self.entity_dropped().write_raw(0);
         self.entity_requires_processing().write_raw(1);
-        wr::<u32>(self.ptr(), 0x38, 0);
+        self.anim_blend_association().clear();
         if !pos.is_null() {
             self.position().x().write(f32::from_bits(pos.read()));
             self.position().y().write(f32::from_bits(pos.wrapping_index(1).read()));
@@ -389,7 +389,7 @@ impl TaskSimpleHoldEntity {
                     wr::<u32>(ent.ptr(), 0x4C, 0);
                 }
             }
-            if rd::<u32>(ent.ptr(), 0x140) & 0x2000 != 0 && rd::<u32>(ped.ptr(), 0x480) != 0 && add_event != 0 {
+            if rd::<u32>(ent.ptr(), 0x140) & 0x2000 != 0 && ped.player_data().bits().read() != 0 && add_event != 0 {
                 let mut v = [0.0f32; 3];
                 let mut ev = [0u32; 16];
                 let evp: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr().cast());
@@ -424,7 +424,7 @@ impl TaskSimpleHoldEntity {
             }
         }
         clean_up_old_reference(GPtr::<u8>::from(self.entity_to_hold().read()).into(), slot.cast::<u8>());
-        wr::<u32>(self.ptr(), 8, 0);
+        self.entity_to_hold().clear();
     }
 }
 
@@ -446,7 +446,7 @@ pub fn hold_entity_start_anim(this: GPtr<u8>, ped: Ped) {
         wr(this, 0x38, a);
     } else {
         let g = rd::<u32>(this, 0x24);
-        if g != 0 && rd::<u32>(this, 0x2C) == 0 {
+        if g != 0 && !task_simple_hold_entity.anim_block().is_some() {
             let groups = rd::<GPtr<u8>>(GPtr::from_addr(0xB4EA34), 0);
             let mut block = rd::<GPtr<u8>>(groups, (g.wrapping_mul(0x14)) as i32 as isize);
             if block.is_null() {
@@ -649,7 +649,7 @@ impl InformGroupEvent {
             let ev = self.event().get();
             if !ev.is_null() {
                 v_delete(ev.into(), 1);
-                wr::<u32>(self.ptr(), 8, 0);
+                self.event().clear();
             }
             self.time().write(-1);
             return;
@@ -672,12 +672,12 @@ impl InformGroupEvent {
         let p = self.ped().get();
         if !p.is_null() {
             clean_up_old_reference(p.into(), self.ptr().cast::<u8>());
-            wr::<u32>(self.ptr(), 0, 0);
+            self.ped().clear();
         }
         let ev = self.event().get();
         if !ev.is_null() {
             v_delete(ev.into(), 1);
-            wr::<u32>(self.ptr(), 8, 0);
+            self.event().clear();
         }
         self.time().write(-1);
     }

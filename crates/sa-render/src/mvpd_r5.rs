@@ -82,10 +82,10 @@ pub(crate) fn buffer_sprite(xs: &[f32; 4], ys: &[f32; 4], pz: f32, r: u32, gg: u
         wr::<f32>(e.into(), 0, xs[cidx]);
         e.placement().posn().x().write(ys[cidx]);
         e.placement().posn().y().write(z);
-        wr::<u32>(e.into(), 0xC, recip_z);
-        wr::<u32>(e.into(), 0x10, col);
-        wr::<u32>(e.into(), 0x14, *u);
-        wr::<u32>(e.into(), 0x18, *vv);
+        e.placement().posn().z().bits().write(recip_z);
+        e.placement().heading().bits().write(col);
+        e.matrix().bits().write(*u);
+        e.rw_object().bits().write(*vv);
     }
     let il = g::<u16>(0xC4B958).byte_add(idx as isize * 12);
     let c4 = (idx * 4) as u16;
@@ -193,7 +193,7 @@ pub fn plant_process_entry_collision_data_sections(entry: GPtr<u8>, center: GPtr
     while (k as i32) < count {
         let sec = rd::<GPtr<u8>>(cd, 0x18).byte_add(-(k * 0x1C) - 0x20);
         let mut inp: [u32; 6] = sec.cast::<[u32; 6]>().read();
-        if rd::<u32>(e.into(), 0x14) == 0 {
+        if !e.matrix().is_some() {
             placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }

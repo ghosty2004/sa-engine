@@ -25,6 +25,7 @@ use crate::views::{PedIntelligence, TaskComplexFallAndGetUp, TaskComplexStuckInA
 use sa_world::views::{Ped, PedFlags};
 use sa_core::view::View;
 use sa_core::rdata;
+use sa_world::views::PedFlags3;
 orig! {
     /// `CTask::GetSubTask()` (vtable slot 8)
     fn task_get_sub_task(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x8 => unported;
@@ -157,7 +158,7 @@ impl TaskComplexStuckInAir {
                 if !word() {
                     res = GPtr::NULL;
                 } else {
-                    if rd::<u32>(ped.ptr(), 0x480) != 0 {
+                    if ped.player_data().bits().read() != 0 {
                         let pad = get_pad_from_player(ped.into());
                         let lr = f32_of(X87::from_i32(i32::from((pad_get_ped_walk_left_right(pad) as u16) as i16)));
                         let ud = f32_of(X87::from_i32(i32::from((pad_get_ped_walk_up_down(pad) as u16) as i16)));
@@ -221,7 +222,7 @@ impl TaskComplexFallAndGetUp {
         if prio == 2 {
             return task_make_abortable(sub().into(), ped, 2, event);
         }
-        if (ped.ped_state().read() as u32) == 0x3F || rd::<u8>(ped.ptr(), 0x474) & 0x40 != 0 {
+        if (ped.ped_state().read() as u32) == 0x3F || ped.ped_flags3().byte_intersects(PedFlags3::IS_BEING_ARRESTED) {
             return 0;
         }
         if prio == 1 {

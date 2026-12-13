@@ -1577,7 +1577,7 @@ pub fn sphere_vs_entity(_sphere: GPtr<u8>, e: GPtr<u8>) -> u8 {
     if !entity.flags().byte_intersects(EntityFlags::USES_COLLISION) || is_extra_entity_to_ignore(GPtr::from_addr(0xB6F028), e) != 0 {
         return 0;
     }
-    if rd::<u32>(e, 0x14) == 0 {
+    if !entity.matrix().is_some() {
         allocate_matrix(e.into());
         simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(entity.matrix().read()));
     }

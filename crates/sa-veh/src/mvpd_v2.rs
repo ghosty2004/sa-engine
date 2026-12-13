@@ -69,7 +69,7 @@ impl Bike {
         let id = (hid & 0xFF) as usize;
         let h = GPtr::<u8>::from_addr(0xC2_B9DC + 0xE0 * id);
         Vehicle::from(self).handling_data().write(h);
-        wr::<u32>(self.ptr(), 0x63C, (0xC3_491C + 0x40 * id) as u32);
+        self.bike_handling().bits().write((0xC3_491C + 0x40 * id) as u32);
         self.handling_flags_int_value().write((rd::<u32>(h, 0xD0)) as i32);
         let fp = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), hid);
         Vehicle::from(self).flying_handling_data().write(fp);
@@ -356,7 +356,7 @@ impl Automobile {
             && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING);
         if burning {
             let sub = self.sub_kind().read().into_raw() as u32;
-            let mut kind = u32::from(rd::<u32>(self.ptr(), 0x57C) == 0 && sub != 4 && sub != 3);
+            let mut kind = u32::from(self.fire_particle().bits().read() == 0 && sub != 4 && sub != 3);
             let mut player_check = false;
             if sub != 4 && sub != 3 {
                 let burn = step_ms().fadd_m(self.burn_timer().read());
@@ -417,7 +417,7 @@ impl Automobile {
                     }
                     let st = self.info().status().get();
                     if st == 0 || st == 8 {
-                        if rd::<u32>(self.ptr(), 0x57C) == 0 && !x(self.burn_timer().read()).fcom(x(2500.0)).test_any(0x41) {
+                        if self.fire_particle().bits().read() == 0 && !x(self.burn_timer().read()).fcom(x(2500.0)).test_any(0x41) {
                             kind = 2;
                         }
                     } else {

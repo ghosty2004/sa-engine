@@ -60,6 +60,7 @@ fn pow(base: f32, exp: f32) -> X87 {
 }
 
 fn knock_off(rider: GPtr<u8>, veh: Vehicle) {
+    let ped = Ped::from(rider);
     let mut ev = [0u32; 0x40 / 4];
     let mut impact = [0f32, 0.0, 1.0];
     let evp: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
@@ -77,7 +78,7 @@ fn knock_off(rider: GPtr<u8>, veh: Vehicle) {
         1,
         0,
     );
-    event_group_add(rd::<GPtr<u8>>(rider, 0x47C).byte_add(0x68), evp, 0);
+    event_group_add(ped.intelligence().read().byte_add(0x68), evp, 0);
     let other = veh.passengers().at(0).get();
     if !other.is_null() && other != rider {
         let mut ev2 = [0u32; 0x40 / 4];
@@ -97,7 +98,7 @@ fn knock_off(rider: GPtr<u8>, veh: Vehicle) {
             0,
             0,
         );
-        event_group_add(rd::<GPtr<u8>>(veh.passengers().at(0).get().ptr(), 0x47C).byte_add(0x68), evp2, 0);
+        event_group_add(veh.passengers().at(0).get().intelligence().read().byte_add(0x68), evp2, 0);
         kob_dtor(evp2);
     }
     kob_dtor(evp);

@@ -8,6 +8,8 @@ use sa_math::x87::X87;
 use crate::common::{find_player_coors, g, jne_mask, jp5, model_info, rand_at, rd, wr, x, xi};
 
 use crate::gangs::{find_sequence_element, init_sequence};
+use sa_world::views::VehicleFlags2;
+use sa_world::views::VehicleFlags;
 
 
 /// Globals owned by this module: none.
@@ -599,18 +601,18 @@ pub fn create_defending_group(_unused: i32) -> u8 {
         ];
         vector_normalise(GPtr::<f32>::cast::<[f32;3]>(GPtr::from_raw(dir.as_mut_ptr())));
         let veh = create_car_for_script(model as u32, cx.to_bits(), cy.to_bits(), cz.to_bits(), 0);
-        let m = MatrixLink::from(rd::<GPtr<u8>>(veh, 0x14));
+        let m = MatrixLink::from(GPtr::<u8>::from(Vehicle::from(veh).matrix().read()));
         m.forward().x().write(dir[0]);
         m.forward().y().write(dir[1]);
         m.forward().z().write(dir[2]);
-        let m = MatrixLink::from(rd::<GPtr<u8>>(veh, 0x14));
+        let m = MatrixLink::from(GPtr::<u8>::from(Vehicle::from(veh).matrix().read()));
         m.right().x().write(dir[1]);
         m.right().y().write(x(dir[0]).fchs().to_f32());
         m.right().z().write(f32::from_bits(0));
         automobile_place_on_road_properly(veh);
-        wr::<u8>(veh, 0x428, rd::<u8>(veh, 0x428) & 0xF7);
+        Vehicle::from(veh).vehicle_flags().byte_remove(VehicleFlags::IS_LOCKED);
         vehicle_set_created_by(veh, 2);
-        wr::<u8>(veh, 0x42D, rd::<u8>(veh, 0x42D) | 8);
+        Vehicle::from(veh).vehicle_flags2().byte_insert(VehicleFlags2::PART_OF_ATTACK_WAVE);
     }
     let frac4 = |r: i32| xi(r).fmul_m(f32::from_bits(0x3800_0100)).fmul_m(4.0);
     let r = rand_at(0x445A52);
@@ -960,7 +962,7 @@ pub fn generate_road_block_peds_for_car(veh: Vehicle, pair: i32, ped_type: i32) 
             f | 0x0200_0000
         };
         ped.ped_flags().write(PedFlags::from_bits_retain(f));
-        wr::<u32>(ped.into(), 0x58C, veh.ptr().addr() as u32);
+        ped.vehicle().bits().write(veh.ptr().addr() as u32);
         register_reference(veh.into(), ped.ptr().byte_add(0x58C));
         ped.ped_flags2().write(PedFlags2::from_bits_retain(ped.ped_flags2().read().bits() | 0x40));
         set_clump_alpha(ped.rw_object().read(), 0);

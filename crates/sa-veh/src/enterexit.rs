@@ -30,7 +30,8 @@ orig! {
 }
 
 fn is_bike_like(veh: GPtr<u8>) -> bool {
-    rd::<u32>(veh, 0x590) == 9 || HandlingData::from(rd::<GPtr<u8>>(veh, 0x384)).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS)
+    let vehicle = Vehicle::from(veh);
+    rd::<u32>(veh, 0x590) == 9 || HandlingData::from(vehicle.handling_data().read()).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS)
 }
 
 /// The door-id -> getting-in/out flag map of ComputeDoorFlag's car branch and IsCarDoorInUse (8 ->

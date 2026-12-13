@@ -27,6 +27,7 @@ use sa_world::bindings::add_light;
 use sa_core::bindings::matrix_mul_vec as matrix_mul_vector;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_world::bindings::max_f;
+use sa_world::views::VehicleFlags;
 orig! {
     fn get_vehicle_lights_status(v: GPtr<u8>) -> u8 = thiscall 0x6D55C0 => crate::vehicle2::get_vehicle_lights_status;
     fn do_tail_light_effect(v: GPtr<u8>, id: i32, m: GPtr<u8>, right: u8, forced_off: u8, flags: u32, on: u8) -> u8 = thiscall 0x6E1780 => crate::mvpb_a2::do_tail_light_effect;
@@ -110,7 +111,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     let mut off_phase = false;
     let bomb = (rd::<u8>(this.into(), 0x4A8) >> 3) & 3;
     if bomb == 1 {
-        wr::<u8>(this.into(), 0x428, rd::<u8>(this.into(), 0x428) & 0xBF);
+        this.vehicle_flags().byte_remove(VehicleFlags::LIGHTS_ON);
     }
     if bomb == 2 {
         flash = true;
@@ -126,10 +127,10 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     }
     if this.model_index().read() == 0x1DD
         && this.info().status().get() != 5
-        && rd::<u8>(this.into(), 0x428) & 0x10 != 0
+        && this.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON)
     {
         let ts = TIME_STEP.get();
-        if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && has_valid_45c(this.into()) as u8 == 0 {
+        if !this.vehicle_flags().byte_intersects(VehicleFlags::LIGHTS_ON) && !flash && has_valid_45c(this.into()) as u8 == 0 {
             if !le(x(Automobile::from(this.ptr()).prop_rotate().read()), X87::zero()) {
                 let v = x(ts)
                     .fmul_m(ONE_HUNDREDTH_871E2C.get())
@@ -182,7 +183,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
         rear_r = false;
         rear_l = false;
     }
-    if rd::<u8>(this.into(), 0x428) & 0x10 == 0 {
+    if !this.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) {
         return;
     }
     let set_bit = |this: Vehicle, bit: u8, al: u8| {
@@ -190,7 +191,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
         wr::<u8>(this.into(), 0x584, ((((al << bit) ^ cl) & (1 << bit)) ^ cl) as u8);
         rd::<u8>(this.into(), 0x584) & (1 << bit) != 0
     };
-    if rd::<u8>(this.into(), 0x428) & 0x40 == 0 && !flash && !off_phase {
+    if !this.vehicle_flags().byte_intersects(VehicleFlags::LIGHTS_ON) && !flash && !off_phase {
         if set_bit(
             this,
             2,
@@ -277,7 +278,7 @@ pub fn vehicle_do_vehicle_lights(this: Vehicle, matrix: GPtr<u8>, flags: u32) {
     if !rear_l && !rear_r {
         return;
     }
-    if le(ld(this.into(), 0x4A0), X87::zero()) || rd::<u8>(this.into(), 0x428) & 0x20 != 0 || rd::<u32>(this.into(), 0x460) == 0 {
+    if le(ld(this.into(), 0x4A0), X87::zero()) || this.vehicle_flags().byte_intersects(VehicleFlags::IS_HANDBRAKE_ON) || !this.driver().is_some() {
         return;
     }
     let dir = CVector::new(

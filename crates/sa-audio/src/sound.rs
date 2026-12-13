@@ -47,7 +47,7 @@ fn release_physical(s: AeSound) {
     let e = s.physical_entity().read();
     if !e.is_null() {
         cleanup_old_reference(e.into(), r.cast::<u8>());
-        wr::<u32>(s.into(), 8, 0);
+        s.physical_entity().clear();
     }
 }
 
@@ -148,7 +148,7 @@ pub fn initialise(
 ) {
     this.sound_id().write(id as u16);
     this.bank_slot().write(slot as u16);
-    wr::<u32>(this.into(), 4, entity);
+    this.audio_entity().bits().write(entity);
     release_physical(this);
     this.volume().write(f32::from_bits(volume));
     this.roll_off_factor().write(f32::from_bits(max_distance));
@@ -202,7 +202,7 @@ pub fn assign(this: AeSound, src: GPtr<u8>) -> GPtr<u8> {
     this.has_requested_stopped().write(rd::<u16>(src, 0x68) as i16);
     this.headroom().write(f32::from_bits(rd::<u32>(src, 0x6C)));
     this.length().write(rd::<u16>(src, 0x70) as i16);
-    wr::<u32>(this.into(), 8, 0);
+    this.physical_entity().clear();
     let e = rd::<GPtr<u8>>(src, 8);
     if !e.is_null() {
         this.physical_entity().write(e);
@@ -397,7 +397,7 @@ impl AeSoundManager {
         let ev = i32::from(event as u16 as i16);
         for i in 0..NUM_SOUNDS {
             let s = AeSound::from(sound(self.into(), i));
-            if s.is_in_use().read() != 0 && s.event().read() == ev && rd::<u32>(s.into(), 4) == entity {
+            if s.is_in_use().read() != 0 && s.event().read() == ev && s.audio_entity().bits().read() == entity {
                 stop_and_forget(s.into());
             }
         }
@@ -406,10 +406,11 @@ impl AeSoundManager {
 
 /// `StopSound()` or, with `forget`, `StopSoundAndForget()` (as the cancel loops inline them).
 fn stop_maybe_forget(s: GPtr<u8>, forget: u8) {
+    let ae_sound = AeSound::from(s);
     if forget != 0 {
         stop_and_forget(s);
     } else {
-        wr::<u16>(s, 0x68, 1);
+        ae_sound.has_requested_stopped().write(1);
         release_physical(AeSound::from(s));
     }
 }
@@ -430,7 +431,7 @@ impl AeSoundManager {
     pub fn cancel_sounds_owned_by_audio_entity(self, entity: u32, forget: u8) {
         for i in 0..NUM_SOUNDS {
             let s = AeSound::from(sound(self.into(), i));
-            if s.is_in_use().read() != 0 && rd::<u32>(s.into(), 4) == entity {
+            if s.is_in_use().read() != 0 && s.audio_entity().bits().read() == entity {
                 stop_maybe_forget(s.into(), forget);
             }
         }

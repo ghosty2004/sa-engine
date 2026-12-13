@@ -123,13 +123,13 @@ pub fn ped_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_s
         wr::<u32>(this, off, 0);
     }
     wr::<u32>(this, 0x3C, max_peds);
-    wr::<u32>(this, 0x48, shuffle_time);
-    wr::<u32>(this, 0x40, spacing);
-    wr::<u32>(this, 0x44, achieve_time);
-    wr::<u32>(this, 0x54, delta_pos);
-    wr::<u32>(this, 0x4C, arrive_range);
-    wr::<u32>(this, 0x50, heading_range);
-    wr::<u32>(this, 0x58, delta_heading);
+    ped_shelter_attractor.achieve_queue_shuffle_time().bits().write(shuffle_time);
+    ped_shelter_attractor.spacing().bits().write(spacing);
+    ped_shelter_attractor.achieve_queue_time().bits().write(achieve_time);
+    ped_shelter_attractor.delta_pos().bits().write(delta_pos);
+    ped_shelter_attractor.arrive_range().bits().write(arrive_range);
+    ped_shelter_attractor.heading_range().bits().write(heading_range);
+    ped_shelter_attractor.delta_heading().bits().write(delta_heading);
     ped_shelter_attractor.move_state().write(move_state as i32);
     if !entity.is_null() {
         entity_register_reference(entity.into(), this.byte_add(8));
@@ -317,7 +317,7 @@ impl PedAttractor {
     #[hook(addr = 0x5EA110, conv = thiscall, name = "CPedAttractor::ComputeAttractPos-v", expect = "83 EC 1C 56 8B F1 8B 46",
            route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_attract_pos_v(self, slot: i32, out: GPtr<u8>) {
-        if rd::<u32>(self.ptr(), 4) == 0 {
+        if self.fx().bits().read() == 0 {
             return;
         }
         let s = xi(slot);
@@ -349,7 +349,7 @@ impl PedAttractor {
            route = "L2", hazards = "stack-residue", recs = "grove-walk",
            note = "the original copies dir.z to a local it never reads")]
     pub fn compute_attract_heading_v(self, queue: i32, out: GPtr<u8>) {
-        if rd::<u32>(self.ptr(), 4) == 0 {
+        if self.fx().bits().read() == 0 {
             return;
         }
         let dir = if queue != 0 { 0x68 } else { 0x74 };
@@ -407,6 +407,7 @@ impl PedAttractor {
 /// The tail both `BroadcastDeparture`s share: every attracted ped (+0x10, count taken once) gets a
 /// `CTaskComplexGoToAttractor(this, pos(n), heading(n), +0x44, n, walk)`, n = the queue length (+0x20) at that point.
 fn send_attracted_to_queue_end(this: GPtr<u8>) {
+    let ped_shelter_attractor = PedShelterAttractor::from(this);
     let attracted = count4(this, 0x10);
     for j in 0..attracted {
         let p = GPtr::<GPtr<u8>>::from_addr(rd::<u32>(this, 0x10) as usize + 4 * j as usize).read();
@@ -415,7 +416,7 @@ fn send_attracted_to_queue_end(this: GPtr<u8>) {
         compute_attract_pos_v(this, n, pa(&mut pos));
         let mut heading = [0u32; 1];
         compute_attract_heading_v(this, n, pa(&mut heading));
-        let time = rd::<u32>(this, 0x44);
+        let time = ped_shelter_attractor.achieve_queue_time().bits().read();
         let t = task_new(0x2C);
         let go = if t.is_null() {
             GPtr::NULL

@@ -164,8 +164,8 @@ impl TaskSimpleCarOpenDoorFromOutside {
         self.veh().write(veh.into());
         self.disallow_player_driver_to_exit_car().write_raw(b as u8);
         self.has_set_player_can_exit_car_flag().write(false);
-        wr::<u32>(self.ptr(), 0x1C, lineup);
-        wr::<u32>(self.ptr(), 0x20, 0);
+        self.line_up_task().bits().write(lineup);
+        self.door_open_angle_ratio().write(0.0);
         if !veh.is_null() {
             entity_register_reference(veh.into(), self.veh().ptr());
         }
@@ -211,7 +211,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
         self.has_finished().write(false);
         self.anim().write(None);
         self.veh().write(veh.into());
-        wr::<u32>(self.ptr(), 0x18, lineup);
+        self.line_up_task().bits().write(lineup);
         if !veh.is_null() {
             entity_register_reference(veh.into(), self.veh().ptr());
         }

@@ -51,7 +51,7 @@ pub fn event_attractor_affects_ped(this: GPtr<u8>, ped: Ped) -> u8 {
     if ped_is_alive(ped.ptr()) as u8 == 0 {
         return 0;
     }
-    if event_get_type(this) == 0x1B && rd::<u32>(this, 0x18) == 0 {
+    if event_get_type(this) == 0x1B && !event_attractor.entity().is_some() {
         return 0;
     }
     if event_get_type(this) == 0x1B && is_effect_active(GPtr::<u8>::from(event_attractor.entity().read()), event_attractor.f2d_effect().read()) == 0 {

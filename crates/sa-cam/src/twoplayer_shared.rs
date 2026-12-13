@@ -105,7 +105,7 @@ fn stop_turning_into_the_wall(this: GPtr<u8>, t: f32) {
         }
     };
     if reset {
-        wr::<u32>(this, 0xC0, 0);
+        cam.beta_speed().write(0.0);
     }
     LAST_TIME2_PLAYER_CAMERA_COLLIDED.set(now());
 }

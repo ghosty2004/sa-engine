@@ -377,9 +377,9 @@ pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
     vehicle.move_speed().x().write(sp(4));
     vehicle.move_speed().y().write(sp(6));
     let z = sp(8);
-    wr::<u32>(v, 0x50, 0);
-    wr::<u32>(v, 0x54, 0);
-    wr::<u32>(v, 0x58, 0);
+    vehicle.turn_speed().x().write(0.0);
+    vehicle.turn_speed().y().write(0.0);
+    vehicle.turn_speed().z().write(0.0);
     vehicle.move_speed().z().write(z);
     let b = |o: isize, a: usize| xi(i32::from(rd::<i8>(f, o))).fmul_m(g::<f32>(a).read()).to_f32();
     vehicle.steer_angle().write(b(0x10, 0x858C28));

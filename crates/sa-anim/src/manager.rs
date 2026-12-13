@@ -28,6 +28,7 @@ use sa_math::x87::{Cmp, X87};
 use crate::assoc::CLUMP_OFFSET;
 use crate::common::{g, rd, wr, x};
 use crate::sequence::{crt_free, get_uppercase_key, operator_new, operator_new_array, stricmp};
+use crate::views::AnimAssocDefinition;
 
 pub const ANIMATIONS: usize = 0xB4EA40;
 pub const ANIM_BLOCKS: usize = 0xB5D4A0;
@@ -367,7 +368,8 @@ pub fn add_anim_assoc_definition(gname: GPtr<u8>, bname: GPtr<u8>, model: u32, n
 /// `CAnimManager::AddAnimToAssocDefinition(def, name)` (0x4D3C80): copied into the first empty name.
 #[hook(addr = 0x4D3C80, conv = cdecl, name = "CAnimManager::AddAnimToAssocDefinition", expect = "8B 44 24 04 56")]
 pub fn add_anim_to_assoc_definition(d: GPtr<u8>, name: GPtr<u8>) {
-    let names = rd::<GPtr<u8>>(d, 0x28);
+    let anim_assoc_definition = AnimAssocDefinition::from(d);
+    let names = anim_assoc_definition.anim_names().read();
     let mut i = 0isize;
     while rd::<u8>(rd::<GPtr<u8>>(names, i * 4), 0) != 0 {
         i += 1;
@@ -654,7 +656,7 @@ pub fn blend_animation_hier(clump: GPtr<u8>, h: AnimBlendHierarchy, fl: i32, d: 
                 } else {
                     let v = x(a.blend_amount().read()).fmul_m(d).fchs();
                     if v.fcom(x(a.blend_delta().read())) != Cmp::Less && partial != 0 {
-                        let ab = rd::<u32>(ah, 0xC);
+                        let ab = AnimBlendHierarchy::from(ah).anim_block().read();
                         if !(ab == h.anim_block().read() && ab != 0) {
                             set = false;
                         }

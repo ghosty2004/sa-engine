@@ -101,8 +101,8 @@ pub fn object_process_sam_site_behaviour(this: Object) {
     if off != 0 {
         return;
     }
-    let m = this.matrix().get().ptr();
-    let heading = st0(get_atan_of_xy(rd::<f32>(m, 0x10), rd::<f32>(m, 0x14))).to_f32();
+    let m = this.matrix().get();
+    let heading = st0(get_atan_of_xy(m.forward().x().read(), m.forward().y().read())).to_f32();
     let mut target = GPtr::<u8>::NULL;
     let veh = find_player_vehicle(-1, 0);
     let use_vehicle = !veh.is_null()
@@ -218,8 +218,8 @@ pub fn object_explode(this: Object) {
             physical_add_to_moving_list(this.into());
         }
     }
-    let info = this.object_info().get().ptr();
-    if rd::<u8>(info, 0x20) != 2 {
+    let info = this.object_info().get();
+    if info.fx_type().read() != 2 {
         return;
     }
     let mut m = [0u32; 0x12];
@@ -234,7 +234,7 @@ pub fn object_explode(this: Object) {
         x(out[1]).fadd_m(rd::<f32>(pp, 4)).to_f32(),
         x(out[2]).fadd_m(rd::<f32>(pp, 8)).to_f32(),
     ];
-    let bp = rd::<GPtr<u8>>(this.object_info().get().ptr(), 0x30);
+    let bp = this.object_info().get().fx_system_bp().read();
     let sys = create_fx_system_bp(g(FX_MAN), bp, p(&mut at), GPtr::NULL, 0);
     if !sys.is_null() {
         fx_play_and_kill(sys);

@@ -8,7 +8,7 @@ use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{Fpu, rd, wr};
+use crate::common::{Fpu, rd};
 use sa_core::views::Vector;
 
 /// 0.0 (0x858B50), -1.0 (0x858C1C), 1/3 (0x8594EC), 0.7 (0x858CB0), 1/0.7 (0x8594E8), 1.0 (0x858624),
@@ -316,6 +316,8 @@ pub fn calc_curve_point(
     out: Vector,
     speed: GPtr<u8>,
 ) {
+    let sd_vector = Vector::from(sd);
+    let ed_vector = Vector::from(ed);
     let speed_vector = Vector::from(speed);
     let v = |p: GPtr<u8>, i: isize| rd::<f32>(p, 4 * i);
     let mut f = Fpu::new();
@@ -335,10 +337,10 @@ pub fn calc_curve_point(
     let sv = calc_speed_variation_in_bend_bits(
         start,
         end,
-        f32::from_bits(rd::<u32>(sd, 0)),
-        f32::from_bits(rd::<u32>(sd, 4)),
-        f32::from_bits(rd::<u32>(ed, 0)),
-        f32::from_bits(rd::<u32>(ed, 4)),
+        f32::from_bits(sd_vector.x().bits().read()),
+        f32::from_bits(sd_vector.y().bits().read()),
+        f32::from_bits(ed_vector.x().bits().read()),
+        f32::from_bits(ed_vector.y().bits().read()),
     ).to_f64();
     let mut s54 = X87::from_f64_exact(sv).to_f32();
     let mut s50: f32;
@@ -710,7 +712,7 @@ pub fn calc_curve_point(
     f.fxch(3);
     f.fmul_m(v(sd, 1));
     f.faddp(3);
-    wr::<u32>(speed, 8, 0);
+    speed_vector.z().write(0.0);
     f.fxch(2);
     f.fmul_st(1);
     f.fdiv_st(2);

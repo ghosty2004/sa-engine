@@ -42,7 +42,7 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     let far = x(f32::from_bits(0x43C8_0000));
     match task_get_type(sub) {
         0x3E8 => {
-            if rd::<u32>(ped.ptr(), 0x58C) == 0 {
+            if !ped.vehicle().is_some() {
                 return sub;
             }
             let p = pos(ped.into());
@@ -62,7 +62,7 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             if rd::<u32>(target, 0x46C) & 0x100 == 0 {
                 return road_rage_create_sub_task(this, 0x3E8, ped.into());
             }
-            if rd::<u32>(ped.ptr(), 0x58C) == 0 {
+            if !ped.vehicle().is_some() {
                 return sub;
             }
             let p = pos(ped.into());

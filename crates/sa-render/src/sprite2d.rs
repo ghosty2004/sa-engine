@@ -107,7 +107,7 @@ impl Sprite2d {
     /// `CSprite2d::CSprite2d()` (0x727230): texture = null, returns `this`.
     #[hook(addr = 0x727230, conv = thiscall, name = "CSprite2d::Constructor", expect = "8B C1 C7 00 00 00 00 00", this = "CSprite2d")]
     pub fn constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0, 0);
+        self.texture().clear();
         self.into()
     }
 }
@@ -121,7 +121,7 @@ impl Sprite2d {
         let tex = self.texture().read();
         if !tex.is_none() {
             rw_texture_destroy(tex.into());
-            wr::<u32>(self.into(), 0, 0);
+            self.texture().clear();
         }
     }
 }
@@ -135,7 +135,7 @@ impl Sprite2d {
         let tex = self.texture().read();
         if !tex.is_none() {
             rw_texture_destroy(tex.into());
-            wr::<u32>(self.into(), 0, 0);
+            self.texture().clear();
         }
         if !name.is_null() {
             let t = rw_texture_read(name, GPtr::NULL);
@@ -753,9 +753,9 @@ pub fn draw_circle_at_near_clip(pos: GPtr<u32>, radius: f32, colour: GPtr<u8>, n
             let s = table(a);
             wr::<f32>(e.into(), 0, x(radius).fmul_m(c).fadd_m(rd::<f32>(pos, 0)).to_f32());
             e.placement().posn().x().write(x(radius).fmul_m(s).fadd_m(rd::<f32>(pos, 4)).to_f32());
-            wr::<u32>(e.into(), 8, near_z_bits());
-            wr::<u32>(e.into(), 0xC, recip_bits());
-            wr::<u32>(e.into(), 0x10, argb(colour));
+            e.placement().posn().y().bits().write(near_z_bits());
+            e.placement().posn().z().bits().write(recip_bits());
+            e.placement().heading().bits().write(argb(colour));
             wr::<f32>(e.into(), 0x14, x(c).fadd_m(one).fmul_m(half).to_f32());
             wr::<f32>(e.into(), 0x18, x(s).fadd_m(one).fmul_m(half).to_f32());
         }

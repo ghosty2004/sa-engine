@@ -122,7 +122,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
         match task_get_type(t) {
             // TASK_SIMPLE_FALL, TASK_SIMPLE_DIE
             0xCF | 0xD4 => {
-                if rd::<u32>(this, 0x128) == 0 || vehicle_view.info().status().get() == 0 {
+                if ped_view.entity_ignored_collision().bits().read() == 0 || vehicle_view.info().status().get() == 0 {
                     ped_view.entity_ignored_collision().set_raw(car);
                 }
                 return;
@@ -363,7 +363,7 @@ pub fn ped_kill_ped_with_car(this: GPtr<u8>, car: GPtr<u8>, intensity: f32, play
                 wr::<u8>(ev_p, 0x25, rd::<u8>(ev_p, 0x25) | 4);
             }
             event_group_add(intel().byte_add(0x68), ev_p, 0);
-            if rd::<u32>(this, 0x128) == 0 {
+            if !ped_view.entity_ignored_collision().is_some() {
                 ped_view.entity_ignored_collision().set_raw(car);
             }
             let f = ped_view.ped_flags2().read().bits();

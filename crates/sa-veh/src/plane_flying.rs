@@ -312,7 +312,7 @@ impl Plane {
             && self.info().status().get() == 0
             && i32::from(self.misc_component_angle().read()) >= i32::from(g::<i16>(0x8D_33C8).read())
         {
-            let saved = rd::<u32>(self.ptr(), 0x388);
+            let saved = self.flying_handling_data().bits().read();
             let hunter = g::<GPtr<u8>>(0xA9_B76C).read();
             let fh = get_flying_pointer(GPtr::from_addr(0xC2_B9C8), u32::from(rd::<u8>(hunter, 0x4A)));
             Vehicle::from(self).flying_handling_data().write(fh);
@@ -321,7 +321,7 @@ impl Plane {
                 let a = f32_of(x(gf(0x8D_341C)).fmul_m(self.acceleration_break_status().read()));
                 flying_control(self.into(), 6, c_skid, c_ud, f32_of(x(c_lr).fchs()), a);
             }
-            wr::<u32>(self.ptr(), 0x388, saved);
+            self.flying_handling_data().bits().write(saved);
             return;
         }
         flying_control(self.into(), 3, c_skid, c_ud, c_lr, self.acceleration_break_status().read());
@@ -679,8 +679,8 @@ fn hydra(this: GPtr<u8>) {
         let d = plane.dust_particle().read();
         if !d.is_null() {
             fx_kill(d);
-            wr::<u32>(this, 0x580, 0);
-            wr::<u32>(this, 0x984, 0);
+            plane.dust_particle().clear();
+            plane.heli_dust_fx_time_const().write(0.0);
         }
     };
     if !plane.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) {

@@ -222,28 +222,28 @@ impl PedGroupIntelligence {
             if !new.is_null() {
                 v_delete(new.into(), 1);
             }
-            wr::<u32>(self.ptr(), 4, 0);
+            self.current_event().clear();
         } else {
             if !old.is_null() {
                 v_delete(old.into(), 1);
             }
             let new = self.highest_priority_event().get();
-            wr::<u32>(self.ptr(), 4, 0);
+            self.current_event().clear();
             if !new.is_null() {
                 v_delete(new.into(), 1);
             }
         }
         let t = self.primary_task_allocator().get();
-        wr::<u32>(self.ptr(), 8, 0);
+        self.highest_priority_event().clear();
         if !t.is_null() {
             v_delete(t.into(), 1);
         }
         let t = self.event_response_task_allocator().get();
-        wr::<u32>(self.ptr(), 0x290, 0);
+        self.primary_task_allocator().clear();
         if !t.is_null() {
             v_delete(t.into(), 1);
         }
-        wr::<u32>(self.ptr(), 0x294, 0);
+        self.event_response_task_allocator().clear();
         self.decision_maker_type().write(-1);
         self.task_seq_id().write(-1);
     }
@@ -258,11 +258,11 @@ impl PedTaskPair {
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn flush(self) {
         let t = self.task().get();
-        wr::<u32>(self.ptr(), 0, 0);
+        self.ped().clear();
         if !t.is_null() {
             v_delete(t.into(), 1);
         }
-        wr::<u32>(self.ptr(), 4, 0);
+        self.task().clear();
         self.slot().write(-1);
     }
 }

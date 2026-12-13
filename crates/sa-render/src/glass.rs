@@ -520,7 +520,7 @@ pub fn find_window_sector_list(
     while !node.is_null() {
         let e = Entity::from(rd::<GPtr<u8>>(node, 0));
         node = rd::<GPtr<u8>>(node, 4);
-        if rd::<u8>(e.into(), 0x36) & 7 != 4 || !is_glass_model(e) {
+        if e.info().kind().get() != 4 || !is_glass_model(e) {
             continue;
         }
         let code = CURRENT_SCAN_CODE.get();
@@ -781,7 +781,7 @@ impl FallingGlassPane {
         if jp(x(self.matrix().pos().z().read()), x(self.ground_z().read()), 5) {
             return;
         }
-        let mut at = [rd::<u32>(self.into(), 0x30), rd::<u32>(self.into(), 0x34), rd::<u32>(self.into(), 0x64)];
+        let mut at = [self.matrix().pos().x().bits().read(), self.matrix().pos().y().bits().read(), self.ground_z().bits().read()];
         self.exist().write_raw(0);
         report_glass_collision_event(AUDIO_ENGINE.ptr().cast(), 0x7F, sa_core::field::ptr_of(&mut at).cast());
         if car {
@@ -815,7 +815,7 @@ impl FallingGlassPane {
         let dy = x(rd::<f32>(cam, 4)).fsub_m(py);
         let dz = x(rd::<f32>(cam, 8)).fsub_m(pz);
         let dist = dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt().to_f32();
-        let mut n = [rd::<u32>(self.into(), 0x10), rd::<u32>(self.into(), 0x14), rd::<u32>(self.into(), 0x18)];
+        let mut n = [self.matrix().forward().x().bits().read(), self.matrix().forward().y().bits().read(), self.matrix().forward().z().bits().read()];
         let np = sa_core::field::ptr_of(&mut n);
         vector_normalise(np.cast());
         let alpha = calc_alpha_with_normal(np.cast()) as u8;

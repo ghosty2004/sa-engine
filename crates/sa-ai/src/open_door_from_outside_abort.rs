@@ -18,6 +18,7 @@ orig! {
 use sa_core::field::ptr_of as buf;
 use sa_world::views::Ped;
 use crate::views::TaskSimpleCarOpenDoorFromOutside;
+use sa_anim::views::AnimBlendAssociation;
 
 /// `CTaskSimpleCarOpenDoorFromOutside::MakeAbortable(CPed*, int32 priority, const CEvent*)` (0x64AD00, `ret 0xC`).
 /// Priority 2 only (else false): the assoc (+0xC), if any, gets blend delta -1000.0; with a vehicle (+0x10)
@@ -33,7 +34,7 @@ pub fn open_door_from_outside_make_abortable(this: GPtr<u8>, ped: Ped, priority:
     }
     let a = GPtr::<u8>::from(task_simple_car_open_door_from_outside.anim().read());
     if !a.is_null() {
-        wr::<u32>(a, 0x1C, 0xC47A_0000);
+        AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
     }
     if !GPtr::<u8>::from(task_simple_car_open_door_from_outside.veh().read()).is_null() {
         let mut l = [this.addr() as u32, 2];

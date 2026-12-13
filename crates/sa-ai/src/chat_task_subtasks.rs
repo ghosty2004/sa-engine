@@ -40,7 +40,7 @@ impl TaskComplexChat {
     #[hook(addr = 0x682E20, conv = thiscall, name = "CTaskComplexChat::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn create_first_sub_task(self, ped: GPtr<u8>) -> GPtr<u8> {
-        let partner = rd::<u32>(self.ptr(), 0x10);
+        let partner = self.chat_partner().bits().read();
         if partner == 0 {
             return GPtr::NULL;
         }
@@ -81,8 +81,8 @@ impl TaskComplexChat {
         if self.task_finished().read() && task_make_abortable(self.sub_task().get().ptr(), ped, 1, 0) != 0 {
             return GPtr::NULL;
         }
-        let partner = self.chat_partner().get().ptr();
-        let other = intel_find_task_by_type(rd::<GPtr<u8>>(partner, 0x47C), 0x4C2);
+        let partner = self.chat_partner().get();
+        let other = intel_find_task_by_type(partner.intelligence().read(), 0x4C2);
         if !other.is_null() {
             if rd::<i32>(other, 0x14) < self.stage().read() {
                 self.task_finished().write(true);

@@ -320,8 +320,8 @@ pub fn object_special_entity_calc_collision_steps(this: GPtr<u8>, _a: GPtr<u8>, 
     let info_kind = info_kind();
     if info_kind == 1 {
         let col = col_of_model();
-        let mut a = [0u32, 0, rd::<u32>(col, 0x14)];
-        let mut b = [0u32, 0, rd::<u32>(col, 8)];
+        let mut a = [0u32, 0, ColModel::from(col).bound_box().max().z().bits().read()];
+        let mut b = [0u32, 0, ColModel::from(col).bound_box().min().z().bits().read()];
         let mut o1 = [0u32; 3];
         let r1 = multiply_3x3(GPtr::from_raw(o1.as_mut_ptr()).cast(), GPtr::<u8>::from(object.matrix().read()), GPtr::from_raw(a.as_mut_ptr()).cast());
         a = [rd::<u32>(r1, 0), rd::<u32>(r1, 4), rd::<u32>(r1, 8)];

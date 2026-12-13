@@ -67,7 +67,7 @@ fn occupant_in_water(this: GPtr<u8>, ped: Ped, is_driver: bool) {
             this,
             this.byte_add(0x44),
             this.byte_add(0xE0),
-            rd::<u32>(this, 0xD8),
+            bike.damage_intensity().bits().read(),
             f32::from_bits(0),
             0x35,
             0,

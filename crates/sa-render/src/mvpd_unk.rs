@@ -19,6 +19,7 @@ use sa_rwcore::bindings::rp_atomic_clone;
 use sa_core::bindings::rw_tex_dictionary_for_all_textures;
 use sa_rwcore::bindings::rp_clump_add_atomic;
 use sa_core::bindings::rp_atomic_set_frame;
+use sa_core::views::SimpleTransform;
 
 /// `CMatrix::CMatrix(RwMatrix*, bool owns)` (0x59C050, thiscall, `ret 8`): `m_pAttachMatrix` (+0x40) =
 /// NULL, then `Attach(m, owns)`. Returns `this`.
@@ -50,8 +51,9 @@ pub fn matrix_ctor_copy(this: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x54F1B0, conv = thiscall, name = "CSimpleTransform::UpdateMatrix", this = "CSimpleTransform", expect = "56 8B F1 8B 46 08",
        route = "L2", hazards = "heap-writes", note = "writes the entity matrix (heap)")]
 pub fn simple_transform_update_matrix(this: GPtr<u8>, m: GPtr<u8>) {
-    matrix_set_translate(m, f32::from_bits(rd::<u32>(this, 0)), f32::from_bits(rd::<u32>(this, 4)), f32::from_bits(rd::<u32>(this, 8)));
-    matrix_set_rotate_z_only(m, f32::from_bits(rd::<u32>(this, 0xC)));
+    let simple_transform = SimpleTransform::from(this);
+    matrix_set_translate(m, f32::from_bits(simple_transform.posn().x().bits().read()), f32::from_bits(simple_transform.posn().y().bits().read()), f32::from_bits(simple_transform.posn().z().bits().read()));
+    matrix_set_rotate_z_only(m, f32::from_bits(simple_transform.heading().bits().read()));
 }
 
 /// `lerp` (0x6E5280, cdecl, the result through a hidden pointer): two 16-byte values by value (three

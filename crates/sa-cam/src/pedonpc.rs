@@ -319,12 +319,12 @@ fn look(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(this, 0xAC));
     f.fcomp_m(K_ALPHA_MAX.get());
     if !f.jne(0x41) {
-        wr::<u32>(this, 0xAC, K_ALPHA_MAX.get().to_bits());
+        cam.vertical_angle().bits().write(K_ALPHA_MAX.get().to_bits());
     } else {
         f.fld(rd(this, 0xAC));
         f.fcomp_m(K_ALPHA_MIN.get());
         if !f.jp(0x5) {
-            wr::<u32>(this, 0xAC, K_ALPHA_MIN.get().to_bits());
+            cam.vertical_angle().bits().write(K_ALPHA_MIN.get().to_bits());
         }
     }
 }
@@ -439,7 +439,7 @@ fn output(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(b, 0x50));
     f.fadd_m(rd(src, 8));
     wr::<f32>(src, 8, f.fstp());
-    CAMERA_ALPHA_COPY.set(rd::<u32>(this, 0xAC));
+    CAMERA_ALPHA_COPY.set(cam.vertical_angle().bits().read());
     Cam::from(this).get_vectors_ready_for_rw();
     f.fld(rd(front, 0));
     f.fchs();
@@ -504,12 +504,12 @@ fn photo_zoom(this: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(this, 0xB4));
     f.fcomp_m(K_70.get());
     if !f.jne(0x41) {
-        wr::<u32>(this, 0xB4, K_70.get().to_bits());
+        cam.fov().bits().write(K_70.get().to_bits());
     }
     f.fld(rd(this, 0xB4));
     f.fcomp_m(K_15.get());
     if !f.jp(0x5) {
-        wr::<u32>(this, 0xB4, K_15.get().to_bits());
+        cam.fov().bits().write(K_15.get().to_bits());
     }
 }
 

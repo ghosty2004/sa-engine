@@ -29,6 +29,9 @@ use sa_world::physical::shared::ci_pow;
 use sa_world::world::common::entity_pos;
 use crate::views::TaskSimpleThrowProjectile;
 use sa_anim::views::PedIkFlags;
+use sa_world::views::Vehicle;
+use sa_core::views::MatrixLink;
+use sa_anim::views::AnimBlendAssociation;
 
 orig! {
     /// `CAEPedAudioEntity::TurnOnJetPack()` (0x4E28A0)
@@ -67,7 +70,7 @@ fn apply_force_ts(ped: GPtr<u8>, fx: X87, fy: X87, fz: X87) {
 
 /// The ped's `bIsStanding` (+0x46C bit 0).
 fn is_standing(ped: Ped) -> bool {
-    rd::<u8>(ped.ptr(), 0x46C) & 1 != 0
+    ped.ped_flags().byte_intersects(PedFlags::IS_STANDING)
 }
 
 impl TaskSimpleJetPack {
@@ -261,7 +264,7 @@ impl TaskSimpleJetPack {
         } else if get_look_behind_for_car(pad) != 0 {
             self.thrust_stop().write(true);
             self.thrust_fwd().write(0);
-            wr::<u32>(self.ptr(), 0x10, 0);
+            self.thrust_strafe().write(0.0);
         } else {
             self.thrust_stop().write(false);
             let fwd = if pad_get_brake(pad) & 0xFFFF != 0 {
@@ -352,7 +355,7 @@ impl TaskSimpleJetPack {
         let mass = ped.mass().read();
         let m = ped.matrix().get().ptr();
         if self.thrust_stop().read() {
-            let (ux, uy, uz) = (x(rd::<f32>(m, 0x20)).fmul_m(mg), x(rd::<f32>(m, 0x24)).fmul_m(mg), r(x(rd::<f32>(m, 0x28)).fmul_m(mg)));
+            let (ux, uy, uz) = (x(MatrixLink::from(m).up().x().read()).fmul_m(mg), x(MatrixLink::from(m).up().y().read()).fmul_m(mg), r(x(MatrixLink::from(m).up().z().read()).fmul_m(mg)));
             apply_force_ts(ped.ptr(), r(ux.fmul_m(mass)), uy.fmul_m(mass), uz.fmul_m(mass));
             let (vx, vy, vz) = (rd::<f32>(v, 0), rd::<f32>(v, 4), rd::<f32>(v, 8));
             let sq = x(vx).fmul_m(vx).fadd(x(vy).fmul_m(vy)).fadd(x(vz).fmul_m(vz)).to_f32();
@@ -387,21 +390,21 @@ impl TaskSimpleJetPack {
             if self.thrust_fwd().read() < 0 {
                 k = k.fmul_m(gf(0x858B8C));
             }
-            let (ux, uy, uz) = (x(rd::<f32>(m, 0x20)).fmul_m(mg), x(rd::<f32>(m, 0x24)).fmul_m(mg), r(x(rd::<f32>(m, 0x28)).fmul_m(mg)));
+            let (ux, uy, uz) = (x(MatrixLink::from(m).up().x().read()).fmul_m(mg), x(MatrixLink::from(m).up().y().read()).fmul_m(mg), r(x(MatrixLink::from(m).up().z().read()).fmul_m(mg)));
             let (x1, y1, z1) = (r(ux.fmul(k)), uy.fmul(k), r(uz.fmul(k)));
             apply_force_ts(ped.ptr(), r(x1.fmul_m(mass)), y1.fmul_m(mass), z1.fmul_m(mass));
 
             if self.thrust_fwd().read() > 0 {
-                let m = ped.matrix().get().ptr();
+                let m = ped.matrix().get();
                 let ang = self.thrust_angle().read();
                 let c = x(ang).fcos();
-                let cx = c.fmul_m(rd::<f32>(m, 0x20));
-                let cy = c.fmul_m(rd::<f32>(m, 0x24)).to_f32();
-                let cz = c.fmul_m(rd::<f32>(m, 0x28)).to_f32();
+                let cx = c.fmul_m(m.up().x().read());
+                let cy = c.fmul_m(m.up().y().read()).to_f32();
+                let cz = c.fmul_m(m.up().z().read()).to_f32();
                 let s = x(ang).fsin().fchs();
-                let fx = s.fmul_m(rd::<f32>(m, 0x10)).to_f32();
-                let fy = s.fmul_m(rd::<f32>(m, 0x14)).to_f32();
-                let fz = s.fmul_m(rd::<f32>(m, 0x18)).to_f32();
+                let fx = s.fmul_m(m.forward().x().read()).to_f32();
+                let fy = s.fmul_m(m.forward().y().read()).to_f32();
+                let fz = s.fmul_m(m.forward().z().read()).to_f32();
                 let tx = x(fx).fadd(cx).to_f32();
                 let ty = x(fy).fadd_m(cy).to_f32();
                 let tz80 = x(fz).fadd_m(cz);
@@ -425,10 +428,10 @@ impl TaskSimpleJetPack {
 
             let s = self.thrust_strafe().read();
             if fcom_ne(x(s), x(gf(0x858B50))) {
-                let m = ped.matrix().get().ptr();
-                let a = x(s).fmul_m(rd::<f32>(m, 0)).fmul_m(mg);
-                let sy = x(s).fmul_m(rd::<f32>(m, 4)).to_f32();
-                let sz = x(s).fmul_m(rd::<f32>(m, 8)).to_f32();
+                let m = ped.matrix().get();
+                let a = x(s).fmul_m(m.right().x().read()).fmul_m(mg);
+                let sy = x(s).fmul_m(m.right().y().read()).to_f32();
+                let sz = x(s).fmul_m(m.right().z().read()).to_f32();
                 let b = x(sy).fmul_m(mg);
                 let c = x(sz).fmul_m(mg).to_f32();
                 let st = gf(0x8D2F40);
@@ -465,7 +468,7 @@ impl TaskSimpleJetPack {
         if !self.is_finished().read() {
             let audio = ped.ped_audio().ptr();
             ped_audio_turn_on_jet_pack(audio);
-            ped_audio_update_jet_pack(audio, xi(i32::from(self.thrust_fwd().read())).to_f32(), rd::<u32>(self.ptr(), 0x14));
+            ped_audio_update_jet_pack(audio, xi(i32::from(self.thrust_fwd().read())).to_f32(), self.thrust_angle().bits().read());
         }
     }
 
@@ -513,16 +516,16 @@ impl TaskSimpleJetPack {
         } else {
             self.thrust_stop().write(false);
             self.thrust_fwd().write(0);
-            wr::<u32>(self.ptr(), 0x14, 0);
+            self.thrust_angle().write(0.0);
             let one = gf(0x858624);
             let s = x(self.thrust_strafe().read());
             let s = if rand_at(0x6802A9) & 1 != 0 { s.fadd_m(one) } else { s.fsub_m(one) };
             self.thrust_strafe().write(s.to_f32());
             let s = self.thrust_strafe().read();
             if gt(x(s), x(gf(0x858B3C))) {
-                wr::<u32>(self.ptr(), 0x10, 0x4040_0000);
+                self.thrust_strafe().write(3.0);
             } else if !ge_or_nan(x(s), x(gf(0x859024))) {
-                wr::<u32>(self.ptr(), 0x10, 0xC040_0000);
+                self.thrust_strafe().write(-3.0);
             }
             let t = fild_u32(g::<i32>(TIME_MS).read()).fmul_m(gf(0x870640)).to_f32();
             let rn = xi(rand_at(0x680315)).fmul_m(gf(0x858C7C));
@@ -581,13 +584,13 @@ impl TaskSimpleStealthKill {
                 let m = x(ts()).fmul_m(gf(0x86D638)).to_f32();
                 let v = if le_or_nan(e, x(m)) { e } else { x(m) };
                 ped_view.anim_moving_shift_local().y().write(v.to_f32());
-                wr::<u32>(ped, 0x4D8, 0);
+                ped_view.anim_moving_shift_local().x().write(0.0);
             }
             ped_view.aiming_rotation().write(dx.fchs().fpatan(x(dy)).to_f32());
             return 0;
         }
         let anim = self.anim().get().ptr();
-        if anim.is_null() || rd::<u16>(anim, 0x2C) == 0x15D {
+        if anim.is_null() || AnimBlendAssociation::from(anim).anim_id().read() as u16 == 0x15D {
             let neg = gf(0x858C1C);
             let (nx, ny) = (dx.fmul_m(neg), x(dy).fmul_m(neg));
             ped_view.aiming_rotation().write(nx.fchs().fpatan(ny).to_f32());
@@ -752,7 +755,7 @@ impl TaskComplexEnterCarAsPassengerWait {
                     crate::views::TaskComplexGoToPointAndStandStill::from(sub).go_to_point_port(pp, 0x3FC0_0000, ms, 0);
                 } else {
                     let car = self.car().get().ptr();
-                    let mi = g::<GPtr<u8>>(0xA9B0C8 + rd::<i16>(car, 0x22) as isize as usize * 4).read();
+                    let mi = g::<GPtr<u8>>(0xA9B0C8 + Vehicle::from(car).model_index().read() as i16 as isize as usize * 4).read();
                     let r = x(rd::<f32>(rd::<GPtr<u8>>(mi, 0x14), 0x24)).fadd_m(gf(0x858CE8)).to_f32();
                     crate::views::TaskComplexGoToPointAndStandStill::from(sub).go_to_point_port(entity_pos(car), r.to_bits(), ms, 0);
                 }
@@ -935,7 +938,7 @@ impl TaskComplexUsePairedAttractor {
                 if rd::<u32>(self.ptr(), 0x10) != 0 {
                     return self.new_sub_task(0xF8, ped);
                 }
-                let i = scripted_2d_effects_get_index(rd::<GPtr<u8>>(self.attractor().get().ptr(), 4));
+                let i = scripted_2d_effects_get_index(self.attractor().get().fx().read());
                 if g::<u8>(0xC39FE0usize.wrapping_add(i as usize)).read() != 0 {
                     self.new_sub_task(0xF9, ped)
                 } else {
@@ -1063,12 +1066,12 @@ impl TaskComplexKillPedFromBoat {
         match crate::common::task_get_type(sub) {
             0x3E8 => {
                 if self.target_is_player(ped.into()) {
-                    let t = self.ped().get().ptr();
-                    let veh = rd::<GPtr<u8>>(t, 0x58C);
-                    let id = if rd::<u32>(t, 0x46C) & 0x100 != 0 && !veh.is_null() {
+                    let t = self.ped().get();
+                    let veh = GPtr::<u8>::from(t.vehicle().read());
+                    let id = if t.ped_flags().read().bits() & 0x100 != 0 && !veh.is_null() {
                         (rd::<u8>(veh, 0x1B8) == 3).then_some(0xAD)
                     } else {
-                        (rd::<u32>(t, 0x40) & 0x100 != 0).then_some(0xAF)
+                        (t.physical_flags().read().bits() & 0x100 != 0).then_some(0xAF)
                     };
                     if let Some(id) = id {
                         audio_say_pedless(AUDIO_ENGINE.ptr().cast(), 0x34, id, ped, 0, 1.0, 0, 0, 0);
@@ -1200,17 +1203,17 @@ impl TaskComplexDiveFromAttachedEntityAndGetUp {
             let side = compute_entity_hit_side_ped(ped.ptr(), ent) as isize;
             let mut dirs = [0u32; 12];
             let dp: GPtr<u8> = GPtr::from_raw(dirs.as_mut_ptr()).cast();
-            crate::gen_bodies::g_cped_geometry_analyser_compute_entity_dirs_5f1500(rd::<u32>(ped.ptr(), 0xFC), dp.addr() as u32);
+            crate::gen_bodies::g_cped_geometry_analyser_compute_entity_dirs_5f1500(ped.attached_to().bits().read(), dp.addr() as u32);
             let copy = |k: isize| {
                 for c in 0..3 {
                     wr::<u32>(dir, c * 4, rd::<u32>(dp, k * 12 + c * 4));
                 }
             };
             copy(side);
-            let ent = ped.attached_to().get().ptr();
-            if rd::<u8>(ent, 0x36) & 7 == 2 && (side == 2 || side == 0) {
-                let dot = x(rd::<f32>(ent, 0x4C)).fmul_m(rd::<f32>(dir, 8)).fadd(x(rd::<f32>(ent, 0x48)).fmul_m(rd::<f32>(dir, 4)))
-                    .fadd(x(rd::<f32>(dir, 0)).fmul_m(rd::<f32>(ent, 0x44)));
+            let ent = ped.attached_to().get();
+            if ent.info().kind().get() == 2 && (side == 2 || side == 0) {
+                let dot = x(ent.move_speed().z().read()).fmul_m(rd::<f32>(dir, 8)).fadd(x(ent.move_speed().y().read()).fmul_m(rd::<f32>(dir, 4)))
+                    .fadd(x(rd::<f32>(dir, 0)).fmul_m(ent.move_speed().x().read()));
                 if gt(dot, x(gf(0x858B50))) {
                     let mut normals = [0u32; 12];
                     let mut ds = [0u32; 4];
@@ -1226,7 +1229,7 @@ impl TaskComplexDiveFromAttachedEntityAndGetUp {
             }
         }
         if ped.attached_to().is_some() {
-            wr::<u32>(ped.ptr(), 0x77C, 0x40C9_0FDB);
+            ped.turret_angle_b().write(6.2831855);
         }
         let ty = if self.achieve_heading_first().read() { 0x386 } else { 0x1F7 };
         GPtr::from_addr(crate::gen_subtasks::g_task_complex_evasive_dive_and_get_up_create_sub_task_653820(self.ptr().addr() as u32, ty) as usize)
@@ -1385,8 +1388,8 @@ impl TaskSimpleThrowControl {
             let t = if mem.is_null() {
                 GPtr::NULL
             } else {
-                throw_projectile_ctor(mem, self.entity().get().ptr(), rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14),
-                                      rd::<u32>(self.ptr(), 0x18))
+                throw_projectile_ctor(mem, self.entity().get().ptr(), self.pos().x().bits().read(), self.pos().y().bits().read(),
+                                      self.pos().z().bits().read())
             };
             TaskManager::from(tm()).set_task_secondary(t.into(), 0);
             self.is_attacking().write(1);
@@ -1525,8 +1528,8 @@ impl TaskComplexInvestigateDisturbance {
         let mut d = [dx.to_f32(), dy.to_f32(), dz.to_f32()];
         vector_normalise(GPtr::from_raw(&mut d));
         let m = ped.matrix().get().ptr();
-        let dot = x(d[2]).fmul_m(rd::<f32>(m, 0x18)).fadd(x(d[1]).fmul_m(rd::<f32>(m, 0x14)))
-            .fadd(x(d[0]).fmul_m(rd::<f32>(m, 0x10)));
+        let dot = x(d[2]).fmul_m(MatrixLink::from(m).forward().z().read()).fadd(x(d[1]).fmul_m(MatrixLink::from(m).forward().y().read()))
+            .fadd(x(d[0]).fmul_m(MatrixLink::from(m).forward().x().read()));
         if ge_or_nan(dot, x(gf(0x863C1C))) {
             crate::bindings::intel_set_task_duck_secondary(ped.intelligence().read(), 5000);
         } else {

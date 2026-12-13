@@ -140,7 +140,7 @@ impl FxEmitterBp {
            note = "direct rand() at 0x4A2E64; writes particle +0x38 (rotation); x87-heavy (full-width intermediates)")]
     pub fn render(self, camera: u32, txd: u32, brightness: u32, heat: u32) {
         let n = self.fx_info_manager().num_infos().read();
-        let infos = rd::<u32>(self.into(), 0x30);
+        let infos = self.fx_info_manager().infos().bits().read();
         let mut haze = false;
         for i in 0..n.max(0) {
             let info = g::<u32>(infos as usize + 4 * i as usize).read();
@@ -165,7 +165,7 @@ impl FxEmitterBp {
         if list_get_num_items(list) == 0 {
             return;
         }
-        let tex0 = || rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0xC) as usize), 0);
+        let tex0 = || rd::<u32>(g::<u8>(self.textures().at(0).bits().read() as usize), 0);
         let mut cur_raster = tex0();
         if list_get_num_items(list) == 0 {
             return;
@@ -209,7 +209,7 @@ impl FxEmitterBp {
         if list_get_num_items(list) == 0 {
             return;
         }
-        let mut cur_raster = rd::<u32>(g::<u8>(rd::<u32>(self.into(), 0xC) as usize), 0);
+        let mut cur_raster = rd::<u32>(g::<u8>(self.textures().at(0).bits().read() as usize), 0);
         if list_get_num_items(list) == 0 {
             return;
         }

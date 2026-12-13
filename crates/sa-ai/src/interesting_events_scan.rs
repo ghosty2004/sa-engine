@@ -77,7 +77,7 @@ pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
         wr::<f32>(dir, 0, x(rd::<f32>(pp, 0)).fsub_m(s[0]).to_f32());
         wr::<f32>(dir, 4, x(rd::<f32>(pp, 4)).fsub_m(s[1]).to_f32());
         wr::<f32>(dir, 8, x(rd::<f32>(pp, 8)).fsub_m(s[2]).to_f32());
-        wr::<u32>(this, 0x150, 0);
+        interesting_events.vec148().z().write(0.0);
         let mag = X87::from_f64_exact(vector_normalise_and_mag(dir).to_f64());
         if !mag.fcom(x(0.0)).test_parity(0x44) {
             let fwd = rd::<GPtr<u8>>(player, 0x14).byte_add(0x10);

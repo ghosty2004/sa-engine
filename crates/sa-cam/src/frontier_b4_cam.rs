@@ -71,12 +71,13 @@ fn look_at(t: GPtr<u8>, p: &mut [f32; 3]) -> Option<GPtr<u8>> {
 /// The common tail (0x518737 / 0x51911D): `source = out`, `L = out`, `TheCamera.AvoidTheGeometry(&L, &P, &source,
 /// FOV)`, `front = P - source` normalised, `up = (0, 0, 1)`, `R = front x up` normalised, `up = R x front`.
 fn aim(this: GPtr<u8>, out: [f32; 3], p: &mut [f32; 3]) {
+    let cam = Cam::from(this);
     let src = this.byte_add(0x19C);
     for (k, v) in out.iter().enumerate() {
         wr::<f32>(src, 4 * k as isize, *v);
     }
     let mut l = out;
-    the_camera().avoid_the_geometry(vp(&mut l), vp(p), src, rd::<u32>(this, 0xB4));
+    the_camera().avoid_the_geometry(vp(&mut l), vp(p), src, cam.fov().bits().read());
     let front = this.byte_add(0x190);
     for k in 0..3isize {
         wr::<f32>(front, 4 * k, f32_of(x(p[k as usize]).fsub_m(rd::<f32>(src, 4 * k))));
@@ -98,9 +99,10 @@ fn aim(this: GPtr<u8>, out: [f32; 3], p: &mut [f32; 3]) {
 
 /// KEEP (0x5190D9): `L = source; TheCamera.AvoidTheGeometry(&L, &P, &source, FOV)`.
 fn keep(this: GPtr<u8>, p: &mut [f32; 3]) -> u8 {
+    let cam = Cam::from(this);
     let src = this.byte_add(0x19C);
     let mut l = [rd::<f32>(src, 0), rd::<f32>(src, 4), rd::<f32>(src, 8)];
-    the_camera().avoid_the_geometry(vp(&mut l), vp(p), src, rd::<u32>(this, 0xB4));
+    the_camera().avoid_the_geometry(vp(&mut l), vp(p), src, cam.fov().bits().read());
     1
 }
 

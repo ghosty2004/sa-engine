@@ -141,7 +141,7 @@ impl Heli {
         if pad_get_look_left(pad) != 0 {
             self.left_right_skid().write(f32::from_bits(0xBF80_0000));
         }
-        if pad_get_horn(pad) != 0 && !jne_mask(x(rd::<f32>(self.matrix().get().into(), 0x28)), x(0.0), 0x41) {
+        if pad_get_horn(pad) != 0 && !jne_mask(x(self.matrix().get().up().z().read()), x(0.0), 0x41) {
             let m: MatrixLink = self.matrix().get();
             self.left_right_skid().write(0.0);
             let mut up = [0u32, 0, 0x3F80_0000];

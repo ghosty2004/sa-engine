@@ -488,7 +488,7 @@ fn attach_to_damager(this: GPtr<u8>, zero: f32) {
         return;
     }
     if object.col_damage_effect().read() != 0 && gt(x(object.damage_intensity().read()), x(FIVE.get())) {
-        object_damage(this, f32::from_bits(rd::<u32>(this, 0xD8)), this.byte_add(0xEC), this.byte_add(0xE0), GPtr::<u8>::from(object.damage_entity().read()), 0x31);
+        object_damage(this, f32::from_bits(object.damage_intensity().bits().read()), this.byte_add(0xEC), this.byte_add(0xE0), GPtr::<u8>::from(object.damage_entity().read()), 0x31);
     }
     if !gt(x(object.last_collision_impact_velocity().z().read()), x(THREE_TENTHS.get())) {
         return;
@@ -508,7 +508,7 @@ fn attach_to_damager(this: GPtr<u8>, zero: f32) {
         return;
     }
     attach_quat(this, d, GPtr::NULL, GPtr::NULL);
-    wr::<u32>(this, 0x9C, 0x3E4C_CCCD);
+    object.elasticity().write(0.2);
 }
 
 /// Step 7 of [`object_process_control`] (door swing towards +0x158).

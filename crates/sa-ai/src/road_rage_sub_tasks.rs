@@ -22,7 +22,6 @@ use sa_world::bindings::ped_set_current_weapon;
 use sa_world::bindings::kill_ped_on_foot_ctor;
 use sa_world::bindings::seek_entity_standard_ctor;
 use sa_world::views::Ped;
-use sa_core::view::View;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -42,7 +41,7 @@ pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if target.is_null() {
         return target;
     }
-    if rd::<u32>(ped.ptr(), 0x58C) == 0 || ped.ped_flags().read().bits() & 0x100 == 0 || rd::<u32>(target, 0x598) == 6 {
+    if ped.vehicle().bits().read() == 0 || ped.ped_flags().read().bits() & 0x100 == 0 || rd::<u32>(target, 0x598) == 6 {
         return GPtr::NULL;
     }
     let ty = ped.ped_type().read();

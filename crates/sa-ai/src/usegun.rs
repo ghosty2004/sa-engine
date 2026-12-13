@@ -19,6 +19,8 @@ use crate::common::*;
 use sa_core::view::View;
 use sa_core::views::Entity;
 use sa_anim::views::AnimBlendAssociation;
+use sa_anim::views::PedIkFlags;
+use sa_anim::views::AnimFlags;
 
 /// `g_ikChainMan` (IKChainManager_c)
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -159,8 +161,8 @@ impl TaskSimpleUseGun {
         self.target_pos().y().write(f32::from_bits(py));
         self.target_pos().z().write(f32::from_bits(pz));
         self.burst_length().write(burst as u16);
-        wr::<u32>(self.ptr(), 0x2C, 0);
-        wr::<u32>(self.ptr(), 0x30, 0);
+        self.anim().clear();
+        self.weapon_info().clear();
         self.burst_shots().write(0);
         self.is_arm_ik_in_use().write_raw(0);
         self.is_look_ik_in_use().write_raw(0);
@@ -211,7 +213,7 @@ impl TaskSimpleUseGun {
             }
             self.is_look_ik_in_use().write_raw(0);
         }
-        wr::<u32>(ped.ptr(), 0x528, rd::<u32>(ped.ptr(), 0x528) & 0xFFFF_FFEF);
+        ped.ped_ik().flags().update(|f| f - PedIkFlags::EVERYTHING_USED);
     }
 
     /// `CTaskSimpleUseGun::ControlGun(CPed*, CEntity* target, int8 cmd)` (0x61E040, `ret 0xC`): +9 = 1; a new
@@ -392,11 +394,11 @@ impl TaskSimpleUseGun {
     /// in the caller's ped argument slot (the original reuses it as a local).
     #[hook(addr = 0x61E3F0, conv = thiscall, name = "CTaskSimpleUseGun::SetMoveAnim", expect = "83 EC 14 53 55")]
     pub fn set_move_anim(self, ped: Ped) {
-        let a31 = ug_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x31);
-        let mut a32 = ug_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x32);
-        let mut a33 = ug_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x33);
-        let mut a34 = ug_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x34);
-        let mut a35 = ug_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x35);
+        let a31 = ug_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x31);
+        let mut a32 = ug_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x32);
+        let mut a33 = ug_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x33);
+        let mut a34 = ug_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x34);
+        let mut a35 = ug_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x35);
         if ped.ped_flags().read().bits() & 0x400_0000 != 0 {
             let duck = ug_get_task_duck(ped.intelligence().read(), 1);
             if !duck.is_null() {
@@ -428,12 +430,12 @@ impl TaskSimpleUseGun {
                 ug_ped_set_move_state(ped.into(), 1);
                 let t = ped.ped_type().read();
                 if (7..=0xF).contains(&t) || t == 6 {
-                    ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0xBE, f32::from_bits(0x4080_0000))
+                    ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0xBE, f32::from_bits(0x4080_0000))
                 } else {
-                    ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(EIGHT))
+                    ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(EIGHT))
                 }
             } else {
-                ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x31, f32::from_bits(EIGHT))
+                ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x31, f32::from_bits(EIGHT))
             };
             for a in [a32, a33, a34, a35] {
                 if !a.is_null() {
@@ -462,7 +464,7 @@ impl TaskSimpleUseGun {
             } else {
                 0x32
             };
-            let a = ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, id, f32::from_bits(EIGHT));
+            let a = ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, f32::from_bits(EIGHT));
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
             ug_ped_set_move_state(ped.into(), 0);
             return;
@@ -503,7 +505,7 @@ impl TaskSimpleUseGun {
                 wr::<u32>(a33, 0x1C, 0);
             }
             if a35.is_null() {
-                a35 = ug_add_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x35);
+                a35 = ug_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x35);
             }
             wr::<f32>(a35, 0x18, sx);
             wr::<u32>(a35, 0x1C, 0);
@@ -515,7 +517,7 @@ impl TaskSimpleUseGun {
                 wr::<u32>(a35, 0x1C, 0);
             }
             if a33.is_null() {
-                a33 = ug_add_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x33);
+                a33 = ug_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x33);
             }
             wr::<u32>(a33, 0x1C, 0);
             wr::<f32>(a33, 0x18, f32_of(x(sx).fchs()));
@@ -528,7 +530,7 @@ impl TaskSimpleUseGun {
                 wr::<u32>(a34, 0x1C, 0);
             }
             if a32.is_null() {
-                a32 = ug_add_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x32);
+                a32 = ug_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x32);
             }
             wr::<f32>(a32, 0x18, f32_of(x(sy).fchs()));
             wr::<u32>(a32, 0x1C, 0);
@@ -540,7 +542,7 @@ impl TaskSimpleUseGun {
                 wr::<u32>(a32, 0x1C, 0);
             }
             if a34.is_null() {
-                a34 = ug_add_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x34);
+                a34 = ug_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x34);
             }
             wr::<f32>(a34, 0x18, sy);
             wr::<u32>(a34, 0x1C, 0);
@@ -589,7 +591,7 @@ impl TaskSimpleUseGun {
         }
         let mut any = false;
         for id in 0x31..=0x35 {
-            let s = ug_clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), id);
+            let s = ug_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), id);
             if !s.is_null() {
                 wr::<u16>(s, 0x2E, rd::<u16>(s, 0x2E) | 4);
                 any = true;
@@ -616,7 +618,7 @@ impl TaskSimpleUseGun {
                         .fcom(cf(0x859B60))
                         .test_parity(5);
                 if walk {
-                    let w = ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 0, f32::from_bits(EIGHT));
+                    let w = ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 0, f32::from_bits(EIGHT));
                     wr::<u8>(w, 0x2E, rd::<u8>(w, 0x2E) | 1);
                     ug_ped_set_move_state(ped.into(), 4);
                     ped.swimming_move_state().write(4);
@@ -628,12 +630,12 @@ impl TaskSimpleUseGun {
                 }
             }
         }
-        let i = ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(EIGHT));
+        let i = ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(EIGHT));
         wr::<u8>(i, 0x2E, rd::<u8>(i, 0x2E) | 1);
         if self.next_cmd().read() == 6 {
             let grp = ped.anim_group().read();
             if grp != 0x39 && grp != 0x3A && grp != 0x3B {
-                ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x36, f32::from_bits(EIGHT));
+                ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x36, f32::from_bits(EIGHT));
             }
         }
     }
@@ -663,8 +665,8 @@ impl TaskSimpleUseGun {
             wr::<u32>(p2, 0, px);
             wr::<f32>(p1, 8, z);
             wr::<f32>(p2, 8, z);
-            if rd::<u32>(ped.ptr(), 0x528) & 4 != 0 {
-                wr::<u32>(ped.ptr(), 0x528, rd::<u32>(ped.ptr(), 0x528) | 1);
+            if ped.ped_ik().flags().read().contains(PedIkFlags::USE_ARM) {
+                ped.ped_ik().flags().update(|f| f | PedIkFlags::GUN_REACHED_TARGET);
             }
         } else {
             let (bone, slot) = if left as u8 != 0 { (0x22, 2) } else { (0x18, 1) };
@@ -672,10 +674,10 @@ impl TaskSimpleUseGun {
             let z = cf(0x86D628).fadd_m(rd::<f32>(p2, 8)).fadd_m(rd::<f32>(p1, 8));
             wr::<f32>(p1, 8, f32_of(z));
             ug_ped_get_transformed_bone_position(ped.into(), p2, bone, 0);
-            if rd::<u32>(ped.ptr(), 0x528) & 4 != 0 {
+            if ped.ped_ik().flags().read().contains(PedIkFlags::USE_ARM) {
                 let r = ug_ik_is_facing_target(ik(), ped, slot);
-                let f = rd::<u32>(ped.ptr(), 0x528);
-                wr::<u32>(ped.ptr(), 0x528, if r != 0 { f | 1 } else { f & 0xFFFF_FFFE });
+                let f = ped.ped_ik().flags().read().bits();
+                ped.ped_ik().flags().write(PedIkFlags::from_bits_retain(if r != 0 { f | 1 } else { f & 0xFFFF_FFFE }));
             }
         }
         // `test ah, 0x44; jnp` skips on equality: the position is used only when x != 0 and y != 0.
@@ -1026,7 +1028,7 @@ impl TaskSimpleUseGun {
         }
         self.remove_stance_anims(ped, MINUS_FOUR);
         if priority == 2 {
-            ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
+            ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
         }
         let a = self.anim().get();
         if !a.is_null() {
@@ -1034,7 +1036,7 @@ impl TaskSimpleUseGun {
                 a.blend_delta().write(f32::from_bits(0xC47A_0000));
             }
             ug_set_delete_callback(self.anim().read().into(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            wr::<u32>(self.ptr(), 0x2C, 0);
+            self.anim().clear();
         }
         self.is_finished().write_raw(1);
         ug_abort_ik_orig(self.into(), ped.into());
@@ -1091,7 +1093,7 @@ impl TaskSimpleUseGun {
                 a.blend_delta().write(f32::from_bits(0xC100_0000));
             }
             ug_set_delete_callback(self.anim().read().into(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-            wr::<u32>(self.ptr(), 0x2C, 0);
+            self.anim().clear();
         }
         let finish = |task: TaskSimpleUseGun| {
             wr::<u8>(task.into(), 0x10, rd::<u8>(task.into(), 0xF));
@@ -1132,7 +1134,7 @@ impl TaskSimpleUseGun {
                 } else {
                     0xE0
                 };
-                let a = ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(wi.ptr(), 0x1C), anim_id, f32::from_bits(EIGHT));
+                let a = ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(wi.ptr(), 0x1C), anim_id, f32::from_bits(EIGHT));
                 self.anim().write(a.into());
                 if self.last_cmd().read() == 4 && wi_flags(self.into()) & 0x4000 != 0 {
                     let t = ug_wi_loop_start(self.weapon_info().read().into(), ducking(ped));
@@ -1161,7 +1163,7 @@ impl TaskSimpleUseGun {
                     } else {
                         0xE2
                     };
-                    let a = ug_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(wi.ptr(), 0x1C), anim_id, f32::from_bits(EIGHT));
+                    let a = ug_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(wi.ptr(), 0x1C), anim_id, f32::from_bits(EIGHT));
                     self.anim().write(a.into());
                     ug_assoc_start(a, f32::from_bits(0));
                     ug_set_finish_callback(self.anim().read().into(), FINISH_GUN_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr(data as usize)) as u32);
@@ -1179,7 +1181,7 @@ impl TaskSimpleUseGun {
                     return;
                 }
                 let a = ug_blend_animation(
-                    GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize),
+                    GPtr::from_addr(ped.rw_object().bits().read() as usize),
                     g::<u32>(0xC17730).read(),
                     0xD6 | ducking(ped),
                     f32::from_bits(EIGHT),
@@ -1230,7 +1232,8 @@ fn pp_finish_b(this: GPtr<u8>, ped: Ped) -> u8 {
 }
 
 fn anim_of(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0x2C)
+    let task_simple_use_gun = TaskSimpleUseGun::from(this);
+    GPtr::<u8>::from(task_simple_use_gun.anim().read())
 }
 
 fn cur(a: GPtr<u8>) -> f32 {
@@ -1466,7 +1469,7 @@ impl TaskSimpleUseGun {
                 self.is_arm_ik_in_use().write_raw(r);
             }
         }
-        let had_wi = rd::<u32>(self.ptr(), 0x30) != 0;
+        let had_wi = self.weapon_info().is_some();
         self.flags_d().write(TaskSimpleUseGunFlags::from_bits_retain(0));
         if !had_wi {
             let pd = ped.player_data().read();
@@ -1482,7 +1485,7 @@ impl TaskSimpleUseGun {
                 self.move_cmd().y().write(f32::from_bits(0));
             } else {
                 self.is_finished().write_raw(1);
-                wr::<u32>(self.ptr(), 0x30, 0);
+                self.weapon_info().clear();
                 return pp_finish_b(self.into(), ped);
             }
         } else {
@@ -1493,7 +1496,7 @@ impl TaskSimpleUseGun {
                 ug_v_make_abortable(self.into(), ped, 1, GPtr::NULL);
             }
         }
-        if wi_flags(self.into()) & 4 == 0 || rd::<u32>(ped.ptr(), 0x480) == 0 {
+        if wi_flags(self.into()) & 4 == 0 || ped.player_data().bits().read() == 0 {
             ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() | 0x8000));
         }
         if self.is_finished().read_raw() != 0 {
@@ -1531,7 +1534,7 @@ impl TaskSimpleUseGun {
         let blocked = if duck != 0 {
             ped.ped_flags3().read().bits() & 0x40000 != 0
         } else {
-            rd::<u8>(ped.ptr(), 0x476) & 1 != 0 && wi_flags(self.into()) & 2 == 0
+            ped.ped_flags3().byte_intersects(PedFlags3::RIGHT_ARM_BLOCKED) && wi_flags(self.into()) & 2 == 0
         };
         // true: continue at 0x62A54D (anim start / per-command logic); false: straight to 0x62A56D
         let go_anim = if blocked {
@@ -1547,11 +1550,11 @@ impl TaskSimpleUseGun {
                         true
                     } else {
                         if !a.is_null() {
-                            wr::<u32>(a, 0x1C, MINUS_FOUR);
+                            AnimBlendAssociation::from(a).blend_delta().bits().write(MINUS_FOUR);
                             let a = anim_of(self.into());
-                            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
+                            AnimBlendAssociation::from(a).flags().byte_remove(AnimFlags::IS_PLAYING);
                             let a = anim_of(self.into());
-                            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
+                            AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
                         }
                         ug_abort_ik_orig(self.into(), ped.into());
                         let l = self.last_cmd().read();
@@ -1569,7 +1572,7 @@ impl TaskSimpleUseGun {
                 if !a.is_null() {
                     ug_set_delete_callback(a, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 }
-                wr::<u32>(self.ptr(), 0x2C, 0);
+                self.anim().clear();
                 ug_abort_ik_orig(self.into(), ped.into());
             }
             true
@@ -1585,15 +1588,15 @@ impl TaskSimpleUseGun {
                 // step 9 (0x62A657)
                 let cl = self.last_cmd().read() as i8;
                 if cl == 4 {
-                    let id = rd::<u16>(anim, 0x2C);
-                    if id != 0xE2 && id != 0xE3 && !x(rd::<f32>(anim, 0x1C)).fcom(cf(0x858B50)).test_any(0x01) {
-                        wr::<u32>(anim, 0x1C, MINUS_FOUR);
+                    let id = AnimBlendAssociation::from(anim).anim_id().read() as u16;
+                    if id != 0xE2 && id != 0xE3 && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01) {
+                        AnimBlendAssociation::from(anim).blend_delta().bits().write(MINUS_FOUR);
                     }
                 } else if cl == 5 {
                     let dk = ducking(ped) as usize;
                     let t = g::<f32>(0xC17738 + 4 * dk).read();
-                    if !x(rd::<f32>(anim, 0x18)).fcom(cf(0x858C20)).test_any(0x41)
-                        && !x(rd::<f32>(anim, 0x1C)).fcom(cf(0x858B50)).test_any(0x01)
+                    if !x(AnimBlendAssociation::from(anim).blend_amount().read()).fcom(cf(0x858C20)).test_any(0x41)
+                        && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01)
                         && !x(cur(anim)).fcom(x(t)).test_any(0x41)
                         && !x(cur(anim)).fsub(x(step(anim))).fcom(x(t)).test_parity(5)
                     {
@@ -1631,18 +1634,18 @@ impl TaskSimpleUseGun {
                     }
                 } else if cl <= 0 {
                     if cl == 0
-                        && !x(rd::<f32>(anim, 0x18)).fcom(cf(0x858B50)).test_any(0x41)
-                        && !x(rd::<f32>(anim, 0x1C)).fcom(cf(0x858B50)).test_any(0x01)
+                        && !x(AnimBlendAssociation::from(anim).blend_amount().read()).fcom(cf(0x858B50)).test_any(0x41)
+                        && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01)
                     {
-                        wr::<u32>(anim, 0x1C, MINUS_FOUR);
+                        AnimBlendAssociation::from(anim).blend_delta().bits().write(MINUS_FOUR);
                     }
-                } else if cl < 4 && !x(rd::<f32>(anim, 0x1C)).fcom(cf(0x858B50)).test_any(0x01) {
+                } else if cl < 4 && !x(AnimBlendAssociation::from(anim).blend_delta().read()).fcom(cf(0x858B50)).test_any(0x01) {
                     self.pp_firing(ped, anim);
                 }
                 // step 10 (0x62AC99)
                 let mut dead = false;
                 self.skip_aim().write_raw(0);
-                if rd::<u32>(ped.ptr(), 0x528) & 4 != 0 {
+                if ped.ped_ik().flags().read().contains(PedIkFlags::USE_ARM) {
                     let t = rd::<GPtr<u8>>(self.ptr(), 0x1C);
                     if !t.is_null() {
                         if rd::<u8>(t, 0x36) & 7 == 3 {
@@ -1715,7 +1718,7 @@ impl TaskSimpleUseGun {
                         }
                     }
                     // 0x62AEB6: the bytes test NOT ducking (gta-reversed's comment has `bIsDucking &&`)
-                    if ped.ped_flags().read().bits() & 0x400_0000 == 0 && rd::<u8>(ped.ptr(), 0x476) & 1 != 0 {
+                    if ped.ped_flags().read().bits() & 0x400_0000 == 0 && ped.ped_flags3().byte_intersects(PedFlags3::RIGHT_ARM_BLOCKED) {
                         self.skip_aim().write_raw(1);
                     }
                 }

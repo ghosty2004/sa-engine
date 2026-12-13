@@ -18,6 +18,7 @@ use sa_world::bindings::entity_get_col_model;
 use sa_world::bindings::vector_magnitude_sqr as vector_squared_magnitude;
 use crate::bindings::event_walk_into_vehicle_ctor;
 use sa_core::bindings::vector_from_multiply;
+use sa_world::views::PedFlags3;
 
 /// `CTimer::m_snTimeInMilliseconds` (0xB7CB84)
 const TIMER_TIME_MS: usize = 0xB7CB84;
@@ -101,7 +102,7 @@ impl VehiclePotentialCollisionScanner {
         if !inside {
             return;
         }
-        if rd::<u8>(ped.ptr(), 0x474) & 8 == 0 {
+        if !ped.ped_flags3().byte_intersects(PedFlags3::HAS_JUST_LEFT_CAR) {
             let m2v = X87::from_f64_exact(vector_squared_magnitude(GPtr::from_raw(d.as_mut_ptr()).cast()).to_f64());
             if x(r).fmul_m(r).fcom(m2v).test_any(0x41) {
                 return;

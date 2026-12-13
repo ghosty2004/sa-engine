@@ -415,9 +415,9 @@ pub fn simple_transform_update_rw_matrix(this: GPtr<u8>, m: GPtr<u8>) -> u32 {
     wr::<f32>(m, 4, s.to_f32());
     wr::<f32>(m, 0x10, s.fchs().to_f32());
     wr::<f32>(m, 0x14, c.to_f32());
-    wr::<u32>(m, 0x30, rd::<u32>(this, 0));
-    wr::<u32>(m, 0x34, rd::<u32>(this, 4));
-    wr::<u32>(m, 0x38, rd::<u32>(this, 8));
+    wr::<u32>(m, 0x30, simple_transform.posn().x().bits().read());
+    wr::<u32>(m, 0x34, simple_transform.posn().y().bits().read());
+    wr::<u32>(m, 0x38, simple_transform.posn().z().bits().read());
     GPtr::<u8>::addr(rw_matrix_update(m)) as u32
 }
 

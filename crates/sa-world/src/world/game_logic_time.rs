@@ -26,6 +26,7 @@ use sa_stream::bindings::call_flush_request_list as flush_request_list;
 use sa_core::light::CLOCK_HOURS;
 use sa_core::light::CLOCK_MINUTES;
 use sa_core::pools::PLAYER0_PED;
+use sa_core::views::Vector;
 orig! {
     /// `CPickups::PassTime(uint32)` (0x455200)
     fn pickups_pass_time(ms: u32) = cdecl 0x455200 => unported;
@@ -76,8 +77,9 @@ pub fn pass_time(minutes: u32) {
        route = "split", hazards = "heap-writes",
        note = "loads models synchronously (file I/O) and frees memory; restarts the timer")]
 pub fn sort_out_streaming_and_memory(pos: GPtr<u8>, angle: u32) {
+    let vector = Vector::from(pos);
     timer_stop();
-    let far = X87::from_f64_exact(find_far_clip_for_coors(rd::<u32>(pos, 0), rd::<u32>(pos, 4), rd::<u32>(pos, 8)))
+    let far = X87::from_f64_exact(find_far_clip_for_coors(vector.x().bits().read(), vector.y().bits().read(), vector.z().bits().read()))
         .to_f32();
     rw_camera_set_far_clip_plane(g::<GPtr<u8>>(0xB6_F97C).read(), far);
     flush_request_list();

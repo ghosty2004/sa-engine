@@ -20,6 +20,7 @@ use crate::rwplugins::VIS_ATOMIC_OFFSET;
 use crate::rwplugins::VIS_CLUMP_OFFSET;
 use crate::rwplugins::VIS_FRAME_OFFSET;
 use sa_core::views::RpAtomic;
+use sa_core::views::RpClump;
 orig! {
     /// `CBaseModelInfo::GetModelType` (vtable slot 0x10)
     fn mi_get_model_type(mi: GPtr<u8>) -> u8 = thiscall vslot 0x10 => unported;
@@ -195,7 +196,8 @@ pub fn default_visibility_cb(_clump: GPtr<u8>) -> u32 {
 #[hook(addr = 0x732A40, conv = cdecl, name = "CVisibilityPlugins::FrustumSphereCB", expect = "83 EC 10 8B 44 24 14",
        route = "L2", hazards = "none")]
 pub fn frustum_sphere_cb(clump: GPtr<u8>) -> u32 {
-    let frame = rd::<u32>(clump, 4);
+    let rp_clump = RpClump::from(clump);
+    let frame = rp_clump.object().parent().bits().read();
     let mi = frame_slot(frame).read();
     let col = g::<u32>(mi as usize + 0x14).read() as usize;
     let mut sphere = [
@@ -220,7 +222,8 @@ pub fn vehicle_visibility_cb_big_vehicle(clump: GPtr<u8>) -> u32 {
 #[hook(addr = 0x732AC0, conv = cdecl, name = "CVisibilityPlugins::GetClumpModelInfo", expect = "8B 44 24 04 8B 48 04 8B 15 90 60 8D 00",
        route = "L1-pure", hazards = "none")]
 pub fn get_clump_model_info(clump: GPtr<u8>) -> u32 {
-    frame_slot(rd::<u32>(clump, 4)).read()
+    let rp_clump = RpClump::from(clump);
+    frame_slot(rp_clump.object().parent().bits().read()).read()
 }
 
 /// `CVisibilityPlugins::IsClumpVisible(clump)` (0x732AE0): tail-calls the clump's visibility callback.
@@ -250,7 +253,8 @@ pub fn get_clump_alpha(clump: GPtr<u8>) -> i32 {
 #[hook(addr = 0x733750, conv = cdecl, name = "CVisibilityPlugins::SetClumpModelInfo", expect = "8B 0D 90 60 8D 00 56",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn set_clump_model_info(clump: GPtr<u8>, mi: GPtr<u8>) {
-    frame_slot(rd::<u32>(clump, 4)).write(mi.addr() as u32);
+    let rp_clump = RpClump::from(clump);
+    frame_slot(rp_clump.object().parent().bits().read()).write(mi.addr() as u32);
     if mi_get_model_type(mi) == 6 {
         let vt = rd::<u32>(mi, 0x3C);
         let cb = if vt == 6 || vt == 8 { 0x732AB0 } else { 0x7336F0 };

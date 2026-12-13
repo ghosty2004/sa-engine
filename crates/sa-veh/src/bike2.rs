@@ -53,6 +53,7 @@ pub use crate::bindings::process_rider_anims;
 use sa_world::views::VehicleFlags;
 use sa_input::views::Pad;
 use sa_stream::views::ColModel;
+use sa_core::views::PhysicalFlags;
 orig! {
     pub fn bike_destructor_call(bk: GPtr<u8>) = thiscall 0x6B57A0 => destructor;
     pub fn bmx_destructor_call(bk: GPtr<u8>) = thiscall 0x6BF9D0 => crate::views::Bike::bmx_destructor_port;
@@ -236,14 +237,15 @@ impl Bike {
 /// With applySpeed: apply move/turn speed and, while CheckCollision hits (5 retries at most),
 /// restore the matrix and apply again.
 pub(crate) fn control_collision_check(v: GPtr<u8>, apply_speed: u32, ratio_src: usize, ratios_off: isize) {
+    let bike = Bike::from(v);
     let mut saved = StackMatrix::new();
     let sp = saved.ptr();
-    matrix_copy_ctor(sp, rd::<GPtr<u8>>(v, 0x14));
-    wr::<u32>(v, 0x1C, rd::<u32>(v, 0x1C) & 0xFFFF_FFEF);
+    matrix_copy_ctor(sp, GPtr::<u8>::from(bike.matrix().read()));
+    bike.flags().update(|f| f - EntityFlags::IS_STUCK);
     skip_physics(v);
     let r = g::<u32>(ratio_src).read();
-    wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) & 0xFFFF_6FFF);
-    wr::<u32>(v, 0xD4, 0);
+    bike.physical_flags().write(PhysicalFlags::from_bits_retain(bike.physical_flags().read().bits() & 0xFFFF_6FFF));
+    bike.moving_speed().write(0.0);
     for k in 0..4 {
         wr::<u32>(v, ratios_off + 4 * k, r);
     }
@@ -257,19 +259,19 @@ pub(crate) fn control_collision_check(v: GPtr<u8>, apply_speed: u32, ratio_src: 
             if c >= 5 {
                 break;
             }
-            matrix_assign(rd::<GPtr<u8>>(v, 0x14), sp);
+            matrix_assign(GPtr::<u8>::from(bike.matrix().read()), sp);
             apply_move_speed(v);
             apply_turn_speed(v);
         }
     } else {
-        let f = rd::<u32>(v, 0x1C);
+        let f = bike.flags().read().bits();
         let bit = f & 1;
-        wr::<u32>(v, 0x1C, f & 0xFFFF_FFFE);
+        bike.flags().write(EntityFlags::from_bits_retain(f & 0xFFFF_FFFE));
         check_collision(v);
-        let f = rd::<u32>(v, 0x1C);
-        wr::<u32>(v, 0x1C, f ^ ((bit ^ f) & 1));
+        let f = bike.flags().read().bits();
+        bike.flags().write(EntityFlags::from_bits_retain(f ^ ((bit ^ f) & 1)));
     }
-    wr::<u32>(v, 0x1C, (rd::<u32>(v, 0x1C) & 0xFFFF_FFEF) | 0x20);
+    bike.flags().write(EntityFlags::from_bits_retain((bike.flags().read().bits() & 0xFFFF_FFEF) | 0x20));
     matrix_dtor(sp);
 }
 

@@ -56,7 +56,7 @@ impl TaskSimpleFight {
                 a.blend_delta().write(f32::from_bits(0xC47A_0000));
             }
             anim_set_delete_callback(self.anim().read().into(), 0x4D_1390, 0);
-            wr::<u32>(self.ptr(), 0x1C, 0);
+            self.anim().clear();
         }
         let b = self.idle_anim().get();
         if !b.is_null() {
@@ -67,7 +67,7 @@ impl TaskSimpleFight {
                 let delta = if priority == 2 { 1000.0 } else { 16.0 };
                 anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, delta);
             }
-            wr::<u32>(self.ptr(), 0x20, 0);
+            self.idle_anim().clear();
         }
         if !ped.is_null() && ped_is_player(ped.into()) != 0 {
             let pd = ped.player_data().read().byte_add(0xC);

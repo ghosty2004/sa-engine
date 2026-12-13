@@ -67,12 +67,12 @@ pub fn add_heli_search_light(
         .byte_add((n.wrapping_mul(0x4C)) as i32 as isize);
     let oz = x(origin_vector.z().read());
     let oy = x(origin_vector.y().read());
-    wr::<u32>(e, 0, rd::<u32>(origin, 0));
+    wr::<u32>(e, 0, origin_vector.x().bits().read());
     wr::<f32>(e, 4, oy.to_f32());
     wr::<f32>(e, 8, oz.to_f32());
     let tz = x(target_vector.z().read());
     let ty = x(target_vector.y().read());
-    wr::<u32>(e, 0xC, rd::<u32>(target, 0));
+    wr::<u32>(e, 0xC, target_vector.x().bits().read());
     wr::<f32>(e, 0x10, ty.to_f32());
     wr::<f32>(e, 0x14, tz.to_f32());
     wr::<u32>(e, 0x18, radius);
@@ -180,8 +180,9 @@ pub fn init_plane_generation_and_removal() {
 }
 
 fn gear_base(p: GPtr<u8>) -> sa_math::x87::X87 {
-    let h = rd::<GPtr<u8>>(p, 0x384);
-    x(rd::<f32>(h, 0x10)).fdiv_m(THOUSAND_871900.get()).fmul_m(HALF.get())
+    let plane = Plane::from(p);
+    let h = plane.handling_data().get();
+    x(h.drag_mult().read()).fdiv_m(THOUSAND_871900.get()).fmul_m(HALF.get())
 }
 
 #[hook]

@@ -41,6 +41,7 @@ pub use crate::bindings::sound_stop_and_forget;
 pub use sa_world::bindings::engine_is_loading_tune_active;
 pub use crate::bindings::ps_finished_playing_call as ps_finished_playing_scanner_dialogue;
 pub use sa_world::bindings::sound_dtor as sound_destructor;
+use sa_core::views::Entity;
 orig! {
     impl AeWeaponAudioEntity {
         pub fn weapon_fire(self, ty: u32, physical: u32, event: u32) = thiscall 0x504F80 => unported;
@@ -199,11 +200,12 @@ impl AeCollisionAudioEntity {
     /// dword with 0xBC when its subclass (+0x594) is 10, else 0x3F; then plays the bullet hit sound.
     #[hook(addr = 0x4DBDF0, conv = thiscall, name = "CAECollisionAudioEntity::ReportBulletHit", expect = "56 6A 03 8B F1")]
     pub fn report_bullet_hit(self, entity: GPtr<u8>, surface: u32, posn: u32, angle: u32) {
+        let entity_view = Entity::from(entity);
         if audio_hardware().is_sound_bank_loaded(0x1B, 3) == 0 {
             return;
         }
         let mut sf = surface;
-        if !entity.is_null() && rd::<u8>(entity, 0x36) & 7 == 2 {
+        if !entity.is_null() && entity_view.info().kind().get() == 2 {
             let b: u32 = if rd::<u32>(entity, 0x594) == 10 {
                 0xBC
             } else {
@@ -365,7 +367,7 @@ impl AeFireAudioEntity {
     /// The fx pointer at +0x84, the two sounds cleared.
     #[hook(addr = 0x4DCF20, conv = thiscall, name = "CAEFireAudioEntity::Initialise", expect = "8B 44 24 04 89 81 84 00 00 00")]
     pub fn initialise(self, fx: u32) {
-        wr::<u32>(self.into(), 0x84, fx);
+        self.fx_system().bits().write(fx);
         self.sound_left().write(None);
         self.sound_right().write(None);
     }
@@ -374,7 +376,7 @@ impl AeFireAudioEntity {
     #[hook(addr = 0x4DCF40, conv = thiscall, name = "CAEFireAudioEntity::Terminate", expect = "56 8B F1 6A 01 56")]
     pub fn terminate(self) {
         sound_manager().cancel_sounds_owned_by_audio_entity(self.ptr().addr() as u32, 1);
-        wr::<u32>(self.into(), 0x84, 0);
+        self.fx_system().clear();
     }
 
     /// Event 0x89 plays the water sounds when the fx (+0x84) exists and neither sound (+0x7C, +0x80) is
@@ -383,7 +385,7 @@ impl AeFireAudioEntity {
     #[hook(addr = 0x4DD3C0, conv = thiscall, name = "CAEFireAudioEntity::AddAudioEvent", expect = "8B 44 24 04 3D 89 00 00 00")]
     pub fn add_audio_event(self, event: i32, posn: u32) {
         if event == 0x89 {
-            if rd::<u32>(self.into(), 0x84) != 0 && rd::<u32>(self.into(), 0x7C) == 0 && rd::<u32>(self.into(), 0x80) == 0 {
+            if self.fx_system().bits().read() != 0 && self.sound_left().bits().read() == 0 && !self.sound_right().is_some() {
                 self.play_water_sounds(0x89, posn);
             }
             return;
@@ -391,7 +393,7 @@ impl AeFireAudioEntity {
         if event > 0x89 && event <= 0x8C {
             return;
         }
-        if rd::<u32>(self.into(), 0x84) != 0 && rd::<u32>(self.into(), 0x7C) == 0 {
+        if self.fx_system().bits().read() != 0 && !self.sound_left().is_some() {
             self.play_fire_sounds(event as u32, posn);
         }
     }
@@ -410,7 +412,7 @@ impl AeExplosionAudioEntity {
     /// Entity = 0, vtable 0x862E60, +0x7C = 0; returns `this`.
     #[hook(addr = 0x5074B0, conv = thiscall, name = "CAEExplosionAudioEntity::CAEExplosionAudioEntity", expect = "8B C1 33 C9 89 48 10")]
     pub fn explosion_constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.temp_sound().physical_entity().clear();
         self.vtable().write(0x862E60);
         wr::<u8>(self.into(), 0x7C, 0);
         self.into()
@@ -450,7 +452,7 @@ impl AeWeatherAudioEntity {
     /// +0x10 = 0, vtable 0x872A74, +0x7C = 0; returns `this`.
     #[hook(addr = 0x72A620, conv = thiscall, name = "CAEWeatherAudioEntity::CAEWeatherAudioEntity", expect = "8B C1 33 C9 89 48 10")]
     pub fn weather_constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.temp_sound().physical_entity().clear();
         self.vtable().write(0x872A74);
         self.thunder_frequency_variation_counter().write(0);
         self.into()
@@ -498,14 +500,14 @@ impl AeScriptAudioEntity {
     /// pointers and the script state cleared, +0x88 = 1.0; returns `this`.
     #[hook(addr = 0x5074D0, conv = thiscall, name = "CAEScriptAudioEntity::Constructor", expect = "8B C1 33 C9 89 48 10")]
     pub fn constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.temp_sound().physical_entity().clear();
         self.vtable().write(0x862E58);
-        wr::<u32>(self.into(), 0x124, 0);
+        self.door_audio_entity().temp_sound().physical_entity().clear();
         self.door_audio_entity().vtable().write(0x85998C);
         self.door_audio_entity().time().write(0);
         self.door_audio_entity().moving_door_time().write(0);
         self.door_audio_entity().field84().write(0);
-        wr::<u32>(self.into(), 0x1AC, 0);
+        self.explosion_audio_entity().temp_sound().physical_entity().clear();
         self.explosion_audio_entity().vtable().write(0x862E60);
         wr::<u8>(self.into(), 0x218, 0);
         self.last_mini_game_loop_trigger_time_ms().write(0);
@@ -586,14 +588,14 @@ impl AeTwinLoopSoundEntity {
     #[hook(addr = 0x4F2E90, conv = thiscall, name = "CAETwinLoopSoundEntity::UpdateParameters", expect = "66 83 7C 24 08 FF")]
     pub fn update_parameters(self, sound: u32, pos: u32) {
         if pos as u16 == 0xFFFF {
-            if sound == rd::<u32>(self.into(), 0xA0) {
+            if sound == self.sounds().at(0).bits().read() {
                 self.sounds().at(0).write(None);
             }
-            if sound == rd::<u32>(self.into(), 0xA4) {
+            if sound == self.sounds().at(1).bits().read() {
                 self.sounds().at(1).write(None);
             }
         }
-        if sound == rd::<u32>(self.into(), 0xA0) && TIME_MS_PAUSE_MODE.get() > self.time_to_swap_sounds_ms().read() {
+        if sound == self.sounds().at(0).bits().read() && TIME_MS_PAUSE_MODE.get() > self.time_to_swap_sounds_ms().read() {
             self.swap_sounds();
         }
     }
@@ -609,7 +611,7 @@ impl AeTwinLoopSoundEntity {
         self.sound_i_ds().at(0).write(sfx1 as u16 as i16);
         self.sounds_lengths().at(0).write(-1);
         self.sounds_lengths().at(1).write(-1);
-        wr::<u32>(self.into(), 0x84, parent);
+        self.audio_entity().bits().write(parent);
         self.sounds().at(0).write(None);
         self.sounds().at(1).write(None);
         self.swap_time_max().write(a6 as u16);
@@ -624,19 +626,19 @@ impl AeTwinLoopSoundEntity {
     /// `CTimer::m_snTimeInMillisecondsPauseMode + GetRandomNumberInRange(min +0x8E, max +0x90)`.
     #[hook(addr = 0x4F2C10, conv = thiscall, name = "CAETwinLoopSoundEntity::SwapSounds", expect = "56 8B F1 8B 8E A0 00 00 00")]
     pub fn swap_sounds(self) {
-        let s1 = rd::<u32>(self.into(), 0xA0);
-        let s2 = rd::<u32>(self.into(), 0xA4);
+        let s1 = self.sounds().at(0).bits().read();
+        let s2 = self.sounds().at(1).bits().read();
         if s1 == 0 || s2 == 0 {
             return;
         }
         let (p1, p2): (GPtr<u8>, GPtr<u8>) = (g(s1 as usize), g(s2 as usize));
         if self.is_playing_first_sound().read() {
             wr::<f32>(p2, 0x14, x(rd::<f32>(p1, 0x14)).to_f32());
-            wr::<u32>(g::<u8>(rd::<u32>(self.into(), 0xA0) as usize), 0x14, 0xC2C8_0000);
+            wr::<u32>(g::<u8>(self.sounds().at(0).bits().read() as usize), 0x14, 0xC2C8_0000);
             self.is_playing_first_sound().write(false);
         } else {
             wr::<f32>(p1, 0x14, x(rd::<f32>(p2, 0x14)).to_f32());
-            wr::<u32>(g::<u8>(rd::<u32>(self.into(), 0xA4) as usize), 0x14, 0xC2C8_0000);
+            wr::<u32>(g::<u8>(self.sounds().at(1).bits().read() as usize), 0x14, 0xC2C8_0000);
             self.is_playing_first_sound().write(true);
         }
         let max = self.swap_time_max().read() as i32;
@@ -665,21 +667,21 @@ impl AeTwinLoopSoundEntity {
     /// second) gets the volume (+0x14, raw copy).
     #[hook(addr = 0x4F29A0, conv = thiscall, name = "CAETwinLoopSoundEntity::UpdateTwinLoopSound", expect = "53 8B 5C 24 0C")]
     pub fn update_twin_loop_sound(self, px: u32, py: u32, pz: u32, volume: u32, speed: u32) {
-        let s1 = rd::<u32>(self.into(), 0xA0);
+        let s1 = self.sounds().at(0).bits().read();
         if s1 != 0 {
             sound_set_position(GPtr::<u8>::addr(g(s1 as usize)) as u32, px, py, pz);
             if self.is_playing_first_sound().read() {
-                wr::<u32>(g::<u8>(rd::<u32>(self.into(), 0xA0) as usize), 0x14, volume);
+                wr::<u32>(g::<u8>(self.sounds().at(0).bits().read() as usize), 0x14, volume);
             }
-            wr::<u32>(g::<u8>(rd::<u32>(self.into(), 0xA0) as usize), 0x1C, speed);
+            wr::<u32>(g::<u8>(self.sounds().at(0).bits().read() as usize), 0x1C, speed);
         }
-        let s2 = rd::<u32>(self.into(), 0xA4);
+        let s2 = self.sounds().at(1).bits().read();
         if s2 != 0 {
             sound_set_position(GPtr::<u8>::addr(g(s2 as usize)) as u32, px, py, pz);
             if !self.is_playing_first_sound().read() {
-                wr::<u32>(g::<u8>(rd::<u32>(self.into(), 0xA4) as usize), 0x14, volume);
+                wr::<u32>(g::<u8>(self.sounds().at(1).bits().read() as usize), 0x14, volume);
             }
-            wr::<u32>(g::<u8>(rd::<u32>(self.into(), 0xA4) as usize), 0x1C, speed);
+            wr::<u32>(g::<u8>(self.sounds().at(1).bits().read() as usize), 0x1C, speed);
         }
     }
 }
@@ -691,7 +693,7 @@ impl AeWaterCannonAudioEntity {
     /// Entity at +4, the three sounds (+0x80..+0x88), +0x7D and +0x8C cleared, initialised flag +0x7C = 1.
     #[hook(addr = 0x503060, conv = thiscall, name = "CAEWaterCannonAudioEntity::Initialise", expect = "83 EC 0C 8B 44 24 10")]
     pub fn initialise(self, entity: u32) {
-        wr::<u32>(self.into(), 4, entity);
+        self.entity().bits().write(entity);
         self.posn().x().write(0.0);
         self.posn().y().write(0.0);
         self.posn().z().write(0.0);

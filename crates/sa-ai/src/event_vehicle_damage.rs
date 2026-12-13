@@ -20,6 +20,7 @@ use sa_world::bindings::wanted_register_crime;
 use crate::views::EventVehicleDamage;
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::views::Entity;
 orig! {
     /// `CEvent::IsCriminalEvent()` (vtable slot 0x1C)
     fn is_criminal_event_v(e: GPtr<u8>) -> u8 = thiscall vslot 0x1C => unported;
@@ -56,12 +57,12 @@ impl EventVehicleDamage {
         }
         if ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ped.vehicle().get().ptr();
-            if !v.is_null() && vehicle_is_passenger(v, ped.ptr()) != 0 && rd::<u32>(ped.vehicle().get().ptr(), 0x460) != 0 {
+            if !v.is_null() && vehicle_is_passenger(v, ped.ptr()) != 0 && ped.vehicle().get().driver().is_some() {
                 return 0;
             }
         }
-        let v = rd::<u32>(self.ptr(), 0x14);
-        (v != 0 && rd::<u32>(ped.ptr(), 0x58C) == v) as u8
+        let v = self.vehicle().bits().read();
+        (v != 0 && ped.vehicle().bits().read() == v) as u8
     }
 
     /// `CEventVehicleDamage::IsCriminalEvent()` (0x4B1A90, thiscall): an attacker ped (type 3) that is the player, or an
@@ -73,10 +74,10 @@ impl EventVehicleDamage {
         if a.is_null() {
             return 0;
         }
-        if rd::<u8>(a, 0x36) & 7 == 3 && ped_is_player(a) != 0 {
+        if Entity::from(a).info().kind().get() == 3 && ped_is_player(a) != 0 {
             return 1;
         }
-        if rd::<u8>(self.attacker().get().ptr(), 0x36) & 7 != 2 {
+        if self.attacker().get().info().kind().get() != 2 {
             return 0;
         }
         let p = find_player_ped(-1);
@@ -98,7 +99,7 @@ impl EventVehicleDamage {
             return;
         }
         let a = self.attacker().get().ptr();
-        let m = rd::<GPtr<u8>>(a, 0x14);
+        let m = GPtr::<u8>::from(Entity::from(a).matrix().read());
         let pos = if m.is_null() { a.byte_add(4) } else { m.byte_add(0x30) };
         let slot = (ped.ptr().addr() as u32 & 0xFFFF_FF00) | flag as u32;
         wanted_register_crime(find_player_wanted(-1), 8, pos.cast::<f32>(), GPtr::from_addr((ped.ptr().addr() as u32) as usize), slot as u8);

@@ -395,7 +395,7 @@ pub fn object_render(this: Object) {
     }
     let model = this.ref_model_index().read();
     if model != -1 && rd::<u8>(this.ptr(), 0x13C) == 3 && (flags as u8 as i8) < 0 {
-        g::<u32>(0xB4E47C).write(rd::<u32>(this.ptr(), 0x16C));
+        g::<u32>(0xB4E47C).write(this.remap_texture().bits().read());
         let mi = model_info(i32::from(model));
         vmi_set_vehicle_colour(
             mi,

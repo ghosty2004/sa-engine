@@ -109,7 +109,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         let sub = rd::<GPtr<u8>>(this, 8);
         return if v_task_make_abortable(sub, ped.into(), 1, 0) != 0 { GPtr::NULL } else { rd::<GPtr<u8>>(this, 8) };
     }
-    let ped_walk = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0);
+    let ped_walk = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0);
     let target_walk = clump_get_association(GPtr::from_addr(rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x18) as usize), 0);
     let ms = intel_get_move_state_from_go_to_task(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x47C));
     let moving = matches!(ms, 4 | 6 | 7);

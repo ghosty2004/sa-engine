@@ -112,7 +112,7 @@ pub fn render_fading_clump(mi: BaseModelInfo, clump: GPtr<u8>, alpha: i32) {
 #[hook(addr = 0x732B40, conv = cdecl, name = "CVisibilityPlugins::RenderEntity", expect = "56 8B 74 24 08 8B 46 18",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_entity(e: Entity, dist: u32) {
-    if rd::<u32>(e.into(), 0x18) == 0 {
+    if e.rw_object().bits().read() == 0 {
         return;
     }
     let model = (e.model_index().read() as i16) as isize;

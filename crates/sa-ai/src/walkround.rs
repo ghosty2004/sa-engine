@@ -44,6 +44,7 @@ use sa_core::field::ptr_of as buf;
 
 use sa_world::world::common::entity_pos as ent_pos;
 use sa_core::views::Vector;
+use sa_world::views::VehicleFlags;
 
 /// The shared body of the two `CreateRouteTask`s: null for an empty route (+0x20), else a
 /// `CTaskComplexFollowPointRoute(ms, route, 0, [0x86FC98], 0, true, false, false)`.
@@ -165,7 +166,7 @@ impl TaskComplexWalkRoundBuildingAttempt {
         }
         let t0 = b.fmul_m(self.normal().y().read()).fadd(a.fmul_m(self.normal().x().read()));
         let dz = self.normal().z().read();
-        wr::<u32>(out, 8, 0);
+        vector.z().write(0.0);
         let t = t0.fadd(x(dz).fmul_m(rdata::ZERO.get()));
         let ex = f32_of(a.fsub(t.fmul_m(vector.x().read())));
         vector.x().write(ex);
@@ -395,7 +396,7 @@ impl TaskComplexWalkRoundCar {
             }
         }
         let nib = i32::from((rd::<u8>(self.ptr(), 0xE) << 4) as i8) >> 4;
-        let r = compute_route_round_entity_bounding_box(ped.into(), self.veh().read().into(), self.ptr().byte_add(0x10), GPtr::from_addr(rd::<u32>(self.ptr(), 0x20) as usize), nib);
+        let r = compute_route_round_entity_bounding_box(ped.into(), self.veh().read().into(), self.ptr().byte_add(0x10), GPtr::from_addr(self.route().bits().read() as usize), nib);
         let b = self.flags_d().read().bits();
         self.flags_d().write(TaskComplexWalkRoundCarFlags::from_bits_retain(b ^ (((r as u8) << 2 ^ b) & 0x3C)));
         x(dist)
@@ -430,7 +431,7 @@ impl TaskComplexWalkRoundObject {
                 sub().into()
             }
         };
-        if rd::<u32>(self.ptr(), 0x1C) == 0 {
+        if !self.object().is_some() {
             return abort(ped);
         }
         if v_get_task_type(sub().into()) == 0x389 && (self.field_2_c().read() as u8) != 0 {
@@ -549,7 +550,7 @@ impl TaskComplexWalkRoundCar {
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
         let route = self.route().read();
         wr::<u32>(route, 0, 0);
-        let big = rd::<u8>(self.veh().get().ptr(), 0x429) & 4 != 0;
+        let big = self.veh().get().vehicle_flags().byte_intersects(VehicleFlags::IS_BIG);
         let dist = if big {
             self.compute_route_round_big_car(ped)
         } else {
@@ -606,7 +607,7 @@ impl TaskComplexWalkRoundCar {
             }
         }
         let gt = |a: f32, b: f32| !x(a).fcom(x(b)).test_any(0x41);
-        if rd::<u8>(self.veh().get().ptr(), 0x429) & 4 == 0
+        if !self.veh().get().vehicle_flags().byte_intersects(VehicleFlags::IS_BIG)
             && gt(mag, thr)
             && gt(dist, thr)
             && gt(dot, g::<f32>(0x86F424).read())
@@ -654,7 +655,7 @@ impl TaskComplexWalkRoundObject {
     #[hook(addr = 0x657380, conv = thiscall, name = "CTaskComplexWalkRoundObject::CreateFirstSubTask", expect = "64 A1 00 00 00 00 6A FF",
            route = "L2", hazards = "stack-residue", recs = "grove-walk")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        if rd::<u32>(self.ptr(), 0x1C) == 0 {
+        if !self.object().is_some() {
             return GPtr::NULL;
         }
         wr::<u32>(self.point_route().read(), 0, 0);

@@ -22,6 +22,7 @@ use crate::views::EventDamage;
 use sa_core::view::View;
 use sa_core::rdata;
 use sa_world::views::Ped;
+use sa_core::views::Entity;
 
 #[hook]
 impl EventDamage {
@@ -40,7 +41,7 @@ impl EventDamage {
             return 0;
         }
         let src = self.source_entity().get().ptr();
-        if src.is_null() || rd::<u8>(src, 0x36) & 7 != 3 {
+        if src.is_null() || Entity::from(src).info().kind().get() != 3 {
             return 1;
         }
         if task_manager_get_active_task(rd::<GPtr<u8>>(src, 0x47C).byte_add(4)).is_null() {

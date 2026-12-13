@@ -13,6 +13,8 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_core::views::Entity;
+use sa_world::views::Vehicle;
+use crate::views::PedGroup;
 
 /// `g_ikChainMan`
 const IK_CHAIN_MAN: usize = 0xC15448;
@@ -271,10 +273,11 @@ fn play_random_hold_anim(ped: Ped, held: GPtr<u8>) {
 /// The pass-object tail of both gang tasks: a `CEventPassObject(ped, false)` (a stack object in the original)
 /// added to `to`'s event group, then a new `CTaskComplexPassObject(to, true)` (null when the pool is full).
 fn pass_object_to(ped: GPtr<u8>, to: GPtr<u8>) -> GPtr<u8> {
+    let to_ped = Ped::from(to);
     let mut ev = [0u32; 5];
     let evp = slot(&mut ev);
     event_pass_object_ctor(evp, ped, 0);
-    EventGroup::from(rd::<GPtr<u8>>(to, 0x47C).byte_add(0x68)).add(evp.into(), 0);
+    EventGroup::from(to_ped.intelligence().read().byte_add(0x68)).add(evp.into(), 0);
     let mem = task_new(0x30);
     let t = if mem.is_null() {
         GPtr::NULL
@@ -646,7 +649,7 @@ impl TaskComplexGangFollower {
             return sub();
         }
         let idle = clump_get_association(ped.rw_object().read(), 0);
-        let ms = intel_get_move_state_from_goto_task(rd::<GPtr<u8>>(self.leader().get().ptr(), 0x47C));
+        let ms = intel_get_move_state_from_goto_task(self.leader().get().intelligence().read());
         let running = ms == 4 || ms == 6 || ms == 7;
         let off = self.dword20().ptr();
         gang_follower_calculate_offset_position(self.ptr(), off);
@@ -675,7 +678,7 @@ impl TaskComplexGangFollower {
                     vector_sub(dp, tp, ent_pos(ped.ptr()));
                     wr::<u32>(dp, 8, 0);
                     if running {
-                        let lm = rd::<GPtr<u8>>(self.leader().get().ptr(), 0x14);
+                        let lm = GPtr::<u8>::from(self.leader().get().matrix().read());
                         let t = |i: isize| rd::<f32>(tp, i * 4);
                         let neg = f32_of(
                             x(t(1))
@@ -690,7 +693,7 @@ impl TaskComplexGangFollower {
                             let r = x(rd::<f32>(t384, 0x18));
                             let lim = x(c(0x858624)).fadd(r).fmul(r.fadd_m(c(0x858624)));
                             if !m.fcom(lim).test_parity(0x41) {
-                                let lm = rd::<GPtr<u8>>(self.leader().get().ptr(), 0x14);
+                                let lm = GPtr::<u8>::from(self.leader().get().matrix().read());
                                 let mut fwd = [0u32; 3];
                                 let fp = slot(&mut fwd);
                                 vector_scale(fp, lm.byte_add(0x10), f32::from_bits(0x4000_0000));
@@ -750,7 +753,7 @@ impl TaskComplexGangFollower {
             self.flags().write(self.flags().read() & 0xFE);
         }
         let grp = self.ped_group().get().ptr();
-        if rd::<u8>(grp, 0x2D0) == 0
+        if PedGroup::from(grp).is_mission_group().read_raw() == 0
             && self.flags().read() & 8 == 0
             && membership_count_members(grp.byte_add(8)) > 3
             && general_random_int_in_range(0, 0x7D0) == 0x1F4
@@ -895,7 +898,7 @@ impl TaskComplexGangFollower {
             }
             stand_still_ctor(mem, 0x1F4, 0, 0, f32::from_bits(0x4100_0000))
         };
-        if v || (v_task_type(sub()) == 0x38B && rd::<i32>(self.leader().get().ptr(), 0x534) < 4) {
+        if v || (v_task_type(sub()) == 0x38B && self.leader().get().move_state().read() < 4) {
             return stand_still(true);
         }
         if v_task_type(sub()) == 0xCB || v_task_type(sub()) == 0x1AA {
@@ -974,10 +977,10 @@ impl TaskGangHassleVehicle {
         self.byte40().write(false);
         self.byte41().write(0);
         self.byte18().write(b as u8);
-        wr::<u32>(self.ptr(), 0x1C, f1);
+        self.dword1_c().bits().write(f1);
         self.vehicle().write(veh.into());
         self.hassle_pos_id().write(-1);
-        wr::<u32>(self.ptr(), 0x20, f2);
+        self.offset_x().bits().write(f2);
         self.remove_anim().write(false);
         self.entity().write(None);
         if !veh.is_null() {
@@ -1030,7 +1033,7 @@ impl TaskGangHassleVehicle {
         if self.vehicle().get().ptr().is_null() || (!sub().is_null() && v_task_type(sub()) == 0x38F) {
             return GPtr::NULL;
         }
-        let health = rd::<f32>(self.vehicle().get().ptr(), 0x4C0);
+        let health = self.vehicle().get().health().read();
         if !x(health).fcom(x(c(0x859F80))).test_parity(5) {
             let mem = task_new(0x40);
             if mem.is_null() {
@@ -1051,9 +1054,9 @@ impl TaskGangHassleVehicle {
         track_entity_ctor(
             mem,
             self.vehicle().get().ptr(),
-            rd::<u32>(self.ptr(), 0x24),
-            rd::<u32>(self.ptr(), 0x28),
-            rd::<u32>(self.ptr(), 0x2C),
+            self.posn().x().bits().read(),
+            self.posn().y().bits().read(),
+            self.posn().z().bits().read(),
             1,
             -1,
             0x4120_0000,
@@ -1070,7 +1073,7 @@ impl TaskGangHassleVehicle {
 #[hook(addr = 0x65FDD0, conv = thiscall, name = "CTaskGangHassleVehicle::GetTargetHeading", expect = "83 EC 1C 8B 41 10")]
 pub fn gang_hassle_vehicle_get_target_heading(this: GPtr<u8>, _ped: GPtr<u8>) -> X87 {
     let task_gang_hassle_vehicle = TaskGangHassleVehicle::from(this);
-    let m = rd::<GPtr<u8>>(GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().read()), 0x14);
+    let m = GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().get().matrix().read());
     let neg = |v: f32| f32_of(x(v).fchs());
     let (rx, ry) = (rd::<f32>(m, 0), rd::<f32>(m, 4));
     let (fx, fy) = (rd::<f32>(m, 0x10), rd::<f32>(m, 0x14));
@@ -1093,9 +1096,9 @@ impl TaskGangHassleVehicle {
     #[hook(addr = 0x6641A0, conv = thiscall, name = "CTaskGangHassleVehicle::CalcTargetOffset", expect = "83 EC 18 8B 41 10")]
     pub fn calc_target_offset(self) {
         let v = self.vehicle().get().ptr();
-        wr::<u32>(self.ptr(), 0x2C, 0);
-        wr::<u32>(self.ptr(), 0x28, 0);
-        wr::<u32>(self.ptr(), 0x24, 0);
+        self.posn().z().write(0.0);
+        self.posn().y().write(0.0);
+        self.posn().x().write(0.0);
         let mi = (rd::<i16>(v, 0x22) as i32 as u32).wrapping_mul(4).wrapping_add(MODEL_INFO_PTRS);
         let col = rd::<GPtr<u8>>(g::<GPtr<u8>>(mi as usize).read(), 0x14);
         let (min_x, min_y) = (rd::<f32>(col, 0), rd::<f32>(col, 4));
@@ -1138,13 +1141,13 @@ impl TaskGangHassleVehicle {
         if v.is_null() {
             return GPtr::NULL;
         }
-        let drv = rd::<GPtr<u8>>(v, 0x460);
+        let drv = GPtr::<u8>::from(Vehicle::from(v).driver().read());
         self.entity().write(drv.into());
         if !drv.is_null() {
             entity_register_reference(drv.into(), self.entity().ptr());
         }
         let v = self.vehicle().get().ptr();
-        let mi = (rd::<i16>(v, 0x22) as i32 as u32).wrapping_mul(4).wrapping_add(MODEL_INFO_PTRS);
+        let mi = (Vehicle::from(v).model_index().read() as i16 as i32 as u32).wrapping_mul(4).wrapping_add(MODEL_INFO_PTRS);
         let col = rd::<GPtr<u8>>(g::<GPtr<u8>>(mi as usize).read(), 0x14);
         let (min_x, min_y) = (rd::<f32>(col, 0), rd::<f32>(col, 4));
         let (max_x, max_y) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));

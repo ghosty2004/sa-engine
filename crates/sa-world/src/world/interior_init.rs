@@ -47,7 +47,7 @@ pub fn interior_init(this: GPtr<u8>, pos: GPtr<u8>) -> u32 {
     interior_calc_matrix(this, pos);
     interior_reset_tiles(this);
     let ent = ig_get_entity(rd::<GPtr<u8>>(this, 0xC));
-    if rd::<u32>(ent, 0x14) == 0 {
+    if Entity::from(ent).matrix().bits().read() == 0 {
         placeable_allocate_matrix(ent.into());
         simple_transform_update_matrix(ent.byte_add(4), GPtr::<u8>::from(Entity::from(ent).matrix().read()));
     }

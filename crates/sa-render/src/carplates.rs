@@ -12,6 +12,7 @@ use sa_core::{hook, orig};
 use crate::common::{ftol32, g, k, rd, wr, xi};
 use sa_core::views::RwRaster;
 use sa_core::views::RpAtomic;
+use sa_core::views::RpMaterial;
 
 sa_core::globals! {
     list GLOBALS;
@@ -324,7 +325,8 @@ pub fn setup_material_plate_texture(m: GPtr<u8>, text: GPtr<u8>, design: u32) ->
 /// The material's texture name (`texture + 0x10`) when the material has a texture and that address is
 /// not null (the original tests both).
 fn tex_name(m: GPtr<u8>) -> Option<GPtr<u8>> {
-    let t = rd::<GPtr<u8>>(m, 0);
+    let rp_material = RpMaterial::from(m);
+    let t = GPtr::<u8>::from(rp_material.texture().read());
     if t.is_null() {
         return None;
     }

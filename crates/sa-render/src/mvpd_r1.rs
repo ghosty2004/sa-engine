@@ -109,13 +109,14 @@ impl ShadowCamera {
            route = "L2", hazards = "heap-writes",
            recs = "grove-walk", note = "writes the shadow camera's RwFrame matrix (RW heap)")]
     pub fn set_center(self, center: GPtr<u8>) -> GPtr<u8> {
+        let vector = Vector::from(center);
         let cam = self.rw_camera().read();
         let frame = rd::<GPtr<u8>>(cam, 4);
         let m = frame.byte_add(0x10);
         let pos = m.byte_add(0x30);
-        wr::<u32>(pos, 0, rd::<u32>(center, 0));
-        wr::<u32>(pos, 4, rd::<u32>(center, 4));
-        wr::<u32>(pos, 8, rd::<u32>(center, 8));
+        wr::<u32>(pos, 0, vector.x().bits().read());
+        wr::<u32>(pos, 4, vector.y().bits().read());
+        wr::<u32>(pos, 8, vector.z().bits().read());
         for c in 0..3isize {
             let far = rd::<f32>(self.rw_camera().read(), 0x84);
             let v = x(far).fmul_m(k(0xBF00_0000)).fmul_m(rd::<f32>(m, 0x20 + c * 4)).fadd_m(rd::<f32>(pos, c * 4));
@@ -620,14 +621,14 @@ pub fn store_shadow_to_be_rendered_tex(ty: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx
     }
     let e = Entity::from(g::<u8>(0xC40430).byte_add(n as isize * 0x34));
     e.ipl_index().write(ty as u8);
-    wr::<u32>(e.into(), 0x24, tex.addr() as u32);
+    e.references().bits().write(tex.addr() as u32);
     e.vtable().write(rd::<u32>(pos, 0));
-    wr::<u32>(e.into(), 4, rd::<u32>(pos, 4));
-    wr::<u32>(e.into(), 8, rd::<u32>(pos, 8));
-    wr::<u32>(e.into(), 0xC, fx);
-    wr::<u32>(e.into(), 0x10, fy);
-    wr::<u32>(e.into(), 0x14, sx);
-    wr::<u32>(e.into(), 0x18, sy);
+    e.placement().posn().x().bits().write(rd::<u32>(pos, 4));
+    e.placement().posn().y().bits().write(rd::<u32>(pos, 8));
+    e.placement().posn().z().bits().write(fx);
+    e.placement().heading().bits().write(fy);
+    e.matrix().bits().write(sx);
+    e.rw_object().bits().write(sy);
     e.scan_code().write(intensity as u16);
     e.area_code().write(r as u8);
     wr::<u8>(e.into(), 0x30, gg as u8);
@@ -636,7 +637,7 @@ pub fn store_shadow_to_be_rendered_tex(ty: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx
     let fl = (((bld as u8) & 1) << 2) | (rd::<u8>(e.into(), 0x32) & 0xFA) | ((water as u8) & 1);
     wr::<u8>(e.into(), 0x32, fl);
     wr::<u32>(e.into(), 0x20, scale);
-    wr::<u32>(e.into(), 0x28, rts.addr() as u32);
+    e.streaming_link().bits().write(rts.addr() as u32);
     SHADOWS_STORED_COUNT.set(n + 1);
 }
 
@@ -743,7 +744,7 @@ fn sector_entity_ok_flags(e: Entity, test_1e: bool) -> bool {
         return false;
     }
     e.scan_code().write(sc);
-    if rd::<u8>(e.into(), 0x1C) & 1 == 0 || (test_1e && rd::<u8>(e.into(), 0x1E) & 1 != 0) {
+    if !e.flags().byte_intersects(EntityFlags::USES_COLLISION) || (test_1e && e.flags().byte_intersects(EntityFlags::DONT_CAST_SHADOWS_ON)) {
         return false;
     }
     let area = e.area_code().read();
@@ -796,7 +797,7 @@ pub fn cast_player_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32,
         if !sector_entity_ok(e.into()) {
             continue;
         }
-        if rd::<u32>(e.into(), 0x14) == 0 {
+        if !e.matrix().is_some() {
             placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }
@@ -826,7 +827,7 @@ pub fn cast_shadow_sector_list(list: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u3
         if !sector_entity_ok_flags(e, false) {
             continue;
         }
-        if rd::<u32>(e.into(), 0x14) == 0 {
+        if !e.matrix().is_some() {
             placeable_allocate_matrix(e.into());
             simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
         }
@@ -990,21 +991,21 @@ fn store_new_static(idx: i16, id: u32, ty: u32, tex: u32, pos: GPtr<u8>, fx: u32
     wr::<u8>(e.into(), 0x37, r as u8);
     wr::<u8>(e.into(), 0x38, gg as u8);
     wr::<u8>(e.into(), 0x39, b as u8);
-    wr::<u32>(e.into(), 0x28, zd);
+    e.streaming_link().bits().write(zd);
     wr::<u32>(e.into(), 0x2C, scale);
     e.vtable().write(id);
-    wr::<u32>(e.into(), 0xC, rd::<u32>(pos, 0));
-    wr::<u32>(e.into(), 0x10, rd::<u32>(pos, 4));
-    wr::<u32>(e.into(), 0x14, rd::<u32>(pos, 8));
-    wr::<u32>(e.into(), 0x18, fx);
+    e.placement().posn().z().bits().write(rd::<u32>(pos, 0));
+    e.placement().heading().bits().write(rd::<u32>(pos, 4));
+    e.matrix().bits().write(rd::<u32>(pos, 8));
+    e.rw_object().bits().write(fx);
     e.flags().write(EntityFlags::from_bits_retain(fy));
     wr::<u32>(e.into(), 0x20, sx);
-    wr::<u32>(e.into(), 0x24, sy);
+    e.references().bits().write(sy);
     wr::<u8>(e.into(), 0x3A, 1);
     wr::<u8>(e.into(), 0x3C, temp as u8);
-    wr::<u32>(e.into(), 8, g::<u32>(TIME_MS).read());
+    e.placement().posn().y().bits().write(g::<u32>(TIME_MS).read());
     generate_polys_for_static_shadow(idx as u16 as u32);
-    u8::from(rd::<u32>(e.into(), 4) != 0)
+    u8::from(e.placement().posn().x().bits().read() != 0)
 }
 
 /// `fild dword` of an unsigned value as MSVC does it: `fild`, plus 2^32 (0x858C54) when negative.
@@ -1194,8 +1195,8 @@ pub fn generate_polys_for_static_shadow_port(index: u32) {
             let list = g::<u8>(0xB7D0B8).byte_add(((cy * 0x78 + cx) * 8) as isize);
             cast_player_shadow_sector_list_o(
                 list, min_x.to_bits(), min_y.to_bits(), max_x.to_bits(), max_y.to_bits(), lp(&mut pos).addr() as u32,
-                rd::<u32>(e.into(), 0x18), e.flags().read().bits(), rd::<u32>(e.into(), 0x20), rd::<u32>(e.into(), 0x24), 0, 0, 0, 0,
-                rd::<u32>(e.into(), 0x28), rd::<u32>(e.into(), 0x2C), e.ptr().byte_add(4).addr() as u32, e.ptr().byte_add(0x3D).addr() as u32, 0,
+                e.rw_object().bits().read(), e.flags().read().bits(), rd::<u32>(e.into(), 0x20), e.references().bits().read(), 0, 0, 0, 0,
+                e.streaming_link().bits().read(), rd::<u32>(e.into(), 0x2C), e.ptr().byte_add(4).addr() as u32, e.ptr().byte_add(0x3D).addr() as u32, 0,
             );
             xx += 1;
         }

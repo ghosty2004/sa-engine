@@ -181,7 +181,7 @@ impl Trailer {
         automobile_reset_suspension(self.into());
         self.support_ratios().at(0).write(1.0);
         self.support_ratios().at(1).write(1.0);
-        if rd::<u32>(self.ptr(), 0x4C4) != 0 && !x(self.trailer_towed_ratio().read()).fcom(x(-1000.0)).test_any(0x41) {
+        if self.towing_vehicle().bits().read() != 0 && !x(self.trailer_towed_ratio().read()).fcom(x(-1000.0)).test_any(0x41) {
             self.trailer_towed_ratio().write(0.0);
             return;
         }
@@ -190,10 +190,11 @@ impl Trailer {
 }
 
 pub fn monster_truck_extend_suspension_port(this: GPtr<u8>) {
+    let monster_truck = MonsterTruck::from(this);
     for k in 0..4isize {
         let o = 0x838 + 4 * k;
         let v = x(TIME_STEP.get())
-            .fmul_m(rd::<f32>(this, 0x998))
+            .fmul_m(monster_truck.suspension_radius().read())
             .fmul_m(WHEEL_EXTENSION_RATE.get())
             .fsubr_m(rd::<f32>(this, o))
             .to_f32();

@@ -81,6 +81,11 @@ use sa_world::bindings::generate_damage_event as weapon_generate_damage_event;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::kob_ctor as knock_off_bike_ctor;
 use sa_world::bindings::wanted_register_crime;
+use sa_world::views::Vehicle;
+use sa_core::views::Vector;
+use crate::views::PedGroup;
+use sa_core::views::MatrixLink;
+use sa_core::views::Entity;
 orig! {
     /// `CInformFriendsEventQueue::Add(CEntity*, CEvent*)` (0x4AC1E0, cdecl)
     fn inform_friends_queue_add(ped: GPtr<u8>, e: GPtr<u8>) -> u8 = cdecl 0x4AC1E0 => unported;
@@ -239,11 +244,11 @@ impl EventEditableResponse {
             return 1;
         }
         let veh = ped.vehicle().get().ptr();
-        let d = rd::<GPtr<u8>>(veh, 0x460);
+        let d = GPtr::<u8>::from(Vehicle::from(veh).driver().read());
         if !d.is_null() && d != ped.ptr() {
             self.inform_occupant(d);
         }
-        if rd::<u8>(veh, 0x488) == 0 {
+        if Vehicle::from(veh).max_passengers().read() == 0 {
             return 1;
         }
         let mut i = 0i32;
@@ -253,7 +258,7 @@ impl EventEditableResponse {
                 self.inform_occupant(p);
             }
             i += 1;
-            if i >= i32::from(rd::<u8>(veh, 0x488)) {
+            if i >= i32::from(Vehicle::from(veh).max_passengers().read()) {
                 break;
             }
         }
@@ -508,9 +513,9 @@ impl EventPedCollisionWithPed {
         self.time_active().write(0);
         self.valid().write(false);
         self.piece_type().write((a as u16) as i16);
-        wr::<u32>(self.ptr(), 0x10, f);
+        self.damage_intensity().bits().write(f);
         self.vtable().write(0x85AC68);
-        wr::<u32>(self.ptr(), 0x14, ped.addr() as u32);
+        self.victim().bits().write(ped.addr() as u32);
         copy_vec(self.collision_impact_velocity().ptr(), v1);
         copy_vec(self.collision_pos().ptr(), v2);
         self.movestate().write(p30 as u16);
@@ -533,9 +538,9 @@ impl EventBuildingCollision {
         self.valid().write(false);
         self.piece_type().write((a as u16) as i16);
         self.move_state().write((e as u16) as i16);
-        wr::<u32>(self.ptr(), 0x10, f);
+        self.damage_intensity().bits().write(f);
         self.vtable().write(0x85ACE8);
-        wr::<u32>(self.ptr(), 0x14, b.addr() as u32);
+        self.building().bits().write(b.addr() as u32);
         copy_vec(self.impact_normal().ptr(), v1);
         copy_vec(self.impact_pos().ptr(), v2);
         if !b.is_null() {
@@ -555,10 +560,10 @@ impl EventSoundQuiet {
     #[hook(addr = 0x5E05B0, conv = thiscall, name = "CEventSoundQuiet::Constructor", expect = "6A FF E9 EE 3A E2 FF")]
     pub fn constructor(self, ent: GPtr<u8>, level: u32, time: i32, pos: GPtr<u8>) -> GPtr<u8> {
         editable_response_ctor(self.ptr());
-        wr::<u32>(self.ptr(), 0x18, level);
+        self.local_sound_level().bits().write(level);
         self.start_time_in_ms().write(time as u32);
         self.vtable().write(0x86C2B0);
-        wr::<u32>(self.ptr(), 0x14, ent.addr() as u32);
+        self.entity().bits().write(ent.addr() as u32);
         copy_vec(self.position().ptr(), pos);
         if !ent.is_null() {
             entity_register_reference(ent.into(), self.entity().ptr());
@@ -589,7 +594,7 @@ impl EventPedCollisionWithPed {
             return 0;
         }
         let o = self.victim().get().ptr();
-        if o.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 || rd::<u32>(o, 0x46C) & 0x100 != 0 {
+        if o.is_null() || ped.ped_flags().read().bits() & 0x100 != 0 || Ped::from(o).ped_flags().read().bits() & 0x100 != 0 {
             return 0;
         }
         if rd::<i32>(intel(o), 0x274) > g::<i32>(0x86C938).read() {
@@ -662,14 +667,14 @@ impl EventBuildingCollision {
         if ped.attached_to().is_some() {
             return 0;
         }
-        let mut v = [rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C), 0u32];
+        let mut v = [self.impact_normal().x().bits().read(), self.impact_normal().y().bits().read(), 0u32];
         let vp = buf(&mut v);
         vector_normalise(vp.cast::<[f32;3]>());
-        let m = ped.matrix().get().ptr();
+        let m = ped.matrix().get();
         let dot = x(rd::<f32>(vp, 4))
-            .fmul_m(rd::<f32>(m, 0x14))
-            .fadd(x(rd::<f32>(vp, 8)).fmul_m(rd::<f32>(m, 0x18)))
-            .fadd(x(rd::<f32>(vp, 0)).fmul_m(rd::<f32>(m, 0x10)));
+            .fmul_m(m.forward().y().read())
+            .fadd(x(rd::<f32>(vp, 8)).fmul_m(m.forward().z().read()))
+            .fadd(x(rd::<f32>(vp, 0)).fmul_m(m.forward().x().read()));
         let d = f32_of(dot);
         if !dot.fcom(gf(0x85AD28)).test_any(0x41) {
             return 0;
@@ -677,7 +682,7 @@ impl EventBuildingCollision {
         for ty in [6, 0x3C] {
             if handler_get_current_event_type(intel(ped.ptr()).byte_add(0x34)) == ty {
                 let ce = history_get_current_event(intel(ped.ptr()).byte_add(0x38));
-                if rd::<u32>(ce, 0x14) == rd::<u32>(self.ptr(), 0x14) && !x(d).fcom(gf(0x858F40)).test_any(0x41) {
+                if rd::<u32>(ce, 0x14) == self.building().bits().read() && !x(d).fcom(gf(0x858F40)).test_any(0x41) {
                     return 0;
                 }
             }
@@ -768,9 +773,9 @@ impl EventObjectCollision {
         self.valid().write(false);
         self.piece_type().write((a as u16) as i16);
         self.move_state().write((e as u16) as i16);
-        wr::<u32>(self.ptr(), 0x10, f);
+        self.damage_intensity().bits().write(f);
         self.vtable().write(0x85ACA8);
-        wr::<u32>(self.ptr(), 0x14, o.addr() as u32);
+        self.object().bits().write(o.addr() as u32);
         copy_vec(self.impact_normal().ptr(), v1);
         copy_vec(self.impact_pos().ptr(), v2);
         if !o.is_null() {
@@ -796,7 +801,7 @@ impl EventDamage {
         self.add_to_event_group().write(true);
         self.task_id().write(0xC8);
         self.facial_expression_type().write(0xFFFF);
-        wr::<u32>(self.ptr(), 0x14, src.addr() as u32);
+        self.source_entity().bits().write(src.addr() as u32);
         self.start_time().write(time);
         self.weapon_type().write(weapon as i32);
         self.ped_piece_type().write(piece as i32);
@@ -805,11 +810,11 @@ impl EventDamage {
         self.vtable().write(0x85AD78);
         self.anim_group().write(0);
         self.anim_id().write(0xBF);
-        wr::<u32>(self.ptr(), 0x30, 0x4100_0000);
-        wr::<u32>(self.ptr(), 0x34, 0x3F80_0000);
+        self.anim_blend().write(8.0);
+        self.anim_speed().write(1.0);
         self.flags().write(EventDamageFlags::from_bits_retain(f));
-        wr::<u32>(self.ptr(), 0x38, 0);
-        wr::<u32>(self.ptr(), 0x3C, 0);
+        self.damage_response().damage_health().write(0.0);
+        self.damage_response().damage_armor().write(0.0);
         for o in 0x40..0x44 {
             wr::<u8>(self.ptr(), o, 0);
         }
@@ -839,7 +844,7 @@ impl EventDamage {
     pub fn from_4ad9c0(self, other: GPtr<u8>) {
         let event_damage = EventDamage::from(other);
         let s = GPtr::<u8>::from(event_damage.source_entity().read());
-        wr::<u32>(self.ptr(), 0x14, s.addr() as u32);
+        self.source_entity().bits().write(s.addr() as u32);
         if !s.is_null() {
             entity_register_reference(s.into(), self.source_entity().ptr());
         }
@@ -865,10 +870,10 @@ impl EventDamage {
         if s.is_null() {
             return 0;
         }
-        if rd::<u8>(s, 0x36) & 7 == 3 && ped_is_player(s) != 0 {
+        if Entity::from(s).info().kind().get() == 3 && ped_is_player(s) != 0 {
             return 1;
         }
-        if rd::<u8>(self.source_entity().get().ptr(), 0x36) & 7 != 2 {
+        if self.source_entity().get().info().kind().get() != 2 {
             return 0;
         }
         let p = find_player_ped(-1);
@@ -888,7 +893,7 @@ impl EventDamage {
             }
         }
         let s = self.source_entity().get().ptr();
-        if !s.is_null() && rd::<u8>(s, 0x36) & 7 == 3 && ped_is_player(s) != 0 && ev_get_event_type(other) == 9 {
+        if !s.is_null() && Entity::from(s).info().kind().get() == 3 && ped_is_player(s) != 0 && ev_get_event_type(other) == 9 {
             if ev_get_source_entity(other) != self.source_entity().get().ptr() {
                 return 1;
             }
@@ -983,7 +988,7 @@ impl EventDeadPed {
         self.task_id().write(0xC8);
         self.facial_expression_type().write(0xFFFF);
         self.vtable().write(0x85AE00);
-        wr::<u32>(self.ptr(), 0x14, ped.addr() as u32);
+        self.ped().bits().write(ped.addr() as u32);
         self.field_18().write_raw(b as u8);
         self.death_time_in_ms().write(c);
         if !ped.is_null() {
@@ -1040,15 +1045,15 @@ impl EventKnockOffBike {
         copy_vec(self.move_speed().ptr(), v1);
         copy_vec(self.collision_impact_velocity().ptr(), v2);
         self.time().write(i2c);
-        wr::<u32>(self.ptr(), 0x24, f24);
-        wr::<u32>(self.ptr(), 0x28, f28);
-        wr::<u32>(self.ptr(), 0x30, ped.addr() as u32);
+        self.damage_intensity().bits().write(f24);
+        self.field_28().bits().write(f28);
+        self.ped().bits().write(ped.addr() as u32);
         let f = ((b2 as u8 & 1) << 1) | (self.flags_35().read().bits() & 0xFC);
         self.knock_off_direction().write(b34 as u8);
         self.flags_35().write(EventKnockOffBikeFlags::from_bits_retain(f | (b1 as u8 & 1)));
         self.knock_off_type().write(b36 as u8);
         self.exit_door().write(0);
-        wr::<u32>(self.ptr(), 0x38, veh.addr() as u32);
+        self.vehicle().bits().write(veh.addr() as u32);
         if !veh.is_null() {
             entity_register_reference(veh.into(), self.vehicle().ptr());
         }
@@ -1069,7 +1074,7 @@ impl EventKnockOffBike {
             return 0;
         }
         let v = self.vehicle().get().ptr();
-        if !v.is_null() && rd::<u8>(v, 0x36) & 0xF8 == 0x60 {
+        if !v.is_null() && Vehicle::from(v).info().status().get() == 0xc {
             return 0;
         }
         if ped.ped_flags3().read().bits() & 0x1800_0000 == 0x800_0000 && self.flags_35().read().bits() & 2 == 0 {
@@ -1078,8 +1083,8 @@ impl EventKnockOffBike {
         if v.is_null() {
             return 0;
         }
-        let d = rd::<GPtr<u8>>(v, 0x460);
-        if d != ped.ptr() && rd::<GPtr<u8>>(v, 0x464) != ped.ptr() && rd::<GPtr<u8>>(v, 0x468) != ped.ptr() && rd::<GPtr<u8>>(v, 0x46C) != ped.ptr() {
+        let d = GPtr::<u8>::from(Vehicle::from(v).driver().read());
+        if d != ped.ptr() && GPtr::<u8>::from(Vehicle::from(v).passengers().at(0).read()) != ped.ptr() && GPtr::<u8>::from(Vehicle::from(v).passengers().at(1).read()) != ped.ptr() && GPtr::<u8>::from(Vehicle::from(v).passengers().at(2).read()) != ped.ptr() {
             return 0;
         }
         if d == ped.ptr() {
@@ -1096,15 +1101,15 @@ impl EventKnockOffBike {
     pub fn set_ped_out_car(self, ped: GPtr<u8>) {
         let v = self.vehicle().get().ptr();
         self.exit_door().write(10);
-        if rd::<GPtr<u8>>(v, 0x460) == ped {
+        if GPtr::<u8>::from(Vehicle::from(v).driver().read()) == ped {
             self.exit_door().write(10);
         } else if rd::<u32>(v, 0x590) == 9 {
             self.exit_door().write(0xB);
-        } else if rd::<GPtr<u8>>(v, 0x464) == ped {
+        } else if GPtr::<u8>::from(Vehicle::from(v).passengers().at(0).read()) == ped {
             self.exit_door().write(8);
-        } else if rd::<GPtr<u8>>(v, 0x468) == ped {
+        } else if GPtr::<u8>::from(Vehicle::from(v).passengers().at(1).read()) == ped {
             self.exit_door().write(0xB);
-        } else if rd::<GPtr<u8>>(v, 0x46C) == ped {
+        } else if GPtr::<u8>::from(Vehicle::from(v).passengers().at(2).read()) == ped {
             self.exit_door().write(9);
         }
         let mut l = [0u32; 6];
@@ -1186,7 +1191,7 @@ impl EventCopCarBeingStolen {
         if ped.ped_type().read() as u32 != 6 {
             return 0;
         }
-        u8::from(rd::<u32>(self.ptr(), 0x10) == rd::<u32>(ped.ptr(), 0x58C) && ped.ped_flags().read().bits() & 0x100 != 0)
+        u8::from(self.vehicle().bits().read() == ped.vehicle().bits().read() && ped.ped_flags().read().bits() & 0x100 != 0)
     }
 }
 
@@ -1197,8 +1202,10 @@ impl EventGunShotWhizzedBy {
     /// onto the stack, then `vtbl = 0x85B730`.
     #[hook(addr = 0x4B1FD0, conv = thiscall, name = "CEventGunShotWhizzedBy::Constructor", expect = "8B 44 24 10 56")]
     pub fn constructor(self, ent: u32, a: GPtr<u8>, b: GPtr<u8>, f: u32) -> GPtr<u8> {
-        let bv = [rd::<u32>(b, 0), rd::<u32>(b, 4), rd::<u32>(b, 8)];
-        let av = [rd::<u32>(a, 0), rd::<u32>(a, 4), rd::<u32>(a, 8)];
+        let a_vector = Vector::from(a);
+        let b_vector = Vector::from(b);
+        let bv = [b_vector.x().bits().read(), b_vector.y().bits().read(), b_vector.z().bits().read()];
+        let av = [a_vector.x().bits().read(), a_vector.y().bits().read(), a_vector.z().bits().read()];
         gun_shot_ctor(self.ptr(), GPtr::from_addr(ent as usize), f32::from_bits(av[0]), f32::from_bits(av[1]), f32::from_bits(av[2]), f32::from_bits(bv[0]), f32::from_bits(bv[1]), f32::from_bits(bv[2]), f);
         self.vtable().write(0x85B730);
         self.ptr()
@@ -1220,7 +1227,7 @@ impl EventAreaCodes {
         let t = GPtr::<u8>::from(TaskManager::from(intel(ped.ptr()).byte_add(4)).find_active_task_by_type(0x3E8));
         if !t.is_null() {
             tgt = rd::<u32>(t, 0x10);
-            if tgt != rd::<u32>(self.ptr(), 0xC) {
+            if tgt != self.ped().bits().read() {
                 let t2 = GPtr::<u8>::from(TaskManager::from(intel(ped.ptr()).byte_add(4)).find_active_task_by_type(0x44D));
                 if !t2.is_null() {
                     tgt = rd::<u32>(t2, 0x10);
@@ -1236,8 +1243,8 @@ impl EventAreaCodes {
         }
         let a = ped.contact_entity().get().ptr();
         if !a.is_null() {
-            let b = rd::<GPtr<u8>>(self.ped().get().ptr(), 0x584);
-            if !b.is_null() && rd::<u8>(a, 0x2F) == rd::<u8>(b, 0x2F) {
+            let b = GPtr::<u8>::from(self.ped().get().contact_entity().read());
+            if !b.is_null() && Entity::from(a).area_code().read() == rd::<u8>(b, 0x2F) {
                 return 0;
             }
         }
@@ -1245,10 +1252,10 @@ impl EventAreaCodes {
             return 0;
         }
         let a = ped.contact_entity().get().ptr();
-        if !a.is_null() && rd::<u8>(a, 0x2F) == 0xD {
+        if !a.is_null() && Entity::from(a).area_code().read() == 0xD {
             return 0;
         }
-        let b = rd::<GPtr<u8>>(self.ped().get().ptr(), 0x584);
+        let b = GPtr::<u8>::from(self.ped().get().contact_entity().read());
         u8::from(b.is_null() || rd::<u8>(b, 0x2F) != 0xD)
     }
 }
@@ -1269,12 +1276,12 @@ impl EventGunShot {
         if s.is_null() {
             return 0;
         }
-        if rd::<u8>(s, 0x36) & 7 == 3 && ped_groups_are_in_same_group(ped.ptr(), s) != 0 {
+        if Entity::from(s).info().kind().get() == 3 && ped_groups_are_in_same_group(ped.ptr(), s) != 0 {
             return 0;
         }
         if ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ped.vehicle().get().ptr();
-            if !v.is_null() && vehicle_is_passenger(v, ped.ptr()) != 0 && rd::<u32>(ped.vehicle().get().ptr(), 0x460) != 0 {
+            if !v.is_null() && vehicle_is_passenger(v, ped.ptr()) != 0 && ped.vehicle().get().driver().is_some() {
                 return 0;
             }
         }
@@ -1321,9 +1328,9 @@ impl EventGunShot {
         let lp = buf(&mut l);
         vector_sub(lp, self.start_point().ptr(), a);
         let dot = x(rd::<f32>(lp, 4))
-            .fmul_m(rd::<f32>(m, 0x14))
-            .fadd(x(rd::<f32>(lp, 8)).fmul_m(rd::<f32>(m, 0x18)))
-            .fadd(x(rd::<f32>(lp, 0)).fmul_m(rd::<f32>(m, 0x10)));
+            .fmul_m(MatrixLink::from(m).forward().y().read())
+            .fadd(x(rd::<f32>(lp, 8)).fmul_m(MatrixLink::from(m).forward().z().read()))
+            .fadd(x(rd::<f32>(lp, 0)).fmul_m(MatrixLink::from(m).forward().x().read()));
         if !dot.fcom(gf(0x858B50)).test_parity(0x41) {
             return 0;
         }
@@ -1382,7 +1389,7 @@ impl EventDamage {
         }
         if ped.ptr() == find_player_ped(-1) {
             let s = self.source_entity().get().ptr();
-            if !s.is_null() && rd::<u8>(s, 0x36) & 7 == 3 && rd::<u32>(s, 0x598) == 8 && self.weapon_type().read() >= 0x10 {
+            if !s.is_null() && Entity::from(s).info().kind().get() == 3 && rd::<u32>(s, 0x598) == 8 && self.weapon_type().read() >= 0x10 {
                 let t = GPtr::<u8>::from(TaskManager::from(intel(s).byte_add(4)).find_active_task_by_type(0x3E8));
                 if t.is_null() || rd::<GPtr<u8>>(t, 0x10) != ped.ptr() {
                     return 0;
@@ -1417,13 +1424,13 @@ impl EventDamage {
         if c == 0 {
             if self.weapon_type().read() as u32 == 0x17 {
                 let s = self.source_entity().get().ptr();
-                if s.is_null() || rd::<u8>(s, 0x36) & 7 != 3 || self.flags().read().bits() & 8 == 0 || ped.ped_flags().read().bits() & 0x100 == 0 {
+                if s.is_null() || Entity::from(s).info().kind().get() != 3 || self.flags().read().bits() & 8 == 0 || ped.ped_flags().read().bits() & 0x100 == 0 {
                     return 0;
                 }
             }
             let s = self.source_entity().get().ptr();
             if !s.is_null()
-                && rd::<u8>(s, 0x36) & 7 == 3
+                && Entity::from(s).info().kind().get() == 3
                 && !tm_get_active_task(intel(s).byte_add(4)).is_null()
                 && task_get_task_type(tm_get_active_task(intel(self.source_entity().get().ptr()).byte_add(4))) == 0x403
             {
@@ -1437,11 +1444,11 @@ impl EventDamage {
                 if !r.fcom(gf(0x858B50)).test_parity(0x41) {
                     return 0;
                 }
-                let m = ped.matrix().get().ptr();
+                let m = ped.matrix().get();
                 let dot = x(rd::<f32>(lp, 4))
-                    .fmul_m(rd::<f32>(m, 0x14))
-                    .fadd(x(rd::<f32>(lp, 8)).fmul_m(rd::<f32>(m, 0x18)))
-                    .fadd(x(rd::<f32>(lp, 0)).fmul_m(rd::<f32>(m, 0x10)));
+                    .fmul_m(m.forward().y().read())
+                    .fadd(x(rd::<f32>(lp, 8)).fmul_m(m.forward().z().read()))
+                    .fadd(x(rd::<f32>(lp, 0)).fmul_m(m.forward().x().read()));
                 if !dot.fcom(gf(0xC0B034)).test_parity(5) {
                     return 0;
                 }
@@ -1449,7 +1456,7 @@ impl EventDamage {
         }
         let s = self.source_entity().get().ptr();
         if !s.is_null()
-            && rd::<u8>(s, 0x36) & 7 == 3
+            && Entity::from(s).info().kind().get() == 3
             && ped_is_player(s) == 0
             && ped_groups_are_in_same_group(ped.ptr(), self.source_entity().get().ptr()) != 0
             && (self.weapon_type().read() as u32) != 0x33
@@ -1498,11 +1505,11 @@ impl EventDeadPed {
             return 0;
         }
         let ik = G_IK_CHAIN_MAN.ptr().cast();
-        if ik_is_looking(ik, ped.ptr()) != 0 && GPtr::<u8>::addr(ik_get_look_at_entity(ik, ped.ptr())) as u32 == rd::<u32>(self.ptr(), 0x14) {
+        if ik_is_looking(ik, ped.ptr()) != 0 && GPtr::<u8>::addr(ik_get_look_at_entity(ik, ped.ptr())) as u32 == self.ped().bits().read() {
             return 0;
         }
         let d = self.ped().get().ptr();
-        if rd::<u32>(d, 0x40) & 0x100 != 0 {
+        if Ped::from(d).physical_flags().read().bits() & 0x100 != 0 {
             return 0;
         }
         let m = ped.matrix().get().ptr();
@@ -1512,11 +1519,11 @@ impl EventDeadPed {
         let dy = x(rd::<f32>(dp, 4)).fsub_m(rd::<f32>(pp, 4));
         let dz = x(rd::<f32>(dp, 8)).fsub_m(rd::<f32>(pp, 8));
         let d2 = f32_of(dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)));
-        if rd::<u32>(d, 0x474) & 0x100 != 0 {
+        if Ped::from(d).ped_flags3().read().bits() & 0x100 != 0 {
             let dot = dz
-                .fmul_m(rd::<f32>(m, 0x18))
-                .fadd(dy.fmul_m(rd::<f32>(m, 0x14)))
-                .fadd(dx.fmul_m(rd::<f32>(m, 0x10)));
+                .fmul_m(MatrixLink::from(m).forward().z().read())
+                .fadd(dy.fmul_m(MatrixLink::from(m).forward().y().read()))
+                .fadd(dx.fmul_m(MatrixLink::from(m).forward().x().read()));
             if !dot.fcom(gf(0x858B50)).test_parity(5) {
                 return 0;
             }
@@ -1574,7 +1581,7 @@ impl EventGunAimedAt {
         }
         if ped.ped_flags().read().bits() & 0x100 != 0 {
             let v = ped.vehicle().get().ptr();
-            if !v.is_null() && vehicle_is_passenger(v, ped.ptr()) != 0 && rd::<u32>(ped.vehicle().get().ptr(), 0x460) != 0 {
+            if !v.is_null() && vehicle_is_passenger(v, ped.ptr()) != 0 && ped.vehicle().get().driver().is_some() {
                 return 0;
             }
         }
@@ -1727,13 +1734,13 @@ impl EventGunShot {
         }
         gun_shot_ctor(
             e,
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x14) as usize),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x18)),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x1C)),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x20)),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x24)),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x28)),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x2C)),
+            GPtr::from_addr(self.fired_by().bits().read() as usize),
+            f32::from_bits(self.start_point().x().bits().read()),
+            f32::from_bits(self.start_point().y().bits().read()),
+            f32::from_bits(self.start_point().z().bits().read()),
+            f32::from_bits(self.end_point().x().bits().read()),
+            f32::from_bits(self.end_point().y().bits().read()),
+            f32::from_bits(self.end_point().z().bits().read()),
             u32::from(self.has_no_sound().read_raw()),
         )
     }
@@ -1774,15 +1781,15 @@ impl EventKnockOffBike {
         let f = u32::from(self.flags_35().read().bits());
         knock_off_bike_ctor(
             e,
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x38) as usize),
+            GPtr::from_addr(self.vehicle().bits().read() as usize),
             self.move_speed().ptr(),
             self.collision_impact_velocity().ptr(),
-            rd::<u32>(self.ptr(), 0x24),
-            f32::from_bits(rd::<u32>(self.ptr(), 0x28)),
+            self.damage_intensity().bits().read(),
+            f32::from_bits(self.field_28().bits().read()),
             i32::from(self.knock_off_type().read() as i8) as u32,
             u32::from(self.knock_off_direction().read()),
             self.time().read(),
-            GPtr::from_addr(rd::<u32>(self.ptr(), 0x30) as usize),
+            GPtr::from_addr(self.ped().bits().read() as usize),
             f & 0xFFFF_FF01,
             (f & 2) >> 1,
         )
@@ -1839,7 +1846,7 @@ impl EventBuildingCollision {
     #[hook(addr = 0x4AD1E0, conv = thiscall, name = "CEventBuildingCollision::IsHeadOnCollision", expect = "83 EC 0C 8B 44 24 10")]
     pub fn is_head_on_collision(self, ped: Ped) -> u8 {
         let f = ped.matrix().get().ptr().byte_add(0x10);
-        let mut v = [rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C), 0u32];
+        let mut v = [self.impact_normal().x().bits().read(), self.impact_normal().y().bits().read(), 0u32];
         let vp = buf(&mut v);
         vector_normalise(vp.cast::<[f32;3]>());
         let dot = x(rd::<f32>(vp, 4))
@@ -1878,9 +1885,9 @@ impl EventPotentialWalkIntoVehicle {
             if c == v.addr() as u32 {
                 return 0;
             }
-            let t = rd::<u32>(v, 0x4C8);
+            let t = Vehicle::from(v).vehicle_being_towed().bits().read();
             if t == 0 || t != c {
-                let t = rd::<u32>(v, 0x4C4);
+                let t = Vehicle::from(v).towing_vehicle().bits().read();
                 if t == 0 || t != c {
                     return 0;
                 }
@@ -1958,11 +1965,11 @@ impl EventPotentialWalkIntoPed {
             }
         }
         let a = GPtr::<u8>::from(TaskManager::from(intel(ped).byte_add(4)).find_active_task_by_type(0x3A8));
-        if !a.is_null() && rd::<u32>(a, 0xC) == rd::<u32>(self.ptr(), 0x20) {
+        if !a.is_null() && rd::<u32>(a, 0xC) == self.ped().bits().read() {
             return 0;
         }
         let b = intel_find_task_by_type(intel(ped), 0x3E8);
-        if !b.is_null() && rd::<u32>(b, 0x10) == rd::<u32>(self.ptr(), 0x20) {
+        if !b.is_null() && rd::<u32>(b, 0x10) == self.ped().bits().read() {
             return 0;
         }
         let s = tm_get_simplest_active_task(intel(ped).byte_add(4));
@@ -1978,6 +1985,7 @@ impl EventAcquaintancePed {
     /// (`CPedGroups::ms_groups[player->+0x480->+0x38]`, membership at 0xC09928 + 0x2D4·id).
     #[hook(addr = 0x4AF970, conv = thiscall, name = "CEventAcquaintancePed::AffectsPedGroup", expect = "56 8B F1 8B 46 14")]
     pub fn affects_ped_group(self, grp: GPtr<u8>) -> u8 {
+        let ped_group = PedGroup::from(grp);
         let p = self.acquaintance_ped().get().ptr();
         if p.is_null() {
             return 0;
@@ -1987,7 +1995,7 @@ impl EventAcquaintancePed {
             return 0;
         }
         let is_2x = || ev_get_event_type(self.ptr()) == 0x27 || ev_get_event_type(self.ptr()) == 0x26;
-        if is_2x() && rd::<u32>(self.ptr(), 0x14) == rd::<u32>(grp, 0) {
+        if is_2x() && self.acquaintance_ped().bits().read() == ped_group.ped().bits().read() {
             return 0;
         }
         if !is_2x() {
@@ -2138,7 +2146,7 @@ impl EventScanner {
             if !tgt.is_null() {
                 let a = rd::<GPtr<u8>>(tgt, 0x584);
                 let b = ped.contact_entity().get().ptr();
-                if !a.is_null() && !b.is_null() && rd::<u8>(a, 0x2F) != rd::<u8>(b, 0x2F) {
+                if !a.is_null() && !b.is_null() && Entity::from(a).area_code().read() != Entity::from(b).area_code().read() {
                     area_codes_ctor(e1, tgt);
                     EventGroup::from(intel(ped.ptr()).byte_add(0x68)).add(e1.into(), 0);
                     area_codes_dtor(e1);
@@ -2148,7 +2156,7 @@ impl EventScanner {
 
         let a = ped.contact_entity().get().ptr();
         if !a.is_null() {
-            let id = i32::from(rd::<i16>(a, 0x22)) as u32;
+            let id = i32::from(Entity::from(a).model_index().read() as i16) as u32;
             if u32::from(g::<u16>(0x8CD674).read()) == id || u32::from(g::<u16>(0x8CD678).read()) == id {
                 event_ctor(e1);
                 wr::<u32>(e1, 0, 0x86CD00);

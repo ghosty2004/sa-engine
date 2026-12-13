@@ -260,8 +260,8 @@ impl FxSystemBp {
         self.name_key().write(get_uppercase_key(bp(&mut sbuf)));
         r.field2(FMT_S_F, self.ptr().byte_add(0xC));
         if version < 0x6A {
-            wr::<u32>(self.into(), 0x10, 0);
-            wr::<u32>(self.into(), 0x14, 0);
+            self.loop_interval_min().write(0.0);
+            self.loop_length().write(0.0);
         } else {
             r.field2(FMT_S_F, self.ptr().byte_add(0x10));
             r.field2(FMT_S_F, self.ptr().byte_add(0x14));
@@ -275,7 +275,7 @@ impl FxSystemBp {
             r.line();
             let cp = GPtr::from_raw(c.as_mut_ptr()).cast::<u8>();
             sscanf_n(bp(&mut r.line), FORMAT_NAME_FOUR_FLOATS.ptr().cast::<u8>(), &[bp(&mut r.field), cp, cp.byte_add(4), cp.byte_add(8), lp(&mut rad)]);
-            wr::<u32>(self.into(), 0x20, 0);
+            self.bounding_sphere().clear();
             system_bp_set_bounding_sphere(self.into(), cp, rad.to_bits());
         }
         let n = r.int() as u8;
@@ -370,7 +370,7 @@ impl FxPrimBp {
             !crate::common::jp(X87::from_f32(*v), X87::from_f32(c), 0x44)
         });
         if identity {
-            wr::<u32>(self.into(), 8, 0);
+            self.matrix_buffered().clear();
         } else {
             let p = pool_get_mem(GPtr::from_addr(FX_POOL), 0x18, 2);
             self.matrix_buffered().write(p);

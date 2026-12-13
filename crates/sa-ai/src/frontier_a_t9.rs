@@ -50,6 +50,8 @@ use sa_world::views::PedFlags2;
 use sa_world::views::PedFlags;
 use sa_world::views::Object;
 use sa_core::views::EntityFlags;
+use sa_world::views::Vehicle;
+use sa_anim::views::AnimBlendAssociation;
 
 
 orig! {
@@ -326,7 +328,7 @@ impl TaskComplexUseSwatRope {
                 placeable_set_posn(ped, GPtr::from_raw(p.as_mut_ptr()));
                 let ts = TIME_STEP.get();
                 ped_view.aiming_rotation().write(x(ts).fmul_m(g::<f32>(0x86F458).read()).fadd_m(ped_view.current_rotation().read()).to_f32());
-                wr::<u32>(ped, 0x4C, g::<u32>(0x86F454).read());
+                ped_view.move_speed().z().bits().write(g::<u32>(0x86F454).read());
                 ped_say(ped, 0xB1, 0, 1.0, 0, 0, 0);
                 return s;
             }
@@ -415,7 +417,7 @@ impl TaskGangHassleVehicle {
         }
         let veh = self.vehicle().get().ptr();
         if !veh.is_null()
-            && rd::<u32>(veh, 0x460) == 0
+            && Vehicle::from(veh).driver().bits().read() == 0
             && self.entity().is_some()
             && task_get_type(sub()) != 0x4BC
             && task_make_abortable(sub(), ped.ptr(), 1, GPtr::NULL) != 0
@@ -435,7 +437,7 @@ impl TaskGangHassleVehicle {
             && general_random_int_in_range(0, 100) > 60
         {
             let t = xi(general_random_int_in_range(1000, 3000));
-            let driver = rd::<GPtr<u8>>(self.vehicle().get().ptr(), 0x460);
+            let driver = GPtr::<u8>::from(self.vehicle().get().driver().read());
             if !driver.is_null() {
                 ik_look_at(G_IK_CHAIN_MAN.ptr().cast(), GPtr::from_addr(0x86FC14), ped.ptr(), driver, ftol32(t), 5, GPtr::NULL, 1,
                            f32::from_bits(0x3E19_999A), 0x1F4, 3, 0);
@@ -447,8 +449,8 @@ impl TaskGangHassleVehicle {
         if task_get_type(sub()) != 0x39D && task_get_type(sub()) != 0x38A {
             return sub();
         }
-        let veh = self.vehicle().get().ptr();
-        if !x(rd::<f32>(veh, 0x4C0)).fcom(x(rdata::TWO_HUNDRED_FIFTY.get())).test_parity(5)
+        let veh = self.vehicle().get();
+        if !x(veh.health().read()).fcom(x(rdata::TWO_HUNDRED_FIFTY.get())).test_parity(5)
             && task_make_abortable(sub(), ped.ptr(), 1, GPtr::NULL) != 0
         {
             return task_create_next_sub_task(self.ptr(), ped.ptr());
@@ -572,8 +574,8 @@ impl TaskGangHassleVehicle {
             return;
         }
         let veh = self.vehicle().get().ptr();
-        let f = x(rd::<f32>(veh, 0x8C)).fmul_m(rdata::ONE_FIFTIETH.get()).to_f32();
-        let m = rd::<GPtr<u8>>(veh, 0x14);
+        let f = x(Vehicle::from(veh).mass().read()).fmul_m(rdata::ONE_FIFTIETH.get()).to_f32();
+        let m = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
         let row = |o: isize, neg: bool| {
             let c = |i: isize| if neg { x(rd::<f32>(m, o + i)).fchs().to_f32() } else { rd::<f32>(m, o + i) };
             CVector { x: c(0), y: c(4), z: c(8) }
@@ -586,7 +588,7 @@ impl TaskGangHassleVehicle {
             _ => CVector { x: 0.0, y: 0.0, z: f },
         };
         physical_apply_turn_force(veh, CVector { x: 0.0, y: 0.0, z: f }, point);
-        let health = rd::<u32>(self.vehicle().get().ptr(), 0x4C0);
+        let health = self.vehicle().get().health().bits().read();
         let mut fight = [0u32; 10];
         let fp: GPtr<u8> = GPtr::from_raw(fight.as_mut_ptr()).cast();
         fight_ctor(fp, self.vehicle().get().ptr(), 0xB, 20000);
@@ -602,7 +604,7 @@ impl TaskGangHassleVehicle {
         wr::<u8>(fp, 0x25, 1);
         wr::<u8>(fp, 0x27, 0xB);
         let veh = self.vehicle().get().ptr();
-        let vm = rd::<GPtr<u8>>(veh, 0x14);
+        let vm = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
         let cm = entity_get_col_model(veh);
         let n = process_col_models(mp, GPtr::from_addr(0xC17824), vm, cm, GPtr::from_addr(0xB9ACD0), GPtr::NULL, GPtr::NULL, 0);
         if n > 0 {
@@ -610,7 +612,7 @@ impl TaskGangHassleVehicle {
             let surface = u32::from(g::<u8>(0xB9ACF3).read());
             fight_hit_car(fp, ped.ptr(), self.vehicle().get().ptr(), 0xB9ACD0, 0xB9ACE0, piece, surface);
         }
-        wr::<u32>(self.vehicle().get().ptr(), 0x4C0, health);
+        self.vehicle().get().health().bits().write(health);
         audio_add_event(self.vehicle().get().ptr().byte_add(0x138), 0x6C, 0.0);
         matrix_dtor(mp);
         fight_dtor_orig(fp);
@@ -707,7 +709,7 @@ impl TaskInteriorLieInBed {
            note = "the original stores floats over its own ped argument slot; AL result")]
     pub fn process_ped(self, ped: Ped) -> u8 {
         let anim = self.anim().get().ptr();
-        let cur = if anim.is_null() { -1 } else { i32::from(rd::<i16>(anim, 0x2C)) };
+        let cur = if anim.is_null() { -1 } else { i32::from(AnimBlendAssociation::from(anim).anim_id().read()) };
         ped_set_move_state(ped.ptr(), 1);
         let base = rd::<i32>(self.ptr(), 0x2C);
         if self.last_anim_finished().read() && clump_get_association(ped.rw_object().read(), (base + 2) as u32).is_null() {
@@ -720,7 +722,7 @@ impl TaskInteriorLieInBed {
                 return 1;
             }
             if cur == base {
-                wr::<u32>(self.anim().get().ptr(), 0x1C, 0xC100_0000);
+                self.anim().get().blend_delta().write(-8.0);
             } else if cur == base + 1 {
                 if !self.update_ped_pos().read() {
                     interior_blend(self.ptr(), ped.ptr(), (base + 2) as u32, 1000.0, LIE_IN_BED_FINISH_CB, true);
@@ -728,7 +730,7 @@ impl TaskInteriorLieInBed {
                     return 0;
                 }
             } else if cur == base + 2 {
-                wr::<u32>(self.anim().get().ptr(), 0x24, 0x4040_0000);
+                self.anim().get().speed().write(3.0);
             }
         }
         if self.anim().get().ptr().is_null() {
@@ -785,12 +787,12 @@ impl TaskInteriorLieInBed {
         }
         if self.get_out_timer().started().read()
             && task_timer_is_out_of_time(self.get_out_timer().ptr()) != 0
-            && i32::from(rd::<i16>(self.anim().get().ptr(), 0x2C)) != base + 2
+            && i32::from(self.anim().get().anim_id().read()) != base + 2
         {
             interior_blend(self.ptr(), ped.ptr(), (base + 2) as u32, 1000.0, LIE_IN_BED_FINISH_CB, true);
             self.update_ped_pos().write(true);
         }
-        if i32::from(rd::<i16>(self.anim().get().ptr(), 0x2C)) == rd::<i32>(self.ptr(), 0x2C) {
+        if i32::from(self.anim().get().anim_id().read()) == rd::<i32>(self.ptr(), 0x2C) {
             interior_step_to_info(self.ptr(), ped);
         }
         0

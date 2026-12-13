@@ -46,6 +46,7 @@ use sa_core::bindings::crt_new as operator_new;
 use sa_world::bindings::follow_point_route_ctor;
 use crate::views::TaskComplexWalkRoundBuildingAttempt;
 use crate::views::EventHandlerHistory;
+use sa_core::views::Vector;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -192,7 +193,7 @@ pub fn walk_round_building_attempt_create_sub_task(this: GPtr<u8>, ty: i32, ped:
                 return GPtr::NULL;
             }
             let r = g::<u32>(0x86FC98).read();
-            follow_point_route_ctor(t, ms as u32, GPtr::from_addr(rd::<u32>(this, 0xC) as usize), 0, r, r, 0, 0, 1)
+            follow_point_route_ctor(t, ms as u32, GPtr::from_addr(task_complex_walk_round_building_attempt.route().bits().read() as usize), 0, r, r, 0, 0, 1)
         }
         _ => GPtr::NULL,
     }
@@ -224,7 +225,7 @@ impl EventHandler {
 pub fn event_handler_history_is_responding_to_event(this: GPtr<u8>, ty: i32) -> u8 {
     let event_handler_history = EventHandlerHistory::from(this);
     if ty == -1 {
-        return (rd::<u32>(this, 4) != 0 || rd::<u32>(this, 0xC) != 0) as u8;
+        return (event_handler_history.current_non_temp_event().bits().read() != 0 || event_handler_history.stored_event_active().is_some()) as u8;
     }
     let mut r = 0u8;
     let cur = GPtr::<u8>::from(event_handler_history.current_non_temp_event().read());
@@ -265,10 +266,11 @@ impl EntitySeekPosCalculatorStandard {
     #[hook(addr = 0x46AF20, conv = thiscall, name = "CEntitySeekPosCalculatorStandard::ComputeEntitySeekPos", expect = "8B 4C 24 08 8B 41 14",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn compute_entity_seek_pos(self, _ped: GPtr<u8>, e: GPtr<u8>, out: GPtr<u8>) {
+        let vector = Vector::from(out);
         let p = pos(e);
-        wr::<u32>(out, 0, rd::<u32>(p, 0));
-        wr::<u32>(out, 4, rd::<u32>(p, 4));
-        wr::<u32>(out, 8, rd::<u32>(p, 8));
+        vector.x().bits().write(rd::<u32>(p, 0));
+        vector.y().bits().write(rd::<u32>(p, 4));
+        vector.z().bits().write(rd::<u32>(p, 8));
     }
 }
 
@@ -306,7 +308,7 @@ impl TaskComplexCarDrive {
     #[hook(addr = 0x63CAD0, conv = thiscall, name = "CTaskComplexCarDrive::Drive", expect = "8B 41 08 C2 04 00",
            route = "L2", hazards = "none", recs = "driving")]
     pub fn drive(self, _ped: u32) -> u32 {
-        rd::<u32>(self.ptr(), 8)
+        self.sub_task().bits().read()
     }
 }
 
@@ -375,7 +377,7 @@ impl TaskSimpleRunAnim {
         task_simple_ctor(self.into());
         self.flags().write(TaskSimpleAnimFlags::from_bits_retain(((hold & 1) << 2) | (self.flags().read().bits() & 0xF8)));
         wr::<u32>(self.ptr(), 0x14, anim);
-        wr::<u32>(self.ptr(), 8, 0);
+        self.anim().clear();
         self.vtable().write(0x86D528);
         wr::<u32>(self.ptr(), 0x10, group);
         self.blend_delta().write(f32::from_bits(delta));
@@ -393,7 +395,7 @@ impl TaskSimpleRunAnim {
         self.flags().write(TaskSimpleAnimFlags::from_bits_retain(((hold & 1) << 2) | (self.flags().read().bits() & 0xF8)));
         wr::<u32>(self.ptr(), 0x10, group);
         wr::<u32>(self.ptr(), 0x14, anim);
-        wr::<u32>(self.ptr(), 8, 0);
+        self.anim().clear();
         self.vtable().write(0x86D528);
         self.blend_delta().write(f32::from_bits(delta));
         self.task_type().write(ty as u16);
@@ -433,7 +435,7 @@ impl TaskSimpleRunAnim {
     #[hook(addr = 0x61A950, conv = thiscall, name = "CTaskSimpleRunAnim::StartAnim", expect = "56 8B F1 8B 46 18",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn start_anim(self, ped: Ped) {
-        let a = blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().read());
+        let a = blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().read());
         wr(self.into(), 8, a);
         assoc_set_finish_callback(a, FINISH_RUN_ANIM_CB, self.ptr().addr() as u32);
     }
@@ -444,7 +446,7 @@ impl TaskSimpleRunAnim {
 #[hook(addr = 0x61AC50, conv = thiscall, name = "CTaskSimpleRunTimedAnim::StartAnim", expect = "56 8B F1 8B 46 18",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn run_timed_anim_start_anim(this: GPtr<u8>, ped: Ped) {
-    let a = blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), f32::from_bits(rd::<u32>(this, 0x18)));
+    let a = blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), f32::from_bits(rd::<u32>(this, 0x18)));
     wr(this, 8, a);
     assoc_set_delete_callback(a, FINISH_RUN_ANIM_CB, this.addr() as u32);
 }
@@ -547,9 +549,9 @@ impl TaskComplexCarDrive {
         self.vtable().write(0x86E934);
         if !self.veh().get().is_null() {
             if self.is_car_set_up().read_raw() != 0 {
-                wr::<u8>(self.veh().get().ptr(), 0x3B9, self.original_driving_style().read());
-                wr::<u8>(self.veh().get().ptr(), 0x3BA, self.original_mission().read() as u8);
-                wr::<u8>(self.veh().get().ptr(), 0x3D0, self.original_speed().read());
+                self.veh().get().auto_pilot().car_driving_style().write(self.original_driving_style().read());
+                self.veh().get().auto_pilot().car_mission().write(self.original_mission().read() as u8);
+                self.veh().get().auto_pilot().cruise_speed().write(self.original_speed().read());
             }
             let v = self.veh().get();
             if !v.is_null() {
@@ -578,7 +580,7 @@ impl TaskSimpleCarDrive {
         if !u.is_null() {
             line_up_dtor(u.into());
             crt_free(u.into());
-            wr::<u32>(self.ptr(), 0x10, 0);
+            self.task_utility_line_up_ped_with_car().clear();
         }
         if self.flags_5c().read().bits() & 0x20 != 0 {
             assoc_set_finish_callback(self.anim_close_door_rolling().read().into(), 0x4D1390, GPtr::<u8>::addr(GPtr::NULL) as u32);
@@ -605,7 +607,7 @@ impl TaskSimplePlayerOnFoot {
         self.player_idles_anim_block_id().write(b);
         self.dword_14().write(0);
         self.timer().write(0);
-        wr::<u32>(self.ptr(), 0x18, 0);
+        self.looking_at_entity().clear();
         self.frame_counter().write(g::<u32>(0xB7CB4C).read());
         self.into()
     }
@@ -702,7 +704,7 @@ impl TaskSimpleAnim {
                     a.blend_delta().write(f32::from_bits(delta));
                 } else {
                     let neg = f32_of(x(f32::from_bits(delta)).fchs());
-                    blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), ped.anim_group().read(), 3, f32::from_bits(neg.to_bits()));
+                    blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(neg.to_bits()));
                 }
             }
         }
@@ -713,7 +715,7 @@ impl TaskSimpleAnim {
         if !a.is_null() {
             assoc_set_finish_callback(a.into(), 0x4D1390, GPtr::<u8>::addr(GPtr::NULL) as u32);
             self.flags().write(TaskSimpleAnimFlags::from_bits_retain(self.flags().read().bits() | 1));
-            wr::<u32>(self.ptr(), 8, 0);
+            self.anim().clear();
         }
         1
     }
@@ -740,7 +742,7 @@ pub fn run_timed_anim_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             v_make_abortable(this, ped, 0, 0);
         }
     }
-    if rd::<u32>(this, 8) == 0 && clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), rd::<u32>(this, 0x14)).is_null() {
+    if rd::<u32>(this, 8) == 0 && clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(this, 0x14)).is_null() {
         let dur = rd::<u32>(this, 0x20);
         wr::<u32>(this, 0x24, g::<u32>(TIME_MS).read());
         wr::<u32>(this, 0x28, dur);

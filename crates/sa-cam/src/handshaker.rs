@@ -41,7 +41,7 @@ impl HandShaker {
     /// `this`.
     #[hook(addr = 0x517740, conv = thiscall, name = "CHandShaker::CHandShaker", expect = "56 8B F1 33 C0", this = "CHandShaker")]
     pub fn hand_shaker_constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.ptr(), 0x7C, 0);
+        self.result_mat().attach_matrix().clear();
         wr::<u32>(self.ptr(), 0x80, 0);
         self.set_defaults();
         self.ptr()

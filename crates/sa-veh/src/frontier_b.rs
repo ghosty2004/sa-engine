@@ -21,6 +21,7 @@ use sa_core::bindings::find_player_ped;
 use sa_rwcore::bindings::frame_get_ltm;
 use sa_stream::bindings::ped_is_player;
 use sa_world::views::Vehicle;
+use sa_core::views::Vector;
 
 orig! {
     fn v_get_door_angle_open_ratio(v: GPtr<u8>, door: u32) -> f64 = thiscall vslot 0x78 => unported;
@@ -41,7 +42,7 @@ impl QuadBike {
         ride_anim_data_ctor(self.ptr().byte_add(0x98C));
         let info = model_info_ptr(mi);
         wr::<u32>(self.ptr(), 0x98C, 0xA);
-        wr::<u32>(self.ptr(), 0x988, (u32::from(rd::<u8>(info, 0x4A)) << 6).wrapping_add(0xC3_491C));
+        self.handling().bits().write((u32::from(rd::<u8>(info, 0x4A)) << 6).wrapping_add(0xC3_491C));
         self.sub_kind().write(VehicleKind::from_raw(2_i32));
         self.field_9_a8().at(1).write(0.0);
         self.field_9_a8().at(2).write(0.0);
@@ -146,6 +147,7 @@ impl Automobile {
     #[hook(addr = 0x6AF250, conv = thiscall, name = "CAutomobile::GetTowBarPos", expect = "66 8B 41 22 83 EC 0C",
            this = "CAutomobile", route = "L2", hazards = "none")]
     pub fn get_tow_bar_pos(self, out: GPtr<u8>, always: u32, trailer: GPtr<u8>) -> u8 {
+        let vector = Vector::from(out);
         let vehicle = Vehicle::from(trailer);
         let model = self.model_index().read() as i16;
         let min_y = || {
@@ -178,7 +180,7 @@ impl Automobile {
                 }
                 MINUS_ONE_POINT_05.get()
             };
-            wr::<u32>(out, 0, 0);
+            vector.x().write(0.0);
             wr(out, 4, x(k).fadd_m(min_y()).to_f32());
             return finish(arm_z());
         }
@@ -201,7 +203,7 @@ impl Automobile {
         if always as u8 == 0 {
             return 0;
         }
-        wr::<u32>(out, 0, 0);
+        vector.x().write(0.0);
         wr(out, 4, x(MINUS_HALF_87109C.get()).fadd_m(min_y()).to_f32());
         finish(x(HALF.get()))
     }

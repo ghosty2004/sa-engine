@@ -262,7 +262,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
     if train.info().status().get() == 0 {
         let s = ld(this, 0x5A4);
         if !ge(absx(s), c(0x3A83_126F)) {
-            wr::<u32>(this, 0x5B4, 0);
+            train.train_brake().write(0.0);
             let a = i32::from(get_accelerate(pad) as u16 as i16);
             let b = i32::from(get_brake(pad) as u16 as i16);
             train.train_gas().write(xi(a - b).to_f32());
@@ -300,7 +300,7 @@ fn front_carriage(this: GPtr<u8>, count: i32, nodes: GPtr<u8>) {
             .fdiv(nf)
             .to_f32();
         if !ge(absx(x(v)), x(b)) {
-            wr::<u32>(this, 0x5A4, 0);
+            train.train_speed().write(0.0);
         } else if ge(x(v), X87::zero()) {
             train.train_speed().write(x(v).fsub_m(b).to_f32());
         } else {
@@ -452,11 +452,11 @@ fn station_schedule(this: GPtr<u8>, dl: u8) {
         if g30.fcom(one).test_parity(0x05) {
             g30 = one;
         }
-        wr::<u32>(this, 0x5B4, 0);
+        train.train_brake().write(0.0);
         train.train_gas().write(g30.fmul_m(TWO_HUNDRED_FIFTY_FIVE.get()).to_f32());
     } else {
         let mut b = v.fmul_m(MINUS_THIRTY.get());
-        wr::<u32>(this, 0x5B0, 0);
+        train.train_gas().write(0.0);
         if b.fcom(one).test_parity(0x05) {
             b = one;
         }
@@ -710,8 +710,8 @@ fn on_rails(this: GPtr<u8>, old: CVector, old_heading: f32, total: f32, nodes: G
         dh = dh.fadd_m(TWO_PI.get());
     }
     let tz = dh.fdiv_m(ts()).to_f32();
-    wr::<u32>(this, 0x50, 0);
-    wr::<u32>(this, 0x54, 0);
+    train.turn_speed().x().write(0.0);
+    train.turn_speed().y().write(0.0);
     train.turn_speed().z().write(tz);
     if train.train_flags().byte_intersects(TrainFlags::NOT_ON_A_RAIL_ROAD) {
         let neg = |this: GPtr<u8>, off: isize| {

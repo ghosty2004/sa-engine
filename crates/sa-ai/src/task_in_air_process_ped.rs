@@ -238,7 +238,7 @@ impl TaskSimpleInAir {
                     a.blend_delta().write(f32::from_bits(0xC47A_0000));
                     wr::<u8>(a.ptr(), 0x2E, rd::<u8>(a.ptr(), 0x2E) | 4);
                     set_finish_callback(self.anim().read().into(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-                    wr::<u32>(self.ptr(), 0x1C, 0);
+                    self.anim().clear();
                 }
                 wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FDFF);
                 return true;
@@ -261,7 +261,7 @@ impl TaskSimpleInAir {
 
     /// The jump glide's climb test (0x680A7A, through the protection chunk 0x404880).
     fn climb_test(self, ped: Ped) {
-        if self.flags().read().bits() & 1 == 0 || rd::<u32>(self.ptr(), 0x38) != 0 {
+        if self.flags().read().bits() & 1 == 0 || self.climb_entity().is_some() {
             return;
         }
         let state = ped.ped_state().read() as u32;

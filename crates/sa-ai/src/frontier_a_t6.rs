@@ -388,7 +388,7 @@ impl TaskComplexFallToDeath {
                 let fl = self.flags().read().bits();
                 if fl & 1 == 0 && !abs_lt(ped.move_speed().z().read(), f32::from_bits(0x3C23_D70A)) {
                     let contact = ped.contact_entity().get().ptr();
-                    if contact.is_null() || rd::<u8>(contact, 0x36) & 7 == 1 {
+                    if contact.is_null() || Entity::from(contact).info().kind().get() == 1 {
                         self.flags().write(TaskComplexFallToDeathFlags::from_bits_retain(fl | 1));
                         let m = task_new(0x3C);
                         if m.is_null() {
@@ -467,7 +467,7 @@ impl TaskComplexSunbathe {
             return GPtr::NULL;
         }
         if !self.beach_anims_referenced().read() {
-            if rd::<u8>(self.beach_anim_block().get().ptr(), 0x10) != 0 {
+            if self.beach_anim_block().get().is_loaded().read_raw() != 0 {
                 anim_add_block_ref(self.beach_anim_block_index().read());
                 self.beach_anims_referenced().write(true);
             } else {
@@ -475,7 +475,7 @@ impl TaskComplexSunbathe {
             }
         }
         if !self.sunbathe_anims_referenced().read() && should_load_sunbathe_anims_o() != 0 {
-            if rd::<u8>(self.sunbathe_anim_block().get().ptr(), 0x10) != 0 {
+            if self.sunbathe_anim_block().get().is_loaded().read_raw() != 0 {
                 anim_add_block_ref(self.sunbathe_anim_block_index().read());
                 self.sunbathe_anims_referenced().write(true);
             } else {
@@ -553,7 +553,7 @@ impl TaskSimpleJetPack {
                     wr::<u32>(self.ptr(), o, 0);
                 }
             }
-            wr::<u32>(self.ptr(), 0x3C, rd::<u32>(ped.ptr(), 0x558));
+            self.prev_heading().bits().write(ped.current_rotation().bits().read());
             return;
         }
         let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
@@ -617,7 +617,7 @@ impl TaskSimpleJetPack {
         rw_frame_update_objects(frame);
         rp_clump_render(self.jet_pack_clump().read().into());
         jet_pack_do_effect_o(self.ptr(), ped.ptr());
-        wr::<u32>(self.ptr(), 0x3C, rd::<u32>(ped.ptr(), 0x558));
+        self.prev_heading().bits().write(ped.current_rotation().bits().read());
     }
 }
 
@@ -635,7 +635,7 @@ impl EventGunAimedAt {
     pub fn takes_priority_over(self, other: GPtr<u8>) -> u8 {
         let aimer = self.aimed_by().get().ptr();
         if !aimer.is_null() && ped_is_player(aimer) != 0 {
-            if v_event_source_entity(other).addr() as u32 == rd::<u32>(self.ptr(), 0x14) {
+            if v_event_source_entity(other).addr() as u32 == self.aimed_by().bits().read() {
                 let o = v_event_priority(other);
                 return u8::from(v_event_priority(self.ptr()) >= o);
             }
@@ -830,7 +830,7 @@ impl TaskComplexGoToPointAnyMeans {
             return sub;
         }
         let veh = scanner_closest_vehicle(ped.intelligence().read().byte_add(0xD4));
-        if veh.is_null() || veh.addr() as u32 == rd::<u32>(self.ptr(), 0x20) {
+        if veh.is_null() || veh.addr() as u32 == self.vehicle().bits().read() {
             return sub;
         }
         if car_enter_exit_is_vehicle_stealable(veh, ped.ptr()) == 0 {
@@ -982,7 +982,7 @@ pub fn jet_pack_do_effect(this: GPtr<u8>, ped: Ped) {
                     fx_play(fx);
                     fx_set_local_particles(rd::<GPtr<u8>>(this, o), 1);
                     fx_copy_parent_matrix(rd::<GPtr<u8>>(this, o));
-                    wr::<u32>(this, 0x6C, 0);
+                    task_simple_jet_pack.fx_key_time().write(0.0);
                 }
             }
         }
@@ -1010,13 +1010,13 @@ pub fn jet_pack_do_effect(this: GPtr<u8>, ped: Ped) {
         let n = x(key).fadd_m(step);
         task_simple_jet_pack.fx_key_time().write(n.to_f32());
         if gt(n, x(rdata::ONE.get())) {
-            wr::<u32>(this, 0x6C, 0x3F80_0000);
+            task_simple_jet_pack.fx_key_time().write(1.0);
         }
     } else if lt(v, x(key)) {
         let n = x(key).fsub_m(step);
         task_simple_jet_pack.fx_key_time().write(n.to_f32());
         if lt(n, x(rdata::ZERO.get())) {
-            wr::<u32>(this, 0x6C, 0);
+            task_simple_jet_pack.fx_key_time().write(0.0);
         }
     }
     for o in [0x64, 0x68] {

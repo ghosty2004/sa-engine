@@ -140,7 +140,7 @@ pub fn garage_build_rotated_door_matrix(door: GPtr<u8>, t: f32) {
     ensure_matrix(door);
     let m = ensure_matrix(door);
     let fx = x(s).fmul_m(rd::<f32>(m, 0x10));
-    let fy = x(s).fmul_m(rd::<f32>(GPtr::<u8>::from(entity.matrix().read()), 0x14));
+    let fy = x(s).fmul_m(entity.matrix().get().forward().y().read());
     let mut up = [fy.fchs().to_f32(), fx.to_f32(), c];
     let m = ensure_matrix(door);
     let mut right = [0.0f32; 3];

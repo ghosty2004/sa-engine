@@ -15,6 +15,10 @@ use crate::common::{find_player_ped, ftol32, g, jne_mask, jp5, model_info, rd, w
 use crate::popcycle::{PERC_ROWS, find_player_centre_of_world};
 
 use crate::population::{CURRENT_WORLD_ZONE, PED_COUNTS, delete_entity, world_remove};
+use sa_core::views::Vector;
+use sa_world::views::DummyObject;
+use sa_world::views::Dummy;
+use sa_stream::views::C2dEffect;
 
 
 sa_core::globals! {
@@ -172,7 +176,8 @@ fn dummy_threshold(model: i32) -> X87 {
 /// area (or area 13) nearer than its threshold becomes a real object.
 #[hook(addr = 0x616000, conv = cdecl, name = "CPopulation::ManageDummy", expect = "8B 54 24 04 8A 42 2F")]
 pub fn manage_dummy(d: GPtr<u8>, centre: GPtr<u8>) {
-    let area = rd::<u8>(d, 0x2F);
+    let dummy = Dummy::from(d);
+    let area = dummy.area_code().read();
     if i32::from(area) != curr_area() && area != 0xD {
         return;
     }
@@ -180,7 +185,7 @@ pub fn manage_dummy(d: GPtr<u8>, centre: GPtr<u8>) {
         return;
     }
     let dist = dist_zyx(ent_pos(d), centre);
-    let model = i32::from(rd::<i16>(d, 0x22));
+    let model = i32::from(dummy.model_index().read() as i16);
     if jp5(dist, dummy_threshold(model)) {
         return;
     }
@@ -220,7 +225,8 @@ use sa_world::world::world_explosion::sector;
 /// [0, 120] (each one computed twice when in range, as the original).
 #[hook(addr = 0x6123A0, conv = cdecl, name = "CPopulation::TestSafeForRealObject", expect = "83 EC 2C 53 55")]
 pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
-    let col = ColModel::from(rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(d, 0x22))), 0x14));
+    let dummy_object = DummyObject::from(d);
+    let col = ColModel::from(rd::<GPtr<u8>>(model_info(i32::from(dummy_object.model_index().read() as i16)), 0x14));
     let lo = |k: isize| x(rd::<f32>(ent_pos(d), k)).fsub_m(col.bound_sphere().radius().read());
     let x0 = if sector(lo(0)) > 0 { sector(lo(0)) } else { 0 };
     let y0 = if sector(lo(4)) > 0 { sector(lo(4)) } else { 0 };
@@ -233,7 +239,7 @@ pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
         if sector(h()) < 120 { sector(h()) } else { 120 }
     };
     let radius =
-        rd::<f32>(rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(d, 0x22))), 0x14), 0x24);
+        rd::<f32>(rd::<GPtr<u8>>(model_info(i32::from(dummy_object.model_index().read() as i16)), 0x14), 0x24);
     let mut centre = [0f32; 3];
     entity_get_bound_centre_ref(d, GPtr::<f32>::cast::<u8>(GPtr::from_raw(centre.as_mut_ptr())));
     // the static-local guard of the CColPoint array at 0xC0FD00
@@ -263,7 +269,7 @@ pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
                     simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
                 }
                 let mb: GPtr<u8> = e.matrix().get().into();
-                if rd::<GPtr<u8>>(d, 0x14).is_null() {
+                if GPtr::<u8>::from(dummy_object.matrix().read()).is_null() {
                     placeable_allocate_matrix(d.into());
                     simple_transform_update_matrix(d.byte_add(4), rd(d, 0x14));
                 }
@@ -283,6 +289,7 @@ pub fn test_safe_for_real_object(d: GPtr<u8>) -> u8 {
 /// `CPopulation::ConvertToRealObject(CDummyObject*)` (0x614580).
 #[hook(addr = 0x614580, conv = cdecl, name = "CPopulation::ConvertToRealObject", expect = "83 EC 0C 57 8B 7C 24 14")]
 pub fn convert_to_real_object(d: GPtr<u8>) {
+    let dummy_object = DummyObject::from(d);
     if test_safe_for_real_object_call(d) == 0 {
         return;
     }
@@ -291,7 +298,7 @@ pub fn convert_to_real_object(d: GPtr<u8>) {
         return;
     }
     world_remove(d);
-    wr(d, 0x1C, rd::<u32>(d, 0x1C) & 0xFFFF_FF7F);
+    wr(d, 0x1C, dummy_object.flags().read().bits() & 0xFFFF_FF7F);
     entity_resolve_references(d.into());
     object_set_related_dummy(obj.into(), d);
     world_add(obj.into());
@@ -420,6 +427,7 @@ pub fn manage_object(obj: Object, centre: GPtr<u8>) {
 /// `CPopulation::ManagePed(CPed*, const CVector& centre)` (0x611FC0).
 #[hook(addr = 0x611FC0, conv = cdecl, name = "CPopulation::ManagePed", expect = "51 56 8B 74 24 0C")]
 pub fn manage_ped(ped: Ped, centre: GPtr<u8>) {
+    let vector = Vector::from(centre);
     if ped_is_player(ped.into()) != 0 || ped_can_be_deleted(ped.into()) == 0 {
         return;
     }
@@ -445,8 +453,8 @@ pub fn manage_ped(ped: Ped, centre: GPtr<u8>) {
         return;
     }
     let p = ent_pos(ped.into());
-    let dx = x(rd::<f32>(p, 0)).fsub_m(rd::<f32>(centre, 0));
-    let dy = x(rd::<f32>(p, 4)).fsub_m(rd::<f32>(centre, 4));
+    let dx = x(rd::<f32>(p, 0)).fsub_m(vector.x().read());
+    let dy = x(rd::<f32>(p, 4)).fsub_m(vector.y().read());
     let ty = ped.ped_type().read();
     let mut d = dy.fmul(dy).fadd(dx.fmul(dx)).fsqrt().fmul_m(ped.removal_dist_multiplier().read()).to_f32();
     if (7..=16).contains(&ty) {
@@ -1209,10 +1217,10 @@ pub fn generate_peds_at_attractors(
                         break 'next;
                     }
                 }
-                if rd::<u8>(eff, 0x37) & 1 != 0 && (e.info().kind().get() != 4 || rd::<u8>(e.into(), 0x143) & 1 == 0) {
+                if C2dEffect::from(eff).ped_attractor().flags().read() & 1 != 0 && (e.info().kind().get() != 4 || rd::<u8>(e.into(), 0x143) & 1 == 0) {
                     break 'next;
                 }
-                let mut local = [rd::<u32>(eff, 0), rd::<u32>(eff, 4), rd::<u32>(eff, 8)];
+                let mut local = [C2dEffect::from(eff).pos().x().bits().read(), C2dEffect::from(eff).pos().y().bits().read(), C2dEffect::from(eff).pos().z().bits().read()];
                 if e.matrix().get().is_null() {
                     placeable_allocate_matrix(e.into());
                     simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
@@ -2092,7 +2100,7 @@ pub fn is_ped_appropriate_for_current_zone(m: i32) -> u8 {
     let zi = ZoneInfo::from(CURR_ZONE_INFO.get());
     if race != 0 {
         let bit = 1u32.wrapping_shl(race - 1) as u8;
-        if (rd::<u8>(zi.into(), 0x10) & 0xF) & bit == 0 {
+        if (zi.pop_races().get()) & bit == 0 {
             return 0;
         }
     }

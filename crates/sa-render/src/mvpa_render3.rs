@@ -201,7 +201,7 @@ impl RealTimeShadow {
         } else {
             rp_clump_get_bounding_sphere(rw, sphere, 1);
         }
-        wr::<u32>(self.into(), 0x48, rd::<u32>(self.into(), 0x38));
+        self.base_sphere().radius().bits().write(self.bounding_sphere().radius().bits().read());
         let m = rd::<GPtr<u8>>(rw, 4).byte_add(0x10);
         rw_v3d_transform_points(GPtr::<u8>::cast::<f32>(self.ptr().byte_add(0x3C)), sphere.cast::<f32>(), 1, m);
         let size = X87::from_f32(self.bounding_sphere().radius().read()).fmul_m(k(0x3F8C_CCCD)).to_f32();

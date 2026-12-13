@@ -763,7 +763,7 @@ pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time
     let lod = Entity::from(rd::<GPtr<u8>>(e.into(), 0x30));
     let col = mi.col_model().read();
     let a = x(rd::<f32>(col.into(), 0x24)).fadd_m(FADE_OFFSET.get());
-    let mi_rw = rd::<u32>(mi.into(), 0x1C);
+    let mi_rw = mi.rw_object().bits().read();
     let mut fade = k(0x41A0_0000); // 20.0
     let b = x(LOD_DIST_MULTIPLIER.get()).fmul_m(mi.draw_distance().read());
     let mut draw = if jp(b, a, 5) { a.to_f32() } else { b.to_f32() };
@@ -798,13 +798,13 @@ pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time
             return 3;
         }
     } else if near(faded) {
-        if rd::<u32>(e.into(), 0x18) == 0 {
+        if e.rw_object().bits().read() == 0 {
             entity_create_rw_object(e.into());
-            if rd::<u32>(e.into(), 0x18) == 0 {
+            if e.rw_object().bits().read() == 0 {
                 return 0;
             }
         }
-        if rd::<u8>(e.into(), 0x1C) & 0x80 == 0 {
+        if !e.flags().byte_intersects(EntityFlags::IS_VISIBLE) {
             return 0;
         }
         if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e.into()) != 0 {
@@ -835,13 +835,13 @@ pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time
         return 0;
     }
     if mi_rw != 0 && near(x(dist).fsub_m(k(0x41A0_0000))) {
-        if rd::<u32>(e.into(), 0x18) == 0 {
+        if e.rw_object().bits().read() == 0 {
             entity_create_rw_object(e.into());
-            if rd::<u32>(e.into(), 0x18) == 0 {
+            if e.rw_object().bits().read() == 0 {
                 return 0;
             }
         }
-        if rd::<u8>(e.into(), 0x1C) & 0x80 == 0 {
+        if !e.flags().byte_intersects(EntityFlags::IS_VISIBLE) {
             return 0;
         }
         if entity_get_is_on_screen(e) == 0 || entity_is_entity_occluded(e.into()) != 0 {
@@ -864,7 +864,7 @@ pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time
     if time_in_range == 0 || flags & 0x80 == 0 {
         return 0;
     }
-    if rd::<u32>(e.into(), 0x18) == 0 {
+    if e.rw_object().bits().read() == 0 {
         entity_create_rw_object(e.into());
     }
     3
@@ -916,7 +916,7 @@ pub fn setup_entity_visibility(e: Entity, out: GPtr<f32>) -> i32 {
     } else {
         let flags = e.flags().read().bits();
         if flags & 0x8_0000 != 0 {
-            if rd::<u32>(e.into(), 0x18) == 0 {
+            if e.rw_object().bits().read() == 0 {
                 return 0;
             }
             if flags & 0x80 == 0 && (M_TYPE.get() == 0 || e.model_index().read() != 0) {
@@ -990,10 +990,10 @@ fn setup_entity_visibility_dynamic(e: Entity) -> i32 {
             }
         }
     }
-    if rd::<u32>(e.into(), 0x18) == 0 {
+    if e.rw_object().bits().read() == 0 {
         return 0;
     }
-    if rd::<u8>(e.into(), 0x1C) & 0x80 == 0 && (M_TYPE.get() == 0 || e.model_index().read() != 0) {
+    if !e.flags().byte_intersects(EntityFlags::IS_VISIBLE) && (M_TYPE.get() == 0 || e.model_index().read() != 0) {
         return 0;
     }
     if fun_407000(e.into()) == 0 && etype(e.into()) == 2 {
@@ -1073,7 +1073,7 @@ pub fn setup_big_building_visibility(e: Entity, out: GPtr<f32>) -> i32 {
         } else {
             e.num_lod_children_rendered().write(0_i8);
         }
-        if rd::<u32>(e.into(), 0x18) == 0 {
+        if e.rw_object().bits().read() == 0 {
             entity_create_rw_object(e.into());
         }
         return 3;

@@ -234,7 +234,7 @@ impl TaskSimplePlayHandSignalAnim {
                 rd::<u32>(ped.ptr(), (slot.wrapping_mul(0x1C) + 0x5A0) as isize) != 0
             };
         let group = if one_hand { 0x4E } else { 0x4D };
-        let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), group, anim as u32, self.anim_blen_delta().read());
+        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim as u32, self.anim_blen_delta().read());
         self.anim().write(a.into());
         anim_set_finish_callback(a, FINISH_RUN_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         if rd::<i32>(self.ptr(), 0x10) == -1 {

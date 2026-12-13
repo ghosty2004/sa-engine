@@ -83,6 +83,18 @@ use sa_anim::ik::G_IK_CHAIN_MAN;
 use sa_core::rdata;
 use crate::views::PedGroupMembership;
 use sa_world::views::Ped;
+use crate::views::PedGroup;
+use sa_world::views::PedFlags;
+use crate::views::EventVehicleDamage;
+use crate::views::EventSeenCop;
+use crate::views::EventPlayerCommandToGroup;
+use crate::views::EventLeanOnVehicle;
+use crate::views::EventHandler;
+use crate::views::EventGunShot;
+use crate::views::EventGunAimedAt;
+use crate::views::EventDanger;
+use crate::views::EventDamage;
+use crate::views::EventAcquaintancePed;
 orig! {
     /// `CTask::operator delete`-style virtual destructor (vtable +0, `ret 4`)
     fn v_delete(o: P, flags: u32) -> P = thiscall vslot 0x0 => unported;
@@ -260,7 +272,8 @@ pub fn geh_compute_driveby_response(_pg: P, threat: P, _orig: P) -> P {
 /// not melee (null slots are skipped). AL only.
 #[hook(addr = 0x5F7A60, conv = cdecl, name = "CGroupEventHandler::IsKillTaskAppropriate", expect = "56 8B 74 24 08")]
 pub fn geh_is_kill_task_appropriate_port(pg: P, threat: P) -> u8 {
-    if rd::<u8>(pg, 0x2D0) == 1 || weapon_is_melee(active_weapon(threat)) != 0 {
+    let ped_group = PedGroup::from(pg);
+    if ped_group.is_mission_group().read_raw() == 1 || weapon_is_melee(active_weapon(threat)) != 0 {
         return 1;
     }
     for k in 0..8 {
@@ -715,6 +728,7 @@ pub fn geh_compute_response_gather(_e: P, pg: P, orig: P) -> P {
 /// leader gets `CTaskGoToVehicleAndLean(event+0xC, event+0x10)`. Returns 0.
 #[hook(addr = 0x5F9B20, conv = cdecl, name = "CGroupEventHandler::ComputeLeanOnVehicleResponse", expect = "64 A1 00 00 00 00")]
 pub fn geh_compute_lean_on_vehicle_response(e: P, pg: P, _orig: P) -> P {
+    let event_lean_on_vehicle = EventLeanOnVehicle::from(e);
     let leader = p(pg, 0x28);
     let intel = intel_of(pg);
     if leader.is_null() {
@@ -722,7 +736,7 @@ pub fn geh_compute_lean_on_vehicle_response(e: P, pg: P, _orig: P) -> P {
     }
     let mut lt = Local::new();
     let t = lt.ptr();
-    lean_ctor(t, p(e, 0xC), rd::<u32>(e, 0x10));
+    lean_ctor(t, p(e, 0xC), event_lean_on_vehicle.lean_anim_duration_in_ms().read() as u32);
     set_response(intel, leader, t);
     lean_dtor(t);
     GPtr::NULL
@@ -794,6 +808,7 @@ fn closest_partner(pg: P, ped: P) -> P {
 /// The common gate of `ComputeDoDealResponse` / `ComputeGreetResponse`: the ped has an active task 0x390, the leader
 /// exists and stands still (+0x534 == 1), and the ped's +0x598 is neither 0 nor 1.
 fn partner_gate(pg: P, ped: P) -> bool {
+    let ped_view = Ped::from(ped);
     if TaskManager::from(p(ped, 0x47C).byte_add(4)).find_active_task_by_type(0x390).is_none() {
         return false;
     }
@@ -801,7 +816,7 @@ fn partner_gate(pg: P, ped: P) -> bool {
     if leader.is_null() || rd::<i32>(leader, 0x534) != 1 {
         return false;
     }
-    let s = rd::<u32>(ped, 0x598);
+    let s = ped_view.ped_type().read() as u32;
     s != 0 && s != 1
 }
 
@@ -906,6 +921,7 @@ pub fn geh_compute_response_sexy_ped(e: P, pg: P, orig: P) -> P {
 /// position; otherwise each member gets `CTaskGangHasslePed(threat, flag ? 2 : 1, 12000, 20000)`. Returns 0.
 #[hook(addr = 0x5F9D50, conv = cdecl, name = "CGroupEventHandler::ComputeHassleThreatResponse", expect = "64 A1 00 00 00 00")]
 pub fn geh_compute_hassle_threat_response(pg: P, threat: P, _orig: P, flag: u32) -> P {
+    let threat_ped = Ped::from(threat);
     if threat.is_null() {
         return GPtr::NULL;
     }
@@ -919,7 +935,7 @@ pub fn geh_compute_hassle_threat_response(pg: P, threat: P, _orig: P, flag: u32)
     }
     let flag = flag as u8;
     let tv = p(threat, 0x58C);
-    if rd::<u32>(threat, 0x46C) & 0x100 != 0 && !tv.is_null() && rd::<u32>(tv, 0x594) == 0 {
+    if threat_ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) && !tv.is_null() && rd::<u32>(tv, 0x594) == 0 {
         if flag != 0 {
             return GPtr::NULL;
         }
@@ -1102,7 +1118,8 @@ pub fn geh_compute_member_responses(e: P, pg: P, _orig: P) -> P {
 /// +0 ped or a member; task 0x5E2 -> `ComputeDoDealResponse`, 0x5E3 -> `ComputeGreetResponse`, else 0.
 #[hook(addr = 0x5FB2D0, conv = cdecl, name = "CGroupEventHandler::ComputeResponsePedFriend", expect = "8B 44 24 04 53")]
 pub fn geh_compute_response_ped_friend(e: P, pg: P, orig: P) -> P {
-    let task_id = rd::<i16>(e, 0xE) as i32;
+    let event_acquaintance_ped = EventAcquaintancePed::from(e);
+    let task_id = event_acquaintance_ped.task_id().read() as i16 as i32;
     let ped = p(e, 0x14);
     if ped.is_null() {
         return GPtr::NULL;
@@ -1130,7 +1147,8 @@ pub fn geh_compute_response_ped_friend(e: P, pg: P, orig: P) -> P {
 /// `ComputeResponseGather`; else 0.
 #[hook(addr = 0x5FB470, conv = cdecl, name = "CGroupEventHandler::ComputeResponsePlayerCommand", expect = "64 A1 00 00 00 00")]
 pub fn geh_compute_response_player_command(e: P, pg: P, orig: P) -> P {
-    let cmd = rd::<i32>(e, 0x14);
+    let event_player_command_to_group = EventPlayerCommandToGroup::from(e);
+    let cmd = event_player_command_to_group.command().read();
     let target = p(e, 0x18);
     match cmd {
         0 => {
@@ -1157,8 +1175,9 @@ pub fn geh_compute_response_player_command(e: P, pg: P, orig: P) -> P {
 /// task 0x5E1 -> `ComputeFleePedResponse(pg, source, originator, false)`, else 0.
 #[hook(addr = 0x5FB540, conv = cdecl, name = "CGroupEventHandler::ComputeResponseDanger", expect = "56 8B 74 24 08")]
 pub fn geh_compute_response_danger(e: P, pg: P, orig: P) -> P {
+    let event_danger = EventDanger::from(e);
     let src = v_event_source(e);
-    if src.is_null() || !is_ped(src) || rd::<i16>(e, 0xE) != 0x5E1 {
+    if src.is_null() || !is_ped(src) || event_danger.task_id().read() as i16 != 0x5E1 {
         return GPtr::NULL;
     }
     geh_flee_ped(pg, src, orig, 0)
@@ -1170,10 +1189,11 @@ pub fn geh_compute_response_danger(e: P, pg: P, orig: P) -> P {
 /// group. The flag is unused.
 #[hook(addr = 0x5FB590, conv = cdecl, name = "CGroupEventHandler::ComputeKillThreatsBasicResponse", expect = "6A FF 68 86 E4 83 00")]
 pub fn geh_compute_kill_threats_basic_response(pg: P, threat: P, orig: P, _flag: u32) -> P {
+    let ped_group = PedGroup::from(pg);
     if geh_is_kill_task_appropriate(pg, threat) == 0 {
         return geh_flee_ped(pg, threat, orig, 0);
     }
-    if rd::<u8>(pg, 0x2D0) == 0 {
+    if ped_group.is_mission_group().read_raw() == 0 {
         let a = alloc_new(0x14);
         if a.is_null() {
             return GPtr::NULL;
@@ -1221,8 +1241,9 @@ pub fn geh_compute_kill_player_basic_response(pg: P, threat: P, orig: P, _flag: 
 /// true / false), 0x5E6 member responses, 0x5EC drive-by (a tail jump in the original), else 0.
 #[hook(addr = 0x5FBB90, conv = cdecl, name = "CGroupEventHandler::ComputeResponsePedThreat", expect = "53 8B 5C 24 08")]
 pub fn geh_compute_response_ped_threat(e: P, pg: P, orig: P) -> P {
+    let event_acquaintance_ped = EventAcquaintancePed::from(e);
     let threat = p(e, 0x14);
-    let task_id = rd::<i16>(e, 0xE) as i32;
+    let task_id = event_acquaintance_ped.task_id().read() as i16 as i32;
     if threat.is_null() {
         return GPtr::NULL;
     }
@@ -1245,8 +1266,9 @@ pub fn geh_compute_response_ped_threat(e: P, pg: P, orig: P) -> P {
 /// kill-threats, 0x5E1 flee, 0x5EB hand signal (no ped check), else 0.
 #[hook(addr = 0x5FBCB0, conv = cdecl, name = "CGroupEventHandler::ComputeResponseSeenCop", expect = "8B 4C 24 04 8B 51 14")]
 pub fn geh_compute_response_seen_cop(e: P, pg: P, orig: P) -> P {
+    let event_seen_cop = EventSeenCop::from(e);
     let cop = p(e, 0x14);
-    match rd::<i16>(e, 0xE) as i32 {
+    match event_seen_cop.task_id().read() as i16 as i32 {
         0x5DE => geh_kill_threats_basic(pg, cop, orig, 0),
         0x5E1 => geh_flee_ped(pg, cop, orig, 0),
         0x5EB => geh_hand_signal(pg, cop, orig),
@@ -1258,7 +1280,8 @@ pub fn geh_compute_response_seen_cop(e: P, pg: P, orig: P) -> P {
 /// a non-mission group threatened by the player whose leader holds a non-melee weapon and is not friendly with the
 /// player switches the event's task id to 0x5DE.
 fn maybe_adjust_task(e: P, pg: P, src: P) {
-    if rd::<u8>(pg, 0x2D0) != 0 || ped_is_player(src) == 0 {
+    let ped_group = PedGroup::from(pg);
+    if ped_group.is_mission_group().read_raw() != 0 || ped_is_player(src) == 0 {
         return;
     }
     let leader = p(pg, 0x28);
@@ -1275,12 +1298,13 @@ fn maybe_adjust_task(e: P, pg: P, src: P) {
 /// responses, else 0.
 #[hook(addr = 0x5FBD10, conv = cdecl, name = "CGroupEventHandler::ComputeResponseGunAimedAt", expect = "53 55 8B 6C 24 0C")]
 pub fn geh_compute_response_gun_aimed_at(e: P, pg: P, orig: P) -> P {
+    let event_gun_aimed_at = EventGunAimedAt::from(e);
     let src = v_event_source(e);
     if src.is_null() || !is_ped(src) {
         return GPtr::NULL;
     }
     maybe_adjust_task(e, pg, src);
-    match rd::<i16>(e, 0xE) as i32 {
+    match event_gun_aimed_at.task_id().read() as i16 as i32 {
         0x5DE => geh_kill_threats_basic(pg, src, orig, 0),
         0x5E1 => geh_flee_ped(pg, src, orig, 0),
         0x5E6 => geh_member_responses(e, pg, orig),
@@ -1292,11 +1316,12 @@ pub fn geh_compute_response_gun_aimed_at(e: P, pg: P, orig: P) -> P {
 /// shooter (+0x14), 0x5DE kill-threats, 0x5E1 flee, 0x5E6 member responses, else 0.
 #[hook(addr = 0x5FBDF0, conv = cdecl, name = "CGroupEventHandler::ComputeResponseShotFired", expect = "56 8B 74 24 08")]
 pub fn geh_compute_response_shot_fired(e: P, pg: P, orig: P) -> P {
+    let event_gun_shot = EventGunShot::from(e);
     let src = p(e, 0x14);
     if src.is_null() || !is_ped(src) {
         return GPtr::NULL;
     }
-    match rd::<i16>(e, 0xE) as i32 {
+    match event_gun_shot.task_id().read() as i16 as i32 {
         0x5DE => geh_kill_threats_basic(pg, src, orig, 0),
         0x5E1 => geh_flee_ped(pg, src, orig, 0),
         0x5E6 => geh_member_responses(e, pg, orig),
@@ -1310,6 +1335,7 @@ pub fn geh_compute_response_shot_fired(e: P, pg: P, orig: P) -> P {
 /// jumps in the original); else 0.
 #[hook(addr = 0x5FBE70, conv = cdecl, name = "CGroupEventHandler::ComputeResponseDraggedOutCar", expect = "8B 4C 24 04 53")]
 pub fn geh_compute_response_dragged_out_car(e: P, pg: P, orig: P) -> P {
+    let ped_group = PedGroup::from(pg);
     let src = p(e, 0x14);
     if src.is_null() || !is_ped(src) {
         return GPtr::NULL;
@@ -1319,7 +1345,7 @@ pub fn geh_compute_response_dragged_out_car(e: P, pg: P, orig: P) -> P {
             if ped_is_player(src) != 0
                 && !orig.is_null()
                 && intel_respects(p(orig, 0x47C), src) != 0
-                && rd::<u8>(pg, 0x2D0) == 0
+                && ped_group.is_mission_group().read_raw() == 0
             {
                 geh_flee_ped(pg, src, orig, 0)
             } else {
@@ -1339,7 +1365,8 @@ pub fn geh_compute_response_dragged_out_car(e: P, pg: P, orig: P) -> P {
 /// else 0.
 #[hook(addr = 0x5FBF50, conv = cdecl, name = "CGroupEventHandler::ComputeResponseDamage", expect = "51 8B 44 24 08")]
 pub fn geh_compute_response_damage(e: P, pg: P, orig: P) -> P {
-    let task_id = rd::<i16>(e, 0xE) as i32;
+    let event_damage = EventDamage::from(e);
+    let task_id = event_damage.task_id().read() as i16 as i32;
     let src = p(e, 0x14);
     if src.is_null() || !is_ped(src) {
         return GPtr::NULL;
@@ -1359,11 +1386,12 @@ pub fn geh_compute_response_damage(e: P, pg: P, orig: P) -> P {
 /// 0x5EC drive-by, else 0.
 #[hook(addr = 0x5FC070, conv = cdecl, name = "CGroupEventHandler::ComputeResponseVehicleDamage", expect = "56 8B 74 24 08")]
 pub fn geh_compute_response_vehicle_damage(e: P, pg: P, orig: P) -> P {
+    let event_vehicle_damage = EventVehicleDamage::from(e);
     let src = p(e, 0x18);
     if src.is_null() || !is_ped(src) {
         return GPtr::NULL;
     }
-    match rd::<i16>(e, 0xE) as i32 {
+    match event_vehicle_damage.task_id().read() as i16 as i32 {
         0x5DE => geh_kill_threats_basic(pg, src, orig, 1),
         0x5DF => geh_kill_player_basic(pg, src, orig, 1),
         0x5E1 => geh_flee_ped(pg, src, orig, 1),
@@ -1410,13 +1438,14 @@ pub fn geh_compute_event_response_tasks(ge: P, pg: P) -> P {
 /// with the event pointer's upper bytes; the constructors read the low byte only).
 #[hook(addr = 0x4B98E0, conv = thiscall, name = "CEventHandler::ComputeChatPartnerResponse", expect = "64 A1 00 00 00 00")]
 pub fn event_handler_compute_chat_partner_response(this: P, e: P, _a: P, _b: P) {
+    let event_handler = EventHandler::from(this);
     if e.is_null() {
         return;
     }
     let partner = p(e, 0x10);
     let lead = rd::<u8>(e, 0xC) as u32;
     if partner.is_null() || !intel_find_task(p(p(this, 0), 0x47C), 0x4B4).is_null() {
-        wr::<u32>(this, 0x24, 0);
+        event_handler.event_response_task().clear();
         return;
     }
     random_in_range(3, 7);
@@ -1438,9 +1467,10 @@ pub fn event_handler_compute_signal_at_ped_response(this: P, e: P, _a: P, _b: P)
 /// (tag 0x85BA28; null when the allocation fails); any other type leaves `m_EventResponseTask` unchanged.
 #[hook(addr = 0x4BB130, conv = thiscall, name = "CEventHandler::ComputeCreatePartnerTaskResponse", expect = "64 A1 00 00 00 00")]
 pub fn event_handler_compute_create_partner_task_response(this: P, e: P, _a: P, _b: P) {
+    let event_handler = EventHandler::from(this);
     let partner = p(e, 0x10);
     if partner.is_null() {
-        wr::<u32>(this, 0x24, 0);
+        event_handler.event_response_task().clear();
         return;
     }
     let ty = rd::<i32>(e, 0xC);

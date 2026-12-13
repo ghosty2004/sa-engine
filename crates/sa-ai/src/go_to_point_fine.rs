@@ -63,7 +63,7 @@ impl TaskSimpleGoToPointFine {
             duck_control_duck_move(duck, 0.0, my);
             return;
         }
-        if rd::<u8>(ped.ptr(), 0x470) & 1 != 0 {
+        if ped.ped_flags2().byte_intersects(PedFlags2::RESET_WALK_ANIMS) {
             for a in [walk, run, sprint] {
                 if !a.is_null() {
                     assoc_set_current_time(a, 0.0);

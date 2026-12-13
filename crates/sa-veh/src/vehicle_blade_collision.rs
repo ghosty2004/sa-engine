@@ -277,8 +277,8 @@ pub fn blade_col_sector_list(this: Vehicle, list: GPtr<u8>, col: GPtr<u8>, matri
 
 fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: &CVector, mult: u32) {
     let vehicle = Vehicle::from(this);
-    let saved = rd::<u32>(this, 0x9C);
-    wr::<u32>(this, 0x9C, g::<u32>(0x87_1DA4).read());
+    let saved = vehicle.elasticity().bits().read();
+    vehicle.elasticity().bits().write(g::<u32>(0x87_1DA4).read());
     let mut any = false;
     let mut intensity = 0f32;
     let mut p = CVector::default();
@@ -363,7 +363,7 @@ fn blade_hits(this: GPtr<u8>, e: GPtr<u8>, n: i32, r: &CVector, c: &CVector, u: 
             g::<u32>(ROTOR_DMG_TIME).write((r as u32).wrapping_add(now));
         }
     }
-    wr::<u32>(this, 0x9C, saved);
+    vehicle.elasticity().bits().write(saved);
 }
 
 /// This module's registrations.

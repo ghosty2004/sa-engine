@@ -29,6 +29,8 @@ use sa_core::timer::TIME_STEP;
 use sa_core::timer::TIME_STEP_NON_CLIPPED;
 use sa_core::timer::TIME_MS;
 use sa_stream::views::C2dEffect;
+use sa_core::views::Vector;
+use sa_core::views::MatrixLink;
 
 sa_core::globals! {
     list GLOBALS;
@@ -167,13 +169,14 @@ pub use crate::world::common::entity_pos as pos_ptr;
 
 /// The `CColModel*` `CEntity::GetColModel` returns (inlined in several callers).
 pub fn col_model_of(this: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u8>(this, 0x36) & 7 == 2 {
+    let entity = Entity::from(this);
+    if entity.info().kind().get() == 2 {
         let i = rd::<i8>(this, 0x48B);
         if i > -1 {
             return g::<u8>(SPECIAL_COL_MODELS.wrapping_add((i as usize) * 0x30));
         }
     }
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(this, 0x22))).read();
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(entity.model_index().read() as i16)).read();
     rd::<GPtr<u8>>(mi, 0x14)
 }
 
@@ -571,7 +574,7 @@ pub fn set_orientation(this: Placeable, ax: f32, ay: f32, az: f32) {
         this.placement().heading().write(az);
         return;
     }
-    let p = [rd::<f32>(m, 0x30), rd::<f32>(m, 0x34), rd::<f32>(m, 0x38)];
+    let p = [MatrixLink::from(m).pos().x().read(), MatrixLink::from(m).pos().y().read(), MatrixLink::from(m).pos().z().read()];
     matrix_set_rotate(m, ax, ay, az);
     let m = this.matrix().get();
     for (k, v) in p.into_iter().enumerate() {
@@ -949,7 +952,7 @@ pub fn placeable_dtor(this: Placeable) {
         let n = g::<i32>(0xB74238);
         n.write(n.read().wrapping_sub(1));
     }
-    wr::<u32>(this.ptr(), 0x14, 0xB74240);
+    this.matrix().bits().write(0xB74240);
 }
 
 /// `CPlaceable::InitMatrixArray` (0x54F3A0): `gMatrixList.Init(900)` (or the count a host raised it to).
@@ -976,7 +979,7 @@ pub fn allocate_matrix(this: Placeable) -> GPtr<u8> {
         remove_matrix(rd(last, 0x48));
         matrix_link_list_add_to_list1(g(MATRIX_STATIC_HEAD))
     };
-    wr::<GPtr<u8>>(m, 0x48, this.into());
+    MatrixLink::from(m).owner().set_raw(this.into());
     this.matrix().set(m.into());
     m
 }
@@ -1193,7 +1196,7 @@ pub fn replace_with_new_model(this: Entity, model: i32) {
 pub fn register_reference(this: Entity, r: GPtr<u8>) -> u32 {
     // read before any call: a nested `entry_eax` port overwrites it
     let entry = sa_core::abi::entry_eax();
-    if rd::<u8>(this.ptr(), 0x36) & 7 == 1 && this.flags().read().bits() & 0x0440_0000 == 0 && this.ipl_index().read() == 0 {
+    if this.info().kind().get() == 1 && this.flags().read().bits() & 0x0440_0000 == 0 && this.ipl_index().read() == 0 {
         return entry & 0xFFFF_FF00;
     }
     let mut n = this.references().read();
@@ -1532,6 +1535,7 @@ pub fn is_entity_pointer_valid(e: GPtr<u8>) -> u8 {
 /// zero when none. Returns `out`.
 #[hook(addr = 0x533380, conv = thiscall, name = "CEntity::FindTriggerPointCoors", expect = "51 53 8B D9 0F BF 43 22", this = "CEntity")]
 pub fn find_trigger_point_coors(this: Entity, out: GPtr<u8>, index: i32) -> GPtr<u8> {
+    let vector = Vector::from(out);
     let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(this.model_index().read() as i16)).read();
     let n = i32::from(rd::<u8>(mi, 0xD));
     let mut i = 0;
@@ -1544,9 +1548,9 @@ pub fn find_trigger_point_coors(this: Entity, out: GPtr<u8>, index: i32) -> GPtr
         }
         i += 1;
     }
-    wr::<u32>(out, 0, 0);
-    wr::<u32>(out, 4, 0);
-    wr::<u32>(out, 8, 0);
+    vector.x().write(0.0);
+    vector.y().write(0.0);
+    vector.z().write(0.0);
     out
 }
 
@@ -1720,7 +1724,7 @@ pub fn delete_rw_object(this: Entity) {
     model_info_remove_ref(mi.cast::<sa_stream::shared::CBaseModelInfo>());
     streaming_remove_entity(this.streaming_link().read());
     this.streaming_link().write(GPtr::NULL);
-    if rd::<u8>(this.ptr(), 0x36) & 7 == 1 {
+    if this.info().kind().get() == 1 {
         let n = g::<i32>(0xB71804);
         n.write(n.read().wrapping_sub(1));
     }

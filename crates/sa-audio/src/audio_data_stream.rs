@@ -168,7 +168,7 @@ impl AeDataStream {
         let name = self.filename().read();
         if !name.is_null() {
             crt_free(name);
-            wr::<u32>(self.into(), 8, 0);
+            self.filename().clear();
         }
     }
 }
@@ -392,8 +392,8 @@ impl AeVorbisDecoder {
         AeStreamingDecoder::from(self.ptr()).constructor(stream);
         self.data_stream_copy().set(stream.into());
         self.initialized().write(false);
-        wr::<u32>(self.into(), 0x24, 0);
-        wr::<u32>(self.into(), 0x18, 0);
+        self.vorbis_info().clear();
+        self.vorbis_file_handle().clear();
         self.vtable().write(0x862D70);
         self.is_user_track().write_raw(check as u8);
         wr::<u32>(self.into(), 8, 0x502580);
@@ -694,7 +694,8 @@ fn fild_u32(v: u32) -> X87 {
 /// Milliseconds of `bytes` of 16-bit stereo at the header's rate: `_ftol(bytes / (rate * 4) * 1000.0)` (x87, both
 /// operands loaded unsigned).
 fn wave_ms(this: GPtr<u8>, bytes: u32) -> i32 {
-    let frame_bytes = fild_u32(rd::<u32>(this, 0x28).wrapping_shl(2));
+    let ae_wave_decoder = AeWaveDecoder::from(this);
+    let frame_bytes = fild_u32(ae_wave_decoder.sample_rate().read().wrapping_shl(2));
     ftol32(fild_u32(bytes).fdiv(frame_bytes).fmul_m(k(K_MS_PER_S_F32)))
 }
 

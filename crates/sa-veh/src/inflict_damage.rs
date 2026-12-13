@@ -120,7 +120,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
             let mut d = d;
             let m = vector_magnitude(GPtr::from_raw(d.as_mut_ptr()));
             if lt(X87::from_f64_exact(m), x(gf(0x85_8C84))) {
-                intensity = min_f(rd::<u32>(this, 0x4C0), 0x4489_8000).to_f32();
+                intensity = min_f(vehicle.health().bits().read(), 0x4489_8000).to_f32();
             }
         }
     }
@@ -171,7 +171,7 @@ pub fn vehicle_inflict_damage(this: GPtr<u8>, damager: GPtr<u8>, weapon: i32, in
                 }
             }
         } else {
-            wr::<u32>(this, 0x4C0, 0);
+            vehicle.health().write(0.0);
             if damager == find_player_ped(-1) {
                 let rc = (rd::<u8>(this, 0x42C) as i8) < 0;
                 let crime = match rd::<u32>(this, 0x594) {

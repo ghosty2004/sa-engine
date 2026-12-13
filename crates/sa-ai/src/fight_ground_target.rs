@@ -18,6 +18,7 @@ use sa_world::bindings::placeable_get_matrix;
 use sa_world::bindings::vector_sub;
 use crate::bindings::localisation_kicking_when_down;
 use sa_core::views::Matrix;
+use sa_core::views::Entity;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -194,7 +195,7 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: Ped) -> u8 {
         return 1;
     }
     let v = ped.standing_on_entity().get().ptr();
-    u8::from(!v.is_null() && rd::<u8>(v, 0x36) & 7 == 2 && rd::<u32>(v, 0x590) == 0)
+    u8::from(!v.is_null() && Entity::from(v).info().kind().get() == 2 && rd::<u32>(v, 0x590) == 0)
 }
 
 /// This module's registrations.

@@ -175,11 +175,11 @@ impl TaskComplexBeInGroup {
         let slot = PedGroupIntelligence::from(g).get_task_secondary_slot(ped);
         let tm = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(4);
         let cur = GPtr::<u8>::from(TaskManager::from(tm(ped.into())).get_task_secondary(slot as i32));
-        let stored = rd::<u32>(self.ptr(), 0x20);
+        let stored = self.secondary_task().bits().read();
         if stored != 0 && task.addr() as u32 == stored {
             if cur.is_null() {
                 PedGroupIntelligence::from(g).report_finished_task_wrapper(ped, GPtr::from_addr(stored as usize));
-                wr::<u32>(self.ptr(), 0x20, 0);
+                self.secondary_task().clear();
                 self.secondary_task_slot().write(-1);
             }
             return;
@@ -214,13 +214,13 @@ impl TaskComplexBeInGroup {
         let t = PedGroupIntelligence::from(g).get_task_main(ped);
         if t.is_null() {
             if v_make_abortable(self.sub_task().read().into(), ped, 1, 0) != 0 {
-                wr::<u32>(self.ptr(), 0x18, 0);
+                self.main_task().clear();
                 self.main_task_id().write(200);
                 return GPtr::NULL;
             }
             return sub.into();
         }
-        if t.addr() as u32 == rd::<u32>(self.ptr(), 0x18) && v_get_task_type(t) == (self.main_task_id().read() as u32) {
+        if t.addr() as u32 == self.main_task().bits().read() && v_get_task_type(t) == (self.main_task_id().read() as u32) {
             return sub.into();
         }
         if v_make_abortable(self.sub_task().read().into(), ped, 1, 0) == 0 {
@@ -339,7 +339,7 @@ pub fn walk_alongside_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8
     if rd::<u32>(this, 0xC) == 0 {
         return GPtr::NULL;
     }
-    if ped.ped_flags().read().bits() & 0x100 != 0 && rd::<u32>(ped.ptr(), 0x58C) != 0 {
+    if ped.ped_flags().read().bits() & 0x100 != 0 && ped.vehicle().is_some() {
         walk_alongside_create_sub_task_o(this, 0x2C0, ped.into())
     } else {
         walk_alongside_create_sub_task_o(this, 0x38B, ped.into())
@@ -427,7 +427,7 @@ impl TaskGoToVehicleAndLean {
         let oz = f32_of(x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8)));
         let mut out = [0.0f32; 3];
         let sp = GPtr::<sa_math::vector::CVector>::cast::<f32>(physical_get_speed(veh.into(), GPtr::<f32>::cast::<sa_math::vector::CVector>(GPtr::from_raw(out.as_mut_ptr())), sa_math::vector::CVector::new(ox, oy, oz)));
-        let moving = if rd::<u32>(self.vehicle().get().ptr(), 0x460) != 0 {
+        let moving = if self.vehicle().get().driver().is_some() {
             true
         } else {
             let (a, b, c) = (x(sp.read()), x(sp.wrapping_index(1).read()), x(sp.wrapping_index(2).read()));

@@ -9,6 +9,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::AnimFlags;
+use crate::views::AnimBlendHierarchy;
 
 /// `RpAnimBlendClumpDataOffset`, `gpAnimBlendClump`
 const CLUMP_DATA_OFFSET: usize = 0xB5F878;
@@ -84,7 +86,7 @@ pub fn rp_anim_blend_clump_update_animations(clump: GPtr<u8>, step: f32, on_scre
             continue;
         }
         let h = a.hierarchy().get().ptr();
-        if rd::<u32>(h, 4) == 0 {
+        if AnimBlendHierarchy::from(h).sequences().bits().read() == 0 {
             continue;
         }
         uncompress_animation(h);
@@ -92,8 +94,8 @@ pub fn rp_anim_blend_clump_update_animations(clump: GPtr<u8>, step: f32, on_scre
             wr::<u32>(up, 4 + 4 * n as isize, assoc_get_node(a.ptr(), 0));
             n += 1;
         }
-        if (rd::<u8>(a.ptr(), 0x2E) >> 5) & 1 != 0 {
-            length = x(rd::<f32>(h, 0x10)).fdiv_m(a.speed().read()).fmul_m(a.blend_amount().read()).fadd_m(length).to_f32();
+        if a.flags().byte_intersects(AnimFlags::IS_SYNCRONISED) {
+            length = x(AnimBlendHierarchy::from(h).total_time().read()).fdiv_m(a.speed().read()).fmul_m(a.blend_amount().read()).fadd_m(length).to_f32();
             blend = x(blend).fadd_m(a.blend_amount().read()).to_f32();
         } else {
             wr::<u32>(up, 0, 1);
@@ -110,9 +112,9 @@ pub fn rp_anim_blend_clump_update_animations(clump: GPtr<u8>, step: f32, on_scre
             let v = if !moving {
                 x(rd::<f32>(l, 0x20))
             } else if length_is_zero() {
-                x(rd::<f32>(h, 0x10))
+                x(AnimBlendHierarchy::from(h).total_time().read())
             } else {
-                x(rd::<f32>(h, 0x10)).fdiv_m(length).fmul_m(blend)
+                x(AnimBlendHierarchy::from(h).total_time().read()).fdiv_m(length).fmul_m(blend)
             };
             wr::<f32>(l, 0x24, v.fmul_m(step).to_f32());
         }

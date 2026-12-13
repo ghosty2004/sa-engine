@@ -463,7 +463,7 @@ impl AeVehicleAudioEntity {
                 }
                 let f = c.freq(4);
                 let v = c.vol(4);
-                if rd::<u32>(self.into(), 0x108) == 0 {
+                if !self.engine_sounds().at(4).sound().is_some() {
                     self.request_new_player_car_engine_sound(4, f, v);
                 } else {
                     self.update_vehicle_engine_sound(4, f, f32::from_bits(v));

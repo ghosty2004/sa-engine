@@ -645,7 +645,7 @@ pub fn entry_exit_warp_gang_with_player_port(_this: GPtr<u8>, player: GPtr<u8>) 
             matrix_set_rotate_z_only(m, a);
         }
         Ped::from(mem).area_code().write(rd::<u8>(player, 0x2F));
-        wr::<u32>(mem, 0x78C, rd::<u32>(player, 0x78C));
+        Ped::from(mem).enex().bits().write(rd::<u32>(player, 0x78C));
     }
 }
 

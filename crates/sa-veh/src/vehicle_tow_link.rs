@@ -64,7 +64,8 @@ fn speed_at(e: GPtr<u8>, point: CVector) -> CVector {
 }
 
 fn hoist_up(v: GPtr<u8>) -> bool {
-    let m = rd::<u16>(v, 0x22);
+    let vehicle = Vehicle::from(v);
+    let m = vehicle.model_index().read();
     (m == 0x20D || m == 0x213) && i32::from(rd::<u16>(v, 0x86C)) > i32::from(gr16u(HOIST_DOWN_LIMIT)) - 0x64
 }
 
@@ -201,7 +202,7 @@ pub fn update_tractor_link(this: Vehicle, apply_full: u32, apply_dist: u32) {
     let s2 = speed_at(this.into(), bar);
     let mut sd = sub3(s1, s2);
     if apply_full as u8 == 0 {
-        let k = x(rd::<f32>(this.vehicle_being_towed().get().into(), 0x8C))
+        let k = x(this.vehicle_being_towed().get().mass().read())
             .fadd_m(this.mass().read())
             .fdivr_m(this.mass().read())
             .fsubr_m(ONE.get())
@@ -248,7 +249,7 @@ impl Automobile {
             let step = |k: usize| ftol32(ud().fmul_m(gf(k)).fmul_m(ts)) as i16 as i32;
             let angle = || i32::from(self.misc_component_angle().read());
             if !le_or_nan(ud(), x(gf(K_ZERO))) {
-                let floor = if rd::<u32>(self.ptr(), 0x4C8) != 0 { i32::from(gr16u(HOIST_UP_LIMIT)) } else { 0 };
+                let floor = if self.vehicle_being_towed().is_some() { i32::from(gr16u(HOIST_UP_LIMIT)) } else { 0 };
                 let a = if floor > angle() - step(K_DOWN_SPEED) { floor } else { angle() - step(K_DOWN_SPEED) };
                 self.misc_component_angle().write(a as u16);
             } else if self.misc_component_angle().read() < gr16u(HOIST_DOWN_LIMIT) {
@@ -257,7 +258,7 @@ impl Automobile {
                 self.misc_component_angle().write(a as u16);
             }
         }
-        if self.misc_component_angle().read() != gr16u(HOIST_DOWN_LIMIT) || rd::<u32>(self.ptr(), 0x4C8) != 0 {
+        if self.misc_component_angle().read() != gr16u(HOIST_DOWN_LIMIT) || self.vehicle_being_towed().is_some() {
             return;
         }
         let mut bar = CVector::default();

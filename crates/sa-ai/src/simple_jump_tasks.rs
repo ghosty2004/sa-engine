@@ -29,6 +29,8 @@ use crate::bindings::localisation_blood;
 use sa_world::bindings::add_permanent_shadow as shadows_add_permanent_shadow;
 use sa_world::bindings::event_sound_quiet_ctor;
 use sa_world::bindings::world_test_sphere_against_world as world_test_sphere;
+use sa_anim::views::PedIkFlags;
+use sa_core::views::EntityFlags;
 orig! {
     /// `CEntity::TestCollision(bool)` (vtable slot 0x34)
     fn entity_test_collision(e: GPtr<u8>, b: u32) -> u8 = thiscall vslot 0x34 => unported;
@@ -54,13 +56,13 @@ impl TaskSimpleJump {
            expect = "56 8B 74 24 08 8B 46 18",
            route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
     pub fn start_launch_anim(self, ped: Ped) -> u8 {
-        let clump = rd::<u32>(ped.ptr(), 0x18);
+        let clump = ped.rw_object().bits().read();
         let a = clump_get_association(GPtr::from_addr(clump as usize), 0x74);
         self.anim().write(a.into());
         if !a.is_null() {
             return 0;
         }
-        let a = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0x75);
+        let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x75);
         self.anim().write(a.into());
         if !a.is_null() {
             return 0;
@@ -79,17 +81,17 @@ impl TaskSimpleJump {
             false
         };
         if blocked {
-            wr::<u32>(ped.ptr(), 0x528, rd::<u32>(ped.ptr(), 0x528) | 8);
+            ped.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
             return 0;
         }
         let min = f32::from_bits(0x3E99_999A);
         let strong = |a: GPtr<u8>| !a.is_null() && x(rd::<f32>(a, 0x18)).fcom(x(min)).test_parity(0x05);
-        let mut mv = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 2);
+        let mut mv = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 2);
         if !strong(mv) {
-            mv = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 1);
+            mv = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 1);
         }
         if !strong(mv) {
-            mv = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0);
+            mv = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0);
         }
         let mut phase = x(0.0);
         if !mv.is_null() && !x(rd::<f32>(mv, 0x18)).fcom(x(min)).test_any(0x41) {
@@ -101,9 +103,9 @@ impl TaskSimpleJump {
             }
         }
         let id = if phase.fcom(x(0.5)).test_parity(0x05) { 0x75 } else { 0x74 };
-        let anim = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, id, 8.0);
+        let anim = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, 8.0);
         self.anim().write(anim.into());
-        if rd::<u32>(ped.ptr(), 0x480) != 0 {
+        if ped.player_data().bits().read() != 0 {
             let s = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(2)).to_f32();
             self.anim().get().speed().write(s);
         }
@@ -124,7 +126,7 @@ impl TaskSimpleJump {
            route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
     pub fn process_ped(self, ped: Ped) -> u8 {
         if self.is_finished().read() == 0 {
-            if rd::<u32>(self.ptr(), 0x28) != 0 {
+            if self.anim().is_some() {
                 return self.is_finished().read();
             }
             if self.start_launch_anim(ped) == 0 {
@@ -138,7 +140,7 @@ impl TaskSimpleJump {
             let e = climb_test_for_climb(ped.into(), self.ptr().byte_add(8), self.ptr().byte_add(0x14), self.ptr().byte_add(0x18), 1);
             self.climb_entity().write(e.into());
         }
-        if rd::<u32>(self.ptr(), 0x1C) == 0 {
+        if !self.climb_entity().is_some() {
             self.check_if_jump_blocked(ped);
         }
         if self.is_jump_blocked().read() == 0 {
@@ -183,7 +185,7 @@ impl TaskSimpleJump {
            route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk",
            note = "moves the ped and its model's collision spheres temporarily")]
     pub fn check_if_jump_blocked(self, ped: Ped) -> u8 {
-        if (rd::<u32>(ped.ptr(), 0x1C) >> 4) & 1 != 0 {
+        if ped.flags().read().contains(EntityFlags::IS_STUCK) {
             return 0;
         }
         if event_handler_current_type(ped.intelligence().read().byte_add(0x34)) == 0x5D {
@@ -234,7 +236,7 @@ impl TaskSimpleJump {
 /// the offset (x / y as the x87 holds them) and `-0.1` in z (as `off.z + (z - 0.1)`), as a permanent blood-pool
 /// shadow.
 fn footprint(ped: Ped, bone_slot: isize, off_xy: [X87; 2], off_z: f32, front: [f32; 2], side: [f32; 2]) {
-    let clump = rd::<u32>(ped.ptr(), 0x18);
+    let clump = ped.rw_object().bits().read();
     let mut v = [0f32; 3];
     let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
     let h = GPtr::<u8>::addr(anim_hierarchy_from_skin_clump(GPtr::from_addr(clump as usize))) as u32;
@@ -272,11 +274,11 @@ impl TaskSimpleJump {
     pub fn launch(self, ped: Ped) {
         let c = |a: u32| g::<f32>(a as usize).read();
         let mut hs = c(0x87_03B0);
-        let sprint = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 2);
+        let sprint = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 2);
         if !sprint.is_null() {
             hs = x(c(0x87_03B8)).fsub_m(c(0x87_03B4)).fmul_m(rd::<f32>(sprint, 0x18)).fadd_m(c(0x87_03B4)).to_f32();
         } else {
-            let run = clump_get_association(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 1);
+            let run = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 1);
             if !run.is_null() {
                 hs = x(c(0x87_03B4)).fsub_m(c(0x87_03B0)).fmul_m(rd::<f32>(run, 0x18)).fadd_m(c(0x87_03B0)).to_f32();
             }
@@ -285,7 +287,7 @@ impl TaskSimpleJump {
         if ped_is_player(ped.into()) != 0 || self.high_jump().read() != 0 {
             force = c(0x87_03C0);
         }
-        if rd::<u32>(ped.ptr(), 0x480) != 0 {
+        if ped.player_data().bits().read() != 0 {
             hs = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(2)).fmul_m(hs).to_f32();
             force = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(2)).fmul_m(force).to_f32();
         }
@@ -300,7 +302,7 @@ impl TaskSimpleJump {
             let (mx, my) = (x(ped.move_speed().x().read()), x(ped.move_speed().y().read()));
             let m2 = mx.fmul(mx).fadd(my.fmul(my));
             let faster = !x(hs).fmul_m(hs).fcom(m2).test_any(0x41);
-            if (faster || rd::<u32>(ped.ptr(), 0x568) != 0) && rd::<u32>(self.ptr(), 0x1C) == 0 {
+            if (faster || ped.standing_on_entity().is_some()) && !self.climb_entity().is_some() {
                 let rot = ped.current_rotation().read();
                 let st = x(rot).fsin().fmul_m(hs);
                 let on = ped.standing_on_entity().get();
@@ -314,12 +316,12 @@ impl TaskSimpleJump {
             }
         }
         ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !1) | 0x200));
-        if rd::<u32>(self.ptr(), 0x1C) == 0 {
+        if !self.climb_entity().is_some() {
             if self.climb_jump().read() != 0 {
-                let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x80, 8.0);
+                let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x80, 8.0);
                 wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 8);
             } else {
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped.ptr(), 0x18) as usize), 0, 0x76, 8.0);
+                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x76, 8.0);
             }
         }
         if ped.ped_flags().read().bits() & 0x1000_0000 == 0 || localisation_blood() == 0 {

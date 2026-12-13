@@ -188,7 +188,7 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fadd_m(K_0_62.get());
     wr::<u32>(b, 0x14, 0);
     wr::<f32>(b, 0x1C, f.fstp());
-    wr::<u32>(this, 0xB4, 0x4270_0000);
+    cam.fov().write(60.0);
     let r = multiply_3x3(b.byte_add(0x50), m, b.byte_add(0x14));
     let src = this.byte_add(0x19C);
     copy3(src, r);

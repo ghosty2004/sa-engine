@@ -53,6 +53,7 @@ use crate::world::garages::MESSAGE_START_TIME;
 use sa_core::rdata::FIFTY_SEVEN_POINT_295776;
 use sa_core::rdata::TEN;
 use sa_core::view::View;
+use sa_core::views::Vector;
 
 /// `AudioEngine` (0xB6BC90).
 fn audio_engine() -> GPtr<u8> {
@@ -137,7 +138,7 @@ pub fn game_logic_restore_peds_weapons(ped: GPtr<u8>) {
 #[hook(addr = 0x454BE0, conv = thiscall, name = "CPickup::ExtractAmmoFromPickup", expect = "E9 5B 8F 11 01",
        this = "CPickup", route = "L2", hazards = "heap-writes")]
 pub fn pickup_extract_ammo_from_pickup(this: Pickup, ped: GPtr<u8>) {
-    let w = weapon_for_model(i32::from(rd::<i16>(this.object().get().ptr(), 0x22)));
+    let w = weapon_for_model(i32::from(this.object().get().model_index().read() as i16));
     let slot = rd::<u32>(get_weapon_info(w, 1), 0x14);
     if rd::<u8>(this.ptr(), 0x1C) == 1 {
         return;
@@ -500,10 +501,12 @@ orig! {
 
 /// The cube scans' sector rectangle (`floor(v * 0.02 + 60)` of the corners' x / y), then the scan code advance.
 fn cube_rect(min: GPtr<u8>, max: GPtr<u8>) -> (i32, i32, i32, i32) {
-    let x0 = sector_index(x(rd::<f32>(min, 0)));
-    let y0 = sector_index(x(rd::<f32>(min, 4)));
-    let x1 = sector_index(x(rd::<f32>(max, 0)));
-    let y1 = sector_index(x(rd::<f32>(max, 4)));
+    let min_vector = Vector::from(min);
+    let max_vector = Vector::from(max);
+    let x0 = sector_index(x(min_vector.x().read()));
+    let y0 = sector_index(x(min_vector.y().read()));
+    let x1 = sector_index(x(max_vector.x().read()));
+    let y1 = sector_index(x(max_vector.y().read()));
     advance_scan_code();
     (x0, y0, x1, y1)
 }

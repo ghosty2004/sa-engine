@@ -13,6 +13,8 @@ use sa_stream::bindings::ped_is_player;
 use crate::views::EventPotentialWalkIntoObject;
 use sa_core::view::View;
 use sa_world::views::Ped;
+use sa_core::views::PhysicalFlags;
+use sa_world::views::Object;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -41,10 +43,10 @@ impl EventPotentialWalkIntoObject {
         if obj.is_null() || self.move_state().read() as u32 == 1 {
             return 0;
         }
-        if !ped.attached_to().get().ptr().is_null() || rd::<GPtr<u8>>(obj, 0xFC) == ped.ptr() || rd::<u8>(obj, 0x40) & 0x20 != 0 {
+        if !ped.attached_to().get().ptr().is_null() || GPtr::<u8>::from(Object::from(obj).attached_to().read()) == ped.ptr() || Object::from(obj).physical_flags().byte_intersects(PhysicalFlags::DISABLE_MOVE_FORCE) {
             return 0;
         }
-        let mi = i32::from(rd::<i16>(obj, 0x22));
+        let mi = i32::from(Object::from(obj).model_index().read() as i16);
         let info = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(mi).read();
         let col = rd::<GPtr<u8>>(info, 0x14);
         let thin = f32::from_bits(0x3C23_D70A);

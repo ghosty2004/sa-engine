@@ -190,7 +190,7 @@ impl Automobile {
            route = "L2", hazards = "heap-writes",
            note = "SpawnFlyingComponent creates an object (pool, world lists)")]
     pub fn remove_bonnet_in_ped_collision(self) -> GPtr<u8> {
-        if rd::<u32>(self.ptr(), 0x688) == 0 {
+        if !self.car_nodes().at(16).is_some() {
             return GPtr::from_addr(0);
         }
         let dm = self.ptr().byte_add(DM);

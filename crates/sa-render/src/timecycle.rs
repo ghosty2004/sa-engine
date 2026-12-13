@@ -1055,7 +1055,7 @@ impl ColourSet {
         self.high_light_min_intensity().write((u32::from(b(0xB7A148))) as i32);
         self.water_fog_alpha().write(u16::from(b(0xB7A090)));
         let dm = b(0xB79FD8);
-        wr::<u32>(self.into(), 0xA8, K_ONE);
+        self.lod_dist_mult().bits().write(K_ONE);
         self.illumination().write(f32_of(xi(i32::from(dm)).fmul_m(k(K_0_01))));
         self.into()
     }

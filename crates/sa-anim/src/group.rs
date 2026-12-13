@@ -55,13 +55,15 @@ fn sa(g: GPtr<u8>, i: i32) -> AnimBlendStaticAssociation {
 /// `CAnimBlendAssocGroup::GetNumAnimations()` (0x45B050): `mov eax, [ecx+8]; ret` (not hookable).
 #[sa_core::native(addr = 0x45B050, conv = thiscall, name = "CAnimBlendAssocGroup::GetNumAnimations")]
 pub fn get_num_animations(this: GPtr<u8>) -> i32 {
-    rd::<i32>(this, 8)
+    let anim_blend_assoc_group = AnimBlendAssocGroup::from(this);
+    anim_blend_assoc_group.num_anims().read() as i32
 }
 
 /// `CAnimBlendAssocGroup::GetAnimBlock()` (0x45B060): `mov eax, [ecx]; ret` (not hookable).
 #[sa_core::native(addr = 0x45B060, conv = thiscall, name = "CAnimBlendAssocGroup::GetAnimBlock")]
 pub fn get_anim_block(this: GPtr<u8>) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0)
+    let anim_blend_assoc_group = AnimBlendAssocGroup::from(this);
+    GPtr::<u8>::from(anim_blend_assoc_group.anim_block().read())
 }
 
 #[hook]
@@ -185,6 +187,7 @@ impl AnimBlendAssocGroup {
 /// `new CAnimBlendStaticAssociation[n]` (count prefix; `eh vector constructor iterator`), m_Anims set,
 /// m_NumAnims 0.
 fn new_anims(this: GPtr<u8>, n: u32) {
+    let anim_blend_assoc_group = AnimBlendAssocGroup::from(this);
     let p = operator_new(n.wrapping_mul(0x14).wrapping_add(4));
     let a = if p.is_null() {
         GPtr::NULL
@@ -193,8 +196,8 @@ fn new_anims(this: GPtr<u8>, n: u32) {
         eh_vector_ctor(p.byte_add(4), 0x14, n, 0x4CE940, 0x4CEC00);
         p.byte_add(4)
     };
-    wr::<GPtr<u8>>(this, 4, a);
-    wr::<u32>(this, 8, 0);
+    anim_blend_assoc_group.anims().set_raw(a);
+    anim_blend_assoc_group.num_anims().write(0);
 }
 
 #[inline]
@@ -223,7 +226,7 @@ impl AnimBlendAssocGroup {
         self.anim_block().write(blk.into());
         new_anims(self.ptr(), blk.num_anims().read());
         let mut i = 0;
-        while i < rd::<i32>(self.anim_block().get().ptr(), 0x18) {
+        while i < self.anim_block().get().num_anims().read() as i32 {
             let h = hier_of(AnimBlock::from(self.anim_block().get().ptr()), i);
             let mi = get_model_info_from_hash_key(rd::<u32>(h, 0), GPtr::NULL);
             if !mi.is_null() {
@@ -236,7 +239,7 @@ impl AnimBlendAssocGroup {
             self.num_anims().write(self.num_anims().read().wrapping_add(1));
             i += 1;
         }
-        self.num_anims().write(rd::<u32>(self.anim_block().get().ptr(), 0x18));
+        self.num_anims().write(self.anim_block().get().num_anims().read());
     }
 
     /// `CAnimBlendAssocGroup::CreateAssociations(const char* block, const char* animNames,
@@ -256,12 +259,12 @@ impl AnimBlendAssocGroup {
         self.anim_block().write(blk.into());
         new_anims(self.ptr(), blk.num_anims().read());
         let mut j = 0;
-        while j < rd::<i32>(self.anim_block().get().ptr(), 0x18) {
+        while j < self.anim_block().get().num_anims().read() as i32 {
             let h = hier_of(AnimBlock::from(self.anim_block().get().ptr()), j);
             let mut found = -1i32;
             let mut k = 0;
             let mut name = anim_names;
-            while k < rd::<i32>(self.anim_block().get().ptr(), 0x18) {
+            while k < self.anim_block().get().num_anims().read() as i32 {
                 let hash = rd::<u32>(h, 0);
                 if get_uppercase_key(name) == hash {
                     found = k;
@@ -300,14 +303,14 @@ impl AnimBlendAssocGroup {
         self.anim_block().write(blk.into());
         new_anims(self.ptr(), blk.num_anims().read());
         let mut i = 0;
-        while i < rd::<i32>(self.anim_block().get().ptr(), 0x18) {
+        while i < self.anim_block().get().num_anims().read() as i32 {
             let h = hier_of(AnimBlock::from(self.anim_block().get().ptr()), i);
             call_static_init(sa(self.ptr(), i).ptr(), clump, h);
             set_ids(self.ptr(), sa(self.ptr(), i).ptr(), i);
             self.num_anims().write(self.num_anims().read().wrapping_add(1));
             i += 1;
         }
-        self.num_anims().write(rd::<u32>(self.anim_block().get().ptr(), 0x18));
+        self.num_anims().write(self.anim_block().get().num_anims().read());
     }
 
     /// `CAnimBlendAssocGroup::CreateAssociations(const char* block, RpClump*, char** names, int32 n)`

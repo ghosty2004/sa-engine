@@ -26,7 +26,7 @@ impl EventHandlerHistory {
         if !stored.is_null() {
             event_delete(stored, 1);
         }
-        wr::<u32>(self.ptr(), 0xC, rd::<u32>(self.ptr(), 4));
+        self.stored_event_active().bits().write(self.current_non_temp_event().bits().read());
         self.store_timer().start_time().write(TIME_MS.get());
         self.store_timer().interval().write(0x7D0);
         self.store_timer().started().write(true);

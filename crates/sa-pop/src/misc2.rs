@@ -14,6 +14,7 @@ use crate::gangs::{GANG, GANG_ATTACK_WITH_COPS, GANG_WARS_ACTIVE, NUM_SPECIFIC_Z
 use crate::misc::{NUM_TAGS, TAG_DESC};
 
 use crate::population::TRANSLATION_ARRAY;
+use sa_core::views::RpAtomic;
 
 
 /// Globals owned by this module: none (they belong to the classes declared in gangs.rs and friends).
@@ -951,13 +952,14 @@ pub fn set_alpha_in_area(r: GPtr<f32>, a: u8) {
 /// `(uint8)uv * (uint16)uv / 255` (kept in the material), then the atomic's render callback.
 #[hook(addr = 0x49CE40, conv = cdecl, name = "CTagManager::RenderTagForPC", expect = "53 56 8B 74 24 0C")]
 pub fn render_tag_for_pc(atomic: GPtr<u8>) {
-    let mat = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rd::<GPtr<u8>>(atomic, 0x18), 0x20), 4);
+    let rp_atomic = RpAtomic::from(atomic);
+    let mat = rd::<GPtr<u8>>(rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x20), 4);
     let col = rd::<u32>(mat, 4);
     let a = get_user_value(atomic) & 0xFF;
     let b = get_user_value(atomic) & 0xFFFF;
     let v = (a.wrapping_mul(b) as i32) / 255;
     wr::<u32>(mat, 4, (col & 0x00FF_FFFF) | ((v as u32 & 0xFF) << 24));
-    atomic_render_cb(rd::<u32>(atomic, 0x48), atomic);
+    atomic_render_cb(rp_atomic.render_callback().read(), atomic);
 }
 
 // ---- CTrafficLights, CAccidentManager, car generators, road blocks ----------------------------------
@@ -1046,6 +1048,7 @@ orig! {
 /// One link of `ShouldCarStopForLight`: `None` = go on with the next link, `Some(r)` = return r.
 #[allow(clippy::too_many_arguments)]
 fn stop_for_light_link(veh: GPtr<u8>, ignore_lights: u8, link_off: isize, node_off: isize, dir_off: isize, lo: f32, hi: f32, needs_physics: bool) -> Option<u8> {
+    let vehicle = Vehicle::from(veh);
     let link = rd::<u16>(veh, link_off);
     if link == 0xFFFF {
         return if needs_physics { Some(0) } else { None };
@@ -1055,7 +1058,7 @@ fn stop_for_light_link(veh: GPtr<u8>, ignore_lights: u8, link_off: isize, node_o
         return if needs_physics { Some(0) } else { None };
     }
     let navi = CarPathLink::from(g::<GPtr<u8>>((0x96F974 + (a >> 10) * 4) as usize).read().byte_add(((a & 0x3FF) * 14) as isize));
-    if needs_physics && rd::<u8>(veh, 0x36) & 0xF8 != 0x18 {
+    if needs_physics && vehicle.info().status().get() != 3 {
         return Some(0);
     }
     let ty = rd::<u8>(navi.into(), 0xC) & 3;

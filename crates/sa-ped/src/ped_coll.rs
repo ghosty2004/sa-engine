@@ -382,11 +382,12 @@ fn weapon_at(ped: GPtr<u8>, slot: i8) -> GPtr<u8> {
 #[hook(addr = 0x5E7E60, conv = thiscall, name = "CPed::AttachPedToBike", expect = "8B 44 24 20 8B 54 24 14", this = "CPed")]
 #[allow(clippy::too_many_arguments)]
 pub fn attach_ped_to_bike(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u32, angle: u32, range: u32, range2: u32, weapon: i32) -> GPtr<u8> {
+    let ped = Ped::from(this);
     let r = attach_ped_to_entity_call(this, e, f32::from_bits(ox).to_bits(), f32::from_bits(oy).to_bits(), f32::from_bits(oz).to_bits(), angle, f32::from_bits(range).to_bits(), (weapon as u32) as i32);
     if r.is_null() {
         return r;
     }
-    wr::<u32>(this, 0x780, range2);
+    ped.turret_posn_mode().bits().write(range2);
     e
 }
 
@@ -408,10 +409,10 @@ pub fn attach_ped_to_entity(this: GPtr<u8>, e: GPtr<u8>, ox: u32, oy: u32, oz: u
     }
     ped.attached_to().set_raw(e);
     register_reference(e.into(), this.byte_add(0xFC));
-    wr::<u32>(this, 0x76C, ox);
-    wr::<u32>(this, 0x770, oy);
-    wr::<u32>(this, 0x774, oz);
-    wr::<u32>(this, 0x77C, range);
+    ped.turret_offset().x().bits().write(ox);
+    ped.turret_offset().y().bits().write(oy);
+    ped.turret_offset().z().bits().write(oz);
+    ped.turret_angle_b().bits().write(range);
     let pt = ped.ped_type().read();
     ped.turret_angle_a().write(angle as u16);
     let player = pt == 0 || pt == 1;
@@ -463,7 +464,7 @@ pub fn dettach_ped_from_entity(this: GPtr<u8>) {
     let ped = Ped::from(this);
     let st = ped.ped_state().read();
     let e = GPtr::<u8>::from(ped.attached_to().read());
-    wr::<u32>(this, 0xFC, 0);
+    ped.attached_to().clear();
     if st == 0x36 {
         ped.entity_ignored_collision().set_raw(e);
         if GPtr::<u8>::from(Physical::from(e).matrix().read()).is_null() {
@@ -670,7 +671,7 @@ pub fn position_attached_ped(this: GPtr<u8>) {
     if firela {
         matrix_attach(m, rw_frame_get_ltm(frame), 0);
         matrix_detach(m);
-        off = [rd::<u32>(this, 0x76C), rd::<u32>(this, 0x770), 0];
+        off = [ped.turret_offset().x().bits().read(), ped.turret_offset().y().bits().read(), 0];
         off[2] = x(ped.turret_offset().z().read()).fadd_m(1000.0).to_f32().to_bits();
     } else {
         if GPtr::<u8>::from(Physical::from(att).matrix().read()).is_null() {
@@ -678,7 +679,7 @@ pub fn position_attached_ped(this: GPtr<u8>) {
             simple_transform_update_matrix(att.byte_add(4), GPtr::<u8>::from(Physical::from(att).matrix().read()));
         }
         matrix_assign(m, GPtr::<u8>::from(Physical::from(att).matrix().read()));
-        off = [rd::<u32>(this, 0x76C), rd::<u32>(this, 0x770), rd::<u32>(this, 0x774)];
+        off = [ped.turret_offset().x().bits().read(), ped.turret_offset().y().bits().read(), ped.turret_offset().z().bits().read()];
     }
     let mut tmp = [0.0f32; 3];
     let w = GPtr::<u8>::cast::<f32>(multiply_3x3(GPtr::<f32>::cast::<u8>(lp(&mut tmp).cast()), m, GPtr::<f32>::cast::<u8>(lp(&mut off).cast())));
@@ -702,7 +703,7 @@ pub fn position_attached_ped(this: GPtr<u8>) {
             _ => h,
         };
         let t = X87::from_f64_exact(limit_radian_angle(f32::from_bits(t.to_bits()))).to_f32();
-        let cur = X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(this, 0x558))));
+        let cur = X87::from_f64_exact(limit_radian_angle(f32::from_bits(ped.current_rotation().bits().read())));
         ped.current_rotation().write(cur.to_f32());
         let mut d = cur.fsub_m(t);
         if !d.fcom(x(PI)).test_any(0x41) {
@@ -716,7 +717,7 @@ pub fn position_attached_ped(this: GPtr<u8>) {
         } else if !d.fcom(x(lim).fchs()).test_parity(5) {
             ped.current_rotation().write(x(t).fsub_m(lim).to_f32());
         }
-        let v = X87::from_f64_exact(limit_radian_angle(f32::from_bits(rd::<u32>(this, 0x558)))).to_f32();
+        let v = X87::from_f64_exact(limit_radian_angle(f32::from_bits(ped.current_rotation().bits().read()))).to_f32();
         ped.current_rotation().write(v);
     }
     let a = x(ped.current_rotation().read()).fsub_m(h).to_f32();
@@ -729,7 +730,7 @@ pub fn position_attached_ped(this: GPtr<u8>) {
         copy3(this.byte_add(0x44), att.byte_add(0x44));
         copy3(this.byte_add(0x50), att.byte_add(0x50));
     }
-    wr::<u32>(this, 0x568, 0);
+    ped.standing_on_entity().clear();
     ped.ped_flags().update(|f| f | PedFlags::IS_STANDING);
     matrix_dtor(r);
     matrix_dtor(m);
@@ -886,7 +887,8 @@ use crate::bindings::ped_placement_find_z_coor_for_ped as find_z_coor_for_ped_ca
 
 /// Writes `v` (raw dwords) as the entity position (matrix +0x30 or placement +4).
 fn set_pos_raw(e: GPtr<u8>, v: [u32; 3]) {
-    let m = rd::<GPtr<u8>>(e, 0x14);
+    let ped = Ped::from(e);
+    let m = GPtr::<u8>::from(ped.matrix().read());
     if m.is_null() {
         for (i, c) in v.iter().enumerate() {
             wr::<u32>(e, 4 + 4 * i as isize, *c);

@@ -121,9 +121,9 @@ impl TaskSimpleDead {
         let mut targeted = false;
         if self.flags_c().read().bits() & 1 != 0 {
             if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
-                let door = car_enter_exit_compute_target_door_to_exit(GPtr::from_addr(rd::<u32>(ped, 0x58C) as usize), ped);
+                let door = car_enter_exit_compute_target_door_to_exit(GPtr::from_addr(ped_view.vehicle().bits().read() as usize), ped);
                 let anim = if door == 10 || door == 11 { 0xBB } else { 0xBC };
-                anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, anim, f32::from_bits(0x4080_0000));
+                anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4080_0000));
             }
             ped_set_ped_state(ped, 0x37);
             self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() & 0xFE));
@@ -132,11 +132,11 @@ impl TaskSimpleDead {
                 standing = true;
             }
             targeted = player_targets(ped);
-            if self.flags_c().read().bits() & 2 == 0 && rd::<u32>(ped, 0x568) == 0 && !targeted {
+            if self.flags_c().read().bits() & 2 == 0 && ped_view.standing_on_entity().bits().read() == 0 && !targeted {
                 ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
             }
             let slot = i32::from(ped_view.active_weapon_slot().read()) as isize * 0x1C;
-            wr::<u32>(ped, 0x540, 0);
+            ped_view.health().write(0.0);
             let info = weapon_info_get(rd::<u32>(ped, slot + 0x5A0) as i32, 1);
             ped_remove_weapon_model(ped, rd::<u32>(info, 0xC) as i32);
             ped_view.active_weapon_slot().write(0);
@@ -156,13 +156,13 @@ impl TaskSimpleDead {
         let lean = if fl & 1 == 0 && fl & 2 != 0 && ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
             self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() & 0xFD));
-            let a = anim_blend_animation(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0, 0x27, f32::from_bits(0x4100_0000));
+            let a = anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0, 0x27, f32::from_bits(0x4100_0000));
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xF7);
             true
         } else if ped_view.flags().byte_intersects(EntityFlags::USES_COLLISION)
             && fl & 2 == 0
             && ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING)
-            && rd::<u32>(ped, 0x568) == 0
+            && ped_view.standing_on_entity().bits().read() == 0
             && !player_targets(ped)
             && !targeted
         {
@@ -189,9 +189,9 @@ impl TaskSimpleDead {
             ped_view.ped_flags().write(PedFlags::from_bits_retain(ped_view.ped_flags().read().bits() & 0xFFFF_FFFC));
         } else {
             ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
-            wr::<u32>(ped, 0x44, 0);
-            wr::<u32>(ped, 0x48, 0);
-            wr::<u32>(ped, 0x4C, 0);
+            ped_view.move_speed().x().write(0.0);
+            ped_view.move_speed().y().write(0.0);
+            ped_view.move_speed().z().write(0.0);
         }
         0
     }

@@ -18,6 +18,9 @@ use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
 use crate::common::*;
+use crate::views::RpHAnimBlendInterpFrame;
+use crate::views::AnimBlendSequenceFlags;
+use crate::views::AnimBlendSequence;
 
 /// `gpAnimBlendClump`
 const ANIM_BLEND_CLUMP: usize = 0xB4EA0C;
@@ -113,8 +116,8 @@ pub fn frame_update_skinned(fd: AnimBlendFrameData, data: GPtr<u8>) {
             let w = x(one()).fsub_m(partial).to_f32();
             node_update(node.ptr(), GPtr::from_raw(t.as_mut_ptr()).cast(), GPtr::from_raw(q.as_mut_ptr()).cast(), w);
             let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
-            let seq = node.seq().get().ptr();
-            if (rd::<u8>(seq, 4) >> 1) & 1 != 0 {
+            let seq = node.seq().get();
+            if seq.flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) {
                 for i in 0..3 {
                     tsum[i] = x(t[i]).fadd_m(tsum[i]).to_f32();
                 }
@@ -229,7 +232,7 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
     loop {
         let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
         let seq = node.seq().get().ptr();
-        if !seq.is_null() && (rd::<u8>(seq, 4) >> 1) & 1 != 0 {
+        if !seq.is_null() && AnimBlendSequence::from(seq).flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) {
             let a = node.blend_assoc().get();
             let fl = a.flags().read().bits();
             if (fl >> 13) & 1 == 0 && (fl as u8 >> 6) & 1 != 0 {
@@ -263,9 +266,9 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
                 }
             }
             let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
-            let seq = node.seq().get().ptr();
+            let seq = node.seq().get();
             let fl = rd::<u16>(node.blend_assoc().get().ptr(), 0x2E);
-            if (rd::<u8>(seq, 4) >> 1) & 1 != 0 && (fl >> 13) & 1 == 0 {
+            if seq.flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) && (fl >> 13) & 1 == 0 {
                 tsum[0] = add(tsum[0], rd::<f32>(tp, 0));
                 tsum[1] = add(tsum[1], rd::<f32>(tp, 4));
                 tsum[2] = add(rd::<f32>(tp, 8), tsum[2]);
@@ -312,10 +315,10 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
         let ped = rd::<GPtr<u8>>(clump, 0xC);
         wr::<f32>(ped, 4, add(lp[1], rd::<f32>(ped, 4)));
     }
-    wr::<f32>(kf, 0x10, x(tsum[0]).fsub_m(delta[0]).to_f32());
-    wr::<f32>(kf, 0x14, x(tsum[1]).fsub_m(delta[1]).to_f32());
-    wr::<f32>(kf, 0x18, tsum[2]);
-    let z = x(rd::<f32>(kf, 0x18));
+    RpHAnimBlendInterpFrame::from(kf).t().x().write(x(tsum[0]).fsub_m(delta[0]).to_f32());
+    RpHAnimBlendInterpFrame::from(kf).t().y().write(x(tsum[1]).fsub_m(delta[1]).to_f32());
+    RpHAnimBlendInterpFrame::from(kf).t().z().write(tsum[2]);
+    let z = x(RpHAnimBlendInterpFrame::from(kf).t().z().read());
     if z.fcom(x(g::<f32>(0x858C9C).read())).test_parity(5) {
         let bz = fd.bone_pos().z().read();
         let v = if z.fcom(x(g::<f32>(0x858F0C).read())).test_parity(5) {
@@ -323,10 +326,10 @@ pub fn frame_update_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrameData
         } else {
             z.fmul_m(g::<f32>(0x858FA0).read()).fadd_m(g::<f32>(0x858CA0).read()).fmul_m(bz)
         };
-        wr::<f32>(kf, 0x18, v.fadd_m(rd::<f32>(kf, 0x18)).to_f32());
+        RpHAnimBlendInterpFrame::from(kf).t().z().write(v.fadd_m(RpHAnimBlendInterpFrame::from(kf).t().z().read()).to_f32());
     }
-    wr::<f32>(kf, 0x10, add(fd.bone_pos().x().read(), rd::<f32>(kf, 0x10)));
-    wr::<f32>(kf, 0x14, add(fd.bone_pos().y().read(), rd::<f32>(kf, 0x14)));
+    RpHAnimBlendInterpFrame::from(kf).t().x().write(add(fd.bone_pos().x().read(), RpHAnimBlendInterpFrame::from(kf).t().x().read()));
+    RpHAnimBlendInterpFrame::from(kf).t().y().write(add(fd.bone_pos().y().read(), RpHAnimBlendInterpFrame::from(kf).t().y().read()));
 }
 
 /// `FrameUpdateCallBackSkinnedWith3dVelocityExtraction(c, fd)` (0x4D1A50, `c` in EAX, `fd` on the stack, cdecl). The
@@ -395,7 +398,7 @@ fn velocity_3d(data: GPtr<u8>, fd: AnimBlendFrameData, compressed: bool) {
         let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
         let seq = node.seq().get().ptr();
         if !seq.is_null()
-            && (rd::<u8>(seq, 4) >> 1) & 1 != 0
+            && AnimBlendSequence::from(seq).flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION)
             && (rd::<u8>(node.blend_assoc().get().ptr(), 0x2E) >> 6) & 1 != 0
         {
             let w = x(one()).fsub_m(partial).to_f32();
@@ -513,8 +516,8 @@ pub fn frame_update_compressed_skinned(fd: AnimBlendFrameData, data: GPtr<u8>) {
             let w = x(one()).fsub_m(partial).to_f32();
             node_update_compressed(node.ptr(), GPtr::from_raw(t.as_mut_ptr()).cast(), GPtr::from_raw(q.as_mut_ptr()).cast(), w);
             let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
-            let seq = node.seq().get().ptr();
-            if (rd::<u8>(seq, 4) >> 1) & 1 != 0 {
+            let seq = node.seq().get();
+            if seq.flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) {
                 for i in 0..3 {
                     tsum[i] = add(t[i], tsum[i]);
                 }

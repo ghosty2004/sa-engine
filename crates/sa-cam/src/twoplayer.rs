@@ -708,7 +708,7 @@ impl Cam {
             wr::<u32>(front.ptr(), 4 * i as isize, fr.0[3 + i]);
         }
         vector_normalise(front.ptr().cast::<[f32; 3]>());
-        let t = pos_of(if rd::<u32>(self.ptr(), 0x110) != 0 { v1 } else { v2 });
+        let t = pos_of(if self.car_we_are_focussing_on().is_some() { v1 } else { v2 });
         for o in [0, 4, 8] {
             wr::<u32>(self.ptr(), 0x148 + o, rd::<u32>(t, o));
         }
@@ -729,7 +729,7 @@ impl Cam {
         }
         vector_normalise(up.ptr().cast::<[f32; 3]>());
         // the focus switch: H = normalise(front.x, front.y, 0) at 0x48
-        let i = rd::<u32>(self.ptr(), 0x110);
+        let i = self.car_we_are_focussing_on().bits().read();
         let player_veh = |n: u32| rd::<GPtr<u8>>(g::<GPtr<u8>>(PLAYER0_PED + n as usize * 0x190).read(), 0x58C);
         let va = player_veh(i);
         let vb = player_veh(i.wrapping_sub(1) & 1);
@@ -773,13 +773,13 @@ impl Cam {
             f.fstp_st(0);
             f.fstp_st(0);
             if !f.jp(5) {
-                wr::<u32>(self.ptr(), 0x110, rd::<u32>(self.ptr(), 0x110).wrapping_sub(1) & 1);
+                self.car_we_are_focussing_on().bits().write(self.car_we_are_focussing_on().bits().read().wrapping_sub(1) & 1);
             }
         }
         // the blend
         f.fld(TIME_STEP.get());
         f.fmul_m(SEPARATE_BLEND_RATE.get());
-        let blend = if rd::<u32>(self.ptr(), 0x110) != 0 {
+        let blend = if self.car_we_are_focussing_on().is_some() {
             f.fadd_m(rd::<f32>(self.ptr(), 0x114));
             f.fcom_m(rdata::ONE.get());
             if f.jp(5) { rdata::ONE.get() } else { f.fst() }

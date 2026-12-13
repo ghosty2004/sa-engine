@@ -224,7 +224,7 @@ pub fn object_pre_render(this: GPtr<u8>) {
     if object.burn_time().read() > TIME_MS.get() {
         do_burn_effect(this);
     }
-    if rd::<u32>(this, 0xFC) == 0 {
+    if !object.attached_to().is_some() {
         let b = rd::<u8>(this, 0x149);
         let k = ONE_THIRTIETH.get();
         let mut f = Fpu::new();
@@ -246,8 +246,8 @@ pub fn object_pre_render(this: GPtr<u8>) {
         set_clump_alpha(object.rw_object().read(), if a < 0 { 0 } else { a });
     }
     entity_pre_render(this);
-    if rd::<u32>(this, 0x15C) != 0x3F80_0000 || object.object_flags().read().contains(ObjectFlags::IS_SCALED) {
-        let s = rd::<u32>(this, 0x15C);
+    if object.scale().bits().read() != 0x3F80_0000 || object.object_flags().read().contains(ObjectFlags::IS_SCALED) {
+        let s = object.scale().bits().read();
         let mut sv = [s, s, s];
         let rw = object.rw_object().read();
         let frame = rd::<GPtr<u8>>(rw, 4);

@@ -71,7 +71,7 @@ impl D3dTextureBuffer {
         self.width().write(size);
         self.levels().write(levels as i32);
         let a = operator_new(cap.wrapping_mul(4));
-        wr::<u32>(self.into(), 0x18, a.addr() as u32);
+        self.textures().bits().write(a.addr() as u32);
         self.capcacity().write(cap);
         self.size().write(0);
         self.num_textures_in_buffer().write(0);

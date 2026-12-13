@@ -40,6 +40,7 @@ use sa_core::view::View;
 use sa_core::views::Entity;
 use sa_core::views::EntityFlags;
 use sa_stream::views::C2dEffect;
+use sa_core::views::Vector;
 orig! {
     /// `CCustomRoadsignMgr::RenderRoadsignAtomic(RpAtomic*, const CVector&)` (0x6FF350, cdecl)
     fn render_roadsign_atomic(a: GPtr<u8>, cam: GPtr<u8>) = cdecl 0x6FF350 => unported;
@@ -275,10 +276,11 @@ pub(crate) fn sector_index(v: X87) -> i32 {
 
 /// The sector rectangle the range scans visit (x0, y0, x1, y1), and the scan-code advance they do first.
 pub(crate) fn scan_rect(pos: GPtr<u8>, r: f32) -> (i32, i32, i32, i32) {
-    let x0 = sector_index(x(rd::<f32>(pos, 0)).fsub_m(r));
-    let y0 = sector_index(x(rd::<f32>(pos, 4)).fsub_m(r));
-    let x1 = sector_index(x(r).fadd_m(rd::<f32>(pos, 0)));
-    let y1 = sector_index(x(r).fadd_m(rd::<f32>(pos, 4)));
+    let vector = Vector::from(pos);
+    let x0 = sector_index(x(vector.x().read()).fsub_m(r));
+    let y0 = sector_index(x(vector.y().read()).fsub_m(r));
+    let x1 = sector_index(x(r).fadd_m(vector.x().read()));
+    let y1 = sector_index(x(r).fadd_m(vector.y().read()));
     advance_scan_code();
     (x0, y0, x1, y1)
 }

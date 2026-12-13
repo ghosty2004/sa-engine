@@ -15,6 +15,8 @@ use crate::bindings::custom_pipe_atomic_setup as custom_pipe_atomic_setup_call;
 use crate::bindings::get_extra_vert_colour_ptr;
 use sa_core::bindings::env_mat_pool_new as env_pool_new;
 use sa_stream::bindings::matfx_get_effects;
+use sa_core::views::RpMaterial;
+use sa_core::views::RpAtomic;
 orig! {
     /// The env-map material pool's `Delete(ptr)` (0x5D9180, thiscall)
     fn env_pool_delete(pool: GPtr<u8>, p: u32) -> u32 = thiscall 0x5D9180 => crate::render_lists::pool12_delete;
@@ -103,7 +105,8 @@ pub fn set_fx_env_texture(m: GPtr<u8>, tex: u32) {
 #[hook(addr = 0x5DA560, conv = cdecl, name = "CCustomCarEnvMapPipeline::CustomPipeMaterialSetup", expect = "56 8B 74 24 08 56 C7 46 10 00 00 00 00",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
-    wr::<u32>(m, 0x10, 0);
+    let rp_material = RpMaterial::from(m);
+    rp_material.surface_props().specular().write(0.0);
     if matfx_get_effects(m) == 2 {
         set_fx_env_texture_call(m, 0);
     }
@@ -123,7 +126,7 @@ pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
             flags |= 4;
         }
     }
-    wr::<u32>(m, 0x10, (rd::<u32>(m, 0x10) & !7) | flags);
+    rp_material.surface_props().specular().bits().write((rp_material.surface_props().specular().bits().read() & !7) | flags);
     m
 }
 
@@ -133,8 +136,9 @@ pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
 #[hook(addr = 0x5DA610, conv = cdecl, name = "CCustomCarEnvMapPipeline::CustomPipeAtomicSetup", expect = "56 8B 74 24 08 8B 46 18",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn custom_pipe_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
-    geometry_for_all_materials(GPtr::from_addr(rd::<u32>(atomic, 0x18) as usize), 0x5DA560, GPtr::NULL);
-    wr::<u32>(atomic, 0x6C, CAR_ENV_MAP_PIPE.get());
+    let rp_atomic = RpAtomic::from(atomic);
+    geometry_for_all_materials(GPtr::from_addr(rp_atomic.geometry().bits().read() as usize), 0x5DA560, GPtr::NULL);
+    rp_atomic.pipeline().bits().write(CAR_ENV_MAP_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_009A);
     atomic
 }
@@ -246,7 +250,8 @@ pub fn env_record_own(slot: GPtr<u32>) -> u32 {
 /// env-map MatFX material gets its own env record whose texture is the MatFX slot-0 texture (filtering
 /// 2, addressing 0x11); flag 1 with an env record of non-zero shininess and a texture.
 fn building_material_setup(m: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(m, 0x10, 0);
+    let rp_material = RpMaterial::from(m);
+    rp_material.surface_props().specular().write(0.0);
     if matfx_get_effects(m) == 2 {
         let e = env_record_own_call(mat_slot(m, ENV_OFFSET));
         if e != 0 {
@@ -266,7 +271,7 @@ fn building_material_setup(m: GPtr<u8>) -> GPtr<u8> {
             flags = 1;
         }
     }
-    wr::<u32>(m, 0x10, (rd::<u32>(m, 0x10) & !7) | flags);
+    rp_material.surface_props().specular().bits().write((rp_material.surface_props().specular().bits().read() & !7) | flags);
     m
 }
 
@@ -289,10 +294,11 @@ pub fn building_plain_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
 #[hook(addr = 0x5D71C0, conv = cdecl, name = "CCustomBuildingDNPipeline::CustomPipeAtomicSetup", expect = "56 8B 74 24 08 57 8B 7E 18",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
-    let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
+    let rp_atomic = RpAtomic::from(atomic);
+    let geom = GPtr::<u8>::from_addr(rp_atomic.geometry().bits().read() as usize);
     geometry_for_all_materials(geom, 0x5D7120, GPtr::NULL);
     geometry_set_usage_flags(geom, 8);
-    wr::<u32>(atomic, 0x6C, BUILDING_DN_PIPE.get());
+    rp_atomic.pipeline().bits().write(BUILDING_DN_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_0098);
     atomic
 }
@@ -302,8 +308,9 @@ pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x5D7E50, conv = cdecl, name = "CCustomBuildingPipeline::CustomPipeAtomicSetup", expect = "56 8B 74 24 08 8B 46 18 6A 00",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
-    geometry_for_all_materials(GPtr::from_addr(rd::<u32>(atomic, 0x18) as usize), 0x5D7DB0, GPtr::NULL);
-    wr::<u32>(atomic, 0x6C, BUILDING_PIPE.get());
+    let rp_atomic = RpAtomic::from(atomic);
+    geometry_for_all_materials(GPtr::from_addr(rp_atomic.geometry().bits().read() as usize), 0x5D7DB0, GPtr::NULL);
+    rp_atomic.pipeline().bits().write(BUILDING_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_009C);
     atomic
 }
@@ -313,7 +320,8 @@ pub fn building_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x5D7F00, conv = cdecl, name = "CCustomBuildingRenderer::AtomicSetup", expect = "56 57 8B 7C 24 0C 8B 77 18",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_renderer_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
-    let geom = GPtr::<u8>::from_addr(rd::<u32>(atomic, 0x18) as usize);
+    let rp_atomic = RpAtomic::from(atomic);
+    let geom = GPtr::<u8>::from_addr(rp_atomic.geometry().bits().read() as usize);
     if get_extra_vert_colour_ptr(geom) != 0 && rd::<u32>(geom, 0x30) != 0 {
         dn_atomic_setup_call(atomic)
     } else {

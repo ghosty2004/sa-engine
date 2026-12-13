@@ -1366,7 +1366,7 @@ impl AeBankLoader {
         if b >= i32::from(self.bank_lkup_cnt().read() as i16) {
             return 0;
         }
-        rd::<u32>(self.into(), 4).wrapping_add((b * 12) as u32)
+        self.bank_lkups().bits().read().wrapping_add((b * 12) as u32)
     }
 }
 
@@ -1425,7 +1425,7 @@ impl AeMp3BankLoader {
             return 0;
         }
         size.write(rd::<u32>(mp3_slot(self.into(), s), 4));
-        rd::<u32>(mp3_slot(self.into(), s), 0).wrapping_add(rd::<u32>(self.into(), 0x1C))
+        rd::<u32>(mp3_slot(self.into(), s), 0).wrapping_add(self.buffer().bits().read())
     }
 }
 
@@ -1679,6 +1679,7 @@ pub fn sound_update_play_time(this: AeSound, length: u32, loop_start: u32, elaps
 /// else `freq`; stored at +0x64.
 #[hook(addr = 0x4EF390, conv = thiscall, name = "CAESound::CalculateFrequency", expect = "56 8B F1 D9 46 20")]
 pub fn sound_calculate_frequency(this: GPtr<u8>) {
+    let audio_engine = AudioEngine::from(this);
     let var = rd::<f32>(this, 0x20);
     let c1 = x(var).fcom(x(g::<f32>(0x858B50).read()));
     if !c1.test_any(0x41) {
@@ -1691,16 +1692,17 @@ pub fn sound_calculate_frequency(this: GPtr<u8>) {
             return;
         }
     }
-    wr::<u32>(this, 0x64, rd::<u32>(this, 0x1C));
+    audio_engine.beat_info().beat_window().at(11).key().write(audio_engine.beat_info().beat_window().at(2).key().read());
 }
 
 /// `CAESound::UpdateFrequency()` (0x4EF3E0): when the variance (+0x20) equals `[0x858B50]` the speed
 /// (+0x64) becomes the frequency (+0x1C).
 #[hook(addr = 0x4EF3E0, conv = thiscall, name = "CAESound::UpdateFrequency", expect = "D9 41 20 D8 1D 50 8B 85 00")]
 pub fn sound_update_frequency(this: GPtr<u8>) {
+    let audio_engine = AudioEngine::from(this);
     let c = x(rd::<f32>(this, 0x20)).fcom(x(g::<f32>(0x858B50).read()));
     if !c.test_parity(0x44) {
-        wr::<u32>(this, 0x64, rd::<u32>(this, 0x1C));
+        audio_engine.beat_info().beat_window().at(11).key().write(audio_engine.beat_info().beat_window().at(2).key().read());
     }
 }
 
@@ -3117,7 +3119,7 @@ impl AeScriptAudioEntity {
     #[hook(addr = 0x4EC900, conv = thiscall, name = "CAEScriptAudioEntity::Service", expect = "83 EC 0C 56 8B F1")]
     pub fn service(self) {
         let mut pos = [0xC47A_0000u32; 3];
-        let entity = rd::<u32>(self.into(), 0x110);
+        let entity = self.crane().bits().read();
         if entity == 0 {
             return;
         }
@@ -3126,7 +3128,7 @@ impl AeScriptAudioEntity {
         {
             return;
         }
-        let entity = rd::<u32>(self.into(), 0x110);
+        let entity = self.crane().bits().read();
         let p = GPtr::from_raw(pos.as_mut_ptr().cast::<u8>());
         self.play_resident_sound_event(0x28, 0x2C, 0, 0x3FB, Vector::from(p), entity, 0, 0x3F80_0000, 0, 0x4020_0000);
     }
@@ -3288,7 +3290,7 @@ impl AeFrontendAudioEntity {
             }
             _ => {}
         }
-        if rd::<u32>(self.into(), 0x98) == sound.ptr().addr() as u32 && p == -1 {
+        if self.amplifier_wake_up_sound().bits().read() == sound.ptr().addr() as u32 && p == -1 {
             self.amplifier_wake_up_sound().write(None);
             self.amplifier_wake_up().write(false);
         }
@@ -3366,12 +3368,13 @@ impl AudioEngine {
 
 /// The common head of `CAudioEngine::PreloadCutsceneTrack` / `PreloadBeatTrack`.
 fn stop_music_stream_for_preload(this: GPtr<u8>) {
+    let audio_engine = AudioEngine::from(this);
     let radio = radio_track_manager();
     let hw = audio_hardware();
     let cut = cutscene_track_manager();
     if radio.is_radio_on() != 0 {
         let id = radio.get_current_radio_station_id();
-        wr::<u8>(this, 2, id);
+        audio_engine.current_radio_station_id().write(id);
         let settings = GPtr::<u8>::from_addr(player_vehicle_audio_settings_for_radio() as usize);
         radio.stop_radio(VehicleAudioSettings::from(settings), 1);
         frontend_add_audio_event(GPtr::<u8>::addr(this.byte_add(0xB4)) as u32, 0x23, 0, 0x3F80_0000);
@@ -3576,6 +3579,7 @@ impl AeScriptAudioEntity {
 /// speed` (x87 PC=24; the floats pass through `fld`/`fstp`).
 #[hook(addr = 0x4EF400, conv = thiscall, name = "CAESound::GetRelativePlaybackFrequencyWithDoppler", expect = "56 8B F1 F6 46 56 01")]
 pub fn sound_get_relative_playback_frequency_with_doppler(this: GPtr<u8>) -> f32 {
+    let audio_engine = AudioEngine::from(this);
     if rd::<u8>(this, 0x56) & 1 != 0 {
         return x(rd::<f32>(this, 0x64)).to_f32();
     }
@@ -3583,8 +3587,8 @@ pub fn sound_get_relative_playback_frequency_with_doppler(this: GPtr<u8>) -> f32
     let d = env_get_doppler_relative_frequency(
         fb(0x4C),
         fb(0x48),
-        rd::<u32>(this, 0x44),
-        rd::<u32>(this, 0x40),
+        audio_engine.beat_info().beat_window().at(7).key().read(),
+        audio_engine.beat_info().beat_window().at(7).time().read(),
         fb(0x50),
     ) as f32;
     x(d).fmul_m(rd::<f32>(this, 0x64)).to_f32()
@@ -3764,7 +3768,7 @@ pub fn ps_play_loaded_dialogue_port(this: GPtr<u8>) {
     // the original's `CAESound` local (entry ESP - 0x80) is uninitialised: its stack residue (`peek`)
     let mut buf = crate::port3_lead::stack_local::<0x1D>(0x4E6F60, -0x80);
     let sound = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-    wr::<u32>(sound.into(), 8, 0);
+    sound.physical_entity().clear();
     let slot_state = |i: usize| g::<u16>(PS_SLOTS + i * 2).read();
     let start = (0..5usize).find(|&i| slot_state(i) == 5).unwrap_or(0);
     let loaded = (start..5usize).find(|&i| slot_state(i) == 3);
@@ -4280,7 +4284,7 @@ impl AeScriptAudioEntity {
         // the original's `CAESound` local (entry ESP - 0x80) is uninitialised: its stack residue (`peek`)
         let mut buf = crate::port3_lead::stack_local::<0x1D>(0x4EC270, -0x80);
         let sound = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
-        wr::<u32>(sound.into(), 8, 0);
+        sound.physical_entity().clear();
         let sl = slot as u8;
         let play = sl < 4 && {
             let rec = self.ptr().byte_add(isize::from(sl) * 32);
@@ -4381,7 +4385,8 @@ pub fn hw_get_num_available_channels(this: GPtr<u8>) -> u16 {
 /// (+0x42), offset (+0x28) and, for whole banks, size (+0x2C), status 1 (+0x38); the tail index is re-read
 /// before every store as the bytes do; then count +0x666 += 1 and tail = (tail + 1) % 50.
 fn mp3_queue_request(this: GPtr<u8>, bank: u32, slot: u32, sound: u16, lookup: u32, with_size: bool) {
-    let q = || isize::from(rd::<i16>(this, 0x668)) * 32;
+    let audio_engine = AudioEngine::from(this);
+    let q = || isize::from(audio_engine.collision_ae().collision_sound_id_history().at(152).read()) * 32;
     let lk = g::<u8>(lookup as usize);
     wr::<u16>(this, q() + 0x3C, bank as u16);
     wr::<u16>(this, q() + 0x3E, slot as u16);
@@ -4394,9 +4399,9 @@ fn mp3_queue_request(this: GPtr<u8>, bank: u32, slot: u32, sound: u16, lookup: u
         wr::<u32>(this, q() + 0x2C, rd::<u32>(lk, 8));
     }
     wr::<u32>(this, q() + 0x38, 1);
-    let tail = i32::from(rd::<i16>(this, 0x668));
-    wr::<u16>(this, 0x666, rd::<u16>(this, 0x666).wrapping_add(1));
-    wr::<u16>(this, 0x668, ((tail + 1) % 50) as u16);
+    let tail = i32::from(audio_engine.collision_ae().collision_sound_id_history().at(152).read());
+    audio_engine.collision_ae().collision_sound_id_history().at(151).write(((audio_engine.collision_ae().collision_sound_id_history().at(151).read() as u16).wrapping_add(1)) as i16);
+    audio_engine.collision_ae().collision_sound_id_history().at(152).write((((tail + 1) % 50) as u16) as i16);
 }
 
 #[hook]
@@ -4515,7 +4520,7 @@ impl AeMp3BankLoader {
         let base3 = self.bank_slots().get();
         rd::<u32>(base3.into(), entry + 0x14)
             .wrapping_add(rd::<u32>(base3.into(), rec_off))
-            .wrapping_add(rd::<u32>(self.into(), 0x1C))
+            .wrapping_add(self.buffer().bits().read())
     }
 }
 
@@ -4593,6 +4598,7 @@ impl AeBankLoader {
 /// Not hooked: its only caller (`CAEMP3BankLoader::Initialise`, 0x4E08F0) calls `LoadBankSlotFile` next
 /// without reloading ECX, relying on this function leaving ECX = `this`.
 pub fn mp3_reset_requests(this: GPtr<u8>) {
+    let audio_engine = AudioEngine::from(this);
     for i in 0..50isize {
         let r = 0x3E + i * 32;
         wr::<u16>(this, r - 2, 0xFFFF);
@@ -4601,9 +4607,9 @@ pub fn mp3_reset_requests(this: GPtr<u8>) {
         wr::<u32>(this, r - 0x1A, 0);
         wr::<u32>(this, r - 6, 0);
     }
-    wr::<u16>(this, 0x664, 0);
-    wr::<u16>(this, 0x666, 0);
-    wr::<u16>(this, 0x668, 0);
+    audio_engine.collision_ae().collision_sound_id_history().at(150).write(0);
+    audio_engine.collision_ae().collision_sound_id_history().at(151).write(0);
+    audio_engine.collision_ae().collision_sound_id_history().at(152).write(0);
 }
 
 #[hook]
@@ -4712,7 +4718,7 @@ impl AeSoundManager {
     /// pointers.
     #[hook(addr = 0x4EFAA0, conv = thiscall, name = "CAESoundManager::Terminate", expect = "56 8B F1 8B 86 F4 87 00 00")]
     pub fn terminate(self) {
-        let arr = rd::<u32>(self.into(), 0x87F4);
+        let arr = self.physically_playing_sound_list().bits().read();
         if arr != 0 {
             let block = arr.wrapping_sub(4);
             let count = g::<u32>(block as usize).read();
@@ -4721,9 +4727,9 @@ impl AeSoundManager {
         }
         crt_free(self.channel_position().read());
         crt_free(self.prioritised_sound_list().read());
-        wr::<u32>(self.into(), 0x87F4, 0);
-        wr::<u32>(self.into(), 0x87F8, 0);
-        wr::<u32>(self.into(), 0x87FC, 0);
+        self.physically_playing_sound_list().clear();
+        self.channel_position().clear();
+        self.prioritised_sound_list().clear();
     }
 }
 
@@ -4801,23 +4807,23 @@ impl AudioEngine {
     /// original's SEH frame (unwind state) is not modelled. Returns `this`.
     #[hook(addr = 0x507670, conv = thiscall, name = "CAudioEngine::Constructor", expect = "6A FF 68 5A C6 83 00")]
     pub fn constructor(self) -> u32 {
-        wr::<u32>(self.into(), 0xC4, 0);
+        self.frontend_ae().temp_sound().physical_entity().clear();
         self.frontend_ae().vtable().write(0x862E54);
-        wr::<u32>(self.into(), 0x160, 0);
+        self.frontend_ae().obj_retune().temp_sound().physical_entity().clear();
         self.frontend_ae().obj_retune().is_in_use().write(0);
         self.frontend_ae().obj_retune().sounds().at(0).write(None);
         self.frontend_ae().obj_retune().sounds().at(1).write(None);
         self.frontend_ae().obj_retune().vtable().write(0x85F438);
-        wr::<u32>(self.into(), 0x208, 0);
+        self.frontend_ae().obj_retune_paused().temp_sound().physical_entity().clear();
         self.frontend_ae().obj_retune_paused().vtable().write(0x85F438);
         self.frontend_ae().obj_retune_paused().is_in_use().write(0);
         self.frontend_ae().obj_retune_paused().sounds().at(0).write(None);
         self.frontend_ae().obj_retune_paused().sounds().at(1).write(None);
         self.script_ae().constructor();
-        wr::<u32>(self.into(), 0x4CC, 0);
+        self.collision_ae().temp_sound().physical_entity().clear();
         self.collision_ae().vtable().write(0x862E64);
         self.pedless_speech_ae().constructor();
-        wr::<u32>(self.into(), 0x1F60, 0);
+        self.door_ae().temp_sound().physical_entity().clear();
         self.door_ae().time().write(0);
         self.door_ae().moving_door_time().write(0);
         self.door_ae().field84().write(0);
@@ -4885,7 +4891,7 @@ impl AudioEngine {
         self.collision_ae().initialise_post_loading();
         let mem = GPtr::<u8>::addr(crt_operator_new(0xA8)) as u32;
         let weapon = if mem != 0 { global_weapon_ctor(mem) } else { 0 };
-        wr::<u32>(self.into(), 0x1E34, weapon);
+        self.global_weapon_ae().bits().write(weapon);
         weapon_initialise(GPtr::from_addr(weapon as usize));
         let hw = audio_hardware();
         while !POST_LOADING_BANKS

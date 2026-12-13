@@ -260,7 +260,7 @@ pub fn garage_is_entity_entirely_outside(this: Garage, e: GPtr<u8>, margin: f32)
     }
     let mut i: i16 = 0;
     while i < rd::<i16>(cd, 0) {
-        if rd::<u32>(e, 0x14) == 0 {
+        if !entity.matrix().is_some() {
             allocate_matrix(e.into());
             simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(entity.matrix().read()));
         }
@@ -334,7 +334,7 @@ pub fn replay_store_ped_update(ped: GPtr<u8>, idx: i32) {
     if ped.addr() == find_player_ped(-1).addr() && g::<u8>(0xB6EC20).read() != 0 {
         wr::<u8>(b, 0x31, rd::<u8>(b, 0x31) & 0xFE);
     }
-    let veh = rd::<u32>(ped, 0x58C);
+    let veh = ped_view.vehicle().bits().read();
     if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) && veh != 0 {
         let pool = g::<GPtr<u8>>(0xB74494).read();
         let i = (veh.wrapping_sub(rd::<u32>(pool, 0)) as i32) / 0xA18;

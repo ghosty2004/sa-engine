@@ -365,7 +365,7 @@ fn abandoned_fake_physics(this: GPtr<u8>, st_now: u8, skip: &mut bool) {
     let automobile = Automobile::from(this);
     let one = 0x3F80_0000u32;
     // Lbd: idle
-    let idle = !automobile.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) && !any_nonzero3(this, 0x44) && rd::<u32>(this, 0x7F0) != one;
+    let idle = !automobile.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) && !any_nonzero3(this, 0x44) && automobile.wheels_suspension_compression_prev().at(3).bits().read() != one;
     let damaged_by = |kind: u8| {
         if le(ld(this, 0xD8), X87::zero()) {
             return false;
@@ -712,7 +712,7 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     let rear_steer = if f & 0x20 != 0 {
         ld(this, 0x494).fchs().to_f32().to_bits()
     } else if f & 0x40 != 0 {
-        rd::<u32>(this, 0x498)
+        automobile.f2nd_steer_angle().bits().read()
     } else {
         0xC479_C000
     };
@@ -1055,7 +1055,7 @@ fn tow_links(this: GPtr<u8>) {
     }
     if Vehicle::from(trailer).info().status().get() != 0xa {
         clean_up_old_reference(trailer.into(), this.byte_add(0x4C8));
-        wr::<u32>(this, 0x4C8, 0);
+        automobile.vehicle_being_towed().clear();
     } else if GPtr::<u8>::from(Vehicle::from(trailer).towing_vehicle().read()) == this {
         remove_from_moving_list(this);
         add_to_moving_list(this);
@@ -1111,10 +1111,10 @@ fn rest_checks(this: GPtr<u8>, skip: bool) {
         automobile.fake_physics().write(0);
         return;
     }
-    wr::<u32>(this, 0x44, 0);
-    wr::<u32>(this, 0x48, 0);
-    wr::<u32>(this, 0x4C, 0);
-    wr::<u32>(this, 0x58, 0);
+    automobile.move_speed().x().write(0.0);
+    automobile.move_speed().y().write(0.0);
+    automobile.move_speed().z().write(0.0);
+    automobile.turn_speed().z().write(0.0);
 }
 
 pub const HOOKS: &[HookReg] = &[HOOK_AUTOMOBILE_PROCESS_CONTROL];

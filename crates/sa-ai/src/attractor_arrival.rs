@@ -37,6 +37,7 @@ orig! {
 use sa_core::field::ptr_of as pa;
 use crate::views::PedAttractorManager;
 use sa_core::view::View;
+use crate::views::PedAttractor;
 
 fn count4(a: GPtr<u8>, first: isize) -> i32 {
     let f = rd::<u32>(a, first);
@@ -64,6 +65,7 @@ pub fn get_queue_slot(this: GPtr<u8>, ped: GPtr<u8>) -> i32 {
        route = "L2", hazards = "heap-writes,uninit-locals,stack-residue,ax-al-return",
        recs = "grove-walk", note = "the original pushes the ped from its own argument slot")]
 pub fn broadcast_arrival(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
+    let ped_attractor = PedAttractor::from(this);
     let (mut p, end) = (rd::<u32>(this, 0x20), rd::<u32>(this, 0x24));
     let mut queued = false;
     while p != end {
@@ -94,7 +96,7 @@ pub fn broadcast_arrival(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             compute_attract_pos_v(this, n, pa(&mut pos));
             let mut heading = [0u32; 1];
             compute_attract_heading_v(this, n, pa(&mut heading));
-            let time = rd::<u32>(this, 0x44);
+            let time = ped_attractor.achieve_queue_time().bits().read();
             let t = task_new(0x2C);
             let go = if t.is_null() {
                 GPtr::NULL

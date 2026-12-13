@@ -393,7 +393,7 @@ fn sniper(cam: usize) {
     let p0 = g::<GPtr<u8>>(PLAYERS).read();
     let veh = Vehicle::from(rd::<GPtr<u8>>(p0, 0x58c));
     let mut ped = Ped::from(g::<GPtr<u8>>(PLAYERS + 0x190).read());
-    if !veh.is_null() && rd::<u32>(veh.into(), 0x460) != p0.addr() as u32 {
+    if !veh.is_null() && veh.driver().bits().read() != p0.addr() as u32 {
         ped = p0.into();
     }
     if !ped.is_null() {

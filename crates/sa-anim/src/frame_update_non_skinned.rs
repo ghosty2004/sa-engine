@@ -14,6 +14,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
 use crate::common::*;
+use crate::views::AnimBlendSequenceFlags;
+use crate::views::AnimBlendSequence;
 
 /// `gpAnimBlendClump`
 const ANIM_BLEND_CLUMP: usize = 0xB4EA0C;
@@ -113,8 +115,8 @@ fn non_skinned_body(fd: AnimBlendFrameData, data: GPtr<u8>, compressed: bool) {
                     node_update(node.ptr(), tp, qp, w);
                 }
                 let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
-                let seq = node.seq().get().ptr();
-                if (rd::<u8>(seq, 4) >> 1) & 1 != 0 {
+                let seq = node.seq().get();
+                if seq.flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) {
                     for (s, v) in tsum.iter_mut().zip(t) {
                         *s = x(v).fadd_m(*s).to_f32();
                     }
@@ -228,7 +230,7 @@ pub fn frame_update_non_skinned_with_velocity(data: GPtr<u8>, fd: AnimBlendFrame
     while rd::<u32>(p, 0) != 0 {
         let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
         let seq = node.seq().get().ptr();
-        if !seq.is_null() && (rd::<u8>(seq, 4) >> 1) & 1 != 0 {
+        if !seq.is_null() && AnimBlendSequence::from(seq).flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION) {
             let fl = rd::<u16>(node.blend_assoc().get().ptr(), 0x2E);
             if (fl >> 13) & 1 == 0 && (fl >> 6) & 1 != 0 {
                 let w = x(one()).fsub_m(partial).to_f32();
@@ -349,7 +351,7 @@ fn non_skinned_velocity_3d(data: GPtr<u8>, fd: AnimBlendFrameData, compressed: b
         let node = AnimBlendNode::from(rd::<GPtr<u8>>(p, 0));
         let seq = node.seq().get().ptr();
         if !seq.is_null()
-            && (rd::<u8>(seq, 4) >> 1) & 1 != 0
+            && AnimBlendSequence::from(seq).flags_4().byte_intersects(AnimBlendSequenceFlags::HAS_TRANSLATION)
             && (rd::<u8>(node.blend_assoc().get().ptr(), 0x2E) >> 6) & 1 != 0
         {
             let w = x(one()).fsub_m(partial).to_f32();

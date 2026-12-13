@@ -167,12 +167,12 @@ impl TaskComplexGoPickUpEntity {
         task_complex_ctor(self.ptr().addr() as u32);
         self.entity().write(entity.into());
         self.vtable().write(0x870B98);
-        wr::<u32>(self.ptr(), 0x10, 0xC479_C000);
-        wr::<u32>(self.ptr(), 0x14, 0);
-        wr::<u32>(self.ptr(), 0x18, 0);
-        wr::<u32>(self.ptr(), 0x1C, 0xC479_C000);
-        wr::<u32>(self.ptr(), 0x20, 0);
-        wr::<u32>(self.ptr(), 0x24, 0);
+        self.position().x().write(-999.0);
+        self.position().y().write(0.0);
+        self.position().z().write(0.0);
+        self.pickup_position().x().write(-999.0);
+        self.pickup_position().y().write(0.0);
+        self.pickup_position().z().write(0.0);
         self.anim_group_id().write(anim_group as i32);
         if !entity.is_null() {
             entity_register_reference(entity.into(), self.entity().ptr());

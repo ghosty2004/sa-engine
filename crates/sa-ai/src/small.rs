@@ -106,7 +106,7 @@ impl EventScriptCommand {
         self.valid().write_raw(0);
         self.primary_task_index().write(index as i32);
         self.vtable().write(0x85B378);
-        wr::<u32>(self.ptr(), 0x10, task);
+        self.task().bits().write(task);
         self.affects_dead_peds().write_raw(dead);
         self.into()
     }
@@ -274,9 +274,9 @@ impl PedScriptedTaskRecordData {
     #[hook(addr = 0x608330, conv = thiscall, name = "CPedScriptedTaskRecordData::Constructor", expect = "8B C1 33 C9 C7 00 FF FF FF FF")]
     pub fn constructor(self) -> GPtr<u8> {
         self.opcode().write(-1);
-        wr::<u32>(self.ptr(), 4, 0);
-        wr::<u32>(self.ptr(), 8, 0);
-        wr::<u32>(self.ptr(), 0xC, 0);
+        self.event().clear();
+        self.task().clear();
+        self.ped().clear();
         self.status().write(3);
         self.into()
     }
@@ -291,9 +291,9 @@ pub fn record_data_flush(this: GPtr<u8>) {
     if !p.is_null() {
         entity_clean_up_old_reference(p.into(), this.byte_add(0xC));
     }
-    wr::<u32>(this, 0xC, 0);
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 8, 0);
+    ped_scripted_task_record_data.ped().clear();
+    ped_scripted_task_record_data.event().clear();
+    ped_scripted_task_record_data.task().clear();
     ped_scripted_task_record_data.status().write(3);
     ped_scripted_task_record_data.opcode().write(-1);
 }
@@ -309,23 +309,23 @@ impl PedScriptedTaskRecordData {
         if !p.is_null() {
             entity_clean_up_old_reference(p.into(), self.ptr().byte_add(0xC));
         }
-        wr::<u32>(self.ptr(), 4, 0);
-        wr::<u32>(self.ptr(), 8, 0);
+        self.event().clear();
+        self.task().clear();
         self.status().write(3);
         self.opcode().write(-1);
         self.ped().write(ped.into());
         entity_register_reference(ped.into(), self.ptr().byte_add(0xC));
-        wr::<u32>(self.ptr(), 8, 0);
+        self.task().clear();
         self.status().write(0);
         self.opcode().write(opcode);
-        wr::<u32>(self.ptr(), 4, ev);
+        self.event().bits().write(ev);
     }
 
     /// `CPedScriptedTaskRecordData::AssociateWithTask(CTask*)` (0x608520, `ret 4`): +4 = 0, +8 = task, +0x10 = 1.
     #[hook(addr = 0x608520, conv = thiscall, name = "CPedScriptedTaskRecordData::AssociateWithTask", expect = "8B 44 24 04 C7 41 04 00 00 00 00")]
     pub fn associate_with_task(self, task: u32) {
-        wr::<u32>(self.ptr(), 4, 0);
-        wr::<u32>(self.ptr(), 8, task);
+        self.event().clear();
+        self.task().bits().write(task);
         self.status().write(1);
     }
 }

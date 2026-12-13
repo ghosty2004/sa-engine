@@ -160,9 +160,10 @@ fn amb_step_toward(this: GPtr<u8>, off: isize, target: f32, delta: f32) {
 
 /// The fade-out step (0x4D74DB / 0x4D73B7): volume (+0x18) above -40 dB: `-= 0.4f`, else `StopAmbienceTrack`.
 fn amb_fade_out(this: GPtr<u8>) {
-    let cur = rd::<f32>(this, 0x18);
+    let ae_ambience_track_manager = AeAmbienceTrackManager::from(this);
+    let cur = ae_ambience_track_manager.volume().read();
     if x(cur).fcom(x(-40.0)) == sa_math::x87::Cmp::Greater {
-        wr::<f32>(this, 0x18, x(cur).fsub_m(0.4).to_f32());
+        ae_ambience_track_manager.volume().write(x(cur).fsub_m(0.4).to_f32());
     } else {
         AeAmbienceTrackManager::from(this).stop_ambience_track();
     }
@@ -1123,7 +1124,7 @@ impl AePedSpeechAudioEntity {
     /// touches.
     #[hook(addr = 0x4E4F10, conv = thiscall, name = "CAEPedSpeechAudioEntity::Constructor", expect = "8B C1 33 C9 89 48 10", preserve = "edx")]
     pub fn constructor(self) -> GPtr<u8> {
-        wr::<u32>(self.into(), 0x10, 0);
+        self.temp_sound().physical_entity().clear();
         self.is_initialized().write(false);
         self.ped_audio_type().write(0);
         self.is_playing_speech().write(false);
@@ -1249,10 +1250,10 @@ impl AeBankLoader {
     #[hook(addr = 0x4DFB20, conv = thiscall, name = "CAEBankLoader::Deconstructor", expect = "56 8B F1 8A 46 14 84 C0")]
     pub fn deconstructor(self) {
         if self.is_initialised().read() {
-            crt_delete(GPtr::from_addr(rd::<u32>(self.into(), 0) as usize));
-            file_close(GPtr::from_addr(rd::<u32>(self.into(), 0x1C) as usize));
-            crt_delete(GPtr::from_addr(rd::<u32>(self.into(), 4) as usize));
-            crt_delete(GPtr::from_addr(rd::<u32>(self.into(), 0x20) as usize));
+            crt_delete(GPtr::from_addr(self.bank_slots().bits().read() as usize));
+            file_close(GPtr::from_addr(self.buffer().bits().read() as usize));
+            crt_delete(GPtr::from_addr(self.bank_lkups().bits().read() as usize));
+            crt_delete(GPtr::from_addr(self.stream_handles().bits().read() as usize));
         }
     }
 }

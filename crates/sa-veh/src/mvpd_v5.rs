@@ -51,25 +51,27 @@ orig! {
 use sa_math::fpu::lt;
 
 use sa_math::fpu::gt;
+use crate::views::AutomobileFlags;
 
 fn all_extended(this: GPtr<u8>) -> bool {
     (0..4).all(|k| !x(rd::<f32>(this, 0x7D4 + 4 * k)).fcom(x(ONE.get())).test_parity(0x44))
 }
 
 fn occupant(this: GPtr<u8>, ped: Ped, is_driver: bool) {
+    let automobile = Automobile::from(this);
     ped.physical_flags().write(PhysicalFlags::from_bits_retain(ped.physical_flags().read().bits() | 0x800_0000));
-    if ped_is_player(ped.into()) == 0 && rd::<u8>(this, 0x868) & 4 != 0 {
+    if ped_is_player(ped.into()) == 0 && automobile.automobile_flags().read().contains(AutomobileFlags::WATER_TIGHT) {
         return;
     }
     let group = |p: GPtr<u8>| rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68);
     if rd::<u32>(this, 0x594) == 2 && all_extended(this) {
         let mut v = CVector::new(
-            f32_of(x(rd::<f32>(this, 0x44)).fchs()),
-            f32_of(x(rd::<f32>(this, 0x48)).fchs()),
-            f32_of(x(rd::<f32>(this, 0x4C)).fchs()),
+            f32_of(x(automobile.move_speed().x().read()).fchs()),
+            f32_of(x(automobile.move_speed().y().read()).fchs()),
+            f32_of(x(automobile.move_speed().z().read()).fchs()),
         );
         normalise(GPtr::<sa_math::vector::CVector>::cast::<[f32;3]>(GPtr::from_raw(&mut v)));
-        let f = f32_of(X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(this.byte_add(0x44)))).fmul_m(rd::<f32>(this, 0x8C)));
+        let f = f32_of(X87::from_f64_exact(vector_magnitude(GPtr::<u8>::cast::<u32>(this.byte_add(0x44)))).fmul_m(automobile.mass().read()));
         let mut ev = [0u32; 0x20];
         let evp = GPtr::from_raw(ev.as_mut_ptr()).cast::<u8>();
         kob_ctor(evp, this, this.byte_add(0x44), GPtr::from_raw(&mut v).cast(), f.to_bits(), f32::from_bits(0), 0x35, 0, 0, GPtr::NULL, 0, 0);
@@ -78,7 +80,7 @@ fn occupant(this: GPtr<u8>, ped: Ped, is_driver: bool) {
             player_handle_breath(ped.into(), 1, 0x3F80_0000);
         }
         if is_driver {
-            wr::<u8>(this, 0x428, rd::<u8>(this, 0x428) & 0xEF);
+            automobile.vehicle_flags().byte_remove(VehicleFlags::ENGINE_ON);
         }
         kob_dtor(evp);
         return;
@@ -114,8 +116,9 @@ pub(crate) fn ped_damage_event(src: GPtr<u8>, ped: GPtr<u8>, damage: u32, weapon
 }
 
 fn clear_in_water(this: GPtr<u8>) {
-    wr::<u32>(this, 0x40, rd::<u32>(this, 0x40) & 0xFFFF_FEFF);
-    wr::<u8>(this, 0x42B, rd::<u8>(this, 0x42B) & 0xBF);
+    let automobile = Automobile::from(this);
+    automobile.physical_flags().update(|f| f - PhysicalFlags::SUBMERGED_IN_WATER);
+    automobile.vehicle_flags().byte_remove(VehicleFlags::IS_DROWNING);
 }
 
 #[hook]
@@ -399,7 +402,7 @@ impl Bike {
                 wr::<u8>(self.ptr(), 0x428, hb);
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
-                let occupied = rd::<u32>(self.ptr(), 0x460) != 0 || rd::<u32>(self.ptr(), 0x464) != 0 || self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED);
+                let occupied = self.driver().bits().read() != 0 || self.passengers().at(0).bits().read() != 0 || self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED);
                 if occupied && !self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
                     add2();
                 }

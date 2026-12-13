@@ -94,7 +94,7 @@ pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GP
             }
         }
     }
-    if rd::<u32>(veh, 0x490) != 0 {
+    if vehicle.fire().bits().read() != 0 {
         return 1;
     }
     if Pad::from(pad).disable_player_controls().read().bits() != 0 {

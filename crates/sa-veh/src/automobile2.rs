@@ -63,11 +63,12 @@ fn x87_floor(v: X87) -> X87 {
 }
 
 fn forward_speed(v: GPtr<u8>) -> f32 {
-    let fwd = rd::<GPtr<u8>>(v, 0x14).byte_add(0x10);
-    let s = x(rd::<f32>(v, 0x4C))
+    let automobile = Automobile::from(v);
+    let fwd = GPtr::<u8>::from(automobile.matrix().read()).byte_add(0x10);
+    let s = x(automobile.move_speed().z().read())
         .fmul_m(rd::<f32>(fwd, 8))
-        .fadd(x(rd::<f32>(v, 0x48)).fmul_m(rd::<f32>(fwd, 4)))
-        .fadd(x(rd::<f32>(v, 0x44)).fmul_m(rd::<f32>(fwd, 0)));
+        .fadd(x(automobile.move_speed().y().read()).fmul_m(rd::<f32>(fwd, 4)))
+        .fadd(x(automobile.move_speed().x().read()).fmul_m(rd::<f32>(fwd, 0)));
     f32::from_bits(f32_of(s).to_bits() & 0x7FFF_FFFF)
 }
 

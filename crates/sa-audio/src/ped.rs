@@ -78,7 +78,7 @@ impl AePedAudioEntity {
     #[hook(addr = 0x4E0E80, conv = thiscall, name = "CAEPedAudioEntity::Initialise", expect = "8B 44 24 04 BA 00 00 C8 C2")]
     pub fn initialise(self, ped: u32) {
         const MINUS_100: u32 = 0xC2C8_0000;
-        wr::<u32>(self.into(), 0x94, ped);
+        self.ped().bits().write(ped);
         self.sfx_id().write(0);
         self.last_swim_wake_trigger_time_ms().write(0);
         self.jet_pack_playing().write(false);
@@ -141,7 +141,7 @@ impl AePedWeaponAudioEntity {
         if !self.initialised().read() {
             return;
         }
-        let ped = rd::<u32>(self.into(), 0xA4);
+        let ped = self.ped().bits().read();
         if ped == 0 {
             return;
         }
@@ -312,7 +312,7 @@ impl AePedSpeechAudioEntity {
                 }
             }
             if st == 2 && sl.start_playback_time().read() <= TIME_MS.get() {
-                let owner = rd::<u32>(sl.into(), 4);
+                let owner = sl.audio_entity().bits().read();
                 if owner == 0 {
                     sl.status().write(0);
                     continue;
@@ -483,9 +483,9 @@ impl AePedAudioEntity {
         use sa_math::fpu::x;
         use sa_math::x87::X87;
         if !self.jet_pack_playing().read()
-            || rd::<u32>(self.into(), 0xA0) == 0
-            || rd::<u32>(self.into(), 0x9C) == 0
-            || rd::<u32>(self.into(), 0xA4) == 0
+            || self.jet_pack_sound1().bits().read() == 0
+            || self.jet_pack_sound0().bits().read() == 0
+            || !self.jet_pack_sound2().is_some()
         {
             return;
         }

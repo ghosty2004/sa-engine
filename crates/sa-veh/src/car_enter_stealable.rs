@@ -76,7 +76,7 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
     if !group.is_null() && group_is_anyone_using_car_c(group, veh) != 0 {
         return 0;
     }
-    if rd::<u32>(veh, 0x490) != 0 {
+    if vehicle_view.fire().bits().read() != 0 {
         return 0;
     }
     if x(vehicle_view.health().read()).fcom(x(600.0)).test_any(0x41) {

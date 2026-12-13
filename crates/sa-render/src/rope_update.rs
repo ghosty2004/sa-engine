@@ -335,27 +335,28 @@ fn segments(rope: GPtr<u8>, fr: &mut Frame, ts: f32) {
 /// a positive delta that keeps the factor below 0.9 (raising) / above 0.01 (lowering) reports mission audio event
 /// 0x68 for the holder; the factor changes by delta.
 fn crane_key(rope: GPtr<u8>, fr: &mut Frame, ts: f32, stick_off: isize, raise: bool) {
+    let rope_view = Rope::from(rope);
     fr.setd(0x34, ts.to_bits());
     let pad = pad_get(0);
     fr.setd(0x30, i32::from(rd::<i16>(pad, stick_off)) as u32);
-    let ty = rd::<u8>(rope, 0x325);
+    let ty = rope_view.kind().read();
     fr.setf(0x10, xi(fr.d(0x30) as i32).fmul_m(fr.f(0x34)).fmul_m(rdata::ONE_HUNDRED_THOUSANDTH.get()));
     if matches!(ty, 4..=7) && !fr.x(0x10).fcom(x(c(0x858B50))).test_any(0x41) {
         let fire = if raise {
-            !fr.x(0x10).fadd_m(rd::<f32>(rope, 0x31C)).fcom(x(rdata::NINE_TENTHS.get())).test_parity(0x05)
+            !fr.x(0x10).fadd_m(rope_view.segment_length().read()).fcom(x(rdata::NINE_TENTHS.get())).test_parity(0x05)
         } else {
-            !x(rd::<f32>(rope, 0x31C)).fsub_m(fr.f(0x10)).fcom(x(rdata::ONE_HUNDREDTH.get())).test_any(0x41)
+            !x(rope_view.segment_length().read()).fsub_m(fr.f(0x10)).fcom(x(rdata::ONE_HUNDREDTH.get())).test_any(0x41)
         };
         if fire {
-            report_mission_audio_event(AUDIO_ENGINE.ptr().cast(), 0x68, rd::<u32>(rope, 0x310), 0, 0x3F80_0000);
+            report_mission_audio_event(AUDIO_ENGINE.ptr().cast(), 0x68, rope_view.rope_holder().bits().read(), 0, 0x3F80_0000);
         }
     }
     let v = if raise {
-        fr.x(0x10).fadd_m(rd::<f32>(rope, 0x31C))
+        fr.x(0x10).fadd_m(rope_view.segment_length().read())
     } else {
-        x(rd::<f32>(rope, 0x31C)).fsub_m(fr.f(0x10))
+        x(rope_view.segment_length().read()).fsub_m(fr.f(0x10))
     };
-    wr::<f32>(rope, 0x31C, f32_of(v));
+    rope_view.segment_length().write(f32_of(v));
 }
 
 /// The cable length controls (0x55792D .. 0x557BC7) and the clamp of the factor to `[0.01, 0.9]`.
@@ -803,9 +804,9 @@ pub fn rope_update_weight(rope: Rope, px: u32, py: u32, pz: u32, _a5: u32, out: 
     let seg = |k: usize| rope.ptr().byte_add(12 * k as isize);
     let len = || rope.total_length().read();
     let last = [rd::<f32>(seg(n), 0), rd::<f32>(seg(n), 4), rd::<f32>(seg(n), 8)];
-    wr::<u32>(rope.into(), 0x174, px);
-    wr::<u32>(rope.into(), 0x178, py);
-    wr::<u32>(rope.into(), 0x17C, pz);
+    rope.segments().at(31).x().bits().write(px);
+    rope.segments().at(31).y().bits().write(py);
+    rope.segments().at(31).z().bits().write(pz);
     let free = xi(31 - n as i32).fmul_m(len());
     let mut d = [
         f32_of(x(f32::from_bits(px)).fsub_m(last[0])),

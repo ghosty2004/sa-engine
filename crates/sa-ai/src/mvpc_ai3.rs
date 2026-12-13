@@ -92,7 +92,7 @@ impl TaskComplexWalkRoundCar {
 pub fn car_drive_ctor(this: GPtr<u8>, veh: GPtr<u8>, speed: u32, model: u32, style: u32) -> GPtr<u8> {
     let task_complex_car_drive = TaskComplexCarDrive::from(this);
     task_complex_ctor(GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-    wr::<u32>(this, 0x10, speed);
+    task_complex_car_drive.cruise_speed().bits().write(speed);
     task_complex_car_drive.desired_car_model().write(model as i32);
     task_complex_car_drive.vtable().write(0x86E934);
     task_complex_car_drive.veh().set_raw(veh);
@@ -352,8 +352,8 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: Ped, bop: u32, dist: 
                 task_simple_car_drive.head_bopping_direction().write(axes);
                 let amp = random_float_in_range(f32::from_bits(0x4040_0000), f32::from_bits(0x4100_0000)).to_f64();
                 task_simple_car_drive.random_head_bopping_multiplier().write(f32_of(X87::from_f64_exact(amp)));
-                wr::<u32>(this, 0x44, 0);
-                wr::<u32>(this, 0x3C, 0);
+                task_simple_car_drive.head_bopping_factor().write(0.0);
+                task_simple_car_drive.head_bopping_orientation().write(0.0);
             }
         } else {
             s = f32_of(x(task_simple_car_drive.bopping_progress().read()).fmul_m(rdata::PI.get()).fsin());
@@ -373,7 +373,7 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: Ped, bop: u32, dist: 
             task_simple_car_drive.head_bopping_factor().write(f32_of(x(task_simple_car_drive.head_bopping_factor().read()).fadd_m(step)));
         }
         if !x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(one)).test_any(0x41) {
-            wr::<u32>(this, 0x44, 0x3F80_0000);
+            task_simple_car_drive.head_bopping_factor().write(1.0);
         }
         x(s).fsub_m(task_simple_car_drive.head_bopping_orientation().read()).fmul_m(task_simple_car_drive.head_bopping_factor().read())
     } else {
@@ -381,7 +381,7 @@ pub fn car_drive_process_head_bopping(this: GPtr<u8>, ped: Ped, bop: u32, dist: 
             task_simple_car_drive.head_bopping_factor().write(f32_of(x(task_simple_car_drive.head_bopping_factor().read()).fsub_m(step)));
         }
         if !x(task_simple_car_drive.head_bopping_factor().read()).fcom(x(zero)).test_parity(5) {
-            wr::<u32>(this, 0x44, 0);
+            task_simple_car_drive.head_bopping_factor().write(0.0);
         }
         x(s).fsub_m(task_simple_car_drive.head_bopping_orientation().read()).fmul(x(one).fsub_m(task_simple_car_drive.head_bopping_factor().read()))
     };

@@ -123,7 +123,7 @@ impl StaticShadow {
             }
             wr(last, 0x54, old);
         }
-        wr::<u32>(self.into(), 4, 0);
+        self.poly_bunch().clear();
         self.id().write(0);
     }
 }

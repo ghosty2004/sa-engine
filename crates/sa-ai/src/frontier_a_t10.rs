@@ -19,6 +19,9 @@ use crate::views::TaskSimpleHoldEntity;
 use sa_core::view::View;
 use sa_world::views::Ped;
 use crate::views::TaskInteriorSitAtDesk;
+use sa_core::views::EntityFlags;
+use sa_core::views::Entity;
+use sa_anim::views::AnimBlendAssociation;
 
 orig! {
     /// `CTaskInteriorSitAtDesk::StartRandomLoopAnim(CPed*, float blendDelta)` (0x677780, `ret 8`)
@@ -52,7 +55,7 @@ impl TaskInteriorSitAtDesk {
            note = "the original stores floats over its own ped argument slot; AL result")]
     pub fn process_ped(self, ped: Ped) -> u8 {
         let anim = self.anim().get().ptr();
-        let cur = if anim.is_null() { -1 } else { i32::from(rd::<i16>(anim, 0x2C)) };
+        let cur = if anim.is_null() { -1 } else { i32::from(AnimBlendAssociation::from(anim).anim_id().read()) };
         ped_set_move_state(ped.ptr(), 1);
         if self.task_finished().read() && clump_get_association(ped.rw_object().read(), 0x149).is_null() {
             let h = x(ped.current_rotation().read()).fadd_m(PI).to_f32();
@@ -72,7 +75,7 @@ impl TaskInteriorSitAtDesk {
                 return 1;
             }
             if cur == 0x148 {
-                wr::<u32>(self.anim().get().ptr(), 0x1C, 0xC100_0000);
+                self.anim().get().blend_delta().write(-8.0);
             } else if (0x14A..=0x150).contains(&cur) {
                 if !self.update_ped_pos().read() {
                     interior_blend_group(self.ptr(), ped.ptr(), 0x55, 0x149, 1000.0, SIT_AT_DESK_FINISH_CB, true);
@@ -80,7 +83,7 @@ impl TaskInteriorSitAtDesk {
                     return 0;
                 }
             } else if cur == 0x149 {
-                wr::<u32>(self.anim().get().ptr(), 0x24, 0x4000_0000);
+                self.anim().get().speed().write(2.0);
             }
         }
         if self.anim().get().ptr().is_null() {
@@ -123,7 +126,7 @@ impl TaskInteriorSitAtDesk {
             self.update_ped_pos().write(false);
         }
         if self.task_timer().started().read() && task_timer_is_out_of_time(self.task_timer().ptr()) != 0 {
-            if rd::<i16>(self.anim().get().ptr(), 0x2C) != 0x149 {
+            if self.anim().get().anim_id().read() != 0x149 {
                 interior_blend_group(self.ptr(), ped.ptr(), 0x55, 0x149, 1000.0, SIT_AT_DESK_FINISH_CB, true);
                 self.update_ped_pos().write(true);
             }
@@ -135,7 +138,7 @@ impl TaskInteriorSitAtDesk {
                 desk_start_random_loop_anim(self.ptr(), ped.ptr(), 4.0);
             }
         }
-        if rd::<i16>(self.anim().get().ptr(), 0x2C) == 0x148 {
+        if self.anim().get().anim_id().read() == 0x148 {
             interior_step_to_info(self.ptr(), ped);
         }
         0
@@ -177,20 +180,20 @@ impl TaskSimpleHoldEntity {
         self.disallow_dropping_on_anim_end().write(false);
         self.anim_blend_association().write(None);
         if !off.is_null() {
-            wr::<u32>(self.ptr(), 0xC, off.read());
-            wr::<u32>(self.ptr(), 0x10, off.wrapping_index(1).read());
-            wr::<u32>(self.ptr(), 0x14, off.wrapping_index(2).read());
+            self.position().x().bits().write(off.read());
+            self.position().y().bits().write(off.wrapping_index(1).read());
+            self.position().z().bits().write(off.wrapping_index(2).read());
         }
         let e = self.entity_to_hold().get().ptr();
         if !e.is_null() {
-            wr::<u32>(e, 0x1C, rd::<u32>(e, 0x1C) | 0x400);
+            Entity::from(e).flags().write(EntityFlags::from_bits_retain(Entity::from(e).flags().read().bits() | 0x400));
             entity_register_reference(self.entity_to_hold().get().ptr().into(), self.entity_to_hold().ptr());
         }
         self.flags().write(anim_flags as i32);
         let block = get_animation_block(block_name);
         wr(self.ptr(), 0x2C, block);
         wr(self.ptr(), 0x30, anim_get_animation(anim, block));
-        anim_add_block_ref(((rd::<u32>(self.ptr(), 0x2C).wrapping_sub(0xB5_D4A0)) as i32) >> 5);
+        anim_add_block_ref(((self.anim_block().bits().read().wrapping_sub(0xB5_D4A0)) as i32) >> 5);
         self.ptr()
     }
 }

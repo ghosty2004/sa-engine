@@ -103,19 +103,19 @@ pub fn init() -> u8 {
         e.vtable().write(0);
         wr::<u16>(e.into(), 4, 0);
         wr::<u8>(e.into(), 6, 0);
-        wr::<u32>(e.into(), 0xC, 0);
-        wr::<u32>(e.into(), 8, 0);
-        wr::<u32>(e.into(), 0x10, 0);
+        e.placement().posn().z().write(0.0);
+        e.placement().posn().y().write(0.0);
+        e.placement().heading().write(0.0);
         if i == 0 {
-            wr::<u32>(e.into(), 0x18, 0);
+            e.rw_object().clear();
         } else {
-            wr::<u32>(e.into(), 0x18, e.ptr().byte_add(-0x1C).addr() as u32);
+            e.rw_object().bits().write(e.ptr().byte_add(-0x1C).addr() as u32);
             if i == 63 {
-                wr::<u32>(e.into(), 0x14, 0);
+                e.matrix().clear();
                 continue;
             }
         }
-        wr::<u32>(e.into(), 0x14, e.ptr().byte_add(0x1C).addr() as u32);
+        e.matrix().bits().write(e.ptr().byte_add(0x1C).addr() as u32);
     }
     1
 }
@@ -161,14 +161,14 @@ impl StencilShadowObject {
         if !owner.is_null() {
             clean_up_old_reference(owner, self.ptr().cast::<u8>());
         }
-        let buf = rd::<u32>(self.into(), 0x10);
-        wr::<u32>(self.into(), 0, 0);
+        let buf = self.shadow_faces_data().bits().read();
+        self.owner().clear();
         self.type_().write(0);
         self.size_of_shadow_faces_data().write(0);
         self.face_id().write(0);
         if buf != 0 {
             memory_free(GPtr::from_addr(buf as usize));
-            wr::<u32>(self.into(), 0x10, 0);
+            self.shadow_faces_data().clear();
         }
         let prev = self.prev().get();
         if prev.is_null() {
@@ -183,11 +183,11 @@ impl StencilShadowObject {
                 wr::<u32>(prev.into(), 0x14, 0);
             } else {
                 wr::<u32>(next.into(), 0x18, prev.ptr().addr() as u32);
-                wr::<u32>(self.prev().get().into(), 0x14, rd::<u32>(self.into(), 0x14));
+                self.prev().get().next().bits().write(self.next().bits().read());
             }
         }
-        wr::<u32>(self.into(), 0x14, FREE_OBJECTS.get());
-        wr::<u32>(self.into(), 0x18, 0);
+        self.next().bits().write(FREE_OBJECTS.get());
+        self.prev().clear();
         FREE_OBJECTS.set(self.ptr().addr() as u32);
         let next = self.next().get();
         if !next.is_null() {
@@ -226,11 +226,11 @@ pub fn update_hierarchy(from: GPtr<u32>, to: GPtr<u32>, obj: Object) -> u32 {
             wr::<u32>(prev, 0x14, 0);
         } else {
             wr::<u32>(next.into(), 0x18, prev.addr() as u32);
-            wr::<u32>(obj.rw_object().read(), 0x14, rd::<u32>(obj.into(), 0x14));
+            wr::<u32>(obj.rw_object().read(), 0x14, obj.matrix().bits().read());
         }
     }
-    wr::<u32>(obj.into(), 0x14, to.read());
-    wr::<u32>(obj.into(), 0x18, 0);
+    obj.matrix().bits().write(to.read());
+    obj.rw_object().clear();
     to.write(obj.ptr().addr() as u32);
     let next = obj.matrix().get();
     if !next.is_null() {

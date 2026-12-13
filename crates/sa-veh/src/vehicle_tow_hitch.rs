@@ -20,6 +20,7 @@ use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
 use sa_core::bindings::matrix_mul_vec;
 use sa_world::bindings::audio_add_event;
 use crate::bindings::automobile_ctor;
+use sa_core::views::Vector;
 orig! {
     fn monster_truck_setup_suspension_lines(v: GPtr<u8>) = thiscall 0x6C7FB0 => crate::views::MonsterTruck::setup_suspension_lines_port;
     fn trailer_setup_suspension_lines(v: GPtr<u8>) = thiscall 0x6CF1A0 => crate::trailer_susp::trailer_setup_suspension_lines;
@@ -27,9 +28,10 @@ orig! {
 
 /// Transformed by the vehicle's matrix (`CMatrix * CVector` into a temporary, then copied).
 fn hitch(this: Automobile, out: GPtr<u8>, y: f32) {
-    wr::<u32>(out, 0, 0);
-    wr::<f32>(out, 4, y);
-    wr::<f32>(out, 8, x(HALF.get()).fsub_m(this.front_height_above_road().read()).to_f32());
+    let vector = Vector::from(out);
+    vector.x().write(0.0);
+    vector.y().write(y);
+    vector.z().write(x(HALF.get()).fsub_m(this.front_height_above_road().read()).to_f32());
     let mut tmp = [0u32; 3];
     let r = matrix_mul_vec(GPtr::from_raw(&mut tmp as *mut [u32; 3]).cast(), this.matrix().get().ptr(), out);
     for k in 0..3 {
@@ -89,7 +91,7 @@ impl Trailer {
             let t = GPtr::<u8>::from(tractor.vehicle_being_towed().read());
             if !t.is_null() {
                 clean_up_old_reference(t.into(), tractor.ptr().byte_add(0x4C8));
-                wr::<u32>(self.towing_vehicle().get().into(), 0x4C8, 0);
+                self.towing_vehicle().get().vehicle_being_towed().clear();
             }
             clean_up_old_reference(GPtr::<u8>::from(self.towing_vehicle().read()).into(), self.ptr().byte_add(0x4C4));
             self.towing_vehicle().write(None);

@@ -419,9 +419,10 @@ fn advance(spline: GPtr<u8>, idx: &sa_core::mem::Global<i32>, mut i: i32, step: 
 /// `up.x = cos(a)`, `up.z = sin(a)` with `a = roll * 0.0174533 + pi/2` (on the stack; FCOS / FSIN as
 /// sa-math's f64 model).
 fn roll_up(this: GPtr<u8>, roll: f32) {
+    let cam = Cam::from(this);
     let a = x(roll).fmul_m(K_DEG2RAD.get()).fadd_m(K_HALF_PI.get());
-    wr::<f32>(this, 0x1B4, a.fcos().to_f32());
-    wr::<f32>(this, 0x1BC, a.fsin().to_f32());
+    cam.up().x().write(a.fcos().to_f32());
+    cam.up().z().write(a.fsin().to_f32());
 }
 
 use sa_core::field::grp as spline_at;

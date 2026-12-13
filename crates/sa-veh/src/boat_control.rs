@@ -190,7 +190,7 @@ impl Boat {
             let h = x(self.health().read()).fcom(x(ZERO.get()));
             if !h.test_parity(0x41) && gt(x(saved), x(ZERO.get())) {
                 self.health().write(1.0);
-                wr::<u32>(self.ptr(), 0x60C, rd::<u32>(self.ptr(), 0xDC));
+                self.entity_that_set_us_on_fire().bits().write(self.damage_entity().bits().read());
             }
         }
         // fire
@@ -214,7 +214,7 @@ impl Boat {
                 };
                 off[2] = f32_of(x(off[2]).fadd_m(ONE.get()));
                 if lt(x(self.health().read()), x(250.0)) {
-                    if rd::<u32>(self.ptr(), 0x57C) == 0 {
+                    if self.fire_particle().bits().read() == 0 {
                         let mm = get_modelling_matrix(self.into());
                         if !mm.is_null() {
                             let fx = fx_create_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x85_AA68), vp(&mut off), mm, 0);

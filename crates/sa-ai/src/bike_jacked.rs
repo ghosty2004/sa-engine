@@ -135,12 +135,12 @@ impl TaskSimpleBikeJacked {
         if jacker.is_null() {
             return true;
         }
-        let mut a = clump_get_association(rd::<GPtr<u8>>(jacker, 0x18), 0x16D);
+        let mut a = clump_get_association(Ped::from(jacker).rw_object().read(), 0x16D);
         if a.is_null() {
-            a = clump_get_association(rd::<GPtr<u8>>(self.jacker().get().ptr(), 0x18), 0x16C);
+            a = clump_get_association(self.jacker().get().rw_object().read(), 0x16C);
         }
         if a.is_null() {
-            a = clump_get_association(rd::<GPtr<u8>>(self.jacker().get().ptr(), 0x18), 0x16B);
+            a = clump_get_association(self.jacker().get().rw_object().read(), 0x16B);
         }
         if self.jacker().get().ptr().is_null() {
             return true;

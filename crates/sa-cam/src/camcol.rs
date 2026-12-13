@@ -20,6 +20,7 @@ use sa_core::views::Matrix;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_world::views::PedFlags;
+use sa_core::views::Vector;
 
 sa_core::globals! {
     list GLOBALS;
@@ -142,9 +143,11 @@ fn xb(b: u32) -> X87 {
 /// `fld st0; fmul st,st1; fld st2; fmul st,st3; faddp; fld st3; fmul st,st4; faddp; fsqrt`, i.e.
 /// `sqrt((dz*dz + dy*dy) + dx*dx)`.
 fn dist_x87(a: GPtr<u8>, b: GPtr<u8>) -> X87 {
-    let dx = x(rd::<f32>(a, 0)).fsub_m(rd::<f32>(b, 0));
-    let dy = x(rd::<f32>(a, 4)).fsub_m(rd::<f32>(b, 4));
-    let dz = x(rd::<f32>(a, 8)).fsub_m(rd::<f32>(b, 8));
+    let a_vector = Vector::from(a);
+    let b_vector = Vector::from(b);
+    let dx = x(a_vector.x().read()).fsub_m(b_vector.x().read());
+    let dy = x(a_vector.y().read()).fsub_m(b_vector.y().read());
+    let dz = x(a_vector.z().read()).fsub_m(b_vector.z().read());
     dz.fmul(dz).fadd(dy.fmul(dy)).fadd(dx.fmul(dx)).fsqrt()
 }
 
@@ -400,6 +403,7 @@ impl Camera {
         footprint = 0x1000
     )]
     pub fn camera_col_det_and_react(source: GPtr<u8>, target: GPtr<u8>) -> u8 {
+        let source_vector = Vector::from(source);
         let mut cv = CAM_COL_VARS_PTR.get();
         let mut ccv = CUR_CAM_COL_VARS.get();
         let sv = |p: GPtr<u8>, i: isize| rd::<f32>(p, 4 * i);
@@ -581,9 +585,9 @@ impl Camera {
         let nx = px.fadd_m(sv(target, 0)).to_f32();
         let ny = py.fadd_m(sv(target, 1)).to_f32();
         let nz = x(pz).fadd_m(sv(target, 2)).to_f32();
-        wr::<u32>(source, 0, nx.to_bits());
-        wr::<u32>(source, 4, ny.to_bits());
-        wr::<u32>(source, 8, nz.to_bits());
+        source_vector.x().bits().write(nx.to_bits());
+        source_vector.y().bits().write(ny.to_bits());
+        source_vector.z().bits().write(nz.to_bits());
         if bike && !jp(x(CUR_DIST_FOR_CAM.get()), x(CCDR_BIKE_CLOSE_DIST.get()), 0x05) {
             let v = bits(&CCDR_BIKE_NEAR);
             let cam = SCENE_CAMERA.get();

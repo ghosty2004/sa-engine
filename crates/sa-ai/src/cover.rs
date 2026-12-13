@@ -219,7 +219,7 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             point_list_empty_b(lp);
             let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(rd::<i16>(e, 0x22))) as isize as usize)).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
-            find_cover_points_behind_box_b(lp, rd::<u32>(threat, 0), rd::<u32>(threat, 4), rd::<u32>(threat, 8),
+            find_cover_points_behind_box_b(lp, threat_vector.x().bits().read(), threat_vector.y().bits().read(), threat_vector.z().bits().read(),
                 rd::<GPtr<u8>>(e, 0x14), col.byte_add(0x18), col, col.byte_add(0xC), 1.0e6);
             if rd::<u32>(lp, 0) != 2 {
                 return 0;

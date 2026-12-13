@@ -62,12 +62,12 @@ fn build_volume(obj: Object, len: f32, bike: bool) -> u8 {
     if cd.is_null() || rd::<i32>(cd, 0x20) != i32::from(rd::<i16>(obj.into(), 4)) {
         return 0;
     }
-    if rd::<u32>(e.into(), 0x14) == 0 {
+    if !e.matrix().is_some() {
         placeable_allocate_matrix(e.into());
         simple_transform_update_matrix(e.ptr().byte_add(4), e.matrix().get().into());
     }
     let mut m = e.matrix().get();
-    if bike && rd::<u8>(e.into(), 0x36) & 7 == 2 && rd::<u32>(e.into(), 0x590) == 9 {
+    if bike && e.info().kind().get() == 2 && rd::<u32>(e.into(), 0x590) == 9 {
         bike_calculate_lean_matrix(e.into());
         m = e.ptr().byte_add(0x5CC).into();
     }
@@ -83,7 +83,7 @@ fn build_volume(obj: Object, len: f32, bike: bool) -> u8 {
     let o = v3(op);
     let sp = matrix_mul_vec(GPtr::from_raw(s.as_mut_ptr()).cast(), invp, GPtr::from_raw(sunv.as_mut_ptr()).cast());
     let s = v3(sp);
-    wr::<u32>(obj.into(), 0xC, 0);
+    obj.placement().posn().z().write(0.0);
     let dz = x(s[2]).fsub_m(o[2]).to_f32();
     let dy = x(s[1]).fsub_m(o[1]).to_f32();
     let dx = x(s[0]).fsub_m(o[0]).to_f32();
@@ -100,15 +100,15 @@ fn build_volume(obj: Object, len: f32, bike: bool) -> u8 {
     let faces = i32::from(rd::<i16>(obj.into(), 4));
     let ext = |l: f32| [x(sun[0]).fmul_m(l), x(sun[1]).fmul_m(l), x(sun[2]).fmul_m(l)];
     let append = |vs: &[[f32; 3]]| -> bool {
-        let n = rd::<i32>(obj.into(), 0xC);
-        if n + vs.len() as i32 >= rd::<i32>(obj.into(), 8) {
+        let n = obj.placement().posn().z().bits().read() as i32;
+        if n + vs.len() as i32 >= obj.placement().posn().y().bits().read() as i32 {
             return false;
         }
-        let base = rd::<u32>(obj.into(), 0x10).wrapping_add((n as u32).wrapping_mul(12));
+        let base = obj.placement().heading().bits().read().wrapping_add((n as u32).wrapping_mul(12));
         for (k, v) in vs.iter().enumerate() {
             put(GPtr::from_addr(base.wrapping_add(12 * k as u32) as usize), *v);
         }
-        wr::<i32>(obj.into(), 0xC, n + vs.len() as i32);
+        obj.placement().posn().z().bits().write((n + vs.len() as i32) as u32);
         true
     };
     let mut j = 0;

@@ -124,7 +124,7 @@ pub fn render_weapon_peds_for_pc() {
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn render_weapon_cb(atomic: GPtr<u8>) -> GPtr<u8> {
     let rp_atomic = RpAtomic::from(atomic);
-    let frame = rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.clump().read()), 4);
+    let frame = rp_atomic.clump().get().object().parent().read();
     let mi = rd::<GPtr<u8>>(frame, VIS_FRAME_OFFSET.get() as isize);
     let pos = frame_get_ltm(frame).byte_add(0x30);
     let cam = CAMERA_POSN.get();

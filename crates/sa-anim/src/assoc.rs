@@ -109,23 +109,25 @@ impl AnimBlendAssociation {
 /// The common field setup of the three non-default constructors (everything but the anim id, group
 /// id and flags, which `Init` sets).
 fn construct_common(this: GPtr<u8>) {
-    wr::<u32>(this, 0x10, 0);
-    wr::<f32>(this, 0x18, 1.0);
-    wr::<u32>(this, 0x1C, 0);
-    wr::<u32>(this, 0x20, 0);
-    wr::<f32>(this, 0x24, 1.0);
-    wr::<u32>(this, 0x28, 0);
-    wr::<u32>(this, 0x30, 0);
-    wr::<u32>(this, 0, VTBL_ASSOC);
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 8, 0);
+    let anim_blend_association = AnimBlendAssociation::from(this);
+    anim_blend_association.blend_nodes().clear();
+    anim_blend_association.blend_amount().write(1.0);
+    anim_blend_association.blend_delta().write(0.0);
+    anim_blend_association.current_time().write(0.0);
+    anim_blend_association.speed().write(1.0);
+    anim_blend_association.time_step().write(0.0);
+    anim_blend_association.callback_type().write(0);
+    anim_blend_association.vtable().write(VTBL_ASSOC);
+    anim_blend_association.link().next().clear();
+    anim_blend_association.link().prev().clear();
 }
 
 /// `ReferenceAnimBlock` as the constructors inline it.
 fn reference_block(this: GPtr<u8>) {
+    let anim_blend_association = AnimBlendAssociation::from(this);
     if flags(AnimBlendAssociation::from(this)) & 0x4000 == 0 {
         add_anim_block_ref(hier(AnimBlendAssociation::from(this)).anim_block().read() as i32);
-        wr::<u8>(this, 0x2F, rd::<u8>(this, 0x2F) | 0x40);
+        anim_blend_association.flags().byte_insert(AnimFlags::REFERENCE_BLOCK);
     }
 }
 

@@ -404,7 +404,7 @@ impl Automobile {
         }
         let l0 = lines();
         if !x(rd::<f32>(l0, 0x18)).fcom(x(ColModel::from(cm).bound_box().min().z().read())).test_parity(0x05) {
-            wr::<u32>(cm, 8, rd::<u32>(l0, 0x18));
+            ColModel::from(cm).bound_box().min().z().bits().write(rd::<u32>(l0, 0x18));
         }
         let mn = mag3(cm);
         let mx = mag3(cm.byte_add(0xC));
@@ -413,7 +413,7 @@ impl Automobile {
             ColModel::from(cm).bound_sphere().radius().write(f32_of(r));
         }
         if self.model_index().read() == 0x1B9 {
-            wr::<u32>(cm, 0x24, 0x4000_0000);
+            ColModel::from(cm).bound_sphere().radius().write(2.0);
             let mut j: i16 = 0;
             while j < rd::<i16>(cd, 0) {
                 wr::<u32>(rd::<GPtr<u8>>(cd, 8), j as isize * 0x14 + 0xC, 0x3E99_999A);
