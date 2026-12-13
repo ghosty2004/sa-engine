@@ -5881,3 +5881,18 @@
   Real L2 mismatches, not promoted: CHandShaker::Process (1-2 ulp), CCam::Process_DW_HeliChaseCam;
   CReplay::PlayBackThisFrameInterpolation (split mismatch, l2 run hangs in the replay). 4945 implemented / L1 hooks
   remain uncalled by all 17 recordings.
+
+## 2026-12-13 — READ-1: sa-rwcore tri-strip and mesh builders (chunk 9)
+
+- tristrip.rs, trilist_mesh.rs and mesh.rs through typed views. New views: RpBuildMesh, RpBuildMeshTriangle and the
+  tri-strip generator's working data RpTriStrip, RpTriStripNode, RpTriStripEdge, RpTriStripGroup; mesh headers and
+  meshes through RpMeshHeader / RpMesh, the comparator's transparency test through RpMaterial / RwTexture /
+  RwRaster. The build-mesh triangle size and the qsort comparator address have one definition each.
+- sa-rwcore raw offsets 2330 -> 2008 (baseline lowered).
+- common::element keeps its integer-derived address: switching it to byte_add changed 14 functions in d3d9cam /
+  d3d9vb / d3d9dev / d3d9sys / d3d9state (per-element dword stores to the driver's fixed global arrays merged into
+  qword / xmm stores and memset calls). Heap arrays index with byte_add / View::offset instead (tristrip.rs,
+  trilist_mesh.rs), which keeps the original's vectorised pointer fill.
+- Verified: codegen_same 78 functions, 7 differences explained (same addresses through another base or a
+  cmov-selected index, register allocation, stack slots); writer gate 20/20 (agent) and GATE_FULL=1 0 failures on
+  the rebased head (integrator, 707 s). No verify-all (policy).
