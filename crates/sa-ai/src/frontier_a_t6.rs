@@ -50,6 +50,7 @@ use sa_world::views::PedFlags3;
 use sa_anim::views::PedIkFlags;
 use sa_core::views::MatrixLink;
 use sa_core::views::Entity;
+use sa_core::views::RwMatrix;
 
 orig! {
     /// `CTaskComplexGoToPointAnyMeans::CreateSubTask(int32 type, CPed*)` (0x6705D0, `ret 8`)
@@ -590,7 +591,7 @@ impl TaskSimpleJetPack {
                 continue;
             }
             let jm = jb.byte_add(0x10);
-            let pos = [rd::<u32>(jm, 0x30), rd::<u32>(jm, 0x34), rd::<u32>(jm, 0x38)];
+            let pos = [RwMatrix::from(jm).pos().x().bits().read(), RwMatrix::from(jm).pos().y().bits().read(), RwMatrix::from(jm).pos().z().bits().read()];
             let (rx, ry) = if self.thrust_stop().read() {
                 let t = fild_u32(g::<i32>(TIME_MS).read()).fdiv_m(g::<f32>(0x8D2F80).read());
                 let k = if left { 0x858CB4 } else { 0x87063C };

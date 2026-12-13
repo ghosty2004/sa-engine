@@ -116,7 +116,7 @@ impl TaskSimpleCarShuffle {
            route = "L2", hazards = "heap-writes", recs = "car-ai")]
     pub fn start_anim(self, ped: Ped) {
         let group = veh_anim_group_get_group(veh_anim_group((rd::<GPtr<u8>>(self.ptr(), 0x10)).into()), 0x174) as u32;
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, 0x174, f32::from_bits(K_1000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, 0x174, f32::from_bits(K_1000));
         self.anim().write(a.into());
         assoc_set_finish_callback(a, SHUFFLE_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -242,7 +242,7 @@ impl TaskSimpleCarFallOut {
         car_enter_exit_remove_car_sit_anim(ped.ptr());
         let anim = fall_out_anim(self.door().read() as u32);
         let group = veh_anim_group_get_group(veh_anim_group((self.vehicle().get().ptr()).into()), anim as i32) as u32;
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(K_1000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, anim, f32::from_bits(K_1000));
         self.anim().write(a.into());
         assoc_set_finish_callback(a, FALL_OUT_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }

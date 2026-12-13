@@ -642,11 +642,11 @@ impl AePedAudioEntity {
                     )
                 }
             } else {
-                let assoc = GPtr::<u8>::addr(anim_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), GPtr::from_addr(0x85F1E4))) as u32;
+                let assoc = GPtr::<u8>::addr(anim_get_association(ped.rw_object().read(), GPtr::from_addr(0x85F1E4))) as u32;
                 if assoc != 0 {
                     a1 = clamp01(rd::<f32>(g(assoc as usize), 0x18));
                 }
-                let assoc = GPtr::<u8>::addr(anim_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), GPtr::from_addr(0x85F1D8))) as u32;
+                let assoc = GPtr::<u8>::addr(anim_get_association(ped.rw_object().read(), GPtr::from_addr(0x85F1D8))) as u32;
                 if assoc != 0 {
                     a2 = clamp01(rd::<f32>(g(assoc as usize), 0x18));
                 }
@@ -1737,7 +1737,7 @@ fn ped_event_sound(this: GPtr<u8>, slot: u32, id: u32, volume: f32, event: u32, 
         0,
         0,
     );
-    sound_register_with_physical_entity(s, GPtr::from_addr(ae_ped_audio_entity.ped().bits().read() as usize));
+    sound_register_with_physical_entity(s, GPtr::<u8>::from(ae_ped_audio_entity.ped().read()));
     ae_ped_audio_entity.temp_sound().event().write(event as i32);
     ae_ped_audio_entity.temp_sound().client_variable().write(u32_to_f32(time));
     sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, s.addr() as u32);

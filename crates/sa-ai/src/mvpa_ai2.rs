@@ -193,7 +193,7 @@ pub fn walk_round_building_attempt_create_sub_task(this: GPtr<u8>, ty: i32, ped:
                 return GPtr::NULL;
             }
             let r = g::<u32>(0x86FC98).read();
-            follow_point_route_ctor(t, ms as u32, GPtr::from_addr(task_complex_walk_round_building_attempt.route().bits().read() as usize), 0, r, r, 0, 0, 1)
+            follow_point_route_ctor(t, ms as u32, task_complex_walk_round_building_attempt.route().read(), 0, r, r, 0, 0, 1)
         }
         _ => GPtr::NULL,
     }
@@ -435,7 +435,7 @@ impl TaskSimpleRunAnim {
     #[hook(addr = 0x61A950, conv = thiscall, name = "CTaskSimpleRunAnim::StartAnim", expect = "56 8B F1 8B 46 18",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn start_anim(self, ped: Ped) {
-        let a = blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().read());
+        let a = blend_animation(ped.rw_object().read(), rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().read());
         wr(self.into(), 8, a);
         assoc_set_finish_callback(a, FINISH_RUN_ANIM_CB, self.ptr().addr() as u32);
     }
@@ -446,7 +446,7 @@ impl TaskSimpleRunAnim {
 #[hook(addr = 0x61AC50, conv = thiscall, name = "CTaskSimpleRunTimedAnim::StartAnim", expect = "56 8B F1 8B 46 18",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn run_timed_anim_start_anim(this: GPtr<u8>, ped: Ped) {
-    let a = blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), f32::from_bits(rd::<u32>(this, 0x18)));
+    let a = blend_animation(ped.rw_object().read(), rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), f32::from_bits(rd::<u32>(this, 0x18)));
     wr(this, 8, a);
     assoc_set_delete_callback(a, FINISH_RUN_ANIM_CB, this.addr() as u32);
 }
@@ -704,7 +704,7 @@ impl TaskSimpleAnim {
                     a.blend_delta().write(f32::from_bits(delta));
                 } else {
                     let neg = f32_of(x(f32::from_bits(delta)).fchs());
-                    blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(neg.to_bits()));
+                    blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(neg.to_bits()));
                 }
             }
         }
@@ -742,7 +742,7 @@ pub fn run_timed_anim_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             v_make_abortable(this, ped, 0, 0);
         }
     }
-    if rd::<u32>(this, 8) == 0 && clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(this, 0x14)).is_null() {
+    if rd::<u32>(this, 8) == 0 && clump_get_association(ped.rw_object().read(), rd::<u32>(this, 0x14)).is_null() {
         let dur = rd::<u32>(this, 0x20);
         wr::<u32>(this, 0x24, g::<u32>(TIME_MS).read());
         wr::<u32>(this, 0x28, dur);

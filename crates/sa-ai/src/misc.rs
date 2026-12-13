@@ -13,6 +13,7 @@ use crate::common::*;
 use crate::views::InterestingEventsFlags;
 use crate::views::InterestingEvents;
 use crate::views::EventScanner;
+use crate::views::AttractorScanner;
 
 sa_core::globals! {
     list GLOBALS;
@@ -929,13 +930,13 @@ pub fn event_scanner_ctor_605300(this: GPtr<u8>) -> GPtr<u8> {
     wr::<u8>(this, 0x18, 0);
     wr::<u8>(this, 0x19, 0);
     let s = this.byte_add(0x1C);
-    wr::<u8>(s, 0, 1);
-    wr::<u32>(s, 4, 0);
-    wr::<u32>(s, 8, 0);
-    wr::<u8>(s, 0xC, 0);
-    wr::<u8>(s, 0xD, 0);
-    wr::<u32>(s, 0x10, 0);
-    wr::<u32>(s, 0x14, 0);
+    AttractorScanner::from(s).field_0().write(1);
+    AttractorScanner::from(s).field_4().start_time().write(0);
+    AttractorScanner::from(s).field_4().interval().write(0);
+    AttractorScanner::from(s).field_4().started().write_raw(0);
+    AttractorScanner::from(s).field_4().stopped().write_raw(0);
+    AttractorScanner::from(s).effect_in_use().clear();
+    AttractorScanner::from(s).field_14().write(0);
     attractor_scanner_clear(s);
     wr::<u32>(this, 0xAC, 0);
     wr::<u32>(this, 0xB0, 0);

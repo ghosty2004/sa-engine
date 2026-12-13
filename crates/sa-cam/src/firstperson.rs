@@ -24,6 +24,7 @@ pub use sa_world::bindings::vehicle_is_upside_down;
 pub use sa_core::bindings::world_get_is_line_of_sight_clear as get_is_line_of_sight_clear;
 pub use sa_world::bindings::vec_mul_assign as vector_scale_assign;
 use sa_core::views::Entity;
+use sa_core::views::Vector;
 
 /// `CCam::m_bFirstPersonRunThisFrame`-ish byte (0xB6EC20), the upside-down rise (0xB7004C), the
 /// wheel-cam timer (0xB6F18C), the last wheel-cam time (0x8CCD14) and its 3000 ms interval (0x8CCD10).
@@ -195,13 +196,13 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     let pos = entity_pos(GPtr::<u8>::from(cam.cam_target_entity().read()));
     f.fld(rd(src, 0));
     f.fadd_m(rd(pos, 0));
-    wr::<f32>(src, 0, f.fstp());
+    Vector::from(src).x().write(f.fstp());
     f.fld(rd(pos, 4));
     f.fadd_m(rd(src, 4));
-    wr::<f32>(src, 4, f.fstp());
+    Vector::from(src).y().write(f.fstp());
     f.fld(rd(pos, 8));
     f.fadd_m(rd(src, 8));
-    wr::<f32>(src, 8, f.fstp());
+    Vector::from(src).z().write(f.fstp());
     let veh = GPtr::<u8>::from(cam.cam_target_entity().read());
     let kind = rd::<i32>(veh, 0x590);
     if kind == 5 {
@@ -252,9 +253,9 @@ fn main_part(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     // 0x518404: under water
     wr::<u32>(b, 0x10, 0);
     let wl = get_water_level(
-        f32::from_bits(rd::<u32>(src, 0)),
-        f32::from_bits(rd::<u32>(src, 4)),
-        f32::from_bits(rd::<u32>(src, 8)),
+        f32::from_bits(Vector::from(src).x().bits().read()),
+        f32::from_bits(Vector::from(src).y().bits().read()),
+        f32::from_bits(Vector::from(src).z().bits().read()),
         b.byte_add(0x10),
         1,
         GPtr::NULL,

@@ -267,7 +267,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
             if t.is_null() {
                 return t;
             }
-            leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
+            leave_car_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 0, 0, 1, 0)
         }
         0xC8 => {
             let t = task_new(8);
@@ -697,7 +697,7 @@ impl TaskComplexFollowNodeRoute {
                 if t.is_null() {
                     return t;
                 }
-                leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
+                leave_car_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 0, 0, 1, 0)
             }
             0xCB => {
                 let t = task_new(0x20);
@@ -1138,7 +1138,7 @@ impl TaskComplexWander {
                 if t.is_null() {
                     return t;
                 }
-                leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
+                leave_car_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 0, 0, 1, 0)
             }
             0xE1 | 0xE3 => {
                 let t = task_new(0x14);
@@ -1158,7 +1158,7 @@ impl TaskComplexWander {
                 if t.is_null() {
                     return t;
                 }
-                car_drive_timed_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0x7D0)
+                car_drive_timed_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 0x7D0)
             }
             0x384 => {
                 let mut l = [0u32; 3];
@@ -1224,7 +1224,7 @@ impl TaskComplexWander {
                 if t.is_null() {
                     return t;
                 }
-                car_drive_timed_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0x7D0)
+                car_drive_timed_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 0x7D0)
             }
             0x2CF => v_create_first_sub_task(self.into(), ped),
             0x384 | 0xF4 => self.wander_next_walk(ped),

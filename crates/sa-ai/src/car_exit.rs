@@ -140,7 +140,7 @@ impl TaskSimpleCarGetOut {
         let p = buf(&mut l);
         car_get_out_compute_anim_id(self.ptr(), p, p.byte_add(4));
         let (grp, anim) = (rd::<u32>(p, 0), rd::<u32>(p, 4));
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), grp, anim, f32::from_bits(0x447A_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), grp, anim, f32::from_bits(0x447A_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x647480, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -302,7 +302,7 @@ impl TaskSimpleCarJumpOut {
         let p = buf(&mut l);
         car_jump_out_compute_anim_id_orig(self.ptr(), p, p.byte_add(4));
         let (grp, anim) = (rd::<u32>(p, 0), rd::<u32>(p, 4));
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), grp, anim, f32::from_bits(0x4100_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), grp, anim, f32::from_bits(0x4100_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x647700, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -671,13 +671,13 @@ impl TaskComplexLeaveCar {
                 }
                 let mut cd = [0u32; 7];
                 let cp = buf(&mut cd);
-                close_door_from_outside_ctor(cp, GPtr::from_addr(self.target_vehicle().bits().read() as usize), self.target_door().read() as u32, 0);
+                close_door_from_outside_ctor(cp, GPtr::<u8>::from(self.target_vehicle().read()), self.target_door().read() as u32, 0);
                 close_door_from_outside_make_abortable(cp, ped.ptr(), 2, event);
                 let mut so = [0u32; 6];
                 let sp = buf(&mut so);
                 car_set_ped_out_ctor(
                     sp,
-                    GPtr::from_addr(self.target_vehicle().bits().read() as usize),
+                    GPtr::<u8>::from(self.target_vehicle().read()),
                     self.target_door().read() as u32,
                     u32::from(self.sensible_leave_car().read_raw()),
                 );
@@ -771,7 +771,7 @@ impl TaskComplexLeaveCar {
                     }
                     0x4180_0000
                 };
-                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x7D, f32::from_bits(speed));
+                anim_blend_animation(ped.rw_object().read(), 0, 0x7D, f32::from_bits(speed));
                 return 0;
             }
         }

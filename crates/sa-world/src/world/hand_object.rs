@@ -61,7 +61,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
     let bone = rp_h_anim_id_get_index(h, (if left as u8 != 0 { 0x21 } else { 0x17 }) as u32);
     hand_object.bone_index().write(bone as u32);
     entity_set_model_index(this, model);
-    rp_anim_blend_clump_init(GPtr::from_addr(hand_object.rw_object().bits().read() as usize));
+    rp_anim_blend_clump_init(hand_object.rw_object().read());
     let mi = model_info(rd::<i16>(ped, 0x22) as i32);
     let txd = rd::<i16>(mi, 0xA) as i32;
     let pool = g::<GPtr<u8>>(TXD_POOL).read();
@@ -98,7 +98,7 @@ pub fn hand_object_ctor(this: GPtr<u8>, model: u32, ped: GPtr<u8>, left: u32) ->
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_pre_render(this: GPtr<u8>) {
     let hand_object = HandObject::from(this);
-    let h = anim_hierarchy_from_skin_clump(GPtr::from_addr(hand_object.ped().get().rw_object().bits().read() as usize));
+    let h = anim_hierarchy_from_skin_clump(hand_object.ped().get().rw_object().read());
     entity_update_rp_h_anim(GPtr::<u8>::from(hand_object.ped().read()));
     let ped = hand_object.ped().get();
     ped.flags().write(EntityFlags::from_bits_retain(ped.flags().read().bits() | 0x80_0000));
@@ -156,10 +156,10 @@ pub fn hand_object_pre_render(this: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn hand_object_render(this: GPtr<u8>) {
     let hand_object = HandObject::from(this);
-    let a = get_first_atomic(GPtr::from_addr(hand_object.rw_object().bits().read() as usize));
+    let a = get_first_atomic(hand_object.rw_object().read());
     let geo = rd::<GPtr<u8>>(a, 0x18);
     let mat = rd::<u32>(rd::<GPtr<u8>>(geo, 0x20), 0);
-    rp_material_set_texture(GPtr::from_addr(mat as usize), GPtr::from_addr(hand_object.texture().bits().read() as usize));
+    rp_material_set_texture(GPtr::from_addr(mat as usize), GPtr::<u8>::from(hand_object.texture().read()));
     object_render(this);
 }
 

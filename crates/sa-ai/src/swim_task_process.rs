@@ -201,7 +201,7 @@ impl TaskSimpleSwim {
            recs = "air-water", note = "the original overwrites its own CPed* argument slot with the breath rate")]
     pub fn process_ped(self, ped: Ped) -> u8 {
         if self.entity().is_some() {
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
+            anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
             ped.move_state().write(1);
             ped.swimming_move_state().write(1);
             self.kill_fx();
@@ -211,7 +211,7 @@ impl TaskSimpleSwim {
         let fl = ped.ped_flags().read().bits();
         if ended || fl & 0x100 != 0 {
             let anim = rd::<u32>(self.ptr(), 0xC);
-            let a = if anim == 0xBF { GPtr::NULL } else { clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), anim) };
+            let a = if anim == 0xBF { GPtr::NULL } else { clump_get_association(ped.rw_object().read(), anim) };
             ped.swimming_move_state().write(1);
             ped.move_state().write(1);
             let mut id = 3;
@@ -232,7 +232,7 @@ impl TaskSimpleSwim {
                     id = 1;
                 }
             }
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), id, f32::from_bits(0x4080_0000));
+            anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), id, f32::from_bits(0x4080_0000));
             ped_restore_heading_rate(ped.into());
             self.kill_fx();
             return 1;
@@ -253,7 +253,7 @@ impl TaskSimpleSwim {
                 let pd = ped.player_data().read();
                 if !x(rd::<f32>(pd, 0x14)).fcom(x(k(0x870878))).test_parity(0x05) {
                     wr::<u32>(pd, 0x14, 0);
-                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x4080_0000));
+                    anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(0x4080_0000));
                     ped_restore_heading_rate(ped.into());
                     self.destroy_fx_system();
                     return 1;
@@ -269,7 +269,7 @@ impl TaskSimpleSwim {
             let mut rate = 1.0f32;
             if self.swim_state().read() == 4 {
                 under = 1;
-                let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x13A);
+                let a = clump_get_association(ped.rw_object().read(), 0x13A);
                 if !a.is_null() {
                     rate = f32_of(x(rd::<f32>(a, 0x24)).fmul_m(rd::<f32>(a, 0x18)).fadd_m(rdata::ONE.get()));
                 }
@@ -894,8 +894,8 @@ impl TaskSimpleSwim {
         };
         match st {
             0..=2 => {
-                let a1 = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x137);
-                let a2 = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x138);
+                let a1 = clump_get_association(ped.rw_object().read(), 0x137);
+                let a2 = clump_get_association(ped.rw_object().read(), 0x138);
                 let (mut s0, mut s1) = if a1.is_null() {
                     (x(1.0), x(rdata::ZERO.get()))
                 } else {
@@ -913,9 +913,9 @@ impl TaskSimpleSwim {
                 res[2] = f32_of(gz.fadd(rz));
             }
             5 => {
-                let mut a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x80);
+                let mut a = clump_get_association(ped.rw_object().read(), 0x80);
                 if a.is_null() {
-                    a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x13C);
+                    a = clump_get_association(ped.rw_object().read(), 0x13C);
                     if a.is_null() {
                         return;
                     }
@@ -936,7 +936,7 @@ impl TaskSimpleSwim {
             3 => {
                 let (rz, gz) = shift(&mut res, None);
                 res[2] = f32_of(gz.fadd(rz));
-                let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x139);
+                let a = clump_get_association(ped.rw_object().read(), 0x139);
                 if !a.is_null() {
                     let p = x(rd::<f32>(a, 0x20)).fdiv_m(rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10));
                     res[2] = f32_of(p.fmul_m(k(0x858EF4)));
@@ -1145,7 +1145,7 @@ impl TaskSimpleSwim {
                 if general_random_in_range(0, 100) >= chance {
                     return;
                 }
-                let h = get_anim_hierarchy_from_skin_clump(GPtr::from_addr(ped.rw_object().bits().read() as usize));
+                let h = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
                 let b = hanim_get_matrix_array(h).byte_add(0xF0);
                 let mut bp = [rd::<u32>(b, 0), rd::<u32>(b, 4), rd::<u32>(b, 8)];
                 if g::<u32>(0xC19684).read() & 1 == 0 {
@@ -1164,7 +1164,7 @@ impl TaskSimpleSwim {
 /// The sprint splashes of `ProcessEffects` (0x68AE0D..0x68AFD6): bones 0x18, 0x22, 0x35, 0x2B (their matrix
 /// positions, index * 0x40 + 0x30), each within 0.05 (strictly, `test ah, 5; jp`) of the ped's z.
 fn swim_sprint_splashes(ped: Ped, audio: GPtr<u8>) {
-    let h = get_anim_hierarchy_from_skin_clump(GPtr::from_addr(ped.rw_object().bits().read() as usize));
+    let h = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
     let mut bones = [GPtr::<u8>::NULL; 4];
     for (i, id) in [0x18u32, 0x22, 0x35, 0x2B].into_iter().enumerate() {
         let idx = hanim_id_get_index(h, id);

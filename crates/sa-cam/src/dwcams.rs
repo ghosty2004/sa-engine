@@ -93,9 +93,9 @@ fn orient(this: GPtr<u8>, src: GPtr<u8>, roll: f32) {
     let s = f32_of(x(roll).fsin());
     copy3(this.byte_add(0x19C), src);
     let c = f32_of(x(roll).fcos());
-    wr::<f32>(up, 0, s);
-    wr::<u32>(up, 4, 0);
-    wr::<f32>(up, 8, c);
+    Vector::from(up).x().write(s);
+    Vector::from(up).y().write(0.0);
+    Vector::from(up).z().write(c);
     let mut r: [f32; 3] = [0.0; 3];
     let mut t: [f32; 3] = [0.0; 3];
     let o = cross_product(vp(&mut t), front, up);
@@ -104,9 +104,9 @@ fn orient(this: GPtr<u8>, src: GPtr<u8>, roll: f32) {
     let o = cross_product(vp(&mut t), vp(&mut r), front);
     copy3(up, o);
     let zero = x(rdata::ZERO.get());
-    if !jp(x(rd::<f32>(front, 0)), zero, 0x44) && !jp(x(rd::<f32>(front, 4)), zero, 0x44) {
-        wr::<u32>(front, 0, K_FRONT_EPS);
-        wr::<u32>(front, 4, K_FRONT_EPS);
+    if !jp(x(Vector::from(front).x().read()), zero, 0x44) && !jp(x(Vector::from(front).y().read()), zero, 0x44) {
+        Vector::from(front).x().bits().write(K_FRONT_EPS);
+        Vector::from(front).y().bits().write(K_FRONT_EPS);
     }
     let o = cross_product(vp(&mut t), front, up);
     copy3(vp(&mut r), o);

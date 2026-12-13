@@ -21,6 +21,7 @@ sa_core::globals! {
 }
 
 use sa_core::bindings::atexit;
+use crate::views::BeatInfo;
 
 /// `n / (a * b)` as `fld a; fmul b; fdivr n; fstp m32` computes it under PC=53: the f32 * f32 product is
 /// exact in a double, the division rounds to 53 bits and the store to 24 bits.
@@ -1637,7 +1638,7 @@ pub fn sound_unregister_with_physical_entity(this: GPtr<u8>) {
     let e = rd::<GPtr<u8>>(r, 0);
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), r.cast::<u8>());
-        wr::<u32>(r, 0, 0);
+        BeatInfo::from(r).beat_window().at(0).time().write(0);
     }
 }
 

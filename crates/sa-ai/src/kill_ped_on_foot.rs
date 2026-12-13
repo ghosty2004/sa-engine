@@ -227,12 +227,12 @@ impl TaskComplexKillPedOnFoot {
             }
             0xCB => alloc(0x20, &|t| stand_still_ctor(t, 0, 0, 0, f32::from_bits(0x4100_0000))),
             0x2BF => {
-                let r = alloc(0x54, &|t| drag_ped_from_car_ctor(t, GPtr::from_addr(self.target().bits().read() as usize), 0));
+                let r = alloc(0x54, &|t| drag_ped_from_car_ctor(t, GPtr::<u8>::from(self.target().read()), 0));
                 self.restart_timer();
                 r
             }
-            0x2C0 => alloc(0x34, &|t| leave_car_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 1)),
-            0x2CF => alloc(0x70, &|t| car_drive_timed_ctor(t, GPtr::from_addr(ped.vehicle().bits().read() as usize), 2000)),
+            0x2C0 => alloc(0x34, &|t| leave_car_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 0, 0, 1, 1)),
+            0x2CF => alloc(0x70, &|t| car_drive_timed_ctor(t, GPtr::<u8>::from(ped.vehicle().read()), 2000)),
             0x3E9 => {
                 let r = alloc(0x38, &|t| kill_melee_ctor(t, self.target().bits().read()));
                 self.restart_timer();
@@ -263,7 +263,7 @@ impl TaskComplexKillPedOnFoot {
                     }
                 }
                 let time = random_in_range(0, 1500) as u32;
-                alloc(0x18, &|t| signal_at_ped_ctor(t, GPtr::from_addr(self.target().bits().read() as usize), time, 1))
+                alloc(0x18, &|t| signal_at_ped_ctor(t, GPtr::<u8>::from(self.target().read()), time, 1))
             }
             0x516 => {
                 ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFBF_FFFF));

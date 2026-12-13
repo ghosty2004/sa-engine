@@ -306,7 +306,7 @@ impl EventHandler {
         if ms == 1 {
             return;
         }
-        if GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::from_addr(self.ped().bits().read() as usize)) as u32) as usize)) as u32 != 0 {
+        if GPtr::<u8>::addr(GPtr::from_addr(get_peds_group(GPtr::<u8>::addr(GPtr::<u8>::from(self.ped().read())) as u32) as usize)) as u32 != 0 {
             ms = 6;
         }
         let door = intel_is_ped_going_for_car_door(self.ped().get().intelligence().read());

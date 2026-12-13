@@ -953,7 +953,7 @@ pub fn set_alpha_in_area(r: GPtr<f32>, a: u8) {
 #[hook(addr = 0x49CE40, conv = cdecl, name = "CTagManager::RenderTagForPC", expect = "53 56 8B 74 24 0C")]
 pub fn render_tag_for_pc(atomic: GPtr<u8>) {
     let rp_atomic = RpAtomic::from(atomic);
-    let mat = rd::<GPtr<u8>>(rd::<GPtr<u8>>(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x20), 4);
+    let mat = rd::<GPtr<u8>>(rp_atomic.geometry().get().material_list().materials().read(), 4);
     let col = rd::<u32>(mat, 4);
     let a = get_user_value(atomic) & 0xFF;
     let b = get_user_value(atomic) & 0xFFFF;

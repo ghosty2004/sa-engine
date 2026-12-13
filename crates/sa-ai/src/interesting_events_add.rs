@@ -16,6 +16,7 @@ use sa_core::bindings::vector_normalise_and_mag;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use crate::views::InterestingEventsFlags;
 use crate::views::InterestingEvents;
+use sa_core::views::Vector;
 
 /// `TheCamera.ActiveCam` (byte)
 const ACTIVE_CAM: usize = 0xB6F081;
@@ -57,9 +58,9 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
         let player = find_player_ped(-1);
         let pp = pos_of(player);
         let dir = this.byte_add(0x148);
-        wr::<f32>(dir, 0, x(rd::<f32>(pp, 0)).fsub_m(c[0]).to_f32());
-        wr::<f32>(dir, 4, x(rd::<f32>(pp, 4)).fsub_m(c[1]).to_f32());
-        wr::<u32>(dir, 8, 0);
+        Vector::from(dir).x().write(x(rd::<f32>(pp, 0)).fsub_m(c[0]).to_f32());
+        Vector::from(dir).y().write(x(rd::<f32>(pp, 4)).fsub_m(c[1]).to_f32());
+        Vector::from(dir).z().write(0.0);
         let mag = X87::from_f64_exact(vector_normalise_and_mag(dir).to_f64());
         if !mag.fcom(X87::zero()).test_parity(0x44) {
             let f = rd::<GPtr<u8>>(player, 0x14).byte_add(0x10);
@@ -68,9 +69,9 @@ pub fn interesting_events_add(this: GPtr<u8>, ty: i32, entity: GPtr<u8>) {
             }
         }
         let r = x(interesting_events.radius().read());
-        let rx = r.fmul_m(rd::<f32>(dir, 0)).to_f32();
-        let ry = r.fmul_m(rd::<f32>(dir, 4)).to_f32();
-        let rz = r.fmul_m(rd::<f32>(dir, 8));
+        let rx = r.fmul_m(Vector::from(dir).x().read()).to_f32();
+        let ry = r.fmul_m(Vector::from(dir).y().read()).to_f32();
+        let rz = r.fmul_m(Vector::from(dir).z().read());
         let pp = pos_of(player);
         interesting_events.center().x().write(x(rx).fadd_m(rd::<f32>(pp, 0)).to_f32());
         interesting_events.center().y().write(x(ry).fadd_m(rd::<f32>(pp, 4)).to_f32());

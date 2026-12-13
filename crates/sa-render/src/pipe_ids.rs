@@ -6,10 +6,11 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{g, rd};
+use crate::common::{g};
 
 use crate::bindings::get_extra_vert_colour_ptr as get_extra_vert_colour_ptr_call;
 use sa_core::views::RpAtomic;
+use sa_core::views::RpGeometry;
 orig! {
     /// `PipelinePlugin::GetPipelineID(atomic)` (0x72FC40)
     fn get_pipeline_id_call(atomic: GPtr<u8>) -> u32 = cdecl 0x72FC40 => get_pipeline_id;
@@ -53,11 +54,11 @@ pub fn get_extra_vert_colour_ptr(geom: GPtr<u8>) -> u32 {
 pub fn is_cbpc_pipeline_attached(atomic: GPtr<u8>) -> u32 {
     let rp_atomic = RpAtomic::from(atomic);
     let id = get_pipeline_id_call(atomic);
-    let geom = GPtr::<u8>::from_addr(rp_atomic.geometry().bits().read() as usize);
+    let geom = GPtr::<u8>::from(rp_atomic.geometry().read());
     if id == 0x53F2_009C || id == 0x53F2_0098 {
         return 1;
     }
-    (get_extra_vert_colour_ptr_call(geom) != 0 && rd::<u32>(geom, 0x30) != 0) as u32
+    (get_extra_vert_colour_ptr_call(geom) != 0 && RpGeometry::from(geom).pre_lit_lum().bits().read() != 0) as u32
 }
 
 /// `CCarFXRenderer::IsCCPCPipelineAttached(atomic)` (0x5D5B80; the compare lives in the protection

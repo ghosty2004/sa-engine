@@ -230,7 +230,7 @@ impl TaskSimpleDuck {
                 if AnimBlendAssociation::from(a).flags().byte_intersects(AnimFlags::IS_PARTIAL) {
                     AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
                 } else {
-                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
+                    anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
                 }
                 anim_set_finish_callback(self.duck_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 self.duck_anim().write(None);
@@ -268,7 +268,7 @@ impl TaskSimpleDuck {
                 }
                 // fld delta; fchs; fstp: an exact sign flip.
                 let neg = f32_of(x(f32::from_bits(delta)).fchs()).to_bits();
-                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(neg));
+                anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(neg));
                 ped.swimming_move_state().write(1);
             }
             if priority == 1 {
@@ -433,7 +433,7 @@ impl TaskSimpleDuck {
             } else {
                 0x3B
             };
-            let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4100_0000));
+            let r = anim_blend_animation(ped.rw_object().read(), 0, anim, f32::from_bits(0x4100_0000));
             self.move_anim().write(r.into());
             anim_set_finish_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             return;
@@ -449,7 +449,7 @@ impl TaskSimpleDuck {
                 true
             };
             if blend {
-                let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x3A, f32::from_bits(0x4100_0000));
+                let r = anim_blend_animation(ped.rw_object().read(), 0, 0x3A, f32::from_bits(0x4100_0000));
                 self.move_anim().write(r.into());
                 anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             }
@@ -468,7 +468,7 @@ impl TaskSimpleDuck {
                 true
             };
             if blend {
-                let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x38, f32::from_bits(0x4100_0000));
+                let r = anim_blend_animation(ped.rw_object().read(), 0, 0x38, f32::from_bits(0x4100_0000));
                 self.move_anim().write(r.into());
                 anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
             }
@@ -564,7 +564,7 @@ impl TaskSimpleDuck {
         }
         let a = self.duck_anim().get().ptr();
         if a.is_null() {
-            let w = clump_get_association_id(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xA);
+            let w = clump_get_association_id(ped.rw_object().read(), 0xA);
             if !w.is_null() {
                 wr::<u32>(w, 0x1C, 0xC000_0000);
             }
@@ -573,15 +573,15 @@ impl TaskSimpleDuck {
             } else {
                 (0x8D, 0x37)
             };
-            let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4080_0000));
+            let r = anim_blend_animation(ped.rw_object().read(), 0, anim, f32::from_bits(0x4080_0000));
             self.duck_anim().write(r.into());
             anim_set_delete_callback(r, DELETE_DUCK_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
-            let o = clump_get_association_id(GPtr::from_addr(ped.rw_object().bits().read() as usize), other);
+            let o = clump_get_association_id(ped.rw_object().read(), other);
             if !o.is_null() && !cmp_zero(rd::<f32>(o, 0x18), 0x41) && !cmp_zero(rd::<f32>(o, 0x1C), 0x01) {
                 if (rd::<u8>(o, 0x2E) >> 4) & 1 != 0 {
                     wr::<u32>(o, 0x1C, 0xC080_0000);
                 } else {
-                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 3, f32::from_bits(0x4080_0000));
+                    anim_blend_animation(ped.rw_object().read(), 0, 3, f32::from_bits(0x4080_0000));
                 }
             }
         } else if !x(AnimBlendAssociation::from(a).blend_amount().read())
@@ -736,7 +736,7 @@ impl TaskSimpleFight {
                 anim_set_delete_callback(self.idle_anim().get().ptr(), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
                 let a = self.idle_anim().get();
                 if !cmp_zero(a.blend_amount().read(), 0x41) && !cmp_zero(a.blend_delta().read(), 0x01) {
-                    anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
+                    anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(0x4100_0000));
                 }
                 self.idle_anim().write(None);
             }
@@ -892,7 +892,7 @@ impl TaskSimpleFight {
         };
         let m = melee_info(combo);
         self.combo_set().write(combo as i8);
-        let r = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(m, 0), 0xDF, f32::from_bits(0x4080_0000));
+        let r = anim_blend_animation(ped.rw_object().read(), rd::<u32>(m, 0), 0xDF, f32::from_bits(0x4080_0000));
         self.idle_anim().write(r.into());
         anim_set_delete_callback(r, 0x61DAE0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         ped_set_move_state(ped.ptr(), 1);

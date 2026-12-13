@@ -67,6 +67,7 @@ use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::physical_get_speed as get_speed;
 use sa_stream::views::ColModel;
+use sa_core::views::Vector;
 orig! {
     fn activate_bomb_when_entered(v: GPtr<u8>) = thiscall 0x6D2570 => crate::vehicle2::activate_bomb_when_entered;
     fn bike_process_buoyancy(v: GPtr<u8>) = thiscall 0x6B5FB0 => crate::views::Bike::process_buoyancy_port;
@@ -1350,9 +1351,9 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
                     ld(this, 0x4C).fsub_m(f.old_speed.z),
                 )
             };
-            dy.fmul_m(rd::<f32>(side, 4))
-                .fadd(dz.fmul_m(rd::<f32>(side, 8)))
-                .fadd(dx.fmul_m(rd::<f32>(side, 0)))
+            dy.fmul_m(Vector::from(side).y().read())
+                .fadd(dz.fmul_m(Vector::from(side).z().read()))
+                .fadd(dx.fmul_m(Vector::from(side).x().read()))
         };
         let step = if !c(0x3C23_D70A).fcom(x(ts())).test_any(0x41) {
             c(0x3C23_D70A)

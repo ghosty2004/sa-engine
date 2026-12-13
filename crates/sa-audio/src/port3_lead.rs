@@ -1250,10 +1250,10 @@ impl AeBankLoader {
     #[hook(addr = 0x4DFB20, conv = thiscall, name = "CAEBankLoader::Deconstructor", expect = "56 8B F1 8A 46 14 84 C0")]
     pub fn deconstructor(self) {
         if self.is_initialised().read() {
-            crt_delete(GPtr::from_addr(self.bank_slots().bits().read() as usize));
-            file_close(GPtr::from_addr(self.buffer().bits().read() as usize));
-            crt_delete(GPtr::from_addr(self.bank_lkups().bits().read() as usize));
-            crt_delete(GPtr::from_addr(self.stream_handles().bits().read() as usize));
+            crt_delete(GPtr::<u8>::from(self.bank_slots().read()));
+            file_close(self.buffer().read());
+            crt_delete(self.bank_lkups().read());
+            crt_delete(self.stream_handles().read());
         }
     }
 }

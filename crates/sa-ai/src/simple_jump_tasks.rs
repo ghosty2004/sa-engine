@@ -62,7 +62,7 @@ impl TaskSimpleJump {
         if !a.is_null() {
             return 0;
         }
-        let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x75);
+        let a = clump_get_association(ped.rw_object().read(), 0x75);
         self.anim().write(a.into());
         if !a.is_null() {
             return 0;
@@ -86,12 +86,12 @@ impl TaskSimpleJump {
         }
         let min = f32::from_bits(0x3E99_999A);
         let strong = |a: GPtr<u8>| !a.is_null() && x(rd::<f32>(a, 0x18)).fcom(x(min)).test_parity(0x05);
-        let mut mv = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 2);
+        let mut mv = clump_get_association(ped.rw_object().read(), 2);
         if !strong(mv) {
-            mv = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 1);
+            mv = clump_get_association(ped.rw_object().read(), 1);
         }
         if !strong(mv) {
-            mv = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0);
+            mv = clump_get_association(ped.rw_object().read(), 0);
         }
         let mut phase = x(0.0);
         if !mv.is_null() && !x(rd::<f32>(mv, 0x18)).fcom(x(min)).test_any(0x41) {
@@ -103,7 +103,7 @@ impl TaskSimpleJump {
             }
         }
         let id = if phase.fcom(x(0.5)).test_parity(0x05) { 0x75 } else { 0x74 };
-        let anim = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, 8.0);
+        let anim = anim_blend_animation(ped.rw_object().read(), 0, id, 8.0);
         self.anim().write(anim.into());
         if ped.player_data().bits().read() != 0 {
             let s = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(2)).to_f32();
@@ -274,11 +274,11 @@ impl TaskSimpleJump {
     pub fn launch(self, ped: Ped) {
         let c = |a: u32| g::<f32>(a as usize).read();
         let mut hs = c(0x87_03B0);
-        let sprint = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 2);
+        let sprint = clump_get_association(ped.rw_object().read(), 2);
         if !sprint.is_null() {
             hs = x(c(0x87_03B8)).fsub_m(c(0x87_03B4)).fmul_m(rd::<f32>(sprint, 0x18)).fadd_m(c(0x87_03B4)).to_f32();
         } else {
-            let run = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 1);
+            let run = clump_get_association(ped.rw_object().read(), 1);
             if !run.is_null() {
                 hs = x(c(0x87_03B4)).fsub_m(c(0x87_03B0)).fmul_m(rd::<f32>(run, 0x18)).fadd_m(c(0x87_03B0)).to_f32();
             }
@@ -318,10 +318,10 @@ impl TaskSimpleJump {
         ped.ped_flags().write(PedFlags::from_bits_retain((ped.ped_flags().read().bits() & !1) | 0x200));
         if !self.climb_entity().is_some() {
             if self.climb_jump().read() != 0 {
-                let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x80, 8.0);
+                let a = anim_blend_animation(ped.rw_object().read(), 0, 0x80, 8.0);
                 wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 8);
             } else {
-                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x76, 8.0);
+                anim_blend_animation(ped.rw_object().read(), 0, 0x76, 8.0);
             }
         }
         if ped.ped_flags().read().bits() & 0x1000_0000 == 0 || localisation_blood() == 0 {

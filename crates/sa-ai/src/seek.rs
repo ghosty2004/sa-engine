@@ -335,7 +335,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
                     GPtr::NULL
                 } else {
                     let (a, b) = (g::<u32>(0x86FC80).read(), g::<u32>(0x86FC7C).read());
-                    turn_to_face_ctor(t, GPtr::from_addr(task_complex_seek_entity_standard.entity_to_seek().bits().read() as usize), b, a)
+                    turn_to_face_ctor(t, GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read()), b, a)
                 };
                 sequence_add_task(s, t);
             }
@@ -349,7 +349,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             if e.is_null() {
                 GPtr::NULL
             } else {
-                leave_car_ctor(e, GPtr::from_addr(ped.vehicle().bits().read() as usize), 0, 0, 1, 0)
+                leave_car_ctor(e, GPtr::<u8>::from(ped.vehicle().read()), 0, 0, 1, 0)
             }
         }
         0x2CF => {
@@ -357,7 +357,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
             if e.is_null() {
                 return GPtr::NULL;
             }
-            car_drive_simple_ctor(e, GPtr::from_addr(ped.vehicle().bits().read() as usize), GPtr::NULL, 0);
+            car_drive_simple_ctor(e, GPtr::<u8>::from(ped.vehicle().read()), GPtr::NULL, 0);
             wr::<u32>(e, 0, 0x859E50);
             wr::<u32>(e, 0x60, 0x7D0);
             wr::<u32>(e, 0x64, 0);
@@ -416,7 +416,7 @@ pub(crate) fn seek_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped, flags: isi
                 GPtr::NULL
             } else {
                 let (a, b) = (g::<u32>(0x86FC80).read(), g::<u32>(0x86FC7C).read());
-                turn_to_face_ctor(e, GPtr::from_addr(task_complex_seek_entity_standard.entity_to_seek().bits().read() as usize), b, a)
+                turn_to_face_ctor(e, GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read()), b, a)
             }
         }
         _ => GPtr::NULL,

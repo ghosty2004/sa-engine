@@ -20,6 +20,7 @@ use sa_core::view::View;
 use crate::data::{ARREST_MODE, ONE_TENTH_8CC7EC, ONE_TENTH_8CC800, START_TIME, TEN, ZERO_POINT_SEVEN_8CC7F8};
 use sa_core::rdata::{ONE_TENTH, ONE_TWENTIETH};
 use sa_core::timer::TIME_STEP;
+use sa_core::views::Vector;
 
 orig! {
     /// `CCam` helper 0x515D80 (`CEntity* target, CPed* cop, const CVector& P, CVector& out`, AL)
@@ -84,9 +85,9 @@ fn aim(this: GPtr<u8>, out: [f32; 3], p: &mut [f32; 3]) {
     }
     normalise(front);
     let up = this.byte_add(0x1B4);
-    wr::<u32>(up, 0, 0);
-    wr::<u32>(up, 4, 0);
-    wr::<f32>(up, 8, 1.0);
+    Vector::from(up).x().write(0.0);
+    Vector::from(up).y().write(0.0);
+    Vector::from(up).z().write(1.0);
     let mut r = [0f32; 3];
     cross_product(vp(&mut r), front, up);
     normalise(vp(&mut r));
@@ -101,7 +102,7 @@ fn aim(this: GPtr<u8>, out: [f32; 3], p: &mut [f32; 3]) {
 fn keep(this: GPtr<u8>, p: &mut [f32; 3]) -> u8 {
     let cam = Cam::from(this);
     let src = this.byte_add(0x19C);
-    let mut l = [rd::<f32>(src, 0), rd::<f32>(src, 4), rd::<f32>(src, 8)];
+    let mut l = [Vector::from(src).x().read(), Vector::from(src).y().read(), Vector::from(src).z().read()];
     the_camera().avoid_the_geometry(vp(&mut l), vp(p), src, cam.fov().bits().read());
     1
 }

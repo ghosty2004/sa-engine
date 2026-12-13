@@ -877,9 +877,9 @@ fn slope_pitch(this: GPtr<u8>, v: GPtr<u8>, t: &[f32; 3], lup: &mut f32) {
     cross_product(vp(&mut uu), vp(&mut rr), rd::<GPtr<u8>>(v, 0x14).byte_add(0x10));
     vector_normalise(GPtr::<u8>::cast::<[f32;3]>(vp(&mut uu)));
     let ud = x(uu[1])
-        .fmul_m(rd::<f32>(front, 4))
-        .fadd(x(uu[2]).fmul_m(rd::<f32>(front, 8)))
-        .fadd(x(uu[0]).fmul_m(rd::<f32>(front, 0)));
+        .fmul_m(Vector::from(front).y().read())
+        .fadd(x(uu[2]).fmul_m(Vector::from(front).z().read()))
+        .fadd(x(uu[0]).fmul_m(Vector::from(front).x().read()));
     if jne(ud, zero, 0x41) {
         return;
     }

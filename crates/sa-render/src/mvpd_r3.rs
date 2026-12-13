@@ -42,6 +42,7 @@ orig! {
 use sa_core::field::ptr_of as lp;
 use sa_core::views::Vector;
 use sa_core::views::RpAtomic;
+use sa_rwcore::views::RwCamera;
 
 const THE_CAMERA: usize = 0xB6F028;
 const TEMP_VERTS: usize = 0xC4D958;
@@ -710,12 +711,13 @@ impl FxManager {
            route = "L2", hazards = "x87-transcendental,stack-residue",
            recs = "grove-walk", note = "FSQRT/FPATAN/FSIN; the angle is stored into its own argument slot")]
     pub fn calc_frustum_info(self, cam: GPtr<u8>) {
-        let m = rd::<GPtr<u8>>(cam, 4).byte_add(0x10);
-        let vx = x(rd::<f32>(cam, 0x68));
-        let vy = x(rd::<f32>(cam, 0x6C));
+        let rw_camera = RwCamera::from(cam);
+        let m = rw_camera.object().object().parent().read().byte_add(0x10);
+        let vx = x(rw_camera.view_window().x().read());
+        let vy = x(rw_camera.view_window().y().read());
         let s = vx.fmul(vx).fadd(vy.fmul(vy)).fsqrt();
         let a = s.fpatan(X87::from_f64_exact(1.0)).fmul_m(k(0x4265_2EED)).to_f32();
-        let d = s.fmul(s).fadd_m(k(0x3F80_0000)).fsqrt().fmul_m(rd::<f32>(cam, 0x84));
+        let d = s.fmul(s).fadd_m(k(0x3F80_0000)).fsqrt().fmul_m(rw_camera.far_plane().read());
         let den = x(a).fdouble().fsubr_m(k(0x4334_0000)).fmul_m(k(0x3C8E_FA2E)).fsin();
         let r = d.fdiv(den).fmul(x(a).fmul_m(k(0x3C8E_FA2E)).fsin());
         let ax = r.fmul_m(rd::<f32>(m, 0x20));

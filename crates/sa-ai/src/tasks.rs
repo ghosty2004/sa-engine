@@ -798,7 +798,7 @@ impl TaskGoToVehicleAndLean {
         if t.is_null() {
             return GPtr::NULL;
         }
-        go_to_vehicle_and_lean_ctor(t, GPtr::from_addr(self.vehicle().bits().read() as usize), self.lean_anim_duration_in_ms().read() as u32)
+        go_to_vehicle_and_lean_ctor(t, GPtr::<u8>::from(self.vehicle().read()), self.lean_anim_duration_in_ms().read() as u32)
     }
 }
 
@@ -946,7 +946,7 @@ impl TaskGangHasslePed {
         }
         gang_hassle_ped_ctor(
             t,
-            GPtr::from_addr(self.ped().bits().read() as usize),
+            GPtr::<u8>::from(self.ped().read()),
             self.dword10().read() as u32,
             self.rnd_min().read() as u32,
             self.rnd_max().read() as u32,
@@ -1293,7 +1293,7 @@ impl TaskComplexGangFollower {
                 self.dword20().z().read().to_bits(),
             );
             let a2 = u32::from(self.byte3_c().read());
-            gang_follower_ctor(t, GPtr::from_addr(self.ped_group().bits().read() as usize), self.leader().bits().read(), a2, vx, vy, vz, a6)
+            gang_follower_ctor(t, GPtr::<u8>::from(self.ped_group().read()), self.leader().bits().read(), a2, vx, vy, vz, a6)
         };
         let cl = rd::<u8>(r, 0x3D);
         let dl = (self.flags().read() ^ cl) & 4;
@@ -1568,8 +1568,8 @@ impl TaskSimpleRunNamedAnim {
             self.anim_flags().write(fl | 4);
         }
         let a = anim_blend_animation_hier(
-            GPtr::from_addr(ped.rw_object().bits().read() as usize),
-            GPtr::from_addr(self.anim_hierarchy().bits().read() as usize),
+            ped.rw_object().read(),
+            GPtr::<u8>::from(self.anim_hierarchy().read()),
             self.anim_flags().read(),
             self.blend_delta().read(),
         );
@@ -1637,7 +1637,7 @@ impl TaskSimpleCarDrive {
         if !self.task_utility_line_up_ped_with_car().get().is_null() {
             let mut a = GPtr::<u8>::NULL;
             for i in 0..12usize {
-                a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), g::<u32>(0x8D2E9C + i * 4).read());
+                a = clump_get_association(ped.rw_object().read(), g::<u32>(0x8D2E9C + i * 4).read());
                 if !a.is_null() {
                     break;
                 }
@@ -1671,8 +1671,8 @@ impl TaskSimpleFacial {
     #[hook(addr = 0x692E80, conv = thiscall, name = "CTaskSimpleFacial::ProcessPed", expect = "53 55 56 8B F1")]
     pub fn process_ped(self, ped: Ped) -> u8 {
         let id = facial_get_anim_id((self.type_().read() as u32) as i32) as u32;
-        let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), id);
-        let talk = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xA0);
+        let a = clump_get_association(ped.rw_object().read(), id);
+        let talk = clump_get_association(ped.rw_object().read(), 0xA0);
         if !talk.is_null() {
             if id != 0xA0 {
                 if !a.is_null() {
@@ -1699,7 +1699,7 @@ impl TaskSimpleFacial {
             if !a.is_null() {
                 return 1;
             }
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, f32::from_bits(0x4080_0000));
+            anim_blend_animation(ped.rw_object().read(), 0, id, f32::from_bits(0x4080_0000));
             self.timer().interval().write((self.duration().read() as u32) as i32);
             self.timer().start_time().write(g::<u32>(0xB7CB84).read());
             self.timer().started().write_raw(1);
@@ -1803,7 +1803,7 @@ impl TaskSimpleLand {
             ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FBFF));
             if self.flags().read().bits() & 2 == 0 {
                 for id in 0..3u32 {
-                    let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), id);
+                    let a = clump_get_association(ped.rw_object().read(), id);
                     self.anim().write(a.into());
                     if !a.is_null() {
                         anim_set_current_time(a, f32::from_bits(0));
@@ -1814,7 +1814,7 @@ impl TaskSimpleLand {
             return 1;
         }
         if self.anim().get().is_null() && f & 2 == 0 {
-            let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, rd::<u32>(self.ptr(), 0xC), f32::from_bits(0x42C8_0000));
+            let a = anim_blend_animation(ped.rw_object().read(), 0, rd::<u32>(self.ptr(), 0xC), f32::from_bits(0x42C8_0000));
             self.anim().write(a.into());
             anim_set_finish_callback(a, 0x678FA0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         }
@@ -2129,7 +2129,7 @@ impl TaskComplexLeaveCar {
         if t.is_null() {
             return GPtr::NULL;
         }
-        car_drive_timed_ctor_orig(t, GPtr::from_addr(self.target_vehicle().bits().read() as usize), self.delay_time().read() as u32)
+        car_drive_timed_ctor_orig(t, GPtr::<u8>::from(self.target_vehicle().read()), self.delay_time().read() as u32)
     }
 }
 
@@ -2182,7 +2182,7 @@ impl TaskGangHasslePed {
         let c30 = g::<u32>(0x86FC30).read();
         let radius = f32_of(x(g::<f32>(0x86FC2C).read()).fmul_m(f)).to_bits();
         let c28 = g::<u32>(0x86FC28).read();
-        seek_entity_standard_ctor(t, GPtr::from_addr(self.ped().bits().read() as usize), 0xF423F, 0x3E8, f32::from_bits(radius), c28, c30, 0, 1)
+        seek_entity_standard_ctor(t, GPtr::<u8>::from(self.ped().read()), 0xF423F, 0x3E8, f32::from_bits(radius), c28, c30, 0, 1)
     }
 }
 

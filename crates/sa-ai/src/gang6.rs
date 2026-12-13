@@ -997,25 +997,26 @@ impl TaskGangHassleVehicle {
 ///
 /// Not hooked (INF-20): protection code reads the patched entry bytes (`adc ecx, [0x65FB62]` at 0x401A26).
 pub fn gang_hassle_vehicle_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86F9D4);
-    let v = rd::<GPtr<u8>>(this, 0x10);
+    let task_gang_hassle_vehicle = TaskGangHassleVehicle::from(this);
+    task_gang_hassle_vehicle.vtable().write(0x86F9D4);
+    let v = GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().read());
     if !v.is_null() {
-        let id = rd::<i32>(this, 0x14);
+        let id = task_gang_hassle_vehicle.hassle_pos_id().read();
         if id > -1 {
             vehicle_set_hassle_pos_id(v, id, 0);
         }
-        let v = rd::<GPtr<u8>>(this, 0x10);
+        let v = GPtr::<u8>::from(task_gang_hassle_vehicle.vehicle().read());
         if !v.is_null() {
             entity_clean_up_old_reference(v.into(), this.byte_add(0x10));
         }
     }
-    let p = rd::<GPtr<u8>>(this, 0x34);
+    let p = GPtr::<u8>::from(task_gang_hassle_vehicle.entity().read());
     if !p.is_null() {
         entity_clean_up_old_reference(p.into(), this.byte_add(0x34));
     }
-    if rd::<u8>(this, 0x30) != 0 {
+    if task_gang_hassle_vehicle.remove_anim().read_raw() != 0 {
         anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(STR_GANGS as usize)) as u32);
-        wr::<u8>(this, 0x30, 0);
+        task_gang_hassle_vehicle.remove_anim().write_raw(0);
     }
     task_complex_dtor(this);
 }

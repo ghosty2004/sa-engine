@@ -275,7 +275,7 @@ impl EventDamage {
             let t1 = v_task_type(tm_get_simplest_active_task(tm()));
             if t1 == 0xCF || v_task_type(tm_get_simplest_active_task(tm())) == 0xCD {
                 self.flags().write(EventDamageFlags::from_bits_retain(self.flags().read().bits() | 2));
-                let a = clump_get_first_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x800);
+                let a = clump_get_first_association(ped.rw_object().read(), 0x800);
                 self.anim_id().write(if a.is_null() { 0x24 } else { 0x27 });
                 return;
             }

@@ -140,7 +140,7 @@ pub fn spec_mat_stream_write(s: GPtr<u8>, len: u32, material: GPtr<u8>, _offset:
        unverified = "frontier2-game1", route = "L2", hazards = "none")]
 pub fn vehicle_visibility_cb(clump: GPtr<u8>) -> u32 {
     let rp_clump = RpClump::from(clump);
-    let ltm = frame_get_ltm(GPtr::from_addr(rp_clump.object().parent().bits().read() as usize));
+    let ltm = frame_get_ltm(rp_clump.object().parent().read());
     let cam = GPtr::<u8>::from_addr(g::<u32>(CAMERA_POSN).read() as usize);
     let dx = x(rd::<f32>(ltm, 0x30)).fsub_m(rd::<f32>(cam, 0));
     let dy = x(rd::<f32>(ltm, 0x34)).fsub_m(rd::<f32>(cam, 4));

@@ -446,7 +446,7 @@ impl TaskComplexEnterCar {
                     }
                 }
                 new_task(0x1C, |t| {
-                    t_wait_until_ped_out(t, GPtr::<u8>::from_addr(self.dragged_ped().bits().read() as usize), GPtr::from_raw(r.as_mut_ptr()).cast())
+                    t_wait_until_ped_out(t, GPtr::<u8>::from(self.dragged_ped().read()), GPtr::from_raw(r.as_mut_ptr()).cast())
                 })
             }
             FINISHED => {

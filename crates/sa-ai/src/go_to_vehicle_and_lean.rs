@@ -142,7 +142,7 @@ pub fn lean_on_vehicle_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         return finish(ped);
     }
     ped_set_move_state(ped, 1);
-    if task_lean_on_vehicle.finished().read_raw() != 0 && clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), ANIM_LEAN_OUT as u32).is_null() {
+    if task_lean_on_vehicle.finished().read_raw() != 0 && clump_get_association(ped_view.rw_object().read(), ANIM_LEAN_OUT as u32).is_null() {
         return finish(ped);
     }
     let blend = |this: GPtr<u8>, ped: GPtr<u8>, anim: i32, delta: u32| {

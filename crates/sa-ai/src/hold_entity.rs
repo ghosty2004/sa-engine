@@ -44,7 +44,7 @@ use sa_core::view::View;
 impl TaskSimpleHoldEntity {
     /// The matrix of the ped's bone frame `this+0x18` (`RpHAnimHierarchyGetMatrixArray` + index * 0x40).
     fn bone_matrix(self, ped: Ped) -> GPtr<u8> {
-        let h = GPtr::<u8>::addr(get_anim_hierarchy_from_skin_clump(GPtr::from_addr(ped.rw_object().bits().read() as usize))) as u32;
+        let h = GPtr::<u8>::addr(get_anim_hierarchy_from_skin_clump(ped.rw_object().read())) as u32;
         let frame = rd::<GPtr<u8>>(ped.ptr(), 0x488 + isize::from(self.bone_frame_id().read()) * 4);
         let idx = hanim_id_get_index(GPtr::from_addr(h as usize), rd::<u32>(frame, 0x14));
         hanim_hierarchy_get_matrix_array(GPtr::from_addr(h as usize)).byte_add(idx as isize * 0x40)

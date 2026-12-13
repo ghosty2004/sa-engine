@@ -27,6 +27,7 @@ use sa_core::rdata::{FOUR, HALF_PI, ONE_OVER_10000, NINE_TENTHS};
 use crate::followcar::CAR_STICK_SCALE;
 use sa_core::timer::{TIME_MS, TIME_STEP};
 use sa_input::pad::USE_MOUSE_3RD_PERSON;
+use sa_core::views::Vector;
 
 /// CRT `_CIasin` (0x821E70) and `_CIpow` (0x822130): operands and result on the x87 stack.
 pub(crate) const CI_ASIN: usize = 0x821E70;
@@ -469,19 +470,19 @@ fn reset_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, arg5: u8, f: &mut Fpu
     f.fmul_st(1);
     f.fchs();
     wr::<f32>(b, 0x68, f.fstp());
-    wr::<u32>(front, 0, rd::<u32>(b, 0x68));
+    Vector::from(front).x().bits().write(rd::<u32>(b, 0x68));
     f.fld(rd(this, 0xBC));
     fsin(f);
     f.fmul_st(1);
     f.fchs();
     wr::<f32>(b, 0x6C, f.fstp());
-    wr::<u32>(front, 4, rd::<u32>(b, 0x6C));
+    Vector::from(front).y().bits().write(rd::<u32>(b, 0x6C));
     f.fstp_st(0);
     f.fld(rd(this, 0xAC));
     fsin(f);
     wr::<f32>(b, 0x70, f.fstp());
     f.fld(rd(b, 0x40));
-    wr::<u32>(front, 8, rd::<u32>(b, 0x70));
+    Vector::from(front).z().bits().write(rd::<u32>(b, 0x70));
     hist_point(this, b, front, 0x40, 0x1D8, f, true);
     cam.target_history_time().at(0).write(TIME_MS.get());
     hist_point(this, b, front, 0x1C, 0x1E4, f, false);
@@ -1176,17 +1177,17 @@ fn main_block(this: GPtr<u8>, b: GPtr<u8>, ped: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(b, 0x5C));
     f.fsub_st(2);
     wr::<f32>(b, 0x74, f.fstp());
-    wr::<u32>(src, 0, rd::<u32>(b, 0x74));
+    Vector::from(src).x().bits().write(rd::<u32>(b, 0x74));
     f.fld(rd(b, 0x60));
     f.fsub_st(1);
     wr::<f32>(b, 0x78, f.fstp());
     f.fstp_st(0);
-    wr::<u32>(src, 4, rd::<u32>(b, 0x78));
+    Vector::from(src).y().bits().write(rd::<u32>(b, 0x78));
     f.fstp_st(0);
     f.fld(rd(b, 0x64));
     f.fsub_m(rd(b, 0x70));
     wr::<f32>(b, 0x7C, f.fstp());
-    wr::<u32>(src, 8, rd::<u32>(b, 0x7C));
+    Vector::from(src).z().bits().write(rd::<u32>(b, 0x7C));
     round_source(src);
     // 0x5242BB: the history points from the unclamped pitch Lasin + pitchBase
     f.fld(rd(b, 0x18));

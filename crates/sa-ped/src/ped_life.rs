@@ -19,6 +19,13 @@ use sa_core::{hook, orig};
 use crate::common::*;
 use crate::views::PlayerPed;
 use crate::views::CopPed;
+use sa_core::views::PhysicalFlags;
+use sa_anim::views::PedIkFlags;
+use sa_world::views::PedFlags3;
+use sa_world::views::PedFlags2;
+use sa_world::views::PedFlags;
+use sa_world::views::Ped;
+use sa_core::views::EntityFlags;
 
 /// `CPed` vtable (0x86C358), `CCivilianPed` (0x86C0A8), `CCopPed` (0x86C120), `CEmergencyPed` (0x86C200),
 /// `CPlayerPed` (0x86D168).
@@ -196,7 +203,7 @@ pub fn ped_intelligence_new(_size: u32) -> GPtr<u8> {
 pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
     let p = this;
     physical_ctor(p);
-    wr::<u32>(p, 0, VT_PED);
+    Ped::from(p).vtable().write(VT_PED);
     // CAEPedAudioEntity (+0x138), inline
     let a = p.byte_add(0x138);
     wr::<u32>(a, 0x10, 0);
@@ -226,119 +233,119 @@ pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
     wr::<u32>(w, 0, 0x86C2AC);
     wr::<u32>(w, 0xA4, 0);
     wr::<u8>(w, 0xA0, 0);
-    wr::<u32>(p, 0x4D8, 0);
-    wr::<u32>(p, 0x4DC, 0);
+    Ped::from(p).anim_moving_shift_local().x().write(0.0);
+    Ped::from(p).anim_moving_shift_local().y().write(0.0);
     for k in 0..5 {
         wr::<u32>(p, 0x4E0 + 4 * k, 0);
     }
     ped_ik_ctor(p.byte_add(0x50C), p);
-    wr::<u32>(p, 0x540, 0x42C8_0000);
-    wr::<u32>(p, 0x544, 0x42C8_0000);
-    wr::<u32>(p, 0x548, 0);
-    wr::<u32>(p, 0x598, ped_type);
+    Ped::from(p).health().write(100.0);
+    Ped::from(p).max_health().write(100.0);
+    Ped::from(p).armour().write(0.0);
+    Ped::from(p).ped_type().write(ped_type as i32);
     eh_vector_ctor(p.byte_add(0x5A0), 0x1C, 0xD, 0x441E00, 0x4411A0);
     let b36 = rd::<u8>(p, 0x36);
-    let f40 = rd::<u32>(p, 0x40);
+    let f40 = Ped::from(p).physical_flags().read().bits();
     wr::<u8>(p, 0x36, (b36 & 0xFB) | 3);
-    wr::<u32>(p, 0x40, f40 | 0x1000_0010);
-    wr::<u8>(p, 0x484, 1);
+    Ped::from(p).physical_flags().write(PhysicalFlags::from_bits_retain(f40 | 0x1000_0010));
+    Ped::from(p).created_by().write(1);
     for off in [0x58C, 0x52C, 0x744, 0x74C, 0x748, 0x750, 0x550, 0x554, 0x56C, 0x570, 0x574, 0x578, 0x57C] {
         wr::<u32>(p, off, 0);
     }
-    wr::<u32>(p, 0x530, 1);
-    wr::<u32>(p, 0x534, 1);
-    let flags = (rd::<u32>(p, 0x46C) & 0xFFFE_2000) | 0x2000;
-    wr::<u32>(p, 0x558, 0);
-    wr::<u32>(p, 0x560, 0x4170_0000);
-    wr::<u32>(p, 0x564, 0x3DCC_CCCD);
-    wr::<u32>(p, 0x55C, 0);
-    wr::<u32>(p, 0x568, 0);
-    wr::<u32>(p, 0x580, 0x3F80_0000);
-    wr::<u8>(p, 0x719, 0x28);
+    Ped::from(p).ped_state().write(1);
+    Ped::from(p).move_state().write(1);
+    let flags = (Ped::from(p).ped_flags().read().bits() & 0xFFFE_2000) | 0x2000;
+    Ped::from(p).current_rotation().write(0.0);
+    Ped::from(p).heading_change_rate().write(15.0);
+    Ped::from(p).move_anim().write(0.1);
+    Ped::from(p).aiming_rotation().write(0.0);
+    Ped::from(p).standing_on_entity().clear();
+    Ped::from(p).field_578().z().write(1.0);
+    Ped::from(p).weapon_shooting_rate().write(0x28);
     for off in [0x594, 0x128, 0x538, 0x730] {
         wr::<u32>(p, off, 0);
     }
-    wr::<u32>(p, 0x734, 0x3F80_0000);
+    Ped::from(p).fire_dmg_mult().write(1.0);
     for off in [0x71C, 0x738, 0x73C, 0x584] {
         wr::<u32>(p, off, 0);
     }
-    wr::<u32>(p, 0x588, 0x47C3_4FFF);
-    wr::<u32>(p, 0x8C, 0x428C_0000);
-    wr::<u32>(p, 0x90, 0x42C8_0000);
-    wr::<u32>(p, 0x98, 0x3BBB_3EE7);
-    wr::<u32>(p, 0x9C, 0x3D4C_CCCD);
-    wr::<u8>(p, 0x754, 0xFF);
-    wr::<u32>(p, 0x46C, flags);
+    Ped::from(p).field_588().write(99999.99);
+    Ped::from(p).mass().write(70.0);
+    Ped::from(p).turn_mass().write(100.0);
+    Ped::from(p).air_resistance().write(0.0057142857);
+    Ped::from(p).elasticity().write(0.05);
+    Ped::from(p).bodypart_to_remove().write(-1);
+    Ped::from(p).ped_flags().write(PedFlags::from_bits_retain(flags));
     let r = at_site(0x5E82DE, rand);
-    let f46c = rd::<u32>(p, 0x46C);
-    let f474 = rd::<u32>(p, 0x474);
-    wr::<u32>(p, 0x470, 0x0610_0000);
+    let f46c = Ped::from(p).ped_flags().read().bits();
+    let f474 = Ped::from(p).ped_flags3().read().bits();
+    Ped::from(p).ped_flags2().write(PedFlags2::from_bits_retain(0x0610_0000));
     let bit = u32::from(r as u8 & 3 == 0);
-    wr::<u32>(p, 0x46C, (f46c & 0x1FFFF) | 0x8000_0000 | (bit << 17));
+    Ped::from(p).ped_flags().write(PedFlags::from_bits_retain((f46c & 0x1FFFF) | 0x8000_0000 | (bit << 17)));
     let f478 = rd::<u32>(p, 0x478);
-    wr::<u32>(p, 0x474, (f474 & 0x2000_0000) | 0x0400_0000);
+    Ped::from(p).ped_flags3().write(PedFlags3::from_bits_retain((f474 & 0x2000_0000) | 0x0400_0000));
     wr::<u32>(p, 0x478, (f478 & 0xFFC2_1020) | 0x21000);
     weapon_audio_init(w, p);
     ped_audio_init(a, p);
-    let acq = GPtr::<u8>::cast::<u32>(get_ped_type_acquaintances(rd::<u32>(p, 0x598)));
+    let acq = GPtr::<u8>::cast::<u32>(get_ped_type_acquaintances(Ped::from(p).ped_type().read() as u32));
     for k in 0..5 {
         wr::<u32>(p, 0x4E0 + 4 * k as isize, acq.wrapping_index(k).read());
     }
-    wr::<u32>(p, 0x70C, 0x37);
-    wr::<u32>(p, 0x710, 0x37);
-    wr::<u8>(p, 0x718, 0);
+    Ped::from(p).saved_weapon().write(0x37);
+    Ped::from(p).delayed_weapon().write(0x37);
+    Ped::from(p).active_weapon_slot().write(0);
     for s in 0..13isize {
         let slot = p.byte_add(0x5A0 + s * 0x1C);
         for k in 0..5 {
             wr::<u32>(slot, 4 * k, 0);
         }
     }
-    wr::<u8>(p, 0x72C, 1);
-    wr::<u8>(p, 0x72D, 4);
-    wr::<u8>(p, 0x72E, 0);
+    Ped::from(p).weapon_skill().write(1);
+    Ped::from(p).fighting_style().write(4);
+    Ped::from(p).allowed_attack_moves().write(0);
     give_weapon(p, 0, 0, 1);
-    wr::<u8>(p, 0x71A, 0x3C);
-    wr::<u8>(p, 0x760, 0xFF);
+    Ped::from(p).weapon_accuracy().write(0x3C);
+    Ped::from(p).last_weapon_damage().write(-1);
     for off in [0x764, 0x768, 0xFC, 0x784] {
         wr::<u32>(p, off, 0);
     }
     wr::<u8>(p, 0x460, 0);
-    wr::<u32>(p, 0x468, 0);
-    wr::<u32>(p, 0x740, 0xFFFF_FFFF);
-    wr::<u16>(p, 0x756, 0);
-    wr::<u8>(p, 0x72F, 0);
+    Ped::from(p).field_468().write(0);
+    Ped::from(p).weapon_model_id().write(-1);
+    Ped::from(p).money_count().write(0);
+    Ped::from(p).field_72_f().write(0);
     for off in [0x54C, 0x590, 0x4F4, 0x4F8, 0x4FC, 0x500] {
         wr::<u32>(p, off, 0);
     }
     for off in [0x504, 0x506, 0x508, 0x50A] {
         wr::<u16>(p, off, 0);
     }
-    wr::<u32>(p, 0x788, 0);
-    wr::<u32>(p, 0x78C, 0);
-    wr::<u32>(p, 0x798, 0xFFFF_FFFF);
+    Ped::from(p).cover_point().clear();
+    Ped::from(p).enex().clear();
+    Ped::from(p).field_798().write(-1);
     let mem = intel_new(0x294);
     let intel = if mem.is_null() { GPtr::from_addr(0) } else { intel_ctor(mem, p) };
-    wr::<GPtr<u8>>(p, 0x47C, intel);
-    let ty = rd::<u32>(p, 0x598);
-    wr::<u32>(p, 0x480, 0);
+    Ped::from(p).intelligence().write(intel);
+    let ty = Ped::from(p).ped_type().read() as u32;
+    Ped::from(p).player_data().clear();
     if ty != 0 && ty != 1 {
         let t = task_new(0x20);
         let t = if t.is_null() { t } else { task_primary_ctor(t) };
-        task_manager_set_task(rd::<GPtr<u8>>(p, 0x47C).byte_add(4), t, 3);
+        task_manager_set_task(Ped::from(p).intelligence().read().byte_add(4), t, 3);
     }
     let t = task_new(0x20);
     let t = if t.is_null() { t } else { task_secondary_ctor(t, 0, 1, 0, 8.0) };
-    task_manager_set_task_secondary(rd::<GPtr<u8>>(p, 0x47C).byte_add(4), t, 4, 0);
-    wr::<u32>(p, 0x758, 0);
-    wr::<u32>(p, 0x790, 0x3F80_0000);
-    wr::<u16>(p, 0x794, 0xFFFF);
+    task_manager_set_task_secondary(Ped::from(p).intelligence().read().byte_add(4), t, 4, 0);
+    Ped::from(p).wobble().write(0.0);
+    Ped::from(p).removal_dist_multiplier().write(1.0);
+    Ped::from(p).streamed_script_brain_to_load().write(-1);
     population_update_ped_count(p, 0);
-    let f474 = rd::<u32>(p, 0x474);
+    let f474 = Ped::from(p).ped_flags3().read().bits();
     let f478 = rd::<u32>(p, 0x478);
-    wr::<u32>(p, 0x474, f474 & 0xDFFF_FFFF);
+    Ped::from(p).ped_flags3().write(PedFlags3::from_bits_retain(f474 & 0xDFFF_FFFF));
     wr::<u32>(p, 0x478, f478 & 0xFFFF_FFDF);
     if g::<u8>(PEDS_HATE_PLAYER).read() != 0 {
-        let ty = rd::<u32>(p, 0x598);
+        let ty = Ped::from(p).ped_type().read() as u32;
         if ty != 0 && ty != 1 {
             let flag = get_ped_flag(0);
             set_as_acquaintance(p.byte_add(0x4E0), 4, flag);
@@ -348,7 +355,7 @@ pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
             event_hate_ctor(e.addr() as u32, player.addr() as u32);
             wr::<u32>(e, 0, 0x858E68);
             wr::<u16>(e, 0xE, 1000);
-            event_group_add(rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68), e, 0);
+            event_group_add(Ped::from(p).intelligence().read().byte_add(0x68), e, 0);
             wr::<u32>(e, 0, 0x858E68);
             event_hate_dtor(e.cast::<u32>());
         }
@@ -362,16 +369,16 @@ pub fn ped_constructor(this: GPtr<u8>, ped_type: u32) -> GPtr<u8> {
 #[hook(addr = 0x5E8620, conv = thiscall, name = "CPed::Destructor", expect = "6A FF E9 45 8D E1 FF", this = "CPed")]
 pub fn ped_destructor(this: GPtr<u8>) {
     let p = this;
-    wr::<u32>(p, 0, VT_PED);
+    Ped::from(p).vtable().write(VT_PED);
     dtor_notify_replay(p);
-    if rd::<u8>(p, 0x477) & 1 != 0 {
-        let idx = i32::from(rd::<i16>(p, 0x794));
+    if Ped::from(p).ped_flags3().byte_intersects(PedFlags3::WAITING_FOR_SCRIPT_BRAIN_TO_LOAD) {
+        let idx = i32::from(Ped::from(p).streamed_script_brain_to_load().read());
         let m = g::<i16>(SCRIPT_MODEL_TABLE.wrapping_add((idx as usize).wrapping_mul(20))).read();
         set_mission_doesnt_require_model(i32::from(m) + 0x6676);
-        let f = rd::<u32>(p, 0x474);
-        wr::<u32>(p, 0x474, f & 0xFEFF_FFFF);
-        script_release_ped_model(p, u32::from(rd::<u16>(p, 0x794)));
-        wr::<u16>(p, 0x794, 0xFFFF);
+        let f = Ped::from(p).ped_flags3().read().bits();
+        Ped::from(p).ped_flags3().write(PedFlags3::from_bits_retain(f & 0xFEFF_FFFF));
+        script_release_ped_model(p, u32::from(Ped::from(p).streamed_script_brain_to_load().read() as u16));
+        Ped::from(p).streamed_script_brain_to_load().write(-1);
     }
     world_remove_references(p);
     let pool = g::<GPtr<u8>>(PED_POOL).read();
@@ -379,22 +386,22 @@ pub fn ped_destructor(this: GPtr<u8>) {
     let fl = rd::<GPtr<u8>>(pool, 4).byte_add(idx as isize).read();
     crate::ped::clear_blip_for_entity(2, i32::from(fl).wrapping_add(idx.wrapping_shl(8)));
     dtor_cleanup_43a960(p);
-    let v = rd::<GPtr<u8>>(p, 0x58C);
+    let v = GPtr::<u8>::from(Ped::from(p).vehicle().read());
     if !v.is_null() {
         crate::ped::clean_up_old_reference(v.into(), GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x58C).cast()));
     }
-    wr::<u32>(p, 0x58C, 0);
-    let fire = rd::<GPtr<u8>>(p, 0x730);
+    Ped::from(p).vehicle().clear();
+    let fire = Ped::from(p).fire().read();
     if !fire.is_null() {
         fire_extinguish(fire);
     }
-    let cp = rd::<GPtr<u8>>(p, 0x788);
+    let cp = Ped::from(p).cover_point().read();
     if !cp.is_null() {
         crate::ped::release_cover_point_for_ped(cp, p);
-        wr::<u32>(p, 0x788, 0);
+        Ped::from(p).cover_point().clear();
     }
     ped_dtor_weapons(p);
-    if rd::<u8>(p, 0x472) & 1 != 0 {
+    if Ped::from(p).ped_flags2().byte_intersects(PedFlags2::MIAMI_VICE_COP) {
         let c = g::<i32>(MISSION_PED_COUNT);
         c.write(c.read().wrapping_sub(1));
     }
@@ -405,12 +412,12 @@ pub fn ped_destructor(this: GPtr<u8>) {
     weapon_audio_terminate(wa);
     let pa = p.byte_add(0x138);
     ped_audio_terminate(pa);
-    let intel = rd::<GPtr<u8>>(p, 0x47C);
+    let intel = Ped::from(p).intelligence().read();
     if !intel.is_null() {
         intel_dtor(intel);
         intel_delete(intel);
     }
-    let look = rd::<GPtr<u8>>(p, 0x738);
+    let look = GPtr::<u8>::from(Ped::from(p).look_target().read());
     if !look.is_null() {
         crate::ped::clean_up_old_reference(look.into(), GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x738).cast()));
     }
@@ -553,15 +560,15 @@ pub fn civilian_ped_ctor(this: GPtr<u8>, ped_type: u32, model: u32) -> GPtr<u8> 
 pub fn cop_ped_ctor(this: GPtr<u8>, cop_type: u32) -> GPtr<u8> {
     let p = this;
     ped_ctor_call(p, 6);
-    wr::<u32>(p, 0, VT_COP);
-    wr::<u32>(p, 0x7A0, cop_type);
+    CopPed::from(p).vtable().write(VT_COP);
+    CopPed::from(p).cop_type_or_model_id().write(cop_type);
     let special = |model: u32, weapon: u32, armour: u32, acc: u8, b: u8| {
         ped_set_model_index_call(p, model);
         give_delayed_weapon(p, weapon as i32, 1000);
         set_current_weapon(p, ((weapon as i32) as u32) as i32);
-        wr::<u32>(p, 0x548, armour);
-        wr::<u8>(p, 0x719, acc);
-        wr::<u8>(p, 0x71A, b);
+        CopPed::from(p).armour().bits().write(armour);
+        CopPed::from(p).weapon_shooting_rate().write(acc);
+        CopPed::from(p).weapon_accuracy().write(b);
     };
     match cop_type {
         2 | 3 => special(0x11D, 0x1C, 0x4248_0000, 0x46, 0x44),
@@ -577,29 +584,29 @@ pub fn cop_ped_ctor(this: GPtr<u8>, cop_type: u32) -> GPtr<u8> {
             ped_set_model_index_call(p, model);
             give_weapon(p, 3, 1000, 1);
             give_delayed_weapon(p, 0x16, 1000);
-            wr::<u8>(p, 0x718, 0);
-            wr::<u32>(p, 0x548, 0);
-            wr::<u8>(p, 0x719, 0x1E);
-            wr::<u8>(p, 0x71A, 0x3C);
+            CopPed::from(p).active_weapon_slot().write(0);
+            CopPed::from(p).armour().write(0.0);
+            CopPed::from(p).weapon_shooting_rate().write(0x1E);
+            CopPed::from(p).weapon_accuracy().write(0x3C);
         }
     }
-    let crim = rd::<GPtr<u8>>(p, 0x71C);
-    wr::<u8>(p, 0x79C, 0);
-    wr::<u32>(p, 0x74C, 0);
-    wr::<u8>(p, 0x79D, 0);
-    wr::<u32>(p, 0x7A4, 0);
+    let crim = GPtr::<u8>::from(CopPed::from(p).targeted_object().read());
+    CopPed::from(p).dont_pursuit().write_raw(0);
+    CopPed::from(p).attack_timer().write(0);
+    CopPed::from(p).field_79_d().write_raw(0);
+    CopPed::from(p).field_7_a4().write(0);
     if !crim.is_null() {
         crate::ped::clean_up_old_reference(crim.into(), GPtr::<GPtr<u8>>::cast::<u8>(p.byte_add(0x71C).cast()));
     }
-    wr::<u32>(p, 0x71C, 0);
+    CopPed::from(p).targeted_object().clear();
     speech_init(p.byte_add(0x294), p);
-    let intel = rd::<GPtr<u8>>(p, 0x47C);
+    let intel = CopPed::from(p).intelligence().read();
     wr::<u32>(intel, 0xC8, 0x4270_0000);
     wr::<u32>(intel, 0xC4, 8);
     for k in 0..6 {
         wr::<u32>(p, 0x7A8 + 4 * k, 0);
     }
-    wr::<u8>(p, 0x7C0, 0);
+    CopPed::from(p).is_the_driver().write_raw(0);
     p
 }
 
@@ -614,51 +621,51 @@ pub fn cop_ped_ctor(this: GPtr<u8>, cop_type: u32) -> GPtr<u8> {
 #[hook(addr = 0x5E4880, conv = thiscall, name = "CPed::SetModelIndex", expect = "56 8B F1 81 4E 1C 80 00 00 00", this = "CPed")]
 pub fn ped_set_model_index(this: GPtr<u8>, model: u32) {
     let p = this;
-    let f = rd::<u32>(p, 0x1C);
-    wr::<u32>(p, 0x1C, f | 0x80);
+    let f = Ped::from(p).flags().read().bits();
+    Ped::from(p).flags().write(EntityFlags::from_bits_retain(f | 0x80));
     entity_set_model_index(p, model);
-    anim_blend_clump_init(rd::<GPtr<u8>>(p, 0x18));
-    anim_blend_clump_fill_frame_array(rd::<GPtr<u8>>(p, 0x18), p.byte_add(0x488));
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (i32::from(rd::<i16>(p, 0x22)) as usize)).read();
+    anim_blend_clump_init(Ped::from(p).rw_object().read());
+    anim_blend_clump_fill_frame_array(Ped::from(p).rw_object().read(), p.byte_add(0x488));
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * (i32::from(Ped::from(p).model_index().read() as i16) as usize)).read();
     let stats = g::<GPtr<u8>>(PED_STATS)
         .read()
         .byte_add((rd::<i32>(mi, 0x2C).wrapping_mul(0x34)) as isize);
-    wr::<GPtr<u8>>(p, 0x59C, stats);
-    wr::<u32>(p, 0x560, rd::<u32>(stats, 0x20));
-    let ty = rd::<u32>(p, 0x598);
+    Ped::from(p).stats().write(stats);
+    Ped::from(p).heading_change_rate().bits().write(rd::<u32>(stats, 0x20));
+    let ty = Ped::from(p).ped_type().read() as u32;
     let dm = if ty == 0 || ty == 1 {
         -2
-    } else if rd::<u8>(p, 0x484) == 2 {
+    } else if Ped::from(p).created_by().read() == 2 {
         -1
     } else {
-        i32::from(rd::<i8>(rd::<GPtr<u8>>(p, 0x59C), 0x32))
+        i32::from(rd::<i8>(Ped::from(p).stats().read(), 0x32))
     };
-    crate::ped::set_ped_decision_maker_type(rd::<GPtr<u8>>(p, 0x47C), dm);
-    let m = i32::from(rd::<i16>(p, 0x22));
-    let v = if model_test_610210(m, 1) != 0 || model_test_610210(i32::from(rd::<i16>(p, 0x22)), 6) != 0 {
+    crate::ped::set_ped_decision_maker_type(Ped::from(p).intelligence().read(), dm);
+    let m = i32::from(Ped::from(p).model_index().read() as i16);
+    let v = if model_test_610210(m, 1) != 0 || model_test_610210(i32::from(Ped::from(p).model_index().read() as i16), 6) != 0 {
         at_site(0x5E4948, rand) % 50 + 20
     } else {
         at_site(0x5E4939, rand) % 25
     };
-    wr::<u16>(p, 0x756, v as u16);
+    Ped::from(p).money_count().write((v as u16) as i16);
     let r = at_site(0x5E495F, rand) & 0xFFFF;
     let t = xi(r).fmul_m(f32::from_bits(0x3800_0000)).fmul_m(100.0);
     if ftol32(t) < 3 {
-        wr::<u16>(p, 0x756, 0x190);
+        Ped::from(p).money_count().write(0x190);
     }
     let group = rd::<u32>(mi, 0x24);
-    wr::<u32>(p, 0x4D4, group);
-    add_animation(rd::<GPtr<u8>>(p, 0x18), group, 3);
-    let st = rd::<i32>(p, 0x530);
-    if st == 0x32 || st == 0x3A || rd::<u32>(p, 0x46C) & 0x0400_0000 != 0 {
-        let f = rd::<u32>(p, 0x528);
-        wr::<u32>(p, 0x528, f | 2);
+    Ped::from(p).anim_group().write(group);
+    add_animation(Ped::from(p).rw_object().read(), group, 3);
+    let st = Ped::from(p).ped_state().read();
+    if st == 0x32 || st == 0x3A || Ped::from(p).ped_flags().read().bits() & 0x0400_0000 != 0 {
+        let f = Ped::from(p).ped_ik().flags().read().bits();
+        Ped::from(p).ped_ik().flags().write(PedIkFlags::from_bits_retain(f | 2));
     }
-    let clump = rd::<GPtr<u8>>(p, 0x18);
+    let clump = Ped::from(p).rw_object().read();
     let data = rd::<GPtr<u8>>(clump, g::<i32>(CLUMP_ANIM_OFFSET).read() as isize);
     wr::<GPtr<u8>>(data, 0xC, p.byte_add(0x4D8));
     if rd::<u32>(mi, 0x34) == 0 {
-        create_hit_col_model_skinned(mi.cast::<sa_stream::shared::CBaseModelInfo>(), rd::<GPtr<u8>>(p, 0x18));
+        create_hit_col_model_skinned(mi.cast::<sa_stream::shared::CBaseModelInfo>(), Ped::from(p).rw_object().read());
     }
     entity_update_after_model(p);
 }

@@ -89,7 +89,7 @@ impl TaskSimplePickUpBike {
         let id = u32::from(rd::<u8>(veh.handling_data().read(), 0xDE));
         let ag: GPtr<u8> = GPtr::from_addr(id.wrapping_mul(0x94).wrapping_add(VEH_ANIM_GROUPS) as usize);
         let group = veh_anim_group_get_group(ag, anim as i32) as u32;
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4100_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, anim, f32::from_bits(0x4100_0000));
         self.anim().write(a.into());
         assoc_set_finish_callback(a, PICK_UP_BIKE_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -188,12 +188,12 @@ impl TaskSimpleSwim {
            route = "L2", hazards = "ax-al-return,heap-writes", recs = "air-water")]
     pub fn make_abortable(self, ped: Ped, priority: i32, event: GPtr<u8>) -> u8 {
         if priority == 2 {
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
+            anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
             ped.move_state().write(1);
             ped.swimming_move_state().write(1);
             let anim = rd::<u32>(self.ptr(), 0xC);
             if anim != 0xBF {
-                let a = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), anim);
+                let a = clump_get_association(ped.rw_object().read(), anim);
                 if !a.is_null() {
                     wr::<f32>(a, 0x1C, -1000.0);
                 }

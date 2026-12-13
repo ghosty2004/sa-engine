@@ -11,6 +11,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use sa_stream::views::C2dEffect;
+use crate::views::ConversationNode;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -457,20 +458,21 @@ pub fn is_gang_ped_type(ty: i32) -> u32 {
 /// Not hooked (WRITER-MVP-B): callers 0x43A786 and 0x156ADE2 read EDX after the call (the original
 /// never touches it), so the hook needs `preserve = "edx"`, which in turn needs an L1 preserve spec.
 pub fn conversation_node_clear_recursively(this: GPtr<u8>) {
-    let a = rd::<i16>(this, 8);
+    let conversation_node = ConversationNode::from(this);
+    let a = conversation_node.node_yes().read();
     if a >= 0 {
         conversation_node_clear_recursively_call(GPtr::from_addr(CONVERSATION_NODES + 0x18 * a as usize));
     }
-    let b = rd::<i16>(this, 0xA);
+    let b = conversation_node.node_no().read();
     if b >= 0 {
         conversation_node_clear_recursively_call(GPtr::from_addr(CONVERSATION_NODES + 0x18 * b as usize));
     }
     wr::<u8>(this, 0, 0);
-    wr::<u16>(this, 0xA, 0xFFFF);
-    wr::<u16>(this, 8, 0xFFFF);
-    wr::<u32>(this, 0x10, 0);
-    wr::<u32>(this, 0x14, 0);
-    wr::<u32>(this, 0xC, 0);
+    conversation_node.node_no().write(-1);
+    conversation_node.node_yes().write(-1);
+    conversation_node.speech_y().write(0);
+    conversation_node.speech_n().write(0);
+    conversation_node.speech().write(0);
 }
 
 use crate::bindings::conversation_node_clear_recursively as conversation_node_clear_recursively_call;

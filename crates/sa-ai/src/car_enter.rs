@@ -424,7 +424,7 @@ impl TaskSimpleCarAlign {
             0x160
         };
         let group = vehicle_anim_group_get_group(veh_anim_group((self.veh().get().ptr()).into()), anim as i32) as u32;
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4080_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, anim, f32::from_bits(0x4080_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x645E40, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -440,7 +440,7 @@ impl TaskSimpleCarOpenDoorFromOutside {
         let mut anim = 0u32;
         let mut group = 0u32;
         open_door_compute_anim_id_orig(self.ptr(), slot(&mut group), slot(&mut anim));
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4080_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, anim, f32::from_bits(0x4080_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x646020, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -456,7 +456,7 @@ impl TaskSimpleCarCloseDoorFromInside {
         let mut anim = 0u32;
         let mut group = 0u32;
         close_inside_compute_anim_id_orig(self.ptr(), slot(&mut group), slot(&mut anim));
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x447A_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, anim, f32::from_bits(0x447A_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x646490, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -540,7 +540,7 @@ impl TaskSimpleCarCloseDoorFromOutside {
         }
         let gp = slot(&mut v).byte_add(4);
         close_outside_compute_anim_id_orig(self.ptr(), gp, slot(&mut anim));
-        let a = anim_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(gp, 0), anim);
+        let a = anim_add_animation(ped.rw_object().read(), rd::<u32>(gp, 0), anim);
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x646680, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -571,7 +571,7 @@ impl TaskSimpleCarGetIn {
         {
             group = 0x58;
         }
-        let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, anim, f32::from_bits(0x4080_0000));
+        let a = anim_blend_animation(ped.rw_object().read(), group, anim, f32::from_bits(0x4080_0000));
         self.anim().write(a.into());
         anim_set_finish_callback(a, 0x6467F0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
     }
@@ -1025,7 +1025,7 @@ impl TaskSimpleCarSetPedInAsDriver {
         let t = if t.is_null() {
             GPtr::NULL
         } else if !self.warping_in_to_car().read() {
-            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::from_addr(self.utility().bits().read() as usize), 0)
+            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::<u8>::from(self.utility().read()), 0)
         } else {
             car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::NULL, 0)
         };
@@ -1119,7 +1119,7 @@ impl TaskSimpleCarSetPedInAsPassenger {
         let t = if t.is_null() {
             GPtr::NULL
         } else {
-            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::from_addr(self.utility().bits().read() as usize), 0)
+            car_drive_simple_ctor(t, self.target_vehicle().get().ptr(), GPtr::<u8>::from(self.utility().read()), 0)
         };
         TaskManager::from(ped.intelligence().read().byte_add(4)).set_task(t.into(), 4, 0);
         1

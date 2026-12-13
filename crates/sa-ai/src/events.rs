@@ -465,7 +465,7 @@ impl EventGroupEvent {
             return GPtr::NULL;
         }
         let c = ev_clone(self.event().get().ptr());
-        group_event_ctor(e, GPtr::from_addr(self.ped().bits().read() as usize), c)
+        group_event_ctor(e, GPtr::<u8>::from(self.ped().read()), c)
     }
 }
 
@@ -478,7 +478,7 @@ impl EventPotentialWalkIntoVehicle {
         if e.is_null() {
             GPtr::NULL
         } else {
-            walk_into_vehicle_ctor(e, GPtr::from_addr(self.vehicle().bits().read() as usize), self.move_state().read() as u32)
+            walk_into_vehicle_ctor(e, GPtr::<u8>::from(self.vehicle().read()), self.move_state().read() as u32)
         }
     }
 }
@@ -502,7 +502,7 @@ impl EventLeanOnVehicle {
         if e.is_null() {
             GPtr::NULL
         } else {
-            lean_on_vehicle_ctor(e, GPtr::from_addr(self.vehicle().bits().read() as usize), self.lean_anim_duration_in_ms().read() as u32)
+            lean_on_vehicle_ctor(e, GPtr::<u8>::from(self.vehicle().read()), self.lean_anim_duration_in_ms().read() as u32)
         }
     }
 }
@@ -518,7 +518,7 @@ impl EventPotentialWalkIntoPed {
         }
         walk_into_ped_ctor(
             e,
-            GPtr::from_addr(self.ped().bits().read() as usize),
+            GPtr::<u8>::from(self.ped().read()),
             self.target_point().ptr(),
             self.move_state().read() as u32,
         )
@@ -555,7 +555,7 @@ impl EventObjectCollision {
             e,
             u32::from(self.piece_type().read() as u16),
             self.damage_intensity().bits().read(),
-            GPtr::from_addr(self.object().bits().read() as usize),
+            GPtr::<u8>::from(self.object().read()),
             self.impact_normal().ptr(),
             self.impact_pos().ptr(),
             i32::from(self.move_state().read()) as u16,
@@ -577,7 +577,7 @@ impl EventBuildingCollision {
             e,
             u32::from(self.piece_type().read() as u16),
             self.damage_intensity().bits().read(),
-            GPtr::from_addr(self.building().bits().read() as usize),
+            self.building().read(),
             self.impact_normal().ptr(),
             self.impact_pos().ptr(),
             i32::from(self.move_state().read()) as u16,
@@ -599,7 +599,7 @@ impl EventPedCollisionWithPed {
             e,
             u32::from(self.piece_type().read() as u16),
             self.damage_intensity().bits().read(),
-            GPtr::from_addr(self.victim().bits().read() as usize),
+            GPtr::<u8>::from(self.victim().read()),
             self.collision_impact_velocity().ptr(),
             self.collision_pos().ptr(),
             i32::from(self.movestate().read() as i16) as u16,
@@ -624,7 +624,7 @@ impl EventPedCollisionWithPlayer {
             e,
             u32::from(self.piece_type().read() as u16),
             f,
-            GPtr::from_addr(self.victim().bits().read() as usize),
+            GPtr::<u8>::from(self.victim().read()),
             self.collision_impact_velocity().ptr(),
             self.collision_pos().ptr(),
             i32::from(self.movestate().read() as i16) as u16,

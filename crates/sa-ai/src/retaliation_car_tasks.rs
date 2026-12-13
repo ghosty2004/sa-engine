@@ -221,7 +221,7 @@ pub fn scream_in_car_then_leave_create_sub_task(this: GPtr<u8>, ty: u32, ped: Pe
             task_complex_scream_in_car_then_leave.timer().interval().write(0x1388);
             task_complex_scream_in_car_then_leave.timer().started().write_raw(1);
             let t = task_new(0x60);
-            if t.is_null() { t } else { car_drive_ctor(t, GPtr::from_addr(task_complex_scream_in_car_then_leave.veh().bits().read() as usize), GPtr::NULL, 0) }
+            if t.is_null() { t } else { car_drive_ctor(t, GPtr::<u8>::from(task_complex_scream_in_car_then_leave.veh().read()), GPtr::NULL, 0) }
         }
         0x516 => {
             let intel = PedIntelligence::from(ped.intelligence().read());

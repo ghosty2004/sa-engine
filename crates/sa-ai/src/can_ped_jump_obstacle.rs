@@ -18,6 +18,7 @@ use sa_world::bindings::vector_add_assign;
 use sa_core::bindings::world_get_is_line_of_sight_clear;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use sa_core::views::Vector;
 
 /// `CVector::operator/=(float)` (0x411A30; not a catalogued function, inlined here): `inv = 1 / s` kept on the
 /// x87 stack, each component `inv * c` stored.
@@ -47,7 +48,7 @@ pub fn can_ped_jump_obstacle_contacted(ped: Ped, entity: GPtr<u8>, normal: GPtr<
     let p = if m.is_null() { ped.placement().ptr() } else { m.byte_add(0x30) };
     let mut from = [rd::<f32>(p, 0), rd::<f32>(p, 4), rd::<f32>(p, 8)];
     let fwd_row = m.byte_add(0x10);
-    let mut dir = [rd::<f32>(fwd_row, 0), rd::<f32>(fwd_row, 4), rd::<f32>(fwd_row, 8)];
+    let mut dir = [Vector::from(fwd_row).x().read(), Vector::from(fwd_row).y().read(), Vector::from(fwd_row).z().read()];
     let dirp: GPtr<u8> = GPtr::from_raw(dir.as_mut_ptr()).cast();
     if rd::<u32>(entity, 0x1C) & 0x40_0000 != 0 {
         return 0;

@@ -1734,7 +1734,7 @@ impl EventGunShot {
         }
         gun_shot_ctor(
             e,
-            GPtr::from_addr(self.fired_by().bits().read() as usize),
+            GPtr::<u8>::from(self.fired_by().read()),
             f32::from_bits(self.start_point().x().bits().read()),
             f32::from_bits(self.start_point().y().bits().read()),
             f32::from_bits(self.start_point().z().bits().read()),
@@ -1781,7 +1781,7 @@ impl EventKnockOffBike {
         let f = u32::from(self.flags_35().read().bits());
         knock_off_bike_ctor(
             e,
-            GPtr::from_addr(self.vehicle().bits().read() as usize),
+            GPtr::<u8>::from(self.vehicle().read()),
             self.move_speed().ptr(),
             self.collision_impact_velocity().ptr(),
             self.damage_intensity().bits().read(),
@@ -1789,7 +1789,7 @@ impl EventKnockOffBike {
             i32::from(self.knock_off_type().read() as i8) as u32,
             u32::from(self.knock_off_direction().read()),
             self.time().read(),
-            GPtr::from_addr(self.ped().bits().read() as usize),
+            GPtr::<u8>::from(self.ped().read()),
             f & 0xFFFF_FF01,
             (f & 2) >> 1,
         )

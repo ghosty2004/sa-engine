@@ -13,6 +13,7 @@ use sa_world::bindings::world_clear_scan_codes;
 use sa_world::bindings::crt_floor as floor;
 use crate::bindings::interesting_events_add;
 use crate::views::InterestingEvents;
+use sa_core::views::Vector;
 
 /// `CWorld::ms_aRepeatSectors` (0xB992B8, 16 x 16 x 3 lists)
 const REPEAT_SECTORS: usize = 0xB9_92B8;
@@ -74,9 +75,9 @@ pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
         let s = [src.read(), src.wrapping_index(1).read(), src.wrapping_index(2).read()];
         let pp = pos(player);
         let dir = this.byte_add(0x148);
-        wr::<f32>(dir, 0, x(rd::<f32>(pp, 0)).fsub_m(s[0]).to_f32());
-        wr::<f32>(dir, 4, x(rd::<f32>(pp, 4)).fsub_m(s[1]).to_f32());
-        wr::<f32>(dir, 8, x(rd::<f32>(pp, 8)).fsub_m(s[2]).to_f32());
+        Vector::from(dir).x().write(x(rd::<f32>(pp, 0)).fsub_m(s[0]).to_f32());
+        Vector::from(dir).y().write(x(rd::<f32>(pp, 4)).fsub_m(s[1]).to_f32());
+        Vector::from(dir).z().write(x(rd::<f32>(pp, 8)).fsub_m(s[2]).to_f32());
         interesting_events.vec148().z().write(0.0);
         let mag = X87::from_f64_exact(vector_normalise_and_mag(dir).to_f64());
         if !mag.fcom(x(0.0)).test_parity(0x44) {
@@ -86,9 +87,9 @@ pub fn interesting_events_scan_for_nearby_entities(this: GPtr<u8>) {
             }
         }
         let r = x(interesting_events.radius().read());
-        let tx = r.fmul_m(rd::<f32>(dir, 0)).to_f32();
-        let ty = r.fmul_m(rd::<f32>(dir, 4)).to_f32();
-        let tz = r.fmul_m(rd::<f32>(dir, 8));
+        let tx = r.fmul_m(Vector::from(dir).x().read()).to_f32();
+        let ty = r.fmul_m(Vector::from(dir).y().read()).to_f32();
+        let tz = r.fmul_m(Vector::from(dir).z().read());
         let pp = pos(player);
         interesting_events.center().x().write(x(tx).fadd_m(rd::<f32>(pp, 0)).to_f32());
         interesting_events.center().y().write(x(ty).fadd_m(rd::<f32>(pp, 4)).to_f32());

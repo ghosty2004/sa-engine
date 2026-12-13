@@ -576,7 +576,7 @@ impl EventHandler {
            this = "CEventHandler", route = "L2", hazards = "none", recs = "grove-walk")]
     pub fn compute_pass_object_response(self, e: GPtr<u8>, _active: GPtr<u8>, _simplest: GPtr<u8>) {
         let event_pass_object = EventPassObject::from(e);
-        set(self.ptr(), new_task(0x30, |t| pass_object_ctor(t, GPtr::from_addr(event_pass_object.giver().bits().read() as usize), u32::from(event_pass_object.dont_pass_object().read_raw()))));
+        set(self.ptr(), new_task(0x30, |t| pass_object_ctor(t, GPtr::<u8>::from(event_pass_object.giver().read()), u32::from(event_pass_object.dont_pass_object().read_raw()))));
     }
 
     /// `CEventHandler::ComputePlayerWantedLevelResponse` (0x4BB280): +0x24 = `CTaskComplexPolicePursuit`.

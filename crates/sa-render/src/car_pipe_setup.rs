@@ -17,6 +17,7 @@ use sa_core::bindings::env_mat_pool_new as env_pool_new;
 use sa_stream::bindings::matfx_get_effects;
 use sa_core::views::RpMaterial;
 use sa_core::views::RpAtomic;
+use sa_core::views::RpGeometry;
 orig! {
     /// The env-map material pool's `Delete(ptr)` (0x5D9180, thiscall)
     fn env_pool_delete(pool: GPtr<u8>, p: u32) -> u32 = thiscall 0x5D9180 => crate::render_lists::pool12_delete;
@@ -137,7 +138,7 @@ pub fn custom_pipe_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn custom_pipe_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     let rp_atomic = RpAtomic::from(atomic);
-    geometry_for_all_materials(GPtr::from_addr(rp_atomic.geometry().bits().read() as usize), 0x5DA560, GPtr::NULL);
+    geometry_for_all_materials(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x5DA560, GPtr::NULL);
     rp_atomic.pipeline().bits().write(CAR_ENV_MAP_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_009A);
     atomic
@@ -295,7 +296,7 @@ pub fn building_plain_material_setup(m: GPtr<u8>, _data: u32) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     let rp_atomic = RpAtomic::from(atomic);
-    let geom = GPtr::<u8>::from_addr(rp_atomic.geometry().bits().read() as usize);
+    let geom = GPtr::<u8>::from(rp_atomic.geometry().read());
     geometry_for_all_materials(geom, 0x5D7120, GPtr::NULL);
     geometry_set_usage_flags(geom, 8);
     rp_atomic.pipeline().bits().write(BUILDING_DN_PIPE.get());
@@ -309,7 +310,7 @@ pub fn building_dn_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     let rp_atomic = RpAtomic::from(atomic);
-    geometry_for_all_materials(GPtr::from_addr(rp_atomic.geometry().bits().read() as usize), 0x5D7DB0, GPtr::NULL);
+    geometry_for_all_materials(GPtr::<u8>::from(rp_atomic.geometry().read()), 0x5D7DB0, GPtr::NULL);
     rp_atomic.pipeline().bits().write(BUILDING_PIPE.get());
     set_pipeline_id(atomic, 0x53F2_009C);
     atomic
@@ -321,8 +322,8 @@ pub fn building_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn building_renderer_atomic_setup(atomic: GPtr<u8>) -> GPtr<u8> {
     let rp_atomic = RpAtomic::from(atomic);
-    let geom = GPtr::<u8>::from_addr(rp_atomic.geometry().bits().read() as usize);
-    if get_extra_vert_colour_ptr(geom) != 0 && rd::<u32>(geom, 0x30) != 0 {
+    let geom = GPtr::<u8>::from(rp_atomic.geometry().read());
+    if get_extra_vert_colour_ptr(geom) != 0 && RpGeometry::from(geom).pre_lit_lum().bits().read() != 0 {
         dn_atomic_setup_call(atomic)
     } else {
         building_atomic_setup_call(atomic)

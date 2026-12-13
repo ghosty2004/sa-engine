@@ -254,7 +254,7 @@ pub fn slow_be_dragged_out_start_anim(this: GPtr<u8>, ped: Ped) {
     let mut l = [this.addr() as u32, ped.ptr().addr() as u32];
     let p = buf(&mut l);
     slow_be_dragged_out_compute_anim_id(this, p, p.byte_add(4));
-    let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), l[0], l[1], f32::from_bits(0x447A_0000));
+    let a = anim_blend_animation(ped.rw_object().read(), l[0], l[1], f32::from_bits(0x447A_0000));
     task_simple_car_slow_be_dragged_out.anim().set_raw(a);
     anim_set_finish_callback(a, 0x6483A0, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
     let f = task_simple_car_slow_be_dragged_out.anim().get().flags().read().bits();
@@ -276,13 +276,13 @@ impl TaskSimpleCarSlowBeDraggedOut {
             return 1;
         }
         if self.has_anim_finished().read() {
-            if !rp_anim_blend_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x27).is_null()
-                || !rp_anim_blend_clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x24).is_null()
+            if !rp_anim_blend_clump_get_association(ped.rw_object().read(), 0x27).is_null()
+                || !rp_anim_blend_clump_get_association(ped.rw_object().read(), 0x24).is_null()
             {
                 return 1;
             }
             let id = if self.front_anim().read() { 0x27 } else { 0x24 };
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, id, f32::from_bits(0x447A_0000));
+            anim_blend_animation(ped.rw_object().read(), 0, id, f32::from_bits(0x447A_0000));
             return 0;
         }
         let a = self.anim().get().ptr();

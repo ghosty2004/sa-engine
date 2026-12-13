@@ -38,6 +38,7 @@ use sa_world::bindings::{
 use sa_core::timer::TIME_STEP;
 use sa_world::views::VehicleFlags;
 use sa_core::views::Matrix;
+use sa_core::views::Vector;
 
 orig! {
     pub(crate) fn height_above_ceiling(v: GPtr<u8>, h: f32, model: u32) -> X87 = reg("args = ecx stack stack; pop") 0x6D2600 => crate::vehicle2::height_above_ceiling;
@@ -776,7 +777,7 @@ fn resistance(fc: &Fc) {
     let ms = this.byte_add(0x44);
     let exp = match fc.model {
         3..=5 => {
-            let (mx, my, mz) = (x(rd::<f32>(ms, 0)), x(rd::<f32>(ms, 4)), x(rd::<f32>(ms, 8)));
+            let (mx, my, mz) = (x(Vector::from(ms).x().read()), x(Vector::from(ms).y().read()), x(Vector::from(ms).z().read()));
             let s = mx.fmul(mx).fadd(my.fmul(my)).fadd(mz.fmul(mz)).fsqrt();
             f32_of(s.fadd(s))
         }

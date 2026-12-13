@@ -185,7 +185,7 @@ impl TaskSimplePlayerOnFoot {
         let r: u8;
         if prio == 2 {
             wr::<u32>(ped.player_data().read(), 0x14, 0);
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 3, f32::from_bits(1000f32.to_bits()));
+            anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(1000f32.to_bits()));
             r = 1;
         } else if prio == 1 {
             let tm = task_manager(ped);
@@ -337,8 +337,8 @@ impl TaskSimplePlayerOnFoot {
             }
         }
         player_set_real_move_anim(ped.into());
-        clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xB);
-        clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0xC);
+        clump_get_association(ped.rw_object().read(), 0xB);
+        clump_get_association(ped.rw_object().read(), 0xC);
         let ducked = pad_duck_just_down(pad) != 0 && duck_can_ped_duck(ped.into()) != 0;
         if ducked && no_jump_duck == 0 {
             intel_set_task_duck_secondary(intel(ped), 0);
@@ -544,7 +544,7 @@ impl TaskSimplePlayerOnFoot {
                 && (rd::<u32>(rd::<GPtr<u8>>(intel_get_task_use_gun(intel(ped)), 0x30), 0x18) >> 1) & 1 == 0
             {
                 if !x(r).fcom(x(half)).test_any(0x41) {
-                    let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, 0x32, f32::from_bits(blend_delta()));
+                    let a = anim_blend_animation(ped.rw_object().read(), 0, 0x32, f32::from_bits(blend_delta()));
                     wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
                     wr::<u32>(ped.player_data().read(), 0x14, 0x3F80_0000);
                     let mut mv = [1.0f32, 0.0];
@@ -556,7 +556,7 @@ impl TaskSimplePlayerOnFoot {
             if x(r).fcom(x(half)).test_any(0x41) {
                 return;
             }
-            let a = anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), u32::from(sprint), f32::from_bits(blend_delta()));
+            let a = anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), u32::from(sprint), f32::from_bits(blend_delta()));
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 1);
             wr::<u32>(ped.player_data().read(), 0x14, 0x3FC0_0000);
             let st = if sprint { 6 } else { 4 };
@@ -1356,16 +1356,16 @@ fn ppw_reload(ped: Ped, wi: GPtr<u8>) {
             && g::<u8>(CROUCH_RELOAD_ENABLED).read() != 0
             && !intel_get_task_duck(intel(ped), 1).is_null()
             && duck_is_task_in_use_by_other_tasks(intel_get_task_duck(intel(ped), 1)) == 0
-            && clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), weapon_info_get_crouch_reload_anim_id(wi)).is_null()
+            && clump_get_association(ped.rw_object().read(), weapon_info_get_crouch_reload_anim_id(wi)).is_null()
         {
             let group = rd::<u32>(wi, 0x1C);
             let id = weapon_info_get_crouch_reload_anim_id(wi);
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), group, id, f32::from_bits(0x4080_0000));
+            anim_blend_animation(ped.rw_object().read(), group, id, f32::from_bits(0x4080_0000));
         }
     } else {
         let id = |wi: GPtr<u8>| if (rd::<u32>(wi, 0x18) >> 0xC) & 1 != 0 { 0xE2 } else { 0 };
-        if clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), id(wi)).is_null() {
-            anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(wi, 0x1C), id(wi), f32::from_bits(0x4080_0000));
+        if clump_get_association(ped.rw_object().read(), id(wi)).is_null() {
+            anim_blend_animation(ped.rw_object().read(), rd::<u32>(wi, 0x1C), id(wi), f32::from_bits(0x4080_0000));
         }
     }
 }

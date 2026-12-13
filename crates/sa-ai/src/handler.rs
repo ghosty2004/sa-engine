@@ -347,7 +347,7 @@ fn death_anim_from_simplest(ped: Ped, ev: GPtr<u8>, t: GPtr<u8>) {
         return;
     }
     let pick_by_flags = || {
-        if clump_get_first_association_flags(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0x800).is_null() {
+        if clump_get_first_association_flags(ped.rw_object().read(), 0x800).is_null() {
             0x24
         } else {
             0x27
@@ -508,7 +508,7 @@ impl EventHandler {
             if (0x1C..=0x1F).contains(&aid) {
                 let mut a = clump_get_association(GPtr::from_addr(clump as usize), aid as u32);
                 if a.is_null() {
-                    a = anim_add_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), rd::<u32>(ev, 0x28), rd::<u32>(ev, 0x2C));
+                    a = anim_add_animation(ped.rw_object().read(), rd::<u32>(ev, 0x28), rd::<u32>(ev, 0x2C));
                 }
                 wr::<u32>(a, 0x18, 0);
                 wr::<u32>(a, 0x1C, rd::<u32>(ev, 0x30));

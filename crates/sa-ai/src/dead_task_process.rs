@@ -121,9 +121,9 @@ impl TaskSimpleDead {
         let mut targeted = false;
         if self.flags_c().read().bits() & 1 != 0 {
             if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
-                let door = car_enter_exit_compute_target_door_to_exit(GPtr::from_addr(ped_view.vehicle().bits().read() as usize), ped);
+                let door = car_enter_exit_compute_target_door_to_exit(GPtr::<u8>::from(ped_view.vehicle().read()), ped);
                 let anim = if door == 10 || door == 11 { 0xBB } else { 0xBC };
-                anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4080_0000));
+                anim_blend_animation(ped_view.rw_object().read(), 0, anim, f32::from_bits(0x4080_0000));
             }
             ped_set_ped_state(ped, 0x37);
             self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() & 0xFE));
@@ -156,7 +156,7 @@ impl TaskSimpleDead {
         let lean = if fl & 1 == 0 && fl & 2 != 0 && ped_view.ped_flags().byte_intersects(PedFlags::IS_STANDING) {
             ped_view.flags().update(|f| f - EntityFlags::USES_COLLISION);
             self.flags_c().write(TaskSimpleDeadFlags::from_bits_retain(self.flags_c().read().bits() & 0xFD));
-            let a = anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0, 0x27, f32::from_bits(0x4100_0000));
+            let a = anim_blend_animation(ped_view.rw_object().read(), 0, 0x27, f32::from_bits(0x4100_0000));
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xF7);
             true
         } else if ped_view.flags().byte_intersects(EntityFlags::USES_COLLISION)

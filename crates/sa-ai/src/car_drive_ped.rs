@@ -98,7 +98,7 @@ impl TaskSimpleCarDrive {
         }
         let veh = ped.vehicle().get();
         let anim = if GPtr::<u8>::from(veh.passengers().at(0).read()) == ped.ptr() || GPtr::<u8>::from(veh.passengers().at(2).read()) == ped.ptr() { 0xA3 } else { 0xA2 };
-        let assoc = clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), anim);
+        let assoc = clump_get_association(ped.rw_object().read(), anim);
         if enable == 0 {
             if !assoc.is_null() {
                 wr::<u32>(assoc, 0x1C, 0xC080_0000);
@@ -162,7 +162,7 @@ impl TaskSimpleCarDrive {
                 return;
             }
         }
-        anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), 0, anim, f32::from_bits(0x4080_0000));
+        anim_blend_animation(ped.rw_object().read(), 0, anim, f32::from_bits(0x4080_0000));
         if self.bopping_start_time().read() == -1 {
             car_drive_start_bopping(self.ptr(), ped.ptr());
             self.arm_bopping_start_time().write((self.bopping_start_time().read() as u32) as i32);
@@ -396,7 +396,7 @@ impl TaskSimpleCarDrive {
             } else if rd::<u32>(pv, 0x590) != 0 || damage_get_door_status(pv.byte_add(0x5A0), 2) != 1 {
                 driver_anims(ped);
             } else if v_vehicle_is_door_missing(GPtr::<u8>::from(ped_view.vehicle().read()), 2) == 0 {
-                let assoc = clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0x182);
+                let assoc = clump_get_association(ped_view.rw_object().read(), 0x182);
                 let pv = ped_view.vehicle().get();
                 let held = pv.getting_out_flags().read() & 1 != 0 || pv.getting_in_flags().read() & 1 != 0;
                 if !held && assoc.is_null() && !any_input(pad) {
@@ -420,7 +420,7 @@ impl TaskSimpleCarDrive {
                 let data = v_vehicle_get_ride_anim_data(self.vehicle().get().ptr());
                 if !data.is_null() {
                     let d = v_vehicle_get_ride_anim_data(self.vehicle().get().ptr());
-                    anim_blend_animation(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), rd::<u32>(d, 0), 0xCD, f32::from_bits(0x4100_0000));
+                    anim_blend_animation(ped_view.rw_object().read(), rd::<u32>(d, 0), 0xCD, f32::from_bits(0x4100_0000));
                 }
                 self.flags_5c().write(TaskSimpleCarDriveFlags::from_bits_retain(self.flags_5c().read().bits() | 0x10));
             }
@@ -446,7 +446,7 @@ impl TaskSimpleCarDrive {
                 hold_entity_play_anim(t, anim, 0);
             }
         }
-        if !clump_get_association(GPtr::from_addr(ped_view.rw_object().bits().read() as usize), 0xA9).is_null() {
+        if !clump_get_association(ped_view.rw_object().read(), 0xA9).is_null() {
             if ik_is_looking(ik, ped) != 0 {
                 ik_abort_look_at(ik, ped, 250);
             }

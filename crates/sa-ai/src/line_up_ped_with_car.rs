@@ -70,7 +70,7 @@ fn anim_group_ptr(group: u32) -> GPtr<u8> {
 /// `assoc->m_fCurrentTime / assoc->m_pHierarchy->m_fTotalLength` (ST0, unrounded).
 fn anim_progress(a: GPtr<u8>) -> X87 {
     let anim_blend_association = AnimBlendAssociation::from(a);
-    x(anim_blend_association.current_time().read()).fdiv_m(rd::<f32>(GPtr::<u8>::from(anim_blend_association.hierarchy().read()), 0x10))
+    x(anim_blend_association.current_time().read()).fdiv_m(anim_blend_association.hierarchy().get().total_time().read())
 }
 
 /// `CTaskUtilityLineUpPedWithCar::GetLocalPositionToOpenCarDoor(CVector* out, CVehicle*, float, assoc)`

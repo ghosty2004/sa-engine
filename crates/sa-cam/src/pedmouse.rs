@@ -21,6 +21,7 @@ use crate::rocket::{matrix_update_rw_matrix, simple_transform_update_rw_matrix};
 use crate::views::Cam;
 use sa_core::view::View;
 use crate::data::{CAMERA_37, CAMERA_ORIENTATION, CAM_DIRECTLY_BEHIND, CAM_DIRECTLY_IN_FRONT, FADE_THRESHOLD, FADING_DIRECTION};
+use sa_core::views::Vector;
 
 const IGNORE_ENTITY: usize = 0xB7CD68;
 const TEMP_SPHERE_COL_POINT: usize = 0xB9B250;
@@ -369,19 +370,19 @@ fn source_and_collision(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fmul_st(1);
     f.fchs();
     wr::<f32>(b, 0x1C, f.fstp());
-    wr::<u32>(front, 0, rd::<u32>(b, 0x1C));
+    Vector::from(front).x().bits().write(rd::<u32>(b, 0x1C));
     f.fld(rd(this, 0xBC));
     fsin(f);
     f.fmul_st(1);
     f.fchs();
     wr::<f32>(b, 0x20, f.fstp());
-    wr::<u32>(front, 4, rd::<u32>(b, 0x20));
+    Vector::from(front).y().bits().write(rd::<u32>(b, 0x20));
     f.fstp_st(0);
     f.fld(rd(this, 0xAC));
     fsin(f);
     wr::<f32>(b, 0x24, f.fstp());
     f.fld(rd(b, 0x10));
-    wr::<u32>(front, 8, rd::<u32>(b, 0x24));
+    Vector::from(front).z().bits().write(rd::<u32>(b, 0x24));
     f.fmul_m(rd(front, 0));
     f.fld(rd(b, 0x10));
     f.fmul_m(rd(front, 4));
@@ -391,17 +392,17 @@ fn source_and_collision(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fld(rd(b, 0x28));
     f.fsub_st(2);
     wr::<f32>(b, 0x1C, f.fstp());
-    wr::<u32>(src, 0, rd::<u32>(b, 0x1C));
+    Vector::from(src).x().bits().write(rd::<u32>(b, 0x1C));
     f.fld(rd(b, 0x2C));
     f.fsub_st(1);
     wr::<f32>(b, 0x20, f.fstp());
     f.fstp_st(0);
-    wr::<u32>(src, 4, rd::<u32>(b, 0x20));
+    Vector::from(src).y().bits().write(rd::<u32>(b, 0x20));
     f.fstp_st(0);
     f.fld(rd(b, 0x30));
     f.fsub_m(rd(b, 0x58));
     wr::<f32>(b, 0x24, f.fstp());
-    wr::<u32>(src, 8, rd::<u32>(b, 0x24));
+    Vector::from(src).z().bits().write(rd::<u32>(b, 0x24));
     copy3(this.byte_add(0x148), b.byte_add(0x28));
     g::<GPtr<u8>>(IGNORE_ENTITY).write(GPtr::<u8>::from(cam.cam_target_entity().read()));
     let cp = b.byte_add(0x68);
@@ -625,10 +626,10 @@ fn sphere_near_clip(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
             f.fadd_m(rd(src, 4));
             wr::<f32>(b, 0x60, f.fstp());
             f.fadd_m(rd(src, 8));
-            wr::<u32>(src, 0, rd::<u32>(b, 0x5C));
-            wr::<u32>(src, 4, rd::<u32>(b, 0x60));
+            Vector::from(src).x().bits().write(rd::<u32>(b, 0x5C));
+            Vector::from(src).y().bits().write(rd::<u32>(b, 0x60));
             wr::<f32>(b, 0x64, f.fstp());
-            wr::<u32>(src, 8, rd::<u32>(b, 0x64));
+            Vector::from(src).z().bits().write(rd::<u32>(b, 0x64));
         }
         // 0x5102C3: the next sphere
         let cam = SCENE_CAMERA.get();
@@ -722,14 +723,14 @@ fn distance_smoothing(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
         f.fld(rd(b, 0x44));
         f.fadd_m(rd(b, 0x28));
         wr::<f32>(b, 0x34, f.fstp());
-        wr::<u32>(src, 0, rd::<u32>(b, 0x34));
+        Vector::from(src).x().bits().write(rd::<u32>(b, 0x34));
         f.fld(rd(b, 0x48));
         f.fadd_m(rd(b, 0x2C));
         wr::<f32>(b, 0x38, f.fstp());
-        wr::<u32>(src, 4, rd::<u32>(b, 0x38));
+        Vector::from(src).y().bits().write(rd::<u32>(b, 0x38));
         f.fadd_m(rd(b, 0x30));
         wr::<f32>(b, 0x3C, f.fstp());
-        wr::<u32>(src, 8, rd::<u32>(b, 0x3C));
+        Vector::from(src).z().bits().write(rd::<u32>(b, 0x3C));
     }
     f.fsub_m(d(NEAR_MARGIN));
     let cam = SCENE_CAMERA.get();

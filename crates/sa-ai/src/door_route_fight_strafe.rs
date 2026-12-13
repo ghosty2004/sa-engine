@@ -124,8 +124,8 @@ impl TaskComplexGotoDoorAndOpen {
                 let d2 = self.object().get();
                 d2.physical_flags().write(PhysicalFlags::from_bits_retain(d2.physical_flags().read().bits() & 0xFFFF_FFFB));
             }
-            if !clump_get_association(GPtr::from_addr(ped.rw_object().bits().read() as usize), 2).is_null() {
-                anim_blend_animation(GPtr::from_addr(ped.rw_object().bits().read() as usize), ped.anim_group().read(), 0, f32::from_bits(0x447A_0000));
+            if !clump_get_association(ped.rw_object().read(), 2).is_null() {
+                anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 0, f32::from_bits(0x447A_0000));
             }
             let t = task_new_o(0x30);
             if t.is_null() { GPtr::NULL } else { go_to_point_ctor(t, 4, self.start().ptr(), 0x3EB3_3333, 0, 0) }
@@ -169,10 +169,10 @@ impl TaskComplexGoToCarDoorAndStandStill {
         let veh = self.vehicle().bits().read();
         let side1 = geom_compute_entity_hit_side(pos_of(ped), GPtr::from_addr(veh as usize)) as i32;
         let target = self.target_pt().ptr();
-        let side2 = geom_compute_entity_hit_side(target, GPtr::from_addr(self.vehicle().bits().read() as usize)) as i32;
+        let side2 = geom_compute_entity_hit_side(target, GPtr::<u8>::from(self.vehicle().read())) as i32;
         let mut ds = [0u32; 4];
         let mut planes = [0u32; 12];
-        geom_compute_entity_bbox_planes(rd::<u32>(pos_of(ped), 8), GPtr::from_addr(self.vehicle().bits().read() as usize), local(&mut planes), local(&mut ds));
+        geom_compute_entity_bbox_planes(rd::<u32>(pos_of(ped), 8), GPtr::<u8>::from(self.vehicle().read()), local(&mut planes), local(&mut ds));
         let n = |s: i32, i: usize| f32::from_bits(planes[s as usize * 3 + i]);
         let d = |s: i32| f32::from_bits(ds[s as usize]);
         let p = pos_of(ped);
@@ -207,7 +207,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
             f32_of(x(v2y).fadd_m(t(1))).to_bits(),
             f32_of(x(v2z).fadd_m(t(2))).to_bits(),
         ];
-        geom_compute_route_round_entity_bbox(ped, local(&mut start), GPtr::from_addr(self.vehicle().bits().read() as usize), local(&mut end), local(&mut local_route), 0);
+        geom_compute_route_round_entity_bbox(ped, local(&mut start), GPtr::<u8>::from(self.vehicle().read()), local(&mut end), local(&mut local_route), 0);
         route_add(self.route_to_door().read(), start);
         let cnt = local_route[0] as i32;
         for i in 0..cnt.max(0) as usize {

@@ -396,7 +396,7 @@ impl TaskComplexWalkRoundCar {
             }
         }
         let nib = i32::from((rd::<u8>(self.ptr(), 0xE) << 4) as i8) >> 4;
-        let r = compute_route_round_entity_bounding_box(ped.into(), self.veh().read().into(), self.ptr().byte_add(0x10), GPtr::from_addr(self.route().bits().read() as usize), nib);
+        let r = compute_route_round_entity_bounding_box(ped.into(), self.veh().read().into(), self.ptr().byte_add(0x10), self.route().read(), nib);
         let b = self.flags_d().read().bits();
         self.flags_d().write(TaskComplexWalkRoundCarFlags::from_bits_retain(b ^ (((r as u8) << 2 ^ b) & 0x3C)));
         x(dist)

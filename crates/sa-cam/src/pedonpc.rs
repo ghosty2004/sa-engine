@@ -32,6 +32,7 @@ pub use sa_world::bindings::placeable_get_heading;
 pub use crate::bindings::pad_540f80;
 pub use crate::bindings::convert_ped_node_2_bone_tag as convert_ped_node_2_bone_tag_call;
 pub use sa_core::bindings::rw_matrix_scale;
+use sa_core::views::Vector;
 orig! {
     /// `CPad::SniperZoomOut()` (0x540B80, AL) / `SniperZoomIn()` (0x540B30, AL)
     pub fn pad_sniper_zoom_out(pad: GPtr<u8>) -> u8 = thiscall 0x540B80 => unported;
@@ -419,10 +420,10 @@ fn output(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     f.fsub_m(rd(src, 4));
     wr::<f32>(b, 0x34, f.fstp());
     f.fsub_m(rd(src, 8));
-    wr::<u32>(front, 0, rd::<u32>(b, 0x30));
-    wr::<u32>(front, 4, rd::<u32>(b, 0x34));
+    Vector::from(front).x().bits().write(rd::<u32>(b, 0x30));
+    Vector::from(front).y().bits().write(rd::<u32>(b, 0x34));
     wr::<f32>(b, 0x38, f.fstp());
-    wr::<u32>(front, 8, rd::<u32>(b, 0x38));
+    Vector::from(front).z().bits().write(rd::<u32>(b, 0x38));
     vector_normalise(front.cast::<[f32;3]>());
     f.fld(rd(front, 0));
     f.fmul_m(K_0_4.get());
@@ -433,12 +434,12 @@ fn output(this: GPtr<u8>, b: GPtr<u8>, f: &mut Fpu) {
     wr::<f32>(b, 0x50, f.fstp());
     f.fxch(1);
     f.fadd_m(rd(src, 0));
-    wr::<f32>(src, 0, f.fstp());
+    Vector::from(src).x().write(f.fstp());
     f.fadd_m(rd(src, 4));
-    wr::<f32>(src, 4, f.fstp());
+    Vector::from(src).y().write(f.fstp());
     f.fld(rd(b, 0x50));
     f.fadd_m(rd(src, 8));
-    wr::<f32>(src, 8, f.fstp());
+    Vector::from(src).z().write(f.fstp());
     CAMERA_ALPHA_COPY.set(cam.vertical_angle().bits().read());
     Cam::from(this).get_vectors_ready_for_rw();
     f.fld(rd(front, 0));
