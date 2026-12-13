@@ -3356,6 +3356,10 @@ CVehicle::RemoveObjectsCB-Object@arg1:4:RW
 # Tow positions: the CVector behind the out pointer.
 CVehicle::GetTowHitchPos@arg0:0xC:RW
 CVehicle::GetTowBarPos@arg0:0xC:RW
+CAutomobile::GetTowBarPos@arg0:0xC:RW
+CTrailer::GetTowHitchPos@arg0:0xC:RW
+CAutomobile::GetTowHitchPos@arg0:0xC:RW
+CTrailer::GetTowBarPos@arg0:0xC:RW
 # PORT-VEH-2 helper (automobile2.rs, bike2.rs, transmission.rs).
 CAutomobile::CustomCarPlate_BeforeRenderingStart@[arg0+0x24]:4:RW
 CAutomobile::CustomCarPlate_BeforeRenderingStart@0xC1BFD8:4:RW
@@ -3419,7 +3423,14 @@ CVehicleRecording::RestoreInfoForCar@arg0+0x428:1:RW
 CVehicleRecording::RestoreInfoForCar@arg0+0x494:4:RW
 CVehicleRecording::RestoreInfoForCar@arg0+0x49C:8:RW
 CVehicleRecording::RestoreInfoForCar@arg0+0x614:1:RW
-CVehicleRecording::InterpolateInfoForCar@[arg0+0x14]:0x48:RW
+# The vehicle matrix gets a CMatrix operator* temporary by CMatrix::operator= (0x59BBC0, rep movsd of 0x40
+# bytes): its flags (+0xC) and padding (+0x1C, +0x2C, +0x3C) words are never set, the caller's stack residue,
+# which differs under Rust callers. Declared without them.
+CVehicleRecording::InterpolateInfoForCar@[arg0+0x14]:0xC:RW
+CVehicleRecording::InterpolateInfoForCar@[arg0+0x14]+0x10:0xC:RW
+CVehicleRecording::InterpolateInfoForCar@[arg0+0x14]+0x20:0xC:RW
+CVehicleRecording::InterpolateInfoForCar@[arg0+0x14]+0x30:0xC:RW
+CVehicleRecording::InterpolateInfoForCar@[arg0+0x14]+0x40:8:RW
 CVehicleRecording::InterpolateInfoForCar@arg0+0x44:0xC:RW
 CVehicleRecording::ChangeCarPlaybackToUseAI@arg0+0x36:1:RW
 CVehicleRecording::ChangeCarPlaybackToUseAI@arg0+0x3BA:1:RW
@@ -6098,7 +6109,11 @@ CAEVehicleAudioEntity::ProcessAIProp@[ecx+4]:0x28:RW
 CAEVehicleAudioEntity::ProcessAIHeli@ecx:0x24C:RW
 CAEVehicleAudioEntity::ProcessAIHeli@[ecx+4]:0x28:RW
 CAEVehicleAudioEntity::ProcessGenericJet@[arg1+0x10]:0xA20:RW
-CAEVehicleAudioEntity::ProcessGenericJet@arg1:0x4C:RW
+# tVehicleParams without its padding (+9..+0xB after IsDistCalculated, +0x3A..+0x3B after IsHandbrakeOn): a Rust
+# caller's stack leaves other bytes there.
+CAEVehicleAudioEntity::ProcessGenericJet@arg1:9:RW
+CAEVehicleAudioEntity::ProcessGenericJet@arg1+0xC:0x2E:RW
+CAEVehicleAudioEntity::ProcessGenericJet@arg1+0x3C:0x10:RW
 CAEVehicleAudioEntity::ProcessPlayerJet@[arg0+0x10]:0xA20:RW
 CAEVehicleAudioEntity::ProcessPlayerJet@arg0:0x4C:RW
 CAEVehicleAudioEntity::ProcessAIProp@[arg0+0x10]:0xA20:RW
@@ -9439,3 +9454,406 @@ FUN_00746480@arg0:4:W
 0x6236D0@0x8A4000:0x3FA000:D
 # CVehicle::SetupPassenger
 0x6D1AA0@0x8A4000:0x3FA000:D
+
+# ---- CORPUS-2 recordings (cheat-themes, cheat-vehicles, script-world, missions; docs/e2e/corpus.md): split rows whose
+# undeclared writes all lie in .data/.bss (cheats, streaming, replay, cut-scene, entry-exit and mission
+# orchestrators), declared as D over the whole of it like the earlier sweeps.
+# CStreaming::RequestSpecialChar
+0x40B450@0x8A4000:0x3FA000:D
+# CStreaming::StreamPedsIntoRandomSlots
+0x40BDA0@0x8A4000:0x3FA000:D
+# FUN_00422e10
+0x422E10@0x8A4000:0x3FA000:D
+# FUN_00422f80
+0x422F80@0x8A4000:0x3FA000:D
+# CCarCtrl::FlyAIPlaneInCertainDirection
+0x423000@0x8A4000:0x3FA000:D
+# CCarCtrl::SetCoordsOfScriptCar
+0x4342A0@0x8A4000:0x3FA000:D
+# CCheat::WeaponCheat3
+0x438B30@0x8A4000:0x3FA000:D
+# CCheat::FatCheat
+0x439110@0x8A4000:0x3FA000:D
+# CCheat::MuscleCheat
+0x439150@0x8A4000:0x3FA000:D
+# CCheat::SkinnyCheat
+0x439190@0x8A4000:0x3FA000:D
+# CCheat::ElvisLivesCheat
+0x4391D0@0x8A4000:0x3FA000:D
+# CCheat::BeachPartyCheat
+0x439230@0x8A4000:0x3FA000:D
+# CCheat::GangsCheat
+0x439360@0x8A4000:0x3FA000:D
+# CCheat::FunhouseCheat
+0x439720@0x8A4000:0x3FA000:D
+# CCheat::AdrenalineCheat
+0x439880@0x8A4000:0x3FA000:D
+# CCheat::StaminaCheat
+0x439930@0x8A4000:0x3FA000:D
+# CCheat::WeaponSkillsCheat
+0x439940@0x8A4000:0x3FA000:D
+# CCheat::VehicleSkillsCheat
+0x4399D0@0x8A4000:0x3FA000:D
+# CCheat::MayhemCheat
+0x439B20@0x8A4000:0x3FA000:D
+# CCheat::EverybodyAttacksPlayerCheat
+0x439C70@0x8A4000:0x3FA000:D
+# CCheat::NinjaCheat
+0x439E50@0x8A4000:0x3FA000:D
+# CCheat::TankCheat
+0x43A4A0@0x8A4000:0x3FA000:D
+# CCheat::StockCar3Cheat
+0x43A4D0@0x8A4000:0x3FA000:D
+# CCheat::StockCar4Cheat
+0x43A4E0@0x8A4000:0x3FA000:D
+# CCheat::HearseCheat
+0x43A4F0@0x8A4000:0x3FA000:D
+# CCheat::LovefistCheat
+0x43A500@0x8A4000:0x3FA000:D
+# CCheat::TrashmasterCheat
+0x43A510@0x8A4000:0x3FA000:D
+# CCheat::GolfcartCheat
+0x43A520@0x8A4000:0x3FA000:D
+# CCheat::FlyboyCheat
+0x43A530@0x8A4000:0x3FA000:D
+# CCheat::TankerCheat
+0x43A570@0x8A4000:0x3FA000:D
+# CCheat::DozerCheat
+0x43A660@0x8A4000:0x3FA000:D
+# CCheat::StuntPlaneCheat
+0x43A670@0x8A4000:0x3FA000:D
+# CCheat::MonsterTruckCheat
+0x43A680@0x8A4000:0x3FA000:D
+# CDarkel::StartFrenzy
+0x43D3B0@0x8A4000:0x3FA000:D
+# CEntryExitManager::AddEntryExitToStack
+0x43E410@0x8A4000:0x3FA000:D
+# CEntryExit::RequestObjectsInFrustum
+0x43E690@0x8A4000:0x3FA000:D
+# CEntryExit::GenerateAmbientPeds
+0x43E8B0@0x8A4000:0x3FA000:D
+# CEntryExit::FindValidTeleportPoint
+0x43EAF0@0x8A4000:0x3FA000:D
+# CEntryExitManager::SetAreaCodeForVisibleObjects
+0x43ECF0@0x8A4000:0x3FA000:D
+# CEntryExit::TransitionStarted
+0x43FFD0@0x8A4000:0x3FA000:D
+# CVehicleRecording::Load
+0x45A8F0@0x8A4000:0x3FA000:D
+# CRemote::GivePlayerRemoteControlledCar
+0x45AB10@0x8A4000:0x3FA000:D
+# CReplay::RetrievePedAnimation
+0x45B4D0@0x8A4000:0x3FA000:D
+# tReplayVehicleBlock::ExtractVehicleUpdateData
+0x45BA90@0x8A4000:0x3FA000:D
+# CReplay::SaveReplayToHD
+0x45C340@0x8A4000:0x3FA000:D
+# thunk_FUN_01561cf0
+0x45C4B0@0x8A4000:0x3FA000:D
+# CReplay::ProcessPedUpdate
+0x45CA70@0x8A4000:0x3FA000:D
+# CReplay::DealWithNewPedPacket
+0x45CEA0@0x8A4000:0x3FA000:D
+# CReplay::ProcessReplayCamera
+0x45D060@0x8A4000:0x3FA000:D
+# CReplay::EmptyPedsAndVehiclePools_NoDestructors
+0x45D390@0x8A4000:0x3FA000:D
+# CReplay::StreamAllNecessaryCarsAndPeds
+0x45D4B0@0x8A4000:0x3FA000:D
+# CReplay::CreatePlayerPed
+0x45D540@0x8A4000:0x3FA000:D
+# thunk_FUN_0156ae50
+0x45DEF0@0x8A4000:0x3FA000:D
+# CReplay::RestoreStuffFromMem
+0x45ECD0@0x8A4000:0x3FA000:D
+# CReplay::InitialisePedPoolConversionTable
+0x45EF20@0x8A4000:0x3FA000:D
+# CReplay::InitialiseVehiclePoolConversionTable
+0x45EFA0@0x8A4000:0x3FA000:D
+# CReplay::StoreStuffInMem
+0x45F180@0x8A4000:0x3FA000:D
+# CReplay::TriggerPlayback
+0x4600F0@0x8A4000:0x3FA000:D
+# CReplay::PlayReplayFromHD
+0x460390@0x8A4000:0x3FA000:D
+# CReplay::PlayBackThisFrame
+0x4604A0@0x8A4000:0x3FA000:D
+# CTheScripts::RemoveScriptTextureDictionary
+0x465A40@0x8A4000:0x3FA000:D
+# CScriptsForBrains::RequestAttractorScriptBrainWithThisName
+0x46AA80@0x8A4000:0x3FA000:D
+# CScriptsForBrains::MarkAttractorScriptBrainWithThisNameAsNoLongerNeeded
+0x46AAE0@0x8A4000:0x3FA000:D
+# CRunningScript::ScriptTaskPickUpObject
+0x46AF50@0x8A4000:0x3FA000:D
+# CScriptsForBrains::StartAttractorScriptBrainWithThisName
+0x46B390@0x8A4000:0x3FA000:D
+# CTheScripts::HighlightImportantArea-
+0x485E00@0x8A4000:0x3FA000:D
+# CTheScripts::RemoveThisPed
+0x486240@0x8A4000:0x3FA000:D
+# CRunningScript::LocateCharCharCommand
+0x4870F0@0x8A4000:0x3FA000:D
+# CRunningScript::LocateCarCommand
+0x487A20@0x8A4000:0x3FA000:D
+# CShopping::LoadPrices
+0x49B8D0@0x8A4000:0x3FA000:D
+# CShopping::LoadShop
+0x49BBE0@0x8A4000:0x3FA000:D
+# Fx_c::AddWheelGravel
+0x4A0170@0x8A4000:0x3FA000:D
+# CDamageAtomicModelInfo::DeleteRwObject
+0x4C49D0@0x8A4000:0x3FA000:D
+# RpAnimBlend::RpAnimBlendClumpRemoveAssociations
+0x4D6820@0x8A4000:0x3FA000:D
+# CAEDoorAudioEntity::PlayDoorSound
+0x4DC6D0@0x8A4000:0x3FA000:D
+# CAEDoorAudioEntity::AddAudioEvent-1
+0x4DC9F0@0x8A4000:0x3FA000:D
+# CAEScriptAudioEntity::PlayLoadedMissionAudio
+0x4EC270@0x8A4000:0x3FA000:D
+# CAEVehicleAudioEntity::ProcessPlayerTrainBrakes
+0x500AB0@0x8A4000:0x3FA000:D
+# CAEVehicleAudioEntity::ProcessDummyRCCar
+0x500DC0@0x8A4000:0x3FA000:D
+# CAEWeatherAudioEntity::AddAudioEvent
+0x506800@0x8A4000:0x3FA000:D
+# CAudioEngine::StartRadio-1
+0x507DC0@0x8A4000:0x3FA000:D
+# CCam::Finalise_DW_CineyCams
+0x50DD70@0x8A4000:0x3FA000:D
+# FUN_0050e090
+0x50E090@0x8A4000:0x3FA000:D
+# CCam::Process_WheelCam
+0x512110@0x8A4000:0x3FA000:D
+# CCam::Process_DW_CamManCam
+0x51B120@0x8A4000:0x3FA000:D
+# CCam::Process_DW_BirdyCam
+0x51B850@0x8A4000:0x3FA000:D
+# CCamera::IsItTimeForNewcam
+0x51D770@0x8A4000:0x3FA000:D
+# CCamera::TryToStartNewCamMode
+0x51E560@0x8A4000:0x3FA000:D
+# CCamera::ProcessObbeCinemaCameraTrain
+0x526950@0x8A4000:0x3FA000:D
+# CFireManager::ExtinguishPointWithWater
+0x5394C0@0x8A4000:0x3FA000:D
+# CFireManager::StartScriptFire
+0x53A270@0x8A4000:0x3FA000:D
+# CPhysical::ApplySoftCollision-2
+0x54A2C0@0x8A4000:0x3FA000:D
+# CRenderer::ScanSectorList_ListModelsVisible
+0x553650@0x8A4000:0x3FA000:D
+# CRenderer::GetObjectsInFrustum
+0x554C60@0x8A4000:0x3FA000:D
+# CRadar::ShowRadarTraceWithHeight
+0x584070@0x8A4000:0x3FA000:D
+# CMatrix::operator+=
+0x59ADF0@0x8A4000:0x3FA000:D
+# CPedGeometryAnalyser::CanPedJumpObstacle-LoS
+0x5F1B00@0x8A4000:0x3FA000:D
+# CPedScriptedTaskRecordData::Set-CTask
+0x6083E0@0x8A4000:0x3FA000:D
+# CPedScriptedTaskRecordData::SetAsAttractorScriptTask
+0x608440@0x8A4000:0x3FA000:D
+# CPopulation::RemoveAllRandomPeds
+0x6122C0@0x8A4000:0x3FA000:D
+# CPopulation::PopulateInterior
+0x616470@0x8A4000:0x3FA000:D
+# CTaskComplexSeekCoverUntilTargetDead::Destructor
+0x622C20@0x8A4000:0x3FA000:D
+# CTaskComplexSeekCoverUntilTargetDead::Clone
+0x623900@0x8A4000:0x3FA000:D
+# FUN_0062f270
+0x62F270@0x8A4000:0x3FA000:D
+# CTaskComplexUsePairedAttractor::Destructor
+0x6331E0@0x8A4000:0x3FA000:D
+# CTaskComplexUseScriptedAttractor::Destructor
+0x633360@0x8A4000:0x3FA000:D
+# CScriptedBrainTaskStore::SetTask
+0x635720@0x8A4000:0x3FA000:D
+# CScriptedBrainTaskStore::Clear-task
+0x6357F0@0x8A4000:0x3FA000:D
+# CTaskComplexUseScriptedBrain::CreateNextSubTask
+0x6359C0@0x8A4000:0x3FA000:D
+# CTaskSimpleSitDown::StartAnim
+0x6379F0@0x8A4000:0x3FA000:D
+# CTaskSimpleStandUp::ProcessPed
+0x637D60@0x8A4000:0x3FA000:D
+# CTaskComplexUsePairedAttractor::~CTaskComplexUsePairedAttractor
+0x638AC0@0x8A4000:0x3FA000:D
+# CTaskComplex::~CTaskComplex
+0x6390A0@0x8A4000:0x3FA000:D
+# CTaskComplexUseScriptedAttractor::CreateFirstSubTask
+0x6390C0@0x8A4000:0x3FA000:D
+# CTaskComplex::~CTaskComplex
+0x6397C0@0x8A4000:0x3FA000:D
+# CTaskSimpleSitDown::ProcessPed
+0x639960@0x8A4000:0x3FA000:D
+# CTaskSimpleCarFallOut::SetPedPosition
+0x648E40@0x8A4000:0x3FA000:D
+# CTaskSimpleCarFallOut::~CTaskSimpleCarFallOut
+0x64CC40@0x8A4000:0x3FA000:D
+# CTaskSimpleCarFallOut::StartAnim
+0x64CCE0@0x8A4000:0x3FA000:D
+# CTaskSimpleCarFallOut::ProcessPed
+0x64E2C0@0x8A4000:0x3FA000:D
+# CTaskComplexUseWaterCannon::~CTaskComplexUseWaterCannon
+0x65A620@0x8A4000:0x3FA000:D
+# CTaskComplexUseWaterCannon::ControlSubTask
+0x65A640@0x8A4000:0x3FA000:D
+# CTaskComplexGoToPointAndStandStillTimed::MakeAbortable
+0x668640@0x8A4000:0x3FA000:D
+# CTaskComplexGotoDoorAndOpen::Destructor
+0x66BC00@0x8A4000:0x3FA000:D
+# CTaskComplexGotoDoorAndOpen::~CTaskComplexGotoDoorAndOpen
+0x6711F0@0x8A4000:0x3FA000:D
+# CTaskSimpleClimb::StartSpeech
+0x67A320@0x8A4000:0x3FA000:D
+# CTaskSimpleClimb::StartAnim
+0x67DBE0@0x8A4000:0x3FA000:D
+# CTaskSimpleClimb::TestForVault
+0x6804D0@0x8A4000:0x3FA000:D
+# CTaskSimpleClimb::TestForStandUp
+0x680570@0x8A4000:0x3FA000:D
+# CTaskSimpleClimb::ProcessPed
+0x680DC0@0x8A4000:0x3FA000:D
+# CTaskAllocatorKillThreatsDriveby::Constructor
+0x69CAF0@0x8A4000:0x3FA000:D
+# CAutomobile::Teleport
+0x6A9CA0@0x8A4000:0x3FA000:D
+# CAutomobile::RcbanditCheckHitWheels
+0x6B45E0@0x8A4000:0x3FA000:D
+# CMonsterTruck::~CMonsterTruck
+0x6C7D10@0x8A4000:0x3FA000:D
+# CMonsterTruck::PreRender
+0x6C7DE0@0x8A4000:0x3FA000:D
+# CMonsterTruck::`scalar deleting destructor'
+0x6C7F90@0x8A4000:0x3FA000:D
+# CMonsterTruck::ProcessControl
+0x6C8250@0x8A4000:0x3FA000:D
+# CMonsterTruck::ProcessControlCollisionCheck
+0x6C8330@0x8A4000:0x3FA000:D
+# CMonsterTruck::ProcessEntityCollision
+0x6C8AE0@0x8A4000:0x3FA000:D
+# CMonsterTruck::Constructor
+0x6C8D60@0x8A4000:0x3FA000:D
+# CPlane::~CPlane
+0x6C9160@0x8A4000:0x3FA000:D
+# CPlane::`scalar deleting destructor'
+0x6CADB0@0x8A4000:0x3FA000:D
+# CPlane::FindPlaneCreationCoors
+0x6CD090@0x8A4000:0x3FA000:D
+# CQuadBike::~CQuadBike
+0x6CDC30@0x8A4000:0x3FA000:D
+# CQuadBike::`scalar deleting destructor'
+0x6CE440@0x8A4000:0x3FA000:D
+# CTrailer::~CTrailer
+0x6CED10@0x8A4000:0x3FA000:D
+# CTrailer::`scalar deleting destructor'
+0x6CF180@0x8A4000:0x3FA000:D
+# CTrailer::SetTowLink
+0x6CFDF0@0x8A4000:0x3FA000:D
+# CTrailer::ProcessEntityCollision
+0x6CFFD0@0x8A4000:0x3FA000:D
+# CTrailer::Constructor
+0x6D03A0@0x8A4000:0x3FA000:D
+# CVehicle::DoBoatSplashes
+0x6DD130@0x8A4000:0x3FA000:D
+# CBoat::Destructor
+0x6F00F0@0x8A4000:0x3FA000:D
+# CBoat::ProcessControlInputs
+0x6F0A10@0x8A4000:0x3FA000:D
+# CBoat::`scalar deleting destructor'
+0x6F1120@0x8A4000:0x3FA000:D
+# CBoat::PreRender
+0x6F1180@0x8A4000:0x3FA000:D
+# CShadows::RenderIndicatorShadow
+0x70CCB0@0x8A4000:0x3FA000:D
+# CMirrors::CreateBuffer
+0x7230A0@0x8A4000:0x3FA000:D
+# CWaterCannons::UpdateOne
+0x728CB0@0x8A4000:0x3FA000:D
+# CAutomobile::FireTruckControl
+0x729B60@0x8A4000:0x3FA000:D
+# CWaterCannon::Update_OncePerFrame
+0x72A280@0x8A4000:0x3FA000:D
+# CWeather::AddSandStormParticles
+0x72A820@0x8A4000:0x3FA000:D
+# CVisibilityPlugins::RenderVehicleHiDetailCB_Boat
+0x733550@0x8A4000:0x3FA000:D
+# CVisibilityPlugins::InsertEntityIntoUnderwaterList
+0x733D90@0x8A4000:0x3FA000:D
+# CVisibilityPlugins::RenderVehicleHiDetailAlphaCB_Boat
+0x7344A0@0x8A4000:0x3FA000:D
+# RpUVAnimKeyFrameStreamRead
+0x7CC870@0x8A4000:0x3FA000:D
+# RtDictSchemaStreamReadDict
+0x7CF240@0x8A4000:0x3FA000:D
+# FUN_00812ac0
+0x812AC0@0x8A4000:0x3FA000:D
+# CCarCtrl::SteerAIHeliTowardsTargetCoors
+0x42A630@0x8A4000:0x3FA000:D
+# CGarages::StoreCarInNearestImpoundingGarage
+0x44A3C0@0x8A4000:0x3FA000:D
+# COnscreenTimer::AddClock
+0x44CD50@0x8A4000:0x3FA000:D
+# CVehicleRecording::StopPlaybackWithIndex
+0x459440@0x8A4000:0x3FA000:D
+# CVehicleRecording::RequestRecordingFile
+0x45A020@0x8A4000:0x3FA000:D
+# CVehicleRecording::StartPlaybackRecordedCar
+0x45A980@0x8A4000:0x3FA000:D
+# CRunningScript::CharInAngledAreaCheckCommand
+0x487F60@0x8A4000:0x3FA000:D
+# FUN_004aeac0
+0x4AEAC0@0x8A4000:0x3FA000:D
+# FUN_004aeb90
+0x4AEB90@0x8A4000:0x3FA000:D
+# CCamera::TakeControlAttachToEntity
+0x50C910@0x8A4000:0x3FA000:D
+# CPhysical::PlacePhysicalRelativeToOtherPhysical
+0x546DB0@0x8A4000:0x3FA000:D
+# ProcObjectMan_c::ProcessTriangleRemoved
+0x5A3F70@0x8A4000:0x3FA000:D
+# CPlayerPed::TellGroupToStartFollowingPlayer
+0x60A1D0@0x8A4000:0x3FA000:D
+# CTaskSimpleStandUp::StartAnim
+0x631410@0x8A4000:0x3FA000:D
+# CTaskComplexPartnerChat::Clone
+0x684E30@0x8A4000:0x3FA000:D
+# cb_UVANIMPLUGIN_RpMaterial_StreamRead
+0x7CBC20@0x8A4000:0x3FA000:D
+# _rpUVAnimCustomDataStreamRead
+0x7CBF70@0x8A4000:0x3FA000:D
+# RtAnimAnimationStreamRead
+0x7CD220@0x8A4000:0x3FA000:D
+# RtDictSchemaSetCurrentDict
+0x7CEEF0@0x8A4000:0x3FA000:D
+# RtDictDestroy
+0x7CF130@0x8A4000:0x3FA000:D
+# _rpMatFXD3D9AtomicRenderCallback
+0x815C20@0x8A4000:0x3FA000:D
+# CCheat::VillagePeopleCheat
+0x439DD0@0x8A4000:0x3FA000:D
+# CAEVehicleAudioEntity::ProcessGenericJet
+0x4FF900@0x8A4000:0x3FA000:D
+# CTaskSimpleCarWaitForDoorNotToBeInUse::Constructor
+0x646B70@0x8A4000:0x3FA000:D
+# CTaskSimpleCarWaitForDoorNotToBeInUse::Destructor
+0x646C00@0x8A4000:0x3FA000:D
+# FUN_006833d0
+0x6833D0@0x8A4000:0x3FA000:D
+# CAutomobile::RcbanditCheck1CarWheels
+0x6B3F70@0x8A4000:0x3FA000:D
+# CMotionBlurStreaks::RegisterStreak
+0x721DC0@0x8A4000:0x3FA000:D
+# CRegisteredMotionBlurStreak::Update
+0x721EE0@0x8A4000:0x3FA000:D
+# CRegisteredMotionBlurStreak::Render
+0x721F70@0x8A4000:0x3FA000:D
+# CVisibilityPlugins::RenderVehicleHiDetailAlphaCB_BigVehicle
+0x734370@0x8A4000:0x3FA000:D
+# RpAnimBlend::FrameUpdateCallBackWithVelocityExtractionCompressedNonSkinned: as its siblings above
+0x4D27F0@slot0:4:D
+0x4D27F0@eax:4+zlist(eax+4):RW
