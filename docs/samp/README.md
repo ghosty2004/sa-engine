@@ -105,6 +105,7 @@ the walk seen by the server, with `BOT=1` samp-bot streamed in and removed) and 
 | parity (`SCENARIO=parity`, `FRAMES=7000`) | PASS | - | PASS |
 | keys (`SCENARIO=keys`) | PASS | - | PASS |
 | objects, remote-sync, adapter, deathmenu, trains (`npc_trains`), enex, floor, samp-models (`CMDS=`, `FRAMES=7000`) | PASS 4/4 each | - | remote-sync PASS |
+| samp-rs's feature scenarios as command lists with `expect|` checks (`CMDS=tools/e2e/samp/feat.cmds`: FEAT-A's F4 so far, 2026-12-13) | PASS 8/8 | - | (samp-rs `feata.sh`) |
 
 Fixed on the way: the browser's fuel meter charged every loop iteration for all operators up to the next loop
 header, so the samp mod's `sa_init` (the UI font atlas) ran out of fuel in the browser only; it now charges each

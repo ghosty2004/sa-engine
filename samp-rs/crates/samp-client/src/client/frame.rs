@@ -164,11 +164,11 @@ impl Client {
     /// F4 at the end of the local tick, except while spectating unspawned: once per pending flag, "class selection
     /// after the next death" (the flag RPC 74 sets) and its client line.
     fn f4_tick(&mut self) {
-        if !(self.behaviour.spectate.on && !self.spawned) && !self.force_class_selection && async_key_any(super::VK_F4)
+        if !(self.behaviour.spectate.on && !self.spawned) && !self.force_class_selection && async_key_any(i32::from(crate::death::KEY_F4))
         {
             self.force_class_selection = true;
             crate::log!("client: F4 -> class selection after the next death");
-            crate::ui::print_info(super::F4_LINE.as_bytes());
+            crate::ui::print_info(crate::death::F4_LINE.as_bytes());
         }
     }
 

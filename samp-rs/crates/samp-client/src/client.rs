@@ -48,10 +48,6 @@ const CAMERA_FRONT: u32 = 0xB6F32C;
 /// The in-vehicle bit of the first `CPed` flag word.
 const PED_FLAG_IN_VEHICLE: u32 = 1 << 8;
 
-/// F4, polled with `GetAsyncKeyState` at the end of the local tick.
-const VK_F4: i32 = 0x73;
-/// The type-4 client line F4 prints.
-pub const F4_LINE: &str = "Returning to class selection after next death";
 
 pub struct Client {
     net: NetClient,

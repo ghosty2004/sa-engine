@@ -20,7 +20,7 @@ const RESTART_POINTS: usize = 10;
 pub(super) struct LocalLife {
     /// Died and not spawned since.
     pub(super) dead: bool,
-    /// Class selection after the next death (RPC 74).
+    /// Class selection after the next death (RPC 74, F4).
     force_class_selection: bool,
     /// The restart points added at spawns.
     restarts: Vec<(Vec3, f32)>,
@@ -39,6 +39,17 @@ impl HostedClient {
     /// RPC 74: class selection after the next death.
     pub(super) fn force_class_selection(&mut self) {
         self.life.force_class_selection = true;
+    }
+
+    /// F4 at the end of the local tick (the DLL client's `f4_tick`): once per pending flag, class selection after
+    /// the next death and its client line. The key is read as held in this frame, where samp asks
+    /// `GetAsyncKeyState` (which also reports a press since its last call).
+    pub(super) fn f4_tick(&mut self, game: &dyn GameAdapter) {
+        if !self.life.force_class_selection && game.key_held(crate::death::KEY_F4) {
+            self.force_class_selection();
+            self.note("F4 -> class selection after the next death".into());
+            self.info_line(crate::death::F4_LINE);
+        }
     }
 
     /// Whether the local tick runs the death branch (spawned, or dead until the respawn).

@@ -1,0 +1,19 @@
+# samp-rs's FEAT-A scenario (samp-rs/tools/e2e/featscen.sh, run there on the DLL client through its control channel)
+# as a mod-join.sh command list: the steps the samp mod serves, each checked through the client's or the server's
+# log (`expect|`). Run: CMDS=tools/e2e/samp/feat.cmds FRAMES=7000 tools/e2e/samp/mod-join.sh OUT.
+#
+# F4: "class selection after the next death" with its client line; the next death goes to class selection (a class
+# request) instead of a respawn, and the class selection spawns again (mod-join.sh's `auto_spawn`).
+clearnpcs
+clearvehs
+time|12
+weather|1
+pos|1700|-2600|13.55|0
+sleep|3
+key|f4
+expect|client|5|chat \(info\): Returning to class selection after next death
+kill
+expect|server|25|\[cov\] class id=
+expect|client|25|entering class selection
+expect|server|25|\[cov\] spawn id=
+sleep|3

@@ -7,6 +7,11 @@ use crate::combat::Damager;
 /// `ePedState`: dying (the wasted sequence runs) and dead.
 pub use crate::footsync::pedstate::{DEAD as PEDSTATE_DEAD, DIE as PEDSTATE_DIE};
 
+/// F4 (`VK_F4`): class selection after the next death, polled at the end of the local tick.
+pub const KEY_F4: u16 = 0x73;
+/// The type-4 client line F4 prints.
+pub const F4_LINE: &str = "Returning to class selection after next death";
+
 /// Whether a spawn position is accepted (samp.dll's validator 0x100B4B90): -20000 < x, y < 20000,
 /// -10000 < z < 100000.
 pub fn spawn_info_in_range(x: f32, y: f32, z: f32) -> bool {

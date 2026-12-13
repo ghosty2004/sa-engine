@@ -241,6 +241,9 @@ impl HostedClient {
         } else if self.alive_or_dead() {
             self.death_tick(game, now);
         }
+        if self.netgame.connected() {
+            self.f4_tick(game);
+        }
         self.ui.core.class_selection = self.class_sel.is_active();
         self.ui_events();
         let peds = PlayerPeds { local_id: self.net.player_id(), remote: &self.players };
