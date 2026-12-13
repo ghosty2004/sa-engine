@@ -26,6 +26,8 @@
 # EXTRA_CMDS: more server commands after the scripted ones, `;`-separated (`sleep|S` waits, `shot|NAME` copies the
 # newest complete presented frame to OUT/shots/NAME.png, `key|NAME` presses a key through the game's key file,
 # `SA_GAME_KEY_FILE`, `bot|ARGS` / `botwait` start samp-bot with ARGS and wait for it to leave: tools/e2e/samp/bot.sh),
+# `expect|client|SECS|REGEX` / `expect|server|SECS|REGEX` wait up to SECS seconds for REGEX in the game's / the
+# server's log written since the last action (a server command, `key|`, `bot|`, or `mark`) and become goal.txt steps,
 # then the lines of the file CMDS (tools/e2e/samp/objects.cmds, remote-sync.cmds), e.g.
 # 'td|~y~textdraw;dialog|1|0|Welcome|Hello;sleep|8'; SA_GAME_KEYS adds scripted keys (`tab:1500:1502`
 # opens the scoreboard). BOT=1: samp-rs's samp-bot (SAMP_BOT, default samp-rs/target/release/samp-bot) joins as
@@ -239,6 +241,7 @@ wait_log() { # REGEX SECS
 wait_log 'Legacy Network started' 20 || { echo "mod-join: server did not start" >&2; cat "$SLOG"; exit 1; }
 say() { echo "[$(date +%T)] $*" | tee -a "$OUT/steps.log"; }
 : > "$OUT/steps.log"
+rm -f "$OUT/expects.txt"
 say "server pid $SRV_PID on 127.0.0.1:$PORT"
 
 # The exploration stubs of native-join.sh (render callbacks, skin node, effects, a vehicle's LOD render and sparks).
@@ -375,6 +378,33 @@ elif wait_log '\[cov\] spawn id=' 150; then
     cmd "weather|10"
     cmd "veh|560|2502|-1690|13.4|90"
     sleep 6
+    GLOG_LIVE="$OUT/sa-game.log"
+    [ "$WEB" = 1 ] && GLOG_LIVE="$OUT/web/game-log.txt"
+    MARK_S=0 MARK_C=0
+    # the logs' lengths when an action starts: its `expect|` steps search what was written after them
+    mark_logs() {
+        MARK_S="$(stat -c %s "$SLOG" 2> /dev/null || echo 0)"
+        MARK_C="$(stat -c %s "$GLOG_LIVE" 2> /dev/null || echo 0)"
+    }
+    expect_step() { # client|server SECS REGEX
+        local f off i
+        case "$1" in
+            client) f="$GLOG_LIVE" off="$MARK_C" ;;
+            server) f="$SLOG" off="$MARK_S" ;;
+            *) say "expect: no log $1"; echo "FAIL expect $1: $3" >> "$OUT/expects.txt"; return ;;
+        esac
+        for ((i = 0; i < $2 * 2; i++)); do
+            if tail -c +$((off + 1)) "$f" 2> /dev/null | grep -qE -- "$3"; then
+                echo "PASS expect $1: $3" >> "$OUT/expects.txt"
+                say "expect $1 /$3/: seen"
+                return
+            fi
+            kill -0 "$GAME_PID" 2> /dev/null || break
+            sleep 0.5
+        done
+        echo "FAIL expect $1: $3" >> "$OUT/expects.txt"
+        say "expect $1 /$3/: NOT seen"
+    }
     IFS=';' read -ra EXTRA <<< "${EXTRA_CMDS:-}"
     [ -n "${CMDS:-}" ] && mapfile -t -O "${#EXTRA[@]}" EXTRA < <(grep -vE '^(#|$)' "$CMDS")
     for c in "${EXTRA[@]}"; do
@@ -383,12 +413,14 @@ elif wait_log '\[cov\] spawn id=' 150; then
         case "$c" in
             sleep\|*) sleep "${c#sleep|}" ;;
             restart\|*) say "server restart"; server_kill; sleep "${c#restart|}"; server_start ;;
-            key\|*) echo "${c#key|}" >> "$OUT/keys.txt" ;;
-            bot\|*) say "samp-bot ${c#bot|}"; bot_start "${c#bot|}" ;;
+            key\|*) mark_logs; echo "${c#key|}" >> "$OUT/keys.txt" ;;
+            bot\|*) mark_logs; say "samp-bot ${c#bot|}"; bot_start "${c#bot|}" ;;
+            expect\|*) IFS='|' read -r _ side secs re <<< "$c"; expect_step "$side" "$secs" "$re" ;;
+            mark) mark_logs ;;
             botwait) bot_wait; say "samp-bot left" ;;
             shot\|*) shot="$(ls -t "$OUT/present" | grep -E '^present-[0-9]+[.]png$' | sed -n 2p)"
                 [ -n "$shot" ] && cp "$OUT/present/$shot" "$OUT/shots/${c#shot|}.png" && say "shot ${c#shot|} ($shot)" ;;
-            ?*) cmd "$c" ;;
+            ?*) mark_logs; cmd "$c" ;;
         esac
     done
     if [ -n "$BOT_PID" ]; then
@@ -411,7 +443,7 @@ grep -E '\[(join|part|connection)\]|\[cov\] (connect|class|spawn|state|where|npc
 say "server events: $(wc -l < "$OUT/server-events.txt") lines; PNGs: $(ls "$OUT/present" | wc -l)"
 GLOG="$OUT/sa-game.log"
 [ "$WEB" = 1 ] && GLOG="$OUT/web/game-log.txt"
-python3 -I - "$SLOG" "$GLOG" "${POS_SEQ:-0}" "${BOT:-0}" "$SEQ" > "$OUT/goal.txt" << 'PY'
+python3 -I - "$SLOG" "$GLOG" "${POS_SEQ:-0}" "${BOT:-0}" "$SEQ" "$OUT/expects.txt" > "$OUT/goal.txt" << 'PY'
 import math, re, sys
 slog, glog, pos_seq, bot, seqs = open(sys.argv[1], errors="replace").read(), sys.argv[2], int(sys.argv[3]), sys.argv[4] == "1", int(sys.argv[5])
 try:
@@ -429,6 +461,10 @@ if bot:
     m = re.search(r"player (\d+) \(skin \d+\) streamed in", game)
     steps.append(("the other player streamed in as a ped", m is not None))
     steps.append(("its ped removed when it left", m is not None and f"player {m.group(1)} left" in game))
+try:
+    steps += [(l[5:], l.startswith("PASS ")) for l in open(sys.argv[6]).read().splitlines()]
+except OSError:
+    pass
 for name, ok in steps:
     print(f"{'PASS' if ok else 'FAIL'} {name}")
 sys.exit(0 if all(ok for _, ok in steps) else 1)
