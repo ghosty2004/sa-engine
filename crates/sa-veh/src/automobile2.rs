@@ -51,6 +51,8 @@ pub use crate::bindings::damage_get_door_status as dm_get_door_status;
 pub use crate::bindings::door_is_closed;
 pub use crate::bindings::get_car_node_index_from_door as node_from_door_call;
 pub use crate::bindings::node_from_panel as node_from_panel_call;
+use sa_stream::views::VehicleModelInfo;
+use sa_core::views::RpMaterial;
 orig! {
     pub fn car_windscreen_shatters(v: GPtr<u8>, explode: u32) = cdecl 0x71C2B0 => unported;
 }
@@ -100,11 +102,12 @@ impl Automobile {
 
     #[hook(addr = 0x6A2F00, conv = thiscall, name = "CAutomobile::CustomCarPlate_BeforeRenderingStart", expect = "8B 44 24 04 8B 40 24", this = "CAutomobile")]
     pub fn custom_car_plate_before_rendering_start(self, mi: GPtr<u8>) {
-        let mat = rd::<GPtr<u8>>(mi, 0x24);
+        let vehicle_model_info = VehicleModelInfo::from(mi);
+        let mat = GPtr::<u8>::from(vehicle_model_info.plate_material().read());
         if mat.is_null() {
             return;
         }
-        let tex = rd::<GPtr<u8>>(mat, 0);
+        let tex = GPtr::<u8>::from(RpMaterial::from(mat).texture().read());
         wr::<u32>(tex, 0x54, rd::<u32>(tex, 0x54).wrapping_add(1));
         let plate = self.custom_car_plate().read();
         g::<u32>(0xC1BFD8).write(tex.addr() as u32);
@@ -113,7 +116,8 @@ impl Automobile {
 
     #[hook(addr = 0x6A2F30, conv = thiscall, name = "CAutomobile::CustomCarPlate_AfterRenderingStop", expect = "8B 44 24 04 8B 40 24", this = "CAutomobile")]
     pub fn custom_car_plate_after_rendering_stop(self, mi: GPtr<u8>) {
-        let mat = rd::<GPtr<u8>>(mi, 0x24);
+        let vehicle_model_info = VehicleModelInfo::from(mi);
+        let mat = GPtr::<u8>::from(vehicle_model_info.plate_material().read());
         if mat.is_null() {
             return;
         }

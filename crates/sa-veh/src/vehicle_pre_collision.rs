@@ -24,6 +24,7 @@ use sa_world::bindings::does_not_collide_with_flyers as entity_does_not_collide_
 use sa_core::field::gf as k;
 use sa_world::world::common::entity_type as ty;
 use sa_world::world::object_collision::uses_collision_recording as recording;
+use sa_core::views::Physical;
 fn set(p: GPtr<u8>) {
     p.write(1);
 }
@@ -55,6 +56,7 @@ pub fn vehicle_special_entity_pre_collision_stuff(
     unable: GPtr<u8>,
     stuck: GPtr<u8>,
 ) {
+    let physical = Physical::from(other);
     let flag = || this.physical_flags().update(|f| f | PhysicalFlags::SKIP_LINE_COL);
     if ty(other) == 3 && (rd::<u32>(other, 0x470) as i32) < 0 && rd::<GPtr<u8>>(other, 0x58C) == this.ptr() {
         set(disabled);
@@ -67,7 +69,7 @@ pub fn vehicle_special_entity_pre_collision_stuff(
             return;
         }
     }
-    if GPtr::<u8>::from(this.entity_ignored_collision().read()) == other || rd::<GPtr<u8>>(other, 0x128) == this.ptr() {
+    if GPtr::<u8>::from(this.entity_ignored_collision().read()) == other || GPtr::<u8>::from(physical.entity_ignored_collision().read()) == this.ptr() {
         set(ignored);
         flag();
         return;
@@ -76,26 +78,26 @@ pub fn vehicle_special_entity_pre_collision_stuff(
         set(ignored);
         return;
     }
-    if rd::<GPtr<u8>>(other, 0xFC) == this.ptr() {
+    if GPtr::<u8>::from(physical.attached_to().read()) == this.ptr() {
         set(disabled);
         flag();
         return;
     }
     let fl = this.physical_flags().read().bits();
-    if fl & 4 != 0 && rd::<u8>(other, 0x40) & 4 != 0 {
+    if fl & 4 != 0 && physical.physical_flags().byte_intersects(PhysicalFlags::DISABLE_COLLISION_FORCE) {
         set(disabled);
         return;
     }
     let rec = recording(this.into());
     if rec && ty(other) == 2 {
-        let of = rd::<u32>(other, 0x40);
+        let of = physical.physical_flags().read().bits();
         if of & 4 != 0 && of & 8 == 0 {
             set(ignored);
             flag();
             return;
         }
     }
-    if rd::<u8>(other, 0x40) & 0xE0 != 0 {
+    if physical.physical_flags().byte_intersects(PhysicalFlags::DISABLE_MOVE_FORCE | PhysicalFlags::INFINITE_MASS | PhysicalFlags::DISABLE_Z) {
         if ignore_stuck != 0 {
             set(ignored);
         } else if rec || recording(other) {
@@ -105,7 +107,7 @@ pub fn vehicle_special_entity_pre_collision_stuff(
     }
     let t = ty(other);
     if t != 4 {
-        if special_model(rd::<u16>(other, 0x22)) || (special_model(this.model_index().read()) && (t == 2 || t == 3)) {
+        if special_model(physical.model_index().read()) || (special_model(this.model_index().read()) && (t == 2 || t == 3)) {
             set(ignored);
             flag();
             return;

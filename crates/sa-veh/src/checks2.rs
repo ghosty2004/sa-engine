@@ -67,6 +67,9 @@ use sa_pop::carctrl3::time_ms as now;
 use sa_core::rdata::QUARTER;
 use sa_core::timer::PPPP_TIME_MS;
 use sa_world::world::replay_playback::REPLAY_MODE;
+use sa_world::views::VehicleFlags;
+use sa_world::views::Vehicle;
+use sa_core::views::PhysicalFlags;
 fn fild_u(v: u32) -> X87 {
     let r = xi(v as i32);
     if (v as i32) < 0 {
@@ -367,20 +370,21 @@ pub fn restore_info_for_matrix(m: GPtr<u8>, f: GPtr<u8>) {
 
 #[hook(addr = 0x459A30, conv = cdecl, name = "CVehicleRecording::RestoreInfoForCar", expect = "56 8B 74 24 08")]
 pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
-    restore_info_for_matrix_o(rd::<GPtr<u8>>(v, 0x14), f);
+    let vehicle = Vehicle::from(v);
+    restore_info_for_matrix_o(GPtr::<u8>::from(vehicle.matrix().read()), f);
     let k = TWO_OVER_32767.get();
     let sp = |o: isize| xi(i32::from(rd::<i16>(f, o))).fmul_m(k).to_f32();
-    wr::<f32>(v, 0x44, sp(4));
-    wr::<f32>(v, 0x48, sp(6));
+    vehicle.move_speed().x().write(sp(4));
+    vehicle.move_speed().y().write(sp(6));
     let z = sp(8);
     wr::<u32>(v, 0x50, 0);
     wr::<u32>(v, 0x54, 0);
     wr::<u32>(v, 0x58, 0);
-    wr::<f32>(v, 0x4C, z);
+    vehicle.move_speed().z().write(z);
     let b = |o: isize, a: usize| xi(i32::from(rd::<i8>(f, o))).fmul_m(g::<f32>(a).read()).to_f32();
-    wr::<f32>(v, 0x494, b(0x10, 0x858C28));
-    wr::<f32>(v, 0x49C, b(0x11, 0x858C58));
-    wr::<f32>(v, 0x4A0, b(0x12, 0x858C58));
+    vehicle.steer_angle().write(b(0x10, 0x858C28));
+    vehicle.gas_pedal().write(b(0x11, 0x858C58));
+    vehicle.brake_pedal().write(b(0x12, 0x858C58));
     let h = rd::<u8>(v, 0x428);
     wr::<u8>(
         v,
@@ -395,7 +399,7 @@ pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
         for off in [0x49C, 0x4A0, 0x44, 0x48, 0x4C] {
             wr::<u32>(v, off, 0);
         }
-        wr::<u8>(v, 0x428, rd::<u8>(v, 0x428) & 0xDF);
+        vehicle.vehicle_flags().byte_remove(VehicleFlags::IS_HANDBRAKE_ON);
     }
     if rd::<u32>(v, 0x590) == 9 {
         wr::<u8>(v, 0x614, rd::<u8>(v, 0x614) & 0xE7);
@@ -404,13 +408,14 @@ pub fn restore_info_for_car(v: GPtr<u8>, f: GPtr<u8>, force: u32) {
 
 #[hook(addr = 0x459B30, conv = cdecl, name = "CVehicleRecording::InterpolateInfoForCar", expect = "6A FF 68 DE 79 83 00")]
 pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
+    let vehicle = Vehicle::from(v);
     let mut m1 = [0u32; 0x12];
     let mut m2 = [0u32; 0x12];
     let mut m3 = [0u32; 0x12];
     let p1 = GPtr::from_raw(&raw mut m1).cast::<u8>();
     let p2 = GPtr::from_raw(&raw mut m2).cast::<u8>();
     let p3 = GPtr::from_raw(&raw mut m3).cast::<u8>();
-    matrix_copy_ctor(p2, rd::<GPtr<u8>>(v, 0x14));
+    matrix_copy_ctor(p2, GPtr::<u8>::from(vehicle.matrix().read()));
     restore_info_for_matrix_o(p1, f);
     matrix_scale(p1, t.to_bits());
     for off in [0x30, 0x34, 0x38] {
@@ -422,7 +427,7 @@ pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
         wr::<f32>(p2, off, x(u).fmul_m(rd::<f32>(p2, off)).to_f32());
     }
     let r = matrix_add(p3, p1, p2);
-    matrix_assign(rd::<GPtr<u8>>(v, 0x14), r);
+    matrix_assign(GPtr::<u8>::from(vehicle.matrix().read()), r);
     matrix_dtor(p3);
     let k = TWO_OVER_32767.get();
     for (fo, vo) in [(4, 0x44), (6, 0x48), (8, 0x4C)] {
@@ -440,23 +445,25 @@ pub fn interpolate_info_for_car(v: GPtr<u8>, f: GPtr<u8>, t: f32) {
 /// (`+0x36` high bits 0x18).
 #[hook(addr = 0x45A360, conv = cdecl, name = "CVehicleRecording::ChangeCarPlaybackToUseAI", expect = "56 8B 74 24 08")]
 pub fn change_car_playback_to_use_ai(v: GPtr<u8>) {
+    let vehicle = Vehicle::from(v);
     let i = find_playback(v);
     USE_CAR_AI.ptr().cast::<u8>().wrapping_index(i).write(1);
-    wr::<u8>(v, 0x3BA, 0x22);
-    let m = rd::<GPtr<u8>>(v, 0x14);
+    vehicle.auto_pilot().car_mission().write(0x22);
+    let m = GPtr::<u8>::from(vehicle.matrix().read());
     let pos = if m.is_null() {
         v.byte_add(4)
     } else {
         m.byte_add(0x30)
     };
     set_recording_to_point_closest_to_coors_o(i, rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
-    wr::<u32>(v, 0x40, rd::<u32>(v, 0x40) & 0xFFFF_FFFB);
+    vehicle.physical_flags().update(|f| f - PhysicalFlags::DISABLE_COLLISION_FORCE);
     process_control_collision_check(v, 0);
     wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
 }
 
 #[hook(addr = 0x45A4A0, conv = cdecl, name = "CVehicleRecording::SkipToEndAndStopPlaybackRecordedCar", expect = "53 56 57 8B 7C 24 10")]
 pub fn skip_to_end_and_stop_playback_recorded_car(v: GPtr<u8>) {
+    let vehicle = Vehicle::from(v);
     let i = find_playback(v);
     if i >= 16 {
         return;
@@ -481,7 +488,7 @@ pub fn skip_to_end_and_stop_playback_recorded_car(v: GPtr<u8>) {
         .wrapping_index(i)
         .write(0);
     PLAYBACK_GOING_ON.ptr().cast::<u8>().wrapping_index(i).write(0);
-    wr::<u8>(v, 0x424, 0xFF);
+    vehicle.auto_pilot().vehicle_recording_id().write(-1);
     release_streamed_recording(i);
 }
 

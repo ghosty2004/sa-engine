@@ -21,6 +21,7 @@ orig! {
 
 use sa_pop::carctrl3::time_ms as now;
 use sa_core::view::View;
+use sa_world::views::Ped;
 #[hook]
 impl Automobile {
     /// Start = now (500 ms earlier with `retain`), end = start + max(time, 1000).
@@ -138,10 +139,11 @@ impl Bike {
            route = "L2", hazards = "heap-writes",
            note = "writes the ped's blend associations (heap)")]
     pub fn set_remove_anim_flags(self, ped: GPtr<u8>) {
-        if rd::<u8>(ped, 0x36) & 7 != 3 {
+        let ped_view = Ped::from(ped);
+        if ped_view.info().kind().get() != 3 {
             return;
         }
-        let mut a = clump_get_first_association(rd::<GPtr<u8>>(ped, 0x18), 0x1000);
+        let mut a = clump_get_first_association(ped_view.rw_object().read(), 0x1000);
         while !a.is_null() {
             wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
             a = get_next_association(a, 0x1000);

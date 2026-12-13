@@ -32,6 +32,9 @@ use sa_world::bindings::world_process_vertical_line;
 use sa_world::bindings::world_test_sphere_against_world;
 use crate::bindings::car_enter_exit_get_position_to_open_car_door as get_position_to_open_car_door_o;
 use crate::bindings::car_enter_exit_is_room_for_ped_to_leave_car as is_room_for_ped_to_leave_car_o;
+use sa_world::views::VehicleFlags;
+use sa_core::views::MatrixLink;
+use sa_core::views::Entity;
 orig! {
     fn vehicle_vslot_d4(v: GPtr<u8>) -> f64 = thiscall vslot 0xD4 => unported;
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -204,9 +207,10 @@ pub fn get_position_to_open_car_door(out: GPtr<u8>, veh: GPtr<u8>, door: i32) ->
        route = "L2", hazards = "stack-residue,ax-al-return", recs = "enter-car",
        note = "the TestSphereAgainstWorld buildings flag is pushed as a dword whose upper bytes are stack residue; the second vertical line overwrites the colpoint the comparison reads first")]
 pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) -> u8 {
-    let mi = model_info(i32::from(rd::<i16>(veh, 0x22)));
-    let hd = rd::<GPtr<u8>>(veh, 0x384);
-    let mat = rd::<GPtr<u8>>(veh, 0x14);
+    let vehicle = Vehicle::from(veh);
+    let mi = model_info(i32::from(vehicle.model_index().read() as i16));
+    let hd = vehicle.handling_data().read();
+    let mat = GPtr::<u8>::from(vehicle.matrix().read());
     let vtype = rd::<u32>(veh, 0x590);
     let mut p = if vtype != 9 && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS) {
         match door {
@@ -239,7 +243,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
             f(x(r[2]).fadd_m(t[2])),
         ];
     }
-    if !jp5(x(rd::<f32>(mat, 0x28)), x(0.0)) {
+    if !jp5(x(MatrixLink::from(mat).up().z().read()), x(0.0)) {
         q[2] = f(x(q[2]).fadd_m(HALF.get()));
         t[2] = f(x(t[2]).fadd_m(HALF.get()));
     }
@@ -264,8 +268,8 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     let [tx, ty, tz] = t.map(f32::to_bits);
     let hit = world_test_sphere_against_world(sa_math::vector::CVector::new(f32::from_bits(tx), f32::from_bits(ty), f32::from_bits(tz)), f32::from_bits(0x3EB3_3333), veh.addr() as u32, bld, 1, 0, 1, 0, 0);
     if !hit.is_null()
-        && !(rd::<u16>(hit, 0x22) == 0x260 && rd::<u16>(veh, 0x22) == 0x241)
-        && hit != rd::<GPtr<u8>>(veh, 0xFC)
+        && !(Entity::from(hit).model_index().read() == 0x260 && vehicle.model_index().read() == 0x241)
+        && hit != GPtr::<u8>::from(vehicle.attached_to().read())
     {
         return 0;
     }
@@ -282,7 +286,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
     {
         return 0;
     }
-    let model = rd::<u16>(veh, 0x22);
+    let model = vehicle.model_index().read();
     let v = if vtype == 5 || matches!(model, 0x1CC | 0x21B | 0x1BF | 0x1A1) {
         x(f32::from_bits(cp[2])).fsub_m(ONE.get())
     } else {
@@ -307,6 +311,7 @@ pub fn is_room_for_ped_to_leave_car(veh: GPtr<u8>, door: i32, offset: GPtr<u8>) 
        route = "L2", hazards = "ax-al-return", recs = "enter-car",
        note = "entry chunk 0x4058AC (`mov ebp, [esi+0x464]`); the towed-vehicle path test passes the towed vehicle, and door 0x12 also enters the bike branch, as the bytes do (gta-reversed differs)")]
 pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: GPtr<u8>) -> u8 {
+    let vehicle = Vehicle::from(veh);
     let off = |taken: bool| {
         if taken {
             GPtr::<u8>::from_addr(QUICK_DRAGGED_OUT_OFFSET)
@@ -337,7 +342,7 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
             write3(out, p);
             return 1;
         }
-    } else if rd::<u8>(veh, 0x429) & 0xA != 0 {
+    } else if vehicle.vehicle_flags().byte_intersects(VehicleFlags::IS_BUS | VehicleFlags::LOW_VEHICLE) {
         drv_off = GPtr::NULL;
         psg_off = GPtr::NULL;
     }
@@ -346,7 +351,7 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
     let mut dr = [f(x(rf[0]).fsub_m(pp[0])), f(x(rf[1]).fsub_m(pp[1]))];
     let sq = |d: [f32; 2]| x(d[1]).fmul_m(d[1]).fadd(x(d[0]).fmul_m(d[0]));
     let far = f32::from_bits(0x4479_F99A);
-    let towed = rd::<GPtr<u8>>(veh, 0x4C8);
+    let towed = GPtr::<u8>::from(vehicle.vehicle_being_towed().read());
     if !towed.is_null() {
         // fcompp: ST0 = right, ST1 = left; `test ah, 0x41; jne` taken when right <= left
         if !jne_mask(sq(dr), sq(dl), 0x41) {
@@ -357,7 +362,7 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
             dr = [far, far];
         }
     }
-    let hd = rd::<GPtr<u8>>(veh, 0x384);
+    let hd = vehicle.handling_data().read();
     if HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::FORCE_DOOR_CHECK) && vtype == 0 {
         let node_lf = rd::<u32>(veh, 0x670);
         let node_rf = rd::<u32>(veh, 0x668);
@@ -389,13 +394,13 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
             _ => 0,
         };
     }
-    let drv = rd::<GPtr<u8>>(veh, 0x460);
+    let drv = GPtr::<u8>::from(vehicle.driver().read());
     if !drv.is_null()
-        && (ped_groups_are_in_same_group(drv, ped) != 0 || rd::<u32>(drv, 0x46C) & 0x2000_0000 != 0)
+        && (ped_groups_are_in_same_group(drv, ped) != 0 || Ped::from(drv).ped_flags().read().bits() & 0x2000_0000 != 0)
     {
         return 0;
     }
-    let left_first = rd::<u8>(veh, 0x429) & 2 != 0 || !jne_mask(sq(dr), sq(dl), 0x41);
+    let left_first = vehicle.vehicle_flags().byte_intersects(VehicleFlags::IS_BUS) || !jne_mask(sq(dr), sq(dl), 0x41);
     if left_first {
         if is_room_for_ped_to_leave_car_o(veh, 10, drv_off) != 0 {
             return take(10, lf);
@@ -411,18 +416,18 @@ pub fn get_nearest_car_door(ped: GPtr<u8>, veh: GPtr<u8>, out: GPtr<u8>, door: G
         }
         return 0;
     }
-    let p0 = rd::<GPtr<u8>>(veh, 0x464);
+    let p0 = GPtr::<u8>::from(vehicle.passengers().at(0).read());
     if !p0.is_null()
         && vtype != 9
         && !HandlingData::from(hd).model_flags().read().contains(HandlingModelFlags::TANDEM_SEATS)
         && (ped_groups_are_in_same_group(p0, ped) != 0
-            || rd::<u32>(p0, 0x46C) & 0x2000_0000 != 0
-            || rd::<u8>(veh, 0x4A4) == 2)
+            || Ped::from(p0).ped_flags().read().bits() & 0x2000_0000 != 0
+            || vehicle.created_by().read() == 2)
         && is_room_for_ped_to_leave_car_o(veh, 10, drv_off) != 0
     {
         return take(10, lf);
     }
-    if rd::<u8>(veh, 0x486) & 4 != 0 && is_room_for_ped_to_leave_car_o(veh, 10, drv_off) != 0 {
+    if vehicle.getting_in_flags().read() & 4 != 0 && is_room_for_ped_to_leave_car_o(veh, 10, drv_off) != 0 {
         return take(10, lf);
     }
     take(8, rf)
@@ -500,10 +505,11 @@ pub fn get_nearest_car_passenger_door(
     check_enterable: u32,
     check_room: u32,
 ) -> u8 {
+    let vehicle = Vehicle::from(veh);
     let (occupied, enterable, room) = (check_occupied as u8 != 0, check_enterable as u8 != 0, check_room as u8 != 0);
-    let getting_in = |m: u8| enterable && rd::<u8>(veh, 0x486) & m != 0;
+    let getting_in = |m: u8| enterable && vehicle.getting_in_flags().read() & m != 0;
     let no_room = |d: i32| room && is_room_for_ped_to_leave_car_o(veh, d, GPtr::NULL) == 0;
-    let hd = rd::<GPtr<u8>>(veh, 0x384);
+    let hd = vehicle.handling_data().read();
     let grp = u32::from(rd::<u8>(hd, 0xDE)) + 0x58;
     if grp == 0x67 || grp == 0x68 {
         if getting_in(4) || no_room(8) {
@@ -552,9 +558,9 @@ pub fn get_nearest_car_passenger_door(
             found = 1;
         }
     }
-    if rd::<i8>(model_info(i32::from(rd::<i16>(veh, 0x22))), 0x4C) > 2 {
+    if rd::<i8>(model_info(i32::from(vehicle.model_index().read() as i16)), 0x4C) > 2 {
         let node_ok = |node: isize| {
-            !HandlingData::from(rd::<GPtr<u8>>(veh, 0x384)).model_flags().read().contains(HandlingModelFlags::FORCE_DOOR_CHECK) || (vtype == 0 && rd::<u32>(veh, node) != 0)
+            !HandlingData::from(vehicle.handling_data().read()).model_flags().read().contains(HandlingModelFlags::FORCE_DOOR_CHECK) || (vtype == 0 && rd::<u32>(veh, node) != 0)
         };
         if node_ok(0x674) && !(occupied && rd::<u32>(veh, 0x468) != 0) && !getting_in(2) && !no_room(11) {
             try_door(&mut fr, 11, 0x48, 0x24, 0xC);

@@ -24,6 +24,8 @@ pub use sa_stream::bindings::col_model_remove_collision_volumes;
 pub use sa_rwcore::bindings::rw_texture_destroy;
 pub use sa_world::bindings::rope_release_picked_up_object;
 pub use sa_world::bindings::ropes_find_rope;
+use sa_core::views::RpGeometry;
+use sa_core::views::RpAtomic;
 orig! {
     pub fn rope_pick_up_object(rope: GPtr<u8>, e: GPtr<u8>) = thiscall 0x5569C0 => unported;
 }
@@ -199,8 +201,9 @@ pub fn set_comp_alpha_cb(atomic: GPtr<u8>, alpha: u32) -> GPtr<u8> {
 
 #[hook(addr = 0x6D2960, conv = cdecl, name = "CVehicle::SetComponentAtomicAlpha", expect = "8B 44 24 04 8B 40 18")]
 pub fn set_component_atomic_alpha(atomic: GPtr<u8>, alpha: u32) {
-    let geo = rd::<GPtr<u8>>(atomic, 0x18);
-    wr::<u32>(geo, 8, rd::<u32>(geo, 8) | 0x40);
+    let rp_atomic = RpAtomic::from(atomic);
+    let geo = GPtr::<u8>::from(rp_atomic.geometry().read());
+    RpGeometry::from(geo).flags().write(RpGeometry::from(geo).flags().read() | 0x40);
     rp_geometry_for_all_materials(geo, 0x6D2950, GPtr::from_addr(alpha as usize));
 }
 

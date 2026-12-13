@@ -77,6 +77,7 @@ fn set_respect(of: GPtr<u8>, with: GPtr<u8>) {
        route = "L2", hazards = "heap-writes,entry-protection-read",
        note = "the original stores the cruise speed into its own bool argument slot (esp+0x10) before the fild; the port does not")]
 pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver: u8) -> u8 {
+    let vehicle = Vehicle::from(veh);
     if as_driver != 0 {
         let mut task = [0u32; 8];
         let t = GPtr::from_raw(task.as_mut_ptr()).cast::<u8>();
@@ -85,8 +86,8 @@ pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver:
         set_in_as_driver_process_ped(t, ped);
         let mut wander = task_new(0x24);
         if !wander.is_null() {
-            let speed = rd::<u8>(veh, 0x3D0) as f32;
-            let style = rd::<i8>(veh, 0x3B9) as i32;
+            let speed = vehicle.auto_pilot().cruise_speed().read() as f32;
+            let style = vehicle.auto_pilot().car_driving_style().read() as i8 as i32;
             wander = car_drive_wander_ctor(wander, veh, style as u32, speed);
         }
         wr::<u8>(wander, 0x1C, 1);
@@ -108,11 +109,11 @@ pub fn set_ped_in_car_direct(ped: GPtr<u8>, veh: GPtr<u8>, door: i32, as_driver:
         wr::<u8>(drive, 0x1C, 0);
         tm_set_task(task_manager(ped.into()), drive, 3, 0);
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
     if !driver.is_null() {
         set_respect(ped, driver);
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
     if !driver.is_null() {
         set_respect(driver, ped);
     }
@@ -157,8 +158,8 @@ pub fn setup_passenger(this: Vehicle, seat: i32, gang: i32, male: u8, criminal: 
         return GPtr::NULL;
     }
     let mut ped = add_ped_in_car(this.into(), 0, gang, seat as u32, male as u32, criminal as u32);
-    let model = rd::<i16>(ped, 0x22) as i32;
-    let pt = rd::<i32>(ped, 0x598);
+    let model = Ped::from(ped).model_index().read() as i16 as i32;
+    let pt = Ped::from(ped).ped_type().read();
     if pt == 0x12 || pt == 0x13 || pt == 6 || (7..=0x10).contains(&pt) || (pt == 0x14 && (0xE..=0x17).contains(&gang)) {
         return ped;
     }

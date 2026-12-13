@@ -36,6 +36,8 @@ use sa_core::view::View;
 use sa_world::views::Vehicle;
 use sa_core::timer::TIME_STEP;
 use sa_core::timer::TIME_MS;
+use sa_world::views::PedFlags2;
+use sa_world::views::Ped;
 
 fn z0() -> X87 {
     X87::zero()
@@ -160,6 +162,8 @@ pub fn bike_process_rider_anims(
     handling: GPtr<u8>,
     _a5: i32,
 ) {
+    let ped = Ped::from(rider);
+    let vehicle = Vehicle::from(veh);
     let is_player = ped_is_player(rider) != 0;
     let mut bike = GPtr::<u8>::NULL;
     let mut quad = GPtr::<u8>::NULL;
@@ -175,7 +179,7 @@ pub fn bike_process_rider_anims(
         }
         _ => {}
     }
-    let clump = || rd::<GPtr<u8>>(rider, 0x18);
+    let clump = || ped.rw_object().read();
     let group = || rd::<u32>(ride, 0);
     let mut blend = 1.0f32;
     let mut control = 0.0f32;
@@ -195,7 +199,7 @@ pub fn bike_process_rider_anims(
             a_still = clump_get_association(clump(), 0xCC);
         }
     }
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    let m = GPtr::<u8>::from(vehicle.matrix().read());
     let fwd = x(rf(veh, 0x4C))
         .fmul_m(rf(m, 0x18))
         .fadd(x(rf(veh, 0x48)).fmul_m(rf(m, 0x14)))
@@ -225,11 +229,11 @@ pub fn bike_process_rider_anims(
             if rd::<u32>(veh, 0x594) == 2 {
                 s = s.fadd(s);
             }
-            let h2 = rd::<GPtr<u8>>(veh, 0x384);
+            let h2 = vehicle.handling_data().read();
             let knock = !s.fmul_m(rf(h2, 0x8C)).fcom(x(fwd)).test_any(0x41)
                 && (wheelie_state > 0
-                    || (!jp(rf(rd::<GPtr<u8>>(veh, 0x14), 0x28), -0.5, 0x05)
-                        && TIME_MS.get().wrapping_sub(rd::<u32>(veh, 0x3C)) < 100));
+                    || (!jp(rf(GPtr::<u8>::from(vehicle.matrix().read()), 0x28), -0.5, 0x05)
+                        && TIME_MS.get().wrapping_sub(vehicle.last_collision_time().read()) < 100));
             if knock {
                 knock_off(rider, veh.into());
                 break 'anims;
@@ -279,7 +283,7 @@ pub fn bike_process_rider_anims(
     let lean = X87::one().fsub(p).fmul_m(target).fadd(p.fmul_m(rf(ride, 0x14)));
     wr::<f32>(ride, 0x14, lean.to_f32());
 
-    if !is_player || !rd::<GPtr<u8>>(veh, 0x464).is_null() {
+    if !is_player || !GPtr::<u8>::from(vehicle.passengers().at(0).read()).is_null() {
         control = 0.0;
         if !bike.is_null() {
             wr::<u8>(bike, 0x614, rd::<u8>(bike, 0x614) & 0x7F);
@@ -336,7 +340,7 @@ pub fn bike_process_rider_anims(
             }
         } else if !jne(rf(veh, 0x49C), 0.5, 0x41)
             && !jp(control, 0.0, 0x41)
-            && !x(rf(rd::<GPtr<u8>>(veh, 0x384), 0x88))
+            && !x(rf(vehicle.handling_data().read(), 0x88))
                 .fmul_m(0.3)
                 .fcom(x(fwd))
                 .test_any(0x41)
@@ -408,7 +412,7 @@ pub fn bike_process_rider_anims(
     set_pair(a_c5, a_c4, rf(ride, 0x14), lean_amount);
 
     if !jne(fwd, 0.3, 0x41) {
-        let q = rd::<GPtr<u8>>(rd::<GPtr<u8>>(rider, 0x490), 0x10);
+        let q = GPtr::<u8>::from(ped.bones().at(2).get().key_frame().read());
         for (site, axis) in [(0x6B_7EDD_u32, 0x8D232C_u32), (0x6B_7F28, 0x8D2338)] {
             let hi = x(SIX_871338.get()).fmul_m(fwd);
             let hi_f = hi.to_f32();
@@ -417,7 +421,7 @@ pub fn bike_process_rider_anims(
             let angle = x(hi_f).fsub_m(lo).fmul(r).fadd_m(lo).to_f32();
             rt_quat_rotate(q, GPtr::from_addr(axis as usize), f32::from_bits(angle.to_bits()), 2);
         }
-        wr::<u32>(rider, 0x470, rd::<u32>(rider, 0x470) | 0x4000);
+        ped.ped_flags2().update(|f| f | PedFlags2::UPDATE_MATRICES_REQUIRED);
     }
 }
 

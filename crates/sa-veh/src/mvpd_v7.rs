@@ -84,6 +84,7 @@ use crate::bindings::automobile_setup_suspension_lines as setup_suspension_lines
 use sa_math::fpu::le_or_nan as le;
 
 use sa_math::fpu::hypot_x87 as hyp;
+use sa_world::views::Ped;
 // `CTrain` generation state (0xC37FFC..0xC38068).
 const GEN_TRACK: usize = 0xC3_7FFC;
 const GEN_CONFIG: usize = 0xC3_8000;
@@ -512,9 +513,9 @@ fn plane_gen_status_1(count: i32) {
                         wr::<u16>(evp, 0xE, 0x5E1);
                         pgi_add_event(grp.byte_add(0x30), evp);
                         event_danger_dtor(evp);
-                    } else if ped_is_player(ped) == 0 && rd::<u8>(ped, 0x484) != 2 && rd::<i32>(ped, 0x598) != 6 {
+                    } else if ped_is_player(ped) == 0 && Ped::from(ped).created_by().read() != 2 && Ped::from(ped).ped_type().read() != 6 {
                         event_danger_ctor(evp, h, 200.0);
-                        let intel = rd::<GPtr<u8>>(ped, 0x47C);
+                        let intel = Ped::from(ped).intelligence().read();
                         wr::<u16>(evp, 0xE, 0x38F);
                         event_group_add(intel.byte_add(0x68), evp, 0);
                         event_danger_dtor(evp);

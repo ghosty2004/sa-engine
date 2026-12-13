@@ -32,6 +32,10 @@ pub use sa_world::bindings::remove_lights_affecting_object as point_lights_remov
 pub use sa_world::bindings::renderer_setup_lighting_for_entity;
 pub use sa_core::bindings::eh_vector_ctor as eh_vector_constructor_iterator;
 pub use crate::bindings::is_law_enforcement_vehicle;
+use sa_stream::views::VehicleModelInfo;
+use sa_core::views::RwTexture;
+use sa_world::views::ColPoint;
+use sa_stream::views::BaseModelInfo;
 orig! {
     pub fn set_dirt_textures(mi: GPtr<u8>, level: i32) = cdecl 0x5D5DB0 => unported;
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -506,21 +510,22 @@ orig! {
 /// into it: the upper 3 bytes are the model-info pointer's (kept).
 #[hook(addr = 0x6D10E0, conv = thiscall, name = "CVehicle::CustomCarPlate_TextureCreate", expect = "56 8B 74 24 08", this = "CVehicle")]
 pub fn custom_car_plate_texture_create(v: Vehicle, mi: GPtr<u8>) -> u8 {
+    let vehicle_model_info = VehicleModelInfo::from(mi);
     v.custom_car_plate().write(None);
     if rd::<u32>(mi, 0x24) == 0 {
         return 0;
     }
     let text = vmi_get_custom_car_plate_text(mi);
     if !text.is_null() {
-        let ty = (mi.addr() as u32 & 0xFFFF_FF00) | u32::from(rd::<u8>(mi, 0x31));
+        let ty = (mi.addr() as u32 & 0xFFFF_FF00) | u32::from(vehicle_model_info.plate_type().read());
         let tex = create_plate_texture(text, ty);
         v.custom_car_plate().write(tex.into());
         vmi_set_custom_car_plate_text(mi, GPtr::NULL);
-        wr::<u8>(mi, 0x31, 0xFF);
+        vehicle_model_info.plate_type().write(0xFF);
         return 1;
     }
-    let tex = rd::<GPtr<u8>>(rd::<GPtr<u8>>(mi, 0x24), 0);
-    wr::<u32>(tex, 0x54, rd::<u32>(tex, 0x54).wrapping_add(1));
+    let tex = rd::<GPtr<u8>>(GPtr::<u8>::from(vehicle_model_info.plate_material().read()), 0);
+    RwTexture::from(tex).ref_count().write(((RwTexture::from(tex).ref_count().read() as u32).wrapping_add(1)) as i32);
     v.custom_car_plate().write(tex.into());
     1
 }
@@ -1010,6 +1015,7 @@ fn apply_occupant_weight(v: Vehicle, ped: Ped) {
 /// driver's weight is applied.
 #[hook(addr = 0x6D16A0, conv = thiscall, name = "CVehicle::SetDriver", expect = "83 EC 0C 53 56", this = "CVehicle")]
 pub fn set_driver(v: Vehicle, ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     let slot = v.ptr().byte_add(0x460);
     let old: Ped = v.driver().get();
     if !old.is_null() {
@@ -1028,9 +1034,9 @@ pub fn set_driver(v: Vehicle, ped: GPtr<u8>) {
                 }
                 427 => {
                     let max = xi(i32::from(g::<u8>(0xB7CEE8).read()));
-                    let cur = x(rd::<f32>(ped, 0x548));
+                    let cur = x(ped_view.armour().read());
                     let v2 = if !max.fcom(cur).test_any(0x41) { max } else { cur };
-                    wr::<f32>(ped, 0x548, v2.to_f32());
+                    ped_view.armour().write(v2.to_f32());
                 }
                 457 => {
                     if ped_is_player(ped) == 0 || does_player_want_new_weapon(ped, 2, 1) != 0 {
@@ -1257,7 +1263,7 @@ pub fn find_replacement_upgrade_cb(a: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
 pub fn find_upgrade_cb(a: GPtr<u8>, data: GPtr<u8>) -> GPtr<u8> {
     if vis_get_atomic_id(a) & 0x800 != 0 {
         let mi = vis_get_model_info(a);
-        let slot = (u32::from(rd::<u16>(mi, 0x12)) >> 10) & 0x1F;
+        let slot = (u32::from(BaseModelInfo::from(mi).flags().read().bits()) >> 10) & 0x1F;
         if rd::<u32>(data, 0) == slot {
             wr::<GPtr<u8>>(data, 4, a);
             return GPtr::NULL;
@@ -1530,10 +1536,11 @@ const SURFACE_INFOS: usize = 0xB79538;
 /// (floored). x87 as the original.
 #[hook(addr = 0x6D2BF0, conv = thiscall, name = "CVehicle::MakeDirty", expect = "56 57 8B 7C 24 0C", this = "CVehicle")]
 pub fn make_dirty(v: Vehicle, cp: GPtr<u8>) {
+    let col_point = ColPoint::from(cp);
     let si = GPtr::<u8>::from_addr(SURFACE_INFOS);
     let c = |a: usize| g::<f32>(a).read();
     let ts = c(0xB7CB5C);
-    let wet = surface_is_water(si, u32::from(rd::<u8>(cp, 0x23))) != 0
+    let wet = surface_is_water(si, u32::from(col_point.surface_type_b().read())) != 0
         || !x(c(0xC81324)).fcom(x(c(0x858CC4))).test_any(0x01);
     if wet {
         let d = v.dirt_level().read();
@@ -1542,7 +1549,7 @@ pub fn make_dirty(v: Vehicle, cp: GPtr<u8>) {
         }
         return;
     }
-    if surface_makes_car_dirty(si, u32::from(rd::<u8>(cp, 0x23))) != 0 {
+    if surface_makes_car_dirty(si, u32::from(col_point.surface_type_b().read())) != 0 {
         if speed_2d(v).fcom(x(c(0x859934))).test_any(0x41) {
             return;
         }
@@ -1551,7 +1558,7 @@ pub fn make_dirty(v: Vehicle, cp: GPtr<u8>) {
         v.dirt_level().write(if max.fcom(nv).test_parity(0x05) { nv } else { max }.to_f32(),);
         return;
     }
-    if surface_makes_car_clean(si, u32::from(rd::<u8>(cp, 0x23))) == 0 {
+    if surface_makes_car_clean(si, u32::from(col_point.surface_type_b().read())) == 0 {
         return;
     }
     if speed_2d(v).fcom(x(c(0x858CEC))).test_any(0x41) {
@@ -2274,9 +2281,10 @@ const G_FX: usize = 0xA9AE00;
 /// returns 1); no effect -> 1. EAX 0/1.
 #[hook(addr = 0x6D2D50, conv = thiscall, name = "CVehicle::AddWheelDirtAndWater", expect = "8B 44 24 08 85 C0", this = "CVehicle")]
 pub fn add_wheel_dirt_and_water(v: Vehicle, cp: GPtr<u8>, below: u32, band: u32, in_water: u32) -> u32 {
+    let col_point = ColPoint::from(cp);
     let si = GPtr::<u8>::from_addr(SURFACE_INFOS);
     let fx = GPtr::<u8>::from_addr(G_FX);
-    let surf = || u32::from(rd::<u8>(cp, 0x23));
+    let surf = || u32::from(col_point.surface_type_b().read());
     if below == 0 && surface_is_sand(si, surf()) == 0 {
         return 0;
     }

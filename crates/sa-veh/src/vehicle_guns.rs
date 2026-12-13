@@ -133,10 +133,10 @@ pub fn scan_and_mark_target_for_heat_seeking_missile(this: Vehicle, preferred: G
         let own = rd::<u8>(this.ptr(), 0x1C) & 1;
         let theirs = rd::<u8>(target, 0x1C) & 1;
         Entity::from(this).flags().update(|f| f.difference(EntityFlags::USES_COLLISION));
-        wr::<u32>(target, 0x1C, rd::<u32>(target, 0x1C) & !1);
+        Entity::from(target).flags().write(EntityFlags::from_bits_retain(Entity::from(target).flags().read().bits() & !1));
         let los = world_get_is_line_of_sight_clear(entity_pos(this.into()), entity_pos(target), 1, 1, 0, 1, 0, 1, 0);
         Entity::from(this).flags().write(EntityFlags::from_bits_retain((Entity::from(this).flags().read().bits() & !1) | u32::from(own)));
-        wr::<u32>(target, 0x1C, (rd::<u32>(target, 0x1C) & !1) | u32::from(theirs));
+        Entity::from(target).flags().write(EntityFlags::from_bits_retain((Entity::from(target).flags().read().bits() & !1) | u32::from(theirs)));
         if plane {
             let mark = u32::from(gr32(TIME_MS) > 1);
             Plane::from(this.ptr()).last_hs_missile_struct().write(PlaneFlags::from_bits_retain(mark | (u32::from(los) << 31)));

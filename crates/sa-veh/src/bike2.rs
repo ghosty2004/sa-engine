@@ -51,6 +51,8 @@ pub use crate::bindings::bike_calculate_lean_matrix as calculate_lean_matrix_cal
 pub use sa_world::bindings::matrix_copy_ctor;
 pub use crate::bindings::process_rider_anims;
 use sa_world::views::VehicleFlags;
+use sa_input::views::Pad;
+use sa_stream::views::ColModel;
 orig! {
     pub fn bike_destructor_call(bk: GPtr<u8>) = thiscall 0x6B57A0 => destructor;
     pub fn bmx_destructor_call(bk: GPtr<u8>) = thiscall 0x6BF9D0 => crate::views::Bike::bmx_destructor_port;
@@ -164,7 +166,7 @@ impl Bike {
         matrix_mul_assign(lean_m, mp);
         let lean = rd::<f32>(self.ptr(), 0x648);
         let col = entity_get_col_model(self.into());
-        let r = x(rd::<f32>(col, 8));
+        let r = x(ColModel::from(col).bound_box().min().z().read());
         let mat: MatrixLink = self.matrix().get();
         let rz = r.fmul_m(mat.up().z().read());
         let ry = f32_of(r.fmul_m(mat.up().y().read()));
@@ -365,10 +367,10 @@ pub fn get_corrected_world_door_position(
         .fadd(x(side[0]).fmul_m(mat.up().x().read()));
     let d = f32_of(d);
     let col = entity_get_col_model(bk.into());
-    let h = if jne_mask(x(rd::<f32>(col, 0x14)), x(rd::<f32>(col, 0xC)), 0x41) {
+    let h = if jne_mask(x(ColModel::from(col).bound_box().max().z().read()), x(ColModel::from(col).bound_box().max().x().read()), 0x41) {
         x(ZERO.get())
     } else {
-        x(rd::<f32>(col, 0x14)).fsub_m(rd::<f32>(col, 0xC))
+        x(ColModel::from(col).bound_box().max().z().read()).fsub_m(ColModel::from(col).bound_box().max().x().read())
     };
     let e = x(by).fsub_m(ay);
     for k in 0..3 {
@@ -450,7 +452,7 @@ impl Bike {
         let pad = get_pad_from_player(GPtr::<u8>::from(self.driver().read()));
         if rd::<u16>(pad, 8) != 0
             && rd::<u16>(pad, 0x38) == 0
-            && rd::<u16>(pad, 0x10E) == 0
+            && Pad::from(pad).disable_player_controls().read().bits() == 0
             && !x(rd::<f32>(self.into(), 0x814)).fcom(x(zero)).test_parity(0x44)
         {
             let grp = rd::<u32>(self.into(), 0x640);
@@ -462,7 +464,7 @@ impl Bike {
         }
         let mut fade = true;
         if !jne_mask(x(rd::<f32>(self.into(), 0x814)), x(zero), 0x41) {
-            if rd::<u16>(pad, 0x10E) == 0 {
+            if Pad::from(pad).disable_player_controls().read().bits() == 0 {
                 if assoc.is_null() {
                     wr::<u32>(self.into(), 0x814, 0);
                     return;

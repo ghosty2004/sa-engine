@@ -14,6 +14,7 @@ use crate::common::{b, rd, wr, x};
 use sa_core::bindings::rw_matrix_transform;
 use sa_world::bindings::col_sphere_set;
 use sa_world::views::VehicleFlags;
+use sa_stream::views::ColModel;
 
 
 orig! {
@@ -150,9 +151,10 @@ impl Bike {
            this = "CBike", route = "L2", hazards = "heap-writes",
            note = "shootcar scenario: a bike next to the shot line")]
     pub fn set_up_wheel_col_model(self, wheel_col: GPtr<u8>) -> u8 {
+        let col_model = ColModel::from(wheel_col);
         let mi = crate::common::model_info(i32::from(self.model_index().read() as i16));
         let stop = self.bike_nodes().at(1).read();
-        let cd = rd::<GPtr<u8>>(wheel_col, 0x2C);
+        let cd = col_model.col_data().get();
         let cm = crate::common::entity_get_col_model(self.into());
         for k in 0..4 {
             wr::<u32>(wheel_col, 0x18 + 4 * k, rd::<u32>(cm, 0x18 + 4 * k));
@@ -177,11 +179,11 @@ impl Bike {
             }
             let mut c = [rd::<u32>(mp, 0x30), rd::<u32>(mp, 0x34), rd::<u32>(mp, 0x38)];
             let r = x(rd::<f32>(mi, size)).fmul_m(HALF.get()).to_f32();
-            col_sphere_set(rd::<GPtr<u8>>(cd, 8).byte_add(slot), r.to_bits(), GPtr::from_raw(c.as_mut_ptr()), 0x43, piece, 0xFF);
+            col_sphere_set(GPtr::<u8>::from(cd.spheres().read()).byte_add(slot), r.to_bits(), GPtr::from_raw(c.as_mut_ptr()), 0x43, piece, 0xFF);
         };
         wheel(0x5B0, 0x40, 0, 0xD);
         wheel(0x5B4, 0x44, 0x14, 0xF);
-        wr::<u16>(cd, 0, 2);
+        cd.num_spheres().write(2);
         1
     }
 

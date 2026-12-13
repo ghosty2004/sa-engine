@@ -28,6 +28,8 @@ use sa_world::bindings::vector_sub_assign;
 use sa_world::bindings::report_collision;
 use sa_core::bindings::random_float_in_range as random_in_range;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
+use sa_core::views::Vector;
+use sa_world::views::ColPoint;
 orig! {
     fn make_dirty(v: GPtr<u8>, cp: GPtr<u8>) = thiscall 0x6D2BF0 => crate::vehicle2::make_dirty;
     fn add_wheel_dirt_and_water(v: GPtr<u8>, cp: GPtr<u8>, below: u32, band: u32, in_water: u32) -> u32 = thiscall 0x6D2D50 => crate::vehicle2::add_wheel_dirt_and_water;
@@ -86,6 +88,8 @@ pub fn vehicle_add_single_wheel_particles(
     blood: GPtr<u8>,
     flags: u32,
 ) -> u8 {
+    let col_point = ColPoint::from(cp);
+    let vector = Vector::from(from);
     let pv = find_player_vehicle(-1, 0);
     if Entity::from(this).flags().read().contains(EntityFlags::OFFSCREEN) {
         return 0;
@@ -115,18 +119,18 @@ pub fn vehicle_add_single_wheel_particles(
     }
     let si = GPtr::from_addr(SURFACE_INFOS);
     // Lb0: in water
-    let mut in_water = (is_water(si, u32::from(rd::<u8>(cp, 0x23))) as u32) as u8 != 0;
+    let mut in_water = (is_water(si, u32::from(col_point.surface_type_b().read())) as u32) as u8 != 0;
     if !in_water && this.physical_flags().read().contains(PhysicalFlags::TOUCHING_WATER) {
         let mut level = 0f32;
         if get_water_level(
-            rd::<f32>(from, 0),
-            rd::<f32>(from, 4),
-            rd::<f32>(from, 8),
+            vector.x().read(),
+            vector.y().read(),
+            vector.z().read(),
             GPtr::<f32>::cast::<u8>(GPtr::from_raw(&mut level)),
             1,
             GPtr::NULL,
         ) != 0
-            && !x(level).fcom(x(rd::<f32>(from, 8))).test_any(1)
+            && !x(level).fcom(x(vector.z().read())).test_any(1)
         {
             in_water = true;
         }
@@ -134,7 +138,7 @@ pub fn vehicle_add_single_wheel_particles(
     let below = !ge(x(skid_ratio), c(0x3F80_0000));
     if status == 1
         && (!le(x(skid_ratio), c(0x3DCC_CCCD)) || state == 1)
-        && get_friction_effect(si, u32::from(rd::<u8>(cp, 0x23))) == 1
+        && get_friction_effect(si, u32::from(col_point.surface_type_b().read())) == 1
     {
         sparks(this, state, skid_ratio, cp, from);
     }

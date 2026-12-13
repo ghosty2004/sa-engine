@@ -23,6 +23,7 @@ use sa_core::bindings::matrix_assign;
 use sa_core::bindings::matrix_ctor_rw;
 
 use sa_core::field::gf as k;
+use crate::views::Bike;
 
 /// A local `CMatrix` (0x48 bytes) with its attach pointer and owner flag zeroed (as the original's
 /// constructor-less stack matrices start).
@@ -99,22 +100,23 @@ fn hand(bars: GPtr<u8>, p: &mut [f32; 3], hier: GPtr<u8>, ped: GPtr<u8>, ids: [i
 #[hook(addr = 0x6B7F90, conv = thiscall, name = "CBike::FixHandsToBars", expect = "64 A1 00 00 00 00 6A FF 68 CE 82 84 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
 pub fn fix_hands_to_bars(bike: GPtr<u8>, ped: Ped) {
-    if rd::<u8>(bike, 0x7B5) == 0 && rd::<u8>(bike, 0x7B4) == 0 {
+    let bike_view = Bike::from(bike);
+    if bike_view.fix_right_hand().read() == 0 && bike_view.fix_left_hand().read() == 0 {
         return;
     }
     let mut bars = Mat::new();
     let mut frame_m = Mat::new();
-    let frame = rd::<GPtr<u8>>(bike, 0x5A4);
+    let frame = GPtr::<u8>::from(bike_view.bike_nodes().at(1).read());
     if frame.is_null() {
         matrix_dtor(frame_m.p());
         matrix_dtor(bars.p());
         return;
     }
     matrix_attach(frame_m.p(), frame.byte_add(0x10), 0);
-    matrix_assign(bars.p(), rd::<GPtr<u8>>(bike, 0x14));
+    matrix_assign(bars.p(), GPtr::<u8>::from(bike_view.matrix().read()));
     matrix_mul_assign(bars.p(), frame_m.p());
     let hier = get_anim_hierarchy_from_skin_clump(ped.rw_object().read());
-    let model = rd::<i16>(bike, 0x22);
+    let model = bike_view.model_index().read() as i16;
     let vs = rd::<GPtr<u8>>(model_info(i32::from(model)), 0x5C);
     let mut p = [rd::<f32>(vs, 0x78), rd::<f32>(vs, 0x7C), rd::<f32>(vs, 0x80)];
     let zero = x(k(0x858B50));
@@ -143,15 +145,15 @@ pub fn fix_hands_to_bars(bike: GPtr<u8>, ped: Ped) {
         };
         p = [k(base), k(base + 4), k(base + 8)];
     }
-    if rd::<u8>(bike, 0x7B5) != 0 {
+    if bike_view.fix_right_hand().read() != 0 {
         hand(bars.p(), &mut p, hier, ped.into(), [0x18, 0x19, 0x1A, 0x17, 0x16, 0x12D], k(0x871488), k(0x864E30));
     }
-    if rd::<u8>(bike, 0x7B4) != 0 {
+    if bike_view.fix_left_hand().read() != 0 {
         p[0] = x(p[0]).fmul_m(k(0x858C1C)).to_f32();
         hand(bars.p(), &mut p, hier, ped.into(), [0x22, 0x23, 0x24, 0x21, 0x20, 0x12E], k(0x858F34), k(0x858EE8));
     }
-    wr::<u8>(bike, 0x7B4, 0);
-    wr::<u8>(bike, 0x7B5, 0);
+    bike_view.fix_left_hand().write(0);
+    bike_view.fix_right_hand().write(0);
     matrix_dtor(frame_m.p());
     matrix_dtor(bars.p());
 }

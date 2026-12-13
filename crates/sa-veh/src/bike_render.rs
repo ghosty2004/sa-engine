@@ -45,6 +45,7 @@ use sa_world::bindings::entity_get_col_model as get_col_model;
 use sa_world::bindings::multiply3x3;
 use sa_core::bindings::vector_normalise;
 use sa_world::bindings::physical_get_speed as get_speed;
+use sa_stream::views::ColModel;
 orig! {
     pub(crate) fn quaternion_set(q: GPtr<u8>, axis: GPtr<u8>, angle: f32) = thiscall 0x59C600 => unported;
     fn v_do_burst_and_soft_ground_ratios(v: GPtr<u8>) = thiscall vslot 0xD0 => unported;
@@ -148,7 +149,7 @@ impl Bike {
         vehicle_pre_render(self.into());
         // L114: the collision model, L13c: its data
         let col = get_col_model(self.into());
-        let col_data = rd::<GPtr<u8>>(col, 0x2C);
+        let col_data = GPtr::<u8>::from(ColModel::from(col).col_data().read());
         if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
             v_do_burst_and_soft_ground_ratios(self.into());
             suspension_display(self.into(), col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
@@ -303,7 +304,7 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
         let col = get_col_model(this);
         let s = ld(this, 0x648)
             .fsin()
-            .fmul_m(rd::<f32>(col, 8))
+            .fmul_m(ColModel::from(col).bound_box().min().z().read())
             .fmul_m(FOUR_FIFTHS.get());
         let cp = this.byte_add(0x660 + 0x2C * wheel);
         let m = mat(this.into());
@@ -581,7 +582,7 @@ impl Bmx {
         vehicle_pre_render(self.into());
         // L108: the collision model, L170: its data
         let col = get_col_model(self.into());
-        let col_data = rd::<GPtr<u8>>(col, 0x2C);
+        let col_data = GPtr::<u8>::from(ColModel::from(col).col_data().read());
         if self.vehicle_flags().byte_intersects(VehicleFlags::VEHICLE_COL_PROCESSED) {
             v_do_burst_and_soft_ground_ratios(self.into());
             suspension_display(self.into(), col_data, 0x770, 0x780, 0x710, 0x714, 8, 0x760);
@@ -603,6 +604,7 @@ impl Bmx {
 }
 
 fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatrix) {
+    let bmx = Bmx::from(this);
     let bike = Bike::from(this);
     let mp = l16c.ptr();
     let save = |mp: GPtr<u8>| rv(mp, 0x30);
@@ -722,9 +724,9 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
             let front = ld(this, 0x760).fsub_m(bike.wheel_orig_heights().at(0).read());
             let rear = ld(this, 0x764).fsub_m(bike.wheel_orig_heights().at(1).read());
             lift = c(F1)
-                .fsub_m(rd::<f32>(this, 0x830))
+                .fsub_m(bmx.mid_wheel_frac_y().read())
                 .fmul(front)
-                .fadd(rear.fmul_m(rd::<f32>(this, 0x830)))
+                .fadd(rear.fmul_m(bmx.mid_wheel_frac_y().read()))
                 .to_f32();
             pitch = front.fsub(rear).fpatan(ld(this, 0x82C)).to_f32();
         }

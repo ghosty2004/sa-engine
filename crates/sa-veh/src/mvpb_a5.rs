@@ -38,6 +38,7 @@ orig! {
 }
 
 use sa_core::field::ptr_of as vp;
+use sa_stream::views::ColModel;
 
 fn vec_at(p: GPtr<u8>) -> CVector {
     CVector { x: rd::<f32>(p, 0), y: rd::<f32>(p, 4), z: rd::<f32>(p, 8) }
@@ -347,7 +348,7 @@ impl Automobile {
     pub fn setup_suspension_lines(self) {
         let mi = crate::common::model_info((self.model_index().read() as i16) as i32);
         let cm = get_col_model(self.into());
-        let cd = rd::<GPtr<u8>>(cm, 0x2C);
+        let cd = GPtr::<u8>::from(ColModel::from(cm).col_data().read());
         let mut fresh = false;
         if rd::<u32>(cd, 0x10) == 0 {
             wr::<u8>(cd, 6, if self.model_index().read() == 0x1B0 { 0xC } else { 4 });
@@ -402,14 +403,14 @@ impl Automobile {
             wr::<f32>(self.ptr(), 0x838 + 4 * i, f32_of(x(size).fmul_m(HALF.get()).fsub_m(self.front_height_above_road().read())));
         }
         let l0 = lines();
-        if !x(rd::<f32>(l0, 0x18)).fcom(x(rd::<f32>(cm, 8))).test_parity(0x05) {
+        if !x(rd::<f32>(l0, 0x18)).fcom(x(ColModel::from(cm).bound_box().min().z().read())).test_parity(0x05) {
             wr::<u32>(cm, 8, rd::<u32>(l0, 0x18));
         }
         let mn = mag3(cm);
         let mx = mag3(cm.byte_add(0xC));
         let r = if !mn.fcom(mx).test_any(0x41) { mn } else { mag3(cm.byte_add(0xC)) };
-        if !r.fcom(x(rd::<f32>(cm, 0x24))).test_any(0x41) {
-            wr::<f32>(cm, 0x24, f32_of(r));
+        if !r.fcom(x(ColModel::from(cm).bound_sphere().radius().read())).test_any(0x41) {
+            ColModel::from(cm).bound_sphere().radius().write(f32_of(r));
         }
         if self.model_index().read() == 0x1B9 {
             wr::<u32>(cm, 0x24, 0x4000_0000);

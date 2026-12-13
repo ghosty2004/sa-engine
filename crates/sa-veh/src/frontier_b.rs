@@ -20,6 +20,7 @@ use sa_world::bindings::{automobile_set_panel_damage, dist_to_line, entity_clean
 use sa_core::bindings::find_player_ped;
 use sa_rwcore::bindings::frame_get_ltm;
 use sa_stream::bindings::ped_is_player;
+use sa_world::views::Vehicle;
 
 orig! {
     fn v_get_door_angle_open_ratio(v: GPtr<u8>, door: u32) -> f64 = thiscall vslot 0x78 => unported;
@@ -145,6 +146,7 @@ impl Automobile {
     #[hook(addr = 0x6AF250, conv = thiscall, name = "CAutomobile::GetTowBarPos", expect = "66 8B 41 22 83 EC 0C",
            this = "CAutomobile", route = "L2", hazards = "none")]
     pub fn get_tow_bar_pos(self, out: GPtr<u8>, always: u32, trailer: GPtr<u8>) -> u8 {
+        let vehicle = Vehicle::from(trailer);
         let model = self.model_index().read() as i16;
         let min_y = || {
             let col: GPtr<u8> = rd(model_info_ptr(i32::from(self.model_index().read() as i16)), 0x14);
@@ -166,7 +168,7 @@ impl Automobile {
         };
         if model == 0x20D || model == 0x213 {
             let k = if model == 0x213 {
-                if !trailer.is_null() && rd::<u32>(trailer, 0x594) == 0xB && rd::<i16>(trailer, 0x22) != 0x262 {
+                if !trailer.is_null() && rd::<u32>(trailer, 0x594) == 0xB && vehicle.model_index().read() as i16 != 0x262 {
                     return 0;
                 }
                 MINUS_THREE_FIFTHS.get()

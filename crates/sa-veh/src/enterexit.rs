@@ -96,6 +96,7 @@ pub fn car_has_openable_door(veh: GPtr<u8>, _door: u32, ped: GPtr<u8>) -> u8 {
 /// Only AL is defined (EAX's upper bytes are leftovers).
 #[hook(addr = 0x64EF00, conv = cdecl, name = "CCarEnterExit::IsCarQuickJackPossible", expect = "83 7C 24 08 0A")]
 pub fn is_car_quick_jack_possible(veh: GPtr<u8>, door: i32, ped: GPtr<u8>) -> u8 {
+    let vehicle = Vehicle::from(veh);
     if door != 10 || rd::<u32>(veh, 0x590) != 0 {
         return 0;
     }
@@ -105,8 +106,8 @@ pub fn is_car_quick_jack_possible(veh: GPtr<u8>, door: i32, ped: GPtr<u8>) -> u8
     if can_ped_open_locks(veh, ped) == 0 {
         return 0;
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
-    if driver.is_null() || rd::<u8>(driver, 0x484) == 2 {
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
+    if driver.is_null() || Ped::from(driver).created_by().read() == 2 {
         return 0;
     }
     let _ = rd::<u8>(veh, 0x429);
@@ -252,12 +253,13 @@ pub fn compute_slow_jacked_ped(veh: GPtr<u8>, door: i32) -> GPtr<u8> {
 /// full EAX 0/1.
 #[hook(addr = 0x64EC90, conv = cdecl, name = "CCarEnterExit::IsCarDoorInUse", expect = "8B 4C 24 08 32 D2")]
 pub fn is_car_door_in_use(veh: GPtr<u8>, door1: i32, door2: i32) -> u32 {
+    let vehicle = Vehicle::from(veh);
     let in_use = |door: i32| {
         if door == 0 {
             return false;
         }
         let f = car_door_flag(door) as u8;
-        rd::<u8>(veh, 0x486) & f != 0 || rd::<u8>(veh, 0x487) & f != 0
+        vehicle.getting_in_flags().read() & f != 0 || vehicle.getting_out_flags().read() & f != 0
     };
     let a = in_use(door1);
     let b = in_use(door2);

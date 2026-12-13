@@ -15,6 +15,9 @@ use sa_world::bindings::pad_get_ped_walk_left_right;
 use sa_world::bindings::pad_get_ped_walk_up_down;
 use sa_world::bindings::pad_melee_attack_just_down;
 use sa_core::bindings::general_get_radian_angle_between_points as get_radian_angle_between_points;
+use sa_world::views::Vehicle;
+use sa_input::views::Pad;
+use sa_core::views::MatrixLink;
 orig! {
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
 }
@@ -42,6 +45,7 @@ fn kind(t: i32) -> Option<bool> {
        route = "L2", hazards = "x87-transcendental",
        note = "fpatan/fsqrt; the original keeps the angle and the stick values in its argument slots")]
 pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GPtr<u8>) -> u8 {
+    let vehicle = Vehicle::from(veh);
     let pad = get_pad_from_player(ped.into());
     let mut a = ped.current_rotation().read();
     let mut melee = false;
@@ -49,18 +53,18 @@ pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GP
     {
         if let Some(m) = k {
             melee = m;
-            let mm = rd::<GPtr<u8>>(veh, 0x14);
+            let mm = GPtr::<u8>::from(vehicle.matrix().read());
             let vp = if mm.is_null() { veh.byte_add(4) } else { mm.byte_add(0x30) };
             let pm = ped.matrix().get();
             let pp = if pm.is_null() { ped.ptr().byte_add(4) } else { pm.ptr().byte_add(0x30) };
             let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0));
             let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
             let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));
-            let dot = dz.fmul_m(rd::<f32>(mm, 8)).fadd(dy.fmul_m(rd::<f32>(mm, 4))).fadd(dx.fmul_m(rd::<f32>(mm, 0)));
+            let dot = dz.fmul_m(MatrixLink::from(mm).right().z().read()).fadd(dy.fmul_m(MatrixLink::from(mm).right().y().read())).fadd(dx.fmul_m(MatrixLink::from(mm).right().x().read()));
             let heading = if mm.is_null() {
-                x(rd::<f32>(veh, 0x10))
+                x(vehicle.placement().heading().read())
             } else {
-                x(rd::<f32>(mm, 0x10)).fchs().fpatan(x(rd::<f32>(mm, 0x14)))
+                x(MatrixLink::from(mm).forward().x().read()).fchs().fpatan(x(MatrixLink::from(mm).forward().y().read()))
             };
             a = if !dot.fcom(x(0.0)).test_any(0x41) {
                 heading.fadd_m(f(HALF_PI)).to_f32()
@@ -70,7 +74,7 @@ pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GP
             // up.z < 0: + pi, and one 2pi reduction when above pi; then (both cases) one more
             // reduction above pi, which skips the low wrap
             let mut wrap_low = true;
-            if !x(rd::<f32>(mm, 0x28)).fcom(x(0.0)).test_parity(0x05) {
+            if !x(MatrixLink::from(mm).up().z().read()).fcom(x(0.0)).test_parity(0x05) {
                 let v = x(a).fadd_m(f(PI));
                 a = v.to_f32();
                 if !v.fcom(x(f(PI))).test_any(0x41) {
@@ -93,7 +97,7 @@ pub fn is_player_to_quit_car_enter(ped: Ped, veh: GPtr<u8>, start: u32, task: GP
     if rd::<u32>(veh, 0x490) != 0 {
         return 1;
     }
-    if rd::<u16>(pad, 0x10E) != 0 {
+    if Pad::from(pad).disable_player_controls().read().bits() != 0 {
         return 0;
     }
     if melee {

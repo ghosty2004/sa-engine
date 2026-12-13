@@ -99,13 +99,14 @@ pub fn scan_for_tow_link(this: GPtr<u8>) {
 #[hook(addr = 0x6CEEA0, conv = thiscall, name = "CTrailer::GetTowHitchPos", expect = "0F BF 41 22 8B 14 85 C8 B0 A9 00",
        route = "L2", hazards = "none")]
 pub fn trailer_get_tow_hitch_pos(this: GPtr<u8>, out: GPtr<u8>, always: u32, tractor: GPtr<u8>) -> u8 {
+    let vehicle = Vehicle::from(tractor);
     let trailer = Trailer::from(this);
     let mi = g::<GPtr<u8>>(0xA9_B0C8 + 4 * trailer.model_index().read() as i16 as usize).read();
     let d = rd::<GPtr<u8>>(mi, 0x5C).byte_add(0x6C);
     for k in 0..3isize {
         wr(out, 4 * k, rd::<u32>(d, 4 * k));
     }
-    if !tractor.is_null() && rd::<u16>(tractor, 0x22) == 0x20D {
+    if !tractor.is_null() && vehicle.model_index().read() == 0x20D {
         return 0;
     }
     let zero = x(gf(0x85_8B50));

@@ -40,6 +40,8 @@ use sa_stream::modelinfo::vehicle::call::set_atomic_flag;
 use sa_world::bindings::{get_pad_from_player, physical_apply_move_force_5429f0, physical_apply_turn_force, vector_scale};
 use sa_stream::modelinfo::atomic::CREATE_DAMAGED_VERSION;
 use sa_world::world::replay_playback::REPLAY_MODE;
+use sa_core::views::RwFrame;
+use sa_core::views::RpAtomic;
 
 orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, always: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
@@ -133,8 +135,8 @@ pub fn vehicle_add_replacement_upgrade(this: Vehicle, model: i32, node: u32) {
     if node == 0x13 {
         if HandlingData::from(this.handling_data().read()).model_flags().read().contains(HandlingModelFlags::DOUBLE_EXHAUST) {
             let a = create_replacement_atomic_call(this.into(), mi, frame, removed, 0, 1);
-            let m = rd::<GPtr<u8>>(a, 4).byte_add(0x10);
-            wr::<f32>(m, 0x30, x(rd::<f32>(frame, 0x40)).fmul_m(MINUS_TWO.get()).to_f32());
+            let m = RpAtomic::from(a).object().object().parent().read().byte_add(0x10);
+            wr::<f32>(m, 0x30, x(RwFrame::from(frame).modelling().pos().x().read()).fmul_m(MINUS_TWO.get()).to_f32());
             rw_matrix_update(m);
         }
     } else if node == 0xC || node == 0xD {
@@ -315,7 +317,7 @@ impl Train {
         entity_register_reference(ped, slot);
         let t = task_new(0x1C);
         let t = if t.is_null() { t } else { leave_car_and_wander_ctor(t, self.into(), 0, 0, 1) };
-        tm_set_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4), t, 3, 0);
+        tm_set_task(Ped::from(ped).intelligence().read().byte_add(4), t, 3, 0);
     }
 }
 
@@ -357,6 +359,7 @@ impl Automobile {
            this = "CAutomobile", route = "L2", hazards = "heap-writes,x87-transcendental",
            note = "FPATAN heading kept in the caller's placeOnRoad argument slot")]
     pub fn set_tow_link(self, tractor: GPtr<u8>, place: u32) -> u8 {
+        let vehicle = Vehicle::from(tractor);
         if tractor.is_null() || !GPtr::<u8>::from(self.towing_vehicle().read()).is_null() {
             return 0;
         }
@@ -374,7 +377,7 @@ impl Automobile {
         let mut hitch = [0u32; 3];
         let bp = GPtr::from_raw(bar.as_mut_ptr()).cast::<u8>();
         let hp = GPtr::from_raw(hitch.as_mut_ptr()).cast::<u8>();
-        let model = rd::<i16>(tractor, 0x22);
+        let model = vehicle.model_index().read() as i16;
         if model == 0x20D || model == 0x213 {
             wr::<u16>(self.towing_vehicle().get().ptr(), 0x86C, g::<u16>(0x8D_3140).read());
         }

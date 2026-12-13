@@ -141,6 +141,7 @@ pub fn process(
     old_turn: GPtr<u8>,
     offset: GPtr<u8>,
 ) -> u8 {
+    let vehicle = Vehicle::from(veh);
     let mut vel = [0f32; 3];
     physical_get_speed(veh, GPtr::<u8>::cast::<sa_math::vector::CVector>(vec_ptr(&mut vel)), sa_math::vector::CVector::new(f32::from_bits(rd::<u32>(offset, 0)), f32::from_bits(rd::<u32>(offset, 4)), f32::from_bits(rd::<u32>(offset, 8))));
     let mut c = [0f32; 3];
@@ -160,7 +161,7 @@ pub fn process(
     let mut acc = [ax, ay, grav.fadd(az).to_f32()];
     let mut mat = [0u32; 0x12];
     let mp = GPtr::from_raw(&raw mut mat).cast::<u8>();
-    matrix_copy_ctor(mp, rd::<GPtr<u8>>(veh, 0x14));
+    matrix_copy_ctor(mp, GPtr::<u8>::from(vehicle.matrix().read()));
     let mut tmp = [0f32; 3];
     let r = multiply3x3_vm(vec_ptr(&mut tmp), vec_ptr(&mut acc), mp);
     acc = [rd::<f32>(r, 0), rd::<f32>(r, 4), rd::<f32>(r, 8)];
@@ -226,7 +227,7 @@ pub fn process(
         door.ang_vel().write(v.fsub(d).to_f32());
     } else if rd::<u32>(veh, 0x590) == 5 {
         door.ang_vel().write(x(k(0x872310)).fmul_m(door.ang_vel().read()).to_f32());
-    } else if rd::<u16>(veh, 0x22) == 0x220 {
+    } else if vehicle.model_index().read() == 0x220 {
         let v = x(k(0x872314)).fmul_m(door.ang_vel().read());
         door.ang_vel().write(v.to_f32());
         let d = x(time_step()).fmul_m(door.angle().read()).fmul_m(k(0x872338));

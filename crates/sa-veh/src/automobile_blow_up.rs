@@ -39,6 +39,7 @@ use sa_core::timer::TIME_MS;
 use sa_world::views::VehicleFlags;
 use sa_world::views::VehicleFlags2;
 use sa_world::world::cworld::PLAYER_IN_FOCUS;
+use sa_stream::views::ColModel;
 #[hook]
 impl Automobile {
     /// Passengers count bits, health and +0x4DE cleared; a 0.4 camera shake; occupants and peds
@@ -143,7 +144,7 @@ impl Automobile {
         py = f32_of(x(fy).fadd_m(py));
         let u3 = f32_of(rand_unit(0x6B_3B0F));
         let col = entity_get_col_model(self.into());
-        pz = f32_of(x(fz).fadd_m(pz).fsub(x(u3).fadd_m(HALF.get()).fmul_m(rd::<f32>(col, 0x14))));
+        pz = f32_of(x(fz).fadd_m(pz).fsub(x(u3).fadd_m(HALF.get()).fmul_m(ColModel::from(col).bound_box().max().z().read())));
         let ty = if rc { 5 } else { 4 };
         add_explosion(self.into(), damager, ty, f32::from_bits(px.to_bits()), f32::from_bits(py.to_bits()), f32::from_bits(pz.to_bits()), 0, 1, f32::from_bits(0xBF80_0000), hide as u8);
     }

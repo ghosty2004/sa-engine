@@ -24,6 +24,7 @@ sa_core::globals! {
 
 pub use crate::bindings::dm_reset_damage_status as reset_damage_status;
 pub use sa_core::shared_globals::NUMBER_OF_SEARCH_LIGHTS;
+use sa_core::views::Vector;
 orig! {
     pub fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
 }
@@ -57,18 +58,20 @@ pub fn add_heli_search_light(
     unk: u32,
     shadow: u32,
 ) {
+    let origin_vector = Vector::from(origin);
+    let target_vector = Vector::from(target);
     let n = NUMBER_OF_SEARCH_LIGHTS.get();
     let e = HELI_SEARCH_LIGHTS
         .ptr()
         .cast::<u8>()
         .byte_add((n.wrapping_mul(0x4C)) as i32 as isize);
-    let oz = x(rd::<f32>(origin, 8));
-    let oy = x(rd::<f32>(origin, 4));
+    let oz = x(origin_vector.z().read());
+    let oy = x(origin_vector.y().read());
     wr::<u32>(e, 0, rd::<u32>(origin, 0));
     wr::<f32>(e, 4, oy.to_f32());
     wr::<f32>(e, 8, oz.to_f32());
-    let tz = x(rd::<f32>(target, 8));
-    let ty = x(rd::<f32>(target, 4));
+    let tz = x(target_vector.z().read());
+    let ty = x(target_vector.y().read());
     wr::<u32>(e, 0xC, rd::<u32>(target, 0));
     wr::<f32>(e, 0x10, ty.to_f32());
     wr::<f32>(e, 0x14, tz.to_f32());

@@ -27,6 +27,7 @@ use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_math::fpu::gt;
 
 use sa_math::fpu::lt;
+use sa_core::views::Matrix;
 
 const VEL: usize = 0xC1CB40;
 const MULT: usize = 0xC1CB3C;
@@ -211,6 +212,7 @@ pub fn calculate_drive_acceleration(this: Transmission,
        route = "L2", hazards = "x87-transcendental",
        note = "the original keeps mag/dot/size in its own argument slots (entry esp+4/+8/+0xC); the port uses locals")]
 pub fn do_head_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, forced_off: u8) -> u8 {
+    let matrix_view = Matrix::from(mat);
     let vs = rd::<GPtr<u8>>(crate::common::model_info((this.model_index().read() as i16) as i32), 0x5C);
     let pp = vs.byte_add(id as isize * 0x18);
     let p = [rd::<f32>(pp, 0), rd::<f32>(pp, 4), rd::<f32>(pp, 8)];
@@ -245,9 +247,9 @@ pub fn do_head_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
     let mag = normalise_and_mag(GPtr::from_raw(d.as_mut_ptr()).cast()).to_f32();
     let dot = f32_of(
         x(d[2])
-            .fmul_m(rd::<f32>(mat, 0x18))
-            .fadd(x(d[1]).fmul_m(rd::<f32>(mat, 0x14)))
-            .fadd(x(d[0]).fmul_m(rd::<f32>(mat, 0x10))),
+            .fmul_m(matrix_view.forward().z().read())
+            .fadd(x(d[1]).fmul_m(matrix_view.forward().y().read()))
+            .fadd(x(d[0]).fmul_m(matrix_view.forward().x().read())),
     );
     let base = (this.ptr().addr() as u32).wrapping_add(u32::from(right)).wrapping_add((id as u32).wrapping_mul(2));
     if forced_off != 0 {

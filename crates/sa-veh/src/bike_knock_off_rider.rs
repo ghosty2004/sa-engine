@@ -28,6 +28,10 @@ orig! {
 
 use sa_math::fpu::fbits as c;
 use crate::views::Bike;
+use sa_world::views::Vehicle;
+use sa_core::views::Vector;
+use sa_world::views::Ped;
+use sa_core::views::MatrixLink;
 
 fn knock_off_class(p: GPtr<u8>) -> u32 {
     rd::<u32>(p, 0x474) & 0x1800_0000
@@ -61,9 +65,11 @@ pub fn damage_knock_off_rider(
     _pos: GPtr<u8>,
     impact: GPtr<u8>,
 ) -> u8 {
-    let mut force = x(damage).fdiv_m(rd::<f32>(veh, 0x8C)).fmul_m(EIGHT_HUNDRED.get()).to_f32();
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
-    if rd::<u8>(veh, 0x36) & 0xF8 == 0 {
+    let vehicle = Vehicle::from(veh);
+    let impact_vector = Vector::from(impact);
+    let mut force = x(damage).fdiv_m(vehicle.mass().read()).fmul_m(EIGHT_HUNDRED.get()).to_f32();
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
+    if vehicle.info().status().get() == 0 {
         force = x(force).fmul_m(THREE_QUARTERS.get()).to_f32();
         if !driver.is_null() {
             let s = X87::from_f64_exact(ped_get_bike_riding_skill(driver));
@@ -73,28 +79,28 @@ pub fn damage_knock_off_rider(
         let s = X87::from_f64_exact(ped_get_bike_riding_skill(driver));
         force = s.fmul_m(c(0x3F19_999A)).fsubr_m(ONE.get()).fmul_m(force).to_f32();
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
-    if driver.is_null() || rd::<u32>(driver, 0x530) != 0x32 {
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
+    if driver.is_null() || Ped::from(driver).ped_state().read() as u32 != 0x32 {
         return 0;
     }
     if x(force).fcom(x(10.0)).test_any(0x41) {
         return 0;
     }
-    let intel = rd::<GPtr<u8>>(driver, 0x47C);
+    let intel = Ped::from(driver).intelligence().read();
     if !task_manager_get_active_task(intel.byte_add(4)).is_null() {
-        let d = rd::<GPtr<u8>>(veh, 0x460);
-        let t = task_manager_get_active_task(rd::<GPtr<u8>>(d, 0x47C).byte_add(4));
-        if task_get_type(t) == 0x3FE && rd::<u32>(rd::<GPtr<u8>>(veh, 0x460), 0x598) != 6 {
+        let d = vehicle.driver().get();
+        let t = task_manager_get_active_task(d.intelligence().read().byte_add(4));
+        if task_get_type(t) == 0x3FE && vehicle.driver().get().ped_type().read() as u32 != 6 {
             return 0;
         }
     }
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    let m = GPtr::<u8>::from(vehicle.matrix().read());
     let mut fw: f32;
     if !dot_row(m, 0x10, impact).fabs().fcom(x(c(0x3F59_999A))).test_any(0x41) {
-        let mut t = x(rd::<f32>(impact, 4))
-            .fadd_m(rd::<f32>(impact, 0))
+        let mut t = x(impact_vector.y().read())
+            .fadd_m(impact_vector.x().read())
             .fmul_m(ZERO.get())
-            .fadd_m(rd::<f32>(impact, 8));
+            .fadd_m(impact_vector.z().read());
         if !x(ZERO.get()).fcom(t).test_any(0x41) || !t.fcom(x(c(0x3F59_999A))).test_parity(0x05) {
             t = x(ZERO.get());
         }
@@ -103,11 +109,11 @@ pub fn damage_knock_off_rider(
         fw = c(0x3F19_999A);
     }
     let mut bw: f32 = 1.5;
-    if !x(rd::<f32>(m, 0x28)).fcom(x(ZERO.get())).test_parity(0x05) {
+    if !x(MatrixLink::from(m).up().z().read()).fcom(x(ZERO.get())).test_parity(0x05) {
         fw = 5.0;
     }
     let mut uw: f32 = c(0x3D4C_CCCD);
-    if rd::<u16>(veh, 0x22) == 0x1D4 {
+    if vehicle.model_index().read() == 0x1D4 {
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
     } else if rd::<u32>(veh, 0x594) == 2 {
@@ -115,12 +121,12 @@ pub fn damage_knock_off_rider(
         fw = x(c(0x3F26_6666)).fmul_m(fw).to_f32();
         uw = x(0.75).fmul_m(c(0x3D4C_CCCD)).to_f32();
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
     if !driver.is_null() && !dot_row(m, 0x10, impact).fcom(x(ZERO.get())).test_any(0x41) {
         let s = X87::from_f64_exact(ped_get_bike_riding_skill(driver));
         fw = s.fmul_m(c(0x3F19_999A)).fsubr_m(ONE.get()).fmul_m(fw).to_f32();
     }
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    let m = GPtr::<u8>::from(vehicle.matrix().read());
     let u = dot_row(m, 0x20, impact);
     let max_u = if u.fcom(x(ZERO.get())).test_parity(0x05) { u } else { x(ZERO.get()) };
     // the second dot multiplies `v.x * up.x` (same product)
@@ -133,29 +139,29 @@ pub fn damage_knock_off_rider(
     let s2 = s1.fadd(x(rabs).fmul_m(c(0x3EE6_6666)));
     let s3 = s2.fsub(min_u.fmul_m(bw));
     force = s3.fmul_m(force).to_f32();
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
     if ped_is_player(driver) != 0 && cull_zones_cam_stairs_for_player() != 0 && GPtr::<u8>::addr(cull_zones_find_zone_with_stairs_for_player()) as u32 != 0 {
         force = 0.0;
     }
     if x(force).fcom(x(75.0)).test_any(0x41) {
-        if knock_off_class(rd::<GPtr<u8>>(veh, 0x460)) != 0x1800_0000 {
+        if knock_off_class(GPtr::<u8>::from(vehicle.driver().read())) != 0x1800_0000 {
             return 0;
         }
         if x(force).fcom(x(20.0)).test_any(0x41) {
             return 0;
         }
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
+    let driver = GPtr::<u8>::from(vehicle.driver().read());
     if !driver.is_null() && knock_off_class(driver) == 0x0800_0000 {
         return 0;
     }
-    let passenger = rd::<GPtr<u8>>(veh, 0x464);
+    let passenger = GPtr::<u8>::from(vehicle.passengers().at(0).read());
     if !passenger.is_null() && knock_off_class(passenger) == 0x0800_0000 {
         return 0;
     }
     let mut dir2 = [
-        x(rd::<f32>(impact, 0)).fmul_m(MINUS_ONE.get()).to_f32(),
-        x(rd::<f32>(impact, 4)).fmul_m(MINUS_ONE.get()).to_f32(),
+        x(impact_vector.x().read()).fmul_m(MINUS_ONE.get()).to_f32(),
+        x(impact_vector.y().read()).fmul_m(MINUS_ONE.get()).to_f32(),
     ];
     let dir2p: GPtr<u8> = GPtr::from_raw(&mut dir2 as *mut [f32; 2]).cast();
     let height = |f: f32| x(c(0x3D4C_CCCD)).fmul_m(f).to_f32();
@@ -165,11 +171,11 @@ pub fn damage_knock_off_rider(
         let mut ev = [0u32; 16];
         let evp: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 16]).cast();
         event_knock_off_bike_ctor(evp, veh, veh.byte_add(0x44), impact, damage.to_bits(), height(force), 0x31, dir as u32, 0, GPtr::NULL, 1, 0);
-        let d = rd::<GPtr<u8>>(veh, 0x460);
-        event_group_add(rd::<GPtr<u8>>(d, 0x47C).byte_add(0x68), evp, 0);
+        let d = vehicle.driver().get();
+        event_group_add(d.intelligence().read().byte_add(0x68), evp, 0);
         event_knock_off_bike_dtor(evp);
     }
-    let passenger = rd::<GPtr<u8>>(veh, 0x464);
+    let passenger = GPtr::<u8>::from(vehicle.passengers().at(0).read());
     if !passenger.is_null() {
         if dir == -10 {
             dir = ped_get_local_direction(passenger, dir2p.cast::<f32>());
@@ -177,8 +183,8 @@ pub fn damage_knock_off_rider(
         let mut ev = [0u32; 16];
         let evp: GPtr<u8> = GPtr::from_raw(&mut ev as *mut [u32; 16]).cast();
         event_knock_off_bike_ctor(evp, veh, veh.byte_add(0x44), impact, damage.to_bits(), height(force), 0x31, dir as u32, 0, GPtr::NULL, 0, 0);
-        let p = rd::<GPtr<u8>>(veh, 0x464);
-        event_group_add(rd::<GPtr<u8>>(p, 0x47C).byte_add(0x68), evp, 0);
+        let p = vehicle.passengers().at(0).get();
+        event_group_add(p.intelligence().read().byte_add(0x68), evp, 0);
         event_knock_off_bike_dtor(evp);
     }
     1

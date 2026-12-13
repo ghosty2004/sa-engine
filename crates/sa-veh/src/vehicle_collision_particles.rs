@@ -21,6 +21,7 @@ use sa_world::bindings::fx_add_particle;
 use sa_world::bindings::fx_add_sparks;
 use sa_core::timer::TIME_STEP;
 use sa_world::world::common::FX_SMOKE_HUGE;
+use sa_core::views::Vector;
 orig! {
     fn fx_add_debris(fx: GPtr<u8>, pos: GPtr<u8>, col: GPtr<u8>, scale: f32, amount: i32) = thiscall 0x49F750 => unported;
 }
@@ -35,6 +36,7 @@ impl Automobile {
            recs = "driving",
            note = "fsqrt; creates particles (fx pools); the original keeps the spark force and the debris colour in its argument slots")]
     pub fn dmg_draw_car_colliding_particles(self, pos: GPtr<u8>, force: f32, weapon: u32) {
+        let vector = Vector::from(pos);
         if entity_get_is_on_screen(self.into()) == 0 {
             return;
         }
@@ -57,9 +59,9 @@ impl Automobile {
         let mut vel = [0u32; 3];
         let m: MatrixLink = self.matrix().get();
         let vp = if m.is_null() { self.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };
-        let a = x(rd::<f32>(pos, 0)).fsub_m(rd::<f32>(vp, 0));
-        let b = x(rd::<f32>(pos, 4)).fsub_m(rd::<f32>(vp, 4));
-        let c = x(rd::<f32>(pos, 8)).fsub_m(rd::<f32>(vp, 8)).to_f32();
+        let a = x(vector.x().read()).fsub_m(rd::<f32>(vp, 0));
+        let b = x(vector.y().read()).fsub_m(rd::<f32>(vp, 4));
+        let c = x(vector.z().read()).fsub_m(rd::<f32>(vp, 8)).to_f32();
         let k = f32::from_bits(0x3F33_3333);
         let ax = a.fmul_m(k).to_f32();
         let by = b.fmul_m(k).to_f32();

@@ -40,6 +40,7 @@ orig! {
        route = "L2", hazards = "ax-al-return,uninit-locals", recs = "grove-walk,car-ai",
        note = "IsCarUpsideDown runs on an uninitialised local object (it does not read it)")]
 pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
+    let vehicle_view = Vehicle::from(veh);
     let class = rd::<u32>(veh, 0x594);
     if class == 4 || class == 3 {
         return 0;
@@ -48,7 +49,7 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
     if ty != 0 && ty != 9 {
         return 0;
     }
-    let state = rd::<u8>(veh, 0x4A4);
+    let state = vehicle_view.created_by().read();
     if state != 1 && state != 3 && ped.vehicle().get().ptr() != veh {
         return 0;
     }
@@ -59,15 +60,15 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
     if vehicle_can_be_driven(veh) == 0 || vehicle_is_law_enforcement(veh) != 0 {
         return 0;
     }
-    let driver = rd::<GPtr<u8>>(veh, 0x460);
+    let driver = GPtr::<u8>::from(vehicle_view.driver().read());
     if !driver.is_null() {
-        if rd::<u8>(driver, 0x484) == 2 || ped_is_player(driver) != 0 {
+        if Ped::from(driver).created_by().read() == 2 || ped_is_player(driver) != 0 {
             return 0;
         }
-        if intel_is_friendly_with(ped.intelligence().read(), rd::<GPtr<u8>>(veh, 0x460)) != 0 {
+        if intel_is_friendly_with(ped.intelligence().read(), GPtr::<u8>::from(vehicle_view.driver().read())) != 0 {
             return 0;
         }
-        if groups_are_in_same_group(ped.into(), rd::<GPtr<u8>>(veh, 0x460)) != 0 {
+        if groups_are_in_same_group(ped.into(), GPtr::<u8>::from(vehicle_view.driver().read())) != 0 {
             return 0;
         }
     }
@@ -78,7 +79,7 @@ pub fn is_vehicle_stealable(veh: GPtr<u8>, ped: Ped) -> u8 {
     if rd::<u32>(veh, 0x490) != 0 {
         return 0;
     }
-    if x(rd::<f32>(veh, 0x4C0)).fcom(x(600.0)).test_any(0x41) {
+    if x(vehicle_view.health().read()).fcom(x(600.0)).test_any(0x41) {
         return 0;
     }
     if vehicle_is_upside_down(veh.into()) != 0 || vehicle_is_on_its_side(veh) != 0 {

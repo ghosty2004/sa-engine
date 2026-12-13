@@ -26,6 +26,7 @@ use sa_world::bindings::player_set_wanted_level_no_drop;
 use sa_core::bindings::matrix_attach;
 use sa_world::bindings::register_corona;
 use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
+use sa_core::views::Matrix;
 orig! {
     fn store_car_light_shadow(v: GPtr<u8>, id: u32, tex: GPtr<u8>, pos: GPtr<u8>, fx: f32, fy: f32, sx: f32, sy: f32, r: u32, gg: u32, b: u32, angle: f32) = cdecl 0x70C500 => unported;
 }
@@ -73,12 +74,13 @@ use sa_world::views::VehicleFlags;
        route = "L2", hazards = "x87-transcendental",
        note = "the original stores nx into its own matrix argument slot (entry esp+4); the port does not")]
 pub fn do_head_light_reflection_twin(this: Vehicle, mat: GPtr<u8>) {
+    let matrix = Matrix::from(mat);
     let vs = rd::<GPtr<u8>>(crate::common::model_info((this.model_index().read() as i16) as i32), 0x5C);
     let (px, py) = (rd::<f32>(vs, 0), rd::<f32>(vs, 4));
     let src = entity_pos(this.into());
     let mut pos = [rd::<f32>(src, 0), rd::<f32>(src, 4), rd::<f32>(src, 8)];
-    let fy = x(rd::<f32>(mat, 0x14));
-    let fxm = rd::<f32>(mat, 0x10);
+    let fy = x(matrix.forward().y().read());
+    let fxm = matrix.forward().x().read();
     let s = fy.fmul(fy).fadd(x(fxm).fmul_m(fxm));
     let inv = if !s.fcom(x(0.0)).test_parity(0x44) { s } else { s.fsqrt().fdivr_m(ONE.get()) };
     let nx = f32_of(x(fxm).fmul(inv));
@@ -128,6 +130,7 @@ fn inv_len_xy(xm: f32, y: X87) -> X87 {
        route = "L2", hazards = "x87-transcendental", recs = "driving",
        note = "the original stores f.x / r.x into its own argument slots (entry esp+8 / esp+4); the port does not")]
 pub fn do_head_light_reflection_single(this: Vehicle, mat: GPtr<u8>, right: u8) {
+    let matrix = Matrix::from(mat);
     let model = this.model_index().read() as i16;
     let vs = rd::<GPtr<u8>>(crate::common::model_info(model as i32), 0x5C);
     let mut px = rd::<f32>(vs, 0);
@@ -137,13 +140,13 @@ pub fn do_head_light_reflection_single(this: Vehicle, mat: GPtr<u8>, right: u8) 
     }
     let src = entity_pos(this.into());
     let mut pos = [rd::<f32>(src, 0), rd::<f32>(src, 4), rd::<f32>(src, 8)];
-    let fxm = rd::<f32>(mat, 0x10);
-    let fy = x(rd::<f32>(mat, 0x14));
+    let fxm = matrix.forward().x().read();
+    let fy = x(matrix.forward().y().read());
     let inv = inv_len_xy(fxm, fy);
     let fnx = f32_of(x(fxm).fmul(inv));
     let fny = f32_of(inv.fmul(fy));
-    let rxm = rd::<f32>(mat, 0);
-    let ry = x(rd::<f32>(mat, 4));
+    let rxm = matrix.right().x().read();
+    let ry = x(matrix.right().y().read());
     let inv2 = inv_len_xy(rxm, ry);
     let rnx = f32_of(x(rxm).fmul(inv2));
     let rny = f32_of(ry.fmul(inv2));
@@ -260,6 +263,7 @@ pub fn set_transmission_rotation(_this: Vehicle, frame: GPtr<u8>, l: f32, r: f32
        note = "the original keeps mag/dot/size in its own argument slots (entry esp+4/+8/+0xC); the port uses locals")]
 #[allow(clippy::too_many_arguments)]
 pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, forced_off: u8, _flags: u32, light_on: u8) -> u8 {
+    let matrix = Matrix::from(mat);
     let mi = this.model_index().read();
     if (mi == 0x1B7 || mi == 0x1DB) && dm_get_panel_status(this.ptr().byte_add(0x5A0), 6) != 0 {
         return 0;
@@ -284,9 +288,9 @@ pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
     let dx = f32_of(x(cam.read()).fsub_m(rd::<f32>(w, 0)));
     let mut d = [dx, dy, dz];
     let mag = normalise_and_mag(GPtr::from_raw(d.as_mut_ptr()).cast()).to_f32();
-    let fx = x(rd::<f32>(mat, 0x10)).fchs();
-    let fy = x(rd::<f32>(mat, 0x14)).fchs();
-    let fz = x(rd::<f32>(mat, 0x18)).fchs();
+    let fx = x(matrix.forward().x().read()).fchs();
+    let fy = x(matrix.forward().y().read()).fchs();
+    let fz = x(matrix.forward().z().read()).fchs();
     let dot = f32_of(fz.fmul_m(d[2]).fadd(fy.fmul_m(d[1])).fadd(fx.fmul_m(d[0])));
     if forced_off != 0 {
         return 0;

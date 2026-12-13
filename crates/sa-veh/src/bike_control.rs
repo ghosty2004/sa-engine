@@ -66,6 +66,7 @@ use sa_core::bindings::vector_normalise;
 use sa_world::bindings::physical_apply_move_force_5429f0 as apply_move_force;
 use sa_world::bindings::physical_apply_turn_force as apply_turn_force;
 use sa_world::bindings::physical_get_speed as get_speed;
+use sa_stream::views::ColModel;
 orig! {
     fn activate_bomb_when_entered(v: GPtr<u8>) = thiscall 0x6D2570 => crate::vehicle2::activate_bomb_when_entered;
     fn bike_process_buoyancy(v: GPtr<u8>) = thiscall 0x6B5FB0 => crate::views::Bike::process_buoyancy_port;
@@ -172,7 +173,7 @@ impl Bike {
         let col = get_col_model(self.into());
         let mut f = Frame {
             extra: 0,
-            col_data: rd::<GPtr<u8>>(col, 0x2C),
+            col_data: GPtr::<u8>::from(ColModel::from(col).col_data().read()),
             mi: crate::common::model_info(i32::from(self.model_index().read() as i16)),
             skip: false,
             upright: false,

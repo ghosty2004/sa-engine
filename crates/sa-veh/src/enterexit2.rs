@@ -22,6 +22,7 @@ pub use sa_world::bindings::ped_stop_non_partial_anims as stop_non_partial_anims
 pub use sa_world::bindings::test_line_sphere;
 pub use sa_world::bindings::anim_blend_animation as blend_animation;
 pub use sa_world::bindings::compute_target_door_to_exit;
+use sa_world::views::VehicleFlags;
 orig! {
     pub fn get_ride_anim_data(v: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0xBC => unported;
 }
@@ -30,12 +31,13 @@ const BLEND_1000: u32 = 0x447A_0000;
 
 #[hook(addr = 0x64F720, conv = cdecl, name = "CCarEnterExit::AddInCarAnim", expect = "8A 44 24 0C 84 C0")]
 pub fn add_in_car_anim(veh: GPtr<u8>, ped: Ped, as_driver: u32) {
+    let vehicle = Vehicle::from(veh);
     let (group, id) = if !get_ride_anim_data(veh).is_null() {
         let d = get_ride_anim_data(veh);
         (rd::<u32>(d, 0), 0xC2)
     } else if as_driver as u8 != 0 {
         if rd::<u32>(veh, 0x590) == 5 {
-            let h = rd::<GPtr<u8>>(veh, 0x384);
+            let h = vehicle.handling_data().read();
             (
                 0,
                 if HandlingData::from(h).model_flags().read().contains(HandlingModelFlags::SIT_IN_BOAT) {
@@ -45,10 +47,10 @@ pub fn add_in_car_anim(veh: GPtr<u8>, ped: Ped, as_driver: u32) {
                 },
             )
         } else {
-            (0, if rd::<u8>(veh, 0x429) & 8 != 0 { 0x3D } else { 0x3C })
+            (0, if vehicle.vehicle_flags().byte_intersects(VehicleFlags::LOW_VEHICLE) { 0x3D } else { 0x3C })
         }
     } else {
-        (0, if rd::<u8>(veh, 0x429) & 8 != 0 { 0x41 } else { 0x40 })
+        (0, if vehicle.vehicle_flags().byte_intersects(VehicleFlags::LOW_VEHICLE) { 0x41 } else { 0x40 })
     };
     blend_animation(ped.rw_object().read(), group, id, f32::from_bits(BLEND_1000));
     stop_non_partial_anims(ped.into());
