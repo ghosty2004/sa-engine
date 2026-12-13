@@ -371,6 +371,14 @@ fn skip_idle_spin_when_unlimited() {
 /// Set when this iteration sent `rsIDLE` (the in-game frame); reported in the step's detail.
 static IDLE_RAN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Set when this iteration was in game but the frame limiter held `rsIDLE` back (a waiting iteration).
+static LIMITER_WAIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the last iteration was one of the frame limiter's waits (in game, no `rsIDLE`); clears the flag.
+pub fn limiter_waited() -> bool {
+    LIMITER_WAIT.swap(false, Ordering::SeqCst)
+}
+
 fn process_game_logic() -> String {
     if rd::<u32>(RS_QUIT) != 0 || rd::<u8>(MENU_START_GAME_LOADING) != 0 {
         // 0x748DD5: the loop ended
@@ -548,13 +556,16 @@ fn process_game_logic() -> String {
                     skip_idle_spin_when_unlimited();
                     rs_event_handler(26, GPtr::from_addr(1));
                     IDLE_RAN.store(true, Ordering::SeqCst);
-                } else if limit.is_finite() && limit > t && !crate::det::on() {
-                    // The original spins through the loop until the limit passes; the native loop sleeps for the
-                    // rest of it instead (same frames, no busy loop), so one `--frames` iteration in two runs the
-                    // game frame.
-                    // wasm32: no sleep; the page calls the next iteration at its next animation frame
-                    #[cfg(not(target_arch = "wasm32"))]
-                    std::thread::sleep(std::time::Duration::from_secs_f32((limit - t) / 1000.0 + 0.000_05));
+                } else {
+                    LIMITER_WAIT.store(true, Ordering::SeqCst);
+                    if limit.is_finite() && limit > t && !crate::det::on() {
+                        // The original spins through the loop until the limit passes; the native loop sleeps for
+                        // the rest of it instead (same frames, no busy loop), so one `--frames` iteration in two
+                        // runs the game frame.
+                        // wasm32: no sleep; the page calls the next iteration at its next animation frame
+                        #[cfg(not(target_arch = "wasm32"))]
+                        std::thread::sleep(std::time::Duration::from_secs_f32((limit - t) / 1000.0 + 0.000_05));
+                    }
                 }
             }
         }

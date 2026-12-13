@@ -373,6 +373,7 @@ function status(extra) {
   post('status', {
     phase,
     iterations: sa.iterations(),
+    scriptClock: sa.script_clock(),
     blocked,
     lastBlocked,
     state,
@@ -556,7 +557,7 @@ self.onmessage = async (ev) => {
       break;
     case 'teleport':
       // evidence runs (tools/web/headless.mjs --teleport): SA_GAME_TELEPORT a few iterations from now
-      sa.set_env('SA_GAME_TELEPORT', `${sa.iterations() + 5}:${m.x}:${m.y}:${m.z}:${m.heading ?? 0}`);
+      sa.set_env('SA_GAME_TELEPORT', `${sa.script_clock() + 5}:${m.x}:${m.y}:${m.z}:${m.heading ?? 0}`);
       break;
     case 'blur':
       sa.blur();

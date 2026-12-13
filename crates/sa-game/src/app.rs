@@ -33,7 +33,8 @@ pub struct Args {
     pub image: Option<arena::ImageKind>,
 }
 
-/// The current main-loop iteration (the numbering of `SA_GAME_KEYS` / `SA_GAME_TELEPORT`), for exploration output.
+/// The scripts' clock at the current main-loop iteration (the numbering of `SA_GAME_KEYS` / `SA_GAME_TELEPORT`, see
+/// [`Session::script_clock`]), for exploration output.
 static ITERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// The current main-loop iteration (see [`ITERATION`]).
@@ -140,6 +141,8 @@ pub struct Session {
     pub(crate) rep: Report,
     /// main-loop iterations run
     pub(crate) n: u32,
+    /// main-loop iterations that were not the frame limiter's waits
+    pub(crate) steps: u32,
     pub(crate) last: Option<Outcome>,
     pub(crate) repeats: u32,
     /// the loop stopped (aborted, `CGame::Initialise` failed, or the same failure three times)
@@ -243,6 +246,7 @@ pub fn boot_with(
     Ok(Session {
         rep,
         n: 0,
+        steps: 0,
         last: None,
         repeats: 0,
         stopped: false,
@@ -373,6 +377,14 @@ pub(crate) fn merge_input(base: &InputState, extra: &InputState) -> InputState {
 }
 
 impl Session {
+    /// The clock of the iteration-keyed scripts (`SA_GAME_KEYS`, `SA_GAME_TELEPORT`, `SA_GAME_POKE`, the offscreen
+    /// mode's synthetic input) for the next iteration: the main-loop iteration in the deterministic mode, where the
+    /// frame limiter never waits; in real time (the browser, `--window`) the iterations so far that were not the
+    /// limiter's waits (in game, no `rsIDLE`), so that a script means the same frames there.
+    pub fn script_clock(&self) -> u32 {
+        if det::on() { self.n } else { self.steps }
+    }
+
     /// One main-loop iteration with `input` (its events are queued as window messages, its state is the
     /// DirectInput state). Returns false when the loop has stopped.
     pub fn iterate(&mut self, #[cfg_attr(not(feature = "mods"), allow(unused_mut))] mut input: InputState) -> bool {
@@ -386,6 +398,7 @@ impl Session {
         #[cfg(feature = "mods")]
         crate::mods::frame_boundary();
         let n = self.n;
+        let clock = self.script_clock();
         self.n += 1;
         det::begin_iteration();
         let perf_pump = crate::perf::scope(crate::perf::PUMP);
@@ -406,15 +419,18 @@ impl Session {
         if !QUIET_FRAMES.load(std::sync::atomic::Ordering::Relaxed) {
             println!("frame {n}:");
         }
-        ITERATION.store(n, std::sync::atomic::Ordering::Relaxed);
-        teleport_player(n);
-        teleport_in_front_of_driven_car(n);
-        poke_memory(n);
+        ITERATION.store(clock, std::sync::atomic::Ordering::Relaxed);
+        teleport_player(clock);
+        teleport_in_front_of_driven_car(clock);
+        poke_memory(clock);
         let state = winmain::game_state();
         self.iter_state = state;
         let frame = winmain::frame_step();
         let perf_loop = crate::perf::scope(crate::perf::LOOP);
         let o = run_step(&frame);
+        if !winmain::limiter_waited() {
+            self.steps += 1;
+        }
         drop(perf_loop);
         self.finish(n, state, &frame, o)
     }

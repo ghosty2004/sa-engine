@@ -6,6 +6,7 @@
 //
 //   node tools/web/headless.mjs --url 'http://localhost:8642/?autostart=1' --out target/web1-evidence/run1 \
 //        [--seconds 240] [--every 10] [--walk-after 8 --walk-for 12] [--enter-every 0] [--chrome chromium]
+//        [--frames N]
 //
 // --walk-after S: S seconds after gGameState first reaches IDLE (in game), W goes down for --walk-for seconds; or
 // --walk 'w:20,wa:6,w:10,wd:6,w:20': held key sets and seconds, in order (real key events): W/A/S/D, j or h = left
@@ -59,6 +60,9 @@ const teleportPlan = (arg('teleport', '') || '').split(',').filter(Boolean).map(
 let held = new Set();
 let locked = false, mx = 0, my = 0;
 const enterEvery = Number(arg('enter-every', '0'));
+// --frames N: the run ends once the iteration-keyed SA_GAME_* scripts' clock (the iterations that were not the frame
+// limiter's waits) reaches N
+const frameLimit = Number(arg('frames', '0'));
 const menuMouse = arg('menu-mouse') !== undefined ? Number(arg('menu-mouse')) : null;
 let menuMoused = false;
 const chrome = arg('chrome', 'chromium');
@@ -260,6 +264,10 @@ while ((Date.now() - t0) / 1000 < seconds) {
     break;
   }
   if (status.state === 9 && inGameAt === null) inGameAt = t;
+  if (frameLimit > 0 && status.scriptClock >= frameLimit) {
+    note(`t=${t.toFixed(1)} s: script clock ${status.scriptClock} (--frames ${frameLimit})`);
+    break;
+  }
   // --menu-mouse S: S seconds after the page opened, while in the menus, real mouse moves across the picture (no
   // pointer lock: the page passes the position to the game), then a screenshot of the menu cursor
   if (menuMouse !== null && !menuMoused && status.state === 7 && t >= menuMouse) {

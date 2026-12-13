@@ -262,7 +262,8 @@ pub fn frame() -> bool {
     // streaming reads whose bytes arrived since the last iteration complete now (RENDER-2 R2a, bind::coop)
     crate::bind::coop::pump_stream();
     // the front end's input pipeline (crate::frontend): keys pending until a frame, motion handed over once
-    let Some((input, before)) = with_session(|s| s.n).map(|n| FRONT.with(|f| f.borrow_mut().take(n))) else {
+    let clock = with_session(|s| s.script_clock());
+    let Some((input, before)) = clock.map(|n| FRONT.with(|f| f.borrow_mut().take(n))) else {
         return false;
     };
     let more = with_session(|s| s.iterate(input)).unwrap_or(false);
@@ -383,6 +384,13 @@ pub fn maybe_sample(what: &str) {
 #[wasm_bindgen]
 pub fn iterations() -> u32 {
     with_session(|s| s.n).unwrap_or(0)
+}
+
+/// The iteration-keyed scripts' clock (`SA_GAME_KEYS`, `SA_GAME_TELEPORT`, ...): the iterations so far that were
+/// not the frame limiter's waits (`Session::script_clock`).
+#[wasm_bindgen]
+pub fn script_clock() -> u32 {
+    with_session(|s| s.script_clock()).unwrap_or(0)
 }
 
 /// The main loop's `gGameState` (9 = in game).

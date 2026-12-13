@@ -225,7 +225,7 @@ impl FrontEnd {
 
     /// One main-loop iteration of `s` with the pending input; false once the loop has stopped.
     pub fn iterate(&mut self, s: &mut Session) -> bool {
-        let (input, before) = self.take(s.n);
+        let (input, before) = self.take(s.script_clock());
         let more = s.iterate(input);
         self.after(before);
         more

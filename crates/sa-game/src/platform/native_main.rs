@@ -175,8 +175,8 @@ pub fn remove_temp_docs() {
 /// The offscreen run: the boot, then `--frames` iterations (3 by default) with the synthetic input.
 pub fn run_offscreen(args: &Args) -> Result<Session, String> {
     let mut s = boot(args)?;
-    for n in 0..args.frames.unwrap_or(3) {
-        if !s.iterate(synthetic_input(n)) {
+    for _ in 0..args.frames.unwrap_or(3) {
+        if !s.iterate(synthetic_input(s.script_clock())) {
             break;
         }
     }
