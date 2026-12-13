@@ -5664,3 +5664,14 @@
   four functions now emitted standalone).
 - Verified: writer gate 20/20 PASS on 661f89c4; verify-all int8 (lanes 5-6) IDENTICAL 13/13 (save-load: only the
   SAVE-1 stack-residue bytes differ in the save files).
+
+## 2026-12-13 — INF-19: one build directory per checkout
+
+- The shared build directory let a checkout compile against another checkout's code: cargo hashes a workspace
+  member's units from its workspace-relative path, so the same crate of two worktrees maps to the same artefacts,
+  and an edited file older than an artefact another worktree built counts as fresh (seen with sa-core's view.rs:
+  `no method named bits`, no "Compiling sa-core"). Builds now go to target/shared/<checkout name> under the main
+  checkout; the gate still deletes the debug and wasm32 outputs.
+- Integrations since the shared directory landed (sa-rwcore chunks 1 and 2) were built in freshly created worktrees,
+  whose files are all newer than any artefact, so they compiled their own sources; master was re-gated in full.
+- Verified: writer-gate GATE_FULL=1 0 failures (662 s) from a fresh worktree on the fix.

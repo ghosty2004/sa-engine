@@ -236,7 +236,9 @@ once in a full run under heavy machine load and pass alone (2026-12-12); to inve
 - 2026-12-13 (reversible): gate input skips and the shared build directory. writer-gate.sh skips a cargo step
   whose inputs did not change since the merge-base (tools/verify/gate_inputs.py); this relies on every master
   commit having passed the step, so the integrator runs GATE_FULL=1 after a real merge and at least once a day.
-  All cargo builds of the gate and verify-all go to one shared directory (tools/lib/build.sh, target/shared;
+  All cargo builds of the gate and verify-all go under one root, one subdirectory per checkout
+  (tools/lib/build.sh, target/shared/<checkout>; one directory for all checkouts reused another checkout's artefacts,
+  because cargo keys workspace members by their workspace-relative path and decides freshness by mtime;
   SA_SHARED_TARGET=off restores ./target). Agents iterate with `verify-all.sh TAG LANES quick` (4 recordings,
   96.9 % of called ports); master integration keeps all 13.
 
