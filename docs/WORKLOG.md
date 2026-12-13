@@ -5560,3 +5560,19 @@
 - codegen_same against 27982b59 over all touched files: 5929 functions, 13 not identical, all explained (label
   numbers, block layout, a base register, strings from statics instead of image(addr), one helper inlined).
 - Verified: writer-gate.sh 0 failures; verify-all read1-stream (lanes 5-6) IDENTICAL 13/13.
+
+## 2026-12-13 — VERIFY-PROMOTE-1: sa-pop / sa-script / sa-weapon / sa-render sweep (stopped)
+
+- Scope: the implemented / L1 rows of the four crates that INF-10 shows called (428 hooks; 666 rows have no call on
+  any of the 13 recordings, 39 called rows are not hooks). ~10 h on lanes 1-2, stopped by the main session because
+  most late runs stopped early: 44 L2, 7 L3, 27 mismatches, 377 open (199 not run, 104 undeclared writes, 22 too few
+  cases, 20 crashes).
+- Early stops: the plain run always reached the end frame (266/266); 20 hooks crash or time out the in-process `l2`
+  run on their own (Fx*::Load, CCarCtrl::Generate* / SetUpDriver* / GetNewVehicle*, CRunningScript::Process and nine
+  ProcessCommands ranges, Fx / FxManager / FxEmitter Update, FxSystem_c::Exit, CRenderer::RenderFadingInEntities).
+  Likely cause: the in-process double run of non-idempotent functions (file position, pools, script IP, freed lists),
+  which `kind_of` sends to `l2` because verified hooks carry hazards `none`. Each costs ~6 halving runs of a whole
+  recording. Most of the 27 mismatches look like the same double-run artefact (unchecked; no port changed).
+- Catalogue: 51 rows promoted (sa-render 30 L2 + 6 L3, sa-pop 10 L2, sa-script 2 L2 + 1 L3, sa-weapon 1 L2);
+  F1 54.52 % -> 54.87 % (8159 of 14871). Per-hook results kept in target/bl2-sweep-pop/.
+- Verified: writer-gate.sh all 20 steps PASS (catalogue-only change with existing per-hook evidence).
