@@ -8,8 +8,9 @@ HEAD master`, unpacked with `git archive` into `target/codegen/base`) and for th
 holds one of the files is built as phase A runs it (release, `i686-pc-windows-gnu`, feature `in-process`, one codegen
 unit) with `--emit asm`; then every function of each file's module (ports, helpers, closures, the `#[hook]` shims)
 is compared instruction by instruction (a method of a view, `Wanted::x_port`, against the free function `x` it
-was, `--map` lines `NEW OLD` for other renames), after renaming local labels and dropping symbol hashes. A function that
-only exists on one side is listed, as is every function whose instructions differ (with a short diff).
+was or the method it already was, `--map` lines `NEW OLD` for other renames), after renaming local labels and
+dropping symbol hashes. A function that only exists on one side is listed, as is every function whose instructions
+differ (with a short diff).
 
 Output: one line per file and a summary; `target/codegen/report.txt` has the diffs. Exit 1 when a function differs
 or disappeared (a difference the rewrite meant must be explained in the hand-back). Builds use CARGO_BUILD_JOBS
@@ -248,12 +249,17 @@ def main():
         a = {display(s): v for s, v in after.items() if in_module(s, mod)}
         # a v0 symbol of an inherent impl names the view's path (`...::views::Wanted::x`), a legacy one `<impl ...>`
         views = {x for s in a for x in s.split('::') if x[:1].isupper() and not x.isupper()}
+        # methods that were already on views at the base get the same names on both sides
+        base_views = {x for s in b for x in s.split('::') if x[:1].isupper() and not x.isupper()}
 
         def rename(s):
             s = re.sub(r'::views::(?=[A-Z])', '::', s)
             return renames[s] if s in renames else as_before(s, views)
+
+        def rename_base(s):
+            return as_before(re.sub(r'::views::(?=[A-Z])', '::', s), base_views)
         a = {rename(s): rename_calls(v, rename) for s, v in a.items()}
-        b = {s: rename_calls(v, lambda x: x) for s, v in b.items()}
+        b = {rename_base(s): rename_calls(v, rename_base) for s, v in b.items()}
         same = diff = regs = 0
         for s in sorted(set(b) | set(a)):
             name = s
