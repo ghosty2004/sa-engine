@@ -93,7 +93,7 @@ orig! {
 
 use crate::bindings::decision_maker_unload as unload_decision_maker;
 use sa_ai::bindings::task_new;
-use sa_stream::bindings::set_custom_car_plate_text;
+use sa_core::bindings::set_custom_car_plate_text;
 use crate::bindings::give_ped_scripted_task;
 use crate::bindings::remove_from_resource_manager;
 use sa_world::bindings::dive_and_get_up_ctor;

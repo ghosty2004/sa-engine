@@ -35,7 +35,7 @@ use sa_world::world::common::{entity_pos, ped_active_weapon as current_weapon, p
 use crate::bindings::drive_by_start_anim;
 use sa_world::bindings::vehicle_can_ped_lean_out;
 use crate::bindings::gang_drive_by_fire as drive_by_fire;
-use crate::bindings::vehicle_set_window_open_flag;
+use sa_core::bindings::vehicle_set_window_open_flag;
 use sa_world::bindings::add_weapon_model as ped_add_weapon_model;
 use crate::views::TaskSimpleGangDriveBy;
 use sa_core::view::View;

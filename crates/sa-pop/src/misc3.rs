@@ -968,7 +968,7 @@ use sa_core::bindings::general_random_int_in_range as random_int_in_range;
 use sa_world::bindings::world_add;
 use sa_stream::bindings::is_boat_model;
 use sa_stream::bindings::pick_random_car;
-use sa_stream::bindings::set_custom_car_plate_text;
+use sa_core::bindings::set_custom_car_plate_text;
 use sa_core::bindings::automobile_ctor;
 use sa_core::bindings::bike_ctor;
 use sa_core::bindings::bmx_ctor;

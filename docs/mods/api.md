@@ -1,4 +1,4 @@
-# Mod API reference (API 1.20)
+# Mod API reference (API 1.21)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -7,7 +7,7 @@ status (`-1` DENIED: the manifest does not grant it, `-2` BAD_ARG, `-3` NOT_FOUN
 inside a hook, `-5` FAILED: the game could not do it, the log says why, `-6` AGAIN: nothing now, try again later,
 1.4).
 
-A mod built for an older minor version (`api_version = "1.0"` ... `"1.19"`), or rebuilt with a newer SDK while
+A mod built for an older minor version (`api_version = "1.0"` ... `"1.20"`), or rebuilt with a newer SDK while
 its manifest keeps the older version, runs unchanged: entry points added later are
 optional and the host skips them.
 
@@ -873,3 +873,14 @@ game's. MSAA and anisotropy change only pixels (the game reads no rendered pixel
 `StretchRect` copies the effects take from the back buffer read the resolved image). While MSAA is on the back
 buffer has its own multisampled depth-stencil buffer: a draw into a render-target texture of the back buffer's size
 does not share the back buffer's depth (the game's effects clear or bring their own).
+
+## Level 21: vehicle plates and windows (1.21)
+
+The game's own functions for what a multiplayer server sets on a vehicle: its number plate and its windows.
+
+| function | permission | SDK | what |
+|---|---|---|---|
+| `set_vehicle_plate(handle, text, len)` | `state = "write"` | `world::set_vehicle_plate(v, text)` | the vehicle's plate texture made again from `text` (its first 8 characters; empty: the model's own plate) the way the game gives a new car the plate `CUSTOM_PLATE_FOR_NEXT_CAR` asks for: `CVehicle::CustomCarPlate_TextureDestroy`, `CVehicleModelInfo::SetCustomCarPlateText`, `CVehicle::CustomCarPlate_TextureCreate` (the game's plate font and charset, in the model's plate design). The model's pending plate for its next car (text and design a script asked for) stays. A vehicle whose model has no plate is left as it is. BAD_ARG for text that is not UTF-8 |
+| `set_vehicle_window(handle, node, open)` | `state = "write"` | `world::set_vehicle_window(v, node, open)` | opens (`CVehicle::SetWindowOpenFlag`) or closes (`ClearWindowOpenFlag`) the window of car node `node`, a door: 8 right front, 9 right rear, 10 left front, 11 left rear (the window atomics under the node's frame hidden or shown). A node the vehicle lacks changes nothing. BAD_ARG for a node outside 0..=255, FAILED for a vehicle whose model is not loaded |
+
+Not inside a hook (WRONG_PHASE). Nothing of level 21 runs without a mod that asks for it.

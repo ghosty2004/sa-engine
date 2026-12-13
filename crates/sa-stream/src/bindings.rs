@@ -444,11 +444,6 @@ orig! {
 }
 
 orig! {
-    /// `CVehicleModelInfo::SetCustomCarPlateText` (0x4C8980)
-    pub fn set_custom_car_plate_text(mi: GPtr<u8>, text: GPtr<u8>) = thiscall 0x4C8980 => unported;
-}
-
-orig! {
     /// `CAnimManager::GetAnimGroupName` (0x4D3A20)
     pub fn get_anim_group_name(group: u32) -> GPtr<u8> = cdecl 0x4D3A20 => unported;
 }

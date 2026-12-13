@@ -40,6 +40,12 @@ const WEAPON_SLOTS: std::ops::RangeInclusive<i32> = 1..=13;
 const PAINTJOBS: std::ops::RangeInclusive<i32> = -1..=3;
 /// A ped's weapon accuracy (`CPed::m_nWeaponAccuracy`, a percentage the shot spread is computed from).
 const ACCURACY: std::ops::RangeInclusive<i32> = 0..=100;
+/// `CVehicleModelInfo`: the plate material, the custom plate text (8 characters and the terminator) and, after
+/// it, the plate design.
+const VMI_PLATE_MATERIAL: u32 = 0x24;
+const VMI_PLATE_TEXT: u32 = 0x28;
+/// The characters of a number plate.
+pub const PLATE_TEXT_LEN: usize = 8;
 /// The lengths a written matrix row may have (a rotation's rows are unit vectors).
 const MATRIX_ROW_LENGTH: std::ops::RangeInclusive<f32> = 0.9..=1.1;
 /// The positions a written matrix may have: the world sectors' range and then some.
@@ -194,6 +200,54 @@ impl<V: View> Game<V> {
                 self.view.write(mat + at + 4 * i as u32, &c.to_le_bytes());
             }
         }
+        Ok(())
+    }
+
+    /// Opens (`CVehicle::SetWindowOpenFlag`) or closes (`CVehicle::ClearWindowOpenFlag`) the window of car node
+    /// `node` (a door: 8 right front, 9 right rear, 10 left front, 11 left rear): the window atomics under that
+    /// node's frame are hidden or shown. A node the vehicle's clump lacks changes nothing.
+    pub fn set_window_open(&mut self, v: VehicleRef, node: u8, open: bool) -> GameResult<()> {
+        let p = self.vehicle_addr(v)?;
+        if self.view.read_u32(p + off::RW_OBJECT) == 0 {
+            return Err(GameError::NotLoaded);
+        }
+        let vehicle = GPtr::from_addr(p as usize);
+        if open {
+            sa_core::bindings::vehicle_set_window_open_flag(vehicle, u32::from(node));
+        } else {
+            sa_core::bindings::vehicle_clear_window_open_flag(vehicle, u32::from(node));
+        }
+        Ok(())
+    }
+
+    /// Gives the vehicle the number plate `text` (its first [`PLATE_TEXT_LEN`] bytes) the way the game gives a new
+    /// car the plate `CUSTOM_PLATE_FOR_NEXT_CAR` asked for: its plate texture destroyed
+    /// (`CVehicle::CustomCarPlate_TextureDestroy`), the text set on its model
+    /// (`CVehicleModelInfo::SetCustomCarPlateText`) and the texture created from it
+    /// (`CVehicle::CustomCarPlate_TextureCreate`, in the model's plate design). The model's own pending plate (text
+    /// and design a script asked for its next car) is kept. A vehicle whose model has no plate changes nothing.
+    pub fn set_plate_text(&mut self, v: VehicleRef, text: &[u8]) -> GameResult<()> {
+        let p = self.vehicle_addr(v)?;
+        let model = self.view.read_i16(p + off::MODEL);
+        let mi = u32::try_from(model)
+            .ok()
+            .filter(|&m| m < addr::MODEL_INFO_COUNT)
+            .map(|m| self.view.read_u32(addr::MODEL_INFO_PTRS + 4 * m))
+            .filter(|&mi| mi != 0)
+            .ok_or_else(|| GameError::Other(format!("vehicle model {model} has no model info")))?;
+        if self.view.read_u32(mi + VMI_PLATE_MATERIAL) == 0 {
+            return Ok(());
+        }
+        let mut pending = [0u8; PLATE_TEXT_LEN + 2];
+        self.view.read(mi + VMI_PLATE_TEXT, &mut pending);
+        let mut plate = [0u8; PLATE_TEXT_LEN + 1];
+        let n = text.iter().take(PLATE_TEXT_LEN).take_while(|&&c| c != 0).count();
+        plate[..n].copy_from_slice(&text[..n]);
+        let (vehicle, info) = (GPtr::from_addr(p as usize), GPtr::from_addr(mi as usize));
+        sa_core::bindings::custom_car_plate_texture_destroy(vehicle);
+        sa_core::bindings::set_custom_car_plate_text(info, GPtr::from_raw(plate.as_mut_ptr()));
+        sa_core::bindings::custom_car_plate_texture_create(vehicle, info);
+        self.view.write(mi + VMI_PLATE_TEXT, &pending);
         Ok(())
     }
 

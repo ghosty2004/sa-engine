@@ -19,7 +19,7 @@ use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::compute_target_door_to_exit as car_enter_exit_compute_target_door_to_exit;
 use crate::bindings::car_drive_start_bopping;
 use sa_world::bindings::vehicle_can_ped_lean_out;
-use crate::bindings::vehicle_set_window_open_flag;
+use sa_core::bindings::vehicle_set_window_open_flag;
 use sa_world::views::Vehicle;
 use sa_world::views::PedFlags;
 use sa_core::views::Entity;
@@ -28,10 +28,7 @@ use sa_world::views::PedFlags4;
 use sa_core::rdata::FORTY_FIVE;
 use sa_core::rdata::TWO_FIFTHS;
 use sa_core::shared_globals::RAIN;
-orig! {
-    /// `CVehicle::ClearWindowOpenFlag(uint8)` (0x6D30B0, `ret 4`)
-    fn vehicle_clear_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D30B0 => unported;
-}
+use sa_core::bindings::vehicle_clear_window_open_flag;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFOS: usize = 0xA9B0C8;

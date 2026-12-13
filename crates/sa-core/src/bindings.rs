@@ -559,6 +559,11 @@ orig! {
 }
 
 orig! {
+    /// `CVehicleModelInfo::SetCustomCarPlateText` (0x4C8980)
+    pub fn set_custom_car_plate_text(mi: GPtr<u8>, text: GPtr<u8>) = thiscall 0x4C8980 => unported;
+}
+
+orig! {
     /// `RpAnimBlend::RpAnimBlendClumpGetFirstAssociation-` (0x4D15E0)
     pub fn clump_get_first_association(c: GPtr<u8>) -> GPtr<u8> = cdecl 0x4D15E0 => unported;
 }
@@ -2136,6 +2141,26 @@ orig! {
 orig! {
     /// `CTrailer::Constructor` (0x6D03A0)
     pub fn trailer_ctor(this: GPtr<u8>, mi: i32, created_by: u32) -> GPtr<u8> = thiscall 0x6D03A0 => unported;
+}
+
+orig! {
+    /// `CVehicle::CustomCarPlate_TextureCreate` (0x6D10E0)
+    pub fn custom_car_plate_texture_create(v: GPtr<u8>, mi: GPtr<u8>) -> u8 = thiscall 0x6D10E0 => unported;
+}
+
+orig! {
+    /// `CVehicle::CustomCarPlate_TextureDestroy` (0x6D1150)
+    pub fn custom_car_plate_texture_destroy(v: GPtr<u8>) = thiscall 0x6D1150 => unported;
+}
+
+orig! {
+    /// `CVehicle::SetWindowOpenFlag` (0x6D3080)
+    pub fn vehicle_set_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D3080 => unported;
+}
+
+orig! {
+    /// `CVehicle::ClearWindowOpenFlag` (0x6D30B0)
+    pub fn vehicle_clear_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D30B0 => unported;
 }
 
 orig! {

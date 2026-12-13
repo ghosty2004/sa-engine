@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 20;
+pub const API_MINOR: u16 = 21;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -1319,6 +1319,19 @@ macro_rules! for_each_import {
             /// (1.20) The value of graphics setting `setting` in use. `WRONG_PHASE` for the renderer's settings
             /// before the game's D3D device exists, `BAD_ARG` for an unknown setting.
             [Render] fn graphics_value(setting: i32) -> i32;
+            /// (1.21) Gives vehicle `handle` the number plate `text` (`text_len` bytes at `text_ptr`, its first 8
+            /// characters; empty: the model's own plate) the way the game gives a new car the plate
+            /// `CUSTOM_PLATE_FOR_NEXT_CAR` asks for: its plate texture is made again from the text in its model's
+            /// plate design (`CVehicle::CustomCarPlate_TextureCreate`); the model's pending plate for its next car
+            /// stays. A vehicle without a plate is left as it is. `BAD_ARG` for text that is not UTF-8 or longer
+            /// than the host's text limit. Not inside a hook.
+            [Write] fn set_vehicle_plate(handle: i32, text_ptr: i32, text_len: i32) -> i32;
+            /// (1.21) Opens (`open` 1: `CVehicle::SetWindowOpenFlag`) or closes (0: `ClearWindowOpenFlag`) the
+            /// window of car node `node` of vehicle `handle` (a door: 8 right front, 9 right rear, 10 left front,
+            /// 11 left rear): the window atomics under that node are hidden or shown. A node the vehicle lacks
+            /// changes nothing; `BAD_ARG` for a node outside 0..=255, `FAILED` for a vehicle without its model
+            /// loaded. Not inside a hook.
+            [Write] fn set_vehicle_window(handle: i32, node: i32, open: i32) -> i32;
         }
     };
 }

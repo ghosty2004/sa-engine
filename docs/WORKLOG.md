@@ -5993,3 +5993,18 @@
   slots, a split store to the same addresses, a hoisted load, entry-relative addressing +0x18); agent gate 21/21 on
   017d4278; integrator writer gate GATE_FULL=1 on 3d14dad6: 0 failures (1423 s).
 - Open: sa-anim rp_anim_blend.rs keeps its own copies of SCHEMES / SCHEME_COUNT (0xC9B920, 0xC97900).
+## 2026-12-13 — MOD-2: vehicle plates and windows through the mod API (API 1.21)
+
+- Gap list re-checked against the hosted client's own calls (samp-client outside the DLL adapter): of the samp
+  mod's Unsupported answers only `set_plate_text` (RPC 123) and `set_window_open` (SetVehicleParams windows) are
+  reached; the other variants (bone attachments, rendered material text, normal checkpoints, other peds' jetpack
+  and bones, more tasks and toggles) are never asked for by the hosted code. The hosted client itself leaves out
+  object material text and audio streams.
+- API 1.21: `set_vehicle_plate` (`CVehicle::CustomCarPlate_TextureDestroy`, `CVehicleModelInfo::SetCustomCarPlateText`,
+  `CVehicle::CustomCarPlate_TextureCreate`; the model's pending plate kept) and `set_vehicle_window`
+  (`CVehicle::SetWindowOpenFlag` / `ClearWindowOpenFlag`) in sa-access, sa-mod-host, the SDK and the samp mod's
+  adapter. Bindings: 0x6D3080 and 0x4C8980 moved to sa-core, 0x6D30B0, 0x6D10E0 (twin onto the sa-veh port) and
+  0x6D1150 added (catalog/bindings.csv, `tools/gen/bindings.py --check` clean).
+- Verified: native `mod-join.sh` with `vplate|1|SAMPRS12` and `vwindows` on a Sultan: the rear plate reads
+  SAMPRS12 in the game's plate font, the side windows disappear and come back; sa-access and sa-mod-host tests,
+  workspace check.

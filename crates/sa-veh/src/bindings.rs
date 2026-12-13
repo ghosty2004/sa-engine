@@ -354,6 +354,11 @@ orig! {
 }
 
 orig! {
+    /// `CVehicle::CustomCarPlate_TextureCreate` (0x6D10E0)
+    pub fn custom_car_plate_texture_create(v: sa_world::views::Vehicle, mi: GPtr<u8>) -> u8 = thiscall 0x6D10E0 => crate::vehicle2::custom_car_plate_texture_create;
+}
+
+orig! {
     /// `CVehicle::ProcessWheelRotation` (0x6D1230)
     pub fn process_wheel_rotation(v: GPtr<u8>, state: u32, fwd: GPtr<u8>, speed: GPtr<u8>, radius: f32) -> f64 = thiscall 0x6D1230 => unported;
 }

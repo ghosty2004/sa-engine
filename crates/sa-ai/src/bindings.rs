@@ -1664,11 +1664,6 @@ orig! {
 }
 
 orig! {
-    /// `CVehicle::SetWindowOpenFlag` (0x6D3080)
-    pub fn vehicle_set_window_open_flag(v: GPtr<u8>, door: u32) = thiscall 0x6D3080 => unported;
-}
-
-orig! {
     /// `CVehicle::GetSpareHasslePosId` (0x6D3AE0)
     pub fn veh_spare_hassle_pos(v: GPtr<u8>) -> i32 = thiscall 0x6D3AE0 => unported;
 }

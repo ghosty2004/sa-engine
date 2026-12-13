@@ -1,11 +1,11 @@
 //! The vehicle damage and class, speed, gravity, statistics and entry-exit host functions (API 1.11), vehicle
-//! matrices and motion, and a ped's shot (1.15), and the frame limit (1.16).
+//! matrices and motion, and a ped's shot (1.15), the frame limit (1.16), and vehicle plates and windows (1.21).
 
 use sa_mod_api::state::VehicleMotion;
 use sa_mod_api::{Call, status, vehicle};
 use sa_types::{EntityRef, Matrix, PedRef, Vec3, VehicleRef};
 
-use crate::api::{CallCtx, Mem, guarded, write_record};
+use crate::api::{CallCtx, Mem, guarded, text, write_record};
 use crate::objects::floats;
 
 /// The calls of this module: `None` for any other call.
@@ -23,6 +23,8 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             | Call::set_vehicle_matrix { .. }
             | Call::fire_ped_weapon { .. }
             | Call::set_frame_limit { .. }
+            | Call::set_vehicle_plate { .. }
+            | Call::set_vehicle_window { .. }
     );
     if !reads && !writes {
         return None;
@@ -85,6 +87,14 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             let v = |i: usize| Vec3::new(w[i], w[i + 1], w[i + 2]);
             let m = Matrix { right: v(0), forward: v(3), up: v(6), pos: v(9) };
             done(guarded(&mut ctx.logs, "set_vehicle_matrix", || g.set_vehicle_matrix(veh(handle), &m)))
+        }
+        Call::set_vehicle_plate { handle, text_ptr, text_len } => {
+            let Some(text) = text(mem, text_ptr, text_len) else { return Some(status::BAD_ARG) };
+            done(guarded(&mut ctx.logs, "set_vehicle_plate", || g.set_plate_text(veh(handle), text.as_bytes())))
+        }
+        Call::set_vehicle_window { handle, node, open } => {
+            let Ok(node) = u8::try_from(node) else { return Some(status::BAD_ARG) };
+            done(guarded(&mut ctx.logs, "set_vehicle_window", || g.set_window_open(veh(handle), node, open != 0)))
         }
         Call::fire_ped_weapon { handle, x, y, z } => {
             if ![x, y, z].iter().all(|v| v.is_finite()) {

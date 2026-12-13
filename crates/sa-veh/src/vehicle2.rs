@@ -498,14 +498,13 @@ pub use sa_world::bindings::event_group_add;
 pub use sa_world::bindings::grant_ammo as ped_grant_ammo;
 pub use sa_world::bindings::is_coop_game_going_on;
 pub use sa_world::bindings::ropes_find_rope;
-pub use sa_stream::bindings::set_custom_car_plate_text as vmi_set_custom_car_plate_text;
+pub use sa_core::bindings::set_custom_car_plate_text as vmi_set_custom_car_plate_text;
 pub use sa_world::bindings::darkel_register_kill_by_player;
 pub use sa_world::bindings::does_player_want_new_weapon;
 pub use sa_world::bindings::nitrous_control;
 pub use sa_world::bindings::ropes_register_rope;
 orig! {
     pub fn vmi_get_custom_car_plate_text(mi: GPtr<u8>) -> GPtr<u8> = thiscall 0x4C8970 => unported;
-    pub fn custom_car_plate_texture_create_o(v: GPtr<u8>, mi: GPtr<u8>) -> u8 = thiscall 0x6D10E0 => custom_car_plate_texture_create;
     pub fn vmi_max_passengers_from_doors(model: u32) -> u8 = cdecl 0x4C89B0 => unported;
     pub fn setup_suspension_lines_virtual(v: GPtr<u8>) = thiscall vslot 0xC0 => unported;
     pub fn event_vehicle_died_ctor(e: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> = thiscall 0x4B0D10 => unported;
@@ -563,7 +562,7 @@ pub fn can_be_driven(v: Vehicle) -> u8 {
 #[hook(addr = 0x6D6A40, conv = thiscall, name = "CVehicle::SetModelIndex", expect = "56 57 8B 7C 24 0C", this = "CVehicle")]
 pub fn set_model_index(v: Vehicle, model: u32) {
     entity_set_model_index(v.into(), model);
-    custom_car_plate_texture_create_o(v.into(), g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * model as usize).read());
+    crate::bindings::custom_car_plate_texture_create(v, g::<GPtr<u8>>(MODEL_INFO_PTRS + 4 * model as usize).read());
     v.extras().at(0).write(COMPS_USED.ptr().cast::<u8>().read());
     v.extras().at(1).write(g::<u8>(0xB4E479).read());
     let n = vmi_max_passengers_from_doors(model);

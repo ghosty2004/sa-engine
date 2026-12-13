@@ -870,6 +870,17 @@ pub mod world {
     pub fn fire_ped_weapon(ped: PedRef, target: Vec3) -> Result<(), Error> {
         done(unsafe { ffi::fire_ped_weapon(ped.0 as i32, target.x, target.y, target.z) })
     }
+    /// Gives `vehicle` the number plate `text` (its first 8 characters; empty: the model's own plate), as the game
+    /// gives a new car a script's custom plate (API 1.21).
+    pub fn set_vehicle_plate(vehicle: VehicleRef, text: &str) -> Result<(), Error> {
+        // SAFETY: the host reads `text.len()` bytes at `text`
+        done(unsafe { ffi::set_vehicle_plate(vehicle.0 as i32, text.as_ptr() as usize as i32, text.len() as i32) })
+    }
+    /// Opens or closes the window of car node `node` (a door: 8 right front, 9 right rear, 10 left front, 11 left
+    /// rear) of `vehicle` (API 1.21).
+    pub fn set_vehicle_window(vehicle: VehicleRef, node: u8, open: bool) -> Result<(), Error> {
+        done(unsafe { ffi::set_vehicle_window(vehicle.0 as i32, i32::from(node), i32::from(open)) })
+    }
 }
 
 /// Entities the mod creates and owns (permission `entities = true`; API 1.3): deleted by the host when the mod is

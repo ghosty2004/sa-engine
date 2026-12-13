@@ -77,7 +77,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x4C84B0,sa-stream,vmi_set_vehicle_colour,thiscall,,mi:GPtr<u8>;a:u32;b:u32;c:u32;d:u32,,unported,CVehicleModelInfo::SetVehicleColour,
 0x4C8500,sa-stream,choose_vehicle_colour,thiscall,,mi:GPtr<u8>;c1:GPtr<u8>;c2:GPtr<u8>;c3:GPtr<u8>;c4:GPtr<u8>;inc:i32,,sa_stream::views::VehicleModelInfo::choose_vehicle_colour_port,CVehicleModelInfo::ChooseVehicleColour,
 0x4C86B0,sa-stream,get_num_remaps,thiscall,,mi:GPtr<u8>,i32,unported,CVehicleModelInfo::GetNumRemaps,
-0x4C8980,sa-stream,set_custom_car_plate_text,thiscall,,mi:GPtr<u8>;text:GPtr<u8>,,unported,CVehicleModelInfo::SetCustomCarPlateText,
+0x4C8980,sa-core,set_custom_car_plate_text,thiscall,,mi:GPtr<u8>;text:GPtr<u8>,,unported,CVehicleModelInfo::SetCustomCarPlateText,
 0x4D3990,sa-core,get_animation_block_index,cdecl,,name:GPtr<u8>,i32,unported,CAnimManager::GetAnimationBlockIndex-by-name,
 0x4D3A20,sa-stream,get_anim_group_name,cdecl,,group:u32,GPtr<u8>,unported,CAnimManager::GetAnimGroupName,
 0x4D3FD0,sa-stream,anim_remove_block_ref,cdecl,,i:u32,,unported,CAnimManager::RemoveAnimBlockRef,
@@ -2102,7 +2102,7 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x6D3020,sa-ai,vehicle_set_getting_out_flags,thiscall,,v:GPtr<u8>;f:u32,,unported,CVehicle::SetGettingOutFlags,
 0x6D3040,sa-ai,vehicle_clear_getting_in_flags,thiscall,,v:GPtr<u8>;f:u32,,unported,CVehicle::ClearGettingInFlags,
 0x6D3060,sa-ai,vehicle_clear_getting_out_flags,thiscall,,v:GPtr<u8>;doors:u32,,unported,CVehicle::ClearGettingOutFlags,
-0x6D3080,sa-ai,vehicle_set_window_open_flag,thiscall,,v:GPtr<u8>;door:u32,,unported,CVehicle::SetWindowOpenFlag,
+0x6D3080,sa-core,vehicle_set_window_open_flag,thiscall,,v:GPtr<u8>;door:u32,,unported,CVehicle::SetWindowOpenFlag,
 0x6D3AE0,sa-ai,veh_spare_hassle_pos,thiscall,,v:GPtr<u8>,i32,unported,CVehicle::GetSpareHasslePosId,
 0x6D3B30,sa-ai,vehicle_set_hassle_pos_id,thiscall,,v:GPtr<u8>;id:i32;b:u32,,unported,CVehicle::SetHasslePosId,
 0x6D5CF0,sa-world,vehicle_can_ped_lean_out,thiscall,,v:GPtr<u8>;ped:GPtr<u8>,u8,unported,CVehicle::CanPedLeanOut,
@@ -2778,3 +2778,6 @@ address,crate,name,conv,spec,args,ret,target,catalogue_name,port
 0x608E20,sa-world,set_ped_type_as_acquaintance,cdecl,,a:u32;t:u32;f:u32,,unported,CPedType::SetPedTypeAsAcquaintance,
 0x6180D0,sa-core,ik_chain_manager_exit,thiscall,,this:GPtr<u8>,,unported,IKChainManager_c::Exit,sa_anim::ik::manager_exit
 0x406690,sa-core,cd_stream_remove_images,cdecl,,,,unported,CdStream::CdStreamRemoveImages,sa_stream::cdstream::cd_stream_remove_images
+0x6D30B0,sa-core,vehicle_clear_window_open_flag,thiscall,,v:GPtr<u8>;door:u32,,unported,CVehicle::ClearWindowOpenFlag,
+0x6D10E0,sa-core,custom_car_plate_texture_create,thiscall,,v:GPtr<u8>;mi:GPtr<u8>,u8,unported,CVehicle::CustomCarPlate_TextureCreate,sa_veh::vehicle2::custom_car_plate_texture_create
+0x6D1150,sa-core,custom_car_plate_texture_destroy,thiscall,,v:GPtr<u8>,,unported,CVehicle::CustomCarPlate_TextureDestroy,

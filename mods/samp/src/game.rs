@@ -771,7 +771,9 @@ impl Vehicles for ModGame {
     fn set_doors_locked(&mut self, v: VehicleRef, locked: bool) -> GameResult<()> {
         cmd(0x020A, &[Arg::Vehicle(v), Arg::Int(if locked { 2 } else { 0 })])
     }
-    fn set_window_open(&mut self, _v: VehicleRef, _window: u8, _open: bool) -> GameResult<()> { Err(GameError::Unsupported("Vehicles::set_window_open")) }
+    fn set_window_open(&mut self, v: VehicleRef, window: u8, open: bool) -> GameResult<()> {
+        world::set_vehicle_window(v, window, open).map_err(failed("set_window_open"))
+    }
     fn set_landing_gear(&mut self, v: VehicleRef, down: bool) -> GameResult<()> {
         cmd(0x08E6, &[Arg::Vehicle(v), Arg::Int(i32::from(!down))])
     }
@@ -795,7 +797,10 @@ impl Vehicles for ModGame {
         }
         Ok(())
     }
-    fn set_plate_text(&mut self, _v: VehicleRef, _text: &str) -> GameResult<()> { Err(GameError::Unsupported("Vehicles::set_plate_text")) }
+    /// The game's own plate: its plate font and its first 8 characters.
+    fn set_plate_text(&mut self, v: VehicleRef, text: &str) -> GameResult<()> {
+        world::set_vehicle_plate(v, text).map_err(failed("set_plate_text"))
+    }
     fn vehicles(&self) -> Vec<VehicleRef> {
         state::vehicles()
     }
