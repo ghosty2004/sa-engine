@@ -521,7 +521,18 @@ def pointer_tests(src):
         if not OPT_ACC.get(acc) or not re.search(r'(^|[({,;]|&&|\|\||\bif|\breturn|=>|[^=!<>]=)$', before):
             return m.group(0)
         return ('' if m.group(2) == '!=' else '!') + acc + '.is_some()'
-    return re.sub(r'(?<=[(\s!{,])([\w.()]+?)\.bits\(\)\.read\(\) ([!=]=) 0(?![\w.])(?!\s*(?:as|[-+*/%<>&|^]))', r, src)
+    src = re.sub(r'(?<=[(\s!{,])([\w.()]+?)\.bits\(\)\.read\(\) ([!=]=) 0(?![\w.])(?!\s*(?:as|[-+*/%<>&|^]))', r, src)
+
+    # `GPtr::from_addr(f.bits().read() as usize)` is the pointer itself
+    def p(m):
+        acc = m.group(1)
+        am = re.fullmatch(r'(\w+)((?:\.\w+\(\d*\))+)', acc)
+        rv = root_view(src, m.start(), am.group(1)) if am else None
+        ft = field_type(rv, am.group(2)) if rv else None
+        if ft and ft.startswith('Option<'):
+            return f'GPtr::<u8>::from({acc}.read())'
+        return f'{acc}.read()' if ft == 'GPtr<u8>' else m.group(0)
+    return re.sub(r'GPtr::(?:<u8>::)?from_addr\(([\w.()]+?)\.bits\(\)\.read\(\) as usize\)', p, src)
 
 
 OPT_ACC = {}
@@ -1001,15 +1012,36 @@ def chain_type(view, chain):
     return None
 
 
+def field_type(view, chain):
+    """The value type of the Field a chain of accessors ends on (`.matrix().get()` steps through a pointer)"""
+    t = view
+    for name, idx in re.findall(r'\.(\w+)\((\d*)\)', chain):
+        head, args = split_generic(t)
+        if name == 'at' and head == 'Array':
+            t = args[0]
+            continue
+        if name == 'get' and head == 'Field' and args[0].startswith('Option<'):
+            t = args[0][len('Option<'):-1]
+            continue
+        if t not in V:
+            return None
+        t = next((ft for o, n, ft in chain_fields(t) if n == name), None)
+        if t is None:
+            return None
+    head, args = split_generic(t)
+    return args[0] if head == 'Field' else None
+
+
 def root_view(src, at, root):
     if root == 'self':
         impl = re.findall(r'\nimpl (\w+) \{', src[:at])
         return impl[-1] if impl else None
-    lets = re.findall(r'let ' + root + r' = (\w+)::from\(', src[:at])
+    fn = src[max(0, src.rfind('fn ', 0, at)):at]
+    lets = re.findall(r'let ' + root + r' = (\w+)::from\(', fn)
     if lets:
         return lets[-1]
     # a parameter that is a view: the nearest `root: View` before the use
-    ps = re.findall(r'[(,]\s*' + root + r': ([A-Z]\w+)\s*[,)]', src[max(0, src.rfind('fn ', 0, at)):at])
+    ps = re.findall(r'[(,]\s*' + root + r': ([A-Z]\w+)\s*[,)]', fn)
     return ps[-1] if ps and ps[-1] in V else None
 
 
