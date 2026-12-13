@@ -59,6 +59,12 @@ const teleportPlan = (arg('teleport', '') || '').split(',').filter(Boolean).map(
   const [secs, tx, ty, tz, th] = x.split(':').map(Number);
   return { secs, x: tx, y: ty, z: tz, h: th || 0, done: false };
 });
+// --resize 'S:W:H,...': S seconds after gGameState first reaches IDLE, the page's viewport becomes W x H (the window
+// resized; with ?full=1 the canvas follows it, and the resolution mod asks for that size)
+const resizePlan = (arg('resize', '') || '').split(',').filter(Boolean).map((x) => {
+  const [secs, w, h] = x.split(':').map(Number);
+  return { secs, w, h, done: false };
+});
 let held = new Set();
 let locked = false, mx = 0, my = 0;
 const enterEvery = Number(arg('enter-every', '0'));
@@ -318,6 +324,12 @@ while ((Date.now() - t0) / 1000 < seconds) {
     p.done = true;
     await evalJs(`window.saGame?.teleport?.(${p.x}, ${p.y}, ${p.z}, ${p.h})`);
     note(`t=${t.toFixed(1)} s: teleport to (${p.x}, ${p.y}, ${p.z})`);
+  }
+  for (const p of resizePlan) {
+    if (p.done || inGameAt === null || t - inGameAt < p.secs) continue;
+    p.done = true;
+    await s('Emulation.setDeviceMetricsOverride', { width: p.w, height: p.h, deviceScaleFactor: Number(arg('dpr', '1')), mobile: false });
+    note(`t=${t.toFixed(1)} s: viewport ${p.w} x ${p.h}`);
   }
   for (const p of pointerPlan) {
     if (p.done || inGameAt === null || t - inGameAt < p.secs) continue;
