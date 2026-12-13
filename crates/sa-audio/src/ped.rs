@@ -412,7 +412,7 @@ impl AePedlessSpeechAudioEntity {
     #[hook(addr = 0x4E4E10, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::Initialise", expect = "8B D1 53 33 DB")]
     pub fn initialise(self) {
         self.entity().write(None);
-        wr::<u32>(self.into(), 0x114, 0);
+        self.attached_to().clear();
         self.sound().write(None);
         self.event_volume().write(f32::from_bits(0xC2C8_0000));
         self.last_g_ctx().write(0xFFFF);

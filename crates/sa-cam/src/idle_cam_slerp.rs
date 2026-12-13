@@ -156,7 +156,7 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
         }
     }
     if !x(slerp_time).fcom(x(1.0)).test_any(0x01) {
-        let old = rd::<u32>(this, 0x58);
+        let old = idle_cam.zoom_state().read() as u32;
         if wants {
             if !x(time).fsub_m(idle_cam.time_last_zoom_in().read()).fcom(x(idle_cam.time_before_new_zoom_in().read())).test_any(0x41) {
                 let mut clear = 1u8;
@@ -169,11 +169,11 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
                     clear = world_get_is_line_of_sight_clear(src, lookp, 1, 0, 0, 1, 0, 0, 1);
                     g::<u32>(0xB7_CD68).write(saved);
                 }
-                if idle_cam.target_los_counter().read() > 10 && rd::<u32>(this, 0x58) == 2 {
-                    wr::<u32>(this, 0x58, 1);
+                if idle_cam.target_los_counter().read() > 10 && idle_cam.zoom_state().read() as u32 == 2 {
+                    idle_cam.zoom_state().write(1);
                 }
-                if rd::<u32>(this, 0x58) == 3 && idle_cam.has_zoomed_in().read_raw() == 0 && clear != 0 {
-                    wr::<u32>(this, 0x58, 0);
+                if idle_cam.zoom_state().read() as u32 == 3 && idle_cam.has_zoomed_in().read_raw() == 0 && clear != 0 {
+                    idle_cam.zoom_state().write(0);
                     idle_cam.zoom_to().write(nearest);
                     if old != 0 {
                         idle_cam.time_zoom_started().write(time);
@@ -182,23 +182,23 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
                 }
             }
         } else if old == 2 {
-            wr::<u32>(this, 0x58, 1);
+            idle_cam.zoom_state().write(1);
             idle_cam.zoom_to().bits().write(idle_cam.zoom_farthest().bits().read());
             idle_cam.time_zoom_started().write(time);
             idle_cam.zoom_from().bits().write(idle_cam.cur_fov().bits().read());
         }
     }
-    let state = rd::<u32>(this, 0x58);
+    let state = idle_cam.zoom_state().read() as u32;
     if state == 2 {
         idle_cam.time_last_zoom_in().write(time);
     }
     if idle_cam.force_a_zoom_out().read_raw() != 0 && state == 2 {
         idle_cam.time_zoom_started().write(time);
         idle_cam.zoom_from().bits().write(idle_cam.cur_fov().bits().read());
-        wr::<u32>(this, 0x58, 1);
+        idle_cam.zoom_state().write(1);
         idle_cam.zoom_to().bits().write(idle_cam.zoom_farthest().bits().read());
     }
-    let state = rd::<u32>(this, 0x58);
+    let state = idle_cam.zoom_state().read() as u32;
     idle_cam.force_a_zoom_out().write_raw(0);
     let interpolate = |this: GPtr<u8>| {
         let s = x(time)
@@ -218,7 +218,7 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
             if x(idle_cam.cur_fov().read()).fsub_m(nearest).fabs().fcom(x(1.0)).test_parity(0x05) {
                 interpolate(this);
             } else {
-                wr::<u32>(this, 0x58, 2);
+                idle_cam.zoom_state().write(2);
                 idle_cam.has_zoomed_in().write_raw(1);
                 idle_cam.cur_fov().write(nearest);
             }
@@ -228,7 +228,7 @@ pub fn idle_cam_process_fov_zoom(this: GPtr<u8>, slerp_time: f32) {
                 interpolate(this);
             } else {
                 let f = idle_cam.zoom_farthest().bits().read();
-                wr::<u32>(this, 0x58, 3);
+                idle_cam.zoom_state().write(3);
                 idle_cam.cur_fov().bits().write(f);
             }
         }

@@ -73,7 +73,7 @@ impl TaskSimpleDie {
         let a = if hier != 0 {
             anim_blend_animation_hier(GPtr::from_addr(clump as usize), GPtr::from_addr(hier as usize), self.anim_flags().read() as u32, f32::from_bits(delta))
         } else {
-            anim_blend_animation(GPtr::from_addr(clump as usize), rd::<u32>(self.ptr(), 8), rd::<u32>(self.ptr(), 0xC), f32::from_bits(delta))
+            anim_blend_animation(GPtr::from_addr(clump as usize), self.group_id().read() as u32, self.id().read() as u32, f32::from_bits(delta))
         };
         self.association().write(a.into());
         assoc_set_finish_callback(a, DIE_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
@@ -99,7 +99,7 @@ impl TaskSimpleDie {
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
         let ped_view = Ped::from(ped);
         ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
-        if self.flags().read().bits() & 1 == 0 && rd::<u32>(self.ptr(), 0xC) != 0xBF {
+        if self.flags().read().bits() & 1 == 0 && self.id().read() as u32 != 0xBF {
             if !self.association().is_some() {
                 o_die_start_anim(self.ptr(), ped);
                 ped_set_ped_state(ped, 0x36);
@@ -122,7 +122,7 @@ impl TaskSimpleDie {
         if fire {
             let mut ev = [0u32; 8];
             let e: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
-            event_death_ctor(e, u32::from(rd::<u32>(self.ptr(), 0xC) == 0x8C));
+            event_death_ctor(e, u32::from(self.id().read() as u32 == 0x8C));
             EventGroup::from(ped_view.intelligence().read().byte_add(0x68)).add(e.into(), 0);
             self.flags().write(TaskSimpleDieFlags::from_bits_retain(self.flags().read().bits() | 2));
             ped_view.ped_flags4().update(|f| f - PedFlags4::IS_DYING_STUCK);
@@ -226,7 +226,7 @@ impl TaskComplexDie {
         if t.is_null() {
             return t;
         }
-        simple_die_ctor(t, rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().bits().read(), self.anim_speed().bits().read())
+        simple_die_ctor(t, self.anim_group().read() as u32, self.anim_id().read() as u32, self.blend_delta().bits().read(), self.anim_speed().bits().read())
     }
 }
 

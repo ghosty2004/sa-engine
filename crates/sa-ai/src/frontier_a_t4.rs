@@ -195,12 +195,12 @@ impl TaskAllocatorKillOnFoot {
         if !membership_get_leader(membership()).is_null() && ped_is_player(membership_get_leader(membership())) != 0 {
             ped_list_remove_peds_that_dont_listen(mp);
         }
-        let target = rd::<GPtr<u8>>(self.ptr(), 4);
+        let target = GPtr::<u8>::from(self.target().read());
         if g::<u8>(0xC1A554).read() != 0 || (!target.is_null() && weapon_is_type_melee(ped_active_weapon(target)) == 0) {
             ped_list_extract_peds_with_guns(gp, mp);
-            let p = entity_pos(rd::<GPtr<u8>>(self.ptr(), 4));
+            let p = entity_pos(GPtr::<u8>::from(self.target().read()));
             formation_find_cover_points_o(rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8), 30.0);
-            let p = entity_pos(rd::<GPtr<u8>>(self.ptr(), 4));
+            let p = entity_pos(GPtr::<u8>::from(self.target().read()));
             formation_distribute_cover_points(gp, rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8));
             let mut i = 0;
             while i < rd::<i32>(gp, 0) {
@@ -220,9 +220,9 @@ impl TaskAllocatorKillOnFoot {
                         leave_car_first(sp, ped.into());
                         let gid = self.group_target_id().read();
                         let t = if gid != -1 {
-                            new_kill_group(gid, rd::<GPtr<u8>>(self.ptr(), 4))
+                            new_kill_group(gid, GPtr::<u8>::from(self.target().read()))
                         } else {
-                            new_kill_on_foot(rd::<GPtr<u8>>(self.ptr(), 4), 1)
+                            new_kill_on_foot(GPtr::<u8>::from(self.target().read()), 1)
                         };
                         sequence_add_task(sp, t);
                     },
@@ -240,10 +240,10 @@ impl TaskAllocatorKillOnFoot {
         leave_car_first(sp, ped.into());
         let gid = self.group_target_id().read();
         if gid != -1 {
-            sequence_add_task(sp, new_kill_group(gid, rd::<GPtr<u8>>(self.ptr(), 4)));
+            sequence_add_task(sp, new_kill_group(gid, GPtr::<u8>::from(self.target().read())));
             return;
         }
-        sequence_add_task(sp, new_kill_on_foot(rd::<GPtr<u8>>(self.ptr(), 4), 2));
+        sequence_add_task(sp, new_kill_on_foot(GPtr::<u8>::from(self.target().read()), 2));
         let t = task_new(0x34);
         let t = if t.is_null() {
             GPtr::NULL
@@ -275,7 +275,7 @@ impl TaskAllocatorPlayerCommandAttack {
         let lp: GPtr<u8> = GPtr::from_raw(list.as_mut_ptr()).cast();
         ped_list_empty_o(lp);
         if self.ped_type_to_attack().read() < 0 {
-            if rd::<u32>(self.ptr(), 4) != 0 {
+            if self.target().is_some() {
                 allocator_attack_allocate_tasks(self.ptr(), intel);
             }
             return;
@@ -345,11 +345,11 @@ impl TaskAllocatorKillThreatsDriveby {
         group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
         let ours = GPtr::<u8>::from(ped_group_intelligence.ped_group().read());
         let members = ours.byte_add(8);
-        let threat = rd::<GPtr<u8>>(self.ptr(), 4);
+        let threat = GPtr::<u8>::from(self.threat().read());
         if threat.is_null() {
             return;
         }
-        let bg = tm_find_task_by_type(rd::<GPtr<u8>>(threat, 0x47C).byte_add(4), 3, 0xF3);
+        let bg = tm_find_task_by_type(Ped::from(threat).intelligence().read().byte_add(4), 3, 0xF3);
         if bg.is_null() {
             for i in 0..8 {
                 let m = membership_get_member(members, i);
@@ -357,7 +357,7 @@ impl TaskAllocatorKillThreatsDriveby {
                     continue;
                 }
                 if Ped::from(m).ped_flags().read().bits() & 0x100 != 0 {
-                    driveby_response(intel, m, rd::<GPtr<u8>>(self.ptr(), 4));
+                    driveby_response(intel, m, GPtr::<u8>::from(self.threat().read()));
                 } else {
                     kill_then_look_about(intel, m, self.ptr());
                 }

@@ -245,6 +245,7 @@ impl TaskComplexPolicePursuit {
 /// Not hookable: protection code reads the patched bytes (0x406A63 `sbb edx, [0x68D911]`); phase B only.
 #[sa_core::native(addr = 0x68D910, conv = thiscall, name = "CTaskComplexPolicePursuit::CreateSubTask")]
 pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
+    let task_complex_police_pursuit = TaskComplexPolicePursuit::from(this);
     match ty {
         0x1A5 => {
             let t = task_new(0x20);
@@ -267,11 +268,11 @@ pub fn police_pursuit_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr
                                       g::<u32>(0x859E34).read(), 1, 1)
         }
         0x44D => {
-            if rd::<u32>(this, 0x14) == 0 {
+            if !task_complex_police_pursuit.pursued().is_some() {
                 return GPtr::NULL;
             }
             let t = task_new(0x24);
-            if t.is_null() { t } else { arrest_ped_ctor(t, rd::<GPtr<u8>>(this, 0x14)) }
+            if t.is_null() { t } else { arrest_ped_ctor(t, GPtr::<u8>::from(task_complex_police_pursuit.pursued().read())) }
         }
         _ => GPtr::NULL,
     }
@@ -284,7 +285,7 @@ impl TaskComplexPolicePursuit {
     #[hook(addr = 0x6908E0, conv = thiscall, name = "CTaskComplexPolicePursuit::CreateFirstSubTask", expect = "56 57 8B 7C 24 0C",
            route = "L2", hazards = "heap-writes", recs = "police-gang")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        wr::<GPtr<u8>>(self.ptr(), 0x10, ped.into());
+        self.pursuer().write(ped.into());
         if self.set_pursuit(ped) != 0 {
             return self.create_sub_task(0x44D, ped);
         }

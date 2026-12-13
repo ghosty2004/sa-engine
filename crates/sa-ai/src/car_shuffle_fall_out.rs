@@ -84,7 +84,7 @@ impl TaskSimpleCarShuffle {
     #[hook(addr = 0x64DC40, conv = thiscall, name = "CTaskSimpleCarShuffle::ProcessPed", expect = "8A 41 08 84 C0",
            route = "L2", hazards = "ax-al-return,heap-writes", recs = "car-ai")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
-        if self.is_finished().read() || rd::<u32>(self.ptr(), 0x10) == 0 {
+        if self.is_finished().read() || !self.car().is_some() {
             return 1;
         }
         if !self.anim().is_some() {
@@ -106,7 +106,7 @@ impl TaskSimpleCarShuffle {
             ped_set_ped_position_in_car(ped.ptr());
             return 1;
         }
-        line_up_process_ped(self.line_up_utility().read().into(), ped.ptr(), rd::<GPtr<u8>>(self.ptr(), 0x10), a);
+        line_up_process_ped(self.line_up_utility().read().into(), ped.ptr(), GPtr::<u8>::from(self.car().read()), a);
         1
     }
 
@@ -115,7 +115,7 @@ impl TaskSimpleCarShuffle {
     #[hook(addr = 0x64B3E0, conv = thiscall, name = "CTaskSimpleCarShuffle::StartAnim", expect = "56 8B F1 8B 46 10",
            route = "L2", hazards = "heap-writes", recs = "car-ai")]
     pub fn start_anim(self, ped: Ped) {
-        let group = veh_anim_group_get_group(veh_anim_group((rd::<GPtr<u8>>(self.ptr(), 0x10)).into()), 0x174) as u32;
+        let group = veh_anim_group_get_group(veh_anim_group((GPtr::<u8>::from(self.car().read())).into()), 0x174) as u32;
         let a = anim_blend_animation(ped.rw_object().read(), group, 0x174, f32::from_bits(K_1000));
         self.anim().write(a.into());
         assoc_set_finish_callback(a, SHUFFLE_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);

@@ -187,8 +187,8 @@ impl Bmx {
                     add_flags(flags);
                 }
                 let al = rd::<u8>(self.ptr(), 0x42A);
-                wr::<u32>(self.ptr(), 0x654, 0);
-                wr::<u32>(self.ptr(), 0x658, 0);
+                self.ride_anim_data().anim_lean_left().write(0.0);
+                self.ride_anim_data().anim_lean_fwd().write(0.0);
                 self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
                 self.control_pedaling().write(0.0);
                 if al & 8 != 0 {
@@ -208,8 +208,8 @@ impl Bmx {
                 self.horn_counter().write(0);
                 self.bike_flags().write(BikeFlags::from_bits_retain(al));
                 self.control_pedaling().write(0.0);
-                wr::<u32>(self.ptr(), 0x654, 0);
-                wr::<u32>(self.ptr(), 0x658, 0);
+                self.ride_anim_data().anim_lean_left().write(0.0);
+                self.ride_anim_data().anim_lean_fwd().write(0.0);
             }
             9 => {
                 let al = rd::<u8>(self.ptr(), 0x428);
@@ -242,7 +242,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
     let ped = GPtr::<u8>::from(bmx.driver().read());
     let bh = GPtr::<u8>::from(bmx.bike_handling().read());
     let h = bmx.handling_data().get();
-    let lean = rd::<f32>(this, 0x650);
+    let lean = bmx.ride_anim_data().lean_fwd().read();
     let min_speed = |this: GPtr<u8>| {
         if !le(st0(vector_magnitude(GPtr::<u8>::cast::<u32>(this.byte_add(0x44)))), c(0x3DCC_CCCD)) {
             c(0x3DCC_CCCD)
@@ -274,7 +274,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
             Some(
                 f.fmul_m(bh.lean_bak_force().read())
                     .fmul_m(bmx.turn_mass().read())
-                    .fmul_m(rd::<f32>(this, 0x650))
+                    .fmul_m(bmx.ride_anim_data().lean_fwd().read())
                     .fmul(mv)
                     .to_f32(),
             )
@@ -294,7 +294,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
                 ld(bh, 8)
                     .fmul_m(bmx.turn_mass().read())
                     .fmul(mv)
-                    .fmul_m(rd::<f32>(this, 0x650))
+                    .fmul_m(bmx.ride_anim_data().lean_fwd().read())
                     .to_f32(),
             )
         }

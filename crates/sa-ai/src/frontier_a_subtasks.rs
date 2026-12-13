@@ -311,7 +311,7 @@ impl TaskComplexShuffleSeats {
            route = "L2", hazards = "heap-writes")]
     pub fn create_sub_task(self, ty: i32, ped: GPtr<u8>) -> GPtr<u8> {
         let ped_view = Ped::from(ped);
-        let veh = || rd::<GPtr<u8>>(self.ptr(), 0xC);
+        let veh = || GPtr::<u8>::from(self.veh().read());
         match ty {
             0x32B => {
                 if rd::<GPtr<u8>>(veh(), 0x460) == ped {
@@ -347,17 +347,17 @@ impl TaskComplexShuffleSeats {
     #[hook(addr = 0x63D610, conv = thiscall, name = "CTaskComplexShuffleSeats::CreateTaskUtilityLineUpPedWithCar", expect = "64 A1 00 00 00 00 6A FF",
            route = "L2", hazards = "heap-writes")]
     pub fn create_task_utility_line_up_ped_with_car(self, ped: GPtr<u8>) {
-        let v = rd::<GPtr<u8>>(self.ptr(), 0xC);
-        let door = if rd::<GPtr<u8>>(v, 0x460) == ped {
+        let v = GPtr::<u8>::from(self.veh().read());
+        let door = if GPtr::<u8>::from(Vehicle::from(v).driver().read()) == ped {
             10
-        } else if rd::<GPtr<u8>>(v, 0x464) == ped {
+        } else if GPtr::<u8>::from(Vehicle::from(v).passengers().at(0).read()) == ped {
             8
-        } else if rd::<GPtr<u8>>(v, 0x468) == ped {
+        } else if GPtr::<u8>::from(Vehicle::from(v).passengers().at(1).read()) == ped {
             11
         } else {
             9
         };
-        self.origin_door().write(door as i32);
+        self.origin_door().write(door);
         let pos = entity_pos(ped);
         let mut t = [0f32; 3];
         let p = car_enter_exit_get_position_to_open_car_door(sa_core::field::vec3f_ptr(&mut t), v, self.origin_door().read());

@@ -86,8 +86,8 @@ impl TaskSimpleKillPedWithCar {
            route = "L2", hazards = "heap-writes",
            note = "the bonnet object comes from SpawnFlyingComponent (pool, world lists)")]
     pub fn damage_car_bonnet(self, ped: Ped) {
-        let car = rd::<GPtr<u8>>(self.ptr(), 8);
-        if rd::<u32>(car, 0x594) != 0 {
+        let car = GPtr::<u8>::from(self.car().read());
+        if Vehicle::from(car).sub_kind().raw().read() as u32 != 0 {
             return;
         }
         let obj = automobile_remove_bonnet_in_ped_collision(car);
@@ -95,7 +95,7 @@ impl TaskSimpleKillPedWithCar {
             return;
         }
         let plus = gt(xi(rand_at(0x653D17)).fmul_m(rdata::ONE_OVER_32767.get()), x(rdata::HALF.get()));
-        let m = rd::<GPtr<u8>>(car, 0x14);
+        let m = GPtr::<u8>::from(Vehicle::from(car).matrix().read());
         let half = rdata::HALF.get();
         let tenth = rdata::ONE_TENTH.get();
         let (ux, uy) = (x(rd::<f32>(m, 0x20)).fmul_m(half), x(rd::<f32>(m, 0x24)).fmul_m(half));
@@ -111,7 +111,7 @@ impl TaskSimpleKillPedWithCar {
         Object::from(obj).move_speed().x().write(x(sx).fadd(ux).to_f32());
         Object::from(obj).move_speed().y().write(sy.fadd(uy).to_f32());
         Object::from(obj).move_speed().z().write(x(sz).fadd_m(uz).to_f32());
-        let m = rd::<GPtr<u8>>(rd::<GPtr<u8>>(self.ptr(), 8), 0x14);
+        let m = GPtr::<u8>::from(self.car().get().matrix().read());
         let ten = rdata::TEN.get();
         let up = |o| x(rd::<f32>(m, o)).fmul_m(ten).to_f32();
         let force = CVector { x: up(0x20), y: up(0x24), z: up(0x28) };
@@ -165,17 +165,17 @@ impl TaskSimpleKillPedWithCar {
            note = "the three events live on the Rust stack; SEH frame not modelled; EAX's upper bytes come from the last dtor")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
         let ped_view = Ped::from(ped);
-        let car = rd::<GPtr<u8>>(self.ptr(), 8);
+        let car = GPtr::<u8>::from(self.car().read());
         let pp = entity_pos(ped);
         let cp = entity_pos(car);
         let d: [f32; 3] = core::array::from_fn(|i| x(rd::<f32>(pp, 4 * i as isize)).fsub_m(rd::<f32>(cp, 4 * i as isize)).to_f32());
-        let m = rd::<GPtr<u8>>(car, 0x14);
+        let m = GPtr::<u8>::from(Vehicle::from(car).matrix().read());
         let lx = dot_zyx(d, m).to_f32();
         let ly = dot_zyx(d, m.byte_add(0x10)).to_f32();
         let lz = dot_zyx(d, m.byte_add(0x20)).to_f32();
         let fwd: [f32; 3] = core::array::from_fn(|i| rd::<f32>(m, 0x10 + 4 * i as isize));
         let fdot = dot_zyx(fwd, car.byte_add(0x44)).to_f32();
-        let col = rd::<GPtr<u8>>(model_info(i32::from(rd::<i16>(car, 0x22))), 0x14);
+        let col = rd::<GPtr<u8>>(model_info(i32::from(Vehicle::from(car).model_index().read() as i16)), 0x14);
         let (min_y, max_x, max_y, max_z) = (rd::<f32>(col, 4), rd::<f32>(col, 0xC), rd::<f32>(col, 0x10), rd::<f32>(col, 0x14));
         let mut hit = compute_ped_hit_side(ped, car);
         let zero = x(rdata::ZERO.get());
@@ -190,7 +190,7 @@ impl TaskSimpleKillPedWithCar {
         };
         let crunch = || {
             if localisation_knock_down_peds() != 0 {
-                audio_add_event(rd::<GPtr<u8>>(self.ptr(), 8).byte_add(0x138), 0x77, 0.0);
+                audio_add_event(GPtr::<u8>::from(self.car().read()).byte_add(0x138), 0x77, 0.0);
             }
         };
         let mut weapon = 0x31;
@@ -239,15 +239,15 @@ impl TaskSimpleKillPedWithCar {
         }
         let mut hr = [0u32; 5];
         let hrp: GPtr<u8> = GPtr::from_raw(hr.as_mut_ptr()).cast();
-        hit_and_run_ctor(hrp.addr() as u32, ped.addr() as u32, rd::<u32>(self.ptr(), 8));
+        hit_and_run_ctor(hrp.addr() as u32, ped.addr() as u32, self.car().bits().read());
         EventGroup::from(get_event_global_group()).add(hrp.into(), 0);
         let mut calc = [0u32; 5];
         let cp_: GPtr<u8> = GPtr::from_raw(calc.as_mut_ptr()).cast();
-        damage_calc_ctor(cp_, rd::<u32>(self.ptr(), 8), g::<u32>(0x86F130).read(), weapon, 9, 0);
+        damage_calc_ctor(cp_, self.car().bits().read(), g::<u32>(0x86F130).read(), weapon, 9, 0);
         let mut ev = [0u32; 0x11];
         let ep: GPtr<u8> = GPtr::from_raw(ev.as_mut_ptr()).cast();
         let in_veh = (ped_view.ped_flags().read().bits() >> 8) & 0xFFFF_FF01;
-        event_damage_ctor(ep, rd::<GPtr<u8>>(self.ptr(), 8), sa_core::timer::TIME_MS.get(), weapon, 9, hit, 0, in_veh);
+        event_damage_ctor(ep, GPtr::<u8>::from(self.car().read()), sa_core::timer::TIME_MS.get(), weapon, 9, hit, 0, in_veh);
         match dir {
             1 => wr::<u32>(ep, 0x20, 5),
             3 => wr::<u32>(ep, 0x20, 6),
@@ -267,9 +267,9 @@ impl TaskSimpleKillPedWithCar {
         ped_view.ped_flags2().write(PedFlags2::from_bits_retain(if dir == 4 { f470 | 0x10 } else { f470 & !0x10 }));
         let mut v = d;
         vector_normalise(GPtr::from_raw(v.as_mut_ptr()).cast());
-        let car = rd::<GPtr<u8>>(self.ptr(), 8);
+        let car = GPtr::<u8>::from(self.car().read());
         let one = rdata::ONE.get();
-        let f = x(rd::<f32>(car, 0x8C)).fmul_m(INVERSE_HEAVY_CAR_MASS.get());
+        let f = x(Vehicle::from(car).mass().read()).fmul_m(INVERSE_HEAVY_CAR_MASS.get());
         let s = if ge_or_nan(x(one), f) { f } else { x(one) }.fmul_m(rdata::MINUS_HUNDRED.get());
         let force = CVector { x: x(v[0]).fmul(s).to_f32(), y: x(v[1]).fmul(s).to_f32(), z: x(v[2]).fmul(s).to_f32() };
         physical_apply_move_force_5429f0(car, force);
@@ -711,7 +711,7 @@ impl TaskInteriorLieInBed {
         let anim = self.anim().get().ptr();
         let cur = if anim.is_null() { -1 } else { i32::from(AnimBlendAssociation::from(anim).anim_id().read()) };
         ped_set_move_state(ped.ptr(), 1);
-        let base = rd::<i32>(self.ptr(), 0x2C);
+        let base = self.base_anim_id().read();
         if self.last_anim_finished().read() && clump_get_association(ped.rw_object().read(), (base + 2) as u32).is_null() {
             scanner_only_script_peds(ped);
             return 1;
@@ -737,7 +737,7 @@ impl TaskInteriorLieInBed {
             if are_anims_loaded(0) == 0 {
                 return 0;
             }
-            let prev = rd::<i32>(self.ptr(), 0x18);
+            let prev = self.prev_anim_id().read();
             if prev == -1 {
                 let s = ped.intelligence().read().byte_add(0x238);
                 for o in [0xC, 0xD, 0xE] {
@@ -792,7 +792,7 @@ impl TaskInteriorLieInBed {
             interior_blend(self.ptr(), ped.ptr(), (base + 2) as u32, 1000.0, LIE_IN_BED_FINISH_CB, true);
             self.update_ped_pos().write(true);
         }
-        if i32::from(self.anim().get().anim_id().read()) == rd::<i32>(self.ptr(), 0x2C) {
+        if i32::from(self.anim().get().anim_id().read()) == self.base_anim_id().read() {
             interior_step_to_info(self.ptr(), ped);
         }
         0

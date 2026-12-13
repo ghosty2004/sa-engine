@@ -23,6 +23,7 @@ use crate::views::PointList;
 use sa_core::view::View;
 use sa_core::views::Vector;
 use crate::views::CoverPoint;
+use sa_core::views::Entity;
 
 orig! {
     /// `CCover::FindVectorFromDir(uint8)` (0x698D60, cdecl, the vector returned through a hidden pointer)
@@ -196,7 +197,7 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
     let cover_point = CoverPoint::from(cp);
     let threat_vector = Vector::from(threat);
     let out_vector = Vector::from(out);
-    if rd::<GPtr<u8>>(cp, 0x18) != ped && rd::<GPtr<u8>>(cp, 0x14) != ped {
+    if GPtr::<u8>::from(cover_point.covered_peds().at(1).read()) != ped && GPtr::<u8>::from(cover_point.covered_peds().at(0).read()) != ped {
         return 0;
     }
     let copy = |src: GPtr<u8>| {
@@ -210,17 +211,17 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             1
         }
         2 => {
-            let e = rd::<GPtr<u8>>(cp, 0x10);
+            let e = GPtr::<u8>::from(cover_point.cover_entity().read());
             if e.is_null() {
                 return 0;
             }
             let mut list = [0u32; 0x13C / 4];
             let lp: GPtr<u8> = GPtr::from_raw(list.as_mut_ptr()).cast();
             point_list_empty_b(lp);
-            let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(rd::<i16>(e, 0x22))) as isize as usize)).read();
+            let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(Entity::from(e).model_index().read() as i16)) as isize as usize)).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
             find_cover_points_behind_box_b(lp, threat_vector.x().bits().read(), threat_vector.y().bits().read(), threat_vector.z().bits().read(),
-                rd::<GPtr<u8>>(e, 0x14), col.byte_add(0x18), col, col.byte_add(0xC), 1.0e6);
+                GPtr::<u8>::from(Entity::from(e).matrix().read()), col.byte_add(0x18), col, col.byte_add(0xC), 1.0e6);
             if rd::<u32>(lp, 0) != 2 {
                 return 0;
             }
@@ -236,11 +237,11 @@ pub fn find_coordinates_cover_point(cp: GPtr<u8>, ped: GPtr<u8>, threat: GPtr<u8
             1
         }
         1 => {
-            let e = rd::<GPtr<u8>>(cp, 0x10);
+            let e = GPtr::<u8>::from(cover_point.cover_entity().read());
             if e.is_null() {
                 return 0;
             }
-            let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(rd::<i16>(e, 0x22))) as isize as usize)).read();
+            let mi = g::<GPtr<u8>>(0xA9_B0C8usize.wrapping_add((4 * i32::from(Entity::from(e).model_index().read() as i16)) as isize as usize)).read();
             let col = rd::<GPtr<u8>>(mi, 0x14);
             let (mx, my) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));
             let r = f32_of(X87::from_f32(if gt(X87::from_f32(mx), X87::from_f32(my)) { mx } else { my }).fadd_m(gf(0x85_8EE8)));

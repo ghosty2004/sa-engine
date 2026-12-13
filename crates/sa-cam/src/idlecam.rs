@@ -86,7 +86,7 @@ impl IdleCam {
             wr::<u32>(self.ptr(), o, 0xBF80_0000);
         }
         self.target().write(None);
-        wr::<u32>(self.ptr(), 0x58, 3);
+        self.zoom_state().write(3);
         self.force_a_zoom_out().write(false);
         self.cur_fov().write(f32::from_bits(0x428C_0000));
         self.target_los_counter().write(0);
@@ -185,7 +185,7 @@ impl IdleCam {
             d = d.fadd_m(rdata::TWO_TO_THE_32.get());
         }
         d = d.fsub_m(self.time_last_target_selected().read());
-        if rd::<i32>(self.ptr(), 0x58) != 3 && self.target_los_counter().read() <= 0 {
+        if self.zoom_state().read() != 3 && self.target_los_counter().read() <= 0 {
             d = d.fdiv_m(self.increase_minimum_time_factor_for_zoomed_in().read());
         }
         let d32 = d.to_f32();
@@ -198,7 +198,7 @@ impl IdleCam {
                 let t = target();
                 let valid = !t.is_null() && self.is_target_valid(t.ptr()) != 0;
                 if !valid && target() != ped {
-                    if rd::<i32>(self.ptr(), 0x58) == 3 {
+                    if self.zoom_state().read() == 3 {
                         self.set_target_player();
                     } else {
                         self.force_a_zoom_out().write(true);
@@ -211,7 +211,7 @@ impl IdleCam {
                         invalidate_event(ie, ev);
                     }
                 } else if self.is_target_valid(e) != 0 {
-                    if rd::<i32>(self.ptr(), 0x58) == 3 {
+                    if self.zoom_state().read() == 3 {
                         set_target(self.ptr(), e);
                     } else {
                         self.force_a_zoom_out().write(true);
@@ -226,7 +226,7 @@ impl IdleCam {
             self.force_a_zoom_out().write(true);
         }
         if self.is_target_valid((target()).ptr()) == 0 && !jne(x(d32), x(self.time_minimum_to_look_at_something().read()), 0x41) {
-            if rd::<i32>(self.ptr(), 0x58) == 3 {
+            if self.zoom_state().read() == 3 {
                 set_target(self.ptr(), find_player_ped(-1));
             }
             self.force_a_zoom_out().write(true);

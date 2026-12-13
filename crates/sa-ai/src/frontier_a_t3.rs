@@ -314,7 +314,7 @@ impl TaskAllocatorKillThreatsBasicRandomGroup {
         group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
         let ours = GPtr::<u8>::from(ped_group_intelligence.ped_group().read());
         let members = ours.byte_add(8);
-        let threat = rd::<u32>(self.ptr(), 4);
+        let threat = self.threat().bits().read();
         if threat == 0 {
             return;
         }
@@ -335,7 +335,7 @@ impl TaskAllocatorKillThreatsBasicRandomGroup {
                 }
                 let mut task = [0u32; 8];
                 let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
-                if seeks_cover(m, rd::<GPtr<u8>>(self.ptr(), 4)) {
+                if seeks_cover(m, GPtr::<u8>::from(self.threat().read())) {
                     seek_cover_ctor_group(tp, gid);
                     set_response(intel, m, tp);
                     seek_cover_dtor(tp);
@@ -352,10 +352,10 @@ impl TaskAllocatorKillThreatsBasicRandomGroup {
                 if m.is_null() || ped_is_player(m) != 0 {
                     continue;
                 }
-                if seeks_cover(m, rd::<GPtr<u8>>(self.ptr(), 4)) {
+                if seeks_cover(m, GPtr::<u8>::from(self.threat().read())) {
                     let mut task = [0u32; 8];
                     let tp: GPtr<u8> = GPtr::from_raw(task.as_mut_ptr()).cast();
-                    seek_cover_ctor_ped(tp, rd::<GPtr<u8>>(self.ptr(), 4));
+                    seek_cover_ctor_ped(tp, GPtr::<u8>::from(self.threat().read()));
                     set_response(intel, m, tp);
                     seek_cover_dtor(tp);
                     continue;

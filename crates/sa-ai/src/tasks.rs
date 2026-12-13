@@ -543,7 +543,7 @@ impl TaskSimplePlayHandSignalAnim {
     pub fn constructor(self, a0: u32, a1: u32, a2: u8, a3: u8) -> GPtr<u8> {
         task_simple_ctor(self.into());
         self.flags().write(TaskSimpleAnimFlags::from_bits_retain(((a3 & 1) << 2) | (self.flags().read().bits() & 0xF8)));
-        wr::<u32>(self.ptr(), 0x10, a0);
+        self.player_idles_anim_block_id().write(a0 as i32);
         self.anim().clear();
         self.left_hand().clear();
         self.right_hand().clear();
@@ -1046,7 +1046,7 @@ impl TaskSimplePlayHandSignalAnim {
         }
         let a3 = u32::from((self.flags().read().bits() & 4) >> 2);
         let a2 = u32::from(self.do_use_fat_hands().read_raw());
-        play_hand_signal_anim_ctor_orig(t, rd::<u32>(self.ptr(), 0x10), self.anim_blen_delta().read().to_bits(), a2, a3)
+        play_hand_signal_anim_ctor_orig(t, self.player_idles_anim_block_id().read() as u32, self.anim_blen_delta().read().to_bits(), a2, a3)
     }
 }
 
@@ -1237,9 +1237,9 @@ impl TaskComplexPlayHandSignalAnim {
         if ik_is_arm_pointing(GPtr::from_addr(0xC15448), 1, ped.into()) != 0 {
             return GPtr::NULL;
         }
-        if rd::<i32>(self.ptr(), 0xC) == -1 {
+        if self.animation_id().read() == -1 {
             let a = self.get_anim_id_for_ped(ped);
-            wr::<i32>(self.ptr(), 0xC, a);
+            self.animation_id().write(a);
             if a == -1 {
                 return GPtr::NULL;
             }
@@ -1815,7 +1815,7 @@ impl TaskSimpleLand {
             return 1;
         }
         if self.anim().get().is_null() && f & 2 == 0 {
-            let a = anim_blend_animation(ped.rw_object().read(), 0, rd::<u32>(self.ptr(), 0xC), f32::from_bits(0x42C8_0000));
+            let a = anim_blend_animation(ped.rw_object().read(), 0, self.anim_id().read() as u32, f32::from_bits(0x42C8_0000));
             self.anim().write(a.into());
             anim_set_finish_callback(a, 0x678FA0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         }
@@ -1843,7 +1843,7 @@ impl TaskSimpleLand {
             if ped.move_state().read() == 7 && pad_get_sprint(pad) != 0 {
                 self.anim().get().speed().write(f32::from_bits(0x4000_0000));
             }
-            if rd::<i32>(self.ptr(), 0xC) != 0xA {
+            if self.anim_id().read() != 0xA {
                 let s = self.anim().get().speed().read();
                 let v = X87::from_f64_exact(stats_get_fat_and_muscle_modifier(2)).fmul_m(s);
                 self.anim().get().speed().write(f32_of(v));

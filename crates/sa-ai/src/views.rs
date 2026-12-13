@@ -940,7 +940,7 @@ impl TaskSimpleUseGun {
     }
 
     #[inline(always)]
-    pub fn target_entity(self) -> Field<[u8; 4]> {
+    pub fn target_entity(self) -> Field<Option<Entity>> {
         self.field(0x1c)
     }
 
@@ -1150,12 +1150,12 @@ impl CoverPoint {
     }
 
     #[inline(always)]
-    pub fn cover_entity(self) -> Field<[u8; 4]> {
+    pub fn cover_entity(self) -> Field<Option<Entity>> {
         self.field(0x10)
     }
 
     #[inline(always)]
-    pub fn covered_peds(self) -> Array<Field<[u8; 4]>, 2> {
+    pub fn covered_peds(self) -> Array<Field<Option<Ped>>, 2> {
         self.field(0x14)
     }
 }
@@ -2106,7 +2106,7 @@ impl PedAttractor {
     }
 
     #[inline(always)]
-    pub fn entity(self) -> Field<[u8; 4]> {
+    pub fn entity(self) -> Field<Option<Entity>> {
         self.field(0x8)
     }
 
@@ -2384,7 +2384,7 @@ sa_core::view!(pub struct TaskAllocatorKillThreatsBasic: TaskAllocator, size 0x1
 
 impl TaskAllocatorKillThreatsBasic {
     #[inline(always)]
-    pub fn threat(self) -> Field<[u8; 4]> {
+    pub fn threat(self) -> Field<Option<Ped>> {
         self.field(0x4)
     }
 
@@ -2451,7 +2451,7 @@ sa_core::view_upcasts!(TaskComplexAvoidOtherPedWhileWandering => Task);
 
 impl TaskComplexAvoidOtherPedWhileWandering {
     #[inline(always)]
-    pub fn ped_to_avoid(self) -> Field<[u8; 4]> {
+    pub fn ped_to_avoid(self) -> Field<Option<Ped>> {
         self.field(0xc)
     }
 
@@ -2594,7 +2594,7 @@ sa_core::view_upcasts!(TaskComplexBeInCouple => Task);
 
 impl TaskComplexBeInCouple {
     #[inline(always)]
-    pub fn walk_on_side(self) -> Field<[u8; 4]> {
+    pub fn walk_on_side(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -2739,7 +2739,7 @@ sa_core::view_upcasts!(TaskComplexCarSlowBeDraggedOut => Task);
 
 impl TaskComplexCarSlowBeDraggedOut {
     #[inline(always)]
-    pub fn vehicle(self) -> Field<[u8; 4]> {
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
         self.field(0xc)
     }
 
@@ -2995,12 +2995,12 @@ impl TaskComplexDie {
     }
 
     #[inline(always)]
-    pub fn anim_group(self) -> Field<[u8; 4]> {
+    pub fn anim_group(self) -> Field<i32> {
         self.field(0x10)
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0x14)
     }
 
@@ -3065,7 +3065,7 @@ impl TaskComplexDriveToPoint {
     }
 
     #[inline(always)]
-    pub fn field_30(self) -> Field<[u8; 4]> {
+    pub fn field_30(self) -> Field<i32> {
         self.field(0x30)
     }
 
@@ -3258,12 +3258,12 @@ sa_core::view_upcasts!(TaskComplexFallAndGetUp => Task);
 
 impl TaskComplexFallAndGetUp {
     #[inline(always)]
-    pub fn fall_anim_id(self) -> Field<[u8; 4]> {
+    pub fn fall_anim_id(self) -> Field<i32> {
         self.field(0xc)
     }
 
     #[inline(always)]
-    pub fn fall_anim_group(self) -> Field<[u8; 4]> {
+    pub fn fall_anim_group(self) -> Field<i32> {
         self.field(0x10)
     }
 
@@ -3295,12 +3295,12 @@ impl TaskComplexFallToDeath {
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0x18)
     }
 
     #[inline(always)]
-    pub fn anim_id1(self) -> Field<[u8; 4]> {
+    pub fn anim_id1(self) -> Field<i32> {
         self.field(0x1c)
     }
 
@@ -5303,7 +5303,7 @@ impl TaskSimpleCarWaitToSlowDown {
     }
 
     #[inline(always)]
-    pub fn slow_type(self) -> Field<[u8; 4]> {
+    pub fn slow_type(self) -> Field<i32> {
         self.field(0x10)
     }
 }
@@ -5427,12 +5427,12 @@ sa_core::view_upcasts!(TaskSimpleDie => Task);
 
 impl TaskSimpleDie {
     #[inline(always)]
-    pub fn group_id(self) -> Field<[u8; 4]> {
+    pub fn group_id(self) -> Field<i32> {
         self.field(0x8)
     }
 
     #[inline(always)]
-    pub fn id(self) -> Field<[u8; 4]> {
+    pub fn id(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -5589,12 +5589,12 @@ impl TaskSimpleFall {
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0xc)
     }
 
     #[inline(always)]
-    pub fn anim_group(self) -> Field<[u8; 4]> {
+    pub fn anim_group(self) -> Field<i32> {
         self.field(0x10)
     }
 
@@ -5759,7 +5759,7 @@ impl TaskSimpleGangDriveBy {
     }
 
     #[inline(always)]
-    pub fn required_anim_group(self) -> Field<[u8; 4]> {
+    pub fn required_anim_group(self) -> Field<i32> {
         self.field(0x28)
     }
 
@@ -5910,12 +5910,12 @@ impl TaskSimpleHoldEntity {
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0x20)
     }
 
     #[inline(always)]
-    pub fn anim_group_id(self) -> Field<[u8; 4]> {
+    pub fn anim_group_id(self) -> Field<i32> {
         self.field(0x24)
     }
 
@@ -6000,7 +6000,7 @@ impl TaskSimpleIkChain {
     }
 
     #[inline(always)]
-    pub fn target_entity(self) -> Field<[u8; 4]> {
+    pub fn target_entity(self) -> Field<Option<Entity>> {
         self.field(0x28)
     }
 
@@ -6305,7 +6305,7 @@ impl TaskSimpleLand {
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -6320,7 +6320,7 @@ sa_core::view_upcasts!(TaskSimplePlayHandSignalAnim => TaskSimple, Task);
 
 impl TaskSimplePlayHandSignalAnim {
     #[inline(always)]
-    pub fn player_idles_anim_block_id(self) -> Field<[u8; 4]> {
+    pub fn player_idles_anim_block_id(self) -> Field<i32> {
         self.field(0x10)
     }
 
@@ -6470,7 +6470,7 @@ impl TaskSimpleStealthKill {
     }
 
     #[inline(always)]
-    pub fn grp_id(self) -> Field<[u8; 4]> {
+    pub fn grp_id(self) -> Field<i32> {
         self.field(0x10)
     }
 
@@ -6515,7 +6515,7 @@ impl TaskSimpleSwim {
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -6884,7 +6884,7 @@ sa_core::view!(pub struct TaskAllocatorAttack: TaskAllocator, size 0x1c);
 
 impl TaskAllocatorAttack {
     #[inline(always)]
-    pub fn target(self) -> Field<[u8; 4]> {
+    pub fn target(self) -> Field<Option<Ped>> {
         self.field(0x4)
     }
 
@@ -6894,7 +6894,7 @@ impl TaskAllocatorAttack {
     }
 
     #[inline(always)]
-    pub fn originator(self) -> Field<[u8; 4]> {
+    pub fn originator(self) -> Field<Option<Ped>> {
         self.field(0xc)
     }
 
@@ -6908,7 +6908,7 @@ sa_core::view!(pub struct TaskAllocatorKillOnFoot: TaskAllocator, size 0xc);
 
 impl TaskAllocatorKillOnFoot {
     #[inline(always)]
-    pub fn target(self) -> Field<[u8; 4]> {
+    pub fn target(self) -> Field<Option<Ped>> {
         self.field(0x4)
     }
 
@@ -6953,7 +6953,7 @@ sa_core::view_upcasts!(TaskComplexCarSlowBeDraggedOutAndStandUp => Task);
 
 impl TaskComplexCarSlowBeDraggedOutAndStandUp {
     #[inline(always)]
-    pub fn vehicle(self) -> Field<[u8; 4]> {
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
         self.field(0xc)
     }
 
@@ -7216,7 +7216,7 @@ sa_core::view_upcasts!(TaskComplexFollowPointRoute => Task);
 
 impl TaskComplexFollowPointRoute {
     #[inline(always)]
-    pub fn mode(self) -> Field<[u8; 4]> {
+    pub fn mode(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -7655,7 +7655,7 @@ sa_core::view_upcasts!(TaskComplexShuffleSeats => Task);
 
 impl TaskComplexShuffleSeats {
     #[inline(always)]
-    pub fn veh(self) -> Field<[u8; 4]> {
+    pub fn veh(self) -> Field<Option<Vehicle>> {
         self.field(0xc)
     }
 
@@ -7815,7 +7815,7 @@ impl TaskComplexUsePairedAttractor {
     }
 
     #[inline(always)]
-    pub fn partner(self) -> Field<[u8; 4]> {
+    pub fn partner(self) -> Field<Option<Ped>> {
         self.field(0x10)
     }
 
@@ -8034,7 +8034,7 @@ impl TaskInteriorLieInBed {
     }
 
     #[inline(always)]
-    pub fn prev_anim_id(self) -> Field<[u8; 4]> {
+    pub fn prev_anim_id(self) -> Field<i32> {
         self.field(0x18)
     }
 
@@ -8059,7 +8059,7 @@ impl TaskInteriorLieInBed {
     }
 
     #[inline(always)]
-    pub fn base_anim_id(self) -> Field<[u8; 4]> {
+    pub fn base_anim_id(self) -> Field<i32> {
         self.field(0x2c)
     }
 }
@@ -8119,7 +8119,7 @@ impl TaskInteriorSitAtDesk {
     }
 
     #[inline(always)]
-    pub fn prev_anim_id(self) -> Field<[u8; 4]> {
+    pub fn prev_anim_id(self) -> Field<i32> {
         self.field(0x18)
     }
 
@@ -8184,7 +8184,7 @@ impl TaskSimpleBikeJacked {
     }
 
     #[inline(always)]
-    pub fn second_anim_id(self) -> Field<[u8; 4]> {
+    pub fn second_anim_id(self) -> Field<i32> {
         self.field(0x10)
     }
 
@@ -8399,7 +8399,7 @@ impl TaskSimpleCarJumpOut {
     }
 
     #[inline(always)]
-    pub fn veh(self) -> Field<[u8; 4]> {
+    pub fn veh(self) -> Field<Option<Vehicle>> {
         self.field(0x10)
     }
 
@@ -8479,7 +8479,7 @@ sa_core::view_upcasts!(TaskSimpleCarSetPedSlowDraggedOut => Task);
 
 impl TaskSimpleCarSetPedSlowDraggedOut {
     #[inline(always)]
-    pub fn vehicle(self) -> Field<[u8; 4]> {
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
         self.field(0x8)
     }
 
@@ -8504,7 +8504,7 @@ impl TaskSimpleCarShuffle {
     }
 
     #[inline(always)]
-    pub fn car(self) -> Field<[u8; 4]> {
+    pub fn car(self) -> Field<Option<Vehicle>> {
         self.field(0x10)
     }
 
@@ -8534,7 +8534,7 @@ impl TaskSimpleCarSlowBeDraggedOut {
     }
 
     #[inline(always)]
-    pub fn vehicle(self) -> Field<[u8; 4]> {
+    pub fn vehicle(self) -> Field<Option<Vehicle>> {
         self.field(0x10)
     }
 
@@ -8591,7 +8591,7 @@ sa_core::view_upcasts!(TaskSimpleKillPedWithCar => Task);
 
 impl TaskSimpleKillPedWithCar {
     #[inline(always)]
-    pub fn car(self) -> Field<[u8; 4]> {
+    pub fn car(self) -> Field<Option<Vehicle>> {
         self.field(0x8)
     }
 
@@ -8665,12 +8665,12 @@ sa_core::view_upcasts!(TaskSimpleRunAnim => TaskSimple, Task);
 
 impl TaskSimpleRunAnim {
     #[inline(always)]
-    pub fn anim_group(self) -> Field<[u8; 4]> {
+    pub fn anim_group(self) -> Field<i32> {
         self.field(0x10)
     }
 
     #[inline(always)]
-    pub fn anim_id(self) -> Field<[u8; 4]> {
+    pub fn anim_id(self) -> Field<i32> {
         self.field(0x14)
     }
 
@@ -9216,7 +9216,7 @@ sa_core::view_upcasts!(TaskComplexPlayHandSignalAnim => Task);
 
 impl TaskComplexPlayHandSignalAnim {
     #[inline(always)]
-    pub fn animation_id(self) -> Field<[u8; 4]> {
+    pub fn animation_id(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -9246,12 +9246,12 @@ sa_core::view_upcasts!(TaskComplexPolicePursuit => Task);
 
 impl TaskComplexPolicePursuit {
     #[inline(always)]
-    pub fn pursuer(self) -> Field<[u8; 4]> {
+    pub fn pursuer(self) -> Field<GPtr<u8>> {
         self.field(0x10)
     }
 
     #[inline(always)]
-    pub fn pursued(self) -> Field<[u8; 4]> {
+    pub fn pursued(self) -> Field<Option<Ped>> {
         self.field(0x14)
     }
 

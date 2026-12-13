@@ -94,7 +94,7 @@ impl TaskSimpleHoldEntity {
             if v_task_type(self.into()) == 0x135
                 && self.entity_to_hold().bits().read() == 0
                 && self.anim_blend_hierarchy().bits().read() == 0
-                && rd::<u32>(self.ptr(), 0x24) == 0
+                && self.anim_group_id().read() as u32 == 0
             {
                 let mut taken = false;
                 if !secondary(ped.into()).is_null() && v_task_type(secondary(ped.into())) == 0x133 {
@@ -107,8 +107,8 @@ impl TaskSimpleHoldEntity {
                             for k in 0..3 {
                                 wr::<u32>(self.ptr(), 0xC + 4 * k, rd::<u32>(h, 0xC + 4 * k));
                             }
-                            wr::<u32>(self.ptr(), 0x20, 0x13F);
-                            wr::<u32>(self.ptr(), 0x24, rd::<u32>(h, 0x24));
+                            self.anim_id().write(0x13f);
+                            self.anim_group_id().write((rd::<u32>(h, 0x24)) as i32);
                             self.choose_put_down_height(ped);
                             TaskSimpleHoldEntity::from(h).release_entity();
                             taken = true;
@@ -149,7 +149,7 @@ impl TaskSimpleHoldEntity {
         if self.entity_dropped().read_raw() != 0 {
             return 1;
         }
-        if rd::<u32>(self.ptr(), 0x20) != 0xBF || self.anim_blend_hierarchy().is_some() {
+        if self.anim_id().read() as u32 != 0xBF || self.anim_blend_hierarchy().is_some() {
             let assoc = self.anim_blend_association().get();
             if assoc.is_null() {
                 self.start_anim(ped);
@@ -165,7 +165,7 @@ impl TaskSimpleHoldEntity {
         }
         match v_task_type(self.into()) {
             0x133 => {
-                let grp = rd::<i32>(self.ptr(), 0x24);
+                let grp = self.anim_group_id().read();
                 if (grp == 0x51 || grp == 0x52 || grp == 0x53)
                     && ped_is_player(ped.into()) != 0
                     && pad_exit_vehicle_just_down(player_get_pad(ped.into())) != 0

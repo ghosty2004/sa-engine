@@ -285,8 +285,8 @@ impl TaskSimpleHoldEntity {
         self.position().z().write(f32::from_bits(0));
         self.bone_frame_id().write(bone);
         self.bone_flags().write(bone_flags);
-        wr::<u32>(self.ptr(), 0x20, anim);
-        wr::<u32>(self.ptr(), 0x24, group);
+        self.anim_id().write(anim as i32);
+        self.anim_group_id().write(group as i32);
         self.disallow_dropping_on_anim_end().write_raw(no_drop);
         self.anim_block().clear();
         self.anim_blend_hierarchy().clear();
@@ -445,7 +445,7 @@ pub fn hold_entity_start_anim(this: GPtr<u8>, ped: Ped) {
         let a = blend_animation_hier(ped.rw_object().read(), hier, f, 4.0);
         wr(this, 0x38, a);
     } else {
-        let g = rd::<u32>(this, 0x24);
+        let g = task_simple_hold_entity.anim_group_id().read() as u32;
         if g != 0 && !task_simple_hold_entity.anim_block().is_some() {
             let groups = rd::<GPtr<u8>>(GPtr::from_addr(0xB4EA34), 0);
             let mut block = rd::<GPtr<u8>>(groups, (g.wrapping_mul(0x14)) as i32 as isize);
@@ -460,7 +460,7 @@ pub fn hold_entity_start_anim(this: GPtr<u8>, ped: Ped) {
             add_anim_block_ref(idx);
             wr(this, 0x2C, block);
         }
-        let a = blend_animation(ped.rw_object().read(), rd::<u32>(this, 0x24), rd::<u32>(this, 0x20), 4.0);
+        let a = blend_animation(ped.rw_object().read(), task_simple_hold_entity.anim_group_id().read() as u32, task_simple_hold_entity.anim_id().read() as u32, 4.0);
         wr(this, 0x38, a);
         AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
         if v_get_task_type(this) == 0x133 {

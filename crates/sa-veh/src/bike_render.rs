@@ -195,6 +195,7 @@ impl Bike {
 }
 
 fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
+    let bmx = Bmx::from(this);
     let bike = Bike::from(this);
     let steer = ld(this, 0x494);
     let mut d = CVector::new(steer.fsin().fchs().to_f32(), steer.fcos().to_f32(), 0.0);
@@ -230,7 +231,7 @@ fn wheel_rotations(this: GPtr<u8>, col_data: GPtr<u8>, mi: GPtr<u8>) {
         let r = ld(mi, 0x44).fmul_m(HALF.get()).to_f32();
         let w = X87::from_f64_exact(process_wheel_rotation(
             this,
-            rd::<u32>(this, 0x810),
+            bmx.wheel_states().at(1).read() as u32,
             gp(&mut rear_dir),
             gp(&mut sp),
             r,
@@ -273,8 +274,9 @@ fn wheel_point(
 }
 
 fn wheel_particles(this: GPtr<u8>, bmx: bool) {
+    let bmx_view = Bmx::from(this);
     let bike_view = Bike::from(this);
-    let spinning = rd::<u32>(this, 0x810) == 2;
+    let spinning = bmx_view.wheel_states().at(1).read() as u32 == 2;
     let (vx, vy, vz) = (ld(this, 0x44), ld(this, 0x48), ld(this, 0x4C));
     let speed = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt().to_f32();
     for pair in 0..2isize {
@@ -291,7 +293,7 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
         };
         // the BMX flags the rear pair while +0x810 is 3, the bike the front pair unless spinning
         let mut flags = if bmx {
-            if pair == 0 || rd::<u32>(this, 0x810) == 3 {
+            if pair == 0 || bmx_view.wheel_states().at(1).read() as u32 == 3 {
                 4u32
             } else {
                 0
@@ -440,6 +442,7 @@ fn police_lights(this: GPtr<u8>) {
 }
 
 fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
+    let bmx = Bmx::from(this);
     let bike = Bike::from(this);
     let mp = l190.ptr();
     let save = |mp: GPtr<u8>| rv(mp, 0x30);
@@ -565,7 +568,7 @@ fn frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l190: &mut StackMatrix) {
                 .fmul_m(MINUS_ONE_TWENTIETH_871290.get())
                 .to_f32(),
         );
-        matrix_rotate_y(mp, rd::<f32>(this, 0x648));
+        matrix_rotate_y(mp, bmx.ride_anim_data().lean_angle().read());
         restore_add(mp, s);
         matrix_update_rw(mp);
     }
@@ -747,7 +750,7 @@ fn bmx_frames(this: GPtr<u8>, mi: GPtr<u8>, col: GPtr<u8>, l16c: &mut StackMatri
                 .fadd_m(pitch)
                 .to_f32(),
         );
-        matrix_rotate_y(mp, ld(this, 0x81C).fadd_m(rd::<f32>(this, 0x648)).to_f32());
+        matrix_rotate_y(mp, ld(this, 0x81C).fadd_m(bmx.ride_anim_data().lean_angle().read()).to_f32());
         restore_add(mp, s);
         matrix_update_rw(mp);
     }

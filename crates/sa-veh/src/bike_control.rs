@@ -477,7 +477,7 @@ fn skipped(this: GPtr<u8>) {
             0x644,
             x(ts())
                 .fmul_m(PI_OVER_180.get())
-                .fadd_m(rd::<f32>(this, 0x644))
+                .fadd_m(bike.ride_anim_data().bar_steer_angle().read())
                 .to_f32(),
         );
     }
@@ -501,10 +501,10 @@ fn skipped(this: GPtr<u8>) {
     };
     let a = asin(l164);
     let v = x(p)
-        .fmul_m(rd::<f32>(this, 0x64C))
+        .fmul_m(bike.ride_anim_data().desired_lean_angle().read())
         .fsub(c(F1).fsub_m(p).fmul(a.fadd_m(ZERO_POINT_2617994.get())));
-    wr::<f32>(this, 0x64C, v.to_f32());
-    wr::<f32>(this, 0x648, v.to_f32());
+    bike.ride_anim_data().desired_lean_angle().write(v.to_f32());
+    bike.ride_anim_data().lean_angle().write(v.to_f32());
 }
 
 fn physics(this: Bike, f: &mut Frame) {
@@ -930,7 +930,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         front_wheel(this, f, &mut wi, false);
     }
     rear_wheel(this, f, &mut wi);
-    if bike.brakes_on().read() != 0 && rd::<u32>(this, 0x810) == 1 {
+    if bike.brakes_on().read() != 0 && bike.wheel_states().at(1).read() as u32 == 1 {
         let v = x(ts())
             .fmul_m(ONE_OVER_500.get())
             .fsubr_m(bike.tyre_temp().read())
@@ -956,10 +956,10 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         wr::<u32>(this, 0x7C0 + 4 * k, 0);
     }
     lean_angle(this, f);
-    wr::<u32>(this, 0x80C, g::<u32>(FRONT_STATE).read());
-    wr::<u32>(this, 0x810, g::<u32>(REAR_STATE).read());
-    if !ge(ld(this, 0x49C), X87::zero()) && rd::<u32>(this, 0x810) == 1 {
-        wr::<u32>(this, 0x810, 0);
+    bike.wheel_states().at(0).write((g::<u32>(FRONT_STATE).read()) as i32);
+    bike.wheel_states().at(1).write((g::<u32>(REAR_STATE).read()) as i32);
+    if !ge(ld(this, 0x49C), X87::zero()) && bike.wheel_states().at(1).read() as u32 == 1 {
+        bike.wheel_states().at(1).write(0);
     }
     if bike.info().status().get() == 0 {
         process_siren_and_horn(this, 1);
@@ -982,7 +982,7 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
                 0x644,
                 x(ts())
                     .fmul_m(sa_core::rdata::ONE_AND_A_HALF_DEGREES.get())
-                    .fadd_m(rd::<f32>(this, 0x644))
+                    .fadd_m(bike.ride_anim_data().bar_steer_angle().read())
                     .to_f32(),
             );
         }
@@ -997,7 +997,7 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
             X87::from_f64_exact(f64::from_bits(0x3FEE_B851_E000_0000)),
             x(ts()),
         );
-        wr::<f32>(this, 0x644, p.fmul_m(rd::<f32>(this, 0x644)).to_f32());
+        bike.ride_anim_data().bar_steer_angle().write(p.fmul_m(bike.ride_anim_data().bar_steer_angle().read()).to_f32());
         return;
     }
     let one = c(F1);
@@ -1048,7 +1048,7 @@ fn lean_target(this: GPtr<u8>, wi: &WheelInputs, fwd_speed: f32) {
     } else {
         lim
     };
-    wr::<f32>(this, 0x644, lim.fmul_m(bike.steer_angle().read()).to_f32());
+    bike.ride_anim_data().bar_steer_angle().write(lim.fmul_m(bike.steer_angle().read()).to_f32());
 }
 
 fn wheel_axes(this: GPtr<u8>, mut fwd: CVector, normal: GPtr<u8>, upright: bool) -> (CVector, CVector) {
@@ -1137,7 +1137,7 @@ fn front_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs, second: bool
     let (mut fwd, mut right) = wheel_axes(this, fwd0, this.byte_add(0x670 + 0x2C * idx as isize), f.upright);
     g::<u32>(THRUST).write(0);
     let (adh, destab) = wheel_adhesion(this, idx, wi.traction, 0x65C);
-    g::<u32>(FRONT_STATE).write(rd::<u32>(this, 0x80C));
+    g::<u32>(FRONT_STATE).write(bike.wheel_states().at(0).read() as u32);
     let mut sp = wheel_speed(this, wi.front_point, idx);
     let mut pt = wi.front_point;
     process_bike_wheel(
@@ -1247,7 +1247,7 @@ fn rear_wheel(this: GPtr<u8>, f: &mut Frame, wi: &mut WheelInputs) {
     g::<f32>(THRUST).write(wi.accel);
     let (adh, destab) = wheel_adhesion(this, idx, rtrac, 0x65D);
     wi.accel = destab;
-    g::<u32>(REAR_STATE).write(rd::<u32>(this, 0x810));
+    g::<u32>(REAR_STATE).write(bike.wheel_states().at(1).read() as u32);
     let mut sp = wheel_speed(this, wi.rear_point, idx);
     let mut pt = wi.rear_point;
     process_bike_wheel(
@@ -1305,7 +1305,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
             )
             .to_f32();
             let a = asin(rd::<f32>(mat(this.into()), 8));
-            x(p).fmul_m(rd::<f32>(this, 0x64C)).fsub(
+            x(p).fmul_m(bike.ride_anim_data().desired_lean_angle().read()).fsub(
                 c(F1)
                     .fsub_m(p)
                     .fmul(a.fadd_m(anim).fadd_m(ZERO_POINT_2617994.get())),
@@ -1315,7 +1315,7 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
                 X87::from_f64_exact(f64::from_bits(0x3FEE_6666_6000_0000)),
                 x(ts()),
             )
-            .fmul_m(rd::<f32>(this, 0x64C))
+            .fmul_m(bike.ride_anim_data().desired_lean_angle().read())
         }
     } else {
         let mut o = CVector::default();
@@ -1376,10 +1376,10 @@ fn lean_angle(this: GPtr<u8>, f: &mut Frame) {
         asin(l184)
             .fsub_m(anim)
             .fmul(c(F1).fsub_m(p))
-            .fadd(x(p).fmul_m(rd::<f32>(this, 0x64C)))
+            .fadd(x(p).fmul_m(bike.ride_anim_data().desired_lean_angle().read()))
     };
-    wr::<f32>(this, 0x64C, v.to_f32());
-    wr::<u32>(this, 0x648, rd::<u32>(this, 0x64C));
+    bike.ride_anim_data().desired_lean_angle().write(v.to_f32());
+    bike.ride_anim_data().lean_angle().bits().write(bike.ride_anim_data().desired_lean_angle().bits().read());
 }
 
 fn after_physics(this: GPtr<u8>, f: &mut Frame) {
@@ -1622,7 +1622,7 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
         );
         let bh = GPtr::<u8>::from(bike.bike_handling().read());
         let k = ld(bh, 0x34)
-            .fmul_m(rd::<f32>(this, 0x644))
+            .fmul_m(bike.ride_anim_data().bar_steer_angle().read())
             .fmul_m(bike.turn_mass().read())
             .fmul_m(ts())
             .fmul_m(half);
@@ -1638,7 +1638,7 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
             .fsqrt()
             .fmul_m(bike.mass().read())
             .fmul_m(bh.wheelie_steer().read())
-            .fmul_m(rd::<f32>(this, 0x644))
+            .fmul_m(bike.ride_anim_data().bar_steer_angle().read())
             .fmul_m(ts())
             .fmul_m(g::<f32>(0x8D_3288).read());
         let fx = k.fmul_m(Matrix::from(m).right().x().read());
@@ -1655,9 +1655,9 @@ fn wheelie_control(this: GPtr<u8>, f: &mut Frame) {
             this,
             0x648,
             x(ts())
-                .fmul_m(rd::<f32>(this, 0x644))
+                .fmul_m(bike.ride_anim_data().bar_steer_angle().read())
                 .fmul_m(g::<f32>(0x8D_3284).read())
-                .fadd_m(rd::<f32>(this, 0x648))
+                .fadd_m(bike.ride_anim_data().lean_angle().read())
                 .to_f32(),
         );
         return;

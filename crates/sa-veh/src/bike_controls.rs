@@ -113,7 +113,7 @@ impl Bike {
                     let k = MINUS_SEVEN_TWO_THOUSANDTHS_871304.get();
                     self.raw_steer_angle().write(f32_of(x(g::<f32>(0xB7_3424).read()).fmul_m(k).fadd_m(self.raw_steer_angle().read())));
                     pad_get_pad((id as u32) as i32);
-                    wr::<f32>(self.ptr(), 0x650, f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(rd::<f32>(self.ptr(), 0x650))));
+                    self.ride_anim_data().lean_fwd().write(f32_of(x(g::<f32>(0xB7_3428).read()).fmul_m(k).fadd_m(self.ride_anim_data().lean_fwd().read())));
                 }
                 let lim = x(SEVEN_TWENTIETHS_871308.get());
                 for o in [0x58Cisize, 0x650] {
@@ -132,7 +132,7 @@ impl Bike {
             stick();
         }
         self.raw_steer_angle().write(clamp1(self.raw_steer_angle().read()));
-        wr::<f32>(self.ptr(), 0x650, clamp1(rd::<f32>(self.ptr(), 0x650)));
+        self.ride_anim_data().lean_fwd().write(clamp1(self.ride_anim_data().lean_fwd().read()));
         let acc = i32::from(pad_get_accelerate(pad_get_pad((id as u32) as i32)) as i16);
         let brk = i32::from(pad_get_brake(pad_get_pad((id as u32) as i32)) as i16);
         let pedal = xi(acc - brk).fmul_m(ONE_OVER_255.get());

@@ -848,7 +848,7 @@ impl AeAmbienceTrackManager {
     /// Status (+8) != 8.
     #[hook(addr = 0x4D6CF0, conv = thiscall, name = "CAEAmbienceTrackManager::IsAmbienceTrackActive", expect = "83 79 08 08 0F 95 C0")]
     pub fn is_ambience_track_active(self) -> u8 {
-        u8::from(rd::<u32>(self.into(), 8) != 8)
+        u8::from(self.ambience_status().read() as u32 != 8)
     }
 
     /// The radio-active byte (+3) >= 0.
@@ -860,8 +860,8 @@ impl AeAmbienceTrackManager {
     /// A status (+8) of 0..3 becomes 4; the bytes +0, +1, +2 are cleared in every case.
     #[hook(addr = 0x4D6CC0, conv = thiscall, name = "CAEAmbienceTrackManager::StopAmbienceTrack", expect = "8B 41 08 33 D2")]
     pub fn stop_ambience_track(self) {
-        if rd::<u32>(self.into(), 8) <= 3 {
-            wr::<u32>(self.into(), 8, 4);
+        if (self.ambience_status().read() as u32) <= 3 {
+            self.ambience_status().write(4);
         }
         self.override_radio().write(false);
         self.last_ambience_overrode_radio().write(false);
@@ -908,7 +908,7 @@ impl AeAmbienceTrackManager {
             self.update_ambience_track_and_volume();
         }
         let hw = audio_hardware();
-        match rd::<u32>(self.into(), 8) {
+        match self.ambience_status().read() as u32 {
             0 => {
                 let offset = if self.start_ambience_at_beginning().read() {
                     0
@@ -927,16 +927,16 @@ impl AeAmbienceTrackManager {
                     }
                 };
                 hw.play_track(rd(self.into(), 0x20), -1i32 as u32, offset as u32, u32::from(self.requested_settings().track_flags().read()), 0, 0);
-                wr::<u32>(self.into(), 8, 1);
+                self.ambience_status().write(1);
             }
             1 => {
                 if play_time == -2 {
-                    wr::<u32>(self.into(), 8, 2);
+                    self.ambience_status().write(2);
                 }
             }
             2 => {
                 self.start_track_playback();
-                wr::<u32>(self.into(), 8, 3);
+                self.ambience_status().write(3);
             }
             3 => {
                 self.check_for_pause();
@@ -952,18 +952,18 @@ impl AeAmbienceTrackManager {
                 }
                 self.volume().write(f32::from_bits(0xC2C8_0000)); // -100.0
                 hw.stop_track();
-                wr::<u32>(self.into(), 8, 7);
+                self.ambience_status().write(7);
             }
             5 => {
                 hw.stop_sound(u32::from(rd::<u16>(self.into(), 4)), 0);
-                wr::<u32>(self.into(), 8, 6);
+                self.ambience_status().write(6);
             }
             6 => {
                 hw.stop_track();
-                wr::<u32>(self.into(), 8, 7);
+                self.ambience_status().write(7);
             }
             7 => match play_time {
-                -6 => wr::<u32>(self.into(), 8, 8),
+                -6 => self.ambience_status().write(8),
                 -7 | -2 => hw.stop_track(),
                 _ => {}
             },

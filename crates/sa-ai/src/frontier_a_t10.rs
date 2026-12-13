@@ -90,7 +90,7 @@ impl TaskInteriorSitAtDesk {
             if are_anims_loaded(2) == 0 {
                 return 0;
             }
-            let prev = rd::<i32>(self.ptr(), 0x18);
+            let prev = self.prev_anim_id().read();
             if prev == -1 {
                 if !self.do_instantly().read() {
                     interior_blend_group(self.ptr(), ped.ptr(), 0x55, 0x148, 4.0, SIT_AT_DESK_FINISH_CB, false);
@@ -173,8 +173,8 @@ impl TaskSimpleHoldEntity {
         }
         self.bone_frame_id().write(bone);
         self.bone_flags().write(bone_flags);
-        wr::<u32>(self.ptr(), 0x20, 0xBF);
-        wr::<u32>(self.ptr(), 0x24, 0);
+        self.anim_id().write(0xbf);
+        self.anim_group_id().write(0);
         self.entity_dropped().write(false);
         self.entity_requires_processing().write(true);
         self.disallow_dropping_on_anim_end().write(false);

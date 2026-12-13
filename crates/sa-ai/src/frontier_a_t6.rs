@@ -400,14 +400,14 @@ impl TaskComplexFallToDeath {
                     }
                 }
                 if fl & 4 == 0 {
-                    let anim = rd::<u32>(self.ptr(), 0x18);
+                    let anim = self.anim_id().read() as u32;
                     if anim != 0xFFFF_FFFF {
                         let a = clump_get_association(ped.rw_object().read(), anim);
                         if !a.is_null() {
                             wr::<u32>(a, 0x1C, 0xC47A_0000);
                         }
                     }
-                    wr::<u32>(self.ptr(), 0x1C, 0x18);
+                    self.anim_id1().write(0x18);
                     anim_blend_animation(ped.rw_object().read(), 0, 0x18, 8.0);
                 }
                 intel_clear_tasks(ped.intelligence().read(), 0, 1);

@@ -272,7 +272,7 @@ impl TaskSimpleCarSlowBeDraggedOut {
     #[hook(addr = 0x64E180, conv = thiscall, name = "CTaskSimpleCarSlowBeDraggedOut::ProcessPed", expect = "51 56 8B F1 8B 46 10",
            route = "L2", hazards = "ax-al-return,heap-writes", recs = "carjack")]
     pub fn process_ped(self, ped: Ped) -> u8 {
-        if rd::<u32>(self.ptr(), 0x10) == 0 {
+        if !self.vehicle().is_some() {
             return 1;
         }
         if self.has_anim_finished().read() {
@@ -301,7 +301,7 @@ impl TaskSimpleCarSlowBeDraggedOut {
             let p = buf(&mut l);
             slow_be_dragged_out_compute_anim_id(self.ptr(), p, p.byte_add(4));
             let time = self.anim().get().current_time().bits().read();
-            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+            let v = GPtr::<u8>::from(self.vehicle().read());
             v_vehicle_process_open_door(v, ped.ptr(), self.door().read() as u32, l[0], l[1], time);
         }
         0
@@ -328,30 +328,30 @@ impl TaskSimpleCarSetPedSlowDraggedOut {
     #[allow(clippy::too_many_lines)]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
         let ped_view = Ped::from(ped);
-        if ped_view.vehicle().bits().read() == 0 || rd::<u32>(self.ptr(), 8) == 0 {
+        if ped_view.vehicle().bits().read() == 0 || !self.vehicle().is_some() {
             return 1;
         }
-        car_enter_exit_compute_door_flag(rd::<GPtr<u8>>(self.ptr(), 8), self.door().read() as u32, 1);
-        let veh = rd::<GPtr<u8>>(self.ptr(), 8);
-        if rd::<GPtr<u8>>(veh, 0x460) == ped {
+        car_enter_exit_compute_door_flag(GPtr::<u8>::from(self.vehicle().read()), self.door().read() as u32, 1);
+        let veh = GPtr::<u8>::from(self.vehicle().read());
+        if GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == ped {
             vehicle_remove_driver(veh, 1);
-            let v = rd::<GPtr<u8>>(self.ptr(), 8);
-            if rd::<u32>(v, 0x4F8) == 5 {
-                wr::<u32>(v, 0x4F8, 1);
+            let v = self.vehicle().get();
+            if v.door_lock().read() as u32 == 5 {
+                v.door_lock().write(1);
             }
-            if ped_view.ped_type().read() as u32 == 6 && vehicle_is_law_enforcement_vehicle(rd::<GPtr<u8>>(self.ptr(), 8)) != 0 {
-                vehicle_change_law_enforcer_state(rd::<GPtr<u8>>(self.ptr(), 8), 0);
+            if ped_view.ped_type().read() as u32 == 6 && vehicle_is_law_enforcement_vehicle(GPtr::<u8>::from(self.vehicle().read())) != 0 {
+                vehicle_change_law_enforcer_state(GPtr::<u8>::from(self.vehicle().read()), 0);
             }
-        } else if rd::<u8>(veh, 0x488) != 0 {
+        } else if Vehicle::from(veh).max_passengers().read() != 0 {
             let mut i = 0u32;
             let mut v = veh;
             loop {
                 if rd::<GPtr<u8>>(v, (0x464 + i * 4) as isize) == ped {
                     vehicle_remove_passenger(v, ped);
                 }
-                v = rd::<GPtr<u8>>(self.ptr(), 8);
+                v = GPtr::<u8>::from(self.vehicle().read());
                 i += 1;
-                if i >= u32::from(rd::<u8>(v, 0x488)) {
+                if i >= u32::from(Vehicle::from(v).max_passengers().read()) {
                     break;
                 }
             }
@@ -382,7 +382,7 @@ impl TaskSimpleCarSetPedSlowDraggedOut {
         let door = self.door().read() as u32;
         let mut door_off = [0u32; 3];
         vehicle_anim_group_compute_anim_door_offsets(
-            anim_group(rd::<GPtr<u8>>(self.ptr(), 8)),
+            anim_group(GPtr::<u8>::from(self.vehicle().read())),
             buf(&mut door_off),
             if door == 8 || door == 9 { 6 } else { 5 },
         );
@@ -412,18 +412,18 @@ impl TaskSimpleCarSetPedSlowDraggedOut {
             ped_view.matrix().get().pos().y().bits().write(pos[1]);
             ped_view.matrix().get().pos().z().bits().write(pos[2]);
         }
-        let veh = rd::<GPtr<u8>>(self.ptr(), 8);
-        let vm = rd::<GPtr<u8>>(veh, 0x14);
+        let veh = self.vehicle().get();
+        let vm = GPtr::<u8>::from(veh.matrix().read());
         let h = if vm.is_null() {
-            x(rd::<f32>(veh, 0x10))
+            x(veh.placement().heading().read())
         } else {
             x(rd::<f32>(vm, 0x10)).fchs().fpatan(x(rd::<f32>(vm, 0x14)))
         };
         ped_view.aiming_rotation().write(f32_of(h));
         ped_view.current_rotation().write(f32_of(h));
         ped_calculate_new_orientation(ped);
-        if car_enter_exit_is_room_for_ped_to_leave_car(rd::<GPtr<u8>>(self.ptr(), 8), (self.door().read() as u32) as i32, buf(&mut offset)) == 0 {
-            ped_position_ped_out_of_collision(ped, self.door().read() as u32, rd::<GPtr<u8>>(self.ptr(), 8), 1);
+        if car_enter_exit_is_room_for_ped_to_leave_car(GPtr::<u8>::from(self.vehicle().read()), (self.door().read() as u32) as i32, buf(&mut offset)) == 0 {
+            ped_position_ped_out_of_collision(ped, self.door().read() as u32, GPtr::<u8>::from(self.vehicle().read()), 1);
         }
         ped_view.ped_flags3().update(|f| f | PedFlags3::HAS_JUST_LEFT_CAR);
         ped_view.ped_state().write(1);
@@ -456,9 +456,9 @@ impl TaskComplexCarSlowBeDraggedOut {
         if self.door().read() as u32 != DOOR_DRIVER {
             return;
         }
-        let d = rd::<GPtr<u8>>(rd::<GPtr<u8>>(self.ptr(), 0xC), 0x460);
+        let d = GPtr::<u8>::from(self.vehicle().get().driver().read());
         let bits = if !d.is_null() && ped_is_player(d) != 0 { 0x48 } else { 0x20 };
-        let v = rd::<GPtr<u8>>(self.ptr(), 0xC);
+        let v = GPtr::<u8>::from(self.vehicle().read());
         wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | bits);
     }
 }
@@ -471,7 +471,7 @@ impl TaskComplexCarSlowBeDraggedOut {
        route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn complex_slow_be_dragged_out_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let task_complex_car_slow_be_dragged_out = TaskComplexCarSlowBeDraggedOut::from(this);
-    let veh = rd::<u32>(this, 0xC);
+    let veh = task_complex_car_slow_be_dragged_out.vehicle().bits().read();
     let door = task_complex_car_slow_be_dragged_out.door().read() as u32;
     let alloc = |size: u32, ctor: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
         let t = task_new(size);

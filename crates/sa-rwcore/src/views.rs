@@ -303,7 +303,7 @@ impl RwCamera {
     }
 
     #[inline(always)]
-    pub fn projection_type(self) -> Field<[u8; 4]> {
+    pub fn projection_type(self) -> Field<i32> {
         self.field(0x14)
     }
 
@@ -714,17 +714,17 @@ impl RxRenderStateVector {
     }
 
     #[inline(always)]
-    pub fn shade_mode(self) -> Field<[u8; 4]> {
+    pub fn shade_mode(self) -> Field<i32> {
         self.field(0x4)
     }
 
     #[inline(always)]
-    pub fn src_blend(self) -> Field<[u8; 4]> {
+    pub fn src_blend(self) -> Field<i32> {
         self.field(0x8)
     }
 
     #[inline(always)]
-    pub fn dest_blend(self) -> Field<[u8; 4]> {
+    pub fn dest_blend(self) -> Field<i32> {
         self.field(0xc)
     }
 
@@ -734,17 +734,17 @@ impl RxRenderStateVector {
     }
 
     #[inline(always)]
-    pub fn address_mode_u(self) -> Field<[u8; 4]> {
+    pub fn address_mode_u(self) -> Field<i32> {
         self.field(0x14)
     }
 
     #[inline(always)]
-    pub fn address_mode_v(self) -> Field<[u8; 4]> {
+    pub fn address_mode_v(self) -> Field<i32> {
         self.field(0x18)
     }
 
     #[inline(always)]
-    pub fn filter_mode(self) -> Field<[u8; 4]> {
+    pub fn filter_mode(self) -> Field<i32> {
         self.field(0x1c)
     }
 
@@ -754,7 +754,7 @@ impl RxRenderStateVector {
     }
 
     #[inline(always)]
-    pub fn fog_type(self) -> Field<[u8; 4]> {
+    pub fn fog_type(self) -> Field<i32> {
         self.field(0x24)
     }
 

@@ -32,6 +32,7 @@ use crate::views::TaskComplexWanderMedic;
 use crate::views::TaskAllocatorAttack;
 use sa_anim::views::AnimFlags;
 use sa_anim::views::AnimBlendAssociation;
+use crate::views::TaskSimpleHoldEntity;
 orig! {
     /// virtual `CEvent::GetEventType()` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -249,7 +250,7 @@ pub fn allocator_attack_allocate_tasks(this: GPtr<u8>, group: GPtr<u8>) {
     task_allocator_attack.next_update_timer().started().write_raw(1);
     let mut a = [0u32; 3];
     let ap: GPtr<u8> = GPtr::from_raw(a.as_mut_ptr()).cast();
-    kill_on_foot_allocator_ctor(ap, rd::<u32>(this, 4), task_allocator_attack.group_target_id().read() as u32);
+    kill_on_foot_allocator_ctor(ap, task_allocator_attack.target().bits().read(), task_allocator_attack.group_target_id().read() as u32);
     kill_on_foot_allocator_allocate_tasks(ap, group);
     kill_on_foot_allocator_dtor(ap);
 }
@@ -621,6 +622,7 @@ orig! {
 #[hook(addr = 0x693440, conv = thiscall, name = "CTaskSimpleHoldEntity::ChoosePutDownHeight", expect = "83 EC 38 56 8B 74 24 40",
        route = "L2", hazards = "heap-writes")]
 pub fn hold_entity_choose_put_down_height(this: GPtr<u8>, ped: Ped) {
+    let task_simple_hold_entity = TaskSimpleHoldEntity::from(this);
     let m = ped.matrix().get();
     let k = rdata::THIRTEEN_TWENTIETHS.get();
     let fx = x(m.forward().x().read()).fmul_m(k).to_f32();
@@ -661,9 +663,9 @@ pub fn hold_entity_choose_put_down_height(this: GPtr<u8>, ped: Ped) {
     } else {
         0x51
     };
-    wr::<u32>(this, 0x24, anim);
+    task_simple_hold_entity.anim_group_id().write(anim as i32);
     if v_task_type(this) == 0x135 {
-        let src = match rd::<u32>(this, 0x24) {
+        let src = match task_simple_hold_entity.anim_group_id().read() as u32 {
             0x53 => 0x870A70,
             0x52 => 0x870A6C,
             _ => 0x870A68,

@@ -36,7 +36,7 @@ impl AnimBlock {
     }
 
     #[inline(always)]
-    pub fn group_id(self) -> Field<[u8; 4]> {
+    pub fn group_id(self) -> Field<i32> {
         self.field(0x1c)
     }
 }
@@ -216,7 +216,7 @@ impl AnimBlendAssocGroup {
     }
 
     #[inline(always)]
-    pub fn group_id(self) -> Field<[u8; 4]> {
+    pub fn group_id(self) -> Field<i32> {
         self.field(0x10)
     }
 }
@@ -810,7 +810,7 @@ sa_core::view!(pub struct IkChain: IkChainLink, size 0x58);
 
 impl IkChain {
     #[inline(always)]
-    pub fn ped(self) -> Field<[u8; 4]> {
+    pub fn ped(self) -> Field<GPtr<u8>> {
         self.field(0x8)
     }
 
@@ -850,7 +850,7 @@ impl IkChain {
     }
 
     #[inline(always)]
-    pub fn target_entity(self) -> Field<[u8; 4]> {
+    pub fn target_entity(self) -> Field<Option<Entity>> {
         self.field(0x30)
     }
 

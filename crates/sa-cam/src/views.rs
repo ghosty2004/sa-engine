@@ -751,7 +751,7 @@ impl IdleCam {
     }
 
     #[inline(always)]
-    pub fn zoom_state(self) -> Field<[u8; 4]> {
+    pub fn zoom_state(self) -> Field<i32> {
         self.field(0x58)
     }
 

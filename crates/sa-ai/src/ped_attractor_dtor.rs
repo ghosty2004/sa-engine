@@ -26,7 +26,7 @@ impl PedAttractor {
            note = "EAX on return is the last freed pointer or residue (callers ignore it)")]
     pub fn destructor(self) {
         self.vtable().write(0x86C538);
-        let e = rd::<GPtr<u8>>(self.ptr(), 8);
+        let e = GPtr::<u8>::from(self.entity().read());
         if !e.is_null() {
             entity_clean_up_old_reference(e.into(), self.ptr().byte_add(8));
         }

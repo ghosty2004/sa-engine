@@ -119,7 +119,7 @@ impl WeaponInfo {
     }
 
     #[inline(always)]
-    pub fn anim_group(self) -> Field<[u8; 4]> {
+    pub fn anim_group(self) -> Field<i32> {
         self.field(0x1c)
     }
 

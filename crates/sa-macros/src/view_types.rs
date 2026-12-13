@@ -360,6 +360,7 @@ pub const VIEW_TYPES: &[&str] = &[
     "RenderListEntry",
     "RepeatSector",
     "Rgba",
+    "RideAnimData",
     "Rope",
     "RpAtomic",
     "RpCameraWorldExt",

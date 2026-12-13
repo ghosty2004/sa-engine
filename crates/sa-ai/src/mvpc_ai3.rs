@@ -137,8 +137,8 @@ impl TaskSimpleRunAnim {
         }
         let s18 = self.blend_delta().read().to_bits();
         let bit = (self.flags().read().bits() & 4) >> 2;
-        let s14 = rd::<u32>(self.ptr(), 0x14);
-        let s10 = rd::<u32>(self.ptr(), 0x10);
+        let s14 = self.anim_id().read() as u32;
+        let s10 = self.anim_group().read() as u32;
         task_simple_ctor(t);
         let c = rd::<u8>(t, 0xC);
         wr::<u32>(t, 0x14, s14);

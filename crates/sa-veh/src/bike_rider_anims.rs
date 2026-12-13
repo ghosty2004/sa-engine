@@ -38,6 +38,7 @@ use sa_core::timer::TIME_STEP;
 use sa_core::timer::TIME_MS;
 use sa_world::views::PedFlags2;
 use sa_world::views::Ped;
+use crate::views::RideAnimData;
 
 fn z0() -> X87 {
     X87::zero()
@@ -163,6 +164,7 @@ pub fn bike_process_rider_anims(
     handling: GPtr<u8>,
     _a5: i32,
 ) {
+    let ride_anim_data = RideAnimData::from(ride);
     let ped = Ped::from(rider);
     let vehicle = Vehicle::from(veh);
     let is_player = ped_is_player(rider) != 0;
@@ -181,7 +183,7 @@ pub fn bike_process_rider_anims(
         _ => {}
     }
     let clump = || ped.rw_object().read();
-    let group = || rd::<u32>(ride, 0);
+    let group = || ride_anim_data.anim_group().read() as u32;
     let mut blend = 1.0f32;
     let mut control = 0.0f32;
     let a_c4 = clump_get_association(clump(), 0xC4);
@@ -282,7 +284,7 @@ pub fn bike_process_rider_anims(
     }
     let p = pow(0.86, TIME_STEP.get());
     let lean = X87::one().fsub(p).fmul_m(target).fadd(p.fmul_m(rf(ride, 0x14)));
-    wr::<f32>(ride, 0x14, lean.to_f32());
+    ride_anim_data.anim_lean_left().write(lean.to_f32());
 
     if !is_player || !GPtr::<u8>::from(vehicle.passengers().at(0).read()).is_null() {
         control = 0.0;
@@ -370,7 +372,7 @@ pub fn bike_process_rider_anims(
                 .to_f32(),
         );
     } else {
-        wr::<u32>(ride, 0x18, 0);
+        ride_anim_data.anim_lean_fwd().write(0.0);
     }
 
     let (r14, r18) = (rf(ride, 0x14), rf(ride, 0x18));

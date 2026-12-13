@@ -325,11 +325,11 @@ impl AeAmbienceTrackManager {
         }
         if track >= 0 {
             // a track (0x4D7250)
-            let status = rd::<i32>(self.into(), 8);
+            let status = self.ambience_status().read();
             if track == self.special_mission_ambience_track_id().read() {
                 if status == 8 {
                     self.requested_settings().track_id().write(track);
-                    wr::<i32>(self.into(), 8, 0);
+                    self.ambience_status().write(0);
                     self.volume().write(-2.0);
                     self.freq_factor().write(1.0);
                 } else if self.requested_settings().track_id().read() != track {
@@ -339,7 +339,7 @@ impl AeAmbienceTrackManager {
             }
             if status == 8 {
                 self.requested_settings().track_id().write(track);
-                wr::<i32>(self.into(), 8, 0);
+                self.ambience_status().write(0);
                 self.volume().write(-34.0);
                 self.freq_factor().write(1.0);
                 return;
@@ -378,12 +378,12 @@ impl AeAmbienceTrackManager {
             freq_target = 0.0625;
             true
         };
-        let status = rd::<i32>(self.into(), 8);
+        let status = self.ambience_status().read();
         if water {
             // 0x4D7370
             if status == 8 {
                 self.requested_settings().track_id().write(0xAE);
-                wr::<i32>(self.into(), 8, 0);
+                self.ambience_status().write(0);
                 self.volume().write(-34.0);
                 let shallow = x(g::<f32>(WEATHER_UNDER_WATERNESS).read()).fcom(x(0.5)).c0();
                 self.freq_factor().write(if shallow { 1.0 } else { 0.0625 });
@@ -397,8 +397,8 @@ impl AeAmbienceTrackManager {
         }
         // 0x4D7494
         if la_riots_active_here() != 0 && g::<i32>(GAME_CURR_AREA).read() == 0 {
-            if rd::<i32>(self.into(), 8) == 8 {
-                wr::<i32>(self.into(), 8, 0);
+            if self.ambience_status().read() == 8 {
+                self.ambience_status().write(0);
                 self.requested_settings().track_id().write(0xA6);
                 self.volume().write(-34.0);
                 self.freq_factor().write(1.0);
@@ -415,7 +415,7 @@ impl AeAmbienceTrackManager {
             }
             return;
         }
-        if rd::<i32>(self.into(), 8) == 8 {
+        if self.ambience_status().read() == 8 {
             return;
         }
         if self.requested_settings().track_id().read() == 0xAE {

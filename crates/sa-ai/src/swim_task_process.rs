@@ -210,7 +210,7 @@ impl TaskSimpleSwim {
         let ended = !x(self.swim_stop_time().read()).fcom(x(k(0x8D2FC0))).test_any(0x41);
         let fl = ped.ped_flags().read().bits();
         if ended || fl & 0x100 != 0 {
-            let anim = rd::<u32>(self.ptr(), 0xC);
+            let anim = self.anim_id().read() as u32;
             let a = if anim == 0xBF { GPtr::NULL } else { clump_get_association(ped.rw_object().read(), anim) };
             ped.swimming_move_state().write(1);
             ped.move_state().write(1);
@@ -221,7 +221,7 @@ impl TaskSimpleSwim {
                 } else {
                     wr::<u32>(a, 0x1C, 0xC080_0000);
                 }
-                let anim = rd::<u32>(self.ptr(), 0xC);
+                let anim = self.anim_id().read() as u32;
                 if anim == 0x137 {
                     ped.swimming_move_state().write(4);
                     ped.move_state().write(4);
@@ -675,7 +675,7 @@ impl TaskSimpleSwim {
         let total = |a: GPtr<u8>| rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10);
         match self.swim_state().read() as i16 {
             5 => {
-                let anim = rd::<u32>(self.ptr(), 0xC);
+                let anim = self.anim_id().read() as u32;
                 if anim == 0x13C {
                     let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x13C);
                     if a.is_null() {
@@ -685,7 +685,7 @@ impl TaskSimpleSwim {
                         if !x(total(a)).fmul_m(k(0x8708BC)).fcom(t).test_parity(0x41) {
                             let n = anim_blend_animation(GPtr::from_addr(clump() as usize), 0, 0x80, f32::from_bits(0x4100_0000));
                             wr::<u8>(n, 0x2E, rd::<u8>(n, 0x2E) | 8);
-                            wr::<u32>(self.ptr(), 0xC, 0x80);
+                            self.anim_id().write(0x80);
                         }
                     }
                 } else if anim == 0x80 {
@@ -703,7 +703,7 @@ impl TaskSimpleSwim {
                     }
                 } else {
                     anim_blend_animation(GPtr::from_addr(clump() as usize), 0x47, 0x13C, f32::from_bits(0x4100_0000));
-                    wr::<u32>(self.ptr(), 0xC, 0x13C);
+                    self.anim_id().write(0x13c);
                     ped.move_speed().z().write(f32_of(x(k(0x8708B8)).fdiv_m(ped.mass().read())));
                     let e = climb_test_for_climb(ped.into(), self.ptr().byte_add(0x3C), self.ptr().byte_add(0x48), self.ptr().byte_add(0x4C), 1);
                     self.entity().write(e.into());
@@ -713,9 +713,9 @@ impl TaskSimpleSwim {
                 }
             }
             3 => {
-                if rd::<u32>(self.ptr(), 0xC) != 0x139 {
+                if self.anim_id().read() as u32 != 0x139 {
                     anim_blend_animation(GPtr::from_addr(clump() as usize), 0x47, 0x139, f32::from_bits(0x4100_0000));
-                    wr::<u32>(self.ptr(), 0xC, 0x139);
+                    self.anim_id().write(0x139);
                 } else {
                     let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x139);
                     if a.is_null() {
@@ -727,9 +727,9 @@ impl TaskSimpleSwim {
             }
             4 => self.swim_anims_under_water(ped),
             1 => {
-                if rd::<u32>(self.ptr(), 0xC) != 0x137 {
+                if self.anim_id().read() as u32 != 0x137 {
                     anim_blend_animation(GPtr::from_addr(clump() as usize), 0x47, 0x137, f32::from_bits(0x4000_0000));
-                    wr::<u32>(self.ptr(), 0xC, 0x137);
+                    self.anim_id().write(0x137);
                 } else {
                     let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x137);
                     if a.is_null() {
@@ -744,9 +744,9 @@ impl TaskSimpleSwim {
                 }
             }
             2 => {
-                if rd::<u32>(self.ptr(), 0xC) != 0x138 {
+                if self.anim_id().read() as u32 != 0x138 {
                     anim_blend_animation(GPtr::from_addr(clump() as usize), 0x47, 0x138, f32::from_bits(0x4000_0000));
-                    wr::<u32>(self.ptr(), 0xC, 0x138);
+                    self.anim_id().write(0x138);
                 } else {
                     let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x138);
                     if a.is_null() {
@@ -760,7 +760,7 @@ impl TaskSimpleSwim {
                     }
                 }
             }
-            0 if rd::<u32>(self.ptr(), 0xC) != 0xE => {
+            0 if self.anim_id().read() as u32 != 0xE => {
                 for (id, d) in [
                     (0x137, 0xBF80_0000u32),
                     (0x138, 0xBF80_0000),
@@ -775,7 +775,7 @@ impl TaskSimpleSwim {
                         wr::<u32>(a, 0x1C, d);
                     }
                 }
-                wr::<u32>(self.ptr(), 0xC, 0xE);
+                self.anim_id().write(0xe);
             }
             _ => {}
         }
@@ -793,16 +793,16 @@ impl TaskSimpleSwim {
     fn swim_anims_under_water(self, ped: Ped) {
         let clump = || ped.rw_object().bits().read();
         let total = |a: GPtr<u8>| rd::<f32>(rd::<GPtr<u8>>(a, 0x14), 0x10);
-        let anim = rd::<u32>(self.ptr(), 0xC);
+        let anim = self.anim_id().read() as u32;
         let sprint = (anim == 0x13A || anim == 0x13B)
             && x(self.state_changer().read()).fcom(x(rdata::ZERO.get())).test_parity(0x05);
         if !sprint {
             let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x13A);
             if a.is_null() {
                 anim_blend_animation(GPtr::from_addr(clump() as usize), 0x47, 0x13A, f32::from_bits(0x447A_0000));
-                let cur = rd::<u32>(self.ptr(), 0xC);
+                let cur = self.anim_id().read() as u32;
                 self.state_changer().write(f32::from_bits(if cur == 0xE || cur == 0xBF { 0xC000_0000 } else { 0xBF80_0000 }));
-                wr::<u32>(self.ptr(), 0xC, 0x13A);
+                self.anim_id().write(0x13a);
                 return;
             }
             if x(self.state_changer().read()).fcom(x(rdata::ZERO.get())).test_parity(0x05)
@@ -835,13 +835,13 @@ impl TaskSimpleSwim {
                 let r = X87::from_f64_exact(player_get_button_sprint_results(ped.into(), 3));
                 wr::<f32>(a, 0x24, f32_of(X87::from_f64_exact(max_f(f32::from_bits(0x3F33_3333), f32::from_bits(bits(r))).to_f64())));
             }
-            wr::<u32>(self.ptr(), 0xC, 0x13A);
+            self.anim_id().write(0x13a);
         } else {
             let a = clump_get_association(GPtr::from_addr(clump() as usize), 0x13B);
             if faded(a) {
                 anim_blend_animation(GPtr::from_addr(clump() as usize), 0x47, 0x13B, f32::from_bits(0x4080_0000));
             }
-            wr::<u32>(self.ptr(), 0xC, 0x13B);
+            self.anim_id().write(0x13b);
         }
     }
 

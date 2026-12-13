@@ -34,7 +34,7 @@ impl TaskSimpleCarWaitToSlowDown {
         task_simple_ctor(self.ptr());
         self.vtable().write(0x86_ED98);
         self.target_vehicle().write(veh.into());
-        wr::<u32>(self.ptr(), 0x10, slow_type);
+        self.slow_type().write(slow_type as i32);
         if !veh.is_null() {
             entity_register_reference(veh.into(), self.target_vehicle().ptr());
         }
@@ -64,7 +64,7 @@ impl TaskSimpleCarWaitToSlowDown {
         if t.is_null() {
             return t;
         }
-        TaskSimpleCarWaitToSlowDown::from(t).constructor_port(self.target_vehicle().get().ptr(), rd::<u32>(self.ptr(), 0x10))
+        TaskSimpleCarWaitToSlowDown::from(t).constructor_port(self.target_vehicle().get().ptr(), self.slow_type().read() as u32)
     }
 
     /// `CTaskSimpleCarWaitToSlowDown::~CTaskSimpleCarWaitToSlowDown()` (0x646A00, SEH frame, no `delete`): vtable
@@ -99,7 +99,7 @@ impl TaskSimpleCarWaitToSlowDown {
         if prio == 1 && !ev.is_null() && event_get_type(ev) == 9 && rd::<u8>(ev, 0x40) != 0 && rd::<u8>(ev, 0xC) != 0 {
             return 1;
         }
-        wr::<u32>(self.ptr(), 0x10, 2);
+        self.slow_type().write(2);
         0
     }
 

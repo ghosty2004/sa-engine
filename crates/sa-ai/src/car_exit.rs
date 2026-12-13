@@ -244,11 +244,11 @@ impl TaskSimpleCarJumpOut {
         let src = ent_pos(ped.ptr());
         let mut pos = [rd::<u32>(src, 0), rd::<u32>(src, 4), rd::<u32>(src, 8)];
         let pp = buf(&mut pos);
-        g::<u32>(0xB7CD68).write(rd::<u32>(self.ptr(), 0x10));
+        g::<u32>(0xB7CD68).write(self.veh().bits().read());
         ped_placement_find_z_coor_for_ped(pp.cast::<f32>());
         g::<u32>(0xB7CD68).write(0);
-        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-        let rate = if rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2 {
+        let v = self.veh().get();
+        let rate = if v.kind().raw().read() == 9 || v.sub_kind().raw().read() == 2 {
             0x3E8A_3D71u32
         } else {
             0x3D8F_5C29
@@ -284,8 +284,8 @@ impl TaskSimpleCarJumpOut {
             2 | 3 => wr::<u32>(anim, 0, 0x180),
             _ => {}
         }
-        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-        let grp = u32::from(rd::<u8>(rd::<GPtr<u8>>(v, 0x384), 0xDE));
+        let v = self.veh().get();
+        let grp = u32::from(rd::<u8>(v.handling_data().read(), 0xDE));
         let r = vehicle_anim_group_get_group(
             GPtr::from_addr((grp * 0x94).wrapping_add(0xC1CDC0) as usize),
             rd::<u32>(anim, 0) as i32,
@@ -317,7 +317,7 @@ impl TaskSimpleCarWaitToSlowDown {
     #[hook(addr = 0x646AD0, conv = thiscall, name = "CTaskSimpleCarWaitToSlowDown::ProcessPed", expect = "56 8B F1 8B 46 08")]
     pub fn process_ped(self, ped: GPtr<u8>) -> u8 {
         let v = self.target_vehicle().get().ptr();
-        if v.is_null() || rd::<i32>(self.ptr(), 0x10) == 2 {
+        if v.is_null() || self.slow_type().read() == 2 {
             return 1;
         }
         let d = GPtr::<u8>::from(Vehicle::from(v).driver().read());
@@ -328,7 +328,7 @@ impl TaskSimpleCarWaitToSlowDown {
                 self.target_vehicle().get().auto_pilot().car_mission().write(0);
             }
         }
-        match rd::<i32>(self.ptr(), 0x10) {
+        match self.slow_type().read() {
             0 => {
                 if v_vehicle_can_ped_step_out_car(self.target_vehicle().get().ptr(), 0) != 0 {
                     return 1;
@@ -473,7 +473,7 @@ impl TaskSimpleCarJumpOut {
         if self.finished_anim().read() {
             return 1;
         }
-        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        let v = GPtr::<u8>::from(self.veh().read());
         if v.is_null() {
             return 1;
         }
@@ -482,9 +482,9 @@ impl TaskSimpleCarJumpOut {
             // no anim jumps straight into the factor update (0x64DD9C `je 0x64DDDA`)
             let apply = a.is_null() || {
                 let t = x(AnimBlendAssociation::from(a).current_time().read());
-                let bike = rd::<i32>(v, 0x590) == 9 || rd::<i32>(v, 0x594) == 2;
+                let bike = Vehicle::from(v).kind().raw().read() == 9 || Vehicle::from(v).sub_kind().raw().read() == 2;
                 (t.fcom(x(g::<f32>(0x86F0E8).read())) == Cmp::Less && bike)
-                    || (t.fcom(x(g::<f32>(0x8631D0).read())) == Cmp::Less && rd::<i32>(v, 0x590) == 0)
+                    || (t.fcom(x(g::<f32>(0x8631D0).read())) == Cmp::Less && Vehicle::from(v).kind().raw().read() == 0)
             };
             if apply {
                 let ts = TIME_STEP.get();
@@ -496,8 +496,8 @@ impl TaskSimpleCarJumpOut {
             }
         }
         if !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
-            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-            if !v.is_null() && rd::<i32>(v, 0x590) == 0 {
+            let v = GPtr::<u8>::from(self.veh().read());
+            if !v.is_null() && Vehicle::from(v).kind().raw().read() == 0 {
                 ped_view.ped_ik().flags().update(|f| f | PedIkFlags::SLOPE_PITCH);
                 ped_view.ped_flags3().update(|f| f | PedFlags3::FALLEN_DOWN);
             }
@@ -508,11 +508,11 @@ impl TaskSimpleCarJumpOut {
             car_jump_out_start_anim_orig(self.ptr(), ped);
             return 0;
         }
-        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-        let ty = rd::<i32>(v, 0x590);
-        let c = if ty == 9 || rd::<i32>(v, 0x594) == 2 {
+        let v = GPtr::<u8>::from(self.veh().read());
+        let ty = Vehicle::from(v).kind().raw().read();
+        let c = if ty == 9 || Vehicle::from(v).sub_kind().raw().read() == 2 {
             0x858F9C
-        } else if rd::<i32>(v, 0x594) == 4 {
+        } else if Vehicle::from(v).sub_kind().raw().read() == 4 {
             0x86EC48
         } else {
             0x858CA8
@@ -525,8 +525,8 @@ impl TaskSimpleCarJumpOut {
             wr::<u8>(sp, 0x15, self.num_getting_in_to_clear().read());
             car_set_ped_out_process_ped_orig(sp, ped);
             car_enter_exit_remove_car_sit_anim(ped);
-            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-            let upz = x(rd::<f32>(rd::<GPtr<u8>>(v, 0x14), 0x28));
+            let v = GPtr::<u8>::from(self.veh().read());
+            let upz = x(rd::<f32>(GPtr::<u8>::from(Vehicle::from(v).matrix().read()), 0x28));
             let h = if upz.fcom(x(rdata::ZERO.get())) == Cmp::Less {
                 let s = X87::from_f64_exact(placeable_get_heading(v)).fadd_m(rdata::PI.get());
                 X87::from_f64_exact(general_limit_radian_angle(f32::from_bits(f32_of(s).to_bits())))
@@ -537,15 +537,15 @@ impl TaskSimpleCarJumpOut {
             let h = ped_view.aiming_rotation().read();
             ped_view.current_rotation().write(h);
             placeable_set_heading(ped, f32::from_bits(h.to_bits()));
-            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+            let v = GPtr::<u8>::from(self.veh().read());
             for i in 0..3 {
                 wr::<u32>(ped, 0x44 + i * 4, rd::<u32>(v, 0x44 + i * 4));
             }
-            ped_view.entity_ignored_collision().bits().write(rd::<u32>(self.ptr(), 0x10));
+            ped_view.entity_ignored_collision().bits().write(self.veh().bits().read());
             ped_view.ped_flags2().update(|f| f | PedFlags2::KNOCKED_OFF_BIKE);
-            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-            if rd::<i32>(v, 0x590) == 0 {
-                let dm = || rd::<GPtr<u8>>(self.ptr(), 0x10).byte_add(0x5A0);
+            let v = self.veh().get();
+            if v.kind().raw().read() == 0 {
+                let dm = || GPtr::<u8>::from(self.veh().read()).byte_add(0x5A0);
                 let door = self.door().read();
                 if damage_manager_get_door_status(dm(), door) == 0
                     || damage_manager_get_door_status(dm(), self.door().read()) == 2
@@ -565,7 +565,7 @@ impl TaskSimpleCarJumpOut {
         let p = buf(&mut l);
         car_jump_out_compute_anim_id_orig(self.ptr(), p, p.byte_add(4));
         let time = self.anim().get().current_time().bits().read();
-        let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
+        let v = GPtr::<u8>::from(self.veh().read());
         v_vehicle_process_open_door(
             v,
             ped,

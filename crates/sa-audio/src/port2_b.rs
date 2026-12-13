@@ -983,7 +983,7 @@ impl AePedlessSpeechAudioEntity {
     #[hook(addr = 0x4E6380, conv = thiscall, name = "CAEPedlessSpeechAudioEntity::PlayLoadedSound", expect = "83 EC 0C 53 55 56",
            route = "L2", hazards = "heap-writes")]
     pub fn play_loaded_sound(self) {
-        let ent = rd::<u32>(self.into(), 0x114);
+        let ent = self.attached_to().bits().read();
         if ent == 0 {
             self.stop_current_speech_port();
             return;
@@ -3426,7 +3426,7 @@ impl AePedlessSpeechAudioEntity {
             wr::<u16>(slot, 0, 5);
             let s = AeSound::from(g::<u8>(sound as usize));
             if !self.is_frontend().read() && (s.event().read() as u32) == 0x34 {
-                let ent = rd::<u32>(self.into(), 0x114);
+                let ent = self.attached_to().bits().read();
                 if ent != 0 {
                     let p = entity_pos(g(ent as usize));
                     sound_set_position(s.ptr().addr() as u32, p[0], p[1], p[2]);

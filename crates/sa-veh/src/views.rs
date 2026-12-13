@@ -1401,7 +1401,7 @@ impl QuadBike {
     }
 
     #[inline(always)]
-    pub fn ride_anim_data(self) -> Field<[u8; 28]> {
+    pub fn ride_anim_data(self) -> RideAnimData {
         self.field(0x98c)
     }
 
@@ -1443,6 +1443,45 @@ impl Trailer {
     #[inline(always)]
     pub fn trailer_towed_ratio2(self) -> Field<f32> {
         self.field(0x9f0)
+    }
+}
+
+sa_core::view!(pub struct RideAnimData, size 0x1c);
+
+impl RideAnimData {
+    #[inline(always)]
+    pub fn anim_group(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bar_steer_angle(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn lean_angle(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn desired_lean_angle(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn lean_fwd(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_lean_left(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn anim_lean_fwd(self) -> Field<f32> {
+        self.field(0x18)
     }
 }
 
@@ -1506,7 +1545,7 @@ impl Bike {
     }
 
     #[inline(always)]
-    pub fn ride_anim_data(self) -> Field<[u8; 28]> {
+    pub fn ride_anim_data(self) -> RideAnimData {
         self.field(0x640)
     }
 
@@ -1691,7 +1730,7 @@ impl Bike {
     }
 
     #[inline(always)]
-    pub fn wheel_states(self) -> Array<Field<[u8; 4]>, 2> {
+    pub fn wheel_states(self) -> Array<Field<i32>, 2> {
         self.field(0x80c)
     }
 

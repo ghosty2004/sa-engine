@@ -696,12 +696,12 @@ impl TaskComplexShuffleSeats {
                     _ => {}
                 }
                 let door = self.target_door().read();
-                let veh = rd::<GPtr<u8>>(self.ptr(), 0xC);
+                let veh = GPtr::<u8>::from(self.veh().read());
                 if door == 10 {
-                    if rd::<u32>(veh, 0x460) == 0 { TaskComplexWaitForBackup::from(self.ptr()).create_sub_task_port(0x32C, ped.into()) } else { TaskComplexWaitForBackup::from(self.ptr()).create_sub_task_port(0x516, ped.into()) }
+                    if Vehicle::from(veh).driver().bits().read() == 0 { TaskComplexWaitForBackup::from(self.ptr()).create_sub_task_port(0x32C, ped.into()) } else { TaskComplexWaitForBackup::from(self.ptr()).create_sub_task_port(0x516, ped.into()) }
                 } else {
                     let i = car_enter_exit_compute_passenger_index_from_car_door(veh, door);
-                    let seat = rd::<u32>(rd::<GPtr<u8>>(self.ptr(), 0xC), 0x464 + i as isize * 4);
+                    let seat = rd::<u32>(GPtr::<u8>::from(self.veh().read()), 0x464 + i as isize * 4);
                     if seat != 0 { TaskComplexWaitForBackup::from(self.ptr()).create_sub_task_port(0x516, ped.into()) } else { TaskComplexWaitForBackup::from(self.ptr()).create_sub_task_port(0x32B, ped.into()) }
                 }
             }
@@ -936,7 +936,7 @@ impl TaskComplexUsePairedAttractor {
         match crate::common::task_get_type(self.sub_task().get().ptr()) {
             0xF9 => {
                 self.solo_progress().write(((self.solo_progress().read() as u32).wrapping_add(1)) as i32);
-                if rd::<u32>(self.ptr(), 0x10) != 0 {
+                if self.partner().is_some() {
                     return self.new_sub_task(0xF8, ped);
                 }
                 let i = scripted_2d_effects_get_index(self.attractor().get().fx().read());
@@ -947,7 +947,7 @@ impl TaskComplexUsePairedAttractor {
                 }
             }
             0xF8 => {
-                if rd::<u32>(self.ptr(), 0x10) == 0 { self.new_sub_task(0xF9, ped) } else { self.new_sub_task(0xF7, ped) }
+                if !self.partner().is_some() { self.new_sub_task(0xF9, ped) } else { self.new_sub_task(0xF7, ped) }
             }
             0xF7 => {
                 let flag = self.is_leader().read();
@@ -963,10 +963,10 @@ impl TaskComplexUsePairedAttractor {
                     1 => self.new_sub_task(0xF9, ped),
                     _ => GPtr::NULL,
                 };
-                let partner = rd::<GPtr<u8>>(self.ptr(), 0x10);
+                let partner = GPtr::<u8>::from(self.partner().read());
                 if !partner.is_null() {
                     entity_clean_up_old_reference(partner.into(), self.partner().ptr());
-                    wr::<u32>(self.ptr(), 0x10, 0);
+                    self.partner().clear();
                 }
                 self.is_leader().write(false);
                 self.current_fx_pair().write(GPtr::NULL);

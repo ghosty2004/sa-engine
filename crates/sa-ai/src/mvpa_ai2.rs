@@ -376,10 +376,10 @@ impl TaskSimpleRunAnim {
     pub fn constructor(self, group: u32, anim: u32, delta: u32, hold: u8) -> GPtr<u8> {
         task_simple_ctor(self.into());
         self.flags().write(TaskSimpleAnimFlags::from_bits_retain(((hold & 1) << 2) | (self.flags().read().bits() & 0xF8)));
-        wr::<u32>(self.ptr(), 0x14, anim);
+        self.anim_id().write(anim as i32);
         self.anim().clear();
         self.vtable().write(0x86D528);
-        wr::<u32>(self.ptr(), 0x10, group);
+        self.anim_group().write(group as i32);
         self.blend_delta().write(f32::from_bits(delta));
         self.task_type().write(0x190);
         self.into()
@@ -393,8 +393,8 @@ impl TaskSimpleRunAnim {
     pub fn constructor_2(self, group: u32, anim: u32, delta: u32, ty: u32, _name: u32, hold: u8) -> GPtr<u8> {
         task_simple_ctor(self.into());
         self.flags().write(TaskSimpleAnimFlags::from_bits_retain(((hold & 1) << 2) | (self.flags().read().bits() & 0xF8)));
-        wr::<u32>(self.ptr(), 0x10, group);
-        wr::<u32>(self.ptr(), 0x14, anim);
+        self.anim_group().write(group as i32);
+        self.anim_id().write(anim as i32);
         self.anim().clear();
         self.vtable().write(0x86D528);
         self.blend_delta().write(f32::from_bits(delta));
@@ -435,7 +435,7 @@ impl TaskSimpleRunAnim {
     #[hook(addr = 0x61A950, conv = thiscall, name = "CTaskSimpleRunAnim::StartAnim", expect = "56 8B F1 8B 46 18",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn start_anim(self, ped: Ped) {
-        let a = blend_animation(ped.rw_object().read(), rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0x14), self.blend_delta().read());
+        let a = blend_animation(ped.rw_object().read(), self.anim_group().read() as u32, self.anim_id().read() as u32, self.blend_delta().read());
         wr(self.into(), 8, a);
         assoc_set_finish_callback(a, FINISH_RUN_ANIM_CB, self.ptr().addr() as u32);
     }

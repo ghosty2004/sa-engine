@@ -51,9 +51,9 @@ impl Bike {
         if rd::<u32>(mip, 0x3C) == 9 {
             let idx = mi_get_anim_file_index(mip);
             let v = g::<i32>((idx << 5).wrapping_add(0xB5_D4BC) as u32 as usize).read();
-            wr::<i32>(self.ptr(), 0x640, v);
+            self.ride_anim_data().anim_group().write(v);
             if !(2..=6).contains(&v) {
-                wr::<u32>(self.ptr(), 0x640, 2);
+                self.ride_anim_data().anim_group().write(2);
             }
         }
         self.sub_kind().write(VehicleKind::from_raw(9_i32));

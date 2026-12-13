@@ -177,7 +177,7 @@ impl TaskAllocatorKillThreatsBasic {
         group_intel_flush_tasks(intel, intel.byte_add(0xAC), GPtr::NULL);
         let ours = GPtr::<u8>::from(ped_group_intelligence.ped_group().read());
         let members = ours.byte_add(8);
-        let threat = rd::<u32>(self.ptr(), 4);
+        let threat = self.threat().bits().read();
         if threat == 0 {
             return;
         }
@@ -222,7 +222,7 @@ impl TaskAllocatorKillThreatsBasic {
                 let t = if t.is_null() {
                     GPtr::NULL
                 } else {
-                    kill_ped_on_foot_ctor(t, rd::<GPtr<u8>>(self.ptr(), 4), -1, 0, 0, 0, 1)
+                    kill_ped_on_foot_ctor(t, GPtr::<u8>::from(self.threat().read()), -1, 0, 0, 0, 1)
                 };
                 sequence_add_task(sp, t);
                 let t = task_new(0x34);

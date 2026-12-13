@@ -38,6 +38,7 @@ use crate::bindings::set_task_for_ped as set_task_for_ped_o;
 use sa_core::bindings::matrix_assign;
 use sa_world::bindings::stand_still_ctor;
 use crate::views::PedShelterAttractor;
+use sa_core::views::Entity;
 orig! {
     /// CRT `sprintf(buf, fmt)` (0x821BB5; the script name is the format)
     fn crt_sprintf(buf: GPtr<u8>, fmt: GPtr<u8>) -> i32 = cdecl 0x821BB5 => unported;
@@ -118,7 +119,7 @@ pub fn ped_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_s
     let ped_shelter_attractor = PedShelterAttractor::from(this);
     ped_shelter_attractor.vtable().write(0x86C538);
     ped_shelter_attractor.fx().write(fx);
-    wr::<GPtr<u8>>(this, 8, entity);
+    ped_shelter_attractor.entity().set_raw(entity);
     for off in [0x10, 0x14, 0x18, 0x20, 0x24, 0x28, 0x30, 0x34, 0x38] {
         wr::<u32>(this, off, 0);
     }
@@ -135,15 +136,15 @@ pub fn ped_attractor_ctor(this: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_s
         entity_register_reference(entity.into(), this.byte_add(8));
     }
     let mut mat = [0u32; 0x48 / 4];
-    let e = rd::<GPtr<u8>>(this, 8);
+    let e = GPtr::<u8>::from(ped_shelter_attractor.entity().read());
     if e.is_null() {
         matrix_set_scale(pa(&mut mat), f32::from_bits(1.0f32.to_bits()));
     } else {
-        if rd::<u32>(e, 0x14) == 0 {
+        if Entity::from(e).matrix().bits().read() == 0 {
             placeable_allocate_matrix(e.into());
-            simple_transform_update_matrix(e.byte_add(4), rd::<GPtr<u8>>(e, 0x14));
+            simple_transform_update_matrix(e.byte_add(4), GPtr::<u8>::from(Entity::from(e).matrix().read()));
         }
-        matrix_assign(pa(&mut mat), rd::<GPtr<u8>>(e, 0x14));
+        matrix_assign(pa(&mut mat), GPtr::<u8>::from(Entity::from(e).matrix().read()));
     }
     vector_from_multiply(this.byte_add(0x5C), pa(&mut mat), fx);
     for (src, dst) in [(0x10, 0x68), (0x1C, 0x74)] {

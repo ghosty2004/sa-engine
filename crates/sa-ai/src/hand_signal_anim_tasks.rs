@@ -95,7 +95,7 @@ impl TaskComplexPlayHandSignalAnim {
                     GPtr::NULL
                 } else {
                     let fat = (((self.flags_14().byte(0).read() << 4) as i8) >> 7) as u8 as u32;
-                    play_hand_signal_anim_ctor(t, rd::<u32>(self.ptr(), 0xC), self.anim_blen_delta().read().to_bits(), fat, 0)
+                    play_hand_signal_anim_ctor(t, self.animation_id().read() as u32, self.anim_blen_delta().read().to_bits(), fat, 0)
                 };
                 sequence_add_task(seq, anim);
                 seq
@@ -205,7 +205,7 @@ impl TaskSimplePlayHandSignalAnim {
             return false;
         }
         world_add(o);
-        let a = anim_get_anim_association(group as i32, rd::<u32>(self.ptr(), 0x10) as i32);
+        let a = anim_get_anim_association(group as i32, self.player_idles_anim_block_id().read() as u32 as i32);
         anim_add_animation(rd::<u32>(rd::<GPtr<u8>>(self.ptr(), slot), 0x18), rd::<u32>(a, 0x10), 0);
         let n = g::<u16>(NO_TEMP_OBJECTS);
         n.write(n.read().wrapping_add(1));
@@ -237,7 +237,7 @@ impl TaskSimplePlayHandSignalAnim {
         let a = anim_blend_animation(ped.rw_object().read(), group, anim as u32, self.anim_blen_delta().read());
         self.anim().write(a.into());
         anim_set_finish_callback(a, FINISH_RUN_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
-        if rd::<i32>(self.ptr(), 0x10) == -1 {
+        if self.player_idles_anim_block_id().read() == -1 {
             return;
         }
         let fat = self.do_use_fat_hands().read_raw() != 0;
@@ -246,7 +246,7 @@ impl TaskSimplePlayHandSignalAnim {
             return;
         }
         self.hand_object(ped, if fat { 0x18C } else { 0x18A }, 1, 0x4F, 0x1C);
-        if rd::<i32>(self.ptr(), 0x10) == -1 {
+        if self.player_idles_anim_block_id().read() == -1 {
             return;
         }
         self.hand_object(ped, if fat { 0x18D } else { 0x18B }, 0, 0x50, 0x20);

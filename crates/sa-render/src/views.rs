@@ -2594,7 +2594,7 @@ impl Fx {
     }
 
     #[inline(always)]
-    pub fn fx_quality(self) -> Field<[u8; 4]> {
+    pub fn fx_quality(self) -> Field<i32> {
         self.field(0x54)
     }
 
@@ -2766,7 +2766,7 @@ impl RenderInfo {
     }
 
     #[inline(always)]
-    pub fn color_type(self) -> Field<[u8; 4]> {
+    pub fn color_type(self) -> Field<i32> {
         self.field(0x8)
     }
 

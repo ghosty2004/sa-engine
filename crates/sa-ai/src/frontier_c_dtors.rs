@@ -148,7 +148,7 @@ impl TaskSimpleGangDriveBy {
     pub fn destructor(self) {
         self.vtable().write(0x86D944);
         if self.anims_referenced().read() {
-            release_group_block(rd::<u32>(self.ptr(), 0x28));
+            release_group_block(self.required_anim_group().read() as u32);
         }
         let a = self.anim_assoc().get().ptr();
         if !a.is_null() {

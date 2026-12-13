@@ -171,7 +171,7 @@ CRATES = {
               'CVehiclePotentialCollisionScanner', 'CVehicleScanner'],
     'sa-veh': ['tTransmissionGear', 'cTransmission', 'tHandlingData', 'tBikeHandlingData',
                'tBoatHandlingData', 'tFlyingHandlingData', 'CDoor', 'CBouncingPanel', 'CDamageManager', 'CAutomobile',
-               'CHeli', 'CPlane', 'CMonsterTruck', 'CQuadBike', 'CTrailer', 'CBike', 'CBmx', 'CBoat', 'CTrain'],
+               'CHeli', 'CPlane', 'CMonsterTruck', 'CQuadBike', 'CTrailer', 'CRideAnimData', 'CBike', 'CBmx', 'CBoat', 'CTrain'],
     'sa-audio': ['tBeatInfo', 'tTrackInfo::tBeat', 'tTrackInfo', 'tRadioSettings', 'tRadioState', 'tUserTracksInfo',
                  'tVehicleAudioSettings', 'CAEAudioHardwarePlayFlags', 'CAEBankSlotItem', 'CAEBankSlot',
                  'CAEBankLoader', 'CAEMP3BankLoader', 'CAESoundRequest', 'CAEDataStream', 'CAEStreamingDecoder',
@@ -300,6 +300,18 @@ def int_of(t, size):
 
 
 # ---- enums ------------------------------------------------------------------------------------------------------
+ENUM_NAMES = set()
+
+
+def is_cpp_enum(name):
+    """Whether gta-reversed's headers declare an enum `name`."""
+    if not ENUM_NAMES:
+        for p in sorted(GR.rglob('*.h')):
+            ENUM_NAMES.update(re.findall(r'\benum\s+(?:class\s+|struct\s+)?(\w+)\b\s*(?::\s*[\w:]+\s*)?\{',
+                                         p.read_text(errors='replace')))
+    return name in ENUM_NAMES
+
+
 def cpp_enum(name):
     """[(variant, value)] of the C++ enum `name` in gta-reversed's headers."""
     pat = re.compile(r'\benum\s+(?:class\s+)?' + re.escape(name) + r'\b[^;{]*\{(.*?)\}', re.S)
@@ -517,6 +529,10 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
                 return f'Field<[u8; {n}]>'
             esz = size // n if size else None
             return f'Array<{place(el, esz, r)}, {n}>'
+        m = re.match(r'^notsa::EntityRef<(.*)>$', t)
+        if m:
+            # a pointer that keeps its entity's reference registered
+            t = (m.group(1).strip() or 'CEntity') + ' *'
         if t.endswith('*') and over.get((c, r['field']), {}).get('kind') != 'type':
             pointee = strip_kw(t[:-1].strip())
             if pointee in visible and not pointee.endswith('*'):
@@ -535,7 +551,7 @@ def gen_class(c, by_class, over, visible, notes, crate_of=None, visible_at=None)
         if t in visible:
             return visible[t]
         if size in INT_BY_SIZE and not re.search(r'[A-Z]\w*Vector|CQuaternion|Matrix', t) and \
-                (t.startswith('e') or t.startswith('notsa::WEnum') or t in ('DWORD', 'WORD', 'BYTE')):
+                (t.startswith('e') or t.startswith('notsa::WEnum') or t in ('DWORD', 'WORD', 'BYTE') or is_cpp_enum(t)):
             return f'Field<{INT_BY_SIZE[size]}>'
         return f'Field<[u8; {size}]>' if size else 'Field<[u8; 0]>'
 

@@ -153,7 +153,7 @@ impl TaskSimpleUseGun {
         self.last_cmd().write(0xFF);
         self.move_cmd().x().write(f32::from_bits(0));
         self.move_cmd().y().write(f32::from_bits(0));
-        wr::<GPtr<u8>>(self.ptr(), 0x1C, target);
+        self.target_entity().set_raw(target);
         if !target.is_null() {
             ug_register_reference(target.into(), self.ptr().byte_add(0x1C));
         }
@@ -182,7 +182,7 @@ impl TaskSimpleUseGun {
     #[hook(addr = 0x61DF30, conv = thiscall, name = "CTaskSimpleUseGun::Destructor", expect = "6A FF 68 F8 F3 83 00")]
     pub fn destructor(self) {
         self.vtable().write(0x86D724);
-        let t = rd::<GPtr<u8>>(self.ptr(), 0x1C);
+        let t = GPtr::<u8>::from(self.target_entity().read());
         if !t.is_null() {
             ug_clean_up_old_reference(t.into(), self.ptr().byte_add(0x1C));
         }
@@ -221,13 +221,13 @@ impl TaskSimpleUseGun {
     /// (signed) replaces +0xF. Returns true.
     #[hook(addr = 0x61E040, conv = thiscall, name = "CTaskSimpleUseGun::ControlGun", expect = "55 8B 6C 24 0C")]
     pub fn control_gun(self, ped: Ped, target: GPtr<u8>, cmd: u32) -> u8 {
-        let old = rd::<GPtr<u8>>(self.ptr(), 0x1C);
+        let old = GPtr::<u8>::from(self.target_entity().read());
         self.is_in_control().write_raw(1);
         if target != old {
             if !old.is_null() {
                 ug_clean_up_old_reference(old.into(), self.ptr().byte_add(0x1C));
             }
-            wr::<GPtr<u8>>(self.ptr(), 0x1C, target);
+            self.target_entity().set_raw(target);
             if !target.is_null() {
                 ug_register_reference(target.into(), self.ptr().byte_add(0x1C));
             }
@@ -688,7 +688,7 @@ impl TaskSimpleUseGun {
             ped.into(),
             p1,
             p2,
-            rd::<GPtr<u8>>(self.ptr(), 0x1C),
+            GPtr::<u8>::from(self.target_entity().read()),
             tpos,
             GPtr::NULL,
         );
@@ -1610,7 +1610,7 @@ impl TaskSimpleUseGun {
                         );
                         let mut fight = [0u32; 10];
                         let fp: GPtr<u8> = GPtr::from_raw(&mut fight as *mut [u32; 10]).cast();
-                        ug_fight_ctor(fp, rd::<GPtr<u8>>(self.ptr(), 0x1C), 0xB, 0x4E20);
+                        ug_fight_ctor(fp, GPtr::<u8>::from(self.target_entity().read()), 0xB, 0x4E20);
                         let a = anim_of(self.into());
                         wr::<u8>(fp, 0x24, 0x10);
                         wr::<u8>(fp, 0x25, dk as u8);
@@ -1620,7 +1620,7 @@ impl TaskSimpleUseGun {
                         wr::<u32>(fp, 0x1C, 0);
                         ug_fight_dtor(fp);
                     }
-                    let t = rd::<GPtr<u8>>(self.ptr(), 0x1C);
+                    let t = GPtr::<u8>::from(self.target_entity().read());
                     if !t.is_null() {
                         let (pp_ped, pp_t) = (ent_pos(ped.into()), ent_pos(t));
                         let mut d = [0u32; 3];
@@ -1646,11 +1646,11 @@ impl TaskSimpleUseGun {
                 let mut dead = false;
                 self.skip_aim().write_raw(0);
                 if ped.ped_ik().flags().read().contains(PedIkFlags::USE_ARM) {
-                    let t = rd::<GPtr<u8>>(self.ptr(), 0x1C);
+                    let t = GPtr::<u8>::from(self.target_entity().read());
                     if !t.is_null() {
-                        if rd::<u8>(t, 0x36) & 7 == 3 {
+                        if Entity::from(t).info().kind().get() == 3 {
                             ug_ped_get_bone_position(t, pp, 3, 0);
-                            let t = rd::<GPtr<u8>>(self.ptr(), 0x1C);
+                            let t = GPtr::<u8>::from(self.target_entity().read());
                             if !x(rd::<f32>(t, 0x540)).fcom(cf(0x858B50)).test_parity(0x41) {
                                 dead = true;
                             }

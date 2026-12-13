@@ -41,7 +41,7 @@ impl QuadBike {
         self.vtable().write(0x87_1AE8);
         ride_anim_data_ctor(self.ptr().byte_add(0x98C));
         let info = model_info_ptr(mi);
-        wr::<u32>(self.ptr(), 0x98C, 0xA);
+        self.ride_anim_data().anim_group().write(0xa);
         self.handling().bits().write((u32::from(rd::<u8>(info, 0x4A)) << 6).wrapping_add(0xC3_491C));
         self.sub_kind().write(VehicleKind::from_raw(2_i32));
         self.field_9_a8().at(1).write(0.0);

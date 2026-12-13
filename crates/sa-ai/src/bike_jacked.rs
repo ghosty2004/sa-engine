@@ -33,7 +33,7 @@ impl TaskSimpleBikeJacked {
         self.vtable().write(0x86_EFAC);
         self.was_played().write(false);
         self.first_anim().write(None);
-        wr::<u32>(self.ptr(), 0x10, 0xBF);
+        self.second_anim_id().write(0xbf);
         self.vehicle().write(veh.into());
         self.is_victim_driver().write_raw(victim_driver);
         self.task_utility_line_up_ped_with_car().write(None);
@@ -68,7 +68,7 @@ impl TaskSimpleBikeJacked {
             return 1;
         }
         if self.was_played().read() {
-            let id = rd::<u32>(self.ptr(), 0x10);
+            let id = self.second_anim_id().read() as u32;
             if id == 0xBF {
                 return 1;
             }
@@ -92,7 +92,7 @@ impl TaskSimpleBikeJacked {
             );
             wr::<u8>(e, 0x35, rd::<u8>(e, 0x35) | 2);
             EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(e.into(), 1);
-            wr::<u32>(self.ptr(), 0x10, 0xBF);
+            self.second_anim_id().write(0xbf);
             event_knock_off_bike_dtor_o(e);
             return 0;
         }

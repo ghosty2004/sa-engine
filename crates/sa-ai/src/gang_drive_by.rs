@@ -183,15 +183,15 @@ impl TaskSimpleGangDriveBy {
         if ped_is_player(ped.ptr()) == 0 {
             ped.ped_flags4().update(|f| f | PedFlags4::TEST_FOR_SHOT_IN_VEHICLE);
         }
-        if rd::<u32>(self.ptr(), 0x28) == 0 {
+        if self.required_anim_group().read() as u32 == 0 {
             let veh = ped.vehicle().get().ptr();
             let sub = Vehicle::from(veh).sub_kind().raw().read() as u32;
             if sub == 2 {
-                wr::<u32>(self.ptr(), 0x28, 0x4B);
+                self.required_anim_group().write(0x4b);
                 self.seat_rhs().write(false);
             } else if Vehicle::from(veh).kind().raw().read() as u32 == 9 {
                 let grp = if rd::<u32>(veh, 0x640) == 2 && GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == ped.ptr() { 0x4A } else { 0x49 };
-                wr::<u32>(self.ptr(), 0x28, grp);
+                self.required_anim_group().write(grp as i32);
                 self.seat_rhs().write(false);
             } else {
                 if sub == 0 {
@@ -211,7 +211,7 @@ impl TaskSimpleGangDriveBy {
                         vehicle_set_window_open_flag(ped.vehicle().get().ptr(), d);
                     }
                 }
-                wr::<u32>(self.ptr(), 0x28, 0x48);
+                self.required_anim_group().write(0x48);
             }
             if ped_is_player(ped.ptr()) == 0 && ped.weapon_object().read().is_none() {
                 let wi = get_weapon_info(rd::<i32>(current_weapon(ped.ptr()), 0), 1);
@@ -223,7 +223,7 @@ impl TaskSimpleGangDriveBy {
         } else {
             drive_by_ai_choose(self.ptr(), ped.ptr());
         }
-        if rd::<u32>(self.ptr(), 0x28) == 0x4A {
+        if self.required_anim_group().read() as u32 == 0x4A {
             let veh = ped.vehicle().get().ptr();
             if Vehicle::from(veh).kind().raw().read() as u32 == 9 {
                 wr::<u8>(veh, 0x7B4, 1);

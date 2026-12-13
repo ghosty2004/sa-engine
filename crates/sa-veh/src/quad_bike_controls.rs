@@ -48,8 +48,8 @@ impl QuadBike {
     pub fn process_control_inputs(self, ped_type: u32) {
         automobile_process_control_inputs(self.into(), ped_type);
         let id = i32::from(ped_type as u8);
-        let lean = |v: f32| wr::<f32>(self.ptr(), 0x99C, v);
-        let cur = || rd::<f32>(self.ptr(), 0x99C);
+        let lean = |v: f32| self.ride_anim_data().lean_fwd().write(v);
+        let cur = || self.ride_anim_data().lean_fwd().read();
         'clamp: {
             let stick = if USE_MOUSE_3RD_PERSON.get() != 0 && g::<u8>(0xC1_CC02).read() != 0 {
                 pad_get_pad((id as u32) as i32);
@@ -111,7 +111,7 @@ impl QuadBike {
         };
         lean(out);
         if rd::<u16>(pad_get_pad((id as u32) as i32), 0x10E) != 0 {
-            wr::<u32>(self.ptr(), 0x99C, 0);
+            self.ride_anim_data().lean_fwd().write(0.0);
         }
     }
 
@@ -286,15 +286,15 @@ impl QuadBike {
         let m: MatrixLink = self.matrix().get();
         let mut force = 0f32;
         let dot = vector_dot_product(self.ptr().byte_add(0x50), m.into());
-        let lean = || x(rd::<f32>(self.ptr(), 0x99C));
+        let lean = || x(self.ride_anim_data().lean_fwd().read());
         let tm = || self.turn_mass().read();
         let lean_force = |off: isize, active: bool| -> f32 {
             if self.num_contact_wheels().read() == 0 {
-                f32_of(x(tm()).fmul_m(rd::<f32>(self.ptr(), 0x99C)).fmul_m(THREE_TWO_THOUSANDTHS_871ACC.get()))
+                f32_of(x(tm()).fmul_m(self.ride_anim_data().lean_fwd().read()).fmul_m(THREE_TWO_THOUSANDTHS_871ACC.get()))
             } else if active {
                 let cap = quad_speed_capped(self.into());
                 let hd: BikeHandlingData = self.handling().get();
-                f32_of(x(rd::<f32>(hd.into(), off)).fmul_m(tm()).fmul_m(rd::<f32>(self.ptr(), 0x99C)).fmul(cap))
+                f32_of(x(rd::<f32>(hd.into(), off)).fmul_m(tm()).fmul_m(self.ride_anim_data().lean_fwd().read()).fmul(cap))
             } else {
                 0.0
             }
@@ -348,8 +348,8 @@ impl QuadBike {
         let a = x(hd.full_anim_lean().read()).fmul_m(self.steer_angle().read());
         let lock = x(rd::<f32>(Vehicle::from(self).handling_data().read(), 0xA0)).fmul_m(PI_OVER_180.get());
         let q = a.fdiv(lock);
-        let r = p.fmul_m(rd::<f32>(self.ptr(), 0x994)).fsub(x(ONE.get()).fsub(p).fmul(q));
-        wr::<f32>(self.ptr(), 0x994, f32_of(r));
+        let r = p.fmul_m(self.ride_anim_data().lean_angle().read()).fsub(x(ONE.get()).fsub(p).fmul(q));
+        self.ride_anim_data().lean_angle().write(f32_of(r));
         crate::bindings::do_drive_by_shootings(self.into());
         if g::<u8>(0x96_9152).read() != 0 {
             v_slot_114(self.into());
@@ -391,7 +391,7 @@ impl QuadBike {
         }
         let f = self.car_nodes().at(17).read();
         if !f.is_none() {
-            spin(m, f.into(), f32_of(x(g::<f32>(0x8D_3454).read()).fmul_m(rd::<f32>(self.ptr(), 0x9A0))), matrix_set_rotate_z);
+            spin(m, f.into(), f32_of(x(g::<f32>(0x8D_3454).read()).fmul_m(self.ride_anim_data().anim_lean_left().read())), matrix_set_rotate_z);
         }
         matrix_dtor(m);
     }

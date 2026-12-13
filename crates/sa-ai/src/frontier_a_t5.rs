@@ -646,7 +646,7 @@ impl TaskSimpleUseGun {
         new_task(0x3C, |m| {
             let (vx, vy, vz) = vec_at(self.ptr(), 0x20);
             let (cmd, burst, aim) = (self.last_cmd().read(), self.burst_length().read(), self.is_aim_immediate().read_raw());
-            use_gun_ctor(m, rd::<GPtr<u8>>(self.ptr(), 0x1C), vx, vy, vz, u32::from(cmd), u32::from(burst), u32::from(aim))
+            use_gun_ctor(m, GPtr::<u8>::from(self.target_entity().read()), vx, vy, vz, u32::from(cmd), u32::from(burst), u32::from(aim))
         })
     }
 }
@@ -750,7 +750,7 @@ impl TaskSimpleIkChain {
             let (ox, oy, oz) = vec_at(self.ptr(), 0x1C);
             let (tx, ty, tz) = vec_at(self.ptr(), 0x30);
             ik_chain_ctor(m, 0x858B54, i32::from(self.effector_bone().read() as i16), ox, oy, oz, i32::from(self.pivot_bone().read() as i16),
-                rd::<u32>(self.ptr(), 0x28), rd::<u32>(self.ptr(), 0x2C), tx, ty, tz, self.speed().bits().read(), self.duration().read() as u32,
+                self.target_entity().bits().read(), rd::<u32>(self.ptr(), 0x2C), tx, ty, tz, self.speed().bits().read(), self.duration().read() as u32,
                 self.blend_duration().read() as u32)
         });
         if self.ik_chain().read().is_some() {
@@ -1238,13 +1238,13 @@ impl TaskComplexFallToDeath {
         ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & !1));
         physical_apply_move_force_5429f0(ped.ptr(), sa_math::vector::CVector { x: fx, y: fy, z: fz });
         match self.fall_to_death_dir().read() {
-            0 => wr::<u32>(self.ptr(), 0x18, 0x1A),
-            1 => wr::<u32>(self.ptr(), 0x18, 0x1B),
-            2 => wr::<u32>(self.ptr(), 0x18, 0x18),
-            3 => wr::<u32>(self.ptr(), 0x18, 0x19),
+            0 => self.anim_id().write(0x1a),
+            1 => self.anim_id().write(0x1b),
+            2 => self.anim_id().write(0x18),
+            3 => self.anim_id().write(0x19),
             _ => {}
         }
-        let anim = rd::<i32>(self.ptr(), 0x18);
+        let anim = self.anim_id().read();
         if (0..4).contains(&anim) {
             anim_blend_animation(ped.rw_object().read(), 0, anim as u32, 1000.0);
         }

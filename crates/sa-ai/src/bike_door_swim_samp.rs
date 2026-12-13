@@ -191,7 +191,7 @@ impl TaskSimpleSwim {
             anim_blend_animation(ped.rw_object().read(), ped.anim_group().read(), 3, f32::from_bits(0x447A_0000));
             ped.move_state().write(1);
             ped.swimming_move_state().write(1);
-            let anim = rd::<u32>(self.ptr(), 0xC);
+            let anim = self.anim_id().read() as u32;
             if anim != 0xBF {
                 let a = clump_get_association(ped.rw_object().read(), anim);
                 if !a.is_null() {
@@ -248,15 +248,15 @@ impl TaskSimpleCarJumpOut {
         self.vtable().write(0x86EE70);
         self.finished_anim().write(false);
         self.anim().write(None);
-        wr::<GPtr<u8>>(self.ptr(), 0x10, veh);
+        self.veh().set_raw(veh);
         self.initial_veh_speed().write(0.0);
         self.door_flags_to_clear().write(0);
         self.num_getting_in_to_clear().write(0);
         self.line_up_task().bits().write(lineup);
         if !veh.is_null() {
             entity_register_reference(veh.into(), self.veh().ptr());
-            let v = rd::<GPtr<u8>>(self.ptr(), 0x10);
-            let (vx, vy, vz) = (x(rd::<f32>(v, 0x44)), x(rd::<f32>(v, 0x48)), x(rd::<f32>(v, 0x4C)));
+            let v = self.veh().get();
+            let (vx, vy, vz) = (x(v.move_speed().x().read()), x(v.move_speed().y().read()), x(v.move_speed().z().read()));
             self.initial_veh_speed().write(vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fsqrt().to_f32());
         }
         self.ptr()

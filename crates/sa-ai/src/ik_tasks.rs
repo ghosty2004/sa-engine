@@ -46,7 +46,7 @@ impl TaskSimpleIkLookAt {
             self.effector_offset().y().read().to_bits(),
             self.effector_offset().z().read().to_bits(),
             4,
-            rd::<u32>(self.ptr(), 0x28),
+            self.target_entity().bits().read(),
             rd::<u32>(self.ptr(), 0x2C),
             self.offset_pos().x().read().to_bits(),
             self.offset_pos().y().read().to_bits(),
@@ -85,7 +85,7 @@ impl TaskSimpleIkPointArm {
             self.effector_offset().y().read().to_bits(),
             self.effector_offset().z().read().to_bits(),
             4,
-            rd::<u32>(self.ptr(), 0x28),
+            self.target_entity().bits().read(),
             rd::<u32>(self.ptr(), 0x2C),
             self.offset_pos().x().read().to_bits(),
             self.offset_pos().y().read().to_bits(),
@@ -114,7 +114,7 @@ impl TaskSimpleIkLookAt {
         let t = if t.is_null() {
             GPtr::NULL
         } else {
-            look_at_task_ctor(t, STR_EMPTY as u32, rd::<u32>(self.ptr(), 0x28), self.duration().read() as u32, rd::<u32>(self.ptr(), 0x2C),
+            look_at_task_ctor(t, STR_EMPTY as u32, self.target_entity().bits().read(), self.duration().read() as u32, rd::<u32>(self.ptr(), 0x2C),
                 self.offset_pos().x().read().to_bits(), self.offset_pos().y().read().to_bits(), self.offset_pos().z().read().to_bits(), u32::from(self.use_torso().read_raw()),
                 self.speed().read().to_bits(), self.blend_duration().read() as u32, self.priority().read() as i32 as u32)
         };
@@ -140,7 +140,7 @@ impl TaskSimpleIkPointArm {
         let t = if t.is_null() {
             GPtr::NULL
         } else {
-            point_arm_task_ctor(t, STR_EMPTY as u32, self.arm().read() as u32, rd::<u32>(self.ptr(), 0x28), rd::<u32>(self.ptr(), 0x2C),
+            point_arm_task_ctor(t, STR_EMPTY as u32, self.arm().read() as u32, self.target_entity().bits().read(), rd::<u32>(self.ptr(), 0x2C),
                 self.offset_pos().x().read().to_bits(), self.offset_pos().y().read().to_bits(), self.offset_pos().z().read().to_bits(), self.speed().read().to_bits(), self.blend_duration().read() as u32)
         };
         if self.ik_chain().read().is_some() {
@@ -192,7 +192,7 @@ impl TaskSimpleIkChain {
         let now = g::<i32>(TIMER_TIME_MS).read();
         let chain: GPtr<u8> = self.ik_chain().read().into();
         if chain.is_null() {
-            if self.target_entity_existed().read_raw() != 0 && rd::<u32>(self.ptr(), 0x28) == 0 {
+            if self.target_entity_existed().read_raw() != 0 && !self.target_entity().is_some() {
                 return 1;
             }
             if v_ik_create_chain(self.into(), ped) == 0 {
@@ -211,7 +211,7 @@ impl TaskSimpleIkChain {
             self.ik_chain().clear();
             return 1;
         }
-        if self.target_entity_existed().read_raw() != 0 && rd::<u32>(self.ptr(), 0x28) == 0 {
+        if self.target_entity_existed().read_raw() != 0 && !self.target_entity().is_some() {
             self.target_entity_existed().write_raw(0);
             ik_chain_update_target(chain, 0);
             ik_chain_task_blend_out(self.into(), 0xFA);
@@ -265,7 +265,7 @@ impl TaskSimpleIkChain {
             self.effector_offset().y().read().to_bits(),
             self.effector_offset().z().read().to_bits(),
             i32::from(self.pivot_bone().read() as i16) as u32,
-            rd::<u32>(self.ptr(), 0x28),
+            self.target_entity().bits().read(),
             rd::<u32>(self.ptr(), 0x2C),
             self.offset_pos().x().read().to_bits(),
             self.offset_pos().y().read().to_bits(),

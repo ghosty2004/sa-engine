@@ -406,8 +406,8 @@ impl Bike {
                 if occupied && !self.bike_flags().read().contains(BikeFlags::ON_SIDE_STAND) {
                     add2();
                 }
-                wr::<u32>(self.ptr(), 0x654, 0);
-                wr::<u32>(self.ptr(), 0x658, 0);
+                self.ride_anim_data().anim_lean_left().write(0.0);
+                self.ride_anim_data().anim_lean_fwd().write(0.0);
                 self.bike_flags().update(|f| f.difference(BikeFlags::WHEELIE_FOR_CAMERA));
                 if self.vehicle_flags().byte_intersects(VehicleFlags::IS_BEING_CAR_JACKED) {
                     self.vehicle_flags().byte_insert(VehicleFlags::IS_HANDBRAKE_ON);
@@ -440,8 +440,8 @@ impl Bike {
                 self.gas_pedal().write(0.0);
                 self.horn_counter().write(0);
                 self.bike_flags().write(BikeFlags::from_bits_retain(b614));
-                wr::<u32>(self.ptr(), 0x654, 0);
-                wr::<u32>(self.ptr(), 0x658, 0);
+                self.ride_anim_data().anim_lean_left().write(0.0);
+                self.ride_anim_data().anim_lean_fwd().write(0.0);
                 1
             }
             _ => 1,

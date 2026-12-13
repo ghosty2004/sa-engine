@@ -316,8 +316,8 @@ impl TaskSimpleDie {
         self.speed().bits().write(speed);
         self.blend_delta().bits().write(blend);
         self.vtable().write(0x86_DDBC);
-        wr::<u32>(self.ptr(), 8, 0);
-        wr::<u32>(self.ptr(), 0xC, 0xF);
+        self.group_id().write(0);
+        self.id().write(0xf);
         self.hierarchy().write(None);
         self.flags().write(TaskSimpleDieFlags::from_bits_retain(self.flags().read().bits() & 0xFC));
         self.association().write(None);

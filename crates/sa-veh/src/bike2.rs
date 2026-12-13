@@ -158,14 +158,14 @@ impl Bike {
         }
         let mut m = StackMatrix::new();
         let mp = m.ptr();
-        let lean_bits = rd::<u32>(self.ptr(), 0x648);
+        let lean_bits = self.ride_anim_data().lean_angle().bits().read();
         let ang = x(f32::from_bits(lean_bits & 0x7FFF_FFFF)).fmul_m(MINUS_ONE_TWENTIETH_871290.get());
         matrix_set_rotate_x(mp, f32_of(ang));
-        matrix_rotate_y(mp, rd::<f32>(self.ptr(), 0x648));
+        matrix_rotate_y(mp, self.ride_anim_data().lean_angle().read());
         let lean_m = self.ptr().byte_add(0x5CC);
         matrix_assign(lean_m, GPtr::<u8>::from(self.matrix().read()));
         matrix_mul_assign(lean_m, mp);
-        let lean = rd::<f32>(self.ptr(), 0x648);
+        let lean = self.ride_anim_data().lean_angle().read();
         let col = entity_get_col_model(self.into());
         let r = x(ColModel::from(col).bound_box().min().z().read());
         let mat: MatrixLink = self.matrix().get();
@@ -226,8 +226,8 @@ impl Bike {
         if !assoc.is_null() && blend_above(assoc) {
             let v = anim_wave(assoc, g::<f32>(0xC1C820).read())
                 .fmul_m(s)
-                .fadd_m(rd::<f32>(self.into(), 0x648));
-            wr::<f32>(self.into(), 0x648, f32_of(v));
+                .fadd_m(self.ride_anim_data().lean_angle().read());
+            self.ride_anim_data().lean_angle().write(f32_of(v));
         }
         let v = x(rd::<f32>(self.into(), 0x81C)).fmul_m(NINETEEN_TWENTIETHS.get());
         wr::<f32>(self.into(), 0x81C, f32_of(v));
@@ -315,9 +315,9 @@ impl Bike {
         self.sub_kind().write(VehicleKind::from_raw(0xA_i32));
         let idx = mi_vslot_38(mi);
         let grp = g::<i32>(0xB5D4BC).byte_add((idx.wrapping_shl(5)) as isize).read();
-        wr::<i32>(self.into(), 0x640, grp);
+        self.ride_anim_data().anim_group().write(grp);
         if !(7..=9).contains(&grp) {
-            wr::<i32>(self.into(), 0x640, 7);
+            self.ride_anim_data().anim_group().write(7);
         }
         for k in 0..6 {
             wr::<u32>(self.into(), 0x814 + 4 * k, 0);

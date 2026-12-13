@@ -406,7 +406,7 @@ impl TaskComplexDriveToPoint {
         }
         let p = self.point().ptr();
         let (v, style) = (self.veh().get().ptr(), self.car_driving_style().read() as u32);
-        match rd::<u32>(self.ptr(), 0x30) {
+        match self.field_30().read() as u32 {
             0 => {
                 car_ai_get_car_to_go_to_coors(v, p.cast::<f32>(), style as u8, 0);
             }

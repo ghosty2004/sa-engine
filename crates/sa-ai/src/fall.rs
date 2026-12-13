@@ -813,7 +813,7 @@ impl TaskSimpleFall {
             up = clump_get_association(ped.rw_object().read(), 0x7C);
         }
         if prio == 2 {
-            let a = clump_get_association(ped.rw_object().read(), rd::<u32>(self.ptr(), 0xC));
+            let a = clump_get_association(ped.rw_object().read(), self.anim_id().read() as u32);
             if !a.is_null() {
                 AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
             }
@@ -875,7 +875,7 @@ impl TaskComplexFallAndGetUp {
                 if t.is_null() {
                     return GPtr::NULL;
                 }
-                let (c, b, a) = (self.fall_down_time().read() as u32, rd::<u32>(self.ptr(), 0x10), rd::<u32>(self.ptr(), 0xC));
+                let (c, b, a) = (self.fall_down_time().read() as u32, self.fall_anim_group().read() as u32, self.fall_anim_id().read() as u32);
                 fall_ctor(t, a, b, c)
             }
             _ => GPtr::NULL,
@@ -894,7 +894,7 @@ impl TaskSimpleFall {
         if ped.attached_to().is_some() {
             return 0;
         }
-        let id = rd::<u32>(self.ptr(), 0xC);
+        let id = self.anim_id().read() as u32;
         let me = self.ptr().addr() as u32;
         if id == 0xBF {
             let mut a = clump_get_association(ped.rw_object().read(), 0x69);
@@ -922,14 +922,14 @@ impl TaskSimpleFall {
             assoc_set_finish_callback(self.anim().get().ptr(), 0x6786B0, GPtr::<u8>::addr(GPtr::from_addr(me as usize)) as u32);
             return 1;
         }
-        let (id, grp) = (rd::<u32>(self.ptr(), 0xC), rd::<u32>(self.ptr(), 0x10));
+        let (id, grp) = (self.anim_id().read() as u32, self.anim_group().read() as u32);
         let a = anim_blend_animation(ped.rw_object().read(), grp, id, f32::from_bits(0x4100_0000));
         self.anim().write(a.into());
         AnimBlendAssociation::from(a).flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
         let a = self.anim().get();
         a.flags().byte_remove(AnimFlags::IS_FINISH_AUTO_REMOVE);
         assoc_set_finish_callback(self.anim().get().ptr(), 0x6786B0, GPtr::<u8>::addr(GPtr::from_addr(me as usize)) as u32);
-        if rd::<u32>(self.ptr(), 0xC) == 0x6A {
+        if self.anim_id().read() as u32 == 0x6A {
             assoc_set_current_time(self.anim().get().ptr(), f32::from_bits(0x3ECC_CCCD));
         }
         1

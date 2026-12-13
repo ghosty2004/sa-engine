@@ -122,7 +122,7 @@ impl AeStreamingChannel {
                                      FADE_OUT_MS, 1) {
             buffer_stop(channel.direct_sound_buffer().read());
         }
-        self.state().write(STATE_STOPPED.to_le_bytes());
+        self.state().write(STATE_STOPPED);
         self.stopping_frame_count().write(0);
         let buf = channel.direct_sound_buffer().read();
         if !buf.is_null() {

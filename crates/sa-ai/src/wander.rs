@@ -225,7 +225,7 @@ pub fn fpr_get_sub_task_type(this: GPtr<u8>) -> u32 {
     }
     let c = task_complex_follow_point_route.route_traversals().read().wrapping_add(1);
     task_complex_follow_point_route.route_traversals().write(c);
-    match rd::<u32>(this, 0xC) {
+    match task_complex_follow_point_route.mode().read() as u32 {
         0 => {
             let f = task_complex_follow_point_route.flags_28().read().bits();
             if f & 8 != 0 {
@@ -295,7 +295,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
         }
         0x387 => {
             let mut slow = task_complex_follow_point_route.slow_down_distance().bits().read();
-            match rd::<u32>(this, 0xC) {
+            match task_complex_follow_point_route.mode().read() as u32 {
                 1 => {
                     if task_complex_follow_point_route.route_traversals().read() == 0 {
                         slow = 0;
@@ -363,7 +363,7 @@ pub fn fpr_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
     if ped.ped_flags().read().bits() & 0x100 != 0 {
         return fpr_create_task_orig(this, 0x2C0, ped);
     }
-    if rd::<u32>(this, 0xC) != 0 {
+    if task_complex_follow_point_route.mode().read() as u32 != 0 {
         let pos = ent_pos(ped.into());
         let (qx, qy, qz) = (rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
         let mut best: i32 = -1;
@@ -519,7 +519,7 @@ pub fn fpr_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
 pub fn fpr_ctor(this: GPtr<u8>, ms: u32, route: GPtr<u8>, mode: u32, radius: u32, slow: u32, overshoot: u32, blending: u32, stand_still: u32) -> GPtr<u8> {
     let task_complex_follow_point_route = TaskComplexFollowPointRoute::from(this);
     task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0xC, mode);
+    task_complex_follow_point_route.mode().write(mode as i32);
     task_complex_follow_point_route.move_state().write(ms as i32);
     let bits = ((((blending & 1) << 1) | (stand_still & 1)) << 2) | (overshoot & 1);
     let f = bits | (task_complex_follow_point_route.flags_28().read().bits() & 0xFFFF_FFF2);
@@ -1797,18 +1797,18 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     #[hook(addr = 0x672080, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::ComputeAvoidSphere", expect = "8B 44 24 04 81 EC 80 00 00 00")]
     pub fn compute_avoid_sphere(self, ped: Ped, s: GPtr<u8>) {
         let list = ped.intelligence().read().byte_add(0x130);
-        col_sphere_set(s, f32::from_bits(g::<u32>(0x86FCC0).read()).to_bits(), GPtr::<u8>::cast::<u32>(ent_pos(rd::<GPtr<u8>>(self.ptr(), 0xC))), 0, 0, 0xFF);
+        col_sphere_set(s, f32::from_bits(g::<u32>(0x86FCC0).read()).to_bits(), GPtr::<u8>::cast::<u32>(ent_pos(GPtr::<u8>::from(self.ped_to_avoid().read()))), 0, 0, 0xFF);
         let mut a = [0u32; 16];
         let mut b = [0u32; 16];
         for (i, slot) in b.iter_mut().enumerate() {
             let e = rd::<GPtr<u8>>(list, i as isize * 4);
-            *slot = if e == rd::<GPtr<u8>>(self.ptr(), 0xC) || ped_groups_are_in_same_group(ped.into(), e) != 0 {
+            *slot = if e == GPtr::<u8>::from(self.ped_to_avoid().read()) || ped_groups_are_in_same_group(ped.into(), e) != 0 {
                 0
             } else {
                 rd::<u32>(list, i as isize * 4)
             };
         }
-        a[0] = rd::<u32>(self.ptr(), 0xC);
+        a[0] = self.ped_to_avoid().bits().read();
         let (ap, bp) = (buf(&mut a), buf(&mut b));
         if self.nearby_peds_in_sphere(ped.into(), s, bp, ap) != 0 {
             loop {
@@ -1851,7 +1851,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
     /// &+0x28, [0x86FC78], false, false)` and the 2 s timer (+0x4C/+0x50/+0x54, also when the pool is full).
     #[hook(addr = 0x674610, conv = thiscall, name = "CTaskComplexAvoidOtherPedWhileWandering::CreateFirstSubTask", expect = "64 A1 00 00 00 00")]
     pub fn create_first_sub_task(self, ped: Ped) -> GPtr<u8> {
-        if rd::<u32>(self.ptr(), 0xC) == 0 {
+        if !self.ped_to_avoid().is_some() {
             ped.ped_flags4().update(|f| f - PedFlags4::IGNORE_HEIGHT_CHECK_ON_GOTO_POINT_TASK);
             return GPtr::NULL;
         }

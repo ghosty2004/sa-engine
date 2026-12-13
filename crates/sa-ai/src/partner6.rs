@@ -877,7 +877,7 @@ impl TaskComplexPartnerShove {
 #[hook(addr = 0x6331F0, conv = thiscall, name = "CTaskComplexUsePairedAttractor::SetPartnership", expect = "56 8B F1 8B 4C 24 08")]
 pub fn paired_attractor_set_partnership(this: GPtr<u8>, partner: GPtr<u8>, lead: u32, pair: u32) {
     let task_complex_use_paired_attractor = TaskComplexUsePairedAttractor::from(this);
-    wr::<GPtr<u8>>(this, 0x10, partner);
+    task_complex_use_paired_attractor.partner().set_raw(partner);
     entity_register_reference(partner.into(), this.byte_add(0x10));
     task_complex_use_paired_attractor.is_leader().write_raw(lead as u8);
     task_complex_use_paired_attractor.current_fx_pair().bits().write(pair);
@@ -888,10 +888,10 @@ pub fn paired_attractor_set_partnership(this: GPtr<u8>, partner: GPtr<u8>, lead:
 #[hook(addr = 0x633220, conv = thiscall, name = "CTaskComplexUsePairedAttractor::ClearPartnership", expect = "53 56 8B F1 8B 4E 10")]
 pub fn paired_attractor_clear_partnership(this: GPtr<u8>) {
     let task_complex_use_paired_attractor = TaskComplexUsePairedAttractor::from(this);
-    let partner = rd::<GPtr<u8>>(this, 0x10);
+    let partner = GPtr::<u8>::from(task_complex_use_paired_attractor.partner().read());
     if !partner.is_null() {
         entity_clean_up_old_reference(partner.into(), this.byte_add(0x10));
-        wr::<u32>(this, 0x10, 0);
+        task_complex_use_paired_attractor.partner().clear();
     }
     task_complex_use_paired_attractor.is_leader().write_raw(0);
     task_complex_use_paired_attractor.current_fx_pair().clear();
@@ -925,7 +925,7 @@ pub fn paired_attractor_seek_partnership(this: GPtr<u8>, ped: Ped) {
             continue;
         }
         let t = GPtr::<u8>::from(TaskManager::from(task_mgr(Ped::from(other))).find_active_task_by_type(0xF6));
-        if t.is_null() || !rd::<GPtr<u8>>(t, 0x10).is_null() || !rd::<GPtr<u8>>(this, 0x10).is_null() {
+        if t.is_null() || !rd::<GPtr<u8>>(t, 0x10).is_null() || !GPtr::<u8>::from(task_complex_use_paired_attractor.partner().read()).is_null() {
             continue;
         }
         task_complex_use_paired_attractor.partner_progress().write(idx);
@@ -1068,7 +1068,7 @@ impl TaskComplexAvoidOtherPedWhileWandering {
         let r = if p.is_null() {
             GPtr::NULL
         } else {
-            avoid_other_ped_while_wandering_ctor(p, rd::<GPtr<u8>>(self.ptr(), 0xC), self.ptr().byte_add(0x1C), self.move_state().read() as u32)
+            avoid_other_ped_while_wandering_ctor(p, GPtr::<u8>::from(self.ped_to_avoid().read()), self.ptr().byte_add(0x1C), self.move_state().read() as u32)
         };
         if self.flags_5c().byte(0).read() & 4 != 0 {
             wr::<u8>(r, 0x5C, rd::<u8>(r, 0x5C) | 4);
