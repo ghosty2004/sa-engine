@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# One cargo build directory for every checkout (the main one and every agent worktree), to keep /home from
-# filling with a full target/ per worktree. Source from bash; BUILD_ROOT = the checkout being built (set it before sourcing).
+# One root for the cargo build directories of every checkout (the main one and every agent worktree), one
+# subdirectory per checkout, so the gate can clean them and /home does not fill with stale target/ trees.
+# Source from bash; BUILD_ROOT = the checkout being built (set it before sourcing).
 #
 #   shared_cargo [--out FILE...] -- CARGO-ARGS...
 #       runs `cargo CARGO-ARGS` with CARGO_TARGET_DIR=$SHARED_TARGET while holding $SHARED_TARGET.lock, then
@@ -10,17 +11,22 @@
 #   shared_clean DIR...         removes those subdirectories of $SHARED_TARGET (debug, wasm32-unknown-unknown)
 #                               under the lock
 #
-# Why the lock and the copy: crates of different checkouts never share intermediate artefacts (cargo hashes the
-# package path into them), but the final outputs (target/<triple>/release/sa_hook.dll, release/sa-oracle, ...)
-# have one path for everybody. Every e2e script reads them from BUILD_ROOT/target, so each build copies its own
-# outputs there while no other build can replace them. Cargo serialises builds in one directory anyway, so the
-# lock costs no parallelism. SHARED_TARGET defaults to <main checkout>/target/shared; SA_SHARED_TARGET=DIR
-# chooses another, SA_SHARED_TARGET=off builds in BUILD_ROOT/target as before.
+# Why one subdirectory per checkout: cargo's unit hash for a workspace member is computed from the package path
+# relative to the workspace root, so the same crate of two checkouts maps to the same artefacts, and freshness is
+# decided by file mtimes. A checkout whose edited file is older than an artefact another checkout built from its
+# own version of that file is then wrongly "fresh" and compiles against the other checkout's code (seen
+# 2026-12-13: sa-core built by one worktree used for another). So builds stay per checkout, under one root
+# (<main checkout>/target/shared/<checkout name>) that the gate cleans; the lock serialises the builds of one
+# checkout, and each build copies its outputs into BUILD_ROOT/target where the e2e scripts read them.
+# SA_SHARED_TARGET=DIR chooses another root, SA_SHARED_TARGET=off builds in BUILD_ROOT/target as before.
 
 if [ "${SA_SHARED_TARGET:-}" = off ]; then
     SHARED_TARGET="${CARGO_TARGET_DIR:-$BUILD_ROOT/target}"
 else
-    SHARED_TARGET="${SA_SHARED_TARGET:-${BUILD_ROOT%%/.claude/worktrees/*}/target/shared}"
+    # the main checkout: the parent of the common git directory every worktree shares
+    SHARED_MAIN="$(cd "$(git -C "$BUILD_ROOT" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || echo "$BUILD_ROOT/.git")/.." \
+        && pwd)"
+    SHARED_TARGET="${SA_SHARED_TARGET:-$SHARED_MAIN/target/shared}/$(basename "$BUILD_ROOT")"
 fi
 
 shared_cargo() {
