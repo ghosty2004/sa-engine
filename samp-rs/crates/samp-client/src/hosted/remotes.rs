@@ -106,6 +106,11 @@ impl HostedClient {
     }
 
     /// The blip colour of player `id`: its colour (the player colour table, as samp's radar colour hook reads it).
+    /// RPC 126's test: the player is known and its state is neither none nor wasted.
+    pub(super) fn other_spectatable(&self, id: u16) -> bool {
+        self.others.players.get(&id).is_some_and(|o| o.state != state::NONE && o.state != state::WASTED)
+    }
+
     fn blip_colour(&self, id: u16) -> u32 {
         let colours = &self.ui.core.colours;
         markers::rgba_blip_colour(crate::worldents::radar_trace_colour(u32::from(id), |i| colours.rgba(i)))
@@ -139,6 +144,12 @@ impl HostedClient {
             && let Some(o) = self.others.players.get_mut(&id)
         {
             o.driver_new = o.driver.is_some();
+        }
+        // a made ped counts as spawned until its syncs say more (samp's ped creation)
+        if let Some(o) = self.others.players.get_mut(&id)
+            && o.state == state::NONE
+        {
+            o.state = state::SPAWNED;
         }
     }
 

@@ -59,33 +59,20 @@ impl Behaviour {
 
     // ---- spectating ----------------------------------------------------------------------------------------------
 
-    /// RPC 124. Returns true when the spawn routine has to run (leaving spectator mode while spectating).
-    /// Mirrors samp.dll B 0x100041A0.
+    /// RPC 124 ([`Spectate::toggle`]).
     pub fn toggle_spectating(&mut self, enable: bool) -> bool {
-        let spawn = self.spectate.on && !enable;
-        self.spectate = Spectate { on: enable, target: SpecTarget::None, applied: false, mode: self.spectate.mode };
-        spawn
+        self.spectate.toggle(enable)
     }
 
-    /// RPC 126: id < 1004, slot in use, state neither 0 nor 32. Mirrors samp.dll B 0x10004260.
+    /// RPC 126 ([`Spectate::player`]).
     pub fn spectate_player(&mut self, players: &crate::players::Players, id: u16, mode: u8) {
-        self.spectate.mode = mode;
-        if id >= 1004 {
-            return;
-        }
-        if players.get(id).is_some_and(|p| p.state != 0 && p.state != crate::remote::state::WASTED) {
-            self.spectate.target = SpecTarget::Player(id);
-            self.spectate.applied = false;
-        }
+        let ok = |id| players.get(id).is_some_and(|p| p.state != 0 && p.state != crate::remote::state::WASTED);
+        self.spectate.player(id, mode, ok);
     }
 
-    /// RPC 127: id < 2000 and the vehicle exists. Mirrors samp.dll B 0x10004210.
+    /// RPC 127 ([`Spectate::vehicle`]).
     pub fn spectate_vehicle(&mut self, vehicles: &crate::vehicles::Vehicles, id: u16, mode: u8) {
-        self.spectate.mode = mode;
-        if id < 2000 && vehicles.script_handle(id).is_some() {
-            self.spectate.target = SpecTarget::Vehicle(id);
-            self.spectate.applied = false;
-        }
+        self.spectate.vehicle(id, mode, |id| vehicles.script_handle(id).is_some());
     }
 
     /// One spectator tick: a 212 at the on-foot interval (then `after_212`, the 203 attempt), HUD off, the ped

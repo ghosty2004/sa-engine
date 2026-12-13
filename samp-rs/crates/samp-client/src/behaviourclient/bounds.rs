@@ -42,40 +42,29 @@ impl Behaviour {
 
     // ---- drunk -------------------------------------------------------------------------------------------------
 
-    /// Every alive frame of the local tick. Mirrors samp.dll B 0x100ADE00.
+    /// Every alive frame of the local tick ([`bh::Drunk::tick`]).
     pub fn drunk_tick(&mut self, _runner: &mut Runner, ped: u32) {
-        if self.drunk > bh::DRUNK_THRESHOLD {
-            let v = bh::drunk_value(self.drunk);
-            crate::adapter::original::ped_calls::set_drunkenness(v);
-            if ped != 0 && in_vehicle(ped) && !is_passenger(ped) {
-                let veh: u32 = rd(ped + PED_VEHICLE);
-                if veh != 0 {
-                    let tick = tick_count();
-                    if self.wobble_tick == 0 || tick.wrapping_sub(self.wobble_tick) > bh::DRUNK_WOBBLE_MS {
-                        let w = bh::drunk_wobble(self.rand.next_rand(), self.drunk);
-                        if bh::drunk_moving(v3(veh + off::MOVE_SPEED)) {
-                            let t: f32 = rd(veh + TURN_SPEED + 8);
-                            poke(veh + TURN_SPEED + 8, t + w);
-                        }
-                        self.wobble_tick = tick_count();
-                    }
-                }
-            }
-            self.drunk -= 1;
-        } else {
-            if self.drunk > 0 {
-                self.drunk -= 1;
-            }
-            crate::adapter::original::ped_calls::set_drunkenness(0);
+        let mut veh = 0;
+        if ped != 0 && in_vehicle(ped) && !is_passenger(ped) {
+            veh = rd::<u32>(ped + PED_VEHICLE);
         }
+        let step = self.drunk.tick(tick_count(), (veh != 0).then(|| v3(veh + off::MOVE_SPEED)));
+        apply_drunk(step, veh);
     }
 
-    /// Not spawned: a positive level is reset to 0 and the routine runs once (drunkenness 0).
-    pub fn drunk_not_spawned(&mut self, runner: &mut Runner) {
-        if self.drunk > 0 {
-            self.drunk = 0;
-            self.drunk_tick(runner, 0);
+    /// Not spawned ([`bh::Drunk::not_spawned`]).
+    pub fn drunk_not_spawned(&mut self, _runner: &mut Runner) {
+        if let Some(step) = self.drunk.not_spawned() {
+            apply_drunk(step, 0);
         }
+    }
+}
+
+fn apply_drunk(step: bh::DrunkStep, veh: u32) {
+    crate::adapter::original::ped_calls::set_drunkenness(step.drunkenness);
+    if let Some(w) = step.wobble {
+        let t: f32 = rd(veh + TURN_SPEED + 8);
+        poke(veh + TURN_SPEED + 8, t + w);
     }
 }
 

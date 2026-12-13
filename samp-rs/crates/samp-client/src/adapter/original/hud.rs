@@ -74,6 +74,11 @@ impl<M: Memory> Hud for OriginalGame<M> {
         Err(GameError::Unsupported("Hud::big_message outside the game"))
     }
 
+    /// The immediate of samp's `mov ebp, imm32` at 0x58DB5F (its low byte).
+    fn set_wanted_stars(&mut self, level: u8) -> GameResult<()> {
+        self.mem.write(game::WANTED_STARS, &[level]).map_err(write_error)
+    }
+
     /// `CLEAR_PRINTS` (00BE).
     fn clear_prints(&mut self) -> GameResult<()> {
         self.run_op(op::CLEAR_PRINTS, &[]).map(|_| ())

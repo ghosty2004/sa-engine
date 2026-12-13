@@ -14,7 +14,7 @@ pub fn set_gravity(g: f32) {
 
 /// RPC 133: the HUD's wanted-level immediate.
 pub fn set_wanted(level: u8) {
-    let _ = ProcessMemory.write(WANTED_HUD, &[level]);
+    let _ = process().set_wanted_stars(level);
 }
 
 /// RPC 104 and InitGame: GTA's stunt-bonus dword. Mirrors samp.dll 0x100A1580.

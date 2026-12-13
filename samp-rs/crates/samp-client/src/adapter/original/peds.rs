@@ -247,6 +247,20 @@ impl<M: Memory> Peds for OriginalGame<M> {
         Err(GameError::Unsupported("Peds::clear_weapons"))
     }
 
+    /// The first of the ped's 13 weapon slots whose type is `weapon` gets `ammo` as total ammo, the clip left as
+    /// it is. Mirrors samp.dll 0x100B00C0.
+    fn set_ammo(&mut self, ped: PedRef, weapon: u8, ammo: u16) -> GameResult<()> {
+        use game::off;
+        for i in 0..13u32 {
+            let w = ped.0 + off::PED_WEAPONS + i * off::WEAPON_SIZE;
+            if self.mem.read_u32(w).map_err(read_error)? == u32::from(weapon) {
+                let total = u32::from(ammo).to_le_bytes();
+                return self.mem.write_data(w + off::WEAPON_AMMO_TOTAL, &total).map_err(super::write_error);
+            }
+        }
+        Ok(())
+    }
+
     fn set_weapon_slot(&mut self, _ped: PedRef, _slot: u8, _value: WeaponSlot) -> GameResult<()> {
         Err(GameError::Unsupported("Peds::set_weapon_slot"))
     }

@@ -118,6 +118,8 @@ pub const SHOP_LOADED: u32 = 0xA9A7D8;
 /// `CWorld::Players[0].m_nMoney` (docs/re/subsystems/player-state.md, "20 ResetPlayerMoney").
 pub const PLAYER_MONEY: u32 = CWORLD_PLAYERS + 0xB8;
 /// `FrontEndMenuManager.m_bHudOn` (+0x21), gta-reversed `MenuManager.h`.
+/// Immediate operand in GTA's HUD code: the displayed wanted level (RPC 133; samp's patch at 0x58DB5F).
+pub const WANTED_STARS: u32 = 0x58DB60;
 pub const MENU_HUD_ON: u32 = FRONTEND_MENU_MANAGER + 0x21;
 /// `FrontEndMenuManager.m_bMenuActive` (+0x5C).
 pub const MENU_ACTIVE: u32 = FRONTEND_MENU_MANAGER + 0x5C;

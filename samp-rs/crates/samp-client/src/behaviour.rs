@@ -96,6 +96,63 @@ pub fn drunk_moving(speed: [f32; 3]) -> bool {
     speed[0].abs() > 0.05 || speed[1].abs() > 0.05
 }
 
+/// samp's drunk handling (RPC 35 sets the level): every alive frame above [`DRUNK_THRESHOLD`] the player's
+/// drunkenness follows the level ([`drunk_value`]) and a driver's vehicle wobbles; the level counts down by one a
+/// frame. Mirrors samp.dll B 0x100ADE00.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drunk {
+    /// The level (RPC 35, the 205 stats packet).
+    pub level: i32,
+    rand: MsvcRand,
+    /// The tick count of the last wobble decision (0 = never).
+    wobble_tick: u32,
+}
+
+/// What one drunk frame asks of the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrunkStep {
+    /// `SET_PLAYER_DRUNKENNESS` value.
+    pub drunkenness: i32,
+    /// Added to the driven vehicle's turn speed z.
+    pub wobble: Option<f32>,
+}
+
+impl Drunk {
+    /// One alive frame at tick count `now_ms`; `driving` is the move speed of the vehicle the player drives (none
+    /// on foot or as a passenger). The wobble is decided at most every [`DRUNK_WOBBLE_MS`], and applied only while
+    /// the vehicle moves ([`drunk_moving`]).
+    pub fn tick(&mut self, now_ms: u32, driving: Option<[f32; 3]>) -> DrunkStep {
+        if self.level <= DRUNK_THRESHOLD {
+            if self.level > 0 {
+                self.level -= 1;
+            }
+            return DrunkStep { drunkenness: 0, wobble: None };
+        }
+        let drunkenness = drunk_value(self.level);
+        let mut wobble = None;
+        if let Some(speed) = driving
+            && (self.wobble_tick == 0 || now_ms.wrapping_sub(self.wobble_tick) > DRUNK_WOBBLE_MS)
+        {
+            let w = drunk_wobble(self.rand.next_rand(), self.level);
+            if drunk_moving(speed) {
+                wobble = Some(w);
+            }
+            self.wobble_tick = now_ms;
+        }
+        self.level -= 1;
+        DrunkStep { drunkenness, wobble }
+    }
+
+    /// Not spawned: a positive level drops to 0 and the frame runs once (drunkenness 0).
+    pub fn not_spawned(&mut self) -> Option<DrunkStep> {
+        if self.level <= 0 {
+            return None;
+        }
+        self.level = 0;
+        Some(self.tick(0, None))
+    }
+}
+
 /// MSVC CRT `rand()` as linked statically into samp.dll: per-thread seed, initially 1. Mirrors samp.dll B 0x100CB096.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MsvcRand(pub u32);
@@ -139,6 +196,35 @@ pub struct Spectate {
     pub applied: bool,
     /// GTA camera mode for the target (4/14/15 for players, 3/14/15 for vehicles).
     pub mode: u8,
+}
+
+impl Spectate {
+    /// RPC 124. Returns true when the spawn routine has to run (leaving spectator mode while spectating).
+    /// Mirrors samp.dll B 0x100041A0.
+    pub fn toggle(&mut self, enable: bool) -> bool {
+        let spawn = self.on && !enable;
+        *self = Spectate { on: enable, target: SpecTarget::None, applied: false, mode: self.mode };
+        spawn
+    }
+
+    /// RPC 126: id < 1004 of a player in use whose state is neither 0 nor wasted (`spectatable`).
+    /// Mirrors samp.dll B 0x10004260.
+    pub fn player(&mut self, id: u16, mode: u8, spectatable: impl FnOnce(u16) -> bool) {
+        self.mode = mode;
+        if id < 1004 && spectatable(id) {
+            self.target = SpecTarget::Player(id);
+            self.applied = false;
+        }
+    }
+
+    /// RPC 127: id < 2000 of an existing vehicle. Mirrors samp.dll B 0x10004210.
+    pub fn vehicle(&mut self, id: u16, mode: u8, exists: impl FnOnce(u16) -> bool) {
+        self.mode = mode;
+        if id < 2000 && exists(id) {
+            self.target = SpecTarget::Vehicle(id);
+            self.applied = false;
+        }
+    }
 }
 
 /// Camera of the "no target" spectator view: fixed at (50, 50, 50) looking at (60, 60, 50), jump cut.
@@ -259,6 +345,44 @@ mod tests {
         assert!(valid_position([0.0, 0.0, 0.0]));
         assert!(!valid_position([20000.0, 0.0, 0.0]));
         assert!(!valid_position([0.0, 0.0, -10000.0]));
+    }
+
+    #[test]
+    fn drunk_frames() {
+        let mut d = Drunk { level: 2001, ..Drunk::default() };
+        // above the threshold: the drunkenness follows the level; the first driving frame decides a wobble
+        let s = d.tick(500, Some([1.0, 0.0, 0.0]));
+        assert_eq!(s.drunkenness, drunk_value(2001));
+        assert_eq!(d.level, 2000);
+        assert_eq!(d.wobble_tick, 500);
+        // at the threshold: drunkenness 0, the level still counts down
+        assert_eq!(d.tick(600, None), DrunkStep { drunkenness: 0, wobble: None });
+        assert_eq!(d.level, 1999);
+        // the wobble waits strictly more than DRUNK_WOBBLE_MS
+        let mut d = Drunk { level: 6000, ..Drunk::default() };
+        d.tick(1000, Some([0.0; 3]));
+        let r = d.rand;
+        d.tick(1000 + DRUNK_WOBBLE_MS, Some([1.0, 0.0, 0.0]));
+        assert_eq!(d.rand, r);
+        assert_eq!(d.not_spawned(), Some(DrunkStep { drunkenness: 0, wobble: None }));
+        assert_eq!((d.level, d.not_spawned()), (0, None));
+    }
+
+    #[test]
+    fn spectate_targets() {
+        let mut s = Spectate { mode: 4, ..Spectate::default() };
+        assert!(!s.toggle(true));
+        s.player(1004, 15, |_| true);
+        assert_eq!((s.target, s.mode), (SpecTarget::None, 15));
+        s.player(3, 4, |_| true);
+        assert_eq!(s.target, SpecTarget::Player(3));
+        s.applied = true;
+        s.vehicle(2000, 3, |_| true);
+        assert_eq!((s.target, s.applied), (SpecTarget::Player(3), true));
+        s.vehicle(7, 3, |_| true);
+        assert_eq!((s.target, s.applied), (SpecTarget::Vehicle(7), false));
+        assert!(s.toggle(false));
+        assert_eq!(s, Spectate { mode: 3, ..Spectate::default() });
     }
 
     #[test]

@@ -201,6 +201,9 @@ impl Hud for ModGame {
     fn big_message(&mut self, text: &str, time_ms: u32, style: u16) -> GameResult<()> {
         game::big_message(text, time_ms, style as u8).map_err(failed("big_message"))
     }
+    fn set_wanted_stars(&mut self, level: u8) -> GameResult<()> {
+        game::set_hud_wanted_level(Some(level)).map_err(failed("set_wanted_stars"))
+    }
     fn clear_prints(&mut self) -> GameResult<()> {
         cmd(0x00BE, &[])
     }
@@ -427,7 +430,9 @@ impl Peds for ModGame {
     fn set_ped_position(&mut self, ped: PedRef, pos: Vec3) -> GameResult<()> {
         world::set_ped_position(ped, pos).map_err(failed("set_ped_position"))
     }
-    fn set_ped_matrix(&mut self, _ped: PedRef, _m: &Matrix) -> GameResult<()> { Err(GameError::Unsupported("Peds::set_ped_matrix")) }
+    fn set_ped_matrix(&mut self, ped: PedRef, m: &Matrix) -> GameResult<()> {
+        world::set_ped_matrix(ped, &m.into()).map_err(failed("set_ped_matrix"))
+    }
     fn set_ped_move_speed(&mut self, ped: PedRef, v: Vec3) -> GameResult<()> {
         world::set_ped_speed(ped, v).map_err(failed("set_ped_move_speed"))
     }
@@ -449,6 +454,14 @@ impl Peds for ModGame {
     }
     fn clear_weapons(&mut self, ped: PedRef) -> GameResult<()> {
         cmd(0x048F, &[Arg::Ped(ped)])
+    }
+    /// `SET_CHAR_AMMO` (017B) when one of the ped's slots holds `weapon` (`CPed::SetAmmo` writes the slot of the
+    /// weapon's type whatever it holds).
+    fn set_ammo(&mut self, ped: PedRef, weapon: u8, ammo: u16) -> GameResult<()> {
+        if !self.ped_weapons(ped)?.iter().any(|w| w.weapon == weapon) {
+            return Ok(());
+        }
+        cmd(0x017B, &[Arg::Ped(ped), Arg::Int(i32::from(weapon)), Arg::Int(i32::from(ammo))])
     }
     fn set_weapon_slot(&mut self, _ped: PedRef, _slot: u8, _value: WeaponSlot) -> GameResult<()> { Err(GameError::Unsupported("Peds::set_weapon_slot")) }
     fn remove_weapon_entering_vehicle(&mut self, _ped: PedRef) -> GameResult<()> { Err(GameError::Unsupported("Peds::remove_weapon_entering_vehicle")) }

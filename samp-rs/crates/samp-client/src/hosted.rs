@@ -40,6 +40,7 @@ use sa_samp_api::peds::{AnimRequest, BoneId, PedTask};
 use sa_samp_api::world::LineFilter;
 use sa_samp_api::{AreaCode, GameAdapter, ModelId, PedRef, Vec3, VehicleRef, WeaponType};
 
+mod behaviour;
 mod death;
 mod remotes;
 mod trains;
@@ -122,6 +123,8 @@ pub struct HostedClient {
     trains: trains::Trains,
     /// The other players in vehicles, aiming and shooting, and their markers.
     others: remotes::Others,
+    /// World bounds, drunk handling, spectating, the camera attached to an object.
+    behaviour: behaviour::HostedBehaviour,
 }
 
 /// The keys class selection polls (Windows virtual-key codes): left, right, and either Shift key (samp asks for
@@ -180,6 +183,7 @@ impl HostedClient {
             life: death::LocalLife::default(),
             trains: trains::Trains::default(),
             others: remotes::Others::default(),
+            behaviour: behaviour::HostedBehaviour::default(),
         }
     }
 
@@ -234,14 +238,22 @@ impl HostedClient {
             self.others_tick(game);
             self.vehicle_params_tick(game);
         }
+        self.camera_follow(game);
         if !self.netgame.connected() {
             self.connecting_scene(game);
+        } else if self.spectating() && !self.spawned {
+            // spectating without being spawned: class selection is left, then the spectator tick
+            self.drunk_not_spawned(game);
+            if self.class_sel.is_active() {
+                self.class_sel.leave();
+            }
+            self.spectator_tick(game, now);
         } else if self.class_sel.is_active() {
             self.class_selection_tick(game, now);
         } else if self.alive_or_dead() {
             self.death_tick(game, now);
         }
-        if self.netgame.connected() {
+        if self.netgame.connected() && !(self.spectating() && !self.spawned) {
             self.f4_tick(game);
         }
         self.ui.core.class_selection = self.class_sel.is_active();
@@ -260,8 +272,12 @@ impl HostedClient {
                 && let Ok(s) = game.ped_snapshot(me)
             {
                 let p = s.matrix.pos;
+                let ammo = game
+                    .ped_weapons(me)
+                    .ok()
+                    .and_then(|w| w.iter().find(|w| w.weapon == s.weapon.0 && w.weapon != 0).map(|w| w.ammo_total));
                 self.note(format!(
-                    "state: phase={:?} spawned={} pos=({:.2},{:.2},{:.2}) health={:.0} armour={:.0} weapon={} money={} clock={:?} weather={:?} area={} syncs={} pad=({},{}) ped_flags={:#x}",
+                    "state: phase={:?} spawned={} pos=({:.2},{:.2},{:.2}) health={:.0} armour={:.0} weapon={} ammo={} money={} clock={:?} weather={:?} area={} syncs={} pad=({},{}) ped_flags={:#x} drunk={}",
                     self.net.phase(),
                     self.spawned,
                     p.x,
@@ -270,6 +286,7 @@ impl HostedClient {
                     s.health,
                     s.armour,
                     s.weapon.0,
+                    ammo.map_or_else(|| "-".to_string(), |a| a.to_string()),
                     game.player_money(),
                     game.clock(),
                     game.weather(),
@@ -278,6 +295,7 @@ impl HostedClient {
                     game.pad().0.left_x,
                     game.pad().0.left_y,
                     s.flags[0],
+                    self.drunk_level(),
                 ));
             }
             if self.objects.count() > 0 {
@@ -476,6 +494,7 @@ impl HostedClient {
                 let actions = self.netgame.on_server_restart();
                 self.apply_actions(actions, game);
             }
+            S::ClientCheckRequest(r) => self.client_check(&r),
             S::SetPlayerDrunkVisuals(v) => {
                 if game.local_player().is_some() {
                     report(self, "set_drunkenness", game.set_drunkenness(v.value as i32));
@@ -639,15 +658,38 @@ impl HostedClient {
                 self.note(format!("TogglePlayerControllable {}", c.enable));
             }
             P::SetPlayerCameraPosition(c) => {
+                self.detach_camera();
                 report(self, "camera position", crate::camops::fixed_position(game, v3(c.pos)));
                 self.note("SetPlayerCameraPosition".into());
             }
             P::SetPlayerCameraLookAt(c) => {
+                self.detach_camera();
                 let cut = if crate::behaviour::camera_cut(c.cut) == 2 { CameraCut::Cut } else { CameraCut::Smooth };
                 report(self, "camera look-at", crate::camops::look_at(game, v3(c.pos), cut));
                 self.note("SetPlayerCameraLookAt".into());
             }
-            P::SetPlayerCameraBehindPlayer(_) => report(self, "camera behind", crate::camops::behind_player(game)),
+            P::SetPlayerCameraBehindPlayer(_) => {
+                self.detach_camera();
+                report(self, "camera behind", crate::camops::behind_player(game));
+            }
+            P::AttachCameraToObject(a) => self.attach_camera(a.object_id, game),
+            P::SetWorldBounds(b) => self.set_world_bounds(crate::behaviour::Bounds {
+                max_x: b.max_x,
+                min_x: b.min_x,
+                max_y: b.max_y,
+                min_y: b.min_y,
+            }),
+            P::SetPlayerDrunkLevel(d) => self.set_drunk_level(d.level),
+            P::SetPlayerWantedLevel(w) => {
+                report(self, "set_wanted_stars", game.set_wanted_stars(w.level));
+                self.note(format!("SetPlayerWantedLevel {}", w.level));
+            }
+            P::SetPlayerAmmo(a) => {
+                report(self, "set_ammo", game.set_ammo(me, a.weapon, a.ammo));
+                self.note(format!("SetPlayerAmmo weapon {} ammo {}", a.weapon, a.ammo));
+            }
+            // the UI's kill list takes RPC 55
+            P::SendDeathMessage(_) => {}
             P::SetPlayerSpecialAction(a) => {
                 // samp.dll 0x100030F0 (samp-rs `on_special_action`) for the phone and hands up: 0 / 13 stop the
                 // phone, 11 starts it and 10 raises the hands (TASK_HANDS_UP for ever), both on foot only.
@@ -783,6 +825,9 @@ impl HostedClient {
             R::PlayerJoin(j) => {
                 self.remotes.insert(j.player_id, RemoteTag { npc: j.is_npc != 0, ..RemoteTag::default() });
             }
+            R::TogglePlayerSpectating(t) => self.toggle_spectating(t.enable != 0, game),
+            R::PlayerSpectatePlayer(p) => self.spectate_player(p.player_id, p.gta_camera_mode()),
+            R::PlayerSpectateVehicle(v) => self.spectate_vehicle(v.vehicle_id, v.gta_camera_mode()),
             _ => {}
         }
     }
@@ -1112,9 +1157,17 @@ impl HostedClient {
             self.last_stats = Some(now);
             self.net.send_sync(&StatsSync {
                 money: game.player_money(),
-                drunk_level: 0,
+                drunk_level: self.drunk_level(),
             });
         }
+        if s.health > 0.0 {
+            self.drunk_tick(game, &s);
+        }
+        if self.spectating() {
+            self.spectator_tick(game, now);
+            return;
+        }
+        self.bounds_tick(game, me, &s);
         let pad = Self::local_pad(game);
         let key_ctx = Self::key_context(game, me, &s, &pad);
         if let Some(v) = s.vehicle

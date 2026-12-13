@@ -208,6 +208,8 @@ pub trait Peds {
     fn set_current_weapon(&mut self, ped: PedRef, weapon: WeaponType) -> GameResult<()>;
     /// Removes all weapons (`CPed::ClearWeapons` 0x5E6320).
     fn clear_weapons(&mut self, ped: PedRef) -> GameResult<()>;
+    /// RPC 145: the slot that holds `weapon` gets `ammo` as its total ammo; nothing when no slot holds it.
+    fn set_ammo(&mut self, ped: PedRef, weapon: u8, ammo: u16) -> GameResult<()>;
     /// Writes a weapon slot's state and ammo directly (remote sync).
     fn set_weapon_slot(&mut self, ped: PedRef, slot: u8, value: WeaponSlot) -> GameResult<()>;
     /// Removes the weapon when entering a vehicle (`CPed::RemoveWeaponWhenEnteringVehicle` 0x5E6370).

@@ -101,6 +101,12 @@ impl HostedObjects {
         self.pool.len()
     }
 
+    /// Where object `id` is (its matrix's position), if it is in the pool.
+    pub fn position(&self, id: u16, game: &dyn GameAdapter) -> Option<Vec3> {
+        let o = self.pool.get(&id)?;
+        game.object_matrix(o.handle).ok().map(|m| m.pos)
+    }
+
     fn now_ms(&mut self) -> u32 {
         self.epoch.get_or_insert_with(Instant::now).elapsed().as_millis() as u32
     }

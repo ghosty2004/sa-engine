@@ -13,6 +13,9 @@
 //   cp|x|y|z|size  rcp|type|x|y|z|nx|ny|nz|size  cpoff  gz|minx|miny|maxx|maxy  icon|id|x|y|z|type
 //   actor|skin|x|y|z|angle  explode|x|y|z|type|radius  time|h  weather|w  money|n  wanted|n
 //   anim|lib|name  clranim  special|action  campos|x|y|z|lx|ly|lz  camback  spec|1/0  drunk|level  attach|model|bone
+//   ammo|weapon|n  bounds|maxx|minx|maxy|miny  specp|playerid|mode  specv|vehid|mode  camobj|model|x|y|z (an object
+//   for camattach)  camattach (AttachCameraToObject)  deathmsg|killerid|reason (killer -> the local player)
+//   ccheck|type|address|offset|count (SendClientCheck; the reply as "[cov] ccheck ...")
 //   animfor|lib|name|ms (an animation that moves the player, cleared after ms: "[cov] anim-end pos=...")
 //   menu  hidemenu  forceclass  sound|id  gravity|g  control|0/1  rcon|command  spawnp (SpawnPlayer)  freezeonspawn|0/1
 //   (control off in OnPlayerSpawn, as login scripts do)
@@ -166,6 +169,24 @@ public CovAnimEnd()
     ClearAnimations(gLocal, SYNC_ALL);
     GetPlayerPos(gLocal, x, y, z);
     printf("[cov] anim-end pos=%.2f,%.2f,%.2f", x, y, z);
+    return 1;
+}
+
+public OnPlayerClickPlayer(playerid, clickedplayerid, CLICK_SOURCE:source)
+{
+    printf("[cov] clickplayer id=%d clicked=%d source=%d", playerid, clickedplayerid, _:source);
+    return 1;
+}
+
+public OnPlayerClickMap(playerid, Float:fX, Float:fY, Float:fZ)
+{
+    printf("[cov] clickmap id=%d pos=%.0f,%.0f", playerid, fX, fY);
+    return 1;
+}
+
+public OnClientCheckResponse(playerid, actionid, memaddr, retndata)
+{
+    printf("[cov] ccheck id=%d type=%d arg=%x result=%d", playerid, actionid, memaddr, retndata);
     return 1;
 }
 
@@ -330,6 +351,19 @@ Run(seq, const line[])
     else if (!strcmp(cmd, "camback")) SetCameraBehindPlayer(p);
     else if (!strcmp(cmd, "spec")) TogglePlayerSpectating(p, in(line, 1) != 0);
     else if (!strcmp(cmd, "drunk")) SetPlayerDrunkLevel(p, in(line, 1));
+    else if (!strcmp(cmd, "ammo")) SetPlayerAmmo(p, WEAPON:in(line, 1), in(line, 2));
+    else if (!strcmp(cmd, "bounds")) SetPlayerWorldBounds(p, fl(line, 1), fl(line, 2), fl(line, 3), fl(line, 4));
+    else if (!strcmp(cmd, "specp")) PlayerSpectatePlayer(p, np(line, 1), SPECTATE_MODE:in(line, 2));
+    else if (!strcmp(cmd, "specv")) PlayerSpectateVehicle(p, nv(line, 1), SPECTATE_MODE:in(line, 2));
+    else if (!strcmp(cmd, "camobj"))
+    {
+        new o = CreateObject(in(line, 1), fl(line, 2), fl(line, 3), fl(line, 4), 0.0, 0.0, 0.0);
+        gObj[7] = o;
+        printf("[cov] %d obj %d", seq, o);
+    }
+    else if (!strcmp(cmd, "camattach")) AttachCameraToObject(p, gObj[7]);
+    else if (!strcmp(cmd, "ccheck")) SendClientCheck(p, in(line, 1), in(line, 2), in(line, 3), in(line, 4));
+    else if (!strcmp(cmd, "deathmsg")) SendDeathMessage(np(line, 1), p, in(line, 2));
     else if (!strcmp(cmd, "attach")) SetPlayerAttachedObject(p, 0, in(line, 1), in(line, 2), 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0, 0);
     else if (!strcmp(cmd, "rmbuild")) RemoveBuildingForPlayer(p, in(line, 1), fl(line, 2), fl(line, 3), fl(line, 4), fl(line, 5));
     else if (!strcmp(cmd, "objscene"))

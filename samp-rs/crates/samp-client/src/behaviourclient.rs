@@ -33,8 +33,6 @@ use crate::script::{Arg, Runner, op};
 
 /// `TheCamera.m_mCameraMatrix` translation.
 const CAMERA_MATRIX_POS: u32 = 0xB6F9CC;
-/// Immediate operand in GTA's HUD code: the displayed wanted level (RPC 133).
-const WANTED_HUD: u32 = 0x58DB60;
 /// The main script's stunt-bonus switch (RPC 104), 0xA4A474.
 const STUNT_BONUS: u32 = crate::scm::SCRIPT_SPACE + 4 * crate::scm::VAR_STUNT_BONUS as u32;
 /// `CShopping::LoadShop(const char*)` (cdecl; RPC 33).
@@ -223,11 +221,8 @@ pub(crate) fn big_message(runner: &mut Runner, text: &str, ms: u32, style: u32) 
 
 pub struct Behaviour {
     pub bounds: Bounds,
-    /// Local drunk level (RPC 35).
-    pub drunk: i32,
-    rand: bh::MsvcRand,
-    /// GetTickCount of the last wobble decision (0 = never).
-    wobble_tick: u32,
+    /// The local drunk level (RPC 35) and its effects.
+    pub drunk: bh::Drunk,
     pub spectate: Spectate,
     last_212: Option<Instant>,
     /// Camera attachment: the object id of RPC 81.
@@ -248,9 +243,7 @@ impl Behaviour {
     pub fn new() -> Self {
         Self {
             bounds: Bounds::default(),
-            drunk: 0,
-            rand: bh::MsvcRand::default(),
-            wobble_tick: 0,
+            drunk: bh::Drunk::default(),
             spectate: Spectate::default(),
             last_212: None,
             attached: None,
@@ -286,7 +279,7 @@ impl Behaviour {
             b.min_x,
             b.max_y,
             b.min_y,
-            self.drunk,
+            self.drunk.level,
             self.anim.value,
             u8::from(self.anim.sent),
             process().gravity(),
@@ -294,7 +287,7 @@ impl Behaviour {
             rd::<u8>(CAM + 0x3D),
             rd::<i32>(0xB72914),
             if ped != 0 { rd::<u8>(ped + 0x2F) } else { 0 },
-            rd::<u8>(WANTED_HUD),
+            rd::<u8>(game::WANTED_STARS),
             rd::<u32>(STUNT_BONUS),
             process().player_money(),
             if ped != 0 { rd::<u32>(ped + PED_SHOP_NAME) } else { 0 },

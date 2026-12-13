@@ -46,11 +46,6 @@ fn rd<T: Copy>(a: u32) -> T {
     unsafe { std::ptr::read_unaligned(a as usize as *const T) }
 }
 
-fn wr<T: Copy>(a: u32, v: T) {
-    // SAFETY: callers pass writable fields of live game objects / globals, main thread.
-    unsafe { std::ptr::write_unaligned(a as usize as *mut T, v) }
-}
-
 fn v3(a: u32) -> [f32; 3] {
     [rd(a), rd(a + 4), rd(a + 8)]
 }
@@ -400,20 +395,6 @@ fn set_armed_raw(_runner: &mut Runner, ped: u32, weapon: u8) {
 
 /// `CPed::SetCurrentWeapon(eWeaponType)` (thiscall).
 const PED_SET_CURRENT_WEAPON: u32 = 0x5E6280;
-
-/// RPC 145: the slot holding `weapon` gets `ammo` as total ammo. Mirrors samp.dll 0x100B00C0.
-pub fn set_ammo(ped: u32, weapon: u8, ammo: u16) {
-    if ped == 0 {
-        return;
-    }
-    for i in 0..13u32 {
-        let w = ped + off::PED_WEAPONS + i * off::WEAPON_SIZE;
-        if rd::<u32>(w) == u32::from(weapon) {
-            wr(w + off::WEAPON_AMMO_TOTAL, u32::from(ammo));
-            return;
-        }
-    }
-}
 
 /// RPC 34 for the local player: the GTA stat (samp also keeps a local copy, which we do not need).
 /// Mirrors samp.dll 0x1000F5E0.

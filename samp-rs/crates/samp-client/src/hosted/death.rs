@@ -52,6 +52,16 @@ impl HostedClient {
         }
     }
 
+    /// Takes the class-selection flag (RPC 74, F4): whether it was set; the player is no longer dead.
+    pub(super) fn take_class_selection_flag(&mut self) -> bool {
+        if !self.life.force_class_selection {
+            return false;
+        }
+        self.life.force_class_selection = false;
+        self.life.dead = false;
+        true
+    }
+
     /// Whether the local tick runs the death branch (spawned, or dead until the respawn).
     pub(super) fn alive_or_dead(&self) -> bool {
         self.spawned || self.life.dead

@@ -159,7 +159,7 @@ impl Client {
         if self.last_stats.is_none_or(|t| now.duration_since(t) > footsync::STATS_INTERVAL) {
             self.last_stats = Some(now);
             let money = process().player_money();
-            self.net.send_sync(&StatsSync { money, drunk_level: self.behaviour.drunk });
+            self.net.send_sync(&StatsSync { money, drunk_level: self.behaviour.drunk.level });
         }
     }
 
@@ -186,7 +186,7 @@ impl Client {
             ped,
             &mut self.specials,
             triangle != 0,
-            &mut self.behaviour.drunk,
+            &mut self.behaviour.drunk.level,
         );
         // Drunk handling, then the 207 animation encoder.
         self.behaviour.drunk_tick(&mut self.runner, ped);

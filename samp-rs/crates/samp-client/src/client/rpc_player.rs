@@ -1,6 +1,6 @@
 //! The S→C player RPCs (docs/re/subsystems/player-state.md): a dispatch `match` with one handler per RPC.
 
-use sa_samp_api::ModelId;
+use sa_samp_api::{ModelId, PedRef};
 use sa_samp_api::peds::Peds as _;
 use sa_samp_api::world::WorldState as _;
 use samp_proto::rpcs::player::{self, Incoming as P};
@@ -69,7 +69,7 @@ impl Client {
                 let local = self.net.player_id();
                 self.behaviour.clear_animations(&self.players, local, c.player_id)
             }
-            P::SetPlayerDrunkLevel(d) => self.behaviour.drunk = d.level,
+            P::SetPlayerDrunkLevel(d) => self.behaviour.drunk.level = d.level,
             P::SetPlayerFightingStyle(f) => self.on_fighting_style(f.player_id, f.style),
             P::SetPlayerShopName(n) => bc::shop_name(&n.name),
             P::SetPlayerWantedLevel(w) => bc::set_wanted(w.level),
@@ -80,7 +80,10 @@ impl Client {
             P::GivePlayerWeapon(g) => self.on_give_weapon(g.weapon, g.ammo),
             P::SetPlayerAmmo(a) => {
                 crate::log!("client: RPC 145 weapon {} ammo {}", a.weapon, a.ammo);
-                crate::combatclient::set_ammo(self.ped(), a.weapon, a.ammo)
+                let ped = self.ped();
+                if ped != 0 {
+                    let _ = process().set_ammo(PedRef(ped), a.weapon, a.ammo);
+                }
             }
             P::SetPlayerSkillLevel(k) => self.on_skill_level(k.player_id, k.skill_type, k.level),
             P::SetPlayerTeam(t) => self.on_set_team(t.player_id, t.team),

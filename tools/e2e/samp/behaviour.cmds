@@ -1,0 +1,67 @@
+# The local player's behaviour RPCs on the samp mod (samp-rs's M8b / FEAT-B steps that the hosted client serves),
+# each checked through the client's or the server's log (`expect|`) with a screenshot where it shows.
+# Run: CMDS=tools/e2e/samp/behaviour.cmds FRAMES=9000 tools/e2e/samp/mod-join.sh OUT.
+#
+# Wanted level (RPC 133, the HUD's stars), SetPlayerAmmo (145, seen in the client's state line), the drunk level
+# (35, counting down in the state line), world bounds (17: the player teleported outside is pushed back inside),
+# spectating a player and a vehicle (124 / 126 / 127, then the spawn when it ends), the camera on an object (81),
+# a death message (55, the UI's kill list), ClientCheck's clock (103, type 0x48).
+clearnpcs
+clearvehs
+time|12
+weather|1
+pos|1700|-2600|13.55|0
+sleep|3
+wanted|4
+expect|client|5|SetPlayerWantedLevel 4
+sleep|2
+shot|wanted
+wanted|0
+weapon|24|50
+sleep|2
+ammo|24|77
+expect|client|5|SetPlayerAmmo weapon 24 ammo 77
+expect|client|6|weapon=24 ammo=77
+drunk|5000
+expect|client|6|drunk=4[0-9]{3}
+sleep|2
+shot|drunk
+drunk|0
+bounds|1710|1690|-2590|-2610
+expect|client|5|SetWorldBounds
+pos|1725|-2600|13.55|90
+sleep|4
+expect|server|8|\[cov\] where st=1 pos=1(69[0-9]|70[0-9]|710)\.
+bounds|20000|-20000|20000|-20000
+npc|SpecBot|1705|-2595|13.55|0|0
+sleep|3
+spec|1
+expect|client|5|TogglePlayerSpectating true
+specp|N|1
+expect|client|8|spectating player [0-9]+ \(mode 4\)
+sleep|2
+shot|specplayer
+veh|411|1710|-2610|13.5|0
+sleep|2
+specv|V|1
+expect|client|8|spectating vehicle [0-9]+ \(mode 3\)
+sleep|2
+shot|specvehicle
+spec|0
+expect|client|5|TogglePlayerSpectating false
+expect|server|10|\[cov\] spawn id=
+sleep|2
+camobj|1271|1700|-2585|16
+sleep|2
+camattach
+expect|client|5|AttachCameraToObject
+sleep|2
+shot|camattach
+camback
+deathmsg|N|24
+sleep|2
+shot|deathmsg
+ccheck|72|0|0|2
+expect|server|5|\[cov\] ccheck id=[0-9]+ type=72 arg=3
+clearnpcs
+clearvehs

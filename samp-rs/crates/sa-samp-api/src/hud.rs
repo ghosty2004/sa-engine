@@ -59,6 +59,9 @@ pub trait Hud {
     fn menu_active_dword(&self) -> u32;
     /// GameText / big message (`CMessages::AddBigMessage` 0x69F2B0).
     fn big_message(&mut self, text: &str, time_ms: u32, style: u16) -> GameResult<()>;
+    /// RPC 133: the wanted level the HUD's stars show, display only (samp's `CHud::DrawWanted` patch at 0x58DB5F;
+    /// the police keep the player's own level).
+    fn set_wanted_stars(&mut self, level: u8) -> GameResult<()>;
     /// `CLEAR_PRINTS` (00BE).
     fn clear_prints(&mut self) -> GameResult<()>;
     /// `DISPLAY_ZONE_NAMES` (09BA).
