@@ -146,6 +146,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     core5::GLOBALS,
     d3d9inst::GLOBALS,
     crate::rxcompile::GLOBALS,
+    crate::common::GLOBALS,
     crate::d3d9sys::GLOBALS,
     crate::d3d9rast::GLOBALS,
     crate::d3d9rastrender::GLOBALS,

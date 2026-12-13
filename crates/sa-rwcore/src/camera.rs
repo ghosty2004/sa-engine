@@ -10,15 +10,16 @@
 //! `_rwCameraBuildPerspClipPlanes` (0x7EE740) and the parallel builder (0x7EEDE0) are transcribed
 //! instruction by instruction (x87 register stack modelled by [`Fpu`]), see their doc comments.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
+use sa_core::views::{RwFrame, RwMatrix, RwSphere, RwV2d};
 use sa_core::{hook, orig};
-use sa_core::light::RwV3d;
 use sa_math::x87::X87;
 
+use crate::common::{error2, f32_of, module, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, word, wr, x};
 use crate::matrix::inv_sqrt_call as inv_sqrt;
-use crate::common::{error2, f32_of, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, wr, x};
+use crate::views::{RwCamera, RwPluginRegistry, RwStreamCamera};
 
 /// `[0x858624]` 1.0f, `[0x858FC4]` 1e-4f, `[0x858B8C]` 0.5f, `[0x858F40]` -0.5f.
 const ONE: f32 = f32::from_bits(0x3F80_0000);
@@ -84,13 +85,18 @@ pub fn camera_registry() -> GPtr<u8> {
     CAMERA_REGISTRY.ptr().cast()
 }
 
-/// The camera freelist: `[G + [0xC97960]]`.
+/// The camera module's freelist slot: `G + [0xC97960]`.
+pub(crate) fn camera_freelist_slot() -> Field<u32> {
+    Field::at(module(&CAMERA_MODULE_OFFSET))
+}
+
 fn camera_freelist() -> GPtr<u8> {
-    p8(rd::<u32>(rw_globals().ptr(), CAMERA_MODULE_OFFSET.get() as i32 as isize))
+    p8(camera_freelist_slot().read())
 }
 
 fn update_frame(c: GPtr<u8>) {
-    let f = p8(rd::<u32>(c, 4));
+    let rw_camera = RwCamera::from(c);
+    let f = p8(rw_camera.object().object().parent().bits().read());
     if !f.is_null() {
         frame_update_objects(f);
     }
@@ -102,14 +108,14 @@ pub fn module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
     let p = CAMERA_FREELIST_PARAMS.get();
     CAMERA_MODULE_OFFSET.set(offset as u32);
     let fl = free_list_create_and_preallocate_space(
-        rd::<i32>(camera_registry(), 0) as u32,
+        RwPluginRegistry::from(camera_registry()).size_of_struct().read() as u32,
         (p[0]) as u32,
         4,
         (p[1]) as u32,
         CAMERA_FREELIST_SPACE.ptr().cast(),
         0x40005,
     );
-    wr::<u32>(rw_globals().ptr(), CAMERA_MODULE_OFFSET.get() as i32 as isize, a32(fl));
+    camera_freelist_slot().write(a32(fl));
     if camera_freelist().is_null() {
         return GPtr::NULL;
     }
@@ -120,8 +126,9 @@ pub fn module_open(instance: GPtr<u8>, offset: i32, _size: i32) -> GPtr<u8> {
 /// `RwCameraSetViewOffset` (0x7EE1A0): dword copies, frame update.
 #[hook(addr = 0x7EE1A0, conv = cdecl, name = "RwCameraSetViewOffset", expect = "8B 44 24 08 56")]
 pub fn set_view_offset(c: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(c, 0x78, rd::<u32>(v, 0));
-    wr::<u32>(c, 0x7C, rd::<u32>(v, 4));
+    let rw_camera = RwCamera::from(c);
+    rw_camera.view_offset().x().bits().write(rd::<u32>(v, 0));
+    rw_camera.view_offset().y().bits().write(rd::<u32>(v, 4));
     update_frame(c);
     c
 }
@@ -130,7 +137,8 @@ pub fn set_view_offset(c: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> {
 /// quieted); z shift/scale first, then the frame update.
 #[hook(addr = 0x7EE1D0, conv = cdecl, name = "RwCameraSetNearClipPlane", expect = "D9 44 24 08 56")]
 pub fn set_near_clip_plane(c: GPtr<u8>, near: u32) -> GPtr<u8> {
-    wr::<f32>(c, 0x80, f32_of(x(f32::from_bits(near))));
+    let rw_camera = RwCamera::from(c);
+    rw_camera.near_plane().write(f32_of(x(f32::from_bits(near))));
     update_z_shift_scale_call(c);
     update_frame(c);
     c
@@ -140,30 +148,32 @@ pub fn set_near_clip_plane(c: GPtr<u8>, near: u32) -> GPtr<u8> {
 /// stays in a register, the far end is stored; the scale is used unrounded for the shift.
 /// Not hookable: `RwCameraCreate` keeps EDX (= 0) across the call (0x7EE58C).
 pub fn update_z_shift_scale(c: GPtr<u8>) {
-    let g = rw_globals().ptr();
-    let zn = f32_of(x(rd::<f32>(g, 0x18)));
-    let zf = f32_of(x(rd::<f32>(g, 0x1C)));
-    let far = x(rd::<f32>(c, 0x84));
-    let (n, f) = if rd::<i32>(c, 0x14) != 2 {
+    let rw_camera = RwCamera::from(c);
+    let device = rw_globals().open_device();
+    let zn = f32_of(x(device.z_buffer_near().read()));
+    let zf = f32_of(x(device.z_buffer_far().read()));
+    let far = x(rw_camera.far_plane().read());
+    let (n, f) = if word(rw_camera.projection_type()).read() as i32 != 2 {
         let f = far.fdivr_m(ONE);
-        (x(rd::<f32>(c, 0x80)).fdivr_m(ONE), f)
+        (x(rw_camera.near_plane().read()).fdivr_m(ONE), f)
     } else {
-        (x(rd::<f32>(c, 0x80)), far)
+        (x(rw_camera.near_plane().read()), far)
     };
     let d = x(zf).fsub_m(zn).fmul_m(Z_INSET);
     let zf2 = f32_of(x(zf).fsub(d));
     let zn2 = d.fadd_m(zn);
     let scale = x(zf2).fsub(zn2).fdiv(f.fsub(n));
-    wr::<f32>(c, 0x8C, f32_of(scale));
+    rw_camera.z_scale().write(f32_of(scale));
     let t = x(zf2).fadd(zn2);
     let u = n.fadd(f).fmul(scale);
-    wr::<f32>(c, 0x90, f32_of(t.fsub(u).fmul_m(HALF)));
+    rw_camera.z_shift().write(f32_of(t.fsub(u).fmul_m(HALF)));
 }
 
 /// `RwCameraSetFarClipPlane` (0x7EE2A0).
 #[hook(addr = 0x7EE2A0, conv = cdecl, name = "RwCameraSetFarClipPlane", expect = "D9 44 24 08 56")]
 pub fn set_far_clip_plane(c: GPtr<u8>, far: u32) -> GPtr<u8> {
-    wr::<f32>(c, 0x84, f32_of(x(f32::from_bits(far))));
+    let rw_camera = RwCamera::from(c);
+    rw_camera.far_plane().write(f32_of(x(f32::from_bits(far))));
     update_z_shift_scale_call(c);
     update_frame(c);
     c
@@ -173,15 +183,18 @@ pub fn set_far_clip_plane(c: GPtr<u8>, far: u32) -> GPtr<u8> {
 /// (distance > -radius), else 2. Unordered compares count as inside.
 #[hook(addr = 0x7EE2D0, conv = cdecl, name = "RwCameraFrustumTestSphere", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn frustum_test_sphere(c: GPtr<u8>, s: GPtr<u8>) -> i32 {
+    let sphere = RwSphere::from(s);
+    let center = sphere.center();
     let mut res = 2;
     for k in 0..6 {
-        let p = c.byte_add(0x94 + k * 0x14);
-        let d = x(rd::<f32>(p, 4))
-            .fmul_m(rd::<f32>(s, 4))
-            .fadd(x(rd::<f32>(p, 0)).fmul_m(rd::<f32>(s, 0)))
-            .fadd(x(rd::<f32>(p, 8)).fmul_m(rd::<f32>(s, 8)))
-            .fsub_m(rd::<f32>(p, 0xC));
-        let r = rd::<f32>(s, 0xC);
+        let plane = RwCamera::from(c).frustum_planes().at(k).plane();
+        let normal = plane.normal();
+        let d = x(normal.y().read())
+            .fmul_m(center.y().read())
+            .fadd(x(normal.x().read()).fmul_m(center.x().read()))
+            .fadd(x(normal.z().read()).fmul_m(center.z().read()))
+            .fsub_m(plane.distance().read());
+        let r = sphere.radius().read();
         let cmp = d.fcom(x(r));
         if !cmp.c0() && !cmp.c3() {
             return 0;
@@ -202,7 +215,7 @@ pub fn set_projection(c: GPtr<u8>, p: i32) -> GPtr<u8> {
         error2(0x8000_0003, INVALID_PROJECTION_MSG);
         return GPtr::NULL;
     }
-    wr::<i32>(c, 0x14, p);
+    word(RwCamera::from(c).projection_type()).write(p as u32);
     update_frame(c);
     update_z_shift_scale_call(c);
     c
@@ -211,10 +224,12 @@ pub fn set_projection(c: GPtr<u8>, p: i32) -> GPtr<u8> {
 /// `RwCameraSetViewWindow` (0x7EE410): reciprocals of the stored values (no zero check).
 #[hook(addr = 0x7EE410, conv = cdecl, name = "RwCameraSetViewWindow", expect = "8B 44 24 08 56")]
 pub fn set_view_window(c: GPtr<u8>, vw: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(c, 0x68, rd::<u32>(vw, 0));
-    wr::<u32>(c, 0x6C, rd::<u32>(vw, 4));
-    wr::<f32>(c, 0x70, f32_of(x(ONE).fdiv_m(rd::<f32>(c, 0x68))));
-    wr::<f32>(c, 0x74, f32_of(x(ONE).fdiv_m(rd::<f32>(c, 0x6C))));
+    let rw_v2d = RwV2d::from(vw);
+    let rw_camera = RwCamera::from(c);
+    rw_camera.view_window().x().bits().write(rw_v2d.x().bits().read());
+    rw_camera.view_window().y().bits().write(rw_v2d.y().bits().read());
+    rw_camera.recip_view_window().x().write(f32_of(x(ONE).fdiv_m(rw_camera.view_window().x().read())));
+    rw_camera.recip_view_window().y().write(f32_of(x(ONE).fdiv_m(rw_camera.view_window().y().read())));
     update_frame(c);
     c
 }
@@ -245,13 +260,13 @@ pub fn stream_read(s: GPtr<u8>) -> GPtr<u8> {
     if c.is_null() || read_data_chunks(camera_registry(), s, c).is_null() {
         return GPtr::NULL;
     }
-    let b: GPtr<u8> = GPtr::from_raw(buf.as_mut_ptr());
-    set_view_window(c, b);
-    set_view_offset(c, b.byte_add(8));
-    set_near_clip_plane(c, rd::<u32>(b, 0x10));
-    set_far_clip_plane(c, rd::<u32>(b, 0x14));
-    wr::<u32>(c, 0x88, rd::<u32>(b, 0x18));
-    set_projection(c, rd::<i32>(b, 0x1C));
+    let b = RwStreamCamera::from(GPtr::from_raw(buf.as_mut_ptr()));
+    set_view_window(c, b.view_window().ptr());
+    set_view_offset(c, b.view_offset().ptr());
+    set_near_clip_plane(c, b.near_plane().bits().read());
+    set_far_clip_plane(c, b.far_plane().bits().read());
+    RwCamera::from(c).fog_plane().bits().write(b.fog_plane().bits().read());
+    set_projection(c, b.projection().read());
     c
 }
 
@@ -284,27 +299,28 @@ pub fn create() -> GPtr<u8> {
     if c.is_null() {
         return c;
     }
-    wr::<u8>(c, 0, 4);
-    wr::<u8>(c, 1, 0);
-    wr::<u8>(c, 2, 0);
-    wr::<u8>(c, 3, 0);
-    wr::<u32>(c, 4, 0);
-    wr::<u32>(c, 0x10, SYNC_CB);
-    wr::<u32>(c, 0x18, BEGIN_UPDATE_CB);
-    wr::<u32>(c, 0x1C, END_UPDATE_CB);
-    for off in [0x6C, 0x68, 0x74, 0x70] {
-        wr::<u32>(c, off, 0x3F80_0000);
-    }
-    wr::<u32>(c, 0x7C, 0);
-    wr::<u32>(c, 0x78, 0);
-    wr::<u32>(c, 0x80, 0x3D4C_CCCD);
-    wr::<u32>(c, 0x84, 0x4120_0000);
-    wr::<u32>(c, 0x88, 0x40A0_0000);
-    wr::<u32>(c, 0x60, 0);
-    wr::<u32>(c, 0x64, 0);
-    wr::<i32>(c, 0x14, 1);
+    RwCamera::from(c).object().object().kind().write(4);
+    RwCamera::from(c).object().object().sub_type().write(0);
+    RwCamera::from(c).object().object().flags().write(0);
+    RwCamera::from(c).object().object().private_flags().write(0);
+    RwCamera::from(c).object().object().parent().clear();
+    word(RwCamera::from(c).object().sync()).write(SYNC_CB);
+    RwCamera::from(c).begin_update().write(BEGIN_UPDATE_CB);
+    RwCamera::from(c).end_update().write(END_UPDATE_CB);
+    RwCamera::from(c).view_window().y().write(1.0);
+    RwCamera::from(c).view_window().x().write(1.0);
+    RwCamera::from(c).recip_view_window().y().write(1.0);
+    RwCamera::from(c).recip_view_window().x().write(1.0);
+    RwCamera::from(c).view_offset().y().write(0.0);
+    RwCamera::from(c).view_offset().x().write(0.0);
+    RwCamera::from(c).near_plane().write(0.05);
+    RwCamera::from(c).far_plane().write(10.0);
+    RwCamera::from(c).fog_plane().write(5.0);
+    RwCamera::from(c).frame_buffer().clear();
+    RwCamera::from(c).z_buffer().clear();
+    word(RwCamera::from(c).projection_type()).write(1);
     update_z_shift_scale_call(c);
-    wr::<u32>(c, 0x2C, 0);
+    RwCamera::from(c).view_matrix().flags().write(0);
     registry_init_object(camera_registry(), c);
     c
 }
@@ -313,38 +329,41 @@ pub fn create() -> GPtr<u8> {
 /// recipViewWindow times -0.5; `row` = the LTM row (right or up); `o` = the stored offset term. `t0` stays in a register,
 /// `t1`/`t2` are stored f32; X/Y/Z are register values; pos = 0.5 - (sum + o).
 fn view_column(v: GPtr<u8>, col: isize, l: GPtr<u8>, row: isize, s: X87, o: f32, pos_pxx_first: bool) {
+    let l_rw_matrix = RwMatrix::from(l);
     let t0 = s.fmul_m(rd::<f32>(l, row));
     let t1 = f32_of(x(rd::<f32>(l, row + 4)).fmul(s));
     let t2 = f32_of(x(rd::<f32>(l, row + 8)).fmul(s));
-    let cx = x(rd::<f32>(l, 0x20)).fmul_m(o).fadd(t0);
-    let cy = x(rd::<f32>(l, 0x24)).fmul_m(o).fadd_m(t1);
-    let cz = x(rd::<f32>(l, 0x28)).fmul_m(o).fadd_m(t2);
+    let cx = x(l_rw_matrix.forward().x().read()).fmul_m(o).fadd(t0);
+    let cy = x(l_rw_matrix.forward().y().read()).fmul_m(o).fadd_m(t1);
+    let cz = x(l_rw_matrix.forward().z().read()).fmul_m(o).fadd_m(t2);
     wr::<f32>(v, col, f32_of(cx));
     wr::<f32>(v, 0x10 + col, f32_of(cy));
     wr::<f32>(v, 0x20 + col, f32_of(cz));
-    let py = x(rd::<f32>(l, 0x34)).fmul(cy);
-    let px = x(rd::<f32>(l, 0x30)).fmul(cx);
+    let py = x(l_rw_matrix.pos().y().read()).fmul(cy);
+    let px = x(l_rw_matrix.pos().x().read()).fmul(cx);
     let sum = if pos_pxx_first { px.fadd(py) } else { py.fadd(px) };
-    let sum = sum.fadd(x(rd::<f32>(l, 0x38)).fmul(cz)).fadd_m(o);
+    let sum = sum.fadd(x(l_rw_matrix.pos().z().read()).fmul(cz)).fadd_m(o);
     wr::<f32>(v, 0x30 + col, f32_of(sum.fsubr_m(HALF)));
 }
 
 /// Column 2 (dword copies of L.at) and `pos.z = -((..) + p.z*a.z)`.
 fn view_column_z(v: GPtr<u8>, l: GPtr<u8>, persp: bool) {
-    wr::<u32>(v, 8, rd::<u32>(l, 0x20));
-    wr::<u32>(v, 0x18, rd::<u32>(l, 0x24));
-    wr::<u32>(v, 0x28, rd::<u32>(l, 0x28));
+    let l_rw_matrix = RwMatrix::from(l);
+    let rw_matrix = RwMatrix::from(v);
+    rw_matrix.right().z().bits().write(l_rw_matrix.forward().x().bits().read());
+    rw_matrix.up().z().bits().write(l_rw_matrix.forward().y().bits().read());
+    rw_matrix.forward().z().bits().write(l_rw_matrix.forward().z().bits().read());
     let s = if persp {
-        x(rd::<f32>(l, 0x24))
-            .fmul_m(rd::<f32>(l, 0x34))
-            .fadd(x(rd::<f32>(l, 0x30)).fmul_m(rd::<f32>(l, 0x20)))
+        x(l_rw_matrix.forward().y().read())
+            .fmul_m(l_rw_matrix.pos().y().read())
+            .fadd(x(l_rw_matrix.pos().x().read()).fmul_m(l_rw_matrix.forward().x().read()))
     } else {
-        x(rd::<f32>(l, 0x30))
-            .fmul_m(rd::<f32>(l, 0x20))
-            .fadd(x(rd::<f32>(l, 0x24)).fmul_m(rd::<f32>(l, 0x34)))
+        x(l_rw_matrix.pos().x().read())
+            .fmul_m(l_rw_matrix.forward().x().read())
+            .fadd(x(l_rw_matrix.forward().y().read()).fmul_m(l_rw_matrix.pos().y().read()))
     };
-    let s = s.fadd(x(rd::<f32>(l, 0x38)).fmul_m(rd::<f32>(l, 0x28)));
-    wr::<f32>(v, 0x38, f32_of(s.fchs()));
+    let s = s.fadd(x(l_rw_matrix.pos().z().read()).fmul_m(l_rw_matrix.forward().z().read()));
+    rw_matrix.pos().z().write(f32_of(s.fchs()));
 }
 
 /// `_rwCameraFrameSyncCB` (0x7EE5A0): perspective view matrix inline (x: `o = 0.5 - vo.x*s`, y:
@@ -352,14 +371,15 @@ fn view_column_z(v: GPtr<u8>, l: GPtr<u8>, persp: bool) {
 /// the frustum bbox from the 8 corners. Requires a frame.
 #[hook(addr = 0x7EE5A0, conv = cdecl, name = "_rwCameraFrameSyncCB", expect = "83 EC 0C 56 8B 74 24 14")]
 pub fn frame_sync_cb(c: GPtr<u8>) -> GPtr<u8> {
-    if rd::<i32>(c, 0x14) == 1 {
-        let l = p8(rd::<u32>(c, 4)).byte_add(0x50);
-        let v = c.byte_add(0x20);
-        let s = x(rd::<f32>(c, 0x70)).fmul_m(MINUS_HALF);
-        let o = f32_of(x(rd::<f32>(c, 0x78)).fmul(s).fsubr_m(HALF));
+    let rw_camera = RwCamera::from(c);
+    if word(rw_camera.projection_type()).read() as i32 == 1 {
+        let l = RwFrame::from(p8(rw_camera.object().object().parent().bits().read())).ltm().ptr();
+        let v = rw_camera.view_matrix().ptr();
+        let s = x(rw_camera.recip_view_window().x().read()).fmul_m(MINUS_HALF);
+        let o = f32_of(x(rw_camera.view_offset().x().read()).fmul(s).fsubr_m(HALF));
         view_column(v, 0, l, 0, s, o, false);
-        let s = x(rd::<f32>(c, 0x74)).fmul_m(MINUS_HALF);
-        let o = f32_of(x(rd::<f32>(c, 0x7C)).fmul(s).fadd_m(HALF));
+        let s = x(rw_camera.recip_view_window().y().read()).fmul_m(MINUS_HALF);
+        let o = f32_of(x(rw_camera.view_offset().y().read()).fmul(s).fadd_m(HALF));
         view_column(v, 4, l, 0x10, s, o, false);
         view_column_z(v, l, true);
         matrix_optimize(v, GPtr::NULL);
@@ -368,7 +388,7 @@ pub fn frame_sync_cb(c: GPtr<u8>) -> GPtr<u8> {
         build_parallel_view_matrix_call(c);
         build_parallel_clip_planes(c);
     }
-    bbox_calculate(c.byte_add(0x10C), c.byte_add(0x124), 8);
+    bbox_calculate(rw_camera.frustum_bound_box().ptr(), rw_camera.frustum_corners().ptr(), 8);
     c
 }
 
@@ -376,13 +396,14 @@ pub fn frame_sync_cb(c: GPtr<u8>) -> GPtr<u8> {
 /// `o = -(vo.x*s)`, `o' = vo.y*s'`; then `RwMatrixOptimize`. Returns camera.
 #[hook(addr = 0x7EF1F0, conv = cdecl, name = "FUN_007ef1f0", expect = "83 EC 0C 56 8B 74 24 14")]
 pub fn build_parallel_view_matrix(c: GPtr<u8>) -> GPtr<u8> {
-    let l = p8(rd::<u32>(c, 4)).byte_add(0x50);
-    let v = c.byte_add(0x20);
-    let s = x(rd::<f32>(c, 0x70)).fmul_m(MINUS_HALF);
-    let o = f32_of(x(rd::<f32>(c, 0x78)).fmul(s).fchs());
+    let rw_camera = RwCamera::from(c);
+    let l = RwFrame::from(p8(rw_camera.object().object().parent().bits().read())).ltm().ptr();
+    let v = rw_camera.view_matrix().ptr();
+    let s = x(rw_camera.recip_view_window().x().read()).fmul_m(MINUS_HALF);
+    let o = f32_of(x(rw_camera.view_offset().x().read()).fmul(s).fchs());
     view_column(v, 0, l, 0, s, o, true);
-    let s = x(rd::<f32>(c, 0x74)).fmul_m(MINUS_HALF);
-    let o = f32_of(x(rd::<f32>(c, 0x7C)).fmul(s));
+    let s = x(rw_camera.recip_view_window().y().read()).fmul_m(MINUS_HALF);
+    let o = f32_of(x(rw_camera.view_offset().y().read()).fmul(s));
     view_column(v, 4, l, 0x10, s, o, true);
     view_column_z(v, l, false);
     matrix_optimize(v, GPtr::NULL);
@@ -392,10 +413,10 @@ pub fn build_parallel_view_matrix(c: GPtr<u8>) -> GPtr<u8> {
 /// `_rwCameraDefaultEndUpdate` (0x7EF340): `stdFunc[10](NULL, c, 0)`; on success curCamera = NULL.
 #[hook(addr = 0x7EF340, conv = cdecl, name = "_rwCameraDefaultEndUpdate", expect = "A1 24 7B C9 00")]
 pub fn default_end_update(c: GPtr<u8>) -> GPtr<u8> {
-    if call_std_func(rd::<u32>(rw_globals().ptr(), 0x70), 0, c, 0) == 0 {
+    if call_std_func(rw_globals().std_func().at(10).read(), 0, c, 0) == 0 {
         return GPtr::NULL;
     }
-    wr::<u32>(rw_globals().ptr(), 0, 0);
+    word(rw_globals().cur_camera()).write(0);
     c
 }
 
@@ -403,9 +424,9 @@ pub fn default_end_update(c: GPtr<u8>) -> GPtr<u8> {
 /// `stdFunc[1](NULL, c, 0)`, then the (empty) begin-update hook.
 #[hook(addr = 0x7EF370, conv = cdecl, name = "_rwCameraDefaultBeginUpdate", expect = "A1 24 7B C9 00")]
 pub fn default_begin_update(c: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(rw_globals().ptr(), 0, a32(c));
+    word(rw_globals().cur_camera()).write(a32(c));
     frame_sync_dirty();
-    if call_std_func(rd::<u32>(rw_globals().ptr(), 0x4C), 0, c, 0) == 0 {
+    if call_std_func(rw_globals().std_func().at(1).read(), 0, c, 0) == 0 {
         return GPtr::NULL;
     }
     begin_update_hook_call(c);
@@ -425,14 +446,16 @@ orig! {
 /// Written by STD-3, unverified.
 #[hook(addr = 0x7EE180, conv = cdecl, name = "RwCore::RwCameraEndUpdate", expect = "8B 44 24 04 89 44 24 04")]
 pub fn camera_end_update(camera: GPtr<u8>) -> GPtr<u8> {
-    call_camera_cb(rd::<u32>(camera, 0x1C), camera)
+    let rw_camera = RwCamera::from(camera);
+    call_camera_cb(rw_camera.end_update().read(), camera)
 }
 
 /// `RwCameraBeginUpdate(camera)` (0x7EE190): a tail jump through `camera->beginUpdate` (+0x18).
 /// Written by STD-3, unverified.
 #[hook(addr = 0x7EE190, conv = cdecl, name = "RwCore::RwCameraBeginUpdate", expect = "8B 44 24 04 89 44 24 04")]
 pub fn camera_begin_update(camera: GPtr<u8>) -> GPtr<u8> {
-    call_camera_cb(rd::<u32>(camera, 0x18), camera)
+    let rw_camera = RwCamera::from(camera);
+    call_camera_cb(rw_camera.begin_update().read(), camera)
 }
 
 /// The x87 register stack as the transcribed camera builders use it (values in the `X87` model of
@@ -490,6 +513,7 @@ impl Fpu {
 #[hook(addr = 0x7EE740, conv = cdecl, name = "FUN_007ee740", expect = "83 EC 34 8B 54 24 38")]
 #[allow(unused_variables, clippy::all)]
 pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
+    let rw_camera = RwCamera::from(c);
     let mut f = Fpu::new();
     let mut loc = [0u32; 40];
     // 7ee740 sub esp,0x34
@@ -498,21 +522,21 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee748 push ebp
     // 7ee749 push esi
     // 7ee74a fld DWORD PTR [edx+0x78]
-    f.push(x(rd::<f32>(c, 0x78)));
+    f.push(x(rw_camera.view_offset().x().read()));
     // 7ee74d mov eax,DWORD PTR [edx+0x4]
-    let t1 = rd::<u32>(c, 4);
+    let t1 = rw_camera.object().object().parent().bits().read();
     // 7ee750 push edi
     // 7ee751 fchs 
     f.set(0, f.st(0).fchs());
     // 7ee753 add eax,0x50
-    let m = p8(t1).byte_add(0x50);
+    let m = RwFrame::from(p8(t1)).ltm();
     // 7ee756 lea edi,[edx+0x124]
     // 7ee75c fld st(0)
     f.push(f.st(0));
     // 7ee75e fmul DWORD PTR [eax]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x0)));
+    f.set(0, f.st(0).fmul_m(m.right().x().read()));
     // 7ee760 fld DWORD PTR [eax+0x4]
-    f.push(x(rd::<f32>(m, 0x4)));
+    f.push(x(m.right().y().read()));
     // 7ee763 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee765 lea esi,[edx+0x94]
@@ -521,7 +545,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[27] = t2.to_bits();
     f.pop();
     // 7ee76f fld DWORD PTR [eax+0x8]
-    f.push(x(rd::<f32>(m, 0x8)));
+    f.push(x(m.right().z().read()));
     // 7ee772 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee774 fstp DWORD PTR [esp+0x34]
@@ -529,9 +553,9 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[28] = t3.to_bits();
     f.pop();
     // 7ee778 fld DWORD PTR [edx+0x7c]
-    f.push(x(rd::<f32>(c, 0x7c)));
+    f.push(x(rw_camera.view_offset().y().read()));
     // 7ee77b fmul DWORD PTR [eax+0x10]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x10)));
+    f.set(0, f.st(0).fmul_m(m.up().x().read()));
     // 7ee77e fadd st,st(1)
     f.set(0, f.st(0).fadd(f.st(1)));
     // 7ee780 fstp st(2)
@@ -539,15 +563,15 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee782 fstp st(0)
     f.stp(0);
     // 7ee784 fld DWORD PTR [edx+0x7c]
-    f.push(x(rd::<f32>(c, 0x7c)));
+    f.push(x(rw_camera.view_offset().y().read()));
     // 7ee787 fmul DWORD PTR [eax+0x14]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x14)));
+    f.set(0, f.st(0).fmul_m(m.up().y().read()));
     // 7ee78a fadd DWORD PTR [esp+0x30]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[27])));
     // 7ee78e fld DWORD PTR [edx+0x7c]
-    f.push(x(rd::<f32>(c, 0x7c)));
+    f.push(x(rw_camera.view_offset().y().read()));
     // 7ee791 fmul DWORD PTR [eax+0x18]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x18)));
+    f.set(0, f.st(0).fmul_m(m.up().z().read()));
     // 7ee794 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee798 fstp DWORD PTR [esp+0x34]
@@ -555,31 +579,31 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[28] = t4.to_bits();
     f.pop();
     // 7ee79c fld DWORD PTR [edx+0x68]
-    f.push(x(rd::<f32>(c, 0x68)));
+    f.push(x(rw_camera.view_window().x().read()));
     // 7ee79f fmul DWORD PTR [eax]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x0)));
+    f.set(0, f.st(0).fmul_m(m.right().x().read()));
     // 7ee7a1 fld DWORD PTR [edx+0x68]
-    f.push(x(rd::<f32>(c, 0x68)));
+    f.push(x(rw_camera.view_window().x().read()));
     // 7ee7a4 fmul DWORD PTR [eax+0x4]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x4)));
+    f.set(0, f.st(0).fmul_m(m.right().y().read()));
     // 7ee7a7 fld DWORD PTR [edx+0x68]
-    f.push(x(rd::<f32>(c, 0x68)));
+    f.push(x(rw_camera.view_window().x().read()));
     // 7ee7aa fmul DWORD PTR [eax+0x8]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x8)));
+    f.set(0, f.st(0).fmul_m(m.right().z().read()));
     // 7ee7ad fstp DWORD PTR [esp+0x40]
     let t5 = f.st(0).to_f32();
     loc[31] = t5.to_bits();
     f.pop();
     // 7ee7b1 fld DWORD PTR [eax+0x20]
-    f.push(x(rd::<f32>(m, 0x20)));
+    f.push(x(m.forward().x().read()));
     // 7ee7b4 fadd st,st(2)
     f.set(0, f.st(0).fadd(f.st(2)));
     // 7ee7b6 fld DWORD PTR [eax+0x24]
-    f.push(x(rd::<f32>(m, 0x24)));
+    f.push(x(m.forward().y().read()));
     // 7ee7b9 fadd st,st(2)
     f.set(0, f.st(0).fadd(f.st(2)));
     // 7ee7bb fld DWORD PTR [eax+0x28]
-    f.push(x(rd::<f32>(m, 0x28)));
+    f.push(x(m.forward().z().read()));
     // 7ee7be fadd DWORD PTR [esp+0x40]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[31])));
     // 7ee7c2 fstp DWORD PTR [esp+0x1c]
@@ -587,26 +611,26 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[22] = t6.to_bits();
     f.pop();
     // 7ee7c6 fld DWORD PTR [edx+0x6c]
-    f.push(x(rd::<f32>(c, 0x6c)));
+    f.push(x(rw_camera.view_window().y().read()));
     // 7ee7c9 fmul DWORD PTR [eax+0x10]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x10)));
+    f.set(0, f.st(0).fmul_m(m.up().x().read()));
     // 7ee7cc mov ecx,edi
     // 7ee7ce fstp DWORD PTR [esp+0x20]
     let t7 = f.st(0).to_f32();
     loc[23] = t7.to_bits();
     f.pop();
     // 7ee7d2 fld DWORD PTR [edx+0x6c]
-    f.push(x(rd::<f32>(c, 0x6c)));
+    f.push(x(rw_camera.view_window().y().read()));
     // 7ee7d5 fmul DWORD PTR [eax+0x14]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x14)));
+    f.set(0, f.st(0).fmul_m(m.up().y().read()));
     // 7ee7d8 fstp DWORD PTR [esp+0x24]
     let t8 = f.st(0).to_f32();
     loc[24] = t8.to_bits();
     f.pop();
     // 7ee7dc fld DWORD PTR [edx+0x6c]
-    f.push(x(rd::<f32>(c, 0x6c)));
+    f.push(x(rw_camera.view_window().y().read()));
     // 7ee7df fmul DWORD PTR [eax+0x18]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x18)));
+    f.set(0, f.st(0).fmul_m(m.up().z().read()));
     // 7ee7e2 fstp DWORD PTR [esp+0x28]
     let t9 = f.st(0).to_f32();
     loc[25] = t9.to_bits();
@@ -626,7 +650,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee7f6 mov ebx,DWORD PTR [esp+0x14]
     let t11: u32 = loc[20];
     // 7ee7fa mov DWORD PTR [ecx],ebx
-    wr::<u32>(c, 0x124, t11);
+    rw_camera.frustum_corners().at(0).x().bits().write(t11);
     // 7ee7fc fstp DWORD PTR [esp+0x18]
     let t12 = f.st(0).to_f32();
     loc[21] = t12.to_bits();
@@ -642,7 +666,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee80c fadd DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[22])));
     // 7ee810 mov DWORD PTR [ecx+0x4],ebx
-    wr::<u32>(c, 0x128, t13);
+    rw_camera.frustum_corners().at(0).y().bits().write(t13);
     // 7ee813 fstp DWORD PTR [esp+0x1c]
     let t14 = f.st(0).to_f32();
     loc[22] = t14.to_bits();
@@ -654,7 +678,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee81b mov ebx,DWORD PTR [esp+0x1c]
     let t15: u32 = loc[22];
     // 7ee81f mov DWORD PTR [ecx+0x8],ebx
-    wr::<u32>(c, 0x12c, t15);
+    rw_camera.frustum_corners().at(0).z().bits().write(t15);
     // 7ee822 lea ebx,[edi+0xc]
     // 7ee825 fstp DWORD PTR [esp+0x38]
     let t16 = f.st(0).to_f32();
@@ -698,7 +722,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee85b mov ebp,DWORD PTR [esp+0x14]
     let t19: u32 = loc[20];
     // 7ee85f mov DWORD PTR [ecx],ebp
-    wr::<u32>(c, 0x130, t19);
+    rw_camera.frustum_corners().at(1).x().bits().write(t19);
     // 7ee861 fstp DWORD PTR [esp+0x18]
     let t20 = f.st(0).to_f32();
     loc[21] = t20.to_bits();
@@ -710,7 +734,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee86d fsub st,st(3)
     f.set(0, f.st(0).fsub(f.st(3)));
     // 7ee86f mov DWORD PTR [ecx+0x4],ebp
-    wr::<u32>(c, 0x134, t21);
+    rw_camera.frustum_corners().at(1).y().bits().write(t21);
     // 7ee872 fstp DWORD PTR [esp+0x1c]
     let t22 = f.st(0).to_f32();
     loc[22] = t22.to_bits();
@@ -720,7 +744,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee87a fld DWORD PTR [esp+0x14]
     f.push(x(f32::from_bits(loc[20])));
     // 7ee87e mov DWORD PTR [ecx+0x8],ebp
-    wr::<u32>(c, 0x138, t23);
+    rw_camera.frustum_corners().at(1).z().bits().write(t23);
     // 7ee881 fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee883 fstp DWORD PTR [esp+0x14]
@@ -739,7 +763,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[21] = t26.to_bits();
     f.pop();
     // 7ee898 mov DWORD PTR [ecx],ebp
-    wr::<u32>(c, 0x13c, t25);
+    rw_camera.frustum_corners().at(2).x().bits().write(t25);
     // 7ee89a mov ebp,DWORD PTR [esp+0x18]
     let t27: u32 = loc[21];
     // 7ee89e fstp st(0)
@@ -751,7 +775,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee8a6 fsub DWORD PTR [esp+0x28]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[25])));
     // 7ee8aa mov DWORD PTR [ecx+0x4],ebp
-    wr::<u32>(c, 0x140, t27);
+    rw_camera.frustum_corners().at(2).y().bits().write(t27);
     // 7ee8ad fstp DWORD PTR [esp+0x1c]
     let t28 = f.st(0).to_f32();
     loc[22] = t28.to_bits();
@@ -763,7 +787,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee8b9 mov ebp,DWORD PTR [esp+0x1c]
     let t29: u32 = loc[22];
     // 7ee8bd mov DWORD PTR [ecx+0x8],ebp
-    wr::<u32>(c, 0x144, t29);
+    rw_camera.frustum_corners().at(2).z().bits().write(t29);
     // 7ee8c0 lea ecx,[edi+0x24]
     // 7ee8c3 fstp DWORD PTR [esp+0x14]
     let t30 = f.st(0).to_f32();
@@ -776,7 +800,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee8cd mov ebp,DWORD PTR [esp+0x14]
     let t31: u32 = loc[20];
     // 7ee8d1 mov DWORD PTR [ecx],ebp
-    wr::<u32>(c, 0x148, t31);
+    rw_camera.frustum_corners().at(3).x().bits().write(t31);
     // 7ee8d3 fstp DWORD PTR [esp+0x18]
     let t32 = f.st(0).to_f32();
     loc[21] = t32.to_bits();
@@ -788,7 +812,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee8df fadd st,st(1)
     f.set(0, f.st(0).fadd(f.st(1)));
     // 7ee8e1 mov DWORD PTR [ecx+0x4],ebp
-    wr::<u32>(c, 0x14c, t33);
+    rw_camera.frustum_corners().at(3).y().bits().write(t33);
     // 7ee8e4 fstp DWORD PTR [esp+0x1c]
     let t34 = f.st(0).to_f32();
     loc[22] = t34.to_bits();
@@ -798,21 +822,21 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee8ec fstp st(0)
     f.stp(0);
     // 7ee8ee mov DWORD PTR [ecx+0x8],ebp
-    wr::<u32>(c, 0x150, t35);
+    rw_camera.frustum_corners().at(3).z().bits().write(t35);
     // 7ee8f1 lea ecx,[edi+0x38]
     // 7ee8f4 fstp st(0)
     f.stp(0);
     // 7ee8f6 mov ebp,0x4
     // 7ee8fb fld DWORD PTR [ecx-0x38]
-    f.push(x(rd::<f32>(c, 0x124)));
+    f.push(x(rw_camera.frustum_corners().at(0).x().read()));
     // 7ee8fe fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee900 fld DWORD PTR [ecx-0x34]
-    f.push(x(rd::<f32>(c, 0x128)));
+    f.push(x(rw_camera.frustum_corners().at(0).y().read()));
     // 7ee903 fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee905 fld DWORD PTR [ecx-0x30]
-    f.push(x(rd::<f32>(c, 0x12c)));
+    f.push(x(rw_camera.frustum_corners().at(0).z().read()));
     // 7ee908 fsub DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[28])));
     // 7ee90c fstp DWORD PTR [esp+0x1c]
@@ -820,130 +844,130 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[22] = t36.to_bits();
     f.pop();
     // 7ee910 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee913 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee915 fstp DWORD PTR [ecx-0x38]
     let t37 = f.st(0).to_f32();
-    wr::<f32>(c, 0x124, t37);
+    rw_camera.frustum_corners().at(0).x().write(t37);
     f.pop();
     // 7ee918 fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee91b fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee91d fstp DWORD PTR [ecx-0x34]
     let t38 = f.st(0).to_f32();
-    wr::<f32>(c, 0x128, t38);
+    rw_camera.frustum_corners().at(0).y().write(t38);
     f.pop();
     // 7ee920 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee923 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee927 fstp DWORD PTR [ecx-0x30]
     let t39 = f.st(0).to_f32();
-    wr::<f32>(c, 0x12c, t39);
+    rw_camera.frustum_corners().at(0).z().write(t39);
     f.pop();
     // 7ee92a fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee930 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee932 fadd DWORD PTR [ecx-0x38]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x124)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(0).x().read()));
     // 7ee935 fstp DWORD PTR [ecx-0x38]
     let t40 = f.st(0).to_f32();
-    wr::<f32>(c, 0x124, t40);
+    rw_camera.frustum_corners().at(0).x().write(t40);
     f.pop();
     // 7ee938 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee93e fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee940 fadd DWORD PTR [ecx-0x34]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x128)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(0).y().read()));
     // 7ee943 fstp DWORD PTR [ecx-0x34]
     let t41 = f.st(0).to_f32();
-    wr::<f32>(c, 0x128, t41);
+    rw_camera.frustum_corners().at(0).y().write(t41);
     f.pop();
     // 7ee946 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee94c fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee950 fadd DWORD PTR [ecx-0x30]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x12c)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(0).z().read()));
     // 7ee953 fstp DWORD PTR [ecx-0x30]
     let t42 = f.st(0).to_f32();
-    wr::<f32>(c, 0x12c, t42);
+    rw_camera.frustum_corners().at(0).z().write(t42);
     f.pop();
     // 7ee956 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee959 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee95b fstp DWORD PTR [ecx-0x8]
     let t43 = f.st(0).to_f32();
-    wr::<f32>(c, 0x154, t43);
+    rw_camera.frustum_corners().at(4).x().write(t43);
     f.pop();
     // 7ee95e fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee961 fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee963 fstp DWORD PTR [ecx-0x4]
     let t44 = f.st(0).to_f32();
-    wr::<f32>(c, 0x158, t44);
+    rw_camera.frustum_corners().at(4).y().write(t44);
     f.pop();
     // 7ee966 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee969 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee96d fstp DWORD PTR [ecx]
     let t45 = f.st(0).to_f32();
-    wr::<f32>(c, 0x15c, t45);
+    rw_camera.frustum_corners().at(4).z().write(t45);
     f.pop();
     // 7ee96f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee975 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee977 fadd DWORD PTR [ecx-0x8]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x154)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(4).x().read()));
     // 7ee97a fstp DWORD PTR [ecx-0x8]
     let t46 = f.st(0).to_f32();
-    wr::<f32>(c, 0x154, t46);
+    rw_camera.frustum_corners().at(4).x().write(t46);
     f.pop();
     // 7ee97d fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee983 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee985 fadd DWORD PTR [ecx-0x4]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x158)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(4).y().read()));
     // 7ee988 fstp DWORD PTR [ecx-0x4]
     let t47 = f.st(0).to_f32();
-    wr::<f32>(c, 0x158, t47);
+    rw_camera.frustum_corners().at(4).y().write(t47);
     f.pop();
     // 7ee98b fstp st(0)
     f.stp(0);
     // 7ee98d fstp st(0)
     f.stp(0);
     // 7ee98f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee995 fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee999 add ecx,0xc
     // 7ee99c dec ebp
     // 7ee99d fadd DWORD PTR [ecx-0xc]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x15c)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(4).z().read()));
     // 7ee9a0 fstp DWORD PTR [ecx-0xc]
     let t48 = f.st(0).to_f32();
-    wr::<f32>(c, 0x15c, t48);
+    rw_camera.frustum_corners().at(4).z().write(t48);
     f.pop();
     // 7ee9a3 jne 0x7ee8fb
     // 7ee8fb fld DWORD PTR [ecx-0x38]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7ee8fe fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee900 fld DWORD PTR [ecx-0x34]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7ee903 fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee905 fld DWORD PTR [ecx-0x30]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7ee908 fsub DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[28])));
     // 7ee90c fstp DWORD PTR [esp+0x1c]
@@ -951,130 +975,130 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[22] = t49.to_bits();
     f.pop();
     // 7ee910 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee913 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee915 fstp DWORD PTR [ecx-0x38]
     let t50 = f.st(0).to_f32();
-    wr::<f32>(c, 0x130, t50);
+    rw_camera.frustum_corners().at(1).x().write(t50);
     f.pop();
     // 7ee918 fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee91b fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee91d fstp DWORD PTR [ecx-0x34]
     let t51 = f.st(0).to_f32();
-    wr::<f32>(c, 0x134, t51);
+    rw_camera.frustum_corners().at(1).y().write(t51);
     f.pop();
     // 7ee920 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee923 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee927 fstp DWORD PTR [ecx-0x30]
     let t52 = f.st(0).to_f32();
-    wr::<f32>(c, 0x138, t52);
+    rw_camera.frustum_corners().at(1).z().write(t52);
     f.pop();
     // 7ee92a fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee930 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee932 fadd DWORD PTR [ecx-0x38]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x130)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(1).x().read()));
     // 7ee935 fstp DWORD PTR [ecx-0x38]
     let t53 = f.st(0).to_f32();
-    wr::<f32>(c, 0x130, t53);
+    rw_camera.frustum_corners().at(1).x().write(t53);
     f.pop();
     // 7ee938 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee93e fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee940 fadd DWORD PTR [ecx-0x34]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x134)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(1).y().read()));
     // 7ee943 fstp DWORD PTR [ecx-0x34]
     let t54 = f.st(0).to_f32();
-    wr::<f32>(c, 0x134, t54);
+    rw_camera.frustum_corners().at(1).y().write(t54);
     f.pop();
     // 7ee946 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee94c fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee950 fadd DWORD PTR [ecx-0x30]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x138)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(1).z().read()));
     // 7ee953 fstp DWORD PTR [ecx-0x30]
     let t55 = f.st(0).to_f32();
-    wr::<f32>(c, 0x138, t55);
+    rw_camera.frustum_corners().at(1).z().write(t55);
     f.pop();
     // 7ee956 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee959 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee95b fstp DWORD PTR [ecx-0x8]
     let t56 = f.st(0).to_f32();
-    wr::<f32>(c, 0x160, t56);
+    rw_camera.frustum_corners().at(5).x().write(t56);
     f.pop();
     // 7ee95e fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee961 fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee963 fstp DWORD PTR [ecx-0x4]
     let t57 = f.st(0).to_f32();
-    wr::<f32>(c, 0x164, t57);
+    rw_camera.frustum_corners().at(5).y().write(t57);
     f.pop();
     // 7ee966 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee969 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee96d fstp DWORD PTR [ecx]
     let t58 = f.st(0).to_f32();
-    wr::<f32>(c, 0x168, t58);
+    rw_camera.frustum_corners().at(5).z().write(t58);
     f.pop();
     // 7ee96f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee975 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee977 fadd DWORD PTR [ecx-0x8]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7ee97a fstp DWORD PTR [ecx-0x8]
     let t59 = f.st(0).to_f32();
-    wr::<f32>(c, 0x160, t59);
+    rw_camera.frustum_corners().at(5).x().write(t59);
     f.pop();
     // 7ee97d fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee983 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee985 fadd DWORD PTR [ecx-0x4]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7ee988 fstp DWORD PTR [ecx-0x4]
     let t60 = f.st(0).to_f32();
-    wr::<f32>(c, 0x164, t60);
+    rw_camera.frustum_corners().at(5).y().write(t60);
     f.pop();
     // 7ee98b fstp st(0)
     f.stp(0);
     // 7ee98d fstp st(0)
     f.stp(0);
     // 7ee98f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee995 fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee999 add ecx,0xc
     // 7ee99c dec ebp
     // 7ee99d fadd DWORD PTR [ecx-0xc]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7ee9a0 fstp DWORD PTR [ecx-0xc]
     let t61 = f.st(0).to_f32();
-    wr::<f32>(c, 0x168, t61);
+    rw_camera.frustum_corners().at(5).z().write(t61);
     f.pop();
     // 7ee9a3 jne 0x7ee8fb
     // 7ee8fb fld DWORD PTR [ecx-0x38]
-    f.push(x(rd::<f32>(c, 0x13c)));
+    f.push(x(rw_camera.frustum_corners().at(2).x().read()));
     // 7ee8fe fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee900 fld DWORD PTR [ecx-0x34]
-    f.push(x(rd::<f32>(c, 0x140)));
+    f.push(x(rw_camera.frustum_corners().at(2).y().read()));
     // 7ee903 fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee905 fld DWORD PTR [ecx-0x30]
-    f.push(x(rd::<f32>(c, 0x144)));
+    f.push(x(rw_camera.frustum_corners().at(2).z().read()));
     // 7ee908 fsub DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[28])));
     // 7ee90c fstp DWORD PTR [esp+0x1c]
@@ -1082,130 +1106,130 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[22] = t62.to_bits();
     f.pop();
     // 7ee910 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee913 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee915 fstp DWORD PTR [ecx-0x38]
     let t63 = f.st(0).to_f32();
-    wr::<f32>(c, 0x13c, t63);
+    rw_camera.frustum_corners().at(2).x().write(t63);
     f.pop();
     // 7ee918 fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee91b fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee91d fstp DWORD PTR [ecx-0x34]
     let t64 = f.st(0).to_f32();
-    wr::<f32>(c, 0x140, t64);
+    rw_camera.frustum_corners().at(2).y().write(t64);
     f.pop();
     // 7ee920 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee923 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee927 fstp DWORD PTR [ecx-0x30]
     let t65 = f.st(0).to_f32();
-    wr::<f32>(c, 0x144, t65);
+    rw_camera.frustum_corners().at(2).z().write(t65);
     f.pop();
     // 7ee92a fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee930 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee932 fadd DWORD PTR [ecx-0x38]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x13c)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(2).x().read()));
     // 7ee935 fstp DWORD PTR [ecx-0x38]
     let t66 = f.st(0).to_f32();
-    wr::<f32>(c, 0x13c, t66);
+    rw_camera.frustum_corners().at(2).x().write(t66);
     f.pop();
     // 7ee938 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee93e fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee940 fadd DWORD PTR [ecx-0x34]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x140)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(2).y().read()));
     // 7ee943 fstp DWORD PTR [ecx-0x34]
     let t67 = f.st(0).to_f32();
-    wr::<f32>(c, 0x140, t67);
+    rw_camera.frustum_corners().at(2).y().write(t67);
     f.pop();
     // 7ee946 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee94c fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee950 fadd DWORD PTR [ecx-0x30]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x144)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(2).z().read()));
     // 7ee953 fstp DWORD PTR [ecx-0x30]
     let t68 = f.st(0).to_f32();
-    wr::<f32>(c, 0x144, t68);
+    rw_camera.frustum_corners().at(2).z().write(t68);
     f.pop();
     // 7ee956 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee959 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee95b fstp DWORD PTR [ecx-0x8]
     let t69 = f.st(0).to_f32();
-    wr::<f32>(c, 0x16c, t69);
+    rw_camera.frustum_corners().at(6).x().write(t69);
     f.pop();
     // 7ee95e fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee961 fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee963 fstp DWORD PTR [ecx-0x4]
     let t70 = f.st(0).to_f32();
-    wr::<f32>(c, 0x170, t70);
+    rw_camera.frustum_corners().at(6).y().write(t70);
     f.pop();
     // 7ee966 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee969 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee96d fstp DWORD PTR [ecx]
     let t71 = f.st(0).to_f32();
-    wr::<f32>(c, 0x174, t71);
+    rw_camera.frustum_corners().at(6).z().write(t71);
     f.pop();
     // 7ee96f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee975 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee977 fadd DWORD PTR [ecx-0x8]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x16c)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(6).x().read()));
     // 7ee97a fstp DWORD PTR [ecx-0x8]
     let t72 = f.st(0).to_f32();
-    wr::<f32>(c, 0x16c, t72);
+    rw_camera.frustum_corners().at(6).x().write(t72);
     f.pop();
     // 7ee97d fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee983 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee985 fadd DWORD PTR [ecx-0x4]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x170)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(6).y().read()));
     // 7ee988 fstp DWORD PTR [ecx-0x4]
     let t73 = f.st(0).to_f32();
-    wr::<f32>(c, 0x170, t73);
+    rw_camera.frustum_corners().at(6).y().write(t73);
     f.pop();
     // 7ee98b fstp st(0)
     f.stp(0);
     // 7ee98d fstp st(0)
     f.stp(0);
     // 7ee98f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee995 fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee999 add ecx,0xc
     // 7ee99c dec ebp
     // 7ee99d fadd DWORD PTR [ecx-0xc]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x174)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(6).z().read()));
     // 7ee9a0 fstp DWORD PTR [ecx-0xc]
     let t74 = f.st(0).to_f32();
-    wr::<f32>(c, 0x174, t74);
+    rw_camera.frustum_corners().at(6).z().write(t74);
     f.pop();
     // 7ee9a3 jne 0x7ee8fb
     // 7ee8fb fld DWORD PTR [ecx-0x38]
-    f.push(x(rd::<f32>(c, 0x148)));
+    f.push(x(rw_camera.frustum_corners().at(3).x().read()));
     // 7ee8fe fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee900 fld DWORD PTR [ecx-0x34]
-    f.push(x(rd::<f32>(c, 0x14c)));
+    f.push(x(rw_camera.frustum_corners().at(3).y().read()));
     // 7ee903 fsub st,st(2)
     f.set(0, f.st(0).fsub(f.st(2)));
     // 7ee905 fld DWORD PTR [ecx-0x30]
-    f.push(x(rd::<f32>(c, 0x150)));
+    f.push(x(rw_camera.frustum_corners().at(3).z().read()));
     // 7ee908 fsub DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[28])));
     // 7ee90c fstp DWORD PTR [esp+0x1c]
@@ -1213,118 +1237,118 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[22] = t75.to_bits();
     f.pop();
     // 7ee910 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee913 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee915 fstp DWORD PTR [ecx-0x38]
     let t76 = f.st(0).to_f32();
-    wr::<f32>(c, 0x148, t76);
+    rw_camera.frustum_corners().at(3).x().write(t76);
     f.pop();
     // 7ee918 fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee91b fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee91d fstp DWORD PTR [ecx-0x34]
     let t77 = f.st(0).to_f32();
-    wr::<f32>(c, 0x14c, t77);
+    rw_camera.frustum_corners().at(3).y().write(t77);
     f.pop();
     // 7ee920 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee923 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee927 fstp DWORD PTR [ecx-0x30]
     let t78 = f.st(0).to_f32();
-    wr::<f32>(c, 0x150, t78);
+    rw_camera.frustum_corners().at(3).z().write(t78);
     f.pop();
     // 7ee92a fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee930 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee932 fadd DWORD PTR [ecx-0x38]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x148)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(3).x().read()));
     // 7ee935 fstp DWORD PTR [ecx-0x38]
     let t79 = f.st(0).to_f32();
-    wr::<f32>(c, 0x148, t79);
+    rw_camera.frustum_corners().at(3).x().write(t79);
     f.pop();
     // 7ee938 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee93e fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee940 fadd DWORD PTR [ecx-0x34]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x14c)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(3).y().read()));
     // 7ee943 fstp DWORD PTR [ecx-0x34]
     let t80 = f.st(0).to_f32();
-    wr::<f32>(c, 0x14c, t80);
+    rw_camera.frustum_corners().at(3).y().write(t80);
     f.pop();
     // 7ee946 fld DWORD PTR [edx+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7ee94c fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee950 fadd DWORD PTR [ecx-0x30]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x150)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(3).z().read()));
     // 7ee953 fstp DWORD PTR [ecx-0x30]
     let t81 = f.st(0).to_f32();
-    wr::<f32>(c, 0x150, t81);
+    rw_camera.frustum_corners().at(3).z().write(t81);
     f.pop();
     // 7ee956 fld DWORD PTR [eax+0x30]
-    f.push(x(rd::<f32>(m, 0x30)));
+    f.push(x(m.pos().x().read()));
     // 7ee959 fadd st,st(4)
     f.set(0, f.st(0).fadd(f.st(4)));
     // 7ee95b fstp DWORD PTR [ecx-0x8]
     let t82 = f.st(0).to_f32();
-    wr::<f32>(c, 0x178, t82);
+    rw_camera.frustum_corners().at(7).x().write(t82);
     f.pop();
     // 7ee95e fld DWORD PTR [eax+0x34]
-    f.push(x(rd::<f32>(m, 0x34)));
+    f.push(x(m.pos().y().read()));
     // 7ee961 fadd st,st(3)
     f.set(0, f.st(0).fadd(f.st(3)));
     // 7ee963 fstp DWORD PTR [ecx-0x4]
     let t83 = f.st(0).to_f32();
-    wr::<f32>(c, 0x17c, t83);
+    rw_camera.frustum_corners().at(7).y().write(t83);
     f.pop();
     // 7ee966 fld DWORD PTR [eax+0x38]
-    f.push(x(rd::<f32>(m, 0x38)));
+    f.push(x(m.pos().z().read()));
     // 7ee969 fadd DWORD PTR [esp+0x34]
     f.set(0, f.st(0).fadd_m(f32::from_bits(loc[28])));
     // 7ee96d fstp DWORD PTR [ecx]
     let t84 = f.st(0).to_f32();
-    wr::<f32>(c, 0x180, t84);
+    rw_camera.frustum_corners().at(7).z().write(t84);
     f.pop();
     // 7ee96f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee975 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ee977 fadd DWORD PTR [ecx-0x8]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x178)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(7).x().read()));
     // 7ee97a fstp DWORD PTR [ecx-0x8]
     let t85 = f.st(0).to_f32();
-    wr::<f32>(c, 0x178, t85);
+    rw_camera.frustum_corners().at(7).x().write(t85);
     f.pop();
     // 7ee97d fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee983 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ee985 fadd DWORD PTR [ecx-0x4]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x17c)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(7).y().read()));
     // 7ee988 fstp DWORD PTR [ecx-0x4]
     let t86 = f.st(0).to_f32();
-    wr::<f32>(c, 0x17c, t86);
+    rw_camera.frustum_corners().at(7).y().write(t86);
     f.pop();
     // 7ee98b fstp st(0)
     f.stp(0);
     // 7ee98d fstp st(0)
     f.stp(0);
     // 7ee98f fld DWORD PTR [edx+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7ee995 fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[22])));
     // 7ee999 add ecx,0xc
     // 7ee99c dec ebp
     // 7ee99d fadd DWORD PTR [ecx-0xc]
-    f.set(0, f.st(0).fadd_m(rd::<f32>(c, 0x180)));
+    f.set(0, f.st(0).fadd_m(rw_camera.frustum_corners().at(7).z().read()));
     // 7ee9a0 fstp DWORD PTR [ecx-0xc]
     let t87 = f.st(0).to_f32();
-    wr::<f32>(c, 0x180, t87);
+    rw_camera.frustum_corners().at(7).z().write(t87);
     f.pop();
     // 7ee9a3 jne 0x7ee8fb
     // 7ee9a9 lea ecx,[eax+0x20]
@@ -1332,33 +1356,33 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee9ae fstp st(0)
     f.stp(0);
     // 7ee9b0 mov ebp,DWORD PTR [ecx]
-    let t88: u32 = rd::<u32>(m, 0x20);
+    let t88: u32 = m.forward().x().bits().read();
     // 7ee9b2 mov DWORD PTR [edx],ebp
-    wr::<u32>(c, 0x94, t88);
+    rw_camera.frustum_planes().at(0).plane().normal().x().bits().write(t88);
     // 7ee9b4 mov ebp,DWORD PTR [ecx+0x4]
-    let t89: u32 = rd::<u32>(m, 0x24);
+    let t89: u32 = m.forward().y().bits().read();
     // 7ee9b7 mov DWORD PTR [edx+0x4],ebp
-    wr::<u32>(c, 0x98, t89);
+    rw_camera.frustum_planes().at(0).plane().normal().y().bits().write(t89);
     // 7ee9ba mov ecx,DWORD PTR [ecx+0x8]
-    let t90: u32 = rd::<u32>(m, 0x28);
+    let t90: u32 = m.forward().z().bits().read();
     // 7ee9bd fstp st(0)
     f.stp(0);
     // 7ee9bf mov DWORD PTR [edx+0x8],ecx
-    wr::<u32>(c, 0x9c, t90);
+    rw_camera.frustum_planes().at(0).plane().normal().z().bits().write(t90);
     // 7ee9c2 mov edx,DWORD PTR [esi]
-    let t91: u32 = rd::<u32>(c, 0x94);
+    let t91: u32 = rw_camera.frustum_planes().at(0).plane().normal().x().bits().read();
     // 7ee9c4 fld DWORD PTR [eax+0x20]
-    f.push(x(rd::<f32>(m, 0x20)));
+    f.push(x(m.forward().x().read()));
     // 7ee9c7 fmul DWORD PTR [edi+0x30]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(c, 0x154)));
+    f.set(0, f.st(0).fmul_m(rw_camera.frustum_corners().at(4).x().read()));
     // 7ee9ca mov ecx,DWORD PTR [esi+0x8]
-    let t92: u32 = rd::<u32>(c, 0x9c);
+    let t92: u32 = rw_camera.frustum_planes().at(0).plane().normal().z().bits().read();
     // 7ee9cd sar edx,0x1f
     let t93 = ((t91 as i32) >> 31) as u32;
     // 7ee9d0 fld DWORD PTR [edi+0x34]
-    f.push(x(rd::<f32>(c, 0x158)));
+    f.push(x(rw_camera.frustum_corners().at(4).y().read()));
     // 7ee9d3 fmul DWORD PTR [eax+0x24]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x24)));
+    f.set(0, f.st(0).fmul_m(m.forward().y().read()));
     // 7ee9d6 inc dl
     let t94 = (t93 & !0xFF) | u32::from((t93 as u8).wrapping_add(1));
     // 7ee9d8 faddp st(1),st
@@ -1367,13 +1391,13 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7ee9da sar ecx,0x1f
     let t95 = ((t92 as i32) >> 31) as u32;
     // 7ee9dd fld DWORD PTR [edi+0x38]
-    f.push(x(rd::<f32>(c, 0x15c)));
+    f.push(x(rw_camera.frustum_corners().at(4).z().read()));
     // 7ee9e0 fmul DWORD PTR [eax+0x28]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(m, 0x28)));
+    f.set(0, f.st(0).fmul_m(m.forward().z().read()));
     // 7ee9e3 mov eax,DWORD PTR [esi+0x4]
-    let t96: u32 = rd::<u32>(c, 0x98);
+    let t96: u32 = rw_camera.frustum_planes().at(0).plane().normal().y().bits().read();
     // 7ee9e6 mov BYTE PTR [esi+0x10],dl
-    wr::<u8>(c, 0xa4, t94 as u8);
+    rw_camera.frustum_planes().at(0).closest_x().write(t94 as u8);
     // 7ee9e9 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
@@ -1385,48 +1409,48 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     let t99 = (t95 & !0xFF) | u32::from((t95 as u8).wrapping_add(1));
     // 7ee9f2 fstp DWORD PTR [esi+0xc]
     let t100 = f.st(0).to_f32();
-    wr::<f32>(c, 0xa0, t100);
+    rw_camera.frustum_planes().at(0).plane().distance().write(t100);
     f.pop();
     // 7ee9f5 fld DWORD PTR [esi]
-    f.push(x(rd::<f32>(c, 0x94)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().x().read()));
     // 7ee9f7 fchs 
     f.set(0, f.st(0).fchs());
     // 7ee9f9 fst DWORD PTR [esi+0x14]
     let t101 = f.st(0).to_f32();
-    wr::<f32>(c, 0xa8, t101);
+    rw_camera.frustum_planes().at(1).plane().normal().x().write(t101);
     // 7ee9fc fld DWORD PTR [esi+0x4]
-    f.push(x(rd::<f32>(c, 0x98)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().y().read()));
     // 7ee9ff fchs 
     f.set(0, f.st(0).fchs());
     // 7eea01 fst DWORD PTR [esi+0x18]
     let t102 = f.st(0).to_f32();
-    wr::<f32>(c, 0xac, t102);
+    rw_camera.frustum_planes().at(1).plane().normal().y().write(t102);
     // 7eea04 fld DWORD PTR [esi+0x8]
-    f.push(x(rd::<f32>(c, 0x9c)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().z().read()));
     // 7eea07 fchs 
     f.set(0, f.st(0).fchs());
     // 7eea09 fst DWORD PTR [esi+0x1c]
     let t103 = f.st(0).to_f32();
-    wr::<f32>(c, 0xb0, t103);
+    rw_camera.frustum_planes().at(1).plane().normal().z().write(t103);
     // 7eea0c mov BYTE PTR [esi+0x11],al
-    wr::<u8>(c, 0xa5, t98 as u8);
+    rw_camera.frustum_planes().at(0).closest_y().write(t98 as u8);
     // 7eea0f mov BYTE PTR [esi+0x12],cl
-    wr::<u8>(c, 0xa6, t99 as u8);
+    rw_camera.frustum_planes().at(0).closest_z().write(t99 as u8);
     // 7eea12 fld DWORD PTR [edi+0x4]
-    f.push(x(rd::<f32>(c, 0x128)));
+    f.push(x(rw_camera.frustum_corners().at(0).y().read()));
     // 7eea15 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eea17 mov edx,DWORD PTR [esi+0x14]
-    let t104: u32 = rd::<u32>(c, 0xa8);
+    let t104: u32 = rw_camera.frustum_planes().at(1).plane().normal().x().bits().read();
     // 7eea1a fxch st(3)
     f.xch(3);
     // 7eea1c fmul DWORD PTR [edi]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(c, 0x124)));
+    f.set(0, f.st(0).fmul_m(rw_camera.frustum_corners().at(0).x().read()));
     // 7eea1e faddp st(3),st
     f.set(3, f.st(3).fadd(f.st(0)));
     f.pop();
     // 7eea20 fld DWORD PTR [edi+0x8]
-    f.push(x(rd::<f32>(c, 0x12c)));
+    f.push(x(rw_camera.frustum_corners().at(0).z().read()));
     // 7eea23 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7eea25 faddp st(3),st
@@ -1436,16 +1460,16 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.xch(2);
     // 7eea29 fstp DWORD PTR [esi+0x20]
     let t105 = f.st(0).to_f32();
-    wr::<f32>(c, 0xb4, t105);
+    rw_camera.frustum_planes().at(1).plane().distance().write(t105);
     f.pop();
     // 7eea2c fstp st(1)
     f.stp(1);
     // 7eea2e fstp st(0)
     f.stp(0);
     // 7eea30 mov eax,DWORD PTR [esi+0x18]
-    let t106: u32 = rd::<u32>(c, 0xac);
+    let t106: u32 = rw_camera.frustum_planes().at(1).plane().normal().y().bits().read();
     // 7eea33 mov ecx,DWORD PTR [esi+0x1c]
-    let t107: u32 = rd::<u32>(c, 0xb0);
+    let t107: u32 = rw_camera.frustum_planes().at(1).plane().normal().z().bits().read();
     // 7eea36 sar edx,0x1f
     let t108 = ((t104 as i32) >> 31) as u32;
     // 7eea39 sar eax,0x1f
@@ -1459,47 +1483,47 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eea43 inc cl
     let t113 = (t112 & !0xFF) | u32::from((t112 as u8).wrapping_add(1));
     // 7eea45 mov BYTE PTR [esi+0x24],dl
-    wr::<u8>(c, 0xb8, t110 as u8);
+    rw_camera.frustum_planes().at(1).closest_x().write(t110 as u8);
     // 7eea48 mov BYTE PTR [esi+0x25],al
-    wr::<u8>(c, 0xb9, t111 as u8);
+    rw_camera.frustum_planes().at(1).closest_y().write(t111 as u8);
     // 7eea4b mov BYTE PTR [esi+0x26],cl
-    wr::<u8>(c, 0xba, t113 as u8);
+    rw_camera.frustum_planes().at(1).closest_z().write(t113 as u8);
     // 7eea4e fld DWORD PTR [ebx]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7eea50 fsub DWORD PTR [edi+0x3c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7eea53 fstp DWORD PTR [esp+0x14]
     let t114 = f.st(0).to_f32();
     loc[20] = t114.to_bits();
     f.pop();
     // 7eea57 fld DWORD PTR [edi+0x10]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7eea5a fsub DWORD PTR [edi+0x40]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7eea5d fstp DWORD PTR [esp+0x18]
     let t115 = f.st(0).to_f32();
     loc[21] = t115.to_bits();
     f.pop();
     // 7eea61 fld DWORD PTR [edi+0x14]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7eea64 fsub DWORD PTR [edi+0x44]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7eea67 fstp DWORD PTR [esp+0x1c]
     let t116 = f.st(0).to_f32();
     loc[22] = t116.to_bits();
     f.pop();
     // 7eea6b fld DWORD PTR [edi+0x48]
-    f.push(x(rd::<f32>(c, 0x16c)));
+    f.push(x(rw_camera.frustum_corners().at(6).x().read()));
     // 7eea6e fsub DWORD PTR [edi+0x3c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7eea71 fld DWORD PTR [edi+0x4c]
-    f.push(x(rd::<f32>(c, 0x170)));
+    f.push(x(rw_camera.frustum_corners().at(6).y().read()));
     // 7eea74 fsub DWORD PTR [edi+0x40]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7eea77 fld DWORD PTR [edi+0x50]
-    f.push(x(rd::<f32>(c, 0x174)));
+    f.push(x(rw_camera.frustum_corners().at(6).z().read()));
     // 7eea7a fsub DWORD PTR [edi+0x44]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7eea7d fld DWORD PTR [esp+0x18]
     f.push(x(f32::from_bits(loc[21])));
     // 7eea81 fmul st,st(1)
@@ -1516,7 +1540,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[19] = t117.to_bits();
     // 7eea8f fstp DWORD PTR [esi+0x28]
     let t118 = f.st(0).to_f32();
-    wr::<f32>(c, 0xbc, t118);
+    rw_camera.frustum_planes().at(2).plane().normal().x().write(t118);
     f.pop();
     // 7eea92 fld st(2)
     f.push(f.st(2));
@@ -1534,7 +1558,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[33] = t119.to_bits();
     // 7eeaa4 fstp DWORD PTR [esi+0x2c]
     let t120 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc0, t120);
+    rw_camera.frustum_planes().at(2).plane().normal().y().write(t120);
     f.pop();
     // 7eeaa7 fmul DWORD PTR [esp+0x14]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[20])));
@@ -1547,7 +1571,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.pop();
     // 7eeab3 fst DWORD PTR [esi+0x30]
     let t121 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc4, t121);
+    rw_camera.frustum_planes().at(2).plane().normal().z().write(t121);
     // 7eeab6 fld DWORD PTR [esp+0x48]
     f.push(x(f32::from_bits(loc[33])));
     // 7eeaba fld DWORD PTR [esp+0x10]
@@ -1586,47 +1610,47 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eeadd call 0x7edb90
     f.push(X87::from_f64_exact(inv_sqrt(f32::from_bits(t123)).to_f64()));
     // 7eeae2 fld DWORD PTR [esi+0x28]
-    f.push(x(rd::<f32>(c, 0xbc)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().x().read()));
     // 7eeae5 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7eeae7 fst DWORD PTR [esi+0x28]
     let t124 = f.st(0).to_f32();
-    wr::<f32>(c, 0xbc, t124);
+    rw_camera.frustum_planes().at(2).plane().normal().x().write(t124);
     // 7eeaea fld DWORD PTR [esi+0x2c]
-    f.push(x(rd::<f32>(c, 0xc0)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().y().read()));
     // 7eeaed fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eeaef fst DWORD PTR [esi+0x2c]
     let t125 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc0, t125);
+    rw_camera.frustum_planes().at(2).plane().normal().y().write(t125);
     // 7eeaf2 fld DWORD PTR [esi+0x30]
-    f.push(x(rd::<f32>(c, 0xc4)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().z().read()));
     // 7eeaf5 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7eeaf7 fst DWORD PTR [esi+0x30]
     let t126 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc4, t126);
+    rw_camera.frustum_planes().at(2).plane().normal().z().write(t126);
     // 7eeafa fld DWORD PTR [edi+0x10]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7eeafd fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eeaff fld DWORD PTR [ebx]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7eeb01 fmul st,st(4)
     f.set(0, f.st(0).fmul(f.st(4)));
     // 7eeb03 mov eax,DWORD PTR [esi+0x28]
-    let t127: u32 = rd::<u32>(c, 0xbc);
+    let t127: u32 = rw_camera.frustum_planes().at(2).plane().normal().x().bits().read();
     // 7eeb06 mov ecx,DWORD PTR [esi+0x2c]
-    let t128: u32 = rd::<u32>(c, 0xc0);
+    let t128: u32 = rw_camera.frustum_planes().at(2).plane().normal().y().bits().read();
     // 7eeb09 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7eeb0b mov edx,DWORD PTR [esi+0x30]
-    let t129: u32 = rd::<u32>(c, 0xc4);
+    let t129: u32 = rw_camera.frustum_planes().at(2).plane().normal().z().bits().read();
     // 7eeb0e sar eax,0x1f
     let t130 = ((t127 as i32) >> 31) as u32;
     // 7eeb11 fld DWORD PTR [edi+0x14]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7eeb14 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eeb16 sar ecx,0x1f
@@ -1642,12 +1666,12 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     let t134 = ((t129 as i32) >> 31) as u32;
     // 7eeb22 fstp DWORD PTR [esi+0x34]
     let t135 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc8, t135);
+    rw_camera.frustum_planes().at(2).plane().distance().write(t135);
     f.pop();
     // 7eeb25 inc dl
     let t136 = (t134 & !0xFF) | u32::from((t134 as u8).wrapping_add(1));
     // 7eeb27 mov BYTE PTR [esi+0x38],al
-    wr::<u8>(c, 0xcc, t132 as u8);
+    rw_camera.frustum_planes().at(2).closest_x().write(t132 as u8);
     // 7eeb2a fstp st(0)
     f.stp(0);
     // 7eeb2c fstp st(0)
@@ -1657,21 +1681,21 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eeb30 fstp st(0)
     f.stp(0);
     // 7eeb32 mov BYTE PTR [esi+0x39],cl
-    wr::<u8>(c, 0xcd, t133 as u8);
+    rw_camera.frustum_planes().at(2).closest_y().write(t133 as u8);
     // 7eeb35 mov BYTE PTR [esi+0x3a],dl
-    wr::<u8>(c, 0xce, t136 as u8);
+    rw_camera.frustum_planes().at(2).closest_z().write(t136 as u8);
     // 7eeb38 fld DWORD PTR [edi+0x30]
-    f.push(x(rd::<f32>(c, 0x154)));
+    f.push(x(rw_camera.frustum_corners().at(4).x().read()));
     // 7eeb3b fsub DWORD PTR [edi+0x3c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7eeb3e fld DWORD PTR [edi+0x34]
-    f.push(x(rd::<f32>(c, 0x158)));
+    f.push(x(rw_camera.frustum_corners().at(4).y().read()));
     // 7eeb41 fsub DWORD PTR [edi+0x40]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7eeb44 fld DWORD PTR [edi+0x38]
-    f.push(x(rd::<f32>(c, 0x15c)));
+    f.push(x(rw_camera.frustum_corners().at(4).z().read()));
     // 7eeb47 fsub DWORD PTR [edi+0x44]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7eeb4a fld st(1)
     f.push(f.st(1));
     // 7eeb4c fmul DWORD PTR [esp+0x20]
@@ -1688,7 +1712,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[19] = t137.to_bits();
     // 7eeb5c fstp DWORD PTR [esi+0x3c]
     let t138 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd0, t138);
+    rw_camera.frustum_planes().at(3).plane().normal().x().write(t138);
     f.pop();
     // 7eeb5f fmul DWORD PTR [esp+0x18]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[20])));
@@ -1704,7 +1728,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[33] = t139.to_bits();
     // 7eeb6f fstp DWORD PTR [esi+0x40]
     let t140 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd4, t140);
+    rw_camera.frustum_planes().at(3).plane().normal().y().write(t140);
     f.pop();
     // 7eeb72 fxch st(1)
     f.xch(1);
@@ -1723,7 +1747,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.stp(0);
     // 7eeb84 fst DWORD PTR [esi+0x44]
     let t141 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd8, t141);
+    rw_camera.frustum_planes().at(3).plane().normal().z().write(t141);
     // 7eeb87 fld DWORD PTR [esp+0x4c]
     f.push(x(f32::from_bits(loc[33])));
     // 7eeb8b fld DWORD PTR [esp+0x14]
@@ -1762,47 +1786,47 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eebae call 0x7edb90
     f.push(X87::from_f64_exact(inv_sqrt(f32::from_bits(t143)).to_f64()));
     // 7eebb3 fld DWORD PTR [esi+0x3c]
-    f.push(x(rd::<f32>(c, 0xd0)));
+    f.push(x(rw_camera.frustum_planes().at(3).plane().normal().x().read()));
     // 7eebb6 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7eebb8 fst DWORD PTR [esi+0x3c]
     let t144 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd0, t144);
+    rw_camera.frustum_planes().at(3).plane().normal().x().write(t144);
     // 7eebbb fld DWORD PTR [esi+0x40]
-    f.push(x(rd::<f32>(c, 0xd4)));
+    f.push(x(rw_camera.frustum_planes().at(3).plane().normal().y().read()));
     // 7eebbe fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eebc0 fst DWORD PTR [esi+0x40]
     let t145 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd4, t145);
+    rw_camera.frustum_planes().at(3).plane().normal().y().write(t145);
     // 7eebc3 fld DWORD PTR [esi+0x44]
-    f.push(x(rd::<f32>(c, 0xd8)));
+    f.push(x(rw_camera.frustum_planes().at(3).plane().normal().z().read()));
     // 7eebc6 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7eebc8 fst DWORD PTR [esi+0x44]
     let t146 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd8, t146);
+    rw_camera.frustum_planes().at(3).plane().normal().z().write(t146);
     // 7eebcb fld DWORD PTR [ebx]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7eebcd fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7eebcf fld DWORD PTR [edi+0x10]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7eebd2 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7eebd4 mov ecx,DWORD PTR [esi+0x3c]
-    let t147: u32 = rd::<u32>(c, 0xd0);
+    let t147: u32 = rw_camera.frustum_planes().at(3).plane().normal().x().bits().read();
     // 7eebd7 mov edx,DWORD PTR [esi+0x40]
-    let t148: u32 = rd::<u32>(c, 0xd4);
+    let t148: u32 = rw_camera.frustum_planes().at(3).plane().normal().y().bits().read();
     // 7eebda faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7eebdc mov eax,DWORD PTR [esi+0x44]
-    let t149: u32 = rd::<u32>(c, 0xd8);
+    let t149: u32 = rw_camera.frustum_planes().at(3).plane().normal().z().bits().read();
     // 7eebdf sar ecx,0x1f
     let t150 = ((t147 as i32) >> 31) as u32;
     // 7eebe2 fld DWORD PTR [edi+0x14]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7eebe5 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eebe7 sar edx,0x1f
@@ -1818,12 +1842,12 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     let t154 = ((t149 as i32) >> 31) as u32;
     // 7eebf3 fstp DWORD PTR [esi+0x48]
     let t155 = f.st(0).to_f32();
-    wr::<f32>(c, 0xdc, t155);
+    rw_camera.frustum_planes().at(3).plane().distance().write(t155);
     f.pop();
     // 7eebf6 inc al
     let t156 = (t154 & !0xFF) | u32::from((t154 as u8).wrapping_add(1));
     // 7eebf8 mov BYTE PTR [esi+0x4c],cl
-    wr::<u8>(c, 0xe0, t152 as u8);
+    rw_camera.frustum_planes().at(3).closest_x().write(t152 as u8);
     // 7eebfb fstp st(0)
     f.stp(0);
     // 7eebfd fstp st(0)
@@ -1833,45 +1857,45 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eec01 fstp st(0)
     f.stp(0);
     // 7eec03 mov BYTE PTR [esi+0x4d],dl
-    wr::<u8>(c, 0xe1, t153 as u8);
+    rw_camera.frustum_planes().at(3).closest_y().write(t153 as u8);
     // 7eec06 mov BYTE PTR [esi+0x4e],al
-    wr::<u8>(c, 0xe2, t156 as u8);
+    rw_camera.frustum_planes().at(3).closest_z().write(t156 as u8);
     // 7eec09 fld DWORD PTR [edi+0x24]
-    f.push(x(rd::<f32>(c, 0x148)));
+    f.push(x(rw_camera.frustum_corners().at(3).x().read()));
     // 7eec0c fsub DWORD PTR [edi+0x54]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x178)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).x().read()));
     // 7eec0f fstp DWORD PTR [esp+0x1c]
     let t157 = f.st(0).to_f32();
     loc[20] = t157.to_bits();
     f.pop();
     // 7eec13 fld DWORD PTR [edi+0x28]
-    f.push(x(rd::<f32>(c, 0x14c)));
+    f.push(x(rw_camera.frustum_corners().at(3).y().read()));
     // 7eec16 fsub DWORD PTR [edi+0x58]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x17c)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).y().read()));
     // 7eec19 fstp DWORD PTR [esp+0x20]
     let t158 = f.st(0).to_f32();
     loc[21] = t158.to_bits();
     f.pop();
     // 7eec1d fld DWORD PTR [edi+0x2c]
-    f.push(x(rd::<f32>(c, 0x150)));
+    f.push(x(rw_camera.frustum_corners().at(3).z().read()));
     // 7eec20 fsub DWORD PTR [edi+0x5c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x180)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).z().read()));
     // 7eec23 fstp DWORD PTR [esp+0x24]
     let t159 = f.st(0).to_f32();
     loc[22] = t159.to_bits();
     f.pop();
     // 7eec27 fld DWORD PTR [edi+0x30]
-    f.push(x(rd::<f32>(c, 0x154)));
+    f.push(x(rw_camera.frustum_corners().at(4).x().read()));
     // 7eec2a fsub DWORD PTR [edi+0x54]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x178)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).x().read()));
     // 7eec2d fld DWORD PTR [edi+0x34]
-    f.push(x(rd::<f32>(c, 0x158)));
+    f.push(x(rw_camera.frustum_corners().at(4).y().read()));
     // 7eec30 fsub DWORD PTR [edi+0x58]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x17c)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).y().read()));
     // 7eec33 fld DWORD PTR [edi+0x38]
-    f.push(x(rd::<f32>(c, 0x15c)));
+    f.push(x(rw_camera.frustum_corners().at(4).z().read()));
     // 7eec36 fsub DWORD PTR [edi+0x5c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x180)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).z().read()));
     // 7eec39 fld DWORD PTR [esp+0x20]
     f.push(x(f32::from_bits(loc[21])));
     // 7eec3d fmul st,st(1)
@@ -1888,7 +1912,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[19] = t160.to_bits();
     // 7eec4b fstp DWORD PTR [esi+0x50]
     let t161 = f.st(0).to_f32();
-    wr::<f32>(c, 0xe4, t161);
+    rw_camera.frustum_planes().at(4).plane().normal().x().write(t161);
     f.pop();
     // 7eec4e fld st(2)
     f.push(f.st(2));
@@ -1906,7 +1930,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[33] = t162.to_bits();
     // 7eec60 fstp DWORD PTR [esi+0x54]
     let t163 = f.st(0).to_f32();
-    wr::<f32>(c, 0xe8, t163);
+    rw_camera.frustum_planes().at(4).plane().normal().y().write(t163);
     f.pop();
     // 7eec63 fmul DWORD PTR [esp+0x1c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[20])));
@@ -1919,7 +1943,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.pop();
     // 7eec6f fst DWORD PTR [esi+0x58]
     let t164 = f.st(0).to_f32();
-    wr::<f32>(c, 0xec, t164);
+    rw_camera.frustum_planes().at(4).plane().normal().z().write(t164);
     // 7eec72 fld DWORD PTR [esp+0x50]
     f.push(x(f32::from_bits(loc[33])));
     // 7eec76 fld DWORD PTR [esp+0x18]
@@ -1958,40 +1982,40 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eec99 call 0x7edb90
     f.push(X87::from_f64_exact(inv_sqrt(f32::from_bits(t166)).to_f64()));
     // 7eec9e fld DWORD PTR [esi+0x50]
-    f.push(x(rd::<f32>(c, 0xe4)));
+    f.push(x(rw_camera.frustum_planes().at(4).plane().normal().x().read()));
     // 7eeca1 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7eeca3 fst DWORD PTR [esi+0x50]
     let t167 = f.st(0).to_f32();
-    wr::<f32>(c, 0xe4, t167);
+    rw_camera.frustum_planes().at(4).plane().normal().x().write(t167);
     // 7eeca6 fld DWORD PTR [esi+0x54]
-    f.push(x(rd::<f32>(c, 0xe8)));
+    f.push(x(rw_camera.frustum_planes().at(4).plane().normal().y().read()));
     // 7eeca9 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eecab fst DWORD PTR [esi+0x54]
     let t168 = f.st(0).to_f32();
-    wr::<f32>(c, 0xe8, t168);
+    rw_camera.frustum_planes().at(4).plane().normal().y().write(t168);
     // 7eecae fld DWORD PTR [esi+0x58]
-    f.push(x(rd::<f32>(c, 0xec)));
+    f.push(x(rw_camera.frustum_planes().at(4).plane().normal().z().read()));
     // 7eecb1 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7eecb3 fst DWORD PTR [esi+0x58]
     let t169 = f.st(0).to_f32();
-    wr::<f32>(c, 0xec, t169);
+    rw_camera.frustum_planes().at(4).plane().normal().z().write(t169);
     // 7eecb6 fld DWORD PTR [edi+0x28]
-    f.push(x(rd::<f32>(c, 0x14c)));
+    f.push(x(rw_camera.frustum_corners().at(3).y().read()));
     // 7eecb9 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eecbb mov edx,DWORD PTR [esi+0x50]
-    let t170: u32 = rd::<u32>(c, 0xe4);
+    let t170: u32 = rw_camera.frustum_planes().at(4).plane().normal().x().bits().read();
     // 7eecbe mov eax,DWORD PTR [esi+0x54]
-    let t171: u32 = rd::<u32>(c, 0xe8);
+    let t171: u32 = rw_camera.frustum_planes().at(4).plane().normal().y().bits().read();
     // 7eecc1 fld DWORD PTR [edi+0x24]
-    f.push(x(rd::<f32>(c, 0x148)));
+    f.push(x(rw_camera.frustum_corners().at(3).x().read()));
     // 7eecc4 fmul st,st(4)
     f.set(0, f.st(0).fmul(f.st(4)));
     // 7eecc6 mov ecx,DWORD PTR [esi+0x58]
-    let t172: u32 = rd::<u32>(c, 0xec);
+    let t172: u32 = rw_camera.frustum_planes().at(4).plane().normal().z().bits().read();
     // 7eecc9 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
@@ -2000,7 +2024,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eecce sar eax,0x1f
     let t174 = ((t171 as i32) >> 31) as u32;
     // 7eecd1 fld DWORD PTR [edi+0x2c]
-    f.push(x(rd::<f32>(c, 0x150)));
+    f.push(x(rw_camera.frustum_corners().at(3).z().read()));
     // 7eecd4 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eecd6 inc dl
@@ -2015,15 +2039,15 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eecdf inc cl
     let t178 = (t177 & !0xFF) | u32::from((t177 as u8).wrapping_add(1));
     // 7eece1 mov BYTE PTR [esi+0x60],dl
-    wr::<u8>(c, 0xf4, t175 as u8);
+    rw_camera.frustum_planes().at(4).closest_x().write(t175 as u8);
     // 7eece4 fstp DWORD PTR [esi+0x5c]
     let t179 = f.st(0).to_f32();
-    wr::<f32>(c, 0xf0, t179);
+    rw_camera.frustum_planes().at(4).plane().distance().write(t179);
     f.pop();
     // 7eece7 mov BYTE PTR [esi+0x61],al
-    wr::<u8>(c, 0xf5, t176 as u8);
+    rw_camera.frustum_planes().at(4).closest_y().write(t176 as u8);
     // 7eecea mov BYTE PTR [esi+0x62],cl
-    wr::<u8>(c, 0xf6, t178 as u8);
+    rw_camera.frustum_planes().at(4).closest_z().write(t178 as u8);
     // 7eeced fstp st(0)
     f.stp(0);
     // 7eecef fstp st(0)
@@ -2033,17 +2057,17 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eecf3 fstp st(0)
     f.stp(0);
     // 7eecf5 fld DWORD PTR [edi+0x48]
-    f.push(x(rd::<f32>(c, 0x16c)));
+    f.push(x(rw_camera.frustum_corners().at(6).x().read()));
     // 7eecf8 fsub DWORD PTR [edi+0x54]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x178)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).x().read()));
     // 7eecfb fld DWORD PTR [edi+0x4c]
-    f.push(x(rd::<f32>(c, 0x170)));
+    f.push(x(rw_camera.frustum_corners().at(6).y().read()));
     // 7eecfe fsub DWORD PTR [edi+0x58]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x17c)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).y().read()));
     // 7eed01 fld DWORD PTR [edi+0x50]
-    f.push(x(rd::<f32>(c, 0x174)));
+    f.push(x(rw_camera.frustum_corners().at(6).z().read()));
     // 7eed04 fsub DWORD PTR [edi+0x5c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x180)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(7).z().read()));
     // 7eed07 fld st(1)
     f.push(f.st(1));
     // 7eed09 fmul DWORD PTR [esp+0x28]
@@ -2060,7 +2084,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[19] = t180.to_bits();
     // 7eed19 fstp DWORD PTR [esi+0x64]
     let t181 = f.st(0).to_f32();
-    wr::<f32>(c, 0xf8, t181);
+    rw_camera.frustum_planes().at(5).plane().normal().x().write(t181);
     f.pop();
     // 7eed1c fmul DWORD PTR [esp+0x20]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[20])));
@@ -2076,7 +2100,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     loc[33] = t182.to_bits();
     // 7eed2c fstp DWORD PTR [esi+0x68]
     let t183 = f.st(0).to_f32();
-    wr::<f32>(c, 0xfc, t183);
+    rw_camera.frustum_planes().at(5).plane().normal().y().write(t183);
     f.pop();
     // 7eed2f fxch st(1)
     f.xch(1);
@@ -2095,7 +2119,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.stp(0);
     // 7eed41 fst DWORD PTR [esi+0x6c]
     let t184 = f.st(0).to_f32();
-    wr::<f32>(c, 0x100, t184);
+    rw_camera.frustum_planes().at(5).plane().normal().z().write(t184);
     // 7eed44 fld DWORD PTR [esp+0x54]
     f.push(x(f32::from_bits(loc[33])));
     // 7eed48 fld DWORD PTR [esp+0x1c]
@@ -2134,32 +2158,32 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eed6b call 0x7edb90
     f.push(X87::from_f64_exact(inv_sqrt(f32::from_bits(t186)).to_f64()));
     // 7eed70 fld DWORD PTR [esi+0x64]
-    f.push(x(rd::<f32>(c, 0xf8)));
+    f.push(x(rw_camera.frustum_planes().at(5).plane().normal().x().read()));
     // 7eed73 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7eed75 fst DWORD PTR [esi+0x64]
     let t187 = f.st(0).to_f32();
-    wr::<f32>(c, 0xf8, t187);
+    rw_camera.frustum_planes().at(5).plane().normal().x().write(t187);
     // 7eed78 fld DWORD PTR [esi+0x68]
-    f.push(x(rd::<f32>(c, 0xfc)));
+    f.push(x(rw_camera.frustum_planes().at(5).plane().normal().y().read()));
     // 7eed7b fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eed7d fst DWORD PTR [esi+0x68]
     let t188 = f.st(0).to_f32();
-    wr::<f32>(c, 0xfc, t188);
+    rw_camera.frustum_planes().at(5).plane().normal().y().write(t188);
     // 7eed80 fld DWORD PTR [esi+0x6c]
-    f.push(x(rd::<f32>(c, 0x100)));
+    f.push(x(rw_camera.frustum_planes().at(5).plane().normal().z().read()));
     // 7eed83 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7eed85 fst DWORD PTR [esi+0x6c]
     let t189 = f.st(0).to_f32();
-    wr::<f32>(c, 0x100, t189);
+    rw_camera.frustum_planes().at(5).plane().normal().z().write(t189);
     // 7eed88 fld DWORD PTR [edi+0x28]
-    f.push(x(rd::<f32>(c, 0x14c)));
+    f.push(x(rw_camera.frustum_corners().at(3).y().read()));
     // 7eed8b fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eed8d fld DWORD PTR [edi+0x24]
-    f.push(x(rd::<f32>(c, 0x148)));
+    f.push(x(rw_camera.frustum_corners().at(3).x().read()));
     // 7eed90 fmul st,st(4)
     f.set(0, f.st(0).fmul(f.st(4)));
     // 7eed92 add esp,0x10
@@ -2167,7 +2191,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7eed97 fld DWORD PTR [edi+0x2c]
-    f.push(x(rd::<f32>(c, 0x150)));
+    f.push(x(rw_camera.frustum_corners().at(3).z().read()));
     // 7eed9a fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eed9c faddp st(1),st
@@ -2175,7 +2199,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     f.pop();
     // 7eed9e fstp DWORD PTR [esi+0x70]
     let t190 = f.st(0).to_f32();
-    wr::<f32>(c, 0x104, t190);
+    rw_camera.frustum_planes().at(5).plane().distance().write(t190);
     f.pop();
     // 7eeda1 fstp st(0)
     f.stp(0);
@@ -2184,11 +2208,11 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eeda5 fstp st(0)
     f.stp(0);
     // 7eeda7 mov eax,DWORD PTR [esi+0x64]
-    let t191: u32 = rd::<u32>(c, 0xf8);
+    let t191: u32 = rw_camera.frustum_planes().at(5).plane().normal().x().bits().read();
     // 7eedaa mov ecx,DWORD PTR [esi+0x68]
-    let t192: u32 = rd::<u32>(c, 0xfc);
+    let t192: u32 = rw_camera.frustum_planes().at(5).plane().normal().y().bits().read();
     // 7eedad mov edx,DWORD PTR [esi+0x6c]
-    let t193: u32 = rd::<u32>(c, 0x100);
+    let t193: u32 = rw_camera.frustum_planes().at(5).plane().normal().z().bits().read();
     // 7eedb0 pop edi
     // 7eedb1 sar eax,0x1f
     let t194 = ((t191 as i32) >> 31) as u32;
@@ -2203,11 +2227,11 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
     // 7eedbe inc dl
     let t199 = (t198 & !0xFF) | u32::from((t198 as u8).wrapping_add(1));
     // 7eedc0 mov BYTE PTR [esi+0x74],al
-    wr::<u8>(c, 0x108, t196 as u8);
+    rw_camera.frustum_planes().at(5).closest_x().write(t196 as u8);
     // 7eedc3 mov BYTE PTR [esi+0x75],cl
-    wr::<u8>(c, 0x109, t197 as u8);
+    rw_camera.frustum_planes().at(5).closest_y().write(t197 as u8);
     // 7eedc6 mov BYTE PTR [esi+0x76],dl
-    wr::<u8>(c, 0x10a, t199 as u8);
+    rw_camera.frustum_planes().at(5).closest_z().write(t199 as u8);
     // 7eedc9 pop esi
     // 7eedca pop ebp
     // 7eedcb fstp st(0)
@@ -2227,6 +2251,7 @@ pub fn rw_camera_build_persp_clip_planes(c: GPtr<u8>) {
 #[hook(addr = 0x7EEDE0, conv = cdecl, name = "FUN_007eede0", expect = "83 EC 1C 8B 44 24 20")]
 #[allow(unused_variables, clippy::all)]
 pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
+    let rw_camera = RwCamera::from(c);
     let mut f = Fpu::new();
     let mut loc = [0u32; 40];
     // 7eede0 sub esp,0x1c
@@ -2235,22 +2260,22 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7eede8 push esi
     // 7eede9 push edi
     // 7eedea fld DWORD PTR [eax+0x68]
-    f.push(x(rd::<f32>(c, 0x68)));
+    f.push(x(rw_camera.view_window().x().read()));
     // 7eeded fld DWORD PTR [eax+0x80]
-    f.push(x(rd::<f32>(c, 0x80)));
+    f.push(x(rw_camera.near_plane().read()));
     // 7eedf3 fld DWORD PTR [eax+0x84]
-    f.push(x(rd::<f32>(c, 0x84)));
+    f.push(x(rw_camera.far_plane().read()));
     // 7eedf9 mov ebx,DWORD PTR [eax+0x4]
-    let t1 = rd::<u32>(c, 4);
+    let t1 = rw_camera.object().object().parent().bits().read();
     // 7eedfc mov ecx,DWORD PTR [eax+0x6c]
-    let t2: u32 = rd::<u32>(c, 0x6c);
+    let t2: u32 = rw_camera.view_window().y().bits().read();
     // 7eedff fst DWORD PTR [esp+0x14]
     let t3 = f.st(0).to_f32();
     loc[27] = t3.to_bits();
     // 7eee03 fld DWORD PTR [eax+0x78]
-    f.push(x(rd::<f32>(c, 0x78)));
+    f.push(x(rw_camera.view_offset().x().read()));
     // 7eee06 mov edx,DWORD PTR [eax+0x7c]
-    let t4: u32 = rd::<u32>(c, 0x7c);
+    let t4: u32 = rw_camera.view_offset().y().bits().read();
     // 7eee09 lea edi,[eax+0x124]
     // 7eee0f fchs 
     f.set(0, f.st(0).fchs());
@@ -2266,16 +2291,16 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     loc[33] = t2;
     // 7eee1f fstp DWORD PTR [edi+0x2c]
     let t6 = f.st(0).to_f32();
-    wr::<f32>(c, 0x150, t6);
+    rw_camera.frustum_corners().at(3).z().write(t6);
     f.pop();
     // 7eee22 fld st(1)
     f.push(f.st(1));
     // 7eee24 add ebx,0x50
-    let m = p8(t1).byte_add(0x50);
+    let m = RwFrame::from(p8(t1)).ltm();
     // 7eee27 lea esi,[eax+0x94]
     // 7eee2d fstp DWORD PTR [edi+0x20]
     let t7 = f.st(0).to_f32();
-    wr::<f32>(c, 0x144, t7);
+    rw_camera.frustum_corners().at(2).z().write(t7);
     f.pop();
     // 7eee30 fld st(1)
     f.push(f.st(1));
@@ -2283,7 +2308,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7eee33 push 0x8
     // 7eee35 fstp DWORD PTR [edi+0x14]
     let t8 = f.st(0).to_f32();
-    wr::<f32>(c, 0x138, t8);
+    rw_camera.frustum_corners().at(1).z().write(t8);
     f.pop();
     // 7eee38 fld st(1)
     f.push(f.st(1));
@@ -2291,20 +2316,20 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7eee3b push edi
     // 7eee3c fstp DWORD PTR [edi+0x8]
     let t9 = f.st(0).to_f32();
-    wr::<f32>(c, 0x12c, t9);
+    rw_camera.frustum_corners().at(0).z().write(t9);
     f.pop();
     // 7eee3f fst DWORD PTR [edi+0x5c]
     let t10 = f.st(0).to_f32();
-    wr::<f32>(c, 0x180, t10);
+    rw_camera.frustum_corners().at(7).z().write(t10);
     // 7eee42 fst DWORD PTR [edi+0x50]
     let t11 = f.st(0).to_f32();
-    wr::<f32>(c, 0x174, t11);
+    rw_camera.frustum_corners().at(6).z().write(t11);
     // 7eee45 fst DWORD PTR [edi+0x44]
     let t12 = f.st(0).to_f32();
-    wr::<f32>(c, 0x168, t12);
+    rw_camera.frustum_corners().at(5).z().write(t12);
     // 7eee48 fstp DWORD PTR [edi+0x38]
     let t13 = f.st(0).to_f32();
-    wr::<f32>(c, 0x15c, t13);
+    rw_camera.frustum_corners().at(4).z().write(t13);
     f.pop();
     // 7eee4b fld DWORD PTR ds:0x858624
     f.push(x(crate::common::g::<f32>(0x858624).read()));
@@ -2326,19 +2351,19 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.set(0, f.st(0).fadd(f.st(2)));
     // 7eee65 fst DWORD PTR [edi+0x24]
     let t15 = f.st(0).to_f32();
-    wr::<f32>(c, 0x148, t15);
+    rw_camera.frustum_corners().at(3).x().write(t15);
     // 7eee68 fstp DWORD PTR [edi]
     let t16 = f.st(0).to_f32();
-    wr::<f32>(c, 0x124, t16);
+    rw_camera.frustum_corners().at(0).x().write(t16);
     f.pop();
     // 7eee6a fsub st,st(1)
     f.set(0, f.st(0).fsub(f.st(1)));
     // 7eee6c fst DWORD PTR [edi+0x18]
     let t17 = f.st(0).to_f32();
-    wr::<f32>(c, 0x13c, t17);
+    rw_camera.frustum_corners().at(2).x().write(t17);
     // 7eee6f fstp DWORD PTR [edi+0xc]
     let t18 = f.st(0).to_f32();
-    wr::<f32>(c, 0x130, t18);
+    rw_camera.frustum_corners().at(1).x().write(t18);
     f.pop();
     // 7eee72 fld DWORD PTR ds:0x858624
     f.push(x(crate::common::g::<f32>(0x858624).read()));
@@ -2355,20 +2380,20 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.set(0, f.st(0).fadd(f.st(2)));
     // 7eee88 fst DWORD PTR [edi+0x54]
     let t20 = f.st(0).to_f32();
-    wr::<f32>(c, 0x178, t20);
+    rw_camera.frustum_corners().at(7).x().write(t20);
     // 7eee8b fstp DWORD PTR [edi+0x30]
     let t21 = f.st(0).to_f32();
-    wr::<f32>(c, 0x154, t21);
+    rw_camera.frustum_corners().at(4).x().write(t21);
     f.pop();
     // 7eee8e fsubrp st(1),st
     f.set(1, f.st(0).fsub(f.st(1)));
     f.pop();
     // 7eee90 fst DWORD PTR [edi+0x48]
     let t22 = f.st(0).to_f32();
-    wr::<f32>(c, 0x16c, t22);
+    rw_camera.frustum_corners().at(6).x().write(t22);
     // 7eee93 fstp DWORD PTR [edi+0x3c]
     let t23 = f.st(0).to_f32();
-    wr::<f32>(c, 0x160, t23);
+    rw_camera.frustum_corners().at(5).x().write(t23);
     f.pop();
     // 7eee96 fld DWORD PTR [esp+0x20]
     f.push(x(f32::from_bits(loc[26])));
@@ -2380,19 +2405,19 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.set(0, f.st(0).fadd(f.st(1)));
     // 7eeea4 fst DWORD PTR [edi+0x10]
     let t24 = f.st(0).to_f32();
-    wr::<f32>(c, 0x134, t24);
+    rw_camera.frustum_corners().at(1).y().write(t24);
     // 7eeea7 fstp DWORD PTR [edi+0x4]
     let t25 = f.st(0).to_f32();
-    wr::<f32>(c, 0x128, t25);
+    rw_camera.frustum_corners().at(0).y().write(t25);
     f.pop();
     // 7eeeaa fsub DWORD PTR [esp+0x3c]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[33])));
     // 7eeeae fst DWORD PTR [edi+0x28]
     let t26 = f.st(0).to_f32();
-    wr::<f32>(c, 0x14c, t26);
+    rw_camera.frustum_corners().at(3).y().write(t26);
     // 7eeeb1 fstp DWORD PTR [edi+0x1c]
     let t27 = f.st(0).to_f32();
-    wr::<f32>(c, 0x140, t27);
+    rw_camera.frustum_corners().at(2).y().write(t27);
     f.pop();
     // 7eeeb4 fld DWORD PTR [esp+0x24]
     f.push(x(f32::from_bits(loc[27])));
@@ -2404,52 +2429,52 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.set(0, f.st(0).fadd(f.st(1)));
     // 7eeec2 fst DWORD PTR [edi+0x40]
     let t28 = f.st(0).to_f32();
-    wr::<f32>(c, 0x164, t28);
+    rw_camera.frustum_corners().at(5).y().write(t28);
     // 7eeec5 fstp DWORD PTR [edi+0x34]
     let t29 = f.st(0).to_f32();
-    wr::<f32>(c, 0x158, t29);
+    rw_camera.frustum_corners().at(4).y().write(t29);
     f.pop();
     // 7eeec8 fsub DWORD PTR [esp+0x3c]
     f.set(0, f.st(0).fsub_m(f32::from_bits(loc[33])));
     // 7eeecc fst DWORD PTR [edi+0x58]
     let t30 = f.st(0).to_f32();
-    wr::<f32>(c, 0x17c, t30);
+    rw_camera.frustum_corners().at(7).y().write(t30);
     // 7eeecf fstp DWORD PTR [edi+0x4c]
     let t31 = f.st(0).to_f32();
-    wr::<f32>(c, 0x170, t31);
+    rw_camera.frustum_corners().at(6).y().write(t31);
     f.pop();
     // 7eeed2 call 0x7edd90
-    transform_points(GPtr::<RwV3d>::cast::<f32>(c.byte_add(0x124).cast()), GPtr::<RwV3d>::cast::<f32>(c.byte_add(0x124).cast()), 8, m);
+    transform_points(rw_camera.frustum_corners().ptr().cast(), rw_camera.frustum_corners().ptr().cast(), 8, m.ptr());
     // 7eeed7 add ebx,0x20
     // 7eeeda mov eax,esi
     // 7eeedc mov ecx,DWORD PTR [ebx]
-    let t32: u32 = rd::<u32>(m, 0x20);
+    let t32: u32 = m.forward().x().bits().read();
     // 7eeede mov DWORD PTR [eax],ecx
-    wr::<u32>(c, 0x94, t32);
+    rw_camera.frustum_planes().at(0).plane().normal().x().bits().write(t32);
     // 7eeee0 mov edx,DWORD PTR [ebx+0x4]
-    let t33: u32 = rd::<u32>(m, 0x24);
+    let t33: u32 = m.forward().y().bits().read();
     // 7eeee3 mov DWORD PTR [eax+0x4],edx
-    wr::<u32>(c, 0x98, t33);
+    rw_camera.frustum_planes().at(0).plane().normal().y().bits().write(t33);
     // 7eeee6 mov ecx,DWORD PTR [ebx+0x8]
-    let t34: u32 = rd::<u32>(m, 0x28);
+    let t34: u32 = m.forward().z().bits().read();
     // 7eeee9 mov DWORD PTR [eax+0x8],ecx
-    wr::<u32>(c, 0x9c, t34);
+    rw_camera.frustum_planes().at(0).plane().normal().z().bits().write(t34);
     // 7eeeec mov edx,DWORD PTR [esi]
-    let t35: u32 = rd::<u32>(c, 0x94);
+    let t35: u32 = rw_camera.frustum_planes().at(0).plane().normal().x().bits().read();
     // 7eeeee fld DWORD PTR [esi+0x4]
-    f.push(x(rd::<f32>(c, 0x98)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().y().read()));
     // 7eeef1 fmul DWORD PTR [edi+0x34]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(c, 0x158)));
+    f.set(0, f.st(0).fmul_m(rw_camera.frustum_corners().at(4).y().read()));
     // 7eeef4 mov eax,DWORD PTR [esi+0x4]
-    let t36: u32 = rd::<u32>(c, 0x98);
+    let t36: u32 = rw_camera.frustum_planes().at(0).plane().normal().y().bits().read();
     // 7eeef7 mov ecx,DWORD PTR [esi+0x8]
-    let t37: u32 = rd::<u32>(c, 0x9c);
+    let t37: u32 = rw_camera.frustum_planes().at(0).plane().normal().z().bits().read();
     // 7eeefa sar edx,0x1f
     let t38 = ((t35 as i32) >> 31) as u32;
     // 7eeefd fld DWORD PTR [edi+0x30]
-    f.push(x(rd::<f32>(c, 0x154)));
+    f.push(x(rw_camera.frustum_corners().at(4).x().read()));
     // 7eef00 fmul DWORD PTR [esi]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(c, 0x94)));
+    f.set(0, f.st(0).fmul_m(rw_camera.frustum_planes().at(0).plane().normal().x().read()));
     // 7eef02 sar eax,0x1f
     let t39 = ((t36 as i32) >> 31) as u32;
     // 7eef05 faddp st(1),st
@@ -2462,59 +2487,59 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7eef0b sar ecx,0x1f
     let t42 = ((t37 as i32) >> 31) as u32;
     // 7eef0e fld DWORD PTR [edi+0x38]
-    f.push(x(rd::<f32>(c, 0x15c)));
+    f.push(x(rw_camera.frustum_corners().at(4).z().read()));
     // 7eef11 fmul DWORD PTR [esi+0x8]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(c, 0x9c)));
+    f.set(0, f.st(0).fmul_m(rw_camera.frustum_planes().at(0).plane().normal().z().read()));
     // 7eef14 inc cl
     let t43 = (t42 & !0xFF) | u32::from((t42 as u8).wrapping_add(1));
     // 7eef16 mov BYTE PTR [esi+0x10],dl
-    wr::<u8>(c, 0xa4, t40 as u8);
+    rw_camera.frustum_planes().at(0).closest_x().write(t40 as u8);
     // 7eef19 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7eef1b mov BYTE PTR [esi+0x11],al
-    wr::<u8>(c, 0xa5, t41 as u8);
+    rw_camera.frustum_planes().at(0).closest_y().write(t41 as u8);
     // 7eef1e mov BYTE PTR [esi+0x12],cl
-    wr::<u8>(c, 0xa6, t43 as u8);
+    rw_camera.frustum_planes().at(0).closest_z().write(t43 as u8);
     // 7eef21 fstp DWORD PTR [esi+0xc]
     let t44 = f.st(0).to_f32();
-    wr::<f32>(c, 0xa0, t44);
+    rw_camera.frustum_planes().at(0).plane().distance().write(t44);
     f.pop();
     // 7eef24 fld DWORD PTR [esi]
-    f.push(x(rd::<f32>(c, 0x94)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().x().read()));
     // 7eef26 fchs 
     f.set(0, f.st(0).fchs());
     // 7eef28 fst DWORD PTR [esi+0x14]
     let t45 = f.st(0).to_f32();
-    wr::<f32>(c, 0xa8, t45);
+    rw_camera.frustum_planes().at(1).plane().normal().x().write(t45);
     // 7eef2b fld DWORD PTR [esi+0x4]
-    f.push(x(rd::<f32>(c, 0x98)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().y().read()));
     // 7eef2e fchs 
     f.set(0, f.st(0).fchs());
     // 7eef30 fst DWORD PTR [esi+0x18]
     let t46 = f.st(0).to_f32();
-    wr::<f32>(c, 0xac, t46);
+    rw_camera.frustum_planes().at(1).plane().normal().y().write(t46);
     // 7eef33 fld DWORD PTR [esi+0x8]
-    f.push(x(rd::<f32>(c, 0x9c)));
+    f.push(x(rw_camera.frustum_planes().at(0).plane().normal().z().read()));
     // 7eef36 fchs 
     f.set(0, f.st(0).fchs());
     // 7eef38 fst DWORD PTR [esi+0x1c]
     let t47 = f.st(0).to_f32();
-    wr::<f32>(c, 0xb0, t47);
+    rw_camera.frustum_planes().at(1).plane().normal().z().write(t47);
     // 7eef3b fld DWORD PTR [edi+0x4]
-    f.push(x(rd::<f32>(c, 0x128)));
+    f.push(x(rw_camera.frustum_corners().at(0).y().read()));
     // 7eef3e fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7eef40 mov edx,DWORD PTR [esi+0x14]
-    let t48: u32 = rd::<u32>(c, 0xa8);
+    let t48: u32 = rw_camera.frustum_planes().at(1).plane().normal().x().bits().read();
     // 7eef43 mov eax,DWORD PTR [esi+0x18]
-    let t49: u32 = rd::<u32>(c, 0xac);
+    let t49: u32 = rw_camera.frustum_planes().at(1).plane().normal().y().bits().read();
     // 7eef46 sar edx,0x1f
     let t50 = ((t48 as i32) >> 31) as u32;
     // 7eef49 fxch st(3)
     f.xch(3);
     // 7eef4b fmul DWORD PTR [edi]
-    f.set(0, f.st(0).fmul_m(rd::<f32>(c, 0x124)));
+    f.set(0, f.st(0).fmul_m(rw_camera.frustum_corners().at(0).x().read()));
     // 7eef4d inc dl
     let t51 = (t50 & !0xFF) | u32::from((t50 as u8).wrapping_add(1));
     // 7eef4f faddp st(3),st
@@ -2523,11 +2548,11 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7eef51 sar eax,0x1f
     let t52 = ((t49 as i32) >> 31) as u32;
     // 7eef54 fld DWORD PTR [edi+0x8]
-    f.push(x(rd::<f32>(c, 0x12c)));
+    f.push(x(rw_camera.frustum_corners().at(0).z().read()));
     // 7eef57 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7eef59 mov BYTE PTR [esi+0x24],dl
-    wr::<u8>(c, 0xb8, t51 as u8);
+    rw_camera.frustum_planes().at(1).closest_x().write(t51 as u8);
     // 7eef5c inc al
     let t53 = (t52 & !0xFF) | u32::from((t52 as u8).wrapping_add(1));
     // 7eef5e faddp st(3),st
@@ -2537,58 +2562,58 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.xch(2);
     // 7eef62 fstp DWORD PTR [esi+0x20]
     let t54 = f.st(0).to_f32();
-    wr::<f32>(c, 0xb4, t54);
+    rw_camera.frustum_planes().at(1).plane().distance().write(t54);
     f.pop();
     // 7eef65 fstp st(1)
     f.stp(1);
     // 7eef67 fstp st(0)
     f.stp(0);
     // 7eef69 mov ecx,DWORD PTR [esi+0x1c]
-    let t55: u32 = rd::<u32>(c, 0xb0);
+    let t55: u32 = rw_camera.frustum_planes().at(1).plane().normal().z().bits().read();
     // 7eef6c mov BYTE PTR [esi+0x25],al
-    wr::<u8>(c, 0xb9, t53 as u8);
+    rw_camera.frustum_planes().at(1).closest_y().write(t53 as u8);
     // 7eef6f sar ecx,0x1f
     let t56 = ((t55 as i32) >> 31) as u32;
     // 7eef72 inc cl
     let t57 = (t56 & !0xFF) | u32::from((t56 as u8).wrapping_add(1));
     // 7eef74 mov BYTE PTR [esi+0x26],cl
-    wr::<u8>(c, 0xba, t57 as u8);
+    rw_camera.frustum_planes().at(1).closest_z().write(t57 as u8);
     // 7eef77 fld DWORD PTR [edi+0xc]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7eef7a fsub DWORD PTR [edi+0x3c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7eef7d fstp DWORD PTR [esp+0x2c]
     let t58 = f.st(0).to_f32();
     loc[29] = t58.to_bits();
     f.pop();
     // 7eef81 fld DWORD PTR [edi+0x10]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7eef84 fsub DWORD PTR [edi+0x40]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7eef87 fstp DWORD PTR [esp+0x30]
     let t59 = f.st(0).to_f32();
     loc[30] = t59.to_bits();
     f.pop();
     // 7eef8b fld DWORD PTR [edi+0x14]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7eef8e fsub DWORD PTR [edi+0x44]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7eef91 fstp DWORD PTR [esp+0x34]
     let t60 = f.st(0).to_f32();
     loc[31] = t60.to_bits();
     f.pop();
     // 7eef95 fld DWORD PTR [edi+0x48]
-    f.push(x(rd::<f32>(c, 0x16c)));
+    f.push(x(rw_camera.frustum_corners().at(6).x().read()));
     // 7eef98 fsub DWORD PTR [edi+0x3c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7eef9b fld DWORD PTR [edi+0x4c]
-    f.push(x(rd::<f32>(c, 0x170)));
+    f.push(x(rw_camera.frustum_corners().at(6).y().read()));
     // 7eef9e fsub DWORD PTR [edi+0x40]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7eefa1 fld DWORD PTR [edi+0x50]
-    f.push(x(rd::<f32>(c, 0x174)));
+    f.push(x(rw_camera.frustum_corners().at(6).z().read()));
     // 7eefa4 fsub DWORD PTR [edi+0x44]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7eefa7 fld DWORD PTR [esp+0x30]
     f.push(x(f32::from_bits(loc[30])));
     // 7eefab fmul st,st(1)
@@ -2605,7 +2630,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     loc[28] = t61.to_bits();
     // 7eefb9 fstp DWORD PTR [esi+0x28]
     let t62 = f.st(0).to_f32();
-    wr::<f32>(c, 0xbc, t62);
+    rw_camera.frustum_planes().at(2).plane().normal().x().write(t62);
     f.pop();
     // 7eefbc fld st(2)
     f.push(f.st(2));
@@ -2623,7 +2648,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     loc[33] = t63.to_bits();
     // 7eefce fstp DWORD PTR [esi+0x2c]
     let t64 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc0, t64);
+    rw_camera.frustum_planes().at(2).plane().normal().y().write(t64);
     f.pop();
     // 7eefd1 fmul DWORD PTR [esp+0x2c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[29])));
@@ -2636,7 +2661,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.pop();
     // 7eefdd fst DWORD PTR [esi+0x30]
     let t65 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc4, t65);
+    rw_camera.frustum_planes().at(2).plane().normal().z().write(t65);
     // 7eefe0 fld DWORD PTR [esp+0x3c]
     f.push(x(f32::from_bits(loc[33])));
     // 7eefe4 fld DWORD PTR [esp+0x28]
@@ -2675,47 +2700,47 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef007 call 0x7edb90
     f.push(X87::from_f64_exact(inv_sqrt(f32::from_bits(t67)).to_f64()));
     // 7ef00c fld DWORD PTR [esi+0x28]
-    f.push(x(rd::<f32>(c, 0xbc)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().x().read()));
     // 7ef00f fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ef011 fst DWORD PTR [esi+0x28]
     let t68 = f.st(0).to_f32();
-    wr::<f32>(c, 0xbc, t68);
+    rw_camera.frustum_planes().at(2).plane().normal().x().write(t68);
     // 7ef014 fld DWORD PTR [esi+0x2c]
-    f.push(x(rd::<f32>(c, 0xc0)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().y().read()));
     // 7ef017 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef019 fst DWORD PTR [esi+0x2c]
     let t69 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc0, t69);
+    rw_camera.frustum_planes().at(2).plane().normal().y().write(t69);
     // 7ef01c fld DWORD PTR [esi+0x30]
-    f.push(x(rd::<f32>(c, 0xc4)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().z().read()));
     // 7ef01f fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7ef021 fst DWORD PTR [esi+0x30]
     let t70 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc4, t70);
+    rw_camera.frustum_planes().at(2).plane().normal().z().write(t70);
     // 7ef024 fld DWORD PTR [edi+0x10]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7ef027 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef029 fld DWORD PTR [edi+0xc]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7ef02c fmul st,st(4)
     f.set(0, f.st(0).fmul(f.st(4)));
     // 7ef02e mov eax,DWORD PTR [esi+0x28]
-    let t71: u32 = rd::<u32>(c, 0xbc);
+    let t71: u32 = rw_camera.frustum_planes().at(2).plane().normal().x().bits().read();
     // 7ef031 mov ecx,DWORD PTR [esi+0x2c]
-    let t72: u32 = rd::<u32>(c, 0xc0);
+    let t72: u32 = rw_camera.frustum_planes().at(2).plane().normal().y().bits().read();
     // 7ef034 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7ef036 mov edx,DWORD PTR [esi+0x30]
-    let t73: u32 = rd::<u32>(c, 0xc4);
+    let t73: u32 = rw_camera.frustum_planes().at(2).plane().normal().z().bits().read();
     // 7ef039 sar eax,0x1f
     let t74 = ((t71 as i32) >> 31) as u32;
     // 7ef03c fld DWORD PTR [edi+0x14]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7ef03f fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef041 sar ecx,0x1f
@@ -2731,12 +2756,12 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     let t78 = ((t73 as i32) >> 31) as u32;
     // 7ef04d fstp DWORD PTR [esi+0x34]
     let t79 = f.st(0).to_f32();
-    wr::<f32>(c, 0xc8, t79);
+    rw_camera.frustum_planes().at(2).plane().distance().write(t79);
     f.pop();
     // 7ef050 inc dl
     let t80 = (t78 & !0xFF) | u32::from((t78 as u8).wrapping_add(1));
     // 7ef052 mov BYTE PTR [esi+0x38],al
-    wr::<u8>(c, 0xcc, t76 as u8);
+    rw_camera.frustum_planes().at(2).closest_x().write(t76 as u8);
     // 7ef055 fstp st(0)
     f.stp(0);
     // 7ef057 fstp st(0)
@@ -2746,21 +2771,21 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef05b fstp st(0)
     f.stp(0);
     // 7ef05d mov BYTE PTR [esi+0x39],cl
-    wr::<u8>(c, 0xcd, t77 as u8);
+    rw_camera.frustum_planes().at(2).closest_y().write(t77 as u8);
     // 7ef060 mov BYTE PTR [esi+0x3a],dl
-    wr::<u8>(c, 0xce, t80 as u8);
+    rw_camera.frustum_planes().at(2).closest_z().write(t80 as u8);
     // 7ef063 fld DWORD PTR [edi+0x30]
-    f.push(x(rd::<f32>(c, 0x154)));
+    f.push(x(rw_camera.frustum_corners().at(4).x().read()));
     // 7ef066 fsub DWORD PTR [edi+0x3c]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x160)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).x().read()));
     // 7ef069 fld DWORD PTR [edi+0x34]
-    f.push(x(rd::<f32>(c, 0x158)));
+    f.push(x(rw_camera.frustum_corners().at(4).y().read()));
     // 7ef06c fsub DWORD PTR [edi+0x40]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x164)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).y().read()));
     // 7ef06f fld DWORD PTR [edi+0x38]
-    f.push(x(rd::<f32>(c, 0x15c)));
+    f.push(x(rw_camera.frustum_corners().at(4).z().read()));
     // 7ef072 fsub DWORD PTR [edi+0x44]
-    f.set(0, f.st(0).fsub_m(rd::<f32>(c, 0x168)));
+    f.set(0, f.st(0).fsub_m(rw_camera.frustum_corners().at(5).z().read()));
     // 7ef075 fld st(1)
     f.push(f.st(1));
     // 7ef077 fmul DWORD PTR [esp+0x38]
@@ -2777,7 +2802,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     loc[28] = t81.to_bits();
     // 7ef087 fstp DWORD PTR [esi+0x3c]
     let t82 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd0, t82);
+    rw_camera.frustum_planes().at(3).plane().normal().x().write(t82);
     f.pop();
     // 7ef08a fmul DWORD PTR [esp+0x30]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[29])));
@@ -2793,7 +2818,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     loc[33] = t83.to_bits();
     // 7ef09a fstp DWORD PTR [esi+0x40]
     let t84 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd4, t84);
+    rw_camera.frustum_planes().at(3).plane().normal().y().write(t84);
     f.pop();
     // 7ef09d fxch st(1)
     f.xch(1);
@@ -2812,7 +2837,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.stp(0);
     // 7ef0af fst DWORD PTR [esi+0x44]
     let t85 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd8, t85);
+    rw_camera.frustum_planes().at(3).plane().normal().z().write(t85);
     // 7ef0b2 fld DWORD PTR [esp+0x40]
     f.push(x(f32::from_bits(loc[33])));
     // 7ef0b6 fld DWORD PTR [esp+0x2c]
@@ -2851,19 +2876,19 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef0d9 call 0x7edb90
     f.push(X87::from_f64_exact(inv_sqrt(f32::from_bits(t87)).to_f64()));
     // 7ef0de fld DWORD PTR [esi+0x3c]
-    f.push(x(rd::<f32>(c, 0xd0)));
+    f.push(x(rw_camera.frustum_planes().at(3).plane().normal().x().read()));
     // 7ef0e1 fmul st,st(1)
     f.set(0, f.st(0).fmul(f.st(1)));
     // 7ef0e3 fst DWORD PTR [esi+0x3c]
     let t88 = f.st(0).to_f32();
-    wr::<f32>(c, 0xd0, t88);
+    rw_camera.frustum_planes().at(3).plane().normal().x().write(t88);
     // 7ef0e6 fld DWORD PTR [esi+0x40]
-    f.push(x(rd::<f32>(c, 0xd4)));
+    f.push(x(rw_camera.frustum_planes().at(3).plane().normal().y().read()));
     // 7ef0e9 add esp,0x18
     // 7ef0ec fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef0ee mov eax,DWORD PTR [esi+0x3c]
-    let t89: u32 = rd::<u32>(c, 0xd0);
+    let t89: u32 = rw_camera.frustum_planes().at(3).plane().normal().x().bits().read();
     // 7ef0f1 sar eax,0x1f
     let t90 = ((t89 as i32) >> 31) as u32;
     // 7ef0f4 fstp DWORD PTR [esp+0x2c]
@@ -2871,7 +2896,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     loc[33] = t91.to_bits();
     f.pop();
     // 7ef0f8 fld DWORD PTR [esi+0x44]
-    f.push(x(rd::<f32>(c, 0xd8)));
+    f.push(x(rw_camera.frustum_planes().at(3).plane().normal().z().read()));
     // 7ef0fb mov ecx,DWORD PTR [esp+0x2c]
     let t92: u32 = loc[33];
     // 7ef0ff inc al
@@ -2879,7 +2904,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef101 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef103 mov DWORD PTR [esi+0x40],ecx
-    wr::<u32>(c, 0xd4, t92);
+    rw_camera.frustum_planes().at(3).plane().normal().y().bits().write(t92);
     // 7ef106 sar ecx,0x1f
     let t94 = ((t92 as i32) >> 31) as u32;
     // 7ef109 fstp DWORD PTR [esp+0xc]
@@ -2891,9 +2916,9 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef111 inc cl
     let t97 = (t94 & !0xFF) | u32::from((t94 as u8).wrapping_add(1));
     // 7ef113 mov DWORD PTR [esi+0x44],edx
-    wr::<u32>(c, 0xd8, t96);
+    rw_camera.frustum_planes().at(3).plane().normal().z().bits().write(t96);
     // 7ef116 fld DWORD PTR [edi+0x10]
-    f.push(x(rd::<f32>(c, 0x134)));
+    f.push(x(rw_camera.frustum_corners().at(1).y().read()));
     // 7ef119 fmul DWORD PTR [esp+0x2c]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[33])));
     // 7ef11d sar edx,0x1f
@@ -2901,67 +2926,67 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef120 inc dl
     let t99 = (t98 & !0xFF) | u32::from((t98 as u8).wrapping_add(1));
     // 7ef122 fld DWORD PTR [edi+0xc]
-    f.push(x(rd::<f32>(c, 0x130)));
+    f.push(x(rw_camera.frustum_corners().at(1).x().read()));
     // 7ef125 fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef127 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7ef129 fld DWORD PTR [edi+0x14]
-    f.push(x(rd::<f32>(c, 0x138)));
+    f.push(x(rw_camera.frustum_corners().at(1).z().read()));
     // 7ef12c fmul DWORD PTR [esp+0xc]
     f.set(0, f.st(0).fmul_m(f32::from_bits(loc[25])));
     // 7ef130 mov BYTE PTR [esi+0x4c],al
-    wr::<u8>(c, 0xe0, t93 as u8);
+    rw_camera.frustum_planes().at(3).closest_x().write(t93 as u8);
     // 7ef133 mov BYTE PTR [esi+0x4d],cl
-    wr::<u8>(c, 0xe1, t97 as u8);
+    rw_camera.frustum_planes().at(3).closest_y().write(t97 as u8);
     // 7ef136 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7ef138 mov BYTE PTR [esi+0x4e],dl
-    wr::<u8>(c, 0xe2, t99 as u8);
+    rw_camera.frustum_planes().at(3).closest_z().write(t99 as u8);
     // 7ef13b fstp DWORD PTR [esi+0x48]
     let t100 = f.st(0).to_f32();
-    wr::<f32>(c, 0xdc, t100);
+    rw_camera.frustum_planes().at(3).plane().distance().write(t100);
     f.pop();
     // 7ef13e fld DWORD PTR [esi+0x28]
-    f.push(x(rd::<f32>(c, 0xbc)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().x().read()));
     // 7ef141 fchs 
     f.set(0, f.st(0).fchs());
     // 7ef143 fst DWORD PTR [esi+0x50]
     let t101 = f.st(0).to_f32();
-    wr::<f32>(c, 0xe4, t101);
+    rw_camera.frustum_planes().at(4).plane().normal().x().write(t101);
     // 7ef146 fld DWORD PTR [esi+0x2c]
-    f.push(x(rd::<f32>(c, 0xc0)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().y().read()));
     // 7ef149 fchs 
     f.set(0, f.st(0).fchs());
     // 7ef14b fst DWORD PTR [esi+0x54]
     let t102 = f.st(0).to_f32();
-    wr::<f32>(c, 0xe8, t102);
+    rw_camera.frustum_planes().at(4).plane().normal().y().write(t102);
     // 7ef14e fld DWORD PTR [esi+0x30]
-    f.push(x(rd::<f32>(c, 0xc4)));
+    f.push(x(rw_camera.frustum_planes().at(2).plane().normal().z().read()));
     // 7ef151 fchs 
     f.set(0, f.st(0).fchs());
     // 7ef153 fst DWORD PTR [esi+0x58]
     let t103 = f.st(0).to_f32();
-    wr::<f32>(c, 0xec, t103);
+    rw_camera.frustum_planes().at(4).plane().normal().z().write(t103);
     // 7ef156 fld DWORD PTR [edi+0x24]
-    f.push(x(rd::<f32>(c, 0x148)));
+    f.push(x(rw_camera.frustum_corners().at(3).x().read()));
     // 7ef159 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7ef15b mov eax,DWORD PTR [esi+0x50]
-    let t104: u32 = rd::<u32>(c, 0xe4);
+    let t104: u32 = rw_camera.frustum_planes().at(4).plane().normal().x().bits().read();
     // 7ef15e sar eax,0x1f
     let t105 = ((t104 as i32) >> 31) as u32;
     // 7ef161 fld DWORD PTR [edi+0x28]
-    f.push(x(rd::<f32>(c, 0x14c)));
+    f.push(x(rw_camera.frustum_corners().at(3).y().read()));
     // 7ef164 fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7ef166 faddp st(1),st
     f.set(1, f.st(1).fadd(f.st(0)));
     f.pop();
     // 7ef168 fld DWORD PTR [edi+0x2c]
-    f.push(x(rd::<f32>(c, 0x150)));
+    f.push(x(rw_camera.frustum_corners().at(3).z().read()));
     // 7ef16b fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef16d faddp st(1),st
@@ -2969,7 +2994,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     f.pop();
     // 7ef16f fstp DWORD PTR [esi+0x5c]
     let t106 = f.st(0).to_f32();
-    wr::<f32>(c, 0xf0, t106);
+    rw_camera.frustum_planes().at(4).plane().distance().write(t106);
     f.pop();
     // 7ef172 fstp st(0)
     f.stp(0);
@@ -2978,23 +3003,23 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef176 fstp st(0)
     f.stp(0);
     // 7ef178 mov ecx,DWORD PTR [esi+0x54]
-    let t107: u32 = rd::<u32>(c, 0xe8);
+    let t107: u32 = rw_camera.frustum_planes().at(4).plane().normal().y().bits().read();
     // 7ef17b mov edx,DWORD PTR [esi+0x58]
-    let t108: u32 = rd::<u32>(c, 0xec);
+    let t108: u32 = rw_camera.frustum_planes().at(4).plane().normal().z().bits().read();
     // 7ef17e fchs 
     f.set(0, f.st(0).fchs());
     // 7ef180 fstp st(1)
     f.stp(1);
     // 7ef182 fst DWORD PTR [esi+0x64]
     let t109 = f.st(0).to_f32();
-    wr::<f32>(c, 0xf8, t109);
+    rw_camera.frustum_planes().at(5).plane().normal().x().write(t109);
     // 7ef185 fld DWORD PTR [esp+0x2c]
     f.push(x(f32::from_bits(loc[33])));
     // 7ef189 fchs 
     f.set(0, f.st(0).fchs());
     // 7ef18b fst DWORD PTR [esi+0x68]
     let t110 = f.st(0).to_f32();
-    wr::<f32>(c, 0xfc, t110);
+    rw_camera.frustum_planes().at(5).plane().normal().y().write(t110);
     // 7ef18e fld DWORD PTR [esp+0xc]
     f.push(x(f32::from_bits(loc[25])));
     // 7ef192 sar ecx,0x1f
@@ -3008,28 +3033,28 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef19c inc dl
     let t115 = (t114 & !0xFF) | u32::from((t114 as u8).wrapping_add(1));
     // 7ef19e mov BYTE PTR [esi+0x60],al
-    wr::<u8>(c, 0xf4, t112 as u8);
+    rw_camera.frustum_planes().at(4).closest_x().write(t112 as u8);
     // 7ef1a1 fchs 
     f.set(0, f.st(0).fchs());
     // 7ef1a3 fst DWORD PTR [esi+0x6c]
     let t116 = f.st(0).to_f32();
-    wr::<f32>(c, 0x100, t116);
+    rw_camera.frustum_planes().at(5).plane().normal().z().write(t116);
     // 7ef1a6 mov BYTE PTR [esi+0x61],cl
-    wr::<u8>(c, 0xf5, t113 as u8);
+    rw_camera.frustum_planes().at(4).closest_y().write(t113 as u8);
     // 7ef1a9 mov BYTE PTR [esi+0x62],dl
-    wr::<u8>(c, 0xf6, t115 as u8);
+    rw_camera.frustum_planes().at(4).closest_z().write(t115 as u8);
     // 7ef1ac fld DWORD PTR [edi+0x24]
-    f.push(x(rd::<f32>(c, 0x148)));
+    f.push(x(rw_camera.frustum_corners().at(3).x().read()));
     // 7ef1af fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7ef1b1 mov eax,DWORD PTR [esi+0x64]
-    let t117: u32 = rd::<u32>(c, 0xf8);
+    let t117: u32 = rw_camera.frustum_planes().at(5).plane().normal().x().bits().read();
     // 7ef1b4 mov ecx,DWORD PTR [esi+0x68]
-    let t118: u32 = rd::<u32>(c, 0xfc);
+    let t118: u32 = rw_camera.frustum_planes().at(5).plane().normal().y().bits().read();
     // 7ef1b7 mov edx,DWORD PTR [esi+0x6c]
-    let t119: u32 = rd::<u32>(c, 0x100);
+    let t119: u32 = rw_camera.frustum_planes().at(5).plane().normal().z().bits().read();
     // 7ef1ba fld DWORD PTR [edi+0x28]
-    f.push(x(rd::<f32>(c, 0x14c)));
+    f.push(x(rw_camera.frustum_corners().at(3).y().read()));
     // 7ef1bd fmul st,st(3)
     f.set(0, f.st(0).fmul(f.st(3)));
     // 7ef1bf sar eax,0x1f
@@ -3044,7 +3069,7 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef1c9 inc cl
     let t123 = (t121 & !0xFF) | u32::from((t121 as u8).wrapping_add(1));
     // 7ef1cb fld DWORD PTR [edi+0x2c]
-    f.push(x(rd::<f32>(c, 0x150)));
+    f.push(x(rw_camera.frustum_corners().at(3).z().read()));
     // 7ef1ce fmul st,st(2)
     f.set(0, f.st(0).fmul(f.st(2)));
     // 7ef1d0 sar edx,0x1f
@@ -3055,14 +3080,14 @@ pub fn rw_camera_build_parallel_clip_planes(c: GPtr<u8>) {
     // 7ef1d5 inc dl
     let t125 = (t124 & !0xFF) | u32::from((t124 as u8).wrapping_add(1));
     // 7ef1d7 mov BYTE PTR [esi+0x74],al
-    wr::<u8>(c, 0x108, t122 as u8);
+    rw_camera.frustum_planes().at(5).closest_x().write(t122 as u8);
     // 7ef1da mov BYTE PTR [esi+0x75],cl
-    wr::<u8>(c, 0x109, t123 as u8);
+    rw_camera.frustum_planes().at(5).closest_y().write(t123 as u8);
     // 7ef1dd mov BYTE PTR [esi+0x76],dl
-    wr::<u8>(c, 0x10a, t125 as u8);
+    rw_camera.frustum_planes().at(5).closest_z().write(t125 as u8);
     // 7ef1e0 fstp DWORD PTR [esi+0x70]
     let t126 = f.st(0).to_f32();
-    wr::<f32>(c, 0x104, t126);
+    rw_camera.frustum_planes().at(5).plane().distance().write(t126);
     f.pop();
     // 7ef1e3 pop edi
     // 7ef1e4 pop esi

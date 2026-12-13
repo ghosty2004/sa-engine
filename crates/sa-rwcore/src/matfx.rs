@@ -16,22 +16,45 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::Field;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, p8, rd, rw_memory_alloc, wr, x};
+use crate::common::{f32_of, g, p8, plugin_data, rd, rw_memory_alloc, wr, x};
 
-/// Material plugin offset.
-pub(crate) const MATFX_MATERIAL_OFFSET: usize = 0xC9AB74;
-/// Atomic plugin offset.
-const MATFX_ATOMIC_OFFSET: usize = 0xC9AB84;
-/// World-sector plugin offset.
-const MATFX_SECTOR_OFFSET: usize = 0xC9AB88;
-/// MatFXData freelist.
-const MATFX_FREELIST: usize = 0xC9AB80;
-/// Freelist create parameters.
-const FL_PER_BLOCK: usize = 0x8E29B8;
-const FL_PREALLOC: usize = 0x8E29BC;
+sa_core::globals! {
+    list MATFX_GLOBALS;
+    /// The material plugin's offset (its `MatFXData*`)
+    pub(crate) static MATFX_MATERIAL_OFFSET @ 0xC9AB74: i32 = 0;
+    /// The engine plugin's open-instance count
+    pub(crate) static MATFX_OPEN_COUNT @ 0xC9AB7C: u32 = 0;
+    /// The `MatFXData` freelist
+    pub(crate) static MATFX_FREELIST @ 0xC9AB80: u32 = 0;
+    /// The atomic plugin's offset (effects enabled)
+    pub(crate) static MATFX_ATOMIC_OFFSET @ 0xC9AB84: i32 = 0;
+    /// The world-sector plugin's offset (effects enabled)
+    pub(crate) static MATFX_SECTOR_OFFSET @ 0xC9AB88: i32 = 0;
+    /// The freelist's in-place `RwFreeList`
+    static MATFX_FREELIST_SPACE @ 0xC9AB50: [u32; 9] = [0; 9];
+    /// Freelist entries per block, blocks preallocated
+    static FL_PER_BLOCK @ 0x8E29B8: u32 = 0x80;
+    static FL_PREALLOC @ 0x8E29BC: u32 = 1;
+}
+
+/// A material's `MatFXData*` slot.
+pub(crate) fn material_data(material: GPtr<u8>) -> Field<u32> {
+    Field::at(plugin_data(material, &MATFX_MATERIAL_OFFSET))
+}
+
+/// An atomic's effects-enabled flag.
+pub(crate) fn atomic_effects(atomic: GPtr<u8>) -> Field<u32> {
+    Field::at(plugin_data(atomic, &MATFX_ATOMIC_OFFSET))
+}
+
+/// A world sector's effects-enabled flag.
+pub(crate) fn sector_effects(sector: GPtr<u8>) -> Field<u32> {
+    Field::at(plugin_data(sector, &MATFX_SECTOR_OFFSET))
+}
 /// Pipelines.
 const ATOMIC_PIPE: usize = 0xC9AB8C;
 const SECTOR_PIPE: usize = 0xC9AB90;
@@ -118,7 +141,7 @@ orig! {
 }
 
 fn ext_of(m: GPtr<u8>) -> GPtr<u8> {
-    p8(rd::<u32>(m, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize))
+    p8(material_data(m).read())
 }
 
 /// The inlined effect search: slot 0, then slot 1, whose type (+0x14) is `ty`; NULL when absent.
@@ -141,8 +164,8 @@ fn add_ref(t: GPtr<u8>) {
 /// blockSize.
 #[hook(addr = 0x810700, conv = cdecl, name = "RpMatFXMaterialDataSetFreeListCreateParams", expect = "8B 44 24 04 8B 4C 24 08")]
 pub fn rp_matfx_material_data_set_free_list_create_params(block: u32, prealloc: u32) -> u32 {
-    g::<u32>(FL_PER_BLOCK).write(block);
-    g::<u32>(FL_PREALLOC).write(prealloc);
+    FL_PER_BLOCK.set(block);
+    FL_PREALLOC.set(prealloc);
     block
 }
 
@@ -154,7 +177,7 @@ pub fn rp_matfx_plugin_attach() -> u32 {
         return 0;
     }
     let m = rp_material_register_plugin(4, MATFX_ID, 0x810C40, 0x810C60, 0x810D20);
-    g::<i32>(MATFX_MATERIAL_OFFSET).write(m);
+    MATFX_MATERIAL_OFFSET.set(m);
     if m < 0 {
         return 0;
     }
@@ -162,7 +185,7 @@ pub fn rp_matfx_plugin_attach() -> u32 {
         return 0;
     }
     let a = rp_atomic_register_plugin(4, MATFX_ID, 0x811A00, 0x811A20, 0x811A40);
-    g::<i32>(MATFX_ATOMIC_OFFSET).write(a);
+    MATFX_ATOMIC_OFFSET.set(a);
     if a < 0 {
         return 0;
     }
@@ -170,7 +193,7 @@ pub fn rp_matfx_plugin_attach() -> u32 {
         return 0;
     }
     let s = rp_world_sector_register_plugin(4, MATFX_ID, 0x811B00, 0x811B20, 0x811B40);
-    g::<i32>(MATFX_SECTOR_OFFSET).write(s);
+    MATFX_SECTOR_OFFSET.set(s);
     if s < 0 {
         return 0;
     }
@@ -251,14 +274,14 @@ pub fn rp_matfx_material_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: u32, _size:
         return GPtr::NULL;
     }
     if ext_of(dst).is_null() {
-        let d = rw_memory_alloc(p8(g::<u32>(MATFX_FREELIST).read()), 0x30120);
+        let d = rw_memory_alloc(p8(MATFX_FREELIST.get()), 0x30120);
         if d.is_null() {
             return GPtr::NULL;
         }
         for k in 0..13 {
             wr::<u32>(d, k * 4, 0);
         }
-        wr::<u32>(dst, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize, d.addr() as u32);
+        material_data(dst).write(d.addr() as u32);
     }
     rp_matfx_material_set_effects_call(dst, rd::<u32>(sd, 0x30));
     let dd = ext_of(dst);
@@ -328,12 +351,12 @@ pub fn rp_matfx_material_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: u32, _size:
 /// the enabled flag. Returns atomic.
 #[hook(addr = 0x811C00, conv = cdecl, name = "RpMatFXAtomicEnableEffects", expect = "A1 84 AB C9 00")]
 pub fn rp_matfx_atomic_enable_effects(a: GPtr<u8>) -> GPtr<u8> {
-    let f = a.byte_add(g::<i32>(MATFX_ATOMIC_OFFSET).read() as isize);
-    if rd::<u32>(f, 0) == 0 {
+    let f = atomic_effects(a);
+    if f.read() == 0 {
         if atomic_set_pipeline_call(a).is_null() {
             return GPtr::NULL;
         }
-        wr::<u32>(f, 0, 1);
+        f.write(1);
     }
     a
 }
@@ -341,18 +364,18 @@ pub fn rp_matfx_atomic_enable_effects(a: GPtr<u8>) -> GPtr<u8> {
 /// `RpMatFXAtomicQueryEffects(atomic)` (0x811C30).
 #[hook(addr = 0x811C30, conv = cdecl, name = "RpMatFXAtomicQueryEffects", expect = "8B 44 24 04 8B 0D 84 AB C9 00")]
 pub fn rp_matfx_atomic_query_effects(a: GPtr<u8>) -> u32 {
-    rd::<u32>(a, g::<i32>(MATFX_ATOMIC_OFFSET).read() as isize)
+    atomic_effects(a).read()
 }
 
 /// `RpMatFXWorldSectorEnableEffects(sector)` (0x811C40): as the atomic variant. Returns sector.
 #[hook(addr = 0x811C40, conv = cdecl, name = "RpMatFXWorldSectorEnableEffects", expect = "A1 88 AB C9 00")]
 pub fn rp_matfx_world_sector_enable_effects(s: GPtr<u8>) -> GPtr<u8> {
-    let f = s.byte_add(g::<i32>(MATFX_SECTOR_OFFSET).read() as isize);
-    if rd::<u32>(f, 0) == 0 {
+    let f = sector_effects(s);
+    if f.read() == 0 {
         if sector_set_pipeline_call(s).is_null() {
             return GPtr::NULL;
         }
-        wr::<u32>(f, 0, 1);
+        f.write(1);
     }
     s
 }
@@ -360,7 +383,7 @@ pub fn rp_matfx_world_sector_enable_effects(s: GPtr<u8>) -> GPtr<u8> {
 /// `RpMatFXWorldSectorQueryEffects(sector)` (0x811C70).
 #[hook(addr = 0x811C70, conv = cdecl, name = "RpMatFXWorldSectorQueryEffects", expect = "8B 44 24 04 8B 0D 88 AB C9 00")]
 pub fn rp_matfx_world_sector_query_effects(s: GPtr<u8>) -> u32 {
-    rd::<u32>(s, g::<i32>(MATFX_SECTOR_OFFSET).read() as isize)
+    sector_effects(s).read()
 }
 
 /// The DUAL slot defaults of `RpMatFXMaterialSetEffects`: dst blend 6, src blend 5, then the dual
@@ -379,17 +402,16 @@ fn dual_defaults(m: GPtr<u8>) {
 /// Returns material.
 #[hook(addr = 0x811C80, conv = cdecl, name = "RpMatFXMaterialSetEffects", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_effects(m: GPtr<u8>, flags: u32) -> GPtr<u8> {
-    let off = g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize;
-    let mut d = p8(rd::<u32>(m, off));
+    let mut d = p8(material_data(m).read());
     if d.is_null() {
-        d = rw_memory_alloc(p8(g::<u32>(MATFX_FREELIST).read()), 0x30120);
+        d = rw_memory_alloc(p8(MATFX_FREELIST.get()), 0x30120);
         if d.is_null() {
             return GPtr::NULL;
         }
         for k in 0..13 {
             wr::<u32>(d, k * 4, 0);
         }
-        wr::<u32>(m, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize, d.addr() as u32);
+        material_data(m).write(d.addr() as u32);
     }
     if flags == 0 {
         destroy_effects_call(d);
@@ -967,8 +989,6 @@ orig! {
     fn matfx_pipelines_create_call() -> u32 = cdecl 0x815E60 => rp_matfx_pipelines_create;
 }
 
-/// MatFX engine-module instance count.
-const MATFX_OPEN_COUNT: usize = 0xC9AB7C;
 
 /// `cb_MATERIALEFFECTSPLUGIN_RwEngine_Open(instance, offset, size)` (0x810BF0). On the first instance
 /// the material-data freelist (0x34-byte entries, `[0x8E29B8]` per block, `[0x8E29BC]`
@@ -977,16 +997,16 @@ const MATFX_OPEN_COUNT: usize = 0xC9AB7C;
 #[hook(addr = 0x810BF0, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RwEngine_Open", expect = "A1 7C AB C9 00 85 C0 75 37",
        route = "L2", hazards = "heap-writes")]
 pub fn matfx_engine_open(instance: u32, _offset: u32, _size: u32) -> u32 {
-    if g::<u32>(MATFX_OPEN_COUNT).read() == 0 {
+    if MATFX_OPEN_COUNT.get() == 0 {
         let fl = engine_freelist_create(
             0x34,
-            g::<u32>(FL_PER_BLOCK).read(),
+            FL_PER_BLOCK.get(),
             4,
-            g::<u32>(FL_PREALLOC).read(),
-            p8(0xC9AB50),
+            FL_PREALLOC.get(),
+            MATFX_FREELIST_SPACE.ptr().cast(),
             0x40120,
         );
-        g::<u32>(MATFX_FREELIST).write(fl.addr() as u32);
+        MATFX_FREELIST.set(fl.addr() as u32);
         if fl.is_null() {
             return 0;
         }
@@ -994,7 +1014,7 @@ pub fn matfx_engine_open(instance: u32, _offset: u32, _size: u32) -> u32 {
             return 0;
         }
     }
-    g::<u32>(MATFX_OPEN_COUNT).write(g::<u32>(MATFX_OPEN_COUNT).read().wrapping_add(1));
+    MATFX_OPEN_COUNT.set(MATFX_OPEN_COUNT.get().wrapping_add(1));
     instance
 }
 
@@ -1030,7 +1050,7 @@ pub fn matfx_default_render(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: u
     if flags as u8 & 0x84 != 0 {
         rw_d3d9_set_texture(GPtr::from_addr(tex as usize), 0);
         let mat: GPtr<u8> = rd(mesh, 8);
-        let fx: GPtr<u8> = rd(mat, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize);
+        let fx: GPtr<u8> = p8(material_data(mat).read());
         if !fx.is_null() && rd::<u32>(fx, 0x30) == 5 {
             uv = fx;
             let m: GPtr<u8> = rd(uv, 0);
@@ -1101,5 +1121,5 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_RP_MATFX_GET_D3D9_PIPELINE,
 ];
 
-/// Globals owned by this module (MatFX state is accessed raw).
-pub const GLOBALS: &[GlobalDesc] = &[];
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = MATFX_GLOBALS;

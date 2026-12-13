@@ -32,7 +32,7 @@ use crate::d3d9state::{
     set_texture_stage_state as tss,
 };
 use crate::d3d9vb::dynamic_vertex_buffer_unlock;
-use crate::matfx::{MATFX_MATERIAL_OFFSET, matfx_default_render};
+use crate::matfx::{material_data, matfx_default_render};
 use crate::matfx_env::{
     finish_env_stage, matfx_render_env, matfx_set_env_map_texture, rw_render_state_get, set_pixel_shader,
     set_vertex_shader,
@@ -264,7 +264,7 @@ fn triangle_of(prim: u32, k: i32) -> Option<(i32, i32)> {
        route = "L2", hazards = "heap-writes",
        note = "reads the locked vertex / index buffers, writes the locked dynamic vertex buffer; the element buffer is larger than the original's 18 entries")]
 pub fn matfx_bump_vertices(header: GPtr<u8>, mesh: GPtr<u8>, out: GPtr<u8>) -> u32 {
-    let fx = p8(rd::<u32>(p8(rd::<u32>(mesh, 8)), g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize));
+    let fx = p8(material_data(p8(rd::<u32>(mesh, 8))).read());
     let scale = X87::from_f32(rd::<f32>(fx, 0x10)).fmul_m(rd::<f32>(fx, 0xC)).to_f32();
     let mut frame = p8(rd::<u32>(fx, 0));
     if frame.is_null() {
@@ -381,7 +381,7 @@ fn shader_pass(header: GPtr<u8>, mesh: GPtr<u8>, bump: GPtr<u8>, env: GPtr<u8>, 
     get_render_state(0xF, ptr_of(&mut alpha_test));
     set_render_state(0x1B, 0);
     set_render_state(0xF, 0);
-    let env_slot = p8(rd::<u32>(p8(rd::<u32>(mesh, 8)), g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize)).byte_add(0x18);
+    let env_slot = p8(material_data(p8(rd::<u32>(mesh, 8))).read()).byte_add(0x18);
     let with_env = !env.is_null()
         && g::<u32>(PS_BUMP_ENV).read() != 0
         && fist(rd::<f32>(env_slot, 8) * 255.0) as u8 != 0;

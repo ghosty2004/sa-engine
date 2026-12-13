@@ -76,7 +76,7 @@ orig! {
 use sa_core::field::addr32 as a32;
 
 /// `M = G + [0xC9C078]`.
-fn module() -> GPtr<u8> {
+pub(crate) fn module() -> GPtr<u8> {
     rw_globals().ptr().byte_add(IM3D_MODULE_OFFSET.get() as i32 as isize)
 }
 

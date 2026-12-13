@@ -16,7 +16,7 @@ use crate::d3d9state::{
     set_texture_stage_state as tss,
 };
 use crate::frontier_b2::{flush_draw_mesh, matfx_d3d9_draw_mesh};
-use crate::matfx::{matfx_default_render, set_uv_transform, MATFX_MATERIAL_OFFSET};
+use crate::matfx::{material_data, matfx_default_render, set_uv_transform};
 use crate::matfx_env::{dev_validate_device, rw_render_state_get};
 
 /// The device can blend the dual texture in a second texture stage.
@@ -209,7 +209,7 @@ pub fn matfx_render_dual(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: GPtr
         matfx_default_render(header, mesh, flags, tex.addr() as u32);
         return;
     }
-    let fx = p8(rd::<u32>(p8(rd::<u32>(mesh, 8)), g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize));
+    let fx = p8(material_data(p8(rd::<u32>(mesh, 8))).read());
     let (uv, slot) = if rd::<u32>(fx, 0x30) == 6 { (fx, fx.byte_add(0x18)) } else { (GPtr::NULL, fx) };
     if flags as u8 & 0x84 != 0 {
         set_texture(tex, 0);

@@ -15,24 +15,26 @@
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
+use sa_core::view::{Field, View};
 
-use crate::common::{
-    error1, error2, g, module, p8, rd, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr,
-};
+use crate::common::{element, error1, error2, module, p8, rw_free, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc};
+use crate::views::{RwChunkHeaderInfo, RwMemory, RwStream};
 
-/// STREAMMODULE offset global (`module = G + [0xC9792C]`).
-pub const STREAM_MODULE: usize = 0xC9792C;
-/// STREAMMODULE instance counter.
-const STREAM_INSTANCES: usize = 0xC97930;
-/// Freelist entries per block (`.data`, 0x10) and blocks to preallocate (`.data`, 1).
-const STREAM_FL_PER_BLOCK: usize = 0x8E2218;
-const STREAM_FL_PREALLOC: usize = 0x8E221C;
-/// The freelist's static storage.
-const STREAM_FL_STATIC: u32 = 0xC97908;
-/// Mode strings "rb", "wb", "ab".
-const MODE_RB: u32 = 0x8E2220;
-const MODE_WB: u32 = 0x8E2224;
-const MODE_AB: u32 = 0x8E2228;
+sa_core::globals! {
+    list STREAM_GLOBALS;
+    /// The stream freelist's in-place `RwFreeList`
+    static STREAM_FREELIST_SPACE @ 0xC97908: [u32; 9] = [0; 9];
+    /// STREAMMODULE offset in `RwGlobals`
+    static STREAM_MODULE_OFFSET @ 0xC9792C: u32 = 0;
+    /// STREAMMODULE open-instance counter
+    static STREAM_OPEN_COUNT @ 0xC97930: u32 = 0;
+    /// Stream freelist entries per block, blocks preallocated
+    static STREAM_FREELIST_PARAMS @ 0x8E2218: [u32; 2] = [0x10, 1];
+    /// The `fopen` modes of READ, WRITE and APPEND
+    static MODE_RB @ 0x8E2220: [u8; 4] = *b"rb\0\0";
+    static MODE_WB @ 0x8E2224: [u8; 4] = *b"wb\0\0";
+    static MODE_AB @ 0x8E2228: [u8; 4] = *b"ab\0\0";
+}
 
 pub const TYPE_FILE: u32 = 1;
 pub const TYPE_FILENAME: u32 = 2;
@@ -82,9 +84,13 @@ orig! {
     pub fn chunk_is_complex_call(info: GPtr<u8>) -> u32 = cdecl 0x7ED1E0 => chunk_is_complex;
 }
 
-/// The stream freelist `G + [0xC9792C]` +0.
+/// The stream freelist slot, `G + [0xC9792C]`.
+fn stream_free_list_slot() -> Field<u32> {
+    Field::at(module(&STREAM_MODULE_OFFSET))
+}
+
 fn stream_free_list() -> GPtr<u8> {
-    p8(rd::<u32>(module(STREAM_MODULE), 0))
+    p8(stream_free_list_slot().read())
 }
 
 /// `rep movsd` of `n >> 2` dwords then `rep movsb` of `n & 3` bytes, forward.
@@ -106,16 +112,16 @@ fn movs_copy(dst: GPtr<u8>, src: GPtr<u8>, n: u32) {
 /// 0xC97908, hint 0x40404) into `G+offset`; NULL -> NULL, else counts the instance and returns it.
 #[hook(addr = 0x7EC780, conv = cdecl, name = "cb_STREAMMODULE_RwEngine_Open", expect = "8B 0D 1C 22 8E 00")]
 pub fn stream_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    let prealloc = g::<u32>(STREAM_FL_PREALLOC).read();
-    let per_block = g::<u32>(STREAM_FL_PER_BLOCK).read();
-    g::<u32>(STREAM_MODULE).write(offset);
-    let fl = rw_free_list_create_and_preallocate(0x24, per_block, 4, prealloc, p8(STREAM_FL_STATIC), 0x40404);
-    wr::<u32>(module(STREAM_MODULE), 0, fl.addr() as u32);
-    if rd::<u32>(module(STREAM_MODULE), 0) == 0 {
+    let param = |i| element::<Field<u32>>(STREAM_FREELIST_PARAMS.ptr().cast(), i).read();
+    let prealloc = param(1);
+    let per_block = param(0);
+    STREAM_MODULE_OFFSET.set(offset);
+    let fl = rw_free_list_create_and_preallocate(0x24, per_block, 4, prealloc, STREAM_FREELIST_SPACE.ptr().cast(), 0x40404);
+    stream_free_list_slot().write(fl.addr() as u32);
+    if stream_free_list_slot().read() == 0 {
         return GPtr::NULL;
     }
-    let c = g::<u32>(STREAM_INSTANCES);
-    c.write(c.read().wrapping_add(1));
+    STREAM_OPEN_COUNT.set(STREAM_OPEN_COUNT.get().wrapping_add(1));
     instance
 }
 
@@ -127,58 +133,58 @@ pub fn stream_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr
     if !fl.is_null() {
         rw_free_list_destroy(fl);
     }
-    let c = g::<u32>(STREAM_INSTANCES);
-    c.write(c.read().wrapping_sub(1));
+    STREAM_OPEN_COUNT.set(STREAM_OPEN_COUNT.get().wrapping_sub(1));
     instance
 }
 
 /// The per-type initialisation shared by `_rwStreamInitialize` and `RwStreamOpen` (identical code in
 /// both). Returns false on failure (errors already raised).
 fn init_by_type(s: GPtr<u8>, ty: u32, access: u32, data: GPtr<u8>) -> bool {
+    let rw_stream = RwStream::from(s);
     match ty {
         TYPE_FILE => {
             if rw_ftell(data.addr() as u32) == -1 {
                 return false;
             }
-            wr::<u32>(s, 0xC, data.addr() as u32);
+            rw_stream.fp_file().write(data.addr() as u32);
             true
         }
         TYPE_FILENAME => {
             let mode = match access {
-                1 => MODE_RB,
-                2 => MODE_WB,
-                3 => MODE_AB,
+                1 => MODE_RB.ptr(),
+                2 => MODE_WB.ptr(),
+                3 => MODE_AB.ptr(),
                 _ => {
                     error1(E_INVSTREAMACCESSTYPE);
                     error2(E_RW_BADOPEN, data.addr() as u32);
                     return false;
                 }
             };
-            let fp = rw_fopen(data, p8(mode));
+            let fp = rw_fopen(data, mode.cast());
             if fp == 0 {
                 error2(E_RW_BADOPEN, data.addr() as u32);
                 return false;
             }
-            wr::<u32>(s, 0xC, fp);
+            rw_stream.fp_file().write(fp);
             true
         }
         TYPE_MEMORY => match access {
             1 => {
-                wr::<u32>(s, 0xC, 0);
-                wr::<u32>(s, 0x10, rd::<u32>(data, 4));
-                wr::<u32>(s, 0x14, rd::<u32>(data, 0));
+                rw_stream.memory().position().write(0);
+                rw_stream.memory().n_size().write(RwMemory::from(data).length().read());
+                rw_stream.memory().mem_block().write(RwMemory::from(data).start().read());
                 true
             }
             2 => {
-                wr::<u32>(s, 0xC, 0);
-                wr::<u32>(s, 0x10, 0);
-                wr::<u32>(s, 0x14, 0);
+                rw_stream.memory().position().write(0);
+                rw_stream.memory().n_size().write(0);
+                rw_stream.memory().mem_block().write(0);
                 true
             }
             3 => {
-                wr::<u32>(s, 0xC, rd::<u32>(data, 4));
-                wr::<u32>(s, 0x10, rd::<u32>(data, 4));
-                wr::<u32>(s, 0x14, rd::<u32>(data, 0));
+                rw_stream.memory().position().write(RwMemory::from(data).length().read());
+                rw_stream.memory().n_size().write(RwMemory::from(data).length().read());
+                rw_stream.memory().mem_block().write(RwMemory::from(data).start().read());
                 true
             }
             _ => {
@@ -188,7 +194,7 @@ fn init_by_type(s: GPtr<u8>, ty: u32, access: u32, data: GPtr<u8>) -> bool {
         },
         TYPE_CUSTOM => {
             for i in 0..5 {
-                wr::<u32>(s, 0xC + i * 4, rd::<u32>(data, i * 4));
+                element::<Field<u32>>(rw_stream.custom().ptr(), i).write(element::<Field<u32>>(data, i).read());
             }
             true
         }
@@ -203,12 +209,13 @@ fn init_by_type(s: GPtr<u8>, ty: u32, access: u32, data: GPtr<u8>) -> bool {
 /// type, access and rwOwned before the type switch; per-type setup as in `RwStreamOpen`.
 #[hook(addr = 0x7EC810, conv = cdecl, name = "_rwStreamInitialize", expect = "83 EC 10 53 8B 5C 24 18")]
 pub fn rw_stream_initialize(s: GPtr<u8>, owned: u32, ty: u32, access: u32, data: GPtr<u8>) -> GPtr<u8> {
+    let rw_stream = RwStream::from(s);
     if s.is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(s, 0, ty);
-    wr::<u32>(s, 4, access);
-    wr::<u32>(s, 0x20, owned);
+    rw_stream.kind().write(ty);
+    rw_stream.access_type().write(access);
+    rw_stream.rw_owned().write(owned);
     if init_by_type(s, ty, access, data) {
         s
     } else {
@@ -241,9 +248,10 @@ pub fn read_struct_local(s: GPtr<u8>, buf: &mut [u8], len: u32) -> u32 {
 /// E_RW_ENDOFSTREAM), copies, advances. Custom: `sfnread`. Other types: E_RW_INVSTREAMTYPE, 0.
 #[hook(addr = 0x7EC9D0, conv = cdecl, name = "RwStreamRead", expect = "83 EC 08 53 8B 5C 24 10")]
 pub fn rw_stream_read(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> u32 {
-    match rd::<u32>(s, 0) {
+    let rw_stream = RwStream::from(s);
+    match rw_stream.kind().read() {
         TYPE_FILE | TYPE_FILENAME => {
-            let fp = rd::<u32>(s, 0xC);
+            let fp = rw_stream.fp_file().read();
             let n = rw_fread(buf, 1, len, fp);
             if n != len {
                 if rw_feof(fp) != 0 {
@@ -255,18 +263,18 @@ pub fn rw_stream_read(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> u32 {
             n
         }
         TYPE_MEMORY => {
-            let avail = rd::<u32>(s, 0x10).wrapping_sub(rd::<u32>(s, 0xC));
+            let avail = rw_stream.memory().n_size().read().wrapping_sub(rw_stream.memory().position().read());
             let mut len = len;
             if len > avail {
                 len = avail;
                 error1(E_ENDOFSTREAM);
             }
-            let src = p8(rd::<u32>(s, 0x14).wrapping_add(rd::<u32>(s, 0xC)));
+            let src = p8(rw_stream.memory().mem_block().read().wrapping_add(rw_stream.memory().position().read()));
             movs_copy(buf, src, len);
-            wr::<u32>(s, 0xC, rd::<u32>(s, 0xC).wrapping_add(len));
+            rw_stream.memory().position().write(rw_stream.memory().position().read().wrapping_add(len));
             len
         }
-        TYPE_CUSTOM => call_sfnread(rd::<u32>(s, 0x10), rd::<u32>(s, 0x1C), buf, len),
+        TYPE_CUSTOM => call_sfnread(rw_stream.custom().sfn_read().read(), rw_stream.custom().data().read(), buf, len),
         _ => {
             error1(E_INVSTREAMTYPE);
             0
@@ -280,46 +288,47 @@ pub fn rw_stream_read(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> u32 {
 /// advances. Custom: `sfnwrite` != 0 -> stream. Other types: E_RW_INVSTREAMTYPE, NULL.
 #[hook(addr = 0x7ECB30, conv = cdecl, name = "RwStreamWrite", expect = "83 EC 08 53 8B 5C 24 10")]
 pub fn rw_stream_write(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> GPtr<u8> {
-    match rd::<u32>(s, 0) {
+    let rw_stream = RwStream::from(s);
+    match rw_stream.kind().read() {
         TYPE_FILE | TYPE_FILENAME => {
-            if rw_fwrite(buf, 1, len, rd::<u32>(s, 0xC)) != len {
+            if rw_fwrite(buf, 1, len, rw_stream.fp_file().read()) != len {
                 error1(E_RW_WRITE);
                 return GPtr::NULL;
             }
             s
         }
         TYPE_MEMORY => {
-            if rd::<u32>(s, 0x14) == 0 {
+            if rw_stream.memory().mem_block().read() == 0 {
                 let b = rw_malloc(0x200, 0x30404);
-                wr::<u32>(s, 0x14, b.addr() as u32);
+                rw_stream.memory().mem_block().write(b.addr() as u32);
                 if b.is_null() {
                     error2(E_RW_NOMEM, 0x200);
                     return GPtr::NULL;
                 }
-                wr::<u32>(s, 0x10, 0x200);
+                rw_stream.memory().n_size().write(0x200);
             }
-            let size = rd::<u32>(s, 0x10);
-            if size.wrapping_sub(rd::<u32>(s, 0xC)) < len {
+            let size = rw_stream.memory().n_size().read();
+            if size.wrapping_sub(rw_stream.memory().position().read()) < len {
                 let new_size = if len < 0x200 {
                     size.wrapping_add(0x200)
                 } else {
                     size.wrapping_add(len)
                 };
-                let b = rw_realloc(p8(rd::<u32>(s, 0x14)), new_size, 0x0103_0404);
+                let b = rw_realloc(p8(rw_stream.memory().mem_block().read()), new_size, 0x0103_0404);
                 if b.is_null() {
-                    error2(E_RW_NOMEM, new_size.wrapping_sub(rd::<u32>(s, 0x10)));
+                    error2(E_RW_NOMEM, new_size.wrapping_sub(rw_stream.memory().n_size().read()));
                     return GPtr::NULL;
                 }
-                wr::<u32>(s, 0x14, b.addr() as u32);
-                wr::<u32>(s, 0x10, new_size);
+                rw_stream.memory().mem_block().write(b.addr() as u32);
+                rw_stream.memory().n_size().write(new_size);
             }
-            let dst = p8(rd::<u32>(s, 0x14).wrapping_add(rd::<u32>(s, 0xC)));
+            let dst = p8(rw_stream.memory().mem_block().read().wrapping_add(rw_stream.memory().position().read()));
             movs_copy(dst, buf, len);
-            wr::<u32>(s, 0xC, rd::<u32>(s, 0xC).wrapping_add(len));
+            rw_stream.memory().position().write(rw_stream.memory().position().read().wrapping_add(len));
             s
         }
         TYPE_CUSTOM => {
-            if call_sfnwrite(rd::<u32>(s, 0x14), rd::<u32>(s, 0x1C), buf, len) != 0 {
+            if call_sfnwrite(rw_stream.custom().sfn_write().read(), rw_stream.custom().data().read(), buf, len) != 0 {
                 s
             } else {
                 GPtr::NULL
@@ -337,12 +346,13 @@ pub fn rw_stream_write(s: GPtr<u8>, buf: GPtr<u8>, len: u32) -> GPtr<u8> {
 /// E_RW_ENDOFSTREAM, NULL. Custom: `sfnskip` != 0 -> stream. Other types: E_RW_INVSTREAMTYPE, NULL.
 #[hook(addr = 0x7ECD00, conv = cdecl, name = "RwStreamSkip", expect = "8B 44 24 08 83 EC 08")]
 pub fn rw_stream_skip(s: GPtr<u8>, offset: u32) -> GPtr<u8> {
+    let rw_stream = RwStream::from(s);
     if offset == 0 {
         return s;
     }
-    match rd::<u32>(s, 0) {
+    match rw_stream.kind().read() {
         TYPE_FILE | TYPE_FILENAME => {
-            let fp = rd::<u32>(s, 0xC);
+            let fp = rw_stream.fp_file().read();
             if rw_fseek(fp, offset, 1) != 0 {
                 if rw_feof(fp) != 0 {
                     error1(E_ENDOFSTREAM);
@@ -352,18 +362,18 @@ pub fn rw_stream_skip(s: GPtr<u8>, offset: u32) -> GPtr<u8> {
             s
         }
         TYPE_MEMORY => {
-            let np = offset.wrapping_add(rd::<u32>(s, 0xC));
-            let size = rd::<u32>(s, 0x10);
+            let np = offset.wrapping_add(rw_stream.memory().position().read());
+            let size = rw_stream.memory().n_size().read();
             if np > size {
-                wr::<u32>(s, 0xC, size);
+                rw_stream.memory().position().write(size);
                 error1(E_ENDOFSTREAM);
                 return GPtr::NULL;
             }
-            wr::<u32>(s, 0xC, np);
+            rw_stream.memory().position().write(np);
             s
         }
         TYPE_CUSTOM => {
-            if call_sfnskip(rd::<u32>(s, 0x18), rd::<u32>(s, 0x1C), offset) != 0 {
+            if call_sfnskip(rw_stream.custom().sfn_skip().read(), rw_stream.custom().data().read(), offset) != 0 {
                 s
             } else {
                 GPtr::NULL
@@ -382,20 +392,21 @@ pub fn rw_stream_skip(s: GPtr<u8>, offset: u32) -> GPtr<u8> {
 /// (not freed).
 #[hook(addr = 0x7ECE20, conv = cdecl, name = "RwStreamClose", expect = "83 EC 08 56 8B 74 24 10")]
 pub fn rw_stream_close(s: GPtr<u8>, data: GPtr<u8>) -> u32 {
-    let result = match rd::<u32>(s, 0) {
+    let rw_stream = RwStream::from(s);
+    let result = match rw_stream.kind().read() {
         TYPE_FILE => 1,
-        TYPE_FILENAME => (rw_fclose(rd::<u32>(s, 0xC)) == 0) as u32,
+        TYPE_FILENAME => (rw_fclose(rw_stream.fp_file().read()) == 0) as u32,
         TYPE_MEMORY => {
-            if rd::<u32>(s, 4) != 1 && !data.is_null() {
-                wr::<u32>(data, 0, rd::<u32>(s, 0x14));
-                wr::<u32>(data, 4, rd::<u32>(s, 0xC));
+            if rw_stream.access_type().read() != 1 && !data.is_null() {
+                RwMemory::from(data).start().write(rw_stream.memory().mem_block().read());
+                RwMemory::from(data).length().write(rw_stream.memory().position().read());
             }
             1
         }
         TYPE_CUSTOM => {
-            let f = rd::<u32>(s, 0xC);
+            let f = rw_stream.custom().sfn_close().read();
             if f != 0 {
-                call_sfnclose(f, rd::<u32>(s, 0x1C));
+                call_sfnclose(f, rw_stream.custom().data().read());
             }
             1
         }
@@ -404,7 +415,7 @@ pub fn rw_stream_close(s: GPtr<u8>, data: GPtr<u8>) -> u32 {
             return 0;
         }
     };
-    if rd::<u32>(s, 0x20) != 0 {
+    if rw_stream.rw_owned().read() != 0 {
         rw_memory_free(stream_free_list(), s);
     }
     result
@@ -419,9 +430,9 @@ pub fn rw_stream_open(ty: u32, access: u32, data: GPtr<u8>) -> GPtr<u8> {
     if s.is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(s, 0, ty);
-    wr::<u32>(s, 4, access);
-    wr::<u32>(s, 0x20, 1);
+    RwStream::from(s).kind().write(ty);
+    RwStream::from(s).access_type().write(access);
+    RwStream::from(s).rw_owned().write(1);
     if init_by_type(s, ty, access, data) {
         return s;
     }
@@ -481,7 +492,8 @@ pub fn read_chunk_header(
 /// Not hookable: its caller `RwStreamReadChunkHeaderInfo` (0x7ED5DE) keeps `info` in ECX across the
 /// call and stores through it afterwards (`preserve = "ecx"` would need an L1 spec comparing ECX).
 pub fn chunk_is_complex(info: GPtr<u8>) -> u32 {
-    let t = rd::<u32>(info, 0);
+    let rw_chunk_header_info = RwChunkHeaderInfo::from(info);
+    let t = rw_chunk_header_info.kind().read();
     matches!(t, 5..=0xB | 0xE | 0xF | 0x10 | 0x12 | 0x14 | 0x1A) as u32
 }
 
@@ -553,6 +565,7 @@ pub fn rw_stream_read_int32(s: GPtr<u8>, p: GPtr<u8>, n: u32) -> GPtr<u8> {
 /// _rwChunkIsComplex(info)}`; a failed header read returns NULL (info untouched).
 #[hook(addr = 0x7ED590, conv = cdecl, name = "RwStreamReadChunkHeaderInfo", expect = "83 EC 0C 8D 44 24 08")]
 pub fn rw_stream_read_chunk_header_info(s: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
+    let rw_chunk_header_info = RwChunkHeaderInfo::from(info);
     let (mut t, mut len, mut ver, mut build) = (0u32, 0u32, 0u32, 0u32);
     let (pt, pl, pv, pb) = (
         GPtr::from_raw(&mut t),
@@ -563,12 +576,12 @@ pub fn rw_stream_read_chunk_header_info(s: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8>
     if read_chunk_header_call(s, pt, pl, pv, pb) == 0 {
         return GPtr::NULL;
     }
-    wr::<u32>(info, 0, pt.read());
-    wr::<u32>(info, 4, pl.read());
-    wr::<u32>(info, 8, pv.read());
-    wr::<u32>(info, 0xC, pb.read());
+    rw_chunk_header_info.kind().write(pt.read());
+    rw_chunk_header_info.length().write(pl.read());
+    rw_chunk_header_info.version().write(pv.read());
+    rw_chunk_header_info.build_num().write(pb.read());
     let c = chunk_is_complex_call(info);
-    wr::<u32>(info, 0x10, c);
+    rw_chunk_header_info.is_complex().write(c);
     s
 }
 
@@ -705,4 +718,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = STREAM_GLOBALS;

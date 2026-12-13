@@ -7,7 +7,8 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{RwError, f32_of, g, p8, rd, rw_memory_alloc, wr, x};
+use crate::common::{RwError, f32_of, p8, rd, rw_memory_alloc, wr, x};
+use crate::matfx::{MATFX_FREELIST, material_data};
 
 use crate::bindings::read_int32;
 use crate::bindings::read_real;
@@ -30,12 +31,9 @@ orig! {
     fn set_dual_blend_modes(m: GPtr<u8>, src: u32, dst: u32) -> GPtr<u8> = cdecl 0x8128C0 => crate::matfx::rp_matfx_material_set_dual_blend_modes;
 }
 
-/// Material plugin offset (`[0xC9AB74]`) and the `MatFXData` freelist (`[0xC9AB80]`).
-const MATFX_MATERIAL_OFFSET: usize = 0xC9AB74;
-const MATFX_FREELIST: usize = 0xC9AB80;
 
 fn data_of(m: GPtr<u8>) -> GPtr<u8> {
-    p8(rd::<u32>(m, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize))
+    p8(material_data(m).read())
 }
 
 /// The first of the two slots (0, then 1) whose type is `ty`, NULL when none (the callers write
@@ -106,14 +104,14 @@ pub fn matfx_setup_dual_render_state(_slot: GPtr<u8>, _state: u32) -> u32 {
 pub fn matfx_material_stream_read(s: GPtr<u8>, _len: i32, m: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
     let mut d = data_of(m);
     if d.is_null() {
-        d = rw_memory_alloc(p8(g::<u32>(MATFX_FREELIST).read()), 0x30120);
+        d = rw_memory_alloc(p8(MATFX_FREELIST.get()), 0x30120);
         if d.is_null() {
             return GPtr::NULL;
         }
         for i in 0..13 {
             wr::<u32>(d, i * 4, 0);
         }
-        wr::<u32>(m, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize, d.addr() as u32);
+        material_data(m).write(d.addr() as u32);
     }
     let Some(flags) = read_i32(s) else {
         return GPtr::NULL;

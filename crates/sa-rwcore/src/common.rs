@@ -1,15 +1,21 @@
 //! Helpers shared by the PORT-RW-1 modules: raw field access, x87 shorthands, `RwGlobals` (`[0xC97B24]`)
 //! and its memory function table, engine-plugin module bases, and the RW error calls.
 
-use sa_core::mem::{GPtr, GameData, Global};
+use sa_core::mem::{GPtr, GameData, Global, GlobalDesc};
 use sa_core::orig;
 use sa_core::view::{Field, Place};
 use sa_core::views::RwObjectHasFrame;
 
 use crate::views::RwGlobals;
 
-/// `RwEngineInstance` (the `RwGlobals*`, `G` in the specs).
-pub const RW_ENGINE_INSTANCE: usize = 0xC97B24;
+sa_core::globals! {
+    list COMMON_GLOBALS;
+    /// `RwEngineInstance` (the `RwGlobals*`, `G` in the specs)
+    pub static RW_ENGINE_INSTANCE @ 0xC97B24: u32 = 0;
+}
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = COMMON_GLOBALS;
 
 pub use sa_core::field::at;
 
@@ -28,7 +34,7 @@ pub use sa_math::fpu::f32_of;
 /// `G` = `[0xC97B24]`.
 #[inline]
 pub fn rw_globals() -> RwGlobals {
-    RwGlobals::from(p8(g::<u32>(RW_ENGINE_INSTANCE).read()))
+    RwGlobals::from(p8(RW_ENGINE_INSTANCE.get()))
 }
 
 /// The global that holds a plugin's offset (an engine plugin's data in `RwGlobals`, an object plugin's
@@ -63,7 +69,7 @@ impl PluginOffset for &Global<i32> {
 #[inline]
 pub fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
     let off = offset_global.offset();
-    p8(g::<u32>(RW_ENGINE_INSTANCE).read().wrapping_add(off))
+    p8(RW_ENGINE_INSTANCE.get().wrapping_add(off))
 }
 
 /// Element `i` of an array at `base`, its address computed as an integer (`base + i * size`) the way the

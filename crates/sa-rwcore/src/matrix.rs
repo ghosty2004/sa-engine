@@ -17,11 +17,25 @@
 use sa_core::abi::HookReg;
 use sa_core::light::RwV3d;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::Field;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{error2, f32_of, g, module, p8, rd, rw_memory_alloc, rw_memory_free, wr, x};
-use crate::layout::modules::MATRIX;
+use crate::common::{element, error2, f32_of, module, p8, rd, rw_memory_alloc, rw_memory_free, wr, x};
+use crate::views::{RwMatrixGlobals, RwMatrixTolerance};
+use sa_core::views::RwMatrix;
+
+sa_core::globals! {
+    list MATRIX_GLOBALS;
+    /// MATRIXMODULE offset in `RwGlobals`
+    pub(crate) static MATRIX_MODULE_OFFSET @ 0xC979BC: u32 = 0;
+    /// MATRIXMODULE open-instance counter
+    pub(crate) static MATRIX_OPEN_COUNT @ 0xC979C0: u32 = 0;
+    /// The matrix freelist's in-place `RwFreeList`
+    static MATRIX_FREELIST_SPACE @ 0xC97998: [u32; 9] = [0; 9];
+    /// Matrix freelist entries per block, blocks preallocated
+    static MATRIX_FREELIST_PARAMS @ 0x8E2290: [u32; 2] = [0x100, 1];
+}
 
 /// `1.0f` at 0x858624.
 const ONE_F: f32 = 1.0;
@@ -33,8 +47,6 @@ pub const DEFAULT_MULTIPLY: u32 = 0x7F12F0;
 const BAD_COMBINE_MSG: u32 = 0x8E21FC;
 /// E_RW_BADPARAM
 const E_RW_BADPARAM: u32 = 0x8000_0003;
-/// MATRIXMODULE instance counter.
-const MATRIX_INSTANCES: usize = 0xC979C0;
 
 pub use crate::bindings::free_list_create_prealloc as freelist_create_prealloc;
 pub use crate::bindings::matrix_normal_error as normal_error_call;
@@ -60,8 +72,8 @@ pub(crate) fn orthogonal_error_f64(m: GPtr<u8>) -> f64 {
     rw_matrix_orthogonal_error(m).to_f64()
 }
 
-fn mmod() -> GPtr<u8> {
-    module(MATRIX)
+pub(crate) fn matrix_module() -> RwMatrixGlobals {
+    RwMatrixGlobals::from(module(&MATRIX_MODULE_OFFSET))
 }
 
 use sa_core::field::ldx as ld;
@@ -83,16 +95,16 @@ fn copy16(dst: GPtr<u8>, src: GPtr<u8>) {
 
 /// `M+4 & 0x20000`.
 fn identity_mask() -> u32 {
-    identity_mask_in(mmod())
+    identity_mask_in(matrix_module())
 }
-fn identity_mask_in(mm: GPtr<u8>) -> u32 {
-    rd::<u32>(mm, 4) & 0x20000
+fn identity_mask_in(mm: RwMatrixGlobals) -> u32 {
+    mm.optimizations().read() & 0x20000
 }
 
 /// `_rwMatrixSetMultFn(fn)` (0x7F12C0): `M+8 = fn ? fn : _rwMatrixMultiplyDefault`; returns 1.
 #[hook(addr = 0x7F12C0, conv = cdecl, name = "_rwMatrixSetMultFn", expect = "8B 44 24 04 8B 15 BC 79 C9 00")]
 pub fn rw_matrix_set_mult_fn(f: u32) -> u32 {
-    wr::<u32>(mmod(), 8, if f == 0 { DEFAULT_MULTIPLY } else { f });
+    matrix_module().mult_matrix().write(if f == 0 { DEFAULT_MULTIPLY } else { f });
     1
 }
 
@@ -150,27 +162,25 @@ pub fn rw_matrix_normal_error(m: GPtr<u8>) -> X87 {
 /// (identity, evaluated only when both hold) from the three error functions; `tol` NULL = `M+0xC`.
 #[hook(addr = 0x7F17E0, conv = cdecl, name = "RwMatrixOptimize", expect = "53 55 56 57 8B 7C 24 18")]
 pub fn rw_matrix_optimize(m: GPtr<u8>, tol: GPtr<f32>) -> GPtr<u8> {
-    let tol: GPtr<u8> = if tol.is_null() {
-        mmod().byte_add(0xC)
-    } else {
-        tol.cast()
-    };
+    let rw_matrix = RwMatrix::from(m);
+    let tol = if tol.is_null() { matrix_module().tolerance() } else { RwMatrixTolerance::from(tol.cast::<u8>()) };
     let within = |e: f64, t: f32| !X87::from_f64_exact(e).fcom(x(t)).test_parity(0x41);
-    let normal = within(normal_error_call(m), rd::<f32>(tol, 0));
-    let orth = within(orthogonal_error_call(m), rd::<f32>(tol, 4));
-    let ident = normal && orth && within(identity_error_call(m), rd::<f32>(tol, 8));
-    let mut f = rd::<u32>(m, 0xC);
+    let normal = within(normal_error_call(m), tol.normal().read());
+    let orth = within(orthogonal_error_call(m), tol.orthogonal().read());
+    let ident = normal && orth && within(identity_error_call(m), tol.identity().read());
+    let mut f = rw_matrix.flags().read();
     f = if normal { f | 1 } else { f & !1 };
     f = if orth { f | 2 } else { f & !2 };
     f = if ident { f | 0x20000 } else { f & !0x20000 };
-    wr::<u32>(m, 0xC, f);
+    rw_matrix.flags().write(f);
     m
 }
 
 /// `RwMatrixUpdate(m)` (0x7F18A0): `flags &= 0xFFFDFFFC`.
 #[hook(addr = 0x7F18A0, conv = cdecl, name = "RwMatrixUpdate", expect = "8B 44 24 04 81 60 0C FC FF FD FF")]
 pub fn rw_matrix_update(m: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(m, 0xC, rd::<u32>(m, 0xC) & 0xFFFD_FFFC);
+    let rw_matrix = RwMatrix::from(m);
+    rw_matrix.flags().write(rw_matrix.flags().read() & 0xFFFD_FFFC);
     m
 }
 
@@ -178,6 +188,7 @@ pub fn rw_matrix_update(m: GPtr<u8>) -> GPtr<u8> {
 /// and `dst.flags = a.flags & b.flags` (both read before the call).
 #[hook(addr = 0x7F18B0, conv = cdecl, name = "RwMatrixMultiply", expect = "8B 0D BC 79 C9 00")]
 pub fn rw_matrix_multiply(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> GPtr<u8> {
+    let rw_matrix = RwMatrix::from(dst);
     let mask = identity_mask();
     let (fa, fb) = (rd::<u32>(a, 0xC), rd::<u32>(b, 0xC));
     if fa & mask != 0 {
@@ -185,8 +196,8 @@ pub fn rw_matrix_multiply(dst: GPtr<u8>, a: GPtr<u8>, b: GPtr<u8>) -> GPtr<u8> {
     } else if fb & mask != 0 {
         copy16(dst, a);
     } else {
-        call_multiply(rd::<u32>(mmod(), 8), dst, a, b);
-        wr::<u32>(dst, 0xC, fb & fa);
+        call_multiply(matrix_module().mult_matrix().read(), dst, a, b);
+        rw_matrix.flags().write(fb & fa);
     }
     dst
 }
@@ -200,6 +211,7 @@ pub fn rw_matrix_rotate_one_minus_cosine_sine(
     sin: f32,
     op: i32,
 ) -> GPtr<u8> {
+    let rw_matrix = RwMatrix::from(m);
     let mut local = [0u32; 16];
     build_rotation(axis, omc, sin, &mut local);
     let lp: GPtr<u8> = GPtr::from_raw(local.as_mut_ptr().cast());
@@ -210,13 +222,13 @@ pub fn rw_matrix_rotate_one_minus_cosine_sine(
         }
         1 | 2 => {
             let mask = identity_mask();
-            let mf = rd::<u32>(m, 0xC);
+            let mf = rw_matrix.flags().read();
             let mut tmp = [0u32; 16];
             let tp: GPtr<u8> = GPtr::from_raw(tmp.as_mut_ptr().cast());
             if mf & mask != 0 {
                 copy16(tp, lp);
             } else {
-                let f = rd::<u32>(mmod(), 8);
+                let f = matrix_module().mult_matrix().read();
                 if op == 1 {
                     call_multiply(f, tp, lp, m);
                 } else {
@@ -316,13 +328,14 @@ fn rotate_impl(
 /// `RwMatrixInvert(dst, src)` (0x7F2070): identity copy, orthonormal transpose, or the general inverse.
 #[hook(addr = 0x7F2070, conv = cdecl, name = "RwMatrixInvert", expect = "8B 0D 24 7B C9 00")]
 pub fn rw_matrix_invert(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
-    let mm = rd::<u32>(mmod(), 4);
+    let mm = matrix_module().optimizations().read();
     rw_matrix_invert_with(mm, dst, src)
 }
 
 /// [`rw_matrix_invert`] with `M+4` given.
 pub fn rw_matrix_invert_with(mask_word: u32, dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
-    let sf = rd::<u32>(src, 0xC);
+    let src_rw_matrix = RwMatrix::from(src);
+    let sf = src_rw_matrix.flags().read();
     if mask_word & sf & 0x20000 != 0 {
         copy16(dst, src);
         return dst;
@@ -418,13 +431,14 @@ pub fn rw_matrix_invert_general(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
 /// The identity with `flags |= 0x20003` as REPLACE of Scale/Translate writes it (store order of the
 /// original: diagonal, flags, then the zeros).
 fn set_identity_or_flags(m: GPtr<u8>) {
+    let rw_matrix = RwMatrix::from(m);
     let one = ONE_F.to_bits();
-    wr::<u32>(m, 0x28, one);
-    wr::<u32>(m, 0x14, one);
-    wr::<u32>(m, 0, one);
-    let f = rd::<u32>(m, 0xC) | 0x20003;
-    wr::<u32>(m, 0x10, 0);
-    wr::<u32>(m, 0xC, f);
+    rw_matrix.forward().z().bits().write(one);
+    rw_matrix.up().y().bits().write(one);
+    rw_matrix.right().x().bits().write(one);
+    let f = rw_matrix.flags().read() | 0x20003;
+    rw_matrix.up().x().write(0.0);
+    rw_matrix.flags().write(f);
     for o in [0x8, 0x4, 0x24, 0x20, 0x18, 0x38, 0x34, 0x30] {
         wr::<u32>(m, o, 0);
     }
@@ -441,14 +455,15 @@ fn bad_combine_crash(clear: u32) -> GPtr<u8> {
 /// `RwMatrixScale(m, s, op)` (0x7F22C0). A bad `op` crashes as the original (NULL dereference).
 #[hook(addr = 0x7F22C0, conv = cdecl, name = "RwMatrixScale", expect = "8B 44 24 0C 83 EC 08")]
 pub fn rw_matrix_scale(m: GPtr<u8>, s: GPtr<RwV3d>, op: i32) -> GPtr<u8> {
+    let rw_matrix = RwMatrix::from(m);
     let sv: GPtr<u8> = s.cast();
     match op {
         0 => {
             set_identity_or_flags(m);
-            wr::<u32>(m, 0, rd::<u32>(sv, 0));
-            wr::<u32>(m, 0x14, rd::<u32>(sv, 4));
-            wr::<u32>(m, 0x28, rd::<u32>(sv, 8));
-            wr::<u32>(m, 0xC, rd::<u32>(m, 0xC) & 0xFFFD_FFFC);
+            rw_matrix.right().x().bits().write(rd::<u32>(sv, 0));
+            rw_matrix.up().y().bits().write(rd::<u32>(sv, 4));
+            rw_matrix.forward().z().bits().write(rd::<u32>(sv, 8));
+            rw_matrix.flags().write(rw_matrix.flags().read() & 0xFFFD_FFFC);
         }
         1 => {
             // row 0: `fld m; fmul s`; rows 1 and 2: `fld s; fmul m`
@@ -458,7 +473,7 @@ pub fn rw_matrix_scale(m: GPtr<u8>, s: GPtr<RwV3d>, op: i32) -> GPtr<u8> {
             for (o, k) in [(0x10, 4), (0x14, 4), (0x18, 4), (0x20, 8), (0x24, 8), (0x28, 8)] {
                 st(m, o, ld(sv, k).fmul_m(fm(m, o)));
             }
-            wr::<u32>(m, 0xC, rd::<u32>(m, 0xC) & 0xFFFD_FFFC);
+            rw_matrix.flags().write(rw_matrix.flags().read() & 0xFFFD_FFFC);
         }
         2 => {
             // `fld m; fmul s` except +0x14 and +0x34 (`fld s.y; fmul m`)
@@ -473,7 +488,7 @@ pub fn rw_matrix_scale(m: GPtr<u8>, s: GPtr<RwV3d>, op: i32) -> GPtr<u8> {
                     st(m, o, v);
                 }
             }
-            wr::<u32>(m, 0xC, rd::<u32>(m, 0xC) & 0xFFFD_FFFC);
+            rw_matrix.flags().write(rw_matrix.flags().read() & 0xFFFD_FFFC);
         }
         _ => return bad_combine_crash(0xFFFD_FFFC),
     }
@@ -483,13 +498,14 @@ pub fn rw_matrix_scale(m: GPtr<u8>, s: GPtr<RwV3d>, op: i32) -> GPtr<u8> {
 /// `RwMatrixTranslate(m, t, op)` (0x7F2450). A bad `op` crashes as the original.
 #[hook(addr = 0x7F2450, conv = cdecl, name = "RwMatrixTranslate", expect = "8B 44 24 0C 83 EC 08")]
 pub fn rw_matrix_translate(m: GPtr<u8>, t: GPtr<RwV3d>, op: i32) -> GPtr<u8> {
+    let rw_matrix = RwMatrix::from(m);
     let tv: GPtr<u8> = t.cast();
     match op {
         0 => {
             set_identity_or_flags(m);
-            wr::<u32>(m, 0x30, rd::<u32>(tv, 0));
-            wr::<u32>(m, 0x34, rd::<u32>(tv, 4));
-            wr::<u32>(m, 0x38, rd::<u32>(tv, 8));
+            rw_matrix.pos().x().bits().write(rd::<u32>(tv, 0));
+            rw_matrix.pos().y().bits().write(rd::<u32>(tv, 4));
+            rw_matrix.pos().z().bits().write(rd::<u32>(tv, 8));
         }
         1 => {
             for k in [0, 4, 8] {
@@ -508,13 +524,14 @@ pub fn rw_matrix_translate(m: GPtr<u8>, t: GPtr<RwV3d>, op: i32) -> GPtr<u8> {
         }
         _ => return bad_combine_crash(0xFFFD_FFFF),
     }
-    wr::<u32>(m, 0xC, rd::<u32>(m, 0xC) & 0xFFFD_FFFF);
+    rw_matrix.flags().write(rw_matrix.flags().read() & 0xFFFD_FFFF);
     m
 }
 
 /// `RwMatrixTransform(m, t, op)` (0x7F25A0); NULL (with E_RW_BADPARAM) for a bad `op`.
 #[hook(addr = 0x7F25A0, conv = cdecl, name = "RwMatrixTransform", expect = "8B 44 24 0C 83 EC 48")]
 pub fn rw_matrix_transform(m: GPtr<u8>, t: GPtr<u8>, op: i32) -> GPtr<u8> {
+    let rw_matrix = RwMatrix::from(m);
     match op {
         0 => {
             copy16(m, t);
@@ -527,7 +544,7 @@ pub fn rw_matrix_transform(m: GPtr<u8>, t: GPtr<u8>, op: i32) -> GPtr<u8> {
         }
     }
     let mask = identity_mask();
-    let (mf, tf) = (rd::<u32>(m, 0xC), rd::<u32>(t, 0xC));
+    let (mf, tf) = (rw_matrix.flags().read(), rd::<u32>(t, 0xC));
     let mut tmp = [0u32; 16];
     let tp: GPtr<u8> = GPtr::from_raw(tmp.as_mut_ptr().cast());
     let (first_ident, src_if_first, second_ident, src_if_second) = if op == 1 {
@@ -540,7 +557,7 @@ pub fn rw_matrix_transform(m: GPtr<u8>, t: GPtr<u8>, op: i32) -> GPtr<u8> {
     } else if second_ident {
         copy16(tp, src_if_second);
     } else {
-        let f = rd::<u32>(mmod(), 8);
+        let f = matrix_module().mult_matrix().read();
         if op == 1 {
             call_multiply(f, tp, t, m);
         } else {
@@ -555,7 +572,7 @@ pub fn rw_matrix_transform(m: GPtr<u8>, t: GPtr<u8>, op: i32) -> GPtr<u8> {
 /// `RwMatrixDestroy(m)` (0x7F2A20): `G->memoryFree(M+0, m)`; returns 1.
 #[hook(addr = 0x7F2A20, conv = cdecl, name = "RwMatrixDestroy", expect = "8B 44 24 04 8B 0D BC 79 C9 00")]
 pub fn rw_matrix_destroy(m: GPtr<u8>) -> u32 {
-    rw_memory_free(p8(rd::<u32>(mmod(), 0)), m);
+    rw_memory_free(p8(matrix_module().free_list().bits().read()), m);
     1
 }
 
@@ -563,40 +580,40 @@ pub fn rw_matrix_destroy(m: GPtr<u8>) -> u32 {
 /// flags 0x20003.
 #[hook(addr = 0x7F2A50, conv = cdecl, name = "RwMatrixCreate", expect = "A1 24 7B C9 00")]
 pub fn rw_matrix_create() -> GPtr<u8> {
-    let m = rw_memory_alloc(p8(rd::<u32>(mmod(), 0)), 0x3000D);
+    let m = rw_memory_alloc(p8(matrix_module().free_list().bits().read()), 0x3000D);
     if m.is_null() {
         return m;
     }
     let one = ONE_F.to_bits();
-    wr::<u32>(m, 0x10, 0);
-    wr::<u32>(m, 0x28, one);
-    wr::<u32>(m, 0x14, one);
-    wr::<u32>(m, 0, one);
+    RwMatrix::from(m).up().x().write(0.0);
+    RwMatrix::from(m).forward().z().bits().write(one);
+    RwMatrix::from(m).up().y().bits().write(one);
+    RwMatrix::from(m).right().x().bits().write(one);
     for o in [0x8, 0x4, 0x24, 0x20, 0x18, 0x38, 0x34, 0x30] {
         wr::<u32>(m, o, 0);
     }
-    wr::<u32>(m, 0xC, 0x20003);
+    RwMatrix::from(m).flags().write(0x20003);
     m
 }
 
 /// `cb_MATRIXMODULE_RwEngine_Open(instance, offset, size)` (0x7F16C0).
 #[hook(addr = 0x7F16C0, conv = cdecl, name = "cb_MATRIXMODULE_RwEngine_Open", expect = "8B 0D 94 22 8E 00")]
 pub fn matrix_module_open(instance: u32, offset: u32, _size: u32) -> u32 {
-    let n = g::<u32>(0x8E2294).read();
-    let per = g::<u32>(0x8E2290).read();
-    g::<u32>(MATRIX).write(offset);
-    let fl = freelist_create_prealloc(0x40, per, 4, n, p8(0xC97998), 0x4000D);
-    wr::<u32>(mmod(), 0, fl.addr() as u32);
-    if rd::<u32>(mmod(), 0) == 0 {
+    let param = |i| element::<Field<u32>>(MATRIX_FREELIST_PARAMS.ptr().cast(), i).read();
+    let n = param(1);
+    let per = param(0);
+    MATRIX_MODULE_OFFSET.set(offset);
+    let fl = freelist_create_prealloc(0x40, per, 4, n, MATRIX_FREELIST_SPACE.ptr().cast(), 0x4000D);
+    matrix_module().free_list().bits().write(fl.addr() as u32);
+    if matrix_module().free_list().bits().read() == 0 {
         return 0;
     }
-    wr::<u32>(mmod(), 4, 0x20000);
-    wr::<u32>(mmod(), 8, DEFAULT_MULTIPLY);
-    for o in [0xC, 0x10, 0x14] {
-        wr::<u32>(mmod(), o, 0x3C23_D70A);
-    }
-    let c = g::<u32>(MATRIX_INSTANCES);
-    c.write(c.read().wrapping_add(1));
+    matrix_module().optimizations().write(0x20000);
+    matrix_module().mult_matrix().write(DEFAULT_MULTIPLY);
+    matrix_module().tolerance().normal().write(0.01);
+    matrix_module().tolerance().orthogonal().write(0.01);
+    matrix_module().tolerance().identity().write(0.01);
+    MATRIX_OPEN_COUNT.set(MATRIX_OPEN_COUNT.get().wrapping_add(1));
     instance
 }
 
@@ -749,6 +766,7 @@ pub fn rw_sse2_v3d_transform_vector(out: GPtr<u8>, inp: GPtr<u8>, m: GPtr<u8>) -
 /// flags +0xC get `& ~0x20000 | 3`.
 #[sa_core::native(addr = 0x7F1920, conv = cdecl, name = "RwMatrixOrthoNormalize")]
 pub fn matrix_ortho_normalize(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
+    let dst_rw_matrix = RwMatrix::from(dst);
     let inv = |v: X87| crate::vector::rw_inv_sqrt(v.to_f32());
     let mut v = [[0f32; 3]; 3];
     for (i, a) in v.iter_mut().enumerate() {
@@ -836,10 +854,10 @@ pub fn matrix_ortho_normalize(dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
             wr::<f32>(dst, (i * 0x10 + j * 4) as isize, *c);
         }
     }
-    wr::<u32>(dst, 0x30, pos[0]);
-    wr::<u32>(dst, 0x34, pos[1]);
-    wr::<u32>(dst, 0x38, pos[2]);
-    wr::<u32>(dst, 0xC, (rd::<u32>(dst, 0xC) & !0x20000) | 3);
+    dst_rw_matrix.pos().x().bits().write(pos[0]);
+    dst_rw_matrix.pos().y().bits().write(pos[1]);
+    dst_rw_matrix.pos().z().bits().write(pos[2]);
+    dst_rw_matrix.flags().write((dst_rw_matrix.flags().read() & !0x20000) | 3);
     dst
 }
 
@@ -945,4 +963,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = MATRIX_GLOBALS;

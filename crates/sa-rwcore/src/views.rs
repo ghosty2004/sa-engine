@@ -31,6 +31,11 @@ impl RwGlobals {
     }
 
     #[inline(always)]
+    pub fn open_device(self) -> RwDevice {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
     pub fn std_func(self) -> Array<Field<u32>, 29> {
         self.field(0x48)
     }
@@ -38,6 +43,21 @@ impl RwGlobals {
     #[inline(always)]
     pub fn dirty_frame_list(self) -> RwLinkList {
         self.field(0xbc)
+    }
+
+    #[inline(always)]
+    pub fn file_funcs(self) -> Array<Field<u32>, 11> {
+        self.field(0xc4)
+    }
+
+    #[inline(always)]
+    pub fn string_funcs(self) -> Array<Field<u32>, 17> {
+        self.field(0xf0)
+    }
+
+    #[inline(always)]
+    pub fn memory_funcs(self) -> Array<Field<u32>, 4> {
+        self.field(0x134)
     }
 
     #[inline(always)]
@@ -58,6 +78,301 @@ impl RwGlobals {
     #[inline(always)]
     pub fn res_arena_init_size(self) -> Field<u32> {
         self.field(0x154)
+    }
+}
+
+sa_core::view!(pub struct RwDevice, size 0x38);
+
+impl RwDevice {
+    #[inline(always)]
+    pub fn gamma_correction(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn system(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn z_buffer_near(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn z_buffer_far(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn render_state_set(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn render_state_get(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn im2d_render_line(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn im2d_render_triangle(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn im2d_render_primitive(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn im2d_render_indexed_primitive(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn im3d_render_line(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn im3d_render_triangle(self) -> Field<u32> {
+        self.field(0x2c)
+    }
+
+    #[inline(always)]
+    pub fn im3d_render_primitive(self) -> Field<u32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn im3d_render_indexed_primitive(self) -> Field<u32> {
+        self.field(0x34)
+    }
+}
+
+sa_core::view!(pub struct RwStreamCamera, size 0x20);
+
+impl RwStreamCamera {
+    #[inline(always)]
+    pub fn view_window(self) -> RwV2d {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn view_offset(self) -> RwV2d {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn near_plane(self) -> Field<f32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn far_plane(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn fog_plane(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn projection(self) -> Field<i32> {
+        self.field(0x1c)
+    }
+}
+
+sa_core::view!(pub struct RwMatrixTolerance, size 0xc);
+
+impl RwMatrixTolerance {
+    #[inline(always)]
+    pub fn normal(self) -> Field<f32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn orthogonal(self) -> Field<f32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn identity(self) -> Field<f32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RwMatrixGlobals, size 0x18);
+
+impl RwMatrixGlobals {
+    #[inline(always)]
+    pub fn free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn optimizations(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn mult_matrix(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn tolerance(self) -> RwMatrixTolerance {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RwErrorModule, size 0x8);
+
+impl RwErrorModule {
+    #[inline(always)]
+    pub fn plugin_id(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn error_code(self) -> Field<u32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RwStreamMemory, size 0xc);
+
+impl RwStreamMemory {
+    #[inline(always)]
+    pub fn position(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn n_size(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn mem_block(self) -> Field<u32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RwStreamCustom, size 0x14);
+
+impl RwStreamCustom {
+    #[inline(always)]
+    pub fn sfn_close(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn sfn_read(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn sfn_write(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn sfn_skip(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn data(self) -> Field<u32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RwStream, size 0x24);
+
+impl RwStream {
+    #[inline(always)]
+    pub fn kind(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn access_type(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn position(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn fp_file(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn memory(self) -> RwStreamMemory {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn custom(self) -> RwStreamCustom {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn rw_owned(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct RwMemory, size 0x8);
+
+impl RwMemory {
+    #[inline(always)]
+    pub fn start(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn length(self) -> Field<u32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RwChunkHeaderInfo, size 0x14);
+
+impl RwChunkHeaderInfo {
+    #[inline(always)]
+    pub fn kind(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn length(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn version(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn build_num(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn is_complex(self) -> Field<u32> {
+        self.field(0x10)
     }
 }
 

@@ -40,7 +40,7 @@ CRATES = {
                 'RpMesh', 'RpMeshHeader', 'RpTriangle', 'RpMorphTarget', 'RpGeometry', 'RwFrame', 'RpInterpolator',
                 'RpAtomic', 'RpClump', 'CSimpleVariablesSaveStructure', 'COctTree', 'COctTreeBase', 'CReference',
                 'CObjectSaveStructure'],
-    'sa-rwcore': ['RwGlobals', 'RwPluginRegistry', 'RwPluginRegEntry', 'RwFreeList', 'RwRGBAReal', 'RwBBox', 'RwPlane',
+    'sa-rwcore': ['RwGlobals', 'RwDevice', 'rwStreamCamera', 'RwMatrixTolerance', 'rwMatrixGlobals', 'rwErrorModule', 'RwStreamMemory', 'RwStreamCustom', 'RwStream', 'RwMemory', 'RwChunkHeaderInfo', 'RwPluginRegistry', 'RwPluginRegEntry', 'RwFreeList', 'RwRGBAReal', 'RwBBox', 'RwPlane',
                   'RwFrustumPlane', 'RwCamera', 'RpLight', 'RpSector', 'RpPlaneSector', 'RpWorldSector', 'RpWorld',
                   'RpTie', 'RpLightTie', 'rwFrameList', 'RxRenderStateVector', 'rwPipeGlobals', 'RpLightChunkInfo',
                   'rpClumpGlobals', 'rpClumpObjectExt', 'rpWorldObjGlobals', 'rpWorldObjExt', 'rpGeometryList',

@@ -21,7 +21,7 @@ use crate::d3d9state::{
     set_texture_stage_state as tss,
 };
 use crate::frontier_b2::flush_draw_mesh;
-use crate::matfx::{MATFX_MATERIAL_OFFSET, matfx_default_render};
+use crate::matfx::{material_data, matfx_default_render};
 use crate::raster::d3d9_raster_has_alpha;
 
 /// The env-map pixel shaders: over the base texture, and alone.
@@ -185,7 +185,7 @@ fn blend_env_pass(header: GPtr<u8>, mesh: GPtr<u8>, env: GPtr<u8>, frame: GPtr<u
        note = "keeps its flags, the blend states and render states in its own argument slots (not reproduced)")]
 pub fn matfx_render_env(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, pass: u32, tex: GPtr<u8>, env: GPtr<u8>) {
     let material = p8(rd::<u32>(mesh, 8));
-    let fx = p8(rd::<u32>(material, g::<i32>(MATFX_MATERIAL_OFFSET).read() as isize));
+    let fx = p8(material_data(material).read());
     let slot = fx.byte_add(pass.wrapping_mul(0x18) as isize);
     let shininess = fist(rd::<f32>(slot, 8) * 255.0) as u32 & 0xFF;
     if shininess == 0 || env.is_null() || rd::<u32>(env, 0) == 0 {

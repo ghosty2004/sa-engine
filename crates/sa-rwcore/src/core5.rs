@@ -3,22 +3,25 @@
 //! versioned chunk header writer, rights-to-render stream writers, string helpers; see
 //! docs/arch/rw-port.md, PORT-RW-5). Ported from the 1.0 US bytes.
 
-use sa_core::view::View;
+use sa_core::view::{Field, View};
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{p8, rd, rw_free, rw_malloc, wr, x};
-
-/// Plugin registries (`RwPluginRegistry`) of atomics, geometry, texture dictionaries, textures and
-/// frames.
-const ATOMIC_TK_LIST: u32 = 0x8D624C;
-const GEOMETRY_TK_LIST: u32 = 0x8D628C;
-const TEXDICT_TK_LIST: u32 = 0x8E23E4;
-const CAMERA_TK_LIST: u32 = 0x8E222C;
-const TEXTURE_TK_LIST: u32 = 0x8E23CC;
-const FRAME_TK_LIST: u32 = 0x8E2270;
-const MATERIAL_TK_LIST: u32 = 0x8D62A4;
+use crate::common::{p8, rd, rw_free, rw_malloc, word, wr, x};
+use crate::atomic::atomic_registry;
+use crate::camera::{CAMERA_OPEN_COUNT, camera_freelist_slot, camera_registry};
+use crate::frame::frame_registry;
+use crate::geometry::GEOMETRY_REGISTRY;
+use crate::im3d::{self, IM3D_OPEN_COUNT};
+use crate::matfx::{
+    MATFX_FREELIST, MATFX_OPEN_COUNT, atomic_effects, material_data, sector_effects,
+};
+use crate::material::MATERIAL_REGISTRY;
+use crate::matrix::{MATRIX_OPEN_COUNT, matrix_module};
+use crate::texture::{DICT_REGISTRY, TEXTURE_REGISTRY};
+use crate::views::{RpGeometryList, RpLight, RpPlaneSector, RpTie, RpWorld, RwCamera, RwFrameList};
+use sa_core::views::{RpAtomic, RpGeometry, RpMaterial, RpMaterialList, RpMeshHeader, RwFrame, RwLlLink, RwObject};
 
 use sa_core::bindings::rw_stream_find_chunk_call as stream_find_chunk;
 use sa_core::bindings::rp_geometry_destroy as geometry_destroy;
@@ -84,8 +87,9 @@ pub fn stream_write_versioned_chunk_header(s: GPtr<u8>, ty: u32, size: u32, vers
 #[hook(addr = 0x74A5B0, conv = cdecl, name = "RpAtomicStreamGetSize", expect = "56 57 8B 7C 24 0C",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn atomic_stream_get_size(a: GPtr<u8>) -> u32 {
-    let s = geometry_stream_get_size(p8(rd::<u32>(a, 0x18))).wrapping_add(0x28);
-    ((plugin_get_size(GPtr::from_addr(ATOMIC_TK_LIST as usize), a) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
+    let rp_atomic = RpAtomic::from(a);
+    let s = geometry_stream_get_size(p8(rp_atomic.geometry().bits().read())).wrapping_add(0x28);
+    ((plugin_get_size(atomic_registry(), a) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
 }
 
 /// `RpAtomicStreamWrite(atomic, stream)` (0x74A850): `_rpAtomicStreamWrite(atomic, &info)` with the
@@ -104,15 +108,16 @@ pub fn atomic_stream_write(a: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x74AE50, conv = cdecl, name = "_rpClumpGeometryListDestroy", expect = "56 8B 74 24 08 57",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn clump_geometry_list_destroy(l: GPtr<u8>) -> GPtr<u8> {
+    let rp_geometry_list = RpGeometryList::from(l);
     let mut i: i32 = 0;
-    while i < rd::<i32>(l, 4) {
-        geometry_destroy(p8(rd::<u32>(p8(rd::<u32>(l, 0)), (i * 4) as isize)));
+    while i < rp_geometry_list.num_geoms().read() {
+        geometry_destroy(p8(rd::<u32>(p8(rp_geometry_list.geometries().bits().read()), (i * 4) as isize)));
         i += 1;
     }
-    let arr = rd::<u32>(l, 0);
+    let arr = rp_geometry_list.geometries().bits().read();
     if arr != 0 {
         rw_free(p8(arr));
-        wr::<u32>(l, 0, 0);
+        rp_geometry_list.geometries().clear();
     }
     l
 }
@@ -148,7 +153,7 @@ pub fn clump_camera_stream_get_size_cb(camera: GPtr<u8>, size: GPtr<u32>) -> GPt
        note = "adds to the caller's size (stack)")]
 pub fn clump_atomic_stream_get_size_cb(a: GPtr<u8>, size: GPtr<u32>) -> GPtr<u8> {
     size.write(size.read().wrapping_add(0x28));
-    let n = ((plugin_get_size(GPtr::from_addr(ATOMIC_TK_LIST as usize), a) as i32) as u32).wrapping_add(0xC);
+    let n = ((plugin_get_size(atomic_registry(), a) as i32) as u32).wrapping_add(0xC);
     size.write(size.read().wrapping_add(n));
     a
 }
@@ -191,7 +196,7 @@ pub fn clump_chunk_info_read(s: GPtr<u8>, info: GPtr<u8>, len_out: GPtr<u32>) ->
 pub fn geometry_stream_get_size_port(g: GPtr<u8>) -> u32 {
     let s = geometry_struct_get_size(g).wrapping_add(0xC);
     let s = material_list_stream_get_size(g.byte_add(0x20)).wrapping_add(s).wrapping_add(0xC);
-    ((plugin_get_size(GPtr::from_addr(GEOMETRY_TK_LIST as usize), g) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
+    ((plugin_get_size(p8(GEOMETRY_REGISTRY), g) as i32) as u32).wrapping_add(s).wrapping_add(0xC)
 }
 
 /// `cb_RIGHTTORENDER_RpAtomic_StreamWrite(stream, length, atomic, offset, size)` (0x749160): the two
@@ -200,10 +205,11 @@ pub fn geometry_stream_get_size_port(g: GPtr<u8>) -> u32 {
        route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn right_to_render_atomic_stream_write(s: GPtr<u8>, _len: u32, a: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    if stream_write_int32(s, p8(rd::<u32>(a, 0x6C).wrapping_add(0x2C)), 4).is_null() {
+    let rp_atomic = RpAtomic::from(a);
+    if stream_write_int32(s, p8(rp_atomic.pipeline().bits().read().wrapping_add(0x2C)), 4).is_null() {
         return GPtr::NULL;
     }
-    rights_to_render_tail(s, rd::<u32>(a, 0x6C))
+    rights_to_render_tail(s, rp_atomic.pipeline().bits().read())
 }
 
 /// The second rights-to-render write: the dword at `data + 0x30`; the stream, or 0 when it fails.
@@ -217,10 +223,11 @@ fn rights_to_render_tail(s: GPtr<u8>, data: u32) -> GPtr<u8> {
        route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn right_to_render_material_stream_write(s: GPtr<u8>, _len: u32, m: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    if stream_write_int32(s, p8(rd::<u32>(m, 8).wrapping_add(0x2C)), 4).is_null() {
+    let rp_material = RpMaterial::from(m);
+    if stream_write_int32(s, p8(rp_material.pipeline().bits().read().wrapping_add(0x2C)), 4).is_null() {
         return GPtr::NULL;
     }
-    rights_to_render_tail(s, rd::<u32>(m, 8))
+    rights_to_render_tail(s, rp_material.pipeline().bits().read())
 }
 
 /// `_rpMaterialListAlloc(count)` (0x74E1C0): `rwmalloc(4 * count, 0x1030008)`.
@@ -235,10 +242,11 @@ pub fn material_list_alloc(count: u32) -> GPtr<u8> {
 #[hook(addr = 0x74E450, conv = cdecl, name = "_rpMaterialListStreamGetSize", expect = "53 56 57 8B 7C 24 10",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn material_list_stream_get_size_port(l: GPtr<u8>) -> u32 {
-    let mut size = (rd::<u32>(l, 4)).wrapping_mul(4).wrapping_add(0x10);
+    let rp_material_list = RpMaterialList::from(l);
+    let mut size = (rp_material_list.num_materials().read() as u32).wrapping_mul(4).wrapping_add(0x10);
     let mut i: i32 = 0;
-    while i < rd::<i32>(l, 4) {
-        let arr = p8(rd::<u32>(l, 0));
+    while i < rp_material_list.num_materials().read() {
+        let arr = p8(rp_material_list.materials().bits().read());
         let m = rd::<u32>(arr, (i * 4) as isize);
         let seen = (0..i).rev().any(|j| rd::<u32>(arr, (j * 4) as isize) == m);
         if !seen {
@@ -260,7 +268,7 @@ pub fn tex_dictionary_stream_get_size(d: GPtr<u8>) -> u32 {
     if acc[1] == 0 {
         return 0;
     }
-    acc[0].wrapping_add((plugin_get_size(GPtr::from_addr(TEXDICT_TK_LIST as usize), d) as i32) as u32).wrapping_add(0xC)
+    acc[0].wrapping_add((plugin_get_size(DICT_REGISTRY.ptr().cast(), d) as i32) as u32).wrapping_add(0xC)
 }
 
 /// `RwRGBAToPixel(rgba, format)` (0x803740): the standard function's pixel (written to the original's `rgba`
@@ -298,7 +306,7 @@ pub fn tex_dictionary_stream_write(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     // argument slots).
     let mut header = [0u8; 8];
     header[..2].copy_from_slice(&(count as u16).to_le_bytes());
-    device_system_request(crate::common::rw_globals().ptr().byte_add(0x10), 0x16,
+    device_system_request(crate::common::rw_globals().open_device().ptr(), 0x16,
                           GPtr::from_raw(&mut header[2]), GPtr::NULL, 0);
     header[3] = 0;
     if stream_write(s, GPtr::from_raw(&mut header[0]), 4).is_null() {
@@ -306,7 +314,7 @@ pub fn tex_dictionary_stream_write(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     }
     let mut ctx = [s.addr() as u32, 1];
     tex_dictionary_for_all_textures(d, 0x80_4B70, GPtr::from_raw(ctx.as_mut_ptr()).cast());
-    if plugin_write_data_chunks(GPtr::from_addr(TEXDICT_TK_LIST as usize), s, d).is_null() || ctx[1] == 0 {
+    if plugin_write_data_chunks(DICT_REGISTRY.ptr().cast(), s, d).is_null() || ctx[1] == 0 {
         return GPtr::NULL;
     }
     d
@@ -318,19 +326,26 @@ pub fn tex_dictionary_stream_write(d: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x808D00, conv = cdecl, name = "RwCameraStreamWrite", expect = "83 EC 20 56 8B 74 24 28",
        unverified = "frontier-rest-5", route = "L2", hazards = "heap-writes", note = "writes a stream")]
 pub fn camera_stream_write(c: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
-    let size = (plugin_get_size(GPtr::from_addr(CAMERA_TK_LIST as usize), c) as i32 as u32).wrapping_add(0x38);
+    let rw_camera = RwCamera::from(c);
+    let size = (plugin_get_size(camera_registry(), c) as i32 as u32).wrapping_add(0x38);
     if write_chunk_header(s, 5, size, 0x36003, 0xFFFF).is_null()
         || write_chunk_header(s, 1, 0x20, 0x36003, 0xFFFF).is_null()
     {
         return GPtr::NULL;
     }
-    let plane = |off: isize| sa_math::x87::X87::from_f32(f32::from_bits(rd::<u32>(c, off))).to_f32().to_bits();
+    let plane = |f: Field<f32>| sa_math::x87::X87::from_f32(f32::from_bits(f.bits().read())).to_f32().to_bits();
     let mut data = [
-        rd::<u32>(c, 0x68), rd::<u32>(c, 0x6C), rd::<u32>(c, 0x78), rd::<u32>(c, 0x7C),
-        plane(0x80), plane(0x84), plane(0x88), rd::<u32>(c, 0x14),
+        rw_camera.view_window().x().bits().read(),
+        rw_camera.view_window().y().bits().read(),
+        rw_camera.view_offset().x().bits().read(),
+        rw_camera.view_offset().y().bits().read(),
+        plane(rw_camera.near_plane()),
+        plane(rw_camera.far_plane()),
+        plane(rw_camera.fog_plane()),
+        word(rw_camera.projection_type()).read(),
     ];
     if stream_write(s, GPtr::from_raw(data.as_mut_ptr()).cast(), 0x20).is_null()
-        || plugin_write_data_chunks(GPtr::from_addr(CAMERA_TK_LIST as usize), s, c).is_null()
+        || plugin_write_data_chunks(camera_registry(), s, c).is_null()
     {
         return GPtr::NULL;
     }
@@ -352,7 +367,7 @@ pub fn tex_dictionary_texture_get_size_cb(t: GPtr<u8>, acc: GPtr<u32>) -> GPtr<u
         return GPtr::NULL;
     }
     acc.write(acc.read().wrapping_add(size.wrapping_add(0xC)));
-    let n = ((plugin_get_size(GPtr::from_addr(TEXTURE_TK_LIST as usize), t) as i32) as u32).wrapping_add(0xC);
+    let n = ((plugin_get_size(TEXTURE_REGISTRY.ptr().cast(), t) as i32) as u32).wrapping_add(0xC);
     acc.write(acc.read().wrapping_add(n));
     t
 }
@@ -368,12 +383,12 @@ pub fn tex_dictionary_texture_write_cb(t: GPtr<u8>, ctx: GPtr<u8>) -> GPtr<u8> {
         wr::<u32>(ctx, 4, 0);
         return GPtr::NULL;
     }
-    let plugins = plugin_get_size(GPtr::from_addr(TEXTURE_TK_LIST as usize), t) as i32 as u32;
+    let plugins = plugin_get_size(TEXTURE_REGISTRY.ptr().cast(), t) as i32 as u32;
     let total = size.wrapping_add(plugins).wrapping_add(0xC);
     let s = p8(rd::<u32>(ctx, 0));
     if crate::bindings::stream_write_chunk_header(s, 0x15, total, 0x36003, 0xFFFF).is_null()
         || native_texture_write(s, t, total) == 0
-        || crate::raster::plugin_write_data_chunks(GPtr::from_addr(TEXTURE_TK_LIST as usize), s, t).is_null()
+        || crate::raster::plugin_write_data_chunks(TEXTURE_REGISTRY.ptr().cast(), s, t).is_null()
     {
         wr::<u32>(ctx, 4, 0);
         return GPtr::NULL;
@@ -389,8 +404,8 @@ pub fn frame_list_flatten_recurse(cursor: GPtr<u32>, f: GPtr<u8>) -> u32 {
     if !f.is_null() {
         wr::<u32>(p8(cursor.read()), 0, f.addr() as u32);
         cursor.write(cursor.read().wrapping_add(4));
-        frame_list_flatten_recurse_call(cursor, p8(rd::<u32>(f, 0x9C)));
-        frame_list_flatten_recurse_call(cursor, p8(rd::<u32>(f, 0x98)));
+        frame_list_flatten_recurse_call(cursor, p8(RwFrame::from(f).next().bits().read()));
+        frame_list_flatten_recurse_call(cursor, p8(RwFrame::from(f).child().bits().read()));
     }
     1
 }
@@ -400,8 +415,9 @@ pub fn frame_list_flatten_recurse(cursor: GPtr<u32>, f: GPtr<u8>) -> u32 {
 #[hook(addr = 0x8076E0, conv = cdecl, name = "_rwFrameListFindFrame", expect = "8B 4C 24 04 33 C0",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn frame_list_find_frame(l: GPtr<u8>, f: GPtr<u8>, out: GPtr<i32>) -> u32 {
-    let n = rd::<i32>(l, 4);
-    let arr = p8(rd::<u32>(l, 0));
+    let rw_frame_list = RwFrameList::from(l);
+    let n = rw_frame_list.num_frames().read();
+    let arr = p8(rw_frame_list.frames().bits().read());
     let mut i: i32 = 0;
     while i < n {
         if rd::<u32>(arr, (i * 4) as isize) == f.addr() as u32 {
@@ -418,11 +434,12 @@ pub fn frame_list_find_frame(l: GPtr<u8>, f: GPtr<u8>, out: GPtr<i32>) -> u32 {
 #[hook(addr = 0x807750, conv = cdecl, name = "_rwFrameListStreamGetSize", expect = "53 8B 5C 24 08",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn frame_list_stream_get_size(l: GPtr<u8>) -> u32 {
-    let mut size = rd::<u32>(l, 4).wrapping_mul(0x38).wrapping_add(0x10);
+    let rw_frame_list = RwFrameList::from(l);
+    let mut size = (rw_frame_list.num_frames().read() as u32).wrapping_mul(0x38).wrapping_add(0x10);
     let mut i: i32 = 0;
-    while i < rd::<i32>(l, 4) {
-        let f = p8(rd::<u32>(p8(rd::<u32>(l, 0)), (i * 4) as isize));
-        size = size.wrapping_add((plugin_get_size(GPtr::from_addr(FRAME_TK_LIST as usize), f) as i32) as u32).wrapping_add(0xC);
+    while i < rw_frame_list.num_frames().read() {
+        let f = p8(rd::<u32>(p8(rw_frame_list.frames().bits().read()), (i * 4) as isize));
+        size = size.wrapping_add((plugin_get_size(frame_registry(), f) as i32) as u32).wrapping_add(0xC);
         i += 1;
     }
     size
@@ -538,13 +555,6 @@ pub fn string_destroy(s: GPtr<u8>) -> u32 {
     1
 }
 
-/// MatFX plugin state: material / atomic / world-sector extension offsets, the open count and the
-/// effects freelist.
-const MATFX_MATERIAL_OFFSET: usize = 0xC9AB74;
-const MATFX_OPEN_COUNT: usize = 0xC9AB7C;
-const MATFX_FREE_LIST: usize = 0xC9AB80;
-const MATFX_ATOMIC_OFFSET: usize = 0xC9AB84;
-const MATFX_SECTOR_OFFSET: usize = 0xC9AB88;
 
 use crate::bindings::free_list_destroy;
 use crate::bindings::atomic_set_pipeline_call as matfx_atomic_set_pipeline;
@@ -556,10 +566,6 @@ orig! {
     fn matfx_pipelines_destroy() -> u32 = cdecl 0x816190 => unported;
 }
 
-fn gu(addr: usize) -> u32 {
-    crate::common::g::<u32>(addr).read()
-}
-
 /// `cb_MATERIALEFFECTSPLUGIN_RwEngine_Close(instance, offset, size)` (0x810BB0): decrements the open
 /// count and destroys the MatFX pipelines when it reaches 0; destroys the effects freelist when set and
 /// clears it. Returns the instance.
@@ -567,15 +573,15 @@ fn gu(addr: usize) -> u32 {
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "engine shutdown only (one-time)")]
 pub fn matfx_engine_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    let n = gu(MATFX_OPEN_COUNT).wrapping_sub(1);
-    crate::common::g::<u32>(MATFX_OPEN_COUNT).write(n);
+    let n = MATFX_OPEN_COUNT.get().wrapping_sub(1);
+    MATFX_OPEN_COUNT.set(n);
     if n == 0 {
         matfx_pipelines_destroy();
     }
-    let fl = gu(MATFX_FREE_LIST);
+    let fl = MATFX_FREELIST.get();
     if fl != 0 {
         free_list_destroy(p8(fl));
-        crate::common::g::<u32>(MATFX_FREE_LIST).write(0);
+        MATFX_FREELIST.set(0);
     }
     instance
 }
@@ -586,34 +592,40 @@ pub fn matfx_engine_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8>
 #[hook(addr = 0x810C60, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpMaterial_Dtor", expect = "A1 74 AB C9 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn matfx_material_dtor(m: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    let d = rd::<u32>(m, gu(MATFX_MATERIAL_OFFSET) as i32 as isize);
+    let d = material_data(m).read();
     if d != 0 {
         matfx_material_data_destroy_effects(p8(d));
-        crate::common::rw_memory_free(p8(gu(MATFX_FREE_LIST)), p8(d));
-        wr::<u32>(m, gu(MATFX_MATERIAL_OFFSET) as i32 as isize, 0);
+        crate::common::rw_memory_free(p8(MATFX_FREELIST.get()), p8(d));
+        material_data(m).write(0);
     }
     m
 }
 
 /// The MatFX "effects enabled" flag stream writer: the flag at `object + [offset]` as one int32 (the
 /// original stores it in its own argument slot).
-fn matfx_flag_write(s: GPtr<u8>, obj: GPtr<u8>, offset_global: usize) -> GPtr<u8> {
-    let mut v = rd::<u32>(obj, gu(offset_global) as i32 as isize);
+fn matfx_flag_write(s: GPtr<u8>, obj: GPtr<u8>, effects: fn(GPtr<u8>) -> Field<u32>) -> GPtr<u8> {
+    let mut v = effects(obj).read();
     stream_write_int32(s, GPtr::from_raw(&mut v).cast(), 4)
 }
 
 /// The MatFX flag stream reader: one int32 (into the original's `length` argument slot); NULL when
 /// the read fails; a non-zero value on an object whose flag is clear sets the MatFX pipeline and, when
 /// that succeeds, the flag. Returns the stream.
-fn matfx_flag_read(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset_global: usize, set: fn(GPtr<u8>) -> GPtr<u8>) -> GPtr<u8> {
+fn matfx_flag_read(
+    s: GPtr<u8>,
+    len: u32,
+    obj: GPtr<u8>,
+    effects: fn(GPtr<u8>) -> Field<u32>,
+    set: fn(GPtr<u8>) -> GPtr<u8>,
+) -> GPtr<u8> {
     let mut v = len;
     if stream_read_int32(s, GPtr::from_raw(&mut v).cast(), 4).is_null() {
         return GPtr::NULL;
     }
     if v != 0 {
-        let off = gu(offset_global) as i32 as isize;
-        if rd::<u32>(obj, off) == 0 && !set(obj).is_null() {
-            wr::<u32>(obj, off, 1);
+        let f = effects(obj);
+        if f.read() == 0 && !set(obj).is_null() {
+            f.write(1);
         }
     }
     s
@@ -625,7 +637,7 @@ fn matfx_flag_read(s: GPtr<u8>, len: u32, obj: GPtr<u8>, offset_global: usize, s
        route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn matfx_atomic_stream_write(s: GPtr<u8>, _len: u32, a: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    matfx_flag_write(s, a, MATFX_ATOMIC_OFFSET)
+    matfx_flag_write(s, a, atomic_effects)
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamRead(stream, length, atomic, offset, size)` (0x811A90): the
@@ -634,7 +646,7 @@ pub fn matfx_atomic_stream_write(s: GPtr<u8>, _len: u32, a: GPtr<u8>, _off: u32,
        route = "split", hazards = "none", recs = "grove-walk",
        note = "stream read (file effects)")]
 pub fn matfx_atomic_stream_read(s: GPtr<u8>, len: u32, a: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    matfx_flag_read(s, len, a, MATFX_ATOMIC_OFFSET, matfx_atomic_set_pipeline)
+    matfx_flag_read(s, len, a, atomic_effects, matfx_atomic_set_pipeline)
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamGetSize(atomic, offset, size)` (0x811AE0): 4 when the
@@ -642,7 +654,7 @@ pub fn matfx_atomic_stream_read(s: GPtr<u8>, len: u32, a: GPtr<u8>, _off: u32, _
 #[hook(addr = 0x811AE0, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpAtomic_StreamGetSize", expect = "8B 44 24 04 8B 0D 84 AB C9 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn matfx_atomic_stream_get_size(a: GPtr<u8>, _off: u32, _size: u32) -> u32 {
-    if rd::<u32>(a, gu(MATFX_ATOMIC_OFFSET) as i32 as isize) != 0 { 4 } else { 0 }
+    if atomic_effects(a).read() != 0 { 4 } else { 0 }
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamWrite(stream, length, sector, offset, size)` (0x811B60):
@@ -651,7 +663,7 @@ pub fn matfx_atomic_stream_get_size(a: GPtr<u8>, _off: u32, _size: u32) -> u32 {
        route = "split", hazards = "none", recs = "grove-walk",
        note = "stream write (file effects)")]
 pub fn matfx_sector_stream_write(s: GPtr<u8>, _len: u32, sector: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    matfx_flag_write(s, sector, MATFX_SECTOR_OFFSET)
+    matfx_flag_write(s, sector, sector_effects)
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamRead(stream, length, sector, offset, size)` (0x811B90):
@@ -660,7 +672,7 @@ pub fn matfx_sector_stream_write(s: GPtr<u8>, _len: u32, sector: GPtr<u8>, _off:
        route = "split", hazards = "none", recs = "grove-walk",
        note = "stream read (file effects)")]
 pub fn matfx_sector_stream_read(s: GPtr<u8>, len: u32, sector: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    matfx_flag_read(s, len, sector, MATFX_SECTOR_OFFSET, matfx_world_sector_set_pipeline)
+    matfx_flag_read(s, len, sector, sector_effects, matfx_world_sector_set_pipeline)
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamGetSize(sector, offset, size)` (0x811BE0): 4 when the
@@ -668,7 +680,7 @@ pub fn matfx_sector_stream_read(s: GPtr<u8>, len: u32, sector: GPtr<u8>, _off: u
 #[hook(addr = 0x811BE0, conv = cdecl, name = "cb_MATERIALEFFECTSPLUGIN_RpWorldSector_StreamGetSize", expect = "8B 44 24 04 8B 0D 88 AB C9 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn matfx_sector_stream_get_size(sector: GPtr<u8>, _off: u32, _size: u32) -> u32 {
-    if rd::<u32>(sector, gu(MATFX_SECTOR_OFFSET) as i32 as isize) != 0 { 4 } else { 0 }
+    if sector_effects(sector).read() != 0 { 4 } else { 0 }
 }
 
 orig! {
@@ -682,10 +694,11 @@ orig! {
 #[hook(addr = 0x74FB80, conv = cdecl, name = "RpWorldForAllClumps", expect = "8B 44 24 04 53 55",
        unverified = "rw5-core-2", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn world_for_all_clumps(w: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
+    let rp_world = RpWorld::from(w);
     let head = w.addr() as u32 + 0x2C;
-    let mut l = rd::<u32>(w, 0x2C);
+    let mut l = rp_world.clump_list().link().next().bits().read();
     while l != head {
-        let next = rd::<u32>(p8(l), 0);
+        let next = RwLlLink::from(p8(l)).next().bits().read();
         if call_iter_cb(cb, l.wrapping_sub(0x20), data) == 0 {
             break;
         }
@@ -699,10 +712,11 @@ pub fn world_for_all_clumps(w: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
 #[hook(addr = 0x74FBC0, conv = cdecl, name = "RpWorldForAllMaterials", expect = "53 55 56 57 8B 7C 24 14",
        unverified = "rw5-core-2", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn world_for_all_materials(w: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    let n = rd::<i32>(w, 0x14);
+    let rp_world = RpWorld::from(w);
+    let n = rp_world.material_list().num_materials().read();
     let mut i: i32 = 0;
     while i < n {
-        let m = rd::<u32>(p8(rd::<u32>(w, 0x10)), (i * 4) as isize);
+        let m = rd::<u32>(p8(rp_world.material_list().materials().bits().read()), (i * 4) as isize);
         if call_iter_cb(cb, m, data) == 0 {
             break;
         }
@@ -719,20 +733,22 @@ pub fn world_for_all_materials(w: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
 #[hook(addr = 0x74FC70, conv = cdecl, name = "RpWorldForAllWorldSectors", expect = "81 EC 00 01 00 00",
        unverified = "rw5-core-2", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn world_for_all_world_sectors(w: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
+    let rp_world = RpWorld::from(w);
     let mut stack = [0u32; 64];
     let mut sp: i32 = 0;
-    let mut s = rd::<u32>(w, 0x1C);
+    let mut s = rp_world.root_sector().bits().read();
     loop {
-        if rd::<i32>(p8(s), 0) < 0 {
+        let sector = RpPlaneSector::from(p8(s));
+        if sector.kind().read() < 0 {
             if call_iter_cb(cb, s, data) == 0 {
                 break;
             }
             s = stack[sp as usize];
             sp -= 1;
         } else {
-            let left = rd::<u32>(p8(s), 8);
+            let left = sector.left_sub_tree().bits().read();
             sp += 1;
-            stack[sp as usize] = rd::<u32>(p8(s), 0xC);
+            stack[sp as usize] = sector.right_sub_tree().bits().read();
             s = left;
         }
         if sp < 0 {
@@ -748,11 +764,13 @@ pub fn world_for_all_world_sectors(w: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> 
 #[hook(addr = 0x751060, conv = cdecl, name = "RpAtomicForAllWorldSectors", expect = "8B 44 24 04 53 55",
        unverified = "rw5-core-2", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn atomic_for_all_world_sectors(a: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(a);
     let head = a.addr() as u32 + 0x64;
-    let mut l = rd::<u32>(a, 0x64);
+    let mut l = rp_atomic.ll_world_sectors_in_atomic().link().next().bits().read();
     while l != head {
-        let next = rd::<u32>(p8(l), 0);
-        if call_iter_cb(cb, rd::<u32>(p8(l), 8), data) == 0 {
+        let tie = RpTie::from(p8(l).byte_add(-0xC));
+        let next = tie.world_sector_in_atomic().next().bits().read();
+        if call_iter_cb(cb, tie.world_sector().bits().read(), data) == 0 {
             break;
         }
         l = next;
@@ -766,6 +784,7 @@ pub fn atomic_for_all_world_sectors(a: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8>
 #[hook(addr = 0x751D20, conv = cdecl, name = "RpLightSetConeAngle", expect = "D9 44 24 08 D8 1D 50 8B 85 00",
        unverified = "rw5-core-2", route = "L2", hazards = "x87-transcendental", recs = "grove-walk")]
 pub fn light_set_cone_angle(l: GPtr<u8>, angle: f32) -> GPtr<u8> {
+    let rp_light = RpLight::from(l);
     let a = x(angle);
     if !a.fcom(x(crate::common::g::<f32>(0x858B50).read())).test_parity(0x05) {
         return GPtr::NULL;
@@ -774,7 +793,7 @@ pub fn light_set_cone_angle(l: GPtr<u8>, angle: f32) -> GPtr<u8> {
     if c.ah() & 0x41 == 0 {
         return GPtr::NULL;
     }
-    wr::<f32>(l, 0x28, a.fcos().fchs().to_f32());
+    rp_light.minus_cos_angle().write(a.fcos().fchs().to_f32());
     l
 }
 
@@ -791,13 +810,14 @@ pub fn mesh_header_destroy(h: GPtr<u8>) {
 #[hook(addr = 0x759090, conv = cdecl, name = "_rpMeshSize", expect = "8B 44 24 08 BA 00 00 00 01",
        unverified = "rw5-core-2", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn mesh_size(h: GPtr<u8>, obj: GPtr<u8>) -> u32 {
-    let ty = rd::<u8>(obj, 0);
+    let ty = RwObject::from(obj).kind().read();
     let native = (ty == 8 || ty == 7) && rd::<u32>(obj, 8) & 0x100_0000 != 0;
-    let n = rd::<u16>(h, 4) as u32;
+    let header = RpMeshHeader::from(h);
+    let n = header.num_meshes().read() as u32;
     if native {
         n * 8 + 0xC
     } else {
-        rd::<u32>(h, 8).wrapping_add(n * 2).wrapping_mul(4).wrapping_add(0xC)
+        header.total_indices_in_mesh().read().wrapping_add(n * 2).wrapping_mul(4).wrapping_add(0xC)
     }
 }
 
@@ -814,14 +834,13 @@ orig! {
 
 /// A module close callback's freelist step: the freelist at `RwGlobals + [offset_global]` destroyed and
 /// cleared when set (both re-read), then the open count at `count` decremented.
-fn module_close_free_list(offset_global: usize, count: usize) {
-    let slot = || crate::common::rw_globals().ptr().byte_add(gu(offset_global) as i32 as isize);
-    let fl = rd::<u32>(slot(), 0);
+fn module_close_free_list(slot: impl Fn() -> Field<u32>, count: Field<u32>) {
+    let fl = slot().read();
     if fl != 0 {
         free_list_destroy(p8(fl));
-        wr::<u32>(slot(), 0, 0);
+        slot().write(0);
     }
-    crate::common::g::<u32>(count).write(gu(count).wrapping_sub(1));
+    count.write(count.read().wrapping_sub(1));
 }
 
 /// `cb_CAMERAMODULE_RwEngine_Close(instance, offset, size)` (0x7EE0B0): destroys the camera freelist
@@ -830,7 +849,7 @@ fn module_close_free_list(offset_global: usize, count: usize) {
        unverified = "rw5-core-2", route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "engine shutdown only (one-time)")]
 pub fn camera_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    module_close_free_list(0xC97960, 0xC97964);
+    module_close_free_list(camera_freelist_slot, Field::at(CAMERA_OPEN_COUNT.ptr().cast()));
     instance
 }
 
@@ -840,7 +859,7 @@ pub fn camera_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8
        unverified = "rw5-core-2", route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "engine shutdown only (one-time)")]
 pub fn matrix_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    module_close_free_list(0xC979BC, 0xC979C0);
+    module_close_free_list(|| matrix_module().free_list().bits(), Field::at(MATRIX_OPEN_COUNT.ptr().cast()));
     instance
 }
 
@@ -851,10 +870,9 @@ pub fn matrix_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8
        unverified = "rw5-core-2", route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "engine shutdown only (one-time)")]
 pub fn immediate_module_close(instance: GPtr<u8>, _off: u32, _size: u32) -> GPtr<u8> {
-    let m = || crate::common::rw_globals().ptr().byte_add(gu(0xC9C078) as i32 as isize);
-    immediate_close_a(m().byte_add(0x20));
-    immediate_close_b(m().byte_add(0x1C));
-    crate::common::g::<u32>(0xC9C07C).write(gu(0xC9C07C).wrapping_sub(1));
+    immediate_close_a(im3d::module().byte_add(0x20));
+    immediate_close_b(im3d::module().byte_add(0x1C));
+    IM3D_OPEN_COUNT.set(IM3D_OPEN_COUNT.get().wrapping_sub(1));
     instance
 }
 
@@ -872,7 +890,7 @@ pub fn camera_clear(c: GPtr<u8>, color: u32, mode: u32) -> GPtr<u8> {
 /// slot is uninitialised before the request (port: 0).
 fn engine_query(req: u32) -> i32 {
     let mut v: u32 = 0;
-    if device_system_request(crate::common::rw_globals().ptr().byte_add(0x10), req as i32, GPtr::<u32>::cast::<u8>(GPtr::from_raw(&mut v)), GPtr::NULL, 0) as u32 != 0 {
+    if device_system_request(crate::common::rw_globals().open_device().ptr(), req as i32, GPtr::<u32>::cast::<u8>(GPtr::from_raw(&mut v)), GPtr::NULL, 0) as u32 != 0 {
         v as i32
     } else {
         -1
@@ -898,7 +916,7 @@ pub fn engine_get_max_texture_size() -> i32 {
        unverified = "rw5-core-2", route = "L3-only", hazards = "none", recs = "grove-walk",
        note = "device focus change (OS effects)")]
 pub fn engine_set_focus(enable: u32) -> u32 {
-    (device_system_request(crate::common::rw_globals().ptr().byte_add(0x10), 8, GPtr::<u32>::cast::<u8>(GPtr::NULL), GPtr::NULL, enable as i32) as u32 != 0) as u32
+    (device_system_request(crate::common::rw_globals().open_device().ptr(), 8, GPtr::<u32>::cast::<u8>(GPtr::NULL), GPtr::NULL, enable as i32) as u32 != 0) as u32
 }
 
 /// `_rwMemoryDefaultMalloc(size)` (0x8020A0): CRT `malloc`.
@@ -935,15 +953,16 @@ pub fn memory_default_calloc(n: u32, size: u32) -> u32 {
        peek = 0x10, route = "split", hazards = "uninit-locals",
        note = "stream write (file effects); with an empty frame / geometry list the written index is stack residue")]
 pub fn clump_atomic_stream_write(a: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
+    let rp_atomic = RpAtomic::from(a);
     let residue = |off: i32| sa_core::abi::peek_stack(0x74A880, off).unwrap_or(0);
     let fail = || {
         wr::<u32>(info, 0x14, 0);
         GPtr::NULL
     };
     let s = p8(rd::<u32>(info, 0));
-    let tk = p8(ATOMIC_TK_LIST);
+    let tk = atomic_registry();
     let size = if rd::<u32>(info, 0x10) == 0 {
-        let g = geometry_stream_get_size(p8(rd::<u32>(a, 0x18))).wrapping_add(0x28);
+        let g = geometry_stream_get_size(p8(rp_atomic.geometry().bits().read())).wrapping_add(0x28);
         plugin_get_size(tk, a).wrapping_add(g).wrapping_add(0xC)
     } else {
         plugin_get_size(tk, a).wrapping_add(0x28)
@@ -954,16 +973,16 @@ pub fn clump_atomic_stream_write(a: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
     if write_chunk_header(s, 1, 0x10, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
-    let mut data = [residue(-0x10), residue(-0xC), u32::from(rd::<u8>(a, 2)), 0];
+    let mut data = [residue(-0x10), residue(-0xC), u32::from(rp_atomic.object().object().flags().read()), 0];
     if rd::<u32>(info, 8) != 0
-        && frame_list_find_frame_call(info.byte_add(4), p8(rd::<u32>(a, 4)), GPtr::from_raw(&mut data[0]).cast()) == 0
+        && frame_list_find_frame_call(info.byte_add(4), p8(rp_atomic.object().object().parent().bits().read()), GPtr::from_raw(&mut data[0]).cast()) == 0
     {
         return fail();
     }
     let n = rd::<i32>(info, 0x10);
     if n != 0 {
         let list = p8(rd::<u32>(info, 0xC));
-        let geo = rd::<u32>(a, 0x18);
+        let geo = rp_atomic.geometry().bits().read();
         match (0..n).find(|&i| rd::<u32>(list, i as isize * 4) == geo) {
             Some(i) => data[1] = i as u32,
             None => return fail(),
@@ -972,7 +991,7 @@ pub fn clump_atomic_stream_write(a: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
     if stream_write(s, GPtr::from_raw(data.as_mut_ptr()).cast(), 0x10).is_null() {
         return fail();
     }
-    if rd::<u32>(info, 0x10) == 0 && geometry_stream_write_call(p8(rd::<u32>(a, 0x18)), s).is_null() {
+    if rd::<u32>(info, 0x10) == 0 && geometry_stream_write_call(p8(rp_atomic.geometry().bits().read()), s).is_null() {
         return fail();
     }
     if plugin_write_data_chunks(tk, s, a).is_null() {
@@ -992,9 +1011,10 @@ pub fn clump_atomic_stream_write(a: GPtr<u8>, info: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "none",
        note = "stream write (file effects); keeps the texture coordinate byte count in its own geometry argument slot")]
 pub fn geometry_stream_write(g: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
+    let rp_geometry = RpGeometry::from(g);
     let st = geometry_struct_get_size(g).wrapping_add(0xC);
     let ml = material_list_stream_get_size(g.byte_add(0x20)).wrapping_add(0xC).wrapping_add(st);
-    let size = plugin_get_size(p8(GEOMETRY_TK_LIST), g).wrapping_add(0xC).wrapping_add(ml);
+    let size = plugin_get_size(p8(GEOMETRY_REGISTRY), g).wrapping_add(0xC).wrapping_add(ml);
     if write_chunk_header(s, 0xF, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
@@ -1002,31 +1022,31 @@ pub fn geometry_stream_write(g: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     let mut head = [
-        ((rd::<u32>(g, 0x1C) & 0xFF) << 16) | rd::<u32>(g, 8),
-        rd::<u32>(g, 0x10),
-        rd::<u32>(g, 0x14),
-        rd::<u32>(g, 0x18),
+        ((rp_geometry.num_tex_coord_sets().read() as u32 & 0xFF) << 16) | rp_geometry.flags().read(),
+        rp_geometry.num_triangles().read() as u32,
+        rp_geometry.num_vertices().read() as u32,
+        rp_geometry.num_morph_targets().read() as u32,
     ];
     if stream_write(s, GPtr::from_raw(head.as_mut_ptr()).cast(), 0x10).is_null() {
         return GPtr::NULL;
     }
-    let flags = rd::<u32>(g, 8);
-    if flags & 0x0100_0000 == 0 && rd::<u32>(g, 0x14) != 0 {
-        if flags & 8 != 0 && stream_write(s, p8(rd::<u32>(g, 0x30)), rd::<u32>(g, 0x14).wrapping_mul(4)).is_null() {
+    let flags = rp_geometry.flags().read();
+    if flags & 0x0100_0000 == 0 && rp_geometry.num_vertices().read() as u32 != 0 {
+        if flags & 8 != 0 && stream_write(s, p8(rp_geometry.pre_lit_lum().bits().read()), (rp_geometry.num_vertices().read() as u32).wrapping_mul(4)).is_null() {
             return GPtr::NULL;
         }
-        if rd::<i32>(g, 0x1C) > 0 {
-            let bytes = rd::<u32>(g, 0x14) << 3;
+        if rp_geometry.num_tex_coord_sets().read() > 0 {
+            let bytes = (rp_geometry.num_vertices().read() as u32) << 3;
             let mut i = 0;
-            while i < rd::<i32>(g, 0x1C) {
-                if stream_write_real(s, p8(rd::<u32>(g, 0x34 + i as isize * 4)), bytes).is_null() {
+            while i < rp_geometry.num_tex_coord_sets().read() {
+                if stream_write_real(s, rp_geometry.tex_coords().at(i as usize).read(), bytes).is_null() {
                     return GPtr::NULL;
                 }
                 i += 1;
             }
         }
-        let mut left = rd::<u32>(g, 0x10);
-        let mut tri = p8(rd::<u32>(g, 0x2C));
+        let mut left = rp_geometry.num_triangles().read() as u32;
+        let mut tri = p8(rp_geometry.triangles().bits().read());
         while left != 0 {
             let w = |o: isize| u32::from(rd::<u16>(tri, o));
             let mut v = [w(0) << 16 | w(2), w(4) << 16 | w(6)];
@@ -1038,36 +1058,49 @@ pub fn geometry_stream_write(g: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
         }
     }
     let mut i = 0;
-    while i < rd::<i32>(g, 0x18) {
-        let mt = p8(rd::<u32>(g, 0x5C)).byte_add(i as isize * 0x1C);
-        let (verts, normals) = if rd::<u32>(g, 8) & 0x0100_0000 != 0 {
+    while i < rp_geometry.num_morph_targets().read() {
+        let morph_target = |i: i32| rp_geometry.morph_target().get().offset(i as isize);
+        let mt = morph_target(i);
+        let (verts, normals) = if rp_geometry.flags().read() & 0x0100_0000 != 0 {
             (0, 0)
         } else {
-            (u32::from(rd::<u32>(mt, 0x14) != 0), u32::from(rd::<u32>(mt, 0x18) != 0))
+            (u32::from(mt.verts().is_some()), u32::from(mt.normals().is_some()))
         };
-        let mut m = [rd::<u32>(mt, 4), rd::<u32>(mt, 8), rd::<u32>(mt, 0xC), rd::<u32>(mt, 0x10), verts, normals];
+        let sphere = mt.bounding_sphere();
+        let center = sphere.center();
+        let mut m = [
+            center.x().bits().read(),
+            center.y().bits().read(),
+            center.z().bits().read(),
+            sphere.radius().bits().read(),
+            verts,
+            normals,
+        ];
         if stream_write(s, GPtr::from_raw(m.as_mut_ptr()).cast(), 0x18).is_null() {
             return GPtr::NULL;
         }
-        for (has, off) in [(verts, 0x14), (normals, 0x18)] {
+        for (has, is_normals) in [(verts, false), (normals, true)] {
             if has != 0 {
-                let arr = p8(rd::<u32>(p8(rd::<u32>(g, 0x5C)).byte_add(i as isize * 0x1C), off));
-                if stream_write_real(s, arr, rd::<u32>(g, 0x14).wrapping_mul(12)).is_null() {
+                let mt = morph_target(i);
+                let arr = if is_normals { mt.normals() } else { mt.verts() };
+                let arr = p8(arr.bits().read());
+                if stream_write_real(s, arr, (rp_geometry.num_vertices().read() as u32).wrapping_mul(12)).is_null() {
                     return GPtr::NULL;
                 }
             }
         }
         i += 1;
     }
-    if material_list_stream_write_call(g.byte_add(0x20), s).is_null() {
+    if material_list_stream_write_call(rp_geometry.material_list().ptr(), s).is_null() {
         return GPtr::NULL;
     }
-    if plugin_write_data_chunks(p8(GEOMETRY_TK_LIST), s, g).is_null() { GPtr::NULL } else { g }
+    if plugin_write_data_chunks(p8(GEOMETRY_REGISTRY), s, g).is_null() { GPtr::NULL } else { g }
 }
 
 /// The index of the last earlier entry of a material list holding the same material as entry `i`, or -1.
 fn material_list_first_use(l: GPtr<u8>, i: i32) -> i32 {
-    let mats = p8(rd::<u32>(l, 0));
+    let rp_material_list = RpMaterialList::from(l);
+    let mats = p8(rp_material_list.materials().bits().read());
     let m = rd::<u32>(mats, i as isize * 4);
     (0..i).rev().find(|&j| rd::<u32>(mats, j as isize * 4) == m).unwrap_or(-1)
 }
@@ -1080,10 +1113,11 @@ fn material_list_first_use(l: GPtr<u8>, i: i32) -> i32 {
        route = "split", hazards = "none",
        note = "stream write (file effects); keeps each written index in its own list argument slot")]
 pub fn material_list_stream_write(l: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
-    let mat = |i: i32| p8(rd::<u32>(p8(rd::<u32>(l, 0)), i as isize * 4));
-    let mut size = rd::<u32>(l, 4).wrapping_mul(4).wrapping_add(0x10);
+    let rp_material_list = RpMaterialList::from(l);
+    let mat = |i: i32| p8(rd::<u32>(p8(rp_material_list.materials().bits().read()), i as isize * 4));
+    let mut size = (rp_material_list.num_materials().read() as u32).wrapping_mul(4).wrapping_add(0x10);
     let mut i = 0;
-    while i < rd::<i32>(l, 4) {
+    while i < rp_material_list.num_materials().read() {
         if material_list_first_use(l, i) < 0 {
             size = size.wrapping_add(material_stream_get_size(mat(i))).wrapping_add(0xC);
         }
@@ -1092,14 +1126,14 @@ pub fn material_list_stream_write(l: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     if write_chunk_header(s, 8, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
-    if write_chunk_header(s, 1, rd::<u32>(l, 4).wrapping_mul(4).wrapping_add(4), 0x36003, 0xFFFF).is_null() {
+    if write_chunk_header(s, 1, (rp_material_list.num_materials().read() as u32).wrapping_mul(4).wrapping_add(4), 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
-    if stream_write_int32(s, l.byte_add(4), 4).is_null() {
+    if stream_write_int32(s, rp_material_list.num_materials().ptr(), 4).is_null() {
         return GPtr::NULL;
     }
     let mut i = 0;
-    while i < rd::<i32>(l, 4) {
+    while i < rp_material_list.num_materials().read() {
         let mut index = material_list_first_use(l, i);
         if stream_write_int32(s, GPtr::from_raw(&mut index).cast(), 4).is_null() {
             return GPtr::NULL;
@@ -1107,7 +1141,7 @@ pub fn material_list_stream_write(l: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
         i += 1;
     }
     let mut i = 0;
-    while i < rd::<i32>(l, 4) {
+    while i < rp_material_list.num_materials().read() {
         if material_list_first_use(l, i) < 0 && material_stream_write_call(mat(i), s).is_null() {
             return GPtr::NULL;
         }
@@ -1123,9 +1157,10 @@ pub fn material_list_stream_write(l: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
        peek = 0x14, route = "split", hazards = "uninit-locals",
        note = "stream write (file effects); the struct's unused word is stack residue")]
 pub fn material_stream_write(m: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
-    let tex = p8(rd::<u32>(m, 0));
+    let rp_material = RpMaterial::from(m);
+    let tex = p8(rp_material.texture().bits().read());
     let base = if tex.is_null() { 0x28 } else { texture_stream_get_size(tex).wrapping_add(0x34) };
-    let size = plugin_get_size(p8(MATERIAL_TK_LIST), m).wrapping_add(base).wrapping_add(0xC);
+    let size = plugin_get_size(p8(MATERIAL_REGISTRY), m).wrapping_add(base).wrapping_add(0xC);
     if write_chunk_header(s, 7, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
@@ -1133,16 +1168,16 @@ pub fn material_stream_write(m: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     let unused = sa_core::abi::peek_stack(0x74E050, -0x14).unwrap_or(0);
-    let textured = u32::from(rd::<u32>(m, 0) != 0);
-    let mut d = [0, rd::<u32>(m, 4), unused, textured, rd::<u32>(m, 0xC), rd::<u32>(m, 0x10), rd::<u32>(m, 0x14)];
+    let textured = u32::from(rp_material.texture().is_some());
+    let mut d = [0, rd::<u32>(m, 4), unused, textured, rp_material.surface_props().ambient().bits().read(), rp_material.surface_props().specular().bits().read(), rp_material.surface_props().diffuse().bits().read()];
     if stream_write(s, GPtr::from_raw(d.as_mut_ptr()).cast(), 0x1C).is_null() {
         return GPtr::NULL;
     }
-    let tex = p8(rd::<u32>(m, 0));
+    let tex = p8(rp_material.texture().bits().read());
     if !tex.is_null() && texture_stream_write(tex, s).is_null() {
         return GPtr::NULL;
     }
-    if plugin_write_data_chunks(p8(MATERIAL_TK_LIST), s, m).is_null() { GPtr::NULL } else { m }
+    if plugin_write_data_chunks(p8(MATERIAL_REGISTRY), s, m).is_null() { GPtr::NULL } else { m }
 }
 
 /// Every `#[hook]` of this module.

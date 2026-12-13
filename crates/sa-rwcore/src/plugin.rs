@@ -7,12 +7,13 @@
 //! +0x24 destructCB, +0x28 copyCB, +0x2C errStrCB, +0x30 next, +0x34 prev, +0x38 parentRegistry.
 //! Every callback is called through its stored pointer.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{error1, p8, rd, rw_free, rw_globals, rw_malloc, rw_memory_alloc, wr};
+use crate::common::{error1, p8, rd, rw_free, rw_globals, rw_malloc, rw_memory_alloc, word, wr};
+use crate::views::RwPluginRegistry;
+use crate::views::RwPluginRegEntry;
 
 /// `_rwFreeListAllocReal` (the default `G->memoryAlloc`).
 const FREELIST_ALLOC_REAL: u32 = 0x801C30;
@@ -62,21 +63,24 @@ pub fn engine_registry() -> GPtr<u8> {
 
 /// Entry lookup: first entry from `firstRegEntry` with `pluginID == id`, or NULL.
 fn find(reg: GPtr<u8>, id: u32) -> GPtr<u8> {
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        if rd::<u32>(e, 8) == id {
+        if RwPluginRegEntry::from(e).plugin_id().read() == id {
             return e;
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     e
 }
 
 fn e_offset(e: GPtr<u8>) -> i32 {
-    rd::<i32>(e, 0)
+    let rw_plugin_reg_entry = RwPluginRegEntry::from(e);
+    rw_plugin_reg_entry.offset().read()
 }
 fn e_size(e: GPtr<u8>) -> i32 {
-    rd::<i32>(e, 4)
+    let rw_plugin_reg_entry = RwPluginRegEntry::from(e);
+    rw_plugin_reg_entry.size().read()
 }
 
 /// `RwEngineRegisterPlugin` (0x7F2BB0): `_rwPluginRegistryAddPlugin(engine registry, ..., copy = NULL)`.
@@ -104,6 +108,7 @@ pub fn registry_get_plugin_offset(reg: GPtr<u8>, id: u32) -> i32 {
 /// existing offset.
 #[hook(addr = 0x8084A0, conv = cdecl, name = "_rwPluginRegistryAddPlugin", expect = "A1 E4 A6 C9 00")]
 pub fn registry_add_plugin(reg: GPtr<u8>, size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
     if REG_ENTRY_FREELIST.get() == 0 {
         return -1;
     }
@@ -111,7 +116,7 @@ pub fn registry_add_plugin(reg: GPtr<u8>, size: i32, id: u32, ctor: u32, dtor: u
         error1(0x8000_0017);
         return -1;
     }
-    if rd::<u32>(rw_globals().ptr(), 0x144) != FREELIST_ALLOC_REAL {
+    if rw_globals().memory_alloc().read() != FREELIST_ALLOC_REAL {
         let count = REGISTRY_COUNT.get();
         let mut i: u32 = 0;
         while i < count {
@@ -142,8 +147,8 @@ pub fn registry_add_plugin(reg: GPtr<u8>, size: i32, id: u32, ctor: u32, dtor: u
         error1(0x8000_0017);
         return e_offset(dup);
     }
-    let new_size = (size.wrapping_add(3) & !3).wrapping_add(rd::<i32>(reg, 0));
-    let max = rd::<i32>(reg, 8);
+    let new_size = (size.wrapping_add(3) & !3).wrapping_add(rw_plugin_registry.size_of_struct().read());
+    let max = rw_plugin_registry.max_size_of_struct().read();
     if max != 0 && new_size > max {
         return -1;
     }
@@ -151,27 +156,28 @@ pub fn registry_add_plugin(reg: GPtr<u8>, size: i32, id: u32, ctor: u32, dtor: u
     if e.is_null() {
         return -1;
     }
-    wr::<u32>(e, 0, rd::<u32>(reg, 0));
-    wr::<i32>(reg, 0, new_size);
-    wr::<i32>(e, 4, size);
-    wr::<u32>(e, 8, id);
-    for off in [0xC, 0x10, 0x14, 0x18, 0x1C] {
-        wr::<u32>(e, off, 0);
+    let entry = RwPluginRegEntry::from(e);
+    entry.offset().write((rw_plugin_registry.size_of_struct().read() as u32) as i32);
+    rw_plugin_registry.size_of_struct().write(new_size);
+    entry.size().write(size);
+    entry.plugin_id().write(id);
+    for cb in [entry.read_cb(), entry.write_cb(), entry.get_size_cb(), entry.always_cb(), entry.rights_cb()] {
+        word(cb).write(0);
     }
-    wr::<u32>(e, 0x20, if ctor == 0 { DEFAULT_CTOR } else { ctor });
-    wr::<u32>(e, 0x24, if dtor == 0 { DEFAULT_DTOR } else { dtor });
-    wr::<u32>(e, 0x28, if copy == 0 { DEFAULT_COPY } else { copy });
-    wr::<u32>(e, 0x2C, 0);
-    wr::<u32>(e, 0x30, 0);
-    wr::<u32>(e, 0x34, 0);
-    wr::<u32>(e, 0x38, a32(reg));
-    if rd::<u32>(reg, 0x10) == 0 {
-        wr::<u32>(reg, 0x10, a32(e));
-        wr::<u32>(reg, 0x14, a32(e));
+    word(entry.construct_cb()).write(if ctor == 0 { DEFAULT_CTOR } else { ctor });
+    word(entry.destruct_cb()).write(if dtor == 0 { DEFAULT_DTOR } else { dtor });
+    word(entry.copy_cb()).write(if copy == 0 { DEFAULT_COPY } else { copy });
+    word(entry.err_str_cb()).write(0);
+    entry.next_reg_entry().clear();
+    entry.prev_reg_entry().clear();
+    entry.parent_registry().bits().write(a32(reg));
+    if !rw_plugin_registry.first_reg_entry().is_some() {
+        rw_plugin_registry.first_reg_entry().bits().write(a32(e));
+        rw_plugin_registry.last_reg_entry().bits().write(a32(e));
     } else {
-        wr::<u32>(p8(rd::<u32>(reg, 0x14)), 0x30, a32(e));
-        wr::<u32>(e, 0x34, rd::<u32>(reg, 0x14));
-        wr::<u32>(reg, 0x14, a32(e));
+        rw_plugin_registry.last_reg_entry().get().next_reg_entry().bits().write(a32(e));
+        entry.prev_reg_entry().bits().write(rw_plugin_registry.last_reg_entry().bits().read());
+        rw_plugin_registry.last_reg_entry().bits().write(a32(e));
     }
     e_offset(e)
 }
@@ -198,17 +204,18 @@ pub fn default_copy_constructor(dst: GPtr<u8>, _src: GPtr<u8>, _offset: i32, _si
 /// already-run entries' destructors (backwards) and NULL. Returns reg.
 #[hook(addr = 0x8086E0, conv = cdecl, name = "_rwPluginRegistryInitObject", expect = "53 8B 5C 24 08")]
 pub fn registry_init_object(reg: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        if call_obj_cb(rd::<u32>(e, 0x20), obj, e_offset(e), e_size(e)) == 0 {
-            let mut p = p8(rd::<u32>(e, 0x34));
+        if call_obj_cb(word(RwPluginRegEntry::from(e).construct_cb()).read(), obj, e_offset(e), e_size(e)) == 0 {
+            let mut p = p8(RwPluginRegEntry::from(e).prev_reg_entry().bits().read());
             while !p.is_null() {
-                call_obj_cb(rd::<u32>(p, 0x24), obj, e_offset(p), e_size(p));
-                p = p8(rd::<u32>(p, 0x34));
+                call_obj_cb(word(RwPluginRegEntry::from(p).destruct_cb()).read(), obj, e_offset(p), e_size(p));
+                p = p8(RwPluginRegEntry::from(p).prev_reg_entry().bits().read());
             }
             return GPtr::NULL;
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     reg
 }
@@ -216,10 +223,11 @@ pub fn registry_init_object(reg: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
 /// `_rwPluginRegistryDeInitObject` (0x808740): destructors last to first. Returns reg.
 #[hook(addr = 0x808740, conv = cdecl, name = "_rwPluginRegistryDeInitObject", expect = "53 8B 5C 24 08")]
 pub fn registry_deinit_object(reg: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
-    let mut e = p8(rd::<u32>(reg, 0x14));
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
+    let mut e = p8(rw_plugin_registry.last_reg_entry().bits().read());
     while !e.is_null() {
-        call_obj_cb(rd::<u32>(e, 0x24), obj, e_offset(e), e_size(e));
-        e = p8(rd::<u32>(e, 0x34));
+        call_obj_cb(word(RwPluginRegEntry::from(e).destruct_cb()).read(), obj, e_offset(e), e_size(e));
+        e = p8(RwPluginRegEntry::from(e).prev_reg_entry().bits().read());
     }
     reg
 }
@@ -227,10 +235,11 @@ pub fn registry_deinit_object(reg: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
 /// `_rwPluginRegistryCopyObject` (0x808770): copy constructors first to last. Returns reg.
 #[hook(addr = 0x808770, conv = cdecl, name = "_rwPluginRegistryCopyObject", expect = "55 8B 6C 24 08")]
 pub fn registry_copy_object(reg: GPtr<u8>, dst: GPtr<u8>, src: GPtr<u8>) -> GPtr<u8> {
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        call_copy_cb(rd::<u32>(e, 0x28), dst, src, e_offset(e), e_size(e));
-        e = p8(rd::<u32>(e, 0x30));
+        call_copy_cb(word(RwPluginRegEntry::from(e).copy_cb()).read(), dst, src, e_offset(e), e_size(e));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     reg
 }
@@ -242,9 +251,9 @@ pub fn registry_add_plugin_stream(reg: GPtr<u8>, id: u32, read: u32, write: u32,
     if e.is_null() {
         return -1;
     }
-    wr::<u32>(e, 0xC, read);
-    wr::<u32>(e, 0x10, write);
-    wr::<u32>(e, 0x14, get_size);
+    word(RwPluginRegEntry::from(e).read_cb()).write(read);
+    word(RwPluginRegEntry::from(e).write_cb()).write(write);
+    word(RwPluginRegEntry::from(e).get_size_cb()).write(get_size);
     e_offset(e)
 }
 
@@ -255,7 +264,7 @@ pub fn registry_add_plugin_stream_always_cb(reg: GPtr<u8>, id: u32, cb: u32) -> 
     if e.is_null() {
         return -1;
     }
-    wr::<u32>(e, 0x18, cb);
+    word(RwPluginRegEntry::from(e).always_cb()).write(cb);
     e_offset(e)
 }
 
@@ -266,7 +275,7 @@ pub fn registry_add_plugin_stream_rights_cb(reg: GPtr<u8>, id: u32, cb: u32) -> 
     if e.is_null() {
         return -1;
     }
-    wr::<u32>(e, 0x1C, cb);
+    word(RwPluginRegEntry::from(e).rights_cb()).write(cb);
     e_offset(e)
 }
 
@@ -275,6 +284,7 @@ pub fn registry_add_plugin_stream_rights_cb(reg: GPtr<u8>, id: u32, cb: u32) -> 
 /// chunk the always-callbacks are not run.
 #[hook(addr = 0x808980, conv = cdecl, name = "_rwPluginRegistryReadDataChunks", expect = "83 EC 10 8D 44 24 04")]
 pub fn registry_read_data_chunks(reg: GPtr<u8>, s: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
     let mut length = [0u32; 1];
     let mut version = [0u32; 1];
     if stream_find_chunk(
@@ -305,8 +315,8 @@ pub fn registry_read_data_chunks(reg: GPtr<u8>, s: GPtr<u8>, obj: GPtr<u8>) -> G
             return GPtr::NULL;
         }
         let e = find(reg, ty[0]);
-        let ok = if !e.is_null() && rd::<u32>(e, 0xC) != 0 {
-            call_stream_cb(rd::<u32>(e, 0xC), s, clen[0] as i32, obj, e_offset(e), e_size(e)) != 0
+        let ok = if !e.is_null() && word(RwPluginRegEntry::from(e).read_cb()).read() != 0 {
+            call_stream_cb(word(RwPluginRegEntry::from(e).read_cb()).read(), s, clen[0] as i32, obj, e_offset(e), e_size(e)) != 0
         } else {
             !stream_skip(s, clen[0]).is_null()
         };
@@ -315,13 +325,13 @@ pub fn registry_read_data_chunks(reg: GPtr<u8>, s: GPtr<u8>, obj: GPtr<u8>) -> G
         }
         len = len.wrapping_add(0xFFFF_FFF4u32.wrapping_sub(clen[0]));
     }
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        let cb = rd::<u32>(e, 0x18);
+        let cb = word(RwPluginRegEntry::from(e).always_cb()).read();
         if cb != 0 && call_obj_cb(cb, obj, e_offset(e), e_size(e)) == 0 {
             return GPtr::NULL;
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     reg
 }
@@ -334,7 +344,7 @@ pub fn registry_invoke_rights(reg: GPtr<u8>, id: u32, obj: GPtr<u8>, extra: u32)
     if e.is_null() {
         return GPtr::NULL;
     }
-    let cb = rd::<u32>(e, 0x1C);
+    let cb = word(RwPluginRegEntry::from(e).rights_cb()).read();
     if cb == 0 {
         return GPtr::NULL;
     }
@@ -348,17 +358,18 @@ pub fn registry_invoke_rights(reg: GPtr<u8>, id: u32, obj: GPtr<u8>, extra: u32)
 /// `_rwPluginRegistryGetSize` (0x808B00): sum of `getSize + 12` over the entries whose getSize > 0.
 #[hook(addr = 0x808B00, conv = cdecl, name = "_rwPluginRegistryGetSize", expect = "8B 44 24 04 53")]
 pub fn registry_get_size(reg: GPtr<u8>, obj: GPtr<u8>) -> i32 {
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
     let mut n: i32 = 0;
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        let cb = rd::<u32>(e, 0x14);
+        let cb = word(RwPluginRegEntry::from(e).get_size_cb()).read();
         if cb != 0 {
             let r = call_obj_cb(cb, obj, e_offset(e), e_size(e)) as i32;
             if r > 0 {
                 n = n.wrapping_add(r).wrapping_add(0xC);
             }
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     n
 }
@@ -367,36 +378,37 @@ pub fn registry_get_size(reg: GPtr<u8>, obj: GPtr<u8>) -> i32 {
 /// callbacks), then a chunk per entry with getSize > 0 and a writeCB.
 #[hook(addr = 0x808B40, conv = cdecl, name = "_rwPluginRegistryWriteDataChunks", expect = "8B 44 24 04 53")]
 pub fn registry_write_data_chunks(reg: GPtr<u8>, s: GPtr<u8>, obj: GPtr<u8>) -> GPtr<u8> {
+    let rw_plugin_registry = RwPluginRegistry::from(reg);
     let mut n: i32 = 0;
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        let cb = rd::<u32>(e, 0x14);
+        let cb = word(RwPluginRegEntry::from(e).get_size_cb()).read();
         if cb != 0 {
             let r = call_obj_cb(cb, obj, e_offset(e), e_size(e)) as i32;
             if r > 0 {
                 n = n.wrapping_add(r).wrapping_add(0xC);
             }
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     if stream_write_versioned_chunk_header(s, 3, n as u32, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
-    let mut e = p8(rd::<u32>(reg, 0x10));
+    let mut e = p8(rw_plugin_registry.first_reg_entry().bits().read());
     while !e.is_null() {
-        let cb = rd::<u32>(e, 0x14);
-        if cb != 0 && rd::<u32>(e, 0x10) != 0 {
+        let cb = word(RwPluginRegEntry::from(e).get_size_cb()).read();
+        if cb != 0 && word(RwPluginRegEntry::from(e).write_cb()).read() != 0 {
             let r = call_obj_cb(cb, obj, e_offset(e), e_size(e)) as i32;
             if r > 0 {
-                if stream_write_versioned_chunk_header(s, rd::<u32>(e, 8), r as u32, 0x36003, 0xFFFF).is_null() {
+                if stream_write_versioned_chunk_header(s, RwPluginRegEntry::from(e).plugin_id().read(), r as u32, 0x36003, 0xFFFF).is_null() {
                     return GPtr::NULL;
                 }
-                if call_stream_cb(rd::<u32>(e, 0x10), s, r, obj, e_offset(e), e_size(e)) == 0 {
+                if call_stream_cb(word(RwPluginRegEntry::from(e).write_cb()).read(), s, r, obj, e_offset(e), e_size(e)) == 0 {
                     return GPtr::NULL;
                 }
             }
         }
-        e = p8(rd::<u32>(e, 0x30));
+        e = p8(RwPluginRegEntry::from(e).next_reg_entry().bits().read());
     }
     reg
 }
