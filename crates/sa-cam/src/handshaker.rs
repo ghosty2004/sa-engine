@@ -8,7 +8,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{k, rd, wr, x, xi};
+use crate::common::{rd, wr, x, xi};
 use crate::views::HandShaker;
 use sa_core::view::View;
 
@@ -163,7 +163,7 @@ impl HandShaker {
         if (msi as i32) < 0 {
             tf = tf.fadd_m(rdata::TWO_TO_THE_32.get());
         }
-        let t = tf.fmul_m(k(0x3CF5_C28F)).to_f32(); // 0.03 [0x85A6EC]
+        let t = tf.fmul_m(rdata::THREE_HUNDREDTHS_85A6EC.get()).to_f32(); // 0x3CF5C290, not the nearest f32 to 0.03
         let n = xi(self.twitch_freq().read()).fmul_m(t).ftol() as u32 as i32;
         let r = rnd(0x50DB7B) & 0xFFFF;
         let kk = xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul(xi(n.wrapping_sub(1))).ftol() as u32;
