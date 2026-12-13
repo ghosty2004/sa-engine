@@ -5545,3 +5545,18 @@
   CEntryExitManager::AddOne 0x43FA00 (no calls).
 - F1 52.61 % -> 54.52 % (8108 of 14871).
 - Verified: writer-gate.sh 0 failures on 912ee54e; verify-all vp-saai-promote4 (lanes 5-6) IDENTICAL 13/13.
+
+## 2026-12-13 — READ-1: sa-stream on typed views
+
+- sa-stream raw offsets 500 -> 94 (rawoffsets MOVED += sa-stream, baseline rewritten, 40,449 -> 40,543 with the
+  crate now counted); the rest are globals of higher crates (players, world, entry exits, animation) that
+  sa-stream cannot import.
+- New views in sa-stream: collision file records, C2dEffect and its subtypes, CFileObjectInstance,
+  CFileCarGenerator, CStuntJump, the name / id association, the linked upgrade list; RenderWare views in sa-core
+  (rw_object.rs). sa-core helpers: View::whole, Field<f32>::bits (dword float copies), Field<Option<V>>::set_raw;
+  "r" / "%d" / "" declared once in sa_core::rdata (sa-render's copies removed).
+- CVehicleModelInfo functions are view methods; fileloader, object_instance, streaming, iplstore, colstore, the
+  model-info files and loading_screen go through views; the three pool constructors share one generic.
+- codegen_same against 27982b59 over all touched files: 5929 functions, 13 not identical, all explained (label
+  numbers, block layout, a base register, strings from statics instead of image(addr), one helper inlined).
+- Verified: writer-gate.sh 0 failures; verify-all read1-stream (lanes 5-6) IDENTICAL 13/13.
