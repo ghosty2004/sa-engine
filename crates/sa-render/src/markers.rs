@@ -774,13 +774,14 @@ pub fn place_marker(
 }
 
 /// `C3dMarkers::PlaceMarkerCone(uint32 id, CVector& pos, float size, uint8 r, g, b, a, uint16
-/// pulsePeriod, float pulseFraction, bool isCheckpoint)` (0x726D40): nothing within 1.6 of the camera
-/// (distance `(dz^2 + dx^2) + dy^2`, `<` ordered); else `PlaceMarker(id, isCheckpoint ? 5 : 6, pos, size,
-/// r, g, b, a', pulsePeriod, pulseFraction, 0, 0, 0, 0, 0)` where `a'` is the caller's `a` slot with its
-/// low byte replaced by the byte at 0x8D5D8B (the original stores it into that slot).
+/// pulsePeriod, float pulseFraction, int16 rotateRate, bool isCheckpoint)` (0x726D40): nothing within 1.6
+/// of the camera (distance `(dz^2 + dx^2) + dy^2`, `<` ordered); else `PlaceMarker(id, isCheckpoint ? 5 :
+/// 6, pos, size, r, g, b, a', pulsePeriod, pulseFraction, 0, 0, 0, 0, 0)` where `a'` is the caller's `a`
+/// slot with its low byte replaced by the byte at 0x8D5D8B (the original stores it into that slot).
+/// `rotateRate` is not read; `isCheckpoint` is the 11th argument (`[esp+0x3C]` after four pushes).
 #[hook(addr = 0x726D40, conv = cdecl, name = "C3dMarkers::PlaceMarkerCone", expect = "A1 3C F0 B6 00")]
 #[allow(clippy::too_many_arguments)]
-pub fn place_marker_cone(id: u32, pos: GPtr<f32>, size: u32, r: u32, gg: u32, b: u32, a: u32, pp: u32, pf: u32, cp: u32) {
+pub fn place_marker_cone(id: u32, pos: GPtr<f32>, size: u32, r: u32, gg: u32, b: u32, a: u32, pp: u32, pf: u32, _rotate: u32, cp: u32) {
     let c = sa_world::world::common::cam_pos();
     let dx = x(pos.read()).fsub_m(c.read());
     let dy = x(pos.wrapping_index(1).read()).fsub_m(c.wrapping_index(1).read());
