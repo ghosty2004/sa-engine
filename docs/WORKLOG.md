@@ -5637,3 +5637,17 @@
   verify-all is unaffected).
 - Open: whitish squares in the outdoor cemetery cutscene with heat haze 1.0 (probably CPostEffects::HeatHazeFX, not
   yet compared with the original); documents-folder names created in lower case; the browser part is next.
+
+## 2026-12-13 — READ-1: sa-rwcore frames / atomics / clumps / lights on typed views (chunk 1)
+
+- sa-rwcore gets its own generated views.rs (RwGlobals, plugin registry, freelist, camera, light, ties, sectors,
+  world, frame / geometry list, pipeline globals, light chunk); RwGlobals (gta-reversed is wrong past 0xC4), the
+  CLUMP / world-object module data and the geometry list are hand-laid in fields-extra.csv with evidence.
+- frame, atomic, clump, light, atomic_world_sync, clumpstream converted; new named globals (pipeline globals offset,
+  the world-object offsets 0xC9259C / 0xC925A4..B0, LIGHTMODULE's offset, count, freelist, registry). sa-rwcore raw
+  offsets 6753 -> 6293 (not yet in MOVED). clumpstream's copies of atomic's destroy / set-geometry helpers removed.
+- codegen_same over 34 touched files (6141 functions): label renumbering, register and block-layout differences, and
+  four functions changed shape with the same game-memory accesses (a redundant reload merged, a merged common block,
+  a vector constant for an identical store, a spill); atomic_stream_read inlines differently after the helper merge.
+- Verified: writer-gate GATE_FULL=1 0 failures; verify-all int7 (lanes 5-6) IDENTICAL 13/13, save files identical;
+  writer gate 0 failures again after the rebase onto 368b2c33.
