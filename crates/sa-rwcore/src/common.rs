@@ -3,6 +3,8 @@
 
 use sa_core::mem::{GPtr, GameData, Global};
 use sa_core::orig;
+use sa_core::view::Field;
+use sa_core::views::RwObjectHasFrame;
 
 use crate::views::RwGlobals;
 
@@ -62,6 +64,12 @@ impl PluginOffset for &Global<i32> {
 pub fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
     let off = offset_global.offset();
     p8(g::<u32>(RW_ENGINE_INSTANCE).read().wrapping_add(off))
+}
+
+/// An object's frame-sync callback.
+#[inline(always)]
+pub fn sync_callback(object: RwObjectHasFrame) -> Field<u32> {
+    Field::at(object.sync().ptr())
 }
 
 /// An object plugin's data: `object + [offset_global]`.
@@ -197,6 +205,15 @@ pub mod llink {
         let n = next.read();
         let p = prev.read();
         words(p8(p)).0.write(n);
+        words(p8(n)).1.write(p);
+    }
+    /// `rwLinkListRemoveLLLink` as the world plugin's inlined copies compile it: both words read again
+    /// before the second store.
+    pub fn remove_reread(l: impl Into<GPtr<u8>>) {
+        let (next, prev) = words(l);
+        let (n, p) = (next.read(), prev.read());
+        words(p8(p)).0.write(n);
+        let (n, p) = (next.read(), prev.read());
         words(p8(n)).1.write(p);
     }
 }

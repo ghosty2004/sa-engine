@@ -15,30 +15,48 @@
 //! (byte offset of the axis: 0, 4, 8), +8 left, +0xC right, +0x10 left value, +0x14 right value.
 
 use sa_core::abi::HookReg;
+use sa_core::field::addr32 as a32;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
+use sa_core::views::{RpMaterial, RwMatrix, RwTexture, RwV3d};
 use sa_core::{hook, orig};
 use sa_math::x87::{Cmp, X87};
 
-use crate::worldplugin::{CAMERA_WORLD_OFFSET, LIGHT_WORLD_OFFSET, WORLDOBJ_MODULE_OFFSET, module};
 use crate::common::{
-    RwError, f32_of, g, p8, plugin_data, rd, rw_error1, rw_error2, rw_error_set, rw_free, rw_malloc,
-    rw_memory_alloc, rw_memory_free, wr, x,
+    RwError, f32_of, llink, p8, rd, rw_error1, rw_error2, rw_error_set, rw_free, rw_malloc, rw_memory_alloc,
+    rw_memory_free, wr, x,
+};
+use crate::views::{
+    RpLight, RpLightTie, RpPlaneSector, RpSector, RpWorld, RpWorldListEntry, RpWorldSector, RwBBox, RwCamera,
+    RwPluginRegistry,
+};
+use crate::worldplugin::{
+    LIGHT_WORLD_OFFSET, SECTOR_REGISTRY, WORLD_REGISTRY, camera_ext, free_ties, object_ext, world_globals,
+    world_obj_globals,
 };
 
-/// WORLDMODULE offset global.
-const WORLD_MODULE: usize = 0xC9254C;
-/// World / sector plugin registries (`sizeOfStruct` at +0).
-const WORLD_REGISTRY: u32 = 0x8D62D0;
-const SECTOR_REGISTRY: u32 = 0x8D736C;
+/// `RwObject` type of a world (rpWORLD).
+const RP_WORLD: u8 = 7;
+/// The world's private flag: allocated in one block with its sectors (rpWORLDSINGLEMALLOC).
+pub(crate) const WORLD_SINGLE_MALLOC: u8 = 0x01;
+/// `RpWorld` flags: build tri-strip meshes (rpWORLDTRISTRIP).
+const WORLD_TRISTRIP: u8 = 0x01;
+/// Where an entry of the world list keeps its link.
+const WORLD_ENTRY_LINK: isize = 8;
 /// `_rpSectorDefaultRenderCallBack`.
 const DEFAULT_SECTOR_RENDER_CB: u32 = 0x74EEC0;
-/// The static empty `RpMeshHeader` `_rpMeshOptimise` returns for a build mesh without triangles.
-const EMPTY_MESH_HEADER: u32 = 0x8D6378;
-/// Tri-strip generator and its data (`RpMeshSetTriStripMethod` state).
-const TRISTRIP_METHOD: usize = 0x8D6388;
-const TRISTRIP_DATA: usize = 0x8D638C;
 /// `_rpTriListMeshGenerate`.
 const TRILIST_GENERATE: u32 = 0x75D530;
+
+sa_core::globals! {
+    list WORLDCREATE_GLOBALS;
+    /// The static empty `RpMeshHeader` `_rpMeshOptimise` returns for a build mesh without triangles
+    pub static EMPTY_MESH_HEADER @ 0x8D6378: [u32; 4] = [0; 4];
+    /// The tri-strip mesh generator (`RpMeshSetTriStripMethod`)
+    pub static TRI_STRIP_METHOD @ 0x8D6388: u32 = 0x7591B0;
+    /// The tri-strip mesh generator's data
+    pub static TRI_STRIP_DATA @ 0x8D638C: u32 = 0;
+}
 
 use crate::bindings::build_mesh_add_triangle;
 use crate::bindings::build_mesh_create;
@@ -64,10 +82,8 @@ orig! {
     fn call_light_sync(f: u32, light: GPtr<u8>) -> GPtr<u8> = cdecl dyn => unported;
 }
 
-use sa_core::field::addr32 as a32;
-
 /// `RwErrorSet({2, _rwerror(code, a)})` (RpWorld's plugin id).
-fn world_error2(code: u32, a: u32) {
+pub(crate) fn world_error2(code: u32, a: u32) {
     let mut e = RwError {
         plugin_id: 2,
         error_code: 0,
@@ -86,11 +102,21 @@ fn world_error1(code: u32) {
     rw_error_set(GPtr::from_raw(&mut e).cast());
 }
 
-/// Copies the three words `src+so..` to `dst+do_`.
-fn copy3(dst: GPtr<u8>, d: isize, src: GPtr<u8>, s: isize) {
-    for k in 0..3isize {
-        wr::<u32>(dst, d + k * 4, rd::<u32>(src, s + k * 4));
-    }
+/// Copies a vector as three dwords.
+fn copy_v3(dst: RwV3d, src: RwV3d) {
+    dst.x().bits().write(src.x().bits().read());
+    dst.y().bits().write(src.y().bits().read());
+    dst.z().bits().write(src.z().bits().read());
+}
+
+/// A plugin registry's object size.
+fn registry_size(registry: &sa_core::mem::Global<[u32; 6]>) -> u32 {
+    registry.place::<RwPluginRegistry>().size_of_struct().read() as u32
+}
+
+/// The world list entry that holds `link`.
+pub(crate) fn world_entry_of_link(link: GPtr<u8>) -> RpWorldListEntry {
+    RpWorldListEntry::from(link.byte_add(-WORLD_ENTRY_LINK))
 }
 
 /// `RpWorldCreate(boundingBox)` (0x74F760): the world (`rwmalloc(registry size, 0x3000B)`; failure
@@ -105,85 +131,93 @@ fn copy3(dst: GPtr<u8>, d: isize, src: GPtr<u8>, s: isize) {
 /// the world's plugin destructors run, the world freed, NULL returned.
 #[hook(addr = 0x74F760, conv = cdecl, name = "RpWorldCreate", expect = "A1 D0 62 8D 00")]
 pub fn rp_world_create(bbox: GPtr<u8>) -> GPtr<u8> {
-    let w = rw_malloc(rd::<u32>(p8(WORLD_REGISTRY), 0), 0x3000B);
+    let w = rw_malloc(registry_size(&WORLD_REGISTRY), 0x3000B);
     if w.is_null() {
-        world_error2(0x8000_0013, rd::<u32>(p8(WORLD_REGISTRY), 0));
+        world_error2(0x8000_0013, registry_size(&WORLD_REGISTRY));
         return GPtr::NULL;
     }
-    wr::<u8>(w, 0, 7);
-    wr::<u8>(w, 1, 0);
-    wr::<u8>(w, 2, 0);
-    wr::<u8>(w, 3, 0);
-    wr::<u32>(w, 4, 0);
-    material_list_initialize(w.byte_add(0x10));
-    wr::<u32>(w, 8, 0);
-    wr::<u32>(w, 0xC, 2);
-    let s = rw_malloc(rd::<u32>(p8(SECTOR_REGISTRY), 0), 0x3000B);
+    let world = RpWorld::from(w);
+    let bbox = RwBBox::from(bbox);
+    let object = world.object();
+    object.kind().write(RP_WORLD);
+    object.sub_type().write(0);
+    object.flags().write(0);
+    object.private_flags().write(0);
+    object.parent().clear();
+    material_list_initialize(world.material_list().ptr());
+    world.flags().write(0);
+    world.render_order().write(2);
+    let s = rw_malloc(registry_size(&SECTOR_REGISTRY), 0x3000B);
     if s.is_null() {
         world_error2(0x8000_0013, 4);
         rw_free(w);
         return GPtr::NULL;
     }
-    let l = s.byte_add(0x38);
-    wr::<u32>(s, 0x3C, a32(l));
-    wr::<u32>(l, 0, a32(l));
-    let l = s.byte_add(0x40);
-    wr::<u32>(s, 0x44, a32(l));
-    wr::<u32>(s, 0, 0xFFFF_FFFF);
-    wr::<u32>(l, 0, a32(l));
-    wr::<u32>(s, 0x34, 0);
-    wr::<u32>(s, 0x78, 0);
-    wr::<u16>(s, 0x82, 0);
-    wr::<u16>(s, 0x84, 0);
-    wr::<u32>(s, 8, 0);
-    wr::<u32>(s, 4, 0);
-    wr::<u32>(s, 0xC, 0);
-    for k in 0..8isize {
-        wr::<u32>(s, 0x10 + k * 4, 0);
+    let sector = RpWorldSector::from(s);
+    let l = sector.coll_atomics_in_world_sector().link();
+    l.prev().set(l);
+    l.next().set(l);
+    let l = sector.lights_in_world_sector().link();
+    l.prev().set(l);
+    sector.kind().write(-1);
+    l.next().set(l);
+    sector.rep_entry().clear();
+    sector.mesh().clear();
+    sector.num_vertices().write(0);
+    sector.num_triangles().write(0);
+    sector.vertices().clear();
+    sector.triangles().clear();
+    sector.normals().clear();
+    for k in 0..8 {
+        sector.tex_coords().at(k).clear();
     }
-    wr::<u32>(s, 0x30, 0);
-    copy3(s, 0x54, bbox, 0xC);
-    copy3(s, 0x48, bbox, 0);
-    copy3(s, 0x6C, bbox, 0xC);
-    wr::<u32>(s, 0x60, rd::<u32>(bbox, 0));
-    wr::<u32>(s, 0x64, rd::<u32>(bbox, 4));
-    wr::<u32>(s, 0x7C, 0);
-    wr::<u32>(s, 0x68, rd::<u32>(bbox, 8));
-    wr::<u32>(w, 0x1C, a32(s));
-    wr::<u32>(w, 0x20, 0);
-    wr::<u32>(w, 0x4C, 0);
-    wr::<u32>(w, 0x48, 0);
-    wr::<u32>(w, 0x44, 0);
-    copy3(w, 0x5C, bbox, 0xC);
-    wr::<u32>(w, 0x50, rd::<u32>(bbox, 0));
-    wr::<u32>(w, 0x54, rd::<u32>(bbox, 4));
-    wr::<u32>(w, 0x24, 0);
-    wr::<u32>(w, 0x58, rd::<u32>(bbox, 8));
-    let l = w.byte_add(0x2C);
-    wr::<u32>(w, 0x30, a32(l));
-    wr::<u32>(w, 0x28, a32(l));
-    wr::<u32>(l, 0, a32(l));
-    let l = w.byte_add(0x34);
-    wr::<u32>(w, 0x38, a32(l));
-    wr::<u32>(l, 0, a32(l));
-    let l = w.byte_add(0x3C);
-    wr::<u32>(l, 0, a32(l));
-    wr::<u32>(w, 0x40, a32(l));
-    wr::<u32>(w, 0x68, DEFAULT_SECTOR_RENDER_CB);
-    wr::<u32>(w, 0x6C, 0);
-    let wsize = rd::<u32>(p8(WORLD_REGISTRY), 0);
-    let link = rw_memory_alloc(p8(rd::<u32>(module(WORLD_MODULE), 0)), 0x40507);
+    sector.pre_lit_lum().clear();
+    copy_v3(sector.bounding_box().inf(), bbox.inf());
+    copy_v3(sector.bounding_box().sup(), bbox.sup());
+    copy_v3(sector.tight_bounding_box().inf(), bbox.inf());
+    let tight_sup = sector.tight_bounding_box().sup();
+    tight_sup.x().bits().write(bbox.sup().x().bits().read());
+    tight_sup.y().bits().write(bbox.sup().y().bits().read());
+    sector.pipeline().clear();
+    tight_sup.z().bits().write(bbox.sup().z().bits().read());
+    world.root_sector().set_raw(s);
+    world.num_tex_coord_sets().write(0);
+    let origin = world.world_origin();
+    origin.z().bits().write(0);
+    origin.y().bits().write(0);
+    origin.x().bits().write(0);
+    copy_v3(world.bounding_box().inf(), bbox.inf());
+    let sup = world.bounding_box().sup();
+    sup.x().bits().write(bbox.sup().x().bits().read());
+    sup.y().bits().write(bbox.sup().y().bits().read());
+    world.num_clumps_in_world().write(0);
+    sup.z().bits().write(bbox.sup().z().bits().read());
+    let l = world.clump_list().link();
+    l.prev().set(l);
+    world.current_clump_link().set(l);
+    l.next().set(l);
+    let l = world.light_list().link();
+    l.prev().set(l);
+    l.next().set(l);
+    let l = world.directional_light_list().link();
+    l.next().set(l);
+    l.prev().set(l);
+    world.render_call_back().write(DEFAULT_SECTOR_RENDER_CB);
+    world.pipeline().clear();
+    let wsize = registry_size(&WORLD_REGISTRY);
+    let link = rw_memory_alloc(world_globals().world_free_list().get().ptr(), 0x40507);
     if !link.is_null() {
-        wr::<u32>(link, 0, a32(w));
-        wr::<u32>(link, 4, wsize);
-        let ll = link.byte_add(8);
-        wr::<u32>(ll, 0, rd::<u32>(module(WORLD_MODULE), 4));
-        wr::<u32>(link, 0xC, a32(module(WORLD_MODULE).byte_add(4)));
-        wr::<u32>(p8(rd::<u32>(module(WORLD_MODULE), 4)), 4, a32(ll));
-        wr::<u32>(module(WORLD_MODULE), 4, a32(ll));
+        let entry = RpWorldListEntry::from(link);
+        entry.world().set(world);
+        entry.size().write(wsize);
+        let ll = entry.link();
+        ll.next().write(world_globals().world_list().link().next().read());
+        ll.prev().set(world_globals().world_list().link());
+        world_globals().world_list().link().next().get().prev().set(ll);
+        world_globals().world_list().link().next().set(ll);
     }
-    plugin_init_object(p8(WORLD_REGISTRY), w);
-    plugin_init_object(p8(SECTOR_REGISTRY), s);
+    plugin_init_object(WORLD_REGISTRY.ptr().cast(), w);
+    plugin_init_object(SECTOR_REGISTRY.ptr().cast(), s);
     if !world_unlock_call(w).is_null() {
         return w;
     }
@@ -196,55 +230,53 @@ pub fn rp_world_create(bbox: GPtr<u8>) -> GPtr<u8> {
 /// array), the material list deinitialised, the sectors deinstanced (flag bit 0 of `world+3`) or destroyed, the
 /// world's plugin destructors run and the world freed.
 fn world_destroy(w: GPtr<u8>) {
-    let head = a32(module(WORLD_MODULE).byte_add(4));
-    let mut e = rd::<u32>(module(WORLD_MODULE), 4);
-    while e != head {
-        let lk = p8(e.wrapping_sub(8));
-        if rd::<u32>(lk, 0) == a32(w) {
-            let (n, p) = (rd::<u32>(lk, 8), rd::<u32>(lk, 0xC));
-            wr::<u32>(p8(p), 0, n);
-            let (n, p) = (rd::<u32>(lk, 8), rd::<u32>(lk, 0xC));
-            wr::<u32>(p8(n), 4, p);
-            rw_memory_free(p8(rd::<u32>(module(WORLD_MODULE), 0)), lk);
+    let head = a32(world_globals().world_list().link().ptr());
+    let mut e = llink::next(world_globals().world_list().link());
+    while a32(e) != head {
+        let entry = world_entry_of_link(e);
+        if entry.world().read() == w {
+            llink::remove_reread(entry.link());
+            rw_memory_free(world_globals().world_free_list().get().ptr(), entry.ptr());
             break;
         }
-        e = rd::<u32>(p8(e), 0);
+        e = llink::next(e);
     }
     // Destroy every leaf's mesh (sector-stack walk).
     let mut stack = [0u32; 64];
     let mut sp: i32 = 0;
-    let mut sec = rd::<u32>(w, 0x1C);
-    if sec != 0 {
+    let world = RpWorld::from(w);
+    let mut sec = world.root_sector().get().ptr();
+    if !sec.is_null() {
         loop {
-            let sc = p8(sec);
-            if rd::<i32>(sc, 0) < 0 {
-                let m = rd::<u32>(sc, 0x78);
-                if m != 0 {
-                    mesh_destroy(p8(m));
-                    wr::<u32>(sc, 0x78, 0);
+            if RpSector::from(sec).kind().read() < 0 {
+                let mesh = RpWorldSector::from(sec).mesh();
+                if let Some(m) = mesh.read() {
+                    mesh_destroy(m.ptr());
+                    mesh.clear();
                 }
-                sec = stack[sp as usize];
+                sec = p8(stack[sp as usize]);
                 sp -= 1;
             } else {
+                let plane = RpPlaneSector::from(sec);
                 sp += 1;
-                stack[sp as usize] = rd::<u32>(sc, 0xC);
-                sec = rd::<u32>(sc, 8);
+                stack[sp as usize] = a32(plane.right_sub_tree().get().ptr());
+                sec = plane.left_sub_tree().get().ptr();
             }
             if sp < 0 {
                 break;
             }
         }
     }
-    material_list_deinitialize(w.byte_add(0x10));
-    let root = rd::<u32>(w, 0x1C);
-    if rd::<u8>(w, 3) & 1 != 0 {
-        if root != 0 {
-            sector_deinstance_all(p8(root));
+    material_list_deinitialize(world.material_list().ptr());
+    let root = world.root_sector().read();
+    if world.object().private_flags().read() & WORLD_SINGLE_MALLOC != 0 {
+        if let Some(root) = root {
+            sector_deinstance_all(root.ptr());
         }
-    } else if root != 0 {
-        sector_destroy_recurse(p8(root));
+    } else if let Some(root) = root {
+        sector_destroy_recurse(root.ptr());
     }
-    plugin_deinit_object(p8(WORLD_REGISTRY), w);
+    plugin_deinit_object(WORLD_REGISTRY.ptr().cast(), w);
     rw_free(w);
 }
 
@@ -289,22 +321,24 @@ fn find_or_add(arr: GPtr<u8>, count: &mut u32, v: u32) -> u32 {
 /// build mesh and returns NULL). Returns the world.
 #[hook(addr = 0x74F210, conv = cdecl, name = "RpWorldUnlock", expect = "81 EC 30 01 00 00")]
 pub fn rp_world_unlock(w: GPtr<u8>) -> GPtr<u8> {
-    let mut sec = rd::<u32>(w, 0x1C);
-    if sec == 0 {
+    let world = RpWorld::from(w);
+    let mut sec = world.root_sector().get().ptr();
+    if sec.is_null() {
         return GPtr::NULL;
     }
     let mut stack = [0u32; 64];
     let mut sp: i32 = 0;
     loop {
-        let s = p8(sec);
-        if rd::<i32>(s, 0) < 0 {
-            let window = p8(rd::<u32>(w, 0x10).wrapping_add(u32::from(rd::<u16>(s, 0x80)) * 4));
-            if rd::<u32>(s, 0x78) == 0 {
-                let bm = build_mesh_create(u32::from(rd::<u16>(s, 0x84)));
+        if RpSector::from(sec).kind().read() < 0 {
+            let s = RpWorldSector::from(sec);
+            let materials = a32(world.material_list().materials().read());
+            let window = p8(materials.wrapping_add(u32::from(s.material_list_window_base().read()) * 4));
+            if !s.mesh().is_some() {
+                let bm = build_mesh_create(u32::from(s.num_triangles().read()));
                 if bm.is_null() {
                     return GPtr::NULL;
                 }
-                let nmat = rd::<u32>(w, 0x14);
+                let nmat = world.material_list().num_materials().read() as u32;
                 if nmat != 0 {
                     let size = nmat.wrapping_mul(4);
                     let tex_arr = rw_malloc(size, 0x10006);
@@ -312,29 +346,30 @@ pub fn rp_world_unlock(w: GPtr<u8>) -> GPtr<u8> {
                     let pipe_arr = rw_malloc(size, 0x10507);
                     let (mut ntex, mut nras, mut npipe) = (0u32, 0u32, 0u32);
                     let mut i: i32 = 0;
-                    if rd::<u16>(s, 0x84) > 0 {
+                    if s.num_triangles().read() > 0 {
                         loop {
-                            let tri = p8(rd::<u32>(s, 4).wrapping_add((i as u32).wrapping_mul(8)));
-                            let mi = rd::<u16>(tri, 6);
-                            let mat = p8(rd::<u32>(window, (mi as isize) * 4));
-                            let tex = rd::<u32>(mat, 0);
+                            let tri = s.triangles().get().offset(i as isize);
+                            let mi = tri.material_index().read();
+                            let mat = RpMaterial::from(p8(rd::<u32>(window, (mi as isize) * 4)));
+                            let tex = a32(mat.texture().read().into());
                             let ti = find_or_add(tex_arr, &mut ntex, tex);
-                            let ras = if tex != 0 { rd::<u32>(p8(tex), 0) } else { 0 };
+                            let ras = if tex != 0 { a32(RwTexture::from(p8(tex)).raster().read().into()) } else { 0 };
                             let ri = find_or_add(ras_arr, &mut nras, ras);
-                            let pi = find_or_add(pipe_arr, &mut npipe, rd::<u32>(mat, 8));
+                            let pi = find_or_add(pipe_arr, &mut npipe, a32(mat.pipeline().read()));
+                            let v = tri.vert_index();
                             build_mesh_add_triangle(
                                 bm,
-                                mat,
-                                u32::from(rd::<u16>(tri, 0)),
-                                u32::from(rd::<u16>(tri, 2)),
-                                u32::from(rd::<u16>(tri, 4)),
-                                u32::from(rd::<u16>(tri, 6)),
+                                mat.ptr(),
+                                u32::from(v.at(0).read()),
+                                u32::from(v.at(1).read()),
+                                u32::from(v.at(2).read()),
+                                u32::from(tri.material_index().read()),
                                 ti,
                                 ri,
                                 pi,
                             );
                             i += 1;
-                            if i >= i32::from(rd::<u16>(s, 0x84)) {
+                            if i >= i32::from(s.num_triangles().read()) {
                                 break;
                             }
                         }
@@ -343,20 +378,22 @@ pub fn rp_world_unlock(w: GPtr<u8>) -> GPtr<u8> {
                     rw_free(ras_arr);
                     rw_free(pipe_arr);
                 }
-                let flags = if rd::<u8>(w, 8) & 1 != 0 { 1 } else { 0 };
+                let tri_strip = Field::<u8>::at(world.flags().ptr()).read() & WORLD_TRISTRIP != 0;
+                let flags = if tri_strip { 1 } else { 0 };
                 let m = mesh_optimise_call(bm, flags);
                 if m.is_null() {
                     build_mesh_destroy(bm);
                     return GPtr::NULL;
                 }
-                wr::<u32>(s, 0x78, a32(m));
+                s.mesh().set_raw(m);
             }
-            sec = stack[sp as usize];
+            sec = p8(stack[sp as usize]);
             sp -= 1;
         } else {
+            let plane = RpPlaneSector::from(sec);
             sp += 1;
-            stack[sp as usize] = rd::<u32>(s, 0xC);
-            sec = rd::<u32>(s, 8);
+            stack[sp as usize] = a32(plane.right_sub_tree().get().ptr());
+            sec = plane.left_sub_tree().get().ptr();
         }
         if sp < 0 {
             break;
@@ -377,10 +414,10 @@ pub fn rp_mesh_optimise(bm: GPtr<u8>, flags: u32) -> GPtr<u8> {
     }
     if rd::<u32>(bm, 4) == 0 {
         build_mesh_destroy(bm);
-        return p8(EMPTY_MESH_HEADER);
+        return EMPTY_MESH_HEADER.ptr().cast();
     }
     let (f, data) = if flags & 1 != 0 {
-        (g::<u32>(TRISTRIP_METHOD).read(), g::<u32>(TRISTRIP_DATA).read())
+        (TRI_STRIP_METHOD.get(), TRI_STRIP_DATA.get())
     } else {
         (TRILIST_GENERATE, 0)
     };
@@ -396,12 +433,12 @@ pub fn rp_mesh_optimise(bm: GPtr<u8>, flags: u32) -> GPtr<u8> {
 /// frame, then stores the world in the camera's world extension (+0xC). Returns `world`.
 #[hook(addr = 0x750F20, conv = cdecl, name = "RpWorldAddCamera", expect = "8B 44 24 08 8B 0D A4 25 C9 00")]
 pub fn rp_world_add_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
-    let c = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    let f = rd::<u32>(camera, 4);
-    if f != 0 {
-        frame_update_objects(p8(f));
+    let c = camera_ext(camera);
+    let frame = RwCamera::from(camera).object().object().parent().read();
+    if !frame.is_null() {
+        frame_update_objects(frame);
     }
-    wr::<u32>(c, 0xC, a32(world));
+    c.world().set_raw(world);
     world
 }
 
@@ -410,12 +447,12 @@ pub fn rp_world_add_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
 /// else NULL.
 #[hook(addr = 0x750F50, conv = cdecl, name = "RpWorldRemoveCamera", expect = "8B 44 24 08 8B 0D A4 25 C9 00")]
 pub fn rp_world_remove_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
-    let c = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    if rd::<u32>(c, 0xC) == 0 {
+    let c = camera_ext(camera);
+    if !c.world().is_some() {
         return GPtr::NULL;
     }
-    wr::<u32>(c, 0xC, 0);
-    wr::<u32>(c, 8, 0);
+    c.world().clear();
+    c.count().write(0);
     world
 }
 
@@ -431,23 +468,27 @@ pub fn rp_world_remove_camera(world: GPtr<u8>, camera: GPtr<u8>) -> GPtr<u8> {
 /// Returns the light.
 #[hook(addr = 0x750AC0, conv = cdecl, name = "_rpWorldObjLightSync", expect = "A1 B0 25 C9 00")]
 pub fn rp_world_obj_light_sync(light: GPtr<u8>) -> GPtr<u8> {
-    let e = plugin_data(light, &LIGHT_WORLD_OFFSET);
-    if call_light_sync(rd::<u32>(e, 4), light).is_null() {
+    let e = object_ext(light, &LIGHT_WORLD_OFFSET);
+    if call_light_sync(e.saved_sync().read(), light).is_null() {
         world_error1(0x8000_0016);
         return light;
     }
-    if rd::<u8>(light, 1) < 0x80 {
+    let l = RpLight::from(light);
+    if l.object().object().sub_type().read() < 0x80 {
         return light;
     }
-    let world = rd::<u32>(e, 0);
-    let frame = rd::<u32>(light, 4);
-    if world == 0 || frame == 0 {
+    let world = e.world().read();
+    let frame = l.object().object().parent().read();
+    let Some(world) = world else {
+        return light;
+    };
+    if frame.is_null() {
         return light;
     }
-    let radius = rd::<f32>(light, 0x14);
-    crate::worldplugin::free_ties(light, 0x2C, 4, false);
-    let pos = frame_get_ltm(p8(frame)).byte_add(0x30);
-    let (px, py, pz) = (rd::<f32>(pos, 0), rd::<f32>(pos, 4), rd::<f32>(pos, 8));
+    let radius = l.radius().read();
+    free_ties(l.world_sectors_in_light(), true);
+    let pos = RwMatrix::from(frame_get_ltm(frame)).pos();
+    let (px, py, pz) = (pos.x().read(), pos.y().read(), pos.z().read());
     // sup at [0..3), inf at [3..6) (the original's locals +0x14.. and +0x20..)
     let b = [
         f32_of(x(px).fadd_m(radius)),
@@ -459,43 +500,39 @@ pub fn rp_world_obj_light_sync(light: GPtr<u8>) -> GPtr<u8> {
     ];
     let sup = |ty: u32| b[(ty / 4) as usize];
     let inf = |ty: u32| b[3 + (ty / 4) as usize];
-    let ties_head = light.byte_add(0x2C);
+    let ties_head = l.world_sectors_in_light().link();
     let mut stack = [0u32; 64];
     let mut sp: i32 = 0;
-    let mut sec = p8(rd::<u32>(p8(world), 0x1C));
+    let mut sec = world.root_sector().get().ptr();
     loop {
-        let ty = rd::<i32>(sec, 0);
+        let ty = RpSector::from(sec).kind().read();
         if ty < 0 {
-            let tie = rw_memory_alloc(p8(rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 4)), 0x30507);
-            wr::<u32>(tie, 0x14, a32(sec));
-            wr::<u32>(tie, 8, a32(light));
-            let head = sec.byte_add(0x40);
-            wr::<u32>(tie, 4, a32(head));
-            wr::<u32>(tie, 0, rd::<u32>(head, 0));
-            wr::<u32>(p8(rd::<u32>(head, 0)), 4, a32(tie));
-            wr::<u32>(head, 0, a32(tie));
-            let tl = tie.byte_add(0xC);
-            wr::<u32>(tie, 0x10, a32(ties_head));
-            wr::<u32>(tl, 0, rd::<u32>(ties_head, 0));
-            wr::<u32>(p8(rd::<u32>(ties_head, 0)), 4, a32(tl));
-            wr::<u32>(ties_head, 0, a32(tl));
+            let free_list = world_obj_globals().light_tie_free_list().get();
+            let tie = RpLightTie::from(rw_memory_alloc(free_list.ptr(), 0x30507));
+            tie.sect().set_raw(sec);
+            tie.light().set(l);
+            llink::add_head_prev_first(
+                RpWorldSector::from(sec).lights_in_world_sector().link(),
+                tie.light_in_world_sector(),
+            );
+            llink::add_head_prev_first(ties_head, tie.world_sector_in_light());
             sec = p8(stack[sp as usize]);
             sp -= 1;
         } else {
             let t = ty as u32;
-            let lv = rd::<f32>(sec, 0x10);
-            let rv = rd::<f32>(sec, 0x14);
+            let plane = RpPlaneSector::from(sec);
+            let lv = plane.left_value().read();
+            let rv = plane.right_value().read();
             // fcomp inf, left; test ah, 5; jp -> not (inf < left)
             if X87::from_f32(inf(t)).fcom(X87::from_f32(lv)) == Cmp::Less {
-                let node = sec;
-                sec = p8(rd::<u32>(node, 8));
+                sec = plane.left_sub_tree().get().ptr();
                 // fcomp sup, right; and 0x4100; jne -> sup <= right or unordered
                 if X87::from_f32(sup(t)).fcom(X87::from_f32(rv)) == Cmp::Greater {
                     sp += 1;
-                    stack[sp as usize] = rd::<u32>(node, 0xC);
+                    stack[sp as usize] = a32(plane.right_sub_tree().get().ptr());
                 }
             } else if X87::from_f32(sup(t)).fcom(X87::from_f32(rv)) == Cmp::Greater {
-                sec = p8(rd::<u32>(sec, 0xC));
+                sec = plane.right_sub_tree().get().ptr();
             } else {
                 sec = p8(stack[sp as usize]);
                 sp -= 1;
@@ -520,4 +557,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = WORLDCREATE_GLOBALS;

@@ -8,7 +8,7 @@ use sa_core::views::{RpAtomic, RpGeometry, RpInterpolator, RpMorphTarget, RwMatr
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, plugin_data, rw_memory_alloc, rw_memory_free, x};
+use crate::common::{f32_of, plugin_data, rw_memory_alloc, rw_memory_free, sync_callback, x};
 use crate::engine::pipe_globals;
 use crate::views::RpWorldObjExt;
 use crate::worldplugin::ATOMIC_WORLD_OFFSET;
@@ -22,7 +22,7 @@ const INTERPOLATOR_DIRTY_SPHERE: i32 = 0x02;
 const RP_ATOMIC: u8 = 1;
 /// `RpAtomic` flags (rpATOMICCOLLISIONTEST, rpATOMICRENDER).
 const ATOMIC_COLLISION_TEST: u8 = 0x01;
-const ATOMIC_RENDER: u8 = 0x04;
+pub(crate) const ATOMIC_RENDER: u8 = 0x04;
 /// `RpAtomicSetGeometry` flags: keep the bounding sphere (rpATOMICSAMEBOUNDINGSPHERE).
 const SAME_BOUNDING_SPHERE: u32 = 0x01;
 /// `RwMatrix` flags: rwMATRIXTYPEORTHONORMAL.
@@ -271,7 +271,7 @@ pub fn create() -> GPtr<u8> {
     object.object().kind().write(RP_ATOMIC);
     object.object().sub_type().write(0);
     object.object().parent().clear();
-    object.sync().ptr().cast::<u32>().write(DEFAULT_SYNC_CB);
+    sync_callback(object).write(DEFAULT_SYNC_CB);
     atomic.rep_entry().clear();
     object.object().flags().write(ATOMIC_COLLISION_TEST | ATOMIC_RENDER);
     private_flags(atomic).write(WORLD_BOUND_DIRTY);

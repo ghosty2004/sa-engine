@@ -11,12 +11,12 @@ sa_core::view!(pub struct RwGlobals, size 0x158);
 
 impl RwGlobals {
     #[inline(always)]
-    pub fn cur_camera(self) -> Field<GPtr<u8>> {
+    pub fn cur_camera(self) -> Field<Option<RwCamera>> {
         self.field(0x0)
     }
 
     #[inline(always)]
-    pub fn cur_world(self) -> Field<GPtr<u8>> {
+    pub fn cur_world(self) -> Field<Option<RpWorld>> {
         self.field(0x4)
     }
 
@@ -28,6 +28,11 @@ impl RwGlobals {
     #[inline(always)]
     pub fn light_frame(self) -> Field<u16> {
         self.field(0xa)
+    }
+
+    #[inline(always)]
+    pub fn std_func(self) -> Array<Field<u32>, 29> {
+        self.field(0x48)
     }
 
     #[inline(always)]
@@ -303,12 +308,12 @@ impl RwCamera {
     }
 
     #[inline(always)]
-    pub fn begin_update(self) -> Field<[u8; 4]> {
+    pub fn begin_update(self) -> Field<u32> {
         self.field(0x18)
     }
 
     #[inline(always)]
-    pub fn end_update(self) -> Field<[u8; 4]> {
+    pub fn end_update(self) -> Field<u32> {
         self.field(0x1c)
     }
 
@@ -573,7 +578,7 @@ impl RpWorld {
     }
 
     #[inline(always)]
-    pub fn render_order(self) -> Field<[u8; 4]> {
+    pub fn render_order(self) -> Field<u32> {
         self.field(0xc)
     }
 
@@ -628,7 +633,7 @@ impl RpWorld {
     }
 
     #[inline(always)]
-    pub fn render_call_back(self) -> Field<[u8; 4]> {
+    pub fn render_call_back(self) -> Field<u32> {
         self.field(0x68)
     }
 
@@ -933,6 +938,92 @@ impl RpGeometryList {
 
     #[inline(always)]
     pub fn num_geoms(self) -> Field<i32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RpWorldGlobals, size 0xc);
+
+impl RpWorldGlobals {
+    #[inline(always)]
+    pub fn world_free_list(self) -> Field<Option<RwFreeList>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn world_list(self) -> RwLinkList {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RpWorldListEntry, size 0x10);
+
+impl RpWorldListEntry {
+    #[inline(always)]
+    pub fn world(self) -> Field<Option<RpWorld>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn link(self) -> RwLlLink {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RpCameraWorldExt, size 0x1c);
+
+impl RpCameraWorldExt {
+    #[inline(always)]
+    pub fn sectors(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn capacity(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn count(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn world(self) -> Field<Option<RpWorld>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn saved_begin_update(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn saved_end_update(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn saved_sync(self) -> Field<u32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RpClumpWorldExt, size 0x8);
+
+impl RpClumpWorldExt {
+    #[inline(always)]
+    pub fn world(self) -> Field<Option<RpWorld>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn clump_world(self) -> Field<Option<RpWorld>> {
         self.field(0x4)
     }
 }

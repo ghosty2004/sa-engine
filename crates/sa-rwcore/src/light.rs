@@ -14,7 +14,7 @@ use sa_math::x87::X87;
 
 use crate::common::{
     RwError, f32_of, llink, module, plugin_data, rw_error_set, rw_error1, rw_globals, rw_memory_alloc,
-    rw_memory_free, x,
+    rw_memory_free, sync_callback, x,
 };
 use crate::stream::rw_free_list_create_and_preallocate;
 use crate::views::{
@@ -271,7 +271,7 @@ pub fn rp_light_create(ty: u32) -> GPtr<u8> {
     }
     object.flags().write(0);
     object.parent().clear();
-    light.object().sync().ptr().cast::<u32>().write(DEFAULT_SYNC);
+    sync_callback(light.object()).write(DEFAULT_SYNC);
     light.radius().write(0.0);
     light.minus_cos_angle().write(0.0);
     object.private_flags().write(LIGHT_GREY);

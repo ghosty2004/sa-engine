@@ -205,3 +205,7 @@ RpWorldSector,type,kind,,,"the leaf marker (< 0) the BSP walk of _rpWorldObjAtom
 RpWorld,matList,material_list,,,"the world's material list (rpworld.h, as RpGeometry's)"
 RpWorldSector,matListWindowBase,material_list_window_base,,,"the sector's first index into the world's material list (rpworld.h)"
 RpTie,apAtom,atomic,,,"the tied atomic; _rpWorldObjAtomicSync 0x7507E0 stores it at +8"
+RwCamera,beginUpdate,,type,u32,"the world-object camera constructor 0x7503E0 saves the function pointer at +0x18 and stores 0x750430 there"
+RwCamera,endUpdate,,type,u32,"the world-object camera constructor 0x7503E0 saves the function pointer at +0x1C and stores 0x750460 there"
+RpWorld,renderOrder,,type,u32,"_rpWorldObjCameraSync 0x750480 compares the dword at +0xC with 1 and 2; RpWorldCreate 0x74F760 stores 2"
+RpWorld,renderCallBack,,type,u32,"RpWorldSectorRender 0x761C50 jumps through the dword at +0x68; RpWorldCreate 0x74F760 stores 0x74EEC0"

@@ -7,11 +7,17 @@
 //! copy, the MatFX bumped-texture check) and `_rwMatrixIdentityError`. Ported from the 1.0 US bytes (RenderWare is
 //! not reversed in gta-reversed).
 
-use sa_core::view::View;
 use sa_core::abi::{HookReg, NativeReg};
+use sa_core::field::addr32 as a32;
 use sa_core::mem::GPtr;
+use sa_core::view::{Field, View};
+use sa_core::views::{RpClump, RwFrame, RwLlLink};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
+
+use crate::views::{RpPlaneSector, RpSector, RpTie, RpWorld, RpWorldSector};
+use crate::worldcreate::{WORLD_SINGLE_MALLOC, world_entry_of_link};
+use crate::worldplugin::{SECTOR_REGISTRY, camera_ext, clump_ext, world_globals, world_obj_globals};
 
 use crate::bindings::{
     clump_for_all_cameras, free_list_destroy, mesh_destroy, plugin_deinit_object, resources_free_res_entry,
@@ -19,7 +25,7 @@ use crate::bindings::{
     atomic_set_default_pipeline,
 };
 use sa_core::bindings::rw_stream_write;
-use crate::common::{g, p8, rd, rw_error2, rw_free, rw_globals, rw_malloc, rw_memory_free, rw_realloc, wr};
+use crate::common::{g, llink, p8, rd, rw_error2, rw_free, rw_globals, rw_malloc, rw_memory_free, rw_realloc, wr};
 use sa_core::bindings::{material_list_deinitialize, rw_error_set, rw_matrix_rotate, rw_matrix_translate, rx_pipeline_destroy};
 
 orig! {
@@ -47,9 +53,11 @@ orig! {
     fn matfx_build_bumped_texture(base: GPtr<u8>, bump: GPtr<u8>) -> GPtr<u8> = cdecl 0x810830 => crate::image2::matfx_bump_map_create_raster;
 }
 
-/// The `RpWorldSector` plugin registry (0x8D736C) and the `RpGeometry` one (0x8D628C).
-const SECTOR_REGISTRY: usize = 0x8D_736C;
+/// The `RpGeometry` plugin registry (0x8D628C).
 const GEOMETRY_REGISTRY: usize = 0x8D_628C;
+/// A sector's `kind`: an empty sector, a world sector (leaf).
+const SECTOR_EMPTY: i32 = -2;
+const SECTOR_LEAF: i32 = -1;
 /// The empty string `""` (0x884F6A).
 const EMPTY_STRING: u32 = 0x88_4F6A;
 /// The UV-animation material plugin offset (0xC9B8D0).
@@ -65,20 +73,25 @@ fn off(a: usize) -> isize {
 /// The sector teardown both recursions share for a leaf (type -1): the resource entry (+0x34) freed, the light ties
 /// (ring +0x38) and the object ties (ring +0x40) destroyed, the plugin data deinitialised.
 fn sector_leaf_untie(s: GPtr<u8>) {
-    let res: GPtr<u8> = rd(s, 0x34);
+    let sector = RpWorldSector::from(s);
+    let res = sector.rep_entry().read();
     if !res.is_null() {
         resources_free_res_entry(res);
     }
-    for (head_off, f) in [(0x38isize, sector_light_tie_destroy as fn(GPtr<u8>) -> u32), (0x40, sector_tie_destroy)] {
-        let head = s.byte_add(head_off);
-        let mut n: GPtr<u8> = rd(head, 0);
+    let lists = [
+        (sector.coll_atomics_in_world_sector(), sector_light_tie_destroy as fn(GPtr<u8>) -> u32),
+        (sector.lights_in_world_sector(), sector_tie_destroy),
+    ];
+    for (list, f) in lists {
+        let head = list.link().ptr();
+        let mut n = list.link().next().get().ptr();
         while n != head {
-            let next: GPtr<u8> = rd(n, 0);
+            let next = RwLlLink::from(n).next().get().ptr();
             f(n);
             n = next;
         }
     }
-    plugin_deinit_object(p8(SECTOR_REGISTRY as u32), s);
+    plugin_deinit_object(SECTOR_REGISTRY.ptr().cast(), s);
 }
 
 /// `_rpWorldSectorDeinstanceAll(RpSector*)` (0x74ECA0): walks the sector tree (type +0: -2 empty, -1 a world sector,
@@ -89,24 +102,24 @@ fn sector_leaf_untie(s: GPtr<u8>) {
 pub fn rp_world_sector_deinstance_all(sector: GPtr<u8>) {
     let mut s = sector;
     loop {
-        let t: i32 = rd(s, 0);
-        if t == -2 {
+        let t = RpSector::from(s).kind().read();
+        if t == SECTOR_EMPTY {
             return;
         }
-        if t == -1 {
+        if t == SECTOR_LEAF {
             sector_leaf_untie(s);
-            let mesh: GPtr<u8> = rd(s, 0x78);
-            if !mesh.is_null() {
-                mesh_destroy(mesh);
-                wr::<u32>(s, 0x78, 0);
+            let mesh = RpWorldSector::from(s).mesh();
+            if let Some(m) = mesh.read() {
+                mesh_destroy(m.ptr());
+                mesh.clear();
             }
             return;
         }
-        let left: GPtr<u8> = rd(s, 8);
-        if !left.is_null() {
-            rp_world_sector_deinstance_all_call(left);
+        let plane = RpPlaneSector::from(s);
+        if let Some(left) = plane.left_sub_tree().read() {
+            rp_world_sector_deinstance_all_call(left.ptr());
         }
-        s = rd(s, 0xC);
+        s = plane.right_sub_tree().get().ptr();
         if s.is_null() {
             return;
         }
@@ -122,22 +135,22 @@ use crate::worldcreate::{sector_deinstance_all as rp_world_sector_deinstance_all
 #[hook(addr = 0x74ED50, conv = cdecl, name = "_rpWorldSectorDestroyRecurse", expect = "55 56 8B 74 24 0C",
        route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_destroy_recurse(s: GPtr<u8>) {
-    let t: i32 = rd(s, 0);
-    if t == -2 {
+    let t = RpSector::from(s).kind().read();
+    if t == SECTOR_EMPTY {
         rw_free(s);
         return;
     }
-    if t != -1 {
-        let left: GPtr<u8> = rd(s, 8);
-        if !left.is_null() {
-            rp_world_sector_destroy_recurse_call(left);
+    if t != SECTOR_LEAF {
+        let plane = RpPlaneSector::from(s);
+        if let Some(left) = plane.left_sub_tree().read() {
+            rp_world_sector_destroy_recurse_call(left.ptr());
         }
-        let right: GPtr<u8> = rd(s, 0xC);
-        wr::<u32>(s, 8, 0);
-        if !right.is_null() {
-            rp_world_sector_destroy_recurse_call(right);
+        let right = plane.right_sub_tree().read();
+        plane.left_sub_tree().clear();
+        if let Some(right) = right {
+            rp_world_sector_destroy_recurse_call(right.ptr());
         }
-        wr::<u32>(s, 0xC, 0);
+        plane.right_sub_tree().clear();
         rw_free(s);
         return;
     }
@@ -149,10 +162,10 @@ pub fn rp_world_sector_destroy_recurse(s: GPtr<u8>) {
             wr::<u32>(s, o, 0);
         }
     }
-    let mesh: GPtr<u8> = rd(s, 0x78);
-    if !mesh.is_null() {
-        mesh_destroy(mesh);
-        wr::<u32>(s, 0x78, 0);
+    let mesh = RpWorldSector::from(s).mesh();
+    if let Some(m) = mesh.read() {
+        mesh_destroy(m.ptr());
+        mesh.clear();
     }
     rw_free(s);
 }
@@ -165,38 +178,39 @@ pub fn rp_world_sector_destroy_recurse(s: GPtr<u8>) {
 #[hook(addr = 0x74F4E0, conv = cdecl, name = "RpWorldSectorGetWorld", expect = "A1 24 7B C9 00",
        route = "L2", hazards = "none")]
 pub fn rp_world_sector_get_world(sector: GPtr<u8>) -> GPtr<u8> {
-    let head = rw_globals().ptr().byte_add(off(0xC9_254C) + 4);
+    let head = world_globals().world_list().link().ptr();
     let target = sector.addr() as u32;
     let mut stack = [0u32; 64];
-    let mut n: GPtr<u8> = rd(head, 0);
+    let mut n = RwLlLink::from(head).next().get().ptr();
     while n != head {
-        let world: u32 = rd(n, -8);
-        if rd::<u8>(p8(world), 3) & 1 != 0 {
-            if target >= world && target < world.wrapping_add(rd::<u32>(n, -4)) {
+        let entry = world_entry_of_link(n);
+        let world = a32(entry.world().get().ptr());
+        if RpWorld::from(p8(world)).object().private_flags().read() & WORLD_SINGLE_MALLOC != 0 {
+            if target >= world && target < world.wrapping_add(entry.size().read()) {
                 return p8(world);
             }
         } else {
-            let mut e: u32 = rd(p8(world), 0x1C);
+            let mut e = a32(RpWorld::from(p8(world)).root_sector().get().ptr());
             let mut i = 0i32;
             loop {
-                if rd::<i32>(p8(e), 0) < 0 {
+                if RpSector::from(p8(e)).kind().read() < 0 {
                     if target == e {
-                        return p8(rd(n, -8));
+                        return entry.world().get().ptr();
                     }
                     e = stack[(i & 63) as usize];
                     i -= 1;
                 } else {
-                    let node = e;
-                    e = rd(p8(node), 8);
+                    let node = RpPlaneSector::from(p8(e));
+                    e = a32(node.left_sub_tree().get().ptr());
                     i += 1;
-                    stack[(i & 63) as usize] = rd(p8(node), 0xC);
+                    stack[(i & 63) as usize] = a32(node.right_sub_tree().get().ptr());
                 }
                 if i < 0 {
                     break;
                 }
             }
         }
-        n = rd(n, 0);
+        n = RwLlLink::from(n).next().get().ptr();
     }
     GPtr::NULL
 }
@@ -206,11 +220,11 @@ pub fn rp_world_sector_get_world(sector: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x751660, conv = cdecl, name = "RwCameraForAllSectorsInFrustum", expect = "A1 A4 25 C9 00",
        route = "L2", hazards = "none")]
 pub fn rw_camera_for_all_sectors_in_frustum(camera: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    let ext = camera.byte_add(off(0xC9_25A4));
-    let mut p: GPtr<u8> = rd(ext, 0);
-    let mut n: u32 = rd(ext, 8);
+    let ext = camera_ext(camera);
+    let mut p = ext.sectors().read();
+    let mut n = ext.count().read();
     while n != 0 {
-        if call_cb2(cb, rd(p, 0), data) == 0 {
+        if call_cb2(cb, Field::<u32>::at(p).read(), data) == 0 {
             return camera;
         }
         p = p.byte_add(4);
@@ -230,25 +244,28 @@ use crate::clumpstream::clump_for_all_lights;
 #[hook(addr = 0x751300, conv = cdecl, name = "RpWorldAddClump", expect = "A1 AC 25 C9 00",
        route = "L2", hazards = "heap-writes")]
 pub fn rp_world_add_clump(world: GPtr<u8>, clump: GPtr<u8>) -> GPtr<u8> {
-    let ext = clump.byte_add(off(0xC9_25AC));
-    let frame: GPtr<u8> = rd(clump, 4);
-    let old: u32 = rd(world, 0x2C);
-    let link = clump.byte_add(0x20);
-    wr::<u32>(clump, 0x24, world.byte_add(0x2C).addr() as u32);
-    wr::<u32>(link, 0, old);
-    wr::<u32>(p8(rd(world, 0x2C)), 4, link.addr() as u32);
-    wr::<u32>(world, 0x2C, link.addr() as u32);
-    wr::<i32>(world, 0x24, rd::<i32>(world, 0x24).wrapping_add(1));
-    wr::<u32>(ext, 0, world.addr() as u32);
+    let ext = clump_ext(clump);
+    let c = RpClump::from(clump);
+    let w = RpWorld::from(world);
+    let frame = c.object().parent().read();
+    let head = w.clump_list().link();
+    let old = head.next().read();
+    let link = c.in_world_link();
+    link.prev().set(head);
+    link.next().write(old);
+    head.next().get().prev().set(link);
+    head.next().set(link);
+    w.num_clumps_in_world().update(|n| n.wrapping_add(1));
+    ext.world().set(w);
     let w = world.addr() as u32;
     rp_clump_for_all_atomics(clump, 0x75_1390, w);
     clump_for_all_lights(clump, 0x75_13D0, w);
     clump_for_all_cameras(clump, 0x75_1420, w);
     if !frame.is_null() {
-        matrix_optimize(frame.byte_add(0x10), GPtr::NULL);
+        matrix_optimize(RwFrame::from(frame).modelling().ptr(), GPtr::NULL);
         rw_frame_update_objects(frame);
     }
-    wr::<u32>(ext, 4, rd(rw_globals().ptr(), off(0xC9_259C) + 8));
+    ext.clump_world().write(world_obj_globals().clump_world().read());
     world
 }
 
@@ -893,12 +910,11 @@ pub fn rw_matrix_identity_error(m: GPtr<u8>) -> X87 {
 // ---------------------------------------------------------------------------------------------------------------
 // Sector ties, dictionaries (batch frontier2-b4)
 
-/// Unlinks a world-sector tie from both of its rings (object ring at +0 / +4, sector ring at +0xC / +0x10).
+/// Unlinks a world-sector tie from both of its rings (the object's, then the sector's).
 fn tie_unlink(tie: GPtr<u8>) {
-    wr::<u32>(p8(rd(tie, 0x10)), 0, rd(tie, 0xC));
-    wr::<u32>(p8(rd(tie, 0xC)), 4, rd(tie, 0x10));
-    wr::<u32>(p8(rd(tie, 4)), 0, rd(tie, 0));
-    wr::<u32>(p8(rd(tie, 0)), 4, rd(tie, 4));
+    let tie = RpTie::from(tie);
+    llink::remove_reread(tie.world_sector_in_atomic());
+    llink::remove_reread(tie.atomic_in_world_sector());
 }
 
 /// `_rpWorldSectorTieDestroy(RpTie*)` (0x74FFA0): the tie unlinked from both rings and given back to the world
@@ -907,7 +923,7 @@ fn tie_unlink(tie: GPtr<u8>) {
        route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_tie_destroy(tie: GPtr<u8>) -> u32 {
     tie_unlink(tie);
-    rw_memory_free(rd(rw_globals().ptr(), off(0xC9_259C) + 4), tie);
+    rw_memory_free(world_obj_globals().light_tie_free_list().get().ptr(), tie);
     1
 }
 
@@ -916,9 +932,10 @@ pub fn rp_world_sector_tie_destroy(tie: GPtr<u8>) -> u32 {
 #[hook(addr = 0x74FFF0, conv = cdecl, name = "_rpWorldSectorLightTieDestroy", expect = "8B 44 24 04 8B 48 08",
        route = "L2", hazards = "heap-writes")]
 pub fn rp_world_sector_light_tie_destroy(tie: GPtr<u8>) -> u32 {
-    if rd::<u32>(tie, 8) != 0 && rd::<u32>(tie, 0x14) != 0 {
+    let t = RpTie::from(tie);
+    if t.atomic().is_some() && t.world_sector().is_some() {
         tie_unlink(tie);
-        rw_memory_free(rd(rw_globals().ptr(), off(0xC9_259C)), tie);
+        rw_memory_free(world_obj_globals().atomic_tie_free_list().get().ptr(), tie);
     }
     1
 }

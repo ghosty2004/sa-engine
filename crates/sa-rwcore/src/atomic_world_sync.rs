@@ -21,10 +21,10 @@ orig! {
 }
 
 /// Where a tie's `worldSectorInAtomic` link sits in it.
-const TIE_ATOMIC_LINK: isize = 0xC;
+pub(crate) const TIE_ATOMIC_LINK: isize = 0xC;
 
 /// The tie that holds `link` as its `worldSectorInAtomic` link.
-fn tie_of_atomic_link(link: GPtr<u8>) -> RpTie {
+pub(crate) fn tie_of_atomic_link(link: GPtr<u8>) -> RpTie {
     RpTie::from(link.byte_add(-TIE_ATOMIC_LINK))
 }
 

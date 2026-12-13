@@ -10,7 +10,7 @@ use sa_core::view::{Field, View};
 use sa_core::views::{RpAtomic, RpClump, RwFrame, RwLinkList, RwLlLink};
 use sa_core::{hook, orig};
 
-use crate::atomic::{WORLD_BOUND_DIRTY, atomic_registry, destroy_body as atomic_destroy_body};
+use crate::atomic::{ATOMIC_RENDER, WORLD_BOUND_DIRTY, atomic_registry, destroy_body as atomic_destroy_body};
 use crate::common::{
     RwError, plugin_data, rw_error_set, rw_error1, rw_globals, rw_memory_alloc, rw_memory_free,
 };
@@ -21,7 +21,6 @@ const DEFAULT_CALLBACK: u32 = 0x74A260;
 /// `RwObject` type of a clump (rpCLUMP).
 const RP_CLUMP: u8 = 2;
 /// `RpAtomic` flags: rpATOMICRENDER.
-const ATOMIC_RENDER: u8 = 0x04;
 /// Where an atomic's `inClumpLink` sits in it.
 const ATOMIC_CLUMP_LINK: isize = 0x40;
 /// Where a CLUMP extension's `inClumpLink` sits in it.

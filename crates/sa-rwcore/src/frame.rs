@@ -11,7 +11,9 @@ use sa_core::view::{Field, View};
 use sa_core::views::{RwFrame, RwLlLink, RwMatrix, RwObjectHasFrame};
 use sa_core::{hook, orig};
 
-use crate::common::{error1, error2, rd, rw_free, rw_globals, rw_malloc, rw_memory_alloc, rw_memory_free, wr};
+use crate::common::{
+    error1, error2, rd, rw_free, rw_globals, rw_malloc, rw_memory_alloc, rw_memory_free, sync_callback, wr,
+};
 use crate::views::{RwFrameList, RwPluginRegistry};
 
 /// `RwFrame` private flags (rwFRAMEPRIVATE*): the root's LTM / objects need a sync (it is in the dirty list).
@@ -207,7 +209,7 @@ fn sync_objects(f: RwFrame) {
     let mut l = head.next().get();
     while head != l {
         let obj = object_of_frame_link(l);
-        call_object_sync(obj.sync().ptr().cast::<u32>().read(), obj.ptr());
+        call_object_sync(sync_callback(obj).read(), obj.ptr());
         l = l.next().get();
     }
 }

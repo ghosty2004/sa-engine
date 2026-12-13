@@ -11,27 +11,37 @@
 //! `[0xC925B0]` (+0 world, +4 saved sync callback). A tie (0x18): +0/+4 link in the sector, +8 object,
 //! +0xC/+0x10 link in the object's tie list, +0x14 sector.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
+use sa_core::field::addr32 as a32;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
+use sa_core::views::{RpAtomic, RwLinkList, RwLlLink};
 use sa_core::{hook, orig};
 
-use crate::views::RpWorldObjGlobals;
-use crate::common::{PluginOffset, g, p8, plugin_data, rd, rw_free, rw_globals, rw_memory_free, wr};
+use crate::atomic_world_sync::tie_of_atomic_link;
+use crate::clump::{CLUMP_OPEN_COUNT, module_data as clump_globals};
+use crate::common::{
+    llink, module, p8, plugin_data, rd, rw_free, rw_globals, rw_malloc, rw_memory_free, rw_realloc,
+    sync_callback, wr,
+};
+use crate::engine::pipe_globals;
+use crate::views::{
+    RpCameraWorldExt, RpClumpWorldExt, RpLight, RpPlaneSector, RpSector, RpWorldGlobals, RpWorldObjExt,
+    RpWorldObjGlobals, RpWorldSector, RwBBox, RwCamera,
+};
+use crate::worldcreate::world_error2;
 
-/// WORLDMODULE offset global.
-const WORLD_MODULE: usize = 0xC9254C;
-/// Pipeline-module offset global (`P = G + [0xC9BC60]`).
-pub(crate) const PIPE_MODULE: usize = 0xC9BC60;
-/// CLUMPMODULE offset global and instance count (clump.rs).
-const CLUMP_MODULE: usize = 0xC924AC;
-const CLUMP_INSTANCES: usize = 0xC924B0;
-/// `RpWorld` / `RpWorldSector` plugin registries.
-const WORLD_REGISTRY: u32 = 0x8D62D0;
-const SECTOR_REGISTRY: u32 = 0x8D736C;
+/// The render-order hint among the standard functions (rwSTANDARDHINTRENDERF2B).
+const STD_HINT_RENDER_F2B: usize = 22;
 
 sa_core::globals! {
     list WORLDPLUGIN_GLOBALS;
+    /// WORLDMODULE's offset in `RwGlobals`
+    pub static WORLD_MODULE_OFFSET @ 0xC9254C: u32 = 0;
+    /// `RpWorld` plugin registry
+    pub static WORLD_REGISTRY @ 0x8D62D0: [u32; 6] = [0x70, 0x70, 0, 0, 0, 0];
+    /// `RpWorldSector` plugin registry
+    pub static SECTOR_REGISTRY @ 0x8D736C: [u32; 6] = [0x88, 0x88, 0, 0, 0, 0];
     /// WORLDOBJMODULE's offset in `RwGlobals`
     pub static WORLDOBJ_MODULE_OFFSET @ 0xC9259C: u32 = 0;
     /// The world-object plugin offsets of cameras, atomics, clumps and lights (`_rpWorldObjRegisterPlugins`)
@@ -132,17 +142,29 @@ orig! {
     fn world_add_clump(w: GPtr<u8>, c: GPtr<u8>) -> GPtr<u8> = cdecl 0x751300 => unported;
 }
 
-use sa_core::field::addr32 as a32;
-
 /// WORLDOBJMODULE's data, `G` and the offset read again on every call.
 pub(crate) fn world_obj_globals() -> RpWorldObjGlobals {
     RpWorldObjGlobals::from(module(&WORLDOBJ_MODULE_OFFSET))
 }
 
-/// `G + [offset global]`, recomputed on every access as the originals reload both globals.
-pub(crate) fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
-    let off = offset_global.offset();
-    rw_globals().ptr().byte_add(off as isize)
+/// WORLDMODULE's data, `G` and the offset read again on every call.
+pub(crate) fn world_globals() -> RpWorldGlobals {
+    RpWorldGlobals::from(module(&WORLD_MODULE_OFFSET))
+}
+
+/// The world-object plugin data of a camera.
+pub(crate) fn camera_ext(camera: GPtr<u8>) -> RpCameraWorldExt {
+    RpCameraWorldExt::from(plugin_data(camera, &CAMERA_WORLD_OFFSET))
+}
+
+/// The world-object plugin data of an atomic or a light.
+pub(crate) fn object_ext(object: GPtr<u8>, offset_global: &sa_core::mem::Global<i32>) -> RpWorldObjExt {
+    RpWorldObjExt::from(plugin_data(object, offset_global))
+}
+
+/// The world-object plugin data of a clump.
+pub(crate) fn clump_ext(clump: GPtr<u8>) -> RpClumpWorldExt {
+    RpClumpWorldExt::from(plugin_data(clump, &CLUMP_WORLD_OFFSET))
 }
 
 /// `RpWorldPluginAttach()` (0x74FDA0): registers the material (0x501), mesh (0x502), geometry
@@ -180,19 +202,19 @@ pub fn rp_world_plugin_attach() -> i32 {
 /// closing the pipelines), empties the world list, counts the instance. Returns `instance`.
 #[hook(addr = 0x74FEE0, conv = cdecl, name = "cb_WORLDMODULE_RwEngine_Open", expect = "8B 44 24 08 A3 4C 25 C9 00")]
 pub fn world_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8> {
-    g::<u32>(WORLD_MODULE).write(offset);
+    WORLD_MODULE_OFFSET.set(offset);
     if world_pipe_open_call() == 0 {
         return GPtr::NULL;
     }
     let fl = free_list_create_prealloc(0x10, 8, 4, 1, WORLD_FL_SPACE.ptr().cast(), 0x4000B);
-    wr::<u32>(module(WORLD_MODULE), 0, a32(fl));
-    if rd::<u32>(module(WORLD_MODULE), 0) == 0 {
+    world_globals().world_free_list().set_raw(fl);
+    if !world_globals().world_free_list().is_some() {
         return GPtr::NULL;
     }
-    let head = module(WORLD_MODULE).byte_add(4);
-    wr::<u32>(head, 0, a32(head));
-    let head = module(WORLD_MODULE).byte_add(4);
-    wr::<u32>(module(WORLD_MODULE), 8, a32(head));
+    let head = world_globals().world_list().link();
+    head.next().set(head);
+    let head = world_globals().world_list().link();
+    head.prev().set(head);
     WORLD_INSTANCES.set(WORLD_INSTANCES.get().wrapping_add(1));
     instance
 }
@@ -201,10 +223,9 @@ pub fn world_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPtr<u8
 /// present (and clears it), closes the world pipelines, decrements the count. Returns `instance`.
 #[hook(addr = 0x74FE90, conv = cdecl, name = "cb_WORLDMODULE_RwEngine_Close", expect = "A1 24 7B C9 00")]
 pub fn world_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    let fl = rd::<u32>(module(WORLD_MODULE), 0);
-    if fl != 0 {
-        free_list_destroy(p8(fl));
-        wr::<u32>(module(WORLD_MODULE), 0, 0);
+    if let Some(fl) = world_globals().world_free_list().read() {
+        free_list_destroy(fl.ptr());
+        world_globals().world_free_list().clear();
     }
     world_pipe_close_call();
     WORLD_INSTANCES.set(WORLD_INSTANCES.get().wrapping_sub(1));
@@ -297,23 +318,23 @@ pub fn world_obj_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPt
     let per_block = ATOMIC_TIE_FL_PER_BLOCK.get();
     WORLDOBJ_MODULE_OFFSET.set(offset);
     let fl = free_list_create_prealloc(0x18, per_block, 4, prealloc, ATOMIC_TIE_FL_SPACE.ptr().cast(), 0x40507);
-    wr::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 0, a32(fl));
-    if rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 0) == 0 {
+    world_obj_globals().atomic_tie_free_list().set_raw(fl);
+    if !world_obj_globals().atomic_tie_free_list().is_some() {
         return GPtr::NULL;
     }
     let prealloc = LIGHT_TIE_FL_PREALLOC.get();
     let per_block = LIGHT_TIE_FL_PER_BLOCK.get();
     let fl = free_list_create_prealloc(0x18, per_block, 4, prealloc, LIGHT_TIE_FL_SPACE.ptr().cast(), 0x40507);
-    wr::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 4, a32(fl));
-    let gl = rw_globals().ptr();
-    let m = module(&WORLDOBJ_MODULE_OFFSET);
-    if rd::<u32>(m, 4) == 0 {
-        free_list_destroy(p8(rd::<u32>(m, 0)));
-        wr::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 0, 0);
+    world_obj_globals().light_tie_free_list().set_raw(fl);
+    let gl = rw_globals();
+    let m = world_obj_globals();
+    if !m.light_tie_free_list().is_some() {
+        free_list_destroy(m.atomic_tie_free_list().get().ptr());
+        world_obj_globals().atomic_tie_free_list().clear();
         return GPtr::NULL;
     }
-    wr::<u16>(gl, 8, 1);
-    wr::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 8, 0);
+    gl.render_frame().write(1);
+    world_obj_globals().clump_world().clear();
     WORLDOBJ_INSTANCES.set(WORLDOBJ_INSTANCES.get().wrapping_add(1));
     instance
 }
@@ -322,15 +343,13 @@ pub fn world_obj_module_open(instance: GPtr<u8>, offset: u32, _size: u32) -> GPt
 /// the atomic-tie freelist when present (each cleared), decrements the count. Returns `instance`.
 #[hook(addr = 0x750370, conv = cdecl, name = "cb_WORLDOBJMODULE_RwEngine_Close", expect = "A1 9C 25 C9 00")]
 pub fn world_obj_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    let fl = rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 4);
-    if fl != 0 {
-        free_list_destroy(p8(fl));
-        wr::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 4, 0);
+    if let Some(fl) = world_obj_globals().light_tie_free_list().read() {
+        free_list_destroy(fl.ptr());
+        world_obj_globals().light_tie_free_list().clear();
     }
-    let fl = rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 0);
-    if fl != 0 {
-        free_list_destroy(p8(fl));
-        wr::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 0, 0);
+    if let Some(fl) = world_obj_globals().atomic_tie_free_list().read() {
+        free_list_destroy(fl.ptr());
+        world_obj_globals().atomic_tie_free_list().clear();
     }
     WORLDOBJ_INSTANCES.set(WORLDOBJ_INSTANCES.get().wrapping_sub(1));
     instance
@@ -339,25 +358,25 @@ pub fn world_obj_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> G
 /// `RpWorldSectorRegisterPlugin(size, id, ctor, dtor, copy)` (0x761C90).
 #[hook(addr = 0x761C90, conv = cdecl, name = "RpWorldSectorRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rp_world_sector_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(SECTOR_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(SECTOR_REGISTRY.ptr().cast(), size, id, ctor, dtor, copy)
 }
 
 /// `RpWorldSectorRegisterPluginStream(id, read, write, getSize)` (0x761CC0).
 #[hook(addr = 0x761CC0, conv = cdecl, name = "RpWorldSectorRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C")]
 pub fn rp_world_sector_register_plugin_stream(id: u32, read: u32, write: u32, get_size: u32) -> i32 {
-    plugin_add_stream(p8(SECTOR_REGISTRY), id, read, write, get_size)
+    plugin_add_stream(SECTOR_REGISTRY.ptr().cast(), id, read, write, get_size)
 }
 
 /// `RpWorldRegisterPlugin(size, id, ctor, dtor, copy)` (0x74FCD0).
 #[hook(addr = 0x74FCD0, conv = cdecl, name = "RpWorldRegisterPlugin", expect = "8B 44 24 14 8B 4C 24 10")]
 pub fn rp_world_register_plugin(size: i32, id: u32, ctor: u32, dtor: u32, copy: u32) -> i32 {
-    plugin_add(p8(WORLD_REGISTRY), size, id, ctor, dtor, copy)
+    plugin_add(WORLD_REGISTRY.ptr().cast(), size, id, ctor, dtor, copy)
 }
 
 /// `RpWorldRegisterPluginStream(id, read, write, getSize)` (0x74FD00).
 #[hook(addr = 0x74FD00, conv = cdecl, name = "RpWorldRegisterPluginStream", expect = "8B 44 24 10 8B 4C 24 0C")]
 pub fn rp_world_register_plugin_stream(id: u32, read: u32, write: u32, get_size: u32) -> i32 {
-    plugin_add_stream(p8(WORLD_REGISTRY), id, read, write, get_size)
+    plugin_add_stream(WORLD_REGISTRY.ptr().cast(), id, read, write, get_size)
 }
 
 /// `_rpWorldPipeOpen()` (0x75E310): clears the nine words `P+0x3C..P+0x5C` of the pipeline module,
@@ -366,9 +385,15 @@ pub fn rp_world_register_plugin_stream(id: u32, read: u32, write: u32, get_size:
 /// destroy, geometry-list destroy, dummy) and returns FALSE.
 #[hook(addr = 0x75E310, conv = cdecl, name = "_rpWorldPipeOpen", expect = "A1 60 BC C9 00")]
 pub fn rp_world_pipe_open() -> i32 {
-    for off in (0x3C..=0x5C).step_by(4) {
-        wr::<u32>(module(PIPE_MODULE), off, 0);
-    }
+    pipe_globals().current_atomic_pipeline().clear();
+    pipe_globals().current_world_sector_pipeline().clear();
+    pipe_globals().current_material_pipeline().clear();
+    pipe_globals().generic_atomic_pipeline().clear();
+    pipe_globals().generic_world_sector_pipeline().clear();
+    pipe_globals().generic_material_pipeline().clear();
+    pipe_globals().platform_atomic_pipeline().clear();
+    pipe_globals().platform_world_sector_pipeline().clear();
+    pipe_globals().platform_material_pipeline().clear();
     if pipe_dummy_true_call() != 0 && create_d3d9_atomic_pipe() != 0 && create_d3d9_sector_pipe() != 0 {
         return 1;
     }
@@ -472,17 +497,18 @@ pub fn world_device_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -
 /// 0x750480 (+0x10), 0x750430 (+0x18), 0x750460 (+0x1C); world (+0xC) NULL. Returns `camera`.
 #[hook(addr = 0x7503E0, conv = cdecl, name = "cb_WORLDOBJMODULE_RwCamera_Ctor", expect = "8B 44 24 04 8B 0D A4 25 C9 00")]
 pub fn world_obj_camera_ctor(camera: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let c = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    wr::<u32>(c, 0, 0);
-    wr::<u32>(c, 4, 0);
-    wr::<u32>(c, 8, 0);
-    wr::<u32>(c, 0x10, rd::<u32>(camera, 0x18));
-    wr::<u32>(c, 0x14, rd::<u32>(camera, 0x1C));
-    wr::<u32>(c, 0x18, rd::<u32>(camera, 0x10));
-    wr::<u32>(camera, 0x10, 0x750480);
-    wr::<u32>(camera, 0x18, 0x750430);
-    wr::<u32>(camera, 0x1C, 0x750460);
-    wr::<u32>(c, 0xC, 0);
+    let c = camera_ext(camera);
+    let cam = RwCamera::from(camera);
+    c.sectors().clear();
+    c.capacity().write(0);
+    c.count().write(0);
+    c.saved_begin_update().write(cam.begin_update().read());
+    c.saved_end_update().write(cam.end_update().read());
+    c.saved_sync().write(sync_callback(cam.object()).read());
+    sync_callback(cam.object()).write(0x750480);
+    cam.begin_update().write(0x750430);
+    cam.end_update().write(0x750460);
+    c.world().clear();
     camera
 }
 
@@ -491,18 +517,19 @@ pub fn world_obj_camera_ctor(camera: GPtr<u8>, _offset: i32, _size: i32) -> GPtr
 /// `camera`.
 #[hook(addr = 0x750760, conv = cdecl, name = "cb_WORLDOBJMODULE_RwCamera_Dtor", expect = "A1 A4 25 C9 00")]
 pub fn world_obj_camera_dtor(camera: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let c = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    let arr = rd::<u32>(c, 0);
-    if arr != 0 {
-        rw_free(p8(arr));
+    let c = camera_ext(camera);
+    let cam = RwCamera::from(camera);
+    let sectors = c.sectors().read();
+    if !sectors.is_null() {
+        rw_free(sectors);
     }
-    let s10 = rd::<u32>(c, 0x10);
-    wr::<u32>(c, 0, 0);
-    wr::<u32>(c, 4, 0);
-    wr::<u32>(c, 8, 0);
-    wr::<u32>(camera, 0x18, s10);
-    wr::<u32>(camera, 0x1C, rd::<u32>(c, 0x14));
-    wr::<u32>(camera, 0x10, rd::<u32>(c, 0x18));
+    let begin_update = c.saved_begin_update().read();
+    c.sectors().clear();
+    c.capacity().write(0);
+    c.count().write(0);
+    cam.begin_update().write(begin_update);
+    cam.end_update().write(c.saved_end_update().read());
+    sync_callback(cam.object()).write(c.saved_sync().read());
     camera
 }
 
@@ -511,19 +538,18 @@ pub fn world_obj_camera_dtor(camera: GPtr<u8>, _offset: i32, _size: i32) -> GPtr
 /// has a frame) and stores the world. Returns `dst`.
 #[hook(addr = 0x750710, conv = cdecl, name = "cb_WORLDOBJMODULE_RwCamera_Copy", expect = "8B 0D A4 25 C9 00")]
 pub fn world_obj_camera_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let d = plugin_data(dst, &CAMERA_WORLD_OFFSET);
-    let s = plugin_data(src, &CAMERA_WORLD_OFFSET);
-    wr::<u32>(d, 0, 0);
-    wr::<u32>(d, 4, 0);
-    wr::<u32>(d, 8, 0);
-    let world = rd::<u32>(s, 0xC);
-    if world != 0 {
-        let d = plugin_data(dst, &CAMERA_WORLD_OFFSET);
-        let f = rd::<u32>(dst, 4);
-        if f != 0 {
-            frame_update_objects(p8(f));
+    let d = camera_ext(dst);
+    let s = camera_ext(src);
+    d.sectors().clear();
+    d.capacity().write(0);
+    d.count().write(0);
+    if let Some(world) = s.world().read() {
+        let d = camera_ext(dst);
+        let frame = RwCamera::from(dst).object().object().parent().read();
+        if !frame.is_null() {
+            frame_update_objects(frame);
         }
-        wr::<u32>(d, 0xC, world);
+        d.world().set(world);
     }
     dst
 }
@@ -533,34 +559,31 @@ pub fn world_obj_camera_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: i32, _size: 
 /// 0x7507E0. Returns `atomic`.
 #[hook(addr = 0x7507B0, conv = cdecl, name = "cb_WORLDOBJMODULE_RpAtomic_Ctor", expect = "8B 44 24 04 8B 0D A8 25 C9 00")]
 pub fn world_obj_atomic_ctor(atomic: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let a = plugin_data(atomic, &ATOMIC_WORLD_OFFSET);
-    wr::<u32>(a, 0, 0);
-    let rf = rd::<u16>(rw_globals().ptr(), 8).wrapping_sub(1);
-    wr::<u16>(atomic, 0x60, rf);
-    wr::<u32>(a, 4, rd::<u32>(atomic, 0x10));
-    wr::<u32>(atomic, 0x10, 0x7507E0);
+    let a = object_ext(atomic, &ATOMIC_WORLD_OFFSET);
+    a.world().clear();
+    let render_frame = rw_globals().render_frame().read().wrapping_sub(1);
+    let atom = RpAtomic::from(atomic);
+    atom.render_frame().write(render_frame);
+    a.saved_sync().write(sync_callback(atom.object()).read());
+    sync_callback(atom.object()).write(0x7507E0);
     atomic
 }
 
-/// Unlinks every tie of the tie list at `obj + list` whose object and sector words are set (both
-/// links), returning it to the freelist at `O + fl_off`. Ties with either word NULL stay linked.
-pub(crate) fn free_ties(obj: GPtr<u8>, list: isize, fl_off: isize, check: bool) {
-    let head = a32(obj.byte_add(list));
-    let mut l = rd::<u32>(obj, list);
-    while l != head {
-        let tie = p8(l.wrapping_sub(0xC));
-        let next = rd::<u32>(p8(l), 0);
-        if !check || (rd::<u32>(tie, 8) != 0 && rd::<u32>(tie, 0x14) != 0) {
-            // link at +0xC (next) / +0x10 (prev), then the link at +0 / +4
-            let (n, p) = (rd::<u32>(tie, 0xC), rd::<u32>(tie, 0x10));
-            wr::<u32>(p8(p), 0, n);
-            let (n, p) = (rd::<u32>(tie, 0xC), rd::<u32>(tie, 0x10));
-            wr::<u32>(p8(n), 4, p);
-            let (n, p) = (rd::<u32>(tie, 0), rd::<u32>(tie, 4));
-            wr::<u32>(p8(p), 0, n);
-            let (n, p) = (rd::<u32>(tie, 0), rd::<u32>(tie, 4));
-            wr::<u32>(p8(n), 4, p);
-            rw_memory_free(p8(rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), fl_off)), tie);
+/// Unlinks every tie of an atomic's (`light` false) or a light's tie list from both lists and returns
+/// it to the atomic-tie or the light-tie freelist. An atomic's ties whose object or sector is NULL stay
+/// linked. A light tie is laid out as an atomic tie.
+pub(crate) fn free_ties(list: RwLinkList, light: bool) {
+    let head = list.link();
+    let mut l = head.next().get().ptr();
+    while a32(l) != a32(head.ptr()) {
+        let tie = tie_of_atomic_link(l);
+        let next = RwLlLink::from(l).next().get().ptr();
+        if light || (tie.atomic().is_some() && tie.world_sector().is_some()) {
+            llink::remove_reread(tie.world_sector_in_atomic());
+            llink::remove_reread(tie.atomic_in_world_sector());
+            let m = world_obj_globals();
+            let free_list = if light { m.light_tie_free_list() } else { m.atomic_tie_free_list() };
+            rw_memory_free(free_list.get().ptr(), tie.ptr());
         }
         l = next;
     }
@@ -571,9 +594,10 @@ pub(crate) fn free_ties(obj: GPtr<u8>, list: isize, fl_off: isize, check: bool) 
 /// frame-sync callback. Returns `atomic`.
 #[hook(addr = 0x7509B0, conv = cdecl, name = "cb_WORLDOBJMODULE_RpAtomic_Dtor", expect = "A1 A8 25 C9 00")]
 pub fn world_obj_atomic_dtor(atomic: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let a = plugin_data(atomic, &ATOMIC_WORLD_OFFSET);
-    free_ties(atomic, 0x64, 0, true);
-    wr::<u32>(atomic, 0x10, rd::<u32>(a, 4));
+    let a = object_ext(atomic, &ATOMIC_WORLD_OFFSET);
+    let atom = RpAtomic::from(atomic);
+    free_ties(atom.ll_world_sectors_in_atomic(), false);
+    sync_callback(atom.object()).write(a.saved_sync().read());
     atomic
 }
 
@@ -587,9 +611,9 @@ pub fn world_obj_atomic_copy(dst: GPtr<u8>, _src: GPtr<u8>, _offset: i32, _size:
 /// `clump`.
 #[hook(addr = 0x750A30, conv = cdecl, name = "cb_WORLDOBJMODULE_RpClump_Ctor", expect = "8B 44 24 04 8B 0D AC 25 C9 00")]
 pub fn world_obj_clump_ctor(clump: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let c = plugin_data(clump, &CLUMP_WORLD_OFFSET);
-    wr::<u32>(c, 0, 0);
-    wr::<u32>(c, 4, rd::<u32>(module(&WORLDOBJ_MODULE_OFFSET), 8));
+    let c = clump_ext(clump);
+    c.world().clear();
+    c.clump_world().write(world_obj_globals().clump_world().read());
     clump
 }
 
@@ -597,9 +621,8 @@ pub fn world_obj_clump_ctor(clump: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u
 /// world, `RpWorldAddClump(world, dst)`. Returns `dst`.
 #[hook(addr = 0x750A60, conv = cdecl, name = "cb_WORLDOBJMODULE_RpClump_Copy", expect = "8B 44 24 08 8B 0D AC 25 C9 00")]
 pub fn world_obj_clump_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let w = rd::<u32>(plugin_data(src, &CLUMP_WORLD_OFFSET), 0);
-    if w != 0 {
-        world_add_clump(p8(w), dst);
+    if let Some(world) = clump_ext(src).world().read() {
+        world_add_clump(world.ptr(), dst);
     }
     dst
 }
@@ -614,10 +637,11 @@ pub fn world_obj_clump_dtor(clump: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u
 /// frame-sync callback (+0x10) and installs 0x750AC0. Returns `light`.
 #[hook(addr = 0x750AA0, conv = cdecl, name = "cb_WORLDOBJMODULE_RpLight_Ctor", expect = "8B 44 24 04 8B 0D B0 25 C9 00")]
 pub fn world_obj_light_ctor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let l = plugin_data(light, &LIGHT_WORLD_OFFSET);
-    wr::<u32>(l, 0, 0);
-    wr::<u32>(l, 4, rd::<u32>(light, 0x10));
-    wr::<u32>(light, 0x10, 0x750AC0);
+    let l = object_ext(light, &LIGHT_WORLD_OFFSET);
+    let object = RpLight::from(light).object();
+    l.world().clear();
+    l.saved_sync().write(sync_callback(object).read());
+    sync_callback(object).write(0x750AC0);
     light
 }
 
@@ -626,7 +650,7 @@ pub fn world_obj_light_ctor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u
 /// saved frame-sync callback is not restored. Returns `light`.
 #[hook(addr = 0x750D30, conv = cdecl, name = "cb_WORLDOBJMODULE_RpLight_Dtor", expect = "53 8B 5C 24 08")]
 pub fn world_obj_light_dtor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    free_ties(light, 0x2C, 4, false);
+    free_ties(RpLight::from(light).world_sectors_in_light(), true);
     light
 }
 
@@ -636,45 +660,43 @@ pub fn world_obj_light_dtor(light: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u
 /// of the local list (`world+0x34`). Returns `dst`.
 #[hook(addr = 0x750CD0, conv = cdecl, name = "cb_WORLDOBJMODULE_RpLight_Copy", expect = "A1 B0 25 C9 00")]
 pub fn world_obj_light_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let off = LIGHT_WORLD_OFFSET.get() as isize;
-    let world = rd::<u32>(src, off);
-    if world == 0 {
+    let Some(world) = object_ext(src, &LIGHT_WORLD_OFFSET).world().read() else {
         return dst;
-    }
-    wr::<u32>(dst, off, world);
-    let list = if rd::<u8>(dst, 1) < 0x80 {
-        world.wrapping_add(0x3C)
-    } else {
-        let f = rd::<u32>(dst, 4);
-        if f != 0 {
-            frame_update_objects(p8(f));
-        }
-        world.wrapping_add(0x34)
     };
-    let list = p8(list);
-    let link = dst.byte_add(0x34);
-    let first = rd::<u32>(list, 0);
-    wr::<u32>(dst, 0x38, a32(list));
-    wr::<u32>(link, 0, first);
-    wr::<u32>(p8(rd::<u32>(list, 0)), 4, a32(link));
-    wr::<u32>(list, 0, a32(link));
+    object_ext(dst, &LIGHT_WORLD_OFFSET).world().set(world);
+    let light = RpLight::from(dst);
+    let list = if light.object().object().sub_type().read() < 0x80 {
+        world.directional_light_list()
+    } else {
+        let frame = light.object().object().parent().read();
+        if !frame.is_null() {
+            frame_update_objects(frame);
+        }
+        world.light_list()
+    };
+    let head = list.link();
+    let link = light.in_world();
+    let first = head.next().read();
+    link.prev().set(head);
+    link.next().write(first);
+    head.next().get().prev().set(link);
+    head.next().set(link);
     dst
 }
 
-/// `cb_CLUMPMODULE_RwEngine_Close(instance, offset, size)` (0x749480): destroys every used atomic
-/// (`RwFreeListForAllUsed(atomic freelist, 0x749520, NULL)`) and clump (`.., 0x7496A0, NULL`), then
-/// destroys the clump freelist and the atomic freelist, clears both and decrements the clump module
-/// count. Returns `instance`.
+/// `cb_CLUMPMODULE_RwEngine_Close(instance, offset, size)` (0x749480): destroys every used clump
+/// (`RwFreeListForAllUsed(clump freelist, _rpClumpDestructor 0x749520, NULL)`) and atomic
+/// (`.., 0x7496A0, NULL`), then destroys the atomic freelist and the clump freelist, clears both and
+/// decrements the clump module count. Returns `instance`.
 #[hook(addr = 0x749480, conv = cdecl, name = "cb_CLUMPMODULE_RwEngine_Close", expect = "A1 AC 24 C9 00")]
 pub fn clump_module_close(instance: GPtr<u8>, _offset: u32, _size: u32) -> GPtr<u8> {
-    free_list_for_all_used(p8(rd::<u32>(module(CLUMP_MODULE), 4)), 0x749520, 0);
-    free_list_for_all_used(p8(rd::<u32>(module(CLUMP_MODULE), 0)), 0x7496A0, 0);
-    free_list_destroy(p8(rd::<u32>(module(CLUMP_MODULE), 0)));
-    free_list_destroy(p8(rd::<u32>(module(CLUMP_MODULE), 4)));
-    wr::<u32>(module(CLUMP_MODULE), 0, 0);
-    wr::<u32>(module(CLUMP_MODULE), 4, 0);
-    let c = g::<i32>(CLUMP_INSTANCES);
-    c.write(c.read().wrapping_sub(1));
+    free_list_for_all_used(clump_globals().clump_free_list().get().ptr(), 0x749520, 0);
+    free_list_for_all_used(clump_globals().atomic_free_list().get().ptr(), 0x7496A0, 0);
+    free_list_destroy(clump_globals().atomic_free_list().get().ptr());
+    free_list_destroy(clump_globals().clump_free_list().get().ptr());
+    clump_globals().atomic_free_list().clear();
+    clump_globals().clump_free_list().clear();
+    CLUMP_OPEN_COUNT.set(CLUMP_OPEN_COUNT.get().wrapping_sub(1));
     instance
 }
 
@@ -689,9 +711,16 @@ orig! {
     fn call_camera_sync(f: u32, camera: GPtr<u8>) -> GPtr<u8> = cdecl dyn => unported;
     /// A standard function `(out, inout, n)` called through its stored pointer
     fn call_std(f: u32, out: u32, inout: u32, n: i32) -> i32 = cdecl dyn => unported;
-    /// `G->rwmalloc` (+0x134) / `rwrealloc` (+0x13C)
-    fn sync_malloc(size: u32, hint: u32) -> GPtr<u8> = cdecl table 0xC97B24 0x134 => unported;
-    fn sync_realloc(p: GPtr<u8>, size: u32, hint: u32) -> GPtr<u8> = cdecl table 0xC97B24 0x13C => unported;
+}
+
+/// A float the original loads as a dword.
+fn float_bits(f: Field<f32>) -> f32 {
+    f32::from_bits(f.bits().read())
+}
+
+/// The corner of `bbox` a frustum plane's closest-corner index picks (0 `sup`, 1 `inf`).
+fn bbox_corner(bbox: RwBBox, index: Field<u8>) -> sa_core::views::RwV3d {
+    bbox.sup().offset(index.read() as isize)
 }
 
 /// `_rpWorldObjCameraSync(camera)` (0x750480, the world-object camera frame-sync callback): the
@@ -708,62 +737,62 @@ orig! {
 /// x87 runs at 24-bit precision here). Written by STD-3, unverified.
 #[hook(addr = 0x750480, conv = cdecl, name = "_rpWorldObjCameraSync", expect = "A1 A4 25 C9 00 81 EC 44 01 00 00")]
 pub fn world_camera_sync(camera: GPtr<u8>) -> GPtr<u8> {
-    let ext = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    if call_camera_sync(rd::<u32>(ext, 0x18), camera).is_null() {
+    let ext = camera_ext(camera);
+    if call_camera_sync(ext.saved_sync().read(), camera).is_null() {
         return GPtr::NULL;
     }
-    let world = p8(rd::<u32>(ext, 0xC));
-    if world.is_null() {
+    let Some(world) = ext.world().read() else {
         return camera;
-    }
-    let hint = rd::<u32>(rw_globals().ptr(), 0xA0);
-    let ltm = frame_get_ltm(p8(rd::<u32>(camera, 4)));
-    let f = |p: GPtr<u8>, o: isize| f32::from_bits(rd::<u32>(p, o));
-    let pos = [f(ltm, 0x30), f(ltm, 0x34), f(ltm, 0x38)];
-    let inf = [f(camera, 0x118), f(camera, 0x11C), f(camera, 0x120)];
-    let sup = [f(camera, 0x10C), f(camera, 0x110), f(camera, 0x114)];
-    let b2f = rd::<u32>(world, 0xC) == 2;
+    };
+    let hint = rw_globals().std_func().at(STD_HINT_RENDER_F2B).read();
+    let cam = RwCamera::from(camera);
+    let ltm = sa_core::views::RwMatrix::from(frame_get_ltm(cam.object().object().parent().read()));
+    let v3 = |v: sa_core::views::RwV3d| [float_bits(v.x()), float_bits(v.y()), float_bits(v.z())];
+    let pos = v3(ltm.pos());
+    let inf = v3(cam.frustum_bound_box().inf());
+    let sup = v3(cam.frustum_bound_box().sup());
+    let b2f = world.render_order().read() == 2;
     let mut count: u32 = 0;
     // the original keeps the pending sectors in a frame array (index 0 never written)
     let mut stack = [0u32; 64];
     let mut top: usize = 0;
-    let mut sector = p8(rd::<u32>(world, 0x1C));
+    let mut sector = world.root_sector().get().ptr();
     let mut failed = false;
     loop {
-        let ty = rd::<i32>(sector, 0);
+        let ty = RpSector::from(sector).kind().read();
         if ty < 0 {
+            let bbox = RpWorldSector::from(sector).bounding_box();
             let mut inside = true;
-            for i in 0..6isize {
-                let pl = camera.byte_add(0x94 + 0x14 * i);
-                let c = |k: isize| rd::<u8>(pl, 0x10 + k) as isize;
-                let x = f(sector, 0x48 + 12 * c(0));
-                let y = f(sector, 0x4C + 12 * c(1));
-                let z = f(sector, 0x50 + 12 * c(2));
-                let v = f(pl, 4) * y + f(pl, 0) * x + f(pl, 8) * z - f(pl, 0xC);
+            for i in 0..6 {
+                let pl = cam.frustum_planes().at(i);
+                let x = float_bits(bbox_corner(bbox, pl.closest_x()).x());
+                let y = float_bits(bbox_corner(bbox, pl.closest_y()).y());
+                let z = float_bits(bbox_corner(bbox, pl.closest_z()).z());
+                let n = pl.plane().normal();
+                let v = float_bits(n.y()) * y + float_bits(n.x()) * x + float_bits(n.z()) * z
+                    - float_bits(pl.plane().distance());
                 if (v.to_bits() as i32) > 0 {
                     inside = false;
                     break;
                 }
             }
             if inside {
-                if count >= rd::<u32>(ext, 4) {
-                    let size = rd::<u32>(ext, 4).wrapping_mul(4).wrapping_add(0xC8);
-                    let old = p8(rd::<u32>(ext, 0));
-                    let n = if old.is_null() { sync_malloc(size, 0x103_0507) } else { sync_realloc(old, size, 0x103_0507) };
+                if count >= ext.capacity().read() {
+                    let size = ext.capacity().read().wrapping_mul(4).wrapping_add(0xC8);
+                    let old = ext.sectors().read();
+                    let n = if old.is_null() { rw_malloc(size, 0x103_0507) } else { rw_realloc(old, size, 0x103_0507) };
                     if n.is_null() {
-                        let mut e = crate::common::RwError { plugin_id: 2, error_code: 0 };
-                        e.error_code = crate::common::rw_error2(0x8000_0013, size) as i32;
-                        crate::common::rw_error_set(GPtr::from_raw(&mut e).cast::<crate::common::RwError>().cast::<u8>());
+                        world_error2(0x8000_0013, size);
                         failed = true;
                     } else {
-                        wr::<u32>(ext, 0, n.addr() as u32);
-                        wr::<u32>(ext, 4, rd::<u32>(ext, 4).wrapping_add(0x32));
+                        ext.sectors().write(n);
+                        ext.capacity().write(ext.capacity().read().wrapping_add(0x32));
                     }
                 }
                 if failed {
                     break;
                 }
-                wr::<u32>(p8(rd::<u32>(ext, 0)), 4 * count as isize, sector.addr() as u32);
+                Field::<u32>::at(ext.sectors().read().byte_add(4 * count as isize)).write(a32(sector));
                 count += 1;
             }
             sector = p8(stack[top]);
@@ -774,27 +803,28 @@ pub fn world_camera_sync(camera: GPtr<u8>) -> GPtr<u8> {
             continue;
         }
         let a = (ty / 4) as usize;
-        let t1 = inf[a] - f(sector, 0x10);
-        let t2 = f(sector, 0x14) - sup[a];
+        let plane = RpPlaneSector::from(sector);
+        let t1 = inf[a] - float_bits(plane.left_value());
+        let t2 = float_bits(plane.right_value()) - sup[a];
         if (t1.to_bits() as i32) < 0 && (t2.to_bits() as i32) < 0 {
-            let beyond = pos[a] > f(sector, 4);
+            let beyond = pos[a] > float_bits(plane.value());
             if beyond != b2f {
                 top += 1;
-                stack[top] = rd::<u32>(sector, 8);
-                sector = p8(rd::<u32>(sector, 0xC));
+                stack[top] = a32(plane.left_sub_tree().get().ptr());
+                sector = plane.right_sub_tree().get().ptr();
             } else {
                 top += 1;
-                stack[top] = rd::<u32>(sector, 0xC);
-                sector = p8(rd::<u32>(sector, 8));
+                stack[top] = a32(plane.right_sub_tree().get().ptr());
+                sector = plane.left_sub_tree().get().ptr();
             }
         } else if (t1.to_bits() as i32) >= 0 {
-            sector = p8(rd::<u32>(sector, 0xC));
+            sector = plane.right_sub_tree().get().ptr();
         } else {
-            sector = p8(rd::<u32>(sector, 8));
+            sector = plane.left_sub_tree().get().ptr();
         }
     }
-    wr::<u32>(ext, 8, count);
-    call_std(hint, 0, 0, (rd::<u32>(world, 0xC) == 1) as i32);
+    ext.count().write(count);
+    call_std(hint, 0, 0, (world.render_order().read() == 1) as i32);
     camera
 }
 
@@ -803,31 +833,30 @@ pub fn world_camera_sync(camera: GPtr<u8>) -> GPtr<u8> {
 /// a tail jump to the previous begin update (extension +0x10). Written by STD-3, unverified.
 #[hook(addr = 0x750430, conv = cdecl, name = "_rpWorldObjCameraBeginUpdate", expect = "8B 4C 24 04 A1 A4 25 C9 00")]
 pub fn world_camera_begin_update(camera: GPtr<u8>) -> GPtr<u8> {
-    let ext = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    wr::<u32>(rw_globals().ptr(), 4, rd::<u32>(ext, 0xC));
-    let f = rw_globals().ptr().byte_add(8).cast::<u16>();
-    f.write(f.read().wrapping_add(1));
-    call_camera_update(rd::<u32>(ext, 0x10), camera)
+    let ext = camera_ext(camera);
+    rw_globals().cur_world().write(ext.world().read());
+    rw_globals().render_frame().update(|f| f.wrapping_add(1));
+    call_camera_update(ext.saved_begin_update().read(), camera)
 }
 
 /// The world camera end update (0x750460): `G->curWorld = NULL`, then a tail jump to the previous
 /// end update (extension +0x14). Written by STD-3, unverified.
 #[hook(addr = 0x750460, conv = cdecl, name = "_rpWorldObjCameraEndUpdate", expect = "8B 15 24 7B C9 00")]
 pub fn world_camera_end_update(camera: GPtr<u8>) -> GPtr<u8> {
-    let ext = plugin_data(camera, &CAMERA_WORLD_OFFSET);
-    wr::<u32>(rw_globals().ptr(), 4, 0);
-    call_camera_update(rd::<u32>(ext, 0x14), camera)
+    let ext = camera_ext(camera);
+    rw_globals().cur_world().clear();
+    call_camera_update(ext.saved_end_update().read(), camera)
 }
 
-/// `RpWorldSetDefaultSectorPipeline(pipeline)` (0x75E270): the pipe module's default sector
-/// pipeline (+0x40) becomes `pipeline`, or the generic one (+0x58) for NULL; returns it (STD-3,
+/// `RpWorldSetDefaultSectorPipeline(pipeline)` (0x75E270): the pipe module's current sector
+/// pipeline becomes `pipeline`, or the platform one for NULL; returns it (STD-3,
 /// written, unverified).
 #[hook(addr = 0x75E270, conv = cdecl, name = "RpWorldSetDefaultSectorPipeline", expect = "8B 44 24 04 85 C0")]
 pub fn world_set_default_sector_pipeline(p: GPtr<u8>) -> GPtr<u8> {
-    let m = rw_globals().ptr().byte_add(g::<u32>(0xC9BC60).read() as isize);
-    let v = if p.is_null() { rd::<u32>(m, 0x58) } else { p.addr() as u32 };
-    wr::<u32>(m, 0x40, v);
-    p8(v)
+    let m = pipe_globals();
+    let v = if p.is_null() { m.platform_world_sector_pipeline().read() } else { p };
+    m.current_world_sector_pipeline().write(v);
+    v
 }
 
 /// Every `#[hook]` of this module.
