@@ -2,7 +2,7 @@
 # FRONTIER-1 scenarios: native sa-game runs (deterministic, --fixed-step 40, offscreen) that reach the blockers the
 # user hit. Each must end with an empty blocker list in OUT/report.md and no crash.
 #
-#   tools/e2e/scenarios/frontier.sh pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem|photo|usertracks OUTDIR [FRAMES]
+#   tools/e2e/scenarios/frontier.sh newgame|cities|enex|saveload|loadgame|mission|pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem|photo|usertracks OUTDIR [FRAMES]
 #
 # pausemenu (400)  Esc, down x3, Enter (pause-menu item 4: Stats), down, Enter, Enter: the Stats pages draw
 #                  (was a SIGSEGV at iteration ~171: CStats::GetStatValue's X87 result dispatched as cdecl)
@@ -134,12 +134,12 @@
 # Env: SA_ROOT (checkout holding wine/gta-sa; default ~/sa-engine), SA_GAME (binary; default this checkout's
 # i686-unknown-linux-gnu release build), WRAP (a command prefix, e.g. WRAP="gdb -q -batch -x tools/e2e/scenarios/frontier-counts.gdb --args"
 # to count the ports' calls), plus any SA_GAME_* (SA_GAME_PRESENT_GAME=1 + PRESENT_DIR for frames).
-# SA_GAME_IMAGE=exe|builtin|check passes `--image`.
+# SA_GAME_IMAGE=exe|builtin|check passes `--image`; GAME_DIR names another game folder (e.g. one without gta_sa.exe).
 set -eu
 HERE=$(cd "$(dirname "$0")/../../.." && pwd)
 NAME=$1; OUT=$2
 B=${SA_GAME:-$HERE/target/i686-unknown-linux-gnu/release/sa-game}
-GAME=${SA_ROOT:-$HOME/sa-engine}/wine/gta-sa
+GAME=${GAME_DIR:-${SA_ROOT:-$HOME/sa-engine}/wine/gta-sa}
 mkdir -p "$OUT"
 export GLIBC_TUNABLES=glibc.malloc.mmap_max=0
 run() { # run FRAMES [args]
@@ -152,6 +152,46 @@ run() { # run FRAMES [args]
         --frames "$n" --report "$OUT/report.md" "$@" > "$OUT/stdout.txt" 2> "$OUT/stderr.txt"
 }
 case $NAME in
+newgame)
+    # the main menu's Start Game / New Game (the synthetic Enter of the offscreen mode, until gGameState is IDLE),
+    # then the intro with nobody at the keys: the intro cutscene, the police-car ride and the drop-off
+    run "${3:-6000}" ;;
+cities)
+    # the crossing run's Greenwood driven in Los Santos, then the car teleported to San Fierro (Downtown, near the
+    # SFPD) and to Las Venturas (the Strip, northwards) and driven there; CJ gets out on the Strip and walks, is
+    # teleported on foot to Angel Pine (the countryside) and back to Grove Street and walks again
+    export SA_GAME_TELEPORT="60:2505.0:-1666.4:13.4;300:2200.6:-1850.0:13.6:3.1416;700:-1606.0:720.0:12.0;1300:2040.0:1260.0:10.8:0.0;2200:-2150.0:-2400.0:31.0;2700:2488.6:-1666.8:13.4"
+    export SA_GAME_KEYS="f:100:103,w:330:560,w:800:1100,a:900:940,w:1400:1700,d:1500:1530,f:1800:1803,w:1900:2100,w:2300:2500,w:2800:2950"
+    run "${3:-3000}" --start-in-world ;;
+enex)
+    # CJ put 3.9 m north of the Binco door in Ganton facing it (enex CSCHP: the marker at 2244.47, -1665.36) and
+    # walked into the marker: the fade, the shop interior's load and CJ placed inside (area 15); then turned back
+    # (s: towards the camera) into the interior's exit marker, out onto the street (area 0), and in again (w)
+    export SA_GAME_TELEPORT="${SA_GAME_TELEPORT:-60:2244.47:-1661.5:13.6:3.1416}"
+    export SA_GAME_KEYS="${SA_GAME_KEYS:-w:300:340,s:700:780,w:1100:1160}"
+    run "${3:-1400}" --start-in-world ;;
+saveload)
+    # the save-load corpus program's menu path (tools/e2e/programs/save-load.txt) without the cheat: the save menu
+    # request ACTIVATE_SAVE_MENU sets at a save point (0xBA67A7, poked), slot 1, Yes, "Save Successful" OK; then the
+    # pause menu with its screen poked to Load Game (0xBA68A5 = 9), slot 1, Yes: the game restarts from the save
+    # (DOCS keeps GTASAsf1.b)
+    export SA_GAME_POKE="300:0xBA67A7:1:1;960:0xBA68A5:9:1"
+    export SA_GAME_KEYS="w:120:200,enter:400:402,down:460:462,enter:520:522,enter:640:642,esc:900:902,enter:1020:1022,down:1080:1082,enter:1140:1142,w:1600:1700"
+    run "${3:-1900}" --start-in-world ;;
+loadgame)
+    # the main menu's Start Game / Load Game with DOCS' slot 1 (e.g. a save the original wrote): Start Game, Load
+    # Game, slot 1, Yes; then CJ walks (a no-op key at 16 stops the synthetic Enter after the logos)
+    [ -n "${DOCS:-}" ] || { echo "loadgame needs DOCS (with GTA San Andreas User Files/GTASAsf1.b)" >&2; exit 2; }
+    export SA_GAME_KEYS="${SA_GAME_KEYS:-x:16:17,enter:40:42,down:70:72,enter:100:102,enter:140:142,down:180:182,enter:210:212,w:500:620}"
+    run "${3:-800}" ;;
+mission)
+    # loadgame with the save-load corpus program's save (the first mission failed, CJ at County General): CJ put
+    # 4 m north of the mission marker in front of his house (radar trace sprite 15, RADAR_SPRITE_CJ, at 2495.2,
+    # -1687.0) facing it and walked in: the mission starts (ScriptSpace[OnAMissionFlag] = 1) with its cutscene
+    [ -n "${DOCS:-}" ] || { echo "mission needs DOCS (with GTA San Andreas User Files/GTASAsf1.b)" >&2; exit 2; }
+    export SA_GAME_KEYS="${SA_GAME_KEYS:-x:16:17,enter:40:42,down:70:72,enter:100:102,enter:140:142,down:180:182,enter:210:212,w:340:420}"
+    export SA_GAME_TELEPORT="${SA_GAME_TELEPORT:-300:2495.2:-1683.0:13.4:3.1416}"
+    run "${3:-3000}" ;;
 pausemenu)
     export SA_GAME_SCRIPT_SKIP=1
     export SA_GAME_KEYS="esc:100:102,down:130:132,down:136:138,down:142:144,enter:170:172,down:200:202,enter:210:212,enter:240:242"
@@ -378,6 +418,6 @@ streammem)
     export SA_GAME_POKE="$p"
     run "${3:-1200}" --start-in-world ;;
 *)
-    echo "usage: $0 pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem|photo|usertracks OUTDIR [FRAMES]" >&2
+    echo "usage: $0 newgame|cities|enex|saveload|loadgame|mission|pausemenu|solicit|crossing|crossing-long|roadblocks|melee|sniper|shootcar|shootdriver|quad|heli|plane|roadblock-script|roadblock-wanted|gangwar|boat|jetpack|copsf|coplv|samsite|cinema|monster|tanker|tank|hunter|nitro|postfx|shotgun|flamer|driveby|escalator|replay|interior|bump|streammem|photo|usertracks OUTDIR [FRAMES]" >&2
     exit 2 ;;
 esac
