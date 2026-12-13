@@ -5761,3 +5761,32 @@
   branch rebased onto the fourth converter chunk: writer gate GATE_FULL=1 0 failures (763 s), verify-all int14
   IDENTICAL 13/13 (then moved over the docs-only commit ed25ebce). The integrator's native_sp re-run was not done
   (called without a scenario argument).
+
+## 2026-12-13 — READ-1: sa-rwcore streams, plugins, camera and core globals (chunk 5)
+
+- Typed views and named globals for camera.rs, core5.rs, engine.rs, matrix.rs, matfx*.rs, stream.rs and
+  plugin.rs. New views: RwDevice (+ RwGlobals device / file / string / memory tables), rwStreamCamera,
+  RwMatrixTolerance, rwMatrixGlobals, rwErrorModule, RwStream (+ RwStreamMemory / RwStreamCustom union members,
+  each +0xC access mapped by hand by stream type), RwMemory, RwChunkHeaderInfo. New globals: RW_ENGINE_INSTANCE,
+  engine statics and module offsets, matrix / stream module offsets and freelists, stream fopen modes; matfx.rs
+  is the single owner of the MatFX plugin offsets and freelist; core5 uses the owners' registries / counters.
+- sa-rwcore raw offsets 4464 -> 3568.
+- Verified: codegen_same 751 functions, 6 differences explained (label numbering, registers, a hoisted lea in
+  rw_camera_build_parallel_clip_planes, an if-converted copy in rw_matrix_transform that persists with the old
+  body); writer gate GATE_FULL=1 0 failures (1098 s); verify-all int15 IDENTICAL 13/13 (11 in the first run, the
+  other two refused for disk below 20 GB and passed on a rerun, int15b; save-load SAVE-1 residue only).
+
+## 2026-12-13 — READ-1: sa-rwcore D3D9 light, state and buffer globals (chunk 6)
+
+- Typed views and named globals for d3d9light, d3d9state, d3d9pipe (lighting callback), d3d9cam, d3d9vb, im2d,
+  d3d9sys and d3d9dev. New views: D3dColorValue, D3dVector, D3dLight9, D3dMaterial9, RwD3D9LightExt,
+  RwD3D9StageState, RwD3D9StrideEntry, RwD3D9FreeVBlock, RwD3D9CreatedVB, RwD3D9DynamicVB,
+  D3dCaps9.max_active_lights. AmbientSaturated (0x8E2418) has one owner (d3d9light); d3d9state owns the
+  render-state / texture-stage / sampler caches, RW state mirrors, stage state, surface key, staging material
+  and mapping tables (initial values checked against the image). light_compare keeps the original's offset-table
+  walk (a direct-comparison rewrite unrolls it and changes the code).
+- sa-rwcore raw offsets 3568 -> 3144.
+- Verified: codegen_same 538 functions, 3 differences explained (stage-loop induction base in render_state_open /
+  render_state_reset, stage-0 tail duplication in set_texture_internal, same addresses); writer gate 20/20 PASS
+  (agent; a first run skipped hooktest / l1test for disk and was rerun). No verify-all (policy of 2026-12-13).
+- Both chunks moved by the integrator over docs-only commits (0670de88..be112fce).
