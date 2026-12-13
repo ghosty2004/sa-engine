@@ -176,7 +176,9 @@ win() { e2e_winpath "$1"; }
 # The spec comes from the host sa-oracle's hook table: a host binary older than the DLL has no entry
 # for newer hooks, so their globals would be missing and every write to them reported as undeclared
 # (seen 2026-11-10: CPhysical::AddToMovingList's 0xB9ACC8 with a spec of 1,139 instead of 1,201 hooks).
-missing="$(for a in "${ADDRS[@]}"; do grep -qi "^fn $(printf '0x%x' "$a") " "$OUT/l2.spec" || printf '%s ' "$a"; done)"
+# one pass over the spec (a grep per hook took ~4 min for `ports`: 13,000 hooks, 33 MB of spec)
+missing="$(printf '%s\n' "${ADDRS[@]}" | awk 'NR == FNR { if (/^[Ff][Nn] /) have[tolower($2)] = 1; next }
+    { a = sprintf("0x%x", strtonum($1)) } !(a in have) { printf "%s ", $1 }' "$OUT/l2.spec" -)"
 [ -z "$missing" ] || { echo "port-l2: $ORACLE has no spec entry for: $missing(stale host build? cargo build --release -p sa-oracle)" >&2; exit 1; }
 cp "$OUT/l2.spec" "$DET/l2.spec"
 
@@ -458,9 +460,13 @@ SA="$(l2_summary l2all)"
 printf 'addr\tname\tcalls\tcases\tmismatches\tundeclared_cases\tl2\tl3\thookoff\tsplit\n' > "$OUT/results.tsv"
 for k in "${!NAMES[@]}"; do
     fn="${NAMES[$k]}" addr="${ADDRS[$k]}"
-    calls="$(l2_field "$S" "$fn" calls)"; cases="$(l2_field "$S" "$fn" cases)"
-    mism="$(l2_field "$S" "$fn" mismatches)"; und="$(l2_field "$S" "$fn" undeclared_cases)"
-    unr="$(l2_field "$S" "$fn" unreadable)"
+    calls="" cases="" mism="" und="" unr=""
+    # without an l2 summary every field is empty: no five pipelines per hook (~2 min for `ports`)
+    if [ -n "$S" ]; then
+        calls="$(l2_field "$S" "$fn" calls)"; cases="$(l2_field "$S" "$fn" cases)"
+        mism="$(l2_field "$S" "$fn" mismatches)"; und="$(l2_field "$S" "$fn" undeclared_cases)"
+        unr="$(l2_field "$S" "$fn" unreadable)"
+    fi
     if [ -n "$SA" ] && [ -n "$(l2_fn_line "$SA" "$fn")" ]; then
         m2="$(l2_field "$SA" "$fn" mismatches)"; u2="$(l2_field "$SA" "$fn" undeclared_cases)"
         c2="$(l2_field "$SA" "$fn" cases)"
