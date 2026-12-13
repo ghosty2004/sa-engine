@@ -5713,3 +5713,22 @@
   tail-call merging and inlining, with the same accesses); writer gate GATE_FULL=1 0 failures (664 s) on the
   rebased branch; verify-all int11 IDENTICAL 13/13 (save-load SAVE-1 residue only).
 - Cost: about 1 h of build per pass, mostly codegen_same.
+
+## 2026-12-13 — READ-1 sa-rwcore: D3D9 device, caps and present globals as typed views (chunk 4)
+
+- The D3D9 driver's globals have one definition each instead of raw addresses repeated in several files.
+  d3d9sys has SYSTEM_GLOBALS (window, IDirect3D9, adapter, surfaces, flags, mode list, CPU features,
+  multisampling, refresh rate, mode formats, identity matrix, engine RwDevice, dgGGlobals, view / projection
+  matrices, x87 control words); the device itself goes through sa-core's RW_D3D9_DEVICE. d3d9dev has
+  DEVICE_GLOBALS (last FVF / declaration / shaders / index buffer / streams, declaration, transform and light
+  caches, render targets, restore callback, world staging matrix). New views in fields-extra.csv: D3dCaps9,
+  D3dPresentParameters, D3dDisplayMode, RxD3D9DisplayMode, RwD3D9AdapterInformation, RxD3D9VertexStream,
+  RxD3D9ResEntryHeader, RxD3D9VertexDeclarationItem, RxD3D9LightCacheEntry, D3dMatrix, RwIm2DVertex.
+- New helper common::element indexes the driver's fixed arrays with integer address arithmetic so LLVM keeps the
+  original's per-dword accesses (no memset or vector merges).
+- sa-rwcore raw offsets 4783 -> 4464.
+- Verified: codegen_same --base HEAD over 25 files: 1116 functions, 1101 identical, 15 same accesses with other
+  registers / order, 0 differ; rebased by the integrator onto 2f1d6194 without conflicts; writer gate
+  GATE_FULL=1 0 failures (1171 s). No verify-all: no access differs (policy of 2026-12-13).
+- Left raw for later chunks: vertex-shader cache reset, light_compare offset table, d3d9state render-state caches,
+  ambient-light global 0x8E2418 (three files), d3d9vb / im2d globals, d3d9cam camera offsets and clear flags.
