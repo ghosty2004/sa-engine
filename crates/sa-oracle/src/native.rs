@@ -71,15 +71,26 @@ fn prepare(img: &Image) -> Result<(PathBuf, PathBuf), String> {
         || std::fs::read_to_string(&s).ok().as_deref() != Some(THUNK_S)
         || !exe.is_file();
     if stale {
-        std::fs::write(&c, REF_C).map_err(|e| e.to_string())?;
-        std::fs::write(&s, THUNK_S).map_err(|e| e.to_string())?;
-        let ld = dir.join("ref.ld");
+        // Concurrent callers (parallel tests, several oracle runs) may all find it stale: each one builds
+        // from its own sources into its own files and renames the result into place, so nobody runs or
+        // compiles a half-written file. ref.c / thunk.S are the staleness stamp: renamed in last.
+        let tag = tmp_tag();
+        let (tc, ts) = (
+            dir.join(format!("ref.{tag}.c")),
+            dir.join(format!("thunk.{tag}.S")),
+        );
+        let (ld, texe) = (
+            dir.join(format!("ref.{tag}.ld")),
+            dir.join(format!("ref.{tag}.exe")),
+        );
+        std::fs::write(&tc, REF_C).map_err(|e| e.to_string())?;
+        std::fs::write(&ts, THUNK_S).map_err(|e| e.to_string())?;
         std::fs::write(&ld, linker_script()?).map_err(|e| e.to_string())?;
         let out = Command::new("i686-w64-mingw32-gcc")
             .args(["-O2", "-Wall", "-static", "-o"])
-            .arg(&exe)
-            .arg(&c)
-            .arg(&s)
+            .arg(&texe)
+            .arg(&tc)
+            .arg(&ts)
             // linked at the game's base with the game's range as the first section (see ref.c)
             .args([
                 "-Wl,--image-base=0x400000",
@@ -89,12 +100,18 @@ fn prepare(img: &Image) -> Result<(PathBuf, PathBuf), String> {
             .arg(format!("-Wl,-T,{}", ld.display()))
             .output()
             .map_err(|e| format!("i686-w64-mingw32-gcc: {e}"))?;
+        let _ = std::fs::remove_file(&ld);
         if !out.status.success() {
+            let _ = std::fs::remove_file(&tc);
+            let _ = std::fs::remove_file(&ts);
             return Err(format!(
                 "building ref.exe failed:\n{}",
                 String::from_utf8_lossy(&out.stderr)
             ));
         }
+        std::fs::rename(&texe, &exe).map_err(|e| e.to_string())?;
+        std::fs::rename(&ts, &s).map_err(|e| e.to_string())?;
+        std::fs::rename(&tc, &c).map_err(|e| e.to_string())?;
     }
     // One file per image content (specs may patch the image), so concurrent runs never share a file
     // whose content changes; written to a temporary name and renamed.

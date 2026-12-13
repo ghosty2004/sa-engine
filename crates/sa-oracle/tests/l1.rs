@@ -327,10 +327,33 @@ fn quick_cfg(cases: u64, backend: Backend) -> Cfg {
 #[test]
 fn l1_specs_pass_under_unicorn() {
     let Some(img) = img() else { return };
-    for s in specs::all().into_iter().filter(|s| s.route == Route::L1) {
-        let rep = runner::run(&s, &img, &quick_cfg(20_000, Backend::Unicorn)).unwrap();
-        assert_eq!(rep.mismatches, 0, "{}", runner::print_report(&s, &rep));
-    }
+    // ~630 specs, each a short Unicorn batch plus a Wine start for its SNaN cases (~65 ms): several specs
+    // at once keep the CPU busy while those starts wait (250 s one after another)
+    let all: Vec<_> = specs::all()
+        .into_iter()
+        .filter(|s| s.route == Route::L1)
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() / 4).clamp(2, 8));
+    let failed: Vec<String> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..workers)
+            .map(|_| {
+                sc.spawn(|| {
+                    let mut bad = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(s) = all.get(i) else { break bad };
+                        let rep = runner::run(s, &img, &quick_cfg(20_000, Backend::Unicorn)).unwrap();
+                        if rep.mismatches != 0 {
+                            bad.push(runner::print_report(s, &rep));
+                        }
+                    }
+                })
+            })
+            .collect();
+        hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 #[test]
