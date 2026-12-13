@@ -94,12 +94,13 @@ def sa_root():
 
 
 def recordings():
-    """name -> path of the corpus recordings (verify-all's set), plus BL2_EXTRA_RECS (`:`-separated .sarec paths,
-    named by their stem: candidate recordings not in the corpus yet)."""
+    """name -> path of the corpus recordings (verify-all's set: corpus/ and corpus2/), plus BL2_EXTRA_RECS
+    (`:`-separated .sarec paths, named by their stem: candidate recordings not in the corpus yet)."""
     root = sa_root()
     out = {vqueue.GROVE: root / "target/e2e/lane-2/inf4/rec.sarec"}
-    for p in sorted((root / "target/e2e/corpus").glob("*.sarec")):
-        out[p.stem] = p
+    for d in ("corpus", "corpus2"):
+        for p in sorted((root / "target/e2e" / d).glob("*.sarec")):
+            out[p.stem] = p
     for x in filter(None, os.environ.get("BL2_EXTRA_RECS", "").split(":")):
         p = pathlib.Path(x).resolve()
         out[p.stem] = p

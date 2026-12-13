@@ -88,10 +88,14 @@ def coverage(data):
     return out
 
 
+# the CORPUS-2 program recordings (target/e2e/corpus2/, docs/e2e/corpus.md)
+CORPUS2 = {"cheat-themes", "cheat-vehicles", "script-world", "missions"}
+
+
 def rec_path(name):
     if name == GROVE:
         return "$SA_ROOT/target/e2e/lane-2/inf4/rec.sarec"
-    return f"$SA_ROOT/target/e2e/corpus/{name}.sarec"
+    return f"$SA_ROOT/target/e2e/{'corpus2' if name in CORPUS2 else 'corpus'}/{name}.sarec"
 
 
 def l1_specs():

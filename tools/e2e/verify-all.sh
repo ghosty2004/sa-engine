@@ -4,11 +4,12 @@
 #
 #   tools/e2e/verify-all.sh TAG LANE[,LANE...] [quick | RECORDING...]
 #
-# Default recordings: the grove walk plus every target/e2e/corpus/*.sarec (13; master integration). `quick`: the
+# Default recordings: the grove walk plus every target/e2e/corpus/*.sarec and target/e2e/corpus2/*.sarec (13 + 4
+# CORPUS-2 programs: cheat-themes, cheat-vehicles, script-world, missions; master integration). `quick`: the
 # 4 corpus recordings that together call the most ports (INF-10 coverage, greedy set cover, 2026-12-13): car-ai
 # 7,415 of the 8,456 ports any recording calls, + driving 405, + air-water 191, + save-load 183 (saves, SAVE-1)
 # = 96.9 %; for agent iteration, never instead of the full set before integration. Up to one worker per lane
-# (4 lanes: 13 recordings in ~4 rounds). Prints one line per recording
+# (4 lanes: 17 recordings in ~5 rounds). Prints one line per recording
 # (PASS/FAIL with the comparison line) and exits non-zero if any recording is not IDENTICAL.
 # Env: SA_ROOT (checkout holding wine/ and the corpus; default: the repo; the DLL is always built from this
 # script's checkout into CARGO_TARGET_DIR or its target/), MEM (systemd scope MemoryMax per run, default 6G).
@@ -26,7 +27,9 @@ if [ "${RECS[*]}" = quick ]; then
 fi
 if [ ${#RECS[@]} -eq 0 ]; then
     RECS=("$ROOT/target/e2e/lane-2/inf4/rec.sarec")
-    for r in "$ROOT"/target/e2e/corpus/*.sarec; do RECS+=("$r"); done
+    for r in "$ROOT"/target/e2e/corpus/*.sarec "$ROOT"/target/e2e/corpus2/*.sarec; do
+        [ -e "$r" ] && RECS+=("$r")
+    done
 fi
 # Always test the current tree: build the DLL and launcher first (a stale DLL silently tests old code).
 # Built in the shared build directory (tools/lib/build.sh) and copied into this checkout's target/, where

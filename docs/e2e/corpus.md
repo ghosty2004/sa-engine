@@ -173,8 +173,8 @@ Notes: entry-exits are locked at the start of a new game (`CEntryExit` flag 0x40
 SWITCH_ENTRY_EXIT first; the original hangs inside Ammu-Nation (AMMUN3) in determinism mode, so it is left out.
 `satool program` checks the files; `peek` on the control channel (`CWorld::Players[0].m_pPed` 0xB7CD98,
 `CGame::currArea` 0xB72914, the slot's `m_IP` / `m_WakeTime`, `CEntryExitManager::mp_poolEntryExits` 0x96A7D8)
-is how the blocks were tuned. The recordings live outside the corpus until they join verify-all:
-`BL2_EXTRA_RECS` makes `tools/verify/batch-l2.py` run on them.
+is how the blocks were tuned. `BL2_EXTRA_RECS` makes `tools/verify/batch-l2.py` run on recordings outside
+`target/e2e/corpus/`.
 
 All-ports check (`tools/e2e/l3.sh --rec`, every verified hook on Rust, bisection on a divergence) found five
 port bugs the 13 recordings never reached, fixed: `CCamera::GetArrPosForVehicleType` (types 4 / 5 swapped by
@@ -182,7 +182,10 @@ the original's jump table; a boat), `C3dMarkers::PlaceMarkerCone` (the checkpoin
 entry-exit markers), `CTaskComplexWaitForPed::ControlSubTask` (the 0x4B8 task of the waited-for ped; leaving a
 car), `CCheat::VillagePeopleCheat` (the off branch) and the RC Bandit wheel checks (AX results). After them
 cheat-themes (3,398 frames), cheat-vehicles (7,776) and script-world (9,700) MATCH the all-original reference
-with every verified hook on Rust. missions still diverges: `CMissionCleanup::Process` (frame 3753, scripts),
-`CAutomobile::UpdateWheelMatrix` (14456, rand) and `CRunningScript::ProcessCommands1700To1799` (15766,
-player) each diverge alone; with the three on the original all 17,100 frames match. The three are open port
-bugs, so missions is not proposed for verify-all yet.
+with every verified hook on Rust. missions first diverged at frame 3753 (scripts): `CMissionCleanup::Process`
+had the entry types 5 / 7 / 9 rotated against the original's jump table (0x468D10), then at 15766 (player):
+command 06AB (`ProcessCommands1700To1799`, HIDE_CHAR_WEAPON_FOR_SCRIPTED_CUTSCENE) tested the in-vehicle bit
+inverted. With both fixed all 17,100 frames are IDENTICAL with every port on Rust (the bisection's third
+culprit, `CAutomobile::UpdateWheelMatrix` at 14456, was a consequence: its L2 run passes 200 cases). The
+recordings are copied to `target/e2e/corpus2/`; verify-all's default set takes every
+`target/e2e/corpus2/*.sarec` after the 13 (17 recordings; `quick` is unchanged).
