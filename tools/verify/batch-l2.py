@@ -52,7 +52,8 @@ got no call on any of the 13 recordings needs none (HOWTO §4.6: "every row that
 coverage (`tools/e2e/inf10-coverage.sh --name REC --no-blocks`: catalog/raw/coverage-REC.csv of this checkout or
 of the data checkout) shows no call of a hook is not run for it and counts as NOCALLS for it.
 Env: SA_ROOT (data checkout), L2_MAX (default 200, as VERIFIER-11), L2_PER_FRAME (2), SPLIT_PER_FRAME (20), RUN_TIMEOUT
-(default 3000 s: an L2 run snapshots the static window for every case).
+(default 3000 s: an L2 run snapshots the static window for every case), BL2_EXTRA_RECS (candidate recordings outside
+the corpus, `:`-separated .sarec paths named by their stem; their INF-10 coverage must be made first).
 """
 import csv
 import os
@@ -93,10 +94,14 @@ def sa_root():
 
 
 def recordings():
-    """name -> path of the 13 corpus recordings (verify-all's set)."""
+    """name -> path of the corpus recordings (verify-all's set), plus BL2_EXTRA_RECS (`:`-separated .sarec paths,
+    named by their stem: candidate recordings not in the corpus yet)."""
     root = sa_root()
     out = {vqueue.GROVE: root / "target/e2e/lane-2/inf4/rec.sarec"}
     for p in sorted((root / "target/e2e/corpus").glob("*.sarec")):
+        out[p.stem] = p
+    for x in filter(None, os.environ.get("BL2_EXTRA_RECS", "").split(":")):
+        p = pathlib.Path(x).resolve()
         out[p.stem] = p
     return out
 

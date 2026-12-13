@@ -1,0 +1,231 @@
+# CORPUS-2 cheat-vehicles corpus program (vehicle classes no other recording drives, and the replay): the grove-walk
+# start, a walk out of the alley, BAGUVIX (infinite health), HESOYAM and AEZAKMI (never wanted), then one block per
+# spawn cheat: the vehicle spawned in front of CJ, entered (triangle), driven in a slalom (cross = accelerate, lx =
+# steer, l3 = horn), braked (square) and left (triangle): Monster (CMonsterTruck), Tanker, Rhino (fires its cannon,
+# circle), Dozer, Caddy, Trashmaster, Romero, Stretch, Hotring A and B, Quad, Hydra and Stuntplane (taxied on the
+# street). Then the replay keys: F1 (play the replay buffer), F2 (save it as replay.rep), F3 (play replay.rep back).
+# Pad controls (the test setup runs the game in pad mode); cheats typed one key per two frames. Frames as in
+# grove-walk.txt (40 ms of virtual time each).
+0 key=space pulse            # logo / intro states 2 and 4 wait for a key
+150 key=enter                # main menu: Start Game
+200 key=enter                # New Game (loading starts; gameplay from frame 202)
+300..1199 cross pulse        # skip the intro cutscene
+1300..1379 ly=-128           # walk out of the alley to the street
+1400 key=std:0x42              # BAGUVIX
+1402 key=std:0x41
+1404 key=std:0x47
+1406 key=std:0x55
+1408 key=std:0x56
+1410 key=std:0x49
+1412 key=std:0x58
+1424 key=std:0x48              # HESOYAM
+1426 key=std:0x45
+1428 key=std:0x53
+1430 key=std:0x4F
+1432 key=std:0x59
+1434 key=std:0x41
+1436 key=std:0x4D
+1448 key=std:0x41              # AEZAKMI
+1450 key=std:0x45
+1452 key=std:0x5A
+1454 key=std:0x41
+1456 key=std:0x4B
+1458 key=std:0x4D
+1460 key=std:0x49
+1472 key=std:0x4D              # MONSTERMASH
+1474 key=std:0x4F
+1476 key=std:0x4E
+1478 key=std:0x53
+1480 key=std:0x54
+1482 key=std:0x45
+1484 key=std:0x52
+1486 key=std:0x4D
+1488 key=std:0x41
+1490 key=std:0x53
+1492 key=std:0x48
+1534 triangle                  # enter
+1584..1643 cross lx=-60
+1644..1653 cross l3
+1654..1713 cross lx=60
+1714..1753 square            # brake
+1764 triangle                  # leave
+1804 key=std:0x41              # AMOMHRER
+1806 key=std:0x4D
+1808 key=std:0x4F
+1810 key=std:0x4D
+1812 key=std:0x48
+1814 key=std:0x52
+1816 key=std:0x45
+1818 key=std:0x52
+1860 triangle                  # enter
+1910..1969 cross lx=60
+1970..1979 cross l3
+1980..2039 cross lx=-60
+2040..2079 square            # brake
+2090 triangle                  # leave
+2130 key=std:0x41              # AIWPRTON
+2132 key=std:0x49
+2134 key=std:0x57
+2136 key=std:0x50
+2138 key=std:0x52
+2140 key=std:0x54
+2142 key=std:0x4F
+2144 key=std:0x4E
+2186 triangle                  # enter
+2236..2295 cross lx=-60
+2296..2305 cross l3
+2306..2365 cross lx=60
+2316 circle                    # cannon
+2346 circle
+2366..2405 square            # brake
+2416 triangle                  # leave
+2456 key=std:0x49              # ITSALLBULL
+2458 key=std:0x54
+2460 key=std:0x53
+2462 key=std:0x41
+2464 key=std:0x4C
+2466 key=std:0x4C
+2468 key=std:0x42
+2470 key=std:0x55
+2472 key=std:0x4C
+2474 key=std:0x4C
+2516 triangle                  # enter
+2566..2625 cross lx=60
+2626..2635 cross l3
+2636..2695 cross lx=-60
+2696..2735 square            # brake
+2746 triangle                  # leave
+2786 key=std:0x52              # RZHSUEW
+2788 key=std:0x5A
+2790 key=std:0x48
+2792 key=std:0x53
+2794 key=std:0x55
+2796 key=std:0x45
+2798 key=std:0x57
+2840 triangle                  # enter
+2890..2949 cross lx=-60
+2950..2959 cross l3
+2960..3019 cross lx=60
+3020..3059 square            # brake
+3070 triangle                  # leave
+3110 key=std:0x55              # UBHYZHQ
+3112 key=std:0x42
+3114 key=std:0x48
+3116 key=std:0x59
+3118 key=std:0x5A
+3120 key=std:0x48
+3122 key=std:0x51
+3164 triangle                  # enter
+3214..3273 cross lx=60
+3274..3283 cross l3
+3284..3343 cross lx=-60
+3344..3383 square            # brake
+3394 triangle                  # leave
+3434 key=std:0x41              # AQTBCODX
+3436 key=std:0x51
+3438 key=std:0x54
+3440 key=std:0x42
+3442 key=std:0x43
+3444 key=std:0x4F
+3446 key=std:0x44
+3448 key=std:0x58
+3490 triangle                  # enter
+3540..3599 cross lx=-60
+3600..3609 cross l3
+3610..3669 cross lx=60
+3670..3709 square            # brake
+3720 triangle                  # leave
+3760 key=std:0x4B              # KRIJEBR
+3762 key=std:0x52
+3764 key=std:0x49
+3766 key=std:0x4A
+3768 key=std:0x45
+3770 key=std:0x42
+3772 key=std:0x52
+3814 triangle                  # enter
+3864..3923 cross lx=60
+3924..3933 cross l3
+3934..3993 cross lx=-60
+3994..4033 square            # brake
+4044 triangle                  # leave
+4084 key=std:0x50              # PDNEJOH
+4086 key=std:0x44
+4088 key=std:0x4E
+4090 key=std:0x45
+4092 key=std:0x4A
+4094 key=std:0x4F
+4096 key=std:0x48
+4138 triangle                  # enter
+4188..4247 cross lx=-60
+4248..4257 cross l3
+4258..4317 cross lx=60
+4318..4357 square            # brake
+4368 triangle                  # leave
+4408 key=std:0x56              # VPJTQWV
+4410 key=std:0x50
+4412 key=std:0x4A
+4414 key=std:0x54
+4416 key=std:0x51
+4418 key=std:0x57
+4420 key=std:0x56
+4462 triangle                  # enter
+4512..4571 cross lx=60
+4572..4581 cross l3
+4582..4641 cross lx=-60
+4642..4681 square            # brake
+4692 triangle                  # leave
+4732 key=std:0x46              # FOURWHEELFUN
+4734 key=std:0x4F
+4736 key=std:0x55
+4738 key=std:0x52
+4740 key=std:0x57
+4742 key=std:0x48
+4744 key=std:0x45
+4746 key=std:0x45
+4748 key=std:0x4C
+4750 key=std:0x46
+4752 key=std:0x55
+4754 key=std:0x4E
+4796 triangle                  # enter
+4846..4905 cross lx=-60
+4906..4915 cross l3
+4916..4975 cross lx=60
+4976..5015 square            # brake
+5026 triangle                  # leave
+5066 key=std:0x4A              # JUMPJET
+5068 key=std:0x55
+5070 key=std:0x4D
+5072 key=std:0x50
+5074 key=std:0x4A
+5076 key=std:0x45
+5078 key=std:0x54
+5120 triangle                  # enter
+5170..5229 cross lx=60
+5230..5239 cross l3
+5240..5299 cross lx=-60
+5300..5339 square            # brake
+5350 triangle                  # leave
+5390 key=std:0x46              # FLYINGTOSTUNT
+5392 key=std:0x4C
+5394 key=std:0x59
+5396 key=std:0x49
+5398 key=std:0x4E
+5400 key=std:0x47
+5402 key=std:0x54
+5404 key=std:0x4F
+5406 key=std:0x53
+5408 key=std:0x54
+5410 key=std:0x55
+5412 key=std:0x4E
+5414 key=std:0x54
+5456 triangle                  # enter
+5506..5565 cross lx=-60
+5566..5575 cross l3
+5576..5635 cross lx=60
+5636..5675 square            # brake
+5686 triangle                  # leave
+5726 key=f1                   # play the replay buffer
+6626 key=f2                   # save replay.rep
+6726 key=f3                   # play replay.rep
+7626..7725 ly=-128
+end 7776
