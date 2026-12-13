@@ -21,6 +21,8 @@
 // --teleport 'S:X:Y:Z[:HEADING],...': S seconds after gGameState first reaches IDLE, the player is moved to (X, Y, Z)
 // (window.saGame.teleport: SA_GAME_TELEPORT a few iterations later), to force streaming in new areas (RENDER-2 R2a
 // measurements).
+// --mod-storage 'MOD/KEY=VALUE;...': the mods' stored settings before the page opens (e.g. the graphics mod's
+// 'graphics/msaa=4;graphics/anisotropy=16;graphics/frame_limit=30'; the page needs ?mods=graphics).
 // --screencast: records the page (status line included) with Page.startScreencast into OUT/cast/ (JPEG frames +
 // frames.jsonl with their times, events.jsonl with the status timeline); tools/web/make_video.py assembles an MP4.
 // --audio: Chromium may start audio without a gesture (--autoplay-policy=no-user-gesture-required); the page's audio
@@ -148,6 +150,28 @@ if (cast) {
   await s('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 820, maxHeight: 700, everyNthFrame: 1 });
 }
 const castEvent = (e) => { if (cast) appendFileSync(`${castDir}/events.jsonl`, JSON.stringify({ ts: Date.now() / 1000, ...e }) + '\n'); };
+{
+  // --mod-storage 'MOD/KEY=VALUE;...': written into the mods' storage (web/mods.js: IndexedDB `sa-mod-storage`) from a
+  // page of the same origin before the game's page opens, e.g. 'graphics/msaa=4;graphics/anisotropy=16'
+  const seed = arg('mod-storage', '');
+  if (seed) {
+    await s('Page.navigate', { url: `${new URL(url).origin}/README.md` });
+    await sleep(1000);
+    const entries = seed.split(';').filter(Boolean).map((e) => { const i = e.indexOf('='); return [e.slice(0, i), e.slice(i + 1)]; });
+    const r = await s('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `new Promise((res, rej) => {
+      const open = indexedDB.open('sa-mod-storage', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => rej(String(open.error));
+      open.onsuccess = () => {
+        const tx = open.result.transaction('kv', 'readwrite');
+        for (const [k, v] of ${JSON.stringify(entries)}) tx.objectStore('kv').put(new TextEncoder().encode(v), k);
+        tx.oncomplete = () => { open.result.close(); res('ok'); };
+        tx.onerror = () => rej(String(tx.error));
+      };
+    })` });
+    note(`mod storage: ${entries.map(([k, v]) => `${k}=${v}`).join(', ')}: ${r.result?.result?.value ?? JSON.stringify(r.result?.exceptionDetails?.exception?.description)}`);
+  }
+}
 await s('Page.navigate', { url });
 castEvent({ event: 'navigate' });
 
