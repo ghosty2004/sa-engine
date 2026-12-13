@@ -53,7 +53,9 @@ def crate_deps(crate):
     toml = f'{ROOT}/crates/{crate}/Cargo.toml'
     if not os.path.exists(toml):
         return set()
-    return set(re.findall(r'^(sa-[\w-]+)\s*=', open(toml).read(), re.M)) | {crate}
+    text = open(toml).read()
+    deps = re.search(r'^\[dependencies\]\n(.*?)(?=^\[|\Z)', text, re.M | re.S)
+    return set(re.findall(r'^(sa-[\w-]+)\s*=', deps.group(1) if deps else '', re.M)) | {crate}
 
 
 DEPS = set()
@@ -338,11 +340,11 @@ def paren(v):
 
 def literal_as(v, ft):
     """An integer literal cast to ft, written as ft's value, or None"""
-    m = re.fullmatch(r'(0x[0-9A-Fa-f_]+|\d+)(?:u8|u16|u32|i8|i16|i32)?', v.strip())
+    m = re.fullmatch(r'\(?(-?)(0x[0-9A-Fa-f_]+|\d+)(?:u8|u16|u32|i8|i16|i32)?\)?', v.strip())
     if not m:
         return None
     bits = {'u8': 8, 'i8': 8, 'u16': 16, 'i16': 16, 'u32': 32, 'i32': 32}[ft]
-    n = int(m.group(1).replace('_', ''), 0) & ((1 << bits) - 1)
+    n = (-1 if m.group(1) else 1) * int(m.group(2).replace('_', ''), 0) & ((1 << bits) - 1)
     if ft[0] == 'i' and n >= 1 << (bits - 1):
         n -= 1 << bits
     return str(n) if n < 0 or n < 10 else hex(n)
@@ -373,7 +375,7 @@ def snake(n):
     return re.sub(r'(?<!^)(?=[A-Z])', '_', n).lower()
 
 
-ACCESS = re.compile(r'\b(rd|wr)::<(f32|u32|i32|u16|i16|u8|i8|GPtr<u8>)>\(')
+ACCESS = re.compile(r'(?<!::)\b(rd|wr)::<(f32|u32|i32|u16|i16|u8|i8|GPtr<u8>)>\(')
 
 
 def convert_span(src, bases, used_names):
@@ -420,7 +422,7 @@ def convert_span(src, bases, used_names):
                 continue
         if ' as ' in e and not e.startswith('\u27ea') and src[end:end + 1] in '.' and src[end:end + 1]:
             e = f'({e})'
-        if ' as ' in e and src[end:end + 1] == '.' and not (src[m.start() - 1:m.start()] == '(' and src[end:end + 1] == ')'):
+        if ' as ' in e and (src[end:end + 1] == '.' or re.match(r'\s*<', src[end:])):
             e = f'({e})'
         out += src[pos:m.start()] + e
         pos = end
@@ -459,7 +461,8 @@ def flags_post(src):
             return m.group(0)
         neg = m.group(4) == '=='
         return ('!' if neg else '') + f'{m.group(1)}.read().contains({n})'
-    src = re.sub(r'\(?' + ACC + r'\.read\(\)\.bits\(\)' + T + r' & ' + NUM + r'\)? ([!=]=) 0', r_and, src)
+    src = re.sub(r'\(' + ACC + r'\.read\(\)\.bits\(\)' + T + r' & ' + NUM + r'\) ([!=]=) 0(?!\w)', r_and, src)
+    src = re.sub(ACC + r'\.read\(\)\.bits\(\)' + T + r' & ' + NUM + r' ([!=]=) 0(?!\w)', r_and, src)
 
     def w_or(m):
         if m.group(1) != m.group(3) or m.group(2) != m.group(4):
@@ -564,16 +567,26 @@ def tokens_post(src):
     return src
 
 
-def add_imports(src, path):
+def add_imports(src, path, orig=''):
+    """`use` lines for the views and flags the rewrite started to name (counted against the original text)"""
     own = path.split('crates/')[1].split('/')[0]
-    names = set(re.findall(r'\b([A-Z]\w+)::from\(', src)) | set(re.findall(r'\b([A-Z]\w+)::(?:from_bits_retain|[A-Z_]{2,})\b', src))
+    pat = r'\b([A-Z]\w+)::(?:from\(|from_bits_retain\b|[A-Z][A-Z0-9_]+\b)'
+    before = {}
+    for n in re.findall(pat, orig):
+        before[n] = before.get(n, 0) + 1
+    after = {}
+    for n in re.findall(pat, src):
+        after[n] = after.get(n, 0) + 1
+    names = {n for n, k in after.items() if k > before.get(n, 0)}
     need = []
     uses = '\n'.join(l for l in src.splitlines() if l.startswith('use ') or l.startswith('pub use ') or l.startswith('    '))
     for n in sorted(names):
         crate = V[n]['crate'] if n in V else next((c for c, fl in FLAGCRATE.items() if n in fl), None)
         if crate is None:
             continue
-        if re.search(r'(^|\n)(pub )?use [^;]*\b' + n + r'\b[^;]*;', src, re.S) or re.search(r'\b(struct|enum|type) ' + n + r'\b', src):
+        if not (usable(n) or flags_usable(n)):
+            continue
+        if re.search(r'(^|\n)(pub )?use [^;{]*(\{[^}]*)?\b' + n + r'\b[^;]*;', src) or re.search(r'\b(struct|enum|type) ' + n + r'\b', src):
             continue
         need.append(('crate' if crate == own else crate.replace('-', '_')) + '::views::' + n)
     if not need:
@@ -856,7 +869,7 @@ def crate_files(crate):
 
 def file_class(src):
     """The one view class the file's hooks name, if there is exactly one (besides its bases)"""
-    cls = {c for c in re.findall(r'name = "C(\w+)::', src) if c in V}
+    cls = {c for c in re.findall(r'name = "C(\w+)::', src) if usable(c)}
     if len(cls) == 1:
         return cls.pop()
     # a class and its bases only: the most derived one
@@ -891,7 +904,7 @@ def convert_path(path, spec, dry):
         res = tidy_lets(res)
     res = drop_unused_lets(res)
     res = collapse_double_parens(res)
-    res = add_imports(res, path)
+    res = add_imports(res, path, src)
     if res != src and not dry:
         open(path, 'w').write(res)
     return res != src, left
