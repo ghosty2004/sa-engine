@@ -5821,3 +5821,38 @@
 - Verified: agent: writer gate 0 failures, verify-all 13/13 (a147-m1); integrator, rebased onto 000c2a2b (only
   conflict catalog/verify-queue.csv, regenerated): writer gate GATE_FULL=1 0 failures (781 s), verify-all int18
   IDENTICAL 13/13.
+
+## 2026-12-13 — READ-1: fixed-address globals to globals! (sa-hud / sa-weapon / sa-stream)
+
+- tools/read1/globals.py: g::<T>(ADDR) / gf / gr32 / gw32 / pa / p8 / GPtr::from_addr(ADDR) and address constants
+  become named globals! entries: an existing declaration the crate can see is reused, else one declaration in the
+  owning crate (the crate itself, else the lowest crate every user depends on; new `globals` modules in sa-hud,
+  sa-pop, sa-render, sa-stream, sa-world, listed in hooks::GLOBALS; .rdata floats in sa-core's rdata module by
+  value). Initial values from the exe image, doc comments from gta-reversed's names. Run for sa-hud, sa-weapon,
+  sa-stream (rewrites every MOVED crate reaching those addresses; sa-rwcore untouched). One definition each for
+  helpers the rewrite made identical: sa_world cam_pos / the_paths / fabs_cmp, sa_core::timer::any_pause.
+- Decision (main session, reversible): converting fixed-address reads to globals! is ADR-001's standard; in the
+  32-bit build a globals! entry resolves to the same address, so 1:1 behaviour is unchanged.
+- Raw offsets 33370 -> 32564 (converter count).
+- Verified: codegen_same 26248 functions (4 registers / order; set_help_message[_stat_update]: binding thunks
+  inlined); helper dedup 1414 functions, 0 differ; writer gate 0 failures; verify-all int17 IDENTICAL 13/13.
+  Rebased by the integrator onto the sa-rwcore palette-quantiser chunk and M1 (conflicts in the generated
+  verify-queue.csv, regenerated, and the rawoffsets baseline, rewritten from the tree with no file above either
+  side; total 36406 -> 35600): writer gate GATE_FULL=1 0 failures (818 s), verify-all int17b IDENTICAL 13/13.
+- Open: globals_are_declared_once_across_crates already failed on master in 7 crates (pre-existing duplicate
+  declarations) and was not caught by the gate; the agent fixes it next.
+
+## 2026-12-13 — READ-1: sa-rwcore skin node, resources and freelists (chunk 8)
+
+- Typed views and named globals for d3d9_skin_node, d3d9_skin_vs, d3d9_skin_blend, skin, skin_stream,
+  skin_geometry_dtor, memory (freelists, resource arena, resource entries) and the mesh module. New views:
+  RwResEntry, RwResourcesGlobals, RwResourcesArena, RwResourcesArenaBlock, RwFreeListBlock, RpMeshGlobals,
+  RxD3D9InstanceData, RxD3D9SkinInstanceNodeData, RxD3D9VertexShaderCallbacks, D3dVertexElement9, RpSkin,
+  RpSkinBoneRLE, RwMatrixWeights, RpHAnimHierarchy, RpHAnimNodeInfo, RxPipeline, RxPipelineNode,
+  RxPipelineNodeParam. One owner per global (initial values checked); the three inlined _rwResourcesUseResEntry
+  copies are memory::use_res_entry; d3d9pipe shares the skin node's row_normalised.
+- sa-rwcore raw offsets 3036 -> 2330.
+- Verified: codegen_same 444 functions, 8 differences explained (same addresses via another base register,
+  register allocation, row_normalised's pointer-only signature); a dword-for-byte read at +0x1C/+0x1E caught by it
+  was fixed before commit; writer gate 20/20 (agent) and 0 failures (integrator, 810 s, stacked on the globals
+  chunk). No verify-all (policy).
