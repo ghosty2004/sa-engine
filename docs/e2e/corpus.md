@@ -169,6 +169,7 @@ reaches what the pad cannot from the corpus start: boats, trains, entry-exits, m
 | script-world | 9,700 | SCM blocks: a Speeder off Santa Maria Beach, a mission freight train at Unity Station, the Idlewood Pay'n'Spray, six entry-exits switched on and walked into (CJ's house, Binco, barber, tattoo, pizza, gym), fires / blips / stats / prints / gang wars / a kill frenzy, the SWEET1A cut-scene, an RC Bandit |
 | missions | 17,100 | SCM blocks: FAIL_CURRENT_MISSION + LOAD_AND_LAUNCH_MISSION_INTERNAL for twelve missions (INTRO2, SWEET1, SWEET3, SWEET2, SWEET4, SWEET7, CRASH4, RYDER3, RYDER2, SMOKE2, BOAT, DSKOOL), each cut-scene skipped |
 | missions-2 | 17,100 | as missions, twelve more: HOODS5, CRASH1, DRUGS3, SMOKE3, DRUGS1, MUSIC1, CESAR1, CATALIN, GARAG1, WUZI1, CASINO1, GROVE1 |
+| missions-3 | 17,100 | as missions, twelve more: SWEET6, TWAR7, MUSIC2, MUSIC3, DRUGS4, CAT1, TRUTH1, DECON, WUZI2, DRIV2, ZERO1, TORENO1 |
 | side-jobs | 9,000 | SCM blocks: the job's vehicle created on Grove Street, CJ put in it, then LOAD_AND_LAUNCH_MISSION_INTERNAL of the sub-mission (TAXIODD, AMBULAN, FIRETRU, COPCAR, BURGJB, BCOUR, PIMP) and a slalom; when CJ is still in the previous job's car the warp fails and the job runs in that car (the paramedic job in the taxi) |
 
 Notes: entry-exits are locked at the start of a new game (`CEntryExit` flag 0x4000 clear), hence
