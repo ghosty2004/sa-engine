@@ -9857,3 +9857,10 @@ FUN_00746480@arg0:4:W
 # RpAnimBlend::FrameUpdateCallBackWithVelocityExtractionCompressedNonSkinned: as its siblings above
 0x4D27F0@slot0:4:D
 0x4D27F0@eax:4+zlist(eax+4):RW
+
+# ---- CORPUS-2 follow-ups.
+# CReplay::PlayBackThisFrameInterpolation: the CAddressInReplayBuffer it reads and advances (offset, base, slot).
+# Undeclared, the original's advance was not undone before the Rust run, which then read the next frame's packets.
+# The l2 kind still stops with it (cheat-vehicles, 2026-12-14): the vehicles and peds the original creates on the
+# heap are not undone either; the hook stays on the split kind.
+0x45F380@arg0:0xC:RW
