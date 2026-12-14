@@ -5979,3 +5979,17 @@
   recordings; integrator, rebased onto 017d4278 (WORKLOG conflict only): writer gate GATE_FULL=1 0 failures (1085 s).
 - Open: CCam::Process_DW_HeliChaseCam (line-of-sight branch differs at frame 2951 of its split run); the replay hook
   still stops in its L2 run (heap peds / vehicles not undone); 34 newly called hooks without evidence.
+
+## 2026-12-14 — READ-1: sa-rwcore chunk 12 (RpHAnim, material, mesh instancing)
+
+- refactor(sa-rwcore) 0813eca5: hanim_stream, hanim_hierarchy, material and d3d9_mesh_instance through views and
+  named globals. New views RtAnimInterpolatorInfo, RtAnimKeyFrameHeader, RtAnimInterpFrameHeader,
+  RpHAnimFrameExtension, RpMaterialChunkInfo plus the RtAnimInterpolator callback fields; the duplicate scheme /
+  freelist / frame-offset constants use the anim globals and hanim_ext; MATERIAL_GLOBALS and MESH_INSTANCE_GLOBALS
+  (PRIM_TYPE_TABLE 0x874FEC); d3d9_mesh_instance reuses the skin node's helpers and mesh_module(); core5 uses
+  material_registry().
+- Raw accesses: sa-rwcore 1306 -> 967, total 31786 -> 31447.
+- Verified: codegen_same 325 functions: 320 identical, 1 register-only, 4 with the same accesses and calls (stack
+  slots, a split store to the same addresses, a hoisted load, entry-relative addressing +0x18); agent gate 21/21 on
+  017d4278; integrator writer gate GATE_FULL=1 on 3d14dad6: 0 failures (1423 s).
+- Open: sa-anim rp_anim_blend.rs keeps its own copies of SCHEMES / SCHEME_COUNT (0xC9B920, 0xC97900).
