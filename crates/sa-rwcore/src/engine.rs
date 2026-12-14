@@ -144,7 +144,7 @@ fn open_device() -> GPtr<u8> {
     rw_globals().open_device().ptr()
 }
 fn set_globals(p: u32) {
-    RW_ENGINE_INSTANCE.set(p)
+    RW_ENGINE_INSTANCE.set(p8(p))
 }
 /// `rep movsd` of the 0x56-dword `RwGlobals` image.
 fn copy_globals(dst: GPtr<u8>, src: GPtr<u8>) {
@@ -324,7 +324,7 @@ pub fn engine_close() -> i32 {
 /// `params` (failure: copy back, free, return 0) and STANDARDS into `G->stdFunc` (29 entries).
 #[hook(addr = 0x7F2F70, conv = cdecl, name = "RwEngineOpen", expect = "A1 24 7B C9 00 83 EC 08")]
 pub fn engine_open(params: GPtr<u8>) -> i32 {
-    if RW_ENGINE_INSTANCE.get() == 0 {
+    if RW_ENGINE_INSTANCE.get().is_null() {
         set_globals(STATIC_GLOBALS.addr());
     }
     if status() != 1 {

@@ -8,14 +8,10 @@ use sa_core::views::RwObjectHasFrame;
 
 use crate::views::RwGlobals;
 
-sa_core::globals! {
-    list COMMON_GLOBALS;
-    /// `RwEngineInstance` (the `RwGlobals*`, `G` in the specs)
-    pub static RW_ENGINE_INSTANCE @ 0xC97B24: u32 = 0;
-}
+pub use sa_core::shared_globals::RW_ENGINE_INSTANCE;
 
-/// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = COMMON_GLOBALS;
+/// Globals owned by this module (`RwEngineInstance` is sa-core's).
+pub const GLOBALS: &[GlobalDesc] = &[];
 
 pub use sa_core::field::at;
 
@@ -34,7 +30,7 @@ pub use sa_math::fpu::f32_of;
 /// `G` = `[0xC97B24]`.
 #[inline]
 pub fn rw_globals() -> RwGlobals {
-    RwGlobals::from(p8(RW_ENGINE_INSTANCE.get()))
+    RwGlobals::from(RW_ENGINE_INSTANCE.get())
 }
 
 /// The global that holds a plugin's offset (an engine plugin's data in `RwGlobals`, an object plugin's
@@ -69,7 +65,7 @@ impl PluginOffset for &Global<i32> {
 #[inline]
 pub fn module(offset_global: impl PluginOffset) -> GPtr<u8> {
     let off = offset_global.offset();
-    p8(RW_ENGINE_INSTANCE.get().wrapping_add(off))
+    p8((RW_ENGINE_INSTANCE.get().addr() as u32).wrapping_add(off))
 }
 
 /// Element `i` of an array at `base`, its address computed as an integer (`base + i * size`) the way the
