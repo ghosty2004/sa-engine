@@ -5962,3 +5962,20 @@
   branch in Rust; the earlier 0x968994 lead is a reviewed stack-residue pad); `CReplay::PlayBackThisFrameInterpolation`
   (its buffer cursor arg0 is declared now, but the l2 kind still stops: heap vehicles / peds are not undone; split
   kind). 34 of the 172 newly called hooks still lack evidence.
+
+## 2026-12-14 — CORPUS-2: missions IDENTICAL, CHandShaker constant, 158 L2 promotions
+
+- fix(sa-script): CMissionCleanup::Process rotated entry types 5/7/9 against the original's jump table at 0x468D10
+  (the missions divergence at frame 3753); command 06AB tested the in-vehicle bit inverted (frame 15766). The
+  CAutomobile::UpdateWheelMatrix difference was a knock-on effect (its L2 run passes 200 cases). The missions
+  recording is now IDENTICAL on all 17,100 frames with every port on Rust.
+- fix(sa-cam): CHandShaker::Process reads 0.03 from 0x85A6EC (0x3CF5C290), not the hard-coded 0x3CF5C28F; L2 passes.
+- fix(tools): l3.sh --l2 passes the mode list as a file ("Argument list too long" with every port on Rust).
+- test(tools): verify-all's default set includes the CORPUS-2 recordings (cheat-themes, cheat-vehicles,
+  script-world, missions, missions-2, side-jobs: 19 recordings); two new programs, missions-2 and side-jobs, call
+  177 hooks no recording called before; l2-extras declares CReplay::PlayBackThisFrameInterpolation's cursor.
+- test(catalog): 158 hooks to L2. F1 58.77 % -> 59.83 % (8898 / 14871).
+- Verified: coverage lane verify-all vp2-full IDENTICAL 17/17 on fc8329c4 plus its split runs for the two new
+  recordings; integrator, rebased onto 017d4278 (WORKLOG conflict only): writer gate GATE_FULL=1 0 failures (1085 s).
+- Open: CCam::Process_DW_HeliChaseCam (line-of-sight branch differs at frame 2951 of its split run); the replay hook
+  still stops in its L2 run (heap peds / vehicles not undone); 34 newly called hooks without evidence.
