@@ -5941,3 +5941,24 @@
   duplication, load order of two reads, six dword zero stores merged into three qword stores, one shim now calling
   instead of inlining); regtest passes with sa-rwcore; writer gate 21/21 PASS on cbd33fea (agent; fast-forward of
   master). No verify-all (policy).
+## 2026-12-14 — VERIFY-PROMOTE-1: missions IDENTICAL, CORPUS-2 in verify-all, second coverage batch
+
+- missions (17,100 frames) now matches the all-original trace with every port on Rust. Two real port bugs, each
+  located with `l3.sh --l2` and fixed from the original bytes: `CMissionCleanup::Process` had entry types 5 / 7 /
+  9 rotated against the jump table at 0x468D10 (group / scripted 2d effect / decision maker); command 06AB
+  (HIDE_CHAR_WEAPON_FOR_SCRIPTED_CUTSCENE) called RemoveWeaponWhenEnteringVehicle with the in-vehicle test
+  inverted. The bisection's third culprit, `CAutomobile::UpdateWheelMatrix`, was a consequence (L2 200 cases
+  PASS). `l3.sh --l2` passes its mode list as @FILE now (it failed with every port on Rust).
+- `CHandShaker::Process`: the 0.03 time factor is the f32 at 0x85A6EC (0x3CF5C290), not 0x3CF5C28F; L2 PASS.
+- verify-all's default set takes target/e2e/corpus2/*.sarec (cheat-themes, cheat-vehicles, script-world,
+  missions: 17 recordings); batch-l2.py and queue.py read corpus2 too.
+- Second batch: missions-2 (twelve more missions) and side-jobs (taxi, paramedic, firefighter, vigilante, pizza,
+  courier, pimp from SCM blocks) call 177 hooks no recording called; both replay IDENTICAL and are IDENTICAL with
+  every port on Rust. They live in target/e2e/corpus2-new (main checkout), proposed for corpus2. 158 hooks
+  promoted to L2 (AI 75, VEH 14, RW 13, ...); F1 58.77 % -> 59.83 % (8898 / 14871).
+- Verified: writer gate 0 failures (base fc8329c4, 891 s); verify-all vp2-full IDENTICAL 17/17 (lanes 3,4).
+- Open: `CCam::Process_DW_HeliChaseCam` (split: first output difference at frame 2951 ordinal 0, S+0x64 of the
+  settings block 0xB6FEC0 orig 0x00 vs Rust 0x3B, and S+0x80 set by Rust only: the per-frame LOS takes the clear
+  branch in Rust; the earlier 0x968994 lead is a reviewed stack-residue pad); `CReplay::PlayBackThisFrameInterpolation`
+  (its buffer cursor arg0 is declared now, but the l2 kind still stops: heap vehicles / peds are not undone; split
+  kind). 34 of the 172 newly called hooks still lack evidence.
