@@ -1366,7 +1366,8 @@ pub mod objects {
 }
 
 /// Line and sphere tests (API 1.23, `state = "read"`): the world's line of sight, an entity's bounding sphere and
-/// a sphere cast against its collision model, a line against a sphere, a sphere against the camera's frustum.
+/// a sphere cast against its collision model, a line against a sphere, a sphere against the camera's frustum; an
+/// entity's physical flags and the pause map's waypoint (1.24).
 pub mod collision {
     use super::*;
     use crate::objects::Target;
@@ -1466,6 +1467,35 @@ pub mod collision {
         // SAFETY: the host writes 3 floats into `out`
         let r = unsafe { ffi::camera_source(out.as_mut_ptr() as usize as i32) };
         (r == status::OK).then(|| Vec3::new(out[0], out[1], out[2]))
+    }
+
+    /// `e`'s `CPhysical::m_nPhysicalFlags` (API 1.24).
+    pub fn physical_flags(e: Target) -> Result<u32, Error> {
+        let (k, h) = kind(e);
+        let mut out = 0u32;
+        // SAFETY: the host writes one word into `out`
+        check(unsafe { ffi::entity_physical_flags(k, h, (&raw mut out) as usize as i32) })?;
+        Ok(out)
+    }
+
+    /// The handle of the blip the pause map's right click placed, 0 for none (API 1.24).
+    pub fn menu_target_blip() -> i32 {
+        // SAFETY: a host function call without arguments
+        unsafe { ffi::menu_target_blip() }
+    }
+
+    /// The pause menu's background sprite, 0 on the map screen (API 1.24).
+    pub fn menu_background_sprite() -> i32 {
+        // SAFETY: a host function call without arguments
+        unsafe { ffi::menu_background_sprite() }
+    }
+
+    /// The waypoint's x and y, if there is one (API 1.24).
+    pub fn waypoint() -> Option<(f32, f32)> {
+        let mut out = [0f32; 2];
+        // SAFETY: the host writes 2 floats into `out`
+        let r = unsafe { ffi::waypoint(out.as_mut_ptr() as usize as i32) };
+        (r == 1).then_some((out[0], out[1]))
     }
 }
 

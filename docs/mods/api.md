@@ -1,4 +1,4 @@
-# Mod API reference (API 1.23)
+# Mod API reference (API 1.24)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -7,7 +7,7 @@ status (`-1` DENIED: the manifest does not grant it, `-2` BAD_ARG, `-3` NOT_FOUN
 inside a hook, `-5` FAILED: the game could not do it, the log says why, `-6` AGAIN: nothing now, try again later,
 1.4).
 
-A mod built for an older minor version (`api_version = "1.0"` ... `"1.22"`), or rebuilt with a newer SDK while
+A mod built for an older minor version (`api_version = "1.0"` ... `"1.23"`), or rebuilt with a newer SDK while
 its manifest keeps the older version, runs unchanged: entry points added later are
 optional and the host skips them.
 
@@ -916,3 +916,17 @@ picking). All are reads (`state = "read"`) and run anywhere, inside hooks too.
 
 BAD_ARG for a pointer outside the mod's memory or a value that is not finite, NOT_FOUND for a handle that names no
 live entity (and without a game).
+
+## Level 24: physical flags, the pause map's waypoint (1.24)
+
+Named reads for what SA:MP's ClientCheck and its pause-map click look at, so a mod needs no raw offsets. All are
+reads (`state = "read"`).
+
+| function | permission | SDK | what |
+|---|---|---|---|
+| `entity_physical_flags(kind, handle, out)` | `state = "read"` | `collision::physical_flags(target)` | `CPhysical::m_nPhysicalFlags` of a ped, vehicle or object (`attach::PED` / `VEHICLE` / `OBJECT`): the 32 bits as one word at `out`. NOT_FOUND for a dead handle |
+| `menu_target_blip()` | `state = "read"` | `collision::menu_target_blip()` | `FrontEndMenuManager.m_nTargetBlipIndex`: the handle of the blip the pause map's right click placed, 0 for none |
+| `menu_background_sprite()` | `state = "read"` | `collision::menu_background_sprite()` | the pause menu's background sprite (`CMenuManager::DrawBackground`'s static), 0 on the map and controller-setup screens |
+| `waypoint(out)` | `state = "read"` | `collision::waypoint()` | of `CRadar::ms_RadarTrace` entries 1..174, the last bright, used coordinate blip shown as a blip only (the one the map's right click places): its x and y, two floats at `out`, and 1; 0 when there is none |
+
+BAD_ARG for a pointer outside the mod's memory.

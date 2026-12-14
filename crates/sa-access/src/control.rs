@@ -45,6 +45,26 @@ impl<V: View> Game<V> {
         self.view.read_u8(addr::MENU_ACTIVE) != 0
     }
 
+    /// `FrontEndMenuManager.m_nTargetBlipIndex`: the handle of the blip the map's right click placed, 0 for none.
+    pub fn menu_target_blip(&self) -> i32 {
+        self.view.read_i32(addr::MENU_TARGET_BLIP)
+    }
+
+    /// The menu's background sprite (`CMenuManager::DrawBackground`'s static; 0 on the map screen).
+    pub fn menu_background_sprite(&self) -> u8 {
+        self.view.read_u8(addr::MENU_BACKGROUND_SPRITE)
+    }
+
+    /// The waypoint: of `CRadar::ms_RadarTrace` entries 1..=174, the last bright, used coordinate blip shown as a
+    /// blip only (the one the map's right click places), its x and y.
+    pub fn waypoint(&self) -> Option<(f32, f32)> {
+        (1..RADAR_TRACE_COUNT)
+            .rev()
+            .map(|i| RadarTrace(addr::RADAR_TRACES + i * RADAR_TRACE_SIZE))
+            .find(|t| t.is_waypoint(&self.view))
+            .map(|t| t.position(&self.view))
+    }
+
     /// Shows or hides the HUD and the radar: the menu's "HUD on" flag, then the script radar flag.
     pub fn set_hud_visible(&mut self, on: bool) {
         self.view.write(addr::MENU_HUD_ON, &[u8::from(on)]);
@@ -268,9 +288,50 @@ pub fn draw_sprite(texture: u32, rect: [f32; 4], rgba: u32) {
 const RW_TEXTURE_FILTER: i32 = 9;
 const RW_FILTER_LINEAR: u32 = 2;
 
+/// Entries of `CRadar::ms_RadarTrace` and the size of one `tRadarTrace`.
+const RADAR_TRACE_COUNT: u32 = 175;
+const RADAR_TRACE_SIZE: u32 = 0x28;
+
+/// One `tRadarTrace`: position at +0x08, flags at +0x25 (bit 0 bright, bit 1 in use), display at +0x26 (bits 0-1 the
+/// display, bits 2-5 the blip type).
+#[derive(Clone, Copy)]
+struct RadarTrace(u32);
+
+impl RadarTrace {
+    const BRIGHT_IN_USE: u8 = 0x03;
+    /// Display 2 (blip only) and blip type 4 (a coordinate).
+    const COORD_BLIP_ONLY: u8 = 2 | 4 << 2;
+
+    fn is_waypoint<V: View + ?Sized>(self, v: &V) -> bool {
+        v.read_u8(self.0 + 0x25) == Self::BRIGHT_IN_USE && v.read_u8(self.0 + 0x26) == Self::COORD_BLIP_ONLY
+    }
+
+    fn position<V: View + ?Sized>(self, v: &V) -> (f32, f32) {
+        (v.read_f32(self.0 + 8), v.read_f32(self.0 + 0xC))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::fake;
+
+    #[test]
+    fn waypoint_is_the_last_bright_coordinate_blip() {
+        use crate::addr;
+        use crate::fake::put;
+        let mut g = fake::game();
+        assert_eq!(g.waypoint(), None);
+        let trace = |i: u32| addr::RADAR_TRACES + i * 0x28;
+        for (i, x) in [(3, 10.0f32), (7, 20.0)] {
+            put(&mut g, trace(i) + 8, x);
+            put(&mut g, trace(i) + 0xC, -x);
+            put(&mut g, trace(i) + 0x25, 0x1203u16);
+        }
+        put(&mut g, trace(9) + 0x25, 0x1303u16);
+        assert_eq!(g.waypoint(), Some((20.0, -20.0)));
+        put(&mut g, trace(7) + 0x25, 0x1201u16);
+        assert_eq!(g.waypoint(), Some((10.0, -10.0)));
+    }
 
     #[test]
     fn frame_limit_in_range() {
@@ -286,3 +347,4 @@ mod tests {
         assert_eq!(g.frame_limit(), 90);
     }
 }
+

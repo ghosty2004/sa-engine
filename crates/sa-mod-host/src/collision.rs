@@ -1,6 +1,7 @@
 //! The line and sphere test host functions (API 1.23): the world's line of sight, an entity's bounding sphere and
 //! a sphere cast against its collision model, a line against a sphere, a sphere against the camera's frustum, and
-//! the camera's source.
+//! the camera's source; with 1.24 an entity's physical flags, the pause map's target blip and background, and the
+//! waypoint.
 
 use sa_access::{LineFlags, line_hits_sphere, sphere_visible};
 use sa_mod_api::{Call, attach, collision, status};
@@ -53,6 +54,10 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             | Call::line_hits_sphere { .. }
             | Call::sphere_visible { .. }
             | Call::camera_source { .. }
+            | Call::entity_physical_flags { .. }
+            | Call::menu_target_blip {}
+            | Call::menu_background_sprite {}
+            | Call::waypoint { .. }
     ) {
         return None;
     }
@@ -153,6 +158,21 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             }
             status::OK
         }
+        Call::entity_physical_flags { kind, handle, out_ptr } => {
+            let Some(e) = entity(kind, handle) else { return Some(status::BAD_ARG) };
+            match g.physical_flags(e) {
+                Err(_) => status::NOT_FOUND,
+                Ok(f) if write_words(mem, out_ptr, &[f]) => status::OK,
+                Ok(_) => status::BAD_ARG,
+            }
+        }
+        Call::menu_target_blip {} => g.menu_target_blip(),
+        Call::menu_background_sprite {} => i32::from(g.menu_background_sprite()),
+        Call::waypoint { out_ptr } => match g.waypoint() {
+            None => 0,
+            Some((x, y)) if write_words(mem, out_ptr, &[x.to_bits(), y.to_bits()]) => 1,
+            Some(_) => status::BAD_ARG,
+        },
         _ => return None,
     })
 }

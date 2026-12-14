@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 23;
+pub const API_MINOR: u16 = 24;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -1392,6 +1392,19 @@ macro_rules! for_each_import {
             /// (1.23) The active camera's source (`Cams[0].Source`, where its look starts; `camera_info`'s position is
             /// the camera matrix's): three floats at `out_ptr`. `NOT_FOUND` without a game, `BAD_ARG`.
             [State] fn camera_source(out_ptr: i32) -> i32;
+            /// (1.24) `CPhysical::m_nPhysicalFlags` of entity `handle` of kind `kind` ([`attach`]): the 32 bits as a
+            /// `u32` at `out_ptr`. `NOT_FOUND`, `BAD_ARG`.
+            [State] fn entity_physical_flags(kind: i32, handle: i32, out_ptr: i32) -> i32;
+            /// (1.24) `FrontEndMenuManager.m_nTargetBlipIndex`: the handle of the blip the pause map's right click
+            /// placed, 0 for none.
+            [State] fn menu_target_blip() -> i32;
+            /// (1.24) The pause menu's background sprite (`CMenuManager::DrawBackground`'s static), 0 on the map
+            /// screen.
+            [State] fn menu_background_sprite() -> i32;
+            /// (1.24) The waypoint: of the radar's blips 1..=174, the last bright, used coordinate blip shown as a blip
+            /// only (what the pause map's right click places): its x and y as two floats at `out_ptr`, returns 1;
+            /// 0 when there is none. `BAD_ARG`.
+            [State] fn waypoint(out_ptr: i32) -> i32;
         }
     };
 }

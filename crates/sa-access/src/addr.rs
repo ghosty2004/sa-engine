@@ -106,6 +106,12 @@ pub const CURR_AREA: u32 = 0xB72914;
 pub const MENU_ACTIVE: u32 = 0xBA67A4;
 /// `FrontEndMenuManager.m_bHudOn`.
 pub const MENU_HUD_ON: u32 = 0xBA6769;
+/// `FrontEndMenuManager.m_nTargetBlipIndex` (+0x2C): the script handle of the blip the map's right click placed.
+pub const MENU_TARGET_BLIP: u32 = 0xBA6774;
+/// `CMenuManager::DrawBackground`'s background-sprite static (a byte; 0 on the map screen).
+pub const MENU_BACKGROUND_SPRITE: u32 = 0xBA8298;
+/// `CRadar::ms_RadarTrace` (175 `tRadarTrace` of 0x28 bytes).
+pub const RADAR_TRACES: u32 = 0xBA86F0;
 /// `CHud::bScriptDontDisplayRadar`.
 pub const HUD_DONT_DISPLAY_RADAR: u32 = 0xBAA3FB;
 /// `CStreaming::ms_aInfoForModel` (`CStreamingInfo`, 0x14 bytes each; `m_nLoadState` at +0x10).
@@ -181,6 +187,8 @@ pub mod matrix {
 pub mod off {
     /// vtable.
     pub const VTABLE: u32 = 0x0;
+    /// `CPhysical::m_nPhysicalFlags` (u32 bit field).
+    pub const PHYSICAL_FLAGS: u32 = 0x40;
     /// `CPickup::m_pObject`.
     pub const PICKUP_OBJECT: u32 = 0x4;
     /// `CPickup::m_nReferenceIndex` (the high word of the pickup's handle).

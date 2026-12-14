@@ -127,6 +127,11 @@ impl<V: View> Game<V> {
         })
     }
 
+    /// `CPhysical::m_nPhysicalFlags` of ped, vehicle or object `e`.
+    pub fn physical_flags(&self, e: EntityRef) -> GameResult<u32> {
+        Ok(self.view.read_u32(self.entity_addr(e)? + off::PHYSICAL_FLAGS))
+    }
+
     /// The bounding sphere of ped, vehicle or object `e` ([`Game::bounds_at`]); `Ok(None)` without a collision
     /// model.
     pub fn entity_bounds(&self, e: EntityRef) -> GameResult<Option<(Vec3, f32)>> {
