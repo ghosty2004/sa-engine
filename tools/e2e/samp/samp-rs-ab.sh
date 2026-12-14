@@ -354,6 +354,8 @@ else
                 IFS='|' read -r _ _ secs re <<< "$c"
                 for ((i = 0; i < secs * 2; i++)); do
                     tail -c +$((MARK_S + 1)) "$SLOG" | grep -qE -- "$re" && break
+                    # mod-join.sh's client spawns from class selection by itself; here Shift does it
+                    case "$re" in *'spawn id='*) [ $((i % 6)) = 5 ] && e2e_key shift ;; esac
                     sleep 0.5
                 done
                 if tail -c +$((MARK_S + 1)) "$SLOG" | grep -qE -- "$re"; then r=PASS; else r=FAIL; fi

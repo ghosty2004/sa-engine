@@ -22,6 +22,7 @@ use crate::classsel::{self, ClassSelection};
 use crate::footsync::pedstate::{DRIVING as PEDSTATE_DRIVING, IDLE as PEDSTATE_IDLE, PASSENGER as PEDSTATE_PASSENGER, SNIPER as PEDSTATE_SNIPER};
 use crate::footsync::{self, FootSender, KeyContext, LocalSample, Rotation};
 use crate::hostedobjects::{HostedObjects, PlayerPeds};
+use crate::labels::{LabelWorld, Labels};
 use crate::lifecycle::{self, NetGame};
 use crate::netclient::{Event, NetClient};
 use crate::serverworld::ServerWorld;
@@ -43,6 +44,7 @@ use sa_samp_api::{AreaCode, GameAdapter, ModelId, PedRef, Vec3, VehicleRef, Weap
 mod behaviour;
 mod death;
 mod remotes;
+mod targets;
 mod trains;
 mod vehicles;
 
@@ -113,6 +115,8 @@ pub struct HostedClient {
     name: String,
     /// The server's pickups, actors, checkpoints, gang zones and map icons.
     world: ServerWorld,
+    /// The server's 3D text labels.
+    labels: Labels,
     /// samp-rs's UI: chat, dialogs, textdraws, game text, scoreboard, class-selection panel.
     pub ui: UiHost,
     /// The server's objects and the buildings it removed.
@@ -178,6 +182,7 @@ impl HostedClient {
             netgame_created: false,
             name: config.name,
             world: ServerWorld::default(),
+            labels: Labels::default(),
             ui: UiHost::new(None),
             objects: HostedObjects::default(),
             life: death::LocalLife::default(),
@@ -277,7 +282,7 @@ impl HostedClient {
                     .ok()
                     .and_then(|w| w.iter().find(|w| w.weapon == s.weapon.0 && w.weapon != 0).map(|w| w.ammo_total));
                 self.note(format!(
-                    "state: phase={:?} spawned={} pos=({:.2},{:.2},{:.2}) health={:.0} armour={:.0} weapon={} ammo={} money={} clock={:?} weather={:?} area={} syncs={} pad=({},{}) ped_flags={:#x} drunk={}",
+                    "state: phase={:?} spawned={} pos=({:.2},{:.2},{:.2}) health={:.0} armour={:.0} weapon={} ammo={} money={} clock={:?} weather={:?} area={} syncs={} pad=({},{}) ped_flags={:#x} drunk={} labels={}/{}",
                     self.net.phase(),
                     self.spawned,
                     p.x,
@@ -296,6 +301,8 @@ impl HostedClient {
                     game.pad().0.left_y,
                     s.flags[0],
                     self.drunk_level(),
+                    self.labels.len(),
+                    self.ui.world.labels.len(),
                 ));
             }
             if self.objects.count() > 0 {
@@ -457,11 +464,17 @@ impl HostedClient {
         self.vehicle_state.clear();
         self.objects.clear(game);
         self.world.clear(game);
+        self.labels.clear();
     }
 
     /// The world RPCs ([`ServerWorld`]).
     fn on_world_rpc(&mut self, rpc: world::Incoming, game: &mut dyn GameAdapter) {
         let id = rpc.id();
+        match &rpc {
+            world::Incoming::PlayerShowTextLabel(l) => self.labels.show(l, &NoExpansion),
+            world::Incoming::PlayerHideTextLabel(l) => self.labels.hide(l.label_id),
+            _ => {}
+        }
         let colours = &self.ui.core.colours;
         let colour = |c: u32| crate::worldents::radar_trace_colour(c, |id| colours.rgba(id));
         if let Some(line) = self.world.on_rpc(game, &rpc, &colour) {
@@ -673,6 +686,7 @@ impl HostedClient {
                 report(self, "camera behind", crate::camops::behind_player(game));
             }
             P::AttachCameraToObject(a) => self.attach_camera(a.object_id, game),
+            P::SetPlayerCameraTargeting(t) => self.set_camera_targeting(t.enabled),
             P::SetWorldBounds(b) => self.set_world_bounds(crate::behaviour::Bounds {
                 max_x: b.max_x,
                 min_x: b.min_x,
@@ -1168,6 +1182,7 @@ impl HostedClient {
             return;
         }
         self.bounds_tick(game, me, &s);
+        self.camera_target_tick(game);
         let pad = Self::local_pad(game);
         let key_ctx = Self::key_context(game, me, &s, &pad);
         if let Some(v) = s.vehicle
@@ -1274,7 +1289,48 @@ struct RemoteTag {
 /// The head's height above a ped's root where the adapter has no bones.
 const HEAD_ABOVE_ROOT: f32 = 0.7;
 
+/// The head of a ped (bone 8), or [`HEAD_ABOVE_ROOT`] over its root `pos` where the adapter has no bones.
+fn head_position(game: &dyn GameAdapter, ped: PedRef, pos: Vec3) -> Vec3 {
+    game.bone_position(ped, BoneId(8), true).unwrap_or_else(|_| Vec3::new(pos.x, pos.y, pos.z + HEAD_ABOVE_ROOT))
+}
+
+/// The game side of label placement on the game adapter.
+struct HostedLabelWorld<'a> {
+    game: &'a dyn GameAdapter,
+    players: &'a HashMap<u16, PedRef>,
+    vehicles: &'a HashMap<u16, VehicleRef>,
+    /// Where the line-of-sight test ends: the active cam's source, as samp's.
+    camera: Vec3,
+}
+
+impl LabelWorld for HostedLabelWorld<'_> {
+    fn player_head(&self, id: u16) -> Option<[f32; 3]> {
+        let ped = *self.players.get(&id)?;
+        let s = self.game.ped_snapshot(ped).ok()?;
+        let h = head_position(self.game, ped, s.matrix.pos);
+        Some([h.x, h.y, h.z])
+    }
+
+    fn vehicle_axes(&self, id: u16) -> Option<[[f32; 3]; 4]> {
+        let m = self.game.vehicle_snapshot(*self.vehicles.get(&id)?).ok()?.matrix;
+        Some([m.right, m.forward, m.up, m.pos].map(|v| [v.x, v.y, v.z]))
+    }
+
+    fn clear_to_camera(&mut self, pos: [f32; 3]) -> bool {
+        let filter = LineFilter { buildings: true, objects: true, ..LineFilter::default() };
+        self.game.line_clear(Vec3::new(pos[0], pos[1], pos[2]), self.camera, filter)
+    }
+}
+
 impl HostedClient {
+    /// The 3D text labels to draw this frame ([`Labels::draws`]).
+    fn label_draws(&self, game: &dyn GameAdapter) -> Vec<crate::ui::render::LabelDraw> {
+        let cam = game.camera();
+        let (pos, camera) = (cam.matrix.pos, cam.source);
+        let mut world = HostedLabelWorld { game, players: &self.players, vehicles: &self.vehicles, camera };
+        self.labels.draws(self.net.player_id(), [pos.x, pos.y, pos.z], &mut world)
+    }
+
     /// Nametags to draw this frame (docs/re/subsystems/ui-rendering.md, "16.1 Who gets one"): the streamed-in
     /// players that are no NPC, nearer to the camera than the server's distance, anchored at the head (bone 8),
     /// in sight when the server asks for it.
@@ -1296,9 +1352,7 @@ impl HostedClient {
             if d >= core.name_tag_distance {
                 continue;
             }
-            let head = game
-                .bone_position(ped, BoneId(8), true)
-                .unwrap_or_else(|_| Vec3::new(p.x, p.y, p.z + HEAD_ABOVE_ROOT));
+            let head = head_position(game, ped, p);
             let filter = LineFilter { buildings: true, objects: true, ..LineFilter::default() };
             if core.name_tag_los && !game.line_clear(head, cam, filter) {
                 continue;
@@ -1328,6 +1382,7 @@ impl GameHooks for HostedClient {
         }
         if phase == FramePhase::Present {
             self.ui.world.tags = self.nametags(game);
+            self.ui.world.labels = self.label_draws(game);
         }
         self.ui.frame(phase, game);
     }

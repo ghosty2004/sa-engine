@@ -185,55 +185,27 @@ pub(super) fn surf_probe(ped: u32) -> u32 {
     entity
 }
 
-/// `CWorld::ProcessLineOfSight(start, end, …, buildings, vehicles, peds, objects, 0, 0, 0, 0)` of the camera-target
-/// search: the hit point, or `end` when nothing was hit.
-fn camera_los(start: [f32; 3], end: [f32; 3], vehicles: u8, objects: u8) -> [f32; 3] {
-    type Los = extern "C" fn(*const f32, *const f32, *mut f32, *mut u32, u8, u8, u8, u8, u8, u8, u8, u8) -> u8;
-    let mut colpoint = [0f32; 16];
-    let mut entity = 0u32;
-    // SAFETY: GTA's cdecl line-of-sight query with valid in/out buffers, main thread.
-    unsafe {
-        let f: Los = std::mem::transmute(PROCESS_LINE_OF_SIGHT);
-        f(start.as_ptr(), end.as_ptr(), colpoint.as_mut_ptr(), &mut entity, 1, vehicles, 0, objects, 0, 0, 0, 0);
-    }
-    if entity != 0 { [colpoint[0], colpoint[1], colpoint[2]] } else { end }
-}
-
-/// The camera-target search (camtarget.rs): object, vehicle, player, actor. Mirrors samp.dll B 0x10004420.
+/// The camera-target search ([`crate::camtarget::targets`]) on the game's camera and pools; `vehicles`, `peds`
+/// and `actors` as (entity, id).
 pub(super) fn camera_targets(
     objects: &[(u16, u32, i32)],
     vehicles: &[(u32, u16)],
     peds: &[(u32, u16)],
     actors: &[(u32, u16)],
 ) -> [u16; 4] {
-    use crate::camtarget as ct;
-    let m = ProcessMemory;
-    let (start, end) = ct::ray(read_vec3(CAMERA_FRONT), read_vec3(CAMERA_FRONT + 0xC));
-    let cam = read_vec3(CAMERA_POS);
-    let mut out = [ct::NONE; 4];
-    let e = camera_los(start, end, 0, 0);
-    if let Some((id, _, _)) = crate::objects::pick_within(start, e, objects, ct::OBJECT_RADIUS) {
-        out[0] = id;
-    }
+    let swap = |l: &[(u32, u16)]| -> Vec<(u16, u32)> { l.iter().map(|&(e, id)| (id, e)).collect() };
+    let (vehicles, players, actors) = (swap(vehicles), swap(peds), swap(actors));
     // The local ped's own vehicle is skipped.
     let ped = process().local_player().map_or(0, |p| p.0);
-    let own = if ped != 0 && ped_in_vehicle(ped) { m.read_u32(ped + off::PED_VEHICLE).unwrap_or(0) } else { 0 };
-    let search = |list: &[(u32, u16)], radius: f32, scale: f32, e: [f32; 3], skip: u32| -> u16 {
-        ct::nearest(
-            start,
-            list.iter().filter_map(|&(ent, id)| {
-                if !ped_in_world(ent) || ent == skip {
-                    return None;
-                }
-                let p = entity_pos(ent)?;
-                (dist3(p, cam) < radius && crate::objects::bound_sphere_hit(start, e, ent, scale)).then_some((id, p))
-            }),
-        )
-    };
-    let e = camera_los(start, end, 0, 1);
-    out[1] = search(vehicles, ct::VEHICLE_RADIUS, ct::VEHICLE_SCALE, e, own);
-    let e = camera_los(start, end, 1, 1);
-    out[2] = search(peds, ct::PED_RADIUS, ct::PED_SCALE, e, 0);
-    out[3] = search(actors, ct::PED_RADIUS, ct::PED_SCALE, e, 0);
-    out
+    let own_vehicle = (ped != 0 && ped_in_vehicle(ped))
+        .then(|| ProcessMemory.read_u32(ped + off::PED_VEHICLE).unwrap_or(0))
+        .filter(|&v| v != 0);
+    let c = crate::camtarget::Candidates { objects, vehicles: &vehicles, players: &players, actors: &actors, own_vehicle };
+    crate::camtarget::targets(
+        &crate::objects::DllWorld,
+        read_vec3(CAMERA_FRONT),
+        read_vec3(CAMERA_FRONT + 0xC),
+        read_vec3(CAMERA_POS),
+        &c,
+    )
 }

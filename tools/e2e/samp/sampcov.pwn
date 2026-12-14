@@ -16,6 +16,9 @@
 //   ammo|weapon|n  bounds|maxx|minx|maxy|miny  specp|playerid|mode  specv|vehid|mode  camobj|model|x|y|z (an object
 //   for camattach)  camattach (AttachCameraToObject)  deathmsg|killerid|reason (killer -> the local player)
 //   ccheck|type|address|offset|count (SendClientCheck; the reply as "[cov] ccheck ...")
+//   3D text labels: loslabel|text|x|y|z (with the line-of-sight test)  vlabel|text|vehid|dz (on a vehicle)
+//   plabel|text|playerid|dz (on a player)  labeldel (every label made since the last one)
+//   camtarget|1/0 (EnablePlayerCameraTarget)  camtargets (the targets as "[cov] camtarget object= ...")
 //   animfor|lib|name|ms (an animation that moves the player, cleared after ms: "[cov] anim-end pos=...")
 //   menu  hidemenu  forceclass  sound|id  gravity|g  control|0/1  rcon|command  spawnp (SpawnPlayer)  freezeonspawn|0/1
 //   (control off in OnPlayerSpawn, as login scripts do)
@@ -43,6 +46,8 @@ new gVehCount = 0;
 new gLastNpc = INVALID_PLAYER_ID;
 new gLastVeh = INVALID_VEHICLE_ID;
 new gObj[8] = { INVALID_OBJECT_ID, ... };
+new Text3D:gLabels[8];
+new gLabelCount = 0;
 // The local player's last polled GetPlayerKeys (keys, up/down, left/right): the arrow keys raise no key-change event.
 new gKeys[3];
 new bool:gFreezeOnSpawn = false;
@@ -228,6 +233,12 @@ field(const line[], n, dest[], size = sizeof dest)
 in(const line[], n) { new b[32]; field(line, n, b); return strval(b); }
 vs(const line[], n) { new k = in(line, n); return (k >= 1 && k <= gVehCount) ? gVehs[k - 1] : INVALID_VEHICLE_ID; }
 Float:fl(const line[], n) { new b[32]; field(line, n, b); return floatstr(b); }
+// Remembers a label for `labeldel`.
+KeepLabel(Text3D:l)
+{
+    if (gLabelCount < sizeof gLabels) gLabels[gLabelCount++] = l;
+}
+
 np(const line[], n) { new b[32]; field(line, n, b); return (b[0] == 'N' && b[1] == 0) ? gLastNpc : strval(b); }
 nv(const line[], n) { new b[32]; field(line, n, b); return (b[0] == 'V' && b[1] == 0) ? gLastVeh : strval(b); }
 // A colour in hex (RRGGBBAA).
@@ -313,7 +324,27 @@ Run(seq, const line[])
     }
     else if (!strcmp(cmd, "objmove")) MoveObject(in(line, 1), fl(line, 2), fl(line, 3), fl(line, 4), fl(line, 5));
     else if (!strcmp(cmd, "pickup")) printf("[cov] %d pickup %d", seq, CreatePickup(in(line, 1), in(line, 2), fl(line, 3), fl(line, 4), fl(line, 5)));
-    else if (!strcmp(cmd, "label")) { field(line, 1, a); Create3DTextLabel(a, 0x00FF00FF, fl(line, 2), fl(line, 3), fl(line, 4), 50.0, 0); }
+    else if (!strcmp(cmd, "label")) { field(line, 1, a); KeepLabel(Create3DTextLabel(a, 0x00FF00FF, fl(line, 2), fl(line, 3), fl(line, 4), 50.0, 0)); }
+    else if (!strcmp(cmd, "loslabel")) { field(line, 1, a); KeepLabel(Create3DTextLabel(a, 0xFFFF00FF, fl(line, 2), fl(line, 3), fl(line, 4), 50.0, 0, true)); }
+    else if (!strcmp(cmd, "vlabel"))
+    {
+        field(line, 1, a);
+        new Text3D:l = Create3DTextLabel(a, 0x00FFFFFF, 0.0, 0.0, 0.0, 50.0, 0);
+        Attach3DTextLabelToVehicle(l, nv(line, 2), 0.0, 0.0, fl(line, 3));
+        KeepLabel(l);
+    }
+    else if (!strcmp(cmd, "plabel"))
+    {
+        field(line, 1, a);
+        new Text3D:l = Create3DTextLabel(a, 0xFF8000FF, 0.0, 0.0, 0.0, 50.0, 0);
+        Attach3DTextLabelToPlayer(l, np(line, 2), 0.0, 0.0, fl(line, 3));
+        KeepLabel(l);
+    }
+    else if (!strcmp(cmd, "labeldel"))
+    {
+        for (new i = 0; i < gLabelCount; i++) Delete3DTextLabel(gLabels[i]);
+        gLabelCount = 0;
+    }
     else if (!strcmp(cmd, "cp")) SetPlayerCheckpoint(p, fl(line, 1), fl(line, 2), fl(line, 3), fl(line, 4));
     else if (!strcmp(cmd, "rcp")) SetPlayerRaceCheckpoint(p, CP_TYPE:in(line, 1), fl(line, 2), fl(line, 3), fl(line, 4), fl(line, 5), fl(line, 6), fl(line, 7), fl(line, 8));
     else if (!strcmp(cmd, "cpoff")) { DisablePlayerCheckpoint(p); DisablePlayerRaceCheckpoint(p); }
@@ -362,6 +393,12 @@ Run(seq, const line[])
         printf("[cov] %d obj %d", seq, o);
     }
     else if (!strcmp(cmd, "camattach")) AttachCameraToObject(p, gObj[7]);
+    else if (!strcmp(cmd, "camtarget")) EnablePlayerCameraTarget(p, in(line, 1) != 0);
+    else if (!strcmp(cmd, "camtargets"))
+    {
+        printf("[cov] camtarget object=%d vehicle=%d player=%d actor=%d", GetPlayerCameraTargetObject(p),
+            GetPlayerCameraTargetVehicle(p), GetPlayerCameraTargetPlayer(p), GetPlayerCameraTargetActor(p));
+    }
     else if (!strcmp(cmd, "ccheck")) SendClientCheck(p, in(line, 1), in(line, 2), in(line, 3), in(line, 4));
     else if (!strcmp(cmd, "deathmsg")) SendDeathMessage(np(line, 1), p, in(line, 2));
     else if (!strcmp(cmd, "attach")) SetPlayerAttachedObject(p, 0, in(line, 1), in(line, 2), 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0, 0);

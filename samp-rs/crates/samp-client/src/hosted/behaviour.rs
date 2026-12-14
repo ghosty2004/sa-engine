@@ -12,7 +12,7 @@ use super::{HostedClient, report};
 use crate::behaviour::{self as bh, Bounds, Drunk, SpecTarget, Spectate};
 use crate::footsync::{self, pedstate};
 
-/// What the hosted client keeps of RPCs 17, 35, 81 and 124 / 126 / 127.
+/// What the hosted client keeps of RPCs 17, 35, 81, 124 / 126 / 127 and 170.
 #[derive(Debug, Default)]
 pub(super) struct HostedBehaviour {
     bounds: Bounds,
@@ -21,6 +21,8 @@ pub(super) struct HostedBehaviour {
     last_212: Option<Instant>,
     /// The object id of RPC 81 the camera follows.
     attached: Option<u16>,
+    /// RPC 170's flag and RPC 168's last report.
+    pub(super) cam_target: crate::camtarget::CamTarget,
 }
 
 fn arr(v: Vec3) -> [f32; 3] {

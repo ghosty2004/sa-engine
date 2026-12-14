@@ -1,9 +1,12 @@
 //! Camera target reporting: RPC 170 turns it on, then the client sends RPC 168 with the object, vehicle, player
 //! and actor ids under the camera ray whenever that set changes; the `/ctd` command labels the targets on screen.
-//! `CamTarget::tick` holds the enable flag, the rate limit and the change detection; `ray` and `nearest` are the
-//! geometry helpers. The line-of-sight tests and pool searches (each category's ray is first shortened by a world
-//! line-of-sight test, then the nearest entity whose bounding sphere it hits wins) run in game code.
+//! `CamTarget::tick` holds the enable flag, the rate limit and the change detection; [`targets`] is the search
+//! (each category's ray is first shortened by a world line-of-sight test, then the nearest entity whose bounding
+//! sphere it hits wins) over the game side of [`CollisionWorld`].
 //! Spec: docs/re/subsystems/player-state.md, "170" and "168"; docs/phase3/feata-notes.md.
+
+use crate::picking::{self, CollisionWorld};
+use crate::worldents::dist3;
 
 /// "No target" id.
 pub const NONE: u16 = 0xFFFF;
@@ -81,6 +84,51 @@ pub fn nearest(start: [f32; 3], hits: impl IntoIterator<Item = (u16, [f32; 3])>)
         }
     }
     best.1
+}
+
+/// The candidates of the search: the created objects as (id, entity, model), the vehicles, the other players'
+/// peds and the actors as (id, entity), and the local player's vehicle (left out of the vehicles).
+pub struct Candidates<'a, E> {
+    pub objects: &'a [(u16, E, i32)],
+    pub vehicles: &'a [(u16, E)],
+    pub players: &'a [(u16, E)],
+    pub actors: &'a [(u16, E)],
+    pub own_vehicle: Option<E>,
+}
+
+/// The camera-target search from the camera front `front`, source `source` and position `cam`: object, vehicle,
+/// player, actor. Mirrors samp.dll B 0x10004420.
+pub fn targets<W: CollisionWorld + ?Sized>(
+    w: &W,
+    front: [f32; 3],
+    source: [f32; 3],
+    cam: [f32; 3],
+    c: &Candidates<'_, W::Entity>,
+) -> [u16; 4] {
+    let (start, end) = ray(front, source);
+    let mut out = [NONE; 4];
+    let e = w.los_end(start, end, false, false, false);
+    if let Some((id, _, _)) = picking::pick_within(w, start, e, c.objects, OBJECT_RADIUS) {
+        out[0] = id;
+    }
+    let search = |list: &[(u16, W::Entity)], radius: f32, scale: f32, e: [f32; 3]| -> u16 {
+        nearest(
+            start,
+            list.iter().filter_map(|&(id, ent)| {
+                if !w.in_world(ent) || Some(ent) == c.own_vehicle {
+                    return None;
+                }
+                let p = w.position(ent)?;
+                (dist3(p, cam) < radius && picking::bound_sphere_hit(w, start, e, ent, scale)).then_some((id, p))
+            }),
+        )
+    };
+    let e = w.los_end(start, end, false, false, true);
+    out[1] = search(c.vehicles, VEHICLE_RADIUS, VEHICLE_SCALE, e);
+    let e = w.los_end(start, end, true, false, true);
+    out[2] = search(c.players, PED_RADIUS, PED_SCALE, e);
+    out[3] = search(c.actors, PED_RADIUS, PED_SCALE, e);
+    out
 }
 
 #[cfg(test)]

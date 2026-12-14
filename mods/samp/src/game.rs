@@ -119,6 +119,7 @@ impl Camera for ModGame {
         CameraState {
             matrix: Matrix { right, forward: c.front, up: c.up, pos: c.pos },
             front: c.front,
+            source: sa_mod::collision::camera_source().unwrap_or(c.pos),
             fov: c.fov,
             mode: c.mode,
             aspect_ratio: c.aspect_ratio,
@@ -129,7 +130,9 @@ impl Camera for ModGame {
         let (x, y, depth) = state::world_to_screen(p)?;
         Some((Point2 { x, y }, depth))
     }
-    fn sphere_visible(&self, _center: Vec3, _radius: f32) -> bool { false }
+    fn sphere_visible(&self, center: Vec3, radius: f32) -> bool {
+        sa_mod::collision::sphere_visible(center, radius)
+    }
     fn set_fixed_position(&mut self, pos: Vec3, rot: Vec3) -> GameResult<()> {
         let f = Arg::Float;
         cmd(0x015F, &[f(pos.x), f(pos.y), f(pos.z), f(rot.x), f(rot.y), f(rot.z)])
@@ -892,7 +895,45 @@ impl WorldState for ModGame {
         let f = Arg::Float;
         cmd(0x016E, &[f(pos.x), f(pos.y), f(pos.z), f(heading_deg)])
     }
-    fn line_of_sight(&self, _from: Vec3, _to: Vec3, _filter: LineFilter) -> Option<LineHit> { None }
+    /// `CWorld::ProcessLineOfSight` through the mod API (pooled entities by handle; buildings and dummies are
+    /// reported by address).
+    fn line_of_sight(&self, from: Vec3, to: Vec3, f: LineFilter) -> Option<LineHit> {
+        use sa_mod::collision::{self as c, Entity};
+        let bits = [
+            (f.buildings, c::BUILDINGS),
+            (f.vehicles, c::VEHICLES),
+            (f.peds, c::PEDS),
+            (f.objects, c::OBJECTS),
+            (f.dummies, c::DUMMIES),
+            (f.see_through, c::SEE_THROUGH),
+            (f.ignore_camera_entity, c::IGNORE_CAMERA_ENTITY),
+        ];
+        let flags = bits.iter().filter(|b| b.0).fold(0, |a, b| a | b.1);
+        let h = c::line_of_sight(from, to, flags)?;
+        let entity = h.entity.map(|e| match e {
+            Entity::Pooled(t) => target_entity(t),
+            Entity::Building(a) => EntityRef::Building(a),
+            Entity::Dummy(a) => EntityRef::Dummy(a),
+        });
+        Some(LineHit { point: h.point, normal: h.normal, entity })
+    }
+    fn entity_bounds(&self, e: EntityRef) -> GameResult<Option<(Vec3, f32)>> {
+        match sa_mod::collision::bounds(entity_target(e)?) {
+            Ok(b) => Ok(Some(b)),
+            Err(Error::Failed) => Ok(None),
+            Err(_) => Err(GameError::InvalidHandle),
+        }
+    }
+    fn sphere_cast_entity(&self, e: EntityRef, from: Vec3, to: Vec3, radius: f32) -> GameResult<Option<bool>> {
+        match sa_mod::collision::sphere_cast(entity_target(e)?, from, to, radius) {
+            Ok(h) => Ok(Some(h)),
+            Err(Error::Failed) => Ok(None),
+            Err(_) => Err(GameError::InvalidHandle),
+        }
+    }
+    fn line_hits_sphere(&self, from: Vec3, to: Vec3, centre: Vec3, radius: f32) -> bool {
+        sa_mod::collision::line_hits_sphere(from, to, centre, radius)
+    }
     fn line_clear(&self, from: Vec3, to: Vec3, f: LineFilter) -> bool {
         let (x, i) = (Arg::Float, |b: bool| Arg::Int(i32::from(b)));
         let args = [x(from.x), x(from.y), x(from.z), x(to.x), x(to.y), x(to.z)];
@@ -979,5 +1020,23 @@ impl WorldEntities for ModGame {
     }
     fn hide_radar_area(&mut self, id: u16) -> GameResult<()> {
         radar::remove_area(id).map_err(failed("hide_radar_area"))
+    }
+}
+
+/// A ped, vehicle or object as the SDK's object target.
+fn entity_target(e: EntityRef) -> GameResult<objects::Target> {
+    match e {
+        EntityRef::Ped(p) => Ok(objects::Target::Ped(p)),
+        EntityRef::Vehicle(v) => Ok(objects::Target::Vehicle(v)),
+        EntityRef::Object(o) => Ok(objects::Target::Object(o)),
+        _ => Err(GameError::InvalidHandle),
+    }
+}
+
+fn target_entity(t: objects::Target) -> EntityRef {
+    match t {
+        objects::Target::Ped(p) => EntityRef::Ped(p),
+        objects::Target::Vehicle(v) => EntityRef::Vehicle(v),
+        objects::Target::Object(o) => EntityRef::Object(o),
     }
 }

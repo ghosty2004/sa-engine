@@ -10,7 +10,7 @@ use samp_proto::rpcs::world::{self as rw, AttachedObjectData, ObjectMaterial};
 use samp_proto::time::Instant;
 
 use sa_samp_api::objects::{AttachTarget, MaterialOverride};
-use sa_samp_api::{GameAdapter, Matrix, ModelId, ModelKind, ObjectRef, PedRef, Rgba, Vec3, VehicleRef};
+use sa_samp_api::{EntityRef, GameAdapter, Matrix, ModelId, ModelKind, ObjectRef, PedRef, Rgba, Vec3, VehicleRef};
 
 use crate::footsync::Rotation;
 use crate::worldents::{self as world, MATERIAL_SLOTS, Motion, MotionFrame, Transform};
@@ -105,6 +105,11 @@ impl HostedObjects {
     pub fn position(&self, id: u16, game: &dyn GameAdapter) -> Option<Vec3> {
         let o = self.pool.get(&id)?;
         game.object_matrix(o.handle).ok().map(|m| m.pos)
+    }
+
+    /// The objects for the ray tests (`picking`): (id, handle, model).
+    pub fn pick_list(&self) -> Vec<(u16, EntityRef, i32)> {
+        self.pool.iter().map(|(&id, o)| (id, EntityRef::Object(o.handle), o.model)).collect()
     }
 
     fn now_ms(&mut self) -> u32 {

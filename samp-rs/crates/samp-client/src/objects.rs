@@ -516,5 +516,5 @@ mod streaming;
 
 use materials::release_texture;
 use motion::move_step;
-pub use pick::{bound_sphere_hit, pick, pick_within};
+pub use pick::{DllWorld, pick};
 use streaming::stream;

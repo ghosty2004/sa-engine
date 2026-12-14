@@ -131,6 +131,21 @@ pub trait WorldState {
     fn line_of_sight(&self, from: Vec3, to: Vec3, filter: LineFilter) -> Option<LineHit>;
     /// Clear line test (`IS_LINE_OF_SIGHT_CLEAR` 06BD).
     fn line_clear(&self, from: Vec3, to: Vec3, filter: LineFilter) -> bool;
+    /// The bounding sphere of a ped, vehicle or object (`CEntity::GetBoundCentre` 0x534250, the collision model's
+    /// radius); `Ok(None)` without a collision model.
+    fn entity_bounds(&self, _e: EntityRef) -> GameResult<Option<(Vec3, f32)>> {
+        Err(GameError::Unsupported("WorldState::entity_bounds"))
+    }
+    /// `CCollision::SphereCastVsEntity` (0x419F00) of spheres of `radius` swept from `from` to `to` against the
+    /// entity's collision model, with a collision cache of its own; `Ok(None)` when the entity does not use
+    /// collision or its model has no collision data.
+    fn sphere_cast_entity(&self, _e: EntityRef, _from: Vec3, _to: Vec3, _radius: f32) -> GameResult<Option<bool>> {
+        Err(GameError::Unsupported("WorldState::sphere_cast_entity"))
+    }
+    /// `CCollision::TestLineSphere` (0x417470): whether the segment touches the sphere.
+    fn line_hits_sphere(&self, _from: Vec3, _to: Vec3, _centre: Vec3, _radius: f32) -> bool {
+        false
+    }
     /// `ADD_EXPLOSION_VARIABLE_SHAKE` (0948).
     fn add_explosion(&mut self, pos: Vec3, kind: i32, radius: f32, shake: f32) -> GameResult<()>;
     /// Particle effects (`CREATE_FX_SYSTEM_ON_CHAR_WITH_DIRECTION` 066A, `PLAY_FX_SYSTEM` 064C).

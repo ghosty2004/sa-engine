@@ -1,0 +1,60 @@
+# 3D text labels and the camera target on the samp mod, checked through the client's log and the server's.
+# Run: SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/targets.cmds FRAMES=9000 tools/e2e/samp/mod-join.sh OUT (no scripted walk:
+# the player stays where the commands put it).
+#
+# Labels (RPC 36 / 58): one at a point, one with the line-of-sight test, one on a vehicle and one on a player;
+# the client's state line counts them as `labels=KEPT/DRAWN`, and they go again on deletion.
+# Camera target (RPC 170 on, then RPC 168 when the set under the camera ray changes): a vehicle, a player, an
+# actor and an object in front of the player in turn, each seen in the client's RPC 168 line and in the server's
+# GetPlayerCameraTarget* answers. On the DLL host (samp-rs-ab.sh) the server's checks run alone.
+clearnpcs
+clearvehs
+time|12
+weather|1
+pos|1700|-2600|13.55|0
+camback
+sleep|3
+label|Plain label|1700|-2594|14.5
+loslabel|LOS label|1702|-2594|14.5
+veh|411|1700|-2588|13.5|0
+sleep|1
+vlabel|Vehicle label|V|1.5
+npc|LabelBot|1696|-2592|13.55|0|0
+sleep|3
+plabel|Player label|N|0.5
+expect|client|8|labels=4/[1-4]
+sleep|2
+shot|labels
+labeldel
+expect|client|8|labels=0/0
+camtarget|1
+expect|client|5|SetPlayerCameraTargeting true
+expect|client|8|RPC 168 object 65535 vehicle [0-9]{1,4} player 65535 actor 65535
+camtargets
+expect|server|5|\[cov\] camtarget object=65535 vehicle=[0-9]{1,4} player=65535 actor=65535
+clearvehs
+clearnpcs
+sleep|1
+npc|TargetBot|1700|-2596|13.55|180|0
+expect|client|10|RPC 168 object 65535 vehicle 65535 player [0-9]{1,4} actor 65535
+camtargets
+# open.mp answers GetPlayerCameraTargetPlayer with INVALID_PLAYER_ID for an NPC target (the DLL client on the
+# original exe gets the same answer to the same RPC 168)
+expect|server|5|\[cov\] camtarget object=65535 vehicle=65535 player=65535 actor=65535
+clearnpcs
+sleep|1
+actor|0|1700|-2592|13.55|180
+expect|client|10|RPC 168 object 65535 vehicle 65535 player 65535 actor [0-9]{1,4}$
+camtargets
+expect|server|5|\[cov\] camtarget object=65535 vehicle=65535 player=65535 actor=[0-9]{1,4}$
+pos|1730|-2600|13.55|0
+camback
+sleep|1
+obj|1271|1730|-2593|13.9
+expect|client|10|RPC 168 object [0-9]{1,4} vehicle 65535 player 65535 actor 65535
+camtargets
+expect|server|5|\[cov\] camtarget object=[0-9]{1,4} vehicle=65535 player=65535 actor=65535
+sleep|1
+shot|camtarget
+camtarget|0
+expect|client|5|SetPlayerCameraTargeting false

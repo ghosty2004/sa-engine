@@ -5,20 +5,18 @@
 //! docs/re/subsystems/world-entities.md; the original's measured behaviour is in docs/phase3/trace-notes.md
 //! ("World entities"). samp.dll addresses: docs/re/addresses/entities.md.
 
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use sa_samp_api::peds::Peds as _;
-use samp_proto::rpcs::world::{self as rw, Incoming as W};
-use samp_proto::types::Vec3;
+use samp_proto::rpcs::world::Incoming as W;
 
 use crate::adapter::original::process;
+use crate::labels::{LabelWorld, Labels};
 use crate::netclient::NetClient;
 use crate::players::Players;
 use crate::script::{Arg, Runner};
 use crate::serverworld::ServerWorld;
 use crate::vehicles::Vehicles;
-use crate::worldents as world;
 use crate::worldhooks::{self as wh, Event, g, rd};
 
 /// `IS_LINE_OF_SIGHT_CLEAR` (named via gta-reversed eScriptCommands.h; samp's descriptor has the parameter
@@ -27,23 +25,8 @@ const IS_LINE_OF_SIGHT_CLEAR: u16 = 0x06BD;
 /// Camera position samp's label line-of-sight test starts from (a GTA camera object, vector at +0xC).
 const LOS_CAMERA_POS: u32 = 0xB6F32C + 0xC;
 
-fn vec(v: Vec3) -> [f32; 3] {
-    [v.x, v.y, v.z]
-}
-
 /// samp patches `CRadar::GetRadarTraceColour` (worldhooks), so blips keep samp's colour values.
 const BLIP_COLOUR: &dyn Fn(u32) -> u32 = &|c| c;
-
-#[derive(Clone, Debug)]
-struct Label {
-    colour: u32,
-    pos: [f32; 3],
-    draw_distance: f32,
-    los: bool,
-    player: u16,
-    vehicle: u16,
-    text: Vec<u8>,
-}
 
 pub use crate::ui::render::LabelDraw;
 
@@ -59,7 +42,7 @@ pub fn label_draws() -> Vec<LabelDraw> {
 #[derive(Default)]
 pub struct Entities {
     world: ServerWorld,
-    labels: BTreeMap<u16, Label>,
+    labels: Labels,
     pub sent_177: u32,
     local_id: Option<u16>,
 }
@@ -71,38 +54,13 @@ impl Entities {
 
     pub fn on_rpc(&mut self, _runner: &mut Runner, r: W) {
         match r {
-            W::PlayerShowTextLabel(l) => self.show_label(l),
-            W::PlayerHideTextLabel(l) => {
-                self.labels.remove(&l.label_id);
-            }
+            W::PlayerShowTextLabel(l) => self.labels.show(&l, &crate::ui::GameExpander),
+            W::PlayerHideTextLabel(l) => self.labels.hide(l.label_id),
             r => {
                 if let Some(line) = self.world.on_rpc(&mut process(), &r, BLIP_COLOUR) {
                     crate::ui::print_debug(&line);
                 }
             }
-        }
-    }
-
-    fn show_label(&mut self, l: rw::PlayerShowTextLabel) {
-        if l.label_id < world::MAX_LABELS {
-            self.labels.insert(
-                l.label_id,
-                Label {
-                    colour: l.colour,
-                    pos: vec(l.position),
-                    draw_distance: l.draw_distance,
-                    los: l.test_los != 0,
-                    player: l.attached_player_id,
-                    vehicle: l.attached_vehicle_id,
-                    // Stored as received (colour codes are kept for the painter's colour wrapper); a text shorter
-                    // than 400 chars with `~k~` gets GTA's key-name expansion, kept if it fits in 399 chars.
-                    text: samp_ui::text::expand_key_names_limit(
-                        &l.text,
-                        &crate::ui::GameExpander,
-                        samp_ui::text::LABEL_KEY_EXPANSION_MAX_OUTPUT,
-                    ),
-                },
-            );
         }
     }
 
@@ -132,64 +90,10 @@ impl Entities {
         self.labels_tick(runner, players, vehicles);
     }
 
-    /// 3D label placement and screen projection for the Present pass. Mirrors samp.dll 0x10001350.
+    /// 3D label placement and screen projection for the Present pass ([`Labels::draws`]).
     fn labels_tick(&mut self, runner: &mut Runner, players: &Players, vehicles: &Vehicles) {
         let cam = rd_v3(g::CAMERA_POS);
-        let mut out = Vec::new();
-        for l in self.labels.values() {
-            let pos = if l.player != rw::INVALID_ID {
-                // A label attached to the local player is not drawn for that player.
-                if Some(l.player) == self.local_id {
-                    continue;
-                }
-                let ped = match players.get(l.player) {
-                    Some(p) if l.player < 1004 => p.ped,
-                    _ => continue,
-                };
-                if ped == 0 {
-                    continue;
-                }
-                let Some(head) = head_position(ped) else { continue };
-                let mut p = [head[0] + l.pos[0], head[1] + l.pos[1], head[2] + l.pos[2]];
-                p[2] += 0.05 * world::dist3(p, cam);
-                p
-            } else if l.vehicle != rw::INVALID_ID {
-                let Some(v) = vehicles.gta_ptr(l.vehicle) else { continue };
-                let m: u32 = rd(v + g::ENTITY_MATRIX);
-                if m == 0 {
-                    continue;
-                }
-                let (r, f, u, o) = (rd_v3(m), rd_v3(m + 0x10), rd_v3(m + 0x20), rd_v3(m + 0x30));
-                [0, 1, 2].map(|i| o[i] + r[i] * l.pos[0] + f[i] * l.pos[1] + u[i] * l.pos[2])
-            } else {
-                l.pos
-            };
-            if world::dist3(pos, cam) > l.draw_distance {
-                continue;
-            }
-            if l.los {
-                let c = rd_v3(LOS_CAMERA_POS);
-                // One test per label and frame, as in the original.
-                let args = [
-                    Arg::Float(pos[0]),
-                    Arg::Float(pos[1]),
-                    Arg::Float(pos[2]),
-                    Arg::Float(c[0]),
-                    Arg::Float(c[1]),
-                    Arg::Float(c[2]),
-                    Arg::Int(1),
-                    Arg::Int(0),
-                    Arg::Int(0),
-                    Arg::Int(1),
-                    Arg::Int(0),
-                ];
-                let clear = runner.run(IS_LINE_OF_SIGHT_CLEAR, &args);
-                if !clear {
-                    continue;
-                }
-            }
-            out.push(LabelDraw { pos, text: l.text.clone(), argb: world::label_argb(l.colour) });
-        }
+        let out = self.labels.draws(self.local_id, cam, &mut DllLabelWorld { runner, players, vehicles });
         if let Ok(mut g) = LABEL_DRAWS.lock() {
             *g = out;
         }
@@ -291,22 +195,47 @@ impl Entities {
         for (id, b) in &w.icons {
             out.push(format!("icon id={id} blip={}", b.0 as i32));
         }
-        for (id, l) in &self.labels {
-            out.push(format!(
-                "label id={id} colour={:08x} pos={:.3},{:.3},{:.3} dd={:.1} los={} player={} vehicle={} text={:?}",
-                l.colour,
-                l.pos[0],
-                l.pos[1],
-                l.pos[2],
-                l.draw_distance,
-                u8::from(l.los),
-                l.player,
-                l.vehicle,
-                String::from_utf8_lossy(&l.text)
-            ));
-        }
+        self.labels.status_lines(out);
         let drawn = label_draws().len();
         out.push(format!("labels_drawn count={drawn}"));
+    }
+}
+
+/// The game side of label placement on the original executable.
+struct DllLabelWorld<'a> {
+    runner: &'a mut Runner,
+    players: &'a Players,
+    vehicles: &'a Vehicles,
+}
+
+impl LabelWorld for DllLabelWorld<'_> {
+    fn player_head(&self, id: u16) -> Option<[f32; 3]> {
+        let ped = self.players.get(id).map(|p| p.ped).filter(|&p| p != 0)?;
+        head_position(ped)
+    }
+
+    fn vehicle_axes(&self, id: u16) -> Option<[[f32; 3]; 4]> {
+        let v = self.vehicles.gta_ptr(id)?;
+        let m: u32 = rd(v + g::ENTITY_MATRIX);
+        (m != 0).then(|| [rd_v3(m), rd_v3(m + 0x10), rd_v3(m + 0x20), rd_v3(m + 0x30)])
+    }
+
+    fn clear_to_camera(&mut self, pos: [f32; 3]) -> bool {
+        let c = rd_v3(LOS_CAMERA_POS);
+        let args = [
+            Arg::Float(pos[0]),
+            Arg::Float(pos[1]),
+            Arg::Float(pos[2]),
+            Arg::Float(c[0]),
+            Arg::Float(c[1]),
+            Arg::Float(c[2]),
+            Arg::Int(1),
+            Arg::Int(0),
+            Arg::Int(0),
+            Arg::Int(1),
+            Arg::Int(0),
+        ];
+        self.runner.run(IS_LINE_OF_SIGHT_CLEAR, &args)
     }
 }
 
