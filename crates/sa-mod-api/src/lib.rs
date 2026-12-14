@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 22;
+pub const API_MINOR: u16 = 23;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -398,13 +398,13 @@ pub mod script {
         (0x0110, "CLEAR_WANTED_LEVEL", "P"),
         (0x0118, "IS_CHAR_DEAD", "p"),
         (0x0119, "IS_CAR_DEAD", "v"),
-        (0x017B, "SET_CHAR_AMMO", "pii"),
         (0x0158, "POINT_CAMERA_AT_CAR", "vii"),
         (0x0159, "POINT_CAMERA_AT_CHAR", "pii"),
         (0x015F, "SET_FIXED_CAMERA_POSITION", "ffffff"),
         (0x0160, "POINT_CAMERA_AT_POINT", "fffi"),
         (0x016C, "ADD_HOSPITAL_RESTART", "ffffi"),
         (0x016E, "OVERRIDE_NEXT_RESTART", "ffff"),
+        (0x017B, "SET_CHAR_AMMO", "pii"),
         (0x01B4, "SET_PLAYER_CONTROL", "Pi"),
         (0x01B6, "FORCE_WEATHER_NOW", "i"),
         (0x01B7, "RELEASE_WEATHER", ""),
@@ -761,6 +761,34 @@ pub mod attach {
     pub const VEHICLE: i32 = 1;
     /// An object.
     pub const OBJECT: i32 = 2;
+}
+
+/// Line and sphere tests (API 1.23: `line_of_sight`, `entity_bounds`, `sphere_cast_entity`).
+pub mod collision {
+    /// `line_of_sight` flag: buildings.
+    pub const BUILDINGS: i32 = 1;
+    /// Vehicles.
+    pub const VEHICLES: i32 = 2;
+    /// Peds.
+    pub const PEDS: i32 = 4;
+    /// Objects.
+    pub const OBJECTS: i32 = 8;
+    /// Dummies.
+    pub const DUMMIES: i32 = 16;
+    /// See-through surfaces count as hits.
+    pub const SEE_THROUGH: i32 = 32;
+    /// The camera's ignored entity is skipped (`CWorld::pIgnoreEntity`).
+    pub const IGNORE_CAMERA_ENTITY: i32 = 64;
+    /// The words of `line_of_sight`'s record: the point and the surface normal (six `f32`), then the kind of the
+    /// entity hit ([`super::attach`]'s, [`BUILDING`], [`DUMMY`] or [`NONE`]) and its handle (`i32`; the address
+    /// of a building or dummy).
+    pub const HIT_WORDS: usize = 8;
+    /// A building.
+    pub const BUILDING: i32 = 3;
+    /// A dummy.
+    pub const DUMMY: i32 = 4;
+    /// No entity.
+    pub const NONE: i32 = -1;
 }
 
 /// Object materials (API 1.9, `set_object_material`).
@@ -1342,6 +1370,28 @@ macro_rules! for_each_import {
             /// ends its fade on changes of the player's own level; while the fade is not idle the stars show
             /// `level`. `BAD_ARG` outside -1..=255. Not inside a hook.
             [Write] fn set_hud_wanted_level(level: i32) -> i32;
+            /// (1.23) `CWorld::ProcessLineOfSight` from the 3 floats at `line_ptr` to the 3 after them, against the
+            /// entities [`collision`]'s flags in `flags` name (not shooting through): on a hit writes the
+            /// [`collision::HIT_WORDS`] record at `out_ptr` and returns 1, else 0. `BAD_ARG` for a bad pointer.
+            [State] fn line_of_sight(line_ptr: i32, flags: i32, out_ptr: i32) -> i32;
+            /// (1.23) The bounding sphere of entity `handle` of kind `kind` ([`attach`]): `CEntity::GetBoundCentre`
+            /// and the collision model's radius, four floats at `out_ptr`. `NOT_FOUND`, `FAILED` for a model without
+            /// a collision model, `BAD_ARG`.
+            [State] fn entity_bounds(kind: i32, handle: i32, out_ptr: i32) -> i32;
+            /// (1.23) `CCollision::SphereCastVsEntity`: a sphere of `radius` swept along the line at `line_ptr` (six
+            /// floats) against the collision model of entity `handle` of kind `kind` ([`attach`]), with a collision
+            /// cache of the host's own: 1 touched, 0 not. `FAILED` when the entity does not use collision or its model
+            /// has no collision data; `NOT_FOUND`, `BAD_ARG`.
+            [State] fn sphere_cast_entity(kind: i32, handle: i32, line_ptr: i32, radius: f32) -> i32;
+            /// (1.23) `CCollision::TestLineSphere`: 1 when the line at `line_ptr` (six floats) touches the sphere at
+            /// `sphere_ptr` (centre and radius, four floats), else 0; `BAD_ARG`.
+            [State] fn line_hits_sphere(line_ptr: i32, sphere_ptr: i32) -> i32;
+            /// (1.23) `RwCameraFrustumTestSphere` with the scene's camera: 1 when the sphere (`x`, `y`, `z`, `radius`)
+            /// is not wholly outside the camera's frustum, else 0 (also without a camera).
+            [State] fn sphere_visible(x: f32, y: f32, z: f32, radius: f32) -> i32;
+            /// (1.23) The active camera's source (`Cams[0].Source`, where its look starts; `camera_info`'s position is
+            /// the camera matrix's): three floats at `out_ptr`. `NOT_FOUND` without a game, `BAD_ARG`.
+            [State] fn camera_source(out_ptr: i32) -> i32;
         }
     };
 }

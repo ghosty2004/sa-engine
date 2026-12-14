@@ -27,6 +27,7 @@ pub mod engine;
 pub mod events;
 pub mod gameplay;
 pub mod graphics;
+pub mod collision;
 pub mod http;
 pub mod images;
 pub mod manifest;

@@ -1,4 +1,4 @@
-# Mod API reference (API 1.22)
+# Mod API reference (API 1.23)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -7,7 +7,7 @@ status (`-1` DENIED: the manifest does not grant it, `-2` BAD_ARG, `-3` NOT_FOUN
 inside a hook, `-5` FAILED: the game could not do it, the log says why, `-6` AGAIN: nothing now, try again later,
 1.4).
 
-A mod built for an older minor version (`api_version = "1.0"` ... `"1.21"`), or rebuilt with a newer SDK while
+A mod built for an older minor version (`api_version = "1.0"` ... `"1.22"`), or rebuilt with a newer SDK while
 its manifest keeps the older version, runs unchanged: entry points added later are
 optional and the host skips them.
 
@@ -899,3 +899,20 @@ The script commands also allow `SET_CHAR_AMMO` (017B, `pii`): `CPed::SetAmmo`, t
 weapon's type (at most 99,999), the clip cut to it, an empty weapon made ready again.
 
 Not inside a hook (WRONG_PHASE). Nothing of level 22 runs without a mod that asks for it.
+
+## Level 23: line and sphere tests (1.23)
+
+The game's own collision queries, for a mod that looks at what is under a ray (SA:MP's camera target and object
+picking). All are reads (`state = "read"`) and run anywhere, inside hooks too.
+
+| function | permission | SDK | what |
+|---|---|---|---|
+| `line_of_sight(line, flags, out)` | `state = "read"` | `collision::line_of_sight(from, to, flags)` | `CWorld::ProcessLineOfSight` from the first three floats at `line` to the next three, against the entity classes in `flags` (`collision::BUILDINGS` 1, `VEHICLES` 2, `PEDS` 4, `OBJECTS` 8, `DUMMIES` 16, `SEE_THROUGH` 32, `IGNORE_CAMERA_ENTITY` 64), never shooting through. On a hit it writes `collision::HIT_WORDS` (8) words at `out`: the point and the surface normal, then the entity's kind (`attach::PED` / `VEHICLE` / `OBJECT`, `collision::BUILDING` 3, `DUMMY` 4, `NONE` -1) and its handle (a building's or dummy's address), and returns 1; 0 when nothing was hit |
+| `entity_bounds(kind, handle, out)` | `state = "read"` | `collision::bounds(target)` | the entity's bounding sphere: the collision model's sphere centre through the entity's matrix (`CEntity::GetBoundCentre`) and its radius, four floats. FAILED for a model without a collision model |
+| `sphere_cast_entity(kind, handle, line, radius)` | `state = "read"` | `collision::sphere_cast(target, from, to, radius)` | `CCollision::SphereCastVsEntity` of spheres of `radius` along the line against the entity's collision model, with a collision cache of the host's own (swapped into `ms_colCache` for the call, so the game's entries stay): 1 touched, 0 not. FAILED when the entity does not use collision or its model has no collision data |
+| `line_hits_sphere(line, sphere)` | `state = "read"` | `collision::line_hits_sphere(from, to, centre, radius)` | `CCollision::TestLineSphere`: 1 when the segment touches the sphere (four floats), else 0 |
+| `sphere_visible(x, y, z, radius)` | `state = "read"` | `collision::sphere_visible(centre, radius)` | `RwCameraFrustumTestSphere` with the scene's camera: 1 when the sphere is not wholly outside the frustum, 0 otherwise (also before the camera exists) |
+| `camera_source(out)` | `state = "read"` | `collision::camera_source()` | the active camera's source (`Cams[0].Source`, where its look starts), three floats; `camera_info`'s position is the camera matrix's |
+
+BAD_ARG for a pointer outside the mod's memory or a value that is not finite, NOT_FOUND for a handle that names no
+live entity (and without a game).

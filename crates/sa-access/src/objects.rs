@@ -22,17 +22,13 @@ sa_core::orig! {
 }
 
 /// `CEntity` flag dword (+0x1C): `bUsesCollision` bit 0, `bIsVisible` bit 7.
-const ENTITY_FLAGS: u32 = 0x1C;
-const FLAG_USES_COLLISION: u32 = 1;
+pub(crate) const ENTITY_FLAGS: u32 = 0x1C;
+pub(crate) const FLAG_USES_COLLISION: u32 = 1;
 const FLAG_VISIBLE: u32 = 0x80;
 /// `CPhysical::m_pAttachedTo`.
 const ATTACHED_TO: u32 = 0xFC;
 /// `CObject::m_fScale`.
 const OBJECT_SCALE: u32 = 0x15C;
-/// `CBaseModelInfo::m_pColModel` and `CColModel::m_boundSphere` (centre +0x18, radius +0x24).
-const MI_COL_MODEL: u32 = 0x14;
-const COL_SPHERE_CENTRE: u32 = 0x18;
-const COL_SPHERE_RADIUS: u32 = 0x24;
 /// `CBaseModelInfo::m_fDrawDistance`.
 const MI_DRAW_DISTANCE: u32 = 0x18;
 /// `CPed::m_apBones` (`AnimBlendFrameData*` per `ePedNode`; the bone id at +0x14).
@@ -122,12 +118,7 @@ impl<V: View> Game<V> {
         let matrix = self.entity_matrix(p);
         let model = ModelId(i32::from(v.read_i16(p + off::MODEL)));
         let flags = v.read_u32(p + ENTITY_FLAGS);
-        let col = self.model_info(model).map_or(0, |mi| v.read_u32(mi + MI_COL_MODEL));
-        let (bound_centre, bound_radius) = if col != 0 {
-            (transform(&matrix, v.read_vec3(col + COL_SPHERE_CENTRE)), v.read_f32(col + COL_SPHERE_RADIUS))
-        } else {
-            (matrix.pos, 0.0)
-        };
+        let (bound_centre, bound_radius) = self.bounds_at(p).unwrap_or((matrix.pos, 0.0));
         Ok(ObjectSnapshot {
             matrix,
             model,
@@ -236,7 +227,7 @@ impl<V: View> Game<V> {
     }
 
     /// The model info of `model` (`CModelInfo::ms_modelInfoPtrs`), if it has one.
-    fn model_info(&self, model: ModelId) -> Option<u32> {
+    pub(crate) fn model_info(&self, model: ModelId) -> Option<u32> {
         let m = u32::try_from(model.0).ok().filter(|&m| m < addr::MODEL_INFO_COUNT)?;
         Some(self.view.read_u32(addr::MODEL_INFO_PTRS + 4 * m)).filter(|&mi| mi != 0)
     }
@@ -382,12 +373,6 @@ fn release_texture(t: u32) {
     if t != 0 {
         sa_core::bindings::rw_texture_destroy(GPtr::from_addr(t as usize));
     }
-}
-
-/// `p` transformed by `m`.
-fn transform(m: &Matrix, p: Vec3) -> Vec3 {
-    let c = |i: fn(Vec3) -> f32| i(m.right) * p.x + i(m.forward) * p.y + i(m.up) * p.z + i(m.pos);
-    Vec3::new(c(|v| v.x), c(|v| v.y), c(|v| v.z))
 }
 
 /// Sinks the entity at `e` when a removal of `list` matches it: area [`REMOVAL_AREA`], placement and matrix z

@@ -1365,6 +1365,110 @@ pub mod objects {
     }
 }
 
+/// Line and sphere tests (API 1.23, `state = "read"`): the world's line of sight, an entity's bounding sphere and
+/// a sphere cast against its collision model, a line against a sphere, a sphere against the camera's frustum.
+pub mod collision {
+    use super::*;
+    use crate::objects::Target;
+    pub use sa_mod_api::collision::{BUILDINGS, DUMMIES, IGNORE_CAMERA_ENTITY, OBJECTS, PEDS, SEE_THROUGH, VEHICLES};
+
+    /// What a line test hit.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Entity {
+        /// A ped, vehicle or object.
+        Pooled(Target),
+        /// A building, by address.
+        Building(u32),
+        /// A dummy, by address.
+        Dummy(u32),
+    }
+
+    /// The first hit of a line test.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Hit {
+        /// Where.
+        pub point: Vec3,
+        /// The surface normal there.
+        pub normal: Vec3,
+        /// What was hit.
+        pub entity: Option<Entity>,
+    }
+
+    fn line(from: Vec3, to: Vec3) -> [f32; 6] {
+        [from.x, from.y, from.z, to.x, to.y, to.z]
+    }
+
+    fn kind(t: Target) -> (i32, i32) {
+        match t {
+            Target::Ped(p) => (sa_mod_api::attach::PED, p.0 as i32),
+            Target::Vehicle(v) => (sa_mod_api::attach::VEHICLE, v.0 as i32),
+            Target::Object(o) => (sa_mod_api::attach::OBJECT, o.0 as i32),
+        }
+    }
+
+    /// `CWorld::ProcessLineOfSight` from `from` to `to` against the entities `flags` names ([`BUILDINGS`] ...).
+    pub fn line_of_sight(from: Vec3, to: Vec3, flags: i32) -> Option<Hit> {
+        let l = line(from, to);
+        let mut out = [0u32; sa_mod_api::collision::HIT_WORDS];
+        // SAFETY: the host reads the 6 floats of `l` and writes the record into `out`
+        let r = unsafe { ffi::line_of_sight(l.as_ptr() as usize as i32, flags, out.as_mut_ptr() as usize as i32) };
+        if r != 1 {
+            return None;
+        }
+        let f = |i: usize| f32::from_bits(out[i]);
+        let handle = out[7];
+        let entity = match out[6] as i32 {
+            sa_mod_api::attach::PED => Some(Entity::Pooled(Target::Ped(PedRef(handle)))),
+            sa_mod_api::attach::VEHICLE => Some(Entity::Pooled(Target::Vehicle(VehicleRef(handle)))),
+            sa_mod_api::attach::OBJECT => Some(Entity::Pooled(Target::Object(ObjectRef(handle)))),
+            sa_mod_api::collision::BUILDING => Some(Entity::Building(handle)),
+            sa_mod_api::collision::DUMMY => Some(Entity::Dummy(handle)),
+            _ => None,
+        };
+        Some(Hit { point: Vec3::new(f(0), f(1), f(2)), normal: Vec3::new(f(3), f(4), f(5)), entity })
+    }
+
+    /// The bounding sphere of `e` (centre, radius); `Error::Failed` for a model without a collision model.
+    pub fn bounds(e: Target) -> Result<(Vec3, f32), Error> {
+        let (k, h) = kind(e);
+        let mut out = [0f32; 4];
+        // SAFETY: the host writes 4 floats into `out`
+        check(unsafe { ffi::entity_bounds(k, h, out.as_mut_ptr() as usize as i32) })?;
+        Ok((Vec3::new(out[0], out[1], out[2]), out[3]))
+    }
+
+    /// Whether a sphere of `radius` swept from `from` to `to` touches `e`'s collision model; `Error::Failed` when
+    /// `e` does not use collision or has no collision data.
+    pub fn sphere_cast(e: Target, from: Vec3, to: Vec3, radius: f32) -> Result<bool, Error> {
+        let (k, h) = kind(e);
+        let l = line(from, to);
+        // SAFETY: the host reads the 6 floats of `l`
+        check(unsafe { ffi::sphere_cast_entity(k, h, l.as_ptr() as usize as i32, radius) }).map(|r| r == 1)
+    }
+
+    /// Whether the segment `from`..`to` touches the sphere.
+    pub fn line_hits_sphere(from: Vec3, to: Vec3, centre: Vec3, radius: f32) -> bool {
+        let l = line(from, to);
+        let s = [centre.x, centre.y, centre.z, radius];
+        // SAFETY: the host reads the 6 and 4 floats
+        unsafe { ffi::line_hits_sphere(l.as_ptr() as usize as i32, s.as_ptr() as usize as i32) == 1 }
+    }
+
+    /// Whether the sphere is not wholly outside the camera's frustum.
+    pub fn sphere_visible(centre: Vec3, radius: f32) -> bool {
+        // SAFETY: a host function call with plain values
+        unsafe { ffi::sphere_visible(centre.x, centre.y, centre.z, radius) == 1 }
+    }
+
+    /// The active camera's source (where its look starts).
+    pub fn camera_source() -> Option<Vec3> {
+        let mut out = [0f32; 3];
+        // SAFETY: the host writes 3 floats into `out`
+        let r = unsafe { ffi::camera_source(out.as_mut_ptr() as usize as i32) };
+        (r == status::OK).then(|| Vec3::new(out[0], out[1], out[2]))
+    }
+}
+
 /// Models (API 1.9): what a model is (`state = "read"`), requesting and releasing it (`entities = true`), its draw
 /// distance (`state = "write"`).
 pub mod models {

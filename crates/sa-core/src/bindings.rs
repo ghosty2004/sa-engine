@@ -229,6 +229,16 @@ orig! {
 }
 
 orig! {
+    /// `CCollision::TestLineSphere` (0x417470)
+    pub fn test_line_sphere(line: GPtr<f32>, sphere: GPtr<f32>) -> u8 = cdecl 0x417470 => unported;
+}
+
+orig! {
+    /// `CCollision::SphereCastVsEntity` (0x419F00)
+    pub fn sphere_cast_vs_entity(a: GPtr<u8>, b: GPtr<u8>, e: GPtr<u8>) -> u8 = cdecl 0x419F00 => unported;
+}
+
+orig! {
     /// `CBridge::Init` (0x41BC70)
     pub fn bridge_init() = cdecl 0x41BC70 => unported;
 }
@@ -1266,6 +1276,11 @@ orig! {
 orig! {
     /// `CWorld::GetIsLineOfSightClear` (0x56A490)
     pub fn world_get_is_line_of_sight_clear(a: GPtr<u8>, b: GPtr<u8>, bld: u32, veh: u32, ped: u32, obj: u32, dum: u32, see: u32, cam: u32) -> u8 = cdecl 0x56A490 => unported;
+}
+
+orig! {
+    /// `CWorld::ProcessLineOfSight` (0x56BA00)
+    pub fn process_line_of_sight(a: GPtr<u8>, b: GPtr<u8>, cp: GPtr<u8>, ent: GPtr<u8>, bld: u8, veh: u8, ped: u8, obj: u8, dum: u8, see: u8, cam: u8, shoot: u8) -> u8 = cdecl 0x56BA00 => unported;
 }
 
 orig! {
@@ -2981,6 +2996,11 @@ orig! {
 orig! {
     /// `RwCameraSetFarClipPlane` (0x7EE2A0)
     pub fn rw_camera_set_far_clip_plane(cam: GPtr<u8>, far: f32) -> GPtr<u8> = cdecl 0x7EE2A0 => unported;
+}
+
+orig! {
+    /// `RwCameraFrustumTestSphere` (0x7EE2D0)
+    pub fn camera_frustum_test_sphere(cam: GPtr<u8>, sphere: GPtr<u8>) -> i32 = cdecl 0x7EE2D0 => unported;
 }
 
 orig! {

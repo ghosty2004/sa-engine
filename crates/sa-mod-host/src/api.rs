@@ -453,6 +453,9 @@ pub fn dispatch(ctx: &mut CallCtx, mem: &mut dyn Mem, index: usize, args: &[Val]
     if let Some(r) = crate::vehicles::calls(ctx, mem, call) {
         return Ok(r);
     }
+    if let Some(r) = crate::collision::calls(ctx, mem, call) {
+        return Ok(r);
+    }
     if let Some(r) = crate::graphics::calls(ctx, call) {
         return Ok(r);
     }
