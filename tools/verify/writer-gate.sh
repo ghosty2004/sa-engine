@@ -90,9 +90,9 @@ cargo_step() { # cargo_step STEP DETAIL [--out FILE...] -- cargo-args...
     res "$step" "$([ $rc = 0 ] && echo 1)" "$detail ($((SECONDS - t0)) s)$([ $rc = 0 ] || echo "; $(grep -m1 -E '^(error|warning)' "$OUT/$step.log"); log $OUT/$step.log")"
 }
 J="-j${JOBS:-8}"
-# The port crates with registration tests in their hooks.rs (sa-rwcore not yet: its own lane fixes them).
+# The port crates with registration tests in their hooks.rs.
 REG_PKGS=(sa-core sa-input sa-anim sa-stream sa-world sa-pop sa-ped sa-veh sa-cam sa-ai sa-weapon sa-render sa-script
-    sa-hud sa-audio)
+    sa-hud sa-audio sa-rwcore)
 WASM_PKGS=(sa-ports sa-mod-api sa-mod sa-mod-host sa-mod-hello sa-mod-resolution sa-mod-trainer-hud sa-mod-courier
     sa-mod-net-ping sa-mod-samp)
 INPUTS=""

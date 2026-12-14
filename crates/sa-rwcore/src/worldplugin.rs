@@ -73,8 +73,6 @@ sa_core::globals! {
     pub static LIGHT_TIE_FL_PREALLOC @ 0x8D62F4: u32 = 1;
     /// The restore callback that was installed before `_rpWorldDeviceRegisterPlugins` replaced it
     pub static PREV_RESTORE_CALLBACK @ 0xC9251C: u32 = 0;
-    /// RpLight plugin offset of the D3D9 light data (`_rpD3D9LightRegisterPlugin`)
-    pub static D3D9_LIGHT_OFFSET @ 0xC926B0: i32 = 0;
     /// RXWORLDDEVICEMODULE open-instance counter
     pub static WORLD_DEVICE_INSTANCES @ 0xC926E4: i32 = 0;
     /// RpGeometry plugin offset of the world-device data

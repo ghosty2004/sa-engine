@@ -330,4 +330,9 @@ pub fn matfx_material_stream_get_size(m: GPtr<u8>, _offset: i32, _size: i32) -> 
 }
 
 /// Every `#[hook]` of this module.
-pub const HOOKS: &[HookReg] = &[HOOK_MATFX_SETUP_DUAL_RENDER_STATE, HOOK_MATFX_MATERIAL_STREAM_READ];
+pub const HOOKS: &[HookReg] = &[
+    HOOK_MATFX_SETUP_DUAL_RENDER_STATE,
+    HOOK_MATFX_MATERIAL_STREAM_READ,
+    HOOK_MATFX_MATERIAL_STREAM_WRITE,
+    HOOK_MATFX_MATERIAL_STREAM_GET_SIZE,
+];

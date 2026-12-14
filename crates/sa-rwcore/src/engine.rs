@@ -17,6 +17,7 @@ use sa_core::view::{Field, View};
 use sa_core::{hook, native, orig};
 
 use crate::common::{RW_ENGINE_INSTANCE, RwError, element, module, p8, plugin_data, rw_free, rw_globals};
+use crate::plugin::ENGINE_REGISTRY;
 use crate::views::{RwDevice, RwErrorModule, RwFreeList, RwGlobals, RwPipeGlobals, RwPluginRegistry};
 
 /// The static `RwGlobals` image's size in dwords.
@@ -28,8 +29,6 @@ sa_core::globals! {
     pub static PIPE_GLOBALS_OFFSET @ 0xC9BC60: i32 = 0;
     /// The static `RwGlobals` image
     static STATIC_GLOBALS @ 0xC979C8: [u32; GLOBALS_DWORDS] = [0; GLOBALS_DWORDS];
-    /// The engine's `RwPluginRegistry`
-    static ENGINE_REGISTRY @ 0x8E2298: [u32; 6] = [0x158, 0x158, 0, 0, 0, 0];
     /// Number of open engine instances
     static NUM_INSTANCES @ 0xC97B20: i32 = 0;
     /// The device's only subsystem
