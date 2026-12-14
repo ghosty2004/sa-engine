@@ -6185,3 +6185,23 @@
 - Open: 31 newly called hooks without evidence (undeclared heap / render state: the heli search lights,
   CWeapon::FireOneInstantHitRound, the locked-door and enter-car tasks, CVehicleRecording playback controls,
   Process_M16_1stPerson crashes in its l3 run).
+
+## 2026-12-14 — CORPUS-2: missions-3, HeliChaseCam and WalkAlongsidePed fixes, 67 L2 promotions; SA:MP vehicles and aim sync
+
+- test(tools): missions-3 (twelve more missions, SWEET6 ... TORENO1; generator shared with missions-2) joins the
+  default recordings (20). fix(sa-cam): CCam::Process_DW_HeliChaseCam's per-frame line-of-sight counter branches
+  were swapped (0x51AF52; split run 5/5). fix(sa-ai): CTaskComplexWalkAlongsidePed::ControlSubTask built its
+  `2 * forward` temporary over the point's z (0x6853E8; missions-3's divergence at frame 8697). l2-extras declares
+  the statics of 28 newly called hooks (the replay hook and HeliChaseCam get .data/.bss, like the other DW cams).
+  67 hooks to L2: F1 59.83 % -> 60.29 % (8965 / 14871).
+- fix(samp-rs) 18024e40: streamed-in vehicles placed where the server put them (packet position into the matrix,
+  z + 0.25, bikes at z); the "66 of 130" was the host's 64-line log cap, the status line now shows vehicles=130.
+- feat(samp-rs) adb1c1c5: aim sync (203) from the mod host (on foot after 207, in vehicles with 200 / 211, spectating
+  after 212; timer and duplicate gate shared in combat::AimSender); API 1.25 ped_weapon and ped_look_pitch.
+- Verified: coverage lane verify-all vp3-full IDENTICAL 19/19 and vp3-m3 17,100 frames; integrator verify-all int28
+  IDENTICAL 20/20 and writer gate GATE_FULL=1 0 failures (720 s) on 18024e40; after the rebase over adb1c1c5 the gate
+  passed every step but l1test (skipped: disk below 20 GB, the branch was fast-forwarded by mistake before it ran),
+  which then ran on the landed head a1c2a737: 18 passed, 0 failed. SA:MP chunks: agent gates 0 failures, aim.cmds
+  3/3 on both hosts, vehicles.cmds 2/2, agent verify-all 19/19.
+- Open: 31 newly called hooks without evidence; CCam::Process_M16_1stPerson crashes in its l3 run; the Grove Street
+  fires (fix in progress: samp.dll re-applies SET_CAR_PROOFS every 4th frame, the hosted client did not).
