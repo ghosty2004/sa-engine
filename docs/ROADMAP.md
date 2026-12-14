@@ -202,11 +202,19 @@ placement shared with the DLL client in `labels.rs`) and serves the camera targe
 and samp's ray tests in `picking.rs`, one implementation over a `CollisionWorld` with a game-memory backend for the
 DLL and an adapter backend for the mod); `tools/e2e/samp/targets.cmds` 12/12 on the mod, and the DLL client on the original exe (`samp-rs-ab.sh`) sends the
 same RPC 168 sequence with the same server answers; `feat.cmds` on the DLL host 3/3 (its command loop presses
-Shift while it waits for a spawn; the scoreboard's double click reaches the server under Wine too). Left for M5: the pause map's
-click (RPC 119: the waypoint and the menu's map page are not on the mod API), crime reports (RPC 112), the
-car-jacked text, the mod shop; FEAT-B, M6, M7, M9 (audio streams, object editing and selection: `picking` is ready
-for the selection ray); ClientCheck's memory and model checksums (types 2, 5, 0x45-0x47: process memory a mod does
-not see) | in-progress | verify-all IDENTICAL with `mods` and no mod loaded, and with a level-1 mod loaded; SA:MP mod joins a 0.3.7-R4 server natively and from the browser |
+Shift while it waits for a spawn; the scoreboard's double click reaches the server under Wine too).
+**API 1.24 (2026-12-14):** named reads for ClientCheck and the pause map (`entity_physical_flags`,
+`menu_target_blip`, `menu_background_sprite`, `waypoint`; `sa_access` reads `CPhysical::m_nPhysicalFlags`,
+`FrontEndMenuManager.m_nTargetBlipIndex`, `DrawBackground`'s sprite static and `CRadar::ms_RadarTrace` through typed
+accessors, no offsets in the mod); the hosted client answers ClientCheck type 2 (the driven vehicle's flags with
+result 2, else the ped's with 1, samp's passenger rule `vehicle::counts_as_passenger` shared with the DLL), sends
+RPC 119 for the pause map's right click, and follows a driver into a mod shop (RPC 96 type 4, the DLL client's
+`mod_shop_follow_applies` / `mod_shop_follow`); `tools/e2e/samp/session.cmds` 6/6 on the mod and 4/4 (its server
+checks) for the DLL client on the original exe, with the same physical-flag words (0x10000212 on foot, 0x10000202
+driving) and Car Jacked (the hosted rule, now seen end to end). Left for M5: crime reports (RPC 112), the mod
+shop's outgoing side (samp.saa's garage script events); FEAT-B, M6, M7, M9 (audio streams, object editing and
+selection: `picking` is ready for the selection ray); ClientCheck's memory and model checksums (types 5,
+0x45-0x47: process memory a mod does not see) | in-progress | verify-all IDENTICAL with `mods` and no mod loaded, and with a level-1 mod loaded; SA:MP mod joins a 0.3.7-R4 server natively and from the browser |
 | GIT-1 | (user, 2026-11-15) Commit messages: Conventional Commits from now on (CLAUDE.md, `tools/verify/commit_lint.py`, hook + writer gate) and **the whole history rewritten** to the same format, only when no agent is working and without losing anything: the original message kept in each commit's body, authors and dates unchanged, the old history kept under `refs/archive/pre-rewrite` plus a git bundle, an old → new hash map committed, every commit hash cited in docs/ (WORKLOG, ROADMAP, reports) updated to the new hashes; then the user force-pushes | convention done; rewrite prepared and dry-run clean (docs/history/README.md: TSV of 755 hand-written subjects, `tools/git/rewrite_history.py`, rebase helper); real run todo by the main session when no agent works, then the user force-pushes | `commit_lint.py --range` clean over the whole history; every old commit's tree identical to its new one; no cited hash left unresolved |
 | SAVE-1 | Save/Load in Rust (C_PcSave, CGenericGameStorage, every per-subsystem Save/Load block, stats strings) | done (2026-11-12) | F5 | Agent PORT-SAVE (lane 6/7), integrated by INTEGRATE-5: 73 ports, 61 → L2. F5: state after load IDENTICAL to the original on all three sets (all ports / save side only / load side only); Rust saves load in the original and vice versa; new recording save-load (3,900 frames, menu pokes 0xBA67A7/0xBA68A5 in the recording header). **Divergence ledger SAVE-1:** the 1.0 code builds its save structures in uninitialised stack locals and writes them whole (SimpleVariables, CPedSaveStructure, CPlayerPedSaveStructure, CObjectSaveStructure, CSaveGarage, player info, CGangWarsSaveStructure, CVehicleSaveStructure, block padding): the save files differ in ~700 residue bytes only, which the original never reads back; ports reproduce them from the footprint snapshot when called from original code. GenericSave 0x5D13E0 and SaveSlot 0x619060 → L2 under this ledger entry (main-session decision). Open: vehicle save functions, DeleteSlot, ReportError, CloseFile without corpus cases; script route to the save menu untested |
 | SAMP-4 | "samp mode" engine options for every samp.dll memory patch | todo | F13 |
@@ -540,6 +548,17 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   (samp: GTA's key-name expansion; the mod's UI has no expander, as for its chat). (2) The camera
   target's "in the world" test is the adapter's (`ped_in_world`, a live vehicle) where samp reads the entity's
   vtable and moving-list link.
+- MOD-2 SA:MP mod, ClientCheck type 2, the pause map's click and the mod-shop follow (API 1.24;
+  `tools/e2e/samp/session.cmds`). (1) ClientCheck type 2 reads `CPhysical::m_nPhysicalFlags` through the named
+  accessor `entity_physical_flags` (samp reads the word at +0x40 of the ped or vehicle); the words match the DLL
+  client's. A ped flagged in a vehicle whose vehicle pointer is null answers the ped's flags with result 1 on the
+  mod (the adapter sees no vehicle) where samp echoes the request's argument with result 0. (2) The map click's z is
+  the adapter's `GET_GROUND_Z_FOR_3D_COORD` from z 1000 (`CWorld::FindGroundZFor3DCoord`, the same vertical line as
+  samp's `FindGroundZForCoord`): with no ground hit it gives 0 + 2 where samp gives 20 + 2. The right button is the
+  mod's window event since the last Present pass where samp reads `GetAsyncKeyState`'s "pressed since" bit.
+  (3) The mod-shop follow passes the vehicle's interior through the adapter's `AreaCode` (a byte) where samp hands
+  the full value to `SET_VEHICLE_AREA_VISIBLE`; RPC 96 type 4 has no end-to-end check (no server-side way to send
+  it from an NPC driver).
 - MOD-2 SA:MP mod, remote syncs: the other players beyond on foot (API 1.14; reference: the DLL client on the original exe
   under Wine, `samp-rs-ab.sh CMDS=tools/e2e/samp/remote-sync.cmds` LANE=7 against `mod-join.sh` with the same file,
   radar and screen compared): markers far away (208: the player colour, SetPlayerColor red, SetPlayerMarkerForPlayer

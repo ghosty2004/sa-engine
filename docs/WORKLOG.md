@@ -6067,3 +6067,26 @@
   0 failures (base b4bc5971).
 - Left for M5: RPC 119 (the waypoint and the menu's map page are not on the mod API), RPC 112, the car-jacked text,
   the mod shop, audio streams, object editing / selection (the pick is ready), ClientCheck's memory checksums.
+
+## 2026-12-14 — MOD-2 M5: ClientCheck type 2, the pause map's click and the mod-shop follow on the mod (API 1.24)
+
+- API 1.24: named reads `entity_physical_flags` (`CPhysical::m_nPhysicalFlags`), `menu_target_blip`
+  (`FrontEndMenuManager.m_nTargetBlipIndex`), `menu_background_sprite` (`DrawBackground`'s sprite static) and
+  `waypoint` (the last bright, used coordinate blip of `CRadar::ms_RadarTrace` 1..174), typed accessors in sa-access
+  (no offsets in the mod), the SDK's `collision` module, docs/mods/api.md level 24.
+- samp-rs: the hosted client answers ClientCheck type 2 (driven vehicle's flags / result 2, else the ped's / 1;
+  samp's passenger rule shared with the DLL), sends RPC 119 for the pause map's right click, follows a driver into
+  a mod shop (RPC 96 type 4, the DLL's shared rules); the adapter and the samp mod (api 1.24) gain the four reads.
+- Tools: sa-game's key file `rclick X Y` (the right button also held in the DirectInput state for the menu);
+  `rclick|X|Y` and the menu keys in mod-join.sh / samp-rs-ab.sh; sampcov.pwn `putin|V|seat`;
+  `tools/e2e/samp/session.cmds`.
+- Verified: `session.cmds` mod host 6/6 (type 2 result 1 then 2, Car Jacked with the server's 2 -> 1, RPC 119 at
+  the waypoint), DLL host (Wine, lane 2) 4/4 server checks with the same flag words (0x10000212 on foot,
+  0x10000202 driving); sa-access waypoint test; samp-client tests 224; clippy host, i686-pc-windows-gnu and wasm32
+  clean; writer gate 0 failures (base a1d07bf3); verify-all a147-m5d IDENTICAL 13/13 (lanes 1, 2).
+- Divergences in the ledger (MOD-2 ClientCheck type 2 / map click / mod-shop follow): the null-vehicle edge of type
+  2, the map click's no-ground z (0 + 2 vs 20 + 2), the vehicle interior as a byte; RPC 96 type 4 has no end-to-end
+  check.
+- Left for M5: RPC 112 (needs a scanner-report write on the API: samp swaps `FindPlayerPed` for a stand-in ped in
+  `AddAudioEvent`), the mod shop's outgoing side, audio streams, object editing / selection, ClientCheck's memory
+  checksums.
