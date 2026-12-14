@@ -5908,3 +5908,22 @@
 - sa-rwcore raw offsets 2008 -> 1694 (baseline lowered).
 - Verified: codegen_same 328 functions, 6 differences explained (block layout, registers); writer gate 20/20 PASS
   on 0ae2862a (agent; fast-forward of master). No verify-all (policy).
+
+## 2026-12-14 — READ-1: one owner per global address; named globals for the remaining crates
+
+- fix(read1) 2bd9e0cd: the 95 overlaps of `globals_are_declared_once_across_crates` (7 crates, all pre-existing)
+  resolved: sa-core `GlobalPart` / `global_parts!` name fields of declared objects by their address (87 scalars
+  became parts; the object stays the only owner of the bytes), duplicates get one owner (rdata floats, FMT_S,
+  CWorld::Players to sa-core pools); sa-testkit `check_globals_declared_once`; cmd1200's 27 default opcodes use
+  the `_ => -1` arm. New writer-gate step `regtest`: each port crate's hooks::tests (registration, initial values
+  against the exe, one owner per address, switch ports); sa-rwcore joins after its own fixes.
+- refactor(read1) abcacf29: tools/read1/globals.py over sa-ai / world / render / cam / ped / veh / audio / pop /
+  script / anim (495 files, ~700 new globals! entries with initial values from the exe, 90 declarations moved down
+  to a crate every user depends on with re-exports, 5 more parts; fild_unsigned / ik_chain_man / any_pause
+  shared). Converter count 32564 -> 30480; rawoffsets total 32174.
+- Verified: codegen_same 789 + 38501 + 867 functions (register / order only, renumbered local labels, two
+  stack-temporary changes with identical calls and accesses); hooks::tests 15 crates; clippy clean; dupes 31/31.
+  Integrator, rebased onto a50397c3 (conflicts: verify-queue.csv regenerated, sa-veh rcbandit.rs imports merged):
+  writer gate GATE_FULL=1 0 failures (1276 s), verify-all int23 IDENTICAL 13/13.
+- Open: about 520 workspace-wide overlaps the per-crate test does not see (agent next); sa-rwcore's overlaps and
+  hook count before it joins regtest.
