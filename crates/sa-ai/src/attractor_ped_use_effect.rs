@@ -24,6 +24,7 @@ use crate::views::PedIntelligence;
 use sa_core::view::View;
 use sa_world::views::Ped;
 use crate::views::TaskComplexUseEffect;
+use crate::views::EventAttractor;
 orig! {
     /// `CPedAttractorManager::RegisterPedWithAttractor(CPed*, C2dEffectPedAttractor*, CEntity*, int32)` (0x5EFCA0)
     fn register_ped_with_attractor(m: GPtr<u8>, ped: GPtr<u8>, fx: GPtr<u8>, entity: GPtr<u8>, move_state: u32) -> GPtr<u8> = thiscall 0x5EFCA0 => unported;
@@ -54,12 +55,13 @@ impl PedIntelligence {
 #[hook(addr = 0x4AF400, conv = thiscall, name = "FUN_004af400", expect = "6A FF 68 68 9E 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_attractor_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85B1B8);
-    let e = rd::<GPtr<u8>>(this, 0x18);
+    let event_attractor = EventAttractor::from(this);
+    event_attractor.vtable().write(0x85B1B8);
+    let e = GPtr::<u8>::from(event_attractor.entity().read());
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), this.byte_add(0x18));
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event_attractor.vtable().write(0x85AB38);
 }
 
 #[hook]

@@ -99,6 +99,8 @@ use crate::views::EventGunAimedAt;
 use crate::views::EventDanger;
 use crate::views::EventDamage;
 use crate::views::EventAcquaintancePed;
+use sa_world::views::Vehicle;
+use sa_world::views::PedFlags3;
 orig! {
     /// `CTask::operator delete`-style virtual destructor (vtable +0, `ret 4`)
     fn v_delete(o: P, flags: u32) -> P = thiscall vslot 0x0 => unported;
@@ -331,8 +333,9 @@ fn inline_set(pairs: P, ped: P, t: P, pair_type_first: bool) {
 /// is used and the vehicle is neither a bike (type 9) nor a quad (subtype 2), cleared again when the front
 /// passenger seat (+0x464) holds another ped that is a follower, the leader or has `bDontDragMeOutCar`.
 fn front_seat_flag(pg: P, veh: P, m: P) -> u32 {
+    let vehicle = Vehicle::from(veh);
     let n = (0..7).filter(|&k| !member(pg, k).is_null()).count();
-    if n != 1 || rd::<u32>(veh, 0x590) == 9 || rd::<u32>(veh, 0x594) == 2 {
+    if n != 1 || vehicle.kind().raw().read() as u32 == 9 || vehicle.sub_kind().raw().read() as u32 == 2 {
         return 0;
     }
     let d = p(veh, 0x464);
@@ -473,9 +476,9 @@ pub fn geh_compute_response_leader_entered_car(e: P, pg: P, _orig: P) -> P {
         wait_for = m;
     }
     if ped_is_player(leader) == 0 {
-        let f = rd::<u32>(leader, 0x474);
+        let f = Ped::from(leader).ped_flags3().read().bits();
         if f & 0x200_0000 == 0 {
-            wr::<u32>(leader, 0x474, f | 0x200_0000);
+            Ped::from(leader).ped_flags3().write(PedFlags3::from_bits_retain(f | 0x200_0000));
             let mut ls = Local::new();
             let seq = ls.ptr();
             seq_ctor(seq);

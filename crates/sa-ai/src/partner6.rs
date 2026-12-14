@@ -39,6 +39,7 @@ use sa_core::rdata::ONE_POINT_01;
 use sa_core::rdata::THREE_THOUSAND_FIVE_HUNDRED;
 use crate::globals::CONVERSATION_LENGTH;
 use crate::views::TaskComplexWanderProstitute;
+use sa_world::views::Vehicle;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -1205,13 +1206,13 @@ pub fn wander_prostitute_scan_for_stuff(this: GPtr<u8>, ped: Ped) {
         }
         let r = rand_scaled(0x6727AD, 0x870184) as u32;
         let veh = rd::<GPtr<u8>>(e, 0x58C);
-        if rd::<u32>(rd::<GPtr<u8>>(veh, 0x384), 0xD8) <= r {
+        if rd::<u32>(Vehicle::from(veh).handling_data().read(), 0xD8) <= r {
             continue;
         }
         let k = FIFTY.get();
-        let sz = x(rd::<f32>(veh, 0x4C)).fmul_m(k);
-        let sy = x(rd::<f32>(veh, 0x48)).fmul_m(k);
-        let sx = x(rd::<f32>(veh, 0x44)).fmul_m(k);
+        let sz = x(Vehicle::from(veh).move_speed().z().read()).fmul_m(k);
+        let sy = x(Vehicle::from(veh).move_speed().y().read()).fmul_m(k);
+        let sx = x(Vehicle::from(veh).move_speed().x().read()).fmul_m(k);
         let s = sx.fmul(sx).fadd(sy.fmul(sy)).fadd(sz.fmul(sz));
         if s.fcom(x(FOUR_AT_86F848.get())).test_parity(0x5) {
             continue;

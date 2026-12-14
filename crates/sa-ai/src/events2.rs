@@ -1150,13 +1150,14 @@ impl EventKnockOffBike {
 /// `+4 = 0`, `+8 = 0`, `+0xC = 1`, `+0xE = 200`, `+0x10 = -1`, `vtbl`, `+0x14 = entity` (registered
 /// when set).
 fn editable_entity_ctor(this: GPtr<u8>, ent: GPtr<u8>, vtbl: u32) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
-    wr::<u8>(this, 0xC, 1);
-    wr::<u16>(this, 0xE, 0xC8);
-    wr::<u16>(this, 0x10, 0xFFFF);
-    wr::<u32>(this, 0, vtbl);
-    wr::<u32>(this, 0x14, ent.addr() as u32);
+    let event_gun_aimed_at = EventGunAimedAt::from(this);
+    event_gun_aimed_at.time_active().write(0);
+    event_gun_aimed_at.valid().write_raw(0);
+    event_gun_aimed_at.add_to_event_group().write_raw(1);
+    event_gun_aimed_at.task_id().write(0xC8);
+    event_gun_aimed_at.facial_expression_type().write(0xFFFF);
+    event_gun_aimed_at.vtable().write(vtbl);
+    event_gun_aimed_at.aimed_by().bits().write(ent.addr() as u32);
     if !ent.is_null() {
         entity_register_reference(ent.into(), this.byte_add(0x14));
     }

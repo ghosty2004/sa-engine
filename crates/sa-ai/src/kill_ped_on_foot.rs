@@ -152,12 +152,13 @@ impl TaskComplexKillPedOnFoot {
     /// zones forbid police.
     /// `player_first`: `CreateFirstSubTask` tests the player before the zone/distance, `CreateNextSubTask` after.
     fn maybe_arm(self, ped: GPtr<u8>, player: GPtr<u8>, player_first: bool, dist: impl Fn() -> Cmp) {
+        let ped_view = Ped::from(ped);
         if player_first && player.is_null() {
             return;
         }
         if cull_zones_no_police() == 0 {
             let g = rd::<u32>(target(self.into()), 0x568);
-            if g == 0 || g == rd::<u32>(ped, 0x568) || dist() != Cmp::Less {
+            if g == 0 || g == ped_view.standing_on_entity().bits().read() || dist() != Cmp::Less {
                 return;
             }
         }
@@ -167,8 +168,8 @@ impl TaskComplexKillPedOnFoot {
         if rd::<u8>(rd::<GPtr<u8>>(player, 0x480), 0x34) & 1 == 0 {
             return;
         }
-        let ty = rd::<u32>(ped, 0x598);
-        if (is_gang_ped_type(ty) == 0 && ty != 6) || rd::<u8>(ped, 0x484) == 2 {
+        let ty = ped_view.ped_type().read() as u32;
+        if (is_gang_ped_type(ty) == 0 && ty != 6) || ped_view.created_by().read() == 2 {
             return;
         }
         ped_give_weapon(ped, 0x16, 1000, 1);

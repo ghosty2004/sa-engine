@@ -18,6 +18,7 @@ use sa_core::rdata::SIXTY;
 use sa_core::rdata::ONE_FIFTIETH;
 use sa_core::rdata::FIFTEEN_AT_86C52C;
 use sa_core::shared_globals::RAIN;
+use crate::views::AttractorScanner;
 orig! {
     /// `CTask::GetTaskType()` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -75,7 +76,8 @@ fn floor_ftol(v: X87) -> i32 {
        route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the events live on the Rust stack; the ped argument slot holds the sector bound and the chosen effect")]
 pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: Ped) {
-    if rd::<u8>(this, 0) == 0 {
+    let attractor_scanner = AttractorScanner::from(this);
+    if attractor_scanner.field_0().read() as u8 == 0 {
         return;
     }
     if ped.ped_flags().read().bits() & 0x100 != 0 {
@@ -84,31 +86,31 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: Ped) {
     let now = || TIME_MS.get();
     let task = tm_get_active_task(ped.intelligence().read().byte_add(4));
     if !task.is_null() && v_task_type(task) == 0xE9 {
-        wr::<u32>(this, 4, now());
-        wr::<u32>(this, 8, 3000);
-        wr::<u8>(this, 0xC, 1);
+        attractor_scanner.field_4().start_time().write(now());
+        attractor_scanner.field_4().interval().write(0xbb8);
+        attractor_scanner.field_4().started().write_raw(1);
         return;
     }
-    if rd::<u8>(this, 0xC) == 0 {
-        wr::<u32>(this, 4, now());
-        wr::<u32>(this, 8, 1500);
-        wr::<u8>(this, 0xC, 1);
-        if rd::<u8>(this, 0xC) == 0 {
+    if attractor_scanner.field_4().started().read_raw() == 0 {
+        attractor_scanner.field_4().start_time().write(now());
+        attractor_scanner.field_4().interval().write(0x5dc);
+        attractor_scanner.field_4().started().write_raw(1);
+        if attractor_scanner.field_4().started().read_raw() == 0 {
             return;
         }
     }
-    if rd::<u8>(this, 0xD) != 0 {
-        wr::<u32>(this, 4, now());
-        wr::<u8>(this, 0xD, 0);
+    if attractor_scanner.field_4().stopped().read_raw() != 0 {
+        attractor_scanner.field_4().start_time().write(now());
+        attractor_scanner.field_4().stopped().write_raw(0);
     }
-    let start = rd::<u32>(this, 4);
+    let start = attractor_scanner.field_4().start_time().read();
     let t = now();
-    if t < rd::<u32>(this, 8).wrapping_add(start) {
+    if t < (attractor_scanner.field_4().interval().read() as u32).wrapping_add(start) {
         return;
     }
-    wr::<u32>(this, 4, t);
-    wr::<u32>(this, 8, 1500);
-    wr::<u8>(this, 0xC, 1);
+    attractor_scanner.field_4().start_time().write(t);
+    attractor_scanner.field_4().interval().write(0x5dc);
+    attractor_scanner.field_4().started().write_raw(1);
     attractor_scanner_clear(this);
 
     let (r, s, o) = (FIFTEEN_AT_86C52C.get(), ONE_FIFTIETH.get(), SIXTY.get());
@@ -159,7 +161,7 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: Ped) {
     if effect.is_null() {
         return;
     }
-    if effect.addr() == rd::<GPtr<u8>>(this, 0x10).addr() && rd::<GPtr<u8>>(this, 0x14).addr() == entity.addr() {
+    if effect.addr() == attractor_scanner.effect_in_use().read().addr() && rd::<GPtr<u8>>(this, 0x14).addr() == entity.addr() {
         return;
     }
     let scripted = rd::<u8>(effect, 0x34) == 7;
@@ -174,7 +176,7 @@ pub fn attractor_scanner_scan_in_range(this: GPtr<u8>, ped: Ped) {
     }
     if EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ev_p.into(), 0).is_some() {
         wr::<GPtr<u8>>(this, 0x14, entity);
-        wr::<GPtr<u8>>(this, 0x10, effect);
+        attractor_scanner.effect_in_use().write(effect);
     }
     if scripted {
         wr::<u32>(ev_p, 0, SCRIPTED_ATTRACTOR_VTABLE);

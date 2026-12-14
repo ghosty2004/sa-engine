@@ -200,8 +200,8 @@ pub fn gang_leader_get_random_gang_ambient_anim(ped: Ped, held: GPtr<u8>) -> i32
 pub fn gang_leader_should_load_gang_anims() -> u8 {
     let focus = u32::from(PLAYER_IN_FOCUS.get());
     let ped = g::<GPtr<u8>>(focus.wrapping_mul(0x190).wrapping_add(0xB7CD98) as usize).read();
-    let flags = rd::<u32>(ped, 0x46C);
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
+    let flags = Ped::from(ped).ped_flags().read().bits();
+    let v = GPtr::<u8>::from(Ped::from(ped).vehicle().read());
     if flags & 0x100 != 0 && !v.is_null() {
         let vz = x(rd::<f32>(v, 0x4C));
         let vy = x(rd::<f32>(v, 0x48));

@@ -62,6 +62,7 @@ use sa_world::views::Ped;
        route = "L2", hazards = "stack-residue", recs = "grove-walk",
        note = "the object scanner, the event and the vectors live on the Rust stack (the scanner registers entity references to its slots until Clear)")]
 pub fn walk_into_object_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     let now = || g::<u32>(TIMER_TIME_MS).read();
     if rd::<u8>(this, 8) == 0 {
         wr::<u32>(this, 0, now());
@@ -83,12 +84,12 @@ pub fn walk_into_object_scanner_scan(this: GPtr<u8>, ped: GPtr<u8>) {
     wr::<u32>(this, 4, 500);
     wr::<u32>(this, 0, t);
     wr::<u8>(this, 8, 1);
-    let task = tm_get_simplest_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let task = tm_get_simplest_active_task(ped_view.intelligence().read().byte_add(4));
     let ms = if !task.is_null() && task_is_go_to_task(task) != 0 { rd::<u32>(task, 8) } else { 1 };
     if ped_is_player(ped) != 0 || ms == 1 {
         return;
     }
-    let task = tm_get_simplest_active_task(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4));
+    let task = tm_get_simplest_active_task(ped_view.intelligence().read().byte_add(4));
     if task.is_null() || task_is_go_to_task(task) == 0 {
         return;
     }

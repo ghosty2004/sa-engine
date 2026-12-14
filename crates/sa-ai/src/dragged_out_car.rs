@@ -33,6 +33,7 @@ use crate::globals::FLEE_TIME;
 use sa_pop::globals::FLEE_PERIOD;
 use crate::globals::HEADING_A;
 use crate::globals::HEADING_B;
+use sa_world::views::Vehicle;
 
 const FLEE_SAFE_DIST: usize = 0xC18CEC;
 const FLEE_SHIFT: usize = 0xC18CF0;
@@ -115,7 +116,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
     if ped_is_player(ped(this)) != 0 || veh.is_null() {
         return;
     }
-    if rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE) == 0xF {
+    if rd::<u8>(Vehicle::from(veh).handling_data().read(), 0xDE) == 0xF {
         set(this, new_task(0x40, |t| {
             smart_flee_entity_ctor(t, dragger, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
         }));
@@ -124,7 +125,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
     let p = ped(this);
     let ty = i32::from(rd::<i16>(e, 0xE));
     let mut leave = GPtr::<u8>::NULL;
-    if rd::<GPtr<u8>>(veh, 0x460) == p || rd::<GPtr<u8>>(veh, 0x464) == p {
+    if GPtr::<u8>::from(Vehicle::from(veh).driver().read()) == p || GPtr::<u8>::from(Vehicle::from(veh).passengers().at(0).read()) == p {
         leave = new_task(0x34, |t| leave_car_ctor(t, veh, 0, 0, 0, 1));
     }
     set(this, GPtr::NULL);
@@ -162,7 +163,7 @@ pub fn handler_compute_dragged_out_car_response(this: GPtr<u8>, e: GPtr<u8>, _ac
         0x38F => {
             if !dragger.is_null() {
                 flee(this);
-            } else if rd::<GPtr<u8>>(veh, 0x460).is_null() {
+            } else if GPtr::<u8>::from(Vehicle::from(veh).driver().read()).is_null() {
                 set(this, new_task(0x20, |t| steal_car_ctor(t, veh)));
             }
         }

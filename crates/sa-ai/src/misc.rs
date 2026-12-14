@@ -22,6 +22,9 @@ use crate::climb_scan::STAND_UP_COL_MODEL;
 use crate::climb_scan::VAULT_COL_MODEL;
 use crate::climb_scan::FIND_EDGE_COL_MODEL;
 use crate::views::PedStepAttractor;
+use crate::views::PedGroup;
+use crate::views::DecisionMaker;
+use sa_core::views::Vector;
 
 sa_core::globals! {
     list GLOBALS;
@@ -346,7 +349,8 @@ pub fn ped_group_placer_place_group_5fd810(this: GPtr<u8>, a0: u32, a1: u32, a2:
 /// `FUN_0065de60` (0x65DE60): `vtbl = 0x86F8F8`, copies the `CVector` at `a0` to +4; returns `this`.
 #[hook(addr = 0x65DE60, conv = thiscall, name = "FUN_0065de60", expect = "8B 54 24 04 8B C1")]
 pub fn fun_0065de60(this: GPtr<u8>, v: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86F8F8);
+    let vector = Vector::from(this);
+    vector.x().bits().write(0x86F8F8);
     for i in 0..3 {
         wr::<u32>(this, 4 + 4 * i, rd::<u32>(v, 4 * i));
     }
@@ -1067,12 +1071,13 @@ impl DecisionSimple {
 #[hook(addr = 0x606F80, conv = thiscall, name = "CDecisionMakerTypes::MakeDecision-pedgroup-ptr", expect = "8B 54 24 08 8B 94 91 34 C0 00 00")]
 #[allow(clippy::too_many_arguments)]
 pub fn decision_maker_types_make_decision_group_606f80(this: GPtr<u8>, group: GPtr<u8>, ev: i32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32) -> i32 {
+    let ped_group = PedGroup::from(group);
     let idx = rd::<i32>(this, 0xC034 + 4 * ev as isize);
-    let dm = rd::<i32>(group, 0x2C8);
+    let dm = ped_group.group_intelligence().decision_maker_type().read();
     let mut task: u32 = 0xC8;
     let mut a7_slot: u32 = a7;
     let base = if dm == -1 {
-        let off: isize = if rd::<u8>(group, 0x2D0) == 1 {
+        let off: isize = if ped_group.is_mission_group().read_raw() == 1 {
             0xE824
         } else {
             0xDE88
@@ -1145,6 +1150,7 @@ orig! {
 /// and the 0x29 decisions copied (`CDecision::From`); `++count (+0)`; returns the slot or -1.
 #[hook(addr = 0x607050, conv = thiscall, name = "CDecisionMakerTypes::AddDecisionMaker", expect = "51 8A 54 24 10")]
 pub fn decision_maker_types_add_decision_maker_607050(this: GPtr<u8>, src: GPtr<u8>, kind: u8, group: u8) -> i32 {
+    let decision_maker = DecisionMaker::from(this);
     let (lo, hi) = if group != 0 { (0xF, 0x14) } else { (0, 0xF) };
     for k in lo..hi {
         let act = g::<u8>(0xC0B01C + k);
@@ -1157,7 +1163,7 @@ pub fn decision_maker_types_add_decision_maker_607050(this: GPtr<u8>, src: GPtr<
         for i in 0..0x29 {
             decision_from(dst.byte_add(0x3C * i), src.byte_add(0x3C * i));
         }
-        wr::<u32>(this, 0, rd::<u32>(this, 0).wrapping_add(1));
+        decision_maker.decisions().at(0).tasks().at(0).write(((decision_maker.decisions().at(0).tasks().at(0).read() as u32).wrapping_add(1)) as i32);
         return k as i32;
     }
     -1
@@ -1173,6 +1179,7 @@ use sa_world::bindings::set_ped_decision_maker_type as intel_set_ped_decision_ma
 /// and `count (+0)` decremented.
 #[hook(addr = 0x6043A0, conv = thiscall, name = "CDecisionMakerTypes::RemoveDecisionMaker", expect = "51 53 8B 5C 24 0C")]
 pub fn decision_maker_types_remove_decision_maker_6043a0(this: GPtr<u8>, idx: i32) {
+    let decision_maker = DecisionMaker::from(this);
     let act = g::<u8>((0xC0B01C + idx) as u32 as usize);
     if act.read() == 0 {
         return;
@@ -1207,7 +1214,7 @@ pub fn decision_maker_types_remove_decision_maker_6043a0(this: GPtr<u8>, idx: i3
     }
     act.write(0);
     kind.write(0);
-    wr::<i32>(this, 0, rd::<i32>(this, 0).wrapping_sub(1));
+    decision_maker.decisions().at(0).tasks().at(0).write(decision_maker.decisions().at(0).tasks().at(0).read().wrapping_sub(1));
 }
 
 // ---- batch 5 -------------------------------------------------------------------------------------

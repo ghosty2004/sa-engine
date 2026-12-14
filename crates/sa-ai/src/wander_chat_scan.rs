@@ -23,6 +23,7 @@ use crate::bindings::ctor_4aecd0 as event_chat_partner_ctor;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ZERO_POINT_040000003;
 use sa_core::rdata::TEN_AT_86FCD4;
+use sa_world::views::Vehicle;
 orig! {
     /// `SurfaceInfos_c::IsPavement(uint32 surface)` (0x55E7F0, `ret 4`)
     fn surface_is_pavement(si: GPtr<u8>, surface: u32) -> u8 = thiscall 0x55E7F0 => unported;
@@ -72,9 +73,9 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
     }
     let focus = u32::from(g::<u8>(PLAYER_IN_FOCUS).read());
     let player = g::<GPtr<u8>>((PLAYERS_PED + focus * 0x190) as usize).read();
-    let veh = rd::<GPtr<u8>>(player, 0x58C);
-    if rd::<u32>(player, 0x46C) & 0x100 != 0 && !veh.is_null() {
-        let (vx, vy, vz) = (x(rd::<f32>(veh, 0x44)), x(rd::<f32>(veh, 0x48)), x(rd::<f32>(veh, 0x4C)));
+    let veh = GPtr::<u8>::from(Ped::from(player).vehicle().read());
+    if Ped::from(player).ped_flags().read().bits() & 0x100 != 0 && !veh.is_null() {
+        let (vx, vy, vz) = (x(Vehicle::from(veh).move_speed().x().read()), x(Vehicle::from(veh).move_speed().y().read()), x(Vehicle::from(veh).move_speed().z().read()));
         let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
         if !s.fcom(x(ZERO_POINT_040000003.get())).test_any(0x41) {
             return 0;

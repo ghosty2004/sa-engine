@@ -834,7 +834,7 @@ impl TaskComplexWander {
         let mut nd = dir;
         let mut slot = [ped.ptr().addr() as u32];
         if self.next_node().area_id().read() != 0xFFFF {
-            let a = rd::<u32>(self.ptr(), 0x1C);
+            let a = self.next_node().ptr().cast::<u32>().read();
             if !area_nodes(a).is_null() {
                 slot[0] = a;
                 let node = path_node(a);
@@ -857,7 +857,7 @@ impl TaskComplexWander {
             return;
         }
         // [0] = current node (the original's [esp+0x10]), [1] = last node ([esp+0x14])
-        let mut nodes = [rd::<u32>(self.ptr(), 0x1C), rd::<u32>(self.ptr(), 0x18)];
+        let mut nodes = [self.next_node().ptr().cast::<u32>().read(), self.last_node().ptr().cast::<u32>().read()];
         let np = buf(&mut nodes);
         let sp = buf(&mut slot);
         v_wander_update_path_nodes(self.into(), ped, u32::from(nd), np.byte_add(4), np, sp);
@@ -1054,7 +1054,7 @@ impl TaskComplexFollowNodeRoute {
                     self.curr_pt_idx().write(i as u32);
                     let nodes = self.node_route().read();
                     if i < rd::<i32>(nodes, 0) {
-                        wr::<u32>(self.ptr(), 0x34, rd::<u32>(nodes, 4 + (i as isize) * 4));
+                        self.curr_node().ptr().cast::<u32>().write(rd::<u32>(nodes, 4 + (i as isize) * 4));
                     }
                     i
                 }
@@ -1072,7 +1072,7 @@ impl TaskComplexFollowNodeRoute {
             }
             self.curr_pt_idx().write(i as u32);
             let nodes = self.node_route().read();
-            wr::<u32>(self.ptr(), 0x34, rd::<u32>(nodes, 4 + (i as isize) * 4));
+            self.curr_node().ptr().cast::<u32>().write(rd::<u32>(nodes, 4 + (i as isize) * 4));
             (fnr_get_sub_task_type_orig(i, (f >> 1) & 0xFFFF_FF01, route), f)
         };
         if flags & 8 != 0 {
@@ -1262,7 +1262,7 @@ impl TaskComplexWander {
             return new_scratch_head();
         }
         v_wander_update_dir(self.into(), ped);
-        let old_last = rd::<u32>(self.ptr(), 0x18);
+        let old_last = self.last_node().ptr().cast::<u32>().read();
         let d = u32::from(self.dir().read());
         v_wander_update_path_nodes(self.into(), ped, d, self.ptr().byte_add(0x18), self.ptr().byte_add(0x1C), self.ptr().byte_add(0x10));
         if self.next_node().area_id().read() == old_last as u16 && self.next_node().node_id().read() == (old_last >> 16) as u16 {
@@ -1288,10 +1288,10 @@ impl TaskComplexWander {
         }
         let paths = THE_PATHS.ptr().cast();
         if self.flags().read().bits() & 1 != 0 {
-            if path_test_for_ped_traffic_light(paths, rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C)) != 0 {
+            if path_test_for_ped_traffic_light(paths, self.last_node().ptr().cast::<u32>().read(), self.next_node().ptr().cast::<u32>().read()) != 0 {
                 return self.create_sub_task(ped, 0xE1);
             }
-            if self.flags().read().bits() & 1 != 0 && path_test_crosses_road(paths, rd::<u32>(self.ptr(), 0x18), rd::<u32>(self.ptr(), 0x1C)) != 0 {
+            if self.flags().read().bits() & 1 != 0 && path_test_crosses_road(paths, self.last_node().ptr().cast::<u32>().read(), self.next_node().ptr().cast::<u32>().read()) != 0 {
                 let t = task_new(0x14);
                 if t.is_null() {
                     return t;
@@ -1321,9 +1321,9 @@ impl TaskComplexWander {
         // [0] = direction byte ([esp+0x10]), [1] = last node, [2] = current node (the ped argument slot)
         let mut l = [0u32; 3];
         let lp = buf(&mut l);
-        let cur = rd::<u32>(self.ptr(), 0x1C);
+        let cur = self.next_node().ptr().cast::<u32>().read();
         let d = self.dir().read();
-        let last = rd::<u32>(self.ptr(), 0x18);
+        let last = self.last_node().ptr().cast::<u32>().read();
         wr::<u32>(lp, 8, cur);
         wr::<u8>(lp, 0, d);
         wr::<u32>(lp, 4, last);
@@ -2463,7 +2463,7 @@ impl TaskComplexFollowNodeRoute {
         let md = max_dist();
         if self.can_go_straight_there(ped, avoid_entity_pos(ped.into()), target, md) == 0 {
             path_find_compute_route(paths, 1, avoid_entity_pos(ped.into()), target, self.ptr().byte_add(0x28), self.node_route().read());
-            wr::<u32>(self.ptr(), 0x28, FORBIDDEN_NONE.get());
+            self.start_node().ptr().cast::<u32>().write(FORBIDDEN_NONE.get());
         }
         // [S+0x18..0x20]: the node position local (uninitialised until written)
         let mut s18 = [0f32; 3];
@@ -2561,7 +2561,7 @@ impl TaskComplexFollowNodeRoute {
             }
         }
         if rd::<i32>(route, 0) > 0 {
-            wr::<u32>(self.ptr(), 0x34, rd::<u32>(route, 4 + 4 * (self.curr_pt_idx().read() as i32) as isize));
+            self.curr_node().ptr().cast::<u32>().write(rd::<u32>(route, 4 + 4 * (self.curr_pt_idx().read() as i32) as isize));
         }
     }
 }

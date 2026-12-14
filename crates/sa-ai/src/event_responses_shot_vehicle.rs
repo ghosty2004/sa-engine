@@ -467,7 +467,7 @@ impl EventHandler {
             return;
         }
         vehicle_is_driver(rd::<GPtr<u8>>(p, 0x58C), p);
-        if rd::<u8>(rd::<GPtr<u8>>(veh, 0x384), 0xDE) == 0xF {
+        if rd::<u8>(Vehicle::from(veh).handling_data().read(), 0xDE) == 0xF {
             set(self.ptr(), new_task(0x40, |t| {
                 smart_flee_entity_ctor(t, intruder, 0, f32::from_bits(gu(FLEE_SAFE_DIST)), FLEE_TIME.get(), FLEE_PERIOD.get(), gu(FLEE_SHIFT))
             }));
@@ -477,7 +477,7 @@ impl EventHandler {
         let delay = rd::<i32>(e, 0x1C);
         let r = general_random_int_in_range(300, 600);
         let veh_pos = || {
-            let m = rd::<GPtr<u8>>(veh, 0x14);
+            let m = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
             if m.is_null() { veh.byte_add(4) } else { m.byte_add(0x30) }
         };
         let leave_and_flee = || new_task(0x28, |t| leave_car_and_flee_ctor(t, veh, veh_pos(), delay as u32, r as u32, 0));

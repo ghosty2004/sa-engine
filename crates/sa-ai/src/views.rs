@@ -10957,6 +10957,146 @@ impl TaskSimpleWaitUntilPedIsInCar {
     }
 }
 
+sa_core::view!(pub struct TaskComplexFollowPatrolRoute: TaskComplex, size 0x30);
+sa_core::view_upcasts!(TaskComplexFollowPatrolRoute => Task);
+
+impl TaskComplexFollowPatrolRoute {
+    #[inline(always)]
+    pub fn route_mode(self) -> Field<i16> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn laps_done(self) -> Field<i16> {
+        self.field(0xe)
+    }
+
+    #[inline(always)]
+    pub fn move_state(self) -> Field<i16> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn current_point(self) -> Field<i16> {
+        self.field(0x12)
+    }
+
+    #[inline(always)]
+    pub fn target_radius(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn slow_down_distance(self) -> Field<f32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn route(self) -> Field<GPtr<u8>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x20)
+    }
+}
+
+sa_core::view!(pub struct TaskInteriorSitInChair: TaskSimple, size 0x2c);
+sa_core::view_upcasts!(TaskInteriorSitInChair => Task);
+
+impl TaskInteriorSitInChair {
+    #[inline(always)]
+    pub fn duration(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn int_info(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn do_instantly(self) -> Field<bool> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim(self) -> Field<Option<AnimBlendAssociation>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn prev_anim_id(self) -> Field<i32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn timer(self) -> TaskTimer {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn update_ped_pos(self) -> Field<bool> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn last_anim_finished(self) -> Field<bool> {
+        self.field(0x29)
+    }
+
+    #[inline(always)]
+    pub fn task_aborting(self) -> Field<bool> {
+        self.field(0x2a)
+    }
+}
+
+sa_core::view!(pub struct TaskSimpleRunAnimLoopedMiddle: TaskSimpleAnim, size 0x70);
+sa_core::view_upcasts!(TaskSimpleRunAnimLoopedMiddle => TaskSimple, Task);
+
+impl TaskSimpleRunAnimLoopedMiddle {
+    #[inline(always)]
+    pub fn anim_group(self) -> Field<i32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_id(self) -> Field<i32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn anim_flags(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim_name(self) -> Field<[u8; 24]> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn anim_block_name(self) -> Field<[u8; 16]> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn anim_hierarchy(self) -> Field<Option<AnimBlendHierarchy>> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn blend_delta(self) -> Field<f32> {
+        self.field(0x48)
+    }
+
+    #[inline(always)]
+    pub fn task_type(self) -> Field<u16> {
+        self.field(0x6c)
+    }
+}
+
 pub mod task_type {
     pub const INVALID: i32 = -1;
     pub const SIMPLE_PLAYER_ON_FOOT: i32 = 0;

@@ -170,7 +170,7 @@ pub fn say_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
         task_simple_say.timer().interval().write(iv as i32);
         task_simple_say.timer().started().write_raw(1);
     }
-    ped_say(ped.into(), rd::<u16>(this, 8) as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
+    ped_say(ped.into(), task_simple_say.global_speech_context().ptr().cast::<u16>().read() as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
     if task_simple_say.timer().started().read_raw() == 0 {
         return 0;
     }

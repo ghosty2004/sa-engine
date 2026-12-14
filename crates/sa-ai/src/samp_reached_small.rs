@@ -12,6 +12,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::views::TaskSimpleThrowProjectile;
+use crate::views::TaskSimpleIkChain;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -167,14 +168,15 @@ pub fn throw_projectile_control_throw(this: GPtr<u8>, release: u32, target: GPtr
 /// `CTaskSimpleIKChain::BlendOut(int32 time)` (0x633C40, `ret 4`): unless already blending out (+0x54), an
 /// unlimited (-1) end time (+8) becomes 0, the blend-out end (+0x48) is `now + time` and +0x54 is set.
 pub fn ik_chain_blend_out(this: GPtr<u8>, time: i32) {
-    if rd::<u32>(this, 0x54) != 0 {
+    let task_simple_ik_chain = TaskSimpleIkChain::from(this);
+    if task_simple_ik_chain.is_blending_out().read() as u32 != 0 {
         return;
     }
-    if rd::<i32>(this, 8) == -1 {
-        wr::<u32>(this, 8, 0);
+    if task_simple_ik_chain.duration().read() == -1 {
+        task_simple_ik_chain.duration().write(0);
     }
-    wr::<u32>(this, 0x48, g::<u32>(TIME_MS).read().wrapping_add(time as u32));
-    wr::<u32>(this, 0x54, 1);
+    task_simple_ik_chain.end_time().write((g::<u32>(TIME_MS).read().wrapping_add(time as u32)) as i32);
+    task_simple_ik_chain.is_blending_out().write(1);
 }
 
 // ---- CTaskComplexDie / CTaskSimpleDead ---------------------------------------------------------------------------

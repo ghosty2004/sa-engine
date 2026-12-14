@@ -27,6 +27,7 @@ use sa_core::view::View;
 use sa_core::rdata;
 use sa_world::views::PedFlags3;
 use sa_pop::globals::CAM_ORIENTATION;
+use crate::views::EventObjectCollision;
 orig! {
     /// `CTask::GetSubTask()` (vtable slot 8)
     fn task_get_sub_task(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x8 => unported;
@@ -42,12 +43,13 @@ orig! {
 #[hook(addr = 0x4ACDD0, conv = thiscall, name = "FUN_004acdd0", expect = "6A FF E9 BF 9C F5 FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_object_collision_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85ACA8);
-    let o = rd::<GPtr<u8>>(this, 0x14);
+    let event_object_collision = EventObjectCollision::from(this);
+    event_object_collision.vtable().write(0x85ACA8);
+    let o = GPtr::<u8>::from(event_object_collision.object().read());
     if !o.is_null() {
         entity_clean_up_old_reference(o.into(), this.byte_add(0x14));
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event_object_collision.vtable().write(0x85AB38);
 }
 
 #[hook]

@@ -6,10 +6,10 @@ use sa_core::mem::GPtr;
 use sa_core::abi::HookReg;
 use sa_core::hook;
 
-use crate::common::*;
 
 use crate::bindings::task_complex_dtor;
 use sa_world::bindings::entity_clean_up_old_reference;
+use crate::views::TaskComplexSeekEntityStandard;
 
 /// `FUN_0046ad70` (0x46AD70, thiscall): `CTaskComplexSeekEntity<CEntitySeekPosCalculatorStandard>::~...`. Vtable
 /// 0x859DF8; the seek target (+0xC), when set, has its reference to +0xC cleaned up (`CleanUpOldReference`); the
@@ -19,12 +19,13 @@ use sa_world::bindings::entity_clean_up_old_reference;
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "writes the task (task pool) and the target entity's reference list")]
 pub fn seek_entity_standard_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x859DF8);
-    let target = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_seek_entity_standard = TaskComplexSeekEntityStandard::from(this);
+    task_complex_seek_entity_standard.vtable().write(0x859DF8);
+    let target = GPtr::<u8>::from(task_complex_seek_entity_standard.entity_to_seek().read());
     if !target.is_null() {
         entity_clean_up_old_reference(target.into(), this.byte_add(0xC));
     }
-    wr::<u32>(this, 0x40, 0x859DC4);
+    task_complex_seek_entity_standard.entity_seek_pos_calculator().vtable().write(0x859DC4);
     task_complex_dtor(this);
 }
 

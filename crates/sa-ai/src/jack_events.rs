@@ -13,6 +13,7 @@ use crate::common::*;
 use sa_world::bindings::entity_clean_up_old_reference;
 use sa_world::bindings::entity_register_reference;
 use sa_world::views::Ped;
+use crate::views::Event;
 
 /// `CEventPedEnteredMyVehicle::CEventPedEnteredMyVehicle(CPed*, CVehicle*, eTargetDoor)` (0x4AEAC0, catalogue
 /// `FUN_004aeac0`, `ret 0xC`, SEH frame; vtable 0x85AFE8, event type 0x11): the `CEventEditableResponse` part inlined
@@ -41,14 +42,15 @@ pub fn event_ped_entered_my_vehicle_ctor(this: GPtr<u8>, ped: Ped, veh: GPtr<u8>
 #[hook(addr = 0x4AEB90, conv = thiscall, name = "FUN_004aeb90", expect = "6A FF 68 E8 9C 83 00",
        route = "L2", hazards = "heap-writes", recs = "carjack")]
 pub fn event_ped_entered_my_vehicle_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85AFE8);
+    let event = Event::from(this);
+    event.vtable().write(0x85AFE8);
     for off in [0x14, 0x18] {
         let e = rd::<GPtr<u8>>(this, off);
         if !e.is_null() {
             entity_clean_up_old_reference(e.into(), this.byte_add(off));
         }
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event.vtable().write(0x85AB38);
 }
 
 /// The shape of the one-reference event destructors: vtable `vt`, `CleanUpOldReference` of the entity at +0x14 when

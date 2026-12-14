@@ -14,6 +14,12 @@ use sa_stream::views::C2dEffect;
 use crate::views::ConversationNode;
 use sa_core::gameinit::NUM_POINTS;
 use sa_math::x87::X87;
+use crate::views::TaskSimpleCarSetPedInAsPassenger;
+use crate::views::TaskSimpleCarSetPedInAsDriver;
+use crate::views::TaskSimple;
+use crate::views::TaskComplexBeInCouple;
+use crate::views::TaskComplex;
+use crate::views::EventGroup;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
@@ -275,15 +281,16 @@ pub fn event_dtor_4aed60(this: GPtr<u8>) {
 #[hook(addr = 0x6470E0, conv = thiscall, name = "CTaskSimpleCarSetPedInAsDriver", expect = "6A FF 68 E8 26 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn car_set_ped_in_as_driver_ctor(this: GPtr<u8>, veh: GPtr<u8>, a: u32) -> GPtr<u8> {
+    let task_simple_car_set_ped_in_as_driver = TaskSimpleCarSetPedInAsDriver::from(this);
     task_simple_ctor(this);
-    wr::<u32>(this, 0, 0x86EE28);
-    wr::<u8>(this, 8, 0);
-    wr::<u32>(this, 0xC, 0);
+    task_simple_car_set_ped_in_as_driver.vtable().write(0x86EE28);
+    task_simple_car_set_ped_in_as_driver.is_finished().write_raw(0);
+    task_simple_car_set_ped_in_as_driver.anim().clear();
     wr(this, 0x10, veh);
-    wr::<u32>(this, 0x14, a);
-    wr::<u8>(this, 0x18, 0);
-    wr::<u8>(this, 0x19, 0);
-    wr::<u8>(this, 0x1A, 0);
+    task_simple_car_set_ped_in_as_driver.utility().bits().write(a);
+    task_simple_car_set_ped_in_as_driver.warping_in_to_car().write_raw(0);
+    task_simple_car_set_ped_in_as_driver.door_flags_to_clear().write(0);
+    task_simple_car_set_ped_in_as_driver.num_getting_in_to_clear().write(0);
     if !veh.is_null() {
         register_reference(veh.into(), this.byte_add(0x10));
     }
@@ -305,16 +312,17 @@ pub fn car_set_ped_in_as_driver_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x646FE0, conv = thiscall, name = "CTaskSimpleCarSetPedInAsPassenger", expect = "6A FF E9 13 AC DB FF",
        route = "L2", hazards = "heap-writes,entry-protection-read")]
 pub fn car_set_ped_in_as_passenger_ctor(this: GPtr<u8>, veh: GPtr<u8>, door: u32, a: u32) -> GPtr<u8> {
+    let task_simple_car_set_ped_in_as_passenger = TaskSimpleCarSetPedInAsPassenger::from(this);
     task_simple_ctor(this);
-    wr::<u32>(this, 0x14, door);
-    wr::<u32>(this, 0, 0x86EE04);
-    wr::<u8>(this, 8, 0);
-    wr::<u32>(this, 0xC, 0);
+    task_simple_car_set_ped_in_as_passenger.target_door().write(door as i32);
+    task_simple_car_set_ped_in_as_passenger.vtable().write(0x86EE04);
+    task_simple_car_set_ped_in_as_passenger.is_finished().write_raw(0);
+    task_simple_car_set_ped_in_as_passenger.anim().clear();
     wr(this, 0x10, veh);
-    wr::<u32>(this, 0x18, a);
-    wr::<u8>(this, 0x1C, 0);
-    wr::<u8>(this, 0x1D, 0);
-    wr::<u8>(this, 0x1E, 0);
+    task_simple_car_set_ped_in_as_passenger.utility().bits().write(a);
+    task_simple_car_set_ped_in_as_passenger.warping_in_to_car().write_raw(0);
+    task_simple_car_set_ped_in_as_passenger.door_flags_to_clear().write(0);
+    task_simple_car_set_ped_in_as_passenger.num_getting_in_to_clear().write(0);
     if !veh.is_null() {
         register_reference(veh.into(), this.byte_add(0x10));
     }
@@ -410,7 +418,8 @@ impl PedGroupIntelligence {
 #[hook(addr = 0x61A3A0, conv = thiscall, name = "FUN_0061a3a0", expect = "C7 01 8C D4 86 00 C3",
        route = "L2", hazards = "heap-writes")]
 pub fn task_simple_dtor_61a3a0(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86D48C);
+    let task_simple = TaskSimple::from(this);
+    task_simple.vtable().write(0x86D48C);
 }
 
 /// `FUN_0061a3d0` (0x61A3D0): `CTaskComplex` base destructor: vtable 0x86D4CC, deletes the sub-task (+8) when set
@@ -418,13 +427,14 @@ pub fn task_simple_dtor_61a3a0(this: GPtr<u8>) {
 #[hook(addr = 0x61A3D0, conv = thiscall, name = "FUN_0061a3d0", expect = "6A FF 68 E8 F0 83 00",
        route = "L2", hazards = "heap-writes")]
 pub fn task_complex_dtor_61a3d0(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86D4CC);
-    let s = rd::<GPtr<u8>>(this, 8);
+    let task_complex = TaskComplex::from(this);
+    task_complex.vtable().write(0x86D4CC);
+    let s = GPtr::<u8>::from(task_complex.sub_task().read());
     if !s.is_null() {
         v_delete(s, 1);
     }
-    wr::<u32>(this, 8, 0);
-    wr::<u32>(this, 0, 0x86D48C);
+    task_complex.sub_task().clear();
+    task_complex.vtable().write(0x86D48C);
 }
 
 /// `FUN_0048e600` (0x48E600): complete destructor: vtable 0x85A200, then tail call of 0x669D20.
@@ -440,7 +450,8 @@ pub fn dtor_48e600(this: GPtr<u8>) {
 #[hook(addr = 0x66F670, conv = thiscall, name = "FUN_0066f670", expect = "C7 01 84 FE 86 00",
        route = "L2", hazards = "heap-writes")]
 pub fn dtor_66f670(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86FE84);
+    let task_complex_wander = TaskComplexWander::from(this);
+    task_complex_wander.vtable().write(0x86FE84);
     task_complex_dtor(this);
 }
 
@@ -521,7 +532,8 @@ impl EntityScanner {
 #[hook(addr = 0x4AB980, conv = thiscall, name = "FUN_004ab980", expect = "6A 00 C7 01 B0 AA 85 00",
        route = "L2", hazards = "heap-writes")]
 pub fn event_group_dtor_4ab980(this: GPtr<u8>) -> u32 {
-    wr::<u32>(this, 0, 0x85AAB0);
+    let event_group = EventGroup::from(this);
+    event_group.vtable().write(0x85AAB0);
     event_group_flush(this, 0)
 }
 
@@ -548,8 +560,9 @@ pub fn ped_intelligence_delete(p: GPtr<u8>) {
 #[hook(addr = 0x683840, conv = thiscall, name = "FUN_00683840", expect = "83 EC 0C 8B 49 10",
        route = "L2", hazards = "none")]
 pub fn be_in_couple_side(this: GPtr<u8>, other: GPtr<u8>) -> u32 {
-    let ped = rd::<GPtr<u8>>(this, 0x10);
-    let m = rd::<GPtr<u8>>(ped, 0x14);
+    let task_complex_be_in_couple = TaskComplexBeInCouple::from(this);
+    let ped = GPtr::<u8>::from(task_complex_be_in_couple.partner().read());
+    let m = GPtr::<u8>::from(Ped::from(ped).matrix().read());
     let r = [rd::<f32>(m, 0), rd::<f32>(m, 4), rd::<f32>(m, 8)];
     let pos = |e: GPtr<u8>| {
         let mm = rd::<GPtr<u8>>(e, 0x14);

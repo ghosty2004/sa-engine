@@ -587,6 +587,7 @@ impl PedGroupDefaultTaskAllocatorFollowLimited {
            expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "stack-residue", recs = "grove-walk",
            note = "draws one rand (site 0x5F6D47)")]
     pub fn allocate_default_tasks(self, group: GPtr<u8>, ped: Ped) {
+        let ped_group = PedGroup::from(group);
         for i in 0..7isize {
             let slot = group.byte_add(0x21C + i * 0x14);
             let p = rd::<GPtr<u8>>(slot, 0);
@@ -599,11 +600,11 @@ impl PedGroupDefaultTaskAllocatorFollowLimited {
             } else {
                 let o = g::<u32>(FORMATION_OFFSETS + i as usize * 8);
                 let mut off = [o.read(), o.wrapping_index(1).read()];
-                follow_leader_in_formation_ctor(t, group, rd::<GPtr<u8>>(group, 0x28), GPtr::from_raw(off.as_mut_ptr()).cast(), 10f32.to_bits())
+                follow_leader_in_formation_ctor(t, group, GPtr::<u8>::from(ped_group.group_membership().members().at(7).read()), GPtr::from_raw(off.as_mut_ptr()).cast(), 10f32.to_bits())
             };
             wr::<GPtr<u8>>(slot, 4, r);
         }
-        let lp = rd::<GPtr<u8>>(group, 0x2A8);
+        let lp = GPtr::<u8>::from(ped_group.group_intelligence().default_ped_task_pairs().at(7).ped().read());
         if lp.is_null() || (!ped.is_null() && lp != ped.ptr()) {
             return;
         }
@@ -615,7 +616,7 @@ impl PedGroupDefaultTaskAllocatorFollowLimited {
             let dir = X87::from_i32(rnd).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::EIGHT.get()).ftol() as u32 as i32;
             wander_gang_ctor_alloc(t, 4, dir, 5000, 1, WANDER_ARG.get())
         };
-        wr::<GPtr<u8>>(group, 0x2AC, r);
+        ped_group.group_intelligence().default_ped_task_pairs().at(7).task().set_raw(r);
     }
 }
 

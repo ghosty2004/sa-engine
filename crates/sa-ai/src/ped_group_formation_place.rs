@@ -26,6 +26,7 @@ use sa_core::rdata::ONE_FIFTH;
 use sa_core::rdata::ONE;
 use sa_core::rdata::TWO_FIFTHS;
 use sa_core::rdata::FORTY_TWO_POINT_5;
+use sa_world::views::Ped;
 use sa_world::bindings::{
     be_in_group_ctor, camera_is_sphere_visible, choose_gang_occupation, find_ground_z_for_3d_coord,
     is_position_clear_for_ped, membership_add_follower, ped_groups_add_group, placeable_set_posn, set_clump_alpha,
@@ -283,9 +284,9 @@ pub fn place_chat_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u8>
         placed[count] = ped;
         count += 1;
         let h = general_get_radian_angle_between_points(ox, oy, px, py).to_f32();
-        wr::<f32>(ped, 0x558, h);
-        wr::<f32>(ped, 0x55C, h);
-        set_clump_alpha(rd::<GPtr<u8>>(ped, 0x18), 0);
+        Ped::from(ped).current_rotation().write(h);
+        Ped::from(ped).aiming_rotation().write(h);
+        set_clump_alpha(Ped::from(ped).rw_object().read(), 0);
     }
     if count == 0 {
         return 0;

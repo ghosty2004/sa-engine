@@ -37,6 +37,15 @@ use crate::globals::ACTIVE_SEQUENCE;
 use sa_core::gameinit::AWKWARD_SAY_STATUS;
 use sa_core::gameinit::SETTING_UP_CONVERSATION;
 use sa_core::gameinit::NUM_POINTS;
+use crate::views::TaskSimpleStandStill;
+use crate::views::TaskSimpleGoTo;
+use crate::views::TaskSimple;
+use crate::views::TaskComplexCarDriveWander;
+use crate::views::TaskAllocator;
+use crate::views::EventSeenCop;
+use crate::views::EventScriptCommand;
+use crate::views::EventInAir;
+use crate::views::Event;
 orig! {
     /// `CPedIntelligence::RestorePedDecisionMakerType` (0x600BC0)
     fn intel_restore_ped_decision_maker_type(i: GPtr<u8>) -> u32 = thiscall 0x600BC0 => crate::views::PedIntelligence::restore_ped_decision_maker_type_port;
@@ -109,13 +118,14 @@ impl Decision {
     #[hook(addr = 0x6006B0, conv = thiscall, name = "CDecision::From", expect = "53 55 56 57 8B 7C 24 14",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn from(self, src: GPtr<u8>) {
+        let decision = <Decision as From<GPtr<u8>>>::from(src);
         for i in 0..6isize {
             wr::<u32>(self.ptr(), 4 * i, rd::<u32>(src, 4 * i));
             for k in 0..4 {
                 wr::<u8>(self.ptr(), 0x18 + 4 * i + k, rd::<u8>(src, 0x18 + 4 * i + k));
             }
-            wr::<u8>(self.ptr(), 0x30 + 2 * i, rd::<u8>(src, 0x30 + 2 * i));
-            wr::<u8>(self.ptr(), 0x31 + 2 * i, rd::<u8>(src, 0x31 + 2 * i));
+            self.bools().at(i as usize).at(0).write_raw(decision.bools().at(i as usize).at(0).read_raw());
+            self.bools().at(i as usize).at(1).write_raw(decision.bools().at(i as usize).at(1).read_raw());
         }
     }
 }
@@ -342,8 +352,9 @@ pub fn task_pool_new(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x61A390, conv = thiscall, name = "FUN_0061a390", expect = "8B C1 C7 40 04 00 00 00 00",
        route = "L2", hazards = "heap-writes,preserved-regs", preserve = "ecx", recs = "grove-walk")]
 pub fn task_simple_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 0, 0x86D4A8);
+    let task_simple = TaskSimple::from(this);
+    task_simple.parent().clear();
+    task_simple.vtable().write(0x86D4A8);
     this
 }
 
@@ -366,12 +377,13 @@ pub fn task_operator_delete(p: GPtr<u8>) {
 #[hook(addr = 0x4B0A50, conv = thiscall, name = "FUN_004b0a50", expect = "6A FF 68 18 A0 83 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_script_command_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85B378);
-    let t = rd::<GPtr<u8>>(this, 0x10);
+    let event_script_command = EventScriptCommand::from(this);
+    event_script_command.vtable().write(0x85B378);
+    let t = GPtr::<u8>::from(event_script_command.task().read());
     if !t.is_null() {
         v_delete(t, 1);
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event_script_command.vtable().write(0x85AB38);
 }
 
 /// `CEventAcquaintancePedRespect::~CEventAcquaintancePedRespect` (0x5FF030): vtable 0x86CA38, then
@@ -379,7 +391,8 @@ pub fn event_script_command_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5FF030, conv = thiscall, name = "FUN_005ff030", expect = "C7 01 38 CA 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_acq_ped_respect_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86CA38);
+    let event = Event::from(this);
+    event.vtable().write(0x86CA38);
     event_acquaintance_ped_dtor(this.cast::<u32>());
 }
 
@@ -388,7 +401,8 @@ pub fn event_acq_ped_respect_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5FF0F0, conv = thiscall, name = "FUN_005ff0f0", expect = "C7 01 80 CA 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_acq_ped_like_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86CA80);
+    let event = Event::from(this);
+    event.vtable().write(0x86CA80);
     event_acquaintance_ped_dtor(this.cast::<u32>());
 }
 
@@ -397,7 +411,8 @@ pub fn event_acq_ped_like_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5FF3A0, conv = thiscall, name = "FUN_005ff3a0", expect = "C7 01 58 CB 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_seen_cop_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86CB58);
+    let event_seen_cop = EventSeenCop::from(this);
+    event_seen_cop.vtable().write(0x86CB58);
     event_acquaintance_ped_dtor(this.cast::<u32>());
 }
 
@@ -406,7 +421,8 @@ pub fn event_seen_cop_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x5FF1B0, conv = thiscall, name = "FUN_005ff1b0", expect = "C7 01 C8 CA 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_acq_ped_dislike_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86CAC8);
+    let event = Event::from(this);
+    event.vtable().write(0x86CAC8);
     event_acquaintance_ped_dtor(this.cast::<u32>());
 }
 
@@ -414,14 +430,16 @@ pub fn event_acq_ped_dislike_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x4B0D00, conv = thiscall, name = "FUN_004b0d00", expect = "C7 01 38 AB 85 00 C3",
        route = "L2", hazards = "heap-writes,preserved-regs", preserve = "ecx", recs = "grove-walk")]
 pub fn event_in_air_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85AB38);
+    let event_in_air = EventInAir::from(this);
+    event_in_air.vtable().write(0x85AB38);
 }
 
 /// `CEvent::~CEvent` (0x4AC010): only the `CEvent` vtable 0x85AB38.
 #[hook(addr = 0x4AC010, conv = thiscall, name = "FUN_004ac010", expect = "C7 01 38 AB 85 00 C3",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn event_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85AB38);
+    let event = Event::from(this);
+    event.vtable().write(0x85AB38);
 }
 
 /// `CTaskSimpleStandStill::~CTaskSimpleStandStill` (0x62F360): vtable 0x86DD2C, then `CTaskSimple::~CTaskSimple`
@@ -429,7 +447,8 @@ pub fn event_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x62F360, conv = thiscall, name = "FUN_0062f360", expect = "C7 01 2C DD 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_stand_still_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86DD2C);
+    let task_simple_stand_still = TaskSimpleStandStill::from(this);
+    task_simple_stand_still.vtable().write(0x86DD2C);
     task_simple_dtor(this);
 }
 
@@ -438,7 +457,8 @@ pub fn task_simple_stand_still_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x667D50, conv = thiscall, name = "FUN_00667d50", expect = "C7 01 1C FD 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_simple_go_to_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86FD1C);
+    let task_simple_go_to = TaskSimpleGoTo::from(this);
+    task_simple_go_to.vtable().write(0x86FD1C);
     task_simple_dtor(this);
 }
 
@@ -447,7 +467,8 @@ pub fn task_simple_go_to_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x63CB50, conv = thiscall, name = "FUN_0063cb50", expect = "C7 01 6C E9 86 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,driving")]
 pub fn task_complex_car_drive_wander_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86E96C);
+    let task_complex_car_drive_wander = TaskComplexCarDriveWander::from(this);
+    task_complex_car_drive_wander.vtable().write(0x86E96C);
     task_complex_car_drive_dtor(this);
 }
 
@@ -480,7 +501,8 @@ impl TaskSimpleIkPointArm {
        route = "split", hazards = "none",
        note = "run only by its CRT static initialiser (before any recorded frame)")]
 pub fn allocator_follow_any_means_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C75C);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C75C);
     this
 }
 
@@ -489,7 +511,8 @@ pub fn allocator_follow_any_means_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "none",
        note = "run only by its CRT static initialiser (before any recorded frame)")]
 pub fn allocator_follow_limited_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C764);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C764);
     this
 }
 
@@ -498,7 +521,8 @@ pub fn allocator_follow_limited_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "none",
        note = "run only by its CRT static initialiser (before any recorded frame)")]
 pub fn allocator_stand_still_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C76C);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C76C);
     this
 }
 
@@ -507,7 +531,8 @@ pub fn allocator_stand_still_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "none",
        note = "run only by its CRT static initialiser (before any recorded frame)")]
 pub fn allocator_chat_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C774);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C774);
     this
 }
 
@@ -516,7 +541,8 @@ pub fn allocator_chat_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "none",
        note = "run only by its CRT static initialiser (before any recorded frame)")]
 pub fn allocator_random_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C77C);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C77C);
     this
 }
 
@@ -525,7 +551,8 @@ pub fn allocator_random_ctor(this: GPtr<u8>) -> GPtr<u8> {
        route = "split", hazards = "none",
        note = "run only by its CRT static initialiser (before any recorded frame)")]
 pub fn allocator_sit_in_leader_car_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0x86C784);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C784);
     this
 }
 

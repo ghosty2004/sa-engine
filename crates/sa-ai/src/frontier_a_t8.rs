@@ -90,6 +90,9 @@ use sa_core::rdata::ONE_FIFTH_AT_870A78;
 use sa_core::rdata::TWO_FIFTHS_AT_870A7C;
 use sa_pop::globals::CAM_ORIENTATION;
 use crate::globals::THRESHOLD_DOT_PRODUCT;
+use crate::views::TaskTimer;
+use crate::views::TaskComplexGoPickUpEntity;
+use crate::views::TaskComplexFollowPatrolRoute;
 
 // ------------------------------------------------------------------------------------------- medic
 
@@ -312,11 +315,12 @@ orig! {
        route = "L2", hazards = "heap-writes,stack-residue",
        note = "the 0x387 case stores dy over its own ped argument slot")]
 pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let ent = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_go_pick_up_entity = TaskComplexGoPickUpEntity::from(this);
+    let ent = GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read());
     if ent.is_null() {
         return GPtr::NULL;
     }
-    match task_get_type(rd::<GPtr<u8>>(this, 8)) {
+    match task_get_type(GPtr::<u8>::from(task_complex_go_pick_up_entity.sub_task().read())) {
         0x387 => {
             let pp = entity_pos(ped.ptr());
             let ep = entity_pos(ent);
@@ -331,16 +335,16 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
         }
         0x386 => {
             let mut speed = g::<u32>(0x870A80).read();
-            if rd::<i32>(this, 0x2C) == 0x51 {
+            if task_complex_go_pick_up_entity.anim_group_id().read() == 0x51 {
                 let ep = entity_pos(ent);
                 let col = entity_get_col_model(ent);
                 let top = x(ColModel::from(col).bound_box().min().z().read()).fadd_m(rd::<f32>(ep, 8));
                 let pz = rd::<f32>(entity_pos(ped.ptr()), 8);
                 if gt(top, x(pz)) {
-                    wr::<u32>(this, 0x2C, 0x53);
+                    task_complex_go_pick_up_entity.anim_group_id().write(0x53);
                     speed = g::<u32>(0x870A88).read();
                 } else if lt(x(pz), x(ELEVEN_TWENTIETHS.get()).fadd(top)) {
-                    wr::<u32>(this, 0x2C, 0x52);
+                    task_complex_go_pick_up_entity.anim_group_id().write(0x52);
                     speed = g::<u32>(0x870A84).read();
                 }
             }
@@ -348,7 +352,7 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
             let t = if m.is_null() {
                 GPtr::NULL
             } else {
-                pick_up_entity_ctor(m, ent, this.byte_add(0x10), 6, 1, 0x13D, rd::<u32>(this, 0x2C), speed)
+                pick_up_entity_ctor(m, ent, this.byte_add(0x10), 6, 1, 0x13D, task_complex_go_pick_up_entity.anim_group_id().read() as u32, speed)
             };
             for i in 0..3 {
                 wr::<u32>(t, 0x40 + i * 4, rd::<u32>(this, 0x1C + i * 4));
@@ -356,14 +360,14 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
             t
         }
         0x134 => {
-            wr::<u32>(this, 0x28, sa_core::timer::TIME_MS.get());
+            task_complex_go_pick_up_entity.time_passed_since_last_sub_task_created_in_ms().write(sa_core::timer::TIME_MS.get());
             let tm = ped.intelligence().read().byte_add(4);
             if TaskManager::from(tm).get_task_secondary(4).is_none() {
                 let m = task_new(0x3C);
                 let t = if m.is_null() {
                     GPtr::NULL
                 } else {
-                    hold_entity_ctor(m, rd::<GPtr<u8>>(this, 0xC), this.byte_add(0x10), 6, 1, 0x13E, 0x51, 0)
+                    hold_entity_ctor(m, GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()), this.byte_add(0x10), 6, 1, 0x13E, 0x51, 0)
                 };
                 TaskManager::from(ped.intelligence().read().byte_add(4)).set_task_secondary(t.into(), 4);
             }
@@ -385,38 +389,39 @@ pub fn go_pick_up_entity_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<
        route = "L2", hazards = "heap-writes,stack-residue",
        note = "the original stores the stick's up-down value and the pad heading over its own ped argument slot")]
 pub fn go_pick_up_entity_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let grp = rd::<u32>(this, 0x2C);
-    if grp != 0 && rd::<u8>(this, 0x30) == 0 {
+    let task_complex_go_pick_up_entity = TaskComplexGoPickUpEntity::from(this);
+    let grp = task_complex_go_pick_up_entity.anim_group_id().read() as u32;
+    if grp != 0 && task_complex_go_pick_up_entity.anim_block_referenced().read_raw() == 0 {
         let block = crate::fight_combo_style::group_block(grp);
         let b = sa_core::view::View::ptr(block);
         let i = block.index();
         if rd::<u8>(b, 0x10) != 0 {
             anim_add_block_ref(i);
-            wr::<u8>(this, 0x30, 1);
+            task_complex_go_pick_up_entity.anim_block_referenced().write_raw(1);
         } else {
             streaming_request_model(i.wrapping_add(0x63E7), 8);
         }
     }
-    let sub = rd::<GPtr<u8>>(this, 8);
+    let sub = GPtr::<u8>::from(task_complex_go_pick_up_entity.sub_task().read());
     if sub.is_null() {
         return sub;
     }
     let now = || sa_core::timer::TIME_MS.get();
     let abort = || {
-        task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.ptr(), 1, GPtr::NULL);
+        task_make_abortable(GPtr::<u8>::from(task_complex_go_pick_up_entity.sub_task().read()), ped.ptr(), 1, GPtr::NULL);
         GPtr::NULL
     };
     match task_get_type(sub) {
         0x134 => {
             if rd::<u32>(sub, 0x38) == 0 && rd::<u8>(sub, 0x34) == 0
-                && now() > rd::<u32>(this, 0x28).wrapping_add(g::<u32>(0x8D2FFC).read())
+                && now() > task_complex_go_pick_up_entity.time_passed_since_last_sub_task_created_in_ms().read().wrapping_add(g::<u32>(0x8D2FFC).read())
             {
                 return abort();
             }
             sub
         }
         0x387 => {
-            if now() > rd::<u32>(this, 0x28).wrapping_add(g::<u32>(0x8D2FF8).read()) {
+            if now() > task_complex_go_pick_up_entity.time_passed_since_last_sub_task_created_in_ms().read().wrapping_add(g::<u32>(0x8D2FF8).read()) {
                 return abort();
             }
             if ped.player_data().read().is_null() {
@@ -466,21 +471,22 @@ pub fn go_pick_up_entity_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
        route = "L2", hazards = "heap-writes,stack-residue",
        note = "the original stores dy and two angles over its own ped argument slot")]
 pub fn go_pick_up_entity_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
-    let ent = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_go_pick_up_entity = TaskComplexGoPickUpEntity::from(this);
+    let ent = GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read());
     if ent.is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(this, 0x28, sa_core::timer::TIME_MS.get());
+    task_complex_go_pick_up_entity.time_passed_since_last_sub_task_created_in_ms().write(sa_core::timer::TIME_MS.get());
     let ep = entity_pos(ent);
     let pp = entity_pos(ped);
     let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(ep, 8)).to_f32();
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(ep, 4)).to_f32();
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(ep, 0)).to_f32();
-    let mi = g::<GPtr<u8>>(0xA9B0C8 + (i32::from(rd::<i16>(ent, 0x22)) * 4) as usize).read();
+    let mi = g::<GPtr<u8>>(0xA9B0C8 + (i32::from(Entity::from(ent).model_index().read() as i16) * 4) as usize).read();
     let col = rd::<GPtr<u8>>(mi, 0x14);
-    wr::<u32>(this, 0x10, g::<u32>(0x870A74).read());
-    wr::<f32>(this, 0x14, x(rd::<f32>(col, 4)).fchs().fsub_m(ONE_FIFTH_AT_870A78.get()).to_f32());
-    wr::<f32>(this, 0x18, x(rd::<f32>(col, 8)).fchs().to_f32());
+    task_complex_go_pick_up_entity.position().x().bits().write(g::<u32>(0x870A74).read());
+    task_complex_go_pick_up_entity.position().y().write(x(rd::<f32>(col, 4)).fchs().fsub_m(ONE_FIFTH_AT_870A78.get()).to_f32());
+    task_complex_go_pick_up_entity.position().z().write(x(rd::<f32>(col, 8)).fchs().to_f32());
     let (min_x, min_y, min_z) = (rd::<f32>(col, 0), rd::<f32>(col, 4), rd::<f32>(col, 8));
     let (max_x, max_y) = (rd::<f32>(col, 0xC), rd::<f32>(col, 0x10));
     let to_ped = || x(dx).fchs().fpatan(x(dy));
@@ -491,41 +497,41 @@ pub fn go_pick_up_entity_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) ->
     } else {
         let m = get_matrix(ent.into());
         if lt(x(rd::<f32>(m, 0x28)), x(rdata::NINE_TENTHS.get())) {
-            let e = rd::<GPtr<u8>>(this, 0xC);
-            let em = rd::<GPtr<u8>>(e, 0x14);
+            let e = GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read());
+            let em = GPtr::<u8>::from(Entity::from(e).matrix().read());
             let h = if em.is_null() {
-                rd::<f32>(e, 0x10)
+                Entity::from(e).placement().heading().read()
             } else {
                 x(rd::<f32>(em, 0x10)).fchs().fpatan(x(rd::<f32>(em, 0x14))).to_f32()
             };
             set_heading(e.into(), h);
         }
     }
-    if rd::<u8>(rd::<GPtr<u8>>(this, 0xC), 0x36) & 7 == 4 {
+    if task_complex_go_pick_up_entity.entity().get().info().kind().get() == 4 {
         for off in [0x44, 0x48, 0x4C, 0x50, 0x54, 0x58] {
-            wr::<u32>(rd::<GPtr<u8>>(this, 0xC), off, 0);
+            wr::<u32>(GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()), off, 0);
         }
-        v_set_is_static(rd::<GPtr<u8>>(this, 0xC), 1);
+        v_set_is_static(GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()), 1);
     }
-    update_rw_matrix(rd::<GPtr<u8>>(this, 0xC));
-    let m = get_matrix(rd::<GPtr<u8>>(this, 0xC).into());
+    update_rw_matrix(GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()));
+    let m = get_matrix(GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()).into());
     let r = x(dz).fmul_m(rd::<f32>(m, 8)).fadd(x(dy).fmul_m(rd::<f32>(m, 4))).fadd(x(dx).fmul_m(rd::<f32>(m, 0))).to_f32();
-    let m = get_matrix(rd::<GPtr<u8>>(this, 0xC).into());
+    let m = get_matrix(GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()).into());
     let f = x(dz).fmul_m(rd::<f32>(m, 0x18)).fadd(x(dy).fmul_m(rd::<f32>(m, 0x14))).fadd(x(dx).fmul_m(rd::<f32>(m, 0x10)));
     let off = TWO_FIFTHS_AT_870A7C.get();
     if gt(x(r), f.fabs()) {
-        wr::<f32>(this, 0x1C, x(off).fadd_m(max_x).to_f32());
-        wr::<u32>(this, 0x20, 0);
+        task_complex_go_pick_up_entity.pickup_position().x().write(x(off).fadd_m(max_x).to_f32());
+        task_complex_go_pick_up_entity.pickup_position().y().write(0.0);
     } else if gt(f.fabs().fchs(), x(r)) {
-        wr::<f32>(this, 0x1C, x(min_x).fsub_m(off).to_f32());
-        wr::<u32>(this, 0x20, 0);
+        task_complex_go_pick_up_entity.pickup_position().x().write(x(min_x).fsub_m(off).to_f32());
+        task_complex_go_pick_up_entity.pickup_position().y().write(0.0);
     } else {
-        wr::<u32>(this, 0x1C, 0);
+        task_complex_go_pick_up_entity.pickup_position().x().write(0.0);
         let v = if gt(f, x(rdata::ZERO.get())) { x(off).fadd_m(max_y) } else { x(min_y).fsub_m(off) };
-        wr::<f32>(this, 0x20, v.to_f32());
+        task_complex_go_pick_up_entity.pickup_position().y().write(v.to_f32());
     }
-    wr::<f32>(this, 0x24, x(min_z).fadd_m(rdata::ONE.get()).to_f32());
-    let m = get_matrix(rd::<GPtr<u8>>(this, 0xC).into());
+    task_complex_go_pick_up_entity.pickup_position().z().write(x(min_z).fadd_m(rdata::ONE.get()).to_f32());
+    let m = get_matrix(GPtr::<u8>::from(task_complex_go_pick_up_entity.entity().read()).into());
     let mut p = [0f32; 3];
     let pp: GPtr<u8> = GPtr::from_raw(p.as_mut_ptr()).cast();
     matrix_mul_vec(pp, m, this.byte_add(0x1C));
@@ -630,9 +636,10 @@ impl TaskComplexGoToPointAiming {
        route = "L2", hazards = "heap-writes,stack-residue",
        note = "the original stores the projections and distances over its own ped argument slot")]
 pub fn follow_patrol_route_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_follow_patrol_route = TaskComplexFollowPatrolRoute::from(this);
     use crate::frontier_a_t6::{follow_patrol_route_create_sub_task as sub, follow_patrol_route_next_type, route_pos};
-    wr::<u32>(this, 0x20, rd::<u32>(this, 0x20) & !1);
-    let route = rd::<GPtr<u8>>(this, 0x1C);
+    task_complex_follow_patrol_route.flags().write(task_complex_follow_patrol_route.flags().read() & !1);
+    let route = task_complex_follow_patrol_route.route().read();
     let n = rd::<i32>(route, 0);
     if n == 0 {
         return sub(this, 0xC8);
@@ -643,8 +650,8 @@ pub fn follow_patrol_route_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) 
     let mut best = f32::from_bits(0x7F7F_FFFF);
     for i in 0..n {
         let next = (i + 1) % n;
-        let a = route_pos(rd::<GPtr<u8>>(this, 0x1C), i % n);
-        let b = route_pos(rd::<GPtr<u8>>(this, 0x1C), next);
+        let a = route_pos(task_complex_follow_patrol_route.route().read(), i % n);
+        let b = route_pos(task_complex_follow_patrol_route.route().read(), next);
         let leg = |k: usize| x(rd::<f32>(b, k as isize * 4)).fsub_m(rd::<f32>(a, k as isize * 4));
         let mut dir = [leg(0).to_f32(), leg(1).to_f32(), leg(2).to_f32()];
         let len2 = leg(2).fmul_m(dir[2]).fadd(x(dir[0]).fmul_m(dir[0])).fadd(x(dir[1]).fmul_m(dir[1])).to_f32();
@@ -670,7 +677,7 @@ pub fn follow_patrol_route_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) 
     if idx == -1 {
         let mut min = x(g::<f32>(0x863A3C).read());
         for j in 0..n {
-            let q = route_pos(rd::<GPtr<u8>>(this, 0x1C), j);
+            let q = route_pos(task_complex_follow_patrol_route.route().read(), j);
             let dx = x(p[0]).fsub_m(rd::<f32>(q, 0));
             let dy = x(p[1]).fsub_m(rd::<f32>(q, 4));
             let dz = x(p[2]).fsub_m(rd::<f32>(q, 8));
@@ -681,9 +688,9 @@ pub fn follow_patrol_route_create_first_sub_task(this: GPtr<u8>, ped: GPtr<u8>) 
             }
         }
     }
-    wr::<u16>(this, 0x12, idx as u16);
-    let f = rd::<u32>(this, 0x20);
-    wr::<u32>(this, 0x20, f & !2);
+    task_complex_follow_patrol_route.current_point().write((idx as u16) as i16);
+    let f = task_complex_follow_patrol_route.flags().read();
+    task_complex_follow_patrol_route.flags().write(f & !2);
     if f & 2 != 0 {
         sub(this, 0x38A)
     } else {
@@ -837,10 +844,11 @@ impl TaskComplexKillPedOnFootStealth {
        route = "L2", hazards = "none",
        note = "the island's pushfd / popfd keeps the flags; EDX = the time on the started path")]
 pub fn task_timer_get_time_left(this: GPtr<u8>) -> i32 {
-    if rd::<u8>(this, 8) == 0 {
+    let task_timer = TaskTimer::from(this);
+    if task_timer.started().read_raw() == 0 {
         return 0;
     }
-    rd::<u32>(this, 4).wrapping_sub(sa_core::timer::TIME_MS.get()).wrapping_add(rd::<u32>(this, 0)) as i32
+    (task_timer.interval().read() as u32).wrapping_sub(sa_core::timer::TIME_MS.get()).wrapping_add(task_timer.start_time().read()) as i32
 }
 
 /// `CTaskComplexSunbathe::CreateSubTask(int32 type, CPed*)` (0x638290, `ret 8`; the entry's `nop; jmp` goes to the
@@ -1097,7 +1105,7 @@ impl TaskComplexDieInCar {
             }
         }
         let sub = |ty: u32| GPtr::from_addr(die_in_car_create_sub_task(self.ptr().addr() as u32, ty, ped.ptr().addr() as u32) as usize);
-        if rd::<i8>(ped.ptr(), 0x478) < 0 || self.weapon_type().read() as u32 == 0x33
+        if ped.ped_flags4().ptr().cast::<i8>().read() < 0 || self.weapon_type().read() as u32 == 0x33
             || matches!(ped.vehicle().get().sub_kind().raw().read() as u32, 3 | 4)
         {
             return sub(0xD6);
@@ -1255,7 +1263,7 @@ impl TaskComplexFollowLeaderInFormation {
             let v = x(r).fmul_m(r).to_f32();
             let m = ped_leader_dist2(ped, self.leader().get().ptr());
             if !m.fcom(x(v)).test_parity(5) {
-                if rd::<u8>(veh, 0x484) >= rd::<u8>(veh, 0x488) || !abort() {
+                if Vehicle::from(veh).num_passengers().read() >= Vehicle::from(veh).max_passengers().read() || !abort() {
                     return sub;
                 }
                 return crate::common::new_task(0x50, |t| {

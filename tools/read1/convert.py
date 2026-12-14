@@ -276,6 +276,42 @@ def resolve(t, off, want):
     return None
 
 
+def resolve_start(t, off, n):
+    """(accessor, is_view) for an access of `n` bytes at `off` that no field matches exactly, as
+    `acc.ptr().cast::<T>()`: the low part of a wider integer field, or a whole nested view or array of `n` bytes;
+    None"""
+    head, args = split_generic(t)
+    if head == 'Field':
+        # the low part of an integer, flags or enum field; never a pointer or a float
+        inner = args[0]
+        if inner.startswith(('Option<', 'GPtr<')) or inner in ('f32', 'f64'):
+            return None
+        s = size_of(t)
+        return ('', False) if off == 0 and s and s > n else None
+    if head == 'Array':
+        es = size_of(args[0])
+        if not es:
+            return None
+        i, r = divmod(off, es)
+        if i >= int(args[1], 0):
+            return None
+        sub = resolve_start(args[0], r, n)
+        if sub:
+            return (f'.at({i})' + sub[0], sub[1])
+        return (f'.at({i})', True) if r == 0 and es == n and args[0] in V else None
+    if t in V:
+        for (o, name, ft) in chain_fields(t):
+            s = size_of(ft)
+            if s and o <= off < o + s:
+                sub = resolve_start(ft, off - o, n)
+                if sub:
+                    return (f'.{name}()' + sub[0], sub[1])
+                # a whole nested view or array of exactly the access's width
+                if o == off and s == n and (ft in V or ft.startswith('Array<')):
+                    return (f'.{name}()', ft in V)
+    return None
+
+
 def resolve_indexed(t, off, k, idx, want):
     """`resolve` for an access at `off + k * idx`: the array of `k`-byte elements whose element 0 holds `off`"""
     head, args = split_generic(t)
@@ -459,6 +495,61 @@ HINT = ['']
 WHERE, EXAMPLES = [''], {}
 
 
+NAME_VIEWS = {n: v for v, ns in {
+    'Ped': ['ped', 'ped2', 'other_ped', 'target_ped', 'driver', 'passenger', 'victim', 'attacker', 'player', 'src_ped',
+            'leader', 'member', 'partner'],
+    'Vehicle': ['veh', 'vehicle', 'car', 'target_veh', 'other_veh', 'target_vehicle'],
+    'Entity': ['ent', 'entity', 'target_entity', 'other_entity'],
+    'Object': ['obj', 'object'],
+    'Event': ['ev', 'event'],
+    'Task': ['task', 'sub_task', 'subtask'],
+    'PedIntelligence': ['intel', 'intelligence'],
+    'PedGroup': ['group'],
+    'Matrix': ['matrix', 'mat'],
+    'Automobile': ['automobile'],
+    'Bike': ['bike'],
+}.items() for n in ns}
+
+
+SNAKE_VIEWS = {}
+
+
+def class_prefixes(fname):
+    """The views whose name (whole, without its TaskComplex / TaskSimple / Task / Event prefix or without `Task`), in
+    snake case, is the longest leading part of `fname` that names one."""
+    if not SNAKE_VIEWS:
+        for v in V:
+            bare = re.sub(r'^(?:TaskComplex|TaskSimple|Task|Event)(?=[A-Z])', '', v)
+            for short in {v, bare, re.sub(r'^Task(?=[A-Z])', '', v)}:
+                SNAKE_VIEWS.setdefault(re.sub(r'(?<!^)(?=[A-Z])', '_', short).lower(), set()).add(v)
+    parts = fname.split('_')
+    for k in range(len(parts), 0, -1):
+        got = SNAKE_VIEWS.get('_'.join(parts[:k]))
+        if got:
+            return sorted(got)
+    return []
+
+
+def by_name_ok(body, var, view):
+    """How many literal-offset accesses on `var` the view has an exact field for; -1 when one has none."""
+    n = 0
+    for am in ACCESS.finditer(body):
+        a2, _ = args_of(body, am.end() - 1)
+        if not a2 or len(a2) < 2 or a2[0] != var:
+            continue
+        if not re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', a2[1]):
+            continue
+        r = resolve(view, int(a2[1].replace('_', ''), 0), am.group(2))
+        if r is None or size_of(f'Field<{r[1]}>') != {'u8': 1, 'i8': 1, 'u16': 2, 'i16': 2}.get(am.group(2), 4):
+            return -1
+        n += 1
+    return n
+
+
+PRIM_SIZE = {'u8': 1, 'i8': 1, 'u16': 2, 'i16': 2, 'u32': 4, 'i32': 4, 'f32': 4, 'GPtr<u8>': 4}
+NEED_VIEW = [False]
+
+
 def miss(key):
     MISSES[key] = MISSES.get(key, 0) + 1
     w = EXAMPLES.setdefault(key, {})
@@ -531,9 +622,16 @@ def convert_span(src, bases, used_names):
                 e = f'\u27ea{len(TOK) - 1}\u27eb'
                 used.add(base)
             else:
-                left += 1
-                miss(('field', view, f'{args[1]} {want}'))
-                continue
+                rs = None if im or want == 'f32' else resolve_start(view, off, PRIM_SIZE[want])
+                if rs and (kind == 'rd' or val is not None):
+                    cast = f'{name}{rs[0]}.ptr().cast::<{want}>()'
+                    e = f'{cast}.read()' if kind == 'rd' else f'{cast}.write({val})'
+                    if rs[1]:
+                        NEED_VIEW[0] = True
+                else:
+                    left += 1
+                    miss(('field', view, f'{args[1]} {want}'))
+                    continue
         top = e
         while re.search(r'\([^()]*\)', top):
             top = re.sub(r'\([^()]*\)', '', top)
@@ -743,6 +841,19 @@ def add_imports(src, path, orig=''):
     return '\n'.join(lines)
 
 
+def use_view_trait(src, crate):
+    """`use sa_core::view::View;` for `view.ptr()` on a nested view, unless the file has it"""
+    path = 'crate::view::View' if crate == 'sa-core' else 'sa_core::view::View'
+    if re.search(r'(?m)^(?:pub )?use (?:sa_core|crate)::view::(?:View;|\{[^}]*\bView\b)', src):
+        return src
+    lines = src.split('\n')
+    last = max((i for i, l in enumerate(lines) if re.match(r'(pub )?use ', l) and l.rstrip().endswith(';')), default=None)
+    if last is None:
+        return src
+    lines.insert(last + 1, f'use {path};')
+    return '\n'.join(lines)
+
+
 CALLS, DEFS, CRATE, COLLECT, RETS = {}, {}, [''], [False], {}
 
 
@@ -896,6 +1007,26 @@ def convert_file(src, path, spec):
                 got = CALLS.get((CRATE[0], fname, i), set())
                 if pm and pm.group(1) not in fspec and len(got) == 1 and None not in got:
                     fspec[pm.group(1)] = narrow(got.pop(), pm.group(1), body)
+        # `this` of a hook with no class name: the class its doc comment names first, else the class the function's
+        # name starts with (`go_pick_up_entity_...` -> TaskComplexGoPickUpEntity), when every literal access on `this`
+        # is a field of it
+        if 'this' not in fspec and params and re.fullmatch(r'(?:mut )?this: GPtr<u8>', params[0]):
+            docm = re.search(r'`C(\w+)(?:::|`)', ''.join(re.findall(r'(?m)^[ \t]*///([^\n]*)', attr)))
+            for cand in ([docm.group(1)] if docm else []) + [class_prefixes(fname)]:
+                cand = cand if isinstance(cand, list) else [cand]
+                ok = [v for v in cand if v in V and usable(v) and by_name_ok(body, 'this', v) >= 1]
+                if len(ok) == 1:
+                    fspec['this'] = ok[0]
+                    break
+        # what the name says, when every literal access on it is a field of that view: `ped: GPtr<u8>` -> Ped
+        cands = [pm.group(1) for pm in (re.fullmatch(r'(?:mut )?(\w+): GPtr<u8>', p) for p in params) if pm]
+        cands += [lm.group(1) for lm in re.finditer(r'\blet (?:mut )?(\w+)(?:: GPtr<u8>)? = ', body)
+                  if len(re.findall(r'\blet (?:mut )?' + lm.group(1) + r'\b', body)) == 1]
+        for var in cands:
+            view = NAME_VIEWS.get(var)
+            if var in fspec or not view or view not in V or not usable(view) or by_name_ok(body, var, view) < 2:
+                continue
+            fspec[var] = view
         for p in params:
             pm = re.fullmatch(r'(?:mut )?(\w+): GPtr<u8>', p)
             if pm and pm.group(1) in fspec:
@@ -1233,6 +1364,7 @@ def convert_path(path, spec, dry):
             fspec['this'] = c
     del LET_RULES[1:]
     del TOK[:]
+    NEED_VIEW[0] = False
     res, left = convert_file(src, path, fspec)
     extra = pointer_lets(res)
     if extra:
@@ -1242,6 +1374,8 @@ def convert_path(path, spec, dry):
     res = drop_unused_lets(res)
     res = collapse_double_parens(res)
     res = add_imports(res, path, src)
+    if NEED_VIEW[0] and '.ptr().cast::<' in res:
+        res = use_view_trait(res, CRATE[0])
     if res != src and not dry:
         out = os.path.join(OUT[0], os.path.relpath(os.path.abspath(path), ROOT)) if OUT[0] else path
         os.makedirs(os.path.dirname(out) or '.', exist_ok=True)

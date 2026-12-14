@@ -16,6 +16,12 @@ use crate::bindings::{intel_respects, is_gang_ped_type, ped_groups_get_peds_grou
 use sa_stream::bindings::ped_is_player;
 use sa_world::bindings::membership_get_leader;
 use sa_pop::globals::WANDER_ARG;
+use crate::views::TaskSimpleFall;
+use crate::views::TaskSimpleDuck;
+use crate::views::TaskAllocator;
+use crate::views::Event;
+use crate::views::TaskSimpleRunAnimLoopedMiddle;
+use crate::views::TaskComplexFollowPatrolRoute;
 
 orig! {
     /// `CEventKnockOffBike::From(const CEventKnockOffBike&)` (0x4AFDD0, thiscall)
@@ -24,8 +30,9 @@ orig! {
 
 /// The `CEvent` part the event constructors inline: `+4 = 0` (time active), `+8 = 0` (byte).
 fn event_base(this: GPtr<u8>) {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
+    let event = Event::from(this);
+    event.time_active().write(0);
+    event.valid().write_raw(0);
 }
 
 #[hook]
@@ -120,23 +127,24 @@ pub fn interior_sit_on_chair_ctor(this: GPtr<u8>, duration: u32, info: u32, flag
 #[hook(addr = 0x692680, conv = thiscall, name = "CTaskSimpleDuckWhileShotsWhizzing::Constructor",
        expect = "56 8B F1 E8 08 7D F8 FF", route = "L2", hazards = "heap-writes")]
 pub fn duck_while_shots_whizzing_ctor(this: GPtr<u8>, duration: u32) -> GPtr<u8> {
+    let task_simple_duck = TaskSimpleDuck::from(this);
     task_simple_ctor(this);
-    wr::<u32>(this, 0, 0x870BC4);
-    wr::<u8>(this, 0x18, 0);
-    wr::<u8>(this, 0x19, 0);
-    wr::<u8>(this, 0x1A, 1);
-    wr::<u8>(this, 0x1B, 1);
-    wr::<u32>(this, 0x1C, 0);
-    wr::<u32>(this, 0x20, 0);
-    wr::<u8>(this, 0x24, 0);
-    wr::<u8>(this, 0x25, 0xFF);
+    task_simple_duck.vtable().write(0x870BC4);
+    task_simple_duck.is_finished().write(0);
+    task_simple_duck.is_aborting().write(0);
+    task_simple_duck.need_to_set_duck_flag().write_raw(1);
+    task_simple_duck.is_in_control().write(1);
+    task_simple_duck.move_cmd().x().write(0.0);
+    task_simple_duck.move_cmd().y().write(0.0);
+    task_simple_duck.duck_control_type().write(0);
+    task_simple_duck.count_down_frames().write(-1);
     let now = TIME_MS.get();
-    wr::<u32>(this, 0x10, 0);
-    wr::<u32>(this, 0x14, 0);
-    wr::<u32>(this, 8, now);
-    wr::<u16>(this, 0xC, duration as u16);
-    wr::<u16>(this, 0xE, 0xFFFF);
-    wr::<u32>(this, 0, 0x870BEC);
+    task_simple_duck.duck_anim().clear();
+    task_simple_duck.move_anim().clear();
+    task_simple_duck.start_time().write(now);
+    task_simple_duck.length_of_duck().write(duration as u16);
+    task_simple_duck.shot_whizzing_counter().write(-1);
+    task_simple_duck.vtable().write(0x870BEC);
     this
 }
 
@@ -268,6 +276,7 @@ pub fn avoid_entity_ctor(this: GPtr<u8>, move_state: u32, entity: GPtr<u8>, pos:
 #[hook(addr = 0x678BD0, conv = thiscall, name = "FUN_00678bd0", expect = "64 A1 00 00 00 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn fall_and_stay_down_create_sub_task(this: GPtr<u8>, task_type: i32) -> GPtr<u8> {
+    let task_simple_fall = TaskSimpleFall::from(this);
     if task_type != 0xCF {
         return GPtr::NULL;
     }
@@ -275,7 +284,7 @@ pub fn fall_and_stay_down_create_sub_task(this: GPtr<u8>, task_type: i32) -> GPt
     if t.is_null() {
         return GPtr::NULL;
     }
-    let (b, a) = (rd::<u32>(this, 0x10), rd::<u32>(this, 0xC));
+    let (b, a) = (task_simple_fall.anim_group().read() as u32, task_simple_fall.anim_id().read() as u32);
     task_simple_ctor(t);
     wr::<u32>(t, 0xC, a);
     wr::<u32>(t, 0x18, 0x05F5_E0FF);
@@ -391,23 +400,24 @@ impl TaskComplexBeCop {
 #[hook(addr = 0x674930, conv = thiscall, name = "CTaskComplexFollowPatrolRoute::Constructor", expect = "6A FF 68 E3 5A 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn follow_patrol_route_ctor(this: GPtr<u8>, move_state: u32, route: GPtr<u8>, mode: u32, radius: u32, slow: u32) -> GPtr<u8> {
+    let task_complex_follow_patrol_route = TaskComplexFollowPatrolRoute::from(this);
     task_complex_ctor(this.addr() as u32);
-    wr::<u16>(this, 0x10, move_state as u16);
-    let flags = rd::<u32>(this, 0x20) & !2;
-    wr::<u32>(this, 0, 0x870114);
-    wr::<u16>(this, 0xC, mode as u16);
-    wr::<u32>(this, 0x20, flags);
+    task_complex_follow_patrol_route.move_state().write((move_state as u16) as i16);
+    let flags = task_complex_follow_patrol_route.flags().read() & !2;
+    task_complex_follow_patrol_route.vtable().write(0x870114);
+    task_complex_follow_patrol_route.route_mode().write((mode as u16) as i16);
+    task_complex_follow_patrol_route.flags().write(flags);
     let mut r = patrol_route_new(0x1A4);
     if !r.is_null() {
         r = patrol_route_ctor(r);
     }
-    wr::<GPtr<u8>>(this, 0x1C, r);
+    task_complex_follow_patrol_route.route().write(r);
     patrol_route_assign(r, route);
-    wr::<u32>(this, 0x14, radius);
-    wr::<u32>(this, 0x18, slow);
-    wr::<u32>(this, 0x20, rd::<u32>(this, 0x20) | 1);
-    wr::<u16>(this, 0x12, 0);
-    wr::<u16>(this, 0xE, 0);
+    task_complex_follow_patrol_route.target_radius().bits().write(radius);
+    task_complex_follow_patrol_route.slow_down_distance().bits().write(slow);
+    task_complex_follow_patrol_route.flags().write(task_complex_follow_patrol_route.flags().read() | 1);
+    task_complex_follow_patrol_route.current_point().write(0);
+    task_complex_follow_patrol_route.laps_done().write(0);
     this
 }
 
@@ -425,14 +435,14 @@ pub fn avoid_entity_release_look(this: GPtr<u8>, ped: GPtr<u8>) {
 }
 
 
-/// The `CTaskSimple` part the two constructors of the looped-middle anim task (vtable 0x86D594) share, and its flag
-/// byte: bit 2 of +0xC = `hold & 1`, bits 0-1 cleared with it, the high bits kept.
+/// The `CTaskSimple` part the two constructors of `CTaskSimpleRunAnimLoopedMiddle` (vtable 0x86D594) share, and its
+/// flag byte: bit 2 of +0xC = `hold & 1`, bits 0-1 cleared with it, the high bits kept.
 fn looped_anim_flags(this: GPtr<u8>, hold: u32) -> u8 {
     task_simple_ctor(this);
     ((hold as u8 & 1) << 2) | (rd::<u8>(this, 0xC) & 0xF8)
 }
 
-/// The looped-middle anim task's constructor by ids (0x61AC90, thiscall, `ret 0x1C`; vtable 0x86D594, not in
+/// `CTaskSimpleRunAnimLoopedMiddle`'s constructor by ids (0x61AC90, thiscall, `ret 0x1C`; vtable 0x86D594, not in
 /// gta-reversed): `(group, anim, blendDelta, a3, a4, a5, hold)` → +0x10 / +0x14 / +0x48 / +0x4C / +0x50 / +0x5C, the
 /// flag byte (`looped_anim_flags`), +8 = 0, the hierarchy +0x44 and the flags +0x18 = 0, +0x60 / +0x64 = 0, the bytes
 /// +0x68 / +0x69 = 0, `GetTaskType` word +0x6C = 0x1A8 (TASK_SIMPLE_ANIM_LOOPED_MIDDLE). Returns `this`. Caller: its
@@ -461,7 +471,7 @@ pub fn looped_anim_ctor_ids(this: GPtr<u8>, group: u32, anim: u32, blend: u32, a
     this
 }
 
-/// The looped-middle anim task's constructor by names (0x61AD10, thiscall, `ret 0x20`; vtable 0x86D594): `(name,
+/// `CTaskSimpleRunAnimLoopedMiddle`'s constructor by names (0x61AD10, thiscall, `ret 0x20`; vtable 0x86D594): `(name,
 /// group name, flags, blendDelta, a4, a5, a6, hold)` → the flags +0x18, +0x48, +0x4C, +0x50, +0x5C and the fields of
 /// `looped_anim_ctor_ids`; the names copied (byte loops, NUL included) to +0x1C and +0x34;
 /// `CAnimManager::GetAnimation(+0x1C, GetAnimationBlock(+0x34))` at +0x44 (no NULL test of the block); +0x10 = 0,
@@ -507,22 +517,23 @@ fn copy_cstr(dst: GPtr<u8>, src: GPtr<u8>) {
     }
 }
 
-/// The looped-middle anim task's anim start (0x61ADF0, thiscall, `ret 4`; called from its `ProcessPed` 0x61BCB0): with a
-/// hierarchy (+0x44) `CAnimManager::BlendAnimation(ped clump, hierarchy, flags +0x18, blendDelta +0x48)`, else
+/// `CTaskSimpleRunAnimLoopedMiddle`'s anim start (0x61ADF0, thiscall, `ret 4`; called from its `ProcessPed` 0x61BCB0):
+/// with a hierarchy (+0x44) `CAnimManager::BlendAnimation(ped clump, hierarchy, flags +0x18, blendDelta +0x48)`, else
 /// `BlendAnimation(ped clump, group +0x10, anim +0x14, blendDelta)`; the association at +8 gets the finish callback
 /// 0x61A8A0 (`CTaskSimpleAnim::FinishRunAnimCB`) with `this`.
 #[hook(addr = 0x61ADF0, conv = thiscall, name = "FUN_0061adf0", expect = "56 8B F1 8B 46 44",
        route = "L2", hazards = "heap-writes")]
 pub fn looped_anim_start(this: GPtr<u8>, ped: Ped) {
-    let hier = rd::<GPtr<u8>>(this, 0x44);
-    let blend = rd::<f32>(this, 0x48);
+    let task_simple_run_anim_looped_middle = TaskSimpleRunAnimLoopedMiddle::from(this);
+    let hier = GPtr::<u8>::from(task_simple_run_anim_looped_middle.anim_hierarchy().read());
+    let blend = task_simple_run_anim_looped_middle.blend_delta().read();
     let clump = ped.rw_object().read();
     let a = if !hier.is_null() {
-        anim_blend_animation_hier(clump, hier, rd::<u32>(this, 0x18), blend)
+        anim_blend_animation_hier(clump, hier, task_simple_run_anim_looped_middle.anim_flags().read(), blend)
     } else {
-        anim_blend_animation(clump, rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), blend)
+        anim_blend_animation(clump, task_simple_run_anim_looped_middle.anim_group().read() as u32, task_simple_run_anim_looped_middle.anim_id().read() as u32, blend)
     };
-    wr::<GPtr<u8>>(this, 8, a);
+    task_simple_run_anim_looped_middle.anim().set_raw(a);
     assoc_set_finish_callback(a, 0x61A8A0, this.addr() as u32);
 }
 
@@ -623,7 +634,8 @@ pub fn seek_entity_ctor(this: GPtr<u8>, entity: GPtr<u8>, a1: u32, a2: u32, a3: 
 /// `__dtor_CPedGroupDefaultTaskAllocators__ms_*Allocator` stubs, catalogued by the CAT-12 tail-target split): each
 /// stores the base `CPedGroupDefaultTaskAllocator` vtable 0x86C754 (batch `frontier2-c6`).
 fn allocator_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86C754);
+    let task_allocator = TaskAllocator::from(this);
+    task_allocator.vtable().write(0x86C754);
 }
 
 /// `CPedGroupDefaultTaskAllocatorFollowAnyMeans::~CPedGroupDefaultTaskAllocatorFollowAnyMeans()` (0x5F6460).

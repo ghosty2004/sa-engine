@@ -39,6 +39,7 @@ use sa_core::view::View;
 use sa_world::views::Ped;
 use sa_core::rdata::ZERO;
 use sa_core::rdata::ONE;
+use crate::views::TaskSimpleFight;
 
 #[hook]
 impl TaskComplexGotoDoorAndOpen {
@@ -227,6 +228,7 @@ impl TaskComplexGoToCarDoorAndStandStill {
 #[hook(addr = 0x61C9B0, conv = thiscall, name = "FUN_0061c9b0", expect = "83 EC 08 53 55 56",
        route = "L2", hazards = "heap-writes", recs = "weapon-combat")]
 pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: Ped) {
+    let task_simple_fight = TaskSimpleFight::from(this);
     let clump = || ped.rw_object().bits().read();
     let mut a29 = clump_get_association(GPtr::from_addr(clump() as usize), 0x29);
     let mut a2a = clump_get_association(GPtr::from_addr(clump() as usize), 0x2A);
@@ -234,7 +236,7 @@ pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: Ped) {
     let mut a2c = clump_get_association(GPtr::from_addr(clump() as usize), 0x2C);
     let mut moving = false;
     let pd = ped.player_data().read();
-    if rd::<u8>(this, 0x26) != 0 || rd::<u8>(this, 0x24) != 0 {
+    if task_simple_fight.next_command().read() != 0 || task_simple_fight.combo_set().read() as u8 != 0 {
         let (mx, my) = (x(rd::<f32>(pd, 0xC)), x(rd::<f32>(pd, 0x10)));
         let len = mx.fmul(mx).fadd(my.fmul(my)).fsqrt();
         moving = len.fcom(x(k(0x858B1C))).test_parity(0x05);
@@ -245,9 +247,9 @@ pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: Ped) {
                 wr::<u32>(a, 0x1C, 0xC100_0000);
             }
         }
-        wr::<u8>(this, 0x24, 0);
-        wr::<u8>(this, 0x27, 0);
-        wr::<u8>(this, 0x26, 0);
+        task_simple_fight.combo_set().write(0);
+        task_simple_fight.last_command().write(0);
+        task_simple_fight.next_command().write(0);
         return;
     }
     let s = x(rd::<f32>(pd, 0x10)).fabs().fadd(x(rd::<f32>(pd, 0xC)).fabs());
@@ -289,10 +291,10 @@ pub fn fight_blend_strafe_anims(this: GPtr<u8>, ped: Ped) {
         }
         wr::<f32>(a2b, 0x18, ny);
     }
-    let old = rd::<u8>(this, 0x26);
-    wr::<u8>(this, 0x24, 1);
-    wr::<u8>(this, 0x27, old);
-    wr::<u8>(this, 0x26, 0);
+    let old = task_simple_fight.next_command().read();
+    task_simple_fight.combo_set().write(1);
+    task_simple_fight.last_command().write(old);
+    task_simple_fight.next_command().write(0);
 }
 
 pub const HOOKS: &[HookReg] = &[

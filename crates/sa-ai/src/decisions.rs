@@ -20,6 +20,9 @@ use sa_world::bindings::decision_maker_types_add;
 use crate::bindings::decision_maker_types_get_instance;
 use sa_core::rdata::MODE_READ;
 use sa_pop::globals::FMT_S_D;
+use sa_world::views::Vehicle;
+use sa_world::views::PedFlags;
+use crate::views::DecisionMaker;
 orig! {
     /// `CDecision::SetDefault` (0x600530)
     fn decision_set_default(d: GPtr<u8>) = thiscall 0x600530 => unported;
@@ -124,14 +127,15 @@ impl MentalState {
     /// current values become the last ones.
     #[hook(addr = 0x6008A0, conv = thiscall, name = "CMentalState::Process", expect = "6A FF 64 A1 00 00 00 00")]
     pub fn process(self, ped: GPtr<u8>) {
-        self.ped_health().write(ftol32(x(rd::<f32>(ped, 0x540))) as u8);
-        if rd::<u32>(ped, 0x46C) & 0x100 != 0 {
-            let v = rd::<GPtr<u8>>(ped, 0x58C);
+        let ped_view = Ped::from(ped);
+        self.ped_health().write(ftol32(x(ped_view.health().read())) as u8);
+        if ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
+            let v = GPtr::<u8>::from(ped_view.vehicle().read());
             if !v.is_null() {
-                self.vehicle_health().write(ftol32(x(rd::<f32>(v, 0x4C0))) as u8);
+                self.vehicle_health().write(ftol32(x(Vehicle::from(v).health().read())) as u8);
             }
         }
-        if rd::<u32>(ped, 0x46C) & 0x100 == 0 {
+        if !ped_view.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
             let last = self.old_ped_health().read();
             if last >= 0x32 {
                 let cur = self.ped_health().read();
@@ -294,7 +298,8 @@ pub fn file_loader_load_default_decision_maker() {
 #[hook(addr = 0x4650F0, conv = thiscall, name = "thunk_FUN_01567930", expect = "E9 3B 28 10 01",
        route = "L2", hazards = "none", recs = "boot")]
 pub fn decision_maker_types_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 0, 0);
+    let decision_maker = DecisionMaker::from(this);
+    decision_maker.decisions().at(0).tasks().at(0).write(0);
     for i in 0..0x14isize {
         decision_maker_ctor(this.byte_add(4 + 0x99C * i));
     }

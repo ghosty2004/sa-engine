@@ -20,6 +20,10 @@ use sa_core::rdata::TWELVE_HUNDREDTHS;
 use sa_core::rdata::FOUR_HUNDRED;
 use sa_core::rdata::THIRTY_SIX;
 use crate::views::TaskComplexKillCriminal;
+use sa_world::views::VehicleFlags2;
+use sa_world::views::Vehicle;
+use sa_world::views::PedFlags2;
+use crate::views::Event;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -340,12 +344,13 @@ fn kill_on_foot(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
 
 /// TAIL of 0x68DC60 (0x68E2DA, through the island 0x407651).
 fn tail(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) -> GPtr<u8> {
+    let ped_view = Ped::from(ped);
     let task_complex_kill_criminal = TaskComplexKillCriminal::from(this);
-    let pveh = rd::<GPtr<u8>>(ped, 0x58C);
+    let pveh = GPtr::<u8>::from(ped_view.vehicle().read());
     if !pveh.is_null() && rd::<u8>(cop(this), 0x7C0) != 0 {
-        task_complex_kill_criminal.orig_driving_mode().write((rd::<u8>(pveh, 0x3B9)) as i8);
-        task_complex_kill_criminal.orig_mission().write((rd::<u8>(rd::<GPtr<u8>>(ped, 0x58C), 0x3BA)) as i8);
-        task_complex_kill_criminal.orig_cruise_speed().write(rd::<u8>(rd::<GPtr<u8>>(ped, 0x58C), 0x3D0));
+        task_complex_kill_criminal.orig_driving_mode().write((Vehicle::from(pveh).auto_pilot().car_driving_style().read()) as i8);
+        task_complex_kill_criminal.orig_mission().write((ped_view.vehicle().get().auto_pilot().car_mission().read()) as i8);
+        task_complex_kill_criminal.orig_cruise_speed().write(ped_view.vehicle().get().auto_pilot().cruise_speed().read());
         task_complex_kill_criminal.is_set_up().write_raw(1);
     }
     let cv = GPtr::<u8>::from(Ped::from(criminal(this)).vehicle().read());
@@ -378,19 +383,19 @@ fn tail(this: GPtr<u8>, ped: GPtr<u8>, task: GPtr<u8>) -> GPtr<u8> {
         send_hate(ped, || Ped::from(criminal(this)).intelligence().read(), 0x3E8);
     }
     let now = g::<u32>(TIME_MS).read();
-    let flags = rd::<u32>(ped, 0x470);
-    let pveh = rd::<GPtr<u8>>(ped, 0x58C);
-    wr::<u32>(ped, 0x54C, now.wrapping_add(300000));
-    wr::<u32>(ped, 0x470, flags | 0x40);
-    wr::<u32>(ped, 0x790, 0x3E99_999A);
+    let flags = ped_view.ped_flags2().read().bits();
+    let pveh = GPtr::<u8>::from(ped_view.vehicle().read());
+    ped_view.time_till_we_need_this_ped().write(now.wrapping_add(300000));
+    ped_view.ped_flags2().write(PedFlags2::from_bits_retain(flags | 0x40));
+    ped_view.removal_dist_multiplier().write(0.3);
     if !pveh.is_null() {
-        wr::<u16>(pveh, 0x4A6, 0xFF);
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
-        wr::<u8>(v, 0x42C, rd::<u8>(v, 0x42C) | 0x40);
+        Vehicle::from(pveh).extended_removal_range().write(0xff);
+        let v = ped_view.vehicle().get();
+        v.vehicle_flags2().byte_insert(VehicleFlags2::NEVER_USE_SMALLER_REMOVAL_RANGE);
     }
-    let v = rd::<GPtr<u8>>(ped, 0x58C);
+    let v = GPtr::<u8>::from(ped_view.vehicle().read());
     if !v.is_null() && in_vehicle(ped) {
-        wr::<u8>(v, 0x42D, rd::<u8>(v, 0x42D) | 0x80);
+        Vehicle::from(v).vehicle_flags2().byte_insert(VehicleFlags2::SIREN_OR_ALARM);
     }
     interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 0x19, ped);
     task
@@ -970,6 +975,7 @@ fn create_chosen(this: GPtr<u8>, ped: GPtr<u8>, chosen: i32) -> GPtr<u8> {
 #[hook(addr = 0x68DAD0, conv = thiscall, name = "CTaskComplexKillCriminal::MakeAbortable", expect = "83 EC 0C 53 55 56 8B 74 24 24",
        route = "L2", hazards = "heap-writes")]
 pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 {
+    let event = Event::from(ev);
     let task_complex_kill_criminal = TaskComplexKillCriminal::from(this);
     let sub_abort = || v_make_abortable(GPtr::<u8>::from(task_complex_kill_criminal.sub_task().read()), ped, prio, ev);
     if ev.is_null() {
@@ -978,7 +984,7 @@ pub fn kill_criminal_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, ev: GPt
     let ty = v_event_type(ev);
     let criminal = GPtr::<u8>::from(task_complex_kill_criminal.criminal().read());
     let not_obeyed = || {
-        wr::<i32>(ev, 4, rd::<i32>(ev, 4).wrapping_add(1));
+        event.time_active().write(event.time_active().read().wrapping_add(1));
         0
     };
     if v_source_entity(ev) == criminal && !criminal.is_null() {

@@ -892,8 +892,9 @@ impl TaskComplexEnterCar {
 impl TaskComplexEnterCar {
     /// The result of the align step and whether the chat reactions follow (every path but a bike victim's skip).
     fn after_align(self, ped: GPtr<u8>) -> (GPtr<u8>, bool) {
+        let ped_view = Ped::from(ped);
         if too_fast(ped, veh(self.ptr())) {
-            wr::<u32>(ped, 0x1C, rd::<u32>(ped, 0x1C) | 1);
+            ped_view.flags().update(|f| f | EntityFlags::USES_COLLISION);
             return (
                 if ped_is_player(ped) != 0 {
                     sub(self.ptr(), FINISHED, ped)

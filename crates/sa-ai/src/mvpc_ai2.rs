@@ -29,6 +29,8 @@ use crate::bindings::ped_groups_get_peds_group as get_peds_group;
 use sa_stream::views::C2dEffect;
 use sa_core::rdata::ZERO_DOUBLE;
 use crate::globals::THRESHOLD_DOT_PRODUCT;
+use crate::views::Event;
+use crate::views::AttractorScanner;
 orig! {
     /// `FUN_00603af0` (0x603AF0, cdecl, AL): the riot gang-member test of two peds
     fn riot_peds_test(ped: Ped, other: GPtr<u8>) -> u8 = cdecl 0x603AF0 => unported;
@@ -210,10 +212,11 @@ pub fn acq_scanner_probe(this: GPtr<u8>, ped: Ped, ty: i32, best: i32, other: GP
 /// Constructs a `CEventAcquaintancePed` of `other` in `ev`, sets `vtable`, adds it to `ped`'s event group
 /// (`Add(event, false)`), restores the vtable and destroys it; true when the group took it.
 fn raise_acquaintance(ev: GPtr<u8>, ped: Ped, other: GPtr<u8>, vtable: u32) -> u8 {
+    let event = Event::from(ev);
     event_acquaintance_ped_ctor(GPtr::<u8>::addr(GPtr::from_addr((ev.addr() as u32) as usize)) as u32, GPtr::<u8>::addr(GPtr::from_addr((other.addr() as u32) as usize)) as u32);
-    wr::<u32>(ev, 0, vtable);
+    event.vtable().write(vtable);
     let r = GPtr::<u8>::from(EventGroup::from(ped.intelligence().read().byte_add(0x68)).add(ev.into(), 0));
-    wr::<u32>(ev, 0, vtable);
+    event.vtable().write(vtable);
     event_acquaintance_ped_dtor(ev.cast::<u32>());
     !r.is_null() as u8
 }
@@ -334,25 +337,26 @@ pub fn attractor_scanner_scan_list(this: GPtr<u8>, list: GPtr<u8>, ped: Ped) {
 #[hook(addr = 0x600180, conv = thiscall, name = "FUN_00600180", expect = "8B 54 24 04 56 8B 74 24 0C",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn attractor_scanner_pick(this: GPtr<u8>, out_fx: GPtr<u8>, out_e: GPtr<u8>) {
+    let attractor_scanner = AttractorScanner::from(this);
     wr::<u32>(out_fx, 0, 0);
     wr::<u32>(out_e, 0, 0);
-    if rd::<u32>(this, 0x28) != 0 {
-        wr::<u32>(out_fx, 0, rd::<u32>(this, 0x50));
-        wr::<u32>(out_e, 0, rd::<u32>(this, 0x28));
+    if attractor_scanner.field_18().at(4).read() as u32 != 0 {
+        wr::<u32>(out_fx, 0, attractor_scanner.field_40().at(4).read() as u32);
+        wr::<u32>(out_e, 0, attractor_scanner.field_18().at(4).read() as u32);
         return;
     }
     let mut best = g::<f32>(0x863A3C).read();
     let d0 = rd::<f32>(this, 0x68);
-    if d0 < g::<f32>(0x863A3C).read() && rd::<u32>(this, 0x40) != 0 {
+    if d0 < g::<f32>(0x863A3C).read() && attractor_scanner.field_40().at(0).read() as u32 != 0 {
         best = rd::<f32>(this, 0x68);
-        wr::<u32>(out_fx, 0, rd::<u32>(this, 0x40));
-        wr::<u32>(out_e, 0, rd::<u32>(this, 0x18));
+        wr::<u32>(out_fx, 0, attractor_scanner.field_40().at(0).read() as u32);
+        wr::<u32>(out_e, 0, attractor_scanner.field_18().at(0).read() as u32);
     }
     for k in 1..10isize {
-        if best > rd::<f32>(this, 0x68 + 4 * k) && rd::<u32>(this, 0x40 + 4 * k) != 0 {
+        if best > rd::<f32>(this, 0x68 + 4 * k) && attractor_scanner.field_40().at(k as usize).read() as u32 != 0 {
             best = rd::<f32>(this, 0x68 + 4 * k);
-            wr::<u32>(out_fx, 0, rd::<u32>(this, 0x40 + 4 * k));
-            wr::<u32>(out_e, 0, rd::<u32>(this, 0x18 + 4 * k));
+            wr::<u32>(out_fx, 0, attractor_scanner.field_40().at(k as usize).read() as u32);
+            wr::<u32>(out_e, 0, attractor_scanner.field_18().at(k as usize).read() as u32);
         }
     }
 }

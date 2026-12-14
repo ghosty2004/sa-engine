@@ -12,6 +12,9 @@ use crate::common::*;
 
 use sa_world::bindings::entity_clean_up_old_reference as clean_up_old_reference;
 use crate::bindings::event_gun_shot_dtor;
+use crate::views::EventGunShotWhizzedBy;
+use crate::views::EventFireNearby;
+use crate::views::Event;
 
 /// `CEvent`'s vtable, stored last by every event destructor.
 const CEVENT_VTABLE: u32 = 0x85_AB38;
@@ -26,11 +29,12 @@ fn release_ref(this: GPtr<u8>, off: isize) {
 
 /// The shared body: vtable `vt`, release the references at `offs` in order, then `CEvent`'s vtable.
 fn ref_event_dtor(this: GPtr<u8>, vt: u32, offs: &[isize]) {
-    wr::<u32>(this, 0, vt);
+    let event = Event::from(this);
+    event.vtable().write(vt);
     for &o in offs {
         release_ref(this, o);
     }
-    wr::<u32>(this, 0, CEVENT_VTABLE);
+    event.vtable().write(CEVENT_VTABLE);
 }
 
 /// `FUN_004ac720` (0x4AC720), proposed `CEventGunShot::~CEventGunShot` (thiscall): vtable 0x85ABE0
@@ -47,7 +51,8 @@ pub fn event_gun_shot_dtor_4ac720(this: GPtr<u8>) {
 #[hook(addr = 0x4B13C0, conv = thiscall, name = "FUN_004b13c0", expect = "C7 01 38 AB 85 00 C3",
        route = "L2", hazards = "preserved-regs", preserve = "ecx")]
 pub fn event_in_water_dtor_4b13c0(this: GPtr<u8>) {
-    wr::<u32>(this, 0, CEVENT_VTABLE);
+    let event = Event::from(this);
+    event.vtable().write(CEVENT_VTABLE);
 }
 
 /// `FUN_004b17f0` (0x4B17F0), proposed `CEventCopCarBeingStolen::~CEventCopCarBeingStolen` (thiscall): vtable
@@ -64,12 +69,13 @@ pub fn event_cop_car_being_stolen_dtor_4b17f0(this: GPtr<u8>) {
 #[hook(addr = 0x4B1F10, conv = thiscall, name = "FUN_004b1f10", expect = "8B 54 24 04 8B C1",
        route = "L2", hazards = "none")]
 pub fn event_fire_nearby_ctor_4b1f10(this: GPtr<u8>, pos: GPtr<u32>) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u8>(this, 8, 0);
-    wr::<u8>(this, 0xC, 1);
-    wr::<u16>(this, 0xE, 0xC8);
-    wr::<u16>(this, 0x10, 0xFFFF);
-    wr::<u32>(this, 0, 0x85_B6E8);
+    let event_fire_nearby = EventFireNearby::from(this);
+    event_fire_nearby.time_active().write(0);
+    event_fire_nearby.valid().write_raw(0);
+    event_fire_nearby.add_to_event_group().write_raw(1);
+    event_fire_nearby.task_id().write(0xC8);
+    event_fire_nearby.facial_expression_type().write(0xFFFF);
+    event_fire_nearby.vtable().write(0x85_B6E8);
     for i in 0..3 {
         wr::<u32>(this, 0x14 + 4 * i as isize, pos.wrapping_index(i).read());
     }
@@ -81,7 +87,8 @@ pub fn event_fire_nearby_ctor_4b1f10(this: GPtr<u8>, pos: GPtr<u32>) -> GPtr<u8>
 #[hook(addr = 0x4B2070, conv = thiscall, name = "FUN_004b2070", expect = "C7 01 30 B7 85 00",
        route = "L2", hazards = "heap-writes")]
 pub fn event_gun_shot_whizzed_by_dtor_4b2070(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_B730);
+    let event_gun_shot_whizzed_by = EventGunShotWhizzedBy::from(this);
+    event_gun_shot_whizzed_by.vtable().write(0x85_B730);
     event_gun_shot_dtor(this);
 }
 

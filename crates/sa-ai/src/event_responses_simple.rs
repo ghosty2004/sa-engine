@@ -84,6 +84,7 @@ use crate::globals::SEEK_A;
 use crate::globals::FLEE_POINT_A;
 use crate::globals::FLEE_TIME;
 use sa_pop::globals::FLEE_PERIOD;
+use sa_world::views::Vehicle;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -433,7 +434,7 @@ impl EventHandler {
         let p = ped(self.ptr());
         if in_vehicle(p) {
             let veh = rd::<GPtr<u8>>(p, 0x58C);
-            if !veh.is_null() && (rd::<i32>(veh, 0x590) == 9 || rd::<i32>(veh, 0x594) == 2) {
+            if !veh.is_null() && (Vehicle::from(veh).kind().raw().read() == 9 || Vehicle::from(veh).sub_kind().raw().read() == 2) {
                 compute_knock_off_bike_response(self.ptr(), e, active, simplest);
                 return;
             }

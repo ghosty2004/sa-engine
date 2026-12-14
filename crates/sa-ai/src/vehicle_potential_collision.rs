@@ -44,6 +44,7 @@ use crate::globals::FLEE_ENT_C;
 use crate::globals::HEADING_A;
 use crate::globals::HEADING_B;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use crate::views::PedIntelligence;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -244,9 +245,9 @@ pub fn handler_compute_vehicle_potential_collision_response(this: GPtr<u8>, e: G
         return;
     }
     let intel = rd::<GPtr<u8>>(ped(this), 0x47C);
-    let mut ev = rd::<GPtr<u8>>(intel, 0x40);
+    let mut ev = GPtr::<u8>::from(PedIntelligence::from(intel).event_handler().history().current_temp_event().read());
     if ev.is_null() {
-        ev = rd::<GPtr<u8>>(intel, 0x3C);
+        ev = GPtr::<u8>::from(PedIntelligence::from(intel).event_handler().history().current_non_temp_event().read());
     }
     if rd::<u32>(veh, 0x514) == 0 {
         return;

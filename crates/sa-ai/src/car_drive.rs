@@ -66,9 +66,10 @@ impl TaskComplexCarDriveWander {
     /// The part every `SetUpCar` starts with: saves the vehicle's driving style (+0x3B9), mission (+0x3BA) and
     /// cruise speed (+0x3D0) bytes into +0x1D/+0x1E/+0x1F and sets +0x20.
     fn save_autopilot(self, veh: GPtr<u8>) {
-        self.original_driving_style().write(rd::<u8>(veh, 0x3B9));
-        self.original_mission().write((rd::<u8>(veh, 0x3BA)) as i8);
-        self.original_speed().write(rd::<u8>(veh, 0x3D0));
+        let vehicle = Vehicle::from(veh);
+        self.original_driving_style().write(vehicle.auto_pilot().car_driving_style().read());
+        self.original_mission().write((vehicle.auto_pilot().car_mission().read()) as i8);
+        self.original_speed().write(vehicle.auto_pilot().cruise_speed().read());
         self.is_car_set_up().write(true);
     }
 
@@ -117,7 +118,7 @@ impl TaskComplexCarDriveWander {
             wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
             self.veh().get().auto_pilot().car_mission().write(1);
             self.set_cruise_speed();
-            self.veh().get().auto_pilot().car_driving_style().write(rd::<u8>(self.ptr(), 0x18));
+            self.veh().get().auto_pilot().car_driving_style().write(self.car_driving_style().ptr().cast::<u8>().read());
         }
         set_flag_428(self.veh().get().ptr());
         self.veh().get().auto_pilot().time_to_start_mission().write(sa_core::timer::TIME_MS.get());
@@ -139,7 +140,7 @@ impl TaskComplexCarDriveMission {
         wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x18);
         self.veh().get().auto_pilot().car_mission().write(self.car_mission().read());
         TaskComplexCarDriveWander::from(self.ptr()).set_cruise_speed();
-        self.veh().get().auto_pilot().car_driving_style().write(rd::<u8>(self.ptr(), 0x18));
+        self.veh().get().auto_pilot().car_driving_style().write(self.car_driving_style().ptr().cast::<u8>().read());
         self.veh().get().auto_pilot().target_entity().bits().write(self.target_vehicle().bits().read());
         let now = sa_core::timer::TIME_MS.get();
         self.veh().get().auto_pilot().time_to_start_mission().write(now);
@@ -167,7 +168,7 @@ impl TaskComplexDriveToPoint {
                 ftol32(x(self.cruise_speed().read())) as u8,
             );
         }
-        self.veh().get().auto_pilot().car_driving_style().write(rd::<u8>(self.ptr(), 0x18));
+        self.veh().get().auto_pilot().car_driving_style().write(self.car_driving_style().ptr().cast::<u8>().read());
         self.veh().get().auto_pilot().time_to_start_mission().write(sa_core::timer::TIME_MS.get());
     }
 }

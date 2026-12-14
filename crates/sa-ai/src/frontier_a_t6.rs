@@ -60,6 +60,9 @@ use crate::globals::ROUTE_SLOW_DOWN;
 use crate::globals::ROUTE_HEIGHT_CHANGE;
 use sa_pop::globals::WANDER_ARG;
 use sa_core::rdata::FIFTY_AT_86FD04;
+use sa_world::views::Vehicle;
+use crate::views::PedGroup;
+use crate::views::TaskComplexFollowPatrolRoute;
 
 orig! {
     /// `CTaskComplexGoToPointAnyMeans::CreateSubTask(int32 type, CPed*)` (0x6705D0, `ret 8`)
@@ -220,12 +223,13 @@ pub fn patrol_route_reverse(route: GPtr<u8>) {
 #[hook(addr = 0x670A70, conv = thiscall, name = "FUN_00670a70", expect = "56 8B F1 8B 4E 1C 8B 11",
        route = "L2", hazards = "none")]
 pub fn follow_patrol_route_next_type(this: GPtr<u8>) -> i32 {
-    let route = rd::<GPtr<u8>>(this, 0x1C);
+    let task_complex_follow_patrol_route = TaskComplexFollowPatrolRoute::from(this);
+    let route = task_complex_follow_patrol_route.route().read();
     let n = rd::<i32>(route, 0);
     if n == 0 {
         return 0x516;
     }
-    let cur = rd::<i16>(this, 0x12) as i32;
+    let cur = task_complex_follow_patrol_route.current_point().read() as i32;
     if cur + 1 < n {
         return 0x384;
     }
@@ -235,9 +239,9 @@ pub fn follow_patrol_route_next_type(this: GPtr<u8>) -> i32 {
     if cur != n {
         return 0xC8;
     }
-    let mode = rd::<i16>(this, 0xC) as i32;
-    let laps = rd::<u16>(this, 0xE).wrapping_add(1);
-    wr::<u16>(this, 0xE, laps);
+    let mode = task_complex_follow_patrol_route.route_mode().read() as i32;
+    let laps = (task_complex_follow_patrol_route.laps_done().read() as u16).wrapping_add(1);
+    task_complex_follow_patrol_route.laps_done().write(laps as i16);
     match mode {
         0 => return 0x516,
         1 if laps != 1 => return 0x516,
@@ -245,7 +249,7 @@ pub fn follow_patrol_route_next_type(this: GPtr<u8>) -> i32 {
         3 => {}
         _ => return 0xC8,
     }
-    wr::<u16>(this, 0x12, 0);
+    task_complex_follow_patrol_route.current_point().write(0);
     follow_patrol_route_next_type_o(this)
 }
 
@@ -263,6 +267,7 @@ pub fn follow_patrol_route_next_type(this: GPtr<u8>) -> i32 {
        route = "L2", hazards = "heap-writes",
        note = "SEH frame not modelled")]
 pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> {
+    let task_complex_follow_patrol_route = TaskComplexFollowPatrolRoute::from(this);
     let ms = |t: GPtr<u8>| rd::<i16>(t, 0x10) as i32 as u32;
     let cur = |t: GPtr<u8>| rd::<i16>(t, 0x12) as i32;
     match ty {
@@ -271,11 +276,11 @@ pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> 
             if m.is_null() {
                 return GPtr::NULL;
             }
-            let pos = route_pos(rd::<GPtr<u8>>(this, 0x1C), cur(this));
-            go_to_point_ctor(m, ms(this), pos, rd::<u32>(this, 0x14), 0, 0)
+            let pos = route_pos(task_complex_follow_patrol_route.route().read(), cur(this));
+            go_to_point_ctor(m, ms(this), pos, task_complex_follow_patrol_route.target_radius().bits().read(), 0, 0)
         }
         0x191 => {
-            let name = route_name(rd::<GPtr<u8>>(this, 0x1C), cur(this));
+            let name = route_name(task_complex_follow_patrol_route.route().read(), cur(this));
             let m = task_new(0x64);
             if m.is_null() {
                 return GPtr::NULL;
@@ -292,28 +297,28 @@ pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> 
             m
         }
         0x387 => {
-            let mode = rd::<i16>(this, 0xC) as i32;
-            let mut msr = rd::<u32>(this, 0x18);
-            if mode == 2 || mode == 3 || (mode == 1 && rd::<i16>(this, 0xE) == 0) {
+            let mode = task_complex_follow_patrol_route.route_mode().read() as i32;
+            let mut msr = task_complex_follow_patrol_route.slow_down_distance().bits().read();
+            if mode == 2 || mode == 3 || (mode == 1 && task_complex_follow_patrol_route.laps_done().read() == 0) {
                 msr = 0;
             }
             let m = task_new(0x28);
             if m.is_null() {
                 return GPtr::NULL;
             }
-            let pos = route_pos(rd::<GPtr<u8>>(this, 0x1C), cur(this));
-            go_to_point_and_stand_still_ctor(m, ms(this), pos.cast(), f32::from_bits(rd::<u32>(this, 0x14)),
+            let pos = route_pos(task_complex_follow_patrol_route.route().read(), cur(this));
+            go_to_point_and_stand_still_ctor(m, ms(this), pos.cast(), f32::from_bits(task_complex_follow_patrol_route.target_radius().bits().read()),
                                              f32::from_bits(msr), 0, 0)
         }
         0x38A => {
-            let route = rd::<GPtr<u8>>(this, 0x1C);
+            let route = task_complex_follow_patrol_route.route().read();
             let n = rd::<i32>(route, 0);
             if n == 0 {
                 return GPtr::NULL;
             }
-            let c = rd::<u16>(this, 0x12);
+            let c = task_complex_follow_patrol_route.current_point().read() as u16;
             if c as i16 as i32 == n {
-                wr::<u16>(this, 0x12, c.wrapping_sub(1));
+                task_complex_follow_patrol_route.current_point().write((c.wrapping_sub(1)) as i16);
             }
             let p = route_pos(route, cur(this));
             let mut v = [rd::<u32>(p, 0), rd::<u32>(p, 4), rd::<u32>(p, 8)];
@@ -336,17 +341,18 @@ pub fn follow_patrol_route_create_sub_task(this: GPtr<u8>, ty: i32) -> GPtr<u8> 
 #[hook(addr = 0x670D80, conv = thiscall, name = "vt_870114::CreateNextSubTask", expect = "53 8B D9 8B 4B 08 8B 01",
        route = "L2", hazards = "heap-writes")]
 pub fn follow_patrol_route_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
-    if task_get_type(rd::<GPtr<u8>>(this, 8)) != 0x38A {
-        if task_get_type(rd::<GPtr<u8>>(this, 8)) == 0xC8 {
+    let task_complex_follow_patrol_route = TaskComplexFollowPatrolRoute::from(this);
+    if task_get_type(GPtr::<u8>::from(task_complex_follow_patrol_route.sub_task().read())) != 0x38A {
+        if task_get_type(GPtr::<u8>::from(task_complex_follow_patrol_route.sub_task().read())) == 0xC8 {
             return follow_patrol_route_create_sub_task_o(this, 0x516);
         }
-        if task_get_type(rd::<GPtr<u8>>(this, 8)) != 0x191 {
-            let name = route_name(rd::<GPtr<u8>>(this, 0x1C), rd::<i16>(this, 0x12) as i32);
+        if task_get_type(GPtr::<u8>::from(task_complex_follow_patrol_route.sub_task().read())) != 0x191 {
+            let name = route_name(task_complex_follow_patrol_route.route().read(), task_complex_follow_patrol_route.current_point().read() as i32);
             if name.read() != g::<u8>(0x858B54).read() {
                 return follow_patrol_route_create_sub_task_o(this, 0x191);
             }
         }
-        wr::<u16>(this, 0x12, rd::<u16>(this, 0x12).wrapping_add(1));
+        task_complex_follow_patrol_route.current_point().write(((task_complex_follow_patrol_route.current_point().read() as u16).wrapping_add(1)) as i16);
     }
     let ty = follow_patrol_route_next_type_o(this);
     follow_patrol_route_create_sub_task_o(this, ty)
@@ -442,11 +448,11 @@ impl TaskComplexFallToDeath {
 pub fn should_load_sunbathe_anims() -> u8 {
     let i = PLAYER_IN_FOCUS.get() as u32;
     let ped = g::<GPtr<u8>>(0xB7CD98 + (i * 0x190) as usize).read();
-    let veh = rd::<GPtr<u8>>(ped, 0x58C);
-    if rd::<u32>(ped, 0x46C) & 0x100 == 0 || veh.is_null() {
+    let veh = GPtr::<u8>::from(Ped::from(ped).vehicle().read());
+    if Ped::from(ped).ped_flags().read().bits() & 0x100 == 0 || veh.is_null() {
         return 1;
     }
-    let (vx, vy, vz) = (x(rd::<f32>(veh, 0x44)), x(rd::<f32>(veh, 0x48)), x(rd::<f32>(veh, 0x4C)));
+    let (vx, vy, vz) = (x(Vehicle::from(veh).move_speed().x().read()), x(Vehicle::from(veh).move_speed().y().read()), x(Vehicle::from(veh).move_speed().z().read()));
     let sq = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz));
     if le_or_nan(sq, x(ZERO_POINT_040000003.get())) {
         1
@@ -756,6 +762,7 @@ impl PedGroupDefaultTaskAllocatorFollowAnyMeans {
            route = "L2", hazards = "heap-writes",
            note = "rand() through rand_at (0x5F6C12); SEH frame not modelled")]
     pub fn allocate_default_tasks(self, group: GPtr<u8>, ped: GPtr<u8>) {
+        let ped_group = PedGroup::from(group);
         for k in 0..7usize {
             let slot = group.byte_add(0x21C + k as isize * 0x14);
             let m = rd::<GPtr<u8>>(slot, 0);
@@ -770,13 +777,13 @@ impl PedGroupDefaultTaskAllocatorFollowAnyMeans {
                 GPtr::from_addr(follow_leader_any_means_ctor(
                     mem.addr() as u32,
                     group.addr() as u32,
-                    rd::<u32>(group, 0x28),
+                    ped_group.group_membership().members().at(7).bits().read(),
                     GPtr::<u32>::from_raw(off.as_mut_ptr()).addr() as u32,
                 ) as usize)
             };
             wr::<GPtr<u8>>(slot, 4, t);
         }
-        let m = rd::<GPtr<u8>>(group, 0x2A8);
+        let m = GPtr::<u8>::from(ped_group.group_intelligence().default_ped_task_pairs().at(7).ped().read());
         if m.is_null() || (!ped.is_null() && m != ped) {
             return;
         }
@@ -789,7 +796,7 @@ impl PedGroupDefaultTaskAllocatorFollowAnyMeans {
             let dir = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::EIGHT.get()));
             wander_gang_ctor(mem, 4, dir, 5000, 1, f)
         };
-        wr::<GPtr<u8>>(group, 0x2AC, t);
+        ped_group.group_intelligence().default_ped_task_pairs().at(7).task().set_raw(t);
     }
 }
 

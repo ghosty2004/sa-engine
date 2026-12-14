@@ -121,6 +121,7 @@ use crate::views::TaskSimpleSitIdle;
 use crate::views::TaskSimpleSay;
 use crate::views::TaskSimpleChat;
 use crate::views::TaskComplexWanderProstitute;
+use crate::views::PedGroup;
 orig! {
     // ---- virtual slots (CTask / CTaskComplex vtable layout) ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -378,14 +379,15 @@ impl TaskSimpleAchieveHeading {
 /// 0, bytes +0x10/+0x11 = 0, +0x18 = a1, +0x14 = a0.
 #[hook(addr = 0x690C70, conv = thiscall, name = "CTaskSimpleFacial", expect = "56 8B F1 E8 18 97 F8 FF")]
 pub fn simple_facial_ctor(this: GPtr<u8>, a0: u32, a1: u32) -> GPtr<u8> {
+    let task_simple_facial = TaskSimpleFacial::from(this);
     task_simple_ctor(this);
-    wr::<u32>(this, 0, 0x870AB8);
-    wr::<u32>(this, 8, 0);
-    wr::<u32>(this, 0xC, 0);
-    wr::<u8>(this, 0x10, 0);
-    wr::<u8>(this, 0x11, 0);
-    wr::<u32>(this, 0x18, a1);
-    wr::<u32>(this, 0x14, a0);
+    task_simple_facial.vtable().write(0x870AB8);
+    task_simple_facial.timer().start_time().write(0);
+    task_simple_facial.timer().interval().write(0);
+    task_simple_facial.timer().started().write_raw(0);
+    task_simple_facial.timer().stopped().write_raw(0);
+    task_simple_facial.duration().write(a1 as i32);
+    task_simple_facial.type_().write(a0 as i32);
     this
 }
 
@@ -1588,7 +1590,7 @@ impl TaskSimpleRunNamedAnim {
         self.anim().write(a.into());
         if b & 0x20 != 0 {
             anim_set_finish_callback(a, 0x61AAA0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
-        } else if rd::<u8>(self.ptr(), 0x5C) & 8 != 0 || b & 0x10 != 0 {
+        } else if self.anim_flags().ptr().cast::<u8>().read() & 8 != 0 || b & 0x10 != 0 {
             anim_set_finish_callback(a, 0x61A8A0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
         } else {
             anim_set_delete_callback(a, 0x61A8A0, GPtr::<u8>::addr(GPtr::from_addr((self.ptr().addr() as u32) as usize)) as u32);
@@ -1930,7 +1932,7 @@ impl TaskSimpleRunNamedAnim {
             }
         }
         if self.timer().started().read_raw() != 0 && task_timer_is_out_of_time(self.ptr().byte_add(0x44)) != 0 {
-            if rd::<u8>(self.ptr(), 0x5C) & 8 == 0 {
+            if self.anim_flags().ptr().cast::<u8>().read() & 8 == 0 {
                 let a = self.anim().get();
                 if !a.is_null() {
                     anim_set_finish_callback(a.into(), 0x4D1390, GPtr::<u8>::addr(GPtr::NULL) as u32);
@@ -1995,6 +1997,7 @@ impl TaskSimpleCarDrive {
 /// `*group = vehicle anim group.GetGroup(*anim)`.
 #[hook(addr = 0x647330, conv = thiscall, name = "CTaskSimpleCarGetOut::ComputeAnimID_ToHook", expect = "83 EC 30 56 8B F1")]
 pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u8>) {
+    let ped_group = PedGroup::from(group);
     let task_simple_car_get_out = TaskSimpleCarGetOut::from(this);
     let veh = GPtr::<u8>::from(task_simple_car_get_out.veh().read());
     if Vehicle::from(veh).kind().raw().read() as u32 == 0 {
@@ -2021,7 +2024,7 @@ pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u
             2 | 3 => wr::<u32>(anim, 0, 0x6C),
             _ => {}
         }
-        wr::<u32>(group, 0, 0);
+        ped_group.ped().clear();
         return;
     }
     match (task_simple_car_get_out.door().read() as i32).wrapping_sub(8) {
@@ -2035,7 +2038,7 @@ pub fn car_get_out_compute_anim_id(this: GPtr<u8>, group: GPtr<u8>, anim: GPtr<u
     let v = task_simple_car_get_out.veh().get();
     let grp = u32::from(rd::<u8>(v.handling_data().read(), 0xDE));
     let r = vehicle_anim_group_get_group(GPtr::from_addr((grp * 0x94).wrapping_add(0xC1CDC0) as usize), a as i32) as u32;
-    wr::<u32>(group, 0, r);
+    ped_group.ped().bits().write(r);
 }
 
 #[hook]

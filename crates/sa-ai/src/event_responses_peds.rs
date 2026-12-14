@@ -28,6 +28,7 @@ use crate::globals::FLEE_ENT_B;
 use crate::globals::FLEE_ENT_C;
 use crate::globals::FLEE_TIME;
 use sa_pop::globals::FLEE_PERIOD;
+use crate::views::PedIntelligence;
 orig! {
     /// `CEvent::GetSourceEntity` (vtable +0x28)
     fn v_event_source(e: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x28 => unported;
@@ -173,9 +174,9 @@ impl EventHandler {
             return;
         }
         let intel = rd::<GPtr<u8>>(src, 0x47C);
-        let mut cur = rd::<GPtr<u8>>(intel, 0x40);
+        let mut cur = GPtr::<u8>::from(PedIntelligence::from(intel).event_handler().history().current_temp_event().read());
         if cur.is_null() {
-            cur = rd::<GPtr<u8>>(intel, 0x3C);
+            cur = GPtr::<u8>::from(PedIntelligence::from(intel).event_handler().history().current_non_temp_event().read());
             if cur.is_null() {
                 return;
             }

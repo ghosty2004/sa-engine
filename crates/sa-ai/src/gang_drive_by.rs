@@ -47,6 +47,7 @@ use sa_world::views::WeaponInfo;
 use sa_world::views::Vehicle;
 use sa_anim::views::AnimFlags;
 use sa_world::views::PedFlags4;
+use sa_anim::views::PedIkFlags;
 orig! {
     /// the player's anim choice (0x621960, `ret 4`)
     fn drive_by_player_choose(t: GPtr<u8>, ped: GPtr<u8>) = thiscall 0x621960 => gang_drive_by_player_choose_anim;
@@ -610,16 +611,17 @@ fn dot_axis(a: [f32; 3], m: GPtr<u8>, off: isize, zfirst: bool) -> X87 {
        route = "L2", hazards = "heap-writes",
        note = "the original keeps the aim range in its ped argument slot; a no-CD island at 0x628234 reads +0x528")]
 pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
     let wi = task_simple_gang_drive_by.weapon_info().get();
     let mut m = [wi.fire_offset().x().read(), wi.fire_offset().y().read(), wi.fire_offset().z().read()];
-    let hier = get_anim_hierarchy_from_skin_clump(rd::<GPtr<u8>>(ped, 0x18));
-    let idx = rp_hanim_id_get_index(hier, rd::<u32>(rd::<GPtr<u8>>(ped, 0x4A0), 0x14));
+    let hier = get_anim_hierarchy_from_skin_clump(ped_view.rw_object().read());
+    let idx = rp_hanim_id_get_index(hier, ped_view.bones().at(6).get().bone_tag().read());
     let mats = rp_hanim_hierarchy_get_matrix_array(hier);
     let mp = vec3f_ptr(&mut m);
     rw_v3d_transform_points(mp.cast(), mp.cast(), 1, mats.byte_add((idx << 6) as isize));
-    let veh = rd::<GPtr<u8>>(ped, 0x58C);
-    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + rd::<i16>(veh, 0x22) as isize as usize * 4).read();
+    let veh = GPtr::<u8>::from(ped_view.vehicle().read());
+    let mi = g::<GPtr<u8>>(MODEL_INFO_PTRS + Vehicle::from(veh).model_index().read() as i16 as isize as usize * 4).read();
     let bounds = rd::<GPtr<u8>>(mi, 0x14);
     let vp = entity_pos(veh);
     let r = [
@@ -647,7 +649,7 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
             x(t[1]).fsub_m(m[1]).to_f32(),
             x(t[2]).fsub_m(m[2]).to_f32(),
         ];
-        wr::<u32>(rd::<GPtr<u8>>(ped, 0x480), 0x2C, 0);
+        wr::<u32>(ped_view.player_data().read(), 0x2C, 0);
     } else {
         let target = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
         let w = if !target.is_null() {
@@ -667,7 +669,7 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
     let anim = GPtr::<u8>::from(task_simple_gang_drive_by.anim_assoc().read());
     let id = if anim.is_null() { None } else { Some(AnimBlendAssociation::from(anim).anim_id().read() as u16) };
     let fake = task_simple_gang_drive_by.fake_shoot_dirn().read();
-    let vm = rd::<GPtr<u8>>(veh, 0x14);
+    let vm = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
     let mut start = m;
     // the side planes: the plane offset k stays on the x87 stack, the point is t*k + muzzle
     let side = move |sign_neg: bool, bound: isize, out: bool| -> Option<[f32; 3]> {
@@ -720,7 +722,7 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
     if let Some(p) = p {
         start = p;
     }
-    wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) | 1);
+    ped_view.ped_ik().flags().update(|f| f | PedIkFlags::GUN_REACHED_TARGET);
     let target = GPtr::<u8>::from(task_simple_gang_drive_by.target_entity().read());
     let weapon = current_weapon(ped);
     let mp = vec3f_ptr(&mut m);
@@ -746,8 +748,9 @@ pub fn gang_drive_by_fire(this: GPtr<u8>, ped: GPtr<u8>) {
        route = "L2", hazards = "x87-transcendental,heap-writes,uninit-locals",
        note = "FPATAN / FSIN / FCOS, _CIasin; the flag argument's upper bytes are an uninitialised local in the original")]
 pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
+    let ped_view = Ped::from(ped);
     let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
-    wr::<u32>(ped, 0x528, rd::<u32>(ped, 0x528) & 0xFFFF_FFFB);
+    ped_view.ped_ik().flags().update(|f| f - PedIkFlags::USE_ARM);
     let mut v = [0f32; 3];
     if ped_is_player(ped) != 0 {
         let Some(range) = player_aim_range(ped) else {
@@ -794,8 +797,8 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
     bp[1] = rd::<f32>(pp, 4);
     let mut yaw = general_get_radian_angle_between_points(v[0], v[1], bp[0], bp[1]).to_f32();
     let mut pitch = 0f32;
-    let veh = rd::<GPtr<u8>>(ped, 0x58C);
-    if !veh.is_null() && rd::<u32>(veh, 0x590) == 9 {
+    let veh = GPtr::<u8>::from(ped_view.vehicle().read());
+    if !veh.is_null() && Vehicle::from(veh).kind().raw().read() as u32 == 9 {
         let a = x(bp[0]).fsub_m(v[0]);
         let b = x(bp[1]).fsub_m(v[1]);
         let s = b.fmul(b).fadd(a.fmul(a)).fsqrt().to_f32();
@@ -807,7 +810,7 @@ pub fn gang_drive_by_point_gun(this: GPtr<u8>, ped: GPtr<u8>) {
             .fadd(p)
             .to_f32();
         let c = x(yaw).fsub(placeable_heading(veh)).fcos().to_f32();
-        let fz = rd::<f32>(rd::<GPtr<u8>>(veh, 0x14), 0x18);
+        let fz = rd::<f32>(GPtr::<u8>::from(Vehicle::from(veh).matrix().read()), 0x18);
         let clamped = if !x(-1.0).fcom(x(fz)).test_any(0x41) {
             -1.0
         } else if !x(1.0).fcom(x(fz)).test_parity(5) {

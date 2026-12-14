@@ -369,7 +369,8 @@ impl TaskSimpleGangDriveBy {
 #[hook(addr = 0x627B20, conv = thiscall, name = "FUN_00627b20", expect = "8B 15 34 EA B4 00",
        route = "L2", hazards = "heap-writes,ax-al-return")]
 pub fn gang_drive_by_start_anim(this: GPtr<u8>, ped: Ped) -> u8 {
-    let grp = rd::<u32>(this, 0x28);
+    let task_simple_gang_drive_by = TaskSimpleGangDriveBy::from(this);
+    let grp = task_simple_gang_drive_by.required_anim_group().read() as u32;
     let mut blk = g::<GPtr<u8>>(ANIM_ASSOC_GROUPS.ptr().cast::<u32>().read() as usize + grp as usize * 0x14).read();
     if blk.is_null() {
         blk = get_animation_block(anim_get_anim_block_name(grp));
@@ -379,53 +380,53 @@ pub fn gang_drive_by_start_anim(this: GPtr<u8>, ped: Ped) -> u8 {
         streaming_request_model(idx + 0x63E7, 8);
         return 0;
     }
-    if rd::<u8>(this, 9) == 0 {
+    if task_simple_gang_drive_by.anims_referenced().read_raw() == 0 {
         anim_add_block_ref(idx);
-        wr::<u8>(this, 9, 1);
+        task_simple_gang_drive_by.anims_referenced().write_raw(1);
     }
-    let id = rd::<i32>(this, 0x24);
-    if id == 0xBF && rd::<u32>(this, 0x2C) == 0 {
+    let id = task_simple_gang_drive_by.required_anim_id().read();
+    if id == 0xBF && !task_simple_gang_drive_by.anim_assoc().is_some() {
         return 0;
     }
-    let cur = rd::<GPtr<u8>>(this, 0x2C);
+    let cur = GPtr::<u8>::from(task_simple_gang_drive_by.anim_assoc().read());
     let start = if cur.is_null() {
-        rd::<i16>(this, 0x16) <= 0 && rd::<u8>(this, 0xC) != 0
+        task_simple_gang_drive_by.attack_timer().read() <= 0 && task_simple_gang_drive_by.in_weapon_range().read_raw() != 0
     } else {
-        i32::from(rd::<i16>(cur, 0x2C)) != id && matches!(rd::<u8>(this, 0xF), 1..=3) && rd::<i8>(this, 0x10) < 4
+        i32::from(AnimBlendAssociation::from(cur).anim_id().read()) != id && matches!(task_simple_gang_drive_by.next_command().read() as u8, 1..=3) && task_simple_gang_drive_by.last_command().read() < 4
     };
     if start {
         let mut replaced = false;
         if !cur.is_null() {
             anim_set_delete_callback(cur, 0x4D1390, 0);
-            let a = rd::<GPtr<u8>>(this, 0x2C);
-            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
+            let a = task_simple_gang_drive_by.anim_assoc().get();
+            a.flags().byte_remove(AnimFlags::IS_PLAYING);
             replaced = true;
         }
-        let n = anim_blend_animation(ped.rw_object().read(), rd::<u32>(this, 0x28), rd::<u32>(this, 0x24), 4.0);
-        wr::<GPtr<u8>>(this, 0x2C, n);
+        let n = anim_blend_animation(ped.rw_object().read(), task_simple_gang_drive_by.required_anim_group().read() as u32, task_simple_gang_drive_by.required_anim_id().read() as u32, 4.0);
+        task_simple_gang_drive_by.anim_assoc().set_raw(n);
         anim_set_delete_callback(n, 0x621BE0, this.addr() as u32);
-        if rd::<u8>(this, 0xF) == 3 && rd::<i8>(this, 0x11) <= 1 {
-            let hi = i32::from(rd::<i16>(rd::<GPtr<u8>>(this, 0x30), 0x20));
-            wr::<u8>(this, 0x11, general_random_int_in_range(2, hi) as u8);
+        if task_simple_gang_drive_by.next_command().read() as u8 == 3 && task_simple_gang_drive_by.burst_shots().read() <= 1 {
+            let hi = i32::from(task_simple_gang_drive_by.weapon_info().get().ammo_clip().read() as i16);
+            task_simple_gang_drive_by.burst_shots().write((general_random_int_in_range(2, hi) as u8) as i8);
         }
         if replaced {
-            assoc_set_current_time(rd::<GPtr<u8>>(this, 0x2C), g::<f32>(0x8D2E7C).read());
-            let a = rd::<GPtr<u8>>(this, 0x2C);
-            wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
-            wr::<u8>(this, 0x10, 1);
-            wr::<u8>(this, 0xF, 0);
+            assoc_set_current_time(GPtr::<u8>::from(task_simple_gang_drive_by.anim_assoc().read()), g::<f32>(0x8D2E7C).read());
+            let a = task_simple_gang_drive_by.anim_assoc().get();
+            a.flags().byte_remove(AnimFlags::IS_PLAYING);
+            task_simple_gang_drive_by.last_command().write(1);
+            task_simple_gang_drive_by.next_command().write(0);
             if ped_is_player(ped.ptr()) == 0 {
-                wr::<u16>(this, 0x16, 100);
+                task_simple_gang_drive_by.attack_timer().write(0x64);
             }
         } else {
-            wr::<u8>(this, 0x10, rd::<u8>(this, 0xF));
-            wr::<u8>(this, 0xF, 0);
+            task_simple_gang_drive_by.last_command().write((task_simple_gang_drive_by.next_command().read() as u8) as i8);
+            task_simple_gang_drive_by.next_command().write(0);
         }
     }
-    let a = rd::<GPtr<u8>>(this, 0x2C);
+    let a = GPtr::<u8>::from(task_simple_gang_drive_by.anim_assoc().read());
     if a.is_null()
-        || le_or_nan(x(rd::<f32>(a, 0x18)), x(rdata::NINE_TENTHS.get()))
-        || fcom_c0(x(rd::<f32>(a, 0x1C)), x(0.0))
+        || le_or_nan(x(AnimBlendAssociation::from(a).blend_amount().read()), x(rdata::NINE_TENTHS.get()))
+        || fcom_c0(x(AnimBlendAssociation::from(a).blend_delta().read()), x(0.0))
     {
         return 0;
     }

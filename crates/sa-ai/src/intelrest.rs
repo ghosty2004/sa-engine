@@ -1023,14 +1023,14 @@ pub fn scripted_task_record_process_port() {
             wr::<u32>(r, 0x10, 1);
             continue;
         }
-        let mut a = rd::<u32>(intel, 4);
+        let mut a = PedIntelligence::from(intel).task_manager().primary_tasks().at(0).bits().read();
         if a == 0 {
-            a = rd::<u32>(intel, 8);
+            a = PedIntelligence::from(intel).task_manager().primary_tasks().at(1).bits().read();
             if a == 0 {
-                a = rd::<u32>(intel, 0xC);
+                a = PedIntelligence::from(intel).task_manager().primary_tasks().at(2).bits().read();
             }
         }
-        if a == task || rd::<u32>(intel, 0x10) == task || rd::<u32>(intel, 0x14) == task {
+        if a == task || PedIntelligence::from(intel).task_manager().primary_tasks().at(3).bits().read() == task || PedIntelligence::from(intel).task_manager().primary_tasks().at(4).bits().read() == task {
             wr::<u32>(r, 0x10, 2);
             continue;
         }

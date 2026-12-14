@@ -55,6 +55,8 @@ use sa_core::rdata::HALF_AT_86FC78;
 use crate::globals::K_ROUTE_RADIUS;
 use sa_core::timer::FRAME_COUNTER;
 use crate::views::TaskSimpleRunTimedAnim;
+use crate::views::TaskComplexWander;
+use crate::views::Event;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -124,7 +126,8 @@ pub fn compute_entity_hit_side_2(p: GPtr<u8>, normals: GPtr<u8>, d: GPtr<u8>) ->
 #[hook(addr = 0x669D20, conv = thiscall, name = "thunk_FUN_0040387c", expect = "90 E9 56 9B D9 FF",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn task_complex_wander_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86FE84);
+    let task_complex_wander = TaskComplexWander::from(this);
+    task_complex_wander.vtable().write(0x86FE84);
     task_complex_dtor(this);
 }
 
@@ -432,7 +435,7 @@ pub fn run_timed_anim_ctor2(this: GPtr<u8>, group: u32, anim: u32, delta: u32, o
     task_simple_run_timed_anim.timer().interval().write(0);
     task_simple_run_timed_anim.timer().started().write_raw(0);
     task_simple_run_timed_anim.timer().stopped().write_raw(0);
-    wr::<u16>(this, 0x30, ty as u16);
+    task_simple_run_timed_anim.task_id().ptr().cast::<u16>().write(ty as u16);
     this
 }
 
@@ -463,12 +466,13 @@ pub fn run_timed_anim_start_anim(this: GPtr<u8>, ped: Ped) {
 /// The event destructors of shape `vtbl = V; if (ref) CleanUpOldReference(&ref); vtbl = CEvent` (the SEH frame has
 /// no other effect).
 pub(crate) fn event_dtor_with_ref(this: GPtr<u8>, vt: u32, off: isize) {
-    wr::<u32>(this, 0, vt);
+    let event = Event::from(this);
+    event.vtable().write(vt);
     let e = rd::<GPtr<u8>>(this, off);
     if !e.is_null() {
         entity_clean_up_old_reference(e.into(), this.byte_add(off));
     }
-    wr::<u32>(this, 0, 0x85AB38);
+    event.vtable().write(0x85AB38);
 }
 
 /// `CEventPlayerCommandToGroup::~CEventPlayerCommandToGroup` (0x4B2470): vtable 0x85B800, releases the reference

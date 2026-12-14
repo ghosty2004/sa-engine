@@ -8,6 +8,8 @@ use sa_core::hook;
 use crate::common::*;
 
 use sa_core::bindings::matrix_mul_vec;
+use sa_world::views::Vehicle;
+use crate::views::TaskGoToVehicleAndLean;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -27,8 +29,9 @@ use sa_world::views::Ped;
        route = "L2", hazards = "x87-transcendental,heap-writes", recs = "grove-walk",
        note = "returns the CVector through the hidden pointer (first stack argument)")]
 pub fn go_to_vehicle_and_lean_point(this: GPtr<u8>, out: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let veh = rd::<GPtr<u8>>(this, 0xC);
-    let info = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(rd::<i16>(veh, 0x22))).read();
+    let task_go_to_vehicle_and_lean = TaskGoToVehicleAndLean::from(this);
+    let veh = GPtr::<u8>::from(task_go_to_vehicle_and_lean.vehicle().read());
+    let info = g::<GPtr<u8>>(MODEL_INFO_PTRS).wrapping_index(i32::from(Vehicle::from(veh).model_index().read() as i16)).read();
     let col = rd::<GPtr<u8>>(info, 0x14);
     let min_x = rd::<f32>(col, 0);
     let max_x = rd::<f32>(col, 0xC);
@@ -37,23 +40,23 @@ pub fn go_to_vehicle_and_lean_point(this: GPtr<u8>, out: GPtr<u8>, ped: Ped) -> 
     let dx = x(rd::<f32>(pp, 0)).fsub_m(rd::<f32>(vp, 0));
     let dy = x(rd::<f32>(pp, 4)).fsub_m(rd::<f32>(vp, 4));
     let dz = x(rd::<f32>(pp, 8)).fsub_m(rd::<f32>(vp, 8));
-    let m = rd::<GPtr<u8>>(veh, 0x14);
+    let m = GPtr::<u8>::from(Vehicle::from(veh).matrix().read());
     let (rx, ry, rz) = if !m.is_null() {
         (x(rd::<f32>(m, 0)), x(rd::<f32>(m, 4)), x(rd::<f32>(m, 8)))
     } else {
-        let h = rd::<f32>(veh, 0x10);
+        let h = Vehicle::from(veh).placement().heading().read();
         (x(h).fcos(), x(h).fsin(), x(0.0))
     };
     let side = rz.fmul(dz).fadd(ry.fmul(dy)).fadd(rx.fmul(dx));
     let lx = if side.fcom(x(0.0)).test_any(0x41) {
-        wr::<u8>(this, 0x15, 0);
+        task_go_to_vehicle_and_lean.field_15().write_raw(0);
         x(min_x).fsub_m(0.5)
     } else {
-        wr::<u8>(this, 0x15, 1);
+        task_go_to_vehicle_and_lean.field_15().write_raw(1);
         x(max_x).fadd_m(0.5)
     };
     let mut local = [lx.to_f32(), 0.0f32, 0.0f32];
-    matrix_mul_vec(out.cast::<u8>(), rd::<GPtr<u8>>(veh, 0x14), GPtr::from_raw(&mut local as *mut [f32; 3]).cast());
+    matrix_mul_vec(out.cast::<u8>(), GPtr::<u8>::from(Vehicle::from(veh).matrix().read()), GPtr::from_raw(&mut local as *mut [f32; 3]).cast());
     out
 }
 

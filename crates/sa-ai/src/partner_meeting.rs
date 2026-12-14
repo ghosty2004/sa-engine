@@ -5,7 +5,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{X87, rd, wr, x};
+use crate::common::{X87, wr, x};
 
 use sa_core::bindings::vector_normalise;
 use sa_core::rdata::HALF;
@@ -18,6 +18,7 @@ orig! {
 use sa_world::world::common::entity_pos3 as pos_of;
 use sa_world::views::Ped;
 use sa_core::rdata::THREE_QUARTERS;
+use crate::views::TaskComplexPartner;
 
 /// `sqrt(dx*dx + dy*dy)` of the x87 values `m - p` (`fsub m32`), as the loop computes it.
 fn dist2d(mx: X87, my: X87, px: f32, py: f32) -> X87 {
@@ -39,14 +40,15 @@ fn dist2d(mx: X87, my: X87, px: f32, py: f32) -> X87 {
        expect = "83 EC 50 53 56 8B F1", route = "L2", hazards = "x87-transcendental",
        recs = "grove-walk", note = "FSQRT per pass; the meeting point lives in x87 registers across the passes")]
 pub fn partner_compute_meeting_positions(this: GPtr<u8>, ped: Ped, out_ped: GPtr<u8>, out_partner: GPtr<u8>) {
+    let task_complex_partner = TaskComplexPartner::from(this);
     let p = pos_of(ped.into());
-    let q = pos_of(rd::<GPtr<u8>>(this, 0x38));
+    let q = pos_of(GPtr::<u8>::from(task_complex_partner.partner().read()));
     let mut d = [
         x(q[0]).fsub_m(p[0]).to_f32(),
         x(q[1]).fsub_m(p[1]).to_f32(),
         x(q[2]).fsub_m(p[2]).to_f32(),
     ];
-    let k = x(rd::<f32>(this, 0x3C));
+    let k = x(task_complex_partner.distance_multiplier().read());
     let s1c = x(d[0]).fmul(k).fadd_m(p[0]).to_f32();
     let s44 = x(d[1]).fmul(k).to_f32();
     let s48 = x(d[2]).fmul(k).to_f32();
@@ -61,7 +63,7 @@ pub fn partner_compute_meeting_positions(this: GPtr<u8>, ped: Ped, out_ped: GPtr
         let mut pass = 0;
         loop {
             if pass > 10 {
-                wr::<u8>(this, 0x5C, 1);
+                task_complex_partner.task_completed().write_raw(1);
                 return;
             }
             let mut moved_from_ped = false;

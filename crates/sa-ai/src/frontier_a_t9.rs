@@ -134,11 +134,12 @@ impl TaskSimpleKillPedWithCar {
 #[hook(addr = 0x6563D0, conv = thiscall, name = "FUN_006563d0", expect = "51 56 8B 71 08 6A 00 6A FF",
        route = "L2", hazards = "heap-writes")]
 pub fn kill_ped_with_car_shake_pad(this: GPtr<u8>) {
-    let car = rd::<GPtr<u8>>(this, 8);
+    let task_simple_kill_ped_with_car = TaskSimpleKillPedWithCar::from(this);
+    let car = GPtr::<u8>::from(task_simple_kill_ped_with_car.car().read());
     if find_player_vehicle(-1, 0) != car {
         return;
     }
-    let inv = x(rdata::ONE.get()).fdiv_m(rd::<f32>(car, 0x8C)).to_f32();
+    let inv = x(rdata::ONE.get()).fdiv_m(Vehicle::from(car).mass().read()).to_f32();
     let sum = || magnitude(car.byte_add(0x44)).fmul_m(inv).fmul_m(TWO_HUNDRED_THOUSAND.get()).fadd_m(rdata::EIGHTY.get());
     let cap = rdata::TWO_HUNDRED_FIFTY.get();
     let v = if le_or_nan(sum(), x(cap)) { sum() } else { x(cap) };
@@ -822,42 +823,43 @@ const SIT_IN_CHAIR_FINISH_CB: u32 = 0x675DD0;
        route = "L2", hazards = "heap-writes,ax-al-return,stack-residue",
        note = "the original stores floats and a null info pointer over its own ped argument slot; AL result; the 0x6771B2 island compares the anim id")]
 pub fn interior_sit_in_chair_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
-    let anim = rd::<GPtr<u8>>(this, 0x14);
-    let cur = if anim.is_null() { -1 } else { i32::from(rd::<i16>(anim, 0x2C)) };
+    let task_interior_lie_in_bed = TaskInteriorLieInBed::from(this);
+    let anim = GPtr::<u8>::from(task_interior_lie_in_bed.anim().read());
+    let cur = if anim.is_null() { -1 } else { i32::from(AnimBlendAssociation::from(anim).anim_id().read()) };
     ped_set_move_state(ped.ptr(), 1);
-    if rd::<u8>(this, 0x29) != 0 && clump_get_association(ped.rw_object().read(), 0x158).is_null() {
+    if task_interior_lie_in_bed.last_anim_finished().read_raw() != 0 && clump_get_association(ped.rw_object().read(), 0x158).is_null() {
         return 1;
     }
-    if rd::<u8>(this, 0x2A) != 0 {
+    if task_interior_lie_in_bed.task_aborting().read_raw() != 0 {
         if are_anims_loaded(0) == 0 {
             return 1;
         }
         match cur {
-            0x157 => wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x1C, 0xC100_0000),
+            0x157 => task_interior_lie_in_bed.anim().get().blend_delta().write(-8.0),
             0x159 => {
-                if rd::<u8>(this, 0x28) == 0 {
+                if task_interior_lie_in_bed.update_ped_pos().read_raw() == 0 {
                     interior_blend(this, ped.ptr(), 0x158, 1000.0, SIT_IN_CHAIR_FINISH_CB, true);
-                    wr::<u8>(this, 0x28, 1);
+                    task_interior_lie_in_bed.update_ped_pos().write_raw(1);
                     return 0;
                 }
             }
-            0x158 => wr::<u32>(rd::<GPtr<u8>>(this, 0x14), 0x24, 0x4040_0000),
+            0x158 => task_interior_lie_in_bed.anim().get().speed().write(3.0),
             _ => {}
         }
     }
-    if rd::<GPtr<u8>>(this, 0x14).is_null() {
+    if GPtr::<u8>::from(task_interior_lie_in_bed.anim().read()).is_null() {
         if are_anims_loaded(0) != 0 {
-            let prev = rd::<i32>(this, 0x18);
-            if (prev == -1 && rd::<u8>(this, 0x10) != 0) || prev == 0x157 {
+            let prev = task_interior_lie_in_bed.prev_anim_id().read();
+            if (prev == -1 && task_interior_lie_in_bed.rght_hand_side().read_raw() != 0) || prev == 0x157 {
                 interior_start_timer(this);
                 interior_blend(this, ped.ptr(), 0x159, 1000.0, SIT_IN_CHAIR_FINISH_CB, false);
-                wr::<u8>(this, 0x28, 1);
+                task_interior_lie_in_bed.update_ped_pos().write_raw(1);
             } else if prev == -1 {
                 interior_blend(this, ped.ptr(), 0x157, 4.0, SIT_IN_CHAIR_FINISH_CB, false);
             }
         }
     } else {
-        if rd::<u8>(this, 0x28) != 0 {
+        if task_interior_lie_in_bed.update_ped_pos().read_raw() != 0 {
             let m = ped.matrix().get().ptr();
             let mut p: [f32; 3] = core::array::from_fn(|i| rd::<f32>(entity_pos(ped.ptr()), 4 * i as isize));
             let z = p[2];
@@ -880,22 +882,22 @@ pub fn interior_sit_in_chair_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             }
             p[2] = z;
             placeable_set_posn(ped.ptr(), GPtr::from_raw(p.as_mut_ptr()));
-            wr::<u8>(this, 0x28, 0);
+            task_interior_lie_in_bed.update_ped_pos().write_raw(0);
         }
-        if rd::<u8>(this, 0x24) != 0
+        if task_interior_lie_in_bed.get_out_timer().started().read_raw() != 0
             && task_timer_is_out_of_time(this.byte_add(0x1C)) != 0
-            && rd::<i16>(rd::<GPtr<u8>>(this, 0x14), 0x2C) != 0x158
+            && task_interior_lie_in_bed.anim().get().anim_id().read() != 0x158
         {
             interior_blend(this, ped.ptr(), 0x158, 1000.0, SIT_IN_CHAIR_FINISH_CB, true);
-            wr::<u8>(this, 0x28, 1);
+            task_interior_lie_in_bed.update_ped_pos().write_raw(1);
         }
-        if rd::<i16>(rd::<GPtr<u8>>(this, 0x14), 0x2C) == 0x157 {
+        if task_interior_lie_in_bed.anim().get().anim_id().read() == 0x157 {
             interior_step_to_info(this, ped);
         }
     }
     let ik = G_IK_CHAIN_MAN.ptr().cast();
-    let a = rd::<GPtr<u8>>(this, 0x14);
-    if !a.is_null() && rd::<i16>(a, 0x2C) == 0x159 {
+    let a = GPtr::<u8>::from(task_interior_lie_in_bed.anim().read());
+    if !a.is_null() && AnimBlendAssociation::from(a).anim_id().read() == 0x159 {
         if ik_is_looking(ik, ped.ptr()) != 0 || general_random_int_in_range(0, 1000) <= 0x3D4 {
             return 0;
         }
@@ -927,12 +929,13 @@ pub fn interior_sit_in_chair_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
 #[hook(addr = 0x659410, conv = thiscall, name = "FUN_00659410", expect = "56 8B F1 E8 98 0F FC FF",
        route = "L2", hazards = "heap-writes")]
 pub fn use_swat_rope_ctor(this: GPtr<u8>, rope: u32) -> GPtr<u8> {
+    let task_complex_use_swat_rope = TaskComplexUseSwatRope::from(this);
     crate::bindings::task_complex_ctor(this.addr() as u32);
-    wr::<u32>(this, 0xC, rope);
-    wr::<u32>(this, 0x10, 0);
-    wr::<u32>(this, 0x18, 0);
-    wr::<u32>(this, 0, 0x86F59C);
-    wr::<u8>(this, 0x14, rd::<u8>(this, 0x14) & 0xFE);
+    task_complex_use_swat_rope.rope_id().write(rope);
+    task_complex_use_swat_rope.coor_along_rope().write(0.0);
+    task_complex_use_swat_rope.heli().clear();
+    task_complex_use_swat_rope.vtable().write(0x86F59C);
+    task_complex_use_swat_rope.is_on_heli().write(task_complex_use_swat_rope.is_on_heli().read() & 0xFE);
     this
 }
 

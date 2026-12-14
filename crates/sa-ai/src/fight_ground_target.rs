@@ -19,6 +19,7 @@ use sa_world::bindings::vector_sub;
 use crate::bindings::localisation_kicking_when_down;
 use sa_core::views::Matrix;
 use sa_core::views::Entity;
+use crate::views::TaskSimpleFight;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -74,33 +75,34 @@ fn row_dot(m: GPtr<u8>, row: isize, dx: f32, dy: f32, dz: X87) -> X87 {
        recs = "weapon-combat,grove-walk",
        note = "fpatan; the ped argument slot holds the best target in the player loop")]
 pub fn fight_ground_target(this: GPtr<u8>, ped: Ped) -> u8 {
+    let task_simple_fight = TaskSimpleFight::from(this);
     if localisation_kicking_when_down() == 0 {
         return 0;
     }
     let xr = x(g::<f32>(0xC1_77EC).read()).fadd_m(
-        g::<f32>((0xC1_710Cu32).wrapping_add((i32::from(rd::<i8>(this, 0x24)) - 4).wrapping_mul(0x88) as u32) as usize)
+        g::<f32>((0xC1_710Cu32).wrapping_add((i32::from(task_simple_fight.combo_set().read()) - 4).wrapping_mul(0x88) as u32) as usize)
             .read(),
     );
     let r1 = x(f32::from_bits(K1)).fadd(xr).to_f32();
     let mut r2 = xr.fadd_m(f32::from_bits(K2)).to_f32();
     let mut bone = [0f32; 3];
     let bp: GPtr<u8> = GPtr::from_raw(bone.as_mut_ptr()).cast();
-    let target = rd::<GPtr<u8>>(this, 0x18);
+    let target = GPtr::<u8>::from(task_simple_fight.target_entity().read());
     if !target.is_null() {
-        if rd::<u8>(target, 0x36) & 7 != 3 {
+        if Entity::from(target).info().kind().get() != 3 {
             return u8::from(target == ped.standing_on_entity().get().ptr());
         }
         ped_get_bone_position(target, bp, 3, 0);
-        if ped_is_alive(rd::<GPtr<u8>>(this, 0x18)) as u8 != 0 {
+        if ped_is_alive(GPtr::<u8>::from(task_simple_fight.target_entity().read())) as u8 != 0 {
             let low = x(rd::<f32>(pos(ped.ptr()), 8)).fsub_m(f32::from_bits(K1));
             if low.fcom(x(bone[2])).test_any(0x41) {
-                if rd::<u32>(rd::<GPtr<u8>>(this, 0x18), 0x46C) & 0x0400_0000 == 0 {
+                if rd::<u32>(GPtr::<u8>::from(task_simple_fight.target_entity().read()), 0x46C) & 0x0400_0000 == 0 {
                     return 0;
                 }
                 r2 = x(r2).fsub_m(f32::from_bits(K2)).to_f32();
             }
         }
-        let t = rd::<GPtr<u8>>(this, 0x18);
+        let t = GPtr::<u8>::from(task_simple_fight.target_entity().read());
         let s = tm_get_simplest_active_task(rd::<GPtr<u8>>(t, 0x47C).byte_add(4));
         if !s.is_null() && task_get_type(s) == 0xCF {
             let a = rd::<GPtr<u8>>(s, 0x14);
@@ -111,7 +113,7 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: Ped) -> u8 {
                 }
             }
         }
-        let t = rd::<GPtr<u8>>(this, 0x18);
+        let t = GPtr::<u8>::from(task_simple_fight.target_entity().read());
         let m = placeable_get_matrix(t);
         let (tp, pp) = (pos(t), pos(ped.ptr()));
         let dx = x(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0));
@@ -124,7 +126,7 @@ pub fn fight_ground_target(this: GPtr<u8>, ped: Ped) -> u8 {
         if f.fabs().fcom(x(r2)).test_parity(0x05) {
             return 0;
         }
-        let t = rd::<GPtr<u8>>(this, 0x18);
+        let t = GPtr::<u8>::from(task_simple_fight.target_entity().read());
         let m = placeable_get_matrix(t);
         let mut d = [0f32; 3];
         let out = vector_sub(GPtr::from_raw(d.as_mut_ptr()).cast(), pos(t), pos(ped.ptr()));

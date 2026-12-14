@@ -91,7 +91,7 @@ impl TaskComplexFollowNodeRoute {
         }
         self.node_route().write(nr);
         self.curr_node().area_id().write(0xFFFF);
-        wr::<u32>(self.ptr(), 0x28, FORBIDDEN_NONE.get());
+        self.start_node().ptr().cast::<u32>().write(FORBIDDEN_NONE.get());
         self.into()
     }
 }

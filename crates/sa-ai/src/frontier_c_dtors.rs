@@ -24,6 +24,10 @@ use crate::views::{TaskComplexGoPickUpEntity, TaskComplexUseMobilePhone, TaskSim
 use sa_core::view::View;
 use crate::views::{TaskComplexOpenDriverDoor, TaskComplexWanderMedic, TaskSimpleWaitUntilLeaderAreaCodesMatch};
 use crate::views::TaskComplexBeCop;
+use crate::views::TaskSimpleFall;
+use crate::views::TaskSimpleDuck;
+use crate::views::TaskComplexSeekEntity;
+use crate::views::TaskComplexFollowPatrolRoute;
 
 orig! {
     /// `CTaskSimpleDie::~CTaskSimpleDie` (0x62FB40, the complete-object destructor)
@@ -273,9 +277,10 @@ pub fn avoid_entity_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x66CBB0, conv = thiscall, name = "FUN_0066cbb0", expect = "6A FF 68 13 53 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn seek_entity_87004c_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x87004C);
+    let task_complex_seek_entity = TaskComplexSeekEntity::from(this);
+    task_complex_seek_entity.vtable().write(0x87004C);
     clean_ref(this, 0xC);
-    wr::<u32>(this, 0x40, 0x859DC4);
+    task_complex_seek_entity.entity_seek_pos_calculator().vtable().write(0x859DC4);
     task_complex_dtor(this);
 }
 
@@ -285,8 +290,9 @@ pub fn seek_entity_87004c_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x6709F0, conv = thiscall, name = "CTaskComplexFollowPatrolRoute::Destructor", expect = "6A FF 68 78 56 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn follow_patrol_route_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870114);
-    let r = rd::<GPtr<u8>>(this, 0x1C);
+    let task_complex_follow_patrol_route = TaskComplexFollowPatrolRoute::from(this);
+    task_complex_follow_patrol_route.vtable().write(0x870114);
+    let r = task_complex_follow_patrol_route.route().read();
     if !r.is_null() {
         eh_vector_dtor(r.byte_add(4), 0x28, 8, 0x46A380);
         patrol_route_delete(r);
@@ -311,7 +317,8 @@ pub fn interior_sit_on_chair_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x678A90, conv = thiscall, name = "CTaskComplexFallAndStayDown::Destructor", expect = "C7 01 80 04 87 00",
        route = "L2", hazards = "heap-writes")]
 pub fn fall_and_stay_down_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870480);
+    let task_simple_fall = TaskSimpleFall::from(this);
+    task_simple_fall.vtable().write(0x870480);
     task_complex_dtor(this);
 }
 
@@ -338,7 +345,8 @@ impl TaskComplexGoPickUpEntity {
 #[hook(addr = 0x6926F0, conv = thiscall, name = "CTaskSimpleDuckWhileShotsWhizzing::Destructor", expect = "C7 01 EC 0B 87 00",
        route = "L2", hazards = "heap-writes")]
 pub fn duck_while_shots_whizzing_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x870BEC);
+    let task_simple_duck = TaskSimpleDuck::from(this);
+    task_simple_duck.vtable().write(0x870BEC);
     duck_dtor_orig(this);
 }
 

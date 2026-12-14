@@ -32,6 +32,7 @@ use crate::views::{TaskComplexJump, TaskSimpleClimb, TaskSimpleJump};
 use sa_world::views::{Ped, PedFlags};
 use sa_core::view::View;
 use crate::globals::CLIMB_MIN_FOR_STRETCH_GRAB;
+use crate::views::TaskComplex;
 
 #[hook]
 impl TaskComplexJump {
@@ -161,7 +162,8 @@ impl TaskSimpleClimb {
        expect = "C7 01 70 05 87 00 E9",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn jump_task_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x87_0570);
+    let task_complex = TaskComplex::from(this);
+    task_complex.vtable().write(0x87_0570);
     task_complex_dtor(this);
 }
 

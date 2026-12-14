@@ -38,6 +38,7 @@ use sa_core::rdata::TWO_FIFTHS;
 use sa_core::rdata::EIGHT;
 use sa_core::rdata::FORTY_TWO_POINT_5;
 use sa_pop::globals::WANDER_ARG;
+use sa_world::views::Ped;
 
 /// `TheCamera` (0xB6F028), `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8), `CPedGroups::ms_groups` (0xC09920, 0x2D4 each),
 /// the random group task allocator (0xC09918)
@@ -154,9 +155,9 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
         placed[count] = ped;
         count += 1;
         let a = X87::from_f64_exact(general_get_radian_angle_between_points(ox, oy, p[0], p[1]).to_f64()).to_f32();
-        wr::<f32>(ped, 0x558, a);
-        wr::<f32>(ped, 0x55C, a);
-        visibility_set_clump_alpha(GPtr::from_addr(rd::<u32>(ped, 0x18) as usize), 0);
+        Ped::from(ped).current_rotation().write(a);
+        Ped::from(ped).aiming_rotation().write(a);
+        visibility_set_clump_alpha(GPtr::from_addr(Ped::from(ped).rw_object().bits().read() as usize), 0);
     }
     if count < 1 {
         return 0;
@@ -181,10 +182,10 @@ pub fn place_random_group(_this: GPtr<u8>, ped_type: u32, n: i32, origin: GPtr<u
             let dir = X87::from_i32(r).fmul_m(ONE_OVER_32768.get()).fmul_m(EIGHT.get()).ftol() as u32 as i32;
             wander_gang_ctor(mem, 4, dir, 0x1388, 1, WANDER_ARG.get())
         };
-        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(task.into(), 4, 0);
+        TaskManager::from(Ped::from(ped).intelligence().read().byte_add(4)).set_task(task.into(), 4, 0);
         let mem = task_new(0x28);
         let task = if mem.is_null() { GPtr::NULL } else { be_in_group_ctor(mem, group as u32, 0) };
-        TaskManager::from(rd::<GPtr<u8>>(ped, 0x47C).byte_add(4)).set_task(task.into(), 3, 0);
+        TaskManager::from(Ped::from(ped).intelligence().read().byte_add(4)).set_task(task.into(), 3, 0);
     }
     1
 }

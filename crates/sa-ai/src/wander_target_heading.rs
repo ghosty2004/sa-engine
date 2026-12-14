@@ -12,6 +12,7 @@ use sa_core::bindings::general_get_radian_angle_between_points as general_radian
 use sa_core::bindings::general_limit_radian_angle;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use crate::views::TaskComplexWander;
 
 /// `float CTaskComplexWander::ComputeTargetHeading(CPed* ped)` (0x66F530, `ret 4`, ST0): the wander target
 /// (`ThePaths.TakeWidthIntoAccountForWandering(next node +0x1C, ped seed +0x20)`) minus the ped position (f32 x / y),
@@ -22,11 +23,12 @@ use sa_core::view::View;
        route = "L2", hazards = "x87-transcendental,stack-residue", recs = "grove-walk",
        note = "ST0 result")]
 pub fn wander_compute_target_heading(this: GPtr<u8>, ped: Ped) -> X87 {
+    let task_complex_wander = TaskComplexWander::from(this);
     let mut out = [0f32; 3];
     let r = path_take_width_for_wandering(
         GPtr::from_addr(0x96_F050),
         GPtr::from_raw(out.as_mut_ptr()).cast(),
-        rd::<u32>(this, 0x1C),
+        task_complex_wander.next_node().ptr().cast::<u32>().read(),
         u32::from(ped.random_seed().read()),
     );
     let (rx, ry) = (rd::<f32>(r, 0), rd::<f32>(r, 4));

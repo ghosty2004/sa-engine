@@ -16,6 +16,7 @@ use crate::bindings::membership_is_member;
 use crate::views::EventEditableResponse;
 use crate::views::EventHandler;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use crate::views::EventAcquaintancePed;
 orig! {
     /// `CEventAcquaintancePed::AffectsPed(CPed*)` (0x4AFA30)
     fn acquaintance_ped_affects_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 = thiscall 0x4AFA30 => unported;
@@ -413,11 +414,12 @@ pub fn vt_85b0f8_clone_4b72f0(this: GPtr<u8>) -> GPtr<u8> {
 /// The `CEventAcquaintancePed`-derived `CloneEditable`s: `operator new(0x18)`, base ctor with the
 /// ped at +0x14, then the derived vtable; returns the event (or null).
 fn acquaintance_clone(this: GPtr<u8>, vtbl: u32) -> GPtr<u8> {
+    let event_acquaintance_ped = EventAcquaintancePed::from(this);
     let e = event_new(0x18);
     if e.is_null() {
         return GPtr::NULL;
     }
-    acquaintance_ped_ctor(e.addr() as u32, GPtr::<u8>::addr(GPtr::from_addr(rd::<u32>(this, 0x14) as usize)) as u32);
+    acquaintance_ped_ctor(e.addr() as u32, GPtr::<u8>::addr(GPtr::<u8>::from(event_acquaintance_ped.acquaintance_ped().read())) as u32);
     wr::<u32>(e, 0, vtbl);
     e
 }
@@ -640,8 +642,9 @@ impl EventPedCollisionWithPlayer {
 /// the vehicle reference at +0xC, then the `CEvent` base dtor `FUN_004ac010`.
 #[hook(addr = 0x65DC10, conv = thiscall, name = "FUN_0065dc10", expect = "6A FF 68 D8 42 84 00")]
 pub fn event_lean_on_vehicle_dtor_65dc10(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86F878);
-    let v = rd::<GPtr<u8>>(this, 0xC);
+    let event_lean_on_vehicle = EventLeanOnVehicle::from(this);
+    event_lean_on_vehicle.vtable().write(0x86F878);
+    let v = GPtr::<u8>::from(event_lean_on_vehicle.vehicle().read());
     if !v.is_null() {
         entity_clean_up_old_reference(v.into(), this.byte_add(0xC));
     }
@@ -886,7 +889,8 @@ impl EventPlayerCollisionWithPed {
 #[hook(addr = 0x5FF6A0, conv = thiscall, name = "FUN_005ff6a0", expect = "C7 01 78 CC 86 00",
        route = "L2", hazards = "heap-writes")]
 pub fn event_86cc78_dtor_5ff6a0(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_CC78);
+    let event = Event::from(this);
+    event.vtable().write(0x86_CC78);
     crate::bindings::editable_response_dtor(this);
 }
 

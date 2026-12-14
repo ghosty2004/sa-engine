@@ -64,6 +64,8 @@ use sa_core::rdata::ONE_AT_870874;
 use sa_core::rdata::HALF_AT_870878;
 use crate::globals::CLIMB_MIN_FOR_STRETCH_GRAB;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use crate::views::TaskSimpleTriggerLookAt;
+use crate::views::PedGroup;
 orig! {
     /// `CCarEnterExit::ComputeOppositeDoorFlag(const CVehicle*, int32 door, bool)` (0x64E610, AL)
     fn compute_opposite_door_flag(v: GPtr<u8>, door: i32, b: u32) -> u8 = cdecl 0x64E610 => unported;
@@ -627,7 +629,7 @@ impl TaskSimpleSwim {
                 && Ped::from(follow).physical_flags().read().bits() & 0x100 == 0
                 && !self.target_dist_2d(ped.ptr()).fcom(x(rdata::ONE.get())).test_parity(5));
         if climb
-            && (u32::from(rd::<u8>(ped.ptr(), 0x20)).wrapping_add(FRAME_COUNTER.get()).wrapping_sub(4)) & 0x7F == 0
+            && (u32::from(ped.random_seed().ptr().cast::<u8>().read()).wrapping_add(FRAME_COUNTER.get()).wrapping_sub(4)) & 0x7F == 0
             && !climb_test_for_climb(ped.ptr(), self.climb_pos().ptr(), self.angle().ptr(), self.surface_type().ptr(), 1).is_null()
         {
             self.swim_state().write(5);
@@ -717,15 +719,16 @@ impl TaskComplexGoToPointShooting {
 #[hook(addr = 0x634560, conv = thiscall, name = "vt_86e3cc::Clone", expect = "6A FF 68 9B 08 84 00",
        route = "L2", hazards = "heap-writes")]
 pub fn trigger_look_at_clone(this: GPtr<u8>) -> GPtr<u8> {
-    let (mut time, mut bone) = (rd::<u32>(this, 0xC), rd::<i32>(this, 0x10));
-    if bone > -1 && rd::<u32>(this, 8) == 0 {
+    let task_simple_trigger_look_at = TaskSimpleTriggerLookAt::from(this);
+    let (mut time, mut bone) = (task_simple_trigger_look_at.time().read() as u32, task_simple_trigger_look_at.offset_bone_tag().read());
+    if bone > -1 && !task_simple_trigger_look_at.entity().is_some() {
         bone = -1;
         time = 0x64;
     }
     new_task(0x30, |m| {
         let (vx, vy, vz) = vec_at(this, 0x14);
-        task_trigger_look_at_ctor(m, rd::<GPtr<u8>>(this, 8), time, bone as u32, vx, vy, vz, u32::from(rd::<u8>(this, 0x20)),
-            rd::<u32>(this, 0x24), rd::<u32>(this, 0x28), i32::from(rd::<i8>(this, 0x2D)) as u32)
+        task_trigger_look_at_ctor(m, GPtr::<u8>::from(task_simple_trigger_look_at.entity().read()), time, bone as u32, vx, vy, vz, u32::from(task_simple_trigger_look_at.use_torso().read_raw()),
+            task_simple_trigger_look_at.speed().bits().read(), task_simple_trigger_look_at.blend_time().read() as u32, i32::from(task_simple_trigger_look_at.priority().read()) as u32)
     })
 }
 
@@ -1041,6 +1044,7 @@ impl PedGroupDefaultTaskAllocatorStandStill {
     #[hook(addr = 0x5F6DA0, conv = thiscall, name = "CPedGroupDefaultTaskAllocatorStandStill::AllocateDefaultTasks", expect = "6A FF 68 66 DF 83 00",
            route = "L2", hazards = "heap-writes")]
     pub fn allocate_default_tasks(self, group: GPtr<u8>, ped: GPtr<u8>) {
+        let ped_group = PedGroup::from(group);
         let alloc = || {
             new_task(0xC, |m| {
                 task_complex_ctor(m.addr() as u32);
@@ -1055,9 +1059,9 @@ impl PedGroupDefaultTaskAllocatorStandStill {
                 wr::<GPtr<u8>>(slot, 4, alloc());
             }
         }
-        let l = rd::<GPtr<u8>>(group, 0x2A8);
+        let l = GPtr::<u8>::from(ped_group.group_intelligence().default_ped_task_pairs().at(7).ped().read());
         if !l.is_null() && (ped.is_null() || l == ped) {
-            wr::<GPtr<u8>>(group, 0x2AC, alloc());
+            ped_group.group_intelligence().default_ped_task_pairs().at(7).task().set_raw(alloc());
         }
     }
 }

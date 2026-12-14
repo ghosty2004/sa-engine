@@ -150,18 +150,19 @@ impl TaskSimpleFight {
            note = "rand at_site 0x61CF57; the argument slots hold temporaries in the original; the SEH frame is not reproduced")]
     #[allow(clippy::too_many_lines)]
     pub fn fight_hit_ped(self, attacker: GPtr<u8>, victim: GPtr<u8>, pos: GPtr<u8>, _dir: GPtr<u8>, piece: i32) -> GPtr<u8> {
+        let ped = Ped::from(victim);
         let audio = attacker.byte_add(0x138);
         let sound = |off: isize, idx: i32| rd::<u32>(self.move_entry(), off + 4 * idx as isize);
         let extra = |idx: i32| g::<u32>((0x8D_2E3C + 4 * idx) as u32 as usize).read();
         if ped_is_player(victim) != 0
-            && task_get_type(tm_get_active_task(rd::<GPtr<u8>>(victim, 0x47C).byte_add(4))) == 0xCD
+            && task_get_type(tm_get_active_task(ped.intelligence().read().byte_add(4))) == 0xCD
         {
             return GPtr::NULL;
         }
-        if !intel_get_task_fighting(rd::<GPtr<u8>>(victim, 0x47C)).is_null() {
+        if !intel_get_task_fighting(ped.intelligence().read()).is_null() {
             let combo = u32::from(self.combo_set().read() as u8);
             let level = u32::from(self.current_move().read() as u8);
-            let f = intel_get_task_fighting(rd::<GPtr<u8>>(victim, 0x47C));
+            let f = intel_get_task_fighting(ped.intelligence().read());
             if fight_block_hit_o(f, victim, attacker, combo, level) != 0 {
                 let idx = i32::from(self.current_move().read());
                 ped_audio_add_audio_event(audio, sound(0x70, idx), -9.0, 1.0, victim, 0, 0, 0);
@@ -226,7 +227,7 @@ impl TaskSimpleFight {
         } else if combo == 4 && (self.current_move().read() as u8) == 4 {
             -1
         } else {
-            ftol32(x(rdata::HUNDRED.get()).fsub_m(rd::<f32>(victim, 0x540)))
+            ftol32(x(rdata::HUNDRED.get()).fsub_m(ped.health().read()))
         };
         let r = at_site(0x61_CF57, rand) & 0xFFFF;
         let roll = ftol32(xi(r).fmul_m(rdata::ONE_OVER_32768.get()).fmul_m(rdata::HUNDRED.get()));
@@ -259,7 +260,7 @@ impl TaskSimpleFight {
                 GPtr::from_raw(p.as_mut_ptr()).cast(),
                 GPtr::from_raw(d.as_mut_ptr()).cast(),
                 amount,
-                rd::<f32>(victim, 0x12C),
+                ped.contact_surface_brightness().read(),
             );
         }
         event_sound_quiet_dtor(ep);

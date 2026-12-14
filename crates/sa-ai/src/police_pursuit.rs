@@ -85,11 +85,12 @@ fn dist_sq(player: GPtr<u8>, ped: Ped) -> f32 {
 /// 0x100) whose `(vx·vx + vy·vy) + vz·vz` of the move speed (+0x44) times the distance² is not below [0x8599D0]
 /// (or unordered).
 fn too_fast(player: GPtr<u8>, d: f32) -> bool {
-    if rd::<u32>(player, 0x46C) & 0x100 == 0 {
+    let ped = Ped::from(player);
+    if !ped.ped_flags().read().contains(PedFlags::IN_VEHICLE) {
         return false;
     }
-    let v = rd::<GPtr<u8>>(player, 0x58C);
-    let (vx, vy, vz) = (x(rd::<f32>(v, 0x44)), x(rd::<f32>(v, 0x48)), x(rd::<f32>(v, 0x4C)));
+    let v = ped.vehicle().get();
+    let (vx, vy, vz) = (x(v.move_speed().x().read()), x(v.move_speed().y().read()), x(v.move_speed().z().read()));
     let s = vx.fmul(vx).fadd(vy.fmul(vy)).fadd(vz.fmul(vz)).fmul_m(d);
     s.fcom(x(SIXTEEN.get())).test_parity(0x05)
 }

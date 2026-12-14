@@ -32,6 +32,10 @@ use sa_core::rdata::ONE;
 use sa_core::rdata::TWENTY;
 use sa_core::rdata::MINUS_PI;
 use sa_core::rdata::MINUS_TEN;
+use crate::views::TaskSimpleFight;
+use sa_core::views::Entity;
+use sa_anim::views::AnimFlags;
+use sa_anim::views::AnimBlendAssociation;
 
 sa_core::globals! {
     list GLOBALS;
@@ -139,16 +143,17 @@ fn start_anim_end(this: GPtr<u8>) {
 /// +0x26 to +0x27 and clears +0x26 (idle also clears +0x24 first; move sets +0x26 = 0x10 before the tail).
 #[hook(addr = 0x623B10, conv = thiscall, name = "FUN_00623b10", expect = "8B 44 24 08 85 C0")]
 pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
+    let task_simple_fight = TaskSimpleFight::from(this);
     if mv < 0 {
-        wr::<u8>(this, 0x26, 0);
+        task_simple_fight.next_command().write(0);
         return;
     }
-    let a = rd::<GPtr<u8>>(this, 0x1C);
+    let a = GPtr::<u8>::from(task_simple_fight.anim().read());
     if !a.is_null() {
         anim_set_delete_callback(a, DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        wr::<u32>(this, 0x1C, 0);
+        task_simple_fight.anim().clear();
     }
-    let cmd = rd::<i8>(this, 0x26);
+    let cmd = task_simple_fight.next_command().read() as i8;
     if i32::from(cmd) as u32 > 0x12 {
         start_anim_end(this);
         return;
@@ -158,14 +163,14 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
         0 => start_anim_idle(this, ped),
         2 => {
             // BLOCK (0x623EF7)
-            let flags_hi = g::<u8>(combo(rd::<i8>(this, 0x24), 0x85)).read();
-            wr::<u8>(this, 0x25, 0);
-            wr::<u8>(this, 0x14, 0);
+            let flags_hi = g::<u8>(combo(task_simple_fight.combo_set().read(), 0x85)).read();
+            task_simple_fight.current_move().write(0);
+            task_simple_fight.continue_strike().write(0);
             if flags_hi & 2 == 0 {
-                wr::<u8>(this, 0x24, 4);
+                task_simple_fight.combo_set().write(4);
             }
-            let a = anim_blend_animation(GPtr::from_addr(clump() as usize), combo_group(rd::<i8>(this, 0x24)), 0xDE, f32::from_bits(0x4100_0000));
-            wr::<GPtr<u8>>(this, 0x1C, a);
+            let a = anim_blend_animation(GPtr::from_addr(clump() as usize), combo_group(task_simple_fight.combo_set().read()), 0xDE, f32::from_bits(0x4100_0000));
+            task_simple_fight.anim().set_raw(a);
             anim_set_finish_callback(a, FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
             start_anim_end(this);
         }
@@ -176,16 +181,16 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
                 start_anim_end(this);
                 return;
             }
-            wr::<u8>(this, 0x14, pl);
-            let c = rd::<u8>(this, 0x26);
-            wr::<u8>(this, 0x24, 1);
+            task_simple_fight.continue_strike().write(pl as i8);
+            let c = task_simple_fight.next_command().read();
+            task_simple_fight.combo_set().write(1);
             let id = match c {
                 7 => {
-                    wr::<u8>(this, 0x25, 0);
+                    task_simple_fight.current_move().write(0);
                     0x2D
                 }
                 9 => {
-                    wr::<u8>(this, 0x25, 2);
+                    task_simple_fight.current_move().write(2);
                     0x2E
                 }
                 _ => {
@@ -194,49 +199,49 @@ pub fn fight_start_anim(this: GPtr<u8>, ped: Ped, mv: i32) {
                         10 => 2,
                         _ => c.wrapping_sub(3),
                     };
-                    wr::<u8>(this, 0x25, m);
-                    (i32::from(rd::<i8>(this, 0x25)) + 0x29) as u32
+                    task_simple_fight.current_move().write(m as i8);
+                    (i32::from(task_simple_fight.current_move().read()) + 0x29) as u32
                 }
             };
             let a = anim_blend_animation(GPtr::from_addr(clump() as usize), 0, id, f32::from_bits(0x4100_0000));
-            wr::<GPtr<u8>>(this, 0x1C, a);
-            if rd::<u8>(this, 0x26) == 3 {
-                anim_set_delete_callback(rd::<GPtr<u8>>(this, 0x1C), FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-                let a = rd::<GPtr<u8>>(this, 0x1C);
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
+            task_simple_fight.anim().set_raw(a);
+            if task_simple_fight.next_command().read() == 3 {
+                anim_set_delete_callback(GPtr::<u8>::from(task_simple_fight.anim().read()), FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
+                let a = task_simple_fight.anim().get();
+                a.flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
             } else {
-                let a = rd::<GPtr<u8>>(this, 0x1C);
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFD);
-                let a = rd::<GPtr<u8>>(this, 0x1C);
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xDF);
-                let a = rd::<GPtr<u8>>(this, 0x1C);
-                wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 8);
-                anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x1C), FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
+                let a = task_simple_fight.anim().get();
+                a.flags().byte_remove(AnimFlags::IS_LOOPED);
+                let a = task_simple_fight.anim().get();
+                a.flags().byte_remove(AnimFlags::IS_SYNCRONISED);
+                let a = task_simple_fight.anim().get();
+                a.flags().byte_insert(AnimFlags::IS_FINISH_AUTO_REMOVE);
+                anim_set_finish_callback(GPtr::<u8>::from(task_simple_fight.anim().read()), FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
             }
             start_anim_end(this);
         }
         11..=14 => {
             // ATTACK (0x623B59)
-            let group = combo_group(rd::<i8>(this, 0x24));
+            let group = combo_group(task_simple_fight.combo_set().read());
             let m = mv as u8;
-            wr::<u8>(this, 0x25, m);
-            wr::<u8>(this, 0x14, 1);
+            task_simple_fight.current_move().write(m as i8);
+            task_simple_fight.continue_strike().write(1);
             let id = (i32::from(m as i8) + 0xD6) as u32;
             let a = anim_blend_animation(GPtr::from_addr(clump() as usize), group, id, f32::from_bits(0x4100_0000));
-            wr::<GPtr<u8>>(this, 0x1C, a);
+            task_simple_fight.anim().set_raw(a);
             anim_set_finish_callback(a, FIGHT_ANIM_CB, GPtr::<u8>::addr(GPtr::from_addr((this.addr() as u32) as usize)) as u32);
-            if rd::<u8>(this, 0x25) == 3 {
-                let a = rd::<GPtr<u8>>(this, 0x1C);
+            if task_simple_fight.current_move().read() as u8 == 3 {
+                let a = GPtr::<u8>::from(task_simple_fight.anim().read());
                 // fcomp [0.0]; test ah, 0x44; jnp: skipped only when the time equals 0
-                if x(rd::<f32>(a, 0x20)).fcom(x(ZERO.get())).test_parity(0x44) {
-                    let t = g::<u32>(combo(rd::<i8>(this, 0x24), 0x44)).read();
+                if x(AnimBlendAssociation::from(a).current_time().read()).fcom(x(ZERO.get())).test_parity(0x44) {
+                    let t = g::<u32>(combo(task_simple_fight.combo_set().read(), 0x44)).read();
                     anim_set_current_time(a, f32::from_bits(t));
                 }
             }
             if !ped.player_data().read().is_null() {
                 let v = stats_get_fat_and_muscle_modifier(3);
-                wr::<f32>(rd::<GPtr<u8>>(this, 0x1C), 0x24, X87::from_f64_exact(v).to_f32());
-                if rd::<i8>(this, 0x25) < 4 {
+                task_simple_fight.anim().get().speed().write(X87::from_f64_exact(v).to_f32());
+                if task_simple_fight.current_move().read() < 4 {
                     ped_set_move_state(ped.ptr(), 1);
                 }
             }
@@ -407,11 +412,12 @@ fn start_anim_move(this: GPtr<u8>, ped: Ped, cmd: u8) {
 /// `ProcessColModels`); the port passes them zero-extended.
 #[hook(addr = 0x6240B0, conv = thiscall, name = "FUN_006240b0", expect = "6A FF 68 11 FD 83 00")]
 pub fn fight_strike(this: GPtr<u8>, ped: Ped, pos: GPtr<u8>) -> u8 {
+    let task_simple_fight = TaskSimpleFight::from(this);
     let slot_off = || (i32::from(ped.active_weapon_slot().read()).wrapping_mul(0x1C) + 0x5A0) as isize;
     weapon_info_get(rd::<u32>(ped.ptr(), slot_off()) as i32, 1);
-    let set = rd::<i8>(this, 0x24);
+    let set = task_simple_fight.combo_set().read();
     let cd = combo(set, 0);
-    let radius_addr = || cd.wrapping_add((i32::from(rd::<i8>(this, 0x25)) * 4 + 0x30) as usize);
+    let radius_addr = || cd.wrapping_add((i32::from(task_simple_fight.current_move().read()) * 4 + 0x30) as usize);
     let mut missed = true;
     // the second CMatrix: +0x40 / +0x44 zeroed by the original, never otherwise written
     let mut m2 = [0u32; 0x12];
@@ -502,16 +508,16 @@ pub fn fight_strike(this: GPtr<u8>, ped: Ped, pos: GPtr<u8>) -> u8 {
         EventGroup::from(grp).add(buf(&mut ev).into(), 0);
         event_sound_quiet_dtor(buf(&mut ev));
     }
-    if rd::<u8>(this, 0x24) == 7
-        && rd::<u8>(this, 0x25) == 1
-        && !rd::<GPtr<u8>>(this, 0x1C).is_null()
+    if task_simple_fight.combo_set().read() as u8 == 7
+        && task_simple_fight.current_move().read() as u8 == 1
+        && !GPtr::<u8>::from(task_simple_fight.anim().read()).is_null()
         && (hit_ped.is_null() || clump_get_association_id(GPtr::from_addr(rd::<u32>(hit_ped, 0x18) as usize), 0xDC).is_null())
     {
-        wr::<u32>(rd::<GPtr<u8>>(this, 0x1C), 0x1C, 0xC080_0000);
-        let a = rd::<GPtr<u8>>(this, 0x1C);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) & 0xFE);
-        let a = rd::<GPtr<u8>>(this, 0x1C);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
+        task_simple_fight.anim().get().blend_delta().write(-4.0);
+        let a = task_simple_fight.anim().get();
+        a.flags().byte_remove(AnimFlags::IS_PLAYING);
+        let a = task_simple_fight.anim().get();
+        a.flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
     }
     ped.field_720().write((rd::<u32>(pos, 0)) as i32);
     ped.field_724().write((rd::<u32>(pos, 4)) as i32);
@@ -669,16 +675,17 @@ fn strike_entity(
 /// (orig 0x2106xxxx, rust 0): the original returns `mov ax, bp` over a stale EAX (the ped pointer loaded at
 /// 0x6249A4 on the loop path). Hook attribute was `addr = 0x624710, conv = thiscall, expect = "83 EC 0C 53 55"`.
 pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
-    let no_target = rd::<u32>(this, 0x18) == 0;
+    let task_simple_fight = TaskSimpleFight::from(this);
+    let no_target = !task_simple_fight.target_entity().is_some();
     let mut r: i16 = -1;
-    let c26 = rd::<i8>(this, 0x26);
-    if !((11..=14).contains(&c26) && rd::<i8>(this, 0x24) >= 4) {
+    let c26 = task_simple_fight.next_command().read() as i8;
+    if !((11..=14).contains(&c26) && task_simple_fight.combo_set().read() >= 4) {
         r = 1;
     }
     let f = combo_flags(this, ped);
     if r < 0 {
-        let anim = rd::<GPtr<u8>>(this, 0x1C);
-        let cur = if anim.is_null() { 0 } else { rd::<u8>(this, 0x25) };
+        let anim = GPtr::<u8>::from(task_simple_fight.anim().read());
+        let cur = if anim.is_null() { 0 } else { task_simple_fight.current_move().read() as u8 };
         if !anim.is_null() && cur != 3 && cur != 4 {
             ped_set_move_state(ped.ptr(), 1);
             let max: i16 = if f & 2 != 0 {
@@ -691,16 +698,16 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
             if fight_61d6f0(this, ped.ptr()) != 0 {
                 r = -1;
             } else {
-                let cn = rd::<i8>(this, 0x26);
-                let cl = rd::<i8>(this, 0x27);
+                let cn = task_simple_fight.next_command().read() as i8;
+                let cl = task_simple_fight.last_command().read() as i8;
                 let mut same = cn == cl;
                 if !same {
-                    let chain = rd::<i8>(this, 0x15);
+                    let chain = task_simple_fight.chain_counter().read();
                     if i32::from(chain) > MAX_CHAIN.get() {
                         same = true;
                     } else {
-                        wr::<i8>(this, 0x15, chain.wrapping_add(1));
-                        let t = (i32::from(rd::<i8>(this, 0x25)) - i32::from(cl) + i32::from(cn)) as u8;
+                        task_simple_fight.chain_counter().write(chain.wrapping_add(1));
+                        let t = (i32::from(task_simple_fight.current_move().read()) - i32::from(cl) + i32::from(cn)) as u8;
                         r = if t & 1 != 0 {
                             0
                         } else if t & 2 != 0 {
@@ -714,7 +721,7 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
                     }
                 }
                 if same {
-                    r = i16::from(rd::<i8>(this, 0x25)).wrapping_add(1);
+                    r = i16::from(task_simple_fight.current_move().read()).wrapping_add(1);
                     if r > max {
                         r = -1;
                     }
@@ -722,24 +729,24 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
             }
         } else if ped.move_state().read() > 4 {
             if f & 8 == 0 {
-                wr::<u8>(this, 0x24, 4);
+                task_simple_fight.combo_set().write(4);
             }
             r = 4;
         } else if fight_61d6f0(this, ped.ptr()) != 0 {
-            if !rd::<GPtr<u8>>(this, 0x1C).is_null() && rd::<u8>(this, 0x26) != rd::<u8>(this, 0x27) {
+            if !GPtr::<u8>::from(task_simple_fight.anim().read()).is_null() && task_simple_fight.next_command().read() != task_simple_fight.last_command().read() {
                 return 0xFFFF_FFFF;
             }
             if f & 4 == 0 {
-                wr::<u8>(this, 0x24, 4);
+                task_simple_fight.combo_set().write(4);
             } else {
-                let t = rd::<GPtr<u8>>(this, 0x18);
-                if !t.is_null() && rd::<u8>(t, 0x36) & 7 == 3 && rd::<u32>(t, 0x46C) & 0x0400_0000 != 0 {
-                    wr::<u8>(this, 0x24, 4);
+                let t = GPtr::<u8>::from(task_simple_fight.target_entity().read());
+                if !t.is_null() && Entity::from(t).info().kind().get() == 3 && rd::<u32>(t, 0x46C) & 0x0400_0000 != 0 {
+                    task_simple_fight.combo_set().write(4);
                 }
             }
             return 3;
         } else {
-            wr::<u8>(this, 0x15, 0);
+            task_simple_fight.chain_counter().write(0);
             r = 0;
         }
     }
@@ -799,15 +806,16 @@ pub fn fight_choose_attack_player(this: GPtr<u8>, ped: Ped) -> u32 {
 /// (orig 0x2106xxxx, rust 0): the original returns AX over a stale EAX. Hook attribute was `addr = 0x624A40, conv =
 /// thiscall, expect = "53 56 8B F1 8A 46 24"`.
 pub fn fight_choose_attack_ai(this: GPtr<u8>, ped: GPtr<u8>) -> u32 {
+    let task_simple_fight = TaskSimpleFight::from(this);
     let f = combo_flags(this, ped.into());
     let rv = at_site(0x624A71, rand);
     let r = xi(rv).fmul_m(ONE_OVER_32767.get());
     let r32 = f32_of(r);
     if !r.fcom(x(FOUR_FIFTHS.get())).test_any(0x41) && f & 2 != 0 {
-        let t = rd::<GPtr<u8>>(this, 0x18);
+        let t = GPtr::<u8>::from(task_simple_fight.target_entity().read());
         let wanted_target = f & 0x40 != 0
             && !t.is_null()
-            && rd::<u8>(t, 0x36) & 7 == 3
+            && Entity::from(t).info().kind().get() == 3
             && rd::<u32>(t, 0x480) != 0
             && player_get_wanted_level(t) > 0
             && !x(rd::<f32>(t, 0x540)).fcom(x(TWENTY.get())).test_any(0x41);

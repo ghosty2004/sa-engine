@@ -33,6 +33,7 @@ use sa_core::rdata::ZERO_AT_87039C;
 use sa_core::rdata::HALF_AT_8703A4;
 use sa_core::rdata::SEVEN_TWENTIETHS_AT_8703AC;
 use crate::globals::MAX_SLOW_FALL_FRAMES;
+use sa_world::views::Vehicle;
 
 sa_core::globals! {
     list GLOBALS;
@@ -387,13 +388,14 @@ fn assoc_fading(a: GPtr<u8>) -> bool {
 /// The landing end (0x680C0C): with an anim and +0x24 bit 1 the anim gets delta -1000, +0x2E |= 4 and the
 /// default finish callback and is dropped; ped +0x46C bit 0x200 cleared; true.
 fn in_air_done(this: GPtr<u8>, ped: Ped) -> u8 {
-    let a = rd::<GPtr<u8>>(this, 0x1C);
-    if !a.is_null() && rd::<u8>(this, 0x24) & 2 != 0 {
-        wr::<u32>(a, 0x1C, 0xC47A_0000);
-        let a = rd::<GPtr<u8>>(this, 0x1C);
-        wr::<u8>(a, 0x2E, rd::<u8>(a, 0x2E) | 4);
-        assoc_set_finish_callback(rd::<GPtr<u8>>(this, 0x1C), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        wr::<u32>(this, 0x1C, 0);
+    let task_simple_in_air = TaskSimpleInAir::from(this);
+    let a = GPtr::<u8>::from(task_simple_in_air.anim().read());
+    if !a.is_null() && task_simple_in_air.flags().read().contains(TaskSimpleInAirFlags::USING_FALL_GLIDE) {
+        AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
+        let a = task_simple_in_air.anim().get();
+        a.flags().byte_insert(AnimFlags::IS_BLEND_AUTO_REMOVE);
+        assoc_set_finish_callback(GPtr::<u8>::from(task_simple_in_air.anim().read()), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+        task_simple_in_air.anim().clear();
     }
     ped.ped_flags().write(PedFlags::from_bits_retain(ped.ped_flags().read().bits() & 0xFFFF_FDFF));
     1
@@ -1075,8 +1077,8 @@ impl TaskSimpleGetUp {
     pub fn start_anim(self, ped: Ped) -> u8 {
         let veh = ped_placement_is_position_clear_of_cars(ped.ptr());
         if !veh.is_null()
-            && rd::<u32>(veh, 0x590) != 9
-            && rd::<u32>(veh, 0x594) != 2
+            && Vehicle::from(veh).kind().raw().read() as u32 != 9
+            && Vehicle::from(veh).sub_kind().raw().read() as u32 != 2
             && veh != ped.attached_to().get().ptr()
             && veh != ped.standing_on_entity().get().ptr()
         {
@@ -1089,7 +1091,7 @@ impl TaskSimpleGetUp {
             && rd::<u32>(a, 0x594) != 2
             && vehicle_is_pointer_valid(a) != 0
         {
-            let slot = (rd::<u8>(ped.ptr(), 0x20) as u32).wrapping_add(FRAME_COUNTER.get()).wrapping_sub(3);
+            let slot = (ped.random_seed().ptr().cast::<u8>().read() as u32).wrapping_add(FRAME_COUNTER.get()).wrapping_sub(3);
             if slot & 7 != 0 {
                 return get_up_damage(ped, veh);
             }

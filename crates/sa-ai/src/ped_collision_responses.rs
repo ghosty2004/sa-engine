@@ -84,6 +84,7 @@ use sa_core::rdata::EIGHT_AT_86F828;
 use crate::globals::K_ROUTE_RADIUS;
 use crate::globals::K_ROUTE_SLOW;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use sa_world::views::Ped;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -432,8 +433,8 @@ pub fn event_handler_compute_potential_ped_collide_response(this: GPtr<u8>, e: G
             if ms > 4 && !follower.is_null() {
                 let leader = rd::<GPtr<u8>>(follower, 0x10);
                 if !leader.is_null() {
-                    let leader_ms = if rd::<u32>(leader, 0x480) != 0 {
-                        rd::<i32>(leader, 0x534)
+                    let leader_ms = if Ped::from(leader).player_data().bits().read() != 0 {
+                        Ped::from(leader).move_state().read()
                     } else {
                         intel_get_move_state_from_go_to_task(intel(leader))
                     };

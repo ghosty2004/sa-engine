@@ -11,6 +11,7 @@ use sa_core::{hook, orig};
 
 use crate::common::*;
 use crate::views::PedScanner;
+use sa_world::views::Object;
 
 /// `CInformGroupEventQueue::ms_entries` (8 x 0x10: +0 ped, +4, +8 event, +0xC time)
 const INFORM_GROUP_QUEUE: usize = 0xA9B018;
@@ -70,14 +71,15 @@ impl Acquaintance {
 /// 0x86CD8C. Returns this.
 #[hook(addr = 0x606010, conv = thiscall, name = "CObjectScanner::CObjectScanner", expect = "8B D1 57 C7 42 04 00 00 00 00")]
 pub fn object_scanner_ctor(this: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(this, 4, 0);
-    wr::<u32>(this, 8, 0);
+    let object = Object::from(this);
+    object.placement().posn().x().write(0.0);
+    object.placement().posn().y().write(0.0);
     for i in 0..16 {
         wr::<u32>(this, 0xC + 4 * i, 0);
     }
-    wr::<u32>(this, 0x4C, 0);
-    wr::<u32>(this, 8, 0x10);
-    wr::<u32>(this, 0, 0x86CD8C);
+    object.move_speed().z().write(0.0);
+    object.placement().posn().y().bits().write(0x10);
+    object.vtable().write(0x86CD8C);
     this
 }
 

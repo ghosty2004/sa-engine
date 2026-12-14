@@ -452,8 +452,8 @@ fn p2p_topic_opening(ped: Ped) -> Opening {
             p2p_open(ped.ptr(), 0, 0x32)
         }
         3 => {
-            let a = stat_score(0x17, rd::<u8>(ped.ptr(), 0x20) as u32, 0x858BF4);
-            let b = stat_score(0x15, rd::<u8>(ped.ptr(), 0x20) as u32, 0x858BF4);
+            let a = stat_score(0x17, ped.random_seed().ptr().cast::<u8>().read() as u32, 0x858BF4);
+            let b = stat_score(0x15, ped.random_seed().ptr().cast::<u8>().read() as u32, 0x858BF4);
             if a > 400 && b < 250 {
                 p2p_open(ped.ptr(), 1, 0x3C)
             } else if a.wrapping_sub(b) < 200 && b > 500 {

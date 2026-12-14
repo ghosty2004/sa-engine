@@ -106,6 +106,8 @@ use sa_core::views::MatrixLink;
 use sa_anim::views::AnimBlendAssociation;
 use sa_core::rdata::NINE_TWENTIETHS;
 use sa_core::rdata::ZERO_POINT_73333335;
+use crate::views::TaskSimpleCarSetPedOut;
+use sa_core::views::EntityFlags;
 
 /// `CTaskSimpleCarGetOut::FinishAnimCarGetOutCB(assoc, data)` (0x647480, cdecl): `data->+0xC = 0` (the anim),
 /// `data->+8 = 1` (finished).
@@ -359,46 +361,48 @@ impl TaskSimpleCarWaitToSlowDown {
 // Not registered (PORT-AI-3): split L2 FAIL on every recording (window writes at 0x967F50, CCollision::ProcessColModels
 // statics, differ), unresolved; was hooked with `addr = 0x647D10, conv = thiscall, expect = "64 A1 00 00 00 00"`.
 pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
-    let f1c = rd::<u32>(ped, 0x1C);
-    wr::<u32>(ped, 0x46C, rd::<u32>(ped, 0x46C) & 0xFFFF_FEFF);
-    wr::<u32>(ped, 0x1C, f1c | 1);
+    let task_simple_car_set_ped_out = TaskSimpleCarSetPedOut::from(this);
+    let ped_view = Ped::from(ped);
+    let f1c = ped_view.flags().read().bits();
+    ped_view.ped_flags().update(|f| f - PedFlags::IN_VEHICLE);
+    ped_view.flags().write(EntityFlags::from_bits_retain(f1c | 1));
     ped_update_stat_leaving_vehicle(ped);
-    if rd::<u8>(this, 0x13) == 0 {
-        car_set_ped_out_position_ped_out_of_collision(ped, GPtr::NULL, rd::<u32>(this, 0xC));
+    if task_simple_car_set_ped_out.knocked_off_bike().read_raw() == 0 {
+        car_set_ped_out_position_ped_out_of_collision(ped, GPtr::NULL, task_simple_car_set_ped_out.target_door().read() as u32);
     }
     car_enter_exit_remove_car_sit_anim(ped);
     ped_restart_non_partial_anims(ped);
-    if rd::<u8>(this, 0x13) == 0
-        && rd::<u8>(this, 0x12) == 0
-        && rd::<i32>(rd::<GPtr<u8>>(this, 8), 0x594) != 5
+    if task_simple_car_set_ped_out.knocked_off_bike().read_raw() == 0
+        && task_simple_car_set_ped_out.falling_out_of_car().read_raw() == 0
+        && task_simple_car_set_ped_out.target_vehicle().get().sub_kind().raw().read() != 5
     {
-        wr::<u32>(ped, 0x44, 0);
-        wr::<u32>(ped, 0x48, 0);
-        wr::<u32>(ped, 0x4C, 0);
+        ped_view.move_speed().x().write(0.0);
+        ped_view.move_speed().y().write(0.0);
+        ped_view.move_speed().z().write(0.0);
     }
-    if rd::<u32>(ped, 0x58C) != 0 {
-        let fl = rd::<u8>(this, 0x14);
+    if ped_view.vehicle().is_some() {
+        let fl = task_simple_car_set_ped_out.door_flags_to_clear().read();
         if fl != 0 {
-            vehicle_clear_getting_out_flags(rd::<GPtr<u8>>(this, 8), u32::from(fl));
+            vehicle_clear_getting_out_flags(GPtr::<u8>::from(task_simple_car_set_ped_out.target_vehicle().read()), u32::from(fl));
         }
-        let n = rd::<u8>(this, 0x15);
+        let n = task_simple_car_set_ped_out.num_getting_in_to_clear().read();
         if n != 0 {
-            let t = rd::<GPtr<u8>>(this, 8);
-            wr::<u8>(t, 0x485, rd::<u8>(t, 0x485).wrapping_sub(n));
+            let t = task_simple_car_set_ped_out.target_vehicle().get();
+            t.num_getting_in().write(t.num_getting_in().read().wrapping_sub(n));
         }
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
-        if rd::<GPtr<u8>>(v, 0x460) == ped {
-            vehicle_remove_driver(v, u32::from(rd::<u8>(this, 0x10) == 0));
-            let v = rd::<GPtr<u8>>(ped, 0x58C);
+        let v = GPtr::<u8>::from(ped_view.vehicle().read());
+        if GPtr::<u8>::from(Vehicle::from(v).driver().read()) == ped {
+            vehicle_remove_driver(v, u32::from(task_simple_car_set_ped_out.switch_off_engine().read_raw() == 0));
+            let v = GPtr::<u8>::from(ped_view.vehicle().read());
             wr::<u8>(v, 0x36, (rd::<u8>(v, 0x36) & 7) | 0x20);
-            let v = rd::<GPtr<u8>>(ped, 0x58C);
-            if rd::<i32>(v, 0x4F8) == 5 {
-                wr::<u32>(v, 0x4F8, 1);
+            let v = ped_view.vehicle().get();
+            if v.door_lock().read() == 5 {
+                v.door_lock().write(1);
             }
-            if rd::<i32>(ped, 0x598) == 6
-                && vehicle_is_law_enforcement_vehicle(rd::<GPtr<u8>>(ped, 0x58C)) != 0
+            if ped_view.ped_type().read() == 6
+                && vehicle_is_law_enforcement_vehicle(GPtr::<u8>::from(ped_view.vehicle().read())) != 0
             {
-                vehicle_change_law_enforcer_state(rd::<GPtr<u8>>(ped, 0x58C), 0);
+                vehicle_change_law_enforcer_state(GPtr::<u8>::from(ped_view.vehicle().read()), 0);
             }
         } else {
             vehicle_remove_passenger(v, ped);
@@ -406,17 +410,17 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         let src = ent_pos(ped);
         let mut pos = [rd::<u32>(src, 0), rd::<u32>(src, 4), rd::<u32>(src, 8)];
         if garages_is_point_within_any_garage(buf(&mut pos)) != 0 {
-            let v = rd::<GPtr<u8>>(ped, 0x58C);
+            let v = GPtr::<u8>::from(ped_view.vehicle().read());
             wr::<u8>(v, 0x4A8, rd::<u8>(v, 0x4A8) & 0xE7);
-            let v = rd::<GPtr<u8>>(ped, 0x58C);
-            wr::<u8>(v, 0x428, rd::<u8>(v, 0x428) & 0xBF);
+            let v = ped_view.vehicle().get();
+            v.vehicle_flags().byte_remove(VehicleFlags::LIGHTS_ON);
         }
     }
-    if rd::<u8>(this, 0x12) == 0 && rd::<u8>(this, 0x13) == 0 {
-        let v = rd::<GPtr<u8>>(ped, 0x58C);
-        if !v.is_null() && rd::<i32>(v, 0x590) == 9 {
+    if task_simple_car_set_ped_out.falling_out_of_car().read_raw() == 0 && task_simple_car_set_ped_out.knocked_off_bike().read_raw() == 0 {
+        let v = GPtr::<u8>::from(ped_view.vehicle().read());
+        if !v.is_null() && Vehicle::from(v).kind().raw().read() == 9 {
             let lim = g::<f64>(0x86EEE0).read();
-            if f64::from(rd::<f32>(v, 0x44)).abs() < lim && f64::from(rd::<f32>(v, 0x48)).abs() < lim {
+            if f64::from(Vehicle::from(v).move_speed().x().read()).abs() < lim && f64::from(Vehicle::from(v).move_speed().y().read()).abs() < lim {
                 wr::<u8>(v, 0x614, rd::<u8>(v, 0x614) | 0x10);
             }
         }
@@ -430,7 +434,7 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
             player_on_foot_ctor(t)
         };
         TaskManager::from(tm(ped)).set_task(t.into(), 4, 0);
-    } else if rd::<u8>(ped, 0x484) == 2 {
+    } else if ped_view.created_by().read() == 2 {
         let t = task_new(0x20);
         let t = if t.is_null() {
             GPtr::NULL
@@ -444,11 +448,11 @@ pub fn car_set_ped_out_process_ped(this: GPtr<u8>, ped: GPtr<u8>) -> u8 {
         TaskManager::from(m).set_task(t.into(), 4, 0);
     }
     ped_replace_weapon_when_exiting_vehicle(ped);
-    wr::<u32>(ped, 0x474, rd::<u32>(ped, 0x474) | 8);
-    wr::<u32>(ped, 0x530, 1);
-    let v = rd::<GPtr<u8>>(this, 8);
-    if !v.is_null() && rd::<u32>(v, 0x40) & 0x800_0000 != 0 {
-        wr::<u32>(ped, 0x40, rd::<u32>(ped, 0x40) | 0x800_0000);
+    ped_view.ped_flags3().update(|f| f | PedFlags3::HAS_JUST_LEFT_CAR);
+    ped_view.ped_state().write(1);
+    let v = GPtr::<u8>::from(task_simple_car_set_ped_out.target_vehicle().read());
+    if !v.is_null() && Vehicle::from(v).physical_flags().read().bits() & 0x800_0000 != 0 {
+        ped_view.physical_flags().update(|f| f | PhysicalFlags::TOUCHING_WATER);
     }
     1
 }

@@ -297,7 +297,7 @@ impl TaskComplexKillPedOnFootArmed {
             }
             0x19F => {
                 let t = task_new(0x28);
-                if t.is_null() { GPtr::NULL } else { duck_ctor(t, 0, u32::from(rd::<u16>(self.ptr(), 0x20)), 0xFFFF_FFFF) }
+                if t.is_null() { GPtr::NULL } else { duck_ctor(t, 0, u32::from(self.length_of_duck().ptr().cast::<u16>().read()), 0xFFFF_FFFF) }
             }
             0x3FC => {
                 let t = if (rd::<u32>(wi, 0x18) >> 8) & 1 != 0 {
@@ -454,7 +454,7 @@ impl TaskComplexKillPedOnFootArmed {
             return GPtr::NULL;
         }
         let flags = self.ducking_conditions().read();
-        let len = || u32::from(rd::<u16>(self.ptr(), 0x20));
+        let len = || u32::from(self.length_of_duck().ptr().cast::<u16>().read());
         let staying = || ped.ped_flags().read().bits() & 0x200000 != 0;
         if flags & 4 != 0
             && now() > self.length_of_duck().read().wrapping_add(self.last_duck_time().read()).wrapping_add(2000)

@@ -31,6 +31,7 @@ use sa_core::rdata::EIGHT_AT_86F828;
 use crate::globals::K_ROUTE_RADIUS;
 use crate::globals::K_ROUTE_SLOW;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use sa_world::views::Ped;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -172,8 +173,8 @@ pub fn handler_compute_ped_collision_with_player_response(this: GPtr<u8>, e: GPt
         s.fadd(dx.fmul_m(rd::<f32>(m, 0x10)))
     };
     let in_front = !dot(rd::<GPtr<u8>>(p, 0x14)).fcom(x(ZERO.get())).c0();
-    let facing = !dot(rd::<GPtr<u8>>(player, 0x14)).fcom(x(ZERO.get())).test_parity(0x41);
-    let pms = rd::<i32>(player, 0x534);
+    let facing = !dot(GPtr::<u8>::from(Ped::from(player).matrix().read())).fcom(x(ZERO.get())).test_parity(0x41);
+    let pms = Ped::from(player).move_state().read();
     let my_ms = i32::from(rd::<i16>(e, 0x30));
     let mut tasks = Tasks {
         follower: intel_find_task_by_type(intel(ped(this)), 0x4B7),

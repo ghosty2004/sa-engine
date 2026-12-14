@@ -34,6 +34,7 @@ use crate::views::EventSpecial;
 use crate::views::EventHitByWaterCannon;
 use crate::views::EventHealthLow;
 use crate::views::EventDontJoinPlayerGroup;
+use crate::views::Event;
 
 #[hook]
 impl EventVehicleDamageWeapon {
@@ -63,7 +64,8 @@ impl EventVehicleDied {
 #[hook(addr = 0x4AECA0, conv = thiscall, name = "CEventRevive::Destructor", expect = "C7 01 38 AB 85 00 C3", preserve = "ecx",
        route = "L2", hazards = "heap-writes,preserved-regs")]
 pub fn event_revive_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x85_AB38);
+    let event = Event::from(this);
+    event.vtable().write(0x85_AB38);
 }
 
 #[hook]
