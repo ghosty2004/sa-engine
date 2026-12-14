@@ -121,9 +121,9 @@ impl Boat {
         let n = if count >= limit { limit } else { count };
         let mut k = isize::from(n as u8);
         while k > 0 {
-            wr::<u32>(self.ptr(), 0x648 + 8 * k, rd::<u32>(self.ptr(), 0x640 + 8 * k));
-            wr::<u32>(self.ptr(), 0x64C + 8 * k, rd::<u32>(self.ptr(), 0x644 + 8 * k));
-            wr::<u32>(self.ptr(), 0x748 + 4 * k, rd::<u32>(self.ptr(), 0x744 + 4 * k));
+            self.wake_coords().at(k as usize).x().bits().write(rd::<u32>(self.ptr(), 0x640 + 8 * k));
+            self.wake_coords().at(k as usize).y().bits().write(rd::<u32>(self.ptr(), 0x644 + 8 * k));
+            self.wake_pt_counters().at(k as usize).bits().write(rd::<u32>(self.ptr(), 0x744 + 4 * k));
             wr::<u8>(self.ptr(), 0x7C8 + k, rd::<u8>(self.ptr(), 0x7C7 + k));
             k -= 1;
         }
@@ -158,7 +158,7 @@ impl Boat {
         self.next_talk_timer().write(TIME_MS.get());
         vehicle_set_model_index(self.into(), mi);
         for k in 0..0xC {
-            wr::<u32>(self.ptr(), 0x5B0 + 4 * k, 0);
+            self.boat_nodes().at(k as usize).clear();
         }
         fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x5B0));
         let h = GPtr::<u8>::from_addr(0xC2B9DC + 0xE0 * (hid & 0xFF) as usize);
@@ -206,7 +206,7 @@ impl Boat {
         self.entity_that_set_us_on_fire().write(None);
         self.num_wake_coords().write(0);
         for i in 0..0x20 {
-            wr::<u32>(self.ptr(), 0x748 + 4 * i, 0);
+            self.wake_pt_counters().at(i as usize).write(0.0);
         }
         self.ammo_in_clip().write(0x14);
         self.boat_door().axis().write(2);

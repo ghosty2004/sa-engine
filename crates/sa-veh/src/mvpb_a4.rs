@@ -14,7 +14,7 @@ use sa_core::mem::GPtr;
 use sa_core::hook;
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, rd, wr, x, xi};
+use crate::common::{f32_of, rd, x, xi};
 
 use sa_world::bindings::entity_register_reference;
 use sa_core::bindings::find_player_ped;
@@ -161,9 +161,10 @@ fn x87_floor(v: X87) -> X87 {
 }
 
 fn compression(this: GPtr<u8>, l: isize) -> X87 {
-    x(rd::<f32>(this, 0x780 + 4 * l))
-        .fsub_m(rd::<f32>(this, 0x770 + 4 * l))
-        .fdiv_m(rd::<f32>(this, 0x780 + 4 * l))
+    let bike = Bike::from(this);
+    x(bike.line_length().at(l as usize).read())
+        .fsub_m(bike.suspension_length().at(l as usize).read())
+        .fdiv_m(bike.line_length().at(l as usize).read())
 }
 
 #[hook]
@@ -190,8 +191,8 @@ impl Bike {
                 .fabs(),
         );
         let mut soft = [1u8; 4];
-        let ratio = |l: isize| rd::<f32>(self.ptr(), 0x710 + 4 * l);
-        let set_ratio = |l: isize, v: X87| wr::<f32>(self.ptr(), 0x710 + 4 * l, f32_of(v));
+        let ratio = |l: isize| self.wheel_ratios().at(l as usize).read();
+        let set_ratio = |l: isize, v: X87| self.wheel_ratios().at(l as usize).write(f32_of(v));
         let one = x(1.0);
         for i in 0..2isize {
             let (a, b) = if i == 0 { (0, 1) } else { (2, 3) };
@@ -212,7 +213,7 @@ impl Bike {
                     set_ratio(b, if lt(v, one) { v } else { one });
                 }
             } else {
-                let rail = |l: isize| lt(x(ratio(l)), one) && rd::<u8>(self.ptr(), 0x683 + l * 0x2C) == 0xB2;
+                let rail = |l: isize| lt(x(ratio(l)), one) && self.wheel_col_points().at(l as usize).surface_type_b().read() == 0xB2;
                 if !rail(a) && !rail(b) {
                     continue;
                 }
@@ -223,12 +224,12 @@ impl Bike {
                     v = v.fmul(x(spd).fdiv_m(c03));
                 }
                 let per = f32_of(x(1.0).fdiv(v));
-                let rot = rd::<f32>(self.ptr(), 0x750 + 4 * i);
+                let rot = self.wheel_pitch_angles().at(i as usize).read();
                 let x1 = x(per).fmul_m(rot);
                 let f1 = f32_of(x87_floor(x1).fsubr_m(f32_of(x1)));
-                let x2 = x(g_f32(0xB7CB5C)).fmul_m(rd::<f32>(self.ptr(), 0x758 + 4 * i)).fadd_m(rot).fmul_m(per);
+                let x2 = x(g_f32(0xB7CB5C)).fmul_m(self.wheel_angular_velocity().at(i as usize).read()).fadd_m(rot).fmul_m(per);
                 let f2 = x87_floor(x2).fsubr_m(f32_of(x2));
-                let av = x(rd::<f32>(self.ptr(), 0x758 + 4 * i));
+                let av = x(self.wheel_angular_velocity().at(i as usize).read());
                 let bump = (gt(av, x(0.0)) && lt(f2, x(f1))) || (lt(av, x(0.0)) && gt(f2, x(f1)));
                 if bump {
                     let t = compression(self.into(), a).fmul_m(THREE_TENTHS_871324.get());
@@ -246,7 +247,7 @@ impl Bike {
             if soft[j as usize] == 0 || !lt(x(ratio(j)), one) {
                 continue;
             }
-            let surf = u32::from(rd::<u8>(self.ptr(), 0x683 + j * 0x2C));
+            let surf = u32::from(self.wheel_col_points().at(j as usize).surface_type_b().read());
             if get_adhesion_group(GPtr::from_addr(0xB79538), surf) != 4 || self.model_index().read() == 0x1B0 {
                 continue;
             }
@@ -272,7 +273,7 @@ impl Bike {
             let v = x(k).fmul(u.fmul(s)).fadd_m(ratio(j));
             set_ratio(j, v);
             if gt(v, one) {
-                wr::<u32>(self.ptr(), 0x710 + 4 * j, 0x3F80_0000);
+                self.wheel_ratios().at(j as usize).write(1.0);
             }
         }
     }

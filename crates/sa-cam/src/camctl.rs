@@ -298,10 +298,10 @@ impl Camera {
     #[hook(addr = 0x5B24A0, conv = thiscall, name = "CCamera::DeleteCutSceneCamDataMemory", expect = "56 57 8D B1 60 09 00 00", this = "CCamera")]
     pub fn delete_cut_scene_cam_data_memory(self) {
         for i in 0..4 {
-            let p = rd::<GPtr<u8>>(self.ptr(), 0x960 + 4 * i);
+            let p = self.path_array().at(i as usize).arr_path_data().read();
             if !p.is_null() {
                 crt_free(p);
-                wr::<GPtr<u8>>(self.ptr(), 0x960 + 4 * i, GPtr::NULL);
+                self.path_array().at(i as usize).arr_path_data().write(GPtr::NULL);
             }
         }
     }

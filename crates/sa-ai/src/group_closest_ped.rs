@@ -8,7 +8,6 @@ use crate::common::*;
 
 use sa_world::world::common::entity_pos as pos;
 use crate::views::PedGroup;
-use sa_core::view::View;
 
 #[hook]
 impl PedGroup {
@@ -26,7 +25,7 @@ impl PedGroup {
         let mut best = x(f32::from_bits(0x4CBE_BC20));
         let mut closest: GPtr<u8> = GPtr::NULL;
         for k in 0..8 {
-            let m = rd::<GPtr<u8>>(self.ptr(), 0xC + 4 * k);
+            let m = GPtr::<u8>::from(self.group_membership().members().at(k as usize).read());
             if m.is_null() || m == ped {
                 continue;
             }

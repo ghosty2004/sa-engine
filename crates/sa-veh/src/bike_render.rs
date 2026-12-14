@@ -329,15 +329,15 @@ fn wheel_particles(this: GPtr<u8>, bmx: bool) {
         };
         add_single_wheel_particles(
             this,
-            rd::<u32>(this, 0x80C + 4 * pair),
+            bmx_view.wheel_states().at(pair as usize).read() as u32,
             u32::from(rd::<u8>(this, 0x65C + pair)),
-            rd::<f32>(this, 0x720 + 4 * wheel),
+            bmx_view.ratio_history().at(wheel as usize).read(),
             speed,
             cp,
             gp(&mut from),
             id as i32,
             pair as i32,
-            rd::<u32>(this, 0x744 + 4 * pair),
+            bmx_view.wheel_skidmark_type().at(pair as usize).read() as u32,
             this.byte_add(0x74C + pair),
             flags,
         );

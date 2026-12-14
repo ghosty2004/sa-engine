@@ -143,8 +143,9 @@ fn any_nonzero3(p: GPtr<u8>, off: isize) -> bool {
 /// The cheat-and-water wheel test the original inlines twice: some wheel with `comp[i] < 1.0`
 /// (compression at `comp_off`) stands on surface 0x27 (shallow water).
 fn wheel_on_shallow_water(this: GPtr<u8>, comp_off: isize) -> bool {
+    let automobile = Automobile::from(this);
     (0..4)
-        .any(|i| !ge(ld(this, comp_off + 4 * i), c(0x3F80_0000)) && rd::<u8>(this, 0x747 + 0x2C * i) == 0x27)
+        .any(|i| !ge(ld(this, comp_off + 4 * i), c(0x3F80_0000)) && automobile.wheel_col_point().at(i as usize).surface_type_b().read() == 0x27)
 }
 
 #[hook]
@@ -519,7 +520,7 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
     if !automobile.automobile_flags().read().contains(AutomobileFlags::IS_MONSTER_TRUCK) {
         for i in 0..4isize {
             let r = ld(this, 0x878 + 4 * i)
-                .fdiv_m(rd::<f32>(this, 0x888 + 4 * i))
+                .fdiv_m(automobile.suspension_line_length().at(i as usize).read())
                 .fsubr_m(ONE.get());
             let num = ld(this, 0x7D4 + 4 * i).fsub(r);
             let den = c(0x3F80_0000).fsub(r);
@@ -537,9 +538,9 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
             wr::<u8>(this, 0x824 + ii, 0);
             let skid = get_skidmark_type(
                 GPtr::from_addr(SURFACE_INFOS),
-                u32::from(rd::<u8>(this, 0x747 + 0x2C * ii)),
+                u32::from(automobile.wheel_col_point().at(ii as usize).surface_type_b().read()),
             );
-            wr::<u32>(this, 0x810 + 4 * ii, skid);
+            automobile.wheel_skidmark_type().at(ii as usize).write(skid as i32);
             if skid == 2 {
                 wr::<u8>(this, 0x824 + ii, 1);
             }
@@ -574,14 +575,14 @@ fn physics(this: GPtr<u8>, col_data: GPtr<u8>, extra: u32) {
         let mut tmp = CVector::default();
         let r = get_speed(this, GPtr::from_raw(&mut tmp), points[i]);
         speeds[i] = rv(r.cast(), 0);
-        let e = rd::<GPtr<u8>>(this, 0x8E8 + 4 * ii);
+        let e = GPtr::<u8>::from(automobile.wheel_collision_entity().at(ii as usize).read());
         if !e.is_null() {
             let pos = rv(this, 0x8F8 + 0xC * ii);
             let mut t2 = CVector::default();
             let s = rv(get_speed(e, GPtr::from_raw(&mut t2), pos).cast(), 0);
             speeds[i].x = x(speeds[i].x).fsub_m(s.x).to_f32();
             speeds[i].y = x(speeds[i].y).fsub_m(s.y).to_f32();
-            wr::<u32>(this, 0x8E8 + 4 * ii, 0);
+            automobile.wheel_collision_entity().at(ii as usize).clear();
             speeds[i].z = x(speeds[i].z).fsub_m(s.z).to_f32();
         }
     }
@@ -860,7 +861,7 @@ fn shake_and_wheel_spin(this: GPtr<u8>, extra: u32) {
         if !ge(ld(this, comp), c(0x3F80_0000)) && automobile.info().status().get() == 0 {
             let r = get_roughness(
                 GPtr::from_addr(SURFACE_INFOS),
-                u32::from(rd::<u8>(this, 0x747 + 0x2C * i)),
+                u32::from(automobile.wheel_col_point().at(i as usize).surface_type_b().read()),
             );
             let rr = xi(r as i32).fmul_m(ONE_TENTH.get());
             if le(x(rough), rr) {

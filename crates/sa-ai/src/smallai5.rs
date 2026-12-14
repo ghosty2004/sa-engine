@@ -138,7 +138,7 @@ impl TaskComplexSequence {
     #[hook(addr = 0x632D10, conv = thiscall, name = "CTaskComplexSequence::AddTask-0", expect = "33 C0 8D 51 10")]
     pub fn add_task_0(self, task: GPtr<u8>) -> u8 {
         for i in 0..8 {
-            if rd::<u32>(self.ptr(), 0x10 + 4 * i) == 0 {
+            if self.tasks().at(i as usize).bits().read() == 0 {
                 wr(self.into(), 0x10 + 4 * i, task);
                 return 1;
             }

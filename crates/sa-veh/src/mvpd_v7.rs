@@ -657,7 +657,7 @@ impl Automobile {
             wr::<u32>(self.ptr(), 0x5B8 + 4 * k, 0);
         }
         for k in 0..3isize {
-            wr::<u16>(self.ptr(), 0x6AC + 0x20 * k, 0xFFFF);
+            self.panels().at(k as usize).frame_id().write(0xFFFF);
         }
         for k in 0..6isize {
             wr::<u32>(self.ptr(), 0x70C + 4 * k, 0);
@@ -674,7 +674,7 @@ impl Automobile {
         self.automobile_flags().write(AutomobileFlags::from_bits_retain((c & 1) | 0x30));
         vehicle_set_model_index(self.into(), mi);
         for k in 0..0x19isize {
-            wr::<u32>(self.ptr(), 0x648 + 4 * k, 0);
+            self.car_nodes().at(k as usize).clear();
         }
         fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x648));
         let hd = GPtr::<u8>::from_addr(0xC2_B9DC + 0xE0 * (hid as u32 & 0xFF) as usize);
@@ -784,7 +784,7 @@ impl Automobile {
             let r = rand_at(0x6B_0EBB);
             let t = xi(r).fmul_m(ONE_OVER_32767.get());
             let v = x(cst).fsub_m(neg).fmul(t).fadd_m(neg);
-            wr::<f32>(self.ptr(), 0x8CC + 4 * k, f32_of(v));
+            self.door_rotation().at(k as usize).write(f32_of(v));
         }
         let model = self.model_index().read();
         if model == 0x20D && self.car_nodes().at(21).bits().read() != 0 && (self.panels().at(0).frame_id().read() as i16) == -1 {

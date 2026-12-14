@@ -675,8 +675,8 @@ impl Automobile {
             return;
         }
         let one = 0x3F80_0000u32;
-        let cb = |k: isize| rd::<u32>(self.into(), 0x7D4 + 4 * k);
-        let cl = |k: isize| lt(x(rd::<f32>(self.into(), 0x7D4 + 4 * k)), x(1.0));
+        let cb = |k: isize| self.wheels_suspension_compression().at(k as usize).bits().read();
+        let cl = |k: isize| lt(x(self.wheels_suspension_compression().at(k as usize).read()), x(1.0));
         let d = if cb(0) == one && cb(1) == one && (cl(2) || cl(3)) {
             1.0f32
         } else if lt(x(fwd_speed), x(thr)) && cb(2) == one && cb(3) == one && (cl(0) || cl(1)) {

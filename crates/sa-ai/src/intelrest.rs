@@ -204,7 +204,7 @@ impl PedIntelligence {
         wr::<u32>(self.ptr(), 0xD8, 0);
         wr::<u32>(self.ptr(), 0xDC, 0);
         for i in 0..16 {
-            wr::<u32>(self.ptr(), 0xE0 + 4 * i, 0);
+            self.vehicle_scanner().entities().at(i as usize).clear();
         }
         self.vehicle_scanner().closest_entity_in_range().clear();
         wr::<u32>(self.ptr(), 0xDC, 0x10);
@@ -212,7 +212,7 @@ impl PedIntelligence {
         wr::<u32>(self.ptr(), 0x128, 0);
         wr::<u32>(self.ptr(), 0x12C, 0);
         for i in 0..16 {
-            wr::<u32>(self.ptr(), 0x130 + 4 * i, 0);
+            self.ped_scanner().entities().at(i as usize).clear();
         }
         self.ped_scanner().closest_entity_in_range().clear();
         wr::<u32>(self.ptr(), 0x12C, 0x10);
@@ -616,7 +616,7 @@ impl PedIntelligence {
         if rd::<u32>(p, 0x474) & 0x400000 != 0 {
             return;
         }
-        if (0..3).all(|i| rd::<u32>(self.ptr(), 0x288 + 4 * i) == 0) {
+        if (0..3).all(|i| self.interesting_entities().at(i as usize).bits().read() == 0) {
             return;
         }
         let ik: GPtr<u8> = GPtr::from_addr(0xC15448);

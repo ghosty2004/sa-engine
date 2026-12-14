@@ -77,7 +77,7 @@ impl TaskComplexDestroyCar {
                 0x3ED
             }
             0x3ED => {
-                if rd::<u32>(ped.ptr(), 0x5AC + slot * 0x1C) != 0 || ped_is_player(ped.into()) != 0 {
+                if ped.weapons().at(slot as usize).total_ammo().read() != 0 || ped_is_player(ped.into()) != 0 {
                     return self.sub_task().read().into();
                 }
                 let mut i = 0u32;
@@ -262,7 +262,7 @@ impl TaskComplexDestroyCarArmed {
         let len = x(dx).fmul_m(dx).fadd(x(dy).fmul_m(dy)).fadd(x(dz).fmul_m(dz)).fsqrt();
         self.ped_veh_dist().write(f32_of(len));
         let slot = isize::from(ped.active_weapon_slot().read());
-        let ty = rd::<u32>(ped.ptr(), 0x5A0 + slot * 0x1C);
+        let ty = ped.weapons().at(slot as usize).weapon_type().read() as u32;
         let skill = ped_get_weapon_skill(ped.into()) as u32;
         let info = weapon_info_get(ty as i32, (skill as i32) as u8);
         let r = x(rd::<f32>(info, 8)).fmul_m(rdata::HALF.get());

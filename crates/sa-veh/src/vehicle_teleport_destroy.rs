@@ -7,7 +7,7 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 
-use crate::common::{rd, wr};
+use crate::common::{wr};
 
 use sa_world::bindings::world_add;
 use sa_world::bindings::world_remove;
@@ -88,7 +88,7 @@ pub fn vehicle_destroy_vehicle_and_driver_and_passengers(veh: Vehicle) {
     }
     let mut i = 0isize;
     while i < isize::from(veh.max_passengers().read()) {
-        let p = rd::<GPtr<u8>>(veh.ptr(), 0x464 + 4 * i);
+        let p = GPtr::<u8>::from(veh.passengers().at(i as usize).read());
         if !p.is_null() {
             remove_occupant(p);
         }

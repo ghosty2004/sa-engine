@@ -141,7 +141,7 @@ impl TaskComplexSequence {
         self.ref_cnt().write(0);
         self.vtable().write(0x86E200);
         for i in 0..8 {
-            wr::<u32>(self.ptr(), 0x10 + i * 4, 0);
+            self.tasks().at(i as usize).clear();
         }
         self.into()
     }
@@ -173,7 +173,7 @@ impl TaskSimpleIkManager {
         task_simple_ctor(self.into());
         self.vtable().write(0x86E358);
         for i in 0..4 {
-            wr::<u32>(self.ptr(), 8 + i * 4, 0);
+            self.ik_chain_tasks().at(i as usize).clear();
         }
         self.is_aborting().write_raw(0);
         self.into()
@@ -191,7 +191,7 @@ impl TaskSimpleIkManager {
     pub fn destructor(self) {
         self.vtable().write(0x86E358);
         for i in 0..4 {
-            let t = rd::<GPtr<u8>>(self.ptr(), 8 + i * 4);
+            let t = GPtr::<u8>::from(self.ik_chain_tasks().at(i as usize).read());
             if !t.is_null() {
                 v_delete(t, 1);
             }
@@ -208,10 +208,10 @@ impl TaskSimpleIkManager {
             return 0;
         }
         for i in 0..4 {
-            let t = rd::<GPtr<u8>>(self.ptr(), 8 + i * 4);
+            let t = GPtr::<u8>::from(self.ik_chain_tasks().at(i as usize).read());
             if !t.is_null() {
                 v_delete(t, 1);
-                wr::<u32>(self.ptr(), 8 + i * 4, 0);
+                self.ik_chain_tasks().at(i as usize).clear();
             }
         }
         1
@@ -373,7 +373,7 @@ impl PedGroupMembership {
         if ped.is_null() {
             return 0;
         }
-        (0..7).any(|i| rd::<GPtr<u8>>(self.ptr(), 4 + i * 4) == ped.ptr()) as u8
+        (0..7).any(|i| GPtr::<u8>::from(self.members().at(i as usize).read()) == ped.ptr()) as u8
     }
 
     /// `CPedGroupMembership::IsMember(const CPed*)` (0x5F6A10, `ret 4`): EAX = 1 for a non-null ped in the member
@@ -383,14 +383,14 @@ impl PedGroupMembership {
         if ped.is_null() {
             return 0;
         }
-        ((0..7).any(|i| rd::<GPtr<u8>>(self.ptr(), 4 + i * 4) == ped.ptr()) || self.members().at(7).get() == ped) as u32
+        ((0..7).any(|i| GPtr::<u8>::from(self.members().at(i as usize).read()) == ped.ptr()) || self.members().at(7).get() == ped) as u32
     }
 
     /// `CPedGroupMembership::CountMembersExcludingLeader` (0x5F6AA0): the number of non-null member slots (+4..+0x1C).
     #[hook(addr = 0x5F6AA0, conv = thiscall, name = "CPedGroupMembership::CountMembersExcludingLeader", expect = "8B 51 04 33 C0")]
     pub fn count_members_excluding_leader(self) -> i32 {
         (0..7)
-            .filter(|i| !rd::<GPtr<u8>>(self.ptr(), 4 + i * 4).is_null())
+            .filter(|&i| !GPtr::<u8>::from(self.members().at(i as usize).read()).is_null())
             .count() as i32
     }
 }

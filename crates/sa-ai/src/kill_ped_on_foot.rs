@@ -427,7 +427,7 @@ impl TaskComplexKillPedOnFoot {
                         next = 0x3E9;
                     } else {
                         let slot = isize::from(ped.active_weapon_slot().read());
-                        if rd::<u32>(ped.ptr(), 0x5AC + slot * 0x1C) == 0 && ped_is_player(ped.into()) == 0 {
+                        if ped.weapons().at(slot as usize).total_ammo().read() == 0 && ped_is_player(ped.into()) == 0 {
                             let mut i = 0u32;
                             while i < 13 {
                                 if rd::<i32>(ped.ptr(), 0x5AC + i as isize * 0x1C) > 0 {

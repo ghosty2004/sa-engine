@@ -26,6 +26,8 @@ use sa_core::view::View;
 use sa_core::rdata;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
 use sa_core::rdata::MINUS_FIFTY;
+use crate::views::TaskComplexUseAttractor;
+use crate::views::TaskComplexSitDownThenIdleThenStandUp;
 orig! {
     /// `CPedAttractor::GetType()` (vtable slot 0)
     fn attractor_get_type(a: GPtr<u8>) -> u32 = thiscall vslot 0x0 => unported;
@@ -101,12 +103,13 @@ pub fn get_tail_of_queue(this: GPtr<u8>) -> GPtr<u8> {
        expect = "56 8B F1 E8 48 8F FE FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_down_then_idle_then_stand_up_ctor(this: GPtr<u8>, ms: i32, on_step: u32, instant: u32) -> GPtr<u8> {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
     task_complex_ctor(this.addr() as u32);
-    wr::<i32>(this, 0xC, ms);
-    wr::<u32>(this, 0, 0x86DF60);
-    wr::<u8>(this, 0x10, on_step as u8);
-    wr::<u8>(this, 0x11, instant as u8);
-    wr::<u8>(this, 0x12, 0);
+    task_complex_sit_down_then_idle_then_stand_up.duration_ms().write(ms);
+    task_complex_sit_down_then_idle_then_stand_up.vtable().write(0x86DF60);
+    task_complex_sit_down_then_idle_then_stand_up.sit_on_step().write_raw(on_step as u8);
+    task_complex_sit_down_then_idle_then_stand_up.do_instantly().write_raw(instant as u8);
+    task_complex_sit_down_then_idle_then_stand_up.block_ref_added().write_raw(0);
     this
 }
 
@@ -118,7 +121,8 @@ pub fn sit_down_then_idle_then_stand_up_ctor(this: GPtr<u8>, ms: i32, on_step: u
        expect = "56 57 8B F9 8B 4F 0C 8B 01", route = "L2", hazards = "none",
        recs = "grove-walk", note = "rand() at 0x63276E")]
 pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let a = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_use_attractor = TaskComplexUseAttractor::from(this);
+    let a = GPtr::<u8>::from(task_complex_use_attractor.attractor().read());
     match attractor_get_type(a) {
         0 => {
             let r = at_site(0x632773, rand) & 0xFFFF;
@@ -132,7 +136,7 @@ pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
         }
         _ => {}
     }
-    PedAttractorManager::from(get_ped_attractor_manager()).broadcast_departure(ped, rd::<GPtr<u8>>(this, 0xC));
+    PedAttractorManager::from(get_ped_attractor_manager()).broadcast_departure(ped, GPtr::<u8>::from(task_complex_use_attractor.attractor().read()));
     GPtr::NULL
 }
 
@@ -143,14 +147,15 @@ pub fn use_attractor_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> 
        expect = "56 8B F1 8B 46 0C 85 C0", route = "L2", hazards = "none",
        recs = "grove-walk")]
 pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let a = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_use_attractor = TaskComplexUseAttractor::from(this);
+    let a = GPtr::<u8>::from(task_complex_use_attractor.attractor().read());
     if !a.is_null() {
-        let e = rd::<GPtr<u8>>(a, 8);
+        let e = GPtr::<u8>::from(PedAttractor::from(a).entity().read());
         if !e.is_null() && rd::<u8>(e, 0x36) & 7 == 4 && rd::<u32>(e, 0x140) & 0x400 != 0 {
-            task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 0, GPtr::NULL);
+            task_make_abortable(GPtr::<u8>::from(task_complex_use_attractor.sub_task().read()), ped, 0, GPtr::NULL);
         }
     }
-    rd::<GPtr<u8>>(this, 8)
+    GPtr::<u8>::from(task_complex_use_attractor.sub_task().read())
 }
 
 /// `CTaskComplexUseAttractor::CreateFirstSubTask(CPed*)` (0x6385D0, thiscall, `ret 4`, SEH frame). Adds interesting
@@ -165,8 +170,9 @@ pub fn use_attractor_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
        expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk", note = "the sit task's flag arguments carry register residue above their low byte")]
 pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_complex_use_attractor = TaskComplexUseAttractor::from(this);
     interesting_events_add(INTERESTING_EVENTS.ptr().cast(), 3, ped.into());
-    let a = rd::<GPtr<u8>>(this, 0xC);
+    let a = GPtr::<u8>::from(task_complex_use_attractor.attractor().read());
     let flag21 = (ped.ped_flags3().read().bits() >> 21) & 1;
     let new = |size: u32, f: &dyn Fn(GPtr<u8>) -> GPtr<u8>| {
         let t = task_new(size);
@@ -180,7 +186,7 @@ pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8>
             if t.is_null() {
                 GPtr::NULL
             } else {
-                let step = u32::from(attractor_get_type(rd::<GPtr<u8>>(this, 0xC)) == 9);
+                let step = u32::from(attractor_get_type(GPtr::<u8>::from(task_complex_use_attractor.attractor().read())) == 9);
                 sit_ctor_o(t, (ms as u32) as i32, step, flag21)
             }
         }
@@ -195,12 +201,12 @@ pub fn use_attractor_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8>
             let ms = random_int(3000, 6000);
             new(0x20, &|t| stand_still_ctor(t, ms, 0, 0, f32::from_bits(0x4100_0000)))
         }
-        7 => new(0x10, &|t| use_scripted_attractor_ctor(t, rd::<GPtr<u8>>(this, 0xC))),
+        7 => new(0x10, &|t| use_scripted_attractor_ctor(t, GPtr::<u8>::from(task_complex_use_attractor.attractor().read()))),
         8 => new(0x38, &|t| sunbathe_ctor(t, GPtr::NULL, 1)),
         _ => GPtr::NULL,
     };
     if task.is_null() {
-        PedAttractorManager::from(get_ped_attractor_manager()).broadcast_departure(ped, rd::<GPtr<u8>>(this, 0xC));
+        PedAttractorManager::from(get_ped_attractor_manager()).broadcast_departure(ped, GPtr::<u8>::from(task_complex_use_attractor.attractor().read()));
     }
     ped.ped_flags3().write(PedFlags3::from_bits_retain(ped.ped_flags3().read().bits() & 0xFFDF_FFFF));
     task

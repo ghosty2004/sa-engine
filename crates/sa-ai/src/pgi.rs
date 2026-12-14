@@ -82,10 +82,10 @@ impl PedGroupIntelligence {
         let mut changed = false;
         for k in 0..8isize {
             let m = rd::<u32>(membership, 4 + k * 4);
-            if m != rd::<u32>(self.ptr(), 0xC + k * 0x14) {
-                wr::<u32>(self.ptr(), 0xC + k * 0x14, m);
-                wr::<u32>(self.ptr(), 0xAC + k * 0x14, m);
-                wr::<u32>(self.ptr(), 0x1EC + k * 0x14, m);
+            if m != self.ped_task_pairs().at(k as usize).ped().bits().read() {
+                self.ped_task_pairs().at(k as usize).ped().bits().write(m);
+                self.secondary_ped_task_pairs().at(k as usize).ped().bits().write(m);
+                self.default_ped_task_pairs().at(k as usize).ped().bits().write(m);
                 changed = true;
             }
         }

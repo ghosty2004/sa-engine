@@ -1207,7 +1207,7 @@ impl AePedSpeechAudioEntity {
         self.last_g_ctx().write(0xFFFF);
         self.is_female().write(0);
         for i in 0..0x13 {
-            wr::<u32>(self.into(), 0xB4 + 4 * i, 0);
+            self.next_time_can_say_pain().at(i as usize).write(0);
         }
         for off in 0x98..=0x9C {
             wr::<u8>(self.into(), off, 0);

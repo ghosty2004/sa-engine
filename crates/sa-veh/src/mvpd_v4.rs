@@ -275,7 +275,7 @@ impl Automobile {
             }
         };
         matrix_attach(mat, frame.byte_add(0x10), 0);
-        let mut pos = [rd::<f32>(mat, 0x30), rd::<f32>(mat, 0x34), f32_of(x(rd::<f32>(self.ptr(), 0x838 + 4 * wheel)))];
+        let mut pos = [rd::<f32>(mat, 0x30), rd::<f32>(mat, 0x34), f32_of(x(self.wheel_position().at(wheel as usize).read()))];
         let mut s = self.wheel_scale().read();
         let mut xs = x(1.0);
         if rd::<i16>(mi, 0x48) == -1 {
@@ -344,7 +344,7 @@ impl Automobile {
             matrix_rotate(mat, 0.0, 0.0, a);
         } else {
             let st = dm_get_wheel_status(self.ptr().byte_add(0x5A0), (wheel as i32) as u32);
-            let r = x(side).fmul_m(rd::<f32>(self.ptr(), 0x828 + 4 * wheel));
+            let r = x(side).fmul_m(self.wheel_rotation().at(wheel as usize).read());
             if st == 1 {
                 let rm = f32_of(r);
                 let z = f32_of(r.fsin().fmul_m(THREE_TENTHS.get()).fadd_m(a));
@@ -361,13 +361,13 @@ impl Automobile {
         if tilt_only {
             let opp = if wheel > 1 { wheel - 2 } else { wheel + 2 };
             let yy = x(pos[1]).fabs().fdouble();
-            let d = x(rd::<f32>(self.ptr(), 0x838 + 4 * wheel))
-                .fsub_m(rd::<f32>(self.ptr(), 0x838 + 4 * opp))
+            let d = x(self.wheel_position().at(wheel as usize).read())
+                .fsub_m(self.wheel_position().at(opp as usize).read())
                 .fmul_m(side)
                 .fmul_m(-1.0);
             matrix_rotate_y(mat, f32_of(d.fpatan(yy)));
         } else if (g::<u8>(0x96_9152).read() != 0 || model == 0x21B)
-            && lt_one(rd::<f32>(self.ptr(), 0x7E4 + 4 * wheel))
+            && lt_one(self.wheels_suspension_compression_prev().at(wheel as usize).read())
             && !self.vehicle_flags().byte_intersects(VehicleFlags::IS_DROWNING)
         {
             let fl = flags as u8;

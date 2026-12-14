@@ -162,7 +162,7 @@ impl Heli {
                 for _ in 0..n {
                     for k in (1..6isize).rev() {
                         wr::<u32>(self.ptr(), 0x9C0 + 4 * k, rd::<u32>(self.ptr(), 0x9C0 + 4 * (k - 1)));
-                        wr::<u32>(self.ptr(), 0x9D8 + 4 * k, rd::<u32>(self.ptr(), 0x9D8 + 4 * (k - 1)));
+                        self.search_light_history_x().at(k as usize).bits().write(rd::<u32>(self.ptr(), 0x9D8 + 4 * (k - 1)));
                     }
                     self.search_light_timer().write(self.search_light_timer().read().wrapping_add(1000));
                     self.field_9_c0().x().write(f32_of(vx.fadd_m(p[0])));

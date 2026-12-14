@@ -475,9 +475,9 @@ impl TaskComplexFleeAnyMeans {
             }
             let mut i = 0isize;
             while i < isize::from(self.steal_veh().get().max_passengers().read()) {
-                let p = rd::<GPtr<u8>>(self.steal_veh().get().ptr(), 0x464 + 4 * i);
+                let p = GPtr::<u8>::from(self.steal_veh().get().passengers().at(i as usize).read());
                 if !p.is_null() && ped_is_player(p) == 0 {
-                    flee_vehicle_damage_event(rd::<GPtr<u8>>(self.steal_veh().get().ptr(), 0x464 + 4 * i), self.steal_veh().get().ptr(), ped.ptr());
+                    flee_vehicle_damage_event(GPtr::<u8>::from(self.steal_veh().get().passengers().at(i as usize).read()), self.steal_veh().get().ptr(), ped.ptr());
                 }
                 i += 1;
             }
@@ -563,7 +563,7 @@ impl TaskComplexFleeShooting {
             self.move_state().write(7);
             if self.gun_timer_out() {
                 let slot = isize::from(ped.active_weapon_slot().read());
-                let wt = rd::<i32>(ped.ptr(), 0x5A0 + slot * 0x1C);
+                let wt = ped.weapons().at(slot as usize).weapon_type().read();
                 let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.ptr()));
                 if (rd::<u32>(wi, 0x18) >> 1) & 1 != 0 {
                     self.gun_timer().start_time().write(TIME_MS.get());

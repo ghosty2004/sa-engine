@@ -49,6 +49,7 @@ use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::input::TC_DEFINED_STATE_RGB;
 use crate::posteffects::RASTER_FRONT_BUFFER;
 use sa_core::shared_globals::RAIN;
+use crate::views::PlaneTrail;
 
 const THE_CAMERA: usize = 0xB6F028;
 const TEMP_VERTS: usize = 0xC4D958;
@@ -264,6 +265,7 @@ pub fn plane_trails_render() {
        route = "L2", hazards = "stack-residue",
        recs = "grove-walk", note = "keeps its loop counter in its own argument slot")]
 pub fn plane_trail_render(this: GPtr<u8>, intensity: u32) {
+    let plane_trail = PlaneTrail::from(this);
     let alpha = x(f32::from_bits(intensity)).fmul_m(k(0x42DC_0000)).ftol() as u32 as i32;
     if alpha == 0 {
         return;
@@ -271,10 +273,10 @@ pub fn plane_trail_render(this: GPtr<u8>, intensity: u32) {
     let mut n = 0u32;
     let now = g::<u32>(0xB7CB84).read();
     for i in 0..16isize {
-        let t = rd::<u32>(this, 0xC0 + i * 4);
+        let t = plane_trail.timepoints().at(i as usize).read();
         let age = now.wrapping_sub(t);
         if age > 30000 {
-            wr::<u32>(this, 0xC0 + i * 4, 0);
+            plane_trail.timepoints().at(i as usize).write(0);
             continue;
         }
         if t == 0 {

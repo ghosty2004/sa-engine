@@ -64,7 +64,7 @@ impl Bike {
         self.bike_flags().write(BikeFlags::from_bits_retain(0));
         vehicle_set_model_index(self.into(), mi);
         for k in 0..10 {
-            wr::<u32>(self.ptr(), 0x5A0 + 4 * k, 0);
+            self.bike_nodes().at(k as usize).clear();
         }
         fill_frame_array(self.rw_object().read(), self.ptr().byte_add(0x5A0));
         let id = (hid & 0xFF) as usize;
@@ -110,10 +110,10 @@ impl Bike {
         self.braking_slide().write(0.0);
         self.prev_speed().write(0.0);
         for k in 0..2 {
-            wr::<u32>(self.ptr(), 0x750 + 4 * k, 0);
-            wr::<u32>(self.ptr(), 0x758 + 4 * k, 0);
-            wr::<u32>(self.ptr(), 0x80C + 4 * k, 0);
-            wr::<u32>(self.ptr(), 0x744 + 4 * k, 0);
+            self.wheel_pitch_angles().at(k as usize).write(0.0);
+            self.wheel_angular_velocity().at(k as usize).write(0.0);
+            self.wheel_states().at(k as usize).write(0);
+            self.wheel_skidmark_type().at(k as usize).write(0);
             wr::<u8>(self.ptr(), 0x74C + k, 0);
             wr::<u8>(self.ptr(), 0x74E + k, 0);
             wr::<u8>(self.ptr(), 0x65C + k, 0);
@@ -122,10 +122,10 @@ impl Bike {
             for c in 0..3 {
                 wr::<u32>(self.ptr(), 0x7D0 + 12 * k + 4 * c, 0);
             }
-            wr::<u32>(self.ptr(), 0x7C0 + 4 * k, 0);
-            wr::<u32>(self.ptr(), 0x710 + 4 * k, 0x3F80_0000);
-            wr::<u32>(self.ptr(), 0x720 + 4 * k, 0x3F80_0000);
-            wr::<u32>(self.ptr(), 0x730 + 4 * k, 0);
+            self.ground_physical_ptrs().at(k as usize).clear();
+            self.wheel_ratios().at(k as usize).write(1.0);
+            self.ratio_history().at(k as usize).write(1.0);
+            self.wheel_counts().at(k as usize).write(0.0);
         }
         self.no_of_contact_wheels().write(0);
         self.num_drive_wheels_on_ground().write(0);
@@ -255,9 +255,9 @@ impl Bike {
             pz = f32_of(d.fsub(scale.fmul_m(HALF.get())).fadd_m(f32::from_bits(pz))).to_bits();
             wr::<u32>(line, 0x18, pz);
             let h = Vehicle::from(self).handling_data().read();
-            wr::<f32>(self.ptr(), 0x770 + 4 * i, f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
+            self.suspension_length().at(i as usize).write(f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
             let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
-            wr::<f32>(self.ptr(), 0x780 + 4 * i, f32_of(x(rd::<f32>(line, 8)).fsub_m(rd::<f32>(line, 0x18))));
+            self.line_length().at(i as usize).write(f32_of(x(rd::<f32>(line, 8)).fsub_m(rd::<f32>(line, 0x18))));
         }
         if !already {
             let f: GPtr<u8> = self.bike_nodes().at(2).read().into();
@@ -272,7 +272,7 @@ impl Bike {
         self.height_above_road().write(f32_of(a.fadd(b)));
         for k in 0..2isize {
             let s = x(rd::<f32>(mi, if k == 0 { 0x40 } else { 0x44 }));
-            wr::<f32>(self.ptr(), 0x760 + 4 * k, f32_of(s.fmul_m(HALF.get()).fsub_m(self.height_above_road().read())));
+            self.wheel_suspension_heights().at(k as usize).write(f32_of(s.fmul_m(HALF.get()).fsub_m(self.height_above_road().read())));
         }
         let lines = rd::<GPtr<u8>>(cd, 0x10);
         if lt(x(rd::<f32>(lines, 0x18)), x(rd::<f32>(colm, 8))) {

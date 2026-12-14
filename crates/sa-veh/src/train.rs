@@ -150,7 +150,7 @@ impl Train {
             3 => 2,
             _ => return,
         };
-        let frame = rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * node);
+        let frame = GPtr::<u8>::from(self.train_nodes().at(node as usize).read());
         if frame.is_null() {
             return;
         }
@@ -163,12 +163,12 @@ impl Train {
         let d = self.ptr().byte_add(0x5D8 + 0x18 * door as isize);
         let was_closed = door_is_closed(d.into()) != 0;
         if was_closed {
-            rw_frame_for_all_objects(rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * node), 0x4C_7BB0, 0x400);
+            rw_frame_for_all_objects(GPtr::<u8>::from(self.train_nodes().at(node as usize).read()), 0x4C_7BB0, 0x400);
         }
         door_open(d, ratio);
         if was_closed {
             if x(rd::<f32>(d, 4)).fcom(x(rd::<f32>(d, 0xC))).test_parity(0x44) {
-                rw_frame_for_all_objects(rd::<GPtr<u8>>(self.ptr(), 0x668 + 4 * node), 0x4C_7B90, 0x400);
+                rw_frame_for_all_objects(GPtr::<u8>::from(self.train_nodes().at(node as usize).read()), 0x4C_7B90, 0x400);
                 if !ped.is_null() {
                     add_sound_quiet_event(ped, 60.0);
                 }

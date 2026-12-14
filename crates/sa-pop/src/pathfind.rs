@@ -1577,7 +1577,7 @@ impl PathFind {
             return;
         }
         for b in 0..0x200 {
-            wr::<u32>(self.into(), 4 + 4 * b, 0);
+            self.hash_table().at(b as usize).clear();
         }
         link_into(self, PathNode::from(tn), 0);
         let cleared_list = NODES_TO_BE_CLEARED.ptr().cast::<u32>();

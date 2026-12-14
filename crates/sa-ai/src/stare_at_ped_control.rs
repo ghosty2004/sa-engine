@@ -30,6 +30,7 @@ use crate::views::TaskManager;
 use sa_world::views::Ped;
 use crate::globals::STR_GANGS;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use crate::views::TaskComplexStareAtPed;
 
 /// `CTaskComplexStareAtPed::~CTaskComplexStareAtPed()` (0x660310, SEH frame, no `delete`): vtable 0x86FA2C,
 /// `CleanUpOldReference(&+0x10)` with a target, the "gangs" anim block reference released when held (+0x25),
@@ -38,14 +39,15 @@ use sa_core::shared_globals::G_IK_CHAIN_MAN;
        expect = "6A FF 68 E8 45 84 00",
        unverified = "native-22-r", route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk")]
 pub fn stare_at_ped_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86_FA2C);
-    let t = rd::<GPtr<u8>>(this, 0x10);
+    let task_complex_stare_at_ped = TaskComplexStareAtPed::from(this);
+    task_complex_stare_at_ped.vtable().write(0x86_FA2C);
+    let t = GPtr::<u8>::from(task_complex_stare_at_ped.ped().read());
     if !t.is_null() {
         entity_clean_up_old_reference(t.into(), this.byte_add(0x10));
     }
-    if rd::<u8>(this, 0x25) != 0 {
+    if task_complex_stare_at_ped.anims_referenced().read_raw() != 0 {
         anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
-        wr::<u8>(this, 0x25, 0);
+        task_complex_stare_at_ped.anims_referenced().write_raw(0);
     }
     task_complex_dtor(this);
 }
@@ -65,16 +67,17 @@ pub fn stare_at_ped_dtor(this: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "weapon-combat,grove-walk",
        note = "rand() at site 0x6607F4")]
 pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_complex_stare_at_ped = TaskComplexStareAtPed::from(this);
     let mut done = false;
-    if rd::<u8>(this, 0x20) != 0 {
-        if rd::<u8>(this, 0x21) != 0 {
-            wr::<u32>(this, 0x18, g::<u32>(0xB7_CB84).read());
-            wr::<u8>(this, 0x21, 0);
+    if task_complex_stare_at_ped.timer().started().read_raw() != 0 {
+        if task_complex_stare_at_ped.timer().stopped().read_raw() != 0 {
+            task_complex_stare_at_ped.timer().start_time().write(g::<u32>(0xB7_CB84).read());
+            task_complex_stare_at_ped.timer().stopped().write_raw(0);
         }
         let now = g::<u32>(0xB7_CB84).read();
-        done = now >= rd::<u32>(this, 0x1C).wrapping_add(rd::<u32>(this, 0x18));
+        done = now >= (task_complex_stare_at_ped.timer().interval().read() as u32).wrapping_add(task_complex_stare_at_ped.timer().start_time().read());
     }
-    if rd::<u8>(this, 0x25) == 0 {
+    if task_complex_stare_at_ped.anims_referenced().read_raw() == 0 {
         if gang_should_load_gang_anims() != 0 {
             let idx = anim_get_block_index(STR_GANGS.ptr().cast());
             let loaded = g::<u8>((0xB5_D4A0u32).wrapping_add((idx as u32).wrapping_shl(5)) as usize + 0x10).read();
@@ -82,12 +85,12 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                 streaming_request_model(idx.wrapping_add(0x63E7), 8);
             } else {
                 anim_add_block_ref(idx);
-                wr::<u8>(this, 0x25, 1);
+                task_complex_stare_at_ped.anims_referenced().write_raw(1);
             }
         }
     } else if gang_should_load_gang_anims() == 0 {
         anim_remove_block_ref(anim_get_block_index(STR_GANGS.ptr().cast()) as u32);
-        wr::<u8>(this, 0x25, 0);
+        task_complex_stare_at_ped.anims_referenced().write_raw(0);
     }
     let ik: GPtr<u8> = G_IK_CHAIN_MAN.ptr().cast();
     let fail = || {
@@ -96,32 +99,32 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         }
         GPtr::NULL
     };
-    let target = rd::<GPtr<u8>>(this, 0x10);
+    let target = GPtr::<u8>::from(task_complex_stare_at_ped.ped().read());
     if target.is_null() || done {
         return fail();
     }
     gang_do_abuse_speech(ped.into(), target);
     let look = |t: GPtr<u8>| ik_look_at(ik, GPtr::from_addr(0x86_FA58), ped.into(), t, 0x98_967F, 5, GPtr::NULL, 1, f32::from_bits(0x3E19_999A), 0x1F4, 3, 0);
-    if rd::<u8>(this, 0x24) == 0 {
-        look(rd::<GPtr<u8>>(this, 0x10));
-        wr::<u8>(this, 0x24, 1);
+    if task_complex_stare_at_ped.look_initialised().read_raw() == 0 {
+        look(GPtr::<u8>::from(task_complex_stare_at_ped.ped().read()));
+        task_complex_stare_at_ped.look_initialised().write_raw(1);
     } else {
-        let t = rd::<GPtr<u8>>(this, 0x10);
+        let t = GPtr::<u8>::from(task_complex_stare_at_ped.ped().read());
         if ik_get_look_at_entity(ik, ped.into()) != t {
             look(t);
         }
     }
-    let group = rd::<GPtr<u8>>(this, 0xC);
-    if rd::<u8>(this, 0x25) == 0 || rd::<u32>(this, 0x10) == 0 || group.is_null() {
+    let group = GPtr::<u8>::from(task_complex_stare_at_ped.ped_group().read());
+    if task_complex_stare_at_ped.anims_referenced().read_raw() == 0 || task_complex_stare_at_ped.ped().bits().read() == 0 || group.is_null() {
         return fail();
     }
     if membership_get_leader(group.byte_add(8)).is_null() {
         return fail();
     }
-    let leader = membership_get_leader(rd::<GPtr<u8>>(this, 0xC).byte_add(8));
+    let leader = membership_get_leader(GPtr::<u8>::from(task_complex_stare_at_ped.ped_group().read()).byte_add(8));
     let lm = GPtr::<u8>::from(Ped::from(leader).matrix().read());
     let lp = if lm.is_null() { leader.byte_add(4) } else { lm.byte_add(0x30) };
-    let t = rd::<GPtr<u8>>(this, 0x10);
+    let t = GPtr::<u8>::from(task_complex_stare_at_ped.ped().read());
     let tm = rd::<GPtr<u8>>(t, 0x14);
     let tp = if tm.is_null() { t.byte_add(4) } else { tm.byte_add(0x30) };
     let mut d = [0f32; 3];
@@ -145,7 +148,7 @@ pub fn stare_at_ped_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             TaskManager::from(ped.intelligence().read().byte_add(4)).set_task_secondary(t.into(), 4);
         }
     }
-    rd::<GPtr<u8>>(this, 8)
+    GPtr::<u8>::from(task_complex_stare_at_ped.sub_task().read())
 }
 
 /// This module's registrations.

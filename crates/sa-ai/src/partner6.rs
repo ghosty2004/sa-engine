@@ -38,6 +38,7 @@ use sa_core::rdata::NINE_HUNDRED_NINETY_NINE_THOUSAND_NINE_HUNDRED_NINETY_NINE;
 use sa_core::rdata::ONE_POINT_01;
 use sa_core::rdata::THREE_THOUSAND_FIVE_HUNDRED;
 use crate::globals::CONVERSATION_LENGTH;
+use crate::views::TaskComplexWanderProstitute;
 
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
@@ -1103,7 +1104,7 @@ pub fn wander_criminal_look_for_cars_to_steal_port(this: GPtr<u8>, ped: Ped) {
     let mut best = GPtr::<u8>::NULL;
     let mut min_d = f32::MAX;
     for i in 0..16isize {
-        let v = rd::<GPtr<u8>>(intel.ptr(), 0xE0 + i * 4);
+        let v = GPtr::<u8>::from(intel.vehicle_scanner().entities().at(i as usize).read());
         if v.is_null() || car_enter_exit_is_vehicle_stealable(v, ped.into()) == 0 {
             continue;
         }
@@ -1178,12 +1179,13 @@ pub fn wander_criminal_scan_for_stuff(this: GPtr<u8>, ped: Ped) {
 /// ped's event group (the loop continues).
 #[hook(addr = 0x672700, conv = thiscall, name = "CTaskComplexWanderProstitute::ScanForStuff", expect = "64 A1 00 00 00 00")]
 pub fn wander_prostitute_scan_for_stuff(this: GPtr<u8>, ped: Ped) {
+    let task_complex_wander_prostitute = TaskComplexWanderProstitute::from(this);
     TaskComplexWanderStandard::from(this).scan_for_stuff(ped);
     let t = now();
-    if t <= rd::<u32>(this, 0x38) {
+    if t <= task_complex_wander_prostitute.start_time_in_ms().read() {
         return;
     }
-    wr::<u32>(this, 0x38, t.wrapping_add(2000));
+    task_complex_wander_prostitute.start_time_in_ms().write(t.wrapping_add(2000));
     let intel = PedIntelligence::from(ped.intelligence().read());
     let ents = intel_get_ped_entities(intel.into());
     for i in 0..16isize {

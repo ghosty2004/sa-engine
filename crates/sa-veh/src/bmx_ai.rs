@@ -325,7 +325,7 @@ fn player(this: GPtr<u8>, flags: GPtr<u32>) {
     do_soft_ground_resistance(this, flags);
 
     // in-air steering roll (all compressions exactly 1.0)
-    if (0..4isize).all(|i| rd::<u32>(this, 0x710 + 4 * i) == F1) {
+    if (0..4isize).all(|i| bmx.wheel_ratios().at(i as usize).bits().read() == F1) {
         let m = GPtr::<u8>::from(bmx.matrix().read());
         let d = st0(dot_product(this.byte_add(0x50), m.byte_add(0x20)).to_f64()).to_f32();
         let lim = c(0x3D23_D70A);

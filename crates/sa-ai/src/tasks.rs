@@ -117,6 +117,10 @@ use crate::views::TaskComplexCarDriveWander;
 use sa_world::views::PedFlags4;
 use sa_core::rdata::ONE_AT_86FC2C;
 use sa_pop::globals::WANDER_ARG;
+use crate::views::TaskSimpleSitIdle;
+use crate::views::TaskSimpleSay;
+use crate::views::TaskSimpleChat;
+use crate::views::TaskComplexWanderProstitute;
 orig! {
     // ---- virtual slots (CTask / CTaskComplex vtable layout) ----
     /// `CTask::GetTaskType` (vtable +0x10)
@@ -325,9 +329,10 @@ pub fn car_drive_wander_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<
 /// `CTaskComplexWanderStandard(a0, a1, a2)`, vtable 0x870148, +0x38 = 0.
 #[hook(addr = 0x672690, conv = thiscall, name = "CTaskComplexWanderProstitute::CTaskComplexWanderProstitute", expect = "8B 44 24 0C 8B 54 24 04")]
 pub fn wander_prostitute_ctor(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
+    let task_complex_wander_prostitute = TaskComplexWanderProstitute::from(this);
     wander_standard_ctor(this, a0, a1, a2);
-    wr::<u32>(this, 0, 0x870148);
-    wr::<u32>(this, 0x38, 0);
+    task_complex_wander_prostitute.vtable().write(0x870148);
+    task_complex_wander_prostitute.start_time_in_ms().write(0);
     this
 }
 
@@ -347,8 +352,9 @@ pub fn task_categories_is_kill_ped_task(task: GPtr<u8>, out_a: GPtr<u8>, out_b: 
 /// -4.0, a0, 0x1A0, 0x86C7B4, 0)`, then vtable 0x86C78C.
 #[hook(addr = 0x5F65A0, conv = thiscall, name = "CTaskSimpleChat::CTaskSimpleChat", expect = "8B 44 24 04 56")]
 pub fn simple_chat_ctor(this: GPtr<u8>, a0: u32) -> GPtr<u8> {
+    let task_simple_chat = TaskSimpleChat::from(this);
     run_timed_anim_ctor2(this, 0, 0xC, 0x4080_0000, 0xC080_0000, a0, 0x1A0, 0x86C7B4, 0);
-    wr::<u32>(this, 0, 0x86C78C);
+    task_simple_chat.vtable().write(0x86C78C);
     this
 }
 
@@ -387,14 +393,15 @@ pub fn simple_facial_ctor(this: GPtr<u8>, a0: u32, a1: u32) -> GPtr<u8> {
 /// +8 = a0, vtable 0x85A1DC, +0xC = a1, +0x10 = +0x14 = 0, bytes +0x18/+0x19 = 0.
 #[hook(addr = 0x48E360, conv = thiscall, name = "CTaskSimpleSay::Constructor", expect = "E9 7B 72 0D 01")]
 pub fn simple_say_ctor(this: GPtr<u8>, a0: u32, a1: u32) -> GPtr<u8> {
+    let task_simple_say = TaskSimpleSay::from(this);
     task_simple_ctor(this);
-    wr::<u32>(this, 8, a0);
-    wr::<u32>(this, 0, 0x85A1DC);
-    wr::<u32>(this, 0xC, a1);
-    wr::<u32>(this, 0x10, 0);
-    wr::<u32>(this, 0x14, 0);
-    wr::<u8>(this, 0x18, 0);
-    wr::<u8>(this, 0x19, 0);
+    task_simple_say.global_speech_context().write(a0 as i32);
+    task_simple_say.vtable().write(0x85A1DC);
+    task_simple_say.duration().write(a1 as i32);
+    task_simple_say.timer().start_time().write(0);
+    task_simple_say.timer().interval().write(0);
+    task_simple_say.timer().started().write_raw(0);
+    task_simple_say.timer().stopped().write_raw(0);
     this
 }
 
@@ -962,17 +969,18 @@ impl TaskGangHasslePed {
 /// (+0x24) = rand() * [0x858C7C] * [0x858CC8] + [0x858C20] (rand call returns to 0x6312B6).
 #[hook(addr = 0x631260, conv = thiscall, name = "CTaskSimpleSitIdle::StartAnim", expect = "56 8B F1 8B 46 0C")]
 pub fn sit_idle_start_anim(this: GPtr<u8>, ped: Ped) {
-    let d = rd::<u32>(this, 0xC);
-    wr::<u32>(this, 0x14, g::<u32>(0xB7CB84).read());
-    wr::<u32>(this, 0x18, d);
-    wr::<u8>(this, 0x1C, 1);
+    let task_simple_sit_idle = TaskSimpleSitIdle::from(this);
+    let d = task_simple_sit_idle.duration_ms().read() as u32;
+    task_simple_sit_idle.started_timer().start_time().write(g::<u32>(0xB7CB84).read());
+    task_simple_sit_idle.started_timer().interval().write(d as i32);
+    task_simple_sit_idle.started_timer().started().write_raw(1);
     let clump = ped.rw_object().bits().read();
-    let a = if rd::<u8>(this, 8) != 0 {
+    let a = if task_simple_sit_idle.sit_after_step().read_raw() != 0 {
         anim_blend_animation(GPtr::from_addr(clump as usize), 0x35, 0x136, f32::from_bits(0x4380_0000))
     } else {
         anim_blend_animation(GPtr::from_addr(clump as usize), 0, 0x96, f32::from_bits(0x4380_0000))
     };
-    wr::<GPtr<u8>>(this, 0x10, a);
+    task_simple_sit_idle.anim().set_raw(a);
     if a.is_null() {
         return;
     }
@@ -981,7 +989,7 @@ pub fn sit_idle_start_anim(this: GPtr<u8>, ped: Ped) {
         .fmul_m(rdata::ONE_OVER_32767.get())
         .fmul_m(rdata::THREE_FIFTHS.get())
         .fadd_m(rdata::NINE_TENTHS.get());
-    wr::<f32>(rd::<GPtr<u8>>(this, 0x10), 0x24, f32_of(v));
+    task_simple_sit_idle.anim().get().speed().write(f32_of(v));
 }
 
 #[hook]

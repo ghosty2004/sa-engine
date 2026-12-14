@@ -86,7 +86,7 @@ pub fn ped_list_empty(this: GPtr<u8>) -> u32 {
     let ped_list = PedList::from(this);
     ped_list.count().write(0);
     for i in 0..30 {
-        wr::<u32>(this, 4 + i * 4, 0);
+        ped_list.peds().at(i as usize).clear();
     }
     0
 }

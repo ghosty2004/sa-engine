@@ -21,6 +21,7 @@ use sa_world::world::common::entity_pos as pos;
 use crate::views::TaskComplexLeaveAnyCar;
 use sa_world::views::Ped;
 use sa_core::view::View;
+use crate::views::TaskComplexRoadRage;
 
 /// `CTaskComplexRoadRage::ControlSubTask(CPed*)` (0x62E3F0, `ret 4`).
 ///
@@ -33,6 +34,7 @@ use sa_core::view::View;
        expect = "53 56 8B F1 8B 46 0C",
        route = "L2", hazards = "none", recs = "grove-walk,car-ai")]
 pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
+    let task_complex_road_rage = TaskComplexRoadRage::from(this);
     let task_complex_leave_any_car = TaskComplexLeaveAnyCar::from(this);
     let sub = GPtr::<u8>::from(task_complex_leave_any_car.sub_task().read());
     if task_complex_leave_any_car.delay_time().read() as u32 == 0 {
@@ -46,7 +48,7 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                 return sub;
             }
             let p = pos(ped.into());
-            let t = pos(rd::<GPtr<u8>>(this, 0xC));
+            let t = pos(GPtr::<u8>::from(task_complex_road_rage.rage_with().read()));
             let dx = x(rd::<f32>(t, 0)).fsub_m(rd::<f32>(p, 0));
             let dy = x(rd::<f32>(t, 4)).fsub_m(rd::<f32>(p, 4));
             let dz = x(rd::<f32>(t, 8)).fsub_m(rd::<f32>(p, 8));
@@ -58,8 +60,8 @@ pub fn road_rage_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             }
         }
         0x3EB => {
-            let target = rd::<GPtr<u8>>(this, 0xC);
-            if rd::<u32>(target, 0x46C) & 0x100 == 0 {
+            let target = GPtr::<u8>::from(task_complex_road_rage.rage_with().read());
+            if Ped::from(target).ped_flags().read().bits() & 0x100 == 0 {
                 return road_rage_create_sub_task(this, 0x3E8, ped.into());
             }
             if !ped.vehicle().is_some() {

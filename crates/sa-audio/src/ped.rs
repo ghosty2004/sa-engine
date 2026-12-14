@@ -417,7 +417,7 @@ impl AePedlessSpeechAudioEntity {
         self.event_volume().write(f32::from_bits(0xC2C8_0000));
         self.last_g_ctx().write(0xFFFF);
         for i in 0..0x13isize {
-            wr::<u32>(self.into(), 0xB4 + i * 4, 0);
+            self.next_time_can_say_pain().at(i as usize).write(0);
         }
         self.is_playing_speech().write(false);
         self.is_speech_disabled().write(false);

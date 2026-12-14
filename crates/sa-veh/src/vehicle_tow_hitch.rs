@@ -116,7 +116,7 @@ impl MonsterTruck {
         automobile_ctor(self.into(), (mi as i32) as u32, created_by, 0);
         self.vtable().write(0x0087_17D8);
         for k in 0..4 {
-            wr::<u32>(self.ptr(), 0x988 + 4 * k, 0x3F80_0000);
+            self.field_988().at(k as usize).write(1.0);
         }
         monster_truck_setup_suspension_lines(self.into());
         self.automobile_flags().update(|f| f | AutomobileFlags::IS_MONSTER_TRUCK);

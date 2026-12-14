@@ -34,6 +34,11 @@ use sa_world::bindings::get_right_direction as placeable_get_right;
 use sa_world::bindings::ik_look_at;
 use sa_world::bindings::stand_still_ctor;
 use sa_core::rdata::MINUS_FIVE_THOUSAND;
+use crate::views::TaskSimpleStandUp;
+use crate::views::TaskSimpleSitIdle;
+use crate::views::TaskSimpleSitDown;
+use crate::views::TaskComplexSitDownThenIdleThenStandUp;
+use sa_anim::views::AnimBlendAssociation;
 orig! {
     /// `CTask::GetTaskType()` (vtable slot 0x10)
     fn task_get_type(t: GPtr<u8>) -> u32 = thiscall vslot 0x10 => unported;
@@ -76,10 +81,11 @@ use sa_core::rdata;
 #[hook(addr = 0x6314A0, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::Destructor",
        expect = "6A FF 68 C8 04 84 00", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_complex_dtor(this: GPtr<u8>) {
-    wr::<u32>(this, 0, 0x86DF60);
-    if rd::<u8>(this, 0x12) != 0 {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
+    task_complex_sit_down_then_idle_then_stand_up.vtable().write(0x86DF60);
+    if task_complex_sit_down_then_idle_then_stand_up.block_ref_added().read_raw() != 0 {
         anim_remove_block_ref(anim_get_block_index(GPtr::from_addr(ATTRACTORS)) as u32);
-        wr::<u8>(this, 0x12, 0);
+        task_complex_sit_down_then_idle_then_stand_up.block_ref_added().write_raw(0);
     }
     task_complex_dtor(this);
 }
@@ -90,11 +96,12 @@ pub fn sit_complex_dtor(this: GPtr<u8>) {
 #[hook(addr = 0x631510, conv = thiscall, name = "CTaskComplexSitDownThenIdleThenStandUp::MakeAbortable",
        expect = "83 7C 24 08 02 75 10", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_complex_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<u8>) -> u8 {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
     if prio == 2 {
-        return task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 2, ev);
+        return task_make_abortable(GPtr::<u8>::from(task_complex_sit_down_then_idle_then_stand_up.sub_task().read()), ped, 2, ev);
     }
-    wr::<u32>(this, 0xC, 0);
-    task_make_abortable(rd::<GPtr<u8>>(this, 8), ped, 0, ev);
+    task_complex_sit_down_then_idle_then_stand_up.duration_ms().write(0);
+    task_make_abortable(GPtr::<u8>::from(task_complex_sit_down_then_idle_then_stand_up.sub_task().read()), ped, 0, ev);
     0
 }
 
@@ -105,17 +112,18 @@ pub fn sit_complex_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, ev: GPtr<
        expect = "64 A1 00 00 00 00 6A FF", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
     match ty {
         0xDC => {
             let t = task_new(0x10);
-            if t.is_null() { GPtr::NULL } else { sit_down_ctor(t, rd::<u8>(this, 0x10) as u32) }
+            if t.is_null() { GPtr::NULL } else { sit_down_ctor(t, task_complex_sit_down_then_idle_then_stand_up.sit_on_step().read_raw() as u32) }
         }
         0xDD => {
             let t = task_new(0x20);
             if t.is_null() {
                 GPtr::NULL
             } else {
-                sit_idle_ctor(t, rd::<u32>(this, 0xC), rd::<u8>(this, 0x10) as u32)
+                sit_idle_ctor(t, task_complex_sit_down_then_idle_then_stand_up.duration_ms().read() as u32, task_complex_sit_down_then_idle_then_stand_up.sit_on_step().read_raw() as u32)
             }
         }
         0xDE => {
@@ -123,7 +131,7 @@ pub fn sit_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
             if t.is_null() {
                 return GPtr::NULL;
             }
-            let on_step = rd::<u8>(this, 0x10);
+            let on_step = task_complex_sit_down_then_idle_then_stand_up.sit_on_step().read_raw();
             task_simple_ctor(t);
             wr::<u32>(t, 0, 0x86DF3C);
             wr::<u8>(t, 8, on_step);
@@ -141,13 +149,14 @@ pub fn sit_create_sub_task(this: GPtr<u8>, ty: u32) -> GPtr<u8> {
        expect = "6A FF 68 5B 0C 84 00", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_complex_clone(this: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
     let t = task_new(0x14);
     if t.is_null() {
         return GPtr::NULL;
     }
-    let on_step = rd::<u8>(this, 0x10);
-    let instant = rd::<u8>(this, 0x11);
-    let ms = rd::<u32>(this, 0xC);
+    let on_step = task_complex_sit_down_then_idle_then_stand_up.sit_on_step().read_raw();
+    let instant = task_complex_sit_down_then_idle_then_stand_up.do_instantly().read_raw();
+    let ms = task_complex_sit_down_then_idle_then_stand_up.duration_ms().read() as u32;
     task_complex_ctor(t.addr() as u32);
     wr::<u8>(t, 0x11, instant);
     wr::<u32>(t, 0, 0x86DF60);
@@ -165,6 +174,7 @@ pub fn sit_complex_clone(this: GPtr<u8>) -> GPtr<u8> {
        expect = "6A FF 68 9C 10 84 00", route = "L2", hazards = "heap-writes",
        recs = "grove-walk")]
 pub fn sit_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
     let new_sit_idle = |this: GPtr<u8>| {
         let t = task_new(0x20);
         if t.is_null() {
@@ -173,13 +183,13 @@ pub fn sit_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
             sit_idle_ctor(t, rd::<u32>(this, 0xC), rd::<u8>(this, 0x10) as u32)
         }
     };
-    match task_get_type(rd::<GPtr<u8>>(this, 8)) {
+    match task_get_type(GPtr::<u8>::from(task_complex_sit_down_then_idle_then_stand_up.sub_task().read())) {
         0xCB => {
-            if rd::<u8>(this, 0x10) != 0 && rd::<u8>(this, 0x12) == 0 {
+            if task_complex_sit_down_then_idle_then_stand_up.sit_on_step().read_raw() != 0 && task_complex_sit_down_then_idle_then_stand_up.block_ref_added().read_raw() == 0 {
                 let t = task_new(0x20);
                 return if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, 100, 0, 0, f32::from_bits(0x4100_0000)) };
             }
-            if rd::<u8>(this, 0x11) != 0 { new_sit_idle(this) } else { create_sub_task_o(this, 0xDC) }
+            if task_complex_sit_down_then_idle_then_stand_up.do_instantly().read_raw() != 0 { new_sit_idle(this) } else { create_sub_task_o(this, 0xDC) }
         }
         0xDC => new_sit_idle(this),
         0xDD => create_sub_task_o(this, 0xDE),
@@ -194,17 +204,18 @@ pub fn sit_create_next_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
        expect = "56 8B F1 8A 46 12 84 C0", route = "L2", hazards = "none",
        recs = "grove-walk")]
 pub fn sit_control_sub_task(this: GPtr<u8>, _ped: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u8>(this, 0x12) == 0 && rd::<u8>(this, 0x10) != 0 {
+    let task_complex_sit_down_then_idle_then_stand_up = TaskComplexSitDownThenIdleThenStandUp::from(this);
+    if task_complex_sit_down_then_idle_then_stand_up.block_ref_added().read_raw() == 0 && task_complex_sit_down_then_idle_then_stand_up.sit_on_step().read_raw() != 0 {
         let i = anim_get_block_index(GPtr::from_addr(ATTRACTORS));
         let loaded = g::<u8>(ANIM_BLOCK_LOADED.wrapping_add((i as usize).wrapping_shl(5))).read();
         if loaded == 1 {
             anim_add_block_ref(i);
-            wr::<u8>(this, 0x12, 1);
+            task_complex_sit_down_then_idle_then_stand_up.block_ref_added().write_raw(1);
         } else {
             streaming_request_model(i.wrapping_add(0x63E7), 8);
         }
     }
-    rd::<GPtr<u8>>(this, 8)
+    GPtr::<u8>::from(task_complex_sit_down_then_idle_then_stand_up.sub_task().read())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -242,10 +253,11 @@ pub fn stand_up_start_anim(this: GPtr<u8>, ped: Ped) {
 #[hook(addr = 0x639960, conv = thiscall, name = "CTaskSimpleSitDown::ProcessPed", expect = "8A 41 09 84 C0 74 05 B0",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_down_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
-    if rd::<u8>(this, 9) != 0 {
+    let task_simple_sit_down = TaskSimpleSitDown::from(this);
+    if task_simple_sit_down.finished().read_raw() != 0 {
         return 1;
     }
-    if rd::<u32>(this, 0xC) == 0 {
+    if !task_simple_sit_down.anim().is_some() {
         sit_down_start_anim_o(this, ped);
     }
     0
@@ -255,10 +267,11 @@ pub fn sit_down_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
 #[hook(addr = 0x637D60, conv = thiscall, name = "CTaskSimpleStandUp::ProcessPed", expect = "8A 41 09 84 C0 74 05 B0",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn stand_up_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
-    if rd::<u8>(this, 9) != 0 {
+    let task_simple_stand_up = TaskSimpleStandUp::from(this);
+    if task_simple_stand_up.has_anim_finished().read_raw() != 0 {
         return 1;
     }
-    if rd::<u32>(this, 0xC) == 0 {
+    if !task_simple_stand_up.anim().is_some() {
         stand_up_start_anim_o(this, ped);
     }
     0
@@ -300,12 +313,13 @@ pub fn stand_up_clone(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x636280, conv = thiscall, name = "CTaskSimpleSitIdle::Clone", expect = "6A FF 68 1B 0C 84 00",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn sit_idle_clone(this: GPtr<u8>) -> GPtr<u8> {
+    let task_simple_sit_idle = TaskSimpleSitIdle::from(this);
     let t = task_new(0x20);
     if t.is_null() {
         return GPtr::NULL;
     }
-    let on_step = rd::<u8>(this, 8);
-    let ms = rd::<u32>(this, 0xC);
+    let on_step = task_simple_sit_idle.sit_after_step().read_raw();
+    let ms = task_simple_sit_idle.duration_ms().read() as u32;
     task_simple_ctor(t);
     wr::<u32>(t, 0xC, ms);
     wr::<u32>(t, 0x10, 0);
@@ -325,19 +339,20 @@ pub fn sit_idle_clone(this: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x6311E0, conv = thiscall, name = "CTaskSimpleSitIdle::MakeAbortable", expect = "83 7C 24 08 02 56 8B F1",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, _ev: GPtr<u8>) -> u8 {
+    let task_simple_sit_idle = TaskSimpleSitIdle::from(this);
     if prio != 2 {
-        wr::<i32>(this, 0xC, -1);
+        task_simple_sit_idle.duration_ms().write(-1);
         let now = g::<u32>(TIME_MS).read();
-        wr::<i32>(this, 0x18, -1);
-        wr::<u32>(this, 0x14, now);
-        wr::<u8>(this, 0x1C, 1);
+        task_simple_sit_idle.started_timer().interval().write(-1);
+        task_simple_sit_idle.started_timer().start_time().write(now);
+        task_simple_sit_idle.started_timer().started().write_raw(1);
         return 0;
     }
-    let a = rd::<GPtr<u8>>(this, 0x10);
+    let a = GPtr::<u8>::from(task_simple_sit_idle.anim().read());
     if !a.is_null() {
-        wr::<u32>(a, 0x1C, 0xC47A_0000);
-        anim_set_finish_callback(rd::<GPtr<u8>>(this, 0x10), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
-        wr::<u32>(this, 0x10, 0);
+        AnimBlendAssociation::from(a).blend_delta().write(-1000.0);
+        anim_set_finish_callback(GPtr::<u8>::from(task_simple_sit_idle.anim().read()), DEFAULT_ANIM_CB, GPtr::<u8>::addr(GPtr::NULL) as u32);
+        task_simple_sit_idle.anim().clear();
     }
     if ik_is_looking(ik(), ped.into()) != 0 {
         ik_abort_look_at(ik(), ped.into(), 750);
@@ -356,7 +371,8 @@ pub fn sit_idle_make_abortable(this: GPtr<u8>, ped: Ped, prio: i32, _ev: GPtr<u8
        route = "L2", hazards = "none", recs = "grove-walk",
        note = "rand() at 0x637A91, 0x637AD0, 0x637BCF, 0x637C38; GetRandomNumberInRange at 0x637B76")]
 pub fn sit_idle_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
-    if rd::<u32>(this, 0x10) == 0 {
+    let task_simple_sit_idle = TaskSimpleSitIdle::from(this);
+    if !task_simple_sit_idle.anim().is_some() {
         sit_idle_start_anim(this, ped);
     }
     if ik_is_looking(ik(), ped.into()) == 0 {
@@ -419,14 +435,14 @@ pub fn sit_idle_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
             }
         }
     }
-    if rd::<u8>(this, 0x1C) == 0 {
+    if task_simple_sit_idle.started_timer().started().read_raw() == 0 {
         return 0;
     }
-    if rd::<u8>(this, 0x1D) != 0 {
-        wr::<u32>(this, 0x14, g::<u32>(TIME_MS).read());
-        wr::<u8>(this, 0x1D, 0);
+    if task_simple_sit_idle.started_timer().stopped().read_raw() != 0 {
+        task_simple_sit_idle.started_timer().start_time().write(g::<u32>(TIME_MS).read());
+        task_simple_sit_idle.started_timer().stopped().write_raw(0);
     }
-    let end = rd::<u32>(this, 0x14).wrapping_add(rd::<u32>(this, 0x18));
+    let end = task_simple_sit_idle.started_timer().start_time().read().wrapping_add(task_simple_sit_idle.started_timer().interval().read() as u32);
     if g::<u32>(TIME_MS).read() < end {
         return 0;
     }

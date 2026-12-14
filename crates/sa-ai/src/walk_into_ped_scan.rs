@@ -71,7 +71,7 @@ pub fn walk_into_ped_scanner_scan(_this: GPtr<u8>, ped: Ped, enabled: u32) {
     let mut p1 = [0f32; 3];
     let mut p2 = [0f32; 3];
     for i in 0..16 {
-        let other = rd::<GPtr<u8>>(intel.ptr(), 0x130 + 4 * i);
+        let other = GPtr::<u8>::from(intel.ped_scanner().entities().at(i as usize).read());
         if other.is_null() || ped_is_alive(other) as u8 == 0 || rd::<u8>(other, 0x1C) & 1 == 0 {
             continue;
         }

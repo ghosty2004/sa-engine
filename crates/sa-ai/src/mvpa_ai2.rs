@@ -54,6 +54,7 @@ use sa_core::shared_globals::CAM_ENTITY;
 use sa_core::rdata::HALF_AT_86FC78;
 use crate::globals::K_ROUTE_RADIUS;
 use sa_core::timer::FRAME_COUNTER;
+use crate::views::TaskSimpleRunTimedAnim;
 orig! {
     /// `CEvent::GetEventType` (vtable +4)
     fn v_get_event_type(e: GPtr<u8>) -> i32 = thiscall vslot 0x4 => unported;
@@ -417,19 +418,20 @@ impl TaskSimpleRunAnim {
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 #[allow(clippy::too_many_arguments)]
 pub fn run_timed_anim_ctor2(this: GPtr<u8>, group: u32, anim: u32, delta: u32, out: u32, dur: u32, ty: u32, _name: u32, hold: u8) -> GPtr<u8> {
+    let task_simple_run_timed_anim = TaskSimpleRunTimedAnim::from(this);
     task_simple_ctor(this);
-    wr::<u8>(this, 0xC, ((hold & 1) << 2) | (rd::<u8>(this, 0xC) & 0xF8));
-    wr::<u32>(this, 0x10, group);
-    wr::<u32>(this, 0x14, anim);
-    wr::<u32>(this, 0x18, delta);
-    wr::<u32>(this, 0x1C, out);
-    wr::<u32>(this, 8, 0);
-    wr::<u32>(this, 0, 0x86D570);
-    wr::<u32>(this, 0x20, dur);
-    wr::<u32>(this, 0x24, 0);
-    wr::<u32>(this, 0x28, 0);
-    wr::<u8>(this, 0x2C, 0);
-    wr::<u8>(this, 0x2D, 0);
+    task_simple_run_timed_anim.flags().write(TaskSimpleAnimFlags::from_bits_retain(((hold & 1) << 2) | (task_simple_run_timed_anim.flags().read().bits() & 0xF8)));
+    task_simple_run_timed_anim.grp_id().write(group as i32);
+    task_simple_run_timed_anim.id().write(anim as i32);
+    task_simple_run_timed_anim.blend_delta().bits().write(delta);
+    task_simple_run_timed_anim.unused1().bits().write(out);
+    task_simple_run_timed_anim.anim().clear();
+    task_simple_run_timed_anim.vtable().write(0x86D570);
+    task_simple_run_timed_anim.duration_ms().write(dur);
+    task_simple_run_timed_anim.timer().start_time().write(0);
+    task_simple_run_timed_anim.timer().interval().write(0);
+    task_simple_run_timed_anim.timer().started().write_raw(0);
+    task_simple_run_timed_anim.timer().stopped().write_raw(0);
     wr::<u16>(this, 0x30, ty as u16);
     this
 }
@@ -452,7 +454,8 @@ impl TaskSimpleRunAnim {
 #[hook(addr = 0x61AC50, conv = thiscall, name = "CTaskSimpleRunTimedAnim::StartAnim", expect = "56 8B F1 8B 46 18",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn run_timed_anim_start_anim(this: GPtr<u8>, ped: Ped) {
-    let a = blend_animation(ped.rw_object().read(), rd::<u32>(this, 0x10), rd::<u32>(this, 0x14), f32::from_bits(rd::<u32>(this, 0x18)));
+    let task_simple_run_timed_anim = TaskSimpleRunTimedAnim::from(this);
+    let a = blend_animation(ped.rw_object().read(), task_simple_run_timed_anim.grp_id().read() as u32, task_simple_run_timed_anim.id().read() as u32, f32::from_bits(task_simple_run_timed_anim.blend_delta().bits().read()));
     wr(this, 8, a);
     assoc_set_delete_callback(a, FINISH_RUN_ANIM_CB, this.addr() as u32);
 }
@@ -735,27 +738,28 @@ impl TaskSimpleAnim {
 #[hook(addr = 0x61BBE0, conv = thiscall, name = "CTaskSimpleRunTimedAnim::ProcessPed", expect = "56 8B F1 F6 46 0C 01",
        route = "L2", hazards = "heap-writes,ax-al-return", recs = "grove-walk")]
 pub fn run_timed_anim_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
-    if rd::<u8>(this, 0xC) & 1 != 0 {
+    let task_simple_run_timed_anim = TaskSimpleRunTimedAnim::from(this);
+    if task_simple_run_timed_anim.flags().read().contains(TaskSimpleAnimFlags::IS_FINISHED) {
         return 1;
     }
-    if rd::<u8>(this, 0x2C) != 0 {
-        if rd::<u8>(this, 0x2D) != 0 {
-            wr::<u32>(this, 0x24, g::<u32>(TIME_MS).read());
-            wr::<u8>(this, 0x2D, 0);
+    if task_simple_run_timed_anim.timer().started().read_raw() != 0 {
+        if task_simple_run_timed_anim.timer().stopped().read_raw() != 0 {
+            task_simple_run_timed_anim.timer().start_time().write(g::<u32>(TIME_MS).read());
+            task_simple_run_timed_anim.timer().stopped().write_raw(0);
         }
-        let end = rd::<u32>(this, 0x28).wrapping_add(rd::<u32>(this, 0x24));
+        let end = (task_simple_run_timed_anim.timer().interval().read() as u32).wrapping_add(task_simple_run_timed_anim.timer().start_time().read());
         if g::<u32>(TIME_MS).read() >= end {
             v_make_abortable(this, ped, 0, 0);
         }
     }
-    if rd::<u32>(this, 8) == 0 && clump_get_association(ped.rw_object().read(), rd::<u32>(this, 0x14)).is_null() {
-        let dur = rd::<u32>(this, 0x20);
-        wr::<u32>(this, 0x24, g::<u32>(TIME_MS).read());
-        wr::<u32>(this, 0x28, dur);
-        wr::<u8>(this, 0x2C, 1);
+    if task_simple_run_timed_anim.anim().bits().read() == 0 && clump_get_association(ped.rw_object().read(), task_simple_run_timed_anim.id().read() as u32).is_null() {
+        let dur = task_simple_run_timed_anim.duration_ms().read();
+        task_simple_run_timed_anim.timer().start_time().write(g::<u32>(TIME_MS).read());
+        task_simple_run_timed_anim.timer().interval().write(dur as i32);
+        task_simple_run_timed_anim.timer().started().write_raw(1);
         start_timed_anim(this, ped);
     }
-    rd::<u8>(this, 0xC) & 1
+    task_simple_run_timed_anim.flags().read().bits() & 1
 }
 
 /// Every registration of this module.

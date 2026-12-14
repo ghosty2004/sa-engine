@@ -179,7 +179,7 @@ impl Plane {
         if progress_aeroplane_damage(dm, node as u32) != 0 {
             if get_aeroplane_comp_status(dm, node as u32) == 1 && (0x10..=0x16).contains(&node) {
                 for k in 0..4isize {
-                    let id = rd::<i16>(self.ptr(), 0x6AC + 0x20 * k);
+                    let id = self.panels().at(k as usize).frame_id().read() as i16;
                     if id == -1 {
                         bouncing_panel_set_panel(self.ptr().byte_add(0x6AC + 0x20 * k), node as u32, 0, 0xBCA3_D70A);
                         break;

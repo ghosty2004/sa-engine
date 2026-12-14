@@ -187,7 +187,7 @@ fn node_damageable(car: Automobile, node: i32) -> bool {
 
 fn free_bouncing_panel(car: Automobile, node: i32) -> Result<isize, ()> {
     for k in 0..4isize {
-        let id = rd::<u16>(car.ptr(), 0x6AC + 0x20 * k);
+        let id = car.panels().at(k as usize).frame_id().read();
         if id == 0xFFFF {
             return Ok(k);
         }
@@ -461,11 +461,11 @@ impl Automobile {
         for i in 0..4isize {
             let r_off = 0x7D4 + 4 * i;
             let comp = || {
-                x(rd::<f32>(self.ptr(), 0x888 + 4 * i))
-                    .fsub_m(rd::<f32>(self.ptr(), 0x878 + 4 * i))
-                    .fdiv_m(rd::<f32>(self.ptr(), 0x888 + 4 * i))
+                x(self.suspension_line_length().at(i as usize).read())
+                    .fsub_m(self.suspension_spring_length().at(i as usize).read())
+                    .fdiv_m(self.suspension_line_length().at(i as usize).read())
             };
-            let surf = rd::<u8>(self.ptr(), 0x747 + 0x2C * i);
+            let surf = self.wheel_col_point().at(i as usize).surface_type_b().read();
             if dm_get_wheel_status(dm, (i as i32) as u32) == 2 {
                 wr::<u32>(self.ptr(), r_off, ONE_870FD0.get().to_bits());
                 continue;
@@ -490,7 +490,7 @@ impl Automobile {
             if !x(rd::<f32>(self.ptr(), r_off)).fcom(x(one)).test_parity(0x05)
                 && get_adhesion_group(
                     GPtr::from_addr(0xB7_9538),
-                    u32::from(rd::<u8>(self.ptr(), 0x747 + 0x2C * i)),
+                    u32::from(self.wheel_col_point().at(i as usize).surface_type_b().read()),
                 ) == 4
                 && self.model_index().read() != 0x1B0
             {
@@ -538,11 +538,11 @@ impl Automobile {
                 w2 = w2.fmul(x(s).fdiv_m(c8));
             }
             let t = f32_of(x(ONE.get()).fdiv(w2));
-            let x1 = rd::<f32>(self.ptr(), 0x828 + 4 * i);
+            let x1 = self.wheel_rotation().at(i as usize).read();
             let a = x(t).fmul_m(x1);
             let sa = f32_of(a);
             let f1 = f32_of(x87_floor(a).fsubr_m(sa));
-            let x2 = rd::<f32>(self.ptr(), 0x848 + 4 * i);
+            let x2 = self.wheel_speed().at(i as usize).read();
             let b = x(TIME_STEP.get()).fmul_m(x2).fadd_m(x1).fmul_m(t);
             let tb = f32_of(b);
             let f2 = x87_floor(b).fsubr_m(tb);

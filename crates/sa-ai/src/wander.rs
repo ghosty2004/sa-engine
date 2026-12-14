@@ -1984,7 +1984,7 @@ impl TaskComplexWanderStandard {
         let pos = ent_pos(ped.into());
         let intel = PedIntelligence::from(ped.intelligence().read());
         for i in 0..16isize {
-            let v = rd::<GPtr<u8>>(intel.ptr(), 0xE0 + i * 4);
+            let v = GPtr::<u8>::from(intel.vehicle_scanner().entities().at(i as usize).read());
             if v.is_null() || v == ped.vehicle().read() {
                 continue;
             }
@@ -2040,7 +2040,7 @@ impl TaskComplexWanderStandard {
         let pos = ent_pos(ped.into());
         let intel = PedIntelligence::from(ped.intelligence().read());
         for i in 0..16isize {
-            let e = rd::<GPtr<u8>>(intel.ptr(), 0x130 + i * 4);
+            let e = GPtr::<u8>::from(intel.ped_scanner().entities().at(i as usize).read());
             if e.is_null() {
                 continue;
             }
@@ -2091,7 +2091,7 @@ impl TaskComplexWanderCop {
         let pos = ent_pos(ped.into());
         let intel = PedIntelligence::from(ped.intelligence().read());
         for i in 0..16isize {
-            let e = rd::<GPtr<u8>>(intel.ptr(), 0x130 + i * 4);
+            let e = GPtr::<u8>::from(intel.ped_scanner().entities().at(i as usize).read());
             if e.is_null() {
                 continue;
             }

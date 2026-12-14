@@ -104,7 +104,8 @@ use crate::views::AutomobileFlags;
 use sa_core::game::CURR_AREA;
 
 fn frame(this: GPtr<u8>, node: isize) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0x648 + 4 * node)
+    let automobile = Automobile::from(this);
+    GPtr::<u8>::from(automobile.car_nodes().at(node as usize).read())
 }
 
 /// A stack `CMatrix` (0x48 bytes) as the original builds it inline: attach matrix (+0x40) and the
@@ -144,13 +145,13 @@ impl Automobile {
             v_do_burst_and_soft_ground_ratios(self.into());
             for i in 0..4isize {
                 let r = ld(self.into(), 0x878 + 4 * i)
-                    .fdiv_m(rd::<f32>(self.ptr(), 0x888 + 4 * i))
+                    .fdiv_m(self.suspension_line_length().at(i as usize).read())
                     .fsubr_m(ONE.get());
                 let q = ld(self.into(), 0x7D4 + 4 * i).fsub(r).fdiv(c(F1).fsub(r)).to_f32();
                 let lines = rd::<GPtr<u8>>(col_data, 0x10);
                 let mut v = ld(lines, 0x20 * i + 8);
                 if !le(x(q), X87::zero()) {
-                    v = v.fsub(x(q).fmul_m(rd::<f32>(self.ptr(), 0x878 + 4 * i)));
+                    v = v.fsub(x(q).fmul_m(self.suspension_spring_length().at(i as usize).read()));
                 }
                 let cur = 0x838 + 4 * i;
                 let direct = !ge(ld(self.into(), 0x7D4 + 4 * i), c(F1)) && !v.fcom(ld(self.into(), cur)).test_any(0x41);
@@ -342,15 +343,15 @@ fn wheel_particles(this: GPtr<u8>, speed: f32) {
         let status = get_wheel_status(this.byte_add(0x5A0), i as u32);
         add_single_wheel_particles(
             this,
-            rd::<u32>(this, 0x968 + 4 * ii),
+            automobile.wheel_states().at(ii as usize).read() as u32,
             status,
-            rd::<f32>(this, 0x7E4 + 4 * ii),
+            automobile.wheels_suspension_compression_prev().at(ii as usize).read(),
             speed,
             cp,
             cp,
             side as i32,
             i,
-            rd::<u32>(this, 0x810 + 4 * ii),
+            automobile.wheel_skidmark_type().at(ii as usize).read() as u32,
             this.byte_add(0x820 + ii),
             flags,
         );
@@ -717,15 +718,15 @@ fn wheels(this: Automobile, mi: GPtr<u8>) {
         };
         let w = st0(process_wheel_rotation(
             this.into(),
-            rd::<u32>(this.ptr(), 0x968 + 4 * i),
+            this.wheel_states().at(i as usize).read() as u32,
             GPtr::from_raw(dir).cast(),
             GPtr::from_raw(&mut sp).cast(),
             radius,
         ))
         .to_f32();
-        wr::<f32>(this.ptr(), 0x848 + 4 * i, w);
-        let rot = x(ts()).fmul_m(w).fadd_m(rd::<f32>(this.ptr(), 0x828 + 4 * i)).to_f32();
-        wr::<f32>(this.ptr(), 0x828 + 4 * i, rot);
+        this.wheel_speed().at(i as usize).write(w);
+        let rot = x(ts()).fmul_m(w).fadd_m(this.wheel_rotation().at(i as usize).read()).to_f32();
+        this.wheel_rotation().at(i as usize).write(rot);
     }
 }
 
@@ -816,7 +817,7 @@ fn strut(
     let den = ld(line, along).fsub_m(rd::<f32>(mp, pos_off));
     let num = ld(line, 8)
         .fsub_m(rd::<f32>(h, 0xB8))
-        .fsubr_m(rd::<f32>(this.ptr(), 0x838 + 4 * wheel));
+        .fsubr_m(this.wheel_position().at(wheel as usize).read());
     wr::<f32>(mp, slot, num.fdiv(den).to_f32());
     matrix_update_rw(mp);
 }

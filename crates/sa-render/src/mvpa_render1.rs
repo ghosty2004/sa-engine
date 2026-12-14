@@ -656,12 +656,12 @@ impl RealTimeShadowManager {
         }
         let mut i = 0;
         while i < 16 {
-            let p = rd::<GPtr<u8>>(self.into(), 4 + i * 4);
+            let p = GPtr::<u8>::from(self.shadows().at(i as usize).read());
             if !p.is_null() {
                 real_time_shadow_destructor(p);
                 crt_free(p);
             }
-            wr::<u32>(self.into(), 4 + i * 4, 0);
+            self.shadows().at(i as usize).clear();
             i += 1;
         }
         shadow_camera_destroy(self.ptr().byte_add(0x44));

@@ -28,6 +28,8 @@ use sa_world::bindings::physical_get_speed;
 use sa_world::bindings::stand_still_ctor;
 use sa_core::views::Vector;
 use sa_core::rdata::ONE_AT_86FC2C;
+use crate::views::TaskSimpleDoHandSignal;
+use crate::views::TaskComplexWalkAlongsidePed;
 orig! {
     /// `FUN_00664770(CVector* out, CPed*)` (0x664770, `ret 8`): the lean target position
     fn go_to_vehicle_and_lean_target(t: GPtr<u8>, out: GPtr<f32>, ped: Ped) -> GPtr<f32> = thiscall 0x664770 => unported;
@@ -86,16 +88,17 @@ pub fn conversations_is_going_on() -> u8 {
 #[hook(addr = 0x660940, conv = thiscall, name = "CTaskSimpleDoHandSignal::ProcessPed",
        expect = "64 A1 00 00 00 00", route = "L2", hazards = "heap-writes")]
 pub fn do_hand_signal_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
+    let task_simple_do_hand_signal = TaskSimpleDoHandSignal::from(this);
     if entity_get_is_on_screen(ped.into()) == 0 {
         return 1;
     }
     let t = GPtr::<u8>::from(TaskManager::from(ped.intelligence().read().byte_add(4)).get_task_secondary(4));
-    if rd::<u8>(this, 8) == 0 {
+    if task_simple_do_hand_signal.initialized().read_raw() == 0 {
         if t.is_null() {
             let n = task_new(0x18);
             let n = if n.is_null() { GPtr::NULL } else { play_hand_signal_anim_ctor(n, 0xFFFF_FFFF, 4.0) };
             TaskManager::from(ped.intelligence().read().byte_add(4)).set_task_secondary(n.into(), 4);
-            wr::<u8>(this, 8, 1);
+            task_simple_do_hand_signal.initialized().write_raw(1);
             return 0;
         }
         if v_get_task_type(t) == 0x1AA {
@@ -287,6 +290,7 @@ impl Event {
 #[hook(addr = 0x685000, conv = thiscall, name = "CTaskComplexWalkAlongsidePed::CreateSubTask",
        expect = "90 E9 9C C7 D7 FF", route = "L2", hazards = "heap-writes,entry-protection-read")]
 pub fn walk_alongside_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
+    let task_complex_walk_alongside_ped = TaskComplexWalkAlongsidePed::from(this);
     match ty {
         0x2C0 => {
             let t = task_new(0x34);
@@ -303,7 +307,7 @@ pub fn walk_alongside_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
                 let r = f32_of(x(rd::<f32>(ONE_AT_86FC2C.ptr().cast::<u8>(), 0)).fmul_m(0.5));
                 seek_entity_xy_offset_ctor(
                     t,
-                    rd::<GPtr<u8>>(this, 0xC),
+                    GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().read()),
                     50000,
                     1000,
                     r.to_bits(),
@@ -313,7 +317,7 @@ pub fn walk_alongside_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
                     0,
                 )
             };
-            let (a, b, c) = (rd::<u32>(this, 0x14), rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C));
+            let (a, b, c) = (task_complex_walk_alongside_ped.offset().x().bits().read(), task_complex_walk_alongside_ped.offset().y().bits().read(), task_complex_walk_alongside_ped.offset().z().bits().read());
             wr::<u32>(t, 0x44, a);
             wr::<u32>(t, 0x48, b);
             wr::<u32>(t, 0x4C, c);
@@ -337,7 +341,8 @@ pub fn walk_alongside_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr
 #[hook(addr = 0x685630, conv = thiscall, name = "CTaskComplexWalkAlongsidePed::CreateFirstSubTask",
        expect = "8B 41 0C 85 C0", route = "L2", hazards = "heap-writes")]
 pub fn walk_alongside_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    if rd::<u32>(this, 0xC) == 0 {
+    let task_complex_walk_alongside_ped = TaskComplexWalkAlongsidePed::from(this);
+    if !task_complex_walk_alongside_ped.target_ped().is_some() {
         return GPtr::NULL;
     }
     if ped.ped_flags().read().bits() & 0x100 != 0 && ped.vehicle().is_some() {

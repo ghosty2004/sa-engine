@@ -96,9 +96,9 @@ impl MonsterTruck {
                 wr::<u8>(rd::<GPtr<u8>>(cd, 0x10), 0x24 * i + 0x11, pc);
             }
             let h = Vehicle::from(self).handling_data().read();
-            wr::<f32>(self.ptr(), 0x878 + 4 * i, f32_of(x(pos.z).fadd_m(rd::<f32>(h, 0xB8))));
+            self.suspension_spring_length().at(i as usize).write(f32_of(x(pos.z).fadd_m(rd::<f32>(h, 0xB8))));
             let h = Vehicle::from(self).handling_data().read();
-            wr::<f32>(self.ptr(), 0x888 + 4 * i, f32_of(x(pos.z).fadd_m(rd::<f32>(h, 0xBC))));
+            self.suspension_line_length().at(i as usize).write(f32_of(x(pos.z).fadd_m(rd::<f32>(h, 0xBC))));
         }
         let h = Vehicle::from(self).handling_data().read();
         let t = x(rd::<f32>(h, 0xAC)).fmul_m(FOUR.get()).fdivr_m(ONE).fsubr_m(ONE);
@@ -108,9 +108,9 @@ impl MonsterTruck {
         self.front_height_above_road().write(height);
         self.rear_height_above_road().write(height);
         for i in 0..4isize {
-            wr::<u32>(self.ptr(), 0x7D4 + 4 * i, ONE.to_bits());
+            self.wheels_suspension_compression().at(i as usize).bits().write(ONE.to_bits());
             let v = x(rd::<f32>(mi, 0x40)).fmul_m(half).fsub_m(self.front_height_above_road().read());
-            wr::<f32>(self.ptr(), 0x838 + 4 * i, f32_of(v));
+            self.wheel_position().at(i as usize).write(f32_of(v));
         }
         let low = x(self.front_height_above_road().read()).fsub_m(self.suspension_radius().read());
         if lt(low, x(rd::<f32>(cm, 8))) {
@@ -128,7 +128,8 @@ impl MonsterTruck {
 
 /// (`fcomp; test ah, 5; jp` skips on >= and NaN).
 fn compressed(this: GPtr<u8>, i: isize) -> bool {
-    lt(x(rd::<f32>(this, 0x7D4 + 4 * i)), x(ONE))
+    let monster_truck = MonsterTruck::from(this);
+    lt(x(monster_truck.wheels_suspension_compression().at(i as usize).read()), x(ONE))
 }
 
 fn sub(a: GPtr<u8>, b: GPtr<u8>) -> CVector {
@@ -175,7 +176,7 @@ impl MonsterTruck {
                 rd::<f32>(h, 0xAC),
                 vptr(&mut dir[u]),
                 vptr(&mut pt[u]),
-                rd::<f32>(self.ptr(), 0x7D4 + 4 * i),
+                self.wheels_suspension_compression().at(i as usize).read(),
                 bias,
                 self.ptr().byte_add(0x734 + 0x2C * i),
                 GPtr::from_raw(&mut force[u]),
@@ -185,7 +186,7 @@ impl MonsterTruck {
             let u = i as usize;
             let mut out = CVector::default();
             speed[u] = read_vec(get_speed(self.into(), GPtr::from_raw(&mut out), pt[u]).cast());
-            let e = rd::<GPtr<u8>>(self.ptr(), 0x8E8 + 4 * i);
+            let e = GPtr::<u8>::from(self.wheel_collision_entity().at(i as usize).read());
             if !e.is_null() {
                 let mut out2 = CVector::default();
                 let r = get_speed(e, GPtr::from_raw(&mut out2), read_vec(self.ptr().byte_add(0x8F8 + 12 * i))).cast::<u8>();
@@ -196,7 +197,7 @@ impl MonsterTruck {
                 speed[u] = s;
             }
             let n = self.ptr().byte_add(0x734 + 0x2C * i);
-            if lt(x(rd::<f32>(self.ptr(), 0x7D4 + 4 * i)), x(ONE_AT_8717D4.get())) && gt(x(rd::<f32>(n, 8)), x(SEVEN_TWENTIETHS.get())) {
+            if lt(x(self.wheels_suspension_compression().at(i as usize).read()), x(ONE_AT_8717D4.get())) && gt(x(rd::<f32>(n, 8)), x(SEVEN_TWENTIETHS.get())) {
                 let c = |k: isize| f32_of(x(rd::<f32>(n, 4 * k)).fchs());
                 dir[u] = CVector::new(c(0), c(1), c(2));
             }
@@ -218,7 +219,7 @@ impl MonsterTruck {
             let cp = self.ptr().byte_add(0x724 + 0x2C * i);
             let normal = cp.byte_add(0x10);
             if compressed(self.into(), i) && !e.is_null() && rd::<u8>(e, 0x36) & 7 == 2 {
-                let ratio = rd::<f32>(self.ptr(), 0x7D4 + 4 * i);
+                let ratio = self.wheels_suspension_compression().at(i as usize).read();
                 if lt(x(ratio), x(HALF.get())) {
                     let dmg = f32_of(x(ONE).fsub_m(ratio).fmul_m(self.mass().read()).fmul_m(k5));
                     // `movzx dx, byte [pieceB]` over EDX = &point: the upper 16 bits stay the address's
@@ -232,7 +233,7 @@ impl MonsterTruck {
                     let point = sub(cp, entity_pos(e));
                     let cy = x(km5).fmul_m(ny);
                     let dz = f32_of(x(rd::<f32>(normal, 8)).fmul_m(km5));
-                    let k = f32_of(x(ONE).fsub_m(rd::<f32>(self.ptr(), 0x7D4 + 4 * i)));
+                    let k = f32_of(x(ONE).fsub_m(self.wheels_suspension_compression().at(i as usize).read()));
                     let fx = f32_of(ax.fmul_m(k));
                     let fy = cy.fmul_m(k);
                     let fz = x(dz).fmul_m(k);

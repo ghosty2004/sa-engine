@@ -180,7 +180,7 @@ impl PedGroup {
             if m.is_null() { e.byte_add(4) } else { m.byte_add(0x30) }
         };
         for i in 0..7isize {
-            let m = rd::<GPtr<u8>>(self.ptr(), 0xC + 4 * i);
+            let m = GPtr::<u8>::from(self.group_membership().members().at(i as usize).read());
             if m.is_null() {
                 continue;
             }

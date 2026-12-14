@@ -13,7 +13,7 @@ use sa_core::hook;
 use sa_math::vector::CVector;
 use sa_math::x87::X87;
 
-use crate::common::{rd, wr};
+use crate::common::{rd};
 
 use crate::bindings::dm_reset_damage_status;
 use sa_world::bindings::dm_set_door_status;
@@ -110,7 +110,7 @@ impl Automobile {
             dm_set_wheel_status(dm, w, 0);
         }
         for k in 0..4isize {
-            wr::<u16>(self.ptr(), 0x6AC + 0x20 * k, 0xFFFF);
+            self.panels().at(k as usize).frame_id().write(0xFFFF);
         }
     }
 }

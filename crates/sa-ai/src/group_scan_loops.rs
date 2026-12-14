@@ -32,6 +32,7 @@ use crate::views::{EventGlobalGroup, InterestingEvents, TaskComplexUseScriptedBr
 use sa_core::views::Vector;
 use crate::views::TaskComplexSeekCoverUntilTargetDead;
 use sa_core::rdata::FIVE_THOUSANDTHS_AT_86DB2C;
+use crate::views::PedGroupIntelligence;
 orig! {
     /// the scalar deleting destructor (vtable +0, `ret 4`)
     fn v_delete(t: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
@@ -90,9 +91,9 @@ impl PedList {
     pub fn fill_up_holes(self) -> u32 {
         let mut n = 0isize;
         for i in 0..30isize {
-            let p = rd::<u32>(self.ptr(), 4 + 4 * i);
+            let p = self.peds().at(i as usize).bits().read();
             if p != 0 {
-                wr::<u32>(self.ptr(), 4 + 4 * n, p);
+                self.peds().at(n as usize).bits().write(p);
                 n += 1;
             }
         }
@@ -100,7 +101,7 @@ impl PedList {
             return (self.ptr().addr() as u32).wrapping_add(4 + 4 * n as u32);
         }
         for k in n..30 {
-            wr::<u32>(self.ptr(), 4 + 4 * k, 0);
+            self.peds().at(k as usize).clear();
         }
         0
     }
@@ -155,7 +156,7 @@ impl TaskComplexSequence {
         let mem = task_new_o(0x40);
         let c = if mem.is_null() { GPtr::NULL } else { sequence_ctor(mem) };
         for i in 0..8isize {
-            let t = rd::<GPtr<u8>>(self.ptr(), 0x10 + 4 * i);
+            let t = GPtr::<u8>::from(self.tasks().at(i as usize).read());
             let v = if t.is_null() { 0 } else { v_clone(t) };
             wr::<u32>(c, 0x10 + 4 * i, v);
         }
@@ -242,8 +243,8 @@ impl Decision {
             for k in 0..4 {
                 wr::<u8>(self.ptr(), 0x18 + 4 * i + k, ftol32(x(rd::<f32>(probs, 4 * k))) as u8);
             }
-            wr::<u8>(self.ptr(), 0x30 + 2 * i, u8::from(rd::<u32>(flags, 0) != 0));
-            wr::<u8>(self.ptr(), 0x31 + 2 * i, u8::from(rd::<u32>(flags, 4) != 0));
+            self.bools().at(i as usize).at(0).write_raw(u8::from(rd::<u32>(flags, 0) != 0));
+            self.bools().at(i as usize).at(1).write_raw(u8::from(rd::<u32>(flags, 4) != 0));
             return;
         }
     }
@@ -269,7 +270,7 @@ impl TaskSimpleIkManager {
             mem
         };
         for i in 0..4isize {
-            let t = rd::<GPtr<u8>>(self.ptr(), 8 + 4 * i);
+            let t = GPtr::<u8>::from(self.ik_chain_tasks().at(i as usize).read());
             if !t.is_null() {
                 let v = v_clone(t);
                 wr::<u32>(c, 8 + 4 * i, v);
@@ -365,7 +366,7 @@ impl PedGroup {
             if m.is_null() { e.byte_add(4) } else { m.byte_add(0x30) }
         };
         for i in 0..7isize {
-            let m = rd::<GPtr<u8>>(self.ptr(), 0xC + 4 * i);
+            let m = GPtr::<u8>::from(self.group_membership().members().at(i as usize).read());
             if m.is_null() {
                 continue;
             }
@@ -566,8 +567,9 @@ impl TaskSimpleCarSlowBeDraggedOut {
 #[hook(addr = 0x69C3C0, conv = thiscall, name = "CTaskAllocator::IsFinished", expect = "8B 4C 24 04 33 C0",
        route = "L2", hazards = "ax-al-return")]
 pub fn task_allocator_is_finished(_this: u32, group: GPtr<u8>) -> u8 {
+    let ped_group_intelligence = PedGroupIntelligence::from(group);
     for i in 0..8isize {
-        if rd::<u32>(group, 0x10 + 0x14 * i) != 0 {
+        if ped_group_intelligence.ped_task_pairs().at(i as usize).task().bits().read() != 0 {
             return 0;
         }
     }

@@ -76,8 +76,8 @@ impl Decision {
             for k in 0..4isize {
                 wr::<u8>(self.ptr(), 0x18 + 4 * i + k, ftol32(x(rd::<f32>(probs, 0x10 * i + 4 * k))) as u8);
             }
-            wr::<u8>(self.ptr(), 0x30 + 2 * i, (rd::<u32>(bools, 8 * i) != 0) as u8);
-            wr::<u8>(self.ptr(), 0x31 + 2 * i, (rd::<u32>(bools, 8 * i + 4) != 0) as u8);
+            self.bools().at(i as usize).at(0).write_raw((rd::<u32>(bools, 8 * i) != 0) as u8);
+            self.bools().at(i as usize).at(1).write_raw((rd::<u32>(bools, 8 * i + 4) != 0) as u8);
         }
     }
 }

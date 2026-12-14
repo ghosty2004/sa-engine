@@ -192,7 +192,7 @@ impl TaskSimpleFightingControl {
                 cmd = 0xB;
                 if ped.fighting_style().read() != 4 {
                     let slot = isize::from(ped.active_weapon_slot().read());
-                    if rd::<u32>(ped.ptr(), 0x5A0 + slot * 0x1C) == 0 {
+                    if ped.weapons().at(slot as usize).weapon_type().read() as u32 == 0 {
                         cmd = 0xC;
                     }
                 }

@@ -40,7 +40,6 @@ use sa_world::world::common::entity_pos;
 use crate::views::EventGroup;
 use crate::views::{PedIntelligence, TaskComplexWanderStandard};
 use sa_world::views::Ped;
-use sa_core::view::View;
 /// `(d.y*F.y + d.z*F.z) + d.x*F.x` with `F` = the matrix forward row (+0x10).
 fn forward_dot(d: GPtr<u8>, m: GPtr<u8>) -> X87 {
     x(rd::<f32>(d, 4))
@@ -90,7 +89,7 @@ pub fn wander_look_for_chat_partners(this: GPtr<u8>, ped: Ped) -> u8 {
     let d_p: GPtr<u8> = GPtr::from_raw(d.as_mut_ptr()).cast();
     let mut found = GPtr::<u8>::NULL;
     for i in 0..16 {
-        let other = rd::<GPtr<u8>>(intel.ptr(), 0x130 + 4 * i);
+        let other = GPtr::<u8>::from(intel.ped_scanner().entities().at(i as usize).read());
         if other.is_null() || surface_is_pavement(si, u32::from(rd::<u8>(other, 0xBA))) == 0 {
             continue;
         }

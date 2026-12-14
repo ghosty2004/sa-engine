@@ -538,7 +538,7 @@ impl AeRadioTrackManager {
     pub fn choose_tracks_for_station(self, station: u32) {
         let settings = self.requested_settings();
         for k in 0..5isize {
-            wr::<i32>(self.into(), 0x88 + 4 * k, -1);
+            self.requested_settings().track_queue().at(k as usize).write(-1);
             wr::<u8>(self.into(), 0xB4 + k, 6);
             wr::<u8>(self.into(), 0xBB + k, 0xFF);
         }
@@ -623,7 +623,7 @@ impl AeRadioTrackManager {
         self.display_station_name().write(false);
         let fav = stats_get_full_favorite_radio_station_list();
         for k in 0..14isize {
-            wr::<u32>(self.into(), 0x18 + 4 * k, rd::<u32>(fav, 4 * k));
+            self.listen_times().at(k as usize).write((rd::<u32>(fav, 4 * k)) as i32);
         }
         let music = MUSIC_TRACK_INDEX_HISTORY.ptr().cast::<u8>();
         let ident = IDENT_INDEX_HISTORY.ptr().cast::<u8>();
@@ -661,7 +661,7 @@ impl AeRadioTrackManager {
         self.requested_settings().track_flags().write(2);
         for k in 0..5isize {
             wr::<u8>(self.into(), 0xBB + k, 0xFF);
-            wr::<i32>(self.into(), 0x88 + 4 * k, -1);
+            self.requested_settings().track_queue().at(k as usize).write(-1);
             wr::<u8>(self.into(), 0xB4 + k, 6);
         }
         self.requested_settings().curr_track_id().write(-1);
@@ -685,7 +685,7 @@ impl AeRadioTrackManager {
         self.radio_station_menu_request().write(-1);
         self.radio_station_script_request().write(-1);
         for k in 0..15isize {
-            wr::<u32>(self.into(), 0xC4 + 4 * k, rd::<u32>(self.into(), 0x88 + 4 * k));
+            self.active_settings().track_queue().at(k as usize).write((self.requested_settings().track_queue().at(k as usize).read() as u32) as i32);
         }
         let stats = RADIO_STATS.ptr().cast::<u8>();
         wr::<u8>(stats, 0x1B, 3);
@@ -746,7 +746,7 @@ impl AeRadioTrackManager {
         self.requested_settings().bass_gain().write(f32::from_bits(gain_bits));
         if st == 13 {
             for k in 0..5isize {
-                wr::<i32>(self.into(), 0x88 + 4 * k, -1);
+                self.requested_settings().track_queue().at(k as usize).write(-1);
                 wr::<u8>(self.into(), 0xB4 + k, 6);
                 wr::<u8>(self.into(), 0xBB + k, 0xFF);
             }

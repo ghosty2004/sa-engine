@@ -551,10 +551,10 @@ fn physics(this: Bike, f: &mut Frame) {
     }
     for i in 0..4isize {
         let r = ld(this.into(), 0x770 + 4 * i)
-            .fdiv_m(rd::<f32>(this.ptr(), 0x780 + 4 * i))
+            .fdiv_m(this.line_length().at(i as usize).read())
             .fsubr_m(ONE.get());
         let num = ld(this.into(), 0x710 + 4 * i).fsub(r);
-        wr::<f32>(this.ptr(), 0x710 + 4 * i, num.fdiv(c(F1).fsub(r)).to_f32());
+        this.wheel_ratios().at(i as usize).write(num.fdiv(c(F1).fsub(r)).to_f32());
     }
     suspension(this.into(), f);
     wheels(this.into(), f);
@@ -743,11 +743,12 @@ fn suspension(this: GPtr<u8>, f: &mut Frame) {
 /// The contact speed pass (0x6BA120.. / 0x6BA521..): `GetSpeed` at each point minus the wheel
 /// entity's speed at its collision position (the entity pointers are kept).
 fn contact_speeds(this: GPtr<u8>, f: &mut Frame) {
+    let bike = Bike::from(this);
     for i in 0..4usize {
         let ii = i as isize;
         let mut tmp = CVector::default();
         f.speeds[i] = rv(get_speed(this, GPtr::from_raw(&mut tmp), f.points[i]).cast(), 0);
-        let e = rd::<GPtr<u8>>(this, 0x7C0 + 4 * ii);
+        let e = GPtr::<u8>::from(bike.ground_physical_ptrs().at(ii as usize).read());
         if !e.is_null() {
             let mut t2 = CVector::default();
             let s = rv(
@@ -954,7 +955,7 @@ fn wheels(this: GPtr<u8>, f: &mut Frame) {
         front_wheel(this, f, &mut wi, true);
     }
     for k in 0..4isize {
-        wr::<u32>(this, 0x7C0 + 4 * k, 0);
+        bike.ground_physical_ptrs().at(k as usize).clear();
     }
     lean_angle(this, f);
     bike.wheel_states().at(0).write((g::<u32>(FRONT_STATE).read()) as i32);
@@ -1475,7 +1476,7 @@ fn pad_shake(this: GPtr<u8>) {
         if !ge(ld(this, comp), c(0x3F80_0000)) && bike.info().status().get() == 0 {
             let r = get_roughness(
                 GPtr::from_addr(SURFACE_INFOS),
-                u32::from(rd::<u8>(this, 0x683 + 0x2C * i)),
+                u32::from(bike.wheel_col_points().at(i as usize).surface_type_b().read()),
             );
             let rr = xi(r as i32).fmul_m(ONE_TENTH.get());
             if le(x(rough), rr) {

@@ -37,7 +37,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
     let mi = u32::from(stored_car.model_index().read());
     streaming_request_model(mi as i32, 8);
     for k in 0..15 {
-        let u = rd::<i16>(this, 0x14 + 2 * k);
+        let u = stored_car.car_mods().at(k as usize).read();
         if u != -1 {
             streaming_request_vehicle_upgrade(i32::from(u), 0);
         }
@@ -47,7 +47,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
         return GPtr::NULL;
     }
     for k in 0..15 {
-        let u = rd::<i16>(this, 0x14 + 2 * k);
+        let u = stored_car.car_mods().at(k as usize).read();
         if u != -1 && streaming_has_vehicle_upgrade_loaded(i32::from(u)) == 0 {
             return GPtr::NULL;
         }
@@ -143,7 +143,7 @@ pub fn stored_car_restore(this: GPtr<u8>) -> GPtr<u8> {
         wr::<u32>(veh, 0x38C, rd::<u32>(veh, 0x38C) | 0x80000);
     }
     for k in 0..15 {
-        wr::<u16>(veh, 0x43A + 2 * k, rd::<u16>(this, 0x14 + 2 * k));
+        wr::<u16>(veh, 0x43A + 2 * k, stored_car.car_mods().at(k as usize).read() as u16);
     }
     vehicle_setup_upgrades_after_load(veh.into());
     vehicle_set_remap(veh, i32::from(stored_car.paint_job().read() as i8));

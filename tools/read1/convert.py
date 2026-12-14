@@ -276,6 +276,24 @@ def resolve(t, off, want):
     return None
 
 
+def resolve_indexed(t, off, k, idx, want):
+    """`resolve` for an access at `off + k * idx`: the array of `k`-byte elements whose element 0 holds `off`"""
+    head, args = split_generic(t)
+    if head == 'Array':
+        if size_of(args[0]) != k or off >= k:
+            return None
+        sub = resolve(args[0], off, want)
+        return (f'.at({idx})' + sub[0], sub[1]) if sub else None
+    if t in V:
+        for (o, name, ft) in chain_fields(t):
+            s = size_of(ft)
+            if s and o <= off < o + s:
+                sub = resolve_indexed(ft, off - o, k, idx, want)
+                if sub:
+                    return (f'.{name}()' + sub[0], sub[1])
+    return None
+
+
 def alt_resolve(t, off, want):
     """('flagbyte', accessor, (flags type, byte)) or ('bits', accessor, [(name, lo, width)]) for a byte / bit access"""
     head, args = split_generic(t)
@@ -478,14 +496,24 @@ def convert_span(src, bases, used_names):
                 x = RETS[(CRATE[0], hm2.group(1))]
                 if usable(x):
                     bases[base] = (x, f'{x}::from({base})')
-        if not re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', args[1]):
+        im = re.fullmatch(r'(0x[0-9A-Fa-f_]+|\d+) \+ (?:(0x[0-9A-Fa-f_]+|\d+) \* (\w+)|(\w+) \* (0x[0-9A-Fa-f_]+|\d+))', args[1])
+        if not im and not re.fullmatch(r'0x[0-9A-Fa-f_]+|\d+', args[1]):
             continue
         if base not in bases:
             miss(('untyped', base if re.fullmatch(r'\w+', base) else '<expr>' + base, HINT[0]))
             continue
         view, name = bases[base]
-        off = int(args[1].replace('_', ''), 0)
-        r = resolve(view, off, want)
+        if im:
+            off = int(im.group(1).replace('_', ''), 0)
+            k = int((im.group(2) or im.group(5)).replace('_', ''), 0)
+            r = resolve_indexed(view, off, k, f'{im.group(3) or im.group(4)} as usize', want)
+            if r is None:
+                miss(('field', view, f'{args[1]} {want}'))
+                left += 1
+                continue
+        else:
+            off = int(args[1].replace('_', ''), 0)
+            r = resolve(view, off, want)
         val = None
         if kind == 'wr' and len(args) == 3:
             val, u2, l2 = convert_span(args[2], bases, used_names)
@@ -496,7 +524,7 @@ def convert_span(src, bases, used_names):
             acc, ft = name + r[0], r[1]
             e = read_expr(acc, ft, want) if kind == 'rd' else (write_expr(acc, ft, want, val) if val is not None else None)
         if e is None:
-            alt = alt_resolve(view, off, want)
+            alt = None if im else alt_resolve(view, off, want)
             if alt and (kind == 'rd' or val is not None):
                 orig = src[m.start():m.end()] + ', '.join(args[:2] + ([val] if val is not None else [])) + ')'
                 TOK.append(dict(orig=orig, kind=kind, acc=name + alt[1], what=alt[0], info=alt[2], val=val, want=want))
@@ -506,9 +534,12 @@ def convert_span(src, bases, used_names):
                 left += 1
                 miss(('field', view, f'{args[1]} {want}'))
                 continue
-        if ' as ' in e and not e.startswith('\u27ea') and src[end:end + 1] in '.' and src[end:end + 1]:
+        top = e
+        while re.search(r'\([^()]*\)', top):
+            top = re.sub(r'\([^()]*\)', '', top)
+        if ' as ' in top and not e.startswith('\u27ea') and src[end:end + 1] in '.' and src[end:end + 1]:
             e = f'({e})'
-        if ' as ' in e and (src[end:end + 1] == '.' or re.match(r'\s*<', src[end:])):
+        if ' as ' in top and re.match(r'\s*[.<]', src[end:]):
             e = f'({e})'
         out += src[pos:m.start()] + e
         pos = end

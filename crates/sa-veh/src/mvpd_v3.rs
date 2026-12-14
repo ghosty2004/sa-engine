@@ -37,7 +37,8 @@ use crate::views::BikeFlags;
 
 /// Compressions is below 1.0 (`test ah, 5; jnp`).
 fn any_compressed(this: GPtr<u8>) -> bool {
-    (0..4).any(|k| !x(rd::<f32>(this, 0x710 + 4 * k)).fcom(x(1.0)).test_parity(0x05))
+    let bike = Bike::from(this);
+    (0..4).any(|k| !x(bike.wheel_ratios().at(k as usize).read()).fcom(x(1.0)).test_parity(0x05))
 }
 
 fn occupant_in_water(this: GPtr<u8>, ped: Ped, is_driver: bool) {
@@ -147,7 +148,7 @@ impl Bike {
         } else if x(imm).fcom(x(0.4)).test_any(0x41) {
             false
         } else {
-            (0..4).any(|k| !x(rd::<f32>(self.ptr(), 0x710 + 4 * k)).fcom(x(1.0)).test_parity(0x44))
+            (0..4).any(|k| !x(self.wheel_ratios().at(k as usize).read()).fcom(x(1.0)).test_parity(0x44))
         };
         if !in_water {
             self.physical_flags().update(|f| f.difference(PhysicalFlags::SUBMERGED_IN_WATER));

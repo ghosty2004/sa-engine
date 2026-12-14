@@ -139,8 +139,8 @@ impl Bike {
     #[hook(addr = 0x6B67B0, conv = thiscall, name = "CBike::RemoveRefsToVehicle", expect = "8B 54 24 04 8D 81 C0 07 00 00", this = "CBike")]
     pub fn remove_refs_to_vehicle(self, e: u32) {
         for k in 0..4 {
-            if rd::<u32>(self.ptr(), 0x7C0 + 4 * k) == e {
-                wr::<u32>(self.ptr(), 0x7C0 + 4 * k, 0);
+            if self.ground_physical_ptrs().at(k as usize).bits().read() == e {
+                self.ground_physical_ptrs().at(k as usize).clear();
             }
         }
     }

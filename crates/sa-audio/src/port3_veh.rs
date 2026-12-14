@@ -287,8 +287,8 @@ impl AeVehicleAudioEntity {
                     break;
                 }
             }
-            if !done && let Some(i) = (0..12isize).find(|&i| rd::<u32>(self.into(), 0xE8 + i * 8) == s) {
-                wr::<u32>(self.into(), 0xE8 + i * 8, 0);
+            if !done && let Some(i) = (0..12isize).find(|&i| self.engine_sounds().at(i as usize).sound().bits().read() == s) {
+                self.engine_sounds().at(i as usize).sound().clear();
             }
         } else {
             let ty = self.au_settings().vehicle_audio_type().read();
@@ -723,10 +723,10 @@ impl AeVehicleAudioEntity {
         }
         let vol = with_event_volume(self.into(), volume);
         let idx = t as i16 as isize;
-        let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
+        let cur = self.engine_sounds().at(idx as usize).sound().bits().read();
         if cur != 0 {
             wr::<u32>(g::<u8>(cur as usize), 0x14, vol);
-            let s = rd::<u32>(self.into(), 0xE8 + idx * 8);
+            let s = self.engine_sounds().at(idx as usize).sound().bits().read();
             wr::<u32>(g::<u8>(s as usize), 0x1C, speed);
             return;
         }
@@ -767,7 +767,7 @@ impl AeVehicleAudioEntity {
         self.temp_sound().speed().write(f32::from_bits(speed));
         self.temp_sound().flags().write(AeSoundFlags::from_bits_retain(4));
         let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xE8 + idx * 8, got);
+        self.engine_sounds().at(idx as usize).sound().bits().write(got);
     }
 
     /// Volume += m_EventVolume; an existing engine sound (+0xE8 + 8 * type) gets volume and speed;
@@ -778,10 +778,10 @@ impl AeVehicleAudioEntity {
     pub fn update_generic_vehicle_sound(self, ty: u32, slot: u32, bank: u32, sfx: u32, speed: u32, volume: u32, dist: u32) {
         let idx = ty as u16 as i16 as isize;
         let vol = with_event_volume(self.into(), volume);
-        let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
+        let cur = self.engine_sounds().at(idx as usize).sound().bits().read();
         if cur != 0 {
             wr::<u32>(g::<u8>(cur as usize), 0x14, vol);
-            let s = rd::<u32>(self.into(), 0xE8 + idx * 8);
+            let s = self.engine_sounds().at(idx as usize).sound().bits().read();
             wr::<u32>(g::<u8>(s as usize), 0x1C, speed);
             return;
         }
@@ -812,7 +812,7 @@ impl AeVehicleAudioEntity {
         self.temp_sound().volume().write(f32::from_bits(vol));
         self.temp_sound().flags().write(AeSoundFlags::from_bits_retain(4));
         let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, snd.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xE8 + idx * 8, got);
+        self.engine_sounds().at(idx as usize).sound().bits().write(got);
     }
 
     /// Three stack bools (horn, siren, fast siren; only their low bytes are written, the rest is the stack
@@ -1070,7 +1070,7 @@ impl AeVehicleAudioEntity {
         local.physical_entity().clear();
         let idx = ty as u16 as i16 as isize;
         let vol = with_event_volume(self.into(), volume);
-        let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
+        let cur = self.engine_sounds().at(idx as usize).sound().bits().read();
         if cur != 0 {
             wr::<u32>(g::<u8>(cur as usize), 0x14, vol);
             wr::<u32>(g::<u8>(cur as usize), 0x1C, speed);
@@ -1106,7 +1106,7 @@ impl AeVehicleAudioEntity {
         local.speed().write(f32::from_bits(speed));
         local.flags().write(AeSoundFlags::from_bits_retain(4));
         let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, local.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xE8 + idx * 8, got);
+        self.engine_sounds().at(idx as usize).sound().bits().write(got);
     }
 }
 
@@ -1755,10 +1755,10 @@ impl AeVehicleAudioEntity {
         let local = AeSound::from(GPtr::from_raw(buf.as_mut_ptr().cast::<u8>()));
         local.physical_entity().clear();
         let idx = ty as u16 as i16 as isize;
-        let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
+        let cur = self.engine_sounds().at(idx as usize).sound().bits().read();
         if cur != 0 {
             wr::<u32>(g::<u8>(cur as usize), 0x14, volume);
-            let s = rd::<u32>(self.into(), 0xE8 + idx * 8);
+            let s = self.engine_sounds().at(idx as usize).sound().bits().read();
             wr::<u32>(g::<u8>(s as usize), 0x1C, speed);
             return;
         }
@@ -1809,7 +1809,7 @@ impl AeVehicleAudioEntity {
         local.speed().write(f32::from_bits(speed));
         local.flags().write(AeSoundFlags::from_bits_retain(4));
         let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, local.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xE8 + idx * 8, got);
+        self.engine_sounds().at(idx as usize).sound().bits().write(got);
     }
 
     /// Nothing without an engine bank slot (+0xE0) or with the type's bank missing (1: +0xDC in +0xE0, 2:
@@ -1870,10 +1870,10 @@ impl AeVehicleAudioEntity {
             self.engine_sounds().at(3).sound().bits().write(got);
             return;
         }
-        let cur = rd::<u32>(self.into(), 0xE8 + idx * 8);
+        let cur = self.engine_sounds().at(idx as usize).sound().bits().read();
         if cur != 0 {
             wr::<u32>(g::<u8>(cur as usize), 0x14, volume);
-            let s = rd::<u32>(self.into(), 0xE8 + idx * 8);
+            let s = self.engine_sounds().at(idx as usize).sound().bits().read();
             wr::<u32>(g::<u8>(s as usize), 0x1C, speed);
             return;
         }
@@ -1905,7 +1905,7 @@ impl AeVehicleAudioEntity {
         local.volume().write(f32::from_bits(volume));
         local.flags().write(AeSoundFlags::from_bits_retain(4));
         let got = sm_request_new_sound(GPtr::<u8>::addr(GPtr::from(sound_manager())) as u32, local.ptr().addr() as u32);
-        wr::<u32>(self.into(), 0xE8 + idx * 8, got);
+        self.engine_sounds().at(idx as usize).sound().bits().write(got);
     }
 }
 

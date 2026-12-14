@@ -23,6 +23,7 @@ use sa_world::bindings::pause_ctor;
 use sa_world::bindings::sequence_add_task;
 use sa_world::bindings::stand_still_ctor;
 use crate::views::TaskSimpleFightingControl;
+use crate::views::TaskComplexKillPedOnFootMelee;
 use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata;
@@ -31,6 +32,7 @@ use crate::globals::SEEK_C;
 use crate::globals::SEEK_A;
 use crate::globals::HEADING_A;
 use crate::globals::HEADING_B;
+use sa_core::views::PhysicalFlags;
 orig! {
     /// `CTaskComplexKillPedOnFootMelee::CreateSubTask(eTaskType, CPed*)` (0x626AC0)
     fn create_sub_task(t: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> = thiscall 0x626AC0 => kill_ped_on_foot_melee_create_sub_task;
@@ -84,11 +86,11 @@ impl TaskSimpleFightingControl {
        route = "L2", hazards = "heap-writes",
        note = "the stack CTaskSimpleStandStill is zero-initialised before its constructor; the SEH frame is not reproduced")]
 pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
-    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
-    let target = || GPtr::<u8>::from(task_simple_fighting_control.target().read());
+    let task_complex_kill_ped_on_foot_melee = TaskComplexKillPedOnFootMelee::from(this);
+    let target = || GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.target().read());
     match ty {
         0xF4 => {
-            wr::<i32>(this, 0x34, -1);
+            task_complex_kill_ped_on_foot_melee.pause_timer().write(-1);
             let s = task_new(0x40);
             let seq = if s.is_null() { s } else { sequence_ctor(s) };
             let t = task_new(0x28);
@@ -104,7 +106,7 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped)
             seq
         }
         0xCB => {
-            wr::<i32>(this, 0x34, -1);
+            task_complex_kill_ped_on_foot_melee.pause_timer().write(-1);
             let t = task_new(0x20);
             if t.is_null() { t } else { stand_still_ctor(t, 2000, 0, 0, 8.0) }
         }
@@ -114,14 +116,14 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped)
             stand_still_ctor(sp, 0, 0, 0, 8.0);
             stand_still_process_ped(sp, ped.into());
             stand_still_dtor(sp);
-            if rd::<i32>(this, 0x34) == -1 {
-                wr::<u32>(this, 0x34, g::<u32>(0xB7_CB84).read());
+            if task_complex_kill_ped_on_foot_melee.pause_timer().read() == -1 {
+                task_complex_kill_ped_on_foot_melee.pause_timer().write((g::<u32>(0xB7_CB84).read()) as i32);
             }
             let t = task_new(0x18);
             if t.is_null() { t } else { pause_ctor(t, 100) }
         }
         0x38B => {
-            wr::<i32>(this, 0x34, -1);
+            task_complex_kill_ped_on_foot_melee.pause_timer().write(-1);
             let t = task_new(0x4C);
             if t.is_null() {
                 t
@@ -140,16 +142,16 @@ pub fn kill_ped_on_foot_melee_create_sub_task(this: GPtr<u8>, ty: u32, ped: Ped)
             }
         }
         0x3FB => {
-            wr::<i32>(this, 0x34, -1);
+            task_complex_kill_ped_on_foot_melee.pause_timer().write(-1);
             let t = task_new(0x24);
             if t.is_null() {
                 t
             } else {
-                TaskSimpleFightingControl::from(t).constructor(target(), rd::<u32>(this, 0x24), task_simple_fighting_control.some_time().read())
+                TaskSimpleFightingControl::from(t).constructor(target(), task_complex_kill_ped_on_foot_melee.attack_angle().bits().read(), task_complex_kill_ped_on_foot_melee.attack_range().bits().read())
             }
         }
         0x516 => {
-            wr::<i32>(this, 0x34, -1);
+            task_complex_kill_ped_on_foot_melee.pause_timer().write(-1);
             GPtr::NULL
         }
         _ => GPtr::NULL,
@@ -181,25 +183,25 @@ fn range_vs_distance(this: GPtr<u8>, ped: Ped, range_off: isize) -> sa_math::x87
        route = "L2", hazards = "heap-writes",
        note = "the range is stored into the ped argument slot by the original")]
 pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
-    let sub = rd::<GPtr<u8>>(this, 8);
+    let task_complex_kill_ped_on_foot_melee = TaskComplexKillPedOnFootMelee::from(this);
+    let sub = GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.sub_task().read());
     ped_say(ped.into(), 0x59, 0, 1.0, 0, 0, 0);
-    if rd::<u8>(this, 0x31) != 0 {
+    if task_complex_kill_ped_on_foot_melee.new_target().read_raw() != 0 {
         return task_create_first_sub_task(this, ped);
     }
-    let target = GPtr::<u8>::from(task_simple_fighting_control.target().read());
-    if target.is_null() || !x(rd::<f32>(target, 0x540)).fcom(x(rdata::ZERO.get())).test_parity(0x41) {
+    let target = GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.target().read());
+    if target.is_null() || !x(Ped::from(target).health().read()).fcom(x(rdata::ZERO.get())).test_parity(0x41) {
         return GPtr::NULL;
     }
-    let in_water = || rd::<u32>(GPtr::<u8>::from(task_simple_fighting_control.target().read()), 0x40) & 0x100 != 0;
+    let in_water = || task_complex_kill_ped_on_foot_melee.target().get().physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER);
     let abort_and = |ty: u32| {
-        if task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.into(), 1, GPtr::NULL) != 0 {
+        if task_make_abortable(GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.sub_task().read()), ped.into(), 1, GPtr::NULL) != 0 {
             create_sub_task(this, ty, ped)
         } else {
             sub
         }
     };
-    match task_get_type(rd::<GPtr<u8>>(this, 8)) {
+    match task_get_type(GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.sub_task().read())) {
         0xF4 => {
             if in_water() {
                 sub
@@ -241,15 +243,15 @@ pub fn kill_ped_on_foot_melee_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr
        route = "L2", hazards = "heap-writes",
        note = "the arrive range is stored into the ped argument slot by the original (pause case)")]
 pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let task_simple_fighting_control = TaskSimpleFightingControl::from(this);
-    if GPtr::<u8>::from(task_simple_fighting_control.target().read()).is_null() {
+    let task_complex_kill_ped_on_foot_melee = TaskComplexKillPedOnFootMelee::from(this);
+    if GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.target().read()).is_null() {
         return GPtr::NULL;
     }
     let stay = || ped.ped_flags().read().bits() & 0x20_0000 != 0;
-    match task_get_type(rd::<GPtr<u8>>(this, 8)) {
+    match task_get_type(GPtr::<u8>::from(task_complex_kill_ped_on_foot_melee.sub_task().read())) {
         0x38B => create_sub_task(this, 0x3FB, ped),
         0xCB | 0xF4 => {
-            if rd::<u32>(GPtr::<u8>::from(task_simple_fighting_control.target().read()), 0x40) & 0x100 != 0 {
+            if task_complex_kill_ped_on_foot_melee.target().get().physical_flags().read().contains(PhysicalFlags::SUBMERGED_IN_WATER) {
                 create_sub_task(this, 0xCB, ped)
             } else {
                 task_create_first_sub_task(this, ped)
@@ -262,7 +264,7 @@ pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> 
             if !stay() {
                 return create_sub_task(this, 0x38B, ped);
             }
-            let t = rd::<i32>(this, 0x34);
+            let t = task_complex_kill_ped_on_foot_melee.pause_timer().read();
             if t != -1 && g::<u32>(0xB7_CB84).read().wrapping_sub(t as u32) > 3000 {
                 create_sub_task(this, 0x516, ped)
             } else {
@@ -275,10 +277,10 @@ pub fn kill_ped_on_foot_melee_create_next_sub_task(this: GPtr<u8>, ped: Ped) -> 
             }
             calculate_search_position_and_ranges(this, ped);
             let p = entity_pos(ped.into());
-            let dx = x(task_simple_fighting_control.angle_rad().read()).fsub_m(rd::<f32>(p, 0));
-            let dy = x(task_simple_fighting_control.max_attack_range().read()).fsub_m(rd::<f32>(p, 4));
-            let dz = x(task_simple_fighting_control.unk3().read()).fsub_m(rd::<f32>(p, 8));
-            let r = x(rd::<f32>(this, 0x1C));
+            let dx = x(task_complex_kill_ped_on_foot_melee.target_pos().x().read()).fsub_m(rd::<f32>(p, 0));
+            let dy = x(task_complex_kill_ped_on_foot_melee.target_pos().y().read()).fsub_m(rd::<f32>(p, 4));
+            let dz = x(task_complex_kill_ped_on_foot_melee.target_pos().z().read()).fsub_m(rd::<f32>(p, 8));
+            let r = x(task_complex_kill_ped_on_foot_melee.arrive_range().read());
             let sq = dz.fmul(dz).fadd(dx.fmul(dx)).fadd(dy.fmul(dy));
             if r.fmul(r).fcom(sq).test_parity(0x05) {
                 create_sub_task(this, 0xCA, ped)

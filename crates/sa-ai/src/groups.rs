@@ -91,7 +91,7 @@ impl PedGroup {
     #[hook(addr = 0x5FC150, conv = thiscall, name = "CPedGroup::Constructor", expect = "56 8B F1 57 33 C0")]
     pub fn constructor(self) -> GPtr<u8> {
         for i in 0..8 {
-            wr::<u32>(self.ptr(), 0xC + 4 * i, 0);
+            self.group_membership().members().at(i as usize).clear();
         }
         self.group_membership().separation_range().write(f32::from_bits(g::<u32>(0x86C6BC).read()));
         PedGroupIntelligence::from(self.ptr().byte_add(0x30)).constructor();
@@ -451,8 +451,8 @@ impl PedGroupIntelligence {
     /// when the ped has no pair.
     #[hook(addr = 0x5F8620, conv = thiscall, name = "CPedGroupIntelligence::GetTaskSecondary", expect = "56 8D B1 AC 00 00 00")]
     pub fn get_task_secondary(self, ped: Ped) -> u32 {
-        match (0..8).find(|&i| rd::<GPtr<u8>>(self.ptr(), 0xAC + 0x14 * i) == ped.ptr()) {
-            Some(i) => rd::<u32>(self.ptr(), 0xB0 + 0x14 * i),
+        match (0..8).find(|&i| GPtr::<u8>::from(self.secondary_ped_task_pairs().at(i as usize).ped().read()) == ped.ptr()) {
+            Some(i) => self.secondary_ped_task_pairs().at(i as usize).task().bits().read(),
             None => 0,
         }
     }
@@ -461,8 +461,8 @@ impl PedGroupIntelligence {
     /// when the ped has no pair.
     #[hook(addr = 0x5F8650, conv = thiscall, name = "CPedGroupIntelligence::GetTaskSecondarySlot", expect = "56 8D B1 AC 00 00 00")]
     pub fn get_task_secondary_slot(self, ped: Ped) -> u32 {
-        match (0..8).find(|&i| rd::<GPtr<u8>>(self.ptr(), 0xAC + 0x14 * i) == ped.ptr()) {
-            Some(i) => rd::<u32>(self.ptr(), 0xB4 + 0x14 * i),
+        match (0..8).find(|&i| GPtr::<u8>::from(self.secondary_ped_task_pairs().at(i as usize).ped().read()) == ped.ptr()) {
+            Some(i) => self.secondary_ped_task_pairs().at(i as usize).slot().read() as u32,
             None => 0xFFFF_FFFF,
         }
     }
@@ -528,7 +528,7 @@ impl PedGroup {
         }
         if !leader.is_null() && leader.ped_flags().read().bits() & 0x100 == 0 {
             for k in 0..7 {
-                let f = rd::<GPtr<u8>>(self.ptr(), 0xC + k * 4);
+                let f = GPtr::<u8>::from(self.group_membership().members().at(k as usize).read());
                 if f.is_null() || rd::<u32>(f, 0x46C) & 0x100 == 0 || rd::<u8>(f, 0x484) == 2 || ped_is_alive(f) as u8 == 0 {
                     continue;
                 }
@@ -543,7 +543,7 @@ impl PedGroup {
             }
         }
         for k in 0..7 {
-            let f = rd::<GPtr<u8>>(self.ptr(), 0xC + k * 4);
+            let f = GPtr::<u8>::from(self.group_membership().members().at(k as usize).read());
             if f.is_null() || ped_is_alive(f) as u8 == 0 {
                 continue;
             }

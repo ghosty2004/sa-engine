@@ -122,7 +122,7 @@ pub fn init_special_col_model() {
 
 #[hook(addr = 0x6D29E0, conv = thiscall, name = "CVehicle::UpdatePassengerList", expect = "8A 81 84 04 00 00", this = "CVehicle")]
 pub fn update_passenger_list(v: Vehicle) {
-    if v.num_passengers().read() != 0 && (0..8).any(|k| rd::<u32>(v.ptr(), 0x464 + 4 * k) != 0) {
+    if v.num_passengers().read() != 0 && (0..8).any(|k| v.passengers().at(k as usize).bits().read() != 0) {
         return;
     }
     v.num_passengers().write(0);
@@ -177,7 +177,7 @@ pub fn is_passenger_ped(v: Vehicle, ped: GPtr<u8>) -> u8 {
     if ped.is_null() {
         return 0;
     }
-    b((0..8).any(|k| rd::<GPtr<u8>>(v.ptr(), 0x464 + 4 * k) == ped))
+    b((0..8).any(|k| GPtr::<u8>::from(v.passengers().at(k as usize).read()) == ped))
 }
 
 #[hook(addr = 0x6E2D50, conv = cdecl, name = "new", expect = "8B 0D 94 44 B7 00")]
@@ -274,7 +274,7 @@ fn for_driving_occupants(v: Vehicle, f: impl Fn(GPtr<u8>)) {
         f(d.into());
     }
     for k in 0..8 {
-        let p = rd::<GPtr<u8>>(v.ptr(), 0x464 + 4 * k);
+        let p = GPtr::<u8>::from(v.passengers().at(k as usize).read());
         if !p.is_null() && rd::<u32>(p, 0x530) == 0x32 {
             f(p);
         }
@@ -769,7 +769,7 @@ pub fn kill_peds_in_vehicle(v: Vehicle) {
     }
     let mut i = 0isize;
     while i < isize::from(v.max_passengers().read()) {
-        if rd::<u32>(v.ptr(), 0x464 + 4 * i) != 0 {
+        if v.passengers().at(i as usize).bits().read() != 0 {
             kill_ped_slot(v, 0x464 + 4 * i);
         }
         i += 1;
@@ -1213,7 +1213,7 @@ pub use sa_world::bindings::add_ped_in_car as population_add_ped_in_car;
 #[hook(addr = 0x6D1C00, conv = thiscall, name = "CVehicle::IsPassenger-ModelID", expect = "56 8B 74 24 08", this = "CVehicle")]
 pub fn is_passenger_model(v: Vehicle, model: i32) -> u8 {
     b((0..8).any(|k| {
-        let p = rd::<GPtr<u8>>(v.ptr(), 0x464 + 4 * k);
+        let p = GPtr::<u8>::from(v.passengers().at(k as usize).read());
         !p.is_null() && i32::from(rd::<i16>(p, 0x22)) == model
     }))
 }
@@ -1518,9 +1518,9 @@ pub fn get_tow_bar_pos(v: Vehicle, out: GPtr<u8>, on: u32, _other: GPtr<u8>) -> 
 #[hook(addr = 0x6E3400, conv = thiscall, name = "CVehicle::SetupUpgradesAfterLoad", expect = "53 56 57 8B F9", this = "CVehicle")]
 pub fn setup_upgrades_after_load(v: Vehicle) {
     for k in 0..15 {
-        let w = rd::<u16>(v.ptr(), 0x43A + 2 * k);
+        let w = v.upgrades().at(k as usize).read() as u16;
         if w != 0xFFFF {
-            wr::<u16>(v.ptr(), 0x43A + 2 * k, 0xFFFF);
+            v.upgrades().at(k as usize).write(-1);
             add_vehicle_upgrade(v.into(), i32::from(w as i16));
         }
     }
@@ -1953,7 +1953,7 @@ pub fn constructor(v: Vehicle, created_by: u32) -> GPtr<u8> {
     v.max_passengers().write(8);
     let mut i = 0isize;
     loop {
-        wr::<u32>(v.ptr(), 0x464 + 4 * i, 0);
+        v.passengers().at(i as usize).clear();
         i += 1;
         if i >= isize::from(v.max_passengers().read()) {
             break;

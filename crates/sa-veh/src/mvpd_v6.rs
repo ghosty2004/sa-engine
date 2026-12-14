@@ -40,9 +40,10 @@ use sa_world::world::gamelogic::GAME_STATE;
 
 #[allow(clippy::too_many_arguments)]
 fn hyd_wheel(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, i: isize, factor: f32, scale: f32, base: f32, zk: f32, zb: f32, half: f32, md: f32, old_z: &mut [f32; 4]) -> f32 {
+    let automobile = Automobile::from(this);
     let t = f32_of(x(scale).fmul_m(factor).fadd_m(base));
     let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
-    old_z[i as usize] = f32_of(x(rd::<f32>(this, 0x888 + 4 * i)).fmul_m(rd::<f32>(this, 0x7D4 + 4 * i)).fsubr_m(rd::<f32>(line, 8)));
+    old_z[i as usize] = f32_of(x(automobile.suspension_line_length().at(i as usize).read()).fmul_m(automobile.wheels_suspension_compression().at(i as usize).read()).fsubr_m(rd::<f32>(line, 8)));
     let mut wp = [0f32; 3];
     get_wheel_posn(mi, i as i32, GPtr::from_raw(wp.as_mut_ptr()).cast(), 0);
     wp[2] = f32_of(x(zk).fmul_m(factor).fadd_m(zb).fadd_m(wp[2]));
@@ -58,14 +59,14 @@ fn hyd_wheel(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, i: isize, factor: f32, 
     wr::<f32>(line, 0x10, wp[0]);
     wr::<f32>(line, 0x14, wp[1]);
     wr::<f32>(line, 0x18, wp[2]);
-    wr::<f32>(this, 0x888 + 4 * i, f32_of(u));
-    wr::<f32>(this, 0x878 + 4 * i, t);
-    if lt(x(rd::<f32>(this, 0x7D4 + 4 * i)), x(ONE.get())) {
+    automobile.suspension_line_length().at(i as usize).write(f32_of(u));
+    automobile.suspension_spring_length().at(i as usize).write(t);
+    if lt(x(automobile.wheels_suspension_compression().at(i as usize).read()), x(ONE.get())) {
         let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
         let c = x(rd::<f32>(line, 8)).fsub_m(old_z[i as usize]).fdiv(u);
-        wr::<f32>(this, 0x7D4 + 4 * i, f32_of(c));
+        automobile.wheels_suspension_compression().at(i as usize).write(f32_of(c));
         if gt(c, x(ONE.get())) {
-            wr::<f32>(this, 0x7D4 + 4 * i, 1.0);
+            automobile.wheels_suspension_compression().at(i as usize).write(1.0);
         }
     }
     md
@@ -73,11 +74,12 @@ fn hyd_wheel(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, i: isize, factor: f32, 
 
 #[allow(clippy::too_many_arguments)]
 fn hyd_toggle(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, raise: bool, len: f32, zoff: f32, spring: f32) {
+    let automobile = Automobile::from(this);
     let mut old_z = [0f32; 4];
     for i in 0..4isize {
         let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
-        let ll = rd::<f32>(this, 0x888 + 4 * i);
-        let c = rd::<f32>(this, 0x7D4 + 4 * i);
+        let ll = automobile.suspension_line_length().at(i as usize).read();
+        let c = automobile.wheels_suspension_compression().at(i as usize).read();
         let p = if raise { x(ll).fmul_m(c) } else { x(c).fmul_m(ll) };
         old_z[i as usize] = f32_of(p.fsubr_m(rd::<f32>(line, 8)));
         let mut wp = [0f32; 3];
@@ -92,14 +94,14 @@ fn hyd_toggle(this: GPtr<u8>, mi: GPtr<u8>, cd: GPtr<u8>, raise: bool, len: f32,
         wr::<f32>(line, 0x10, wp[0]);
         wr::<f32>(line, 0x14, wp[1]);
         wr::<f32>(line, 0x18, wp[2]);
-        wr::<f32>(this, 0x878 + 4 * i, spring);
-        wr::<f32>(this, 0x888 + 4 * i, len);
-        if lt(x(rd::<f32>(this, 0x7D4 + 4 * i)), x(ONE.get())) {
+        automobile.suspension_spring_length().at(i as usize).write(spring);
+        automobile.suspension_line_length().at(i as usize).write(len);
+        if lt(x(automobile.wheels_suspension_compression().at(i as usize).read()), x(ONE.get())) {
             let line = rd::<GPtr<u8>>(cd, 0x10).byte_add(32 * i);
             let c = x(rd::<f32>(line, 8)).fsub_m(old_z[i as usize]).fdiv_m(len);
-            wr::<f32>(this, 0x7D4 + 4 * i, f32_of(c));
+            automobile.wheels_suspension_compression().at(i as usize).write(f32_of(c));
             if gt(c, x(ONE.get())) {
-                wr::<f32>(this, 0x7D4 + 4 * i, 1.0);
+                automobile.wheels_suspension_compression().at(i as usize).write(1.0);
             }
         }
     }
@@ -329,10 +331,11 @@ impl Automobile {
 }
 
 fn rescale(this: GPtr<u8>) {
+    let automobile = Automobile::from(this);
     for i in 0..4isize {
-        let t = x(rd::<f32>(this, 0x878 + 4 * i)).fdiv_m(rd::<f32>(this, 0x888 + 4 * i)).fsubr_m(ONE.get());
-        let v = x(rd::<f32>(this, 0x7D4 + 4 * i)).fsub(t).fdiv(x(ONE.get()).fsub(t));
-        wr::<f32>(this, 0x7E4 + 4 * i, f32_of(v));
+        let t = x(automobile.suspension_spring_length().at(i as usize).read()).fdiv_m(automobile.suspension_line_length().at(i as usize).read()).fsubr_m(ONE.get());
+        let v = x(automobile.wheels_suspension_compression().at(i as usize).read()).fsub(t).fdiv(x(ONE.get()).fsub(t));
+        automobile.wheels_suspension_compression_prev().at(i as usize).write(f32_of(v));
     }
 }
 

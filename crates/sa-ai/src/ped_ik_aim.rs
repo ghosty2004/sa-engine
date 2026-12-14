@@ -34,7 +34,7 @@ use sa_core::view::View;
 pub fn point_gun_at_position(ik: PedIk, at: GPtr<u8>, normalize: u32) -> u8 {
     let ped = Ped::from(ik.ped().read());
     let slot = isize::from(ped.active_weapon_slot().read());
-    let wt = rd::<i32>(ped.ptr(), 0x5A0 + slot * 0x1C);
+    let wt = ped.weapons().at(slot as usize).weapon_type().read();
     let wi = get_weapon_info(wt, ped_get_weapon_skill(ped.into()));
     let m = ped.matrix().get();
     let pos = if m.is_null() { ped.ptr().byte_add(4) } else { m.ptr().byte_add(0x30) };

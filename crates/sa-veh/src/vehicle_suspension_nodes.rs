@@ -147,8 +147,8 @@ impl MonsterTruck {
     pub fn reset_suspension(self) {
         automobile_reset_suspension(self.into());
         for k in 0..4 {
-            wr::<u32>(self.ptr(), 0x838 + 4 * k, rd::<u32>(self.ptr(), 0x888 + 4 * k));
-            wr::<u32>(self.ptr(), 0x988 + 4 * k, 0x3F80_0000);
+            self.wheel_position().at(k as usize).bits().write(self.suspension_line_length().at(k as usize).bits().read());
+            self.field_988().at(k as usize).write(1.0);
         }
     }
 }
@@ -160,12 +160,12 @@ impl Bike {
            route = "L2", hazards = "none", recs = "driving")]
     pub fn reset_suspension(self) {
         for k in 0..2 {
-            wr::<u32>(self.ptr(), 0x750 + 4 * k, 0);
-            wr::<u32>(self.ptr(), 0x80C + 4 * k, 0);
+            self.wheel_pitch_angles().at(k as usize).write(0.0);
+            self.wheel_states().at(k as usize).write(0);
         }
         for k in 0..4 {
-            wr::<u32>(self.ptr(), 0x710 + 4 * k, 0x3F80_0000);
-            wr::<u32>(self.ptr(), 0x730 + 4 * k, 0);
+            self.wheel_ratios().at(k as usize).write(1.0);
+            self.wheel_counts().at(k as usize).write(0.0);
         }
     }
 }
@@ -204,7 +204,7 @@ pub fn monster_truck_extend_suspension_port(this: GPtr<u8>) {
         } else if !x(v).fcom(x(rd::<f32>(this, o + 0x40))).test_any(0x41) {
             wr::<u32>(this, o, rd::<u32>(this, o + 0x40));
         }
-        wr::<u32>(this, 0x7D4 + 4 * k, 0x3F80_0000);
+        monster_truck.wheels_suspension_compression().at(k as usize).write(1.0);
     }
 }
 
@@ -306,7 +306,7 @@ impl Automobile {
         }
         for k in 0..4isize {
             // jnp: exactly one of C0/C2 = below 1.0
-            if !jp(x(rd::<f32>(self.ptr(), 0x7D4 + 4 * k)), 1.0, 0x05) {
+            if !jp(x(self.wheels_suspension_compression().at(k as usize).read()), 1.0, 0x05) {
                 return 0;
             }
         }

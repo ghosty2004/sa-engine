@@ -33,6 +33,7 @@ use sa_core::rdata::ONE_SIXTEENTH;
 use sa_core::rdata::FOUR;
 use sa_core::rdata::ONE_EIGHTIETH;
 use sa_core::rdata::HALF_AT_86FC78;
+use crate::views::TaskComplexWalkAlongsidePed;
 orig! {
     /// `CTask::GetTaskType` (vtable +0x10)
     fn v_task_type(t: GPtr<u8>) -> i32 = thiscall vslot 0x10 => unported;
@@ -102,33 +103,34 @@ fn settle_speed(ped: Ped, anim: GPtr<u8>) {
 #[hook(addr = 0x685170, conv = thiscall, name = "CTaskComplexWalkAlongsidePed::ControlSubTask",
        expect = "83 EC 3C 53 56 8B F1", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let target = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_walk_alongside_ped = TaskComplexWalkAlongsidePed::from(this);
+    let target = GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().read());
     if target.is_null() {
-        let sub = rd::<GPtr<u8>>(this, 8);
-        return if v_task_make_abortable(sub, ped.into(), 1, 0) != 0 { GPtr::NULL } else { rd::<GPtr<u8>>(this, 8) };
+        let sub = GPtr::<u8>::from(task_complex_walk_alongside_ped.sub_task().read());
+        return if v_task_make_abortable(sub, ped.into(), 1, 0) != 0 { GPtr::NULL } else { GPtr::<u8>::from(task_complex_walk_alongside_ped.sub_task().read()) };
     }
     let ped_walk = clump_get_association(ped.rw_object().read(), 0);
-    let target_walk = clump_get_association(GPtr::from_addr(rd::<u32>(rd::<GPtr<u8>>(this, 0xC), 0x18) as usize), 0);
-    let ms = intel_get_move_state_from_go_to_task(rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x47C));
+    let target_walk = clump_get_association(task_complex_walk_alongside_ped.target_ped().get().rw_object().read(), 0);
+    let ms = intel_get_move_state_from_go_to_task(task_complex_walk_alongside_ped.target_ped().get().intelligence().read());
     let moving = matches!(ms, 4 | 6 | 7);
     let pp = entity_pos(ped.into());
-    let tp = entity_pos(rd::<GPtr<u8>>(this, 0xC));
+    let tp = entity_pos(GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().read()));
     let dx = X87::from_f32(rd::<f32>(tp, 0)).fsub_m(rd::<f32>(pp, 0)).to_f32();
     let dy = X87::from_f32(rd::<f32>(tp, 4)).fsub_m(rd::<f32>(pp, 4)).to_f32();
     let d = X87::from_f32(dy).fmul_m(dy).fadd(X87::from_f32(dx).fmul_m(dx));
     let dist2 = d.to_f32();
-    let give_up = X87::from_f32(rd::<f32>(this, 0x10));
+    let give_up = X87::from_f32(task_complex_walk_alongside_ped.give_up_dist().read());
     if !d.fcom(give_up.fmul(give_up)).test_any(0x41) {
         return GPtr::NULL;
     }
     let mut ped_flag = false;
     let mut target_flag = false;
-    let sub = rd::<GPtr<u8>>(this, 8);
+    let sub = GPtr::<u8>::from(task_complex_walk_alongside_ped.sub_task().read());
     if v_task_type(sub) == 0x38B {
         let intel = PedIntelligence::from(ped.intelligence().read());
-        let off = [rd::<u32>(this, 0x14), rd::<u32>(this, 0x18), rd::<u32>(this, 0x1C)];
+        let off = [task_complex_walk_alongside_ped.offset().x().bits().read(), task_complex_walk_alongside_ped.offset().y().bits().read(), task_complex_walk_alongside_ped.offset().z().bits().read()];
         let counter_high = intel.another_static_counter().read() > 8;
-        let seek = rd::<GPtr<u8>>(this, 8);
+        let seek = GPtr::<u8>::from(task_complex_walk_alongside_ped.sub_task().read());
         for (k, v) in off.iter().enumerate() {
             wr::<u32>(seek, 0x44 + 4 * k as isize, *v);
         }
@@ -141,12 +143,12 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
             let base: GPtr<u8> = GPtr::from_raw(buf.as_mut_ptr()).cast();
             let point = base;
             let diff = base.byte_add(0xC);
-            matrix_mul_vec(point.cast::<u8>(), rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x14), this.byte_add(0x14));
+            matrix_mul_vec(point.cast::<u8>(), GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().get().matrix().read()), this.byte_add(0x14));
             let ped_pos = entity_pos(ped.into());
             vector_sub(diff, point, ped_pos);
             wr::<f32>(diff, 8, 0.0);
             if moving {
-                let tm = rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x14);
+                let tm = GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().get().matrix().read());
                 let fwd = tm.byte_add(0x10);
                 let pt = |k: isize| rd::<f32>(point, 4 * k);
                 let neg = X87::from_f32(pt(1))
@@ -189,7 +191,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                             settle_speed(ped, ped_walk);
                             ped_flag = true;
                             if !target_walk.is_null() {
-                                settle_speed(Ped::from(rd::<GPtr<u8>>(this, 0xC)), target_walk);
+                                settle_speed(Ped::from(GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().read())), target_walk);
                                 target_flag = true;
                             }
                         }
@@ -200,17 +202,17 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         }
         if counter_high
             && !X87::from_f32(dist2).fcom(X87::from_f32(FOUR.get())).test_parity(5)
-            && v_task_make_abortable(rd::<GPtr<u8>>(this, 8), ped.into(), 1, 0) != 0
+            && v_task_make_abortable(GPtr::<u8>::from(task_complex_walk_alongside_ped.sub_task().read()), ped.into(), 1, 0) != 0
         {
-            wr::<f32>(this, 0x14, dx);
-            wr::<f32>(this, 0x18, dy);
-            wr::<u32>(this, 0x1C, 0);
+            task_complex_walk_alongside_ped.offset().x().write(dx);
+            task_complex_walk_alongside_ped.offset().y().write(dy);
+            task_complex_walk_alongside_ped.offset().z().write(0.0);
             return walk_alongside_create_sub_task(this, 0xCB, ped.into());
         }
     }
     set_move_anim_speed_flag(ped, ped_flag);
-    set_move_anim_speed_flag(Ped::from(rd::<GPtr<u8>>(this, 0xC)), target_flag);
-    rd::<GPtr<u8>>(this, 8)
+    set_move_anim_speed_flag(Ped::from(GPtr::<u8>::from(task_complex_walk_alongside_ped.target_ped().read())), target_flag);
+    GPtr::<u8>::from(task_complex_walk_alongside_ped.sub_task().read())
 }
 
 /// Registrations of this module.

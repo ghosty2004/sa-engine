@@ -359,6 +359,7 @@ CAEMFDecoder,m_nLengthMs,length_ms,0xb8,4,long,,,CAEStreamingDecoder,source/game
 CAEMFDecoder,m_nSampleRate,sample_rate,0xbc,4,int32,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:34
 CAEMFDecoder,m_fTimeDivider,time_divider,0xc0,4,float,,,CAEStreamingDecoder,source/game_sa/Audio/Loaders/AEMFDecoder.h:35
 CAEMP3BankLoader,,AeMp3BankLoader,0x0,1764,class,,,CAEBankLoader,source/game_sa/Audio/Loaders/AEMP3BankLoader.h:15
+CAEMP3TrackLoader,,Aemp3TrackLoader,0x0,28,class,,,CAETrackLoader,source/game_sa/Audio/Loaders/AEMP3TrackLoader.h:4
 CAEPedAudioEntity,,AePedAudioEntity,0x0,348,class,,,CAEAudioEntity,
 CAEPedAudioEntity,m_bCanAddEvent,can_add_event,0x7c,1,_Bool,,,CAEAudioEntity,
 CAEPedAudioEntity,field_7D,field_7_d,0x7d,1,char,,,CAEAudioEntity,
@@ -1179,6 +1180,7 @@ CBox,,MinMaxBox,0x0,24,class,,,,source/game_sa/Collision/Box.h:12
 CBox,m_vecMin,min,0x0,12,class CVector,,,,source/game_sa/Collision/Box.h:14
 CBox,m_vecMax,max,0xc,12,class CVector,,,,source/game_sa/Collision/Box.h:14
 CBuilding,,Building,0x0,56,class,,,CEntity,
+CBuildingPool,,BuildingPool,0x0,20,class,,,CPool<CBuilding>,source/game_sa/Pools/BuildingPool.h:6
 CBulletInfo,,BulletInfo,0x0,44,class,,,,source/game_sa/BulletInfo.h:16
 CBulletInfo,m_nWeaponType,weapon_type,0x0,4,eWeaponType,,,,source/game_sa/BulletInfo.h:18
 CBulletInfo,m_pCreator,creator,0x4,4,CEntity *,,,,source/game_sa/BulletInfo.h:19
@@ -1656,6 +1658,7 @@ CColModel,m_bIsSingleColDataAlloc,IS_SINGLE_COL_DATA_ALLOC,0x29,1,uint8,1-1,,,so
 CColModel,m_IsActive,IS_ACTIVE,0x29,1,uint8,2-2,,,source/game_sa/Collision/ColModel.h:22
 CColModel,m_nFlags,flags,0x29,1,uint8,,,,source/game_sa/Collision/ColModel.h:24
 CColModel,m_pColData,col_data,0x2c,4,CCollisionData *,,,,source/game_sa/Collision/ColModel.h:26
+CColModelPool,,ColModelPool,0x0,20,class,,,CPool<CColModel>,source/game_sa/Pools/ColModelPool.h:6
 CColPoint,,ColPoint,0x0,44,class,,,,source/game_sa/Collision/ColPoint.h:31
 CColPoint,m_vecPoint,point,0x0,12,class CVector,,,,source/game_sa/Collision/ColPoint.h:34
 CColPoint,field_C,field_c,0xc,4,float,,,,source/game_sa/Collision/ColPoint.h:35
@@ -1846,6 +1849,8 @@ CCrimeBeingQd,m_nStartTime,start_time,0x8,4,uint32,,,,source/game_sa/CrimeBeingQ
 CCrimeBeingQd,m_vecCoors,coors,0xc,12,class CVector,,,,source/game_sa/CrimeBeingQd.h:18
 CCrimeBeingQd,m_bAlreadyReported,already_reported,0x18,1,_Bool,,,,source/game_sa/CrimeBeingQd.h:19
 CCrimeBeingQd,m_bPoliceDontReallyCare,police_dont_really_care,0x19,1,_Bool,,,,source/game_sa/CrimeBeingQd.h:20
+CCurrentVehicle,,CurrentVehicle,0x0,4,class,,,,source/game_sa/CurrentVehicle.h:5
+CCurrentVehicle,m_pVehicle,vehicle,0x0,4,CVehicle *,,,,source/game_sa/CurrentVehicle.h:7
 CCutsceneObject,,CutsceneObject,0x0,412,class,,,CObject,
 CCutsceneObject,m_pAttachToFrame,attach_to_frame,0x17c,4,RwFrame *,,,CObject,
 CCutsceneObject,m_nAttachBone,attach_bone,0x17c,4,uint32,,,CObject,
@@ -1890,6 +1895,15 @@ CDecision,m_Probs,probs,0x18,24,"struct std::array<struct std::array<unsigned ch
 CDecision,m_Bools,bools,0x30,12,"struct std::array<struct std::array<_Bool, 2>, 6>",,6,,source/game_sa/DecisionMakers/Decision.h:37
 CDecisionMaker,,DecisionMaker,0x0,2460,class,,,,source/game_sa/DecisionMakers/DecisionMaker.h:12
 CDecisionMaker,m_aDecisions,decisions,0x0,2460,"struct std::array<class CDecision, 41>",,41,,source/game_sa/DecisionMakers/DecisionMaker.h:14
+CDecisionMakerTypes,,DecisionMakerTypes,0x0,61888,class,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:41
+CDecisionMakerTypes,m_NoOfDecisionMakers,no_of_decision_makers,0x0,4,int32,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:61
+CDecisionMakerTypes,m_DecisionMakers,decision_makers,0x4,49200,"struct std::array<class CDecisionMaker, 20>",,20,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:62
+CDecisionMakerTypes,m_EventIndices,event_indices,0xc034,384,"struct std::array<int, 96>",,96,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:63
+CDecisionMakerTypes,m_DefaultRandomPedDecisionMaker,default_random_ped_decision_maker,0xc1b4,2460,class CDecisionMaker,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:64
+CDecisionMakerTypes,m_DefaultMissionPedDecisionMaker,default_mission_ped_decision_maker,0xcb50,2460,class CDecisionMaker,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:65
+CDecisionMakerTypes,m_DefaultPlayerPedDecisionMaker,default_player_ped_decision_maker,0xd4ec,2460,class CDecisionMaker,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:66
+CDecisionMakerTypes,m_DefaultRandomPedGroupDecisionMaker,default_random_ped_group_decision_maker,0xde88,2460,class CDecisionMaker,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:67
+CDecisionMakerTypes,m_DefaultMissionPedGroupDecisionMaker,default_mission_ped_group_decision_maker,0xe824,2460,class CDecisionMaker,,,,source/game_sa/DecisionMakers/DecisionMakerTypes.h:68
 CDecisionSimple,,DecisionSimple,0x0,52,class,,,,source/game_sa/DecisionMakers/DecisionSimple.h:9
 CDecisionSimple,m_anTasks,tasks,0x0,24,"struct std::array<enum eTaskType, 6>",,6,,source/game_sa/DecisionMakers/DecisionSimple.h:11
 CDecisionSimple,m_afChances,chances,0x18,24,"struct std::array<float, 6>",,6,,source/game_sa/DecisionMakers/DecisionSimple.h:12
@@ -1916,6 +1930,7 @@ CDoor,m_angVel,ang_vel,0x14,4,float,,,,source/game_sa/Door.h:56
 CDummy,,Dummy,0x0,56,class,,,CEntity,
 CDummyObject,,DummyObject,0x0,56,class,,,CDummy,
 CDummyPed,,DummyPed,0x0,56,class,,,CDummy,
+CDummyPool,,DummyPool,0x0,20,class,,,CPool<CDummy>,source/game_sa/Pools/DummyPool.h:6
 CEmergencyPed,,EmergencyPed,0x0,1948,class,,,CPed,
 CEntity,,Entity,0x0,56,class,,,CPlaceable,
 CEntity,m_pRwObject,rw_object,0x18,4,RwObject *,,,CPlaceable,
@@ -1976,6 +1991,8 @@ CEntityScanner,m_apEntities,entities,0xc,64,"struct std::array<class CEntity *, 
 CEntityScanner,m_pClosestEntityInRange,closest_entity_in_range,0x4c,4,CEntity *,,,,
 CEntitySeekPosCalculator,,EntitySeekPosCalculator,0x0,4,class,,,,
 CEntitySeekPosCalculator,vtable,vtable,0x0,4,void *,,,,
+CEntitySeekPosCalculatorFixedPos,,EntitySeekPosCalculatorFixedPos,0x0,16,class,,,CEntitySeekPosCalculator,
+CEntitySeekPosCalculatorFixedPos,m_fixedPos,fixed_pos,0x4,12,class CVector,,,CEntitySeekPosCalculator,
 CEntitySeekPosCalculatorRadiusAngleOffset,,EntitySeekPosCalculatorRadiusAngleOffset,0x0,12,class,,,CEntitySeekPosCalculator,
 CEntitySeekPosCalculatorRadiusAngleOffset,m_radius,radius,0x4,4,float,,,CEntitySeekPosCalculator,
 CEntitySeekPosCalculatorRadiusAngleOffset,m_angle,angle,0x8,4,float,,,CEntitySeekPosCalculator,
@@ -2020,6 +2037,7 @@ CEntryInfoNode,m_doubleLink,double_link,0x4,4,CPtrNodeDoubleLink<CPhysical *> *,
 CEntryInfoNode,m_repeatSector,repeat_sector,0x8,4,CRepeatSector *,,,,source/game_sa/Core/EntryInfoNode.h:13
 CEntryInfoNode,m_previous,previous,0xc,4,CEntryInfoNode *,,,,source/game_sa/Core/EntryInfoNode.h:14
 CEntryInfoNode,m_next,next,0x10,4,CEntryInfoNode *,,,,source/game_sa/Core/EntryInfoNode.h:15
+CEntryInfoNodePool,,EntryInfoNodePool,0x0,20,class,,,CPool<CEntryInfoNode>,source/game_sa/Pools/EntryInfoNodePool.h:6
 CEscalator,,Escalator,0x0,336,class,,,,source/game_sa/Escalator.h:9
 CEscalator,m_Start,start,0x0,12,class CVector,,,,source/game_sa/Escalator.h:31
 CEscalator,m_Bottom,bottom,0xc,12,class CVector,,,,source/game_sa/Escalator.h:32
@@ -2577,6 +2595,7 @@ CInterestingEvents,m_fRadius,radius,0x138,4,float,,,,source/game_sa/InterestingE
 CInterestingEvents,m_vecCenter,center,0x13c,12,class CVector,,,,source/game_sa/InterestingEvents.h:65
 CInterestingEvents,vec148,vec148,0x148,12,class CVector,,,,source/game_sa/InterestingEvents.h:66
 CInterestingEvents,m_nInterestingEvent,interesting_event,0x154,1,int8,,,,source/game_sa/InterestingEvents.h:67
+CIplDefPool,,IplDefPool,0x0,20,class,,,CPool<IplDef>,source/game_sa/Pools/IplDefPool.h:6
 CJoySticks,,JoySticks,0x0,32,class,,,,source/game_sa/ControllerConfigManager.h:161
 CJoySticks,JoyStickNum,joy_stick_num,0x0,32,JoyStruct[2],,2,,source/game_sa/ControllerConfigManager.h:164
 CKeyArray,,KeyArray,0x0,8,class,,,,source/game_sa/Text/KeyArray.h:9
@@ -2706,6 +2725,15 @@ CMeleeInfo,field_58,field_58,0x58,4,int32,,,,
 CMeleeInfo,m_Hit,hit,0x5c,20,"struct std::array<int, 5>",,5,,
 CMeleeInfo,m_AltHit,alt_hit,0x70,20,"struct std::array<int, 5>",,5,,
 CMeleeInfo,m_wFlags,flags,0x84,2,uint16,,,,
+CMemoryHeap,,MemoryHeap,0x0,72,class,,,,source/game_sa/Memory/MemoryHeap.h:17
+CMemoryHeap,m_FirstBlock,first_block,0x0,4,HeapBlockDesc *,,,,source/game_sa/Memory/MemoryHeap.h:19
+CMemoryHeap,m_LastBlock,last_block,0x4,4,HeapBlockDesc *,,,,source/game_sa/Memory/MemoryHeap.h:20
+CMemoryHeap,m_FreeListBegin,free_list_begin,0x8,24,class HeapFreeBlockDesc,,,,source/game_sa/Memory/MemoryHeap.h:22
+CMemoryHeap,m_FreeListEnd,free_list_end,0x20,24,class HeapFreeBlockDesc,,,,source/game_sa/Memory/MemoryHeap.h:23
+CMemoryHeap,m_paCommonSizes,pa_common_sizes,0x38,4,CommonSize *,,,,source/game_sa/Memory/MemoryHeap.h:25
+CMemoryHeap,m_bMovingRestricted,moving_restricted,0x3c,1,_Bool,,,,source/game_sa/Memory/MemoryHeap.h:26
+CMemoryHeap,m_nMemUsed,mem_used,0x40,4,uint32,,,,source/game_sa/Memory/MemoryHeap.h:28
+CMemoryHeap,m_nMemId,mem_id,0x44,4,int32,,,,source/game_sa/Memory/MemoryHeap.h:29
 CMentalState,,MentalState,0x0,20,class,,,,source/game_sa/MentalHealth.h:7
 CMentalState,m_AngerAtPlayer,anger_at_player,0x0,1,uint8,,,,source/game_sa/MentalHealth.h:9
 CMentalState,m_LastAngerAtPlayer,last_anger_at_player,0x1,1,uint8,,,,source/game_sa/MentalHealth.h:10
@@ -2931,6 +2959,7 @@ CNodeAddress,,NodeAddress,0x0,4,class,,,,source/game_sa/NodeAddress.h:9
 CNodeAddress,m_wAreaId,area_id,0x0,2,uint16,,,,source/game_sa/NodeAddress.h:11
 CNodeAddress,m_wNodeId,node_id,0x2,2,uint16,,,,source/game_sa/NodeAddress.h:12
 CNodeRoute,,NodeRoute,0x0,36,class,,,notsa::Route<CNodeAddress>,source/game_sa/NodeRoute.h:6
+CNodeRoutePool,,NodeRoutePool,0x0,20,class,,,CPool<CNodeRoute>,source/game_sa/Pools/NodeRoutePool.h:5
 CNodesSwitchedOnOrOff,,NodesSwitchedOnOrOff,0x0,28,class,,,,source/game_sa/PathFind.h:36
 CNodesSwitchedOnOrOff,xMin,x_min,0x0,4,float,,,,source/game_sa/PathFind.h:38
 CNodesSwitchedOnOrOff,xMax,x_max,0x4,4,float,,,,source/game_sa/PathFind.h:39
@@ -3018,6 +3047,7 @@ CObjectData,m_vecBreakVelocity,break_velocity,0x38,12,class CVector,,,,source/ga
 CObjectData,m_fBreakVelocityRand,break_velocity_rand,0x44,4,float,,,,source/game_sa/ObjectData.h:72
 CObjectData,m_nGunBreakMode,gun_break_mode,0x48,4,uint32,,,,source/game_sa/ObjectData.h:73
 CObjectData,m_nSparksOnImpact,sparks_on_impact,0x4c,4,uint32,,,,source/game_sa/ObjectData.h:74
+CObjectPool,,ObjectPool,0x0,20,class,,,"CPool<CObject,CCutsceneObject>",source/game_sa/Pools/ObjectPool.h:6
 CObjectPotentialCollisionScanner,,ObjectPotentialCollisionScanner,0x0,12,class,,,,source/game_sa/Events/EventScanner.h:42
 CObjectPotentialCollisionScanner,m_timer,timer,0x0,12,class CTaskTimer,,,,source/game_sa/Events/EventScanner.h:44
 CObjectSaveStructure,,ObjectSaveStructure,0x0,48,class,,,,source/game_sa/ObjectSaveStructure.h:5
@@ -3042,6 +3072,7 @@ CObjectSaveStructure,m_bFireProof,FIRE_PROOF,0x2f,1,uint8,3-3,,,source/game_sa/O
 CObjectSaveStructure,m_bCollisionProof,COLLISION_PROOF,0x2f,1,uint8,4-4,,,source/game_sa/ObjectSaveStructure.h:29
 CObjectSaveStructure,m_bMeleeProof,MELEE_PROOF,0x2f,1,uint8,5-5,,,source/game_sa/ObjectSaveStructure.h:30
 CObjectSaveStructure,m_bExplosionProof,EXPLOSION_PROOF,0x2f,1,uint8,6-6,,,source/game_sa/ObjectSaveStructure.h:31
+CObjectScanner,,ObjectScanner,0x0,80,class,,,CEntityScanner,source/game_sa/ObjectScanner.h:7
 COccluder,,Occluder,0x0,18,class,,,,source/game_sa/Occluder.h:9
 COccluder,m_Center,center,0x0,6,"struct FixedVector<short, 4.000000e+00>",,,,source/game_sa/Occluder.h:33
 COccluder,m_Length,length,0x6,2,"class FixedFloat<short, 4.000000e+00>",,,,source/game_sa/Occluder.h:30
@@ -3084,6 +3115,11 @@ COnscreenTimerEntry,m_szDisplayedText,displayed_text,0xe,42,char[42],,42,,source
 COnscreenTimerEntry,m_bEnabled,enabled,0x38,1,_Bool,,,,source/game_sa/OnscreenTimerEntry.h:16
 COnscreenTimerEntry,m_nTimerDirection,timer_direction,0x39,1,eTimerDirection,,,,source/game_sa/OnscreenTimerEntry.h:17
 COnscreenTimerEntry,m_nClockBeepCountdownSecs,clock_beep_countdown_secs,0x3c,4,uint32,,,,source/game_sa/OnscreenTimerEntry.h:18
+CPPTriPlantBuffer,,PpTriPlantBuffer,0x0,2968,class,,,,source/game_sa/PPTriPlantBuffer.h:34
+CPPTriPlantBuffer,m_CurrentIndex,current_index,0x0,4,int32,,,,source/game_sa/PPTriPlantBuffer.h:36
+CPPTriPlantBuffer,m_Buffer,buffer,0x4,2944,"struct std::array<class PPTriPlant, 32>",,32,,source/game_sa/PPTriPlantBuffer.h:37
+CPPTriPlantBuffer,m_PlantModelsSet,plant_models_set,0xb84,4,int32,,,,source/game_sa/PPTriPlantBuffer.h:38
+CPPTriPlantBuffer,m_pPlantModelsTab,plant_models_tab,0xb88,16,"struct std::array<struct RpAtomic **, 4>",,4,,source/game_sa/PPTriPlantBuffer.h:39
 CPad,,Pad,0x0,308,class,,,,source/game_sa/Pad.h:54
 CPad,NewState,new_state,0x0,48,class CControllerState,,,,source/game_sa/Pad.h:56
 CPad,OldState,old_state,0x30,48,class CControllerState,,,,source/game_sa/Pad.h:57
@@ -3182,6 +3218,7 @@ CPathNode,unk3,UNK3,0x19,4,uint32,6-6,,,source/game_sa/PathFind.h:145
 CPathNode,unk4,UNK4,0x19,4,uint32,7-7,,,source/game_sa/PathFind.h:146
 CPathNode,m_nSpawnProbability,spawn_probability,0x1a,4,uint32,0-3,,,source/game_sa/PathFind.h:149
 CPathNode,m_nBehaviourType,behaviour_type,0x1a,4,uint32,4-7,,,source/game_sa/PathFind.h:150
+CPatrolRoutePool,,PatrolRoutePool,0x0,20,class,,,CPool<void*>,source/game_sa/Pools/PatrolRoutePool.h:6
 CPed,,Ped,0x0,1948,class,,,CPhysical,
 CPed,m_pedAudio,ped_audio,0x138,348,class CAEPedAudioEntity,,,CPhysical,
 CPed,m_pedSpeech,ped_speech,0x294,256,class CAEPedSpeechAudioEntity,,,CPhysical,
@@ -3389,6 +3426,7 @@ CPed,m_pEnex,enex,0x78c,4,CEntryExit *,,,CPhysical,
 CPed,m_fRemovalDistMultiplier,removal_dist_multiplier,0x790,4,float,,,CPhysical,
 CPed,m_StreamedScriptBrainToLoad,streamed_script_brain_to_load,0x794,2,int16,,,CPhysical,
 CPed,field_798,field_798,0x798,4,int32,,,CPhysical,
+CPedATMAttractor,,PedAtmAttractor,0x0,140,class,,,CPedAttractor,
 CPedAcquaintanceScanner,,PedAcquaintanceScanner,0x0,16,class,,,,source/game_sa/Events/EventScanner.h:14
 CPedAcquaintanceScanner,m_timer,timer,0x0,12,class CTaskTimer,,,,source/game_sa/Events/EventScanner.h:18
 CPedAcquaintanceScanner,m_bScanAllowedScriptPed,scan_allowed_script_ped,0xc,1,_Bool,,,,source/game_sa/Events/EventScanner.h:19
@@ -3425,6 +3463,7 @@ CPedAttractorManager,m_LookAts,look_ats,0x60,16,struct SArray<class CPedLookAtAt
 CPedAttractorManager,m_Scripted,scripted,0x70,16,struct SArray<class CPedScriptedAttractor *>,,,,source/game_sa/PedAttractorManager.h:31
 CPedAttractorManager,m_Parks,parks,0x80,16,struct SArray<class CPedParkAttractor *>,,,,source/game_sa/PedAttractorManager.h:32
 CPedAttractorManager,m_Steps,steps,0x90,16,struct SArray<class CPedStepAttractor *>,,,,source/game_sa/PedAttractorManager.h:33
+CPedAttractorPool,,PedAttractorPool,0x0,20,class,,,CPool<CPedAttractor>,source/game_sa/Pools/PedAttractorPool.h:6
 CPedClothesDesc,,PedClothesDesc,0x0,120,class,,,,source/game_sa/PedClothesDesc.h:13
 CPedClothesDesc,m_anModelKeys,model_keys,0x0,40,"struct std::array<unsigned int, 10>",,10,,source/game_sa/PedClothesDesc.h:15
 CPedClothesDesc,m_anTextureKeys,texture_keys,0x28,72,"struct std::array<unsigned int, 18>",,18,,source/game_sa/PedClothesDesc.h:16
@@ -3514,9 +3553,11 @@ CPedIntelligence,m_AnotherStaticCounter,another_static_counter,0x274,4,int32,,,,
 CPedIntelligence,m_StaticCounter,static_counter,0x278,4,int32,,,,source/game_sa/PedIntelligence.h:63
 CPedIntelligence,m_vecLastPedPosDuringDamageEntity,last_ped_pos_during_damage_entity,0x27c,12,class CVector,,,,source/game_sa/PedIntelligence.h:64
 CPedIntelligence,m_apInterestingEntities,interesting_entities,0x288,12,CEntity *[3],,3,,source/game_sa/PedIntelligence.h:65
+CPedIntelligencePool,,PedIntelligencePool,0x0,20,class,,,CPool<CPedIntelligence>,source/game_sa/Pools/PedIntelligencePool.h:6
 CPedList,,PedList,0x0,124,class,,,,source/game_sa/PedList.h:14
 CPedList,m_count,count,0x0,4,uint32,,,,source/game_sa/PedList.h:16
 CPedList,m_peds,peds,0x4,120,"struct std::array<class CPed *, 30>",,30,,source/game_sa/PedList.h:17
+CPedLookAtAttractor,,PedLookAtAttractor,0x0,140,class,,,CPedAttractor,
 CPedModelInfo,,PedModelInfo,0x0,68,class,,,CClumpModelInfo,
 CPedModelInfo,m_nAnimType,anim_type,0x24,4,AssocGroupId,,,CClumpModelInfo,
 CPedModelInfo,m_nPedType,ped_type,0x28,4,ePedType,,,CClumpModelInfo,
@@ -3531,6 +3572,9 @@ CPedModelInfo,m_nPedAudioType,ped_audio_type,0x3c,2,eAudioPedType,,,CClumpModelI
 CPedModelInfo,m_nVoiceMin,voice_min,0x3e,2,ePedSpeechVoiceS16,,,CClumpModelInfo,
 CPedModelInfo,m_nVoiceMax,voice_max,0x40,2,ePedSpeechVoiceS16,,,CClumpModelInfo,
 CPedModelInfo,m_nVoiceId,voice_id,0x42,2,ePedSpeechVoiceS16,,,CClumpModelInfo,
+CPedParkAttractor,,PedParkAttractor,0x0,140,class,,,CPedAttractor,
+CPedPizzaAttractor,,PedPizzaAttractor,0x0,140,class,,,CPedAttractor,
+CPedPool,,PedPool,0x0,20,class,,,"CPool<CPed,CCopPed>",source/game_sa/Pools/PedPool.h:6
 CPedSaveStructure,,PedSaveStructure,0x0,396,class,,,,source/game_sa/Entity/Ped/PedSaveStructure.h:7
 CPedSaveStructure,m_pos,pos,0x0,12,class CVector,,,,source/game_sa/Entity/Ped/PedSaveStructure.h:9
 CPedSaveStructure,m_health,health,0xc,4,float,,,,source/game_sa/Entity/Ped/PedSaveStructure.h:10
@@ -3543,12 +3587,14 @@ CPedSaveStructure,m_nExitIndex,exit_index,0x184,4,int32,,,,source/game_sa/Entity
 CPedSaveStructure,m_nFightingStyle,fighting_style,0x188,1,uint8,,,,source/game_sa/Entity/Ped/PedSaveStructure.h:17
 CPedSaveStructure,m_nAllowedAttackMoves,allowed_attack_moves,0x189,1,uint8,,,,source/game_sa/Entity/Ped/PedSaveStructure.h:18
 CPedScanner,,PedScanner,0x0,80,class,,,CEntityScanner,source/game_sa/PedScanner.h:5
+CPedScriptedAttractor,,PedScriptedAttractor,0x0,140,class,,,CPedAttractor,
 CPedScriptedTaskRecordData,,PedScriptedTaskRecordData,0x0,20,class,,,,source/game_sa/Tasks/PedScriptedTaskRecord.h:20
 CPedScriptedTaskRecordData,m_opcode,opcode,0x0,4,int32,,,,source/game_sa/Tasks/PedScriptedTaskRecord.h:22
 CPedScriptedTaskRecordData,m_event,event,0x4,4,CEventScriptCommand *,,,,source/game_sa/Tasks/PedScriptedTaskRecord.h:23
 CPedScriptedTaskRecordData,m_task,task,0x8,4,CTask *,,,,source/game_sa/Tasks/PedScriptedTaskRecord.h:24
 CPedScriptedTaskRecordData,m_ped,ped,0xc,4,CPed *,,,,source/game_sa/Tasks/PedScriptedTaskRecord.h:25
 CPedScriptedTaskRecordData,m_status,status,0x10,4,eScriptedTaskStatus,,,,source/game_sa/Tasks/PedScriptedTaskRecord.h:26
+CPedSeatAttractor,,PedSeatAttractor,0x0,140,class,,,CPedAttractor,
 CPedShelterAttractor,,PedShelterAttractor,0x0,140,class,,,CPedAttractor,
 CPedStat,,PedStat,0x0,52,class,,,,source/game_sa/PedStats.h:5
 CPedStat,m_nId,id,0x0,4,uint32,,,,source/game_sa/PedStats.h:7
@@ -3563,6 +3609,8 @@ CPedStat,m_fAttackStrength,attack_strength,0x28,4,float,,,,source/game_sa/PedSta
 CPedStat,m_fDefendWeakness,defend_weakness,0x2c,4,float,,,,source/game_sa/PedStats.h:16
 CPedStat,m_flags,flags,0x30,2,uint16,,,,source/game_sa/PedStats.h:17
 CPedStat,m_nDefaultDecisionMaker,default_decision_maker,0x32,1,char,,,,source/game_sa/PedStats.h:18
+CPedStepAttractor,,PedStepAttractor,0x0,140,class,,,CPedAttractor,
+CPedStopAttractor,,PedStopAttractor,0x0,140,class,,,CPedAttractor,
 CPedStuckChecker,,PedStuckChecker,0x0,16,class,,,,source/game_sa/PedStuckChecker.h:14
 CPedStuckChecker,m_lastNonStuckPoint,last_non_stuck_point,0x0,12,class CVector,,,,source/game_sa/PedStuckChecker.h:16
 CPedStuckChecker,m_radius,radius,0xc,2,uint16,,,,source/game_sa/PedStuckChecker.h:17
@@ -3573,6 +3621,7 @@ CPedTaskPair,Task,task,0x4,4,CTask *,,,,source/game_sa/PedTaskPair.h:15
 CPedTaskPair,Slot,slot,0x8,4,eSecondaryTask,,,,source/game_sa/PedTaskPair.h:16
 CPedTaskPair,MatchID,match_id,0xc,4,int32,,,,source/game_sa/PedTaskPair.h:17
 CPedTaskPair,UsedTask,used_task,0x10,1,_Bool,,,,source/game_sa/PedTaskPair.h:18
+CPedTriggerScriptAttractor,,PedTriggerScriptAttractor,0x0,140,class,,,CPedAttractor,
 CPermanentShadow,,PermanentShadow,0x0,56,class,,,,source/game_sa/Shadows.h:90
 CPermanentShadow,m_vecPosn,posn,0x0,12,class CVector,,,,source/game_sa/Shadows.h:92
 CPermanentShadow,m_fFrontX,front_x,0xc,4,float,,,,source/game_sa/Shadows.h:93
@@ -3925,12 +3974,41 @@ CPointList,m_Count,count,0x0,4,uint32,,,,source/game_sa/PointList.h:24
 CPointList,m_Points,points,0x4,288,"struct std::array<class CVector, 24>",,24,,source/game_sa/PointList.h:25
 CPointList,m_PointHasBeenClaimed,point_has_been_claimed,0x124,24,_Bool[24],,24,,source/game_sa/PointList.h:26
 CPointRoute,,PointRoute,0x0,100,class,,,notsa::Route<CVector>,source/game_sa/PedGeometryAnalyser.h:17
+CPointRoutePool,,PointRoutePool,0x0,20,class,,,CPool<CPointRoute>,source/game_sa/Pools/PointRoutePool.h:6
 CPolyBunch,,PolyBunch,0x0,104,class,,,,source/game_sa/PolyBunch.h:11
 CPolyBunch,m_avecPosn,avec_posn,0x0,84,"struct std::array<class CVector, 7>",,7,,source/game_sa/PolyBunch.h:13
 CPolyBunch,m_pNext,next,0x54,4,CPolyBunch *,,,,source/game_sa/PolyBunch.h:14
 CPolyBunch,m_wNumVerts,num_verts,0x58,2,int16,,,,source/game_sa/PolyBunch.h:15
 CPolyBunch,m_aU,u,0x5a,7,"struct std::array<unsigned char, 7>",,7,,source/game_sa/PolyBunch.h:16
 CPolyBunch,m_aV,v,0x61,7,"struct std::array<unsigned char, 7>",,7,,source/game_sa/PolyBunch.h:17
+CPool<CBuilding>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CBuilding>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CBuilding>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CBuilding>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CBuilding>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CBuilding>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CBuilding>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CColModel>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CColModel>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CColModel>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CColModel>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CColModel>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CColModel>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CColModel>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CDummy>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CDummy>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CDummy>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CDummy>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CDummy>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CDummy>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CDummy>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CEntryInfoNode>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CEntryInfoNode>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CEntryInfoNode>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CEntryInfoNode>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CEntryInfoNode>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CEntryInfoNode>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CEntryInfoNode>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
 "CPool<CEvent,CEventDamage>",,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
 "CPool<CEvent,CEventDamage>",m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
 "CPool<CEvent,CEventDamage>",m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
@@ -3938,6 +4016,69 @@ CPolyBunch,m_aV,v,0x61,7,"struct std::array<unsigned char, 7>",,7,,source/game_s
 "CPool<CEvent,CEventDamage>",m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
 "CPool<CEvent,CEventDamage>",m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
 "CPool<CEvent,CEventDamage>",m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CNodeRoute>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CNodeRoute>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CNodeRoute>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CNodeRoute>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CNodeRoute>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CNodeRoute>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CNodeRoute>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+"CPool<CObject,CCutsceneObject>",,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+"CPool<CObject,CCutsceneObject>",m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+"CPool<CObject,CCutsceneObject>",m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+"CPool<CObject,CCutsceneObject>",m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+"CPool<CObject,CCutsceneObject>",m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+"CPool<CObject,CCutsceneObject>",m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+"CPool<CObject,CCutsceneObject>",m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+"CPool<CPed,CCopPed>",,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+"CPool<CPed,CCopPed>",m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+"CPool<CPed,CCopPed>",m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+"CPool<CPed,CCopPed>",m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+"CPool<CPed,CCopPed>",m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+"CPool<CPed,CCopPed>",m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+"CPool<CPed,CCopPed>",m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CPedAttractor>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CPedAttractor>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CPedAttractor>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CPedAttractor>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CPedAttractor>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CPedAttractor>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CPedAttractor>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CPedIntelligence>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CPedIntelligence>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CPedIntelligence>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CPedIntelligence>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CPedIntelligence>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CPedIntelligence>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CPedIntelligence>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CPointRoute>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CPointRoute>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CPointRoute>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CPointRoute>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CPointRoute>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CPointRoute>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CPointRoute>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CPtrNodeDoubleLink<void*>>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CPtrNodeDoubleLink<void*>>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CPtrNodeDoubleLink<void*>>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CPtrNodeDoubleLink<void*>>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CPtrNodeDoubleLink<void*>>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CPtrNodeDoubleLink<void*>>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CPtrNodeDoubleLink<void*>>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<CPtrNodeSingleLink<void*>>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<CPtrNodeSingleLink<void*>>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<CPtrNodeSingleLink<void*>>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<CPtrNodeSingleLink<void*>>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<CPtrNodeSingleLink<void*>>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<CPtrNodeSingleLink<void*>>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<CPtrNodeSingleLink<void*>>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+"CPool<CTask,CTaskSimpleSlideToCoord>",,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+"CPool<CTask,CTaskSimpleSlideToCoord>",m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+"CPool<CTask,CTaskSimpleSlideToCoord>",m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+"CPool<CTask,CTaskSimpleSlideToCoord>",m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+"CPool<CTask,CTaskSimpleSlideToCoord>",m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+"CPool<CTask,CTaskSimpleSlideToCoord>",m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+"CPool<CTask,CTaskSimpleSlideToCoord>",m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
 "CPool<CTaskAllocator,char[32]>",,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
 "CPool<CTaskAllocator,char[32]>",m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
 "CPool<CTaskAllocator,char[32]>",m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
@@ -3945,6 +4086,27 @@ CPolyBunch,m_aV,v,0x61,7,"struct std::array<unsigned char, 7>",,7,,source/game_s
 "CPool<CTaskAllocator,char[32]>",m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
 "CPool<CTaskAllocator,char[32]>",m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
 "CPool<CTaskAllocator,char[32]>",m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+"CPool<CVehicle,CHeli>",,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+"CPool<CVehicle,CHeli>",m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+"CPool<CVehicle,CHeli>",m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+"CPool<CVehicle,CHeli>",m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+"CPool<CVehicle,CHeli>",m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+"CPool<CVehicle,CHeli>",m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+"CPool<CVehicle,CHeli>",m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<IplDef>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<IplDef>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<IplDef>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<IplDef>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<IplDef>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<IplDef>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<IplDef>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
+CPool<void*>,,,0x0,20,class,,,,source/game_sa/Core/Pool.h:24
+CPool<void*>,m_Storage,storage,0x0,4,StorageType *,,,,source/game_sa/Core/Pool.h:64
+CPool<void*>,m_SlotState,slot_state,0x4,4,SlotState *,,,,source/game_sa/Core/Pool.h:65
+CPool<void*>,m_Capacity,capacity,0x8,4,size_t,,,,source/game_sa/Core/Pool.h:66
+CPool<void*>,m_LastFreeSlot,last_free_slot,0xc,4,int32,,,,source/game_sa/Core/Pool.h:129
+CPool<void*>,m_OwnsAllocations,owns_allocations,0x10,1,_Bool,,,,source/game_sa/Core/Pool.h:67
+CPool<void*>,m_DealWithNoMemory,deal_with_no_memory,0x11,1,_Bool,,,,source/game_sa/Core/Pool.h:105
 CProjectile,,Projectile,0x0,380,class,,,CObject,
 CProjectileInfo,,ProjectileInfo,0x0,36,class,,,,source/game_sa/ProjectileInfo.h:17
 CProjectileInfo,m_nWeaponType,weapon_type,0x0,4,uint32,,,,source/game_sa/ProjectileInfo.h:19
@@ -3981,7 +4143,9 @@ CPtrListSingleLink<void*>,,,0x0,4,class,,,CPtrList<notsa::details::PtrListSingle
 "CPtrNode<void*,CPtrNodeSingleLink<void*>>",Next,next,0x4,4,LinkType *,,,,source/game_sa/Core/PtrNode.h:52
 CPtrNodeDoubleLink<void*>,,,0x0,12,class,,,"CPtrNode<void*,CPtrNodeDoubleLink<void*>>",source/game_sa/Core/PtrNodeDoubleLink.h:18
 CPtrNodeDoubleLink<void*>,Prev,prev,0x8,4,CPtrNodeDoubleLink<ItemType> *,,,"CPtrNode<void*,CPtrNodeDoubleLink<void*>>",source/game_sa/Core/PtrNodeDoubleLink.h:36
+CPtrNodeDoubleLinkPool,,PtrNodeDoubleLinkPool,0x0,20,class,,,CPool<CPtrNodeDoubleLink<void*>>,source/game_sa/Pools/PtrNodeDoubleLinkPool.h:6
 CPtrNodeSingleLink<void*>,,,0x0,8,class,,,"CPtrNode<void*,CPtrNodeSingleLink<void*>>",source/game_sa/Core/PtrNodeSingleLink.h:18
+CPtrNodeSingleLinkPool,,PtrNodeSingleLinkPool,0x0,20,class,,,CPool<CPtrNodeSingleLink<void*>>,source/game_sa/Pools/PtrNodeSingleLinkPool.h:6
 CQuadBike,,QuadBike,0x0,2492,class,,,CAutomobile,
 CQuadBike,m_pHandling,handling,0x988,4,tBikeHandlingData *,,,CAutomobile,
 CQuadBike,m_sRideAnimData,ride_anim_data,0x98c,28,class CRideAnimData,,,CAutomobile,
@@ -4190,6 +4354,8 @@ CScriptedEffectPair,UsePartnerImmediately,use_partner_immediately,0x20,1,_Bool,,
 CScriptedEffectPairs,,ScriptedEffectPairs,0x0,148,class,,,,source/game_sa/Scripts/Scripted2dEffects.h:23
 CScriptedEffectPairs,NumPairs,num_pairs,0x0,4,int32,,,,source/game_sa/Scripts/Scripted2dEffects.h:29
 CScriptedEffectPairs,Pairs,pairs,0x4,144,CScriptedEffectPair[4],,4,,source/game_sa/Scripts/Scripted2dEffects.h:30
+CScriptsForBrains,,ScriptsForBrains,0x0,1400,class,,,,source/game_sa/ScriptsForBrains.h:30
+CScriptsForBrains,m_aScriptForBrains,script_for_brains,0x0,1400,"struct std::array<struct tScriptForBrains, 70>",,70,,source/game_sa/ScriptsForBrains.h:32
 CSector,,Sector,0x0,8,class,,,,source/game_sa/Sector.h:11
 CSector,Buildings,buildings,0x0,4,class CPtrListSingleLink<class CBuilding *>,,,,source/game_sa/Sector.h:13
 CSector,Dummies,dummies,0x4,4,class CPtrListDoubleLink<class CDummy *>,,,,source/game_sa/Sector.h:14
@@ -4446,6 +4612,7 @@ CTaskComplexBeInGroup,m_MainTask,main_task,0x18,4,CTask *,,,CTaskComplex,
 CTaskComplexBeInGroup,m_nMainTaskId,main_task_id,0x1c,4,int32,,,CTaskComplex,
 CTaskComplexBeInGroup,m_SecondaryTask,secondary_task,0x20,4,CTask *,,,CTaskComplex,
 CTaskComplexBeInGroup,m_nSecondaryTaskSlot,secondary_task_slot,0x24,4,int32,,,CTaskComplex,
+CTaskComplexBeStill,,TaskComplexBeStill,0x0,12,class,,,CTaskComplex,
 CTaskComplexCarDrive,,TaskComplexCarDrive,0x0,36,class,,,CTaskComplex,
 CTaskComplexCarDrive,m_Veh,veh,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexCarDrive,m_CruiseSpeed,cruise_speed,0x10,4,float,,,CTaskComplex,
@@ -4459,6 +4626,8 @@ CTaskComplexCarDrive,m_bIsCarSetUp,is_car_set_up,0x20,1,_Bool,,,CTaskComplex,
 CTaskComplexCarDriveMission,,TaskComplexCarDriveMission,0x0,44,class,,,CTaskComplexCarDrive,
 CTaskComplexCarDriveMission,m_pTargetVehicle,target_vehicle,0x24,4,CVehicle *,,,CTaskComplexCarDrive,
 CTaskComplexCarDriveMission,m_nCarMission,car_mission,0x28,1,eCarMission,,,CTaskComplexCarDrive,
+CTaskComplexCarDriveMissionFleeScene,,TaskComplexCarDriveMissionFleeScene,0x0,44,class,,,CTaskComplexCarDriveMission,
+CTaskComplexCarDriveMissionKillPed,,TaskComplexCarDriveMissionKillPed,0x0,44,class,,,CTaskComplexCarDriveMission,
 CTaskComplexCarDriveWander,,TaskComplexCarDriveWander,0x0,36,class,,,CTaskComplexCarDrive,
 CTaskComplexCarSlowBeDraggedOut,,TaskComplexCarSlowBeDraggedOut,0x0,28,class,,,CTaskComplex,
 CTaskComplexCarSlowBeDraggedOut,m_Vehicle,vehicle,0xc,4,struct notsa::EntityRef<class CVehicle>,,,CTaskComplex,
@@ -4475,6 +4644,7 @@ CTaskComplexChat,m_Stage,stage,0x14,4,int32,,,CTaskComplex,
 CTaskComplexChat,m_GlobalSpeechContext,global_speech_context,0x18,2,eGlobalSpeechContext,,,CTaskComplex,
 CTaskComplexChat,m_TaskFinished,task_finished,0x1a,1,_Bool,,,CTaskComplex,
 CTaskComplexChat,m_NoChatTimeout,no_chat_timeout,0x1c,4,int32,,,CTaskComplex,
+CTaskComplexClimb,,TaskComplexClimb,0x0,20,class,,,CTaskComplexJump,
 CTaskComplexCopInCar,,TaskComplexCopInCar,0x0,52,class,,,CTaskComplex,
 CTaskComplexCopInCar,m_Vehicle,vehicle,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexCopInCar,m_Cop,cop,0x10,4,CPed *,,,CTaskComplex,
@@ -4485,6 +4655,9 @@ CTaskComplexCopInCar,m_IsDriver,IS_DRIVER,0x30,1,uint8,0-0,,CTaskComplex,
 CTaskComplexCopInCar,m_flag0x2,FLAG0X2,0x30,1,uint8,1-1,,CTaskComplex,
 CTaskComplexCopInCar,m_flag0x4,FLAG0X4,0x30,1,uint8,2-2,,CTaskComplex,
 CTaskComplexCopInCar,m_bIsSuspectInCar,IS_SUSPECT_IN_CAR,0x30,1,uint8,3-3,,CTaskComplex,
+CTaskComplexCrossRoadLookAndAchieveHeading,,TaskComplexCrossRoadLookAndAchieveHeading,0x0,20,class,,,CTaskComplex,
+CTaskComplexCrossRoadLookAndAchieveHeading,m_nDuration,duration,0xc,4,int32,,,CTaskComplex,
+CTaskComplexCrossRoadLookAndAchieveHeading,m_fTargetHeading,target_heading,0x10,4,float,,,CTaskComplex,
 CTaskComplexDestroyCar,,TaskComplexDestroyCar,0x0,32,class,,,CTaskComplex,
 CTaskComplexDestroyCar,m_NeedsToCreateFirstSubTask,needs_to_create_first_sub_task,0xc,1,_Bool,,,CTaskComplex,
 CTaskComplexDestroyCar,m_VehicleToDestroy,vehicle_to_destroy,0x10,4,CVehicle *,,,CTaskComplex,
@@ -4543,12 +4716,24 @@ CTaskComplexDriveFireTruck,m_pVehicle,vehicle,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexDriveFireTruck,m_bIsDriver,is_driver,0x10,1,uint8,,,CTaskComplex,
 CTaskComplexDriveFireTruck,m_pPartnerFireman,partner_fireman,0x14,4,CPed *,,,CTaskComplex,
 CTaskComplexDriveFireTruck,m_pFire,fire,0x18,4,CFire *,,,CTaskComplex,
+CTaskComplexDrivePointRoute,,TaskComplexDrivePointRoute,0x0,44,class,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_veh,veh,0xc,4,CVehicle *,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_route,route,0x10,4,CPointRoute *,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_cruiseSpeed,cruise_speed,0x14,4,float,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_mode,mode,0x18,4,uint32,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_desiredCarModel,desired_car_model,0x1c,4,eModelID,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_targetRadius,target_radius,0x20,4,float,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_drivingStyle,driving_style,0x24,1,eCarDrivingStyle,,,CTaskComplex,
+CTaskComplexDrivePointRoute,m_zeropad,zeropad,0x25,3,uint8[3],,3,CTaskComplex,
+CTaskComplexDrivePointRoute,m_currPtIdx,curr_pt_idx,0x28,4,uint32,,,CTaskComplex,
 CTaskComplexDriveToPoint,,TaskComplexDriveToPoint,0x0,60,class,,,CTaskComplexCarDrive,
 CTaskComplexDriveToPoint,m_Point,point,0x24,12,class CVector,,,CTaskComplexCarDrive,
 CTaskComplexDriveToPoint,field_30,field_30,0x30,4,field_30_enum,,,CTaskComplexCarDrive,
 CTaskComplexDriveToPoint,m_Radius,radius,0x34,4,float,,,CTaskComplexCarDrive,
 CTaskComplexDriveToPoint,field_38,field_38,0x38,1,_Bool,,,CTaskComplexCarDrive,
 CTaskComplexEnterAnyCarAsDriver,,TaskComplexEnterAnyCarAsDriver,0x0,12,class,,,CTaskComplex,
+CTaskComplexEnterBoatAsDriver,,TaskComplexEnterBoatAsDriver,0x0,16,class,,,CTaskComplex,
+CTaskComplexEnterBoatAsDriver,m_EnterInto,enter_into,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexEnterCar,,TaskComplexEnterCar,0x0,80,class,,,CTaskComplex,
 CTaskComplexEnterCar,m_Car,car,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexEnterCar,m_bAsDriver,AS_DRIVER,0x10,1,_Bool,0-0,,CTaskComplex,
@@ -4576,6 +4761,13 @@ CTaskComplexEnterCarAsDriverTimed,m_enterMaxInterval,enter_max_interval,0x10,4,i
 CTaskComplexEnterCarAsDriverTimed,m_moveState,move_state,0x14,4,eMoveState,,,CTaskComplex,
 CTaskComplexEnterCarAsDriverTimed,m_enterBeganTimer,enter_began_timer,0x18,12,class CTaskTimer,,,CTaskComplex,
 CTaskComplexEnterCarAsPassenger,,TaskComplexEnterCarAsPassenger,0x0,80,class,,,CTaskComplexEnterCar,
+CTaskComplexEnterCarAsPassengerTimed,,TaskComplexEnterCarAsPassengerTimed,0x0,44,class,,,CTaskComplex,
+CTaskComplexEnterCarAsPassengerTimed,m_TargetCar,target_car,0xc,4,struct notsa::EntityRef<class CVehicle>,,,CTaskComplex,
+CTaskComplexEnterCarAsPassengerTimed,m_Time,time,0x10,4,uint32,,,CTaskComplex,
+CTaskComplexEnterCarAsPassengerTimed,m_TargetSeat,target_seat,0x14,4,uint32,,,CTaskComplex,
+CTaskComplexEnterCarAsPassengerTimed,m_ShouldCarryOnAfterFallingOff,should_carry_on_after_falling_off,0x18,1,_Bool,,,CTaskComplex,
+CTaskComplexEnterCarAsPassengerTimed,m_MoveState,move_state,0x1c,4,eMoveState,,,CTaskComplex,
+CTaskComplexEnterCarAsPassengerTimed,m_Timer,timer,0x20,12,class CTaskTimer,,,CTaskComplex,
 CTaskComplexEnterCarAsPassengerWait,,TaskComplexEnterCarAsPassengerWait,0x0,36,class,,,CTaskComplex,
 CTaskComplexEnterCarAsPassengerWait,m_Car,car,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexEnterCarAsPassengerWait,m_WaitForPed,wait_for_ped,0x10,4,CPed *,,,CTaskComplex,
@@ -4594,6 +4786,8 @@ CTaskComplexEvasiveDiveAndGetUp,m_bAchieveHeadingFirst,achieve_heading_first,0x2
 CTaskComplexEvasiveStep,,TaskComplexEvasiveStep,0x0,28,class,,,CTaskComplex,
 CTaskComplexEvasiveStep,m_Pos,pos,0xc,12,class CVector,,,CTaskComplex,
 CTaskComplexEvasiveStep,m_Entity,entity,0x18,4,CEntity *,,,CTaskComplex,
+CTaskComplexExtinguishFires,,TaskComplexExtinguishFires,0x0,16,class,,,CTaskComplex,
+CTaskComplexExtinguishFires,m_fireToExt,fire_to_ext,0xc,4,CFire *,,,CTaskComplex,
 CTaskComplexFacial,,TaskComplexFacial,0x0,32,class,,,CTaskComplex,
 CTaskComplexFacial,m_IsChewing,is_chewing,0xc,1,_Bool,,,CTaskComplex,
 CTaskComplexFacial,m_TalkingLastFrame,talking_last_frame,0xd,1,_Bool,,,CTaskComplex,
@@ -4644,6 +4838,10 @@ CTaskComplexFleeShooting,,TaskComplexFleeShooting,0x0,84,class,,,CTaskComplexSma
 CTaskComplexFleeShooting,m_shootTime,shoot_time,0x40,4,int32,,,CTaskComplexSmartFleeEntity,
 CTaskComplexFleeShooting,m_shootRecoverTime,shoot_recover_time,0x44,4,int32,,,CTaskComplexSmartFleeEntity,
 CTaskComplexFleeShooting,m_gunTimer,gun_timer,0x48,12,class CTaskTimer,,,CTaskComplexSmartFleeEntity,
+CTaskComplexFollowLeaderAnyMeans,,TaskComplexFollowLeaderAnyMeans,0x0,32,class,,,CTaskComplex,
+CTaskComplexFollowLeaderAnyMeans,m_group,group,0xc,4,CPedGroup *,,,CTaskComplex,
+CTaskComplexFollowLeaderAnyMeans,m_ped,ped,0x10,4,CPed *,,,CTaskComplex,
+CTaskComplexFollowLeaderAnyMeans,m_pos,pos,0x14,12,class CVector,,,CTaskComplex,
 CTaskComplexFollowLeaderInFormation,,TaskComplexFollowLeaderInFormation,0x0,40,class,,,CTaskComplex,
 CTaskComplexFollowLeaderInFormation,m_Group,group,0xc,4,CPedGroup *,,,CTaskComplex,
 CTaskComplexFollowLeaderInFormation,m_Leader,leader,0x10,4,CPed *,,,CTaskComplex,
@@ -4779,6 +4977,14 @@ CTaskComplexGoToPointAndStandStill,m_bStopExactly,STOP_EXACTLY,0x24,1,_Bool,1-1,
 CTaskComplexGoToPointAndStandStill,m_bNewTarget,NEW_TARGET,0x24,1,_Bool,2-2,,CTaskComplex,
 CTaskComplexGoToPointAndStandStill,m_bTrackingEntity,TRACKING_ENTITY,0x24,1,_Bool,3-3,,CTaskComplex,
 CTaskComplexGoToPointAndStandStill,m_bWasSuccessful,WAS_SUCCESSFUL,0x24,1,_Bool,4-4,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,,TaskComplexGoToPointAndStandStillAndAchieveHeading,0x0,48,class,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_MoveState,move_state,0xc,4,eMoveState,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_TargetPos,target_pos,0x10,12,class CVector,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_Radius,radius,0x1c,4,float,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_Angle,angle,0x20,4,float,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_ChangeRateMult,change_rate_mult,0x24,4,float,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_MaxHeading,max_heading,0x28,4,float,,,CTaskComplex,
+CTaskComplexGoToPointAndStandStillAndAchieveHeading,m_HasNewTarget,HAS_NEW_TARGET,0x2c,1,_Bool,0-0,,CTaskComplex,
 CTaskComplexGoToPointAndStandStillTimed,,TaskComplexGoToPointAndStandStillTimed,0x0,56,class,,,CTaskComplexGoToPointAndStandStill,
 CTaskComplexGoToPointAndStandStillTimed,m_nTime,time,0x28,4,int32,,,CTaskComplexGoToPointAndStandStill,
 CTaskComplexGoToPointAndStandStillTimed,m_timer,timer,0x2c,12,class CTaskTimer,,,CTaskComplexGoToPointAndStandStill,
@@ -4803,17 +5009,39 @@ CTaskComplexGotoDoorAndOpen,byte30,byte30,0x30,1,uint8,,,CTaskComplex,
 CTaskComplexGotoDoorAndOpen,m_bRefreshTime,refresh_time,0x31,1,_Bool,,,CTaskComplex,
 CTaskComplexGotoDoorAndOpen,_align,align,0x32,2,uint8[2],,2,CTaskComplex,
 CTaskComplexGotoDoorAndOpen,m_nFlags,flags,0x34,1,uint8,,,CTaskComplex,
+CTaskComplexHitByGunResponse,,TaskComplexHitByGunResponse,0x0,16,class,,,CTaskComplex,
+CTaskComplexHitByGunResponse,m_HitSide,hit_side,0xc,4,"struct notsa::WEnum<enum eDirection, int>",,,CTaskComplex,
+CTaskComplexHitResponse,,TaskComplexHitResponse,0x0,16,class,,,CTaskComplex,
+CTaskComplexHitResponse,m_HitSide,hit_side,0xc,4,"struct notsa::WEnum<enum eDirection, int>",,,CTaskComplex,
 CTaskComplexInAirAndLand,,TaskComplexInAirAndLand,0x0,16,class,,,CTaskComplex,
 CTaskComplexInAirAndLand,m_bUsingJumpGlide,using_jump_glide,0xc,1,_Bool,,,CTaskComplex,
 CTaskComplexInAirAndLand,m_bUsingFallGlide,using_fall_glide,0xd,1,_Bool,,,CTaskComplex,
 CTaskComplexInAirAndLand,m_bInvalidClimb,invalid_climb,0xe,1,_Bool,,,CTaskComplex,
 CTaskComplexInWater,,TaskComplexInWater,0x0,12,class,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,,TaskComplexInvestigateDeadPed,0x0,60,class,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,m_deadPed,dead_ped,0xc,4,CPed *,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,m_timer,timer,0x10,12,class CTaskTimer,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,m_targetPos,target_pos,0x1c,12,class CVector,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,m_targetHeading,target_heading,0x28,4,float,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,m_pedInitalPos,ped_inital_pos,0x2c,12,class CVector,,,CTaskComplex,
+CTaskComplexInvestigateDeadPed,m_lookDurMs,look_dur_ms,0x38,4,int32,,,CTaskComplex,
 CTaskComplexInvestigateDisturbance,,TaskComplexInvestigateDisturbance,0x0,28,class,,,CTaskComplex,
 CTaskComplexInvestigateDisturbance,m_pos,pos,0xc,12,class CVector,,,CTaskComplex,
 CTaskComplexInvestigateDisturbance,m_entity,entity,0x18,4,CEntity *,,,CTaskComplex,
 CTaskComplexJump,,TaskComplexJump,0x0,20,class,,,CTaskComplex,
 CTaskComplexJump,m_ForceClimb,force_climb,0xc,4,eForceClimb,,,CTaskComplex,
 CTaskComplexJump,m_UsePlayerLaunchForce,use_player_launch_force,0x10,1,_Bool,,,CTaskComplex,
+CTaskComplexKillCriminal,,TaskComplexKillCriminal,0x0,32,class,,,CTaskComplex,
+CTaskComplexKillCriminal,m_Criminal,criminal,0xc,4,struct notsa::EntityRef<class CPed>,,,CTaskComplex,
+CTaskComplexKillCriminal,m_Cop,cop,0x10,4,struct notsa::EntityRef<class CCopPed>,,,CTaskComplex,
+CTaskComplexKillCriminal,m_TimeToGetOutOfCar,time_to_get_out_of_car,0x14,4,float,,,CTaskComplex,
+CTaskComplexKillCriminal,m_Randomize,randomize,0x18,1,_Bool,,,CTaskComplex,
+CTaskComplexKillCriminal,m_HasFinished,has_finished,0x19,1,_Bool,,,CTaskComplex,
+CTaskComplexKillCriminal,m_CantGetInCar,cant_get_in_car,0x1a,1,_Bool,,,CTaskComplex,
+CTaskComplexKillCriminal,m_OrigDrivingMode,orig_driving_mode,0x1b,1,int8,,,CTaskComplex,
+CTaskComplexKillCriminal,m_OrigMission,orig_mission,0x1c,1,int8,,,CTaskComplex,
+CTaskComplexKillCriminal,m_OrigCruiseSpeed,orig_cruise_speed,0x1d,1,uint8,,,CTaskComplex,
+CTaskComplexKillCriminal,m_IsSetUp,is_set_up,0x1e,1,_Bool,,,CTaskComplex,
 CTaskComplexKillPedFromBoat,,TaskComplexKillPedFromBoat,0x0,16,class,,,CTaskComplex,
 CTaskComplexKillPedFromBoat,m_Ped,ped,0xc,4,CPed *,,,CTaskComplex,
 CTaskComplexKillPedGroupOnFoot,,TaskComplexKillPedGroupOnFoot,0x0,20,class,,,CTaskComplex,
@@ -4856,6 +5084,17 @@ CTaskComplexKillPedOnFootArmed,m_losBlockedTargetPos,los_blocked_target_pos,0x44
 CTaskComplexKillPedOnFootArmed,m_losBlockedTime,los_blocked_time,0x50,4,uint32,,,CTaskComplex,
 CTaskComplexKillPedOnFootArmed,m_losClearTime,los_clear_time,0x54,4,uint32,,,CTaskComplex,
 CTaskComplexKillPedOnFootArmed,m_needToMoveInCloserTime,need_to_move_in_closer_time,0x58,4,int32,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,,TaskComplexKillPedOnFootMelee,0x0,56,class,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_target,target,0xc,4,CPed *,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_targetPos,target_pos,0x10,12,class CVector,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_arriveRange,arrive_range,0x1c,4,float,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_attackRange,attack_range,0x20,4,float,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_attackAngle,attack_angle,0x24,4,float,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_attackPointIndex,attack_point_index,0x28,4,int32,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_lastAttackTime,last_attack_time,0x2c,4,uint32,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_bShotFiredByPlayerFlag,shot_fired_by_player_flag,0x30,1,_Bool,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_bNewTarget,new_target,0x31,1,_Bool,,,CTaskComplex,
+CTaskComplexKillPedOnFootMelee,m_pauseTimer,pause_timer,0x34,4,int32,,,CTaskComplex,
 CTaskComplexKillPedOnFootStealth,,TaskComplexKillPedOnFootStealth,0x0,72,class,,,CTaskComplexKillPedOnFoot,
 CTaskComplexKillPedOnFootStealth,m_targetPos,target_pos,0x38,12,class CVector,,,CTaskComplexKillPedOnFoot,
 CTaskComplexKillPedOnFootStealth,m_targetUnreachableTimeMs,target_unreachable_time_ms,0x44,4,uint32,,,CTaskComplexKillPedOnFoot,
@@ -4880,6 +5119,13 @@ CTaskComplexLeaveCar,m_nDieAnimID,die_anim_id,0x24,4,int32,,,CTaskComplex,
 CTaskComplexLeaveCar,m_fDieAnimBlendDelta,die_anim_blend_delta,0x28,4,float,,,CTaskComplex,
 CTaskComplexLeaveCar,m_fDieAnimSpeed,die_anim_speed,0x2c,4,float,,,CTaskComplex,
 CTaskComplexLeaveCar,m_bIsInAir,is_in_air,0x30,1,_Bool,,,CTaskComplex,
+CTaskComplexLeaveCarAndDie,,TaskComplexLeaveCarAndDie,0x0,52,class,,,CTaskComplexLeaveCar,
+CTaskComplexLeaveCarAndFlee,,TaskComplexLeaveCarAndFlee,0x0,40,class,,,CTaskComplex,
+CTaskComplexLeaveCarAndFlee,m_veh,veh,0xc,4,CVehicle *,,,CTaskComplex,
+CTaskComplexLeaveCarAndFlee,m_door,door,0x10,4,eTargetDoor,,,CTaskComplex,
+CTaskComplexLeaveCarAndFlee,m_fleePoint,flee_point,0x14,12,class CVector,,,CTaskComplex,
+CTaskComplexLeaveCarAndFlee,m_fleeDelayMs,flee_delay_ms,0x20,4,int32,,,CTaskComplex,
+CTaskComplexLeaveCarAndFlee,m_waitForCarToSlowDown,wait_for_car_to_slow_down,0x24,1,_Bool,,,CTaskComplex,
 CTaskComplexLeaveCarAndWander,,TaskComplexLeaveCarAndWander,0x0,28,class,,,CTaskComplex,
 CTaskComplexLeaveCarAndWander,m_veh,veh,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexLeaveCarAndWander,m_door,door,0x10,4,eTargetDoor,,,CTaskComplex,
@@ -4894,6 +5140,7 @@ CTaskComplexMedicTreatInjuredPed,m_bIsDriver,is_driver,0x14,1,uint8,,,CTaskCompl
 CTaskComplexMedicTreatInjuredPed,m_pAccident,accident,0x18,4,CAccident *,,,CTaskComplex,
 CTaskComplexMedicTreatInjuredPed,m_vecAccidentPosition,accident_position,0x1c,12,class CVector,,,CTaskComplex,
 CTaskComplexMedicTreatInjuredPed,m_bLeftCarOnce,left_car_once,0x28,1,uint8,,,CTaskComplex,
+CTaskComplexMoveBackAndJump,,TaskComplexMoveBackAndJump,0x0,12,class,,,CTaskComplex,
 CTaskComplexObserveTrafficLights,,TaskComplexObserveTrafficLights,0x0,24,class,,,CTaskComplex,
 CTaskComplexObserveTrafficLights,m_Timer,timer,0xc,12,class CTaskTimer,,,CTaskComplex,
 CTaskComplexObserveTrafficLightsAndAchieveHeading,,TaskComplexObserveTrafficLightsAndAchieveHeading,0x0,20,class,,,CTaskComplex,
@@ -4931,6 +5178,12 @@ CTaskComplexPartnerGreet,field_70,field_70,0x70,4,int32,,,CTaskComplexPartner,
 CTaskComplexPartnerGreet,m_handShakeType,hand_shake_type,0x74,4,int32,,,CTaskComplexPartner,
 CTaskComplexPartnerShove,,TaskComplexPartnerShove,0x0,116,class,,,CTaskComplexPartner,
 CTaskComplexPartnerShove,field_70,field_70,0x70,4,int32,,,CTaskComplexPartner,
+CTaskComplexPassObject,,TaskComplexPassObject,0x0,48,class,,,CTaskComplex,
+CTaskComplexPassObject,m_ped,ped,0xc,4,CPed *,,,CTaskComplex,
+CTaskComplexPassObject,m_isPasser,is_passer,0x10,1,_Bool,,,CTaskComplex,
+CTaskComplexPassObject,m_targetPos,target_pos,0x14,12,class CVector,,,CTaskComplex,
+CTaskComplexPassObject,m_timer,timer,0x20,12,class CTaskTimer,,,CTaskComplex,
+CTaskComplexPassObject,m_entityToPass,entity_to_pass,0x2c,4,CEntity *,,,CTaskComplex,
 CTaskComplexPlayHandSignalAnim,,TaskComplexPlayHandSignalAnim,0x0,24,class,,,CTaskComplex,
 CTaskComplexPlayHandSignalAnim,m_animationId,animation_id,0xc,4,AnimationId,,,CTaskComplex,
 CTaskComplexPlayHandSignalAnim,m_AnimBlenDelta,anim_blen_delta,0x10,4,float,,,CTaskComplex,
@@ -4968,6 +5221,8 @@ CTaskComplexProstituteSolicit,bSecludedPlaceMessageShown,SECLUDED_PLACE_MESSAGE_
 CTaskComplexReactToGunAimedAt,,TaskComplexReactToGunAimedAt,0x0,28,class,,,CTaskComplex,
 CTaskComplexReactToGunAimedAt,m_aimedBy,aimed_by,0xc,4,CPed *,,,CTaskComplex,
 CTaskComplexReactToGunAimedAt,m_wanderBeginTimer,wander_begin_timer,0x10,12,class CTaskTimer,,,CTaskComplex,
+CTaskComplexRoadRage,,TaskComplexRoadRage,0x0,16,class,,,CTaskComplex,
+CTaskComplexRoadRage,m_rageWith,rage_with,0xc,4,CPed *,,,CTaskComplex,
 CTaskComplexScreamInCarThenLeave,,TaskComplexScreamInCarThenLeave,0x0,32,class,,,CTaskComplex,
 CTaskComplexScreamInCarThenLeave,m_veh,veh,0xc,4,CVehicle *,,,CTaskComplex,
 CTaskComplexScreamInCarThenLeave,m_door,door,0x10,4,eTargetDoor,,,CTaskComplex,
@@ -5057,6 +5312,11 @@ CTaskComplexSignalAtPed,m_pedToSignalAt,ped_to_signal_at,0xc,4,CPed *,,,CTaskCom
 CTaskComplexSignalAtPed,m_initialPause,initial_pause,0x10,4,int32,,,CTaskComplex,
 CTaskComplexSignalAtPed,m_playAnimAtEnd,play_anim_at_end,0x14,1,_Bool,,,CTaskComplex,
 CTaskComplexSignalAtPed,m_areAnimsReferenced,are_anims_referenced,0x15,1,_Bool,,,CTaskComplex,
+CTaskComplexSitDownThenIdleThenStandUp,,TaskComplexSitDownThenIdleThenStandUp,0x0,20,class,,,CTaskComplex,
+CTaskComplexSitDownThenIdleThenStandUp,m_durationMs,duration_ms,0xc,4,int32,,,CTaskComplex,
+CTaskComplexSitDownThenIdleThenStandUp,m_sitOnStep,sit_on_step,0x10,1,_Bool,,,CTaskComplex,
+CTaskComplexSitDownThenIdleThenStandUp,m_doInstantly,do_instantly,0x11,1,_Bool,,,CTaskComplex,
+CTaskComplexSitDownThenIdleThenStandUp,m_animBlockRefAdded,block_ref_added,0x12,1,_Bool,,,CTaskComplex,
 CTaskComplexSmartFleeEntity,,TaskComplexSmartFleeEntity,0x0,64,class,,,CTaskComplex,
 CTaskComplexSmartFleeEntity,m_fleeFrom,flee_from,0xc,4,CEntity *,,,CTaskComplex,
 CTaskComplexSmartFleeEntity,m_pos,pos,0x10,12,class CVector,,,CTaskComplex,
@@ -5077,6 +5337,17 @@ CTaskComplexSmartFleePoint,m_moveState,move_state,0x30,4,eMoveState,,,CTaskCompl
 CTaskComplexSmartFleePoint,m_timer,timer,0x34,12,class CTaskTimer,,,CTaskComplex,
 CTaskComplexSmartFleePoint,m_fleeDir,flee_dir,0x40,1,uint8,,,CTaskComplex,
 CTaskComplexSmartFleePoint,m_hasFleePointChanged,has_flee_point_changed,0x41,1,_Bool,,,CTaskComplex,
+CTaskComplexStareAtPed,,TaskComplexStareAtPed,0x0,40,class,,,CTaskComplex,
+CTaskComplexStareAtPed,m_pPedGroup,ped_group,0xc,4,CPedGroup *,,,CTaskComplex,
+CTaskComplexStareAtPed,m_pPed,ped,0x10,4,CPed *,,,CTaskComplex,
+CTaskComplexStareAtPed,m_timeout,timeout,0x14,4,int32,,,CTaskComplex,
+CTaskComplexStareAtPed,m_timer,timer,0x18,12,class CTaskTimer,,,CTaskComplex,
+CTaskComplexStareAtPed,m_lookInitialised,look_initialised,0x24,1,_Bool,,,CTaskComplex,
+CTaskComplexStareAtPed,m_animsReferenced,anims_referenced,0x25,1,_Bool,,,CTaskComplex,
+CTaskComplexStealCar,,TaskComplexStealCar,0x0,32,class,,,CTaskComplex,
+CTaskComplexStealCar,m_veh,veh,0xc,4,CVehicle *,,,CTaskComplex,
+CTaskComplexStealCar,m_enterTimer,enter_timer,0x10,12,class CTaskTimer,,,CTaskComplex,
+CTaskComplexStealCar,m_originalriver,originalriver,0x1c,4,CPed *,,,CTaskComplex,
 CTaskComplexStuckInAir,,TaskComplexStuckInAir,0x0,12,class,,,CTaskComplex,
 CTaskComplexSunbathe,,TaskComplexSunbathe,0x0,56,class,,,CTaskComplex,
 CTaskComplexSunbathe,m_bStartStanding,start_standing,0xc,1,_Bool,,,CTaskComplex,
@@ -5115,8 +5386,15 @@ CTaskComplexTurnToFaceEntityOrCoord,m_bFaceEntity,face_entity,0x10,1,_Bool,,,CTa
 CTaskComplexTurnToFaceEntityOrCoord,m_CoordsToFace,coords_to_face,0x14,12,class CVector,,,CTaskComplex,
 CTaskComplexTurnToFaceEntityOrCoord,m_fChangeRateMult,change_rate_mult,0x20,4,float,,,CTaskComplex,
 CTaskComplexTurnToFaceEntityOrCoord,m_fMaxHeading,max_heading,0x24,4,float,,,CTaskComplex,
+CTaskComplexUseAttractor,,TaskComplexUseAttractor,0x0,16,class,,,CTaskComplex,
+CTaskComplexUseAttractor,m_attractor,attractor,0xc,4,CPedAttractor *,,,CTaskComplex,
+CTaskComplexUseAttractorPartner,,TaskComplexUseAttractorPartner,0x0,20,class,,,CTaskComplex,
+CTaskComplexUseAttractorPartner,m_IsLeader,is_leader,0xc,1,_Bool,,,CTaskComplex,
+CTaskComplexUseAttractorPartner,m_CurrentFxPair,current_fx_pair,0x10,4,const CScriptedEffectPair *,,,CTaskComplex,
 CTaskComplexUseClosestFreeScriptedAttractor,,TaskComplexUseClosestFreeScriptedAttractor,0x0,16,class,,,CTaskComplex,
 CTaskComplexUseClosestFreeScriptedAttractor,m_MoveState,move_state,0xc,4,eMoveState,,,CTaskComplex,
+CTaskComplexUseClosestFreeScriptedAttractorRun,,TaskComplexUseClosestFreeScriptedAttractorRun,0x0,16,class,,,CTaskComplexUseClosestFreeScriptedAttractor,
+CTaskComplexUseClosestFreeScriptedAttractorSprint,,TaskComplexUseClosestFreeScriptedAttractorSprint,0x0,16,class,,,CTaskComplexUseClosestFreeScriptedAttractor,
 CTaskComplexUseEffect,,TaskComplexUseEffect,0x0,36,class,,,CTaskComplex,
 CTaskComplexUseEffect,m_2dFx,f2d_fx,0xc,4,C2dEffectPedAttractor *,,,CTaskComplex,
 CTaskComplexUseEffect,m_Entity,entity,0x10,4,CEntity *,,,CTaskComplex,
@@ -5124,6 +5402,9 @@ CTaskComplexUseEffect,m_PedAttractor,ped_attractor,0x14,4,CPedAttractor *,,,CTas
 CTaskComplexUseEffect,m_Ped,ped,0x18,4,CPed *,,,CTaskComplex,
 CTaskComplexUseEffect,m_MoveState,move_state,0x1c,4,eMoveState,,,CTaskComplex,
 CTaskComplexUseEffect,m_bAbort,abort,0x20,1,_Bool,,,CTaskComplex,
+CTaskComplexUseEffectRunning,,TaskComplexUseEffectRunning,0x0,36,class,,,CTaskComplexUseEffect,
+CTaskComplexUseEffectSprinting,,TaskComplexUseEffectSprinting,0x0,36,class,,,CTaskComplexUseEffect,
+CTaskComplexUseGoggles,,TaskComplexUseGoggles,0x0,12,class,,,CTaskComplex,
 CTaskComplexUseMobilePhone,,TaskComplexUseMobilePhone,0x0,32,class,,,CTaskComplex,
 CTaskComplexUseMobilePhone,m_nDuration,duration,0xc,4,int32,,,CTaskComplex,
 CTaskComplexUseMobilePhone,m_timer,timer,0x10,12,class CTaskTimer,,,CTaskComplex,
@@ -5154,11 +5435,17 @@ CTaskComplexUseSwatRope,m_bIsOnHeli,is_on_heli,0x14,1,uint8,,,CTaskComplex,
 CTaskComplexUseSwatRope,m_pHeli,heli,0x18,4,CHeli *,,,CTaskComplex,
 CTaskComplexUseWaterCannon,,TaskComplexUseWaterCannon,0x0,16,class,,,CTaskComplex,
 CTaskComplexUseWaterCannon,m_pFire,fire,0xc,4,CFire *,,,CTaskComplex,
+CTaskComplexWaitAtAttractor,,TaskComplexWaitAtAttractor,0x0,20,class,,,CTaskComplex,
+CTaskComplexWaitAtAttractor,m_attractor,attractor,0xc,4,CPedAttractor *,,,CTaskComplex,
+CTaskComplexWaitAtAttractor,m_slot,slot,0x10,4,int32,,,CTaskComplex,
 CTaskComplexWaitForBackup,,TaskComplexWaitForBackup,0x0,36,class,,,CTaskComplex,
 CTaskComplexWaitForBackup,m_waitDistance,wait_distance,0xc,4,float,,,CTaskComplex,
 CTaskComplexWaitForBackup,m_aggressor,aggressor,0x10,4,CPed *,,,CTaskComplex,
 CTaskComplexWaitForBackup,m_backup,backup,0x14,4,CPed *,,,CTaskComplex,
 CTaskComplexWaitForBackup,m_timer,timer,0x18,12,class CTaskTimer,,,CTaskComplex,
+CTaskComplexWaitForBus,,TaskComplexWaitForBus,0x0,16,class,,,CTaskComplex,
+CTaskComplexWaitForBus,m_bus,bus,0xc,4,CVehicle *,,,CTaskComplex,
+CTaskComplexWaitForDryWeather,,TaskComplexWaitForDryWeather,0x0,12,class,,,CTaskComplex,
 CTaskComplexWaitForPed,,TaskComplexWaitForPed,0x0,44,class,,,CTaskComplex,
 CTaskComplexWaitForPed,m_ped,ped,0xc,4,CPed *,,,CTaskComplex,
 CTaskComplexWaitForPed,m_radius,radius,0x10,4,float,,,CTaskComplex,
@@ -5167,6 +5454,10 @@ CTaskComplexWaitForPed,m_bRotateOtherPedsToWaitingPed,rotate_other_peds_to_waiti
 CTaskComplexWaitForPed,padding,padding,0x19,3,char[3],,3,CTaskComplex,
 CTaskComplexWaitForPed,m_timer,timer,0x1c,12,class CTaskTimer,,,CTaskComplex,
 CTaskComplexWaitForPed,m_framesToWaitForSettingRotation,frames_to_wait_for_setting_rotation,0x28,4,int32,,,CTaskComplex,
+CTaskComplexWalkAlongsidePed,,TaskComplexWalkAlongsidePed,0x0,32,class,,,CTaskComplex,
+CTaskComplexWalkAlongsidePed,m_TargetPed,target_ped,0xc,4,struct notsa::EntityRef<class CPed>,,,CTaskComplex,
+CTaskComplexWalkAlongsidePed,m_GiveUpDist,give_up_dist,0x10,4,float,,,CTaskComplex,
+CTaskComplexWalkAlongsidePed,m_Offset,offset,0x14,12,class CVector,,,CTaskComplex,
 CTaskComplexWalkRoundBuildingAttempt,,TaskComplexWalkRoundBuildingAttempt,0x0,76,class,,,CTaskComplex,
 CTaskComplexWalkRoundBuildingAttempt,m_route,route,0xc,4,CPointRoute *,,,CTaskComplex,
 CTaskComplexWalkRoundBuildingAttempt,m_crapRoute,crap_route,0x10,4,CPointRoute *,,,CTaskComplex,
@@ -5239,6 +5530,8 @@ CTaskComplexWanderGang,,TaskComplexWanderGang,0x0,56,class,,,CTaskComplexWander,
 CTaskComplexWanderGang,m_TaskTimer,task_timer,0x28,12,class CTaskTimer,,,CTaskComplexWander,
 CTaskComplexWanderGang,m_NextScanTime,next_scan_time,0x34,4,uint32,,,CTaskComplexWander,
 CTaskComplexWanderMedic,,TaskComplexWanderMedic,0x0,40,class,,,CTaskComplexWander,
+CTaskComplexWanderProstitute,,TaskComplexWanderProstitute,0x0,60,class,,,CTaskComplexWanderStandard,
+CTaskComplexWanderProstitute,m_nStartTimeInMs,start_time_in_ms,0x38,4,uint32,,,CTaskComplexWanderStandard,
 CTaskComplexWanderStandard,,TaskComplexWanderStandard,0x0,56,class,,,CTaskComplexWander,
 CTaskComplexWanderStandard,m_TaskTimer,task_timer,0x28,12,class CTaskTimer,,,CTaskComplexWander,
 CTaskComplexWanderStandard,m_nMinNextScanTime,min_next_scan_time,0x34,4,uint32,,,CTaskComplexWander,
@@ -5318,6 +5611,11 @@ CTaskInteriorSitAtDesk,m_AnimTimer,anim_timer,0x28,12,class CTaskTimer,,,CTaskSi
 CTaskInteriorSitAtDesk,m_bUpdatePedPos,update_ped_pos,0x34,1,_Bool,,,CTaskSimple,
 CTaskInteriorSitAtDesk,m_bTaskFinished,task_finished,0x35,1,_Bool,,,CTaskSimple,
 CTaskInteriorSitAtDesk,m_bTaskAborting,task_aborting,0x36,1,_Bool,,,CTaskSimple,
+CTaskInteriorUseInfo,,TaskInteriorUseInfo,0x0,28,class,,,CTaskComplex,
+CTaskInteriorUseInfo,m_IntInfo,int_info,0xc,4,InteriorInfo_t *,,,CTaskComplex,
+CTaskInteriorUseInfo,m_Int,int,0x10,4,Interior_c *,,,CTaskComplex,
+CTaskInteriorUseInfo,m_Dur,dur,0x14,4,int32,,,CTaskComplex,
+CTaskInteriorUseInfo,m_bDoInstantly,do_instantly,0x18,1,_Bool,,,CTaskComplex,
 CTaskLeanOnVehicle,,TaskLeanOnVehicle,0x0,44,class,,,CTaskSimple,
 CTaskLeanOnVehicle,m_Vehicle,vehicle,0x8,4,CVehicle *,,,CTaskSimple,
 CTaskLeanOnVehicle,m_LeanAnimDurationInMs,lean_anim_duration_in_ms,0xc,4,int32,,,CTaskSimple,
@@ -5333,6 +5631,7 @@ CTaskManager,,TaskManager,0x0,48,class,,,,source/game_sa/Tasks/TaskManager.h:45
 CTaskManager,m_aPrimaryTasks,primary_tasks,0x0,20,"struct std::array<class CTask *, 5>",,5,,source/game_sa/Tasks/TaskManager.h:48
 CTaskManager,m_aSecondaryTasks,secondary_tasks,0x14,24,"struct std::array<class CTask *, 6>",,6,,source/game_sa/Tasks/TaskManager.h:49
 CTaskManager,m_pPed,ped,0x2c,4,CPed *,,,,source/game_sa/Tasks/TaskManager.h:50
+CTaskPool,,TaskPool,0x0,20,class,,,"CPool<CTask,CTaskSimpleSlideToCoord>",source/game_sa/Pools/TaskPool.h:6
 CTaskSimple,,TaskSimple,0x0,8,class,,,CTask,
 CTaskSimpleAbseil,,TaskSimpleAbseil,0x0,32,class,,,CTaskSimpleRunAnim,source/game_sa/Tasks/TaskTypes/TaskSimpleAbseil.h:5
 CTaskSimpleAchieveHeading,,TaskSimpleAchieveHeading,0x0,24,class,,,CTaskSimple,
@@ -5449,6 +5748,9 @@ CTaskSimpleCarGetOut,m_isUpsideDown,is_upside_down,0x10,1,_Bool,,,CTaskSimple,
 CTaskSimpleCarGetOut,m_veh,veh,0x14,4,CVehicle *,,,CTaskSimple,
 CTaskSimpleCarGetOut,m_door,door,0x18,4,uint32,,,CTaskSimple,
 CTaskSimpleCarGetOut,m_taskLineUp,task_line_up,0x1c,4,CTaskUtilityLineUpPedWithCar *,,,CTaskSimple,
+CTaskSimpleCarGoToPointNearDoorUntilDoorNotInUse,,TaskSimpleCarGoToPointNearDoorUntilDoorNotInUse,0x0,16,class,,,CTaskSimple,
+CTaskSimpleCarGoToPointNearDoorUntilDoorNotInUse,m_TaskGoToPoint,task_go_to_point,0x8,4,CTaskSimpleGoToPoint *,,,CTaskSimple,
+CTaskSimpleCarGoToPointNearDoorUntilDoorNotInUse,m_TaskWaitForDoor,task_wait_for_door,0xc,4,CTaskSimpleCarWaitForDoorNotToBeInUse *,,,CTaskSimple,
 CTaskSimpleCarJumpOut,,TaskSimpleCarJumpOut,0x0,36,class,,,CTaskSimple,
 CTaskSimpleCarJumpOut,m_finishedAnim,finished_anim,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleCarJumpOut,m_anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
@@ -5467,6 +5769,12 @@ CTaskSimpleCarOpenDoorFromOutside,m_disallowPlayerDriverToExitCar,disallow_playe
 CTaskSimpleCarOpenDoorFromOutside,m_hasSetPlayerCanExitCarFlag,has_set_player_can_exit_car_flag,0x19,1,_Bool,,,CTaskSimple,
 CTaskSimpleCarOpenDoorFromOutside,m_lineUpTask,line_up_task,0x1c,4,CTaskUtilityLineUpPedWithCar *,,,CTaskSimple,
 CTaskSimpleCarOpenDoorFromOutside,m_doorOpenAngleRatio,door_open_angle_ratio,0x20,4,float,,,CTaskSimple,
+CTaskSimpleCarOpenLockedDoorFromOutside,,TaskSimpleCarOpenLockedDoorFromOutside,0x0,28,class,,,CTaskSimple,
+CTaskSimpleCarOpenLockedDoorFromOutside,m_hasAnimFinished,has_anim_finished,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleCarOpenLockedDoorFromOutside,m_anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
+CTaskSimpleCarOpenLockedDoorFromOutside,m_veh,veh,0x10,4,CVehicle *,,,CTaskSimple,
+CTaskSimpleCarOpenLockedDoorFromOutside,m_door,door,0x14,4,int32,,,CTaskSimple,
+CTaskSimpleCarOpenLockedDoorFromOutside,m_lineUpUtil,line_up_util,0x18,4,CTaskUtilityLineUpPedWithCar *,,,CTaskSimple,
 CTaskSimpleCarSetPedInAsDriver,,TaskSimpleCarSetPedInAsDriver,0x0,28,class,,,CTaskSimple,
 CTaskSimpleCarSetPedInAsDriver,m_bIsFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleCarSetPedInAsDriver,m_pAnim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
@@ -5496,6 +5804,9 @@ CTaskSimpleCarSetPedOut,m_nNumGettingInToClear,num_getting_in_to_clear,0x15,1,ui
 CTaskSimpleCarSetPedSlowDraggedOut,,TaskSimpleCarSetPedSlowDraggedOut,0x0,16,class,,,CTaskSimple,
 CTaskSimpleCarSetPedSlowDraggedOut,m_Vehicle,vehicle,0x8,4,struct notsa::EntityRef<class CVehicle>,,,CTaskSimple,
 CTaskSimpleCarSetPedSlowDraggedOut,m_Door,door,0xc,4,eTargetDoor,,,CTaskSimple,
+CTaskSimpleCarSetTempAction,,TaskSimpleCarSetTempAction,0x0,104,class,,,CTaskSimpleCarDrive,
+CTaskSimpleCarSetTempAction,m_TempAct,temp_act,0x60,4,"struct notsa::WEnum<enum eAutoPilotTempAction, int>",,,CTaskSimpleCarDrive,
+CTaskSimpleCarSetTempAction,m_DurMs,dur_ms,0x64,4,uint32,,,CTaskSimpleCarDrive,
 CTaskSimpleCarShuffle,,TaskSimpleCarShuffle,0x0,28,class,,,CTaskSimple,
 CTaskSimpleCarShuffle,m_IsFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleCarShuffle,m_Anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
@@ -5517,10 +5828,14 @@ CTaskSimpleCarSlowDragPedOut,m_Vehicle,vehicle,0x10,4,CVehicle *,,,CTaskSimple,
 CTaskSimpleCarSlowDragPedOut,m_TargetDoor,target_door,0x14,4,eTargetDoor,,,CTaskSimple,
 CTaskSimpleCarSlowDragPedOut,m_LineUpPedWithCarTask,line_up_ped_with_car_task,0x18,4,CTaskUtilityLineUpPedWithCar *,,,CTaskSimple,
 CTaskSimpleCarSlowDragPedOut,m_bWasPedStatic,was_ped_static,0x1c,1,_Bool,,,CTaskSimple,
+CTaskSimpleCarWaitForDoorNotToBeInUse,,TaskSimpleCarWaitForDoorNotToBeInUse,0x0,20,class,,,CTaskSimple,
+CTaskSimpleCarWaitForDoorNotToBeInUse,m_veh,veh,0x8,4,CVehicle *,,,CTaskSimple,
+CTaskSimpleCarWaitForDoorNotToBeInUse,m_doorsToWaitFor,doors_to_wait_for,0xc,8,uint32[2],,2,CTaskSimple,
 CTaskSimpleCarWaitToSlowDown,,TaskSimpleCarWaitToSlowDown,0x0,20,class,,,CTaskSimple,
 CTaskSimpleCarWaitToSlowDown,m_TargetVehicle,target_vehicle,0x8,4,CVehicle *,,,CTaskSimple,
 CTaskSimpleCarWaitToSlowDown,m_TargetDoor,target_door,0xc,4,int32,,,CTaskSimple,
 CTaskSimpleCarWaitToSlowDown,m_SlowType,slow_type,0x10,4,SlowDownType,,,CTaskSimple,
+CTaskSimpleChat,,TaskSimpleChat,0x0,52,class,,,CTaskSimpleRunTimedAnim,
 CTaskSimpleChoking,,TaskSimpleChoking,0x0,28,class,,,CTaskSimple,
 CTaskSimpleChoking,m_pAttacker,attacker,0x8,4,CPed *,,,CTaskSimple,
 CTaskSimpleChoking,m_pAnim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
@@ -5528,6 +5843,7 @@ CTaskSimpleChoking,m_nTimeRemaining,time_remaining,0x10,4,uint32,,,CTaskSimple,
 CTaskSimpleChoking,m_nTimeStarted,time_started,0x14,4,uint32,,,CTaskSimple,
 CTaskSimpleChoking,m_bIsTeargas,is_teargas,0x18,1,_Bool,,,CTaskSimple,
 CTaskSimpleChoking,m_bIsFinished,is_finished,0x19,1,_Bool,,,CTaskSimple,
+CTaskSimpleClearLookAt,,TaskSimpleClearLookAt,0x0,8,class,,,CTaskSimple,
 CTaskSimpleClimb,,TaskSimpleClimb,0x0,48,class,,,CTaskSimple,
 CTaskSimpleClimb,m_HasFinished,has_finished,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleClimb,m_HasToChangeAnimation,has_to_change_animation,0x9,1,_Bool,,,CTaskSimple,
@@ -5543,6 +5859,7 @@ CTaskSimpleClimb,m_HandholdPos,handhold_pos,0x18,12,class CVector,,,CTaskSimple,
 CTaskSimpleClimb,m_ClimbEntity,climb_entity,0x24,4,struct notsa::EntityRef<>,,,CTaskSimple,
 CTaskSimpleClimb,m_GetToPosCounter,get_to_pos_counter,0x28,2,uint16,,,CTaskSimple,
 CTaskSimpleClimb,m_Anim,anim,0x2c,4,CAnimBlendAssociation *,,,CTaskSimple,
+CTaskSimpleCower,,TaskSimpleCower,0x0,32,class,,,CTaskSimpleRunAnim,
 CTaskSimpleCreateCarAndGetIn,,TaskSimpleCreateCarAndGetIn,0x0,52,class,,,CTaskSimple,
 CTaskSimpleCreateCarAndGetIn,m_Pos,pos,0x8,12,class CVector,,,CTaskSimple,
 CTaskSimpleCreateCarAndGetIn,m_nModel,model,0x14,4,int32,,,CTaskSimple,
@@ -5569,6 +5886,8 @@ CTaskSimpleDie,m_alreadyDead,ALREADY_DEAD,0x20,1,_Bool,1-1,,CTaskSimple,
 CTaskSimpleDie,m_nFlags,flags,0x20,1,uint8,,,CTaskSimple,
 CTaskSimpleDie,m_animAssociation,association,0x24,4,CAnimBlendAssociation *,,,CTaskSimple,
 CTaskSimpleDieInCar,,TaskSimpleDieInCar,0x0,40,class,,,CTaskSimpleDie,
+CTaskSimpleDoHandSignal,,TaskSimpleDoHandSignal,0x0,12,class,,,CTaskSimple,
+CTaskSimpleDoHandSignal,m_Initialized,initialized,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleDrown,,TaskSimpleDrown,0x0,44,class,,,CTaskSimpleDie,
 CTaskSimpleDrown,m_bShouldExecute,should_execute,0x28,1,_Bool,,,CTaskSimpleDie,
 CTaskSimpleDrownInCar,,TaskSimpleDrownInCar,0x0,8,class,,,CTaskSimple,
@@ -5632,6 +5951,7 @@ CTaskSimpleFightingControl,m_maxAttackRange,max_attack_range,0x14,4,float,,,CTas
 CTaskSimpleFightingControl,m_unk3,unk3,0x18,4,float,,,CTaskSimple,
 CTaskSimpleFightingControl,m_nextAttackTime,next_attack_time,0x1c,4,uint32,,,CTaskSimple,
 CTaskSimpleFightingControl,m_someTime,some_time,0x20,4,uint32,,,CTaskSimple,
+CTaskSimpleFinishBrain,,TaskSimpleFinishBrain,0x0,8,class,,,CTaskSimpleNone,
 CTaskSimpleGangDriveBy,,TaskSimpleGangDriveBy,0x0,68,class,,,CTaskSimple,
 CTaskSimpleGangDriveBy,m_bIsFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleGangDriveBy,m_bAnimsReferenced,anims_referenced,0x9,1,_Bool,,,CTaskSimple,
@@ -5687,9 +6007,33 @@ CTaskSimpleGoToPoint,m_GoToPointFlags,go_to_point_flags,0x20,1,uint8,,,CTaskSimp
 CTaskSimpleGoToPoint,m_vecLastPedPos,last_ped_pos,0x24,12,class CVector,,,CTaskSimpleGoTo,
 CTaskSimpleGoToPointFine,,TaskSimpleGoToPointFine,0x0,36,class,,,CTaskSimpleGoTo,
 CTaskSimpleGoToPointFine,m_fMoveRatio,move_ratio,0x20,4,float,,,CTaskSimpleGoTo,
+CTaskSimpleGunControl,,TaskSimpleGunControl,0x0,60,class,,,CTaskSimple,
+CTaskSimpleGunControl,m_isFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleGunControl,m_targetEntity,target_entity,0xc,4,CEntity *,,,CTaskSimple,
+CTaskSimpleGunControl,m_targetPos,target_pos,0x10,12,class CVector,,,CTaskSimple,
+CTaskSimpleGunControl,m_moveTarget,move_target,0x1c,12,class CVector,,,CTaskSimple,
+CTaskSimpleGunControl,m_leisureDurMs,leisure_dur_ms,0x28,4,int32,,,CTaskSimple,
+CTaskSimpleGunControl,m_burstAmmoCnt,burst_ammo_cnt,0x2c,2,int16,,,CTaskSimple,
+CTaskSimpleGunControl,m_firingTask,firing_task,0x2e,1,eGunCommand,,,CTaskSimple,
+CTaskSimpleGunControl,m_attackIntervalMult,attack_interval_mult,0x30,4,float,,,CTaskSimple,
+CTaskSimpleGunControl,m_nextAtkTimeMs,next_atk_time_ms,0x34,4,uint32,,,CTaskSimple,
+CTaskSimpleGunControl,m_isFirstTime,is_first_time,0x38,1,_Bool,,,CTaskSimple,
+CTaskSimpleGunControl,m_isLOSBlocked,is_los_blocked,0x39,1,_Bool,,,CTaskSimple,
+CTaskSimpleGunControl,m_aimImmidiately,aim_immidiately,0x3a,1,_Bool,,,CTaskSimple,
+CTaskSimpleHandsUp,,TaskSimpleHandsUp,0x0,52,class,,,CTaskSimpleRunTimedAnim,
+CTaskSimpleHitByGunFromFront,,TaskSimpleHitByGunFromFront,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitByGunFromLeft,,TaskSimpleHitByGunFromLeft,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitByGunFromRear,,TaskSimpleHitByGunFromRear,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitByGunFromRight,,TaskSimpleHitByGunFromRight,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitFromBack,,TaskSimpleHitFromBack,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitFromBehind,,TaskSimpleHitFromBehind,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitFromFront,,TaskSimpleHitFromFront,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitFromLeft,,TaskSimpleHitFromLeft,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleHitFromRight,,TaskSimpleHitFromRight,0x0,32,class,,,CTaskSimpleRunAnim,
 CTaskSimpleHitHead,,TaskSimpleHitHead,0x0,16,class,,,CTaskSimple,
 CTaskSimpleHitHead,m_bIsFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleHitHead,m_pAnim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
+CTaskSimpleHitWall,,TaskSimpleHitWall,0x0,32,class,,,CTaskSimpleRunAnim,
 CTaskSimpleHoldEntity,,TaskSimpleHoldEntity,0x0,60,class,,,CTaskSimple,
 CTaskSimpleHoldEntity,m_pEntityToHold,entity_to_hold,0x8,4,CEntity *,,,CTaskSimple,
 CTaskSimpleHoldEntity,m_vecPosition,position,0xc,12,class CVector,,,CTaskSimple,
@@ -5796,6 +6140,7 @@ CTaskSimpleLand,bNoAnimation,NO_ANIMATION,0x10,1,uint8,1-1,,CTaskSimple,
 CTaskSimpleLand,bPedNotUpdated,PED_NOT_UPDATED,0x10,1,uint8,2-2,,CTaskSimple,
 CTaskSimpleLand,m_nFlags,flags,0x10,1,uint8,,,CTaskSimple,
 CTaskSimpleLeaveGroup,,TaskSimpleLeaveGroup,0x0,8,class,,,CTaskSimpleNone,
+CTaskSimpleLookAbout,,TaskSimpleLookAbout,0x0,52,class,,,CTaskSimpleRunTimedAnim,
 CTaskSimpleNone,,TaskSimpleNone,0x0,8,class,,,CTaskSimple,
 CTaskSimplePause,,TaskSimplePause,0x0,24,class,,,CTaskSimple,
 CTaskSimplePause,m_Timer,timer,0x8,12,class CTaskTimer,,,CTaskSimple,
@@ -5841,9 +6186,42 @@ CTaskSimpleRunNamedAnim,m_Timer,timer,0x44,12,class CTaskTimer,,,CTaskSimpleAnim
 CTaskSimpleRunNamedAnim,m_vecOffsetAtEnd,offset_at_end,0x50,12,class CVector,,,CTaskSimpleAnim,
 CTaskSimpleRunNamedAnim,m_animFlags,anim_flags,0x5c,4,uint32,,,CTaskSimpleAnim,
 CTaskSimpleRunNamedAnim,m_nAnimId,anim_id,0x60,2,int16,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,,TaskSimpleRunTimedAnim,0x0,52,class,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_animGrpId,grp_id,0x10,4,AssocGroupId,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_animId,id,0x14,4,AnimationId,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_blendDelta,blend_delta,0x18,4,float,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_unused1,unused1,0x1c,4,float,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_durationMs,duration_ms,0x20,4,uint32,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_timer,timer,0x24,12,class CTaskTimer,,,CTaskSimpleAnim,
+CTaskSimpleRunTimedAnim,m_taskId,task_id,0x30,4,eTaskType,,,CTaskSimpleAnim,
+CTaskSimpleSay,,TaskSimpleSay,0x0,28,class,,,CTaskSimple,
+CTaskSimpleSay,m_GlobalSpeechContext,global_speech_context,0x8,4,"struct notsa::WEnum<enum eGlobalSpeechContext, int>",,,CTaskSimple,
+CTaskSimpleSay,m_Duration,duration,0xc,4,int32,,,CTaskSimple,
+CTaskSimpleSay,m_Timer,timer,0x10,12,class CTaskTimer,,,CTaskSimple,
 CTaskSimpleScratchHead,,TaskSimpleScratchHead,0x0,32,class,,,CTaskSimpleRunAnim,
+CTaskSimpleSetCharDecisionMaker,,TaskSimpleSetCharDecisionMaker,0x0,12,class,,,CTaskSimple,
+CTaskSimpleSetCharDecisionMaker,m_decisionMaker,decision_maker,0x8,4,uint32,,,CTaskSimple,
+CTaskSimpleSetCharIgnoreWeaponRangeFlag,,TaskSimpleSetCharIgnoreWeaponRangeFlag,0x0,12,class,,,CTaskSimple,
+CTaskSimpleSetCharIgnoreWeaponRangeFlag,m_bIgnoreWeaponRange,ignore_weapon_range,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleSetKindaStayInSamePlace,,TaskSimpleSetKindaStayInSamePlace,0x0,12,class,,,CTaskSimple,
+CTaskSimpleSetKindaStayInSamePlace,m_bKindaStayInSamePlace,kinda_stay_in_same_place,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleSetPedAsAutoDriver,,TaskSimpleSetPedAsAutoDriver,0x0,12,class,,,CTaskSimple,
+CTaskSimpleSetPedAsAutoDriver,m_veh,veh,0x8,4,CVehicle *,,,CTaskSimple,
 CTaskSimpleSetStayInSamePlace,,TaskSimpleSetStayInSamePlace,0x0,12,class,,,CTaskSimple,
 CTaskSimpleSetStayInSamePlace,m_bStayInSamePlace,stay_in_same_place,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleShakeFist,,TaskSimpleShakeFist,0x0,16,class,,,CTaskSimple,
+CTaskSimpleShakeFist,m_hasAnimFinished,has_anim_finished,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleShakeFist,m_anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
+CTaskSimpleSitDown,,TaskSimpleSitDown,0x0,16,class,,,CTaskSimple,
+CTaskSimpleSitDown,m_sitOnStep,sit_on_step,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleSitDown,m_animFinished,finished,0x9,1,_Bool,,,CTaskSimple,
+CTaskSimpleSitDown,m_anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
+CTaskSimpleSitIdle,,TaskSimpleSitIdle,0x0,32,class,,,CTaskSimple,
+CTaskSimpleSitIdle,m_bSitAfterStep,sit_after_step,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleSitIdle,m_unused1,unused1,0x9,1,_Bool,,,CTaskSimple,
+CTaskSimpleSitIdle,m_durationMs,duration_ms,0xc,4,int32,,,CTaskSimple,
+CTaskSimpleSitIdle,m_anim,anim,0x10,4,CAnimBlendAssociation *,,,CTaskSimple,
+CTaskSimpleSitIdle,m_animStartedTimer,started_timer,0x14,12,class CTaskTimer,,,CTaskSimple,
 CTaskSimpleSlideToCoord,,TaskSimpleSlideToCoord,0x0,128,class,,,CTaskSimpleRunNamedAnim,
 CTaskSimpleSlideToCoord,m_SlideToPos,slide_to_pos,0x64,12,class CVector,,,CTaskSimpleRunNamedAnim,
 CTaskSimpleSlideToCoord,m_fAimingRotation,aiming_rotation,0x70,4,float,,,CTaskSimpleRunNamedAnim,
@@ -5857,6 +6235,10 @@ CTaskSimpleStandStill,m_timer,timer,0xc,12,class CTaskTimer,,,CTaskSimple,
 CTaskSimpleStandStill,m_bLooped,looped,0x18,1,_Bool,,,CTaskSimple,
 CTaskSimpleStandStill,m_bUseAnimIdleStance,use_anim_idle_stance,0x19,1,_Bool,,,CTaskSimple,
 CTaskSimpleStandStill,m_fBlendData,blend_data,0x1c,4,float,,,CTaskSimple,
+CTaskSimpleStandUp,,TaskSimpleStandUp,0x0,16,class,,,CTaskSimple,
+CTaskSimpleStandUp,m_sitAfterStep,sit_after_step,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleStandUp,m_hasAnimFinished,has_anim_finished,0x9,1,_Bool,,,CTaskSimple,
+CTaskSimpleStandUp,m_anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
 CTaskSimpleStealthKill,,TaskSimpleStealthKill,0x0,32,class,,,CTaskSimple,
 CTaskSimpleStealthKill,m_bKeepTargetAlive,keep_target_alive,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleStealthKill,m_target,target,0xc,4,CPed *,,,CTaskSimple,
@@ -5921,7 +6303,11 @@ CTaskSimpleTriggerLookAt,m_Speed,speed,0x24,4,float,,,CTaskSimple,
 CTaskSimpleTriggerLookAt,m_nBlendTime,blend_time,0x28,4,int32,,,CTaskSimple,
 CTaskSimpleTriggerLookAt,m_bEntityExist,entity_exist,0x2c,1,_Bool,,,CTaskSimple,
 CTaskSimpleTriggerLookAt,m_nPriority,priority,0x2d,1,int8,,,CTaskSimple,
+CTaskSimpleTurn180,,TaskSimpleTurn180,0x0,16,class,,,CTaskSimple,
+CTaskSimpleTurn180,m_animHasFinished,has_finished,0x8,1,_Bool,,,CTaskSimple,
+CTaskSimpleTurn180,m_anim,anim,0xc,4,CAnimBlendAssociation *,,,CTaskSimple,
 CTaskSimpleUninterruptable,,TaskSimpleUninterruptable,0x0,8,class,,,CTaskSimple,
+CTaskSimpleUseAtm,,TaskSimpleUseAtm,0x0,32,class,,,CTaskSimpleRunAnim,
 CTaskSimpleUseGun,,TaskSimpleUseGun,0x0,60,class,,,CTaskSimple,
 CTaskSimpleUseGun,m_IsFinished,is_finished,0x8,1,_Bool,,,CTaskSimple,
 CTaskSimpleUseGun,m_IsInControl,is_in_control,0x9,1,_Bool,,,CTaskSimple,
@@ -5952,6 +6338,9 @@ CTaskSimpleWaitUntilLeaderAreaCodesMatch,,TaskSimpleWaitUntilLeaderAreaCodesMatc
 CTaskSimpleWaitUntilLeaderAreaCodesMatch,m_bGrabbedStartPos,grabbed_start_pos,0x24,1,_Bool,,,CTaskSimpleWaitUntilAreaCodesMatch,
 CTaskSimpleWaitUntilLeaderAreaCodesMatch,m_vStartPos,start_pos,0x28,12,class CVector,,,CTaskSimpleWaitUntilAreaCodesMatch,
 CTaskSimpleWaitUntilLeaderAreaCodesMatch,m_b,b,0x34,1,_Bool,,,CTaskSimpleWaitUntilAreaCodesMatch,
+CTaskSimpleWaitUntilPedIsInCar,,TaskSimpleWaitUntilPedIsInCar,0x0,16,class,,,CTaskSimple,
+CTaskSimpleWaitUntilPedIsInCar,m_pedToWaitFor,ped_to_wait_for,0x8,4,CPed *,,,CTaskSimple,
+CTaskSimpleWaitUntilPedIsInCar,m_bIsWalkingToDoor,is_walking_to_door,0xc,1,_Bool,,,CTaskSimple,
 CTaskSimpleWaitUntilPedIsOutCar,,TaskSimpleWaitUntilPedIsOutCar,0x0,28,class,,,CTaskSimple,
 CTaskSimpleWaitUntilPedIsOutCar,m_PedToWaitFor,ped_to_wait_for,0x8,4,CPed *,,,CTaskSimple,
 CTaskSimpleWaitUntilPedIsOutCar,m_bIsNotGoingTowardsPos,is_not_going_towards_pos,0xc,1,_Bool,,,CTaskSimple,
@@ -6298,6 +6687,7 @@ CVehicleModelInfo::CVehicleStructure,m_aUpgrades,upgrades,0xb4,576,"struct std::
 CVehicleModelInfo::CVehicleStructure,m_apExtras,extras,0x2f4,24,"struct std::array<struct RpAtomic *, 6>",,6,,
 CVehicleModelInfo::CVehicleStructure,m_nNumExtras,num_extras,0x30c,1,uint8,,,,
 CVehicleModelInfo::CVehicleStructure,m_nMaskComponentsDamagable,mask_components_damagable,0x310,4,uint32,,,,
+CVehiclePool,,VehiclePool,0x0,20,class,,,"CPool<CVehicle,CHeli>",source/game_sa/Pools/VehiclePool.h:6
 CVehiclePotentialCollisionScanner,,VehiclePotentialCollisionScanner,0x0,12,class,,,,source/game_sa/Events/EventScanner.h:36
 CVehiclePotentialCollisionScanner,m_timer,timer,0x0,12,class CTaskTimer,,,,source/game_sa/Events/EventScanner.h:38
 CVehicleSaveStructure,,VehicleSaveStructure,0x0,104,class,,,,source/game_sa/VehicleSaveStructure.h:6
@@ -6893,6 +7283,9 @@ HeapBlockDesc,m_nMemId,mem_id,0x6,2,int16,,,,source/game_sa/Memory/HeapBlockDesc
 HeapBlockDesc,m_pDebugInfo,debug_info,0x8,4,void *,,,,source/game_sa/Memory/HeapBlockDesc.h:48
 HeapBlockDesc,m_upDebugInfo,up_debug_info,0x8,4,const uint8 *,,,,source/game_sa/Memory/HeapBlockDesc.h:49
 HeapBlockDesc,m_PrevBlock,prev_block,0xc,4,HeapBlockDesc *,,,,source/game_sa/Memory/HeapBlockDesc.h:51
+HeapFreeBlockDesc,,HeapFreeBlockDesc,0x0,24,class,,,HeapBlockDesc,source/game_sa/Memory/HeapFreeBlockDesc.h:8
+HeapFreeBlockDesc,m_Next,next,0x10,4,HeapFreeBlockDesc *,,,HeapBlockDesc,source/game_sa/Memory/HeapFreeBlockDesc.h:10
+HeapFreeBlockDesc,m_Prev,prev,0x14,4,HeapFreeBlockDesc *,,,HeapBlockDesc,source/game_sa/Memory/HeapFreeBlockDesc.h:11
 IKChainManager_c,,IkChainManager,0x0,2840,class,,,,source/game_sa/Ragdoll/IKChainManager.h:12
 IKChainManager_c,m_IKChains,ik_chains,0x0,2816,"struct std::array<class IKChain_c, 32>",,32,,source/game_sa/Ragdoll/IKChainManager.h:141
 IKChainManager_c,m_ActiveList,active_list,0xb00,12,class TList_c<class IKChain_c>,,,,source/game_sa/Ragdoll/IKChainManager.h:142
@@ -7843,6 +8236,8 @@ notsa::Route<CVector>,m_Entries,entries,0x4,96,"struct std::array<class CVector,
 "notsa::WEnum<eAreaCodes,short>",m_Value,value,0x0,2,short,,,,
 "notsa::WEnum<eAreaCodes,signedchar>",,,0x0,1,class,,,,
 "notsa::WEnum<eAreaCodes,signedchar>",m_Value,value,0x0,1,signed char,,,,
+"notsa::WEnum<eAutoPilotTempAction,int>",,,0x0,4,class,,,,
+"notsa::WEnum<eAutoPilotTempAction,int>",m_Value,value,0x0,4,int,,,,
 "notsa::WEnum<eBoneTag,int>",,,0x0,4,class,,,,
 "notsa::WEnum<eBoneTag,int>",m_Value,value,0x0,4,int,,,,
 "notsa::WEnum<eBoneTag,short>",,,0x0,2,class,,,,
@@ -7851,10 +8246,14 @@ notsa::Route<CVector>,m_Entries,entries,0x4,96,"struct std::array<class CVector,
 "notsa::WEnum<eCarDrivingStyle,int>",m_Value,value,0x0,4,int,,,,
 "notsa::WEnum<eCheckpointType,unsignedshort>",,,0x0,2,class,,,,
 "notsa::WEnum<eCheckpointType,unsignedshort>",m_Value,value,0x0,2,unsigned short,,,,
+"notsa::WEnum<eDirection,int>",,,0x0,4,class,,,,
+"notsa::WEnum<eDirection,int>",m_Value,value,0x0,4,int,,,,
 "notsa::WEnum<eFacialExpression,short>",,,0x0,2,class,,,,
 "notsa::WEnum<eFacialExpression,short>",m_Value,value,0x0,2,short,,,,
 "notsa::WEnum<eFontStyle,int>",,,0x0,4,class,,,,
 "notsa::WEnum<eFontStyle,int>",m_Value,value,0x0,4,int,,,,
+"notsa::WEnum<eGlobalSpeechContext,int>",,,0x0,4,class,,,,
+"notsa::WEnum<eGlobalSpeechContext,int>",m_Value,value,0x0,4,int,,,,
 "notsa::WEnum<eGlobalSpeechContext,short>",,,0x0,2,class,,,,
 "notsa::WEnum<eGlobalSpeechContext,short>",m_Value,value,0x0,2,short,,,,
 "notsa::WEnum<eIKChainSlot,signedchar>",,,0x0,1,class,,,,
@@ -8504,6 +8903,16 @@ tScriptEffectSystem,,ScriptEffectSystem,0x0,8,class,,,,source/game_sa/Scripts/Th
 tScriptEffectSystem,m_bUsed,used,0x0,1,_Bool,,,,source/game_sa/Scripts/TheScripts.h:97
 tScriptEffectSystem,m_nId,id,0x2,2,int16,,,,source/game_sa/Scripts/TheScripts.h:98
 tScriptEffectSystem,m_pFxSystem,fx_system,0x4,4,FxSystem_c *,,,,source/game_sa/Scripts/TheScripts.h:99
+tScriptForBrains,,ScriptForBrains,0x0,20,class,,,,source/game_sa/ScriptsForBrains.h:14
+tScriptForBrains,m_StreamedScriptIndex,streamed_script_index,0x0,2,int16,,,,source/game_sa/ScriptsForBrains.h:15
+tScriptForBrains,m_TypeOfBrain,type_of_brain,0x2,1,int8,,,,source/game_sa/ScriptsForBrains.h:16
+tScriptForBrains,m_ObjectGroupingId,object_grouping_id,0x3,1,int8,,,,source/game_sa/ScriptsForBrains.h:17
+tScriptForBrains,m_bBrainActive,brain_active,0x4,1,_Bool,,,,source/game_sa/ScriptsForBrains.h:18
+tScriptForBrains,m_ObjectBrainActivationRadius,object_brain_activation_radius,0x8,4,float,,,,source/game_sa/ScriptsForBrains.h:19
+tScriptForBrains,m_PedModelOrPedGeneratorIndex,ped_model_or_ped_generator_index,0xc,2,int16,,,,source/game_sa/ScriptsForBrains.h:22
+tScriptForBrains,m_PercentageChance,percentage_chance,0xe,2,uint16,,,,source/game_sa/ScriptsForBrains.h:23
+tScriptForBrains,m_Pad,pad,0x10,4,uint32,,,,source/game_sa/ScriptsForBrains.h:24
+tScriptForBrains,m_ScriptName,script_name,0xc,8,char[8],,8,,source/game_sa/ScriptsForBrains.h:26
 tScriptParam,,ScriptParam,0x0,4,class,,,,source/game_sa/Scripts/ScriptParam.h:6
 tScriptParam,u8Param,u8_param,0x0,1,uint8,,,,source/game_sa/Scripts/ScriptParam.h:7
 tScriptParam,i8Param,i8_param,0x0,1,int8,,,,source/game_sa/Scripts/ScriptParam.h:8

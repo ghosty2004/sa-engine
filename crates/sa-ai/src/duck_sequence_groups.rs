@@ -200,7 +200,7 @@ impl TaskComplexSequence {
            note = "the original's upper EAX bytes are the last GetTaskType result's (callers test AL)")]
     pub fn contains(self, ty: i32) -> u8 {
         for k in 0..8 {
-            let t = rd::<GPtr<u8>>(self.ptr(), 0x10 + k * 4);
+            let t = GPtr::<u8>::from(self.tasks().at(k as usize).read());
             if !t.is_null() && v_task_type(t) == ty {
                 return 1;
             }

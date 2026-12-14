@@ -97,7 +97,7 @@ fn target(this: GPtr<u8>) -> GPtr<u8> {
 /// The `CWeaponInfo` of the ped's current weapon at its current skill.
 pub(crate) fn current_weapon_info(ped: Ped) -> GPtr<u8> {
     let slot = isize::from(ped.active_weapon_slot().read());
-    let wt = rd::<i32>(ped.ptr(), 0x5A0 + slot * 0x1C);
+    let wt = ped.weapons().at(slot as usize).weapon_type().read();
     get_weapon_info(wt, ped_get_weapon_skill(ped.into()))
 }
 

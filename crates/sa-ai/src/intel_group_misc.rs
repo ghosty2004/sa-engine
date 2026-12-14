@@ -94,7 +94,8 @@ impl PedIntelligence {
 #[hook(addr = 0x6020A0, conv = thiscall, name = "CPedIntelligence::IsInterestingEntity", expect = "8B 54 24 04 33 C0",
        route = "L2", hazards = "none")]
 pub fn intel_is_interesting_entity(this: GPtr<u8>, e: GPtr<u8>) -> u32 {
-    u32::from((0..3).any(|k| rd::<GPtr<u8>>(this, 0x288 + k * 4) == e))
+    let ped_intelligence = PedIntelligence::from(this);
+    u32::from((0..3).any(|k| GPtr::<u8>::from(ped_intelligence.interesting_entities().at(k as usize).read()) == e))
 }
 
 #[hook]
@@ -142,8 +143,9 @@ impl PedIntelligence {
 /// (+0x58C with in-vehicle flag 0x100 of +0x46C) or has an enter-car task (`FindTaskByType` 0x2BD, then 0x2BC) for
 /// it.
 pub fn group_is_anyone_using_car(this: GPtr<u8>, veh: GPtr<u8>) -> u8 {
+    let ped_group = PedGroup::from(this);
     for k in 0..8 {
-        let m = rd::<GPtr<u8>>(this, 0xC + k * 4);
+        let m = GPtr::<u8>::from(ped_group.group_membership().members().at(k as usize).read());
         if m.is_null() {
             continue;
         }

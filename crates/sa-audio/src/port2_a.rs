@@ -2398,7 +2398,7 @@ impl AeRadioTrackManager {
             }
         }
         for i in 0..5isize {
-            wr::<i32>(self.into(), 0x88 + i * 4, -1);
+            self.requested_settings().track_queue().at(i as usize).write(-1);
             wr::<u8>(self.into(), 0xB4 + i, 6);
             wr::<u8>(self.into(), 0xBB + i, 0xFF);
         }
@@ -4021,7 +4021,7 @@ impl AeRadioTrackManager {
         self.display_station_name().write(false);
         let fav = stats_get_full_favorite_radio_station_list();
         for i in 0..14isize {
-            wr::<u32>(self.into(), 0x18 + i * 4, rd::<u32>(fav, i * 4));
+            self.listen_times().at(i as usize).write((rd::<u32>(fav, i * 4)) as i32);
         }
         let fill = |base: usize, n: usize| {
             for j in 0..n {
@@ -4052,7 +4052,7 @@ impl AeRadioTrackManager {
         self.requested_settings().track_flags().write(2);
         for i in 0..5isize {
             wr::<u8>(self.into(), 0xBB + i, 0xFF);
-            wr::<i32>(self.into(), 0x88 + 4 * i, -1);
+            self.requested_settings().track_queue().at(i as usize).write(-1);
             wr::<u8>(self.into(), 0xB4 + i, 6);
         }
         self.requested_settings().curr_track_id().write(-1);
@@ -4075,7 +4075,7 @@ impl AeRadioTrackManager {
         self.radio_auto_select().write(true);
         self.bass_enhance().write(true);
         for i in 0..15isize {
-            wr::<u32>(self.into(), 0xC4 + i * 4, rd::<u32>(self.into(), 0x88 + i * 4));
+            self.active_settings().track_queue().at(i as usize).write((self.requested_settings().track_queue().at(i as usize).read() as u32) as i32);
         }
         self.saved_radio_station_id().write(-1);
         self.radio_station_menu_request().write(-1);
@@ -4133,7 +4133,7 @@ impl AeRadioTrackManager {
         }
         let copy_settings = || {
             for i in 0..15isize {
-                wr::<u32>(self.into(), 0xC4 + i * 4, rd::<u32>(self.into(), 0x88 + i * 4));
+                self.active_settings().track_queue().at(i as usize).write((self.requested_settings().track_queue().at(i as usize).read() as u32) as i32);
             }
         };
         if self.initialised().read() && (self.mode().read() as u32) == 7 {
@@ -4435,7 +4435,7 @@ impl AeMp3BankLoader {
             return;
         }
         for i in 0..50isize {
-            if i32::from(rd::<i16>(self.into(), 0x3C + i * 32)) == b && rd::<i16>(self.into(), 0x3E + i * 32) == s {
+            if i32::from(self.requests().at(i as usize).bank().read() as i16) == b && self.requests().at(i as usize).slot().read() as i16 == s {
                 return;
             }
         }
@@ -4758,9 +4758,9 @@ impl AeAudioHardware {
     pub fn constructor(self) -> u32 {
         stream_thread_ctor(self.stream_thread().into());
         for i in 0..64isize {
-            wr::<u16>(self.into(), 0x90 + i * 2, 0);
-            wr::<u32>(self.into(), 0x110 + i * 4, 0xC47A_0000);
-            wr::<u16>(self.into(), 6 + i * 2, 0);
+            self.num_channels_in_slot().at(i as usize).write(0);
+            self.channel_volumes().at(i as usize).write(-1000.0);
+            self.channel_flags().at(i as usize).write(0);
         }
         for i in 0..300isize {
             wr::<u16>(self.into(), 0x430 + i * 2, 0xFFFF);

@@ -25,7 +25,6 @@ use crate::views::{CoverPoint, EventPlayerCommandToGroup, PedGroupMembership, Pe
 use sa_core::view::View;
 use crate::views::{TaskComplexLeaveCarAsPassengerWait, TaskComplexUseScriptedBrain};
 use sa_world::views::Ped;
-use sa_world::views::Vehicle;
 use sa_core::pools::TASK_ALLOCATOR_POOL;
 orig! {
     /// `CPedList::FillUpHoles` (0x699E20)
@@ -152,9 +151,9 @@ pub fn ped_list_remove_peds_that_dont_listen_to_player(this: GPtr<u8>) -> u32 {
     let ped_list = PedList::from(this);
     let n = ped_list.count().read() as i32;
     for i in 0..n.max(0) as isize {
-        let ped = rd::<GPtr<u8>>(this, 4 + 4 * i);
+        let ped = GPtr::<u8>::from(ped_list.peds().at(i as usize).read());
         if rd::<u8>(ped, 0x474) & 0x20 != 0 {
-            wr::<u32>(this, 4 + 4 * i, 0);
+            ped_list.peds().at(i as usize).clear();
             ped_list.count().write(((ped_list.count().read() as i32).wrapping_sub(1)) as u32);
         }
     }
@@ -170,14 +169,14 @@ pub fn ped_list_remove_peds_attacking_ped_type(this: GPtr<u8>, ty: u32) -> u32 {
     let ped_list = PedList::from(this);
     let n = ped_list.count().read() as i32;
     for i in 0..n.max(0) as isize {
-        let ped = rd::<GPtr<u8>>(this, 4 + 4 * i);
+        let ped = GPtr::<u8>::from(ped_list.peds().at(i as usize).read());
         let t = intel_find_task_by_type(rd::<GPtr<u8>>(ped, 0x47C), 1000);
         let keep = !t.is_null() && {
             let tgt = rd::<GPtr<u8>>(t, 0x10);
             !tgt.is_null() && rd::<u32>(tgt, 0x598) == ty
         };
         if !keep {
-            wr::<u32>(this, 4 + 4 * i, 0);
+            ped_list.peds().at(i as usize).clear();
             ped_list.count().write(((ped_list.count().read() as i32).wrapping_sub(1)) as u32);
         }
     }
@@ -376,10 +375,10 @@ impl TaskComplexLeaveCarAsPassengerWait {
     #[hook(addr = 0x63B500, conv = thiscall, name = "CTaskComplexLeaveCarAsPassengerWait::GetNextPassengerToLeave", expect = "56 57 8B 79 0C",
            route = "L2", hazards = "none")]
     pub fn get_next_passenger_to_leave(self) -> u32 {
-        let v = self.veh().get().ptr();
-        let n = i32::from(Vehicle::from(v).max_passengers().read());
+        let v = self.veh().get();
+        let n = i32::from(v.max_passengers().read());
         for i in 0..n.max(0) as isize {
-            let p = rd::<u32>(v, 0x464 + 4 * i);
+            let p = v.passengers().at(i as usize).bits().read();
             if p != 0 {
                 return p;
             }

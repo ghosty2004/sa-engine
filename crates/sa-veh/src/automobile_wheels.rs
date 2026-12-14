@@ -154,7 +154,7 @@ fn wheel(
             .to_f32();
         let h = automobile.handling_data().get();
         let k = c(F1)
-            .fsub_m(rd::<f32>(this, 0x7D4 + 4 * ii))
+            .fsub_m(automobile.wheels_suspension_compression().at(ii as usize).read())
             .fmul_m(FOUR.get())
             .fmul_m(h.suspension_force_level().read())
             .fmul_m(bias)
@@ -170,7 +170,7 @@ fn wheel(
         }
     }
     // V34: the wheel state ProcessWheel updates
-    let mut state = rd::<i32>(this, 0x968 + 4 * ii);
+    let mut state = automobile.wheel_states().at(ii as usize).read();
     let burst = get_wheel_status(this.byte_add(0x5A0), i as u32) == 1;
     let adhesion = if burst {
         x(adh)
@@ -201,7 +201,7 @@ fn wheel(
     } else {
         state
     };
-    wr::<i32>(this, 0x968 + 4 * ii, st);
+    automobile.wheel_states().at(ii as usize).write(st);
 }
 
 fn air_spin(this: GPtr<u8>, i: i32, drive: bool, accel: f32) {

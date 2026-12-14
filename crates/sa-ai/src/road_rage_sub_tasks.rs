@@ -26,6 +26,7 @@ use crate::globals::SEEK_B;
 use crate::globals::SEEK_C;
 use crate::globals::HEADING_A;
 use crate::globals::HEADING_B;
+use crate::views::TaskComplexRoadRage;
 
 /// `CModelInfo::ms_modelInfoPtrs` (0xA9B0C8)
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
@@ -41,11 +42,12 @@ const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
        expect = "53 8B D9 8B 43 0C 85 C0",
        route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai")]
 pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
-    let target = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_road_rage = TaskComplexRoadRage::from(this);
+    let target = GPtr::<u8>::from(task_complex_road_rage.rage_with().read());
     if target.is_null() {
         return target;
     }
-    if ped.vehicle().bits().read() == 0 || ped.ped_flags().read().bits() & 0x100 == 0 || rd::<u32>(target, 0x598) == 6 {
+    if ped.vehicle().bits().read() == 0 || ped.ped_flags().read().bits() & 0x100 == 0 || Ped::from(target).ped_type().read() as u32 == 6 {
         return GPtr::NULL;
     }
     let ty = ped.ped_type().read();
@@ -65,8 +67,8 @@ pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         ped_set_current_weapon(ped.into(), w as i32);
     }
     interesting_events_add(GPtr::from_addr(0xC0_B058), 0x12, ped.into());
-    let t = rd::<GPtr<u8>>(this, 0xC);
-    let sub = if rd::<u32>(t, 0x46C) & 0x100 != 0 { 0x2C0 } else { 0x3E8 };
+    let t = task_complex_road_rage.rage_with().get();
+    let sub = if t.ped_flags().read().bits() & 0x100 != 0 { 0x2C0 } else { 0x3E8 };
     road_rage_create_sub_task_c(this, sub, ped.into())
 }
 
@@ -83,7 +85,8 @@ pub fn road_rage_create_first_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
        route = "L2", hazards = "heap-writes", recs = "grove-walk,car-ai",
        note = "the 0x38B case keeps the bound radius in the ped argument slot")]
 pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> {
-    let target = rd::<GPtr<u8>>(this, 0xC);
+    let task_complex_road_rage = TaskComplexRoadRage::from(this);
+    let target = GPtr::<u8>::from(task_complex_road_rage.rage_with().read());
     if target.is_null() {
         return GPtr::NULL;
     }
@@ -117,7 +120,7 @@ pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> 
             leave_car_ctor(t, ped.vehicle().read().into(), 0, 0, 1, 0)
         }
         0x38B => {
-            let v = rd::<GPtr<u8>>(target, 0x58C);
+            let v = GPtr::<u8>::from(Ped::from(target).vehicle().read());
             if v.is_null() {
                 return kill(this);
             }
@@ -130,25 +133,25 @@ pub fn road_rage_create_sub_task(this: GPtr<u8>, ty: i32, ped: Ped) -> GPtr<u8> 
             let r = x(radius).fadd_m(1.0).to_f32();
             let c30 = SEEK_B.get();
             let c34 = SEEK_C.get();
-            seek_entity_standard_ctor(t, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x58C), 0x4E20, 0x3E8, r, c30, c34, 1, 1)
+            seek_entity_standard_ctor(t, GPtr::<u8>::from(task_complex_road_rage.rage_with().get().vehicle().read()), 0x4E20, 0x3E8, r, c30, c34, 1, 1)
         }
         0x398 => {
             let t = task_new_c(0x28);
             if t.is_null() {
                 return GPtr::NULL;
             }
-            turn_to_face_entity_ctor(t, rd::<GPtr<u8>>(this, 0xC), HEADING_A.get(), HEADING_B.get())
+            turn_to_face_entity_ctor(t, GPtr::<u8>::from(task_complex_road_rage.rage_with().read()), HEADING_A.get(), HEADING_B.get())
         }
         0x3E8 => kill(this),
         0x3EB => {
-            if rd::<u32>(target, 0x58C) == 0 {
+            if Ped::from(target).vehicle().bits().read() == 0 {
                 return kill(this);
             }
             let t = task_new_c(0x20);
             if t.is_null() {
                 return GPtr::NULL;
             }
-            destroy_car_ctor(t, rd::<GPtr<u8>>(rd::<GPtr<u8>>(this, 0xC), 0x58C), 0, 0, 0)
+            destroy_car_ctor(t, GPtr::<u8>::from(task_complex_road_rage.rage_with().get().vehicle().read()), 0, 0, 0)
         }
         _ => GPtr::NULL,
     }

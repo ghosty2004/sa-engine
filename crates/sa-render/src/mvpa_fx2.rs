@@ -39,7 +39,7 @@ impl FxManager {
         self.current_matrix().write(0);
         for i in 0..8isize {
             let m = rw_matrix_create();
-            wr::<GPtr<u8>>(self.into(), 0x8C + i * 4, m);
+            self.matrices().at(i as usize).set_raw(m);
         }
         let p = fx_emitter_prt_new_array(0xEA64);
         let arr = if p.is_null() {

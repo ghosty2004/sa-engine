@@ -222,7 +222,7 @@ impl Plane {
                 if rd::<u32>(self.ptr(), 0x648 + comp as isize * 4) == 0 || st <= 0 {
                     continue;
                 }
-                let pi = (0..4).find(|&i| i32::from(rd::<i16>(self.ptr(), 0x6AC + i * 0x20)) == comp as i32).map_or(-1, |i| i as i32);
+                let pi = (0..4isize).find(|&i| i32::from(self.panels().at(i as usize).frame_id().read() as i16) == comp as i32).map_or(-1, |i| i as i32);
                 let smoke: X87 = match comp {
                     12..=15 => {
                         if gt(x(self.acceleration_break_status().read()), x(ZERO.get())) {
@@ -513,7 +513,7 @@ impl Plane {
             }
             self.field_9_c8().write(f32_of(v));
         }
-        let node = |i: isize| rd::<GPtr<u8>>(self.ptr(), 0x648 + i * 4);
+        let node = |i: isize| GPtr::<u8>::from(self.car_nodes().at(i as usize).read());
         let mut s = Surf { mi, mat, q: buf(&mut q_b), axis: [0.0; 3] };
         // E: control surfaces
         if rd::<u8>(self.ptr(), 0x36) & 0xF8 <= 0x18 {
@@ -697,10 +697,10 @@ fn hydra(this: GPtr<u8>) {
     };
     if !plane.vehicle_flags().byte_intersects(VehicleFlags::ENGINE_ON) {
         for j in 0..4isize {
-            let f = rd::<GPtr<u8>>(this, 0x9E8 + j * 4);
+            let f = plane.jettrus_particles().at(j as usize).read();
             if !f.is_null() {
                 fx_kill(f);
-                wr::<u32>(this, 0x9E8 + j * 4, 0);
+                plane.jettrus_particles().at(j as usize).clear();
             }
         }
         kill_dust();
@@ -721,16 +721,16 @@ fn hydra(this: GPtr<u8>) {
             continue;
         }
         let parent = rd::<u32>(rw, 4).wrapping_add(0x10);
-        if parent == 0 || rd::<u32>(this, 0x9E8 + j * 4) != 0 {
+        if parent == 0 || plane.jettrus_particles().at(j as usize).bits().read() != 0 {
             continue;
         }
         v = [0.0; 3];
         let f = create_fx_system(GPtr::from_addr(0xA9_AE80), GPtr::from_addr(0x87_1A64), vp(&mut v), GPtr::from_addr(parent as usize), 0);
-        wr::<GPtr<u8>>(this, 0x9E8 + j * 4, f);
+        plane.jettrus_particles().at(j as usize).write(f);
         if !f.is_null() {
             fx_play(f);
-            fx_set_local_particles(rd::<GPtr<u8>>(this, 0x9E8 + j * 4), 1);
-            fx_copy_parent_matrix(rd::<GPtr<u8>>(this, 0x9E8 + j * 4));
+            fx_set_local_particles(plane.jettrus_particles().at(j as usize).read(), 1);
+            fx_copy_parent_matrix(plane.jettrus_particles().at(j as usize).read());
         }
     }
     let offs: [[u32; 3]; 4] = [
@@ -770,7 +770,7 @@ fn vortex(this: GPtr<u8>, mi: GPtr<u8>, mat: GPtr<u8>, n23: GPtr<u8>) {
     let kk = pow(x(gf(0x8D_3410)), ts());
     let one_k = f32_of(x(ONE.get()).fsub(kk));
     let ease = |o: isize, v: X87| wr::<f32>(mat, o, f32_of(x(rd::<f32>(mat, o)).fmul(kk).fadd(x(one_k).fmul(v))));
-    let w = |i: isize| rd::<f32>(this, 0x838 + i * 4);
+    let w = |i: isize| plane.wheel_position().at(i as usize).read();
     let lines = rd::<GPtr<u8>>(cd, 0x10);
     let a = x(w(2)).fsub_m(w(3)).fadd(x(w(0)).fsub_m(w(1))).fmul_m(0.5).fdiv(x(rd::<f32>(lines, 4)).fsub_m(rd::<f32>(lines, 0x24)));
     ease(0x18, clamp_x87(a, gf(0x8D_340C)));

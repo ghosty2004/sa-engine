@@ -71,20 +71,22 @@ fn streaming_channel(this: GPtr<u8>) -> GPtr<u8> {
 
 /// The channel index `slot + idx` when `slot >= 0` and `idx < channels[slot]` (u16 compare), else None.
 fn channel_index(this: GPtr<u8>, slot: u32, idx: u32) -> Option<isize> {
+    let ae_audio_hardware = AeAudioHardware::from(this);
     let s = slot as u16 as i16;
     if s < 0 {
         return None;
     }
     let s = s as isize;
     let i = idx as u16;
-    if i >= rd::<u16>(this, 0x90 + s * 2) {
+    if i >= ae_audio_hardware.num_channels_in_slot().at(s as usize).read() {
         return None;
     }
     Some(i as isize + s)
 }
 
 fn channel(this: GPtr<u8>, ch: isize) -> GPtr<u8> {
-    rd::<GPtr<u8>>(this, 0xE64 + ch * 4)
+    let ae_audio_hardware = AeAudioHardware::from(this);
+    GPtr::<u8>::from(ae_audio_hardware.channels().at(ch as usize).read())
 }
 
 /// `fld dword` / `fstp dword` of a float word (a signalling NaN comes out quiet, as on the x87).
@@ -162,7 +164,7 @@ impl AeAudioHardware {
     #[hook(addr = 0x4D8960, conv = thiscall, name = "CAEAudioHardware::SetChannelFrequencyScalingFactor", expect = "66 8B 44 24 04", this = "CAEAudioHardware")]
     pub fn set_channel_frequency_scaling_factor(self, slot: u32, idx: u32, factor: u32) {
         if let Some(ch) = channel_index(self.into(), slot, idx) {
-            wr::<f32>(self.into(), 0x310 + ch * 4, fld_fstp(factor));
+            self.channels_frq_scaling_factor().at(ch as usize).write(fld_fstp(factor));
         }
     }
 
@@ -313,7 +315,7 @@ impl AeAudioHardware {
     #[hook(addr = 0x4D9500, conv = thiscall, name = "CAEAudioHardware::SetChannelFlags", expect = "66 8B 44 24 04", this = "CAEAudioHardware")]
     pub fn set_channel_flags(self, slot: u32, idx: u32, flags: u32) {
         if let Some(ch) = channel_index(self.into(), slot, idx) {
-            wr::<u16>(self.into(), 6 + ch * 2, flags as u16);
+            self.channel_flags().at(ch as usize).write(flags as u16);
         }
     }
 

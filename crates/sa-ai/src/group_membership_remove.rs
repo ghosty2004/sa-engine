@@ -6,7 +6,6 @@ use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
 use sa_core::hook;
 
-use crate::common::*;
 
 use crate::bindings::membership_remove_member as remove_member_by_idx;
 use crate::views::PedGroupMembership;
@@ -20,7 +19,7 @@ impl PedGroupMembership {
     #[hook(addr = 0x5FB210, conv = thiscall, name = "CPedGroupMembership::RemoveMember-ByPed", expect = "56 8B 74 24 08 33 C0",
            route = "L2", hazards = "heap-writes", recs = "grove-walk")]
     pub fn remove_member(self, ped: GPtr<u8>) {
-        if let Some(i) = (0..8).find(|&i| rd::<GPtr<u8>>(self.ptr(), 4 + 4 * i) == ped) {
+        if let Some(i) = (0..8isize).find(|&i| GPtr::<u8>::from(self.members().at(i as usize).read()) == ped) {
             remove_member_by_idx(self.ptr(), i as i32);
         }
     }

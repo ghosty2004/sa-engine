@@ -40,6 +40,7 @@ use sa_core::mvpb_app::INTERESTING_EVENTS;
 use sa_core::rdata::ONE_SIXTIETH;
 use crate::be_hit::CAR_PUSH_BACK;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use crate::views::TaskSimpleSay;
 orig! {
     /// `CTask::Clone` (vtable +4)
     fn v_clone(t: GPtr<u8>) -> GPtr<u8> = thiscall vslot 0x4 => unported;
@@ -162,21 +163,22 @@ impl TaskSimpleRunAnim {
 #[hook(addr = 0x48E440, conv = thiscall, name = "CTaskSimpleSay::ProcessPed", expect = "56 8B F1 8A 46 18",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn say_process_ped(this: GPtr<u8>, ped: Ped) -> u8 {
-    if rd::<u8>(this, 0x18) == 0 {
-        let iv = rd::<u32>(this, 0xC);
-        wr::<u32>(this, 0x10, g::<u32>(TIME_MS).read());
-        wr::<u32>(this, 0x14, iv);
-        wr::<u8>(this, 0x18, 1);
+    let task_simple_say = TaskSimpleSay::from(this);
+    if task_simple_say.timer().started().read_raw() == 0 {
+        let iv = task_simple_say.duration().read() as u32;
+        task_simple_say.timer().start_time().write(g::<u32>(TIME_MS).read());
+        task_simple_say.timer().interval().write(iv as i32);
+        task_simple_say.timer().started().write_raw(1);
     }
     ped_say(ped.into(), rd::<u16>(this, 8) as u32, 0, f32::from_bits(0x3F80_0000), 0, 0, 0);
-    if rd::<u8>(this, 0x18) == 0 {
+    if task_simple_say.timer().started().read_raw() == 0 {
         return 0;
     }
-    if rd::<u8>(this, 0x19) != 0 {
-        wr::<u32>(this, 0x10, g::<u32>(TIME_MS).read());
-        wr::<u8>(this, 0x19, 0);
+    if task_simple_say.timer().stopped().read_raw() != 0 {
+        task_simple_say.timer().start_time().write(g::<u32>(TIME_MS).read());
+        task_simple_say.timer().stopped().write_raw(0);
     }
-    let end = rd::<u32>(this, 0x14).wrapping_add(rd::<u32>(this, 0x10));
+    let end = (task_simple_say.timer().interval().read() as u32).wrapping_add(task_simple_say.timer().start_time().read());
     (g::<u32>(TIME_MS).read() >= end) as u8
 }
 

@@ -359,8 +359,8 @@ impl AeWaterCannonAudioEntity {
             return;
         }
         for i in 0..4isize {
-            if rd::<u32>(self.into(), 0x90 + i * 4) == sound {
-                wr::<u32>(self.into(), 0x90 + i * 4, 0);
+            if self.sounds().at(i as usize).bits().read() == sound {
+                self.sounds().at(i as usize).clear();
             }
         }
     }

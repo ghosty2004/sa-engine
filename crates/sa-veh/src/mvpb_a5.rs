@@ -366,7 +366,7 @@ impl Automobile {
                 let c = f32::from_bits(0x3E19_999A);
                 p[0] = if !x(p[0]).fcom(x(0.0)).test_any(0x41) { f32_of(x(p[0]).fadd_m(c)) } else { f32_of(x(p[0]).fsub_m(c)) };
             }
-            wr::<f32>(self.ptr(), 0x838 + 4 * i, p[2]);
+            self.wheel_position().at(i as usize).write(p[2]);
             p[2] = f32_of(x(p[2]).fadd_m(rd::<f32>(hd(), 0xB8)));
             let l = lines().byte_add(i * 0x20);
             wr::<f32>(l, 0, p[0]);
@@ -381,9 +381,9 @@ impl Automobile {
             wr::<f32>(e, 4, p[1]);
             wr::<f32>(e, 8, p[2]);
             let h = hd();
-            wr::<f32>(self.ptr(), 0x878 + 4 * i, f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
+            self.suspension_spring_length().at(i as usize).write(f32_of(x(rd::<f32>(h, 0xB8)).fsub_m(rd::<f32>(h, 0xBC))));
             let l = lines().byte_add(i * 0x20);
-            wr::<f32>(self.ptr(), 0x888 + 4 * i, f32_of(x(rd::<f32>(l, 8)).fsub_m(rd::<f32>(l, 0x18))));
+            self.suspension_line_length().at(i as usize).write(f32_of(x(rd::<f32>(l, 8)).fsub_m(rd::<f32>(l, 0x18))));
         }
         if get_vehicle_appearance(self.into()) != 5 {
             get_vehicle_appearance(self.into());
@@ -400,7 +400,7 @@ impl Automobile {
         self.rear_height_above_road().write(f32_of(rear));
         for i in 0..4isize {
             let size = rd::<f32>(mi, if i == 0 || i == 2 { 0x40 } else { 0x44 });
-            wr::<f32>(self.ptr(), 0x838 + 4 * i, f32_of(x(size).fmul_m(HALF.get()).fsub_m(self.front_height_above_road().read())));
+            self.wheel_position().at(i as usize).write(f32_of(x(size).fmul_m(HALF.get()).fsub_m(self.front_height_above_road().read())));
         }
         let l0 = lines();
         if !x(rd::<f32>(l0, 0x18)).fcom(x(ColModel::from(cm).bound_box().min().z().read())).test_parity(0x05) {

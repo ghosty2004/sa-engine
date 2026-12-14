@@ -21,6 +21,7 @@ use crate::climb_scan::CLIMB_COL_MODEL;
 use crate::climb_scan::STAND_UP_COL_MODEL;
 use crate::climb_scan::VAULT_COL_MODEL;
 use crate::climb_scan::FIND_EDGE_COL_MODEL;
+use crate::views::PedStepAttractor;
 
 sa_core::globals! {
     list GLOBALS;
@@ -645,9 +646,10 @@ pub fn decision_maker_types_get_instance_4684f0() -> GPtr<u8> {
 /// `(a0, a1, a2, 1)` and the seven dwords at 0x86C510..0x86C528, then `vtbl = 0x86C62C`.
 #[hook(addr = 0x5EEBD0, conv = thiscall, name = "CPedStepAttractor::CPedStepAttractor", expect = "A1 28 C5 86 00")]
 pub fn ped_step_attractor_ctor_5eebd0(this: GPtr<u8>, a0: u32, a1: u32, a2: u32) -> GPtr<u8> {
+    let ped_step_attractor = PedStepAttractor::from(this);
     let c = |i: usize| g::<u32>(0x86C510 + 4 * i).read();
     PedAttractor::from(this).constructor(a0, a1, a2, 1, c(0), c(1), c(2), c(3), c(4), c(5), c(6));
-    wr::<u32>(this, 0, 0x86C62C);
+    ped_step_attractor.vtable().write(0x86C62C);
     this
 }
 
@@ -1319,8 +1321,8 @@ pub fn interesting_events_ctor_6023a0(this: GPtr<u8>) -> GPtr<u8> {
         }
     }
     for i in 0..0x1D {
-        wr::<u32>(this, 0xB8 + 4 * i, 0);
-        wr::<u16>(this, 0x7E + 2 * i, 0x7D0);
+        interesting_events.ends_of_time().at(i as usize).write(0);
+        interesting_events.delays().at(i as usize).write(0x7D0);
         wr::<u8>(this, 0x60 + i, 5);
     }
     let bytes: [(&[isize], u8); 9] = [
