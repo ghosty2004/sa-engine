@@ -9864,3 +9864,67 @@ FUN_00746480@arg0:4:W
 # The l2 kind still stops with it (cheat-vehicles, 2026-12-14): the vehicles and peds the original creates on the
 # heap are not undone either; the hook stays on the split kind.
 0x45F380@arg0:0xC:RW
+# Its split run (cheat-vehicles, 200 cases PASS) writes the same model-info reference counts, pools, world lists
+# and audio state on both sides (the vehicles and peds a replay frame creates): the whole .data/.bss.
+0x45F380@0x8A4000:0x3FA000:D
+# Statics the second coverage batch's hooks write through an index or a callee, absent from
+# catalog/rwsets.csv (split runs on missions-2 / side-jobs: the same bytes written by both runs, undeclared).
+# Script checkpoints: CTheScripts::ScriptCheckpointArray (0xA44070, 20 x 8) and
+# CCheckpoints::m_aCheckPtArray (0xC7F158, 32 x 0x38).
+0x4935A0@0xA44070:0xA0:RW
+0x4935A0@0xC7F158:0x700:RW
+0x4936C0@0xA44070:0xA0:RW
+0x4936C0@0xC7F158:0x700:RW
+0x722C40@0xC7F158:0x700:RW
+0x722FC0@0xC7F158:0x700:RW
+# CCheckpoint::Render places its marker set: C3dMarkers::m_aMarkerArray (0xC7DD58, 32 x 0xA0).
+0x725C00@0xC7DD58:0x1400:RW
+# COnscreenTimer::AddCounter: the on-screen timer object CUserDisplay::OnscnTimer (0xBA1788).
+0x44CDA0@0xBA1788:0x154:RW
+# LocateCharCarCommand collects its parameters into ScriptParams (0xA43C78).
+0x487420@0xA43C78:0x80:RW
+# CRopes::aRopes (0xB768B8, 8 x 0x328).
+0x5561B0@0xB768B8:0x1940:RW
+# Fx_c::AddWheelGrass: g_fxMan (0xA9AE80, FxManager_c 0xBC), the particle system's memory pool.
+0x49FF20@0xA9AE80:0xBC:RW
+# RequestVehicleUpgrade requests models: CStreaming::ms_aInfoForModel and its list sentinels.
+0x408C70@0x8E4CC0:0x807F0:RW
+# Model and anim-block reference counts: ms_weaponModelInfoStore (0xB1E158), ms_clumpModelInfoStore
+# (0xB1E958), CAnimManager::ms_aAnimBlocks (0xB5D4A0, 180 x 0x20).
+0x6348F0@0xB1E158:0x7FC:RW
+0x634930@0xB1E158:0x7FC:RW
+0x634D60@0xB1E158:0x7FC:RW
+0x403F00@0xB1E958:0xCF4:RW
+0x68B100@0xB5D4A0:0x1680:RW
+# The mobile-phone task reads and writes the player's pad and CWorld::Players (0xB73458, 2 x 0x134;
+# 0xB7CD98, 2 x 0x190).
+0x634C10@0xB7CD98:0x320:RW
+0x634D60@0xB7CD98:0x320:RW
+0x634D60@0xB73458:0x268:RW
+# CReferences (aRefs 0xB9B9A8, 3000 x 8; free head 0xBA1768): the event / task constructors, clones and
+# destructors register and release their entity references.
+0x4B17F0@0xB9B9A8:0x5DC0:RW
+0x4B17F0@0xBA1768:4:RW
+0x4B78B0@0xB9B9A8:0x5DC0:RW
+0x4B78B0@0xBA1768:4:RW
+0x643E10@0xB9B9A8:0x5DC0:RW
+0x643E10@0xBA1768:4:RW
+0x65DC70@0xB9B9A8:0x5DC0:RW
+0x65DC70@0xBA1768:4:RW
+0x65DDF0@0xB9B9A8:0x5DC0:RW
+0x65DDF0@0xBA1768:4:RW
+0x661230@0xB9B9A8:0x5DC0:RW
+0x661230@0xBA1768:4:RW
+0x6613A0@0xB9B9A8:0x5DC0:RW
+0x6613A0@0xBA1768:4:RW
+0x6DF3D0@0xB9B9A8:0x5DC0:RW
+0x6DF3D0@0xBA1768:4:RW
+# CPtrNodeDoubleLink::AddToList (0x5329A0, the list is arg0) and CPtrListDoubleLink::DeleteItem (this):
+# the list head (CWorld::ms_listMovingEntityPtrs in the recordings).
+0x5329A0@arg0:4:RW
+0x5336B0@ecx:4:RW
+# CVehicle::GetSpecialColModel copies the model's collision into CVehicle::m_aSpecialColModel (0xC1CC78, 4 x 0x30).
+0x6DF3D0@0xC1CC78:0xC0:RW
+# CCam::Process_DW_HeliChaseCam: the settings block 0xB6FEC0, the hand shaker 0xB6ECA0, the sphere test and
+# line-of-sight scratch (0x9659B0..0x9689D0) and TheCamera: the whole .data/.bss, as for the other DW cams.
+0x51A740@0x8A4000:0x3FA000:D
