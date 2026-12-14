@@ -97,9 +97,8 @@ fn settle_speed(ped: Ped, anim: GPtr<u8>) {
 /// sub-task abortable, the offset becomes `(dx, dy, 0)` and a stand-still sub-task (0xCB) is returned. Otherwise the
 /// ped's bit is set when its speed was changed, the target's when the target's was, and the sub-task is returned.
 ///
-/// Original bugs kept: the `2 * forward` temporary overlaps the point's z (the original's stack slots), so the moved
-/// point's z becomes `2 fwd.x + 2 fwd.z`; the dot test uses the ped's (not the target's) position; the original keeps
-/// the ped's flag in its own argument slot (not observable).
+/// Original bugs kept: the dot test uses the ped's (not the target's) position; the original keeps the ped's flag in
+/// its own argument slot (not observable).
 #[hook(addr = 0x685170, conv = thiscall, name = "CTaskComplexWalkAlongsidePed::ControlSubTask",
        expect = "83 EC 3C 53 56 8B F1", route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
@@ -138,7 +137,8 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
         let route = GPtr::<u8>::from(TaskManager::from(ped.intelligence().read().byte_add(4)).find_active_task_by_type(0x38A));
         let go_to = GPtr::<u8>::from(TaskManager::from(ped.intelligence().read().byte_add(4)).find_active_task_by_type(0x384));
         if !go_to.is_null() && route.is_null() {
-            // The original's frame: point at +0, the 2D difference at +0xC, the `2 * forward` temporary at +8.
+            // The original's frame: point at +0, the 2D difference at +0xC; the `2 * forward` temporary reuses the
+            // difference's slot (0x6853E8 `lea eax, [esp+0x44]`), which is not read again.
             let mut buf = [0u32; 6];
             let base: GPtr<u8> = GPtr::from_raw(buf.as_mut_ptr()).cast();
             let point = base;
@@ -162,7 +162,7 @@ pub fn walk_alongside_control_sub_task(this: GPtr<u8>, ped: Ped) -> GPtr<u8> {
                     let m2 = X87::from_f64_exact(vector_magnitude_sqr(diff.cast::<u8>()).to_f64()).to_f32();
                     if !ped_walk.is_null() {
                         if !X87::from_f32(m2).fcom(X87::from_f32(kf(K_TWO))).test_parity(5) {
-                            let tmp = base.byte_add(8);
+                            let tmp = diff;
                             vector_scale(tmp, fwd, 2.0);
                             vector_add_assign(point, tmp);
                         }
