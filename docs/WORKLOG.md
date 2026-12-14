@@ -6044,3 +6044,26 @@
   connection after a stall at the spawn and re-entered class selection; the rerun was clean). `feat.cmds`: F4 and
   class selection PASS, but the spawn needs Shift on this host (the mod auto-spawns) and the scoreboard click at
   1280x720 under Wine did not reach the server: not comparable yet.
+
+## 2026-12-14 — MOD-2 M5: 3D text labels and the camera target on the mod host (API 1.23)
+
+- API 1.23: line and sphere tests (`line_of_sight`, `entity_bounds`, `sphere_cast_entity`, `line_hits_sphere`,
+  `sphere_visible`, `camera_source`) in `sa_access::collision`, through the bindings of `CWorld::ProcessLineOfSight`,
+  `CCollision::TestLineSphere` / `SphereCastVsEntity` and `RwCameraFrustumTestSphere` (now in sa-core, the ports as
+  twins); the SDK's `collision` module; docs/mods/api.md level 23. `SET_CHAR_AMMO` back in opcode order in the
+  script command list (sa-mod-api's level-three test).
+- samp-rs: `labels.rs` (the labels' store and placement, shared: the DLL's game-memory side and the hosted client's
+  adapter side), `picking.rs` (samp's bounding-sphere test and object pick over a `CollisionWorld` trait: the former
+  `objects/pick.rs` bodies became the DLL backend), `camtarget::targets` (the search, once for both hosts);
+  `hosted/targets.rs` serves RPC 170 / 168. The samp mod (api 1.23) implements `line_of_sight`, `sphere_visible`,
+  the new world-trait tests and the camera's source.
+- Tools: sampcov.pwn `loslabel`, `vlabel`, `plabel`, `labeldel`, `camtarget`, `camtargets`;
+  `tools/e2e/samp/targets.cmds`; `samp-rs-ab.sh` presses Shift while an expect waits for a spawn.
+- Verified: mod host `targets.cmds` 12/12 (labels 4/4 kept, deleted; RPC 168 for a vehicle, an NPC, an actor and
+  an object); DLL host (Wine, lane 1, this branch's samp_client.dll, which now runs the shared search) the same
+  RPC 168 sequence and the same server answers (open.mp answers INVALID_PLAYER_ID for an NPC target on both);
+  DLL host `feat.cmds` 3/3 (class, spawn by Shift, the scoreboard's double click); samp-client tests 224 + labels
+  test, clippy host and i686-pc-windows-gnu clean; verify-all a147-m5c IDENTICAL 13/13 (lanes 1, 2); writer gate
+  0 failures (base b4bc5971).
+- Left for M5: RPC 119 (the waypoint and the menu's map page are not on the mod API), RPC 112, the car-jacked text,
+  the mod shop, audio streams, object editing / selection (the pick is ready), ClientCheck's memory checksums.

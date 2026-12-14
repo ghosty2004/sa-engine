@@ -110,8 +110,9 @@ the walk seen by the server, with `BOT=1` samp-bot streamed in and removed) and 
 | parity (`SCENARIO=parity`, `FRAMES=7000`) | PASS | - | PASS |
 | keys (`SCENARIO=keys`) | PASS | - | PASS |
 | objects, remote-sync, adapter, deathmenu, trains (`npc_trains`), enex, floor, samp-models (`CMDS=`, `FRAMES=7000`) | PASS 4/4 each | - | PASS each (2026-12-13) |
-| samp-rs's feature scenarios as command lists with `expect|` checks (`CMDS=tools/e2e/samp/feat.cmds`: FEAT-A's F4 and the scoreboard's double click, 2026-12-14) | PASS 9/9 | - | (samp-rs `feata.sh`) |
+| samp-rs's feature scenarios as command lists with `expect|` checks (`CMDS=tools/e2e/samp/feat.cmds`: FEAT-A's F4 and the scoreboard's double click, 2026-12-14) | PASS 9/9 | - | PASS 3/3 (server checks, 2026-12-14) |
 | the local player's behaviour RPCs (`CMDS=tools/e2e/samp/behaviour.cmds`: wanted stars, ammo, drunk level, world bounds, spectating, camera on an object, death message, ClientCheck's clock, 2026-12-14) | PASS 17/17 | - | (samp-rs `m8b.sh`) |
+| 3D text labels and the camera target (`SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/targets.cmds`: labels at a point, with the line-of-sight test, on a vehicle and on a player; RPC 168 for a vehicle, an NPC, an actor and an object, 2026-12-14) | PASS 12/12 | - | PASS 4/4 (server checks; the same RPC 168 sequence) |
 
 Fixed on the way: the browser's fuel meter charged every loop iteration for all operators up to the next loop
 header, so the samp mod's `sa_init` (the UI font atlas) ran out of fuel in the browser only; it now charges each
