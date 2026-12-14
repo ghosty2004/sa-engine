@@ -1,4 +1,4 @@
-# Mod API reference (API 1.24)
+# Mod API reference (API 1.25)
 
 The interface is defined once, in `crates/sa-mod-api/src/lib.rs` (`for_each_import!`, `for_each_export!`); this page
 explains it. The Rust SDK (`crates/sa-mod`) wraps every function; other languages import the functions from module
@@ -928,5 +928,17 @@ reads (`state = "read"`).
 | `menu_target_blip()` | `state = "read"` | `collision::menu_target_blip()` | `FrontEndMenuManager.m_nTargetBlipIndex`: the handle of the blip the pause map's right click placed, 0 for none |
 | `menu_background_sprite()` | `state = "read"` | `collision::menu_background_sprite()` | the pause menu's background sprite (`CMenuManager::DrawBackground`'s static), 0 on the map and controller-setup screens |
 | `waypoint(out)` | `state = "read"` | `collision::waypoint()` | of `CRadar::ms_RadarTrace` entries 1..174, the last bright, used coordinate blip shown as a blip only (the one the map's right click places): its x and y, two floats at `out`, and 1; 0 when there is none |
+
+BAD_ARG for a pointer outside the mod's memory.
+
+## Level 25: weapon slots, the look pitch (1.25)
+
+What SA:MP's aim sync (packet 203) reads of the local player besides the camera: its current weapon's state and
+clip, and its look pitch. Both are reads (`state = "read"`).
+
+| function | permission | SDK | what |
+|---|---|---|---|
+| `ped_weapon(handle, slot, out)` | `state = "read"` | `weapons::slot(ped, slot)` | weapon slot `slot` (0..=12) of `CPed::m_aWeapons`: weapon type, state (`CWeapon::m_nState`), ammo in the clip, total ammo, four `u32`s at `out`. NOT_FOUND for a dead handle, BAD_ARG for a slot outside 0..=12 |
+| `ped_look_pitch(handle, out)` | `state = "read"` | `weapons::look_pitch(ped)` | `CPlayerPedData::m_fLookPitch` of a player ped (radians), one float at `out`. NOT_FOUND also for a ped without player data |
 
 BAD_ARG for a pointer outside the mod's memory.

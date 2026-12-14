@@ -51,7 +51,7 @@ pub(super) struct Others {
     /// InitGame's player marker mode (0: no markers).
     marker_mode: u32,
     /// The lag-comp selector (`combat::lag_comp_selector`).
-    lag_comp: u8,
+    pub(super) lag_comp: u8,
     /// The local player's health and armour last frame, for RPC 115.
     local_health: Option<f32>,
 }

@@ -411,12 +411,13 @@ impl Peds for ModGame {
     }
     fn ped_weapons(&self, ped: PedRef) -> GameResult<[WeaponSlot; 13]> {
         let mut out = [WeaponSlot::default(); 13];
-        for (slot, w) in (1..).zip(out.iter_mut()) {
-            let o = script::run(0x04B8, &[Arg::Ped(ped), Arg::Int(slot), Arg::Out, Arg::Out, Arg::Out])
-                .map_err(failed("ped_weapons"))?;
-            *w = WeaponSlot { weapon: o.outputs[0] as u8, ammo_total: o.outputs[1], ..WeaponSlot::default() };
+        for (slot, w) in (0..).zip(out.iter_mut()) {
+            *w = sa_mod::weapons::slot(ped, slot).map_err(failed("ped_weapons"))?;
         }
         Ok(out)
+    }
+    fn look_pitch(&self, ped: PedRef) -> GameResult<f32> {
+        sa_mod::weapons::look_pitch(ped).map_err(failed("look_pitch"))
     }
     /// The head and neck bones, from the head and neck nodes of the skeleton (the nodes the mod API reads).
     fn bone_position(&self, ped: PedRef, bone: BoneId, _transformed: bool) -> GameResult<Vec3> {

@@ -16,6 +16,7 @@
 //   ammo|weapon|n  bounds|maxx|minx|maxy|miny  specp|playerid|mode  specv|vehid|mode  camobj|model|x|y|z (an object
 //   for camattach)  camattach (AttachCameraToObject)  deathmsg|killerid|reason (killer -> the local player)
 //   ccheck|type|address|offset|count (SendClientCheck; the reply as "[cov] ccheck ...")
+//   aim (the player's camera as its aim sync reports it: "[cov] aim mode= front= pos= zoom= aspect=")
 //   3D text labels: loslabel|text|x|y|z (with the line-of-sight test)  vlabel|text|vehid|dz (on a vehicle)
 //   plabel|text|playerid|dz (on a player)  labeldel (every label made since the last one)
 //   camtarget|1/0 (EnablePlayerCameraTarget)  camtargets (the targets as "[cov] camtarget object= ...")
@@ -398,6 +399,14 @@ Run(seq, const line[])
     {
         printf("[cov] camtarget object=%d vehicle=%d player=%d actor=%d", GetPlayerCameraTargetObject(p),
             GetPlayerCameraTargetVehicle(p), GetPlayerCameraTargetPlayer(p), GetPlayerCameraTargetActor(p));
+    }
+    else if (!strcmp(cmd, "aim"))
+    {
+        new Float:fx, Float:fy, Float:fz, Float:cx, Float:cy, Float:cz;
+        GetPlayerCameraFrontVector(p, fx, fy, fz);
+        GetPlayerCameraPos(p, cx, cy, cz);
+        printf("[cov] aim mode=%d front=%.2f,%.2f,%.2f pos=%.1f,%.1f,%.1f zoom=%.1f aspect=%.2f", GetPlayerCameraMode(p),
+            fx, fy, fz, cx, cy, cz, GetPlayerCameraZoom(p), GetPlayerCameraAspectRatio(p));
     }
     else if (!strcmp(cmd, "ccheck")) SendClientCheck(p, in(line, 1), in(line, 2), in(line, 3), in(line, 4));
     else if (!strcmp(cmd, "deathmsg")) SendDeathMessage(np(line, 1), p, in(line, 2));

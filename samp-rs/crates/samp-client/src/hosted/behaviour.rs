@@ -166,6 +166,7 @@ impl HostedClient {
                     position: samp_proto::types::Vec3 { x: cam.x, y: cam.y, z: cam.z },
                 });
             }
+            self.aim_spectating(game, interval, now);
         }
         report(self, "set_hud_visible", game.set_hud_visible(false));
         report(self, "set_ped_health", game.set_ped_health(me, bh::SPEC_PED_HEALTH));

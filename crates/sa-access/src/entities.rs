@@ -144,6 +144,16 @@ impl<V: View> Game<V> {
         Ok(out)
     }
 
+    /// A player ped's look pitch (`CPlayerPedData::m_fLookPitch`, radians); `InvalidHandle` for a ped without
+    /// player data.
+    pub fn look_pitch(&self, ped: PedRef) -> GameResult<f32> {
+        let p = self.ped_addr(ped)?;
+        match self.view.read_u32(p + off::PED_PLAYER_DATA) {
+            0 => Err(GameError::InvalidHandle),
+            data => Ok(self.view.read_f32(data + off::PLAYER_DATA_LOOK_PITCH)),
+        }
+    }
+
     /// The local player's money (`CWorld::Players[0].m_nMoney`).
     pub fn player_money(&self) -> i32 {
         self.view.read_i32(addr::PLAYER_MONEY)
@@ -409,5 +419,22 @@ impl<V: View> Game<V> {
         self.request_model(model)?;
         self.load_all_now()?;
         if self.model_loaded(model) { Ok(()) } else { Err(GameError::NotLoaded) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::{self, put};
+
+    #[test]
+    fn look_pitch_of_a_player_ped() {
+        let mut g = fake::game();
+        assert_eq!(g.look_pitch(PedRef(0x205)), Err(GameError::InvalidHandle));
+        let data = fake::MATRIX + 0x1000;
+        put(&mut g, fake::LOCAL + off::PED_PLAYER_DATA, data);
+        put(&mut g, data + off::PLAYER_DATA_LOOK_PITCH, 0.25f32);
+        assert_eq!(g.look_pitch(PedRef(0x205)), Ok(0.25));
+        assert!(g.look_pitch(PedRef(0x301)).is_err());
     }
 }

@@ -6145,3 +6145,16 @@
   99 fns 0 diffs); writer gate GATE_FULL=1 on the final stack over 18024e40: 0 failures (776 s).
 - Open: sa-anim rp_anim_blend.rs keeps copies of SCHEMES / SCHEME_COUNT (sa-anim and sa-rwcore are both layer 3:
   move them to sa-core); event_5f6190_ctor's `this` typed EventVehicleDamage by the old file-class rule.
+
+## 2026-12-14 — MOD-2: the local player's aim sync (203) on the samp mod
+
+- API 1.25: `ped_weapon` (a weapon slot's type, state, clip, total; the mod's `ped_weapons` now uses it instead of
+  13 GET_CHAR_WEAPON_IN_SLOT runs and gets the state and clip too) and `ped_look_pitch`
+  (`CPlayerPedData::m_fLookPitch`, sa-access `look_pitch`); `Peds::look_pitch` in the adapter.
+- samp-rs: `combat::AimSender` (timer plus the on-foot duplicate gate shared with the 207) used by both clients;
+  the hosted client sends 203 on foot after the 207, in a car with the 200 / 211 (an armed vehicle's driver after
+  each 200) and spectating after the 212.
+- New `tools/e2e/samp/aim.cmds` and sampcov's `aim` command (GetPlayerCameraMode / FrontVector / Pos / Zoom /
+  AspectRatio).
+- Verified: mod host (lane 5) 3/3 and DLL host (Wine, lane 6) 3/3 with the same server values (modes 4 / 15 / 18);
+  samp-client tests and clippy (Linux and Windows) clean; writer gate and verify-all in the commit trailer.

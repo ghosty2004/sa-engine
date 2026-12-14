@@ -1,0 +1,24 @@
+# The local player's aim sync (203) as the server sees it: GetPlayerCamera* answer from the client's 203s. On foot
+# behind the player (camera mode 4, a unit front vector), under a fixed camera the server set (mode 15 at the
+# camera's position), and as a car's driver (mode 18).
+# Run: SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/aim.cmds FRAMES=5000 tools/e2e/samp/mod-join.sh OUT
+clearnpcs
+clearvehs
+pos|2495|-1670|13.4|0
+camback
+weapon|31|500
+sleep|4
+aim
+expect|server|5|\[cov\] aim mode=4 front=-?0\.[0-9]+,-?[01]\.[0-9]+,-?0\.[0-9]+ pos=24[89][0-9]\.[0-9],-16[67][0-9]\.[0-9]
+campos|2500|-1690|25|2495|-1670|13.4
+sleep|3
+aim
+expect|server|5|\[cov\] aim mode=15 front=-?0\.[0-9]+,0\.[0-9]+,-0\.[0-9]+ pos=2500\.0,-1690\.0,25\.0
+camback
+veh|411|2500|-1665|13.4|0
+sleep|1
+putin|V|0
+sleep|4
+aim
+expect|server|5|\[cov\] aim mode=18 
+eject

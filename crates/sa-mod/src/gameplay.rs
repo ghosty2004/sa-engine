@@ -1,4 +1,5 @@
-//! A ped's last damage, text entries, the game's script menus and mission trains (API 1.12).
+//! A ped's last damage, its weapon slots and look pitch, text entries, the game's script menus and mission trains
+//! (API 1.12, 1.25).
 
 use crate::{Error, check, ffi, ptr_len};
 use sa_mod_api::sa_types::{MenuRef, PedRef, Vec3, VehicleRef};
@@ -13,6 +14,28 @@ pub mod damage {
     pub fn last(ped: PedRef) -> Option<PedDamage> {
         // SAFETY: the host writes at most `n` bytes at `p`, inside the record's buffer
         crate::state::record::<DamageInfo>(|p, n| unsafe { ffi::ped_damage(ped.0 as i32, p, n) }).map(PedDamage::from)
+    }
+}
+
+/// A ped's weapon slots and a player's look pitch (API 1.25).
+pub mod weapons {
+    use super::*;
+    pub use sa_mod_api::sa_types::ped::WeaponSlot;
+
+    /// Weapon slot `slot` (0..=12) of `ped`: its weapon type, state, ammo in the clip and total ammo.
+    pub fn slot(ped: PedRef, slot: u8) -> Result<WeaponSlot, Error> {
+        let mut out = [0u32; 4];
+        // SAFETY: the host writes 4 words into `out`
+        check(unsafe { ffi::ped_weapon(ped.0 as i32, i32::from(slot), out.as_mut_ptr() as usize as i32) })?;
+        Ok(WeaponSlot { weapon: out[0] as u8, state: out[1], ammo_in_clip: out[2], ammo_total: out[3] })
+    }
+
+    /// The look pitch of player ped `ped` (radians).
+    pub fn look_pitch(ped: PedRef) -> Result<f32, Error> {
+        let mut out = 0f32;
+        // SAFETY: the host writes one float into `out`
+        check(unsafe { ffi::ped_look_pitch(ped.0 as i32, (&raw mut out) as usize as i32) })?;
+        Ok(out)
     }
 }
 

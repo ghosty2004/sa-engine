@@ -153,6 +153,8 @@ pub trait Peds {
     fn ped_snapshot(&self, ped: PedRef) -> GameResult<PedSnapshot>;
     /// Weapon slots (13).
     fn ped_weapons(&self, ped: PedRef) -> GameResult<[WeaponSlot; 13]>;
+    /// A player ped's look pitch (`CPlayerPedData::m_fLookPitch`, radians).
+    fn look_pitch(&self, ped: PedRef) -> GameResult<f32>;
     /// Bone position (`CPed::GetBonePosition` 0x5E4280; `transformed` = `GetTransformedBonePosition` 0x5E01C0).
     fn bone_position(&self, ped: PedRef, bone: BoneId, transformed: bool) -> GameResult<Vec3>;
     /// World matrix of ped node `node` (`ePedNode` 1..=18, what samp numbers the bones of attached objects): the

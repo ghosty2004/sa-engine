@@ -244,6 +244,8 @@ pub mod off {
     pub const PED_PLAYER_DATA: u32 = 0x480;
     /// `CPlayerPedData::m_pWanted` (`CWanted*`).
     pub const PLAYER_DATA_WANTED: u32 = 0x0;
+    /// `CPlayerPedData::m_fLookPitch`.
+    pub const PLAYER_DATA_LOOK_PITCH: u32 = 0x54;
     /// `CWanted::m_WantedLevel`.
     pub const WANTED_LEVEL: u32 = 0x2C;
 

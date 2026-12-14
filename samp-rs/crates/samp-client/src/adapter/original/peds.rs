@@ -160,6 +160,10 @@ impl<M: Memory> Peds for OriginalGame<M> {
         Err(GameError::Unsupported("Peds::ped_weapons"))
     }
 
+    fn look_pitch(&self, _ped: PedRef) -> GameResult<f32> {
+        Err(GameError::Unsupported("Peds::look_pitch"))
+    }
+
     fn bone_position(&self, _ped: PedRef, _bone: BoneId, _transformed: bool) -> GameResult<Vec3> {
         Err(GameError::Unsupported("Peds::bone_position"))
     }

@@ -214,7 +214,11 @@ checks) for the DLL client on the original exe, with the same physical-flag word
 driving) and Car Jacked (the hosted rule, now seen end to end). **Server vehicles (2026-12-14):** the mod streams in all
 130 of `tools/e2e/samp/vehicles.cmds` (the earlier "66" was the host's 64-line log cap per call; the state line now
 counts `vehicles=`) and places each where the server put it, as samp does (`z + 0.25`, not CREATE_CAR's lift and
-ground placing). Left for M5: crime reports (RPC 112), the mod
+ground placing). **Aim sync (2026-12-14):** the hosted client sends 203 as the DLL client does (on foot after
+the 207 through its duplicate gate, in a car with the 200 / 211, spectating after the 212; one `AimSender` shared by
+both clients), reading the camera, the look pitch and the current weapon's state and clip (API 1.25 `ped_weapon`,
+`ped_look_pitch`); `tools/e2e/samp/aim.cmds` checks the server's GetPlayerCamera* on foot, under a fixed camera and
+driving. Left for M5: crime reports (RPC 112), the mod
 shop's outgoing side (samp.saa's garage script events); FEAT-B, M6, M7, M9 (audio streams, object editing and
 selection: `picking` is ready for the selection ray); ClientCheck's memory and model checksums (types 5,
 0x45-0x47: process memory a mod does not see) | in-progress | verify-all IDENTICAL with `mods` and no mod loaded, and with a level-1 mod loaded; SA:MP mod joins a 0.3.7-R4 server natively and from the browser |
@@ -360,8 +364,8 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   GetPlayerKeys up / down / left / right agree, but for the exit key (F) as a driver: the mod's driver sync carries it
   once, the DLL client's did not in either run (as a passenger it did in one run of two). The window is the one frame
   between the key and the exit task's start, which the two clients sample at different points of the frame (the
-  DLL after `CGame::Process`, the mod at the start of the next iteration). The mod sends no aim sync (203) yet, so
-  the server's aim data (camera mode, aim vector) of the local player stays empty.
+  DLL after `CGame::Process`, the mod at the start of the next iteration). (The mod's aim sync, 203, missing here
+  until 2026-12-14, is sent now: `tools/e2e/samp/aim.cmds`.)
 - SA:MP mod, the player on server objects (`tools/e2e/samp/floor.cmds`, mod-join.sh vs LANE=6 samp-rs-ab.sh,
   2026-11-19): with `StandingSpeedClamp` off the player picks up and loses speed on objects as on the street, like the
   DLL client (standing still: no drift on either). Left, on every surface: after `SetPlayerPos` the mod's player
@@ -540,8 +544,8 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   DLL client's, `samp_client::behaviour`). (1) RPC 145: samp.dll writes the total ammo of the first slot holding the
   weapon and nothing else; the mod runs `SET_CHAR_AMMO` (`CPed::SetAmmo`) when a slot holds it, which also cuts the
   clip to the total and makes an empty weapon ready again. (2) Spectating parks the player above the camera with
-  `SET_CHAR_COORDINATES` (samp: the entity's `Teleport` virtual), and the spectator's aim sync (203) after a 212 is
-  not sent. (3) World bounds: on foot every state counts (samp's on-foot branch); the push-back writes the move speed
+  `SET_CHAR_COORDINATES` (samp: the entity's `Teleport` virtual); the spectator's aim sync (203) after a 212 is
+  sent since 2026-12-14. (3) World bounds: on foot every state counts (samp's on-foot branch); the push-back writes the move speed
   and the matrix (`set_ped_speed`, `set_ped_matrix`; samp pokes both). (4) ClientCheck: only type 0x48 is answered,
   its clock counting from the client's start (samp: QueryPerformanceCounter); the memory and model checksums get no
   reply. (5) The wanted stars: `CHud::DrawWanted` takes the mod's level where samp's patch puts its immediate; with
@@ -551,6 +555,8 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   (samp: GTA's key-name expansion; the mod's UI has no expander, as for its chat). (2) The camera
   target's "in the world" test is the adapter's (`ped_in_world`, a live vehicle) where samp reads the entity's
   vtable and moving-list link.
+- MOD-2 SA:MP mod, the local player's aim sync (203, 2026-12-14): the hosted client has no passenger drive-by
+  (the DLL client's horn-key start), so a passenger's 203 always runs at 1000 ms, never at the drive-by's 100 ms.
 - MOD-2 SA:MP mod, server vehicles inside buildings (`tools/e2e/samp/vehicles.cmds`, open): with the same 130-car
   grid and the same placement, the cars whose cells cross the Grove Street houses catch fire on the mod (sa-game),
   not on the DLL client on the original exe under Wine; also when the area's collision had loaded 15 s before.

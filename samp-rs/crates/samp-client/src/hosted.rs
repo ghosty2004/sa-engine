@@ -41,6 +41,7 @@ use sa_samp_api::peds::{AnimRequest, BoneId, PedTask};
 use sa_samp_api::world::LineFilter;
 use sa_samp_api::{AreaCode, GameAdapter, ModelId, PedRef, Vec3, VehicleRef, WeaponType};
 
+mod aim;
 mod behaviour;
 mod death;
 mod remotes;
@@ -95,6 +96,10 @@ pub struct HostedClient {
     driver_timer: crate::vehicle::IntervalTimer,
     passenger_timer: crate::vehicle::IntervalTimer,
     in_car_dup: crate::vehicle::DupGate,
+    /// The 203 sender.
+    aim: crate::combat::AimSender,
+    /// The server's weapon rate (InitGame), the on-foot 203 interval with lag-comp selector 2.
+    weapon_rate: u32,
     car_rotation: Option<samp_proto::types::Quat>,
     /// samp's netgame state and connect timer (`Connecting to` 3 s after `Started`).
     netgame: NetGame,
@@ -173,6 +178,8 @@ impl HostedClient {
             driver_timer: Default::default(),
             passenger_timer: Default::default(),
             in_car_dup: Default::default(),
+            aim: Default::default(),
+            weapon_rate: 30,
             car_rotation: None,
             netgame: NetGame::new(0),
             clock: crate::world::World::default(),
@@ -338,6 +345,7 @@ impl HostedClient {
                 self.connected = true;
                 self.on_foot_rate = g.on_foot_rate.clamp(10, 1000);
                 self.in_car_rate = g.in_car_rate.clamp(10, 1000);
+                self.weapon_rate = g.weapon_rate.clamp(10, 1000);
                 self.manual_engine = g.manual_engine_and_lights;
                 self.note(format!(
                     "InitGame: server {:?}, our id {:?}, hour {}, weather {}, gravity {}, entry-exits disabled {}",
@@ -884,7 +892,8 @@ impl HostedClient {
     }
 
     /// Driver sync (200) or passenger sync (211) while the local player sits in a vehicle the server streamed in,
-    /// on the in-car interval and through the in-car duplicate gate, as the DLL client's `local_tick`.
+    /// on the in-car interval and through the in-car duplicate gate, as the DLL client's `local_tick`. Returns
+    /// whether a 200 went out.
     #[allow(clippy::too_many_arguments)]
     fn car_sync(
         &mut self,
@@ -895,18 +904,18 @@ impl HostedClient {
         pad: &footsync::PadState,
         key_ctx: KeyContext,
         now: Instant,
-    ) {
+    ) -> bool {
         let Some((&id, _)) = self.vehicles.iter().find(|(_, r)| **r == v) else {
-            return;
+            return false;
         };
-        let Ok(vs) = game.vehicle_snapshot(v) else { return };
+        let Ok(vs) = game.vehicle_snapshot(v) else { return false };
         let interval = crate::vehicle::in_car_interval(self.in_car_rate.max(10), self.players.len() as u32);
         let keys = footsync::key_word(pad, key_ctx);
         let additional_key = footsync::additional_key(pad);
         let a = |v: Vec3| [v.x, v.y, v.z];
         if vs.driver == Some(me) && s.ped_state == PEDSTATE_DRIVING {
             if !self.driver_timer.due(now, interval) {
-                return;
+                return false;
             }
             let m = vs.matrix;
             let sample = crate::vehicle::DriverSample {
@@ -936,10 +945,11 @@ impl HostedClient {
                 self.car_rotation = Some(p.rotation);
                 self.net.send_sync(&p);
                 self.syncs_sent += 1;
+                return true;
             }
         } else if let Some(i) = vs.passengers.iter().position(|p| *p == Some(me)) {
             if !self.passenger_timer.due(now, interval) {
-                return;
+                return false;
             }
             let p = crate::vehicle::build_passenger_sync(
                 id,
@@ -958,6 +968,7 @@ impl HostedClient {
                 self.syncs_sent += 1;
             }
         }
+        false
     }
 
     /// The local player's pad as samp reads it (pad 0's new state).
@@ -1192,7 +1203,8 @@ impl HostedClient {
         if let Some(v) = s.vehicle
             && matches!(s.ped_state, PEDSTATE_DRIVING | PEDSTATE_PASSENGER)
         {
-            self.car_sync(game, me, v, &s, &pad, key_ctx, now);
+            let driver_sent = self.car_sync(game, me, v, &s, &pad, key_ctx, now);
+            self.aim_in_car(game, me, v, &s, driver_sent, now);
             return;
         }
         self.car_rotation = None;
@@ -1235,6 +1247,8 @@ impl HostedClient {
                 self.syncs_sent += 1;
             }
         }
+        // 203 after the 207.
+        self.aim_on_foot(game, me, &s, keys, now);
     }
 }
 

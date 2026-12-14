@@ -1,10 +1,12 @@
-//! The host functions of a ped's last damage, text entries, the game's script menus and mission trains (API 1.12).
+//! The host functions of a ped's last damage, text entries, the game's script menus and mission trains (API 1.12);
+//! with 1.25 a ped's weapon slots and a player's look pitch.
 
 use sa_access::text;
 use sa_mod_api::state::DamageInfo;
 use sa_mod_api::{Call, gxt, menu, status, train};
 use sa_types::{MenuRef, PedRef, Vec3, VehicleRef};
 
+use crate::collision::write_words;
 use crate::api::{CallCtx, Mem, Owned, create_marker, destroy, guarded, write_handles, write_record};
 
 /// The labels of `set_menu_column`: NUL-terminated, each a valid key or [`menu::NO_TEXT`]; the header and at most
@@ -21,6 +23,8 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
     let ours = matches!(
         call,
         Call::ped_damage { .. }
+            | Call::ped_weapon { .. }
+            | Call::ped_look_pitch { .. }
             | Call::set_text_entry { .. }
             | Call::remove_text_entry { .. }
             | Call::create_menu { .. }
@@ -36,7 +40,10 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
     if !ours {
         return None;
     }
-    let reads = matches!(call, Call::ped_damage { .. } | Call::train_carriages { .. });
+    let reads = matches!(
+        call,
+        Call::ped_damage { .. } | Call::ped_weapon { .. } | Call::ped_look_pitch { .. } | Call::train_carriages { .. }
+    );
     let entries = matches!(call, Call::set_text_entry { .. } | Call::remove_text_entry { .. });
     // the menus and trains run script commands, which the game runs between frames only
     if !reads && !entries && ctx.in_hook() {
@@ -50,6 +57,22 @@ pub fn calls(ctx: &mut CallCtx, mem: &mut dyn Mem, call: Call) -> Option<i32> {
             let Some(g) = game else { return Some(status::NOT_FOUND) };
             match g.0.borrow().ped_damage(PedRef(handle as u32)) {
                 Ok(d) => write_record(mem, buf_ptr, buf_len, &DamageInfo::from(&d)),
+                Err(_) => status::NOT_FOUND,
+            }
+        }
+        Call::ped_weapon { handle, slot, out_ptr } => {
+            let Some(g) = game else { return Some(status::NOT_FOUND) };
+            let Ok(slot) = usize::try_from(slot) else { return Some(status::BAD_ARG) };
+            let Ok(weapons) = g.0.borrow().ped_weapons(PedRef(handle as u32)) else { return Some(status::NOT_FOUND) };
+            let Some(w) = weapons.get(slot) else { return Some(status::BAD_ARG) };
+            let words = [u32::from(w.weapon), w.state, w.ammo_in_clip, w.ammo_total];
+            if write_words(mem, out_ptr, &words) { status::OK } else { status::BAD_ARG }
+        }
+        Call::ped_look_pitch { handle, out_ptr } => {
+            let Some(g) = game else { return Some(status::NOT_FOUND) };
+            match g.0.borrow().look_pitch(PedRef(handle as u32)) {
+                Ok(p) if write_words(mem, out_ptr, &[p.to_bits()]) => status::OK,
+                Ok(_) => status::BAD_ARG,
                 Err(_) => status::NOT_FOUND,
             }
         }

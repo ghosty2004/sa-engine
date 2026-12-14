@@ -430,6 +430,41 @@ impl AimTimer {
     }
 }
 
+/// The 203 sender both clients share: its timer and the on-foot duplicate gate, which shares the 207's timestamp.
+#[derive(Debug, Default, Clone)]
+pub struct AimSender {
+    timer: AimTimer,
+    last: Vec<u8>,
+}
+
+impl AimSender {
+    /// Whether a 203 is due: more than `interval` since the last attempt.
+    pub fn due(&mut self, now: Instant, interval: Duration) -> bool {
+        self.timer.due(now, interval)
+    }
+
+    /// The on-foot gate: a 203 identical to the last one within the 207's duplicate window is not sent; one that
+    /// goes out refreshes the shared timestamp.
+    pub fn gate_on_foot(
+        &mut self,
+        foot: &mut crate::footsync::FootSender,
+        a: AimSync,
+        now: Instant,
+    ) -> Option<AimSync> {
+        let bytes = samp_proto::sync::SyncPacket::to_bits(&a).as_bytes().to_vec();
+        if foot.recent_send(now) && bytes == self.last {
+            return None;
+        }
+        foot.touch(now);
+        self.last = bytes;
+        Some(a)
+    }
+
+    pub fn reset(&mut self) {
+        self.timer.reset();
+    }
+}
+
 // ---- 204 -------------------------------------------------------------------------------------------------
 
 /// One `CWeapon` as the 204 builder compares it.
@@ -749,6 +784,20 @@ mod tests {
         assert!(t.due(t0, Duration::from_millis(100)));
         assert!(!t.due(t0 + Duration::from_millis(100), Duration::from_millis(100)));
         assert!(t.due(t0 + Duration::from_millis(101), Duration::from_millis(100)));
+    }
+
+    #[test]
+    fn aim_on_foot_gate() {
+        let t0 = Instant::now();
+        let mut foot = crate::footsync::FootSender::default();
+        let mut aim = AimSender::default();
+        let a = build_aim(&AimSample { cam_mode: 4, fov: 70.0, ..Default::default() });
+        assert!(aim.gate_on_foot(&mut foot, a, t0).is_some());
+        // The same 203 inside the shared window is dropped, a changed one goes out.
+        assert!(aim.gate_on_foot(&mut foot, a, t0 + Duration::from_millis(100)).is_none());
+        let b = build_aim(&AimSample { cam_mode: 53, fov: 70.0, ..Default::default() });
+        assert!(aim.gate_on_foot(&mut foot, b, t0 + Duration::from_millis(200)).is_some());
+        assert!(aim.gate_on_foot(&mut foot, a, t0 + Duration::from_millis(300)).is_some());
     }
 
     #[test]

@@ -39,7 +39,7 @@ fn line(mem: &dyn Mem, ptr: i32) -> Option<(Vec3, Vec3)> {
     Some((Vec3::new(w[0], w[1], w[2]), Vec3::new(w[3], w[4], w[5])))
 }
 
-fn write_words(mem: &mut dyn Mem, ptr: i32, words: &[u32]) -> bool {
+pub(crate) fn write_words(mem: &mut dyn Mem, ptr: i32, words: &[u32]) -> bool {
     let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
     u32::try_from(ptr).is_ok_and(|p| mem.write(p, &bytes))
 }

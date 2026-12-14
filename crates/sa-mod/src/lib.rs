@@ -33,7 +33,7 @@ pub use sa_mod_api::{API_MAJOR, API_MINOR, blip, event as event_kind, level, sta
 pub mod ffi;
 mod gameplay;
 
-pub use gameplay::{damage, gxt, menus, trains};
+pub use gameplay::{damage, gxt, menus, trains, weapons};
 
 /// Why a host function refused a call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

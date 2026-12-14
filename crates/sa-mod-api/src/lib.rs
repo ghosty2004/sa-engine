@@ -34,7 +34,7 @@ pub const EXPORT_MEMORY: &str = "memory";
 /// The API's major version.
 pub const API_MAJOR: u16 = 1;
 /// The API's minor version.
-pub const API_MINOR: u16 = 24;
+pub const API_MINOR: u16 = 25;
 
 /// `major << 16 | minor`, the value of the `sa_api_version` export.
 pub const fn pack_version(major: u16, minor: u16) -> i32 {
@@ -1405,6 +1405,12 @@ macro_rules! for_each_import {
             /// only (what the pause map's right click places): its x and y as two floats at `out_ptr`, returns 1;
             /// 0 when there is none. `BAD_ARG`.
             [State] fn waypoint(out_ptr: i32) -> i32;
+            /// (1.25) Weapon slot `slot` (0..=12) of ped `handle` (`CPed::m_aWeapons`): its weapon type, state, ammo
+            /// in the clip and total ammo, four `u32`s at `out_ptr`. `NOT_FOUND`, `BAD_ARG`.
+            [State] fn ped_weapon(handle: i32, slot: i32, out_ptr: i32) -> i32;
+            /// (1.25) The look pitch of player ped `handle` (`CPlayerPedData::m_fLookPitch`, radians): a float at
+            /// `out_ptr`. `NOT_FOUND` also for a ped that is not a player, `BAD_ARG`.
+            [State] fn ped_look_pitch(handle: i32, out_ptr: i32) -> i32;
         }
     };
 }

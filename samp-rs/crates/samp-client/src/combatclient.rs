@@ -16,7 +16,7 @@ use samp_proto::sync::player::{RemoteBulletSync, hit_type};
 use samp_proto::sync::{SyncPacket, ids};
 
 use crate::adapter::original::process;
-use crate::combat::{self, AimContext, AimSample, AimTimer, LocalHandcuffs, SlotState, WeaponsTracker};
+use crate::combat::{self, AimContext, AimSample, AimSender, LocalHandcuffs, SlotState, WeaponsTracker};
 use crate::combathooks::{self as hooks, Outgoing, RemoteHook, Shared};
 use crate::game::off;
 use crate::netclient::NetClient;
@@ -56,9 +56,7 @@ pub struct Combat {
     weapon_rate: u32,
     pub local_team: u8,
     weapons: WeaponsTracker,
-    aim_timer: AimTimer,
-    /// Last 203 struct sent (duplicate gate).
-    aim_last: Vec<u8>,
+    aim: AimSender,
     /// Local passenger drive-by active.
     pub drive_by: bool,
     pub cuffs: LocalHandcuffs,
@@ -230,7 +228,7 @@ impl Combat {
         now: Instant,
     ) {
         let interval = combat::aim_interval(AimContext::OnFoot { keys }, self.selector, self.weapon_rate);
-        if !self.aim_timer.due(now, interval) {
+        if !self.aim.due(now, interval) {
             return;
         }
         self.send_aim_gated(net, foot, ped, now);
@@ -252,7 +250,7 @@ impl Combat {
         let ms = u32::try_from(on_foot_interval.as_millis()).unwrap_or(u32::MAX);
         let interval =
             combat::aim_interval(AimContext::Spectating { on_foot_interval_ms: ms }, self.selector, self.weapon_rate);
-        if !self.aim_timer.due(now, interval) {
+        if !self.aim.due(now, interval) {
             return;
         }
         self.send_aim_gated(net, foot, ped, now);
@@ -261,14 +259,9 @@ impl Combat {
     /// The 203 builder and its duplicate gate: identical to the last 203 within 501 ms of the shared foot / aim
     /// timestamp → not sent.
     fn send_aim_gated(&mut self, net: &mut NetClient, foot: &mut crate::footsync::FootSender, ped: u32, now: Instant) {
-        let a = combat::build_aim(&Self::aim_sample(ped));
-        let bytes = a.to_bits().as_bytes().to_vec();
-        if foot.recent_send(now) && bytes == self.aim_last {
-            return;
+        if let Some(a) = self.aim.gate_on_foot(foot, combat::build_aim(&Self::aim_sample(ped)), now) {
+            net.send_sync(&a);
         }
-        foot.touch(now);
-        self.aim_last = bytes;
-        net.send_sync(&a);
     }
 
     /// 203 in a car: passenger (100 ms with drive-by, else 1000 ms) or driver (after each 200 of an armed vehicle,
@@ -280,9 +273,9 @@ impl Combat {
             .is_some_and(|m| samp_proto::sync::policy::ARMED_VEHICLE_MODELS.contains(&(m as u16)));
         let ctx = if driver { AimContext::Driver } else { AimContext::Passenger { drive_by: self.drive_by } };
         let due = if driver && armed {
-            self.aim_timer.due(now, std::time::Duration::ZERO)
+            self.aim.due(now, std::time::Duration::ZERO)
         } else {
-            self.aim_timer.due(now, combat::aim_interval(ctx, self.selector, self.weapon_rate))
+            self.aim.due(now, combat::aim_interval(ctx, self.selector, self.weapon_rate))
         };
         if !due {
             return;
@@ -339,7 +332,7 @@ impl Combat {
     }
 
     pub fn reset_local(&mut self) {
-        self.aim_timer.reset();
+        self.aim.reset();
         self.drive_by = false;
     }
 }
