@@ -6090,3 +6090,22 @@
 - Left for M5: RPC 112 (needs a scanner-report write on the API: samp swaps `FindPlayerPed` for a stand-in ped in
   `AddAudioEvent`), the mod shop's outgoing side, audio streams, object editing / selection, ClientCheck's memory
   checksums.
+
+## 2026-12-14 — MOD-2 M5: SA:MP mod, plates / windows, behaviour RPCs, 3D labels, camera target, map click (API 1.21-1.24)
+
+- API 1.21 `set_vehicle_plate` / `set_vehicle_window`; 1.22 `set_ped_matrix`, `set_hud_wanted_level` (an
+  sa_core::options value CHud::DrawWanted reads where samp.dll patches 0x58DB5F; unset by default) and SET_CHAR_AMMO;
+  1.23 line / sphere tests (line_of_sight, entity_bounds, sphere_cast_entity, line_hits_sphere, sphere_visible,
+  camera_source) over the existing ports; 1.24 typed reads entity_physical_flags, menu_target_blip,
+  menu_background_sprite, waypoint.
+- samp-rs on the mod host: F4 class selection; RPCs 17, 35, 55, 81, 103 (ClientCheck 0x48 and type 2), 124/126/127,
+  133, 145; 3D labels (RPC 36 / 58) in one labels.rs for both hosts; camera targeting (RPC 170 -> 168) and the pick
+  shared by both hosts; RPC 119 on a pause-map right click; RPC 96 type 4 (mod shop follow).
+- Tools: mod-join expect / mark, click / move / rclick steps on both hosts; new command lists behaviour, feat,
+  targets, session; the DLL host presses Shift for the spawn.
+- Ledger: plate font (8 characters), ammo through CPed::SetAmmo, spectating parks the player with
+  SET_CHAR_COORDINATES and sends no aim sync, ClientCheck clock and unsupported memory types, map-click z without
+  ground, mod-shop interior as a byte.
+- Verified: agent runs (DLL Wine suite 12/12, soak CLEAN; mod-host lists behaviour 17/17, feat 9/9, targets 12/12,
+  session 6/6; DLL host matching server checks; agent verify-all 13/13 on each chunk); integrator verify-all int24d
+  IDENTICAL 19/19 and writer gate GATE_FULL=1 0 failures after the final rebase onto 10e247b0 (805 s).
