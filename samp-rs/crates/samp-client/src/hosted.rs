@@ -285,7 +285,7 @@ impl HostedClient {
                     .ok()
                     .and_then(|w| w.iter().find(|w| w.weapon == s.weapon.0 && w.weapon != 0).map(|w| w.ammo_total));
                 self.note(format!(
-                    "state: phase={:?} spawned={} pos=({:.2},{:.2},{:.2}) health={:.0} armour={:.0} weapon={} ammo={} money={} clock={:?} weather={:?} area={} syncs={} pad=({},{}) ped_flags={:#x} drunk={} labels={}/{}",
+                    "state: phase={:?} spawned={} pos=({:.2},{:.2},{:.2}) health={:.0} armour={:.0} weapon={} ammo={} money={} clock={:?} weather={:?} area={} syncs={} pad=({},{}) ped_flags={:#x} drunk={} labels={}/{} vehicles={}",
                     self.net.phase(),
                     self.spawned,
                     p.x,
@@ -306,6 +306,7 @@ impl HostedClient {
                     self.drunk_level(),
                     self.labels.len(),
                     self.ui.world.labels.len(),
+                    self.vehicles.len(),
                 ));
             }
             if self.objects.count() > 0 {

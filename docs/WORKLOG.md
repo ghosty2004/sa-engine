@@ -6109,3 +6109,14 @@
 - Verified: agent runs (DLL Wine suite 12/12, soak CLEAN; mod-host lists behaviour 17/17, feat 9/9, targets 12/12,
   session 6/6; DLL host matching server checks; agent verify-all 13/13 on each chunk); integrator verify-all int24d
   IDENTICAL 19/19 and writer gate GATE_FULL=1 0 failures after the final rebase onto 10e247b0 (805 s).
+
+## 2026-12-14 — MOD-2: the server's 130 vehicles on the samp mod
+
+- Measured first (`tools/e2e/samp/vehicles.cmds`, lane 5): the mod already created all 130 cars; only 64 of the
+  stream-in notes reached the log (the host keeps 64 log lines per call). The hosted client's state line now
+  counts `vehicles=`.
+- Placement: after CREATE_CAR the hosted client writes the packet's position into the matrix (`z + 0.25`, bikes and
+  BMXs at z), as samp does, instead of keeping CREATE_CAR's centre-of-mass lift and ground placing.
+- Verified: mod host 2/2 (`vehicles=130`), DLL host (Wine, lane 5) 130 stream-ins; samp-client clippy clean.
+- Open (ledger): the cars inside the Grove Street houses still catch fire on the mod, not on the DLL client, also
+  with the collision loaded 15 s before.

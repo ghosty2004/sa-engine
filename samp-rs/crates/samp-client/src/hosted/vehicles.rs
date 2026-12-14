@@ -173,6 +173,7 @@ impl HostedClient {
                 return;
             }
         };
+        self.place_streamed_in(v, s, game);
         report(self, "set_petrol_tank_weakpoint", game.set_petrol_tank_weakpoint(v, false));
         report(self, "set_hydraulics", game.set_hydraulics(v, false));
         report(self, "set_tyres_can_burst", game.set_tyres_can_burst(v, false));
@@ -263,6 +264,20 @@ impl HostedClient {
             _ => {}
         }
         self.note(format!("ScmEvent {} vehicle {} ({}, {})", e.event_type, e.vehicle_id, e.arg1, e.arg2));
+    }
+
+    /// samp's position after CREATE_CAR: the matrix takes the packet's position as it is, `vm::CREATE_Z_OFFSET` higher
+    /// for all but bikes and BMXs, in place of where CREATE_CAR put it (its centre-of-mass lift and its placing on
+    /// the ground below, which inside a building is the roof or a floor the car then collides with).
+    fn place_streamed_in(&mut self, v: VehicleRef, s: &rv::StreamInVehicle, game: &mut dyn GameAdapter) {
+        let Ok(snap) = game.vehicle_snapshot(v) else { return };
+        let dz = match snap.class {
+            Some(VehicleClass::Bike | VehicleClass::Bmx) => 0.0,
+            _ => vm::CREATE_Z_OFFSET,
+        };
+        let mut m = snap.matrix;
+        m.pos = Vec3::new(s.position.x, s.position.y, s.position.z + dz);
+        report(self, "set_vehicle_matrix", game.set_vehicle_matrix(v, &m));
     }
 
     /// RPC 96 type 4: the driver `player_id` entered (arg1 != 0) or left a mod shop; the local player riding along

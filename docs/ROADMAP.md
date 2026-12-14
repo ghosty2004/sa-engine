@@ -211,7 +211,10 @@ result 2, else the ped's with 1, samp's passenger rule `vehicle::counts_as_passe
 RPC 119 for the pause map's right click, and follows a driver into a mod shop (RPC 96 type 4, the DLL client's
 `mod_shop_follow_applies` / `mod_shop_follow`); `tools/e2e/samp/session.cmds` 6/6 on the mod and 4/4 (its server
 checks) for the DLL client on the original exe, with the same physical-flag words (0x10000212 on foot, 0x10000202
-driving) and Car Jacked (the hosted rule, now seen end to end). Left for M5: crime reports (RPC 112), the mod
+driving) and Car Jacked (the hosted rule, now seen end to end). **Server vehicles (2026-12-14):** the mod streams in all
+130 of `tools/e2e/samp/vehicles.cmds` (the earlier "66" was the host's 64-line log cap per call; the state line now
+counts `vehicles=`) and places each where the server put it, as samp does (`z + 0.25`, not CREATE_CAR's lift and
+ground placing). Left for M5: crime reports (RPC 112), the mod
 shop's outgoing side (samp.saa's garage script events); FEAT-B, M6, M7, M9 (audio streams, object editing and
 selection: `picking` is ready for the selection ray); ClientCheck's memory and model checksums (types 5,
 0x45-0x47: process memory a mod does not see) | in-progress | verify-all IDENTICAL with `mods` and no mod loaded, and with a level-1 mod loaded; SA:MP mod joins a 0.3.7-R4 server natively and from the browser |
@@ -548,6 +551,11 @@ Sections: *pending* (blocks "done") · *original UB, not reproducible* · *accep
   (samp: GTA's key-name expansion; the mod's UI has no expander, as for its chat). (2) The camera
   target's "in the world" test is the adapter's (`ped_in_world`, a live vehicle) where samp reads the entity's
   vtable and moving-list link.
+- MOD-2 SA:MP mod, server vehicles inside buildings (`tools/e2e/samp/vehicles.cmds`, open): with the same 130-car
+  grid and the same placement, the cars whose cells cross the Grove Street houses catch fire on the mod (sa-game),
+  not on the DLL client on the original exe under Wine; also when the area's collision had loaded 15 s before.
+  Not explained yet: the engine's response to a car created inside a building's collision, or a samp.dll patch the
+  inventory has not tied to it.
 - MOD-2 SA:MP mod, ClientCheck type 2, the pause map's click and the mod-shop follow (API 1.24;
   `tools/e2e/samp/session.cmds`). (1) ClientCheck type 2 reads `CPhysical::m_nPhysicalFlags` through the named
   accessor `entity_physical_flags` (samp reads the word at +0x40 of the ped or vehicle); the words match the DLL

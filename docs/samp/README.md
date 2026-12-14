@@ -114,6 +114,7 @@ the walk seen by the server, with `BOT=1` samp-bot streamed in and removed) and 
 | the local player's behaviour RPCs (`CMDS=tools/e2e/samp/behaviour.cmds`: wanted stars, ammo, drunk level, world bounds, spectating, camera on an object, death message, ClientCheck's clock, 2026-12-14) | PASS 17/17 | - | (samp-rs `m8b.sh`) |
 | 3D text labels and the camera target (`SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/targets.cmds`: labels at a point, with the line-of-sight test, on a vehicle and on a player; RPC 168 for a vehicle, an NPC, an actor and an object, 2026-12-14) | PASS 12/12 | - | PASS 4/4 (server checks; the same RPC 168 sequence) |
 | ClientCheck type 2, Car Jacked, the pause map's click (`SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/session.cmds`: type 2 on foot and driving, an NPC put in the driver's seat, Esc / Down Down / Enter then a right click on the map, 2026-12-14) | PASS 6/6 | - | PASS 4/4 (server checks; the same physical-flag words) |
+| Server vehicles beyond the original pool (`SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/vehicles.cmds`: 130 cars in a grid by Grove Street, 2026-12-14) | PASS 2/2 (130 streamed in; the cars inside the houses burn: ledger) | - | PASS 1/1 (130 streamed in, none burning) |
 
 Fixed on the way: the browser's fuel meter charged every loop iteration for all operators up to the next loop
 header, so the samp mod's `sa_init` (the UI font atlas) ran out of fuel in the browser only; it now charges each

@@ -1,0 +1,16 @@
+# The server's vehicles beyond the original pool (110) on the samp mod: 130 of one model in a 12-wide grid 6 m apart
+# (some cells cross the buildings by Grove Street), all streamed in (the mod's state line counts them) and placed
+# where the server put them, as samp does (no car pushed out of a house, none burning).
+# Run: SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/vehicles.cmds FRAMES=6000 tools/e2e/samp/mod-join.sh OUT
+clearnpcs
+clearvehs
+pos|2440|-1700|13.5|0
+sleep|3
+vehs|400|130|2420|-1690|13.5
+expect|server|5|\[cov\] [0-9]+ vehs 130
+expect|client|60|vehicles=130
+sleep|20
+campos|2453|-1730|45|2453|-1660|13
+sleep|5
+shot|many-vehicles
+camback
