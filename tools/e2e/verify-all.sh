@@ -4,8 +4,8 @@
 #
 #   tools/e2e/verify-all.sh TAG LANE[,LANE...] [quick | RECORDING...]
 #
-# Default recordings: the grove walk plus every target/e2e/corpus/*.sarec and target/e2e/corpus2/*.sarec (13 + 6
-# CORPUS-2 programs: cheat-themes, cheat-vehicles, script-world, missions, missions-2, side-jobs; master integration). `quick`: the
+# Default recordings: the grove walk plus every target/e2e/corpus/*.sarec and target/e2e/corpus2/*.sarec (13 + 7
+# CORPUS-2 programs: cheat-themes, cheat-vehicles, script-world, missions, missions-2, missions-3, side-jobs; master integration). `quick`: the
 # 4 corpus recordings that together call the most ports (INF-10 coverage, greedy set cover, 2026-12-13): car-ai
 # 7,415 of the 8,456 ports any recording calls, + driving 405, + air-water 191, + save-load 183 (saves, SAVE-1)
 # = 96.9 %; for agent iteration, never instead of the full set before integration. Up to one worker per lane

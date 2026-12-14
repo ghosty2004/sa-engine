@@ -89,7 +89,7 @@ def coverage(data):
 
 
 # the CORPUS-2 program recordings (target/e2e/corpus2/, docs/e2e/corpus.md)
-CORPUS2 = {"cheat-themes", "cheat-vehicles", "script-world", "missions", "missions-2", "side-jobs"}
+CORPUS2 = {"cheat-themes", "cheat-vehicles", "script-world", "missions", "missions-2", "missions-3", "side-jobs"}
 
 
 def rec_path(name):
