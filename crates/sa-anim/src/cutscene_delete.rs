@@ -62,6 +62,7 @@ use crate::globals::PREV_EXTRA_ON;
 use crate::globals::BC4005;
 use crate::globals::DATA_FILE_LOADED;
 use crate::cutscene::CUTSCENE_ASSOCIATIONS;
+use crate::globals::NAME;
 orig! {
     /// `CEntity::DeleteRwObject()` (vtable +0x20)
     fn v_delete_rw_object(e: GPtr<u8>) = thiscall vslot 0x20 => unported;
@@ -90,7 +91,6 @@ sa_core::globals! {
 /// 0xB5F853), anim loaded (u8 0xB5F850), data file loaded (u8 0xBC4006), restore everything (u8 0xBC4005), name
 /// (0xBC3F0C), the finale's name (0x8689B4)
 const LOAD_STATUS: usize = 0xB5F84C;
-const NAME: usize = 0xBC3F0C;
 const FINALE: usize = 0x8689B4;
 const HIDDEN: usize = 0xBC2968;
 const FX: usize = 0xBC1D90;
@@ -224,7 +224,7 @@ pub fn cutscene_delete_cutscene_data_overlay() {
     let pad = pad_get_pad(0);
     wr::<u8>(pad, 0x10E, rd::<u8>(pad, 0x10E) & 0x7F);
     player_info_make_player_safe(info, 0, 10000.0);
-    if crt_stricmp(p(NAME), p(FINALE)) != 0 {
+    if crt_stricmp(NAME.ptr().cast(), p(FINALE)) != 0 {
         let a = p(AUDIO_ENGINE);
         audio_stop_cutscene_track(a, 1);
         audio_enable_effects_loading(a);

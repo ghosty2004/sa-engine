@@ -32,6 +32,7 @@ use crate::views::AnimAssocDefinition;
 use sa_core::rdata::FMT_S;
 use sa_core::rdata::STR_END;
 pub use sa_core::shared_globals::ANIM_BLOCK_TABLE;
+pub use sa_core::shared_globals::NUM_ANIM_ASSOC_DEFINITIONS;
 
 pub const ANIMATIONS: usize = 0xB4EA40;
 pub const ANIM_BLOCKS: usize = 0xB5D4A0;
@@ -43,8 +44,6 @@ pub const FREE_TAIL: usize = ANIM_CACHE + 0x24;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CAnimManager::ms_numAnimAssocDefinitions`
-    pub static NUM_ANIM_ASSOC_DEFINITIONS @ 0xB4EA28: i32 = 0;
     /// `CAnimManager::ms_numAnimations`
     pub static NUM_ANIMATIONS @ 0xB4EA2C: i32 = 0;
     /// `CAnimManager::ms_numAnimBlocks`

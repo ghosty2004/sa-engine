@@ -98,6 +98,8 @@ sa_core::globals! {
     list GLOBALS;
     /// `s_FrameRecordCounter`
     pub(crate) static FRAME_RECORD_COUNTER @ 0x97FB40: u32 = 0;
+    /// `WORLD_PLAYER_SHIFT_DAMPING`
+    pub(crate) static WORLD_PLAYER_SHIFT_DAMPING @ 0x8CDEEC: f32 = 0.707;
 }
 
 use crate::world::common::entity_type as ent_type;
@@ -293,7 +295,7 @@ pub fn world_process() {
             }
             let k = X87::from_f64_exact(sa_core::orig::x87_binary(
                 0x822130,
-                f64::from(g::<f32>(0x8CDEEC).read()),
+                f64::from(WORLD_PLAYER_SHIFT_DAMPING.get()),
                 f64::from(TIME_STEP.get()),
             ));
             wr::<f32>(e, 0x44, k.fmul_m(rd::<f32>(e, 0x44)).to_f32());

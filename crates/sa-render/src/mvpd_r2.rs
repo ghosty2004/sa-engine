@@ -509,6 +509,8 @@ sa_core::globals! {
     pub static M_V @ 0xC7C61C: u32 = 0;
     pub static RAINED_RECENTLY @ 0xC81328: u32 = 0;
     pub static RAIN_HAZE_ALPHA @ 0xC81410: f32 = 0.0;
+    /// `RAIN_HAZE_ALPHA_MULT`
+    pub(crate) static RAIN_HAZE_ALPHA_MULT @ 0x8D5FF0: f32 = 1.0;
 }
 
 orig! {
@@ -641,7 +643,7 @@ pub fn add_rain() {
     if !X87::zero().fcom(v).test_any(0x41) {
         v = X87::zero();
     }
-    let w = v.fmul_m(g::<f32>(0x8D5FF0).read());
+    let w = v.fmul_m(RAIN_HAZE_ALPHA_MULT.get());
     if jp(X87::one(), w, 5) {
         RAIN_HAZE_ALPHA.set(w.to_f32());
     } else {

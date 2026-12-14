@@ -34,6 +34,7 @@ use sa_core::rdata::MINUS_TEN;
 use sa_core::rdata::TEN_AT_871008;
 use sa_core::rdata::MINUS_TEN_AT_871018;
 use sa_core::rdata::MINUS_TWENTY_AT_87101C;
+use crate::globals::DEFAULT_COLLISION_EXTENDLIMIT;
 
 orig! {
     fn remove_triangle_planes(cm: GPtr<u8>) = cdecl 0x4185A0 => unported;
@@ -128,7 +129,7 @@ pub fn update_moving_collision(this: GPtr<u8>, angle_bits: u32) -> u8 {
         }
         pad = get_pad_from_player(GPtr::<u8>::from(automobile.driver().read()));
     }
-    let limit = || g::<i16>(0x8D_314C).read();
+    let limit = || DEFAULT_COLLISION_EXTENDLIMIT.get();
     let model = automobile.model_index().read();
     if model == 0x20C || model == 0x220 {
         wr(this, 0x86E, automobile.misc_component_angle().read());

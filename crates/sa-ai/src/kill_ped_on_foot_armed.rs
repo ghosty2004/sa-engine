@@ -68,6 +68,7 @@ use crate::globals::SEEK_C;
 use sa_core::rdata::FOUR_HUNDRED;
 use sa_core::rdata::HALF_AT_86FC84;
 use sa_core::rdata::TWO_AT_86FC88;
+use crate::globals::STAND_STILL_TIME;
 
 orig! {
     /// `CPed::ReleaseCoverPoint()` (0x5E0270)
@@ -292,7 +293,7 @@ impl TaskComplexKillPedOnFootArmed {
             }
             0xCB => {
                 let t = task_new(0x20);
-                if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, g::<i32>(0x86DB24).read(), 0, 0, 8.0) }
+                if t.is_null() { GPtr::NULL } else { stand_still_ctor(t, STAND_STILL_TIME.ptr().cast::<i32>().read(), 0, 0, 8.0) }
             }
             0x19F => {
                 let t = task_new(0x28);

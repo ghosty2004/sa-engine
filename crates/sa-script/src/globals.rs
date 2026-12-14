@@ -15,4 +15,8 @@ sa_core::globals! {
     pub static USE_TEXT_COMMANDS @ 0xA44B67: u8 = 0;
     /// `OnAMissionFlag`
     pub static ON_A_MISSION_FLAG @ 0xA476AC: u32 = 0;
+    /// `bAddNextMessageToPreviousBriefs`
+    pub static ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS @ 0xA4448B: u8 = 0;
+    /// `bDisplayNonMiniGameHelpMessages`
+    pub static DISPLAY_NON_MINIGAME_HELP @ 0xA444A7: u8 = 0;
 }

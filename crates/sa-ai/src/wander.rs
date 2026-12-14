@@ -207,6 +207,7 @@ use sa_pop::pathfind::FORBIDDEN_NONE;
 use sa_core::timer::FRAME_COUNTER;
 use sa_core::gameinit::INTERIOR_MAN;
 use sa_core::shared_globals::G_IK_CHAIN_MAN;
+use crate::globals::STAND_STILL_TIME;
 
 /// `fcomp` + `fnstsw` + `test ah, 0x41` + `jne` (taken unless ST0 > m).
 fn gt(a: X87, b: X87) -> bool {
@@ -307,7 +308,7 @@ pub fn fpr_create_task(this: GPtr<u8>, ty: u32, ped: Ped) -> GPtr<u8> {
             if t.is_null() {
                 return t;
             }
-            stand_still_ctor(t, (g::<u32>(0x86DB24).read()) as i32, 0, 0, f32::from_bits(0x41000000))
+            stand_still_ctor(t, (STAND_STILL_TIME.get()) as i32, 0, 0, f32::from_bits(0x41000000))
         }
         0x384 => {
             let t = task_new(0x30);

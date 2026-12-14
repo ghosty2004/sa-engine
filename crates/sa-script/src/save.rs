@@ -22,6 +22,14 @@ use sa_core::{hook, orig};
 use sa_ai::globals::LAST_MISSION_PASSED_TIME;
 use crate::globals::ON_A_MISSION_FLAG;
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `bPlayerHasMetDebbieHarry`
+    pub(crate) static PLAYER_HAS_MET_DEBBIE_HARRY @ 0xA444A6: u8 = 0;
+    /// `bUsingAMultiScriptFile`
+    pub(crate) static USING_A_MULTI_SCRIPT_FILE @ 0xA447E8: u8 = 0;
+}
+
 const SCRIPT_SPACE: u32 = 0xA49960;
 /// `CPools::ms_pBuildingPool` / `ms_pObjectPool` / `ms_pDummyPool`
 const BUILDING_POOL: usize = 0xB74498;
@@ -278,8 +286,8 @@ pub fn the_scripts_load() -> u32 {
             script_attach_anim_group_to_char_model(model, a.byte_add(4));
         }
     }
-    load_data(g(0xA447E8), 1);
-    load_data(g(0xA444A6), 1);
+    load_data(USING_A_MULTI_SCRIPT_FILE.ptr().cast(), 1);
+    load_data(PLAYER_HAS_MET_DEBBIE_HARRY.ptr().cast(), 1);
     let dp = GPtr::<u8>::from_raw(dropped.as_mut_ptr().cast());
     load_data(dp, 4);
     load_data(dp, 4);

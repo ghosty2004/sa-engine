@@ -15,6 +15,8 @@ use crate::common::{ftol32, jp5, model_info, rand_at, rand_frac, rd, xi};
 use crate::population::{CURRENT_WORLD_ZONE, NUM_PEDS_IN_GROUP, PED_GROUPS, TRANSLATION_ARRAY};
 use sa_core::shared_globals::WEEKDAY;
 pub use sa_stream::globals::CURR_ZONE_INFO;
+pub use sa_stream::globals::CURRENT_TIME_OF_WEEK;
+pub use sa_stream::globals::CURRENT_TIME_INDEX;
 
 
 pub const PERC_ROWS: usize = 12 * 2 * 20;
@@ -30,10 +32,6 @@ sa_core::globals! {
     pub static CURR_ZONE @ 0xC0BC64: GPtr<u8> = GPtr::NULL;
     /// `CPopCycle::m_nCurrentZoneType`
     pub static CURRENT_ZONE_TYPE @ 0xC0BC6C: i32 = 0;
-    /// `CPopCycle::m_nCurrentTimeOfWeek`
-    pub static CURRENT_TIME_OF_WEEK @ 0xC0BC70: i32 = 0;
-    /// `CPopCycle::m_nCurrentTimeIndex`
-    pub static CURRENT_TIME_INDEX @ 0xC0BC74: i32 = 0;
     /// `CPopCycle::m_nPercTypeGroup`
     pub static PERC_TYPE_GROUP @ 0xC0BC78: [u8; PERC_ROWS * GROUPS] = [0; PERC_ROWS * GROUPS];
     /// `CPopCycle::m_nPercOther`

@@ -7,6 +7,7 @@ use sa_core::{hook, orig};
 
 use crate::common::{g, x};
 use sa_core::input::FRONT_END_MENU_MANAGER;
+use crate::globals::MOUSE_ACCEL_MIN;
 
 /// No globals of its own (the constructed objects belong to their classes).
 pub const GLOBALS: &[GlobalDesc] = &[];
@@ -79,7 +80,7 @@ pub fn init_front_end_menu_manager() {
 #[hook(addr = 0x84ED80, conv = cdecl, name = "__init_g_ba672c", expect = "D9 05 A8 51 86 00")]
 pub fn init_g_ba672c() {
     let v = x(f32::from_bits(0x3BA3_D70A)).fmul_m(0.0625);
-    g::<f32>(0xBA672C).write(v.to_f32());
+    MOUSE_ACCEL_MIN.set(v.to_f32());
 }
 
 /// This module's registrations.

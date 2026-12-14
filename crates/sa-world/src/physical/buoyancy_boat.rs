@@ -22,14 +22,15 @@ orig! {
 sa_core::globals! {
     list GLOBALS;
     pub(crate) static NORMAL_BIAS @ 0x8D3384: f32 = 2.0;
+    /// `afBoatVolumeDistribution`
+    pub(crate) static VOL_DEFAULT @ 0x8D32CC: [f32; 9] = [0.75, 0.9, 0.75, 0.95, 1.0, 0.95, 0.4, 0.7, 0.4];
+    /// `afBoatVolumeDistributionSail`
+    pub(crate) static VOL_SAIL @ 0x8D3314: [f32; 9] = [0.55, 0.95, 0.55, 0.75, 1.1, 0.75, 0.3, 0.8, 0.3];
+    /// `afBoatVolumeDistributionDinghy`
+    pub(crate) static VOL_DINGHY @ 0x8D3338: [f32; 9] = [0.65, 0.85, 0.65, 0.85, 1.1, 0.85, 0.65, 0.95, 0.65];
+    /// `afBoatVolumeDistributionSpeed`
+    pub(crate) static VOL_SPEED @ 0x8D335C: [f32; 9] = [0.7, 0.9, 0.7, 0.95, 1.0, 0.95, 0.6, 0.7, 0.6];
 }
-
-/// `fPointVolMultiplier` tables (3x3 floats, `[y][x]`): speed boats 0x8D335C, dinghies 0x8D3338, the
-/// sail boat 0x8D3314, others 0x8D32CC; the normal's z bias 2.0 (0x8D3384, `.data`).
-const VOL_SPEED: usize = 0x8D_335C;
-const VOL_DINGHY: usize = 0x8D_3338;
-const VOL_SAIL: usize = 0x8D_3314;
-const VOL_DEFAULT: usize = 0x8D_32CC;
 
 use sa_core::field::gf;
 use crate::views::Vehicle;
@@ -93,10 +94,10 @@ pub fn process_buoyancy_boat(this: GPtr<u8>, veh: Vehicle, buoyancy: f32, turn_p
             n.y = ny.fmul_m(third).to_f32();
             n.z = x(nz).fmul_m(third).to_f32();
             let table = match veh.model_index().read() {
-                446 | 452 | 493 | 595 => VOL_SPEED,
-                472 | 473 => VOL_DINGHY,
-                484 => VOL_SAIL,
-                _ => VOL_DEFAULT,
+                446 | 452 | 493 | 595 => VOL_SPEED.ptr().addr(),
+                472 | 473 => VOL_DINGHY.ptr().addr(),
+                484 => VOL_SAIL.ptr().addr(),
+                _ => VOL_DEFAULT.ptr().addr(),
             };
             POINT_VOL_MULTIPLIER.set(gf(table + j * 12 + k * 4));
             if state != 0 {

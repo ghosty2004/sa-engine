@@ -35,6 +35,7 @@ use crate::weather::FOGGYNESS_SF;
 use sa_core::shared_globals::NEW_WEATHER_TYPE;
 use sa_core::shared_globals::OLD_WEATHER_TYPE;
 pub use sa_world::globals::WIND_DIR_Y;
+pub use sa_pop::globals::MOON_SIZE;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xC97B24 0x20 => unported;
@@ -1080,8 +1081,6 @@ pub use sa_core::shared_globals::UNDER_WATERNESS;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `CCoronas::MoonSize` (int32, converted as unsigned).
-    pub static MOON_SIZE @ 0x8D4B60: u32 = 3;
     pub static WATER_FX_START @ 0x8D514C: f32 = 0.535;
     /// The volumetric cloud quality factor (`.data`, 1.0 initially) and the "follow the player" flag byte.
     pub static VC_QUALITY @ 0x8D5388: u32 = 0x3f800000;

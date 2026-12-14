@@ -6,4 +6,5 @@ sa_core::globals! {
     pub static HIDE_ALL_FRONT_END_MAP_BLIPS @ 0xA444A1: u8 = 0;
     /// `RadarZoomValue`
     pub static SCRIPTS_RADAR_ZOOM_VALUE @ 0xA444A3: u8 = 0;
+    pub static MOUSE_ACCEL_MIN @ 0xBA672C: f32 = 0.0;
 }

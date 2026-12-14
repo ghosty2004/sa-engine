@@ -15,6 +15,7 @@ use sa_math::x87::X87;
 
 use super::common::{find_player_coors, ftol32, load_data_from_work_buffer, rd, save_data_to_work_buffer, wr, x, xi};
 use crate::globals::SCRIPTS_PLAYER_OFF_THE_MAP;
+pub use sa_stream::globals::CURR_LEVEL;
 
 pub const ZONE_SIZE: usize = 0x20;
 pub const ZONE_INFO_SIZE: usize = 0x11;
@@ -43,8 +44,6 @@ sa_core::globals! {
     pub static TOTAL_ZONE_INFOS @ 0xBA1DE8: u16 = 0;
     /// `CTheZones::ZoneInfoArray` (`CZoneInfo[380]`)
     pub static ZONE_INFOS @ 0xBA1DF0: [u8; NUM_ZONE_INFOS * ZONE_INFO_SIZE] = [0; NUM_ZONE_INFOS * ZONE_INFO_SIZE];
-    /// `CTheZones::m_CurrLevel`
-    pub static CURR_LEVEL @ 0xBA6718: i32 = 0;
     /// `CTheZones::Update`'s static `CountSeconds`
     pub static UPDATE_COUNT_SECONDS @ 0xBA6720: u32 = 0;
     /// guard bits of `CTheZones::Update`'s function-local statics (bit 0 = `CountSeconds`)

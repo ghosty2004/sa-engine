@@ -36,6 +36,8 @@ sa_core::globals! {
     /// `bCanTriggerGangWarWhenOnAMission`
     pub(crate) static AKP_FLAG @ 0x96AB93: u8 = 0;
     pub(crate) static PICK_STREAMED_INDEX @ 0x96ABD4: i32 = 0;
+    /// `RegisteredKills`
+    pub(crate) static D_KILLS @ 0x969A50: [i16; 1600] = [0; 1600];
 }
 
 use sa_core::bindings::atexit;
@@ -549,8 +551,6 @@ orig! {
 
 /// `CDarkel::ModelToKill[4]` (in the order the bytes test them)
 const D_MODELS: [usize; 4] = [0x96A6FC, 0x96A6F8, 0x96A6F4, 0x96A6F0];
-/// `CDarkel::RegisteredKills[800][2]` (int16)
-const D_KILLS: usize = 0x969A50;
 /// `CTimer::m_snTimeInMilliseconds`
 const TIME_MS: usize = 0xB7CB84;
 /// `AudioEngine`
@@ -611,7 +611,7 @@ pub fn fail_kill_frenzy() {
 }
 
 fn kills_cell(player: i32, m: u32) -> GPtr<u16> {
-    g::<u16>((D_KILLS as u32).wrapping_add(m.wrapping_mul(4)).wrapping_add((player as u32).wrapping_mul(2)) as usize)
+    g::<u16>((D_KILLS.ptr().addr() as u32).wrapping_add(m.wrapping_mul(4)).wrapping_add((player as u32).wrapping_mul(2)) as usize)
 }
 
 /// `CDarkel::FindTotalPedsKilledByPlayer(int32 player)` (stub 0x43D6E0 → 0x1569900): the sum over 400 models.

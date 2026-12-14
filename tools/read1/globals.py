@@ -308,16 +308,74 @@ def gr_names():
         return GR_NAMES
     root = os.environ.get('SA_ROOT') or ROOT.split('/.claude/worktrees/')[0]
     src = os.path.join(root, 're', 'gta-reversed', 'source')
+    cpat = re.compile(r'^[ \t]*(?:static[ \t]+)?(?:inline[ \t]+)?constexpr[ \t]+(?:static[ \t]+)?(?:inline[ \t]+)?[\w:]+[ \t]+'
+                      r'([A-Za-z_]\w*)[ \t]*=[^;\n]*;[ \t]*//[ \t]*(0x[0-9A-Fa-f]{6})\b', re.M)
     pat = re.compile(r'([A-Za-z_][\w:]*)(?:\[[^\]]*\])*\s*=\s*(?:StaticRef<[^;]*?|\*\s*\([^;]*?\)\s*|\([^;]*?\)\s*)\(?(0x[0-9A-Fa-f]{6})\b')
     for d, _, files in os.walk(src):
         for f in files:
             if f.endswith(('.h', '.cpp', '.hpp')):
-                for m in pat.finditer(open(os.path.join(d, f), errors='replace').read()):
+                text = open(os.path.join(d, f), errors='replace').read()
+                for m in pat.finditer(text):
+                    a = int(m.group(2), 16)
+                    if DATA[0] <= a < DATA[1]:
+                        GR_NAMES.setdefault(a, m.group(1))
+                # `constexpr float NAME = 1.5f; // 0x8D3464`: a constant gta-reversed names, with its address
+                for m in cpat.finditer(text):
                     a = int(m.group(2), 16)
                     if DATA[0] <= a < DATA[1]:
                         GR_NAMES.setdefault(a, m.group(1))
     GR_NAMES.setdefault(0, '')
     return GR_NAMES
+
+
+GR_TYPES = {}
+GR_SCALARS = {'float': 'f32', 'double': 'f64', 'int32': 'i32', 'int32_t': 'i32', 'int': 'i32', 'uint32': 'u32',
+              'uint32_t': 'u32', 'unsigned int': 'u32', 'DWORD': 'u32', 'int16': 'i16', 'int16_t': 'i16',
+              'short': 'i16', 'uint16': 'u16', 'uint16_t': 'u16', 'int8': 'i8', 'int8_t': 'i8', 'char': 'i8',
+              'uint8': 'u8', 'uint8_t': 'u8', 'bool': 'u8', 'unsigned char': 'u8', 'ModelIndex': 'i32'}
+
+
+def gr_rust_type(t):
+    """The Rust type of a gta-reversed `StaticRef<T>` type: scalars, pointers, classes of catalog/layouts.csv (as
+    bytes) and arrays of them with literal lengths; None for the rest."""
+    t = t.strip()
+    m = re.fullmatch(r'(.+?)((?:\[\s*(?:0x[0-9A-Fa-f]+|\d+)\s*\])+)', t)
+    if m:
+        dims = [int(d, 0) for d in re.findall(r'\[\s*(0x[0-9A-Fa-f]+|\d+)\s*\]', m.group(2))]
+        n = 1
+        for d in dims:
+            n *= d
+        et = gr_rust_type(m.group(1))
+        if et is None:
+            return None
+        if et.startswith('[u8; '):
+            return f'[u8; {int(et[5:-1], 0) * n:#x}]'
+        return f'[{et}; {n}]'
+    m = re.fullmatch(r'std::array<(.+),\s*(0x[0-9A-Fa-f]+|\d+)\s*>', t)
+    if m:
+        return gr_rust_type(f'{m.group(1)}[{m.group(2)}]')
+    if t.endswith('*'):
+        return 'GPtr<u8>'
+    if t in GR_SCALARS:
+        return GR_SCALARS[t]
+    size = layout_size(t)
+    return f'[u8; {size:#x}]' if size else None
+
+
+def gr_types():
+    """addr -> gta-reversed's type of the variable there (`StaticRef<T>(addr)`)."""
+    if GR_TYPES:
+        return GR_TYPES
+    root = os.environ.get('SA_ROOT') or ROOT.split('/.claude/worktrees/')[0]
+    src = os.path.join(root, 're', 'gta-reversed', 'source')
+    pat = re.compile(r'StaticRef<((?:[^<>;]|<[^<>;]*>)+)>\(\s*(0x[0-9A-Fa-f]{6})\s*\)')
+    for d, _, files in os.walk(src):
+        for f in files:
+            if f.endswith(('.h', '.cpp', '.hpp')):
+                for m in pat.finditer(open(os.path.join(d, f), errors='replace').read()):
+                    GR_TYPES.setdefault(int(m.group(2), 16), m.group(1))
+    GR_TYPES.setdefault(0, '')
+    return GR_TYPES
 
 
 # ---- uses ----------------------------------------------------------------------------------------------------
@@ -691,6 +749,9 @@ def move_down(decl, addr, owner, dry):
             p[0] = crate0.replace('-', '_')
         if p[0] == owner.replace('-', '_'):
             p[0] = 'crate'
+        elif p[0].replace('_', '-') not in all_deps(owner):
+            note('its object is not visible in the common owner', addr, f'{name} ({crate0} -> {owner})')
+            return None
         text = text[:part.start(1)] + '::'.join(p) + text[part.end(1):]
     text = re.sub(r'^([ \t]*)(?:pub(?:\([^)]*\))? )?static ', r'\1pub static ', text, flags=re.M)
     home = os.path.join(crates_dir(), 'sa-core', 'src', 'rdata.rs' if RDATA[0] <= addr < RDATA[1] and not part
@@ -768,10 +829,15 @@ def main():
             crate0, mod0, name, gtype, vis0 = decl[addr]
             new = False
         else:
-            if not types:
-                note('type unknown (only untyped pointer uses)', addr, where)
-                continue
-            gtype = max(sorted(types), key=lambda t: types[t])
+            if types:
+                gtype = max(sorted(types), key=lambda t: types[t])
+            else:
+                gtype = gr_rust_type(gr_types().get(addr, ''))
+                init0 = init_of(gtype, addr) if gtype else None
+                if not init0 or len(init0) > 600:
+                    note('type unknown (only untyped pointer uses)' if not gtype else
+                         'no short literal for the image value (gta-reversed type)', addr, where)
+                    continue
             rdata = RDATA[0] <= addr < RDATA[1] and ('f32' in types or 'f64' in types)
             if rdata:
                 gtype = 'f64' if 'f64' in types else 'f32'
@@ -844,7 +910,7 @@ def main():
                 local, use_ = name, None
                 root_ = 'crate' if c == crate0 else crate0.replace('-', '_')
                 modpath = f'{root_}::{mod0}' if mod0 else root_
-                imported = re.search(r'^\s*use ' + re.escape(modpath) + r'::(?:' + name + r'|\{[^;]*\b' + name + r'\b[^;]*\});', src, re.M)
+                imported = re.search(r'^use ' + re.escape(modpath) + r'::(?:' + name + r'|\{[^;]*\b' + name + r'\b[^;]*\});', src, re.M)
                 if not imported and (re.search(r'\b(?:const|static|fn|let|let mut|mod|struct|enum|type) ' + name + r'\b', src)
                                      and name not in u['consts'] or re.search(r'^\s*use [^;]*\b' + name + r'\b[^;]*;', src, re.M)):
                     # the file has its own `name`: the global goes through its module (`rdata::ONE`)
@@ -911,7 +977,7 @@ def main():
     if a.report:
         for why, items in sorted(REPORT.items(), key=lambda x: -len(x[1])):
             print(f'{len(items):6} {why}')
-            for it in items[:8]:
+            for it in (items if os.environ.get('GLOBALS_REPORT_ALL') else items[:8]):
                 print('         ', it)
 
 

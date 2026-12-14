@@ -4,7 +4,7 @@
 //! original callers, so it is always called through `orig!`).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -28,8 +28,11 @@ use sa_render::sprite2d::NEAR_SCREEN_Z;
 use sa_stream::shared::TXD_POOL;
 use sa_world::globals::TWO_PLAYER_PED_IN_FOCUS;
 
-/// This module's globals.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `g_RadarGangResetOverlay`
+    pub(crate) static GANG_RECT_GUARD @ 0xBAA36C: u32 = 0;
+}
 
 // Foreign globals, addressed directly.
 /// `FrontEndMenuManager.m_bDrawingMap` (+0x59)
@@ -55,7 +58,6 @@ const SPRITE2D_VERTICES: usize = 0xC80468;
 /// `DrawRadarGangOverlay`'s function-local static `CRect` (left, bottom, right, top) and its guard bit
 /// (bit 0 of 0xBAA36C)
 const GANG_RECT: usize = 0xBAA35C;
-const GANG_RECT_GUARD: usize = 0xBAA36C;
 /// `FrontEndMenuManager` +0x49 (byte: show gang areas)
 const MENU_SHOW_GANG_AREAS: usize = 0xBA6791;
 const NAV_ZONES: usize = 0xBA37A8;
@@ -597,9 +599,9 @@ pub fn draw_radar_mask() {
 /// upper three bytes are an uninitialised local in the original (the port passes 0 there).
 #[hook(addr = 0x586650, conv = cdecl, name = "CRadar::DrawRadarGangOverlay", expect = "8A 0D 6C A3 BA 00")]
 pub fn draw_radar_gang_overlay(in_menu: u32) {
-    let guard = g::<u32>(GANG_RECT_GUARD).read();
+    let guard = GANG_RECT_GUARD.get();
     if guard as u8 & 1 == 0 {
-        g::<u32>(GANG_RECT_GUARD).write(guard | 1);
+        GANG_RECT_GUARD.set(guard | 1);
         g::<u32>(GANG_RECT).write(0x4974_2400);
         g::<u32>(GANG_RECT + 0xC).write(0x4974_2400);
         g::<u32>(GANG_RECT + 8).write(0xC974_2400);

@@ -2,11 +2,11 @@
 //! the 1.0 US bytes; gta-reversed and docs/re/specs/VEH as reading aids. Where they differ, the bytes
 //! win.
 
-use crate::rdata::{NINETY_SIX};
+use crate::rdata::NINETY_SIX;
 use sa_core::rdata::{FOUR, HALF, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_TWENTY_EIGHT, ONE_OVER_150, ONE_AND_A_QUARTER, PI, THREE, TWO, ONE_FIFTH};
 use sa_core::view::View;
 use crate::views::{Automobile, Train};
-use sa_world::views::{Vehicle};
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -307,7 +307,7 @@ pub fn do_tail_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
         x(mag)
             .fmul_m(ONE_OVER_150.get())
             .fsubr_m(ONE.get())
-            .fmul_m(g::<f32>(0x8D3688).read())
+            .fmul_m(REAR_SIZE_ROT_MULT.get())
             .fmul_m(dot),
     );
     if (this.sub_kind().read().into_raw() as u32) == 6 && this.model_index().read() != 0x1C1 {
@@ -346,4 +346,8 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_SET_TRANSMISSION_ROTATION,
 ];
 
-pub const GLOBALS: &[sa_core::mem::GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `REAR_SIZE_ROT_MULT`
+    pub(crate) static REAR_SIZE_ROT_MULT @ 0x8D3688: f32 = 0.2;
+}

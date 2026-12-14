@@ -25,6 +25,7 @@ use sa_core::shared_globals::NUM_LIGHTS;
 use crate::shadows::EMPTY_BUNCH_LIST;
 pub use sa_world::globals::SHADOW_PED_TEX;
 use crate::pointlights::NUM_BRIGHT_LIGHTS;
+use crate::globals::MAX_DISTANCE_PED_SHADOWS;
 
 /// `CDraw::SetFOV(float)` (0x6FF410, cdecl): `CDraw::ms_fFOV` (0x8D5038) = fov. The store sits in a
 /// SecuROM fragment (0x401025, the target address de-obfuscated from `[0x15605DC] ^ [0x419F03]`);
@@ -784,7 +785,7 @@ pub fn shadows_store_shadow_for_ped_object(ped: GPtr<u8>, disp_x: u32, disp_y: u
         }
     }
     let dist = X87::from_f32(d2f).fsqrt();
-    let half = X87::from_f32(g::<f32>(0x8D5240).read()).fmul_m(f32::from_bits(0x3F00_0000));
+    let half = X87::from_f32(MAX_DISTANCE_PED_SHADOWS.get()).fmul_m(f32::from_bits(0x3F00_0000));
     let i = if !crate::common::jp(dist, half, 5) {
         SHADOW_STRENGTH.get()
     } else {

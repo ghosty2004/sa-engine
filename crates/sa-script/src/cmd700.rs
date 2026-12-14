@@ -9,6 +9,12 @@
 //! stack bytes in the C-string readers, and 02DD's copy loop overruns its 8-byte local); SIN/COS use
 //! the 53-bit FSIN/FCOS model (accepted project-wide).
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `LastRandomPedId`
+    pub(crate) static LAST_RANDOM_PED_ID @ 0xA476A4: i32 = 0;
+}
+
 #[allow(unused_imports)]
 use crate::cmdlib::*;
 use crate::vm::Scr;
@@ -20,6 +26,7 @@ use sa_render::globals::DBG_FLAG;
 use sa_core::gameinit::THE_PATHS;
 use sa_core::save::LAST_MISSION_PASSED_NAME;
 use sa_ai::globals::LAST_MISSION_PASSED_TIME;
+use crate::globals::ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -40,10 +47,6 @@ const K_5: u32 = 0x40A0_0000;
 /// `.rdata` 0x858B8C: 0.5f
 const K_HALF: u32 = 0x3F00_0000;
 const PATH_NODES: usize = 0x96F854;
-/// `CTheScripts::bAddNextMessageToPreviousBriefs` 0xA4448B.
-const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
-/// `CTheScripts::LastRandomPedId` 0xA476A4.
-const LAST_RANDOM_PED_ID: usize = 0xA476A4;
 /// `ModelIndices::MI_MONEY` (int16) 0x8CD59C.
 const MI_MONEY: usize = 0x8CD59C;
 /// `CModelInfo::ms_modelInfoPtrs` 0xA9B0C8.
@@ -232,7 +235,7 @@ fn get_random_char_in_zone(s: Scr) {
         let base = p.cast::<u32>().read();
         let ped = GPtr::<u8>::from_addr(base.wrapping_add(i.wrapping_mul(0x7C4)) as usize);
         if ped.is_null()
-            || ped_get_ref(p, ped) == (GPtr::<i32>::from_addr(LAST_RANDOM_PED_ID).read()) as u32
+            || ped_get_ref(p, ped) == (LAST_RANDOM_PED_ID.get()) as u32
             || ped.byte_add(0x484).read() != 1
             || ped.byte_add(0x1C).cast::<u32>().read() & 0x800 != 0
             || ped.byte_add(0x470).read() & 8 != 0
@@ -260,7 +263,7 @@ fn get_random_char_in_zone(s: Scr) {
             continue;
         }
         h = ped_get_ref(pool(PED_POOL), ped) as i32;
-        GPtr::<i32>::from_addr(LAST_RANDOM_PED_ID).write(h);
+        LAST_RANDOM_PED_ID.set(h);
         set_char_created_by(ped, 2);
         let n = sa_pop::population::PED_COUNTS.ptr().cast::<u32>();
         n.write(n.read().wrapping_add(1));
@@ -662,7 +665,7 @@ pub fn process_commands_700_to_799(s: Scr, command: u32) -> i8 {
                 4
             };
             collect(s, (n + 2) as u32);
-            let prev = GPtr::<u8>::from_addr(ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS);
+            let prev = ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.ptr();
             let p = u32::from(prev.read() != 0);
             let num = |i: i32| if i < n { sp(i) } else { 0xFFFF_FFFF };
             let (time, flag) = (sp(n), sp(n + 1) & 0xFFFF);

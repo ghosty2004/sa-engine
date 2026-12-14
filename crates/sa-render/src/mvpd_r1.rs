@@ -58,6 +58,7 @@ use sa_core::shared_globals::CAM_ENTITY;
 use sa_world::globals::SHADOW_STRENGTH;
 use sa_core::timer::FRAME_COUNTER;
 use sa_core::shared_globals::NUM_LIGHTS;
+use crate::globals::MAX_DISTANCE_PED_SHADOWS;
 orig! {
     /// `CShadowCamera::Im2DRenderQuad` (0x705A20)
     #[allow(clippy::too_many_arguments)]
@@ -688,7 +689,7 @@ pub fn store_real_time_shadow(e: GPtr<u8>, a2: u32, a3: u32, a4: u32, a5: u32, a
         return;
     }
     let d = x(d2f).fsqrt();
-    let h = x(g::<f32>(0x8D5240).read()).fmul_m(k(K_HALF_B));
+    let h = x(MAX_DISTANCE_PED_SHADOWS.get()).fmul_m(k(K_HALF_B));
     let strength: i16 = if !jp(d, h, 5) {
         SHADOW_STRENGTH.get() as i16
     } else {

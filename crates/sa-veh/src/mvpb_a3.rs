@@ -2,15 +2,15 @@
 //! the 1.0 US bytes; gta-reversed and docs/re/specs/VEH as reading aids. Where they differ, the bytes
 //! win.
 
-use crate::views::{HandlingData};
-use sa_world::views::{HandlingFlags};
+use crate::views::HandlingData;
+use sa_world::views::HandlingFlags;
 use crate::rdata::{FOUR_AND_A_HALF, ONE_HUNDRED_NINETY_FIVE, TWO_HUNDRED_TEN, ZERO_POINT_6667};
 use sa_core::rdata::{FIVE, FOUR, HALF, MINUS_ONE, ONE, ONE_HUNDRED_FIFTY, ONE_HUNDRED_NINETY, ONE_OVER_150, THREE, TWO_HUNDRED_FIFTY_FIVE, ZERO, ONE_TENTH, THREE_TENTHS, TWO_FIFTHS};
-use sa_core::views::{MatrixLink};
-use sa_world::views::{VehicleRenderLightsFlags};
+use sa_core::views::MatrixLink;
+use sa_world::views::VehicleRenderLightsFlags;
 use sa_core::view::View;
-use crate::views::{Automobile};
-use sa_world::views::{Vehicle};
+use crate::views::Automobile;
+use sa_world::views::Vehicle;
 use sa_core::view::Value;
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
@@ -28,6 +28,7 @@ use sa_math::fpu::gt;
 
 use sa_math::fpu::lt;
 use sa_core::views::Matrix;
+use crate::globals::FRONT_SIZE_ROT_MULT;
 
 const VEL: usize = 0xC1CB40;
 const MULT: usize = 0xC1CB3C;
@@ -279,7 +280,7 @@ pub fn do_head_light_effect(this: Vehicle, id: i32, mat: GPtr<u8>, right: u8, fo
         x(mag)
             .fmul_m(ONE_OVER_150.get())
             .fsubr_m(ONE.get())
-            .fmul_m(g::<f32>(0x8D3684).read())
+            .fmul_m(FRONT_SIZE_ROT_MULT.get())
             .fmul_m(sdot),
     );
     if (this.sub_kind().read().into_raw() as u32) == 6 && this.model_index().read() != 0x1C1 {

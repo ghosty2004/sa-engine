@@ -38,6 +38,7 @@ use crate::globals::ANIM_LOADED;
 use crate::globals::CUTSCENE_TIMER;
 use crate::globals::DATA_FILE_LOADED;
 use crate::cutscene::CUTSCENE_ASSOCIATIONS;
+use crate::globals::NAME;
 
 /// `CCutsceneMgr::LoadCutsceneData_postload()` (0x5AFBC0, cdecl). `ClearThisPrintBigNow(0)`; dwords 0x8D2530 and
 /// 0x8A5B20 and the byte 0x9654B0 cleared; `RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, "ANIM\\CUTS.IMG" 0x85EEB0)`;
@@ -60,7 +61,7 @@ pub fn cutscene_load_data_postload() {
     ga(0x9654B0).write(0);
     let stream = rw_stream_open(2, 1, ga(0x85EEB0));
     let name = ga(0xB71670);
-    sprintf_s(name, ga(0x8689AC), ga(0xBC3F0C));
+    sprintf_s(name, ga(0x8689AC), NAME.ptr().cast());
     let dir = || CUTSCENE_DIR.ptr().cast::<GPtr<u8>>().read();
     let mut offset = 0u32;
     let mut size = 0u32;
@@ -71,7 +72,7 @@ pub fn cutscene_load_data_postload() {
         streaming_im_gonna_use_streaming_memory();
         rw_stream_skip(stream, offset << 11);
         load_anim_file(stream, 1, ga(0xBC2CC0));
-        group_create_associations_3(CUTSCENE_ASSOCIATIONS.ptr().cast(), ga(0xBC3F0C), ga(0xBC3288), ga(0xBC38C8), 0x20);
+        group_create_associations_3(CUTSCENE_ASSOCIATIONS.ptr().cast(), NAME.ptr().cast(), ga(0xBC3288), ga(0xBC38C8), 0x20);
         streaming_i_have_used_streaming_memory();
         ANIM_LOADED.set(1);
     } else {
@@ -79,7 +80,7 @@ pub fn cutscene_load_data_postload() {
     }
     rw_stream_close(stream, GPtr::NULL);
     let f = GPtr::<u8>::addr(file_mgr_open_file(ga(0x85EEB0), ga(0x859C6C))) as u32;
-    sprintf_s(name, ga(0x8689A4), ga(0xBC3F0C));
+    sprintf_s(name, ga(0x8689A4), NAME.ptr().cast());
     if u8::from(directory_find_item(GPtr::<u8>::cast::<sa_core::directory::CDirectory>(dir()), name, po, ps)) != 0 {
         streaming_im_gonna_use_streaming_memory();
         file_mgr_seek(GPtr::from_addr(f as usize), (offset << 11) as i32, 0);

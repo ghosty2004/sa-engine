@@ -16,6 +16,7 @@ pub use sa_world::globals::NUMBER_OF_PEDS_IN_USE_INTERIOR;
 pub use sa_stream::globals::LOADED_CAR_GROUPS;
 pub use sa_world::globals::COUNT_DOWN_TO_PEDS_AT_START;
 pub use sa_stream::globals::NUM_PEDS_IN_GROUP;
+pub use sa_stream::globals::CURRENT_WORLD_ZONE;
 
 pub const CAR_GROUPS_N: usize = 34;
 pub const PED_GROUPS_N: usize = 57;
@@ -41,8 +42,6 @@ sa_core::globals! {
     /// `m_bDontCreateRandomGangMembers` 0xC0FCB2, `m_bOnlyCreateRandomGangMembers` +1,
     /// `m_bDontCreateRandomCops` +2, `m_bMoreCarsAndFewerPeds` +3, `bInPoliceStation` +4
     pub static POP_FLAGS @ 0xC0FCB2: [u8; 5] = [0; 5];
-    /// `CPopulation::CurrentWorldZone`
-    pub static CURRENT_WORLD_ZONE @ 0xC0FCBC: u32 = 0;
     /// `CPedGroupPlacer::ms_minGangSize`
     pub static MIN_GANG_SIZE @ 0x86C6C4: i32 = 1;
     /// `CPedGroupPlacer::ms_maxGangSize`

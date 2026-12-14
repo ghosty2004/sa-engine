@@ -4,7 +4,7 @@
 //! over sa-platform's VFS, text mode: `\n` is written as `\r\n`).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 
 use crate::common::{g, wr, x, xi};
@@ -18,16 +18,24 @@ use sa_world::globals::STATS_CURRENT_ID;
 use sa_core::shared_globals::THE_TEXT;
 use sa_core::rdata::FMT_S;
 
-/// No globals of its own.
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    pub(crate) static F_PERCENT @ 0x865990: u8 = 37;
+    pub(crate) static F_RATING @ 0x865D28: u8 = 37;
+    pub(crate) static F_RATING_TITLE @ 0x865DA0: u8 = 60;
+    pub(crate) static F_MISSION_NAME @ 0x865F10: u8 = 37;
+    pub(crate) static F_MISSION @ 0x865F40: u8 = 37;
+    pub(crate) static F_DATE @ 0x865F70: u8 = 60;
+    pub(crate) static F_TITLE @ 0x86611C: u8 = 37;
+    pub(crate) static S_STATS_HTML @ 0x8663A0: u8 = 115;
+    pub(crate) static S_W @ 0x8663AC: u8 = 119;
+}
 
 /// `gGxtString` (0xC1B100), `gGxtString2` (0xC1AED8)
 const GXT_STRING: usize = 0xC1B100;
 const GXT_STRING2: usize = 0xC1AED8;
 
 // .rdata strings
-const S_STATS_HTML: usize = 0x8663A0;
-const S_W: usize = 0x8663AC;
 const S_EMPTY: usize = 0x858B54;
 /// GXT keys `"FEH_STA"`, `"FES_DAT"`, `"FES_CMI"`, `"CRIMRA"`
 const K_FEH_STA: usize = 0x86613C;
@@ -38,7 +46,6 @@ const K_CRIMRA: usize = 0x865E14;
 /// `FES_GAN`, `FES_CRI`, `FES_ACH`, `FES_MIS`, `FES_MSC`
 const PAGE_KEYS: [usize; 8] = [0x865C0C, 0x865C04, 0x865BFC, 0x865BF4, 0x865BEC, 0x865BE4, 0x865BDC, 0x865BD4];
 const F_SPACE: usize = 0x865A24;
-const F_PERCENT: usize = 0x865990;
 /// The fixed HTML lines (format strings without arguments), in the order the bytes print them
 const HEAD: [usize; 8] = [0x86636C, 0x866310, 0x8662C0, 0x866298, 0x866228, 0x8661B8, 0x866180, 0x866144];
 const AFTER_TITLE: [usize; 3] = [0x8660A8, 0x866040, 0x866008];
@@ -49,15 +56,6 @@ const LINE_SEP: usize = 0x865AC8;
 const LINE_HEAD: usize = 0x865A28;
 const LINE_MID: usize = 0x865998;
 const TAIL: [usize; 6] = [0x865AC8, 0x865900, 0x865858, 0x8657C0, 0x865720, 0x865708];
-/// Formats with arguments: the title `"%s</font></strong><br><font\n"`, the date line (one `%s`), the
-/// last mission `"%s</font><br>        %s: </strong>"` and `"%s<strong><br></strong> </font></p></td></tr>\n"`,
-/// the criminal rating title (one `%s`) and `"%s (%d)</font></td> ..."`
-const F_TITLE: usize = 0x86611C;
-const F_DATE: usize = 0x865F70;
-const F_MISSION: usize = 0x865F40;
-const F_MISSION_NAME: usize = 0x865F10;
-const F_RATING_TITLE: usize = 0x865DA0;
-const F_RATING: usize = 0x865D28;
 
 /// 0.001 (0x858CDC), 100.0 (0x858628)
 const K_0_001: f32 = f32::from_bits(0x3A83_126F);
@@ -119,7 +117,7 @@ pub fn save_stats_to_file(this: GPtr<u8>) {
     strdate(date_p);
     let mission_key = if LAST_MISSION_PASSED_NAME.ptr().cast::<u8>().read() != 0 { p(LAST_MISSION_PASSED_NAME.ptr().addr()) } else { p(KEY_ITBEG.ptr().addr()) };
     let mission = text_get(THE_TEXT.ptr().cast(), mission_key);
-    let f = fopen(p(S_STATS_HTML), p(S_W));
+    let f = fopen(S_STATS_HTML.ptr(), S_W.ptr());
     if !f.is_null() {
         write_stats(f, date_p, mission);
     }
@@ -135,18 +133,18 @@ fn write_stats(f: GPtr<u8>, date: GPtr<u8>, mission: GPtr<u8>) {
     };
     HEAD.iter().for_each(|&s| put(s));
     let title = strupr(text_ascii(K_FEH_STA));
-    fprintf1(f, p(F_TITLE), title.addr() as u32);
+    fprintf1(f, F_TITLE.ptr(), title.addr() as u32);
     AFTER_TITLE.iter().for_each(|&s| put(s));
-    fprintf1(f, p(F_DATE), text_ascii(K_FES_DAT).addr() as u32);
-    fprintf2(f, p(F_MISSION), date.addr() as u32, text_ascii(K_FES_CMI).addr() as u32);
+    fprintf1(f, F_DATE.ptr(), text_ascii(K_FES_DAT).addr() as u32);
+    fprintf2(f, F_MISSION.ptr(), date.addr() as u32, text_ascii(K_FES_CMI).addr() as u32);
     let name = strupr(gxt_char_to_ascii_call(mission, 0));
-    fprintf1(f, p(F_MISSION_NAME), name.addr() as u32);
+    fprintf1(f, F_MISSION_NAME.ptr(), name.addr() as u32);
     AFTER_MISSION.iter().for_each(|&s| put(s));
-    fprintf1(f, p(F_RATING_TITLE), text_ascii(K_CRIMRA).addr() as u32);
+    fprintf1(f, F_RATING_TITLE.ptr(), text_ascii(K_CRIMRA).addr() as u32);
     gxt_char_strcpy(p(GXT_STRING), stats_find_criminal_rating_string());
     let rating = gxt_char_to_ascii_call(p(GXT_STRING), 0);
     let number = stats_find_criminal_rating_number();
-    fprintf2(f, p(F_RATING), rating.addr() as u32, number as u32);
+    fprintf2(f, F_RATING.ptr(), rating.addr() as u32, number as u32);
 
     for (page, &key) in PAGE_KEYS.iter().enumerate() {
         let page_arg = page as u32;
@@ -175,7 +173,7 @@ fn write_stats(f: GPtr<u8>, date: GPtr<u8>, mission: GPtr<u8>) {
                     v = x(K_100);
                 }
                 let d = v.to_f64().to_bits();
-                sprintf_f64(value, p(F_PERCENT), d as u32, (d >> 32) as u32);
+                sprintf_f64(value, F_PERCENT.ptr(), d as u32, (d >> 32) as u32);
             }
             let mut q = value;
             while q.read() != 0 {

@@ -78,6 +78,10 @@ use sa_pop::globals::CAM_ORIENTATION;
 
 sa_core::globals! {
     list GLOBALS;
+    /// `SWIM_STOP_TIME`
+    pub(crate) static SWIM_STOP_TIME @ 0x8D2FC0: f32 = 15.0;
+    /// `SWIM_DIVE_UNDER_ANGLE`
+    pub(crate) static SWIM_DIVE_UNDER_ANGLE @ 0x8D2FC4: f32 = -35.0;
 }
 
 pub const SWIM_DECAY_DEAD_ZONE_LOW: Global<f32> = sa_core::rdata::MINUS_ONE_HUNDREDTH;
@@ -262,7 +266,7 @@ impl TaskSimpleSwim {
             self.kill_fx();
             return 1;
         }
-        let ended = !x(self.swim_stop_time().read()).fcom(x(k(0x8D2FC0))).test_any(0x41);
+        let ended = !x(self.swim_stop_time().read()).fcom(x(SWIM_STOP_TIME.get())).test_any(0x41);
         let fl = ped.ped_flags().read().bits();
         if ended || fl & 0x100 != 0 {
             let anim = self.anim_id().read() as u32;
@@ -866,7 +870,7 @@ impl TaskSimpleSwim {
                 return;
             }
             if x(self.state_changer().read()).fcom(x(MINUS_TWO.get())).test_parity(0x41) {
-                self.rotation_x().write(f32_of(x(k(0x8D2FC4)).fmul_m(PI_OVER_180.get())));
+                self.rotation_x().write(f32_of(x(SWIM_DIVE_UNDER_ANGLE.get()).fmul_m(PI_OVER_180.get())));
             } else {
                 self.rotation_x().write(f32::from_bits(0x3FB2_B8C3));
             }

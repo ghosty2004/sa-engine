@@ -32,6 +32,7 @@ use crate::globals::BC3FE0;
 use crate::globals::UNCOMPRESSED_COUNT;
 use crate::globals::BC4005;
 use crate::globals::DATA_FILE_LOADED;
+use crate::globals::NAME;
 
 sa_core::globals! {
     list GLOBALS;
@@ -55,7 +56,6 @@ const LOAD_STATUS: usize = 0xB5F84C; // ms_cutsceneLoadStatus (int32)
 const APPEND_ANIM_NAMES: usize = 0xB5EBC8; // ms_cAppendAnimName[][32]
 const APPEND_OBJECT_NAMES: usize = 0xB5F208; // ms_cAppendObjectName[][32]
 const UNCOMPRESSED_ANIMS: usize = 0xBC2CC0; // ms_aUncompressedCutsceneAnims[][32]
-const CUTSCENE_NAME: usize = 0xBC3F0C; // ms_cutsceneName[8]
 const CUT_OFFSET: usize = 0xBC4034; // ms_cutsceneOffset
 const CAMERA: usize = 0xB6F028; // TheCamera
 const CUTS_DIR: usize = 0x85EEB0; // "ANIM\\CUTS.DIR"
@@ -468,7 +468,7 @@ pub fn load_cutscene_data_overlay(name: GPtr<u8>) {
     directory_read_dir_file(CUTSCENE_DIR.get(), g(CUTS_DIR));
     streaming_remove_unused_models_in_loaded_list();
     game_drastic_tidy_up_memory(1);
-    strcpy(g(CUTSCENE_NAME), name);
+    strcpy(NAME.ptr().cast(), name);
     load_cutscene_data_preload();
     timer_resume();
 }

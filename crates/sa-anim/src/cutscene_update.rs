@@ -53,6 +53,7 @@ use crate::globals::TEXT_COUNT;
 use crate::globals::TEXT_CURR;
 use crate::globals::FX_COUNT;
 use crate::globals::DATA_FILE_LOADED;
+use crate::globals::NAME;
 orig! {
     /// `CCutsceneMgr::LoadCutsceneData_loading()` (0x5B11C0)
     fn call_load_cutscene_data_loading() = cdecl 0x5B11C0 => crate::cutscene_update::cutscene_load_cutscene_data_loading;
@@ -78,7 +79,6 @@ const K_TRANS: usize = 0x85C6D4;
 /// 0xBC1CF8)
 const OFFSET: usize = 0xBC4034;
 const LOAD_STATUS: usize = 0xB5F84C;
-const NAME: usize = 0xBC3F0C;
 /// The finale's name ("finale", 0x8689B4)
 const FINALE: usize = 0x8689B4;
 const FX: u32 = 0xBC1D90;
@@ -127,7 +127,7 @@ pub fn cutscene_update_overlay() {
         1 => {
             call_setup_cutscene_to_start();
             cutscene_hide_requested_objects();
-            if crt_stricmp(GPtr::from_addr(NAME), GPtr::from_addr(FINALE)) != 0 {
+            if crt_stricmp(NAME.ptr().cast(), GPtr::from_addr(FINALE)) != 0 {
                 let e: GPtr<u8> = GPtr::from_addr(AUDIO_ENGINE);
                 audio_disable_effects_loading(e);
                 ped_speech_disable_all();
@@ -187,7 +187,7 @@ pub fn cutscene_update_overlay() {
         }
         k += 1;
     }
-    if DATA_FILE_LOADED.get() == 0 || crt_stricmp(GPtr::from_addr(NAME), GPtr::from_addr(FINALE)) == 0 {
+    if DATA_FILE_LOADED.get() == 0 || crt_stricmp(NAME.ptr().cast(), GPtr::from_addr(FINALE)) == 0 {
         return;
     }
     let active = u32::from(CAMERA_ACTIVE_CAM.get());

@@ -11,6 +11,9 @@ use crate::game::MENU_ACTIVE;
 use crate::mem::{GPtr, GameData};
 use crate::platform::{RS_PS, RS_QUIT};
 use crate::{globals, hook, orig};
+use crate::platform::FOREGROUND_APP;
+use crate::video::GAME_STATE;
+use crate::video::MEDIA_CONTROL;
 
 /// Opaque COM object (`IDirectInput8A`, `IDirectInputDevice8A`): methods are vtable slots.
 pub enum ComObj {}
@@ -769,12 +772,8 @@ orig! {
     fn wp_no_disk_in_drive_message(this: GPtr<u8>) = thiscall 0x57C5E0 => unported;
 }
 
-/// `gGameState`.
-const GAME_STATE: usize = 0xC8D4C0;
 /// `RwInitialized`.
 const RW_INITIALIZED: usize = 0xC920E8;
-/// `ForegroundApp`.
-const FOREGROUND_APP: usize = 0x8D621C;
 
 use crate::field::g32;
 /// `CPad::GetPad(0)->Clear(false, true)` and the same for pad 1 (0x74800C / 0x74817E).
@@ -839,7 +838,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
             let audio: GPtr<u8> = crate::shared_globals::AUDIO_ENGINE.ptr().cast();
             let active = if wparam as u16 == 0 {
                 wp_pause_all_sounds(audio);
-                g32(FOREGROUND_APP).write(0);
+                FOREGROUND_APP.set(0);
                 let limit = crate::platform::RS_FRAME_LIMIT.get();
                 let elapse = sa_math::x87::X87::from_i32(limit).fdivr_m(1000.0).ftol() as u32;
                 wp_set_timer(hwnd, 1, elapse, 0);
@@ -852,7 +851,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
                 true
             };
             if active {
-                g32(FOREGROUND_APP).write(1);
+                FOREGROUND_APP.set(1);
             }
             clear_pads();
             def()
@@ -861,11 +860,11 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
             if crate::options::enabled(crate::options::Feature::PauseMenuOnFocus) {
                 wp_init_after_lost_focus();
             }
-            g32(FOREGROUND_APP).write(1);
+            FOREGROUND_APP.set(1);
             def()
         }
         0x8 => {
-            g32(FOREGROUND_APP).write(0);
+            FOREGROUND_APP.set(0);
             def()
         }
         0x1C => {
@@ -877,7 +876,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
                     wp_dev_set_gamma_ramp(GPtr::from_addr(dev as usize), 0, 1, ramp);
                 }
             }
-            match g32(GAME_STATE).read() {
+            match GAME_STATE.ptr().cast::<u32>().read() {
                 0 => {
                     let ps = RS_PS.get();
                     if wparam as u16 == 0 && ps.byte_add(8).cast::<u32>().read() != 0 {
@@ -885,7 +884,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
                     }
                 }
                 2 | 4 => {
-                    let mc: GPtr<u8> = GPtr::from_addr(g32(0xC920D8).read() as usize);
+                    let mc: GPtr<u8> = GPtr::from_addr(MEDIA_CONTROL.get() as usize);
                     let mut state = 0u32;
                     wp_mc_get_state(mc, 10, GPtr::from_raw(&raw mut state));
                     if wparam as u16 == 0 {
@@ -945,7 +944,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
             0
         }
         0x214 => {
-            if g32(RW_INITIALIZED).read() != 0 && g32(GAME_STATE).read() == 9 {
+            if g32(RW_INITIALIZED).read() != 0 && GAME_STATE.ptr().cast::<u32>().read() == 9 {
                 wp_rs_event_handler(0x1A, GPtr::from_addr(1));
             }
             let r: GPtr<i32> = GPtr::from_addr(lparam as usize);
@@ -959,7 +958,7 @@ pub fn main_wnd_proc(hwnd: u32, msg: u32, wparam: u32, lparam: u32) -> i32 {
             def()
         }
         0x40D => {
-            let st = g32(GAME_STATE).read();
+            let st = GAME_STATE.ptr().cast::<u32>().read();
             if st == 4 || st == 2 {
                 wp_video_on_graph_notify();
             }

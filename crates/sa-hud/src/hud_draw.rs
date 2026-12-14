@@ -50,6 +50,7 @@ use sa_world::globals::BIG_MESSAGE_2;
 use sa_ped::globals::ITEM_TO_FLASH;
 use sa_stream::globals::CURR_ZONE_INFO;
 use sa_pop::globals::TAKE_PHOTO;
+use sa_core::shared_globals::DONT_DISPLAY_RADAR;
 
 sa_core::globals! {
     list GLOBALS_DECL;
@@ -74,6 +75,40 @@ sa_core::globals! {
     pub(crate) static HELP_BOX_Y @ 0x8D0938: f32 = 150.0;
     /// `bDisplayHud`
     pub(crate) static SCRIPTS_DISPLAY_HUD @ 0xA444A0: u8 = 0;
+    /// `TimerMainCounterHideState`
+    pub(crate) static TIMER_MAIN_HIDE_STATE @ 0xBAA388: i16 = 0;
+    /// `TimerMainCounterWasDisplayed`
+    pub(crate) static TIMER_MAIN_WAS_DISPLAYED @ 0xBAA38A: u8 = 0;
+    /// `OddJob2XOffset`
+    pub(crate) static ODD_JOB2_X_OFFSET @ 0xBAA39C: f32 = 0.0;
+    /// `OddJob2Timer`
+    pub(crate) static ODD_JOB2_TIMER @ 0xBAA3A0: u16 = 0;
+    /// `BigMessageAlpha`
+    pub(crate) static BIG_MESSAGE_ALPHA_0 @ 0xBAA3A4: f32 = 0.0;
+    pub(crate) static BIG_MESSAGE_ALPHA_1 @ 0xBAA3A8: f32 = 0.0;
+    pub(crate) static BIG_MESSAGE_ALPHA_2 @ 0xBAA3AC: f32 = 0.0;
+    /// `BigMessageInUse`
+    pub(crate) static BIG_MESSAGE_IN_USE_0 @ 0xBAA3C0: f32 = 0.0;
+    pub(crate) static BIG_MESSAGE_IN_USE_1 @ 0xBAA3C4: f32 = 0.0;
+    /// `bScriptForceDisplayWithCounters`
+    pub(crate) static FORCE_DISPLAY_WITH_COUNTERS @ 0xBAA3FA: u8 = 0;
+    /// `m_bDraw3dMarkers`
+    pub(crate) static DRAW_3D_MARKERS @ 0xBAA45C: u8 = 0;
+    /// `m_ZoneFadeTimer`
+    pub(crate) static ZONE_FADE_TIMER @ 0xBAA934: i32 = 0;
+    pub(crate) static BIG_MESSAGE_3 @ 0xBAAE40: u8 = 0;
+    pub(crate) static BIG_MESSAGE_4 @ 0xBAAEC0: u8 = 0;
+    pub(crate) static BIG_MESSAGE_5 @ 0xBAAF40: u8 = 0;
+    pub(crate) static BIG_MESSAGE_6 @ 0xBAAFC0: u8 = 0;
+    /// `m_ZoneToPrint`
+    pub(crate) static ZONE_TO_PRINT @ 0xBAB1D0: u32 = 0;
+    /// `m_pLastZoneName`
+    pub(crate) static LAST_ZONE_NAME @ 0xBAB1D4: u32 = 0;
+    pub(crate) static SUBTITLES_WIDESCREEN @ 0xBAB214: u8 = 0;
+    pub(crate) static SUCCESS_Y @ 0xBAB218: f32 = 0.0;
+    pub(crate) static SUCCESS_Y_GUARD @ 0xBAB21C: u32 = 0;
+    pub(crate) static BUSTED_Y @ 0xBAB220: f32 = 0.0;
+    pub(crate) static BUSTED_Y_GUARD @ 0xBAB224: u32 = 0;
 }
 
 /// This module's globals.
@@ -86,54 +121,21 @@ const MENU_HUD_ON: usize = 0xBA6769;
 const MENU_RADAR_MODE: usize = 0xBA676C;
 /// `CTimer::ms_fTimeStep`
 const TIME_STEP: usize = 0xB7CB5C;
-/// `CHud::m_BigMessage[4][0]`
-const BIG_MESSAGE_4: usize = 0xBAAEC0;
 /// `CTheScripts::IntroTextLines[0x60]` (0x44 bytes each) + 4: the loop pointer starts at `Scale.y`
 const INTRO_TEXT_LINES_4: usize = 0xA913EC;
-/// `CHud::BigMessageAlpha[1]`, `[2]`
-const BIG_MESSAGE_ALPHA_1: usize = 0xBAA3A8;
-const BIG_MESSAGE_ALPHA_2: usize = 0xBAA3AC;
-/// `CHud::BigMessageInUse[1]`
-const BIG_MESSAGE_IN_USE_1: usize = 0xBAA3C4;
 /// `CHud::BigMessageX[1]`, `[2]`
 const BIG_MESSAGE_X_1: usize = 0xBAA3E0;
 const BIG_MESSAGE_X_2: usize = 0xBAA3E4;
-/// `CHud::m_ZoneFadeTimer`
-const ZONE_FADE_TIMER: usize = 0xBAA934;
-/// `DrawBustedWastedMessage`'s function-local static Y (float) and its guard bit (bit 0 of 0xBAB224)
-const BUSTED_Y: usize = 0xBAB220;
-const BUSTED_Y_GUARD: usize = 0xBAB224;
-/// `CHud::m_BigMessage[3]`, `[5]`
-const BIG_MESSAGE_3: usize = 0xBAAE40;
-const BIG_MESSAGE_5: usize = 0xBAAF40;
-/// `CHud::BigMessageAlpha[0]`, `BigMessageInUse[0]`, `BigMessageX[0]`
-const BIG_MESSAGE_ALPHA_0: usize = 0xBAA3A4;
-const BIG_MESSAGE_IN_USE_0: usize = 0xBAA3C0;
 const BIG_MESSAGE_X_0: usize = 0xBAA3DC;
-/// `DrawSuccessFailedMessage`'s function-local static Y (float) and its guard bit (bit 0 of 0xBAB21C)
-const SUCCESS_Y: usize = 0xBAB218;
-const SUCCESS_Y_GUARD: usize = 0xBAB21C;
 /// `CHud::m_Message[0]`
 const MESSAGE_0: usize = 0xBAB040;
 /// `FrontEndMenuManager.m_bShowSubtitles`
 const MENU_SHOW_SUBTITLES: usize = 0xBA678C;
-/// Unnamed byte `DrawSubtitles` keeps (0xBAB214): 1 after a wide-screen frame; the next normal frame
-/// clears `m_Message[0]`.
-const SUBTITLES_WIDESCREEN: usize = 0xBAB214;
 /// `TheCamera`
 const THE_CAMERA: usize = 0xB6F028;
-/// `CHud::m_ZoneToPrint`, `m_pLastZoneName`
-const ZONE_TO_PRINT: usize = 0xBAB1D0;
-const LAST_ZONE_NAME: usize = 0xBAB1D4;
-/// `CHud::m_BigMessage[6]`
-const BIG_MESSAGE_6: usize = 0xBAAFC0;
 /// `CHud::OddJob2OffTimer` (float), `OddJob2XOffset` (float), `OddJob2Timer` (uint16), `OddJob2On` (int16)
 const ODD_JOB2_OFF_TIMER: usize = 0xBAA398;
-const ODD_JOB2_X_OFFSET: usize = 0xBAA39C;
-const ODD_JOB2_TIMER: usize = 0xBAA3A0;
 const ODD_JOB2_ON: usize = 0xBAB1E0;
-/// `CHud::bScriptForceDisplayWithCounters`
-const FORCE_DISPLAY_WITH_COUNTERS: usize = 0xBAA3FA;
 /// `CWorld::Players[1].m_pPed` and `Players[1].m_nMaxHealth`
 const PLAYER2_PED: usize = 0xB7CF28;
 const PLAYER2_MAX_HEALTH: usize = 0xB7D077;
@@ -145,20 +147,12 @@ const TIMER_CLOCK_TEXT: usize = 0xBA1796;
 const TIMER_CLOCK_ENABLED: usize = 0xBA17C0;
 const TIMER_COUNTERS: usize = 0xBA17CC;
 const TIMER_DISPLAY: usize = 0xBA18D8;
-/// `CHud::TimerMainCounterHideState` (int16), `TimerMainCounterWasDisplayed`,
-/// `TimerCounterHideState[4]` (int16), `TimerCounterWasDisplayed[4]` (bytes)
-const TIMER_MAIN_HIDE_STATE: usize = 0xBAA388;
-const TIMER_MAIN_WAS_DISPLAYED: usize = 0xBAA38A;
 const TIMER_COUNTER_HIDE_STATE: usize = 0xBAA38C;
 const TIMER_COUNTER_WAS_DISPLAYED: usize = 0xBAA394;
 /// `AudioEngine`
 const AUDIO_ENGINE: usize = 0xB6BC90;
 /// `CPedGroups::ms_groups[0]` + 8 (`CPedGroupMembership`; 0x2D4 per group)
 const PED_GROUP_MEMBERSHIP: usize = 0xC09928;
-/// `CHud::bScriptDontDisplayRadar`
-const DONT_DISPLAY_RADAR: usize = 0xBAA3FB;
-/// `CHud::m_bDraw3dMarkers`
-const DRAW_3D_MARKERS: usize = 0xBAA45C;
 /// `CHud::m_BigMessage[STYLE_MIDDLE][0]` (first byte of the array)
 const BIG_MESSAGE_0: usize = 0xBAACC0;
 /// `CHud::Sprites[6]` (`CSprite2d`, 4 bytes each; [0] = fist)
@@ -580,7 +574,7 @@ pub fn draw() {
         draw_mission_timers_call();
     }
 
-    if b(DONT_DISPLAY_RADAR) == 0 && CAMERA_WIDE_SCREEN_ON.get() == 0 {
+    if DONT_DISPLAY_RADAR.get() == 0 && CAMERA_WIDE_SCREEN_ON.get() == 0 {
         let ped = sa_world::world::common::find_player_ped(-1);
         let pad = get_pad(0);
         if pad_get_display_vital_stats(pad, ped) as u16 != 0
@@ -605,7 +599,7 @@ pub fn draw() {
         }
     }
 
-    if b(DRAW_3D_MARKERS) == 1 && CAMERA_WIDE_SCREEN_ON.get() == 0 {
+    if DRAW_3D_MARKERS.get() == 1 && CAMERA_WIDE_SCREEN_ON.get() == 0 {
         radar_draw_3d_markers();
     }
 
@@ -1224,7 +1218,7 @@ pub fn render_health_bar(id: i32, px: i32, py: i32) {
 /// and no cutscene (`SetHelpMessage` tests `CCutsceneMgr::ms_running` 0xB5F851, the other two
 /// `ms_cutsceneProcessing` 0xB5F852, as the bytes).
 fn help_blocked(cutscene: usize) -> bool {
-    b(BIG_MESSAGE_4) != 0 || MESSAGE_ID_STRING.ptr().cast::<u8>().read() != 0 || REPLAY_MODE.get() == 1 || b(cutscene) != 0
+    BIG_MESSAGE_4.get() != 0 || MESSAGE_ID_STRING.ptr().cast::<u8>().read() != 0 || REPLAY_MODE.get() == 1 || b(cutscene) != 0
 }
 
 fn help_buf(a: &sa_core::mem::Global<[u8; 400]>) -> GPtr<u8> {
@@ -1344,9 +1338,6 @@ pub fn shutdown() {
 }
 
 use sa_veh::mvpd_v4::put as w32;
-fn w16(addr: usize, v: u16) {
-    g::<u16>(addr).write(v);
-}
 fn w8(addr: usize, v: u8) {
     g::<u8>(addr).write(v);
 }
@@ -1374,17 +1365,17 @@ pub fn re_initialise() {
     BIG_MESSAGE_X.set([0.0; 7]);
     w32(0xBAA38C, 0); // TimerCounterHideState[0..2]
     w32(0xBAA390, 0); // TimerCounterHideState[2..4]
-    w32(0xBAA39C, 0); // OddJob2XOffset
+    ODD_JOB2_X_OFFSET.ptr().cast::<u32>().write(0); // OddJob2XOffset
     ODD_JOB2_OFF_TIMER.set(0);
     let player = players().at(usize::from(PLAYER_IN_FOCUS.get()));
     let energy = player.last_time_energy_lost().read();
     let score = player.display_money().read() as u32;
     w32(0xBAA440, energy); // m_LastTimeEnergyLost
     w8(0xBAA45D, 1); // m_Wants_To_Draw_Hud
-    w8(DRAW_3D_MARKERS, 1);
+    DRAW_3D_MARKERS.set(1);
     ZONE_NAME_TIMER.set(0);
     ZONE_NAME.set(0);
-    w32(0xBAB1D4, 0); // m_pLastZoneName
+    LAST_ZONE_NAME.set(0); // m_pLastZoneName
     ZONE_STATE.set(0);
     HELP_MESSAGE_TIMER.set(0);
     HELP_MESSAGE_FADE_TIMER.set(0);
@@ -1402,16 +1393,16 @@ pub fn re_initialise() {
     VEHICLE_FADE_TIMER.set(0);
     VEHICLE_STATE.set(0);
     w32(0xBAA394, 0); // TimerCounterWasDisplayed[0..2]
-    w8(0xBAA38A, 0); // TimerMainCounterWasDisplayed
-    w16(0xBAA388, 0); // TimerMainCounterHideState
-    w8(DONT_DISPLAY_RADAR, 0);
-    w8(0xBAA3FA, 0); // bScriptForceDisplayWithCounters
+    TIMER_MAIN_WAS_DISPLAYED.set(0); // TimerMainCounterWasDisplayed
+    TIMER_MAIN_HIDE_STATE.ptr().cast::<u16>().write(0); // TimerMainCounterHideState
+    DONT_DISPLAY_RADAR.set(0);
+    FORCE_DISPLAY_WITH_COUNTERS.set(0); // bScriptForceDisplayWithCounters
     DONT_DISPLAY_VEHICLE_NAME.set(0);
     DONT_DISPLAY_AREA_NAME.set(0);
     ITEM_TO_FLASH.set(0xFFFF);
     w32(0x8D0938, 0x4316_0000);
     ODD_JOB2_ON.set(0);
-    w16(0xBAA3A0, 0); // OddJob2Timer
+    ODD_JOB2_TIMER.set(0); // OddJob2Timer
     w32(0xBAA43C, 0); // m_EnergyLostTimer
     w32(0xBAA438, 0); // m_EnergyLostFadeTimer
     w32(0xBAA434, 5); // m_EnergyLostState
@@ -1502,10 +1493,10 @@ pub fn draw_mission_title() {
         return;
     }
     if !x(g::<f32>(BIG_MESSAGE_X_1).read()).fcom(x(k(K_ZERO))).test_parity(0x44) {
-        g::<u32>(BIG_MESSAGE_IN_USE_1).write(0xC270_0000);
+        BIG_MESSAGE_IN_USE_1.ptr().cast::<u32>().write(0xC270_0000);
         g::<u32>(BIG_MESSAGE_X_1).write(0x3F80_0000);
         g::<u32>(0xBAA930).write(0);
-        g::<u32>(ZONE_FADE_TIMER).write(0);
+        ZONE_FADE_TIMER.ptr().cast::<u32>().write(0);
         set_help_message_call(GPtr::NULL, 1, 0, 0);
         return;
     }
@@ -1519,31 +1510,31 @@ pub fn draw_mission_title() {
     font_set_scale(f32::from_bits(w.to_bits()).to_bits(), f32::from_bits(h.to_bits()).to_bits());
     let lim = RS_MAXIMUM_WIDTH.get().wrapping_add(-20);
     let ts = x(g::<f32>(TIME_STEP).read());
-    if !xi(lim).fcom(x(g::<f32>(BIG_MESSAGE_IN_USE_1).read())).test_any(0x41) {
+    if !xi(lim).fcom(x(BIG_MESSAGE_IN_USE_1.get())).test_any(0x41) {
         let v = step_ms_unsigned().fmul_m(k(K_0_3));
-        g::<u32>(BIG_MESSAGE_ALPHA_1).write(0x437F_0000);
-        let n = v.fadd_m(g::<f32>(BIG_MESSAGE_IN_USE_1).read());
-        g::<f32>(BIG_MESSAGE_IN_USE_1).write(f32_of(n));
+        BIG_MESSAGE_ALPHA_1.ptr().cast::<u32>().write(0x437F_0000);
+        let n = v.fadd_m(BIG_MESSAGE_IN_USE_1.get());
+        BIG_MESSAGE_IN_USE_1.set(f32_of(n));
     } else {
         let nx = ts.fadd_m(g::<f32>(BIG_MESSAGE_X_1).read());
         g::<f32>(BIG_MESSAGE_X_1).write(f32_of(nx));
         if !nx.fcom(x(k(K_120))).test_any(0x01) {
             g::<u32>(BIG_MESSAGE_X_1).write(0x42F0_0000);
-            let v = step_ms_unsigned().fsubr_m(g::<f32>(BIG_MESSAGE_ALPHA_1).read());
-            g::<f32>(BIG_MESSAGE_ALPHA_1).write(f32_of(v));
+            let v = step_ms_unsigned().fsubr_m(BIG_MESSAGE_ALPHA_1.get());
+            BIG_MESSAGE_ALPHA_1.set(f32_of(v));
         }
-        if !x(g::<f32>(BIG_MESSAGE_ALPHA_1).read()).fcom(x(k(K_ZERO))).test_parity(0x41) {
-            g::<u32>(BIG_MESSAGE_ALPHA_1).write(0);
+        if !x(BIG_MESSAGE_ALPHA_1.get()).fcom(x(k(K_ZERO))).test_parity(0x41) {
+            BIG_MESSAGE_ALPHA_1.ptr().cast::<u32>().write(0);
             BIG_MESSAGE_1.set(0);
             g::<u32>(BIG_MESSAGE_X_1).write(0);
         }
     }
     font_set_edge(2);
-    let a = ftol32(x(g::<f32>(BIG_MESSAGE_ALPHA_1).read())) as u32;
+    let a = ftol32(x(BIG_MESSAGE_ALPHA_1.get())) as u32;
     let mut tmp = [0u8; 4];
     let c = rgba_ctor(local(&mut tmp), 0, 0, 0, a);
     font_set_drop_color(rd::<u32>(c, 0));
-    let a = ftol32(x(g::<f32>(BIG_MESSAGE_ALPHA_1).read())) as u32;
+    let a = ftol32(x(BIG_MESSAGE_ALPHA_1.get())) as u32;
     let c = hud_colours_get_rgba(g(HUD_COLOUR), local(&mut tmp), 6, a);
     font_set_color(rd::<u32>(c, 0));
     let mh = max_h();
@@ -1569,28 +1560,28 @@ pub fn draw_busted_wasted_message() {
         g::<u32>(BIG_MESSAGE_X_2).write(0);
         return;
     }
-    let guard = g::<u32>(BUSTED_Y_GUARD).read();
+    let guard = BUSTED_Y_GUARD.get();
     if guard & 1 == 0 {
-        g::<u32>(BUSTED_Y_GUARD).write(guard | 1);
-        g::<f32>(BUSTED_Y).write(busted_y());
+        BUSTED_Y_GUARD.set(guard | 1);
+        BUSTED_Y.set(busted_y());
     }
     if !x(g::<f32>(BIG_MESSAGE_X_2).read()).fcom(x(k(K_ZERO))).test_parity(0x44) {
         let vs = crate::hud::VEHICLE_STATE.get();
         g::<u32>(BIG_MESSAGE_X_2).write(0x3F80_0000);
-        g::<u32>(BIG_MESSAGE_ALPHA_2).write(0);
+        BIG_MESSAGE_ALPHA_2.ptr().cast::<u32>().write(0);
         if vs != 0 {
             crate::hud::VEHICLE_STATE.set(0);
         }
         if crate::hud::ZONE_STATE.get() != 0 {
             crate::hud::ZONE_STATE.set(0);
         }
-        g::<f32>(BUSTED_Y).write(busted_y());
+        BUSTED_Y.set(busted_y());
         return;
     }
-    let a = step_ms_unsigned().fmul_m(k(K_0_4)).fadd_m(g::<f32>(BIG_MESSAGE_ALPHA_2).read());
-    g::<f32>(BIG_MESSAGE_ALPHA_2).write(f32_of(a));
+    let a = step_ms_unsigned().fmul_m(k(K_0_4)).fadd_m(BIG_MESSAGE_ALPHA_2.get());
+    BIG_MESSAGE_ALPHA_2.set(f32_of(a));
     if !a.fcom(x(k(K_255))).test_any(0x41) {
-        g::<u32>(BIG_MESSAGE_ALPHA_2).write(0x437F_0000);
+        BIG_MESSAGE_ALPHA_2.ptr().cast::<u32>().write(0x437F_0000);
     }
     font_set_background(0, 0);
     let h = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_2_1)));
@@ -1601,14 +1592,14 @@ pub fn draw_busted_wasted_message() {
     font_set_orientation(0);
     font_set_font_style(0);
     font_set_edge(3);
-    let al = ftol32(x(g::<f32>(BIG_MESSAGE_ALPHA_2).read())) as u32;
+    let al = ftol32(x(BIG_MESSAGE_ALPHA_2.get())) as u32;
     let mut tmp = [0u8; 4];
     let c = rgba_ctor(local(&mut tmp), 0, 0, 0, al);
     font_set_drop_color(rd::<u32>(c, 0));
-    let al = ftol32(x(g::<f32>(BIG_MESSAGE_ALPHA_2).read())) as u32;
+    let al = ftol32(x(BIG_MESSAGE_ALPHA_2.get())) as u32;
     let c = hud_colours_get_rgba(g(HUD_COLOUR), local(&mut tmp), 4, al);
     font_set_color(rd::<u32>(c, 0));
-    let py = g::<f32>(BUSTED_Y).read();
+    let py = BUSTED_Y.get();
     let px = f32_of(xi(RS_MAXIMUM_WIDTH.get() / 2));
     font_print_string_from_bottom(px, py, BIG_MESSAGE_2.ptr().cast());
 }
@@ -1630,24 +1621,24 @@ fn success_y() -> X87 {
 /// the text slides in (in-use and alpha += 0.3 * step), holds until X reaches 120 and fades out.
 #[hook(addr = 0x58C6A0, conv = cdecl, name = "CHud::DrawSuccessFailedMessage", expect = "51 F6 05 1C B2 BA 00 01")]
 pub fn draw_success_failed_message() {
-    let guard = g::<u32>(SUCCESS_Y_GUARD).read();
+    let guard = SUCCESS_Y_GUARD.get();
     if guard & 1 == 0 {
-        g::<u32>(SUCCESS_Y_GUARD).write(guard | 1);
-        g::<f32>(SUCCESS_Y).write(f32_of(success_y()));
+        SUCCESS_Y_GUARD.set(guard | 1);
+        SUCCESS_Y.set(f32_of(success_y()));
     }
     if b(BIG_MESSAGE_0) == 0 {
         g::<u32>(BIG_MESSAGE_X_0).write(0);
         return;
     }
     if !x(g::<f32>(BIG_MESSAGE_X_0).read()).fcom(x(k(K_ZERO))).test_parity(0x44) {
-        g::<u32>(BIG_MESSAGE_IN_USE_0).write(0xC270_0000);
+        BIG_MESSAGE_IN_USE_0.ptr().cast::<u32>().write(0xC270_0000);
         g::<u32>(BIG_MESSAGE_X_0).write(0x3F80_0000);
-        g::<u32>(BIG_MESSAGE_ALPHA_0).write(0);
+        BIG_MESSAGE_ALPHA_0.ptr().cast::<u32>().write(0);
         let mh = RS_MAXIMUM_HEIGHT.get();
-        if b(BIG_MESSAGE_3) != 0 || b(BIG_MESSAGE_5) != 0 {
+        if BIG_MESSAGE_3.get() != 0 || BIG_MESSAGE_5.get() != 0 {
             let sy = max_h().fmul_m(k(K_1_448));
             let y = xi(mh / 2).fsub(sy.fmul_m(k(K_10))).fadd(sy.fmul_m(k(K_25)));
-            g::<f32>(SUCCESS_Y).write(f32_of(y));
+            SUCCESS_Y.set(f32_of(y));
             return;
         }
         if BIG_MESSAGE_2.get() == 0 {
@@ -1659,11 +1650,11 @@ pub fn draw_success_failed_message() {
                 let mh = RS_MAXIMUM_HEIGHT.get();
                 let sy = max_h().fmul_m(k(K_1_448));
                 let y = xi(mh / 2).fsub(sy.fmul_m(k(K_10))).fsub(sy.fmul_m(k(K_15)));
-                g::<f32>(SUCCESS_Y).write(f32_of(y));
+                SUCCESS_Y.set(f32_of(y));
                 return;
             }
         }
-        g::<f32>(SUCCESS_Y).write(f32_of(success_y()));
+        SUCCESS_Y.set(f32_of(success_y()));
         return;
     }
     font_set_background(0, 0);
@@ -1676,38 +1667,38 @@ pub fn draw_success_failed_message() {
     font_set_centre_size(f32::from_bits(f32_of(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_590))).to_bits()));
     font_set_font_style(3);
     font_set_edge(2);
-    let al = ftol32(x(g::<f32>(BIG_MESSAGE_ALPHA_0).read())) as u32;
+    let al = ftol32(x(BIG_MESSAGE_ALPHA_0.get())) as u32;
     let mut tmp = [0u8; 4];
     let c = rgba_ctor(local(&mut tmp), 0, 0, 0, al);
     font_set_drop_color(rd::<u32>(c, 0));
-    let al = ftol32(x(g::<f32>(BIG_MESSAGE_ALPHA_0).read())) as u32;
+    let al = ftol32(x(BIG_MESSAGE_ALPHA_0.get())) as u32;
     let c = hud_colours_get_rgba(g(HUD_COLOUR), local(&mut tmp), 6, al);
     font_set_color(rd::<u32>(c, 0));
     let mw = RS_MAXIMUM_WIDTH.get();
     let ts = x(g::<f32>(TIME_STEP).read());
-    if !xi(mw.wrapping_sub(20)).fcom(x(g::<f32>(BIG_MESSAGE_IN_USE_0).read())).test_any(0x41) {
+    if !xi(mw.wrapping_sub(20)).fcom(x(BIG_MESSAGE_IN_USE_0.get())).test_any(0x41) {
         let v = step_ms_unsigned().fmul_m(k(K_0_3));
-        let iu = x(g::<f32>(BIG_MESSAGE_IN_USE_0).read()).fadd(v);
-        g::<f32>(BIG_MESSAGE_IN_USE_0).write(f32_of(iu));
-        let a = v.fadd_m(g::<f32>(BIG_MESSAGE_ALPHA_0).read());
-        g::<f32>(BIG_MESSAGE_ALPHA_0).write(f32_of(a));
+        let iu = x(BIG_MESSAGE_IN_USE_0.get()).fadd(v);
+        BIG_MESSAGE_IN_USE_0.set(f32_of(iu));
+        let a = v.fadd_m(BIG_MESSAGE_ALPHA_0.get());
+        BIG_MESSAGE_ALPHA_0.set(f32_of(a));
         if !a.fcom(x(k(K_255))).test_any(0x41) {
-            g::<u32>(BIG_MESSAGE_ALPHA_0).write(0x437F_0000);
+            BIG_MESSAGE_ALPHA_0.ptr().cast::<u32>().write(0x437F_0000);
         }
     } else {
         let nx = ts.fadd_m(g::<f32>(BIG_MESSAGE_X_0).read());
         g::<f32>(BIG_MESSAGE_X_0).write(f32_of(nx));
         if !nx.fcom(x(k(K_120))).test_any(0x01) {
             g::<u32>(BIG_MESSAGE_X_0).write(0x42F0_0000);
-            let v = step_ms_unsigned().fmul_m(k(K_0_3)).fsubr_m(g::<f32>(BIG_MESSAGE_ALPHA_0).read());
-            g::<f32>(BIG_MESSAGE_ALPHA_0).write(f32_of(v));
+            let v = step_ms_unsigned().fmul_m(k(K_0_3)).fsubr_m(BIG_MESSAGE_ALPHA_0.get());
+            BIG_MESSAGE_ALPHA_0.set(f32_of(v));
         }
-        if !x(g::<f32>(BIG_MESSAGE_ALPHA_0).read()).fcom(x(k(K_ZERO))).test_parity(0x41) {
-            g::<u32>(BIG_MESSAGE_ALPHA_0).write(0);
+        if !x(BIG_MESSAGE_ALPHA_0.get()).fcom(x(k(K_ZERO))).test_parity(0x41) {
+            BIG_MESSAGE_ALPHA_0.ptr().cast::<u32>().write(0);
             g::<u8>(BIG_MESSAGE_0).write(0);
         }
     }
-    let py = g::<f32>(SUCCESS_Y).read();
+    let py = SUCCESS_Y.get();
     let px = f32_of(xi(mw / 2));
     font_print_string(px, py, g(BIG_MESSAGE_0));
 }
@@ -1825,7 +1816,7 @@ pub fn draw_subtitles() {
     let (px, py);
     if CAMERA_WIDE_SCREEN_ON.get() != 0 {
         let show = b(MENU_SHOW_SUBTITLES);
-        w8(SUBTITLES_WIDESCREEN, 1);
+        SUBTITLES_WIDESCREEN.set(1);
         if show == 0 && CUTSCENE_RUNNING.get() != 0 {
             font_set_drop_shadow_position(0);
             return;
@@ -1839,10 +1830,10 @@ pub fn draw_subtitles() {
         py = f32_of(x(k(K_1_448)).fmul(mh).fmul_m(k(K_80)).fsubr(mh));
         px = f32_of(xi(RS_MAXIMUM_WIDTH.get() / 2));
     } else {
-        if b(SUBTITLES_WIDESCREEN) != 0 {
+        if SUBTITLES_WIDESCREEN.get() != 0 {
             w8(MESSAGE_0, 0);
         }
-        w8(SUBTITLES_WIDESCREEN, 0);
+        SUBTITLES_WIDESCREEN.set(0);
         let h = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_1_22))).to_bits();
         let w = f32_of(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_0_58)));
         font_set_scale_for_current_language(w, h);
@@ -2007,7 +1998,7 @@ pub fn draw_area_name() {
         return;
     }
     let mut state = ZONE_STATE.get();
-    let mut last = g::<u32>(LAST_ZONE_NAME).read();
+    let mut last = LAST_ZONE_NAME.get();
     if name != last {
         match state {
             0 => {
@@ -2018,8 +2009,8 @@ pub fn draw_area_name() {
                     state = 2;
                     ZONE_STATE.set(2);
                     ZONE_NAME_TIMER.set(0);
-                    w32(ZONE_FADE_TIMER, 0);
-                    w32(ZONE_TO_PRINT, name);
+                    ZONE_FADE_TIMER.ptr().cast::<u32>().write(0);
+                    ZONE_TO_PRINT.set(name);
                     if vs == 1 || vs == 2 {
                         crate::hud::VEHICLE_STATE.set(3);
                     }
@@ -2034,59 +2025,59 @@ pub fn draw_area_name() {
             _ => {}
         }
         last = name;
-        w32(LAST_ZONE_NAME, name);
+        LAST_ZONE_NAME.set(name);
     }
     if state == 0 {
         return;
     }
     let cam = g::<u8>(THE_CAMERA);
-    let fade = || g::<i32>(ZONE_FADE_TIMER).read();
-    let fade_alpha = || f32_of(xi(g::<i32>(ZONE_FADE_TIMER).read()).fmul_m(k(K_0_001)).fmul_m(k(K_255)));
+    let fade = || ZONE_FADE_TIMER.get();
+    let fade_alpha = || f32_of(xi(ZONE_FADE_TIMER.get()).fmul_m(k(K_0_001)).fmul_m(k(K_255)));
     let mut alpha = k(K_255);
     match state {
         1 => {
-            w32(ZONE_FADE_TIMER, 1000);
+            ZONE_FADE_TIMER.ptr().cast::<u32>().write(1000);
             if !xi(ZONE_NAME_TIMER.get() as i32).fcom(x(k(K_3000))).test_any(0x41) {
                 ZONE_STATE.set(3);
-                w32(ZONE_FADE_TIMER, 1000);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(1000);
             }
         }
         2 => {
             if camera_get_fading(cam) == 0 && camera_get_screen_fade_status(cam) != 2 {
-                w32(ZONE_FADE_TIMER, fade().wrapping_add(wanted_step(K_1000)) as u32);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(fade().wrapping_add(wanted_step(K_1000)) as u32);
             }
             if !xi(fade()).fcom(x(k(K_1000))).test_any(0x41) {
-                w32(ZONE_FADE_TIMER, 1000);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(1000);
                 ZONE_STATE.set(1);
             }
             if camera_get_screen_fade_status(cam) == 2 {
                 ZONE_STATE.set(3);
-                w32(ZONE_FADE_TIMER, 1000);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(1000);
             } else {
                 alpha = fade_alpha();
             }
         }
         3 => {
             if camera_get_fading(cam) == 0 && camera_get_screen_fade_status(cam) != 2 {
-                w32(ZONE_FADE_TIMER, fade().wrapping_add(wanted_step(K_M1000)) as u32);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(fade().wrapping_add(wanted_step(K_M1000)) as u32);
             }
             if !xi(fade()).fcom(x(k(K_ZERO))).test_parity(0x05) {
-                w32(ZONE_FADE_TIMER, 0);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(0);
                 ZONE_STATE.set(0);
             }
             if camera_get_screen_fade_status(cam) == 2 {
-                w32(ZONE_FADE_TIMER, 1000);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(1000);
             } else {
                 alpha = fade_alpha();
             }
         }
         4 => {
             let f = fade().wrapping_add(wanted_step(K_M1000));
-            w32(ZONE_FADE_TIMER, f as u32);
+            ZONE_FADE_TIMER.ptr().cast::<u32>().write(f as u32);
             if !xi(f).fcom(x(k(K_ZERO))).test_parity(0x05) {
-                w32(ZONE_FADE_TIMER, 0);
+                ZONE_FADE_TIMER.ptr().cast::<u32>().write(0);
                 ZONE_STATE.set(2);
-                w32(ZONE_TO_PRINT, last);
+                ZONE_TO_PRINT.set(last);
             }
             alpha = fade_alpha();
         }
@@ -2132,7 +2123,7 @@ pub fn draw_area_name() {
     font_set_color(colour);
     let mh = max_h();
     let sy = x(k(K_1_448)).fmul(mh);
-    let to_print = g::<u32>(ZONE_TO_PRINT).read();
+    let to_print = ZONE_TO_PRINT.get();
     let mwf = f32_of(max_w());
     let py = f32_of(x(k(K_104)).fmul(sy).fsubr(mh).fadd(sy.fmul_m(k(K_76))));
     let px = f32_of(x(mwf).fmul_m(k(K_1_640)).fmul_m(k(K_32)).fsubr_m(mwf));
@@ -2259,29 +2250,29 @@ fn odd_job_pos(c: u32) -> (f32, f32) {
 /// not used for printing, as the bytes. One `mov al, [0xBAAD40]` sits in a protection chunk (0x409704).
 #[hook(addr = 0x58CC80, conv = cdecl, name = "CHud::DrawOddJobMessage", expect = "A0 89 44 A4 00 53")]
 pub fn draw_odd_job_message(flag: u8) {
-    if flag == DRAW_ODDJOB_TITLE_BEFORE_FADE.get() && BIG_MESSAGE_1.get() == 0 && b(BIG_MESSAGE_4) != 0 {
+    if flag == DRAW_ODDJOB_TITLE_BEFORE_FADE.get() && BIG_MESSAGE_1.get() == 0 && BIG_MESSAGE_4.get() != 0 {
         odd_job_font(true, Some(K_0_6), K_1_35, K_350, 2, 6);
         let (px, py) = odd_job_pos(K_140);
-        font_print_string_from_bottom(px, py, g(BIG_MESSAGE_4));
+        font_print_string_from_bottom(px, py, BIG_MESSAGE_4.ptr().cast());
     }
     if flag == 0 {
         return;
     }
-    if b(BIG_MESSAGE_6) != 0 {
+    if BIG_MESSAGE_6.get() != 0 {
         odd_job_font(true, None, K_1_8, K_500, 3, 3);
         let (px, py) = odd_job_pos(K_60);
-        font_print_string(px, py, g(BIG_MESSAGE_6));
+        font_print_string(px, py, BIG_MESSAGE_6.ptr().cast());
     }
-    if b(BIG_MESSAGE_3) != 0 {
+    if BIG_MESSAGE_3.get() != 0 {
         odd_job_font(true, Some(K_0_6), K_1_35, K_500, 2, 6);
         let (px, py) = odd_job_pos(K_155);
-        font_print_string(px, py, g(BIG_MESSAGE_3));
+        font_print_string(px, py, BIG_MESSAGE_3.ptr().cast());
     }
     if !x(g::<f32>(ODD_JOB2_OFF_TIMER).read()).fcom(x(k(K_ZERO))).test_any(0x41) {
         let v = step_ms_unsigned().fsubr_m(g::<f32>(ODD_JOB2_OFF_TIMER).read());
         g::<f32>(ODD_JOB2_OFF_TIMER).write(f32_of(v));
     }
-    if b(BIG_MESSAGE_5) == 0 {
+    if BIG_MESSAGE_5.get() == 0 {
         return;
     }
     if x(g::<f32>(ODD_JOB2_OFF_TIMER).read()).fcom(x(k(K_ZERO))).test_parity(0x41) {
@@ -2289,37 +2280,37 @@ pub fn draw_odd_job_message(flag: u8) {
     }
     match g::<i16>(ODD_JOB2_ON).read() {
         0 => {
-            g::<u32>(ODD_JOB2_X_OFFSET).write(0x43BE_0000);
+            ODD_JOB2_X_OFFSET.ptr().cast::<u32>().write(0x43BE_0000);
             g::<i16>(ODD_JOB2_ON).write(1);
         }
         1 => {
-            let xo = g::<f32>(ODD_JOB2_X_OFFSET).read();
+            let xo = ODD_JOB2_X_OFFSET.get();
             if x(xo).fcom(x(k(K_2))).test_any(0x41) {
                 g::<i16>(ODD_JOB2_ON).write(2);
-                g::<u16>(ODD_JOB2_TIMER).write(0);
+                ODD_JOB2_TIMER.set(0);
             } else {
                 let mut v = x(xo).fmul_m(k(K_1_6));
                 if !v.fcom(x(k(K_40))).test_any(0x41) {
                     v = x(k(K_40));
                 }
-                let n = x(g::<f32>(ODD_JOB2_X_OFFSET).read()).fsub(v);
-                g::<f32>(ODD_JOB2_X_OFFSET).write(f32_of(n));
+                let n = x(ODD_JOB2_X_OFFSET.get()).fsub(v);
+                ODD_JOB2_X_OFFSET.set(f32_of(n));
             }
         }
         2 => {
-            let t = g::<u16>(ODD_JOB2_TIMER).read().wrapping_add(wanted_step(K_1000) as u16);
-            g::<u16>(ODD_JOB2_TIMER).write(t);
+            let t = ODD_JOB2_TIMER.get().wrapping_add(wanted_step(K_1000) as u16);
+            ODD_JOB2_TIMER.set(t);
             if t as i16 > 0x5DC {
                 g::<i16>(ODD_JOB2_ON).write(3);
             }
         }
         3 => {
-            let mut v = x(g::<f32>(ODD_JOB2_X_OFFSET).read()).fmul_m(k(K_0_2));
+            let mut v = x(ODD_JOB2_X_OFFSET.get()).fmul_m(k(K_0_2));
             if !v.fcom(x(k(K_30))).test_parity(0x05) {
                 v = x(k(K_30));
             }
-            let n = v.fsubr_m(g::<f32>(ODD_JOB2_X_OFFSET).read());
-            g::<f32>(ODD_JOB2_X_OFFSET).write(f32_of(n));
+            let n = v.fsubr_m(ODD_JOB2_X_OFFSET.get());
+            ODD_JOB2_X_OFFSET.set(f32_of(n));
             if !n.fcom(x(k(K_M380))).test_parity(0x05) {
                 g::<i16>(ODD_JOB2_ON).write(0);
                 g::<u32>(ODD_JOB2_OFF_TIMER).write(0x459C_4000);
@@ -2332,7 +2323,7 @@ pub fn draw_odd_job_message(flag: u8) {
     }
     odd_job_font(false, Some(K_0_6), K_1_35, K_500, 2, 4);
     let (px, py) = odd_job_pos(K_217);
-    font_print_string(px, py, g(BIG_MESSAGE_5));
+    font_print_string(px, py, BIG_MESSAGE_5.ptr().cast());
 }
 
 /// `GetYPosBasedOnHealth(1, (float)GetYPosBasedOnHealth(focus, y, 12), 12)` (the chained call of
@@ -2375,7 +2366,7 @@ fn timers_text_x() -> f32 {
 /// `atol(text)` as `(int16)value * 0.01 * 100` percent.
 #[hook(addr = 0x58B180, conv = cdecl, name = "CHud::DrawMissionTimers", expect = "A0 C0 AE BA 00 81 EC F0 00 00 00")]
 pub fn draw_mission_timers() {
-    if b(BIG_MESSAGE_4) != 0 && b(FORCE_DISPLAY_WITH_COUNTERS) == 0 {
+    if BIG_MESSAGE_4.get() != 0 && FORCE_DISPLAY_WITH_COUNTERS.get() == 0 {
         return;
     }
     if MESSAGE_ID_STRING.ptr().cast::<u8>().read() != 0 {
@@ -2406,7 +2397,7 @@ pub fn draw_mission_timers() {
     let p2 = g::<u32>(PLAYER2_PED).read();
     let clock = b(TIMER_CLOCK_ENABLED);
     if p2 != 0 && clock == 0 {
-        w8(TIMER_MAIN_WAS_DISPLAYED, 0);
+        TIMER_MAIN_WAS_DISPLAYED.set(0);
     }
     for i in 0..4 {
         if b(TIMER_COUNTERS + 0x3A + i * 0x44) == 0 {
@@ -2417,14 +2408,14 @@ pub fn draw_mission_timers() {
         return;
     }
     if clock == 1 {
-        if b(TIMER_MAIN_WAS_DISPLAYED) == 0 {
-            g::<i16>(TIMER_MAIN_HIDE_STATE).write(1);
+        if TIMER_MAIN_WAS_DISPLAYED.get() == 0 {
+            TIMER_MAIN_HIDE_STATE.set(1);
         }
-        w8(TIMER_MAIN_WAS_DISPLAYED, 1);
-        advance_hide_state(TIMER_MAIN_HIDE_STATE);
+        TIMER_MAIN_WAS_DISPLAYED.set(1);
+        advance_hide_state(TIMER_MAIN_HIDE_STATE.ptr().addr());
         let c = hud_colours_get_rgb(g(HUD_COLOUR), local(&mut tmp), 4);
         font_set_color(rd::<u32>(c, 0));
-        if FRAME_COUNTER.ptr().cast::<u8>().read() & 4 != 0 || g::<i16>(TIMER_MAIN_HIDE_STATE).read() == 0 {
+        if FRAME_COUNTER.ptr().cast::<u8>().read() & 4 != 0 || TIMER_MAIN_HIDE_STATE.get() == 0 {
             let mut buf = [0u8; 0xC0];
             ascii_to_gxt_char(g(TIMER_CLOCK_TEXT), local(&mut buf));
             font_print_string(timers_text_x(), ya, local(&mut buf));
@@ -2651,7 +2642,7 @@ pub fn draw_help_text() {
     let stat = HELP_MESSAGE_STAT_ID.get();
     let mut tmp = [0u8; 4];
     if stat == 0 {
-        if b(BIG_MESSAGE_0) != 0 || b(BIG_MESSAGE_4) != 0 || MESSAGE_ID_STRING.ptr().cast::<u8>().read() != 0 {
+        if b(BIG_MESSAGE_0) != 0 || BIG_MESSAGE_4.get() != 0 || MESSAGE_ID_STRING.ptr().cast::<u8>().read() != 0 {
             font_set_alpha_fade(f32::from_bits(0x437F_0000));
             return;
         }

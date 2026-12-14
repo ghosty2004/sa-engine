@@ -65,4 +65,6 @@ sa_core::globals! {
     pub static DATA_FILE_LOADED @ 0xBC4006: u8 = 0;
     /// `NodeNamePlugin` offset in RwFrame (`gPluginOffset`, .bss)
     pub static NODE_NAME_OFFSET @ 0xC87C5C: i32 = 0;
+    /// `ms_cutsceneName`
+    pub static NAME @ 0xBC3F0C: [i8; 8] = [0; 8];
 }

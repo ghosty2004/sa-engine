@@ -60,6 +60,7 @@ use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_world::world::cworld::WEAPON_SPREAD_RATE;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
 use sa_world::world::cworld;
+use sa_world::world::cworld::INCLUDE_DEAD_PEDS;
 orig! {
     /// `CWeapon::DoDoomAiming(CEntity* owner, CVector* start, CVector* end)` (0x73CDC0)
     fn do_doom_aiming(owner: GPtr<u8>, start: GPtr<u8>, end: GPtr<u8>) = cdecl 0x73CDC0 => crate::aiming::do_doom_aiming;
@@ -88,7 +89,6 @@ sa_core::globals! {
 /// `bIncludeBikers` (0xB7CD70), `bIncludeCarTyres` (0xB7CD71).
 const IGNORE_ENTITY: usize = 0xB7_CD68;
 const INCLUDE_BIKERS: usize = 0xB7_CD70;
-const INCLUDE_CAR_TYRES: usize = 0xB7_CD71;
 /// `g_fx` (0xA9AE00), `AudioEngine` (0xB6BC90), `g_InterestingEvents` (0xC0B058), `TheCamera` (0xB6F028).
 const G_FX: usize = 0xA9_AE00;
 const AUDIO_ENGINE: usize = 0xB6_BC90;
@@ -423,7 +423,7 @@ pub fn fire_instant_hit(
                 g::<GPtr<u8>>(IGNORE_ENTITY).write(att.ptr());
             }
             if ped_is_player(ped.ptr()) != 0 {
-                g::<u8>(INCLUDE_CAR_TYRES).write(1);
+                INCLUDE_DEAD_PEDS.set(1);
             }
             cworld::INCLUDE_BIKERS.set(1);
             shoot_line(fptr(&mut s), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));
@@ -486,7 +486,7 @@ pub fn fire_instant_hit(
                 } else {
                     g::<GPtr<u8>>(IGNORE_ENTITY).write(firer.ptr());
                 }
-                g::<u8>(INCLUDE_CAR_TYRES).write(1);
+                INCLUDE_DEAD_PEDS.set(1);
                 g::<u8>(INCLUDE_BIKERS).write(1);
                 cworld::INCLUDE_BIKERS.set(1);
                 shoot_line(fptr(&mut cam_target), Entity::from(fptr(&mut e)), cpp, Entity::from(hitp));

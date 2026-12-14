@@ -21,6 +21,7 @@ use sa_world::views::Ped;
 use sa_core::view::View;
 use sa_core::rdata::ONE_TWENTIETH_AT_86FD10;
 use sa_core::rdata::ONE_TENTH_AT_86FD14;
+use crate::globals::STAND_STILL_TIME;
 orig! {
     /// `CTask::MakeAbortable(CPed*, int, const CEvent*)` (vtable +0x18)
     fn v_make_abortable(t: GPtr<u8>, ped: Ped, pri: i32, ev: GPtr<u8>) -> u8 = thiscall vslot 0x18 => unported;
@@ -56,7 +57,7 @@ impl TaskSimpleSlideToCoord {
         if self.flags_78().byte(0).read() & 1 != 0 {
             let mut local = [0u32; 8];
             let lp = GPtr::from_raw(local.as_mut_ptr()).cast::<u8>();
-            stand_still_ctor(lp, (g::<u32>(0x86DB24).read()) as i32, 0, 0, f32::from_bits(0x4100_0000));
+            stand_still_ctor(lp, (STAND_STILL_TIME.get()) as i32, 0, 0, f32::from_bits(0x4100_0000));
             stand_still_process_ped(lp, ped.into());
             if ped_is_player(ped.into()) != 0 {
                 let t = PedIntelligence::from(ped.intelligence().read()).task_manager().primary_tasks().at(4).get();

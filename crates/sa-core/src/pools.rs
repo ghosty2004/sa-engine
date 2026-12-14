@@ -21,6 +21,8 @@ use crate::pool::{self, ByteMap, CPool, FREE, ObjectSlot, PedSlot, VehicleSlot};
 use crate::{globals, hook, orig};
 use sa_math::x87::X87;
 use crate::views::OctTreeBase;
+use crate::shared_globals::OCT_TREE_FAILED;
+use crate::shared_globals::OCT_TREE_LEVEL;
 
 /// Storage of one pool slot of `N` bytes (the original's `sizeof(S)`).
 #[repr(C, align(4))]
@@ -1240,8 +1242,6 @@ orig! {
     fn oct_tree_fill_palette_v(t: GPtr<u8>, palette: GPtr<u8>) = thiscall vslot 0x4 => unported;
 }
 
-/// `COctTree::ms_level` (0xBC12E0): the next palette index
-const OCT_TREE_LEVEL: usize = 0xBC12E0;
 
 /// `COctTree::FillPalette(RwRGBA* palette)` (0x5A70F0, thiscall, `ret 4`; batch `frontier2-c6`). A leaf (byte +8 == 1):
 /// palette entry `[ms_level]` gets r / g / b = `ftol(sum / count)` of the unsigned colour sums +0x1C / +0x20 / +0x24
@@ -1253,7 +1253,7 @@ const OCT_TREE_LEVEL: usize = 0xBC12E0;
        route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_fill_palette(this: GPtr<u8>, palette: GPtr<u8>) {
     let oct_tree_base = OctTreeBase::from(this);
-    use crate::field::{g, rd, wr};
+    use crate::field::{rd, wr};
     if oct_tree_base.last_step().read_raw() == 1 {
         for (k, off) in [0x1Cisize, 0x20, 0x24].into_iter().enumerate() {
             let sum = rd::<i32>(this, off);
@@ -1262,13 +1262,13 @@ pub fn oct_tree_fill_palette(this: GPtr<u8>, palette: GPtr<u8>) {
                 v = v.fadd_m(f32::from_bits(0x4F80_0000));
             }
             let c = sa_math::fpu::ftol32(v.fdiv(X87::from_i32(oct_tree_base.level().read() as i32)));
-            let level = g::<i32>(OCT_TREE_LEVEL).read();
+            let level = OCT_TREE_LEVEL.get();
             wr::<u8>(palette, 4 * level as isize + k as isize, c as u8);
         }
-        let level = g::<i32>(OCT_TREE_LEVEL).read();
+        let level = OCT_TREE_LEVEL.get();
         wr::<u8>(palette, 4 * level as isize + 3, 0x80);
-        oct_tree_base.level().write((g::<i32>(OCT_TREE_LEVEL).read()) as u32);
-        g::<i32>(OCT_TREE_LEVEL).write(g::<i32>(OCT_TREE_LEVEL).read().wrapping_add(1));
+        oct_tree_base.level().write((OCT_TREE_LEVEL.get()) as u32);
+        OCT_TREE_LEVEL.set(OCT_TREE_LEVEL.get().wrapping_add(1));
         return;
     }
     for k in 0..8isize {
@@ -1342,8 +1342,6 @@ orig! {
     fn oct_tree_insert_tree_v(t: GPtr<u8>, r: u32, g: u32, b: u32) -> u8 = thiscall vslot 0x0 => unported;
 }
 
-/// `COctTree::ms_bFailed` (0xBC12DC): set when the node pool runs out
-const OCT_TREE_FAILED: usize = 0xBC12DC;
 
 /// `COctTree::InsertTree(uint8 r, uint8 g, uint8 b)` (0x5A75B0, thiscall, `ret 0xC`, bool in AL; FRONTIER-2 lane C turn
 /// 5). The child index `((g << l) >> 6 & 2) + ((b << l) >> 7 & 1) + ((r << l) >> 5 & 4)` (arithmetic shifts, `l =
@@ -1357,18 +1355,18 @@ const OCT_TREE_FAILED: usize = 0xBC12DC;
        route = "L2", hazards = "heap-writes")]
 pub fn oct_tree_insert_tree(this: GPtr<u8>, r: u32, g: u32, b: u32) -> u8 {
     let oct_tree_base = OctTreeBase::from(this);
-    use crate::field::{g as ga, rd, wr};
+    use crate::field::{rd, wr};
     let (r, g, b) = (r & 0xFF, g & 0xFF, b & 0xFF);
-    let l = ga::<u32>(OCT_TREE_LEVEL).read();
+    let l = OCT_TREE_LEVEL.ptr().cast::<u32>().read();
     let sh = |v: u32, s: u32, m: i32| ((v as i32).wrapping_shl(l) >> s) & m;
     let i = (sh(b, 7, 1) + sh(g, 6, 2) + sh(r, 5, 4)) as isize;
-    ga::<u32>(OCT_TREE_LEVEL).write(l.wrapping_add(1));
+    OCT_TREE_LEVEL.ptr().cast::<u32>().write(l.wrapping_add(1));
     oct_tree_base.red_component().write(oct_tree_base.red_component().read().wrapping_add(r));
     oct_tree_base.green_component().write(oct_tree_base.green_component().read().wrapping_add(g));
     oct_tree_base.blue_component().write(oct_tree_base.blue_component().read().wrapping_add(b));
     oct_tree_base.level().write(oct_tree_base.level().read().wrapping_add(1));
-    if ga::<u32>(OCT_TREE_LEVEL).read() == 8 || oct_tree_base.last_step().read_raw() == 1 {
-        ga::<u32>(OCT_TREE_LEVEL).write(0);
+    if OCT_TREE_LEVEL.ptr().cast::<u32>().read() == 8 || oct_tree_base.last_step().read_raw() == 1 {
+        OCT_TREE_LEVEL.ptr().cast::<u32>().write(0);
         oct_tree_base.last_step().write_raw(1);
         crate::bindings::oct_tree_remove_children(this);
         return u8::from(oct_tree_base.level().read() == 1);
@@ -1381,7 +1379,7 @@ pub fn oct_tree_insert_tree(this: GPtr<u8>, r: u32, g: u32, b: u32) -> u8 {
             n = crate::bindings::oct_tree_ctor(n);
         }
         if n.is_null() {
-            ga::<u8>(OCT_TREE_FAILED).write(1);
+            OCT_TREE_FAILED.set(1);
             return 0;
         }
         let off = (n.addr() as i32).wrapping_sub(rd::<u32>(pool, 0) as i32);
@@ -1393,7 +1391,7 @@ pub fn oct_tree_insert_tree(this: GPtr<u8>, r: u32, g: u32, b: u32) -> u8 {
         rd::<GPtr<u8>>(pool, 0).byte_add(isize::from(idx) * 0x28)
     };
     let res = oct_tree_insert_tree_v(child, r, g, b);
-    if ga::<u8>(OCT_TREE_FAILED).read() != 0 && rd::<i32>(child, 4) < 2 {
+    if OCT_TREE_FAILED.get() != 0 && rd::<i32>(child, 4) < 2 {
         crate::bindings::oct_tree_deleting_dtor(child.addr() as u32, 1);
         wr::<i16>(this, 0xA + 2 * i, -1);
         return 0;

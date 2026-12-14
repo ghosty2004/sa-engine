@@ -47,6 +47,17 @@ use crate::globals::USE_NEWS_HELI;
 use crate::globals::CURR_ZONE_INFO;
 use crate::globals::LOADED_CAR_GROUPS;
 use crate::globals::WEATHER_REGION;
+use crate::globals::LOW_LOD_DIST_SCALE;
+use crate::globals::EXTRA_RATE;
+use crate::globals::EXTRA_CAP;
+use crate::globals::EXTRA_BASE_MULT;
+use crate::globals::FADE_OFFSET;
+use crate::globals::CURR_LEVEL;
+use crate::globals::CURRENT_TIME_OF_WEEK;
+use crate::globals::CURRENT_TIME_INDEX;
+use crate::globals::NUM_DEALERS_PEDS;
+use crate::globals::CURRENT_WORLD_ZONE;
+use crate::globals::RADIOSITY;
 
 /// `tStreamingFileDesc` (0x30).
 #[repr(C)]
@@ -266,8 +277,6 @@ sa_core::globals! {
 /// `TheCamera` (0xB6F028): `+0x14` matrix pointer (0xB6F03C), `+0x4` placement position (0xB6F02C),
 /// `+0xF0` LOD distance multiplier (0xB6F118), `+0x954` `m_pRwCamera` (0xB6F97C).
 const CAMERA: usize = 0xB6F028;
-/// `CTheZones::m_CurrLevel` (0xBA6718)
-const ZONES_CURR_LEVEL: usize = 0xBA6718;
 /// `CGame::currArea` (0xB72914)
 pub fn curr_area() -> i32 {
     sa_core::game::CURR_AREA.get()
@@ -289,8 +298,6 @@ const CAR_GROUPS: usize = 0xC0F074;
 const INAPPROPRIATE_LOADED_CARS: usize = 0xC0E9C8;
 const APPROPRIATE_LOADED_CARS: usize = 0xC0E9F8;
 const LOADED_GANG_CARS_GROUPS: usize = 0xC0EA28;
-/// `CPopulation::CurrentWorldZone` (0xC0FCBC)
-const POP_CURRENT_WORLD_ZONE: usize = 0xC0FCBC;
 /// ped group ids per world zone (`CPopulation::m_TranslationArray`, 3 dwords per entry): gangs from
 /// 0x8D2618 (stride 0xC, 10 entries), dealers 0x8D2690, shopkeepers 0x8D269C, office 0x8D26A8,
 /// husbands 0x8D26B4, wives 0x8D26C0.
@@ -914,7 +921,7 @@ fn cop_car_model(i: i32) -> i32 {
     DEFAULT_COP_CAR_MODEL.ptr().cast::<i32>().wrapping_index(i).read()
 }
 fn level() -> i32 {
-    g::<i32>(ZONES_CURR_LEVEL).read()
+    CURR_LEVEL.get()
 }
 
 /// `CStreaming::GetDefaultCopModel()` (0x407C00 → 0x156C9E0): the level's cop if loaded, else the
@@ -1477,7 +1484,7 @@ pub fn delete_least_used_entity_rw_object(not_on_screen: u8, flags_arg: u32) -> 
         let m = mi(model);
         let mut lod = x(g::<f32>(CAMERA + 0xF0).read()).fmul_m(field::<f32, u8>(m, 0x18).read()).to_f32();
         if ef & 0x100 != 0 {
-            lod = x(g::<f32>(0x8CD804).read()).fmul_m(lod).to_f32();
+            lod = x(LOW_LOD_DIST_SCALE.get()).fmul_m(lod).to_f32();
         }
         let lod_ent = field::<GPtr<u8>, u8>(e, 0x30).read();
         let p = if lod_ent.is_null() { e_pos(e) } else { e_pos(lod_ent) };
@@ -2361,7 +2368,7 @@ pub fn stream_vehicles_and_peds() {
         }
     }
     let mut pick = -1;
-    if !x(g::<f32>(0xC0E978).read()).fcom(x(k(0x3CF5_C28F))).test_any(0x41) {
+    if !x(NUM_DEALERS_PEDS.get()).fcom(x(k(0x3CF5_C28F))).test_any(0x41) {
         if WEATHER_REGION.ptr().cast::<i32>().read() == 2 {
             pick = 3;
         } else {
@@ -2444,7 +2451,7 @@ pub fn clear_slots(n: i32) {
 /// protection chunk (0x4084B5) that decodes to the office group table 0x8D26A8.
 #[hook(addr = 0x40BBB0, conv = cdecl, name = "CStreaming::StreamPedsForInterior", expect = "51 8B 44 24 08")]
 pub fn stream_peds_for_interior(kind: i32) {
-    let zone = g::<i32>(POP_CURRENT_WORLD_ZONE).read();
+    let zone = CURRENT_WORLD_ZONE.ptr().cast::<i32>().read();
     let peds = PEDS_LOADED.ptr().cast::<i32>();
     match kind {
         0 => {
@@ -2486,7 +2493,7 @@ pub fn stream_peds_for_interior(kind: i32) {
             let rr = X87::from_i32(r).fmul_m(k(F_INV_32768)).fmul(X87::from_i32(n)).ftol() as u32 as i32;
             for i in 0..8i32 {
                 let cnt = ped_group_count(group_id(OFFICE_GROUP_IDS, 0));
-                let zone_now = g::<i32>(POP_CURRENT_WORLD_ZONE).read();
+                let zone_now = CURRENT_WORLD_ZONE.ptr().cast::<i32>().read();
                 let m = ped_group_model(group_id(OFFICE_GROUP_IDS, zone_now), i.wrapping_add(rr).wrapping_rem(cnt));
                 call_request_model(m, 8);
                 NUM_PEDS_LOADED.set(NUM_PEDS_LOADED.get() + 1);
@@ -2761,7 +2768,7 @@ pub fn process_entities_in_sector_list_radius(
 /// `CWorld::ClearScanCodes`, 1); every cell's LOD list through the radius variant.
 #[hook(addr = 0x40C520, conv = cdecl, name = "CStreaming::AddLodsToRequestList", expect = "83 EC 20 A1 48 68 B7 00")]
 pub fn add_lods_to_request_list(pos: GPtr<f32>, flags_arg: i32) {
-    let d = g::<f32>(0xB76848).read();
+    let d = FADE_OFFSET.get();
     let (px, py) = (pos.read(), pos.wrapping_index(1).read());
     let min_x = x(px).fsub_m(d).to_f32();
     let max_x = x(d).fadd_m(px).to_f32();
@@ -4034,7 +4041,7 @@ pub fn is_car_model_needed_in_current_zone(model: i32) -> bool {
             return population_does_car_group_have_model_id(grp, model) != 0;
         }
     }
-    let row = (g::<i32>(0xC0BC70).read() + g::<i32>(0xC0BC74).read() * 2) * 20 + (zi.byte_add(0xF).read() & 0x1F) as i32;
+    let row = (CURRENT_TIME_OF_WEEK.get() + CURRENT_TIME_INDEX.get() * 2) * 20 + (zi.byte_add(0xF).read() & 0x1F) as i32;
     let freq = GPtr::<u8>::from_addr(0xC0BC78).byte_add((row.wrapping_mul(0x12)) as isize);
     for i in 0..0x12 {
         if freq.byte_add(i as isize).read() != 0 && population_does_car_group_have_model_id(i, model) != 0 {
@@ -4322,11 +4329,11 @@ pub fn read_ini_file() {
             } else if stricmp(key, STR_DONTBUILDPATHS.ptr().cast()) == 0 {
                 g::<u8>(0x96F016).write(1);
             } else if stricmp(key, STR_PE_LIGHTCHANGERATE.ptr().cast()) == 0 {
-                g::<f32>(0x8D5168).write(atof(val) as f32);
+                EXTRA_RATE.set(atof(val) as f32);
             } else if stricmp(key, STR_PE_LIGHTINGBASECAP.ptr().cast()) == 0 {
-                g::<f32>(0x8D516C).write(atof(val) as f32);
+                EXTRA_CAP.ptr().cast::<f32>().write(atof(val) as f32);
             } else if stricmp(key, STR_PE_LIGHTINGBASEMULT.ptr().cast()) == 0 {
-                g::<f32>(0x8D5170).write(atof(val) as f32);
+                EXTRA_BASE_MULT.set(atof(val) as f32);
             } else if stricmp(key, STR_PE_LEFTX.ptr().cast()) == 0 {
                 COLOUR_LEFT_U_OFFSET.set(atol(val));
             } else if stricmp(key, STR_PE_RIGHTX.ptr().cast()) == 0 {
@@ -4336,7 +4343,7 @@ pub fn read_ini_file() {
             } else if stricmp(key, STR_PE_BOTTOMY.ptr().cast()) == 0 {
                 COLOUR_BOTTOM_V_OFFSET.set(atol(val));
             } else if stricmp(key, STR_PE_BRADIOSITY.ptr().cast()) == 0 {
-                g::<u8>(0xC402CC).write((atol(val) != 0) as u8);
+                RADIOSITY.set((atol(val) != 0) as u8);
             } else if stricmp(key, STR_DEF_BRIGHTNESS_PAL.ptr().cast()) == 0 {
                 g::<i32>(0xBA6784).write(atol(val));
             }

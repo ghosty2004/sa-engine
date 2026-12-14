@@ -4,7 +4,6 @@
 
 use sa_core::abi::HookReg;
 use sa_core::bindings::{memory_malloc, rw_matrix_transform};
-use sa_core::field::gf;
 use sa_core::hook;
 use sa_math::fpu::{fabs, gt, lt};
 use sa_stream::bindings::get_wheel_posn;
@@ -19,6 +18,7 @@ use sa_core::rdata::HALF;
 use sa_core::rdata::ONE;
 use sa_core::rdata::FOUR;
 use sa_core::rdata::MINUS_ONE;
+use crate::globals::TRAILER_SUSPENSION_FORCE;
 
 /// Otherwise the collision data gets six lines (allocated once, `CMemoryMgr::Malloc(0xC0, 0)`). The
 /// box min z takes line 0's end when lower; the sphere radius the larger corner magnitude when
@@ -114,7 +114,7 @@ pub fn trailer_setup_suspension_lines(this: GPtr<u8>) {
     wr(this, 0x898, h.to_f32());
     wr(this, 0x89C, h.to_f32());
     let s = x(rd::<f32>(l, 0x88));
-    let f = x(gf(0x8D_3464));
+    let f = x(TRAILER_SUSPENSION_FORCE.get());
     let q = x(one).fsub(ratio).fdiv(f.fadd(f)).fsubr_m(one);
     let end = s.fsub(s.fadd_m(trailer.front_height_above_road().read()).fdiv(q));
     wr(l, 0x98, end.to_f32());

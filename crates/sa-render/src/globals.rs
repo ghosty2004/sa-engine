@@ -20,4 +20,6 @@ sa_core::globals! {
     pub static NUM_INTRO_TEXT_LINES @ 0xA44B68: u16 = 0;
     /// `StreamAfterRainTimer`
     pub static STREAM_AFTER_RAIN_TIMER @ 0x8D5EAC: i32 = 0x320;
+    /// `MAX_DISTANCE_PED_SHADOWS`
+    pub static MAX_DISTANCE_PED_SHADOWS @ 0x8D5240: f32 = 15.0;
 }

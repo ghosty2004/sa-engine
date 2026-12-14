@@ -17,6 +17,7 @@ use sa_core::mem::GPtr;
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 use sa_core::gameinit::THE_PATHS;
+use crate::globals::ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -26,9 +27,6 @@ pub const PORTED: &[u16] = &[
     0x01E8, 0x01E9, 0x01EA, 0x01EB, 0x01EC, 0x01F0, 0x01F3,
 ];
 
-/// `TheText` (`CText`) 0xC1B340.
-/// `CTheScripts::bAddNextMessageToPreviousBriefs` 0xA4448B.
-const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// `.rdata` 0x858B3C: 3.0f
 const K_3: u32 = 0x4040_0000;
 /// `.rdata` 0x858C80: 5.0f
@@ -103,7 +101,7 @@ fn text_from_label(s: Scr) -> GPtr<u8> {
 fn print_with_number(s: Scr, now: bool) {
     let t = text_from_label(s);
     collect(s, 3);
-    let prev = GPtr::<u8>::from_addr(ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS);
+    let prev = ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.ptr();
     let b = u32::from(prev.read() != 0);
     let m = u32::MAX;
     if now {

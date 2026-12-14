@@ -23,4 +23,22 @@ sa_core::globals! {
     pub static NUM_PEDS_IN_GROUP @ 0xC0ECC0: [u16; 60] = [0; 60];
     /// `CWeather::WeatherRegion`, which `CWanted::Update` reads too
     pub static WEATHER_REGION @ 0xC81314: i16 = 0;
+    pub static LOW_LOD_DIST_SCALE @ 0x8CD804: f32 = 1.0;
+    pub static EXTRA_RATE @ 0x8D5168: f32 = 0.0005;
+    /// `.data` floats: `SCREEN_EXTRA_MULT_BASE_CAP`, change rate, base mult, the two colour multipliers,
+    /// `gfLaRiotsLightMult`.
+    pub static EXTRA_CAP @ 0x8D516C: u32 = 0x3eb33333;
+    pub static EXTRA_BASE_MULT @ 0x8D5170: f32 = 1.0;
+    pub static FADE_OFFSET @ 0xB76848: f32 = 0.0;
+    /// `CTheZones::m_CurrLevel`
+    pub static CURR_LEVEL @ 0xBA6718: i32 = 0;
+    /// `CPopCycle::m_nCurrentTimeOfWeek`
+    pub static CURRENT_TIME_OF_WEEK @ 0xC0BC70: i32 = 0;
+    /// `CPopCycle::m_nCurrentTimeIndex`
+    pub static CURRENT_TIME_INDEX @ 0xC0BC74: i32 = 0;
+    /// `CPopCycle::m_NumDealers_Peds`
+    pub static NUM_DEALERS_PEDS @ 0xC0E978: f32 = 0.0;
+    /// `CPopulation::CurrentWorldZone`
+    pub static CURRENT_WORLD_ZONE @ 0xC0FCBC: u32 = 0;
+    pub static RADIOSITY @ 0xC402CC: u8 = 0;
 }

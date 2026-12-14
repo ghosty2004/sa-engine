@@ -42,14 +42,21 @@ use sa_core::rdata::ONE_SIXTH;
 use sa_render::mvpd_r4::LIGHTNING_DURATION;
 use sa_render::water_wake_segment::WIND_CLIPPED;
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `fCityNoiseVolumeBoostResidueLeft`
+    pub(crate) static RESIDUE_LEFT @ 0xB6BC68: f32 = 0.0;
+    /// `pLastEntityLeft`
+    pub(crate) static LAST_ENTITY_LEFT @ 0xB6BC6C: GPtr<u8> = GPtr::NULL;
+    /// `fCityNoiseVolumeBoostResidueRight`
+    pub(crate) static RESIDUE_RIGHT @ 0xB6BC70: f32 = 0.0;
+    /// `pLastEntityRight`
+    pub(crate) static LAST_ENTITY_RIGHT @ 0xB6BC74: GPtr<u8> = GPtr::NULL;
+}
+
 const CURR_AREA: usize = 0xB72914;
 /// `TheCamera` (its `CPlaceable`), its matrix pointer (+0x14) and placement position (+4)
 const THE_CAMERA: usize = 0xB6F028;
-/// The city-noise statics: (volume boost residue, last entity) for the left (0xB6BC68) and right (0xB6BC70) sides.
-const RESIDUE_LEFT: usize = 0xB6BC68;
-const LAST_ENTITY_LEFT: usize = 0xB6BC6C;
-const RESIDUE_RIGHT: usize = 0xB6BC70;
-const LAST_ENTITY_RIGHT: usize = 0xB6BC74;
 /// `CRT _CIpow` (0x822130)
 const CI_POW: usize = 0x822130;
 
@@ -361,7 +368,7 @@ fn city_noise(sound: GPtr<u8>) {
             f32_of(x(pov[1]).fadd_m(right[1])),
             f32_of(x(right[2]).fadd_m(pov[2])),
         ];
-        city_noise_side(sound, Ped::from(player), pov, right, origin, target, def, RESIDUE_RIGHT, LAST_ENTITY_RIGHT);
+        city_noise_side(sound, Ped::from(player), pov, right, origin, target, def, RESIDUE_RIGHT.ptr().addr(), LAST_ENTITY_RIGHT.ptr().addr());
     } else {
         let m1 = MINUS_ONE.get();
         let (nx, ny, nz) = (x(right[0]).fmul_m(m1), x(right[1]).fmul_m(m1), f32_of(x(right[2]).fmul_m(m1)));
@@ -371,7 +378,7 @@ fn city_noise(sound: GPtr<u8>) {
             f32_of(x(f32_of(x(r4[2]).fmul_m(m1))).fadd_m(pov[2])),
         ];
         let origin = [f32_of(nx.fadd_m(pov[0])), f32_of(ny.fadd_m(pov[1])), f32_of(x(nz).fadd_m(pov[2]))];
-        city_noise_side(sound, Ped::from(player), pov, right, origin, target, def, RESIDUE_LEFT, LAST_ENTITY_LEFT);
+        city_noise_side(sound, Ped::from(player), pov, right, origin, target, def, RESIDUE_LEFT.ptr().addr(), LAST_ENTITY_LEFT.ptr().addr());
     }
 }
 

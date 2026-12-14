@@ -26,6 +26,7 @@ use sa_core::gameinit::STR_DATA;
 use crate::globals::LA_RIOTS_LIGHT_MULT;
 use sa_world::globals::DN_BALANCE;
 use sa_core::shared_globals::RAIN;
+pub use sa_stream::globals::NUM_DEALERS_PEDS;
 
 
 sa_core::globals! {
@@ -37,8 +38,6 @@ sa_core::globals! {
     /// `CPopCycle::m_nPercCops` 0xC0E018, `m_nPercGang` 0xC0E1F8, `m_nPercDealers` 0xC0E3D8, `m_nMaxNumCars`
     /// 0xC0E5B8, `m_nMaxNumPeds` 0xC0E798 (each `uint8[12][2][20]`)
     pub static PERC_TABLES @ 0xC0E018: [u8; 5 * PERC_ROWS] = [0; 5 * PERC_ROWS];
-    /// `CPopCycle::m_NumDealers_Peds`
-    pub static NUM_DEALERS_PEDS @ 0xC0E978: f32 = 0.0;
 }
 
 /// `CTimer::m_snTimeInMilliseconds`

@@ -32,6 +32,8 @@ sa_core::globals! {
     pub static ARROW_BLIP_COLOUR @ 0xBA86D4: [u8; 24] = [0; 24];
     /// `mapYouAreHereDisplay`
     pub(crate) static YOU_ARE_HERE_DISPLAY @ 0x8D0930: u8 = 1;
+    /// `mapYouAreHereTimer`
+    pub(crate) static YOU_ARE_HERE_TIMER @ 0xBAA358: u32 = 0;
 }
 
 // Foreign globals, addressed directly.
@@ -810,8 +812,6 @@ pub use crate::bindings::draw_rotating_radar_sprite_call;
 pub use sa_core::bindings::find_player_ped;
 pub use crate::bindings::limit_radar_point_call_st0;
 
-/// `DrawYouAreHereSprite`'s blink timer and state (`mapYouAreHereTimer`, `mapYouAreHereDisplay`)
-const YOU_ARE_HERE_TIMER: usize = 0xBAA358;
 /// pi (0x858CB8), 25.0 (0x858FE8), 17.0 (0x85F100)
 const PI: f32 = f32::from_bits(0x4049_0FDB);
 const C25: f32 = 25.0;
@@ -826,7 +826,7 @@ const MENU_MOUSE_POS: usize = 0xBA67B8;
 #[hook(addr = 0x584960, conv = cdecl, name = "CRadar::DrawYouAreHereSprite", expect = "A0 30 09 8D 00")]
 pub fn draw_you_are_here_sprite(px: f32, py: f32) {
     let now = TIME_MS_PAUSE_MODE.get();
-    let timer = g::<u32>(YOU_ARE_HERE_TIMER);
+    let timer = YOU_ARE_HERE_TIMER.ptr();
     let display = YOU_ARE_HERE_DISPLAY.ptr();
     let draw = if display.read() != 0 {
         if now.wrapping_sub(timer.read()) > 500 {

@@ -46,6 +46,10 @@ use crate::posteffects::RASTER_FRONT_BUFFER;
 use sa_core::shared_globals::RAIN;
 pub use sa_pop::globals::WEATHER_WATER_DEPTH;
 use sa_pop::globals::TAKE_PHOTO;
+pub use sa_stream::globals::EXTRA_RATE;
+pub use sa_stream::globals::EXTRA_CAP;
+pub use sa_stream::globals::EXTRA_BASE_MULT;
+pub use sa_stream::globals::RADIOSITY;
 orig! {
     /// `RwRenderStateSet(state, value)` (`RwGlobals` +0x20)
     fn rw_render_state_set(state: u32, value: u32) -> i32 = cdecl table 0xc97b24 0x20 => unported;
@@ -129,18 +133,12 @@ sa_core::globals! {
     pub static WATER_FULL_DARKNESS @ 0x8D5148: f32 = 90.0;
     pub static COLOR1_MULT @ 0x8D5160: f32 = 1.0;
     pub static COLOR2_MULT @ 0x8D5164: f32 = 1.0;
-    pub static EXTRA_RATE @ 0x8D5168: f32 = 0.0005;
-    /// `.data` floats: `SCREEN_EXTRA_MULT_BASE_CAP`, change rate, base mult, the two colour multipliers,
-    /// `gfLaRiotsLightMult`.
-    pub static EXTRA_CAP @ 0x8D516C: u32 = 0x3eb33333;
-    pub static EXTRA_BASE_MULT @ 0x8D5170: f32 = 1.0;
     /// `.data` settings: `m_bColorEnable`, `m_bSpeedFX`, `m_bSpeedFXUserFlag`, `m_bSpeedFXUserFlagCurrentFrame`,
     /// `m_bWaterDepthDarkness`.
     pub static COLOR_ENABLE @ 0x8D518C: u8 = 1;
     pub static GRAIN_ENABLE @ 0xC402B4: u8 = 0;
     pub static FOG @ 0xC402C6: u8 = 0;
     pub static SPEED_FX_TEST_MODE @ 0xC402C7: u8 = 0;
-    pub static RADIOSITY @ 0xC402CC: u8 = 0;
     pub static RADIOSITY_BYPASS @ 0xC402CE: u8 = 0;
     pub static SAVE_PHOTO_FROM_SCRIPT @ 0xC402D0: u8 = 0;
     pub static SAVE_TO_GALLERY @ 0xC40320: u8 = 0;

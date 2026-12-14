@@ -42,6 +42,7 @@ use crate::globals::COL_MODEL_WEAPON;
 use sa_core::gameinit::THE_PATHS;
 use sa_core::game::G_HANDLING_DATA_MGR;
 pub use sa_core::shared_globals::G_STRING;
+use sa_core::shared_globals::NUM_ANIM_ASSOC_DEFINITIONS;
 
 sa_core::globals! {
     list GLOBALS;
@@ -1654,15 +1655,13 @@ pub fn load_vehicle_object(line: GPtr<u8>) -> i32 {
     id
 }
 
-/// `CAnimManager::ms_numAnimAssocDefinitions` (declared by sa-anim, above this crate).
-const NUM_ANIM_ASSOC_DEFINITIONS: usize = 0xB4EA28;
 
 /// `CFileLoader::LoadPedObject` (0x5B7420): `"%d %s %s %s %s %s %x %x %s %d %d %s %s %s"`; the anim
 /// group is searched by exact name (index = count when missing); radios stored +1; the second voice
 /// is copied to +0x42.
 #[hook(addr = 0x5B7420, conv = cdecl, name = "CFileLoader::LoadPedObject", expect = "81 EC 28 01 00 00")]
 pub fn load_ped_object(line: GPtr<u8>) -> i32 {
-    let count = GPtr::<i32>::from_addr(NUM_ANIM_ASSOC_DEFINITIONS).read();
+    let count = NUM_ANIM_ASSOC_DEFINITIONS.get();
     let mut id = -1i32;
     let mut model = [0u8; 24 + 64];
     let mut txd = [0u8; 24 + 64];
@@ -1706,7 +1705,7 @@ pub fn load_ped_object(line: GPtr<u8>) -> i32 {
     pmi.stat_type().write(get_ped_stat_type(p(&mut stat)));
     let mut group = count;
     let mut i = 0;
-    while i < GPtr::<i32>::from_addr(NUM_ANIM_ASSOC_DEFINITIONS).read() {
+    while i < NUM_ANIM_ASSOC_DEFINITIONS.get() {
         let name = get_anim_group_name(i as u32);
         let mut k = 0isize;
         let eq = loop {

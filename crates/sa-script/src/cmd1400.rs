@@ -25,6 +25,7 @@ use sa_core::rdata::TWO_AT_86FC88;
 use sa_ai::globals::K_ROUTE_RADIUS;
 use sa_ai::globals::K_ROUTE_SLOW;
 use sa_ai::globals::ACTIVE_SEQUENCE;
+use sa_ai::globals::STAND_STILL_TIME;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -678,7 +679,7 @@ pub fn process_commands_1400_to_1499(s: Scr, command: u32) -> i8 {
             collect(s, 2);
             let (ped, time) = (sp(0), sp(1));
             let t = new_task(0x20, |t| match time as i32 {
-                -1 => task_stand_still_ctor(t, rd(0x86DB24) as i32, 0, 0, f32::from_bits(0x4100_0000)),
+                -1 => task_stand_still_ctor(t, STAND_STILL_TIME.get() as i32, 0, 0, f32::from_bits(0x4100_0000)),
                 -2 => task_stand_still_ctor(t, 0xF423F, 1, 0, f32::from_bits(0x4100_0000)),
                 v => task_stand_still_ctor(t, (v as u32) as i32, 0, 0, f32::from_bits(0x4100_0000)),
             });

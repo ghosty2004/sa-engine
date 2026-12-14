@@ -191,6 +191,16 @@ crate::globals! {
     pub static CURRENT_SCAN_CODE @ 0xB7CD78: u16 = 0;
     /// `CMenuSystem::num_menus_in_use`
     pub static NUM_MENUS_IN_USE @ 0xBA82E3: u8 = 0;
+    /// `CAnimManager::ms_numAnimAssocDefinitions`
+    pub static NUM_ANIM_ASSOC_DEFINITIONS @ 0xB4EA28: i32 = 0;
+    /// `bScriptDontDisplayRadar`
+    pub static DONT_DISPLAY_RADAR @ 0xBAA3FB: u8 = 0;
+    /// `ms_bFailed`
+    pub static OCT_TREE_FAILED @ 0xBC12DC: u8 = 0;
+    /// `ms_level`
+    pub static OCT_TREE_LEVEL @ 0xBC12E0: i32 = 0;
+    /// `RwEngineInstance` (`G`); `G + 8` is the render frame word.
+    pub static RW_ENGINE_INSTANCE @ 0xC97B24: GPtr<u8> = GPtr::NULL;
 }
 
 sa_core::global_parts! {

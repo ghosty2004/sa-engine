@@ -18,6 +18,8 @@ use sa_core::orig;
 use sa_math::x87::X87;
 use sa_core::gameinit::THE_PATHS;
 use crate::globals::HELP_GATE_B;
+use crate::globals::ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS;
+use crate::globals::DISPLAY_NON_MINIGAME_HELP;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -112,10 +114,6 @@ const K_2PI: u32 = 0x40C9_0FDB;
 /// 999999.0f (`push 0x497423FE`)
 const K_999999: u32 = 0x4974_23FE;
 const ONSCN_TIMER: usize = 0xBA1788;
-/// `CTheScripts::bDisplayNonMiniGameHelpMessages` 0xA444A7, `bMiniGameInProgress` 0xA444A8,
-/// `bAddNextMessageToPreviousBriefs` 0xA4448B.
-const DISPLAY_NON_MINIGAME_HELP: usize = 0xA444A7;
-const ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// `CVehicleModelInfo::ms_compsToUse` (2 bytes) 0x8A6458.
 const COMPS_TO_USE: usize = 0x8A6458;
 
@@ -618,10 +616,10 @@ pub fn process_commands_1200_to_1299(s: Scr, command: u32) -> i8 {
             if command == 0x0513 {
                 collect(s, 1);
             }
-            let show = GPtr::<u8>::from_addr(DISPLAY_NON_MINIGAME_HELP).read() != 0
+            let show = DISPLAY_NON_MINIGAME_HELP.get() != 0
                 || s.byte_add(0xC8).read() != 0
                 || HELP_GATE_B.get() == 0;
-            let prev = GPtr::<u8>::from_addr(ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS);
+            let prev = ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.ptr();
             if command == 0x0512 {
                 if show {
                     set_help_message(t, 0, 1, 0);

@@ -41,4 +41,6 @@ sa_core::globals! {
     pub static I_NO_OF_PLAYER_KILLS @ 0xC098EC: u32 = 0;
     /// `ms_fThresholdDotProduct`
     pub static THRESHOLD_DOT_PRODUCT @ 0xC0B034: f32 = 0.0;
+    /// `STAND_STILL_TIME`
+    pub static STAND_STILL_TIME @ 0x86DB24: u32 = 0x4E20;
 }

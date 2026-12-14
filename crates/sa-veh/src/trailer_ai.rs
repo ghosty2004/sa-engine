@@ -27,6 +27,7 @@ use sa_core::rdata::TWO_PI;
 use sa_core::rdata::ONE;
 use sa_core::rdata::MINUS_ONE;
 use sa_core::rdata::SEVEN_TWENTIETHS;
+use crate::globals::TRAILER_SUSPENSION_FORCE;
 orig! {
     pub(crate) fn automobile_pre_render(v: GPtr<u8>) = thiscall 0x6AAB50 => unported;
     pub(crate) fn automobile_process_ai(v: GPtr<u8>, flags: GPtr<u8>) -> u8 = thiscall 0x6B4800 => unported;
@@ -34,6 +35,12 @@ orig! {
     fn v_get_tow_hitch_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xEC => unported;
     fn v_get_tow_bar_pos(v: GPtr<u8>, out: GPtr<u8>, b: u32, other: GPtr<u8>) -> u8 = thiscall vslot 0xF0 => unported;
     fn v_set_tow_link(v: GPtr<u8>, tractor: GPtr<u8>, b: u32) -> u8 = thiscall vslot 0xF4 => unported;
+}
+
+sa_core::globals! {
+    list GLOBALS;
+    /// `m_fTrailerDampingForce`
+    pub(crate) static TRAILER_DAMPING_FORCE @ 0x8D3468: f32 = 0.1;
 }
 
 #[hook(addr = 0x6CF590, conv = thiscall, name = "CTrailer::ProcessAI", expect = "8B 44 24 04 53 56 50 8B F1 E8",
@@ -178,7 +185,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
             x(rd::<f32>(cp, 4)).fsub_m(rd::<f32>(p, 4)).to_f32(),
             x(rd::<f32>(cp, 8)).fsub_m(rd::<f32>(p, 8)).to_f32(),
         ];
-        apply_spring_collision_alt(this, gf(0x8D_3464), GPtr::from_raw(d.as_mut_ptr()).cast(),
+        apply_spring_collision_alt(this, TRAILER_SUSPENSION_FORCE.get(), GPtr::from_raw(d.as_mut_ptr()).cast(),
                                    GPtr::from_raw(points[i].as_mut_ptr()).cast(), comp, 1.0, cp.byte_add(0x10),
                                    GPtr::from_raw(&mut impulse[i]));
     }
@@ -205,7 +212,7 @@ pub fn trailer_process_suspension(this: GPtr<u8>) {
                 x(rd::<f32>(n, 8)).fchs().to_f32(),
             ];
         }
-        apply_spring_dampening(this, gf(0x8D_3468), impulse[i], GPtr::from_raw(d.as_mut_ptr()).cast(),
+        apply_spring_dampening(this, TRAILER_DAMPING_FORCE.get(), impulse[i], GPtr::from_raw(d.as_mut_ptr()).cast(),
                                GPtr::from_raw(points[i].as_mut_ptr()).cast(), GPtr::from_raw(speeds[i].as_mut_ptr()).cast());
     }
     let status = trailer.info().status().get();

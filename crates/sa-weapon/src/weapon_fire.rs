@@ -28,6 +28,8 @@ use crate::weapon::{birds_handle_gun_shot, ped_is_player, shadows_gun_shot_sets_
 use sa_core::input::CAMERA_ACTIVE_CAM;
 use sa_core::mvpb_app::INTERESTING_EVENTS;
 use sa_world::world::cworld::INCLUDE_BIKERS;
+use sa_pop::globals::MOON_SIZE;
+use sa_world::world::cworld::INCLUDE_DEAD_PEDS;
 
 /// `CColPoint` (0x2C bytes).
 const COL_POINT_SIZE: usize = 0x2C;
@@ -458,7 +460,7 @@ pub fn fire_sniper(this: Weapon, shooter: Ped, _victim: GPtr<u8>, _target: GPtr<
     let s: [u32; 3] = g::<[u32; 3]>(0xB6F338 + c).read();
     let mut d: [u32; 3] = g::<[u32; 3]>(front).read();
     if !f.jne(0x41) {
-        let n = g::<u32>(0x8D4B60);
+        let n = MOON_SIZE.ptr();
         n.write(n.read().wrapping_add(1) & 7);
     }
     normalise(GPtr::<u8>::cast::<[f32;3]>(lp(&mut d).cast()));
@@ -545,7 +547,7 @@ pub fn fire_m16_1st_person(this: Weapon, shooter: Ped) -> u8 {
     let ey = x(sf[1]).fadd(fy3r).to_f32();
     let ez = x(sf[2]).fadd_m(fz3r).to_f32();
     let mut e = [ex, ey, ez];
-    g::<u8>(0xB7CD71).write(1); // CWorld::bIncludeDeadPeds
+    INCLUDE_DEAD_PEDS.set(1); // CWorld::bIncludeDeadPeds
     g::<u8>(0xB7CD70).write(1); // CWorld::bIncludeCarTyres
     INCLUDE_BIKERS.set(1); // CWorld::bIncludeBikers
     g::<GPtr<u8>>(0xB7CD68).write(shooter.ptr()); // CWorld::pIgnoreEntity
@@ -557,7 +559,7 @@ pub fn fire_m16_1st_person(this: Weapon, shooter: Ped) -> u8 {
     if world_process_line_of_sight(sp, ep, lp(&mut cp).cast(), lp(&mut hit).cast(), 1, 1, 1, 1, 1, 0, 0, 1) != 0 {
         check_for_shooting_vehicle_occupant_call(lp(&mut hit).cast(), lp(&mut cp).cast(), this.weapon_type().read(), sp, ep);
     }
-    g::<u8>(0xB7CD71).write(0);
+    INCLUDE_DEAD_PEDS.set(0);
     g::<u8>(0xB7CD70).write(0);
     INCLUDE_BIKERS.set(0);
     g::<u32>(0xB7CD68).write(0);

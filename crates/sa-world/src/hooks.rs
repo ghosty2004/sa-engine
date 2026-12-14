@@ -241,6 +241,8 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::world::entity_lights::GLOBALS,
     crate::world::interior_wall_fillers::GLOBALS,
     crate::world::interior_shop_furnishing::GLOBALS,
+    crate::world::frontier_a_t10::GLOBALS,
+    crate::world::explosion_sector_list::GLOBALS,
 ];
 
 use sa_core::hooks::total;

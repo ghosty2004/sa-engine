@@ -21,6 +21,8 @@ use crate::globals::NUM_SCRIPT_RECTS;
 use sa_anim::globals::PROCESS_CUTSCENE_ONLY;
 use sa_render::postfx_render::MENU_SAVE_DONE;
 use sa_ped::globals::ITEM_TO_FLASH;
+use crate::globals::ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS;
+use crate::globals::DISPLAY_NON_MINIGAME_HELP;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -158,11 +160,6 @@ const ONSCN_TIMER: usize = 0xBA1788;
 const SCRIPT_SPRITES: u32 = 0xA94B64;
 /// "script" (`.rdata` 0x859D4C).
 const S_SCRIPT: usize = 0x859D4C;
-/// `CMessages`/brief "add to previous brief" byte 0xA4448B (`CTheScripts::bAddNextMessageToPreviousBriefs`).
-const ADD_NEXT_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
-/// The two PRINT_HELP gates 0xA444A7 / 0xA444A8 (`CTheScripts::bMiniGameInProgress` /
-/// `bDisplayNonMiniGameHelpMessages`) and the script's +0xC8 byte (`m_bIsActive`... as read).
-const HELP_GATE_A: usize = 0xA444A7;
 /// `.rdata` 0x858B38: 0.02f
 const K_0_02: u32 = 0x3CA3_D70A;
 /// `.rdata` 0x858FE4: pi/2
@@ -511,7 +508,7 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             read_text_label(s, b, 8);
             let t2 = text(b);
             collect(s, 2);
-            let brief = GPtr::<u8>::from_addr(ADD_NEXT_TO_PREVIOUS_BRIEFS);
+            let brief = ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.ptr();
             add_message_jump_q_with_string(t1, sp(0), sp(1) & 0xFFFF, t2, u32::from(brief.read() != 0));
             brief.write(1);
         }
@@ -1025,16 +1022,16 @@ pub fn process_commands_900_to_999(s: Scr, command: u32) -> i8 {
             let mut buf = [0u8; 16];
             let b = label8(s, &mut buf);
             let t = text(b);
-            if GPtr::<u8>::from_addr(HELP_GATE_A).read() != 0
+            if DISPLAY_NON_MINIGAME_HELP.get() != 0
                 || s.byte_add(0xC8).read() != 0
                 || HELP_GATE_B.get() == 0
             {
                 set_help_message(t, 0, 0, 0);
-                if GPtr::<u8>::from_addr(ADD_NEXT_TO_PREVIOUS_BRIEFS).read() != 0 {
+                if ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.get() != 0 {
                     add_to_previous_brief_array(t, -1, -1, -1, -1, -1, -1, GPtr::NULL);
                 }
             }
-            GPtr::<u8>::from_addr(ADD_NEXT_TO_PREVIOUS_BRIEFS).write(1);
+            ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.set(1);
         }
         _ => return -1,
     }

@@ -46,6 +46,7 @@ use sa_core::rdata::ONE;
 use crate::rwplugins::ENV_MAP_OFFSET;
 use crate::rwplugins::SPEC_MAP_OFFSET;
 use crate::rwplugins::ENV_ATM_POOL;
+pub use sa_core::shared_globals::RW_ENGINE_INSTANCE;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -61,8 +62,6 @@ orig! {
     fn set_material_props_call(surf: GPtr<u8>, color: GPtr<u8>, flags: u32, spec: u32, power: u32) -> u32 = cdecl 0x5DA790 => set_material_props;
 }
 
-/// `gSpecIntensity`-like factor (0x8D12D0) and the specular scale 1.85 (0x86BEA4).
-const SPEC_BASE: usize = 0x8D_12D0;
 /// `g_fx` (`Fx_c`), the specular light (`D3DLIGHT9`).
 const G_FX: usize = 0xA9_AE00;
 /// The two texture-transform matrices (`D3DMATRIX`): environment camera and environment wave.
@@ -89,8 +88,8 @@ use sa_core::view::View;
 
 sa_core::globals! {
     list GLOBALS;
-    /// `RwEngineInstance` (`G`); `G + 8` is the render frame word.
-    pub static RW_ENGINE_INSTANCE @ 0xC97B24: GPtr<u8> = GPtr::NULL;
+    /// `gSpecIntensity`
+    pub(crate) static SPEC_BASE @ 0x8D12D0: f32 = 1.0;
 }
 
 
@@ -348,7 +347,7 @@ const PLACEHOLDER_COLOURS: [u32; 8] = [0xAF00FF, 0xFF3C, 0x3CFF, 0xAFFF, 0xFFB9,
        unverified = "boot-render-2-r", route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "allocates environment-map atomic data from its pool (0xC02D2C) and writes it and the material data's frame word; global transform matrices 0xC02D38 / 0xC02D78; argument slots reused by the original")]
 pub fn car_env_map_render_cb(entry: GPtr<u8>, object: Object, ty: u32, flags: u32) {
-    let spec_intensity = kx(SPEC_BASE).fmul_m(rdata::ONE_AND_SEVENTEEN_TWENTIETHS.get()).to_f32();
+    let spec_intensity = kx(SPEC_BASE.ptr().addr()).fmul_m(rdata::ONE_AND_SEVENTEEN_TWENTIETHS.get()).to_f32();
     let mut lighting = 0u32;
     let geo_flags = rd::<u32>(object.rw_object().read(), 8);
     let no_reflections = (get_atomic_id(object.into()) >> 8) & 0x60 != 0;

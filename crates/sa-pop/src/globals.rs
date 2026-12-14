@@ -51,6 +51,8 @@ sa_core::globals! {
     pub static TAKE_PHOTO @ 0xC8A7C1: u8 = 0;
     /// the three cross-hair textures (`RwTexture*`): 0xC8A810, 0xC8A814, 0xC8A818
     pub static TEXTURES @ 0xC8A810: [GPtr<u8>; 3] = [GPtr::NULL; 3];
+    /// `CCoronas::MoonSize` (int32, converted as unsigned).
+    pub static MOON_SIZE @ 0x8D4B60: u32 = 3;
 }
 
 sa_core::global_parts! {

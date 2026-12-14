@@ -81,6 +81,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::port4_init::GLOBALS,
     crate::port4_service::GLOBALS,
     crate::global_weapon_ambient::GLOBALS,
+    crate::weather_update_parameters::GLOBALS,
 ];
 
 /// Every module's `#[native]` registrations (phase B entries of ports that cannot be hooked in

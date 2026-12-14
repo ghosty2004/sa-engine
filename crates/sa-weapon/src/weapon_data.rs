@@ -14,11 +14,10 @@ use sa_stream::modelinfo::vehicle::STR_NULL;
 use crate::weapon_info::AIM_OFFSETS;
 use crate::weapon_info::WEAPON_INFOS;
 use sa_core::rdata::FMT_S;
+use sa_core::shared_globals::NUM_ANIM_ASSOC_DEFINITIONS;
 
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
-/// `CAnimManager::ms_numAnimAssocDefinitions` (0xB4EA28), the anim group count the loops scan.
-const NUM_ANIM_GROUPS: usize = 0xB4EA28;
 
 /// `.rdata` strings and constants
 const S_WEAPON_DAT: u32 = 0x86AA28; // "DATA\\WEAPON.DAT"
@@ -85,7 +84,7 @@ fn str_eq(a: GPtr<u8>, b: GPtr<u8>) -> bool {
 /// the count (0 when the count is <= 0) when none does. `GetAnimGroupName` is called once per index.
 fn find_anim_group(name: GPtr<u8>) -> (i32, bool) {
     let mut i = 0i32;
-    if g::<i32>(NUM_ANIM_GROUPS).read() <= 0 {
+    if NUM_ANIM_ASSOC_DEFINITIONS.get() <= 0 {
         return (0, false);
     }
     loop {
@@ -94,7 +93,7 @@ fn find_anim_group(name: GPtr<u8>) -> (i32, bool) {
             return (i, true);
         }
         i += 1;
-        if i >= g::<i32>(NUM_ANIM_GROUPS).read() {
+        if i >= NUM_ANIM_ASSOC_DEFINITIONS.get() {
             return (i, false);
         }
     }

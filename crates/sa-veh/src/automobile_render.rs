@@ -58,6 +58,7 @@ use sa_core::field::ptr_of as vp;
 use crate::globals::HOIST_DOWN_LIMIT;
 use sa_world::globals::SPRITE_BRIGHTNESS;
 use sa_core::shared_globals::RAIN;
+use crate::globals::DEFAULT_COLLISION_EXTENDLIMIT;
 orig! {
     pub(crate) fn get_looking_forward_first_person(cam: GPtr<u8>) -> u8 = thiscall 0x50AED0 => unported;
     fn process_swinging_door(v: GPtr<u8>, node: i32, door: i32) = thiscall 0x6A9D70 => crate::views::Automobile::process_swinging_door_port;
@@ -872,7 +873,7 @@ fn model_specials(this: GPtr<u8>, mi: GPtr<u8>, col_data: GPtr<u8>, l100: &mut S
             let k = f32::from_bits(0xBE32_B8C3);
             set_component_rotation(this, frame(this, 0x14), 0, k, 1);
             let v = u86c()
-                .fdiv(xi(i32::from(g::<i16>(0x8D_314C).read())))
+                .fdiv(xi(i32::from(DEFAULT_COLLISION_EXTENDLIMIT.get())))
                 .fadd_m(HALF.get())
                 .fmul_m(ts)
                 .fmul_m(ONE_FIFTIETH_871054.get())

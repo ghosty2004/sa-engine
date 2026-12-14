@@ -67,6 +67,7 @@ use crate::globals::HIDDEN_COUNT;
 use crate::globals::FX_COUNT;
 use crate::globals::PREV_EXTRA;
 use crate::globals::PREV_EXTRA_ON;
+use crate::globals::NAME;
 orig! {
     /// `FindCutsceneAudioTrackId(const char*)` (0x5AFA50), AX (the caller pushes all of EAX)
     fn find_cutscene_audio_track_id(name: GPtr<u8>) -> u32 = cdecl 0x5AFA50 => crate::cutscene::find_cutscene_audio_track_id;
@@ -82,9 +83,6 @@ orig! {
     fn load_animation_uncompressed(name: GPtr<u8>) = cdecl 0x4D5AB0 => crate::cutscene::load_animation_uncompressed;
 }
 
-/// `CCutsceneMgr` state: name (0xBC3F0C), load status (0xB5F84C), offset (CVector, 0xBC4034); the finale's name
-/// (0x8689B4)
-const NAME: usize = 0xBC3F0C;
 const LOAD_STATUS: usize = 0xB5F84C;
 const OFFSET: usize = 0xBC4034;
 const FINALE: usize = 0x8689B4;
@@ -201,8 +199,8 @@ fn line_is(line: GPtr<u8>, lit: usize) -> bool {
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "reads ANIM\\CUTS.IMG through RwStream (file effects: split); once per cutscene load")]
 pub fn cutscene_load_cutscene_data_preload() {
-    if crt_stricmp(gp(NAME), gp(FINALE)) != 0 {
-        let id = find_cutscene_audio_track_id(gp(NAME));
+    if crt_stricmp(NAME.ptr().cast(), gp(FINALE)) != 0 {
+        let id = find_cutscene_audio_track_id(NAME.ptr().cast());
         if id as u16 != 0xFFFF {
             audio_preload_cutscene_track(gp(AUDIO_ENGINE), id, 1);
         }
@@ -247,7 +245,7 @@ pub fn cutscene_load_cutscene_data_preload() {
     let pad = pad_get_pad(0);
     wr::<u8>(pad, 0x10E, rd::<u8>(pad, 0x10E) | 0x80);
     player_info_make_player_safe(info, 1, 10000.0);
-    crt_sprintf1(gp(G_STRING), gp(S_CUT_FMT), gp(NAME));
+    crt_sprintf1(gp(G_STRING), gp(S_CUT_FMT), NAME.ptr().cast());
     let mut offset = 0u32;
     let mut size = 0u32;
     if u8::from(directory_find_item(GPtr::<u8>::cast::<sa_core::directory::CDirectory>(CUTSCENE_DIR.get()), gp(G_STRING), GPtr::from_raw(&mut offset),

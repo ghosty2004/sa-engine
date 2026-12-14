@@ -8,7 +8,7 @@
 //! (0xBAA3FC..0xBAA440) are addressed directly, as `hud_draw.rs` does.
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
@@ -32,8 +32,20 @@ use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::shared_globals::THE_TEXT;
 use sa_stream::shared::TXD_POOL;
 
-/// No globals of its own (the `CHud` statics it writes are addressed directly).
-pub const GLOBALS: &[GlobalDesc] = &[];
+sa_core::globals! {
+    list GLOBALS;
+    /// `m_LastBreathTime`
+    pub(crate) static LAST_BREATH_TIME @ 0xBAA3FC: u32 = 0;
+    /// `bDrawClock`
+    pub(crate) static DRAW_CLOCK @ 0xBAA400: i32 = 0;
+    /// `m_WeaponState`
+    pub(crate) static WEAPON_MACHINE @ 0xBAA404: u32 = 0;
+    /// `m_DisplayScoreState`
+    pub(crate) static SCORE_MACHINE @ 0xBAA424: u32 = 0;
+    /// `m_EnergyLostState`
+    pub(crate) static ENERGY_MACHINE @ 0xBAA434: u32 = 0;
+    pub(crate) static SPRITE2_TEXTURE @ 0xBAB204: GPtr<u8> = GPtr::NULL;
+}
 
 // Foreign globals (read / written by address).
 /// `CWorld::Players[1].m_pPed`
@@ -41,14 +53,6 @@ const PLAYER2_PED: usize = 0xB7CF28;
 /// `CTimer::ms_fTimeStep`, `CTimer::m_snTimeInMilliseconds`
 const TIME_STEP: usize = 0xB7CB5C;
 const TIME_MS: usize = 0xB7CB84;
-/// `CHud::bDrawClock` (int)
-const DRAW_CLOCK: usize = 0xBAA400;
-/// `CHud::m_LastBreathTime`
-const LAST_BREATH_TIME: usize = 0xBAA3FC;
-/// Fade machines (state, fade timer, timer, last key): weapon, display score, energy lost
-const WEAPON_MACHINE: usize = 0xBAA404;
-const SCORE_MACHINE: usize = 0xBAA424;
-const ENERGY_MACHINE: usize = 0xBAA434;
 /// `HudColour` (`CHudColours`)
 const HUD_COLOUR: usize = 0xBAB22C;
 /// `gString`
@@ -57,7 +61,6 @@ const CAM_MODE: usize = 0xB6F1A8;
 const CAMERA_TRANSITION_STATE: usize = 0xB6F080;
 /// `CHud::Sprites[1]` (crosshair quarter), `Sprites[2].m_pTexture` (dword 0xBAB204)
 const SPRITE_CROSSHAIR: usize = 0xBAB200;
-const SPRITE2_TEXTURE: usize = 0xBAB204;
 /// `CModelInfo::ms_modelInfoPtrs`, `CTxdStore::ms_pTxdPool`
 const MODEL_INFO_PTRS: usize = 0xA9B0C8;
 /// `CStats` float tables `DrawVitalStats` reads for the weapon skill row (0xB78EB4 + 4k, 0xB78F40 + 4(k - 0x45))
@@ -401,7 +404,7 @@ pub fn draw_player_info() {
     let ped = GPtr::from(player_in_focus().ped().get());
     let mut buf = [0u8; 0xC8];
     let mut gbuf = [0u8; 0xC8];
-    if g::<i32>(DRAW_CLOCK).read() == 1 {
+    if DRAW_CLOCK.get() == 1 {
         font_set_background(0, 0);
         let h = f32_of(max_h().fmul_m(k(K_1_448)).fmul_m(k(K_1_1)));
         let w = f32_of(max_w().fmul_m(k(K_1_640)).fmul_m(k(K_0_55)));
@@ -435,7 +438,7 @@ pub fn draw_player_info() {
 
     let focus_i = i32::from(PLAYER_IN_FOCUS.get());
     let energy_key = players().at(focus_i as usize).last_time_energy_lost().read() as i32;
-    let (energy_state, _) = fade_machine(ENERGY_MACHINE, energy_key, false, || 0);
+    let (energy_state, _) = fade_machine(ENERGY_MACHINE.ptr().addr(), energy_key, false, || 0);
     if energy_state != 0 {
         // health
         let wf = f32_of(max_w());
@@ -459,11 +462,11 @@ pub fn draw_player_info() {
         let mut show1 = false;
         let mut show2 = false;
         let now_hit = || {
-            g::<u32>(LAST_BREATH_TIME).write(g::<u32>(TIME_MS).read());
+            LAST_BREATH_TIME.set(g::<u32>(TIME_MS).read());
         };
         if breath_forced(ped)
             || (breath_not_full(ped)
-                && g::<u32>(LAST_BREATH_TIME).read().wrapping_add(500) > g::<u32>(TIME_MS).read())
+                && LAST_BREATH_TIME.get().wrapping_add(500) > g::<u32>(TIME_MS).read())
         {
             show1 = true;
             now_hit();
@@ -493,7 +496,7 @@ pub fn draw_player_info() {
 
     // money
     let money = player_in_focus().display_money().read();
-    let (score_state, alpha) = fade_machine(SCORE_MACHINE, money, true, || money);
+    let (score_state, alpha) = fade_machine(SCORE_MACHINE.ptr().addr(), money, true, || money);
     if score_state != 0 {
         let a = u32::from(ftol32(alpha) as u8);
         let neg = money < 0;
@@ -525,7 +528,7 @@ pub fn draw_player_info() {
 
     // weapon
     let wkey = weapon_type(ped) as i32;
-    let (weapon_state, alpha) = fade_machine(WEAPON_MACHINE, wkey, true, || weapon_type(ped) as i32);
+    let (weapon_state, alpha) = fade_machine(WEAPON_MACHINE.ptr().addr(), wkey, true, || weapon_type(ped) as i32);
     let alpha = f32_of(alpha);
     if weapon_state == 0 {
         return;
@@ -723,7 +726,7 @@ pub fn draw_cross_hairs() {
                 draw_cross_hairs_end();
                 return;
             }
-            tex = g::<GPtr<u8>>(SPRITE2_TEXTURE).read();
+            tex = SPRITE2_TEXTURE.get();
             let sxv = max_w().fmul_m(k(K_1_640));
             hx = f32_of(x(k(K_24)).fmul(sxv));
             let syv = max_h().fmul_m(k(K_1_448));

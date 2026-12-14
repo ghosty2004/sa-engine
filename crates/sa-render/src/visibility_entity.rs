@@ -13,6 +13,7 @@ use crate::bindings::render_atomic_with_alpha;
 use crate::bindings::render_one_non_road;
 use sa_rwcore::bindings::rp_clump_for_all_atomics as clump_for_all_atomics;
 use sa_core::rdata::ONE;
+pub use sa_stream::globals::FADE_OFFSET;
 orig! {
     /// `G->dOpenDevice.fpRenderStateSet(state, value)` (`[G] + 0x20`)
     fn rw_render_state_set(state: u32, value: u32) -> u32 = cdecl table 0xC97B24 0x20 => unported;
@@ -42,7 +43,6 @@ use sa_core::views::EntityFlags;
 
 sa_core::globals! {
     list GLOBALS;
-    pub static FADE_OFFSET @ 0xB76848: f32 = 0.0;
 }
 
 

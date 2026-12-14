@@ -10,6 +10,7 @@ use sa_world::world::gamelogic::SCRIPT_COOP_GAME_GOING_ON;
 use sa_input::globals::INVERT_MOUSE_Y;
 use sa_ped::globals::HELP_MESSAGE_TO_PRINT;
 use sa_core::mvpa_game2::FORCE_VEHICLE_LIGHTS_OFF;
+use crate::globals::DISPLAY_NON_MINIGAME_HELP;
 
 sa_core::globals! {
     list GLOBALS;
@@ -45,7 +46,6 @@ pub const PORTED: &[u16] = &[
 
 const MENU_ACCESS_WIDESCREEN: usize = 0xBA677C;
 const MENU_USING_JOYPAD: usize = 0xBA6818;
-const DISPLAY_NON_MINIGAME_HELP: usize = 0xA444A7;
 const USED_OBJECT_MODEL: u32 = 0xA44B88;
 const SCRIPTS_FOR_BRAINS: usize = 0xA90CF0;
 const PIMP_CHEAT: usize = 0x96918A;
@@ -329,7 +329,7 @@ pub fn process_commands_2600_to_2699(s: Scr, command: u32) -> i8 {
         // 0A44 DISPLAY_NON_MINIGAME_HELP_MESSAGES
         0x0A44 => {
             collect(s, 1);
-            g8(DISPLAY_NON_MINIGAME_HELP).write(u8::from(sp(0) != 0));
+            DISPLAY_NON_MINIGAME_HELP.set(u8::from(sp(0) != 0));
         }
         // 0A45 SET_RAILTRACK_RESISTANCE_MULT: SP0 > 0.0 (double) → base * SP0 (x87, stored f32), else the base
         0x0A45 => {

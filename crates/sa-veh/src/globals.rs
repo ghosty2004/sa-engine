@@ -14,4 +14,10 @@ sa_core::globals! {
     pub static PLANE_MAX_PROP_SPEED @ 0x8D33D4: f32 = 0.34;
     /// `PLANE_ROC_PROP_SPEED`
     pub static PLANE_ROC_PROP_SPEED @ 0x8D33D8: f32 = 0.01;
+    /// `DEFAULT_COLLISION_EXTENDLIMIT`
+    pub static DEFAULT_COLLISION_EXTENDLIMIT @ 0x8D314C: i16 = 0x9C4;
+    /// `m_fTrailerSuspensionForce`
+    pub static TRAILER_SUSPENSION_FORCE @ 0x8D3464: f32 = 1.5;
+    /// `FRONT_SIZE_ROT_MULT`
+    pub static FRONT_SIZE_ROT_MULT @ 0x8D3684: f32 = 0.4;
 }

@@ -33,6 +33,7 @@ use sa_core::platform::RS_MAXIMUM_HEIGHT;
 use sa_core::platform::RS_PS;
 use sa_core::shared_globals::THE_TEXT;
 use sa_input::globals::INVERT_MOUSE_Y;
+use crate::globals::MOUSE_ACCEL_MIN;
 
 sa_core::globals! {
     list GLOBALS;
@@ -394,7 +395,7 @@ pub fn reset_helper_text(this: GPtr<u8>) {
 #[hook(addr = 0x57C490, conv = thiscall, name = "CMenuManager::SaveLoadFileError_SetUpErrorScreen", expect = "A1 34 70 C1 00 48")]
 pub fn save_load_file_error_set_up_error_screen(this: GPtr<u8>) {
     const TABLE: [u8; 10] = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4];
-    let e = g::<u32>(0xC17034).read().wrapping_sub(1);
+    let e = PC_SAVE_HELPER.get().wrapping_sub(1);
     if e > 9 {
         return;
     }
@@ -1355,7 +1356,7 @@ pub fn initialise(this: GPtr<u8>) {
     wr(this, 0x52, st);
     wr::<u8>(this, 0x30, 0x9D);
     file_set_dir(g(S_EMPTY));
-    pc_save_populate_slot_info(g(0xC17034));
+    pc_save_populate_slot_info(PC_SAVE_HELPER.ptr().cast());
     timer_start_user_pause();
 }
 
@@ -1460,7 +1461,6 @@ const K_1_8: f32 = f32::from_bits(0x3FE6_6666);
 const K_0_925: f32 = f32::from_bits(0x3F6C_CCCD);
 const K_0_005: f32 = f32::from_bits(0x3BA3_D70A);
 const K_1_15: f32 = f32::from_bits(0x3D88_8889);
-const MOUSE_ACCEL_MIN: usize = 0xBA672C;
 
 /// The volume sliders: `v = (int8)(v + (lr << 2))`, negative add result -> 0, `>= 64` -> 64.
 fn slide_volume(this: GPtr<u8>, off: isize, lr: u32) -> u32 {
@@ -1534,9 +1534,9 @@ pub fn check_slider_movement(this: GPtr<u8>, lr: u32) {
                 .fmul_m(K_1_15)
                 .fadd_m(MOUSE_ACCEL_HORZNTL.get());
             MOUSE_ACCEL_HORZNTL.set(h.to_f32());
-            let min = g::<f32>(MOUSE_ACCEL_MIN).read();
+            let min = MOUSE_ACCEL_MIN.get();
             if !x(min).fcom(x(MOUSE_ACCEL_HORZNTL.get())).test_any(0x41) {
-                MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(g::<u32>(MOUSE_ACCEL_MIN).read());
+                MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(MOUSE_ACCEL_MIN.ptr().cast::<u32>().read());
             }
             if x(MOUSE_ACCEL_HORZNTL.get()).fcom(x(K_0_005)).test_parity(0x05) {
                 MOUSE_ACCEL_HORZNTL.ptr().cast::<u32>().write(K_0_005.to_bits());

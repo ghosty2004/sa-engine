@@ -17,6 +17,7 @@ use sa_core::hook;
 use sa_core::mem::GPtr;
 use sa_core::orig;
 use sa_math::x87::X87;
+use crate::globals::ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS;
 
 /// Opcodes with a Rust case, ascending.
 pub const PORTED: &[u16] = &[
@@ -83,8 +84,6 @@ orig! {
     fn get_game_clock_minutes_until(h: u32, m: u32) -> u32 = cdecl 0x52CEB0 => unported;
 }
 
-/// `CTheScripts::bAddNextMessageToPreviousBriefs` (byte) 0xA4448B.
-const ADD_NEXT_TO_PREVIOUS_BRIEFS: usize = 0xA4448B;
 /// Byte 0xBA678C (the "~z~" subtitle switch PRINT / PRINT_NOW test; `FrontEndMenuManager.m_bShowSubtitles`).
 const SHOW_SUBTITLES: usize = 0xBA678C;
 /// `.rdata` 0x858B8C: 0.5f; 0x858B34: 60.0f
@@ -157,7 +156,7 @@ fn print_with(s: Scr, add: fn(GPtr<u8>, u32, u32, u32)) {
     let t = label_text(s);
     collect(s, 2);
     let subtitle = !t.is_null() && t.read() == b'~' && t.byte_add(1).read() == b'z' && t.byte_add(2).read() == b'~';
-    let brief = GPtr::<u8>::from_addr(ADD_NEXT_TO_PREVIOUS_BRIEFS);
+    let brief = ADD_NEXT_MESSAGE_TO_PREVIOUS_BRIEFS.ptr();
     if !subtitle || GPtr::<u8>::from_addr(SHOW_SUBTITLES).read() != 0 {
         add(t, sp(0), sp(1) & 0xFFFF, u32::from(brief.read() != 0));
     }

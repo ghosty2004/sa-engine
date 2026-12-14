@@ -66,6 +66,14 @@ orig! {
     fn v_vehicle_damage(v: GPtr<u8>, dmg: u32, comp: u32, e: GPtr<u8>, p: GPtr<u8>, d: GPtr<u8>, weapon: u32) = thiscall vslot 0xE0 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `VEHICLE_EXPLOSION_STD_MASS`
+    pub(crate) static VEHICLE_EXPLOSION_STD_MASS @ 0x8CDF0C: f32 = 3000.0;
+    /// `VEHICLE_EXPLOSION_THIS_EXPLODING_MULT`
+    pub(crate) static VEHICLE_EXPLOSION_THIS_EXPLODING_MULT @ 0x8CDF10: f32 = 0.2;
+}
+
 /// `MI_FENCE` / `MI_FENCE2` (0x8CD600 / 0x8CD604), `MI_FIRE_HYDRANT` (0x8CD594), `MI_ATM` (0x8CD710).
 const MI_FENCE: usize = 0x8C_D600;
 const MI_FENCE2: usize = 0x8C_D604;
@@ -310,9 +318,9 @@ pub fn trigger_explosion_sector_list(list: GPtr<u8>, point: GPtr<u8>, radius: f3
                     let f = f.fadd(f);
                     let mut f = if f.fcom(x(1.0)).test_parity(0x05) { x(1.0) } else { f };
                     if e == victim {
-                        f = f.fmul_m(g::<f32>(0x8C_DF10).read());
+                        f = f.fmul_m(VEHICLE_EXPLOSION_THIS_EXPLODING_MULT.get());
                     }
-                    let mut mm = x(rd::<f32>(e, 0x8C)).fdiv_m(g::<f32>(0x8C_DF0C).read());
+                    let mut mm = x(rd::<f32>(e, 0x8C)).fdiv_m(VEHICLE_EXPLOSION_STD_MASS.get());
                     if !x(1.0).fcom(mm).test_parity(0x05) {
                         mm = x(1.0);
                     }

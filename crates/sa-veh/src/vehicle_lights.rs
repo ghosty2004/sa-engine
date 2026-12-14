@@ -29,6 +29,7 @@ use sa_core::bindings::vector_normalise_and_mag as normalise_and_mag;
 use sa_world::bindings::max_f;
 use sa_world::views::VehicleFlags;
 use sa_core::mvpa_game2::FORCE_VEHICLE_LIGHTS_OFF;
+use crate::globals::FRONT_SIZE_ROT_MULT;
 orig! {
     fn get_vehicle_lights_status(v: GPtr<u8>) -> u8 = thiscall 0x6D55C0 => crate::vehicle2::get_vehicle_lights_status;
     fn do_tail_light_effect(v: GPtr<u8>, id: i32, m: GPtr<u8>, right: u8, forced_off: u8, flags: u32, on: u8) -> u8 = thiscall 0x6E1780 => crate::mvpb_a2::do_tail_light_effect;
@@ -395,7 +396,7 @@ fn headlight_coronas(this: GPtr<u8>, matrix: GPtr<u8>, off: bool, right: bool) {
         .fmul_m(ONE_OVER_150.get())
         .fsubr_m(ONE.get())
         .fmul_m(facing)
-        .fmul_m(g::<f32>(0x8D_3684).read())
+        .fmul_m(FRONT_SIZE_ROT_MULT.get())
         .to_f32();
     if sub6 {
         s = s.fadd(s);

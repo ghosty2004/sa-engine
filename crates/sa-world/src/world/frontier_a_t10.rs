@@ -30,6 +30,12 @@ orig! {
     fn v_delete(e: GPtr<u8>, flags: u32) = thiscall vslot 0x0 => unported;
 }
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `SPRAY_ALPHA_CHANGE`
+    pub(crate) static SPRAY_ALPHA_CHANGE @ 0x8CDEF0: i16 = 8;
+}
+
 /// `CModelInfo::ms_modelInfoPtrs`
 const MODEL_INFO_PTRS: usize = 0xA9_B0C8;
 /// 0x858C28 1/20, 0x858C7C 1/RAND_MAX
@@ -128,7 +134,7 @@ pub fn world_spray_paint_world(pos: GPtr<u8>, out_dir: GPtr<u32>, radius: f32, p
         }
         let a = u16::from(tag_manager_get_alpha(e));
         if process != 0 {
-            let v = i32::from(g::<i16>(0x8C_DEF0).read()) + i32::from(a as i16);
+            let v = i32::from(SPRAY_ALPHA_CHANGE.get()) + i32::from(a as i16);
             edi = if v > 0xFF { 0xFF } else { v as u32 };
         }
         if (a as i16) < 0xFF && edi as u16 == 0xFF {

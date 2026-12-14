@@ -205,6 +205,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     crate::quad_bike_controls::GLOBALS,
     crate::flying_control::GLOBALS,
     crate::vehicle_blade_collision::GLOBALS,
+    crate::trailer_ai::GLOBALS,
 ];
 
 use sa_core::hooks::total;

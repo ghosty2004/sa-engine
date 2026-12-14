@@ -21,6 +21,7 @@ use sa_core::shared_globals::CAM_ENTITY;
 use sa_stream::globals::RENDERER_FLAG_B745C1;
 use sa_stream::globals::RENDERER_LOADING_PRIORITY;
 use sa_world::globals::FIRST_PERSON_RUN;
+pub use sa_stream::globals::LOW_LOD_DIST_SCALE;
 
 sa_core::globals! {
     list GLOBALS;
@@ -38,7 +39,6 @@ sa_core::globals! {
     pub static LOD_RENDER_LIST @ 0xB745D0: u32 = 0;
     /// `CRenderer::ms_pLodDontRenderList` (tRenderListEntry*)
     pub static LOD_DONT_RENDER_LIST @ 0xB745CC: u32 = 0;
-    pub static LOW_LOD_DIST_SCALE @ 0x8CD804: f32 = 1.0;
     /// `CRenderer::ms_vecCameraPosition` (CVector).
     pub static CAMERA_POSITION @ 0xB76870: u8 = 0;
     /// `ms_aInVisibleEntityPtrs`
@@ -47,6 +47,16 @@ sa_core::globals! {
     pub(crate) static VISIBLE_LOD_PTRS @ 0xB748F8: GPtr<u8> = GPtr::NULL;
     /// `ms_aVisibleEntityPtrs`
     pub(crate) static VISIBLE_ENTITY_PTRS @ 0xB75898: GPtr<u8> = GPtr::NULL;
+    /// `ms_bRenderTunnels`
+    pub(crate) static RENDER_TUNNELS @ 0xB745C0: u8 = 0;
+    /// `gnRendererModelRequestFlags`
+    pub(crate) static GN_RENDERER_MODEL_REQUEST_FLAGS @ 0xB745C4: u32 = 0;
+    /// `m_pFirstPersonVehicle`
+    pub(crate) static FIRST_PERSON_VEHICLE @ 0xB745D4: GPtr<u8> = GPtr::NULL;
+    /// `ms_fCameraHeading`
+    pub(crate) static CAMERA_HEADING @ 0xB7684C: f32 = 0.0;
+    /// `ms_bInTheSky`
+    pub(crate) static IN_THE_SKY @ 0xB76851: u8 = 0;
 }
 
 /// `CRenderer::ms_aVisibleSuperLodPtrs` (CEntity*[50]).
@@ -666,7 +676,7 @@ pub fn render_everything_bar_roads() {
 /// holds weapon type 28 (`m_aWeapons[m_nActiveWeaponSlot].m_eWeaponType`, +0x5A0 + slot * 0x1C).
 #[hook(addr = 0x553D00, conv = cdecl, name = "CRenderer::RenderFirstPersonVehicle", expect = "A1 D4 45 B7 00")]
 pub fn render_first_person_vehicle() {
-    if rd::<u32>(g(FIRST_PERSON_VEHICLE), 0) == 0 {
+    if rd::<u32>(FIRST_PERSON_VEHICLE.ptr().cast(), 0) == 0 {
         return;
     }
     let p = rd::<GPtr<u8>>(g(0xB7CD98), 0);
@@ -682,15 +692,12 @@ pub fn render_first_person_vehicle() {
     rw_render_state_set(0xC, 1);
     rw_render_state_set(0xA, 5);
     rw_render_state_set(0xB, 6);
-    render_one_non_road_call(rd::<GPtr<u8>>(g(FIRST_PERSON_VEHICLE), 0));
+    render_one_non_road_call(rd::<GPtr<u8>>(FIRST_PERSON_VEHICLE.ptr().cast(), 0));
     rw_render_state_set(0xE, 0);
     if alpha_ref {
         rw_render_state_set(0x1E, 0);
     }
 }
-
-/// `CRenderer::m_pFirstPersonVehicle` (CVehicle*).
-pub const FIRST_PERSON_VEHICLE: usize = 0xB745D4;
 
 use sa_math::fpu::st0;
 
@@ -773,7 +780,7 @@ pub fn setup_map_entity_visibility(e: Entity, mi: BaseModelInfo, dist: f32, time
     let mut draw = if jp(b, a, 5) { a.to_f32() } else { b.to_f32() };
     let flags = e.flags().read().bits();
     if flags & 0x8000_0000 == 0 {
-        if rd::<u8>(g(0xB745C0), 0) == 0 && flags & 0x4000_0000 != 0 {
+        if rd::<u8>(RENDER_TUNNELS.ptr().cast(), 0) == 0 && flags & 0x4000_0000 != 0 {
             return 0;
         }
         if rd::<u8>(RENDERER_FLAG_B745C1.ptr().cast(), 0) == 0 && flags & 0x4000_0000 == 0 {
@@ -891,7 +898,7 @@ pub fn setup_entity_visibility(e: Entity, out: GPtr<f32>) -> i32 {
     if etype(e.into()) == 2 {
         let flags = e.flags().read().bits();
         if flags & 0x8000_0000 == 0 {
-            let day = rd::<u8>(g(0xB745C0), 0) == 0 && flags & 0x4000_0000 != 0;
+            let day = rd::<u8>(RENDER_TUNNELS.ptr().cast(), 0) == 0 && flags & 0x4000_0000 != 0;
             if day || (rd::<u8>(RENDERER_FLAG_B745C1.ptr().cast(), 0) == 0 && flags & 0x4000_0000 == 0) {
                 return 0;
             }
@@ -989,7 +996,7 @@ fn setup_entity_visibility_dynamic(e: Entity) -> i32 {
                 matches!(mid, 0x1C5 | 0x1C6 | 0x1AE | 0x1CC)
             };
             if set {
-                wr::<GPtr<u8>>(g(FIRST_PERSON_VEHICLE), 0, e.into());
+                wr::<GPtr<u8>>(FIRST_PERSON_VEHICLE.ptr().cast(), 0, e.into());
                 return 2;
             }
         }
@@ -1096,7 +1103,7 @@ pub fn setup_big_building_visibility(e: Entity, out: GPtr<f32>) -> i32 {
 /// `CGeneral::LimitRadianAngle(float)` of `atan2(-dx, dy) - ms_fCameraHeading` (FPATAN in sa-math's f64
 /// model, the difference rounded at PC=24 and stored as f32), made absolute (`fabs`).
 fn heading_offset(dx: X87, dy: X87) -> X87 {
-    let a = dx.fchs().fpatan(dy).fsub_m(rd::<f32>(g(0xB7684C), 0)).to_f32();
+    let a = dx.fchs().fpatan(dy).fsub_m(rd::<f32>(CAMERA_HEADING.ptr().cast(), 0)).to_f32();
     let l = limit_radian_angle(f32::from_bits(a.to_bits()));
     X87::from_f64_exact(l.abs())
 }
@@ -1162,7 +1169,7 @@ pub fn scan_sector_list(sx: i32, sy: i32) {
                 3 => {
                     if DISABLE_STREAMING.ptr().cast::<u8>().read() != 0
                         || entity_get_is_on_screen(e) == 0
-                        || rd::<u8>(g(0xB76851), 0) != 0
+                        || rd::<u8>(IN_THE_SKY.ptr().cast(), 0) != 0
                     {
                         continue;
                     }
@@ -1312,7 +1319,7 @@ pub fn scan_ptr_list_request_models(list: GPtr<u8>) {
         }
         e.scan_code().write(code);
         if call_should_model_be_streamed(e, CAMERA_POSITION.ptr().cast(), f32::from_bits(FADE_OFFSET.ptr().cast::<u32>().read())) != 0 {
-            request_model(i32::from(e.model_index().read() as i16), rd::<i32>(g(0xB745C4), 0));
+            request_model(i32::from(e.model_index().read() as i16), rd::<i32>(GN_RENDERER_MODEL_REQUEST_FLAGS.ptr().cast(), 0));
         }
     }
 }
@@ -1348,11 +1355,11 @@ fn the_camera_pos() -> GPtr<u8> {
 pub fn construct_render_list() {
     let cp = the_camera_pos();
     let attr = find_tunnel_attributes_for_coors(f32::from_bits(rd::<u32>(cp, 0)), f32::from_bits(rd::<u32>(cp, 4)), f32::from_bits(rd::<u32>(cp, 8)));
-    wr::<u8>(g(0xB745C0), 0, u8::from(attr & 0x880 != 0));
+    wr::<u8>(RENDER_TUNNELS.ptr().cast(), 0, u8::from(attr & 0x880 != 0));
     let c1 = attr & 0x80 != 0 || attr & 0x800 == 0;
     wr::<u8>(RENDERER_FLAG_B745C1.ptr().cast(), 0, u8::from(c1));
     LOW_LOD_DIST_SCALE.ptr().cast::<u32>().write(0x3F80_0000);
-    wr::<u8>(g(0xB76851), 0, 0);
+    wr::<u8>(IN_THE_SKY.ptr().cast(), 0, 0);
     let p = find_player_ped(-1);
     let mut mult: Option<X87> = None;
     if !p.is_null() && rd::<u8>(p, 0x2F) == 0 {
@@ -1363,7 +1370,7 @@ pub fn construct_render_list() {
             let pp2 = entity_pos(p);
             let t = x(rd::<f32>(pp2, 8)).fsub(g2);
             if !jne(t, x(k(0x4120_0000)), 0x41) && !find_player_vehicle(-1, 0).is_null() {
-                wr::<u8>(g(0xB76851), 0, 1);
+                wr::<u8>(IN_THE_SKY.ptr().cast(), 0, 1);
             }
         }
     }
@@ -1396,7 +1403,7 @@ pub fn construct_render_list() {
     } else {
         x(rd::<f32>(m, 0x10)).fchs().fpatan(x(rd::<f32>(m, 0x14)))
     };
-    wr::<f32>(g(0xB7684C), 0, heading.to_f32());
+    wr::<f32>(CAMERA_HEADING.ptr().cast(), 0, heading.to_f32());
     let far = rd::<f32>(THE_CAMERA_RW.get(), 0x84);
     LOD_RENDER_LIST.set(LOD_RENDER_LIST_BASE);
     FADE_OFFSET.set(quiet(far));
@@ -1446,7 +1453,7 @@ pub fn scan_world_port() {
     v[13] = fy.fchs().to_f32();
     v[14] = far32;
     let matrix = rd::<GPtr<u8>>(rwcam, 4).byte_add(0x10);
-    wr::<u32>(g(FIRST_PERSON_VEHICLE), 0, 0);
+    wr::<u32>(FIRST_PERSON_VEHICLE.ptr().cast(), 0, 0);
     vp_init_alpha_entity_list();
     let code = CURRENT_SCAN_CODE.get();
     if code < 0xFFFF {
@@ -1619,7 +1626,7 @@ pub fn request_objects_in_frustum(transform: GPtr<u8>, flags: i32) {
         wr::<u32>(CAMERA_POSITION.ptr(), 4 * i, rd::<u32>(m, 0x30 + 4 * i));
     }
     FADE_OFFSET.ptr().cast::<u32>().write(0x4396_0000); // 300.0
-    wr::<i32>(g(0xB745C4), 0, flags);
+    wr::<i32>(GN_RENDERER_MODEL_REQUEST_FLAGS.ptr().cast(), 0, flags);
     let k300 = k(0x4396_0000);
     // `test ah, 0x41` + `jp`: at.z > 0 (or NaN) takes the bottom corners.
     let (first, second) = if jp(x(rd::<f32>(m, 0x28)), x(k(0)), 0x41) {

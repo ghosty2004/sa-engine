@@ -60,6 +60,8 @@ sa_core::globals! {
     pub(crate) static AUTOGYRO_ROTORLIFT_FALLOFF @ 0x8D34E4: f32 = 0.75;
     /// `AUTOGYRO_ROTORTILT_ANGLE`
     pub(crate) static AUTOGYRO_ROTORTILT_ANGLE @ 0x8D34E8: f32 = 0.25;
+    /// `RCBARON_FORM_LIFT_LIMIT`
+    pub(crate) static RCBARON_FORM_LIFT_LIMIT @ 0x8D3670: f32 = 0.5;
 }
 
 const MARKER: f32 = f32::from_bits(0xC61C_3FF6);
@@ -466,7 +468,7 @@ fn plane(fc: &mut Fc) {
     }
     let mut fl = x(rd::<f32>(fh, 0x28));
     if fc.model == 1 {
-        let lim = f32_of(x(g::<f32>(0x8D_3670).read()).fmul_m(c(0x3C03_126F)));
+        let lim = f32_of(x(RCBARON_FORM_LIFT_LIMIT.get()).fmul_m(c(0x3C03_126F)));
         if gt(x(fws2).fmul(fl), x(lim)) {
             fl = x(lim).fdiv_m(fws2);
         }

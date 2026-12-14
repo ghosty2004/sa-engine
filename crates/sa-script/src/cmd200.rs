@@ -7,6 +7,14 @@
 //! (`fst [esp+0x50]`), which is dead after `ret 4`; the `setcc`/flag byte cases write the 0/1 flag into
 //! that slot before pushing it; CREATE_CHAR_INSIDE_CAR's SEH state and `operator new` result slots.
 
+sa_core::globals! {
+    list GLOBALS;
+    /// `StoreVehicleIndex`
+    pub(crate) static STORE_VEHICLE_INDEX @ 0xA447EC: i32 = 0;
+    /// `StoreVehicleWasRandom`
+    pub(crate) static STORE_VEHICLE_WAS_RANDOM @ 0xA447F0: u8 = 0;
+}
+
 #[allow(unused_imports)]
 use crate::cmdlib::*;
 use crate::vm::Scr;
@@ -43,9 +51,6 @@ const PLAYER_STATE: isize = 0xDC;
 /// `CRunningScript::m_bDeathArrestEnabled` (+0xD3) and `m_bDeathArrestExecuted` (+0xD4).
 const DEATH_ARREST_ENABLED: isize = 0xD3;
 const DEATH_ARREST_EXECUTED: isize = 0xD4;
-/// `CTheScripts::StoreVehicleIndex` 0xA447EC (int32) and `StoreVehicleWasRandomlyCreated` (byte) 0xA447F0.
-const STORE_VEHICLE_INDEX: usize = 0xA447EC;
-const STORE_VEHICLE_WAS_RANDOM: usize = 0xA447F0;
 /// `CTheScripts::ScriptSpace` 0xA49960.
 const SCRIPT_SPACE: usize = 0xA49960;
 /// `CPed::m_nPedFlags` first dword (+0x46C; bit 8 = bInVehicle) and `m_pVehicle` (+0x58C).
@@ -403,8 +408,8 @@ fn store_car_char_is_in(s: Scr) {
     let veh = vehicle_if_in_one(ped);
     let vp = pool(VEHICLE_POOL);
     let h = vehicle_get_ref(vp, veh) as i32;
-    let idx = GPtr::<i32>::from_addr(STORE_VEHICLE_INDEX);
-    let random = GPtr::<u8>::from_addr(STORE_VEHICLE_WAS_RANDOM);
+    let idx = STORE_VEHICLE_INDEX.ptr();
+    let random = STORE_VEHICLE_WAS_RANDOM.ptr();
     let cleanup = GPtr::from_addr(MISSION_CLEANUP);
     if h != idx.read() && uses_mission_cleanup(s) {
         let old = vehicle_at_ref(vp, idx.read());
