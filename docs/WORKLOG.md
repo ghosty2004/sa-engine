@@ -6158,3 +6158,30 @@
   AspectRatio).
 - Verified: mod host (lane 5) 3/3 and DLL host (Wine, lane 6) 3/3 with the same server values (modes 4 / 15 / 18);
   samp-client tests and clippy (Linux and Windows) clean; writer gate and verify-all in the commit trailer.
+## 2026-12-14 — VERIFY-PROMOTE-1: missions-3, HeliChaseCam and WalkAlongsidePed fixes, 67 L2 promotions
+
+- test(tools): missions-3, a third missions program (SWEET6, TWAR7, MUSIC2, MUSIC3, DRUGS4, CAT1, TRUTH1, DECON,
+  WUZI2, DRIV2, ZERO1, TORENO1; gen-programs.py's more_missions shared with missions-2). Record and replay are
+  IDENTICAL over 17,100 frames; it calls 64 implemented / L1 hooks no earlier recording called (61 registered).
+  The recording is in target/e2e/corpus2-pending (main checkout) until it is handed back.
+- fix(sa-ai): CTaskComplexWalkAlongsidePed::ControlSubTask (0x685170) put the `2 * forward` temporary on the
+  point's z; the original builds it in the 2D difference's slot (0x6853E8) and the point keeps its z. With every
+  port on Rust missions-3 diverged at frame 8697 (CAT1, rand); the bisection found this hook alone. Its L2 run
+  passed (43 cases): the moved point only reaches the go-to-point task on the heap.
+- fix(sa-cam): CCam::Process_DW_HeliChaseCam (0x51A740) had the per-frame line-of-sight branches swapped
+  (0x51AF52 `jne` on the inverted result): a clear line counts S+0x64 up, a blocked one counts it down and sets
+  S+0x80. Split run on script-world: 5/5 PASS, plain / split / l2 traces IDENTICAL. The remaining l2-kind
+  mismatches are the reviewed stack-residue pads (0x968994, 0x967F50) and the col-model cache order (heap).
+- test(tools): l2-extras declares the statics 26 newly called hooks write through an index or a callee
+  (checkpoints, markers, on-screen timer, ScriptParams, ropes, g_fxMan, ms_aInfoForModel, model-info / anim-block
+  reference counts, CReferences, special col models, list heads) and the whole .data/.bss for HeliChaseCam and
+  CReplay::PlayBackThisFrameInterpolation (its split run passes 200 cases on cheat-vehicles; the l2 kind cannot undo
+  the vehicles and peds a replay frame creates).
+- test(catalog): 67 hooks to L2 (39 missions-3 first calls, the 26 above, HeliChaseCam, the replay hook).
+  F1 59.83 % -> 60.29 % (8965 / 14871).
+- Verified: verify-all vp3-m3 missions-3 IDENTICAL over 17,100 frames with every port on Rust; batch-l2 split runs
+  (0 mismatches, 0 undeclared writes per promoted hook); writer gate 0 failures (base 3d14dad6, 655 s);
+  verify-all vp3-full IDENTICAL 19/19 (lanes 3,4).
+- Open: 31 newly called hooks without evidence (undeclared heap / render state: the heli search lights,
+  CWeapon::FireOneInstantHitRound, the locked-door and enter-car tasks, CVehicleRecording playback controls,
+  Process_M16_1stPerson crashes in its l3 run).
