@@ -2154,7 +2154,8 @@ impl Cam {
             st(b, 0x68, f.fstp());
             stu(b, 0x40, mu(b, 0x68));
         }
-        // the target point: tracked while the line is clear, then locked (S.4C) for S.44 frames
+        // the target point: tracked until the line has been blocked for S.64 frames, then locked (S.4C) for
+        // S.44 frames
         if rd::<u8>(s, 0x40) == 0 {
             IGNORE_ENTITY.set(ent);
             let r = process_line_of_sight(
@@ -2173,7 +2174,8 @@ impl Cam {
             );
             wr::<u8>(b, 0x37, u8::from(r == 0));
             IGNORE_ENTITY.set(GPtr::NULL);
-            if r == 0 {
+            // 0x51AF52 `jne` on `r == 0`: a clear line counts up to S.60, a blocked one counts down
+            if r != 0 {
                 wr::<u8>(s, 0x80, 1);
                 if rd::<u8>(s, 0x88) == 0 && rd::<i32>(s, 0x64) < rd::<i32>(s, 0x60) / 4 {
                     stu(s, 0x84, mu(b, 0x14));
