@@ -17,11 +17,15 @@ use crate::d3d9_skin_node::row_normalised;
 use crate::memory::use_res_entry;
 
 use sa_core::view::Field;
-use sa_core::views::{RpAtomic, RpGeometry, RwLlLink, RwMatrix, RwSphere};
+use sa_core::views::{RpAtomic, RpGeometry, RpMaterial, RwLlLink, RwMatrix, RwSphere, RwV3d};
 
-use crate::common::{element, p8, rd, rw_globals, wr, x};
+use crate::common::{element, p8, rw_globals, x};
+use crate::d3d9_skin_node::{header_of, instances};
 use crate::d3d9light::ambient_saturated;
-use crate::views::{RpLight, RpLightTie, RpTie, RpWorld, RpWorldSector, RwResEntry};
+use crate::views::{
+    RpLight, RpLightTie, RpTie, RpWorld, RpWorldSector, RwResEntry, RxD3D9InstanceData, RxD3D9InstanceNodeData,
+    RxD3D9ResEntryHeader, RxPipelineNode, RxPipelineNodeParam,
+};
 use crate::d3d9dev::{LAST_FVF, LAST_INDEX_BUFFER, LAST_PIXEL_SHADER, LAST_VERTEX_DECLARATION, LAST_VERTEX_SHADER};
 use crate::d3d9state::device;
 
@@ -75,7 +79,7 @@ orig! {
 
 /// The current camera (`RwGlobals` +0).
 fn current_camera() -> GPtr<u8> {
-    p8(rd::<u32>(rw_globals().ptr(), 0))
+    p8(rw_globals().cur_camera().bits().read())
 }
 
 /// CLIPPING = "not fully inside the frustum" (the atomic's world sphere, or the sector's bbox at +0x60).
@@ -84,7 +88,7 @@ fn clip_value(object: GPtr<u8>, ty: u32) -> u32 {
     let inside = if ty == 1 {
         sphere_inside(cam, atomic_get_world_bounding_sphere(object))
     } else {
-        bbox_inside(cam, object.byte_add(0x60))
+        bbox_inside(cam, RpWorldSector::from(object).tight_bounding_box().ptr())
     };
     (inside == 0) as u32
 }
@@ -97,26 +101,26 @@ pub fn enable_clipping_if_needed(object: GPtr<u8>, ty: u32) {
 }
 
 /// Draws one mesh of a resource entry (flush first; indexed when the entry has an index buffer).
-fn draw_mesh(hdr: GPtr<u8>, m: GPtr<u8>) {
+fn draw_mesh(h: RxD3D9ResEntryHeader, m: RxD3D9InstanceData) {
     flush_cache();
-    if rd::<u32>(hdr, 0x20) != 0 {
+    if h.index_buffer().read() != 0 {
         dev_draw_indexed_primitive(
             device(),
-            rd::<u32>(hdr, 0x24),
-            rd::<u32>(m, 0x14),
+            h.prim_type().read(),
+            m.base_index().read(),
             0,
-            rd::<u32>(m, 0x18),
-            rd::<u32>(m, 0x1C),
-            rd::<u32>(m, 0x20),
+            m.num_vertices().read() as u32,
+            m.start_index().read(),
+            m.num_primitives().read(),
         );
     } else {
-        dev_draw_primitive(device(), rd::<u32>(hdr, 0x24), rd::<u32>(m, 0x14), rd::<u32>(m, 0x20));
+        dev_draw_primitive(device(), h.prim_type().read(), m.base_index().read(), m.num_primitives().read());
     }
 }
 
 /// The mesh's vertex shader through the cache (direct `SetVertexShader`, no result check).
-fn mesh_vertex_shader(m: GPtr<u8>) {
-    let vs = rd::<u32>(m, 0x10);
+fn mesh_vertex_shader(m: RxD3D9InstanceData) {
+    let vs = m.vertex_shader().read();
     if LAST_VERTEX_SHADER.get() != vs {
         LAST_VERTEX_SHADER.set(vs);
         dev_set_vertex_shader(device(), vs);
@@ -135,21 +139,23 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
     }
     // only the low byte of `type` is compared (`cmp al, 1`)
     set_render_state(0x88, clip_value(object, ty & 0xFF));
-    let ib = rd::<u32>(hdr, 0x20);
+    let h = header_of(hdr);
+    let ib = h.index_buffer().read();
     if ib != 0 && LAST_INDEX_BUFFER.get() != ib {
         LAST_INDEX_BUFFER.set(ib);
-        dev_set_indices(device(), rd::<u32>(hdr, 0x20));
+        dev_set_indices(device(), h.index_buffer().read());
     }
-    set_streams(hdr.byte_add(0x28), rd::<u32>(hdr, 0x48));
-    let decl = rd::<u32>(hdr, 0x4C);
+    set_streams(h.vertex_stream().at(0).ptr(), h.use_offsets().read());
+    let decl = h.vertex_declaration().read();
     if LAST_VERTEX_DECLARATION.get() != decl {
         LAST_VERTEX_DECLARATION.set(decl);
         LAST_FVF.set(0xFFFF_FFFF);
-        dev_set_vertex_declaration(device(), rd::<u32>(hdr, 0x4C));
+        dev_set_vertex_declaration(device(), h.vertex_declaration().read());
     }
     let mut lighting: u32 = 0;
     get_render_state(0x89, GPtr::from_raw(&mut lighting));
-    let n = rd::<u32>(hdr, 0x1C);
+    let n = h.num_meshes().read();
+    let material_of = |m: RxD3D9InstanceData| RpMaterial::from(p8(m.material().read()));
     if lighting == 0 && flags & 8 == 0 {
         let (mut dither, mut shade) = (0u32, 0u32);
         get_render_state(0x1A, GPtr::from_raw(&mut dither));
@@ -168,11 +174,10 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
         let textured = flags & 0x84 != 0;
         let mut alpha_tex = false;
         for i in 0..n {
-            let m = hdr.byte_add(0x58 + i as isize * 0x24);
-            let mat = p8(rd::<u32>(m, 8));
-            let tex = p8(rd::<u32>(mat, 0));
+            let m = instances(h).offset(i as isize);
+            let tex = p8(material_of(m).texture().bits().read());
             if textured && !tex.is_null() && raster_has_alpha(tex) != 0 {
-                set_texture(p8(rd::<u32>(p8(rd::<u32>(m, 8)), 0)), 0);
+                set_texture(p8(material_of(m).texture().bits().read()), 0);
                 if !alpha_tex {
                     alpha_tex = true;
                     set_tss(0, 4, 4);
@@ -183,7 +188,7 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
                 set_texture(GPtr::NULL, 0);
             }
             mesh_vertex_shader(m);
-            draw_mesh(hdr, m);
+            draw_mesh(h, m);
         }
         set_render_state(0x1A, dither);
         set_render_state(9, shade);
@@ -195,10 +200,10 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
         return;
     }
     for i in 0..n {
-        let m = hdr.byte_add(0x58 + i as isize * 0x24);
-        let mat = p8(rd::<u32>(m, 8));
+        let m = instances(h).offset(i as isize);
+        let mat = material_of(m);
         let mut st: u32 = 0;
-        if rd::<u8>(mat, 7) == 0xFF && rd::<u32>(m, 0xC) == 0 {
+        if mat.color().alpha().read() == 0xFF && m.vertex_alpha().read() == 0 {
             if va != 0 {
                 va = 0;
                 vertex_alpha_enable(0);
@@ -208,13 +213,15 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
             vertex_alpha_enable(1);
         }
         if lighting != 0 {
-            set_surface_properties(mat.byte_add(0xC), mat.byte_add(4), flags);
-        } else if flags & 0x40 != 0 && rd::<u32>(mat, 4) != 0xFFFF_FFFF {
+            set_surface_properties(mat.surface_props().ptr(), mat.color().ptr(), flags);
+        } else if flags & 0x40 != 0 && Field::<u32>::at(mat.color().ptr()).read() != 0xFFFF_FFFF {
             st = 2;
-            let c = |k: isize| rd::<u8>(mat, 4 + k) as u32;
-            set_render_state(0x3C, (c(3) << 24) | (c(0) << 16) | (c(1) << 8) | c(2));
+            let c = mat.color();
+            let (r, g, b, a) =
+                (u32::from(c.red().read()), u32::from(c.green().read()), u32::from(c.blue().read()), u32::from(c.alpha().read()));
+            set_render_state(0x3C, (a << 24) | (r << 16) | (g << 8) | b);
         }
-        let tex = p8(rd::<u32>(mat, 0));
+        let tex = p8(mat.texture().bits().read());
         if !tex.is_null() && flags & 0x84 != 0 {
             st |= 1;
             set_texture(tex, 0);
@@ -264,7 +271,7 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
             last = st;
         }
         mesh_vertex_shader(m);
-        draw_mesh(hdr, m);
+        draw_mesh(h, m);
     }
     if last == 3 {
         set_tss(1, 1, 1);
@@ -273,56 +280,56 @@ pub fn default_render_callback(hdr: GPtr<u8>, object: GPtr<u8>, ty: u32, flags: 
 }
 
 /// The callback block of an all-in-one node (`node + 0x14`).
-fn callbacks(node: GPtr<u8>) -> GPtr<u8> {
-    p8(rd::<u32>(node, 0x14))
+fn callbacks(node: GPtr<u8>) -> RxD3D9InstanceNodeData {
+    RxD3D9InstanceNodeData::from(RxPipelineNode::from(node).private_data().read())
 }
 
 /// `RxD3D9AllInOneSetInstanceCallBack` (0x757380).
 #[hook(addr = 0x757380, conv = cdecl, name = "RxD3D9AllInOneSetInstanceCallBack", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn set_instance_callback(node: GPtr<u8>, cb: u32) {
-    wr::<u32>(callbacks(node), 0, cb);
+    callbacks(node).instance_callback().write(cb);
 }
 
 /// `RxD3D9AllInOneGetInstanceCallBack` (0x757390).
 #[hook(addr = 0x757390, conv = cdecl, name = "RxD3D9AllInOneGetInstanceCallBack", expect = "8B 44 24 04 8B 48 14")]
 pub fn get_instance_callback(node: GPtr<u8>) -> u32 {
-    rd::<u32>(callbacks(node), 0)
+    callbacks(node).instance_callback().read()
 }
 
 /// `RxD3D9AllInOneSetReinstanceCallBack` (0x7573A0).
 #[hook(addr = 0x7573A0, conv = cdecl, name = "RxD3D9AllInOneSetReinstanceCallBack", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn set_reinstance_callback(node: GPtr<u8>, cb: u32) {
-    wr::<u32>(callbacks(node), 4, cb);
+    callbacks(node).reinstance_callback().write(cb);
 }
 
 /// `RxD3D9AllInOneGetReinstanceCallBack` (0x7573B0).
 #[hook(addr = 0x7573B0, conv = cdecl, name = "RxD3D9AllInOneGetReinstanceCallBack", expect = "8B 44 24 04 8B 48 14")]
 pub fn get_reinstance_callback(node: GPtr<u8>) -> u32 {
-    rd::<u32>(callbacks(node), 4)
+    callbacks(node).reinstance_callback().read()
 }
 
 /// `RxD3D9AllInOneSetLightingCallBack` (0x7573C0).
 #[hook(addr = 0x7573C0, conv = cdecl, name = "RxD3D9AllInOneSetLightingCallBack", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn set_lighting_callback(node: GPtr<u8>, cb: u32) {
-    wr::<u32>(callbacks(node), 8, cb);
+    callbacks(node).lighting_callback().write(cb);
 }
 
 /// `RxD3D9AllInOneGetLightingCallBack` (0x7573D0).
 #[hook(addr = 0x7573D0, conv = cdecl, name = "RxD3D9AllInOneGetLightingCallBack", expect = "8B 44 24 04 8B 48 14")]
 pub fn get_lighting_callback(node: GPtr<u8>) -> u32 {
-    rd::<u32>(callbacks(node), 8)
+    callbacks(node).lighting_callback().read()
 }
 
 /// `RxD3D9AllInOneSetRenderCallBack` (0x7573E0).
 #[hook(addr = 0x7573E0, conv = cdecl, name = "RxD3D9AllInOneSetRenderCallBack", expect = "8B 44 24 04 8B 54 24 08")]
 pub fn set_render_callback(node: GPtr<u8>, cb: u32) {
-    wr::<u32>(callbacks(node), 0xC, cb);
+    callbacks(node).render_callback().write(cb);
 }
 
 /// `RxD3D9AllInOneGetRenderCallBack` (0x7573F0).
 #[hook(addr = 0x7573F0, conv = cdecl, name = "RxD3D9AllInOneGetRenderCallBack", expect = "8B 44 24 04 8B 48 14")]
 pub fn get_render_callback(node: GPtr<u8>) -> u32 {
-    rd::<u32>(callbacks(node), 0xC)
+    callbacks(node).render_callback().read()
 }
 
 /// `_rxD3D9AtomicDefaultLightingCallback` (0x757400): with rpGEOMETRYLIGHT and a world: ambient sum of
@@ -403,9 +410,10 @@ pub fn atomic_default_lighting_callback(atomic: GPtr<u8>) {
 /// The squared distance between the centre of `sphere` and the point `pos` as the lighting callbacks compute
 /// it on the x87 stack: `(dy*dy + dx*dx) + dz*dz`, unrounded.
 pub(crate) fn squared_distance(sphere: GPtr<u8>, pos: GPtr<u8>) -> sa_math::x87::X87 {
-    let dx = x(rd::<f32>(sphere, 0)).fsub_m(rd::<f32>(pos, 0));
-    let dy = x(rd::<f32>(sphere, 4)).fsub_m(rd::<f32>(pos, 4));
-    let dz = x(rd::<f32>(sphere, 8)).fsub_m(rd::<f32>(pos, 8));
+    let (s, p) = (RwV3d::from(sphere), RwV3d::from(pos));
+    let dx = x(s.x().read()).fsub_m(p.x().read());
+    let dy = x(s.y().read()).fsub_m(p.y().read());
+    let dz = x(s.z().read()).fsub_m(p.z().read());
     dy.fmul(dy).fadd(dx.fmul(dx)).fadd(dz.fmul(dz))
 }
 
@@ -417,35 +425,38 @@ pub(crate) fn squared_distance(sphere: GPtr<u8>, pos: GPtr<u8>) -> sa_math::x87:
 #[allow(clippy::needless_late_init)]
 pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
     let cbs = callbacks(node);
-    let atomic = p8(rd::<u32>(params, 0));
-    let geo = p8(rd::<u32>(atomic, 0x18));
-    if rd::<i32>(geo, 0x14) <= 0 || rd::<u16>(p8(rd::<u32>(geo, 0x54)), 4) == 0 {
+    let atomic = RxPipelineNodeParam::from(params).data_param().read();
+    let a = RpAtomic::from(atomic);
+    let g = a.geometry().get();
+    let geo = g.ptr();
+    if g.num_vertices().read() <= 0 || g.mesh().get().num_meshes().read() == 0 {
         return 1;
     }
-    let flags = rd::<u32>(geo, 8);
+    let flags = g.flags().read();
     let res: GPtr<u8>;
     if flags & 0x100_0000 != 0 {
-        res = p8(rd::<u32>(geo, 0x58));
+        res = g.rep_entry().read();
     } else {
-        let single = rd::<u32>(geo, 0x18) == 1;
-        let mut e = if single { p8(rd::<u32>(geo, 0x58)) } else { p8(rd::<u32>(atomic, 0x14)) };
+        let single = g.num_morph_targets().read() == 1;
+        let mut e = if single { g.rep_entry().read() } else { a.rep_entry().read() };
         let mut reuse = false;
         if !e.is_null() {
-            let mesh = p8(rd::<u32>(geo, 0x54));
-            if rd::<u32>(e, 0x18) != rd::<u16>(mesh, 6) as u32 {
+            let mesh = g.mesh().get();
+            if header_of(e).serial_number().read() != mesh.serial_num().read() as u32 {
                 res_free(e);
             } else {
-                if rd::<u16>(geo, 0xC) != 0 || !single {
-                    let re = rd::<u32>(cbs, 4);
+                if g.locked_since_last_inst().read() != 0 || !single {
+                    let re = cbs.reinstance_callback().read();
                     if re != 0 {
-                        let ok = call_reinstance_cb(re, atomic.addr() as u32, e.addr() as u32, rd::<u32>(cbs, 0));
+                        let ok = call_reinstance_cb(re, atomic.addr() as u32, e.addr() as u32, cbs.instance_callback().read());
                         if ok == 0 {
                             res_free(e);
                             return 0;
                         }
                     }
-                    wr::<u32>(atomic, 0x4C, rd::<u32>(atomic, 0x4C) & !1);
-                    wr::<u16>(geo, 0xC, 0);
+                    let interp = a.interpolator().flags();
+                    interp.write(interp.read() & !1);
+                    g.locked_since_last_inst().write(0);
                 }
                 reuse = true;
             }
@@ -453,28 +464,28 @@ pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
         if reuse {
             use_res_entry(RwResEntry::from(e));
         } else {
-            let mesh = p8(rd::<u32>(geo, 0x54));
-            let (owner, slot) = if rd::<u32>(geo, 0x18) == 1 {
-                (geo, geo.byte_add(0x58))
+            let mesh = g.mesh().bits().read();
+            let (owner, slot) = if g.num_morph_targets().read() == 1 {
+                (geo, g.rep_entry().ptr())
             } else {
-                (atomic, atomic.byte_add(0x14))
+                (atomic, a.rep_entry().ptr())
             };
-            e = d3d9_instance(atomic, owner, 1, slot, mesh, rd::<u32>(cbs, 0), (flags >> 25) & 1);
+            e = d3d9_instance(atomic, owner, 1, slot, p8(mesh), cbs.instance_callback().read(), (flags >> 25) & 1);
             if e.is_null() {
                 return 0;
             }
-            wr::<u16>(geo, 0xC, 0);
+            g.locked_since_last_inst().write(0);
         }
         res = e;
     }
     if flags & 0x200_0000 != 0 {
         return 1;
     }
-    let light_cb = rd::<u32>(cbs, 8);
+    let light_cb = cbs.lighting_callback().read();
     if light_cb != 0 {
         call_lighting_cb(light_cb, atomic.addr() as u32);
     }
-    let ltm = RwMatrix::from(frame_get_ltm(p8(rd::<u32>(atomic, 4))));
+    let ltm = RwMatrix::from(frame_get_ltm(a.object().object().parent().read()));
     set_transform_world(ltm.ptr());
     let mut lighting: u32 = 0;
     get_render_state(0x89, GPtr::from_raw(&mut lighting));
@@ -482,7 +493,7 @@ pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
         && ltm.flags().read() & 0x2_0001 == 0
         && !(row_normalised(ltm.right()) && row_normalised(ltm.up()) && row_normalised(ltm.forward()));
     set_render_state(0x8F, normalize as u32);
-    let render_cb = rd::<u32>(cbs, 0xC);
+    let render_cb = cbs.render_callback().read();
     if render_cb != 0 {
         call_render_cb(render_cb, res.addr() as u32, atomic.addr() as u32, 1, flags);
     }
@@ -494,10 +505,10 @@ pub fn atomic_all_in_one_node(node: GPtr<u8>, params: GPtr<u8>) -> u32 {
 #[hook(addr = 0x757890, conv = cdecl, name = "_rwD3D9AtomicAllInOnePipelineInit", expect = "8B 44 24 04 8B 40 14")]
 pub fn atomic_all_in_one_pipeline_init(node: GPtr<u8>) -> u32 {
     let c = callbacks(node);
-    wr::<u32>(c, 0, 0x7578C0);
-    wr::<u32>(c, 4, 0x758270);
-    wr::<u32>(c, 8, 0x757400);
-    wr::<u32>(c, 0xC, 0x756DF0);
+    c.instance_callback().write(0x7578C0);
+    c.reinstance_callback().write(0x758270);
+    c.lighting_callback().write(0x757400);
+    c.render_callback().write(0x756DF0);
     1
 }
 

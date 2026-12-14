@@ -2,19 +2,30 @@
 //! has no gta-reversed source). The heap layout is in `rxpipeline.rs`. Unverified (docs/verify/HOWTO.md).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::View;
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, wr};
+use crate::common::p8;
+use crate::rxpipeline::RX_HEAP_GLOBAL;
+use crate::views::{
+    RxHeap, RxHeapBlockHeader, RxHeapFreeBlock, RxHeapSuperBlockDescriptor, RxNodeDefinition, RxPacket,
+    RxPipeline, RxPipelineNode, RxPipelineNodeParam,
+};
 
-/// The global `RxHeap*` (`RxHeapGetGlobalHeap`)
-const RX_HEAP_GLOBAL: usize = 0xC9A6B0;
-/// The execution context of `RxPipelineExecute`: exit code (0xC9BC48), pipeline (0xC9BC40), the node parameters
-/// `{data, heap}` (0xC9BC50 / 0xC9BC54).
-const EXEC_EXIT_CODE: usize = 0xC9BC48;
-const EXEC_PIPELINE: usize = 0xC9BC40;
-const EXEC_PARAMS: usize = 0xC9BC50;
-const EXEC_PARAMS_HEAP: usize = 0xC9BC54;
+sa_core::globals! {
+    list EXEC_GLOBALS;
+    /// The pipeline being executed
+    static EXEC_PIPELINE @ 0xC9BC40: u32 = 0;
+    /// The execution's result (cleared by a failing node body)
+    static EXEC_EXIT_CODE @ 0xC9BC48: u32 = 0;
+    /// The `RxPipelineNodeParam` handed to the first node body
+    static EXEC_PARAMS @ 0xC9BC50: [u32; 2] = [0; 2];
+}
+
+fn exec_params() -> RxPipelineNodeParam {
+    RxPipelineNodeParam::from(EXEC_PARAMS.ptr().cast::<u8>())
+}
 
 use crate::bindings::heap_add_block;
 use crate::bindings::heap_new_entry;
@@ -35,27 +46,28 @@ orig! {
 #[hook(addr = 0x809EC0, conv = cdecl, name = "_rxHeapReset", expect = "53 8B 5C 24 08 56 57",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn rx_heap_reset(heap: GPtr<u8>) -> i32 {
-    wr::<u32>(heap, 0x14, 0);
+    let rx = RxHeap::from(heap);
+    rx.entries_used().write(0);
     let mut prev = GPtr::<u8>::NULL;
-    let mut b = p8(rd::<u32>(p8(rd::<u32>(heap, 4)), 8));
+    let mut b = p8(rx.head().get().next().bits().read());
     while !b.is_null() {
         if heap_add_block(b, prev, heap) == 0 {
             return 0;
         }
         if prev.is_null() {
-            wr::<u32>(heap, 8, rd::<u32>(b, 0));
+            rx.head_block().bits().write(RxHeapSuperBlockDescriptor::from(b).start().read().addr() as u32);
         }
         prev = b;
-        b = p8(rd::<u32>(b, 8));
+        b = p8(RxHeapSuperBlockDescriptor::from(b).next().bits().read());
     }
-    let head = p8(rd::<u32>(heap, 4));
+    let head = p8(rx.head().bits().read());
     if heap_add_block(head, prev, heap) == 0 {
         return 0;
     }
     if prev.is_null() {
-        wr::<u32>(heap, 8, rd::<u32>(head, 0));
+        rx.head_block().bits().write(RxHeapSuperBlockDescriptor::from(head).start().read().addr() as u32);
     }
-    wr::<u32>(heap, 0x18, 0);
+    rx.dirty().write(0);
     1
 }
 
@@ -68,55 +80,64 @@ pub fn rx_heap_reset(heap: GPtr<u8>) -> i32 {
 #[hook(addr = 0x8098B0, conv = cdecl, name = "RxHeapFree", expect = "8B 44 24 08 56 57 8D 70 E0",
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn rx_heap_free(heap: GPtr<u8>, block: GPtr<u8>) {
-    let h = block.byte_add(-0x20);
-    let prev = p8(rd::<u32>(h, 0));
-    let prev_free = !prev.is_null() && rd::<u32>(prev, 0xC) != 0;
-    let next = p8(rd::<u32>(h, 4));
-    let next_free = !next.is_null() && rd::<u32>(next, 0xC) != 0;
+    let rx = RxHeap::from(heap);
+    let hdr = |b: GPtr<u8>| RxHeapBlockHeader::from(b);
+    let free = |e: u32| RxHeapFreeBlock::from(p8(e));
+    let h = hdr(block.byte_add(-(RxHeapBlockHeader::SIZE as isize)));
+    let prev = p8(h.prev().bits().read());
+    let prev_free = !prev.is_null() && hdr(prev).free_entry().bits().read() != 0;
+    let next = p8(h.next().bits().read());
+    let next_free = !next.is_null() && hdr(next).free_entry().bits().read() != 0;
     let link_back = |n: u32, to: GPtr<u8>| {
         if n != 0 {
-            wr::<u32>(p8(n), 0, to.addr() as u32);
+            hdr(p8(n)).prev().bits().write(to.addr() as u32);
         }
     };
     if prev_free && next_free {
-        let e = rd::<u32>(next, 0xC);
-        let used = rd::<u32>(heap, 0x14);
-        let arr = rd::<u32>(heap, 0xC);
-        let last = arr.wrapping_add(used.wrapping_mul(8)).wrapping_sub(8);
+        let e = hdr(next).free_entry().bits().read();
+        let used = rx.entries_used().read();
+        let arr = rx.free_blocks().bits().read();
+        let last = arr
+            .wrapping_add(used.wrapping_mul(RxHeapFreeBlock::SIZE as u32))
+            .wrapping_sub(RxHeapFreeBlock::SIZE as u32);
         if last != e {
-            wr::<u32>(p8(e), 0, rd::<u32>(p8(last), 0));
-            let lh = rd::<u32>(p8(last), 4);
-            wr::<u32>(p8(e), 4, lh);
-            wr::<u32>(p8(lh), 0xC, e);
+            free(e).size().write(free(last).size().read());
+            let lh = free(last).header().bits().read();
+            free(e).header().bits().write(lh);
+            hdr(p8(lh)).free_entry().bits().write(e);
         }
-        wr::<u32>(heap, 0x14, used.wrapping_sub(1));
-        let (next, prev) = (p8(rd::<u32>(h, 4)), p8(rd::<u32>(h, 0)));
-        let add = rd::<u32>(h, 8).wrapping_add(rd::<u32>(next, 8)).wrapping_add(0x40);
-        wr::<u32>(prev, 8, rd::<u32>(prev, 8).wrapping_add(add));
-        wr::<u32>(p8(rd::<u32>(prev, 0xC)), 0, rd::<u32>(prev, 8));
-        wr::<u32>(prev, 4, rd::<u32>(next, 4));
-        link_back(rd::<u32>(next, 4), prev);
+        rx.entries_used().write(used.wrapping_sub(1));
+        let (next, prev) = (hdr(p8(h.next().bits().read())), hdr(p8(h.prev().bits().read())));
+        let add = h.size().read().wrapping_add(next.size().read()).wrapping_add(2 * RxHeapBlockHeader::SIZE as u32);
+        prev.size().write(prev.size().read().wrapping_add(add));
+        free(prev.free_entry().bits().read()).size().write(prev.size().read());
+        prev.next().bits().write(next.next().bits().read());
+        link_back(next.next().bits().read(), prev.ptr());
     } else if prev_free {
-        let add = rd::<u32>(h, 8).wrapping_add(0x20);
-        wr::<u32>(prev, 8, rd::<u32>(prev, 8).wrapping_add(add));
-        wr::<u32>(p8(rd::<u32>(prev, 0xC)), 0, rd::<u32>(prev, 8));
-        wr::<u32>(prev, 4, rd::<u32>(h, 4));
-        link_back(rd::<u32>(h, 4), prev);
+        let prev = hdr(prev);
+        let add = h.size().read().wrapping_add(RxHeapBlockHeader::SIZE as u32);
+        prev.size().write(prev.size().read().wrapping_add(add));
+        free(prev.free_entry().bits().read()).size().write(prev.size().read());
+        prev.next().bits().write(h.next().bits().read());
+        link_back(h.next().bits().read(), prev.ptr());
     } else if next_free {
-        let size = rd::<u32>(next, 8).wrapping_add(0x20).wrapping_add(rd::<u32>(h, 8));
-        wr::<u32>(h, 8, size);
-        wr::<u32>(h, 0xC, rd::<u32>(next, 0xC));
-        wr::<u32>(p8(rd::<u32>(next, 0xC)), 4, h.addr() as u32);
-        wr::<u32>(p8(rd::<u32>(p8(rd::<u32>(h, 4)), 0xC)), 0, rd::<u32>(h, 8));
-        let nn = rd::<u32>(p8(rd::<u32>(h, 4)), 4);
-        wr::<u32>(h, 4, nn);
-        link_back(nn, h);
+        let next = hdr(next);
+        let size = next.size().read().wrapping_add(RxHeapBlockHeader::SIZE as u32).wrapping_add(h.size().read());
+        h.size().write(size);
+        h.free_entry().bits().write(next.free_entry().bits().read());
+        free(next.free_entry().bits().read()).header().bits().write(h.ptr().addr() as u32);
+        let after = || hdr(p8(h.next().bits().read()));
+        free(after().free_entry().bits().read()).size().write(h.size().read());
+        let nn = after().next().bits().read();
+        h.next().bits().write(nn);
+        link_back(nn, h.ptr());
     } else {
         let e = heap_new_entry(heap);
         if !e.is_null() {
-            wr::<u32>(e, 4, h.addr() as u32);
-            wr::<u32>(e, 0, rd::<u32>(h, 8));
-            wr::<u32>(h, 0xC, e.addr() as u32);
+            let e = RxHeapFreeBlock::from(e);
+            e.header().bits().write(h.ptr().addr() as u32);
+            e.size().write(h.size().read());
+            h.free_entry().bits().write(e.ptr().addr() as u32);
         }
     }
 }
@@ -129,26 +150,30 @@ pub fn rx_heap_free(heap: GPtr<u8>, block: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "grove-walk",
        note = "a zero cluster count wraps the 32-bit loop counter as the original does")]
 pub fn rx_packet_destroy(packet: GPtr<u8>) {
-    wr::<u32>(p8(rd::<u32>(packet, 4)), 0x10, 1);
-    let mut n = u32::from(rd::<u16>(packet, 2));
-    let mut c = packet.byte_add(0x14);
+    let p = RxPacket::from(packet);
+    RxPipeline::from(p.pipeline().read()).embedded_packet_state().write(1);
+    let mut n = u32::from(p.num_clusters().read());
+    let mut c = p.clusters();
     loop {
-        if rd::<u32>(c, 0x14) != 0 {
-            let data = rd::<u32>(c, 4);
-            if data != 0 && rd::<u8>(c, 0) & 2 == 0 {
-                heap_free_call(p8(g::<u32>(RX_HEAP_GLOBAL).read()), p8(data));
+        if c.cluster_ref().bits().read() != 0 {
+            let data = c.data().bits().read();
+            if data != 0 && c.flags().read() & 2 == 0 {
+                heap_free_call(p8(RX_HEAP_GLOBAL.get()), p8(data));
             }
-            for o in [0isize, 4, 0xC, 0x10, 0x14] {
-                wr::<u32>(c, o, 0);
-            }
+            c.flags().write(0);
+            c.stride().write(0);
+            c.data().bits().write(0);
+            c.num_alloced().write(0);
+            c.num_used().write(0);
+            c.cluster_ref().bits().write(0);
         }
-        c = c.byte_add(0x1C);
+        c = c.offset(1);
         n = n.wrapping_sub(1);
         if n == 0 {
             break;
         }
     }
-    wr::<u16>(packet, 0, 0);
+    p.flags().write(0);
 }
 
 /// `RxPipelineExecute(pipeline, data, heapReset)` (0x805710, cdecl): with `heapReset` and a dirty global heap,
@@ -159,32 +184,36 @@ pub fn rx_packet_destroy(packet: GPtr<u8>) {
        route = "L2", hazards = "heap-writes", recs = "grove-walk")]
 pub fn rx_pipeline_execute(pipeline: GPtr<u8>, data: GPtr<u8>, heap_reset: i32) -> GPtr<u8> {
     if heap_reset != 0 {
-        let heap = p8(g::<u32>(RX_HEAP_GLOBAL).read());
-        if rd::<u32>(heap, 0x18) != 0 {
+        let heap = p8(RX_HEAP_GLOBAL.get());
+        if RxHeap::from(heap).dirty().read() != 0 {
             heap_reset_call(heap);
         }
     }
-    let heap = g::<u32>(RX_HEAP_GLOBAL).read();
-    g::<u32>(EXEC_EXIT_CODE).write(1);
-    g::<u32>(EXEC_PIPELINE).write(pipeline.addr() as u32);
-    g::<u32>(EXEC_PARAMS).write(data.addr() as u32);
-    g::<u32>(EXEC_PARAMS_HEAP).write(heap);
-    let node = p8(rd::<u32>(pipeline, 8));
-    wr::<u32>(pipeline, 0x10, 0);
-    let body = rd::<u32>(p8(rd::<u32>(node, 0)), 4);
-    if node_body(body, node, g(EXEC_PARAMS)) == 0 {
-        g::<u32>(EXEC_EXIT_CODE).write(0);
+    let heap = RX_HEAP_GLOBAL.get();
+    EXEC_EXIT_CODE.set(1);
+    EXEC_PIPELINE.set(pipeline.addr() as u32);
+    exec_params().data_param().write(data);
+    exec_params().heap().write(heap);
+    let pipe = RxPipeline::from(pipeline);
+    let node = p8(pipe.nodes().read());
+    pipe.embedded_packet_state().write(0);
+    let body = RxNodeDefinition::from(p8(RxPipelineNode::from(node).node_def().read())).node_body().read();
+    if node_body(body, node, exec_params().ptr()) == 0 {
+        EXEC_EXIT_CODE.set(0);
     }
-    if rd::<i32>(pipeline, 0x10) > 1 {
-        wr::<u32>(pipeline, 0x10, 2);
-        packet_destroy_call(p8(rd::<u32>(pipeline, 0x14)));
+    if pipe.embedded_packet_state().read() as i32 > 1 {
+        pipe.embedded_packet_state().write(2);
+        packet_destroy_call(p8(pipe.embedded_packet().read()));
     }
-    let ok = g::<u32>(EXEC_EXIT_CODE).read() != 0;
-    g::<u32>(EXEC_PIPELINE).write(0);
-    g::<u32>(EXEC_PARAMS).write(0);
-    g::<u32>(EXEC_PARAMS_HEAP).write(0);
+    let ok = EXEC_EXIT_CODE.get() != 0;
+    EXEC_PIPELINE.set(0);
+    exec_params().data_param().write(GPtr::NULL);
+    exec_params().heap().write(0);
     if ok { pipeline } else { GPtr::NULL }
 }
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[HOOK_RX_HEAP_RESET, HOOK_RX_HEAP_FREE, HOOK_RX_PACKET_DESTROY, HOOK_RX_PIPELINE_EXECUTE];
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = EXEC_GLOBALS;

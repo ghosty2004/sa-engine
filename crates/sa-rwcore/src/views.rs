@@ -4008,6 +4008,11 @@ impl RxNodeDefinition {
     pub fn name(self) -> Field<GPtr<u8>> {
         self.field(0x0)
     }
+
+    #[inline(always)]
+    pub fn node_body(self) -> Field<u32> {
+        self.field(0x4)
+    }
 }
 
 sa_core::view!(pub struct RxHeap, size 0x1c);
@@ -4238,5 +4243,112 @@ impl RpMaterialChunkInfo {
     #[inline(always)]
     pub fn surface_props(self) -> RwSurfaceProperties {
         self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct RxPacket, size 0x30);
+
+impl RxPacket {
+    #[inline(always)]
+    pub fn flags(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn num_clusters(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn pipeline(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn input_to_cluster_slot(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn slots_continue(self) -> Field<GPtr<u8>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn slot_cluster_refs(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn clusters(self) -> RxCluster {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct RxCluster, size 0x1c);
+
+impl RxCluster {
+    #[inline(always)]
+    pub fn flags(self) -> Field<u16> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn stride(self) -> Field<u16> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn data(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn current_data(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn num_alloced(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn num_used(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn cluster_ref(self) -> Field<GPtr<u8>> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn attributes(self) -> Field<u32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RxD3D9InstanceNodeData, size 0x10);
+
+impl RxD3D9InstanceNodeData {
+    #[inline(always)]
+    pub fn instance_callback(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn reinstance_callback(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn lighting_callback(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn render_callback(self) -> Field<u32> {
+        self.field(0xc)
     }
 }

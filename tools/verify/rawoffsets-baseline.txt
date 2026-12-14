@@ -553,9 +553,7 @@
 2	crates/sa-rwcore/src/d3d9_skin_vs.rs
 32	crates/sa-rwcore/src/d3d9inst.rs
 39	crates/sa-rwcore/src/d3d9misc.rs
-77	crates/sa-rwcore/src/d3d9native.rs
 65	crates/sa-rwcore/src/d3d9node.rs
-68	crates/sa-rwcore/src/d3d9pipe.rs
 19	crates/sa-rwcore/src/d3d9vsgen.rs
 17	crates/sa-rwcore/src/dds.rs
 5	crates/sa-rwcore/src/frontier_b.rs
@@ -574,7 +572,6 @@
 2	crates/sa-rwcore/src/rt_png.rs
 31	crates/sa-rwcore/src/rt_quat.rs
 7	crates/sa-rwcore/src/rw_helpers.rs
-74	crates/sa-rwcore/src/rx_execute.rs
 5	crates/sa-rwcore/src/rxcompile.rs
 1	crates/sa-rwcore/src/skin.rs
 36	crates/sa-rwcore/src/v3d_transform.rs

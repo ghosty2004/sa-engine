@@ -9,15 +9,33 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Field, View};
+use sa_core::views::{RpGeometry, RpMaterialList};
 use sa_core::{hook, orig};
 
-use crate::common::{RwError, p8, rd, rw_error_set, rw_malloc, wr};
+use crate::common::{RwError, p8, rw_error_set, rw_malloc};
+use crate::d3d9_skin_node::{DESTROY_NOTIFY as ENTRY_DESTROY, header_of, instances};
 use crate::d3d9sys::device_caps;
+use crate::views::{RpWorld, RpWorldSector, RwResEntry, RxD3D9ResEntryHeader};
 
-/// `"D3D9"` platform id (rwID_PCD3D9 = 9) written by the stream writer.
-const PLATFORM_ID: u32 = 0x8D7384;
-/// The entry destroy notify (`_rpD3D9...ResEntryDestroy`, 0x4C9990).
-const ENTRY_DESTROY: u32 = 0x4C_9990;
+sa_core::globals! {
+    list NATIVE_GLOBALS;
+    /// The D3D9 platform id (rwID_PCD3D9) the stream writer emits
+    static PLATFORM_ID @ 0x8D7384: u32 = 9;
+}
+
+/// `rpGEOMETRYNATIVE` / `rpWORLDNATIVE`.
+const NATIVE_FLAG: u32 = 0x100_0000;
+
+/// Every mesh's material replaced by `f(material)`.
+#[inline(always)]
+fn map_materials(h: RxD3D9ResEntryHeader, f: impl Fn(u32) -> u32) {
+    let n = h.num_meshes().read();
+    for i in 0..n {
+        let m = instances(h).offset(i as isize).material();
+        m.write(f(m.read()));
+    }
+}
 
 use crate::bindings::{
     create_vertex_buffer, create_vertex_declaration, dynamic_vertex_buffer_create, index_buffer_create,
@@ -47,18 +65,20 @@ orig! {
 /// `entry.size + 0x14 + 2 * (totalNumIndex + 4 * count) + 4 + 0x10` plus `totalNumVertex * stride`
 /// for each stream with a vertex buffer.
 fn native_entry_size(e: GPtr<u8>) -> u32 {
-    let decl = p8(rd::<u32>(e, 0x4C));
+    let h = header_of(e);
+    let decl = p8(h.vertex_declaration().read());
     let mut count: u32 = 0;
     let mut elements = [0u8; 0x98];
     decl_get_declaration(decl, GPtr::from_raw(elements.as_mut_ptr()), GPtr::from_raw(&mut count));
-    let base = rd::<u32>(e, 8).wrapping_add(0x14);
+    let base = (RwResEntry::from(e).size().read() as u32).wrapping_add(0x14);
     let mut size = base
-        .wrapping_add(rd::<u32>(e, 0x50).wrapping_add(count.wrapping_mul(4)).wrapping_mul(2))
+        .wrapping_add(h.total_num_index().read().wrapping_add(count.wrapping_mul(4)).wrapping_mul(2))
         .wrapping_add(4);
     for k in 0..2 {
         size = size.wrapping_add(0x10);
-        if rd::<u32>(e, 0x28 + k * 0x10) != 0 {
-            size = size.wrapping_add(rd::<u32>(e, 0x54).wrapping_mul(rd::<u32>(e, 0x30 + k * 0x10)));
+        let s = h.vertex_stream().at(k);
+        if s.vertex_buffer().read() != 0 {
+            size = size.wrapping_add(h.total_num_vertex().read().wrapping_mul(s.stride().read()));
         }
     }
     size
@@ -70,10 +90,11 @@ fn native_entry_size(e: GPtr<u8>) -> u32 {
 #[hook(addr = 0x763EB0, conv = cdecl, name = "_rpD3D9NativeDataGeometryStreamGetSize", expect = "8B 4C 24 04 81 EC A4 00 00 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn native_data_geometry_stream_get_size(geometry: GPtr<u8>) -> u32 {
-    if rd::<u32>(geometry, 8) & 0x100_0000 == 0 {
+    let geometry = RpGeometry::from(geometry);
+    if geometry.flags().read() & NATIVE_FLAG == 0 {
         return 0;
     }
-    native_entry_size(p8(rd::<u32>(geometry, 0x58)))
+    native_entry_size(geometry.rep_entry().read())
 }
 
 /// `_rpD3D9NativeDataWorldSectorStreamGetSize(sector)` (0x7645C0): 0 without a resource entry (+0x34)
@@ -82,13 +103,14 @@ pub fn native_data_geometry_stream_get_size(geometry: GPtr<u8>) -> u32 {
 #[hook(addr = 0x7645C0, conv = cdecl, name = "_rpD3D9NativeDataWorldSectorStreamGetSize", expect = "81 EC A4 00 00 00",
        route = "L2", hazards = "none", recs = "grove-walk")]
 pub fn native_data_world_sector_stream_get_size(sector: GPtr<u8>) -> u32 {
-    if rd::<u32>(sector, 0x34) == 0 {
+    let entry = RpWorldSector::from(sector).rep_entry();
+    if entry.read().is_null() {
         return 0;
     }
-    if rd::<u32>(world_sector_get_world(sector), 8) & 0x100_0000 == 0 {
+    if RpWorld::from(world_sector_get_world(sector)).flags().read() & NATIVE_FLAG == 0 {
         return 0;
     }
-    native_entry_size(p8(rd::<u32>(sector, 0x34)))
+    native_entry_size(entry.read())
 }
 
 /// `_rpD3D9NativeDataGeometryStreamWrite(stream, geometry)` (0x7637F0). Without rpGEOMETRYNATIVE returns
@@ -106,52 +128,50 @@ pub fn native_data_world_sector_stream_get_size(sector: GPtr<u8>) -> u32 {
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "stream writes (file effects); rewrites the mesh material pointers in place")]
 pub fn native_data_geometry_stream_write(stream: GPtr<u8>, geometry: GPtr<u8>) -> GPtr<u8> {
-    if rd::<u32>(geometry, 8) & 0x100_0000 == 0 {
+    let geometry = RpGeometry::from(geometry);
+    if geometry.flags().read() & NATIVE_FLAG == 0 {
         return stream;
     }
-    write_native_entry(stream, geometry.byte_add(0x58), geometry.byte_add(0x20), true)
+    write_native_entry(stream, geometry.rep_entry(), geometry.material_list(), true)
 }
 
 /// The native resource entry at `*slot` into a STRUCT chunk, its mesh materials written as indices of
 /// `mat_list` (restored only on success). `lock_fail_stops`: a vertex buffer that does not lock fails the
 /// write instead of being skipped.
-fn write_native_entry(stream: GPtr<u8>, slot: GPtr<u8>, mat_list: GPtr<u8>, lock_fail_stops: bool) -> GPtr<u8> {
-    let entry = p8(rd::<u32>(slot, 0));
-    let h = entry.byte_add(0x18);
+fn write_native_entry(stream: GPtr<u8>, slot: Field<GPtr<u8>>, mat_list: RpMaterialList, lock_fail_stops: bool) -> GPtr<u8> {
+    let entry = slot.read();
+    let h = header_of(entry);
     let mut count: u32 = 0;
     let mut elements = [0u8; 0xA0];
     let ep = GPtr::from_raw(elements.as_mut_ptr());
-    decl_get_declaration(p8(rd::<u32>(h, 0x34)), ep, GPtr::from_raw(&mut count));
-    let mut size = rd::<u32>(entry, 8)
+    decl_get_declaration(p8(h.vertex_declaration().read()), ep, GPtr::from_raw(&mut count));
+    let mut size = (RwResEntry::from(entry).size().read() as u32)
         .wrapping_add(8)
         .wrapping_add(count.wrapping_mul(8))
         .wrapping_add(4);
-    if rd::<u32>(h, 8) != 0 {
-        size = size.wrapping_add(rd::<u32>(h, 0x38).wrapping_mul(2));
+    if h.index_buffer().read() != 0 {
+        size = size.wrapping_add(h.total_num_index().read().wrapping_mul(2));
     }
     for k in 0..2 {
         size = size.wrapping_add(0x10);
-        if rd::<u32>(h, 0x10 + k * 0x10) != 0 {
-            size = size.wrapping_add(rd::<u32>(h, 0x3C).wrapping_mul(rd::<u32>(h, 0x18 + k * 0x10)));
+        let s = h.vertex_stream().at(k);
+        if s.vertex_buffer().read() != 0 {
+            size = size.wrapping_add(h.total_num_vertex().read().wrapping_mul(s.stride().read()));
         }
     }
-    let n = rd::<u32>(h, 4);
-    for i in 0..n {
-        let m = h.byte_add(0x48 + (i as isize) * 0x24);
-        wr::<u32>(m, 0, material_list_find_index(mat_list, p8(rd::<u32>(m, 0))) as u32);
-    }
+    map_materials(h, |m| material_list_find_index(mat_list.ptr(), p8(m)) as u32);
     if stream_write_chunk_header(stream, 1, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
-    if stream_write(stream, p8(PLATFORM_ID), 4).is_null() {
+    if stream_write(stream, PLATFORM_ID.ptr().cast(), 4).is_null() {
         return GPtr::NULL;
     }
-    let entry = p8(rd::<u32>(slot, 0));
-    if stream_write(stream, entry.byte_add(8), 4).is_null() {
+    let entry = RwResEntry::from(slot.read());
+    if stream_write(stream, entry.size().ptr().cast(), 4).is_null() {
         return GPtr::NULL;
     }
-    let entry = p8(rd::<u32>(slot, 0));
-    if stream_write(stream, entry.byte_add(0x18), rd::<u32>(entry, 8)).is_null() {
+    let entry = RwResEntry::from(slot.read());
+    if stream_write(stream, header_of(entry.ptr()).ptr(), entry.size().read() as u32).is_null() {
         return GPtr::NULL;
     }
     if stream_write(stream, GPtr::from_raw(&mut count).cast(), 4).is_null() {
@@ -160,31 +180,31 @@ fn write_native_entry(stream: GPtr<u8>, slot: GPtr<u8>, mat_list: GPtr<u8>, lock
     if stream_write(stream, ep, count.wrapping_mul(8)).is_null() {
         return GPtr::NULL;
     }
-    let ib = p8(rd::<u32>(h, 8));
+    let ib = p8(h.index_buffer().read());
     if !ib.is_null() {
         let mut data: u32 = 0;
         buffer_lock(ib, 0, 0, GPtr::from_raw(&mut data), 0);
         if data == 0 {
             return GPtr::NULL;
         }
-        let w = stream_write(stream, p8(data), rd::<u32>(h, 0x38).wrapping_mul(2));
-        buffer_unlock(p8(rd::<u32>(h, 8)));
+        let w = stream_write(stream, p8(data), h.total_num_index().read().wrapping_mul(2));
+        buffer_unlock(p8(h.index_buffer().read()));
         if w.is_null() {
             return GPtr::NULL;
         }
     }
-    for k in 0..2isize {
-        let s = h.byte_add(0x10 + k * 0x10);
-        if stream_write(stream, s, 0x10).is_null() {
+    for k in 0..2 {
+        let s = h.vertex_stream().at(k);
+        if stream_write(stream, s.ptr(), 0x10).is_null() {
             return GPtr::NULL;
         }
-        let vb = p8(rd::<u32>(s, 0));
+        let vb = p8(s.vertex_buffer().read());
         if !vb.is_null() {
             let mut data: u32 = 0;
             if buffer_lock(
                 vb,
-                rd::<u32>(s, 4),
-                rd::<u32>(s, 8).wrapping_mul(rd::<u32>(h, 0x3C)),
+                s.offset().read(),
+                s.stride().read().wrapping_mul(h.total_num_vertex().read()),
                 GPtr::from_raw(&mut data),
                 0x800,
             ) != 0
@@ -194,18 +214,14 @@ fn write_native_entry(stream: GPtr<u8>, slot: GPtr<u8>, mat_list: GPtr<u8>, lock
                 }
                 continue;
             }
-            let w = stream_write(stream, p8(data), rd::<u32>(s, 8).wrapping_mul(rd::<u32>(h, 0x3C)));
-            buffer_unlock(p8(rd::<u32>(s, 0)));
+            let w = stream_write(stream, p8(data), s.stride().read().wrapping_mul(h.total_num_vertex().read()));
+            buffer_unlock(p8(s.vertex_buffer().read()));
             if w.is_null() {
                 return GPtr::NULL;
             }
         }
     }
-    let n = rd::<u32>(h, 4);
-    for i in 0..n {
-        let m = h.byte_add(0x48 + (i as isize) * 0x24);
-        wr::<u32>(m, 0, material_list_get(mat_list, rd::<u32>(m, 0) as i32).addr() as u32);
-    }
+    map_materials(h, |m| material_list_get(mat_list.ptr(), m as i32).addr() as u32);
     stream
 }
 
@@ -215,11 +231,11 @@ fn write_native_entry(stream: GPtr<u8>, slot: GPtr<u8>, mat_list: GPtr<u8>, lock
        route = "split", hazards = "heap-writes",
        note = "stream writes (file effects); rewrites the mesh material pointers in place")]
 pub fn native_data_world_sector_stream_write(stream: GPtr<u8>, sector: GPtr<u8>) -> GPtr<u8> {
-    let world = world_sector_get_world(sector);
-    if rd::<u32>(world, 8) & 0x100_0000 == 0 {
+    let world = RpWorld::from(world_sector_get_world(sector));
+    if world.flags().read() & NATIVE_FLAG == 0 {
         return stream;
     }
-    write_native_entry(stream, sector.byte_add(0x34), world.byte_add(0x10), false)
+    write_native_entry(stream, RpWorldSector::from(sector).rep_entry(), world.material_list(), false)
 }
 
 /// `_rpD3D9NativeDataGeometryStreamRead(stream, geometry)` (0x763A80). `RwStreamFindChunk(STRUCT)`, then
@@ -243,12 +259,19 @@ pub fn native_data_world_sector_stream_write(stream: GPtr<u8>, sector: GPtr<u8>)
        route = "split", hazards = "heap-writes", recs = "grove-walk",
        note = "stream reads (file effects); creates D3D buffers and a resource entry")]
 pub fn native_data_geometry_stream_read(stream: GPtr<u8>, geometry: GPtr<u8>) -> GPtr<u8> {
-    read_native_entry(stream, geometry, geometry.byte_add(0x58), geometry.byte_add(0x20), || rd::<i32>(geometry, 0x18) > 1)
+    let g = RpGeometry::from(geometry);
+    read_native_entry(stream, geometry, g.rep_entry(), g.material_list(), || g.num_morph_targets().read() > 1)
 }
 
 /// A native resource entry from a STRUCT chunk into `*slot` (owner `owner`), its mesh material indices
 /// resolved through `mat_list`. Vertex buffers are dynamic when `dynamic()` says so, else managed.
-fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list: GPtr<u8>, dynamic: impl Fn() -> bool) -> GPtr<u8> {
+fn read_native_entry(
+    stream: GPtr<u8>,
+    owner: GPtr<u8>,
+    slot: Field<GPtr<u8>>,
+    mat_list: RpMaterialList,
+    dynamic: impl Fn() -> bool,
+) -> GPtr<u8> {
     let mut len: u32 = 0;
     let mut version: u32 = 0;
     if stream_find_chunk(stream, 1, GPtr::from_raw(&mut len), GPtr::from_raw(&mut version)) as u32 == 0 {
@@ -268,23 +291,24 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
     if stream_read(stream, GPtr::from_raw(&mut size).cast(), 4) != 4 {
         return GPtr::NULL;
     }
-    let entry = rw_malloc(size.wrapping_add(0x18), 0x3050D);
-    wr::<u32>(slot, 0, entry.addr() as u32);
-    wr::<u32>(entry, 0, 0);
-    wr::<u32>(p8(rd::<u32>(slot, 0)), 4, 0);
-    wr::<u32>(p8(rd::<u32>(slot, 0)), 0xC, owner.addr() as u32);
-    wr::<u32>(p8(rd::<u32>(slot, 0)), 8, size);
-    wr::<u32>(p8(rd::<u32>(slot, 0)), 0x10, slot.addr() as u32);
-    wr::<u32>(p8(rd::<u32>(slot, 0)), 0x14, ENTRY_DESTROY);
-    if stream_read(stream, p8(rd::<u32>(slot, 0)).byte_add(0x18), size) != size {
+    let entry = rw_malloc(size.wrapping_add(RwResEntry::SIZE as u32), 0x3050D);
+    slot.write(entry);
+    RwResEntry::from(entry).link().next().bits().write(0);
+    let res = || RwResEntry::from(slot.read());
+    res().link().prev().bits().write(0);
+    res().owner().write(owner.addr() as u32);
+    res().size().write(size as i32);
+    res().owner_ref().write(slot.ptr().addr() as u32);
+    res().destroy_notify().write(ENTRY_DESTROY);
+    if stream_read(stream, header_of(slot.read()).ptr(), size) != size {
         return GPtr::NULL;
     }
-    let destroy = || entry_destroy(p8(rd::<u32>(slot, 0)));
-    let h = p8(rd::<u32>(slot, 0)).byte_add(0x18);
-    wr::<u32>(h, 8, 0);
-    wr::<u32>(h, 0x10, 0);
-    wr::<u32>(h, 0x20, 0);
-    wr::<u32>(h, 0x34, 0);
+    let destroy = || entry_destroy(slot.read());
+    let h = header_of(slot.read());
+    h.index_buffer().write(0);
+    h.vertex_stream().at(0).vertex_buffer().write(0);
+    h.vertex_stream().at(1).vertex_buffer().write(0);
+    h.vertex_declaration().write(0);
     let mut count: u32 = 0;
     if stream_read(stream, GPtr::from_raw(&mut count).cast(), 4) != 4 {
         return GPtr::NULL;
@@ -294,21 +318,21 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
     if stream_read(stream, ep, count.wrapping_mul(8)) != count.wrapping_mul(8) {
         return GPtr::NULL;
     }
-    create_vertex_declaration(ep, h.byte_add(0x34).cast());
-    let num_index = rd::<u32>(h, 0x38);
-    if num_index != 0 && index_buffer_create(num_index, h.byte_add(8).addr() as u32) == 0 {
+    create_vertex_declaration(ep, h.vertex_declaration().ptr().cast());
+    let num_index = h.total_num_index().read();
+    if num_index != 0 && index_buffer_create(num_index, h.index_buffer().ptr().addr() as u32) == 0 {
         destroy();
         return GPtr::NULL;
     }
-    let ib = p8(rd::<u32>(h, 8));
+    let ib = p8(h.index_buffer().read());
     if !ib.is_null() {
         let mut data: u32 = 0;
         let mut got: u32 = 0;
         buffer_lock(ib, 0, 0, GPtr::from_raw(&mut data), 0);
-        let want = rd::<u32>(h, 0x38).wrapping_mul(2);
+        let want = h.total_num_index().read().wrapping_mul(2);
         if data != 0 {
             got = stream_read(stream, p8(data), want);
-            buffer_unlock(p8(rd::<u32>(h, 8)));
+            buffer_unlock(p8(h.index_buffer().read()));
         }
         if got != want {
             destroy();
@@ -317,34 +341,34 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
     }
     let mut num_vb: u32 = 0;
     let mut failed = true;
-    for k in 0..2isize {
-        let s = h.byte_add(0x10 + k * 0x10);
-        if stream_read(stream, s, 0x10) != 0x10 {
+    for k in 0..2 {
+        let s = h.vertex_stream().at(k);
+        if stream_read(stream, s.ptr(), 0x10) != 0x10 {
             destroy();
             return GPtr::NULL;
         }
-        if rd::<u32>(s, 0) == 0 {
+        if s.vertex_buffer().read() == 0 {
             continue;
         }
         num_vb += 1;
-        let stride = rd::<u32>(s, 8);
-        let bytes = rd::<u32>(h, 0x3C).wrapping_mul(stride);
+        let stride = s.stride().read();
+        let bytes = h.total_num_vertex().read().wrapping_mul(stride);
         let ok = if dynamic() {
-            wr::<u8>(s, 0xE, 0);
-            dynamic_vertex_buffer_create(bytes, s.cast())
+            s.managed().write(0);
+            dynamic_vertex_buffer_create(bytes, s.vertex_buffer().ptr().cast())
         } else {
-            wr::<u8>(s, 0xE, 1);
-            create_vertex_buffer(stride, bytes, s.cast(), s.byte_add(4).cast())
+            s.managed().write(1);
+            create_vertex_buffer(stride, bytes, s.vertex_buffer().ptr().cast(), s.offset().ptr().cast())
         };
         if ok == 0 && failed {
             continue;
         }
         failed = true;
-        let flags = if rd::<u8>(s, 0xE) != 0 { 0x800 } else { 0x2800 };
+        let flags = if s.managed().read() != 0 { 0x800 } else { 0x2800 };
         let mut data: u32 = 0;
-        buffer_lock(p8(rd::<u32>(s, 0)), rd::<u32>(s, 4), bytes, GPtr::from_raw(&mut data), flags);
+        buffer_lock(p8(s.vertex_buffer().read()), s.offset().read(), bytes, GPtr::from_raw(&mut data), flags);
         let got = stream_read(stream, p8(data), bytes);
-        buffer_unlock(p8(rd::<u32>(s, 0)));
+        buffer_unlock(p8(s.vertex_buffer().read()));
         if got == bytes {
             failed = false;
         }
@@ -353,38 +377,35 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
         destroy();
         return GPtr::NULL;
     }
-    let mut left = rd::<u32>(h, 4);
+    let mut left = h.num_meshes().read();
     if num_vb > 1 {
         if device_caps().dev_caps2().read() & 1 != 0 {
-            wr::<u32>(h, 0x30, 1);
+            h.use_offsets().write(1);
         }
-        let mut m = h.byte_add(0x40);
+        let mut m = instances(h);
         loop {
-            wr::<u32>(m, 0x14, rd::<u32>(m, 4));
-            m = m.byte_add(0x24);
+            m.base_index().write(m.min_vert().read());
+            m = m.offset(1);
             left = left.wrapping_sub(1);
             if left == 0 {
                 break;
             }
         }
     } else {
-        wr::<u32>(h, 0x30, 0);
-        let mut m = h.byte_add(0x40);
+        h.use_offsets().write(0);
+        let mut m = instances(h);
         loop {
-            let base = rd::<u32>(h, 0x14) / rd::<u32>(h, 0x18);
-            wr::<u32>(m, 0x14, base.wrapping_add(rd::<u32>(m, 4)));
-            m = m.byte_add(0x24);
+            let s0 = h.vertex_stream().at(0);
+            let base = s0.offset().read() / s0.stride().read();
+            m.base_index().write(base.wrapping_add(m.min_vert().read()));
+            m = m.offset(1);
             left = left.wrapping_sub(1);
             if left == 0 {
                 break;
             }
         }
     }
-    let n = rd::<u32>(h, 4);
-    for i in 0..n {
-        let m = h.byte_add(0x48 + (i as isize) * 0x24);
-        wr::<u32>(m, 0, material_list_get(mat_list, rd::<u32>(m, 0) as i32).addr() as u32);
-    }
+    map_materials(h, |m| material_list_get(mat_list.ptr(), m as i32).addr() as u32);
     owner
 }
 
@@ -394,8 +415,8 @@ fn read_native_entry(stream: GPtr<u8>, owner: GPtr<u8>, slot: GPtr<u8>, mat_list
        route = "split", hazards = "heap-writes",
        note = "stream reads (file effects); creates D3D buffers and a resource entry")]
 pub fn native_data_world_sector_stream_read(stream: GPtr<u8>, sector: GPtr<u8>) -> GPtr<u8> {
-    let world = world_sector_get_world(sector);
-    read_native_entry(stream, sector, sector.byte_add(0x34), world.byte_add(0x10), || false)
+    let world = RpWorld::from(world_sector_get_world(sector));
+    read_native_entry(stream, sector, RpWorldSector::from(sector).rep_entry(), world.material_list(), || false)
 }
 
 /// `cb_NATIVEDATAPLUGIN_RpGeometry_StreamRead(stream, length, geometry, offset, size)` (0x750E20):
@@ -434,4 +455,4 @@ pub const HOOKS: &[HookReg] = &[
 ];
 
 /// Globals owned by this module.
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = NATIVE_GLOBALS;
