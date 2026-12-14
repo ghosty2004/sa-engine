@@ -6120,3 +6120,28 @@
 - Verified: mod host 2/2 (`vehicles=130`), DLL host (Wine, lane 5) 130 stream-ins; samp-client clippy clean.
 - Open (ledger): the cars inside the Grove Street houses still catch fire on the mod, not on the DLL client, also
   with the collision loaded 15 s before.
+
+## 2026-12-14 — READ-1: workspace-wide one owner, task layouts, gta-reversed globals, sa-ai pass, sa-rwcore chunk 13
+
+- fix(read1): sa-ports GLOBALS table + `globals_have_one_owner` over every port crate (run by the gate's regtest);
+  its 25 overlaps (all pre-existing) resolved: 23 fields became global_parts! (TheCamera, FrontEndMenuManager, mouse
+  state), gCrossHair moved to sa-core shared_globals, m_TranslationArray and the bone-info block are one sa-anim
+  object TRANSLATION_AND_BONE_INFOS (ms_boneInfos entry -1 is the array's tail).
+- refactor(read1): fields-wanted +107 ported classes (fields.csv +419 rows), sa-ai task / attractor views,
+  convert.py indexed paths (`OFF + K * i` -> `.array().at(i)`); globals.py types from gta-reversed StaticRef<T> and
+  names from constexpr comments (97 new globals).
+- refactor(sa-ai): `this` of class-less hooks typed from the doc comment / function name, named GPtr parameters
+  typed when every access is an exact field, partial reads via `field.ptr().cast()`; three new task layouts
+  (CTaskComplexFollowPatrolRoute, CTaskInteriorSitInChair, CTaskSimpleRunAnimLoopedMiddle). sa-ai 7189 -> 6520.
+- fix(sa-rwcore): the named-globals pass moved RwEngineInstance (0xC97B24) into sa-core; sa-rwcore now re-exports it
+  instead of declaring its own u32 (regtest's one-owner failure after the rebase onto master).
+- refactor(sa-rwcore) chunk 13: d3d9native, rx_execute, d3d9pipe typed (RxPacket, RxCluster, RxD3D9InstanceNodeData,
+  NATIVE_GLOBALS, EXEC_GLOBALS); sa-rwcore 967 -> 748.
+- Raw accesses: total 31447 -> 30074.
+- Verified: agents' codegen_same (one-owner: register / label only; layouts: 4094 fns, explained: same address in
+  another form, loop unrolling, one fn no longer inlined; gta-reversed globals 2933 fns 0 diffs; sa-ai 2606 fns,
+  two `ped_flags & 0x100` tests now load the byte +0x46D instead of the dword +0x46C; chunk 13 79 fns, 4 explained)
+  and gates; integrator verify-all int27 IDENTICAL 19/19 (before the RwEngineInstance fix, which is codegen_same
+  99 fns 0 diffs); writer gate GATE_FULL=1 on the final stack over 18024e40: 0 failures (776 s).
+- Open: sa-anim rp_anim_blend.rs keeps copies of SCHEMES / SCHEME_COUNT (sa-anim and sa-rwcore are both layer 3:
+  move them to sa-core); event_5f6190_ctor's `this` typed EventVehicleDamage by the old file-class rule.
