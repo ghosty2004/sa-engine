@@ -10,17 +10,17 @@
 //! Pipeline module `P = G + [0xC9BC60]` (the offset is written by the pipe engine module, engine.rs):
 //! +0 pipeline freelist, +4 default `RxRenderStateVector` (0x2C), +0x30, +0x34, +0x38 max nodes.
 
-use sa_core::view::View;
+use sa_core::view::{Field, View};
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{
-    error1, error2, g, p8, rd, rw_free, rw_globals, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr,
+use crate::common::{error1, error2, p8, rd, rw_free, rw_globals, rw_malloc, rw_memory_alloc, rw_memory_free, rw_realloc, wr};
+use crate::engine::pipe_globals;
+use crate::views::{
+    RwSList, RxHeap, RxHeapBlockHeader, RxHeapFreeBlock, RxHeapSuperBlockDescriptor, RxPipeline, RxPipelineNode,
+    RxRenderStateVector,
 };
-
-/// Pipeline-module offset global (`G + [0xC9BC60]`).
-const PIPE_MODULE: usize = 0xC9BC60;
 
 sa_core::globals! {
     list RX_GLOBALS;
@@ -56,10 +56,10 @@ orig! {
 
 use sa_core::field::addr32 as a32;
 
-/// `P = G + [0xC9BC60]`, recomputed on every access as the original reloads both globals.
-fn pmod() -> GPtr<u8> {
-    let off = g::<u32>(PIPE_MODULE).read();
-    rw_globals().ptr().byte_add(off as isize)
+/// The pipeline freelist of the pipe module, whose address is recomputed on every access as the original
+/// reloads both globals.
+fn pipes_free_list() -> Field<u32> {
+    pipe_globals().pipes_free_list().bits()
 }
 
 /// `_rxPipelineOpen` (0x804FE0): creates the global Rx heap (`RxHeapCreate([0x8E2698])`), the
@@ -85,16 +85,16 @@ pub fn rx_pipeline_open() -> i32 {
         PIPELINE_FREELIST_SPACE.ptr().cast(),
         0x40409,
     );
-    wr::<u32>(pmod(), 0, a32(fl));
-    if rd::<u32>(pmod(), 0) == 0 {
+    pipes_free_list().write(a32(fl));
+    if pipes_free_list().read() == 0 {
         rx_heap_destroy_call(p8(RX_HEAP_GLOBAL.get()));
         RX_HEAP_GLOBAL.set(0);
         return 0;
     }
-    wr::<u32>(pmod(), 0x38, PIPELINE_MAX_NODES.get());
-    rsv_set_default_call(pmod().byte_add(4));
-    wr::<u32>(pmod(), 0x34, 0);
-    wr::<u32>(pmod(), 0x30, 0);
+    pipe_globals().max_nodes_per_pipe().write(PIPELINE_MAX_NODES.get());
+    rsv_set_default_call(pipe_globals().default_render_state().ptr());
+    pipe_globals().all_pipelines().link().prev().bits().write(0);
+    pipe_globals().all_pipelines().link().next().bits().write(0);
     PIPELINE_OPEN.set(1);
     1
 }
@@ -104,8 +104,8 @@ pub fn rx_pipeline_open() -> i32 {
 #[hook(addr = 0x804F60, conv = cdecl, name = "_rxPipelineClose", expect = "A1 AC A6 C9 00")]
 pub fn rx_pipeline_close() -> i32 {
     if PIPELINE_OPEN.get() != 0 {
-        free_list_destroy(p8(rd::<u32>(pmod(), 0)));
-        wr::<u32>(pmod(), 0, 0);
+        free_list_destroy(p8(pipes_free_list().read()));
+        pipes_free_list().write(0);
         rx_heap_destroy_call(p8(RX_HEAP_GLOBAL.get()));
         RX_HEAP_GLOBAL.set(0);
         PIPELINE_OPEN.set(0);
@@ -120,14 +120,15 @@ pub fn rx_heap_destroy(heap: GPtr<u8>) {
     if heap.is_null() {
         return;
     }
-    let e = rd::<u32>(heap, 0xC);
+    let h = RxHeap::from(heap);
+    let e = h.free_blocks().bits().read();
     if e != 0 {
         rw_free(p8(e));
-        wr::<u32>(heap, 0xC, 0);
+        h.free_blocks().bits().write(0);
     }
-    let mut b = rd::<u32>(heap, 4);
+    let mut b = h.head().bits().read();
     while b != 0 {
-        let next = rd::<u32>(p8(b), 8);
+        let next = RxHeapSuperBlockDescriptor::from(p8(b)).next().bits().read();
         rw_free(p8(b));
         b = next;
     }
@@ -157,17 +158,18 @@ pub fn rx_heap_create(size: u32) -> GPtr<u8> {
         return GPtr::NULL;
     }
     let mem = a32(blk).wrapping_add(0x8B) & !0x7F;
-    wr::<u32>(blk, 4, sz);
-    wr::<u32>(blk, 8, 0);
-    wr::<u32>(blk, 0, mem);
-    wr::<u32>(heap, 0, sz);
-    wr::<u32>(heap, 4, a32(blk));
-    wr::<u32>(heap, 0xC, 0);
-    wr::<u32>(heap, 0x10, 0);
-    wr::<u32>(heap, 0x18, 1);
-    wr::<u32>(heap, 0x14, 0);
+    let (block, h) = (RxHeapSuperBlockDescriptor::from(blk), RxHeap::from(heap));
+    block.size().write(sz);
+    block.next().bits().write(0);
+    block.start().write(p8(mem));
+    h.super_block_size().write(sz);
+    h.head().bits().write(a32(blk));
+    h.free_blocks().bits().write(0);
+    h.entries_alloced().write(0);
+    h.dirty().write(1);
+    h.entries_used().write(0);
     let mut prev: u32 = 0;
-    let mut b = rd::<u32>(blk, 8);
+    let mut b = block.next().bits().read();
     let fail = |blk: GPtr<u8>, heap: GPtr<u8>| {
         rw_free(blk);
         rw_free(heap);
@@ -177,20 +179,21 @@ pub fn rx_heap_create(size: u32) -> GPtr<u8> {
         if heap_add_block_call(p8(b), p8(prev), heap) == 0 {
             return fail(blk, heap);
         }
+        let block = RxHeapSuperBlockDescriptor::from(p8(b));
         if prev == 0 {
-            wr::<u32>(heap, 8, rd::<u32>(p8(b), 0));
+            h.head_block().bits().write(block.start().bits().read());
         }
         prev = b;
-        b = rd::<u32>(p8(b), 8);
+        b = block.next().bits().read();
     }
-    let head = p8(rd::<u32>(heap, 4));
+    let head = p8(h.head().bits().read());
     if heap_add_block_call(head, p8(prev), heap) == 0 {
         return fail(blk, heap);
     }
     if prev == 0 {
-        wr::<u32>(heap, 8, rd::<u32>(head, 0));
+        h.head_block().bits().write(RxHeapSuperBlockDescriptor::from(head).start().bits().read());
     }
-    wr::<u32>(heap, 0x18, 0);
+    h.dirty().write(0);
     heap
 }
 
@@ -206,32 +209,37 @@ pub fn rx_heap_add_block(block: GPtr<u8>, prev: GPtr<u8>, heap: GPtr<u8>) -> i32
     if entry.is_null() {
         return 0;
     }
-    let mem = p8(rd::<u32>(block, 0));
-    let size = rd::<u32>(block, 4);
-    let end = p8(a32(mem).wrapping_add(size).wrapping_sub(0x20));
-    wr::<u32>(mem, 0, 0);
-    wr::<u32>(mem, 4, 0);
-    wr::<u32>(mem, 8, 0);
-    wr::<u32>(mem, 0xC, 0);
+    const HEADER_SIZE: u32 = RxHeapBlockHeader::SIZE as u32;
+    let block = RxHeapSuperBlockDescriptor::from(block);
+    let mem = block.start().read();
+    let size = block.size().read();
+    let end = p8(a32(mem).wrapping_add(size).wrapping_sub(HEADER_SIZE));
+    let first = RxHeapBlockHeader::from(mem);
+    first.prev().bits().write(0);
+    first.next().bits().write(0);
+    first.size().write(0);
+    first.free_entry().bits().write(0);
     for i in 0..8isize {
         wr::<u32>(end, i * 4, rd::<u32>(mem, i * 4));
     }
-    let h = mem.byte_add(0x20);
-    wr::<u32>(mem, 4, a32(h));
-    wr::<u32>(h, 0, a32(mem));
-    wr::<u32>(h, 4, a32(end));
-    wr::<u32>(end, 0, a32(h));
-    let free = a32(end).wrapping_sub(a32(h)).wrapping_sub(0x20);
-    wr::<u32>(h, 0xC, a32(entry));
-    wr::<u32>(h, 8, free);
-    wr::<u32>(entry, 4, a32(h));
-    wr::<u32>(entry, 0, rd::<u32>(h, 8));
+    let h = mem.byte_add(HEADER_SIZE as isize);
+    let (free_header, last, entry_view) = (RxHeapBlockHeader::from(h), RxHeapBlockHeader::from(end), RxHeapFreeBlock::from(entry));
+    first.next().bits().write(a32(h));
+    free_header.prev().bits().write(a32(mem));
+    free_header.next().bits().write(a32(end));
+    last.prev().bits().write(a32(h));
+    let free = a32(end).wrapping_sub(a32(h)).wrapping_sub(HEADER_SIZE);
+    free_header.free_entry().bits().write(a32(entry));
+    free_header.size().write(free);
+    entry_view.header().bits().write(a32(h));
+    entry_view.size().write(free_header.size().read());
     if !prev.is_null() {
-        let psize = rd::<u32>(prev, 4);
-        let pmem = rd::<u32>(prev, 0);
-        let pend = p8(psize.wrapping_add(pmem).wrapping_sub(0x20));
-        wr::<u32>(pend, 4, a32(mem));
-        wr::<u32>(mem, 0, a32(pend));
+        let prev = RxHeapSuperBlockDescriptor::from(prev);
+        let psize = prev.size().read();
+        let pmem = prev.start().bits().read();
+        let pend = p8(psize.wrapping_add(pmem).wrapping_sub(HEADER_SIZE));
+        RxHeapBlockHeader::from(pend).next().bits().write(a32(mem));
+        first.prev().bits().write(a32(pend));
     }
     1
 }
@@ -243,36 +251,38 @@ pub fn rx_heap_add_block(block: GPtr<u8>, prev: GPtr<u8>, heap: GPtr<u8>) -> i32
 /// its entry pointer back. Returns `&array[used++]`, or NULL when the array is NULL.
 #[hook(addr = 0x8099F0, conv = cdecl, name = "FUN_008099f0", expect = "83 EC 08 53 56")]
 pub fn rx_heap_new_entry(heap: GPtr<u8>) -> GPtr<u8> {
-    let used = rd::<u32>(heap, 0x14);
-    let alloced = rd::<u32>(heap, 0x10);
-    let mut arr = rd::<u32>(heap, 0xC);
+    const ENTRY_SIZE: u32 = RxHeapFreeBlock::SIZE as u32;
+    let h = RxHeap::from(heap);
+    let used = h.entries_used().read();
+    let alloced = h.entries_alloced().read();
+    let mut arr = h.free_blocks().bits().read();
     if alloced <= used {
         let n = alloced.wrapping_add(0x20);
-        wr::<u32>(heap, 0x10, n);
+        h.entries_alloced().write(n);
         arr = a32(rw_realloc(p8(arr), n << 3, 0x1030409));
         if arr == 0 {
-            error2(0x8000_0013, rd::<u32>(heap, 0x10) << 3);
-            wr::<u32>(heap, 0x10, rd::<u32>(heap, 0x10).wrapping_sub(0x20));
+            error2(0x8000_0013, h.entries_alloced().read() << 3);
+            h.entries_alloced().write(h.entries_alloced().read().wrapping_sub(0x20));
             return GPtr::NULL;
         }
-        if arr != rd::<u32>(heap, 0xC) && used != 0 {
+        if arr != h.free_blocks().bits().read() && used != 0 {
             let mut e = arr;
             let mut k = used;
             while k != 0 {
-                let hdr = p8(rd::<u32>(p8(e), 4));
-                wr::<u32>(hdr, 0xC, e);
-                e = e.wrapping_add(8);
+                let hdr = RxHeapFreeBlock::from(p8(e)).header().get();
+                hdr.free_entry().bits().write(e);
+                e = e.wrapping_add(ENTRY_SIZE);
                 k -= 1;
             }
         }
-        wr::<u32>(heap, 0xC, arr);
+        h.free_blocks().bits().write(arr);
     }
     if arr == 0 {
         return GPtr::NULL;
     }
-    let n = rd::<u32>(heap, 0x14);
-    let r = arr.wrapping_add(n.wrapping_mul(8));
-    wr::<u32>(heap, 0x14, n.wrapping_add(1));
+    let n = h.entries_used().read();
+    let r = arr.wrapping_add(n.wrapping_mul(ENTRY_SIZE));
+    h.entries_used().write(n.wrapping_add(1));
     p8(r)
 }
 
@@ -287,9 +297,9 @@ pub fn rx_render_state_vector_set_default(rsvp: GPtr<u8>) -> GPtr<u8> {
         error1(0x8000_0016);
         return GPtr::NULL;
     }
-    let gl = rw_globals().ptr();
-    let def = pmod().byte_add(4);
-    if rd::<u32>(gl, 0x150) == 3 {
+    let started = rw_globals().engine_status().read() == 3;
+    let def = pipe_globals().default_render_state().ptr();
+    if started {
         for i in 0..11isize {
             wr::<u32>(rsvp, i * 4, rd::<u32>(def, i * 4));
         }
@@ -299,17 +309,18 @@ pub fn rx_render_state_vector_set_default(rsvp: GPtr<u8>) -> GPtr<u8> {
         error1(0x8000_0018);
         return GPtr::NULL;
     }
-    wr::<u32>(rsvp, 0x10, 0);
-    wr::<u32>(rsvp, 4, 2);
-    wr::<u32>(rsvp, 0x1C, 2);
-    wr::<u32>(rsvp, 0x24, 0);
-    wr::<u32>(rsvp, 0, 7);
-    wr::<u32>(rsvp, 8, 5);
-    wr::<u32>(rsvp, 0xC, 6);
-    wr::<u32>(rsvp, 0x14, 1);
-    wr::<u32>(rsvp, 0x18, 1);
-    wr::<u32>(rsvp, 0x20, 0xFFFF_FFFF);
-    wr::<u32>(rsvp, 0x28, 0xFFFF_FFFF);
+    let v = RxRenderStateVector::from(rsvp);
+    v.texture_raster().bits().write(0);
+    v.shade_mode().write(2);
+    v.filter_mode().write(2);
+    v.fog_type().write(0);
+    v.flags().write(7);
+    v.src_blend().write(5);
+    v.dest_blend().write(6);
+    v.address_mode_u().write(1);
+    v.address_mode_v().write(1);
+    Field::<u32>::at(v.border_color().ptr()).write(0xFFFF_FFFF);
+    Field::<u32>::at(v.fog_color().ptr()).write(0xFFFF_FFFF);
     rsvp
 }
 
@@ -324,13 +335,14 @@ pub fn rw_slist_create(entry_size: u32, hint: u32) -> GPtr<u8> {
         error2(0x8000_0013, 0x10);
         return GPtr::NULL;
     }
-    wr::<u32>(s, 0xC, entry_size);
-    wr::<u32>(s, 4, 0);
-    wr::<u32>(s, 8, 0x14);
+    let list = RwSList::from(s);
+    list.entry_size().write(entry_size as i32);
+    list.num_entries().write(0);
+    list.num_entries_allocated().write(0x14);
     let p = rw_malloc(entry_size.wrapping_mul(20), hint | 0x0100_0000);
-    wr::<u32>(s, 0, a32(p));
+    list.entries().write(p);
     if p.is_null() {
-        error2(0x8000_0013, rd::<u32>(s, 8).wrapping_mul(rd::<u32>(s, 0xC)));
+        error2(0x8000_0013, (list.num_entries_allocated().read() as u32).wrapping_mul(list.entry_size().read() as u32));
         rw_free(s);
         return GPtr::NULL;
     }
@@ -341,11 +353,12 @@ pub fn rw_slist_create(entry_size: u32, hint: u32) -> GPtr<u8> {
 /// non-zero (and clears them), then the struct. Returns TRUE.
 #[hook(addr = 0x809440, conv = cdecl, name = "_rwSListDestroy", expect = "56 8B 74 24 08")]
 pub fn rw_slist_destroy(s: GPtr<u8>) -> i32 {
-    let e = rd::<u32>(s, 0);
-    if e != 0 && rd::<u32>(s, 8) != 0 {
+    let list = RwSList::from(s);
+    let e = list.entries().bits().read();
+    if e != 0 && list.num_entries_allocated().read() != 0 {
         rw_free(p8(e));
-        wr::<u32>(s, 0, 0);
-        wr::<u32>(s, 8, 0);
+        list.entries().bits().write(0);
+        list.num_entries_allocated().write(0);
     }
     rw_free(s);
     1
@@ -355,7 +368,7 @@ pub fn rw_slist_destroy(s: GPtr<u8>) -> i32 {
 /// 0x30409)`), its 13 words cleared; on failure `{1, E_RW_NOMEM(0x34)}` and NULL.
 #[hook(addr = 0x8057B0, conv = cdecl, name = "RxPipelineCreate", expect = "A1 24 7B C9 00")]
 pub fn rx_pipeline_create() -> GPtr<u8> {
-    let p = rw_memory_alloc(p8(rd::<u32>(pmod(), 0)), 0x30409);
+    let p = rw_memory_alloc(p8(pipes_free_list().read()), 0x30409);
     if p.is_null() {
         error2(0x8000_0013, 0x34);
         return GPtr::NULL;
@@ -363,7 +376,7 @@ pub fn rx_pipeline_create() -> GPtr<u8> {
     for k in 0..13isize {
         wr::<u32>(p, k * 4, 0);
     }
-    wr::<u32>(p, 0, 0);
+    RxPipeline::from(p).locked().write(0);
     p
 }
 
@@ -376,22 +389,23 @@ pub fn rx_pipeline_destroy(p: GPtr<u8>) {
     if p.is_null() {
         return;
     }
-    let n = rd::<u32>(p, 4);
-    let mut node = rd::<u32>(p, 8);
+    let pipe = RxPipeline::from(p);
+    let n = pipe.num_nodes().read();
+    let mut node = pipe.nodes().read();
     let mut k = n;
     while k != 0 {
         pipeline_node_destroy_recurse(GPtr::<u8>::addr(p8(node)) as u32, p.addr() as u32);
-        node = node.wrapping_add(0x28);
+        node = node.wrapping_add(RxPipelineNode::SIZE as u32);
         k -= 1;
     }
-    let b = rd::<u32>(p, 0x20);
-    wr::<u32>(p, 8, 0);
+    let b = pipe.super_block().read();
+    pipe.nodes().write(0);
     if b != 0 {
         rw_free(p8(b));
-        wr::<u32>(p, 0x20, 0);
-        wr::<u32>(p, 0x24, 0);
+        pipe.super_block().write(0);
+        pipe.super_block_size().write(0);
     }
-    rw_memory_free(p8(rd::<u32>(pmod(), 0)), p);
+    rw_memory_free(p8(pipes_free_list().read()), p);
 }
 
 /// Every `#[hook]` of this module.

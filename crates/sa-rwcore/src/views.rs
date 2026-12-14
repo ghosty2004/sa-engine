@@ -1978,6 +1978,21 @@ impl D3dCaps9 {
     }
 
     #[inline(always)]
+    pub fn texture_op_caps(self) -> Field<u32> {
+        self.field(0x90)
+    }
+
+    #[inline(always)]
+    pub fn max_texture_blend_stages(self) -> Field<u32> {
+        self.field(0x94)
+    }
+
+    #[inline(always)]
+    pub fn max_simultaneous_textures(self) -> Field<u32> {
+        self.field(0x98)
+    }
+
+    #[inline(always)]
     pub fn max_active_lights(self) -> Field<u32> {
         self.field(0xa0)
     }
@@ -3756,5 +3771,272 @@ impl RpUVAnimParamKeyFrameData {
     #[inline(always)]
     pub fn y(self) -> Field<f32> {
         self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct RpD3D9VertexShaderDescriptor, size 0x4);
+
+impl RpD3D9VertexShaderDescriptor {
+    #[inline(always)]
+    pub fn light_counts(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn spot_lights_tex_coords(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn vertex_flags(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn fog_mode_effect(self) -> Field<u8> {
+        self.field(0x3)
+    }
+}
+
+sa_core::view!(pub struct RpD3D9VertexShaderDispatchDescriptor, size 0x8);
+
+impl RpD3D9VertexShaderDispatchDescriptor {
+    #[inline(always)]
+    pub fn material_color(self) -> Field<u8> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn fog(self) -> Field<u8> {
+        self.field(0x1)
+    }
+
+    #[inline(always)]
+    pub fn effect(self) -> Field<u8> {
+        self.field(0x2)
+    }
+
+    #[inline(always)]
+    pub fn morphing_coef(self) -> Field<u8> {
+        self.field(0x3)
+    }
+
+    #[inline(always)]
+    pub fn bone_matrices(self) -> Field<u8> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct MatFXData, size 0x34);
+
+impl MatFXData {
+    #[inline(always)]
+    pub fn effects(self) -> Array<MatFXEffectSlot, 2> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn flags(self) -> Field<u32> {
+        self.field(0x30)
+    }
+}
+
+sa_core::view!(pub struct MatFXEffectSlot, size 0x18);
+
+impl MatFXEffectSlot {
+    #[inline(always)]
+    pub fn kind(self) -> Field<u32> {
+        self.field(0x14)
+    }
+}
+
+sa_core::view!(pub struct MatFXBumpMapData, size 0x14);
+
+impl MatFXBumpMapData {
+    #[inline(always)]
+    pub fn frame(self) -> Field<Option<RwFrame>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn bumped_texture(self) -> Field<Option<RwTexture>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn texture(self) -> Field<Option<RwTexture>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn coef(self) -> Field<f32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn inv_bump_width(self) -> Field<f32> {
+        self.field(0x10)
+    }
+}
+
+sa_core::view!(pub struct MatFXEnvMapData, size 0x10);
+
+impl MatFXEnvMapData {
+    #[inline(always)]
+    pub fn frame(self) -> Field<Option<RwFrame>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn texture(self) -> Field<Option<RwTexture>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn coef(self) -> Field<f32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn fb_alpha(self) -> Field<i32> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct MatFXDualData, size 0xc);
+
+impl MatFXDualData {
+    #[inline(always)]
+    pub fn texture(self) -> Field<Option<RwTexture>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn src_blend(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn dst_blend(self) -> Field<u32> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct MatFXUVTransformData, size 0x8);
+
+impl MatFXUVTransformData {
+    #[inline(always)]
+    pub fn base_transform(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn dual_transform(self) -> Field<GPtr<u8>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RxNodeDefinition, size 0x40);
+
+impl RxNodeDefinition {
+    #[inline(always)]
+    pub fn name(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+}
+
+sa_core::view!(pub struct RxHeap, size 0x1c);
+
+impl RxHeap {
+    #[inline(always)]
+    pub fn super_block_size(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn head(self) -> Field<Option<RxHeapSuperBlockDescriptor>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn head_block(self) -> Field<Option<RxHeapBlockHeader>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn free_blocks(self) -> Field<Option<RxHeapFreeBlock>> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn entries_alloced(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn entries_used(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn dirty(self) -> Field<i32> {
+        self.field(0x18)
+    }
+}
+
+sa_core::view!(pub struct RxHeapSuperBlockDescriptor, size 0xc);
+
+impl RxHeapSuperBlockDescriptor {
+    #[inline(always)]
+    pub fn start(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<RxHeapSuperBlockDescriptor>> {
+        self.field(0x8)
+    }
+}
+
+sa_core::view!(pub struct RxHeapBlockHeader, size 0x20);
+
+impl RxHeapBlockHeader {
+    #[inline(always)]
+    pub fn prev(self) -> Field<Option<RxHeapBlockHeader>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn next(self) -> Field<Option<RxHeapBlockHeader>> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn free_entry(self) -> Field<Option<RxHeapFreeBlock>> {
+        self.field(0xc)
+    }
+}
+
+sa_core::view!(pub struct RxHeapFreeBlock, size 0x8);
+
+impl RxHeapFreeBlock {
+    #[inline(always)]
+    pub fn size(self) -> Field<u32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn header(self) -> Field<Option<RxHeapBlockHeader>> {
+        self.field(0x4)
     }
 }

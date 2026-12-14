@@ -4,18 +4,17 @@
 //! purge and constant count, `RwCameraShowRaster` and two node-definition getters (see
 //! docs/arch/rw-port.md, PORT-RW-4). Ported from the 1.0 US bytes.
 
-use sa_core::view::View;
+use sa_core::view::{Field, View};
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
 use crate::common::{g, p8, rd, rw_globals, rw_memory_alloc, rw_memory_free, wr};
+use crate::engine::pipe_globals;
 
 const DYN_GEOMETRY: usize = 0xC92520;
 const DYN_GEOMETRY_FL: usize = 0xC92524;
 const SAVED_RESTORE_CB: usize = 0xC9251C;
-/// World plugin module offset in RwGlobals (+0x54 default atomic pipeline, +0x58 sector pipeline).
-const WORLD_MODULE_OFFSET: usize = 0xC9BC60;
 /// Vertex-declaration element type sizes (u32 per D3DDECLTYPE).
 const DECL_TYPE_SIZES: u32 = 0x874EF8;
 const GEOMETRY_USAGE_OFFSET: usize = 0xC926E8;
@@ -57,8 +56,9 @@ use sa_core::field::gr32 as gu;
 
 use sa_core::field::gw32 as su;
 
-fn world_module() -> GPtr<u8> {
-    rw_globals().ptr().byte_add(gu(WORLD_MODULE_OFFSET) as i32 as isize)
+/// The pipe module's platform world-sector pipeline.
+fn sector_pipeline() -> Field<u32> {
+    pipe_globals().platform_world_sector_pipeline().bits()
 }
 
 /// `_rpD3D9AddDynamicGeometry` (0x74E970): adds a `{geometry, next}` node (freelist created on first use,
@@ -144,7 +144,7 @@ fn one_node_pipeline(node: fn() -> GPtr<u8>) -> Option<GPtr<u8>> {
 pub fn create_world_sector_pipe() -> u32 {
     match one_node_pipeline(node_def_world_sector) {
         Some(p) => {
-            wr::<u32>(world_module(), 0x58, p.addr() as u32);
+            sector_pipeline().write(p.addr() as u32);
             set_default_sector_pipeline(p);
             1
         }
@@ -156,10 +156,10 @@ pub fn create_world_sector_pipe() -> u32 {
 #[hook(addr = 0x74EB40, conv = cdecl, name = "_rpDestroyD3D9WorldSectorPipe", expect = "6A 00 E8 29 F7 00 00")]
 pub fn destroy_world_sector_pipe() {
     set_default_sector_pipeline(GPtr::NULL);
-    let p = rd::<u32>(world_module(), 0x58);
+    let p = sector_pipeline().read();
     if p != 0 {
         rx_pipeline_destroy(p8(p));
-        wr::<u32>(world_module(), 0x58, 0);
+        sector_pipeline().write(0);
     }
 }
 
@@ -171,7 +171,7 @@ pub fn create_atomic_pipe() -> u32 {
     let Some(p) = one_node_pipeline(node_def_atomic) else {
         return 0;
     };
-    wr::<u32>(world_module(), 0x54, p.addr() as u32);
+    pipe_globals().platform_atomic_pipeline().bits().write(p.addr() as u32);
     set_default_atomic_pipeline(p);
     if lights_open() == 0 {
         rx_pipeline_destroy(p);

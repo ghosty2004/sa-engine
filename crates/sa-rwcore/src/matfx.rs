@@ -16,11 +16,16 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
-use sa_core::view::Field;
+use sa_core::view::{Array, Field, View};
+use sa_core::views::{RpAtomic, RpMaterial, RwMatrix, RwTexture};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, p8, plugin_data, rd, rw_memory_alloc, wr, x};
+use crate::common::{f32_of, p8, plugin_data, rw_memory_alloc, wr, x};
+use crate::views::{
+    D3dCaps9, D3dMatrix, MatFXBumpMapData, MatFXData, MatFXDualData, MatFXEffectSlot, MatFXEnvMapData,
+    MatFXUVTransformData, RpWorldSector, RxD3D9InstanceData, RxD3D9ResEntryHeader, RxNodeDefinition, RxPipeline,
+};
 
 sa_core::globals! {
     list MATFX_GLOBALS;
@@ -39,6 +44,32 @@ sa_core::globals! {
     /// Freelist entries per block, blocks preallocated
     static FL_PER_BLOCK @ 0x8E29B8: u32 = 0x80;
     static FL_PREALLOC @ 0x8E29BC: u32 = 1;
+    /// The MatFX atomic pipeline
+    static ATOMIC_PIPE @ 0xC9AB8C: u32 = 0;
+    /// The MatFX world-sector pipeline
+    static SECTOR_PIPE @ 0xC9AB90: u32 = 0;
+    /// The six pixel shaders
+    static PIXEL_SHADERS @ 0xC9AB94: [u32; 6] = [0; 6];
+    /// Caps: at least two simultaneous textures
+    static CAPS_TWO_TEXTURES @ 0xC9ABAC: u32 = 0;
+    /// Caps: `D3DTEXOPCAPS_MULTIPLYADD`
+    static CAPS_MULTIPLY_ADD @ 0xC9ABB0: u32 = 0;
+    /// Caps: `D3DTEXOPCAPS_MODULATE2X`
+    static CAPS_MODULATE_2X @ 0xC9ABB4: u32 = 0;
+    /// Caps-derived flags that are only cleared here, when fewer than two blend stages exist
+    static CLEARED_CAPS_FLAG @ 0xC9ABB8: u32 = 0;
+    static CLEARED_DEFAULT_ON_FLAGS @ 0x8E29C0: [u32; 2] = [1, 1];
+    /// Caps: the texture blend stages
+    static CAPS_BLEND_STAGES @ 0xC9ABBC: u32 = 0;
+    /// Pixel shaders usable
+    static PS_AVAILABLE @ 0xC9ABC0: u32 = 0;
+    /// The atomic pipeline's saved default instance callback
+    static ATOMIC_INSTANCE_CB @ 0xC9ABC4: u32 = 0;
+    /// The world-sector pipeline's saved default instance callback
+    static SECTOR_INSTANCE_CB @ 0xC9ABC8: u32 = 0;
+    /// The texture-stage transform the default MatFX render (0x812AC0) hands to `RwD3D9SetTransform` (only _11 _12
+    /// _21 _22 _31 _32 are written)
+    static UV_TRANSFORM @ 0x8E29C8: [u32; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x3F80_0000, 0, 0, 0, 0, 0];
 }
 
 /// A material's `MatFXData*` slot.
@@ -55,23 +86,8 @@ pub(crate) fn atomic_effects(atomic: GPtr<u8>) -> Field<u32> {
 pub(crate) fn sector_effects(sector: GPtr<u8>) -> Field<u32> {
     Field::at(plugin_data(sector, &MATFX_SECTOR_OFFSET))
 }
-/// Pipelines.
-const ATOMIC_PIPE: usize = 0xC9AB8C;
-const SECTOR_PIPE: usize = 0xC9AB90;
-/// Saved default instance callbacks.
-const ATOMIC_INSTANCE_CB: usize = 0xC9ABC4;
-const SECTOR_INSTANCE_CB: usize = 0xC9ABC8;
-/// Pixel shaders usable.
-const PS_AVAILABLE: usize = 0xC9ABC0;
-/// The six pixel shader slots and their bytecode.
-const PS_SLOTS: [(usize, u32); 6] = [
-    (0xC9AB94, 0x8852F0),
-    (0xC9AB98, 0x885350),
-    (0xC9AB9C, 0x8853A0),
-    (0xC9ABA0, 0x8853E0),
-    (0xC9ABA4, 0x885468),
-    (0xC9ABA8, 0x885518),
-];
+/// The six pixel shaders' bytecode (.rdata).
+const PS_CODE: [u32; 6] = [0x8852F0, 0x885350, 0x8853A0, 0x8853E0, 0x885468, 0x885518];
 /// rwID_MATERIALEFFECTSPLUGIN
 const MATFX_ID: u32 = 0x120;
 /// 1.0f (0x858624).
@@ -144,20 +160,47 @@ fn ext_of(m: GPtr<u8>) -> GPtr<u8> {
     p8(material_data(m).read())
 }
 
-/// The inlined effect search: slot 0, then slot 1, whose type (+0x14) is `ty`; NULL when absent.
+/// Effect slot `k` of the data at `d`.
+fn slot(d: GPtr<u8>, k: usize) -> MatFXEffectSlot {
+    MatFXData::from(d).effects().at(k)
+}
+
+/// The inlined effect search: slot 0, then slot 1, whose type is `ty`; NULL when absent.
 fn find(m: GPtr<u8>, ty: u32) -> GPtr<u8> {
     let d = ext_of(m);
-    for k in 0..2isize {
-        if rd::<u32>(d, k * 0x18 + 0x14) == ty {
-            return d.byte_add(k * 0x18);
+    for k in 0..2 {
+        if slot(d, k).kind().read() == ty {
+            return slot(d, k).ptr();
         }
     }
     GPtr::NULL
 }
 
-/// `refCount++` of a texture (+0x54).
+fn bump_of(slot: GPtr<u8>) -> MatFXBumpMapData {
+    MatFXBumpMapData::from(slot)
+}
+
+fn env_of(slot: GPtr<u8>) -> MatFXEnvMapData {
+    MatFXEnvMapData::from(slot)
+}
+
+fn dual_of(slot: GPtr<u8>) -> MatFXDualData {
+    MatFXDualData::from(slot)
+}
+
+fn uv_of(slot: GPtr<u8>) -> MatFXUVTransformData {
+    MatFXUVTransformData::from(slot)
+}
+
+/// `refCount++` of a texture.
 fn add_ref(t: GPtr<u8>) {
-    wr::<u32>(t, 0x54, rd::<u32>(t, 0x54).wrapping_add(1));
+    let count = RwTexture::from(t).ref_count();
+    count.write(count.read().wrapping_add(1));
+}
+
+/// A raster's width.
+fn raster_width(t: GPtr<u8>) -> i32 {
+    RwTexture::from(t).raster().get().width().read()
 }
 
 /// `RpMatFXMaterialDataSetFreeListCreateParams(blockSize, numBlocksToPrealloc)` (0x810700). EAX =
@@ -205,24 +248,24 @@ pub fn rp_matfx_plugin_attach() -> u32 {
 /// then the 0x34 bytes are zeroed. Returns data.
 #[hook(addr = 0x810CA0, conv = cdecl, name = "_rpMatFXMaterialDataDestroyEffects", expect = "53 55 8B 6C 24 0C")]
 pub fn rp_matfx_material_data_destroy_effects(d: GPtr<u8>) -> GPtr<u8> {
-    for k in 0..2isize {
-        let s = d.byte_add(k * 0x18);
-        let destroy = |o: isize| {
-            let t = rd::<u32>(s, o);
+    for k in 0..2 {
+        let s = slot(d, k).ptr();
+        let destroy = |texture: Field<Option<RwTexture>>| {
+            let t = texture.bits().read();
             if t != 0 {
                 rw_texture_destroy(p8(t));
             }
         };
-        match rd::<u32>(s, 0x14) {
+        match slot(d, k).kind().read() {
             1 => {
-                destroy(4);
-                destroy(8);
+                destroy(bump_of(s).bumped_texture());
+                destroy(bump_of(s).texture());
             }
-            2 => destroy(4),
-            4 => destroy(0),
+            2 => destroy(env_of(s).texture()),
+            4 => destroy(dual_of(s).texture()),
             5 => {
-                wr::<u32>(s, 0, 0);
-                wr::<u32>(s, 4, 0);
+                uv_of(s).base_transform().write(GPtr::NULL);
+                uv_of(s).dual_transform().write(GPtr::NULL);
             }
             _ => {}
         }
@@ -246,15 +289,21 @@ pub fn rp_matfx_material_get_const_effect(m: GPtr<u8>, ty: u32) -> GPtr<u8> {
     find(m, ty)
 }
 
-/// Replaces the texture at `slot + off` by `t` (ref added; the old one destroyed).
-fn set_texture_ref(slot: GPtr<u8>, off: isize, t: GPtr<u8>) {
+/// Replaces the texture in `field` by `t` (ref added; the old one destroyed).
+fn set_texture_ref(field: Field<Option<RwTexture>>, t: GPtr<u8>) {
     add_ref(t);
-    let old = rd::<u32>(slot, off);
+    replace_texture(field, t);
+}
+
+/// Destroys the texture in `field` (cleared) and stores `t`.
+fn replace_texture(field: Field<Option<RwTexture>>, t: GPtr<u8>) {
+    let field = field.bits();
+    let old = field.read();
     if old != 0 {
         rw_texture_destroy(p8(old));
-        wr::<u32>(slot, off, 0);
+        field.write(0);
     }
-    wr::<u32>(slot, off, t.addr() as u32);
+    field.write(t.addr() as u32);
 }
 
 /// `cb_MATERIALEFFECTSPLUGIN_RpMaterial_Copy(dst, src, offset, size)` (0x810D20): NULL without source
@@ -283,63 +332,62 @@ pub fn rp_matfx_material_copy(dst: GPtr<u8>, src: GPtr<u8>, _offset: u32, _size:
         }
         material_data(dst).write(d.addr() as u32);
     }
-    rp_matfx_material_set_effects_call(dst, rd::<u32>(sd, 0x30));
+    rp_matfx_material_set_effects_call(dst, MatFXData::from(sd).flags().read());
     let dd = ext_of(dst);
-    for k in 0..2isize {
-        let ss = sd.byte_add(k * 0x18);
-        let ds = dd.byte_add(k * 0x18);
-        match rd::<u32>(ss, 0x14) {
+    for k in 0..2 {
+        let ss = slot(sd, k).ptr();
+        let ds = slot(dd, k).ptr();
+        match slot(sd, k).kind().read() {
             1 => {
-                let frame = rd::<u32>(get_const_effect(src, 1), 0);
-                let coef = f32_of(x(rd::<f32>(get_const_effect(src, 1), 0xC)).fchs());
-                wr::<u32>(find_effect_call(dst, 1), 0, frame);
-                wr::<f32>(find_effect_call(dst, 1), 0xC, f32_of(x(coef).fchs()));
-                for off in [4, 8] {
-                    let t = rd::<u32>(ss, off);
-                    wr::<u32>(ds, off, t);
+                let frame = bump_of(get_const_effect(src, 1)).frame().bits().read();
+                let coef = f32_of(x(bump_of(get_const_effect(src, 1)).coef().read()).fchs());
+                bump_of(find_effect_call(dst, 1)).frame().bits().write(frame);
+                bump_of(find_effect_call(dst, 1)).coef().write(f32_of(x(coef).fchs()));
+                let (s, d) = (bump_of(ss), bump_of(ds));
+                for (from, to) in [(s.bumped_texture(), d.bumped_texture()), (s.texture(), d.texture())] {
+                    to.bits().write(from.bits().read());
                 }
-                for off in [4, 8] {
-                    let t = rd::<u32>(ds, off);
+                for texture in [d.bumped_texture(), d.texture()] {
+                    let t = texture.bits().read();
                     if t != 0 {
                         add_ref(p8(t));
                     }
                 }
             }
             2 => {
-                let tex = p8(rd::<u32>(get_const_effect(src, 2), 4));
-                let frame = rd::<u32>(get_const_effect(src, 2), 0);
-                let coef = rd::<f32>(get_const_effect(src, 2), 8);
-                let fb_alpha = rd::<u32>(get_const_effect(src, 2), 0xC);
+                let tex = p8(env_of(get_const_effect(src, 2)).texture().bits().read());
+                let frame = env_of(get_const_effect(src, 2)).frame().bits().read();
+                let coef = env_of(get_const_effect(src, 2)).coef().read();
+                let fb_alpha = env_of(get_const_effect(src, 2)).fb_alpha().read();
                 if !tex.is_null() {
-                    set_texture_ref(find_effect_call(dst, 2), 4, tex);
+                    set_texture_ref(env_of(find_effect_call(dst, 2)).texture(), tex);
                 }
-                wr::<u32>(find(dst, 2), 0, frame);
-                wr::<u32>(find(dst, 2), 0xC, fb_alpha);
-                wr::<f32>(find(dst, 2), 8, coef);
+                env_of(find(dst, 2)).frame().bits().write(frame);
+                env_of(find(dst, 2)).fb_alpha().write(fb_alpha);
+                env_of(find(dst, 2)).coef().write(coef);
             }
             4 => {
-                let s = find(src, 4);
-                let tex = p8(rd::<u32>(s, 0));
-                let s = find(src, 4);
-                let (src_blend, dst_blend) = (rd::<u32>(s, 4), rd::<u32>(s, 8));
+                let tex = p8(dual_of(find(src, 4)).texture().bits().read());
+                let s = dual_of(find(src, 4));
+                let (src_blend, dst_blend) = (s.src_blend().read(), s.dst_blend().read());
                 if !tex.is_null() {
                     let d = find_effect_call(dst, 4);
-                    set_texture_ref(d, 0, tex);
+                    set_texture_ref(dual_of(d).texture(), tex);
                     matfx_setup_dual_state(d, 2);
                     matfx_setup_dual_state(d, 1);
                 }
                 let d = find_effect_call(dst, 4);
-                wr::<u32>(d, 4, src_blend);
-                wr::<u32>(d, 8, dst_blend);
+                dual_of(d).src_blend().write(src_blend);
+                dual_of(d).dst_blend().write(dst_blend);
                 matfx_setup_dual_state(d, 0xA);
                 matfx_setup_dual_state(d, 0xB);
             }
             5 => {
-                let s = get_const_effect(src, 5);
-                let (m0, m1) = (rd::<u32>(s, 0), rd::<u32>(s, 4));
-                let d = find(dst, 5);
-                wr::<u32>(d, 0, m0);
-                wr::<u32>(d, 4, m1);
+                let s = uv_of(get_const_effect(src, 5));
+                let (m0, m1) = (s.base_transform().read(), s.dual_transform().read());
+                let d = uv_of(find(dst, 5));
+                d.base_transform().write(m0);
+                d.dual_transform().write(m1);
             }
             _ => {}
         }
@@ -390,8 +438,8 @@ pub fn rp_matfx_world_sector_query_effects(s: GPtr<u8>) -> u32 {
 /// state setup for render states 0xA and 0xB.
 fn dual_defaults(m: GPtr<u8>) {
     let s = find(m, 4);
-    wr::<u32>(s, 8, 6);
-    wr::<u32>(s, 4, 5);
+    dual_of(s).dst_blend().write(6);
+    dual_of(s).src_blend().write(5);
     matfx_setup_dual_state(s, 0xA);
     matfx_setup_dual_state(s, 0xB);
 }
@@ -416,27 +464,28 @@ pub fn rp_matfx_material_set_effects(m: GPtr<u8>, flags: u32) -> GPtr<u8> {
     if flags == 0 {
         destroy_effects_call(d);
     } else {
-        let old = rd::<u32>(d, 0x30);
+        let old = MatFXData::from(d).flags().read();
         if old != 0 && old != flags {
             destroy_effects_call(d);
         }
     }
-    wr::<u32>(d, 0x30, flags);
+    MatFXData::from(d).flags().write(flags);
+    let (first, second) = (slot(d, 0).kind(), slot(d, 1).kind());
     match flags {
-        1 => wr::<u32>(d, 0x14, 1),
-        2 => wr::<u32>(d, 0x14, 2),
+        1 => first.write(1),
+        2 => first.write(2),
         3 => {
-            wr::<u32>(d, 0x14, 1);
-            wr::<u32>(d, 0x2C, 2);
+            first.write(1);
+            second.write(2);
         }
         4 => {
-            wr::<u32>(d, 0x14, 4);
+            first.write(4);
             dual_defaults(m);
         }
-        5 => wr::<u32>(d, 0x14, 5),
+        5 => first.write(5),
         6 => {
-            wr::<u32>(d, 0x14, 5);
-            wr::<u32>(d, 0x2C, 4);
+            first.write(5);
+            second.write(4);
             dual_defaults(m);
         }
         _ => {}
@@ -452,11 +501,11 @@ pub fn rp_matfx_material_setup_bump_map(m: GPtr<u8>, t: GPtr<u8>, frame: u32, co
     if set_bump_map_texture_call(m, t).is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(find(m, 1), 0, frame);
+    bump_of(find(m, 1)).frame().bits().write(frame);
     if m.is_null() {
         return GPtr::NULL;
     }
-    wr::<f32>(find(m, 1), 0xC, f32_of(x(coef).fchs()));
+    bump_of(find(m, 1)).coef().write(f32_of(x(coef).fchs()));
     m
 }
 
@@ -465,20 +514,13 @@ pub fn rp_matfx_material_setup_bump_map(m: GPtr<u8>, t: GPtr<u8>, frame: u32, co
 /// material.
 #[hook(addr = 0x811ED0, conv = cdecl, name = "RpMatFXMaterialSetupEnvMap", expect = "51 A1 74 AB C9 00")]
 pub fn rp_matfx_material_setup_env_map(m: GPtr<u8>, t: GPtr<u8>, frame: u32, fb_alpha: u32, coef: u32) -> GPtr<u8> {
-    let s = find(m, 2);
-    add_ref(t);
-    let old = rd::<u32>(s, 4);
-    if old != 0 {
-        rw_texture_destroy(p8(old));
-        wr::<u32>(s, 4, 0);
-    }
-    wr::<u32>(s, 4, t.addr() as u32);
+    set_texture_ref(env_of(find(m, 2)).texture(), t);
     if m.is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(find(m, 2), 0, frame);
-    wr::<u32>(find(m, 2), 0xC, fb_alpha);
-    wr::<u32>(find(m, 2), 8, coef);
+    env_of(find(m, 2)).frame().bits().write(frame);
+    env_of(find(m, 2)).fb_alpha().write(fb_alpha as i32);
+    env_of(find(m, 2)).coef().bits().write(coef);
     m
 }
 
@@ -487,21 +529,15 @@ pub fn rp_matfx_material_setup_env_map(m: GPtr<u8>, t: GPtr<u8>, frame: u32, fb_
 #[hook(addr = 0x812040, conv = cdecl, name = "RpMatFXMaterialSetupDualTexture", expect = "51 A1 74 AB C9 00")]
 pub fn rp_matfx_material_setup_dual_texture(m: GPtr<u8>, t: GPtr<u8>, src: u32, dst: u32) -> GPtr<u8> {
     let s = find(m, 4);
-    add_ref(t);
-    let old = rd::<u32>(s, 0);
-    if old != 0 {
-        rw_texture_destroy(p8(old));
-        wr::<u32>(s, 0, 0);
-    }
-    wr::<u32>(s, 0, t.addr() as u32);
+    set_texture_ref(dual_of(s).texture(), t);
     matfx_setup_dual_state(s, 2);
     matfx_setup_dual_state(s, 1);
     if m.is_null() {
         return GPtr::NULL;
     }
     let s = find(m, 4);
-    wr::<u32>(s, 4, src);
-    wr::<u32>(s, 8, dst);
+    dual_of(s).src_blend().write(src);
+    dual_of(s).dst_blend().write(dst);
     matfx_setup_dual_state(s, 0xA);
     matfx_setup_dual_state(s, 0xB);
     m
@@ -514,7 +550,7 @@ pub fn rp_matfx_material_get_effects(m: GPtr<u8>) -> u32 {
     if d.is_null() {
         0
     } else {
-        rd::<u32>(d, 0x30)
+        MatFXData::from(d).flags().read()
     }
 }
 
@@ -526,42 +562,45 @@ pub fn rp_matfx_material_get_effects(m: GPtr<u8>) -> u32 {
 /// the dictionary. Without a texture the material texture is used. +0x10 = 1 / (float)raster width.
 #[hook(addr = 0x812160, conv = cdecl, name = "RpMatFXMaterialSetBumpMapTexture", expect = "83 EC 28 A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_bump_map_texture(m: GPtr<u8>, t: GPtr<u8>) -> GPtr<u8> {
-    let s = find(m, 1);
-    let old = rd::<u32>(s, 8);
+    let s = bump_of(find(m, 1));
+    let bump = s.texture().bits();
+    let old = bump.read();
     if old != 0 {
         rw_texture_destroy(p8(old));
-        wr::<u32>(s, 8, 0);
+        bump.write(0);
     }
-    let old = rd::<u32>(s, 4);
+    let bumped = s.bumped_texture().bits();
+    let old = bumped.read();
     if old != 0 {
         rw_texture_destroy(p8(old));
-        wr::<u32>(s, 4, 0);
-        wr::<u32>(s, 0x10, 0);
+        bumped.write(0);
+        s.inv_bump_width().bits().write(0);
     }
     let tex = if t.is_null() {
-        p8(rd::<u32>(m, 0))
+        p8(RpMaterial::from(m).texture().bits().read())
     } else {
-        wr::<u32>(s, 8, t.addr() as u32);
+        bump.write(t.addr() as u32);
         add_ref(t);
-        let tw0 = rd::<u32>(p8(rd::<u32>(t, 0)), 0xC) == 0;
-        let base = p8(rd::<u32>(m, 0));
+        let tw0 = raster_width(t) == 0;
+        let base = p8(RpMaterial::from(m).texture().bits().read());
         if tw0 {
             return m;
         }
-        if !base.is_null() && rd::<u32>(p8(rd::<u32>(base, 0)), 0xC) == 0 {
+        if !base.is_null() && raster_width(base) == 0 {
             return m;
         }
         let mut name = [0u8; 32];
         let np: GPtr<u8> = GPtr::from_raw(name.as_mut_ptr());
-        let mut ptrs = [if base.is_null() { t.byte_add(0x10) } else { base.byte_add(0x10) }, t.byte_add(0x10)];
+        let name_of = |t: GPtr<u8>| RwTexture::from(t).name().ptr().cast::<u8>();
+        let mut ptrs = [if base.is_null() { name_of(t) } else { name_of(base) }, name_of(t)];
         let mut n = 0i32;
         let mut out = 0isize;
         loop {
-            if rd::<u8>(ptrs[0], 0) == 0 && rd::<u8>(ptrs[1], 0) == 0 {
+            if Field::<u8>::at(ptrs[0]).read() == 0 && Field::<u8>::at(ptrs[1]).read() == 0 {
                 break;
             }
             for p in ptrs.iter_mut() {
-                let c = rd::<u8>(*p, 0);
+                let c = Field::<u8>::at(*p).read();
                 if c != 0 {
                     wr::<u8>(np, out, c);
                     out += 1;
@@ -575,17 +614,17 @@ pub fn rp_matfx_material_set_bump_map_texture(m: GPtr<u8>, t: GPtr<u8>) -> GPtr<
         }
         wr::<u8>(np, out, 0);
         let dict = rw_tex_dictionary_get_current();
-        wr::<u32>(s, 4, 0);
+        bumped.write(0);
         if !dict.is_null() {
             let f = rw_tex_dictionary_find_named_texture(dict, np);
-            wr::<u32>(s, 4, f.addr() as u32);
+            bumped.write(f.addr() as u32);
         }
-        let found = rd::<u32>(s, 4);
+        let found = bumped.read();
         if found != 0 {
             add_ref(p8(found));
         } else {
             let b = matfx_create_bumped_texture(base, t);
-            wr::<u32>(s, 4, b.addr() as u32);
+            bumped.write(b.addr() as u32);
             if b.is_null() {
                 return GPtr::NULL;
             }
@@ -593,108 +632,101 @@ pub fn rp_matfx_material_set_bump_map_texture(m: GPtr<u8>, t: GPtr<u8>) -> GPtr<
                 rw_tex_dictionary_add_texture(dict, b);
             }
         }
-        p8(rd::<u32>(s, 4))
+        p8(bumped.read())
     };
-    let w = rd::<i32>(p8(rd::<u32>(tex, 0)), 0xC);
-    wr::<f32>(s, 0x10, f32_of(X87::from_i32(w).fdivr_m(ONE)));
+    let w = raster_width(tex);
+    s.inv_bump_width().write(f32_of(X87::from_i32(w).fdivr_m(ONE)));
     m
 }
 
 /// `RpMatFXMaterialSetBumpMapFrame(material, frame)` (0x812320). EAX = material.
 #[hook(addr = 0x812320, conv = cdecl, name = "RpMatFXMaterialSetBumpMapFrame", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_set_bump_map_frame(m: GPtr<u8>, frame: u32) -> GPtr<u8> {
-    wr::<u32>(find(m, 1), 0, frame);
+    bump_of(find(m, 1)).frame().bits().write(frame);
     m
 }
 
 /// `RpMatFXMaterialSetBumpMapCoefficient(material, coef)` (0x812380): stores -coef (x87). EAX = material.
 #[hook(addr = 0x812380, conv = cdecl, name = "RpMatFXMaterialSetBumpMapCoefficient", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_set_bump_map_coefficient(m: GPtr<u8>, coef: f32) -> GPtr<u8> {
-    wr::<f32>(find(m, 1), 0xC, f32_of(x(coef).fchs()));
+    bump_of(find(m, 1)).coef().write(f32_of(x(coef).fchs()));
     m
 }
 
 /// `RpMatFXMaterialGetBumpMapBumpedTexture(material)` (0x8123E0): slot +4.
 #[hook(addr = 0x8123E0, conv = cdecl, name = "RpMatFXMaterialGetBumpMapBumpedTexture", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_bump_map_bumped_texture(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 1), 4)
+    bump_of(find(m, 1)).bumped_texture().bits().read()
 }
 
 /// `RpMatFXMaterialGetBumpMapTexture(material)` (0x812430): slot +8.
 #[hook(addr = 0x812430, conv = cdecl, name = "RpMatFXMaterialGetBumpMapTexture", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_bump_map_texture(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 1), 8)
+    bump_of(find(m, 1)).texture().bits().read()
 }
 
 /// `RpMatFXMaterialGetBumpMapFrame(material)` (0x812480): slot +0.
 #[hook(addr = 0x812480, conv = cdecl, name = "RpMatFXMaterialGetBumpMapFrame", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_bump_map_frame(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 1), 0)
+    bump_of(find(m, 1)).frame().bits().read()
 }
 
 /// `RpMatFXMaterialGetBumpMapCoefficient(material)` (0x8124D0): -slot+0xC in ST0.
 #[hook(addr = 0x8124D0, conv = cdecl, name = "RpMatFXMaterialGetBumpMapCoefficient", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_bump_map_coefficient(m: GPtr<u8>) -> X87 {
-    x(rd::<f32>(find(m, 1), 0xC)).fchs()
+    x(bump_of(find(m, 1)).coef().read()).fchs()
 }
 
 /// `RpMatFXMaterialSetEnvMapTexture(material, texture)` (0x812530): ref added, old destroyed, stored.
 #[hook(addr = 0x812530, conv = cdecl, name = "RpMatFXMaterialSetEnvMapTexture", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_env_map_texture(m: GPtr<u8>, t: GPtr<u8>) -> GPtr<u8> {
-    let s = find(m, 2);
-    add_ref(t);
-    let old = rd::<u32>(s, 4);
-    if old != 0 {
-        rw_texture_destroy(p8(old));
-        wr::<u32>(s, 4, 0);
-    }
-    wr::<u32>(s, 4, t.addr() as u32);
+    set_texture_ref(env_of(find(m, 2)).texture(), t);
     m
 }
 
 /// `RpMatFXMaterialSetEnvMapFrame(material, frame)` (0x8125B0).
 #[hook(addr = 0x8125B0, conv = cdecl, name = "RpMatFXMaterialSetEnvMapFrame", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_env_map_frame(m: GPtr<u8>, frame: u32) -> GPtr<u8> {
-    wr::<u32>(find(m, 2), 0, frame);
+    env_of(find(m, 2)).frame().bits().write(frame);
     m
 }
 
 /// `RpMatFXMaterialSetEnvMapFrameBufferAlpha(material, useFBAlpha)` (0x812610).
 #[hook(addr = 0x812610, conv = cdecl, name = "RpMatFXMaterialSetEnvMapFrameBufferAlpha", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_env_map_frame_buffer_alpha(m: GPtr<u8>, a: u32) -> GPtr<u8> {
-    wr::<u32>(find(m, 2), 0xC, a);
+    env_of(find(m, 2)).fb_alpha().write(a as i32);
     m
 }
 
 /// `RpMatFXMaterialSetEnvMapCoefficient(material, coef)` (0x812680): raw dword store.
 #[hook(addr = 0x812680, conv = cdecl, name = "RpMatFXMaterialSetEnvMapCoefficient", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_env_map_coefficient(m: GPtr<u8>, coef: u32) -> GPtr<u8> {
-    wr::<u32>(find(m, 2), 8, coef);
+    env_of(find(m, 2)).coef().bits().write(coef);
     m
 }
 
 /// `RpMatFXMaterialGetEnvMapTexture(material)` (0x8126F0): slot +4.
 #[hook(addr = 0x8126F0, conv = cdecl, name = "RpMatFXMaterialGetEnvMapTexture", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_env_map_texture(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 2), 4)
+    env_of(find(m, 2)).texture().bits().read()
 }
 
 /// `RpMatFXMaterialGetEnvMapFrame(material)` (0x812740): slot +0.
 #[hook(addr = 0x812740, conv = cdecl, name = "RpMatFXMaterialGetEnvMapFrame", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_env_map_frame(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 2), 0)
+    env_of(find(m, 2)).frame().bits().read()
 }
 
 /// `RpMatFXMaterialGetEnvMapFrameBufferAlpha(material)` (0x812790): slot +0xC.
 #[hook(addr = 0x812790, conv = cdecl, name = "RpMatFXMaterialGetEnvMapFrameBufferAlpha", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_env_map_frame_buffer_alpha(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 2), 0xC)
+    env_of(find(m, 2)).fb_alpha().read() as u32
 }
 
 /// `RpMatFXMaterialGetEnvMapCoefficient(material)` (0x8127E0): slot +8 in ST0.
 #[hook(addr = 0x8127E0, conv = cdecl, name = "RpMatFXMaterialGetEnvMapCoefficient", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_env_map_coefficient(m: GPtr<u8>) -> X87 {
-    x(rd::<f32>(find(m, 2), 8))
+    x(env_of(find(m, 2)).coef().read())
 }
 
 /// `RpMatFXMaterialSetDualTexture(material, texture)` (0x812830): ref added, old destroyed, stored,
@@ -702,13 +734,7 @@ pub fn rp_matfx_material_get_env_map_coefficient(m: GPtr<u8>) -> X87 {
 #[hook(addr = 0x812830, conv = cdecl, name = "RpMatFXMaterialSetDualTexture", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_dual_texture(m: GPtr<u8>, t: GPtr<u8>) -> GPtr<u8> {
     let s = find(m, 4);
-    add_ref(t);
-    let old = rd::<u32>(s, 0);
-    if old != 0 {
-        rw_texture_destroy(p8(old));
-        wr::<u32>(s, 0, 0);
-    }
-    wr::<u32>(s, 0, t.addr() as u32);
+    set_texture_ref(dual_of(s).texture(), t);
     matfx_setup_dual_state(s, 2);
     matfx_setup_dual_state(s, 1);
     m
@@ -718,8 +744,8 @@ pub fn rp_matfx_material_set_dual_texture(m: GPtr<u8>, t: GPtr<u8>) -> GPtr<u8> 
 #[hook(addr = 0x8128C0, conv = cdecl, name = "RpMatFXMaterialSetDualBlendModes", expect = "A1 74 AB C9 00")]
 pub fn rp_matfx_material_set_dual_blend_modes(m: GPtr<u8>, src: u32, dst: u32) -> GPtr<u8> {
     let s = find(m, 4);
-    wr::<u32>(s, 4, src);
-    wr::<u32>(s, 8, dst);
+    dual_of(s).src_blend().write(src);
+    dual_of(s).dst_blend().write(dst);
     matfx_setup_dual_state(s, 0xA);
     matfx_setup_dual_state(s, 0xB);
     m
@@ -728,24 +754,24 @@ pub fn rp_matfx_material_set_dual_blend_modes(m: GPtr<u8>, src: u32, dst: u32) -
 /// `RpMatFXMaterialGetDualTexture(material)` (0x812930): slot +0.
 #[hook(addr = 0x812930, conv = cdecl, name = "RpMatFXMaterialGetDualTexture", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_dual_texture(m: GPtr<u8>) -> u32 {
-    rd::<u32>(find(m, 4), 0)
+    dual_of(find(m, 4)).texture().bits().read()
 }
 
 /// `RpMatFXMaterialGetDualBlendModes(material, &src, &dst)` (0x812980). EAX = material.
 #[hook(addr = 0x812980, conv = cdecl, name = "RpMatFXMaterialGetDualBlendModes", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_dual_blend_modes(m: GPtr<u8>, src: GPtr<u32>, dst: GPtr<u32>) -> GPtr<u8> {
-    let s = find(m, 4);
-    src.write(rd::<u32>(s, 4));
-    dst.write(rd::<u32>(s, 8));
+    let s = dual_of(find(m, 4));
+    src.write(s.src_blend().read());
+    dst.write(s.dst_blend().read());
     m
 }
 
 /// `RpMatFXMaterialSetUVTransformMatrices(material, base, dual)` (0x8129E0). EAX = material.
 #[hook(addr = 0x8129E0, conv = cdecl, name = "RpMatFXMaterialSetUVTransformMatrices", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_set_uv_transform_matrices(m: GPtr<u8>, base: u32, dual: u32) -> GPtr<u8> {
-    let s = find(m, 5);
-    wr::<u32>(s, 0, base);
-    wr::<u32>(s, 4, dual);
+    let s = uv_of(find(m, 5));
+    s.base_transform().write(p8(base));
+    s.dual_transform().write(p8(dual));
     m
 }
 
@@ -753,12 +779,12 @@ pub fn rp_matfx_material_set_uv_transform_matrices(m: GPtr<u8>, base: u32, dual:
 /// non-NULL. EAX = material.
 #[hook(addr = 0x812A50, conv = cdecl, name = "RpMatFXMaterialGetUVTransformMatrices", expect = "8B 44 24 04 8B 0D 74 AB C9 00")]
 pub fn rp_matfx_material_get_uv_transform_matrices(m: GPtr<u8>, base: GPtr<u32>, dual: GPtr<u32>) -> GPtr<u8> {
-    let s = find(m, 5);
+    let s = uv_of(find(m, 5));
     if !base.is_null() {
-        base.write(rd::<u32>(s, 0));
+        base.write(s.base_transform().read().addr() as u32);
     }
     if !dual.is_null() {
-        dual.write(rd::<u32>(s, 4));
+        dual.write(s.dual_transform().read().addr() as u32);
     }
     m
 }
@@ -784,35 +810,38 @@ pub fn rp_matfx_d3d9_atomic_render_callback(header: GPtr<u8>, object: GPtr<u8>, 
     }
     let h = header.byte_add(0x18);
     crate::d3d9dev::bind_instanced_header(h);
-    let mut n = rd::<u32>(h, 4);
+    let mut n = RxD3D9ResEntryHeader::from(h).num_meshes().read();
     if n == 0 {
         return;
     }
-    let mut inst = h.byte_add(0x40);
+    let mut inst = h.byte_add(RxD3D9ResEntryHeader::SIZE as isize);
     loop {
-        let va = rd::<u32>(inst, 0xC) != 0 || rd::<u8>(p8(rd::<u32>(inst, 8)), 7) != 0xFF;
+        let data = RxD3D9InstanceData::from(inst);
+        let va = data.vertex_alpha().read() != 0 || RpMaterial::from(p8(data.material().read())).color().alpha().read() != 0xFF;
         d3d9_vertex_alpha_enable(va as u32);
         if black {
             matfx_render_black(h, inst);
         } else {
-            let mat = p8(rd::<u32>(inst, 8));
+            let mat = RpMaterial::from(p8(data.material().read()));
             if lighting != 0 {
-                rw_d3d9_set_surface_properties(mat.byte_add(0xC), mat.byte_add(4), flags);
+                rw_d3d9_set_surface_properties(mat.surface_props().ptr(), mat.color().ptr(), flags);
             }
-            let mat = p8(rd::<u32>(inst, 8));
+            let mat = p8(data.material().read());
             let d = ext_of(mat);
-            let fx = if d.is_null() { 0 } else { rd::<u32>(d, 0x30) };
-            let tex = rd::<u32>(mat, 0);
+            let fx = if d.is_null() { 0 } else { MatFXData::from(d).flags().read() };
+            let tex = RpMaterial::from(mat).texture().bits().read();
+            let (first, second) = (slot(d, 0).ptr(), slot(d, 1).ptr());
+            let bumped = || p8(bump_of(first).bumped_texture().bits().read());
             match fx {
-                1 => matfx_render_bump(h, inst, flags, p8(tex), p8(rd::<u32>(d, 4)), GPtr::NULL),
-                3 => matfx_render_bump(h, inst, flags, p8(tex), p8(rd::<u32>(d, 4)), p8(rd::<u32>(d, 0x1C))),
-                2 => matfx_render_env(h, inst, flags, 0, p8(tex), p8(rd::<u32>(d, 4))),
-                4 => matfx_render_dual(h, inst, flags, p8(tex), p8(rd::<u32>(d, 0))),
-                6 => matfx_render_dual(h, inst, flags, p8(tex), p8(rd::<u32>(d, 0x18))),
+                1 => matfx_render_bump(h, inst, flags, p8(tex), bumped(), GPtr::NULL),
+                3 => matfx_render_bump(h, inst, flags, p8(tex), bumped(), p8(env_of(second).texture().bits().read())),
+                2 => matfx_render_env(h, inst, flags, 0, p8(tex), p8(env_of(first).texture().bits().read())),
+                4 => matfx_render_dual(h, inst, flags, p8(tex), p8(dual_of(first).texture().bits().read())),
+                6 => matfx_render_dual(h, inst, flags, p8(tex), p8(dual_of(second).texture().bits().read())),
                 _ => matfx_render_default(h, inst, flags, tex),
             }
         }
-        inst = inst.byte_add(0x24);
+        inst = inst.byte_add(RxD3D9InstanceData::SIZE as isize);
         n = n.wrapping_sub(1);
         if n == 0 {
             break;
@@ -827,7 +856,7 @@ fn create_pipe(node_def: fn() -> GPtr<u8>) -> GPtr<u8> {
     if p.is_null() {
         return GPtr::NULL;
     }
-    wr::<u32>(p, 0x2C, MATFX_ID);
+    RxPipeline::from(p).plugin_id().write(MATFX_ID);
     let l = rx_pipeline_lock(p);
     if l.is_null() {
         rx_pipeline_destroy(p);
@@ -845,42 +874,44 @@ fn create_pipe(node_def: fn() -> GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x815E60, conv = cdecl, name = "_rpMatFXPipelinesCreate", expect = "53 56 57 E8 48 F9 FE FF")]
 pub fn rp_matfx_pipelines_create() -> u32 {
     let p = create_pipe(node_def_d3d9_atomic_all_in_one);
-    g::<u32>(ATOMIC_PIPE).write(p.addr() as u32);
-    let name = rd::<u32>(node_def_d3d9_atomic_all_in_one(), 0);
-    let node = rx_pipeline_find_node_by_name(p8(g::<u32>(ATOMIC_PIPE).read()), name, 0, 0);
-    g::<u32>(ATOMIC_INSTANCE_CB).write(all_in_one_get_instance_cb(node));
+    ATOMIC_PIPE.set(p.addr() as u32);
+    let name = RxNodeDefinition::from(node_def_d3d9_atomic_all_in_one()).name().bits().read();
+    let node = rx_pipeline_find_node_by_name(p8(ATOMIC_PIPE.get()), name, 0, 0);
+    ATOMIC_INSTANCE_CB.set(all_in_one_get_instance_cb(node));
     all_in_one_set_instance_cb(node, 0x8160A0);
     all_in_one_set_render_cb(node, 0x815C20);
 
     let p = create_pipe(node_def_d3d9_sector_all_in_one);
-    g::<u32>(SECTOR_PIPE).write(p.addr() as u32);
-    let name = rd::<u32>(node_def_d3d9_sector_all_in_one(), 0);
-    let node = rx_pipeline_find_node_by_name(p8(g::<u32>(SECTOR_PIPE).read()), name, 0, 0);
-    g::<u32>(SECTOR_INSTANCE_CB).write(all_in_one_get_instance_cb(node));
+    SECTOR_PIPE.set(p.addr() as u32);
+    let name = RxNodeDefinition::from(node_def_d3d9_sector_all_in_one()).name().bits().read();
+    let node = rx_pipeline_find_node_by_name(p8(SECTOR_PIPE.get()), name, 0, 0);
+    SECTOR_INSTANCE_CB.set(all_in_one_get_instance_cb(node));
     all_in_one_set_instance_cb(node, 0x816120);
     all_in_one_set_render_cb(node, 0x815C20);
 
-    let caps = GPtr::from_addr(rw_d3d9_get_caps() as usize);
-    let stages = rd::<u32>(caps, 0x94);
-    g::<u32>(0xC9ABBC).write(stages);
+    let caps = D3dCaps9::from(GPtr::<u8>::from_addr(rw_d3d9_get_caps() as usize));
+    let stages = caps.max_texture_blend_stages().read();
+    CAPS_BLEND_STAGES.set(stages);
     if stages >= 2 {
-        g::<u32>(0xC9ABAC).write((rd::<u32>(caps, 0x98) >= 2) as u32);
-        g::<u32>(0xC9ABB0).write(rd::<u32>(caps, 0x90) & 0x0100_0000);
-        g::<u32>(0xC9ABB4).write(rd::<u32>(caps, 0x90) & 0x10);
+        CAPS_TWO_TEXTURES.set((caps.max_simultaneous_textures().read() >= 2) as u32);
+        CAPS_MULTIPLY_ADD.set(caps.texture_op_caps().read() & 0x0100_0000);
+        CAPS_MODULATE_2X.set(caps.texture_op_caps().read() & 0x10);
     } else {
-        for a in [0xC9ABACusize, 0xC9ABB0, 0xC9ABB4, 0xC9ABB8, 0x8E29C0, 0x8E29C4] {
-            g::<u32>(a).write(0);
+        for flag in [&CAPS_TWO_TEXTURES, &CAPS_MULTIPLY_ADD, &CAPS_MODULATE_2X, &CLEARED_CAPS_FLAG] {
+            flag.set(0);
         }
+        CLEARED_DEFAULT_ON_FLAGS.set([0, 0]);
     }
-    if rd::<u32>(caps, 0xCC) & 0xFFFF >= 0x101 {
-        g::<u32>(PS_AVAILABLE).write(1);
-        for (slot, code) in PS_SLOTS {
-            rw_d3d9_create_pixel_shader(code, slot as u32);
+    let shaders = PIXEL_SHADERS.place::<Array<Field<u32>, 6>>();
+    if caps.pixel_shader_version().read() & 0xFFFF >= 0x101 {
+        PS_AVAILABLE.set(1);
+        for (i, code) in PS_CODE.into_iter().enumerate() {
+            rw_d3d9_create_pixel_shader(code, shaders.at(i).ptr().addr() as u32);
         }
     } else {
-        g::<u32>(PS_AVAILABLE).write(0);
-        for (slot, _) in PS_SLOTS {
-            g::<u32>(slot).write(0);
+        PS_AVAILABLE.set(0);
+        for i in 0..PS_CODE.len() {
+            shaders.at(i).write(0);
         }
     }
     1
@@ -892,68 +923,69 @@ pub fn rp_matfx_pipelines_create() -> u32 {
 #[hook(addr = 0x8160A0, conv = cdecl, name = "_rpMatFXAtomicInstanceCallback", expect = "8B 44 24 0C 53")]
 pub fn rp_matfx_atomic_instance_callback(a: GPtr<u8>, header: GPtr<u8>, reinstance: u32) -> u32 {
     if reinstance == 0 {
-        let mut n = rd::<u32>(header, 4);
-        let mut e = header.byte_add(0x48);
+        let mut n = RxD3D9ResEntryHeader::from(header).num_meshes().read();
+        let mut e = header.byte_add(RxD3D9ResEntryHeader::SIZE as isize);
         loop {
-            let d = ext_of(p8(rd::<u32>(e, 0)));
+            let d = ext_of(p8(RxD3D9InstanceData::from(e).material().read()));
             if !d.is_null() {
-                let f = rd::<u32>(d, 0x30);
-                if (f == 1 || f == 3) && g::<u32>(PS_AVAILABLE).read() != 0 {
-                    let geom = p8(rd::<u32>(a, 0x18));
+                let f = MatFXData::from(d).flags().read();
+                if (f == 1 || f == 3) && PS_AVAILABLE.get() != 0 {
+                    let geom = p8(RpAtomic::from(a).geometry().bits().read());
                     let u = atomic_geometry_get_usage_flags(geom);
                     atomic_geometry_set_usage_flags(geom, u | 0x10000);
                 }
             }
-            e = e.byte_add(0x24);
+            e = e.byte_add(RxD3D9InstanceData::SIZE as isize);
             n = n.wrapping_sub(1);
             if n == 0 {
                 break;
             }
         }
     }
-    call_instance_cb(g::<u32>(ATOMIC_INSTANCE_CB).read(), a, header, reinstance)
+    call_instance_cb(ATOMIC_INSTANCE_CB.get(), a, header, reinstance)
 }
 
 /// `_rpMatFXWorldSectorInstanceCallback(sector, header, reinstance)` (0x816120): as the atomic variant
 /// on the sector's usage flags, without the reinstance test.
 #[hook(addr = 0x816120, conv = cdecl, name = "_rpMatFXWorldSectorInstanceCallback", expect = "53 55 8B 6C 24 10")]
 pub fn rp_matfx_world_sector_instance_callback(s: GPtr<u8>, header: GPtr<u8>, reinstance: u32) -> u32 {
-    let mut n = rd::<u32>(header, 4);
-    let mut e = header.byte_add(0x48);
+    let mut n = RxD3D9ResEntryHeader::from(header).num_meshes().read();
+    let mut e = header.byte_add(RxD3D9ResEntryHeader::SIZE as isize);
     loop {
-        let d = ext_of(p8(rd::<u32>(e, 0)));
+        let d = ext_of(p8(RxD3D9InstanceData::from(e).material().read()));
         if !d.is_null() {
-            let f = rd::<u32>(d, 0x30);
-            if (f == 1 || f == 3) && g::<u32>(PS_AVAILABLE).read() != 0 {
+            let f = MatFXData::from(d).flags().read();
+            if (f == 1 || f == 3) && PS_AVAILABLE.get() != 0 {
                 let u = sector_get_usage_flags(s);
                 sector_set_usage_flags(s, u | 0x10000);
             }
         }
-        e = e.byte_add(0x24);
+        e = e.byte_add(RxD3D9InstanceData::SIZE as isize);
         n = n.wrapping_sub(1);
         if n == 0 {
             break;
         }
     }
-    call_instance_cb(g::<u32>(SECTOR_INSTANCE_CB).read(), s, header, reinstance)
+    call_instance_cb(SECTOR_INSTANCE_CB.get(), s, header, reinstance)
 }
 
 /// `_rpMatFXPipelinesDestroy()` (0x816190): both pipelines and the six pixel shaders released and
 /// cleared. Returns 1.
 #[hook(addr = 0x816190, conv = cdecl, name = "_rpMatFXPipelinesDestroy", expect = "A1 8C AB C9 00")]
 pub fn rp_matfx_pipelines_destroy() -> u32 {
-    for a in [ATOMIC_PIPE, SECTOR_PIPE] {
-        let p = g::<u32>(a).read();
+    for pipe in [&ATOMIC_PIPE, &SECTOR_PIPE] {
+        let p = pipe.get();
         if p != 0 {
             rx_pipeline_destroy(p8(p));
-            g::<u32>(a).write(0);
+            pipe.set(0);
         }
     }
-    for (slot, _) in PS_SLOTS {
-        let s = g::<u32>(slot).read();
+    let shaders = PIXEL_SHADERS.place::<Array<Field<u32>, 6>>();
+    for i in 0..PS_CODE.len() {
+        let s = shaders.at(i).read();
         if s != 0 {
             rw_d3d9_delete_pixel_shader(s);
-            g::<u32>(slot).write(0);
+            shaders.at(i).write(0);
         }
     }
     1
@@ -962,14 +994,14 @@ pub fn rp_matfx_pipelines_destroy() -> u32 {
 /// `_rpMatFXAtomicSetPipeline(atomic)` (0x816260). EAX = atomic.
 #[hook(addr = 0x816260, conv = cdecl, name = "_rpMatFXAtomicSetPipeline", expect = "8B 44 24 04 8B 0D 8C AB C9 00")]
 pub fn rp_matfx_atomic_set_pipeline(a: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(a, 0x6C, g::<u32>(ATOMIC_PIPE).read());
+    RpAtomic::from(a).pipeline().bits().write(ATOMIC_PIPE.get());
     a
 }
 
 /// `_rpMatFXWorldSectorSetPipeline(sector)` (0x816270). EAX = sector.
 #[hook(addr = 0x816270, conv = cdecl, name = "_rpMatFXWorldSectorSetPipeline", expect = "8B 44 24 04 8B 0D 90 AB C9 00")]
 pub fn rp_matfx_world_sector_set_pipeline(s: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(s, 0x7C, g::<u32>(SECTOR_PIPE).read());
+    RpWorldSector::from(s).pipeline().bits().write(SECTOR_PIPE.get());
     s
 }
 
@@ -977,8 +1009,8 @@ pub fn rp_matfx_world_sector_set_pipeline(s: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x8162F0, conv = cdecl, name = "RpMatFXGetD3D9Pipeline", expect = "8B 44 24 04 48")]
 pub fn rp_matfx_get_d3d9_pipeline(ty: u32) -> u32 {
     match ty {
-        1 => g::<u32>(ATOMIC_PIPE).read(),
-        2 => g::<u32>(SECTOR_PIPE).read(),
+        1 => ATOMIC_PIPE.get(),
+        2 => SECTOR_PIPE.get(),
         _ => 0,
     }
 }
@@ -1018,22 +1050,26 @@ pub fn matfx_engine_open(instance: u32, _offset: u32, _size: u32) -> u32 {
     instance
 }
 
-/// The texture-stage-0 transform the default MatFX render (0x812AC0) hands to `RwD3D9SetTransform` (a static
-/// D3DMATRIX; only _11 _12 _21 _22 _31 _32 are written).
-const UV_TRANSFORM: usize = 0x8E29C8;
-
 /// A UV-transform matrix (when present and not identity, flags +0xC bit 0x20000) as `stage`'s 2D texture
 /// transform: the matrix's right / up / pos x, y into the static D3DMATRIX.
 pub(crate) fn set_uv_transform(stage: u32, m: GPtr<u8>) {
-    if m.is_null() || rd::<u32>(m, 0xC) & 0x2_0000 != 0 {
+    if m.is_null() || RwMatrix::from(m).flags().read() & 0x2_0000 != 0 {
         return;
     }
     rw_d3d9_set_texture_stage_state(stage, 0x18, 2);
-    let t = g::<u8>(UV_TRANSFORM);
-    for (dst, src) in [(0, 0), (4, 4), (0x10, 0x10), (0x14, 0x14), (0x20, 0x30), (0x24, 0x34)] {
-        wr(t, dst, rd::<u32>(m, src));
+    let t = D3dMatrix::from(UV_TRANSFORM.ptr().cast::<u8>());
+    let m = RwMatrix::from(m);
+    for (dst, src) in [
+        (t.m11(), m.right().x()),
+        (t.m12(), m.right().y()),
+        (t.m21(), m.up().x()),
+        (t.m22(), m.up().y()),
+        (t.m31(), m.pos().x()),
+        (t.m32(), m.pos().y()),
+    ] {
+        dst.bits().write(src.bits().read());
     }
-    rw_d3d9_set_transform(0x10 + stage, t);
+    rw_d3d9_set_transform(0x10 + stage, t.ptr());
 }
 
 /// The default MatFX render of one mesh (0x812AC0, cdecl `(header, mesh, flags, texture)`; name unknown). With a
@@ -1049,12 +1085,11 @@ pub fn matfx_default_render(header: GPtr<u8>, mesh: GPtr<u8>, flags: u32, tex: u
     let mut uv = GPtr::<u8>::NULL;
     if flags as u8 & 0x84 != 0 {
         rw_d3d9_set_texture(GPtr::from_addr(tex as usize), 0);
-        let mat: GPtr<u8> = rd(mesh, 8);
+        let mat = p8(RxD3D9InstanceData::from(mesh).material().read());
         let fx: GPtr<u8> = p8(material_data(mat).read());
-        if !fx.is_null() && rd::<u32>(fx, 0x30) == 5 {
+        if !fx.is_null() && MatFXData::from(fx).flags().read() == 5 {
             uv = fx;
-            let m: GPtr<u8> = rd(uv, 0);
-            set_uv_transform(0, m);
+            set_uv_transform(0, uv_of(uv).base_transform().read());
         }
         for (ty, v) in [(1, 4), (2, 2), (3, 0), (4, 4), (5, 2), (6, 0)] {
             rw_d3d9_set_texture_stage_state(0, ty, v);

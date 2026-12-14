@@ -109,7 +109,7 @@ fn opaque_black(c: D3dColorValue) {
     c.a().bits().write(ONE_BITS);
 }
 
-fn light_ltm(light: RpLight) -> RwMatrix {
+pub(crate) fn light_ltm(light: RpLight) -> RwMatrix {
     RwMatrix::from(rw_frame_get_ltm(light.object().object().parent().read()))
 }
 

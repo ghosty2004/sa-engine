@@ -23,12 +23,11 @@
 //! +0x14 set, +0x18 output mask, +0x1C slot, +0x20 requiring node; group (0x10) +0 entry list,
 //! +4 next merged group, +8 next group of the list, +0xC parent.
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
 use sa_core::mem::{GPtr, GlobalDesc};
 use sa_core::{hook, orig};
 
-use crate::common::{error1, error2, g, p8, rd, wr, rw_error_set, rw_free, rw_globals, rw_malloc, rw_realloc, RwError};
+use crate::common::{error1, error2, g, p8, rd, wr, rw_error_set, rw_free, rw_malloc, rw_realloc, RwError};
 
 sa_core::globals! {
     list RXC_GLOBALS;
@@ -94,9 +93,9 @@ use sa_core::field::gw32u as w;
 
 use sa_core::field::addr32 as a32;
 
-/// `P+0x38` (max nodes per pipeline), both globals reloaded as the original does.
+/// The maximum node count per pipeline, both globals reloaded as the original does.
 fn max_nodes() -> u32 {
-    r(a32(rw_globals().ptr()).wrapping_add(r(0xC9BC60)).wrapping_add(0x38))
+    crate::engine::pipe_globals().max_nodes_per_pipe().read()
 }
 
 /// `RwErrorSet(&{1, code})` with an already computed `_rwerror` result.

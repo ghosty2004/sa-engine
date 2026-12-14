@@ -2,13 +2,10 @@
 //! and the vertex-shader constant uploads (`_rpD3D9VertexShaderUpdate*` / `Set*Matrix`, 0x761720..0x761C25).
 //! Ported from the 1.0 US bytes; `docs/re/specs/RW/RwD3D9VertexShader*.md` as reading aids.
 //!
-//! State (raw cells, shared with other modules):
-//! - 0xC94C70 active world `RwMatrix*` (NULL = identity), 0x8D7390 its D3DMATRIX copy (rows 0..3, the w
-//!   column keeps its image values 0, 0, 0, 1);
-//! - 0xC94C74 cached inverse world (0x8D73D0 or the identity 0x8753D0), 0xC94C78 cached normal matrix
-//!   (0x8D7410, 0x8D73D0 or the identity), 0xC94C7C cached orthonormalised world (0x8D7450);
-//! - 0xC9BC80 view D3DMATRIX, 0x8E2458 projection, 0xC94C30 view*projection, 0xC97C64 its pointer
-//!   (NULL = recompute).
+//! State: the active world `RwMatrix*` (NULL = identity) and its D3DMATRIX copy (rows 0..3, the w column
+//! keeps its image values 0, 0, 0, 1); the cached inverse world (its storage or the identity), normal
+//! matrix (its storage, the inverse's or the identity) and orthonormalised world; the view and projection
+//! D3DMATRIXes of `d3d9sys`, their product and its pointer (NULL = recompute).
 //!
 //! The default lighting callback of the vertex-shader pipelines (0x761170) fills the light constants that
 //! `_rpD3D9VertexShaderUpdateLightsColors` scales and uploads.
@@ -24,49 +21,67 @@
 //! argument slot, and with fog mode 0 uploads its 4 uninitialised stack floats (here: zeros).
 
 use sa_core::abi::HookReg;
-use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::mem::{GPtr, Global, GlobalDesc};
+use sa_core::rdata::{NINE_HUNDRED_NINETY_NINE_THOUSANDTHS, ONE_OVER_255};
 use sa_core::shared_globals::RW_D3D9_DEVICE;
-use sa_core::view::View;
+use sa_core::view::{Field, View};
+use sa_core::views::{RpAtomic, RpGeometry, RwLlLink, RwMatrix, RwSphere, RwV3d};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{f32_of, g, p8, rd, rw_globals, wr, x};
+use crate::common::{f32_of, p8, rd, rw_globals, wr, x};
+use crate::d3d9light::light_ltm;
 use crate::d3d9sys::{ACTIVE_VIEW_PROJ_TRANSFORM, PROJ_TRANSFORM, VIEW_TRANSFORM};
+use crate::views::{
+    D3dMatrix, RpD3D9VertexShaderDescriptor, RpD3D9VertexShaderDispatchDescriptor, RpLight, RpLightTie, RpTie, RpWorld,
+    RpWorldSector, RwRgbaReal,
+};
 
-/// Active world matrix (`RwMatrix*`).
-const VS_WORLD: usize = 0xC94C70;
-/// Cached inverse world matrix.
-const VS_INV_CACHE: usize = 0xC94C74;
-/// Cached normal matrix.
-const VS_NORMAL_CACHE: usize = 0xC94C78;
-/// Cached orthonormalised world matrix.
-const VS_ORTHO_CACHE: usize = 0xC94C7C;
-/// World matrix copy (D3DMATRIX).
-const WORLD_D3D: u32 = 0x8D7390;
-/// Inverse world storage.
-const INV_D3D: u32 = 0x8D73D0;
-/// Normal matrix storage.
-const NORMAL_D3D: u32 = 0x8D7410;
-/// Orthonormalised world storage.
-const ORTHO_D3D: u32 = 0x8D7450;
-/// Identity D3DMATRIX (.rdata).
-const IDENTITY_D3D: u32 = 0x8753D0;
-/// View * projection storage.
-const VIEWPROJ_D3D: u32 = 0xC94C30;
-/// Environment-map texture matrix (.rdata).
-const ENV_TEX_MATRIX: u32 = 0x875250;
 /// `rwMATRIXINTERNALIDENTITY`.
 const MAT_IDENTITY: u32 = 0x20000;
 /// 1.0f (0x858624).
 const ONE: f32 = 1.0;
-/// 1/255 (0x859A3C).
-const INV_255_ADDR: usize = 0x859A3C;
-/// Fog density scale (0x875294).
-const FOG_DENSITY_SCALE_ADDR: usize = 0x875294;
 /// 1/sqrt(3) (`0x3F13CD3A`), the probe vector of `_rwD3D9VSGetRadiusInLocalSpace`.
 const INV_SQRT3_BITS: u32 = 0x3F13_CD3A;
 const ONE_BITS: u32 = 0x3F80_0000;
 const HALF_BITS: u32 = 0x3F00_0000;
+const MINUS_HALF_BITS: u32 = 0xBF00_0000;
+/// The D3DMATRIX identity.
+const D3D_IDENTITY: [u32; 16] = [ONE_BITS, 0, 0, 0, 0, ONE_BITS, 0, 0, 0, 0, ONE_BITS, 0, 0, 0, 0, ONE_BITS];
+
+sa_core::globals! {
+    list VSMAT_GLOBALS;
+    /// The active world matrix (`RwMatrix*`, NULL = identity)
+    static ACTIVE_WORLD @ 0xC94C70: u32 = 0;
+    /// The cached inverse world matrix
+    static INVERSE_CACHE @ 0xC94C74: u32 = 0;
+    /// The cached normal matrix
+    static NORMAL_CACHE @ 0xC94C78: u32 = 0;
+    /// The cached orthonormalised world matrix
+    static ORTHO_CACHE @ 0xC94C7C: u32 = 0;
+    /// The active world matrix as a D3DMATRIX
+    static WORLD_MATRIX @ 0x8D7390: [u32; 16] = D3D_IDENTITY;
+    /// The inverse world matrix's storage
+    static INVERSE_MATRIX @ 0x8D73D0: [u32; 16] = D3D_IDENTITY;
+    /// The normal matrix's storage
+    static NORMAL_MATRIX @ 0x8D7410: [u32; 16] = D3D_IDENTITY;
+    /// The orthonormalised world matrix's storage
+    static ORTHO_MATRIX @ 0x8D7450: [u32; 16] = D3D_IDENTITY;
+    /// The identity (.rdata), its `RwMatrix` flags dword `rwMATRIXINTERNALIDENTITY | rwMATRIXTYPEORTHONORMAL`
+    static IDENTITY @ 0x8753D0: [u32; 16] = [
+        ONE_BITS, 0, 0, 0x2_0003, 0, ONE_BITS, 0, 0, 0, 0, ONE_BITS, 0, 0, 0, 0, ONE_BITS,
+    ];
+    /// View * projection
+    static VIEW_PROJ_MATRIX @ 0xC94C30: [u32; 16] = [0; 16];
+    /// The environment-map texture matrix (.rdata)
+    static ENV_TEX_MATRIX @ 0x875250: [u32; 16] = [
+        HALF_BITS, 0, 0, 0, 0, MINUS_HALF_BITS, 0, 0, 0, 0, ONE_BITS, 0, 0, 0, 0, 0,
+    ];
+    /// A hard spot's falloff scale (999.99994, .rdata)
+    static HARD_CONE_SCALE @ 0x875290: f32 = f32::from_bits(HARD_CONE_SCALE_BITS);
+    /// The fog density scale (1 / ln 2, .rdata)
+    static FOG_DENSITY_SCALE @ 0x875294: f32 = f32::from_bits(0x3FB8_AA3B);
+}
 
 use crate::bindings::matrix_ortho_normalize as rw_matrix_ortho_normalize;
 use crate::bindings::frame_get_ltm as rw_frame_get_ltm;
@@ -126,53 +141,74 @@ fn device() -> GPtr<u8> {
 }
 
 fn world() -> GPtr<u8> {
-    p8(g::<u32>(VS_WORLD).read())
+    p8(ACTIVE_WORLD.get())
+}
+
+/// A matrix global's storage.
+fn matrix(m: &Global<[u32; 16]>) -> GPtr<u8> {
+    m.ptr().cast()
+}
+
+/// A matrix global's address, as the caches hold it.
+fn cached(m: &Global<[u32; 16]>) -> u32 {
+    matrix(m).addr() as u32
 }
 
 /// `world != NULL && !(world.flags & rwMATRIXINTERNALIDENTITY)`.
 fn world_not_identity(w: GPtr<u8>) -> bool {
-    !w.is_null() && rd::<u32>(w, 0xC) & MAT_IDENTITY != MAT_IDENTITY
+    !w.is_null() && RwMatrix::from(w).flags().read() & MAT_IDENTITY != MAT_IDENTITY
 }
 
 /// `(flags & 3) == 3` (orthonormal), as `and reg, 3; cmp reg8, 3`.
 fn is_orthonormal(w: GPtr<u8>) -> bool {
-    rd::<u32>(w, 0xC) & 3 == 3
+    RwMatrix::from(w).flags().read() & 3 == 3
 }
 
-/// Dwords +0xC/+0x1C/+0x2C = 0 and +0x3C = 1.0f of a matrix at `m`.
+/// The w column of a matrix at `m` = (0, 0, 0, 1.0f).
 fn fix_w_column(m: GPtr<u8>) {
-    wr::<u32>(m, 0xC, 0);
-    wr::<u32>(m, 0x1C, 0);
-    wr::<u32>(m, 0x2C, 0);
-    wr::<u32>(m, 0x3C, ONE_BITS);
+    let m = D3dMatrix::from(m);
+    m.m14().bits().write(0);
+    m.m24().bits().write(0);
+    m.m34().bits().write(0);
+    m.m44().bits().write(ONE_BITS);
 }
 
 /// Row 3 of a D3DMATRIX at `m` = (0, 0, 0, 1.0f).
 fn fix_row3(m: GPtr<u8>) {
-    wr::<u32>(m, 0x30, 0);
-    wr::<u32>(m, 0x34, 0);
-    wr::<u32>(m, 0x38, 0);
-    wr::<u32>(m, 0x3C, ONE_BITS);
+    let m = D3dMatrix::from(m);
+    m.m41().bits().write(0);
+    m.m42().bits().write(0);
+    m.m43().bits().write(0);
+    m.m44().bits().write(ONE_BITS);
 }
 
-/// `RwMatrixInvert(0x8D73D0, world)`, w column fixed, [0xC94C74] = 0x8D73D0; returns 0x8D73D0.
+/// The w column of a matrix at `m` = (0, 0, 0, 1.0f), stored from the bottom up.
+fn fix_w_column_reversed(m: GPtr<u8>) {
+    let m = D3dMatrix::from(m);
+    m.m44().bits().write(ONE_BITS);
+    m.m34().bits().write(0);
+    m.m24().bits().write(0);
+    m.m14().bits().write(0);
+}
+
+/// `RwMatrixInvert(inverse, world)` with its w column fixed, cached; returns the inverse.
 fn inverse_general(w: GPtr<u8>) -> GPtr<u8> {
-    rw_matrix_invert(p8(INV_D3D), w);
-    fix_w_column(p8(INV_D3D));
-    g::<u32>(VS_INV_CACHE).write(INV_D3D);
-    p8(INV_D3D)
+    rw_matrix_invert(matrix(&INVERSE_MATRIX), w);
+    fix_w_column(matrix(&INVERSE_MATRIX));
+    INVERSE_CACHE.set(cached(&INVERSE_MATRIX));
+    matrix(&INVERSE_MATRIX)
 }
 
-/// The orthonormalised world cache: computed into 0x8D7450 when [0xC94C7C] is NULL; returns the cache.
+/// The orthonormalised world cache: computed into its storage when the cache is NULL; returns the cache.
 fn ortho_cache(w: GPtr<u8>) -> GPtr<u8> {
-    let c = g::<u32>(VS_ORTHO_CACHE).read();
+    let c = ORTHO_CACHE.get();
     if c != 0 {
         return p8(c);
     }
-    rw_matrix_ortho_normalize(p8(ORTHO_D3D), w);
-    fix_w_column(p8(ORTHO_D3D));
-    g::<u32>(VS_ORTHO_CACHE).write(ORTHO_D3D);
-    p8(ORTHO_D3D)
+    rw_matrix_ortho_normalize(matrix(&ORTHO_MATRIX), w);
+    fix_w_column(matrix(&ORTHO_MATRIX));
+    ORTHO_CACHE.set(cached(&ORTHO_MATRIX));
+    matrix(&ORTHO_MATRIX)
 }
 
 fn copy16(dst: GPtr<u8>, src: GPtr<u8>) {
@@ -185,10 +221,10 @@ fn copy16(dst: GPtr<u8>, src: GPtr<u8>) {
 /// 0x8D7390; the three caches cleared. EAX: m's dword +0x38, or 0.
 #[hook(addr = 0x764650, conv = cdecl, name = "_rwD3D9VSSetActiveWorldMatrix", expect = "55 8B EC 8B 45 08")]
 pub fn vs_set_active_world_matrix(m: GPtr<u8>) -> u32 {
-    g::<u32>(VS_WORLD).write(m.addr() as u32);
+    ACTIVE_WORLD.set(m.addr() as u32);
     let mut eax = 0;
     if !m.is_null() {
-        let d = p8(WORLD_D3D);
+        let d = matrix(&WORLD_MATRIX);
         for row in 0..4isize {
             for k in 0..3isize {
                 let v = rd::<u32>(m, row * 0x10 + k * 4);
@@ -197,9 +233,9 @@ pub fn vs_set_active_world_matrix(m: GPtr<u8>) -> u32 {
             }
         }
     }
-    g::<u32>(VS_INV_CACHE).write(0);
-    g::<u32>(VS_NORMAL_CACHE).write(0);
-    g::<u32>(VS_ORTHO_CACHE).write(0);
+    INVERSE_CACHE.set(0);
+    NORMAL_CACHE.set(0);
+    ORTHO_CACHE.set(0);
     eax
 }
 
@@ -209,12 +245,12 @@ pub fn vs_set_active_world_matrix(m: GPtr<u8>) -> u32 {
 pub fn vs_get_composed_transform_matrix(out: GPtr<u8>) -> GPtr<u8> {
     let mut vp = ACTIVE_VIEW_PROJ_TRANSFORM.get();
     if vp == 0 {
-        d3dx_matrix_multiply(p8(VIEWPROJ_D3D), VIEW_TRANSFORM.ptr().cast::<u8>(), PROJ_TRANSFORM.ptr().cast::<u8>());
-        vp = VIEWPROJ_D3D;
+        d3dx_matrix_multiply(matrix(&VIEW_PROJ_MATRIX), VIEW_TRANSFORM.ptr().cast::<u8>(), PROJ_TRANSFORM.ptr().cast::<u8>());
+        vp = cached(&VIEW_PROJ_MATRIX);
         ACTIVE_VIEW_PROJ_TRANSFORM.set(vp);
     }
-    if g::<u32>(VS_WORLD).read() != 0 {
-        d3dx_matrix_multiply_transpose(out, p8(WORLD_D3D), p8(vp))
+    if ACTIVE_WORLD.get() != 0 {
+        d3dx_matrix_multiply_transpose(out, matrix(&WORLD_MATRIX), p8(vp))
     } else {
         d3dx_matrix_transpose(out, p8(vp))
     }
@@ -223,8 +259,8 @@ pub fn vs_get_composed_transform_matrix(out: GPtr<u8>) -> GPtr<u8> {
 /// `_rwD3D9VSGetWorldViewTransposedMatrix(out)` (0x764730): transpose(world * view) or transpose(view).
 #[hook(addr = 0x764730, conv = cdecl, name = "_rwD3D9VSGetWorldViewTransposedMatrix", expect = "55 8B EC A1 70 4C C9 00")]
 pub fn vs_get_world_view_transposed_matrix(out: GPtr<u8>) -> GPtr<u8> {
-    if g::<u32>(VS_WORLD).read() != 0 {
-        d3dx_matrix_multiply_transpose(out, p8(WORLD_D3D), VIEW_TRANSFORM.ptr().cast::<u8>())
+    if ACTIVE_WORLD.get() != 0 {
+        d3dx_matrix_multiply_transpose(out, matrix(&WORLD_MATRIX), VIEW_TRANSFORM.ptr().cast::<u8>())
     } else {
         d3dx_matrix_transpose(out, VIEW_TRANSFORM.ptr().cast::<u8>())
     }
@@ -250,20 +286,20 @@ pub fn vs_get_world_view_matrix(out: GPtr<u8>) -> u32 {
 /// 16 dwords copied to out. EAX is left undefined on the cached path (void).
 #[hook(addr = 0x7647B0, conv = cdecl, name = "_rwD3D9VSGetInverseWorldMatrix", expect = "55 8B EC 56 8B 35 74 4C C9 00")]
 pub fn vs_get_inverse_world_matrix(out: GPtr<u8>) {
-    let c = g::<u32>(VS_INV_CACHE).read();
+    let c = INVERSE_CACHE.get();
     let src = if c != 0 {
         p8(c)
     } else {
         let w = world();
         if !world_not_identity(w) {
-            g::<u32>(VS_NORMAL_CACHE).write(IDENTITY_D3D);
-            g::<u32>(VS_INV_CACHE).write(IDENTITY_D3D);
-            p8(IDENTITY_D3D)
+            NORMAL_CACHE.set(cached(&IDENTITY));
+            INVERSE_CACHE.set(cached(&IDENTITY));
+            matrix(&IDENTITY)
         } else if is_orthonormal(w) {
-            invert_orthonormal_call(p8(INV_D3D), w);
-            g::<u32>(VS_NORMAL_CACHE).write(INV_D3D);
-            g::<u32>(VS_INV_CACHE).write(INV_D3D);
-            p8(INV_D3D)
+            invert_orthonormal_call(matrix(&INVERSE_MATRIX), w);
+            NORMAL_CACHE.set(cached(&INVERSE_MATRIX));
+            INVERSE_CACHE.set(cached(&INVERSE_MATRIX));
+            matrix(&INVERSE_MATRIX)
         } else {
             inverse_general(w)
         }
@@ -276,35 +312,36 @@ pub fn vs_get_inverse_world_matrix(out: GPtr<u8>) {
 /// Reads and writes interleave as in the original (dst == src behaves the same).
 #[hook(addr = 0x764890, conv = cdecl, name = "_rwD3D9MatrixInvertOrthonormal", expect = "8B 44 24 08 8B 4C 24 04")]
 pub fn rw_d3d9_matrix_invert_orthonormal(dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
-    let f = |o: isize| rd::<f32>(src, o);
+    let (d, s) = (RwMatrix::from(dst), RwMatrix::from(src));
+    let pos = s.pos();
     // row 0
-    let a = x(f(0x34)).fmul_m(f(0x4));
-    let b = x(f(0x30)).fmul_m(f(0x0));
-    let s = a.fadd(b);
-    let c = x(f(0x38)).fmul_m(f(0x8));
-    wr::<f32>(dst, 0x30, f32_of(s.fadd(c).fchs()));
-    wr::<u32>(dst, 0x0, rd::<u32>(src, 0x0));
-    wr::<u32>(dst, 0x10, rd::<u32>(src, 0x4));
-    wr::<u32>(dst, 0x20, rd::<u32>(src, 0x8));
+    let a = x(pos.y().read()).fmul_m(s.right().y().read());
+    let b = x(pos.x().read()).fmul_m(s.right().x().read());
+    let sum = a.fadd(b);
+    let c = x(pos.z().read()).fmul_m(s.right().z().read());
+    d.pos().x().write(f32_of(sum.fadd(c).fchs()));
+    d.right().x().bits().write(s.right().x().bits().read());
+    d.up().x().bits().write(s.right().y().bits().read());
+    d.forward().x().bits().write(s.right().z().bits().read());
     // row 1
-    let a = x(f(0x30)).fmul_m(f(0x10));
-    let b = x(f(0x14)).fmul_m(f(0x34));
-    let s = a.fadd(b);
-    let c = x(f(0x38)).fmul_m(f(0x18));
-    wr::<f32>(dst, 0x34, f32_of(s.fadd(c).fchs()));
-    wr::<u32>(dst, 0x4, rd::<u32>(src, 0x10));
-    wr::<u32>(dst, 0x14, rd::<u32>(src, 0x14));
-    wr::<u32>(dst, 0x24, rd::<u32>(src, 0x18));
+    let a = x(pos.x().read()).fmul_m(s.up().x().read());
+    let b = x(s.up().y().read()).fmul_m(pos.y().read());
+    let sum = a.fadd(b);
+    let c = x(pos.z().read()).fmul_m(s.up().z().read());
+    d.pos().y().write(f32_of(sum.fadd(c).fchs()));
+    d.right().y().bits().write(s.up().x().bits().read());
+    d.up().y().bits().write(s.up().y().bits().read());
+    d.forward().y().bits().write(s.up().z().bits().read());
     // row 2
-    let a = x(f(0x30)).fmul_m(f(0x20));
-    let b = x(f(0x24)).fmul_m(f(0x34));
-    let s = a.fadd(b);
-    let c = x(f(0x38)).fmul_m(f(0x28));
-    wr::<f32>(dst, 0x38, f32_of(s.fadd(c).fchs()));
-    wr::<u32>(dst, 0x8, rd::<u32>(src, 0x20));
-    wr::<u32>(dst, 0x18, rd::<u32>(src, 0x24));
-    let e = rd::<u32>(src, 0x28);
-    wr::<u32>(dst, 0x28, e);
+    let a = x(pos.x().read()).fmul_m(s.forward().x().read());
+    let b = x(s.forward().y().read()).fmul_m(pos.y().read());
+    let sum = a.fadd(b);
+    let c = x(pos.z().read()).fmul_m(s.forward().z().read());
+    d.pos().z().write(f32_of(sum.fadd(c).fchs()));
+    d.right().z().bits().write(s.forward().x().bits().read());
+    d.up().z().bits().write(s.forward().y().bits().read());
+    let e = s.forward().z().bits().read();
+    d.forward().z().bits().write(e);
     e
 }
 
@@ -351,10 +388,7 @@ pub fn vs_get_world_view_multiply_transpose_matrix(out: GPtr<u8>, m: GPtr<u8>) -
         rw_matrix_multiply(l0.p(), VIEW_TRANSFORM.ptr().cast::<u8>(), m);
     }
     let p = l0.p();
-    wr::<u32>(p, 0x3C, ONE_BITS);
-    wr::<u32>(p, 0x2C, 0);
-    wr::<u32>(p, 0x1C, 0);
-    wr::<u32>(p, 0xC, 0);
+    fix_w_column_reversed(p);
     d3dx_matrix_transpose(out, p)
 }
 
@@ -390,10 +424,7 @@ pub fn vs_get_world_normalized_view_multiply_transpose_matrix(out: GPtr<u8>, m: 
         rw_matrix_multiply(l0.p(), VIEW_TRANSFORM.ptr().cast::<u8>(), m);
     }
     let p = l0.p();
-    wr::<u32>(p, 0x3C, ONE_BITS);
-    wr::<u32>(p, 0x2C, 0);
-    wr::<u32>(p, 0x1C, 0);
-    wr::<u32>(p, 0xC, 0);
+    fix_w_column_reversed(p);
     d3dx_matrix_transpose(out, p)
 }
 
@@ -404,10 +435,10 @@ pub fn vs_get_world_normalized_view_multiply_transpose_matrix(out: GPtr<u8>, m: 
 pub fn vs_get_world_normalized_transpose_matrix(out: GPtr<u8>) -> u32 {
     let w = world();
     if world_not_identity(w) {
-        let src = if is_orthonormal(w) { p8(WORLD_D3D) } else { ortho_cache(w) };
+        let src = if is_orthonormal(w) { matrix(&WORLD_MATRIX) } else { ortho_cache(w) };
         d3dx_matrix_transpose(out, src).addr() as u32
     } else {
-        copy16(out, p8(IDENTITY_D3D));
+        copy16(out, matrix(&IDENTITY));
         fix_w_column(out);
         out.addr() as u32
     }
@@ -425,38 +456,38 @@ pub fn vs_get_projection_transposed_matrix(out: GPtr<u8>) -> GPtr<u8> {
 /// `D3DXVec3TransformNormal(out, v, M)`.
 #[hook(addr = 0x764D30, conv = cdecl, name = "_rwD3D9VSGetNormalInLocalSpace", expect = "55 8B EC A1 78 4C C9 00")]
 pub fn vs_get_normal_in_local_space(v: GPtr<u8>, out: GPtr<u8>) -> u32 {
-    let mut n = g::<u32>(VS_NORMAL_CACHE).read();
+    let mut n = NORMAL_CACHE.get();
     if n == 0 {
         let w = world();
         if !world_not_identity(w) {
-            g::<u32>(VS_INV_CACHE).write(IDENTITY_D3D);
-            g::<u32>(VS_NORMAL_CACHE).write(IDENTITY_D3D);
+            INVERSE_CACHE.set(cached(&IDENTITY));
+            NORMAL_CACHE.set(cached(&IDENTITY));
             return copy_v3(v, out);
         }
-        let mut inv = g::<u32>(VS_INV_CACHE).read();
+        let mut inv = INVERSE_CACHE.get();
         if is_orthonormal(w) {
             if inv == 0 {
-                invert_orthonormal_call(p8(INV_D3D), w);
-                inv = INV_D3D;
-                g::<u32>(VS_INV_CACHE).write(inv);
+                invert_orthonormal_call(matrix(&INVERSE_MATRIX), w);
+                inv = cached(&INVERSE_MATRIX);
+                INVERSE_CACHE.set(inv);
             }
-            g::<u32>(VS_NORMAL_CACHE).write(inv);
+            NORMAL_CACHE.set(inv);
             n = inv;
         } else {
             if inv == 0 {
                 inv = inverse_general(w).addr() as u32;
             }
-            rw_matrix_ortho_normalize(p8(NORMAL_D3D), p8(inv));
-            let nm = p8(NORMAL_D3D);
-            wr::<u32>(nm, 0xC, 0);
-            g::<u32>(VS_NORMAL_CACHE).write(NORMAL_D3D);
-            wr::<u32>(nm, 0x1C, 0);
-            wr::<u32>(nm, 0x2C, 0);
-            wr::<u32>(nm, 0x3C, ONE_BITS);
-            return d3dx_vec3_transform_normal(out, v, nm);
+            rw_matrix_ortho_normalize(matrix(&NORMAL_MATRIX), p8(inv));
+            let nm = D3dMatrix::from(matrix(&NORMAL_MATRIX));
+            nm.m14().bits().write(0);
+            NORMAL_CACHE.set(cached(&NORMAL_MATRIX));
+            nm.m24().bits().write(0);
+            nm.m34().bits().write(0);
+            nm.m44().bits().write(ONE_BITS);
+            return d3dx_vec3_transform_normal(out, v, nm.ptr());
         }
     }
-    if n == IDENTITY_D3D {
+    if n == cached(&IDENTITY) {
         return copy_v3(v, out);
     }
     d3dx_vec3_transform_normal(out, v, p8(n))
@@ -464,10 +495,11 @@ pub fn vs_get_normal_in_local_space(v: GPtr<u8>, out: GPtr<u8>) -> u32 {
 
 /// `*out = *v` (3 dwords); EAX = v.z.
 fn copy_v3(v: GPtr<u8>, out: GPtr<u8>) -> u32 {
-    wr::<u32>(out, 0, rd::<u32>(v, 0));
-    wr::<u32>(out, 4, rd::<u32>(v, 4));
-    let z = rd::<u32>(v, 8);
-    wr::<u32>(out, 8, z);
+    let (v, out) = (RwV3d::from(v), RwV3d::from(out));
+    out.x().bits().write(v.x().bits().read());
+    out.y().bits().write(v.y().bits().read());
+    let z = v.z().bits().read();
+    out.z().bits().write(z);
     z
 }
 
@@ -476,22 +508,22 @@ fn copy_v3(v: GPtr<u8>, out: GPtr<u8>) -> u32 {
 /// else `D3DXVec3TransformCoord(out, v, M)`.
 #[hook(addr = 0x764E70, conv = cdecl, name = "_rwD3D9VSGetPointInLocalSpace", expect = "55 8B EC A1 74 4C C9 00")]
 pub fn vs_get_point_in_local_space(v: GPtr<u8>, out: GPtr<u8>) -> u32 {
-    let inv = g::<u32>(VS_INV_CACHE).read();
+    let inv = INVERSE_CACHE.get();
     if inv != 0 {
-        if inv == IDENTITY_D3D {
+        if inv == cached(&IDENTITY) {
             return copy_v3(v, out);
         }
         return d3dx_vec3_transform_coord(out, v, p8(inv));
     }
     let w = world();
     if !world_not_identity(w) {
-        g::<u32>(VS_INV_CACHE).write(IDENTITY_D3D);
+        INVERSE_CACHE.set(cached(&IDENTITY));
         return copy_v3(v, out);
     }
     let m = if is_orthonormal(w) {
-        invert_orthonormal_call(p8(INV_D3D), w);
-        g::<u32>(VS_INV_CACHE).write(INV_D3D);
-        p8(INV_D3D)
+        invert_orthonormal_call(matrix(&INVERSE_MATRIX), w);
+        INVERSE_CACHE.set(cached(&INVERSE_MATRIX));
+        matrix(&INVERSE_MATRIX)
     } else {
         inverse_general(w)
     };
@@ -505,21 +537,22 @@ pub fn vs_get_point_in_local_space(v: GPtr<u8>, out: GPtr<u8>) -> u32 {
 pub fn vs_get_radius_in_local_space(radius: f32, out: GPtr<u8>) {
     let w = world();
     if w.is_null() || is_orthonormal(w) {
-        wr::<f32>(out, 0, f32_of(x(radius)));
+        Field::<f32>::at(out).write(f32_of(x(radius)));
         return;
     }
-    let mut inv = g::<u32>(VS_INV_CACHE).read();
+    let mut inv = INVERSE_CACHE.get();
     if inv == 0 {
         inv = inverse_general(w).addr() as u32;
     }
     let mut v = [INV_SQRT3_BITS; 3];
     let vp: GPtr<u8> = GPtr::from_raw(v.as_mut_ptr()).cast();
     d3dx_vec3_transform_normal(vp, vp, p8(inv));
-    let (vx, vy, vz) = (rd::<f32>(vp, 0), rd::<f32>(vp, 4), rd::<f32>(vp, 8));
+    let v = RwV3d::from(vp);
+    let (vx, vy, vz) = (v.x().read(), v.y().read(), v.z().read());
     let s = x(vy).fmul_m(vy).fadd(x(vx).fmul_m(vx));
     let len2 = f32_of(s.fadd(x(vz).fmul_m(vz)));
     let r = X87::from_f64_exact(rw_inv_sqrt(len2).to_f64()).fmul_m(radius);
-    wr::<f32>(out, 0, f32_of(r));
+    Field::<f32>::at(out).write(f32_of(r));
 }
 
 /// The most lights of each kind (directional, point, spot) the lighting callback collects.
@@ -539,10 +572,7 @@ const AMBIENT: u8 = 2;
 const POINT: u8 = 0x80;
 const SPOT: u8 = 0x81;
 const SOFT_SPOT: u8 = 0x82;
-/// The cone cosine from which a soft spot is drawn as a hard one (0.999).
-const HARD_CONE_COS_ADDR: usize = 0x863E2C;
 /// A hard spot's falloff scale (999.99994), read by the multiply and written as an immediate.
-const HARD_CONE_SCALE_ADDR: usize = 0x875290;
 const HARD_CONE_SCALE_BITS: u32 = 0x4479_FFFF;
 
 /// Up to [`MAX_LIGHTS`] lights of one kind, in the order the callback meets them.
@@ -580,7 +610,7 @@ struct Collected {
 impl Collected {
     /// Appends a point or spot light to its list; true when it was appended.
     fn push_local(&mut self, light: GPtr<u8>) -> bool {
-        match rd::<u8>(light, 1) {
+        match RpLight::from(light).object().object().sub_type().read() {
             POINT => self.point.push(light),
             SPOT | SOFT_SPOT => self.spot.push(light),
             _ => false,
@@ -590,24 +620,26 @@ impl Collected {
 
 /// Adds an ambient light's colour to the ambient constant (`fld colour; fadd acc; fstp acc`).
 fn add_ambient(acc: GPtr<u8>, light: GPtr<u8>) {
-    for o in [0isize, 4, 8] {
-        wr::<f32>(acc, o, f32_of(x(rd::<f32>(light, 0x18 + o)).fadd_m(rd::<f32>(acc, o))));
+    let (acc, colour) = (RwRgbaReal::from(acc), RpLight::from(light).color());
+    for (sum, c) in [(acc.red(), colour.red()), (acc.green(), colour.green()), (acc.blue(), colour.blue())] {
+        sum.write(f32_of(x(c.read()).fadd_m(sum.read())));
     }
 }
 
-/// Starts a new light frame (`RwGlobals` +0xA), so that every light is collected at most once.
+/// Starts a new light frame, so that every light is collected at most once.
 fn next_light_frame() {
-    let gl = rw_globals().ptr();
-    wr::<u16>(gl, 0xA, rd::<u16>(gl, 0xA).wrapping_add(1));
+    let frame = rw_globals().light_frame();
+    frame.write(frame.read().wrapping_add(1));
 }
 
 /// Marks `light` with the current light frame; false when it already carries the mark.
 fn mark_light(light: GPtr<u8>) -> bool {
-    let frame = rd::<u16>(rw_globals().ptr(), 0xA);
-    if rd::<u16>(light, 0x3C) == frame {
+    let frame = rw_globals().light_frame().read();
+    let mark = RpLight::from(light).light_frame();
+    if mark.read() == frame {
         return false;
     }
-    wr::<u16>(light, 0x3C, frame);
+    mark.write(frame);
     true
 }
 
@@ -615,40 +647,53 @@ fn mark_light(light: GPtr<u8>) -> bool {
 /// collected when `with_directional`. True when a light was collected.
 fn collect_global_lights(world: GPtr<u8>, flag: u8, with_directional: bool, acc: GPtr<u8>, lights: &mut Collected) -> bool {
     let mut lit = false;
-    let head = world.byte_add(0x3C);
-    let mut link = p8(rd::<u32>(head, 0));
-    while link != head {
+    let head = RpWorld::from(world).directional_light_list().link();
+    let mut link = p8(head.next().bits().read());
+    while link != head.ptr() {
         let light = link.byte_add(-0x34);
-        if !light.is_null() && rd::<u8>(light, 2) & flag != 0 {
-            match rd::<u8>(light, 1) {
+        let object = RpLight::from(light).object().object();
+        if !light.is_null() && object.flags().read() & flag != 0 {
+            match object.sub_type().read() {
                 DIRECTIONAL if with_directional => lit |= lights.directional.push(light),
                 AMBIENT => add_ambient(acc, light),
                 _ => {}
             }
         }
-        link = p8(rd::<u32>(link, 0));
+        link = p8(RwLlLink::from(link).next().bits().read());
     }
     lit
 }
 
-/// The light's frame matrix row at `row` (0x20 = at, 0x30 = position).
-fn light_frame_row(light: GPtr<u8>, row: isize) -> GPtr<u8> {
-    rw_frame_get_ltm(p8(rd::<u32>(light, 4))).byte_add(row)
+/// The light's frame direction (the LTM's at vector).
+fn light_direction(light: GPtr<u8>) -> GPtr<u8> {
+    light_ltm(RpLight::from(light)).forward().ptr()
+}
+
+/// The light's frame position.
+fn light_position(light: GPtr<u8>) -> GPtr<u8> {
+    light_ltm(RpLight::from(light)).pos().ptr()
+}
+
+/// The w of the vec4 at `p` = 0.
+fn clear_w(p: GPtr<u8>) {
+    RwRgbaReal::from(p).alpha().bits().write(0);
 }
 
 /// Writes `(r, g, b, 0)` of the light's colour at `p`; returns the next vec4.
 fn write_colour(p: GPtr<u8>, light: GPtr<u8>) -> GPtr<u8> {
-    wr::<u32>(p, 0, rd::<u32>(light, 0x18));
-    wr::<u32>(p, 4, rd::<u32>(light, 0x1C));
-    wr::<u32>(p, 8, rd::<u32>(light, 0x20));
-    wr::<u32>(p, 0xC, 0);
+    let (out, colour) = (RwRgbaReal::from(p), RpLight::from(light).color());
+    out.red().bits().write(colour.red().bits().read());
+    out.green().bits().write(colour.green().bits().read());
+    out.blue().bits().write(colour.blue().bits().read());
+    out.alpha().bits().write(0);
     p.byte_add(0x10)
 }
 
 /// The light's radius in object space into `slot`, then its reciprocal (`fld 1.0; fdiv slot; fstp slot`).
 fn write_inverse_radius(slot: GPtr<u8>, light: GPtr<u8>) {
-    get_radius_in_local_space_call(f32_of(x(rd::<f32>(light, 0x14))), slot);
-    wr::<f32>(slot, 0, f32_of(x(ONE).fdiv_m(rd::<f32>(slot, 0))));
+    get_radius_in_local_space_call(f32_of(x(RpLight::from(light).radius().read())), slot);
+    let slot = Field::<f32>::at(slot);
+    slot.write(f32_of(x(ONE).fdiv_m(slot.read())));
 }
 
 /// `_rxD3D9VertexShaderDefaultLightingCallBack(object, type, constants, desc)` (0x761170): the light constants
@@ -670,19 +715,26 @@ fn write_inverse_radius(slot: GPtr<u8>, light: GPtr<u8>) {
        route = "L2", hazards = "heap-writes,x87-transcendental",
        note = "writes the lights' frame marks and RwGlobals' light-frame counter")]
 pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u8>, desc: GPtr<u8>) -> GPtr<u8> {
-    wr::<u8>(desc, 0, 0);
-    wr::<u8>(desc, 1, rd::<u8>(desc, 1) & 0xF0);
-    let owner = if ty == OBJECT_ATOMIC { p8(rd::<u32>(object, 0x18)) } else { p8(rd::<u32>(rw_globals().ptr(), 4)) };
-    let flags = rd::<u32>(owner, 8);
-    wr::<u32>(constants, 0, 0);
-    wr::<u32>(constants, 4, 0);
-    wr::<u32>(constants, 8, 0);
-    wr::<u32>(constants, 0xC, if flags & PRELIT != 0 { 0 } else { ONE_BITS });
+    let d = RpD3D9VertexShaderDescriptor::from(desc);
+    d.light_counts().write(0);
+    d.spot_lights_tex_coords().write(d.spot_lights_tex_coords().read() & 0xF0);
+    // A geometry's and a world's flags are both at +8.
+    let owner = if ty == OBJECT_ATOMIC {
+        RpAtomic::from(object).geometry().bits().read()
+    } else {
+        rw_globals().cur_world().bits().read()
+    };
+    let flags = RpGeometry::from(p8(owner)).flags().read();
+    let ambient = RwRgbaReal::from(constants);
+    ambient.red().bits().write(0);
+    ambient.green().bits().write(0);
+    ambient.blue().bits().write(0);
+    ambient.alpha().bits().write(if flags & PRELIT != 0 { 0 } else { ONE_BITS });
     let mut p = constants.byte_add(0x10);
     if flags & LIGHT == 0 {
         return p;
     }
-    let world = p8(rd::<u32>(rw_globals().ptr(), 4));
+    let world = p8(rw_globals().cur_world().bits().read());
     if world.is_null() {
         return p;
     }
@@ -693,39 +745,46 @@ pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u
         let mut lit = collect_global_lights(world, LIGHT_ATOMICS, normals, constants, &mut lights);
         if normals {
             next_light_frame();
-            let ties = object.byte_add(0x64);
-            let mut tie = p8(rd::<u32>(ties, 0));
-            while tie != ties {
-                let sector_lights = p8(rd::<u32>(tie, 8)).byte_add(0x40);
-                let mut lt = p8(rd::<u32>(sector_lights, 0));
-                while lt != sector_lights {
-                    let light = p8(rd::<u32>(lt, 8));
-                    if !light.is_null() && rd::<u8>(light, 2) & LIGHT_ATOMICS != 0 && mark_light(light) {
-                        let pos = light_frame_row(light, 0x30);
+            let ties = RpAtomic::from(object).ll_world_sectors_in_atomic().link();
+            let mut tie = p8(ties.next().bits().read());
+            while tie != ties.ptr() {
+                let sector = RpTie::from(tie.byte_add(-0xC)).world_sector().bits().read();
+                let sector_lights = RpWorldSector::from(p8(sector)).lights_in_world_sector().link();
+                let mut lt = p8(sector_lights.next().bits().read());
+                while lt != sector_lights.ptr() {
+                    let light = p8(RpLightTie::from(lt).light().bits().read());
+                    if !light.is_null()
+                        && RpLight::from(light).object().object().flags().read() & LIGHT_ATOMICS != 0
+                        && mark_light(light)
+                    {
+                        let pos = light_position(light);
                         let sphere = atomic_get_world_bounding_sphere(object);
                         let d = squared_distance(sphere, pos);
-                        let r = x(rd::<f32>(light, 0x14)).fadd_m(rd::<f32>(sphere, 0xC));
+                        let r = x(RpLight::from(light).radius().read()).fadd_m(RwSphere::from(sphere).radius().read());
                         if !r.fmul(r).fcom(d).test_any(0x41) {
                             lit |= lights.push_local(light);
                         }
                     }
-                    lt = p8(rd::<u32>(lt, 0));
+                    lt = p8(RwLlLink::from(lt).next().bits().read());
                 }
-                tie = p8(rd::<u32>(tie, 0));
+                tie = p8(RwLlLink::from(tie).next().bits().read());
             }
         }
         lit
     } else {
         let mut lit = collect_global_lights(world, LIGHT_WORLD, true, constants, &mut lights);
         next_light_frame();
-        let local = object.byte_add(0x40);
-        let mut lt = p8(rd::<u32>(local, 0));
-        while lt != local {
-            let light = p8(rd::<u32>(lt, 8));
-            if !light.is_null() && rd::<u8>(light, 2) & LIGHT_WORLD != 0 && mark_light(light) {
+        let local = RpWorldSector::from(object).lights_in_world_sector().link();
+        let mut lt = p8(local.next().bits().read());
+        while lt != local.ptr() {
+            let light = p8(RpLightTie::from(lt).light().bits().read());
+            if !light.is_null()
+                && RpLight::from(light).object().object().flags().read() & LIGHT_WORLD != 0
+                && mark_light(light)
+            {
                 lit |= lights.push_local(light);
             }
-            lt = p8(rd::<u32>(lt, 0));
+            lt = p8(RwLlLink::from(lt).next().bits().read());
         }
         lit
     };
@@ -735,12 +794,12 @@ pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u
 
     if lights.directional.len != 0 {
         for light in lights.directional.iter() {
-            get_normal_in_local_space_call(light_frame_row(light, 0x20), p);
-            wr::<u32>(p, 0xC, 0);
+            get_normal_in_local_space_call(light_direction(light), p);
+            clear_w(p);
             p = write_colour(p.byte_add(0x10), light);
         }
         let n = lights.directional.len as u8;
-        wr::<u8>(desc, 0, (rd::<u8>(desc, 0) & 0xF0) | n);
+        d.light_counts().write((d.light_counts().read() & 0xF0) | n);
     }
 
     if lights.point.len != 0 {
@@ -750,14 +809,14 @@ pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u
                 slot = p;
                 p = p.byte_add(0x10);
             }
-            get_point_in_local_space_call(light_frame_row(light, 0x30), p);
-            wr::<u32>(p, 0xC, 0);
+            get_point_in_local_space_call(light_position(light), p);
+            clear_w(p);
             p = write_colour(p.byte_add(0x10), light);
             write_inverse_radius(slot, light);
             slot = slot.byte_add(4);
         }
         let n = lights.point.len as u8;
-        wr::<u8>(desc, 0, (rd::<u8>(desc, 0) & 0x0F) | (n << 4));
+        d.light_counts().write((d.light_counts().read() & 0x0F) | (n << 4));
     }
 
     if lights.spot.len == 0 {
@@ -769,30 +828,33 @@ pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u
             slot = p;
             p = p.byte_add(0x10);
         }
-        get_point_in_local_space_call(light_frame_row(light, 0x30), p);
-        wr::<u32>(p, 0xC, 0);
+        get_point_in_local_space_call(light_position(light), p);
+        clear_w(p);
         p = p.byte_add(0x10);
-        get_normal_in_local_space_call(light_frame_row(light, 0x20), p);
-        wr::<u32>(p, 0xC, 0);
+        get_normal_in_local_space_call(light_direction(light), p);
+        clear_w(p);
         p = p.byte_add(0x10);
         let cos = rp_light_get_cone_angle(light).fcos();
-        if rd::<u8>(light, 1) == SPOT || !cos.fcom(x(g::<f32>(HARD_CONE_COS_ADDR).read())).c0() {
-            let falloff = cos.fchs().fmul_m(g::<f32>(HARD_CONE_SCALE_ADDR).read());
-            wr::<u32>(p, 0, HARD_CONE_SCALE_BITS);
-            wr::<f32>(p, 4, f32_of(falloff));
+        let falloff = RwRgbaReal::from(p);
+        if RpLight::from(light).object().object().sub_type().read() == SPOT
+            || !cos.fcom(x(NINE_HUNDRED_NINETY_NINE_THOUSANDTHS.get())).c0()
+        {
+            let f = cos.fchs().fmul_m(HARD_CONE_SCALE.get());
+            falloff.red().bits().write(HARD_CONE_SCALE_BITS);
+            falloff.green().write(f32_of(f));
         } else {
             let k = x(ONE).fsub(cos).fdivr_m(ONE);
-            wr::<f32>(p, 0, f32_of(k));
-            wr::<f32>(p, 4, f32_of(cos.fchs().fmul(k)));
+            falloff.red().write(f32_of(k));
+            falloff.green().write(f32_of(cos.fchs().fmul(k)));
         }
-        wr::<u32>(p, 8, HALF_BITS);
-        wr::<u32>(p, 0xC, 0);
+        falloff.blue().bits().write(HALF_BITS);
+        falloff.alpha().bits().write(0);
         p = write_colour(p.byte_add(0x10), light);
         write_inverse_radius(slot, light);
         slot = slot.byte_add(4);
     }
     let n = lights.spot.len as u8;
-    wr::<u8>(desc, 1, (rd::<u8>(desc, 1) & 0xF0) | n);
+    d.spot_lights_tex_coords().write((d.spot_lights_tex_coords().read() & 0xF0) | n);
     p
 }
 
@@ -803,18 +865,20 @@ pub fn vs_default_lighting_callback(object: GPtr<u8>, ty: u32, constants: GPtr<u
 #[hook(addr = 0x761720, conv = cdecl, name = "_rpD3D9VertexShaderUpdateLightsColors", expect = "8B 44 24 04 56")]
 pub fn vs_update_lights_colors(p: GPtr<u8>, desc: GPtr<u8>, ambient: f32, diffuse: f32) -> i32 {
     let scale3 = |at: GPtr<u8>, k: f32| {
-        for o in [0isize, 4, 8] {
-            wr::<f32>(at, o, f32_of(x(k).fmul_m(rd::<f32>(at, o))));
+        let c = RwRgbaReal::from(at);
+        for f in [c.red(), c.green(), c.blue()] {
+            f.write(f32_of(x(k).fmul_m(f.read())));
         }
     };
+    let d = RpD3D9VertexShaderDescriptor::from(desc);
     scale3(p, ambient);
     let mut e = p.byte_add(0x10);
-    let dirs = rd::<u8>(desc, 0) & 0xF;
+    let dirs = d.light_counts().read() & 0xF;
     for _ in 0..dirs {
         scale3(e.byte_add(0x10), diffuse);
         e = e.byte_add(0x20);
     }
-    let points = (rd::<u8>(desc, 0) >> 4) as u32;
+    let points = (d.light_counts().read() >> 4) as u32;
     let mut i = 0u32;
     while i < points {
         if i & 3 == 0 {
@@ -824,7 +888,7 @@ pub fn vs_update_lights_colors(p: GPtr<u8>, desc: GPtr<u8>, ambient: f32, diffus
         e = e.byte_add(0x20);
         i += 1;
     }
-    let spots = (rd::<u8>(desc, 1) & 0xF) as u32;
+    let spots = (d.spot_lights_tex_coords().read() & 0xF) as u32;
     let mut i = 0u32;
     while i < spots {
         if i & 3 == 0 {
@@ -842,12 +906,12 @@ pub fn vs_update_lights_colors(p: GPtr<u8>, desc: GPtr<u8>, ambient: f32, diffus
 /// (`fild` * 1/255) uploaded to register `dispatch[0]`.
 #[hook(addr = 0x761820, conv = cdecl, name = "_rpD3D9VertexShaderUpdateMaterialColor", expect = "83 EC 10 8B 44 24 14")]
 pub fn vs_update_material_color(color: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
-    let k = g::<f32>(INV_255_ADDR).read();
+    let k = ONE_OVER_255.get();
     let mut d = [0f32; 4];
     for (i, v) in d.iter_mut().enumerate() {
-        *v = f32_of(X87::from_i32(rd::<u8>(color, i as isize) as i32).fmul_m(k));
+        *v = f32_of(X87::from_i32(Field::<u8>::at(color.byte_add(i as isize)).read() as i32).fmul_m(k));
     }
-    let reg = rd::<u8>(dispatch, 0) as u32;
+    let reg = RpD3D9VertexShaderDispatchDescriptor::from(dispatch).material_color().read() as u32;
     device_set_vs_constant_f(device(), reg, GPtr::from_raw(d.as_mut_ptr()).cast(), 1)
 }
 
@@ -858,11 +922,11 @@ pub fn vs_update_material_color(color: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
 #[hook(addr = 0x7618B0, conv = cdecl, name = "_rpD3D9VertexShaderUpdateFogData", expect = "8B 44 24 04 83 EC 10")]
 pub fn vs_update_fog_data(desc: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
     let mut d = [0u32; 4];
-    let mode = rd::<u8>(desc, 3) & 3;
+    let mode = RpD3D9VertexShaderDescriptor::from(desc).fog_mode_effect().read() & 3;
     if mode == 1 {
-        let cam = p8(rd::<u32>(rw_globals().ptr(), 0));
-        let far = x(rd::<f32>(cam, 0x88));
-        let k = x(rd::<f32>(cam, 0x84)).fsub(far).fdivr_m(ONE);
+        let cam = rw_globals().cur_camera().get();
+        let far = x(cam.fog_plane().read());
+        let k = x(cam.far_plane().read()).fsub(far).fdivr_m(ONE);
         d[0] = f32_of(k).to_bits();
         d[1] = f32_of(k.fmul(far).fchs()).to_bits();
         d[2] = 0;
@@ -870,13 +934,13 @@ pub fn vs_update_fog_data(desc: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
     } else if mode != 0 {
         let mut density = 0u32;
         rw_d3d9_get_render_state(0x26, GPtr::from_raw(&mut density));
-        let scale = g::<f32>(FOG_DENSITY_SCALE_ADDR).read();
+        let scale = FOG_DENSITY_SCALE.get();
         d[0] = f32_of(x(f32::from_bits(density)).fmul_m(scale)).to_bits();
         d[1] = 0;
         d[2] = 0;
         d[3] = ONE_BITS;
     }
-    let reg = rd::<u8>(dispatch, 1) as u32;
+    let reg = RpD3D9VertexShaderDispatchDescriptor::from(dispatch).fog().read() as u32;
     device_set_vs_constant_f(device(), reg, GPtr::from_raw(d.as_mut_ptr()).cast(), 1)
 }
 
@@ -886,7 +950,7 @@ pub fn vs_update_fog_data(desc: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
 pub fn vs_update_morphing_coef(coef: u32, dispatch: GPtr<u8>) -> i32 {
     let mut d = [coef, 0, ONE_BITS, 0];
     d[1] = f32_of(x(ONE).fsub_m(f32::from_bits(coef))).to_bits();
-    let reg = rd::<u8>(dispatch, 3) as u32;
+    let reg = RpD3D9VertexShaderDispatchDescriptor::from(dispatch).morphing_coef().read() as u32;
     device_set_vs_constant_f(device(), reg, GPtr::from_raw(d.as_mut_ptr()).cast(), 1)
 }
 
@@ -905,7 +969,7 @@ struct EnvLocals {
 /// (or the view variant without a frame), rows 0..1 with w = 0.5, to `dispatch[2]` (effect 2) or `+2`.
 #[hook(addr = 0x761A10, conv = cdecl, name = "_rpD3D9VertexShaderSetEnvMatrix", expect = "55 8B EC 83 E4 F0")]
 pub fn vs_set_env_matrix(frame: GPtr<u8>, desc: GPtr<u8>, dispatch: GPtr<u8>) -> i32 {
-    let effect = (rd::<u8>(desc, 3) >> 2) as u32;
+    let effect = (RpD3D9VertexShaderDescriptor::from(desc).fog_mode_effect().read() >> 2) as u32;
     let mut l = EnvLocals {
         _pad: 0,
         v: [0; 3],
@@ -914,11 +978,11 @@ pub fn vs_set_env_matrix(frame: GPtr<u8>, desc: GPtr<u8>, dispatch: GPtr<u8>) ->
     let lp: GPtr<u8> = GPtr::from_raw(&mut l).cast();
     let (vp, mp) = (lp.byte_add(4), lp.byte_add(0x10));
     if effect != 2 && effect != 3 {
-        let cam = p8(rd::<u32>(rw_globals().ptr(), 0));
-        let ltm = rw_frame_get_ltm(p8(rd::<u32>(cam, 4)));
-        get_point_in_local_space_call(ltm.byte_add(0x30), vp);
+        let cam = rw_globals().cur_camera().get();
+        let ltm = RwMatrix::from(rw_frame_get_ltm(cam.object().object().parent().read()));
+        get_point_in_local_space_call(ltm.pos().ptr(), vp);
         get_world_normalized_transpose_call(mp);
-        let base = rd::<u8>(dispatch, 2) as u32;
+        let base = RpD3D9VertexShaderDispatchDescriptor::from(dispatch).effect().read() as u32;
         let (r0, r1) = if effect == 10 { (base, base + 1) } else { (base + 2, base + 3) };
         device_set_vs_constant_f(device(), r0, vp, 1);
         return device_set_vs_constant_f(device(), r1, mp, 3);
@@ -927,14 +991,15 @@ pub fn vs_set_env_matrix(frame: GPtr<u8>, desc: GPtr<u8>, dispatch: GPtr<u8>) ->
         let ltm = rw_frame_get_ltm(frame);
         let (mut inv, mut prod) = (Mat::new(), Mat::new());
         rw_matrix_invert(inv.p(), ltm);
-        rw_matrix_multiply(prod.p(), inv.p(), p8(ENV_TEX_MATRIX));
+        rw_matrix_multiply(prod.p(), inv.p(), matrix(&ENV_TEX_MATRIX));
         get_world_normalized_multiply_transpose_call(mp, prod.p());
     } else {
-        get_world_normalized_view_multiply_transpose_call(mp, p8(ENV_TEX_MATRIX));
+        get_world_normalized_view_multiply_transpose_call(mp, matrix(&ENV_TEX_MATRIX));
     }
-    wr::<u32>(mp, 0xC, HALF_BITS);
-    wr::<u32>(mp, 0x1C, HALF_BITS);
-    let base = rd::<u8>(dispatch, 2) as u32;
+    let m = D3dMatrix::from(mp);
+    m.m14().bits().write(HALF_BITS);
+    m.m24().bits().write(HALF_BITS);
+    let base = RpD3D9VertexShaderDispatchDescriptor::from(dispatch).effect().read() as u32;
     let reg = if effect == 2 { base } else { base + 2 };
     device_set_vs_constant_f(device(), reg, mp, 2)
 }
@@ -945,7 +1010,7 @@ pub fn vs_set_env_matrix(frame: GPtr<u8>, desc: GPtr<u8>, dispatch: GPtr<u8>) ->
 #[hook(addr = 0x761B70, conv = cdecl, name = "_rpD3D9VertexShaderSetBumpMatrix", expect = "55 8B EC 83 E4 F0")]
 pub fn vs_set_bump_matrix(frame: GPtr<u8>, coef: f32, dispatch: GPtr<u8>) -> i32 {
     let f = if frame.is_null() {
-        p8(rd::<u32>(p8(rd::<u32>(rw_globals().ptr(), 0)), 4))
+        rw_globals().cur_camera().get().object().object().parent().read()
     } else {
         frame
     };
@@ -954,12 +1019,13 @@ pub fn vs_set_bump_matrix(frame: GPtr<u8>, coef: f32, dispatch: GPtr<u8>) -> i32
     rw_matrix_invert(inv.p(), ltm);
     get_world_multiply_transpose_call(m.p(), inv.p());
     let mp = m.p();
-    wr::<u32>(mp, 0xC, 0);
-    wr::<u32>(mp, 0x1C, 0);
-    for o in [0x0isize, 0x4, 0x8, 0x10, 0x14, 0x18] {
-        wr::<f32>(mp, o, f32_of(x(rd::<f32>(mp, o)).fmul_m(coef)));
+    let dm = D3dMatrix::from(mp);
+    dm.m14().bits().write(0);
+    dm.m24().bits().write(0);
+    for e in [dm.m11(), dm.m12(), dm.m13(), dm.m21(), dm.m22(), dm.m23()] {
+        e.write(f32_of(x(e.read()).fmul_m(coef)));
     }
-    let reg = rd::<u8>(dispatch, 2) as u32;
+    let reg = RpD3D9VertexShaderDispatchDescriptor::from(dispatch).effect().read() as u32;
     device_set_vs_constant_f(device(), reg, mp, 2)
 }
 
@@ -990,5 +1056,4 @@ pub const HOOKS: &[HookReg] = &[
     HOOK_VS_SET_BUMP_MATRIX,
 ];
 
-/// Globals owned by this module (the VS caches are shared cells, accessed raw).
-pub const GLOBALS: &[GlobalDesc] = &[];
+pub const GLOBALS: &[GlobalDesc] = VSMAT_GLOBALS;
