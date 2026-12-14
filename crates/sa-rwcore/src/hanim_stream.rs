@@ -8,10 +8,16 @@
 
 use sa_core::abi::HookReg;
 use sa_core::mem::GPtr;
+use sa_core::view::{Field, View};
 use sa_core::{hook, orig};
 use sa_math::x87::X87;
 
-use crate::common::{p8, rd, rw_free, rw_malloc, rw_memory_alloc, wr};
+use crate::anim::{ANIM_SCHEMES, ANIM_SCHEME_COUNT, HANIM_FREELIST, hanim_ext};
+use crate::common::{p8, rw_free, rw_malloc, rw_memory_alloc, wr};
+use crate::views::{
+    RpHAnimFrameExtension, RpHAnimHierarchy, RpHAnimNodeInfo, RtAnimAnimation, RtAnimInterpFrameHeader, RtAnimInterpolator,
+    RtAnimInterpolatorInfo, RtAnimKeyFrameHeader,
+};
 
 use crate::bindings::{read_int32, read_real};
 use crate::bindings::interpolator_create as interpolator_create_call;
@@ -22,14 +28,16 @@ orig! {
     fn call_scheme_cb2(f: u32, a: u32, b: u32) -> u32 = cdecl dyn => unported;
 }
 
-/// RtAnim interpolation schemes (0x30 each) and their count.
-const SCHEMES: u32 = 0xC9B920;
-const SCHEME_COUNT: usize = 0xC97900;
+/// The interpolated frames follow the interpolator's header.
+const INTERP_FRAMES: isize = RtAnimInterpolator::SIZE as isize;
 
-/// `RpHAnimHierarchy` freelist (`[0xC9B8CC]`).
-const HANIM_FREELIST: usize = 0xC9B8CC;
-/// `RwFrame` plugin offset of the RpHAnim extension (`[0xC9B8C8]`).
-const HANIM_FRAME_OFFSET: usize = 0xC9B8C8;
+/// The interpolator's key-frame callbacks (apply, blend, interpolate, add) from its scheme.
+fn copy_key_frame_callbacks(it: RtAnimInterpolator, info: RtAnimInterpolatorInfo) {
+    it.key_frame_apply_cb().write(info.key_frame_apply_cb().read());
+    it.key_frame_blend_cb().write(info.key_frame_blend_cb().read());
+    it.key_frame_interpolate_cb().write(info.key_frame_interpolate_cb().read());
+    it.key_frame_add_cb().write(info.key_frame_add_cb().read());
+}
 
 /// `RtAnimInterpolatorCreate(numNodes, keyFrameSize)` (0x7CD520): `RwMalloc(numNodes * keyFrameSize +
 /// 0x4C, 0x3001B)` (unchecked); +0x2C numNodes, +0x24 / +0x20 keyFrameSize, +0x14 -1.0f, +0x28 -1,
@@ -37,24 +45,27 @@ const HANIM_FRAME_OFFSET: usize = 0xC9B8C8;
 #[hook(addr = 0x7CD520, conv = cdecl, name = "RtAnimInterpolatorCreate", expect = "56 8B 74 24 0C 57",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn rt_anim_interpolator_create(num_nodes: i32, key_frame_size: i32) -> GPtr<u8> {
-    let p = rw_malloc((num_nodes.wrapping_mul(key_frame_size) as u32).wrapping_add(0x4C), 0x3001B);
-    wr::<i32>(p, 0x2C, num_nodes);
-    wr::<i32>(p, 0x24, key_frame_size);
-    wr::<i32>(p, 0x20, key_frame_size);
-    for o in [0, 8, 4, 0xC] {
-        wr::<u32>(p, o, 0);
-    }
-    wr::<u32>(p, 0x14, 0xBF80_0000);
-    for o in [0x10, 0x18, 0x1C] {
-        wr::<u32>(p, o, 0);
-    }
-    wr::<u32>(p, 0x28, 0xFFFF_FFFF);
-    wr::<u32>(p, 0x30, 0);
-    wr::<u32>(p, 0x34, 0);
-    wr::<u32>(p, 0x38, p.addr() as u32);
-    for o in [0x3C, 0x44, 0x40, 0x48] {
-        wr::<u32>(p, o, 0);
-    }
+    let p = rw_malloc((num_nodes.wrapping_mul(key_frame_size) as u32).wrapping_add(INTERP_FRAMES as u32), 0x3001B);
+    let it = RtAnimInterpolator::from(p);
+    it.num_nodes().write(num_nodes);
+    it.current_interp_key_frame_size().write(key_frame_size);
+    it.max_interp_key_frame_size().write(key_frame_size);
+    it.current_anim().bits().write(0);
+    it.next_frame().bits().write(0);
+    it.current_time().bits().write(0);
+    it.anim_callback().write(0);
+    it.anim_callback_time().bits().write(0xBF80_0000);
+    it.anim_callback_data().bits().write(0);
+    it.anim_loop_callback().write(0);
+    it.anim_loop_callback_data().bits().write(0);
+    it.current_anim_key_frame_size().write(-1);
+    it.is_sub_interpolator().write(0);
+    it.offset_in_parent().write(0);
+    it.parent_animation().bits().write(p.addr() as u32);
+    it.key_frame_apply_cb().write(0);
+    it.key_frame_interpolate_cb().write(0);
+    it.key_frame_blend_cb().write(0);
+    it.key_frame_add_cb().write(0);
     p
 }
 
@@ -77,7 +88,7 @@ pub fn rt_anim_interpolator_destroy(interp: GPtr<u8>) {
 #[hook(addr = 0x7C4A00, conv = cdecl, name = "cb_HANIMPLUGIN_RwFrame_StreamRead", expect = "83 EC 0C A1 C8 B8 C9 00",
        route = "L2", hazards = "heap-writes", recs = "new-game")]
 pub fn hanim_frame_stream_read(s: GPtr<u8>, _len: i32, frame: GPtr<u8>, _offset: i32, _size: i32) -> GPtr<u8> {
-    let ext = frame.byte_add(GPtr::<i32>::from_addr(HANIM_FRAME_OFFSET).read() as isize);
+    let ext = RpHAnimFrameExtension::from(hanim_ext(frame));
     let mut words = [0i32; 4];
     let w = |i: usize, w: &mut [i32; 4]| GPtr::from_raw(&mut w[i] as *mut i32).cast::<u8>();
     if read_int32(s, w(0, &mut words), 4).is_null() {
@@ -86,7 +97,7 @@ pub fn hanim_frame_stream_read(s: GPtr<u8>, _len: i32, frame: GPtr<u8>, _offset:
     if words[0] != 0x100 {
         return GPtr::NULL;
     }
-    if read_int32(s, ext, 4).is_null() {
+    if read_int32(s, ext.id().ptr().cast(), 4).is_null() {
         return GPtr::NULL;
     }
     if read_int32(s, w(1, &mut words), 4).is_null() {
@@ -103,44 +114,46 @@ pub fn hanim_frame_stream_read(s: GPtr<u8>, _len: i32, frame: GPtr<u8>, _offset:
         return GPtr::NULL;
     }
     let (flags, kfs) = (words[2], words[3]);
-    let h = rw_memory_alloc(p8(GPtr::<u32>::from_addr(HANIM_FREELIST).read()), 0x3011E);
+    let h = rw_memory_alloc(p8(HANIM_FREELIST.get()), 0x3011E);
     for i in 0..9 {
         wr::<u32>(h, i * 4, 0);
     }
     if !h.is_null() {
-        wr::<u32>(h, 0x20, interpolator_create_call(num_nodes, kfs).addr() as u32);
-        wr::<i32>(h, 0, flags);
-        wr::<u32>(h, 0x14, frame.addr() as u32);
-        wr::<i32>(h, 4, num_nodes);
-        wr::<u32>(h, 0x18, h.addr() as u32);
+        let hier = RpHAnimHierarchy::from(h);
+        hier.current_anim().write(interpolator_create_call(num_nodes, kfs).addr() as u32);
+        hier.flags().write(flags);
+        hier.parent_frame().write(frame.addr() as u32);
+        hier.num_nodes().write(num_nodes);
+        hier.parent_hierarchy().write(h.addr() as u32);
         if flags & 2 != 0 {
-            wr::<u32>(h, 8, 0);
-            wr::<u32>(h, 0xC, 0);
+            hier.matrix_array().write(0);
+            hier.matrix_array_unaligned().write(0);
         } else {
             let m = rw_malloc(((num_nodes as u32) << 6).wrapping_add(0xF), 0x3011E);
-            wr::<u32>(h, 0xC, m.addr() as u32);
-            wr::<u32>(h, 8, (m.addr() as u32).wrapping_add(0xF) & !0xF);
+            hier.matrix_array_unaligned().write(m.addr() as u32);
+            hier.matrix_array().write((m.addr() as u32).wrapping_add(0xF) & !0xF);
         }
         let nodes = rw_malloc((num_nodes as u32) << 4, 0x3011E);
-        wr::<u32>(h, 0x10, nodes.addr() as u32);
+        hier.node_info().write(nodes.addr() as u32);
         let mut i = 0;
-        while i < rd::<i32>(h, 4) {
-            let n = nodes.byte_add(i as isize * 0x10);
-            for o in [0, 4, 8] {
-                if read_int32(s, n.byte_add(o), 4).is_null() {
+        while i < hier.num_nodes().read() {
+            let n = RpHAnimNodeInfo::from(nodes.byte_add(i as isize * RpHAnimNodeInfo::SIZE as isize));
+            for field in [n.node_id(), n.node_index(), n.flags()] {
+                if read_int32(s, field.ptr().cast(), 4).is_null() {
                     return GPtr::NULL;
                 }
             }
-            wr::<u32>(n, 0xC, 0);
+            n.frame().write(0);
             i += 1;
         }
     }
-    wr::<u32>(ext, 4, h.addr() as u32);
+    ext.hierarchy().bits().write(h.addr() as u32);
     s
 }
 
-fn ext(frame: GPtr<u8>) -> GPtr<u8> {
-    frame.byte_add(GPtr::<i32>::from_addr(HANIM_FRAME_OFFSET).read() as isize)
+/// The RpHAnim extension of a frame.
+pub(crate) fn frame_ext(frame: GPtr<u8>) -> RpHAnimFrameExtension {
+    RpHAnimFrameExtension::from(hanim_ext(frame))
 }
 
 /// `RpHAnimFrameSetHierarchy(frame, hierarchy)` (0x7C5130): the old hierarchy's parent frame (+0x14)
@@ -148,14 +161,14 @@ fn ext(frame: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7C5130, conv = cdecl, name = "RpHAnimFrameSetHierarchy", expect = "8B 54 24 04 A1 C8 B8 C9 00",
        route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_set_hierarchy(frame: GPtr<u8>, h: GPtr<u8>) -> u32 {
-    let e = ext(frame);
-    let old = p8(rd::<u32>(e, 4));
+    let e = frame_ext(frame);
+    let old = p8(e.hierarchy().bits().read());
     if !old.is_null() {
-        wr::<u32>(old, 0x14, 0);
+        RpHAnimHierarchy::from(old).parent_frame().write(0);
     }
-    wr::<u32>(e, 4, h.addr() as u32);
+    e.hierarchy().bits().write(h.addr() as u32);
     if !h.is_null() {
-        wr::<u32>(h, 0x14, frame.addr() as u32);
+        RpHAnimHierarchy::from(h).parent_frame().write(frame.addr() as u32);
     }
     1
 }
@@ -164,14 +177,14 @@ pub fn rp_hanim_frame_set_hierarchy(frame: GPtr<u8>, h: GPtr<u8>) -> u32 {
 #[hook(addr = 0x7C5160, conv = cdecl, name = "RpHAnimFrameGetHierarchy", expect = "8B 44 24 04 8B 0D C8 B8 C9 00 8B 44",
        route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_get_hierarchy(frame: GPtr<u8>) -> u32 {
-    rd::<u32>(ext(frame), 4)
+    frame_ext(frame).hierarchy().bits().read()
 }
 
 /// `RpHAnimFrameSetID(frame, id)` (0x7C5170). Returns 1.
 #[hook(addr = 0x7C5170, conv = cdecl, name = "RpHAnimFrameSetID", expect = "8B 4C 24 04 8B 15 C8 B8 C9 00",
        route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_set_id(frame: GPtr<u8>, id: i32) -> u32 {
-    wr::<i32>(ext(frame), 0, id);
+    frame_ext(frame).id().write(id);
     1
 }
 
@@ -179,7 +192,7 @@ pub fn rp_hanim_frame_set_id(frame: GPtr<u8>, id: i32) -> u32 {
 #[hook(addr = 0x7C5190, conv = cdecl, name = "RpHAnimFrameGetID", expect = "8B 44 24 04 8B 0D C8 B8 C9 00 8B 04",
        route = "L1-pure", hazards = "none")]
 pub fn rp_hanim_frame_get_id(frame: GPtr<u8>) -> i32 {
-    rd::<i32>(ext(frame), 0)
+    frame_ext(frame).id().read()
 }
 
 /// `RtAnimAnimationDestroy(animation)` (0x7CCF10): `RwFree`, returns 1.
@@ -198,40 +211,40 @@ pub fn rt_anim_animation_destroy(anim: GPtr<u8>) -> u32 {
 #[hook(addr = 0x7CD5A0, conv = cdecl, name = "RtAnim::RtAnimInterpolatorSetCurrentAnim", expect = "53 8B 5C 24 0C 55 56",
        route = "L2", hazards = "none", recs = "new-game")]
 pub fn rt_anim_interpolator_set_current_anim(it: GPtr<u8>, anim: GPtr<u8>) -> u32 {
-    wr::<u32>(it, 0, anim.addr() as u32);
-    wr::<u32>(it, 4, 0);
-    let info = p8(rd::<u32>(anim, 0));
-    wr::<u32>(it, 0x24, rd::<u32>(info, 4));
-    wr::<u32>(it, 0x28, rd::<u32>(info, 8));
-    for k in 0..4 {
-        wr::<u32>(it, 0x3C + k * 4, rd::<u32>(info, 0xC + k * 4));
-    }
+    let (interp, a) = (RtAnimInterpolator::from(it), RtAnimAnimation::from(anim));
+    interp.current_anim().bits().write(anim.addr() as u32);
+    interp.current_time().bits().write(0);
+    let info = RtAnimInterpolatorInfo::from(a.interp_info().read());
+    interp.current_interp_key_frame_size().write(info.interp_key_frame_size().read());
+    interp.current_anim_key_frame_size().write(info.anim_key_frame_size().read());
+    copy_key_frame_callbacks(interp, info);
     let mut i = 0i32;
-    while i < rd::<i32>(it, 0x2C) {
-        let n = rd::<i32>(it, 0x2C);
-        let kfs = rd::<i32>(it, 0x28);
-        let frames = rd::<u32>(anim, 0x10);
-        let custom = rd::<u32>(anim, 0x14);
-        let a = p8(frames.wrapping_add(kfs.wrapping_mul(i) as u32));
-        let b = p8(frames.wrapping_add((n + i).wrapping_mul(kfs) as u32));
-        let out = it.byte_add(0x4C + rd::<i32>(it, 0x24).wrapping_mul(i) as isize);
-        call_interpolate_cb(rd::<u32>(it, 0x44), out, a, b, 0.0, custom);
+    while i < interp.num_nodes().read() {
+        let n = interp.num_nodes().read();
+        let kfs = interp.current_anim_key_frame_size().read();
+        let frames = a.frames().bits().read();
+        let custom = a.custom_data().bits().read();
+        let first = p8(frames.wrapping_add(kfs.wrapping_mul(i) as u32));
+        let second = p8(frames.wrapping_add((n + i).wrapping_mul(kfs) as u32));
+        let out = it.byte_add(INTERP_FRAMES + interp.current_interp_key_frame_size().read().wrapping_mul(i) as isize);
+        call_interpolate_cb(interp.key_frame_interpolate_cb().read(), out, first, second, 0.0, custom);
         i += 1;
     }
-    let n = rd::<i32>(it, 0x2C);
-    let kfs = rd::<i32>(it, 0x28) as u32;
-    let mut prev = rd::<u32>(anim, 0x10);
+    let n = interp.num_nodes().read();
+    let kfs = interp.current_anim_key_frame_size().read() as u32;
+    let mut prev = a.frames().bits().read();
     let mut nxt = prev.wrapping_add(kfs.wrapping_mul(n as u32));
-    let mut out = it.byte_add(0x4C);
+    let mut out = it.byte_add(INTERP_FRAMES);
     for _ in 0..n.max(0) {
-        wr::<u32>(out, 0, prev);
-        wr::<u32>(out, 4, nxt);
-        out = out.byte_add(rd::<i32>(it, 0x24) as isize);
-        prev = prev.wrapping_add(rd::<u32>(it, 0x28));
-        nxt = nxt.wrapping_add(rd::<u32>(it, 0x28));
+        let frame = RtAnimInterpFrameHeader::from(out);
+        frame.key_frame1().bits().write(prev);
+        frame.key_frame2().bits().write(nxt);
+        out = out.byte_add(interp.current_interp_key_frame_size().read() as isize);
+        prev = prev.wrapping_add(interp.current_anim_key_frame_size().read() as u32);
+        nxt = nxt.wrapping_add(interp.current_anim_key_frame_size().read() as u32);
     }
-    let n2 = (rd::<i32>(it, 0x2C).wrapping_mul(rd::<i32>(it, 0x28))) as u32;
-    wr::<u32>(it, 8, rd::<u32>(anim, 0x10).wrapping_add(n2 * 2));
+    let n2 = (interp.num_nodes().read().wrapping_mul(interp.current_anim_key_frame_size().read())) as u32;
+    interp.next_frame().bits().write(a.frames().bits().read().wrapping_add(n2 * 2));
     1
 }
 
@@ -239,10 +252,11 @@ pub fn rt_anim_interpolator_set_current_anim(it: GPtr<u8>, anim: GPtr<u8>) -> u3
 /// `[0xC97900]` schemes (0x30 each from 0xC9B920) whose +0 type id is `ty`, else
 /// `RwErrorSet({0x1B7, _rwerror(2)})` and null.
 pub(crate) fn interpolator_info(ty: u32) -> GPtr<u8> {
-    let count = GPtr::<i32>::from_addr(SCHEME_COUNT).read();
+    let count = ANIM_SCHEME_COUNT.get();
+    let schemes = ANIM_SCHEMES.ptr().addr() as u32;
     for i in 0..count.max(0) {
-        let info = p8(SCHEMES + i as u32 * 0x30);
-        if rd::<u32>(info, 0) == ty {
+        let info = p8(schemes + i as u32 * RtAnimInterpolatorInfo::SIZE as u32);
+        if RtAnimInterpolatorInfo::from(info).type_id().read() as u32 == ty {
             return info;
         }
     }
@@ -290,20 +304,23 @@ pub fn rt_anim_animation_stream_read(stream: GPtr<u8>) -> GPtr<u8> {
     if info.is_null() {
         return GPtr::NULL;
     }
-    let keys = rd::<u32>(info, 8).wrapping_mul(frames);
-    let anim = rw_malloc(keys.wrapping_add(rd::<u32>(info, 0x2C)).wrapping_add(0x18), 0x3001B);
-    wr::<u32>(anim, 0xC, duration);
-    wr::<u32>(anim, 4, frames);
-    wr::<u32>(anim, 8, flags);
-    wr::<u32>(anim, 0, info.addr() as u32);
-    let first = anim.addr() as u32 + 0x18;
-    wr::<u32>(anim, 0x10, first);
-    if rd::<i32>(info, 0x2C) > 0 {
-        wr::<u32>(anim, 0x14, rd::<u32>(info, 8).wrapping_mul(frames).wrapping_add(first));
+    const HEADER_SIZE: u32 = RtAnimAnimation::SIZE as u32;
+    let i = RtAnimInterpolatorInfo::from(info);
+    let keys = (i.anim_key_frame_size().read() as u32).wrapping_mul(frames);
+    let anim = rw_malloc(keys.wrapping_add(i.custom_data_size().read() as u32).wrapping_add(HEADER_SIZE), 0x3001B);
+    let a = RtAnimAnimation::from(anim);
+    a.duration().bits().write(duration);
+    a.num_frames().write(frames as i32);
+    a.flags().write(flags as i32);
+    a.interp_info().write(info);
+    let first = anim.addr() as u32 + HEADER_SIZE;
+    a.frames().bits().write(first);
+    if i.custom_data_size().read() > 0 {
+        a.custom_data().bits().write((i.anim_key_frame_size().read() as u32).wrapping_mul(frames).wrapping_add(first));
     } else {
-        wr::<u32>(anim, 0x14, 0);
+        a.custom_data().bits().write(0);
     }
-    call_scheme_cb2(rd(scheme, 0x20), stream.addr() as u32, anim.addr() as u32);
+    call_scheme_cb2(RtAnimInterpolatorInfo::from(scheme).key_frame_stream_read_cb().read(), stream.addr() as u32, anim.addr() as u32);
     anim
 }
 
@@ -313,15 +330,17 @@ pub fn rt_anim_animation_stream_read(stream: GPtr<u8>) -> GPtr<u8> {
 #[hook(addr = 0x7CD4F0, conv = cdecl, name = "RtAnimAnimationGetNumNodes", expect = "8B 4C 24 04 56 57",
        route = "L2", hazards = "none")]
 pub fn rt_anim_animation_get_num_nodes(anim: GPtr<u8>) -> i32 {
-    let size: u32 = rd(rd::<GPtr<u8>>(anim, 0), 8);
-    let first: u32 = rd(anim, 0x10);
+    let a = RtAnimAnimation::from(anim);
+    let size = RtAnimInterpolatorInfo::from(a.interp_info().read()).anim_key_frame_size().read() as u32;
+    let first = a.frames().bits().read();
+    let prev_of = |kf: u32| RtAnimKeyFrameHeader::from(p8(kf)).prev_frame().bits().read();
     let mut kf = first;
     let mut n = 0i32;
-    if rd::<u32>(p8(kf), 0) == first {
+    if prev_of(kf) == first {
         return 0;
     }
     loop {
-        let prev = rd::<u32>(p8(kf.wrapping_add(size)), 0);
+        let prev = prev_of(kf.wrapping_add(size));
         kf = kf.wrapping_add(size);
         n = n.wrapping_add(1);
         if prev == first {
@@ -349,16 +368,19 @@ pub fn rt_anim_interpolator_add_anim_time(it: GPtr<u8>, time: f32) -> u32 {
     if t.fcom(X87::from_f32(0.0)).test_any(0x41) {
         return 1;
     }
-    let anim = p8(rd::<u32>(it, 0));
-    let cb_time: f32 = rd(it, 0x14);
-    let duration: f32 = rd(anim, 0xC);
-    let nodes: i32 = rd(it, 0x2C);
+    let interp = RtAnimInterpolator::from(it);
+    let time_now = interp.current_time();
+    let anim = p8(interp.current_anim().bits().read());
+    let a = RtAnimAnimation::from(anim);
+    let cb_time = interp.anim_callback_time().read();
+    let duration = a.duration().read();
+    let nodes = interp.num_nodes().read();
     let mut looped = false;
-    let cur = X87::from_f32(rd(it, 4));
+    let cur = X87::from_f32(time_now.read());
     let mut fire = !cur.fcom(X87::from_f32(cb_time)).test_parity(5)
-        && !t.fadd_m(rd(it, 4)).fcom(X87::from_f32(cb_time)).c0();
-    let mut now = t.fadd_m(rd(it, 4));
-    wr::<f32>(it, 4, now.to_f32());
+        && !t.fadd_m(time_now.read()).fcom(X87::from_f32(cb_time)).c0();
+    let mut now = t.fadd_m(time_now.read());
+    time_now.write(now.to_f32());
     if !now.fcom(X87::from_f32(duration)).test_any(0x41) {
         looped = true;
         loop {
@@ -368,47 +390,64 @@ pub fn rt_anim_interpolator_add_anim_time(it: GPtr<u8>, time: f32) -> u32 {
                 break;
             }
         }
-        wr::<f32>(it, 4, now.to_f32());
+        time_now.write(now.to_f32());
         crate::bindings::interpolator_set_current_anim(it, anim);
-        wr::<f32>(it, 4, now.to_f32());
+        time_now.write(now.to_f32());
     }
-    if rd::<u32>(it, 8) == 0 {
-        let keep = X87::from_f32(rd(it, 4));
+    let next = interp.next_frame().bits();
+    if next.read() == 0 {
+        let keep = X87::from_f32(time_now.read());
         crate::bindings::interpolator_set_current_anim(it, anim);
-        wr::<f32>(it, 4, keep.to_f32());
+        time_now.write(keep.to_f32());
     }
-    let end = rd::<u32>(anim, 4).wrapping_mul(rd(it, 0x28)).wrapping_add(rd(anim, 0x10));
+    let anim_kfs = interp.current_anim_key_frame_size();
+    let end = (a.num_frames().read() as u32)
+        .wrapping_mul(anim_kfs.read() as u32)
+        .wrapping_add(a.frames().bits().read());
     let mut idx = 0i32;
-    while rd::<u32>(it, 8) < end {
-        let prev = p8(rd::<u32>(p8(rd::<u32>(it, 8)), 0));
-        if !X87::from_f32(rd(prev, 4)).fcom(X87::from_f32(rd(it, 4))).test_any(0x41) {
+    while next.read() < end {
+        let prev = RtAnimKeyFrameHeader::from(p8(next.read())).prev_frame().read();
+        if !X87::from_f32(RtAnimKeyFrameHeader::from(prev).time().read()).fcom(X87::from_f32(time_now.read())).test_any(0x41) {
             break;
         }
         let node = loop {
-            let n = p8((rd::<i32>(it, 0x24).wrapping_mul(idx) as u32).wrapping_add(it.addr() as u32 + 0x4C));
+            let n = p8((interp.current_interp_key_frame_size().read().wrapping_mul(idx) as u32)
+                .wrapping_add(it.addr() as u32 + INTERP_FRAMES as u32));
             idx += 1;
             if idx >= nodes {
                 idx = 0;
             }
-            if rd::<u32>(n, 4) == prev.addr() as u32 {
-                break n;
+            if RtAnimInterpFrameHeader::from(n).key_frame2().bits().read() == prev.addr() as u32 {
+                break RtAnimInterpFrameHeader::from(n);
             }
         };
-        wr::<u32>(node, 0, rd(node, 4));
-        wr::<u32>(node, 4, rd::<u32>(it, 8));
-        wr::<u32>(it, 8, rd::<u32>(it, 8).wrapping_add(rd(it, 0x28)));
+        node.key_frame1().bits().write(node.key_frame2().bits().read());
+        node.key_frame2().bits().write(next.read());
+        next.write(next.read().wrapping_add(anim_kfs.read() as u32));
     }
-    let mut node = it.byte_add(0x4C);
+    let mut node = it.byte_add(INTERP_FRAMES);
     for _ in 0..nodes.max(0) {
-        let a = p8(rd::<u32>(it, 0));
-        call_interpolate_cb(rd(it, 0x44), node, rd(node, 0), rd(node, 4), rd(it, 4), rd(a, 0x14));
-        node = node.byte_add(rd::<i32>(it, 0x24) as isize);
+        let a = RtAnimAnimation::from(p8(interp.current_anim().bits().read()));
+        let frame = RtAnimInterpFrameHeader::from(node);
+        call_interpolate_cb(
+            interp.key_frame_interpolate_cb().read(),
+            node,
+            p8(frame.key_frame1().bits().read()),
+            p8(frame.key_frame2().bits().read()),
+            time_now.read(),
+            a.custom_data().bits().read(),
+        );
+        node = node.byte_add(interp.current_interp_key_frame_size().read() as isize);
     }
-    if fire && rd::<u32>(it, 0xC) != 0 && call_scheme_cb2(rd(it, 0xC), it.addr() as u32, rd(it, 0x10)) == 0 {
-        wr::<u32>(it, 0xC, 0);
+    let (cb, loop_cb) = (interp.anim_callback(), interp.anim_loop_callback());
+    if fire && cb.read() != 0 && call_scheme_cb2(cb.read(), it.addr() as u32, interp.anim_callback_data().bits().read()) == 0 {
+        cb.write(0);
     }
-    if looped && rd::<u32>(it, 0x18) != 0 && call_scheme_cb2(rd(it, 0x18), it.addr() as u32, rd(it, 0x1C)) == 0 {
-        wr::<u32>(it, 0x18, 0);
+    if looped
+        && loop_cb.read() != 0
+        && call_scheme_cb2(loop_cb.read(), it.addr() as u32, interp.anim_loop_callback_data().bits().read()) == 0
+    {
+        loop_cb.write(0);
     }
     1
 }
@@ -422,9 +461,7 @@ pub fn rt_anim_interpolator_set_key_frame_callbacks(it: GPtr<u8>, ty: u32) -> u3
     if info.is_null() {
         return 0;
     }
-    for k in 0..4 {
-        wr::<u32>(it, 0x3C + k * 4, rd::<u32>(info, 0xC + k * 4));
-    }
+    copy_key_frame_callbacks(RtAnimInterpolator::from(it), RtAnimInterpolatorInfo::from(info));
     1
 }
 
@@ -433,8 +470,9 @@ pub fn rt_anim_interpolator_set_key_frame_callbacks(it: GPtr<u8>, ty: u32) -> u3
 #[hook(addr = 0x7CD6F0, conv = cdecl, name = "RtAnimInterpolatorSetAnimLoopCallBack", expect = "8B 44 24 04 8B 4C 24 08 8B 54 24 0C 89 48 18",
        route = "L1-pure", hazards = "none")]
 pub fn rt_anim_interpolator_set_anim_loop_callback(it: GPtr<u8>, cb: u32, data: u32) -> GPtr<u8> {
-    wr::<u32>(it, 0x18, cb);
-    wr::<u32>(it, 0x1C, data);
+    let interp = RtAnimInterpolator::from(it);
+    interp.anim_loop_callback().write(cb);
+    interp.anim_loop_callback_data().bits().write(data);
     it
 }
 
@@ -443,9 +481,10 @@ pub fn rt_anim_interpolator_set_anim_loop_callback(it: GPtr<u8>, cb: u32, data: 
 #[hook(addr = 0x7CD710, conv = cdecl, name = "RtAnimInterpolatorSetAnimCallBack", expect = "8B 44 24 04 8B 4C 24 08 8B 54 24 0C 89 48 0C",
        route = "L1-pure", hazards = "none")]
 pub fn rt_anim_interpolator_set_anim_callback(it: GPtr<u8>, cb: u32, time: u32, data: u32) -> GPtr<u8> {
-    wr::<u32>(it, 0xC, cb);
-    wr::<u32>(it, 0x14, time);
-    wr::<u32>(it, 0x10, data);
+    let interp = RtAnimInterpolator::from(it);
+    interp.anim_callback().write(cb);
+    interp.anim_callback_time().bits().write(time);
+    interp.anim_callback_data().bits().write(data);
     it
 }
 
@@ -454,9 +493,10 @@ pub fn rt_anim_interpolator_set_anim_callback(it: GPtr<u8>, cb: u32, time: u32, 
 #[hook(addr = 0x7CD730, conv = cdecl, name = "RtAnimInterpolatorCopy", expect = "8B 44 24 04 8B 54 24 08 56 57",
        route = "L1-pure", hazards = "none")]
 pub fn rt_anim_interpolator_copy(dst: GPtr<u8>, src: GPtr<u8>) -> u32 {
-    let n = rd::<u32>(dst, 0x2C).wrapping_mul(rd::<u32>(dst, 0x24));
+    let d = RtAnimInterpolator::from(dst);
+    let n = (d.num_nodes().read() as u32).wrapping_mul(d.current_interp_key_frame_size().read() as u32);
     for k in 0..n as isize {
-        wr::<u8>(dst, 0x4C + k, rd::<u8>(src, 0x4C + k));
+        Field::<u8>::at(dst.byte_add(INTERP_FRAMES + k)).write(Field::<u8>::at(src.byte_add(INTERP_FRAMES + k)).read());
     }
     1
 }

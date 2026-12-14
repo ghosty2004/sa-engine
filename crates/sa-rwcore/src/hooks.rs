@@ -137,6 +137,7 @@ pub const GLOBALS: &[&[GlobalDesc]] = &[
     image::GLOBALS,
     skin::GLOBALS,
     crate::d3d9_skin_node::GLOBALS,
+    crate::d3d9_mesh_instance::GLOBALS,
     crate::d3d9_skin_blend::GLOBALS,
     crate::frontier_b::GLOBALS,
     matfx::GLOBALS,

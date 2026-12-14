@@ -3668,6 +3668,41 @@ impl RtAnimInterpolator {
     }
 
     #[inline(always)]
+    pub fn next_frame(self) -> Field<GPtr<u8>> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn anim_callback(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn anim_callback_data(self) -> Field<GPtr<u8>> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn anim_callback_time(self) -> Field<f32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop_callback(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn anim_loop_callback_data(self) -> Field<GPtr<u8>> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn max_interp_key_frame_size(self) -> Field<i32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
     pub fn current_interp_key_frame_size(self) -> Field<i32> {
         self.field(0x24)
     }
@@ -3683,8 +3718,38 @@ impl RtAnimInterpolator {
     }
 
     #[inline(always)]
+    pub fn is_sub_interpolator(self) -> Field<i32> {
+        self.field(0x30)
+    }
+
+    #[inline(always)]
+    pub fn offset_in_parent(self) -> Field<i32> {
+        self.field(0x34)
+    }
+
+    #[inline(always)]
+    pub fn parent_animation(self) -> Field<Option<RtAnimInterpolator>> {
+        self.field(0x38)
+    }
+
+    #[inline(always)]
     pub fn key_frame_apply_cb(self) -> Field<u32> {
         self.field(0x3c)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_blend_cb(self) -> Field<u32> {
+        self.field(0x40)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_interpolate_cb(self) -> Field<u32> {
+        self.field(0x44)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_add_cb(self) -> Field<u32> {
+        self.field(0x48)
     }
 }
 
@@ -4038,5 +4103,140 @@ impl RxHeapFreeBlock {
     #[inline(always)]
     pub fn header(self) -> Field<Option<RxHeapBlockHeader>> {
         self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RtAnimInterpolatorInfo, size 0x30);
+
+impl RtAnimInterpolatorInfo {
+    #[inline(always)]
+    pub fn type_id(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn interp_key_frame_size(self) -> Field<i32> {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn anim_key_frame_size(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_apply_cb(self) -> Field<u32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_blend_cb(self) -> Field<u32> {
+        self.field(0x10)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_interpolate_cb(self) -> Field<u32> {
+        self.field(0x14)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_add_cb(self) -> Field<u32> {
+        self.field(0x18)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_mul_recip_cb(self) -> Field<u32> {
+        self.field(0x1c)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_stream_read_cb(self) -> Field<u32> {
+        self.field(0x20)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_stream_write_cb(self) -> Field<u32> {
+        self.field(0x24)
+    }
+
+    #[inline(always)]
+    pub fn key_frame_stream_get_size_cb(self) -> Field<u32> {
+        self.field(0x28)
+    }
+
+    #[inline(always)]
+    pub fn custom_data_size(self) -> Field<i32> {
+        self.field(0x2c)
+    }
+}
+
+sa_core::view!(pub struct RtAnimKeyFrameHeader, size 0x8);
+
+impl RtAnimKeyFrameHeader {
+    #[inline(always)]
+    pub fn prev_frame(self) -> Field<GPtr<u8>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn time(self) -> Field<f32> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RtAnimInterpFrameHeader, size 0x8);
+
+impl RtAnimInterpFrameHeader {
+    #[inline(always)]
+    pub fn key_frame1(self) -> Field<Option<RtAnimKeyFrameHeader>> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn key_frame2(self) -> Field<Option<RtAnimKeyFrameHeader>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RpHAnimFrameExtension, size 0x8);
+
+impl RpHAnimFrameExtension {
+    #[inline(always)]
+    pub fn id(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn hierarchy(self) -> Field<Option<RpHAnimHierarchy>> {
+        self.field(0x4)
+    }
+}
+
+sa_core::view!(pub struct RpMaterialChunkInfo, size 0x1c);
+
+impl RpMaterialChunkInfo {
+    #[inline(always)]
+    pub fn flags(self) -> Field<i32> {
+        self.field(0x0)
+    }
+
+    #[inline(always)]
+    pub fn color(self) -> RwRgba {
+        self.field(0x4)
+    }
+
+    #[inline(always)]
+    pub fn unused(self) -> Field<i32> {
+        self.field(0x8)
+    }
+
+    #[inline(always)]
+    pub fn textured(self) -> Field<i32> {
+        self.field(0xc)
+    }
+
+    #[inline(always)]
+    pub fn surface_props(self) -> RwSurfaceProperties {
+        self.field(0x10)
     }
 }

@@ -9,21 +9,22 @@
 //! count. `RpMesh` (0xC): +0 indices, +4 index count, +8 material; they follow the 0x10-byte `RpMeshHeader` (+0
 //! flags, +4 u16 mesh count, +6 u16 serial number).
 
-use sa_core::view::View;
 use sa_core::abi::HookReg;
-use sa_core::mem::GPtr;
+use sa_core::mem::{GPtr, GlobalDesc};
+use sa_core::view::{Array, Field, View};
+use sa_core::views::{RpAtomic, RpMesh, RpMeshHeader};
 use sa_core::{hook, orig};
 
-use crate::common::{g, p8, rd, rw_globals, wr};
+use crate::common::p8;
+use crate::d3d9_skin_node::{DESTROY_NOTIFY, TRIANGLE_COMPARE, header_of, instances, primitive_count};
+use crate::mesh::mesh_module;
+use crate::views::{RpWorldSector, RwResEntry, RxD3D9InstanceData, RxD3D9ResEntryHeader};
 
-/// MESHMODULE offset global (`G + [0xC9B8C0]`, +8: the RW primitive type -> D3D type index bytes)
-const MESH_MODULE: usize = 0xC9B8C0;
-/// RW primitive type index -> `D3DPRIMITIVETYPE` (dwords at 0x874FEC)
-const PRIM_TYPE_TABLE: usize = 0x874FEC;
-/// The resource entry's destroy notification (`_rxD3D9ResEntryDestroyNotify`-like, 0x4C9990)
-const DESTROY_NOTIFY: u32 = 0x4C9990;
-/// The triangle comparator handed to `qsort`
-const TRIANGLE_COMPARE: u32 = 0x7567A0;
+sa_core::globals! {
+    list MESH_INSTANCE_GLOBALS;
+    /// The RW primitive type -> `D3DPRIMITIVETYPE` table
+    static PRIM_TYPE_TABLE @ 0x874FEC: [u32; 7] = [0, 2, 3, 4, 5, 6, 1];
+}
 
 use crate::bindings::allocate_res_entry;
 use crate::bindings::crt_qsort as qsort;
@@ -45,7 +46,8 @@ orig! {
 
 /// The three u16s of a triangle in ascending order (the original's three compare-and-swaps).
 fn sorted3(t: GPtr<u8>) -> (u32, u32, u32) {
-    let (mut a, mut b, mut c) = (u32::from(rd::<u16>(t, 0)), u32::from(rd::<u16>(t, 2)), u32::from(rd::<u16>(t, 4)));
+    let t = t.cast::<u16>();
+    let (mut a, mut b, mut c) = (u32::from(t.read()), u32::from(t.wrapping_index(1).read()), u32::from(t.wrapping_index(2).read()));
     if a > b {
         core::mem::swap(&mut a, &mut b);
     }
@@ -84,23 +86,23 @@ pub fn d3d9_strip_to_list(dst: GPtr<u8>, src: GPtr<u8>, n: u32, min_vert: u32) -
     let tris = n.wrapping_sub(2);
     let mv = min_vert as u16;
     let mut out = 0u32;
-    let mut d = dst;
+    let mut d = dst.cast::<u16>();
     let mut i = 0u32;
     while i < tris {
-        let s = src.byte_add(2 * i as isize);
-        let (a, b, c) = (rd::<u16>(s, 0), rd::<u16>(s, 2), rd::<u16>(s, 4));
+        let s = src.cast::<u16>().wrapping_index(i as i32);
+        let (a, b, c) = (s.read(), s.wrapping_index(1).read(), s.wrapping_index(2).read());
         if a != b && a != c && b != c {
             let (a, b, c) = (a.wrapping_sub(mv), b.wrapping_sub(mv), c.wrapping_sub(mv));
             if i & 1 != 0 {
-                wr::<u16>(d, 4, a);
-                wr::<u16>(d, 2, b);
-                wr::<u16>(d, 0, c);
+                d.wrapping_index(2).write(a);
+                d.wrapping_index(1).write(b);
+                d.write(c);
             } else {
-                wr::<u16>(d, 0, a);
-                wr::<u16>(d, 2, b);
-                wr::<u16>(d, 4, c);
+                d.write(a);
+                d.wrapping_index(1).write(b);
+                d.wrapping_index(2).write(c);
             }
-            d = d.byte_add(6);
+            d = d.wrapping_index(3);
             out = out.wrapping_add(3);
         }
         i += 1;
@@ -108,10 +110,9 @@ pub fn d3d9_strip_to_list(dst: GPtr<u8>, src: GPtr<u8>, n: u32, min_vert: u32) -
     out
 }
 
-/// The RW primitive type's D3D table index byte (`G + [0xC9B8C0] + (flags & 0xFF) + 8`).
+/// The RW primitive type's D3D table index.
 fn prim_index(flags: u32) -> u8 {
-    let off = g::<u32>(MESH_MODULE).read();
-    rd::<u8>(rw_globals().ptr(), off.wrapping_add(flags & 0xFF).wrapping_add(8) as isize)
+    mesh_module().mesh_flag_to_prim_type().at((flags & 0xFF) as usize).read()
 }
 
 /// `_rxD3D9Instance(object, owner, type, RwResEntry** entry, RpMeshHeader* meshes, instanceCallback,
@@ -136,90 +137,93 @@ pub fn d3d9_instance(
     callback: u32,
     allocate_native: u32,
 ) -> GPtr<u8> {
-    let num_meshes = u32::from(rd::<u16>(meshes, 4));
-    let size = num_meshes * 0x24 + 0x40;
+    let header = RpMeshHeader::from(meshes);
+    let num_meshes = u32::from(header.num_meshes().read());
+    let size = num_meshes * RxD3D9InstanceData::SIZE as u32 + RxD3D9ResEntryHeader::SIZE as u32;
     let entry = if allocate_native != 0 {
-        let e = rw_malloc(size + 0x18, 0x3050D);
+        let e = rw_malloc(size + RwResEntry::SIZE as u32, 0x3050D);
         entry_ref.write(e.addr() as u32);
-        wr::<u32>(e, 0, 0);
-        wr::<u32>(e, 4, 0);
-        wr::<u32>(e, 8, size);
-        wr::<u32>(e, 0xC, 0);
-        wr::<u32>(e, 0x10, 0);
-        wr::<u32>(e, 0x14, DESTROY_NOTIFY);
+        let res = RwResEntry::from(e);
+        res.link().next().bits().write(0);
+        res.link().prev().bits().write(0);
+        res.size().write(size as i32);
+        res.owner().write(0);
+        res.owner_ref().write(0);
+        res.destroy_notify().write(DESTROY_NOTIFY);
         e
     } else {
         allocate_res_entry(owner, entry_ref, size, DESTROY_NOTIFY)
     };
-    let h = entry.byte_add(0x18);
+    let h = header_of(entry);
     for i in 0..size as isize {
-        h.byte_add(i).write(0u8);
+        h.ptr().byte_add(i).write(0u8);
     }
-    wr::<u32>(h, 0, u32::from(rd::<u16>(meshes, 6)));
-    wr::<u32>(h, 4, num_meshes);
+    h.serial_number().write(u32::from(header.serial_num().read()));
+    h.num_meshes().write(num_meshes);
     let mut locked = 0u32;
-    wr::<u32>(h, 8, 0);
-    wr::<u32>(h, 0x38, 0);
+    h.index_buffer().write(0);
+    h.total_num_index().write(0);
     let mut rebuild = false;
-    let flags = rd::<u32>(meshes, 0);
+    let flags = header.flags().read();
     let mut prim_set = false;
+    let mesh_at = |m: isize| RpMesh::from(meshes.byte_add(RpMeshHeader::SIZE as isize)).offset(m);
     if flags & 0x100 == 0 {
         for m in 0..num_meshes as isize {
-            let n = rd::<u32>(meshes, 0x14 + 0xC * m);
-            wr::<u32>(h, 0x38, rd::<u32>(h, 0x38).wrapping_add(n));
+            let n = mesh_at(m).num_indices().read();
+            h.total_num_index().write(h.total_num_index().read().wrapping_add(n));
         }
-        let total = rd::<u32>(h, 0x38);
+        let total = h.total_num_index().read();
         if total != 0 {
-            if prim_index(rd::<u32>(meshes, 0)) == 4 {
+            if prim_index(header.flags().read()) == 4 {
                 let tris = match ty as u8 {
-                    0xFF => u32::from(rd::<u16>(object, 0x84)),
-                    1 => rd::<u32>(rd::<GPtr<u8>>(object, 0x18), 0x10),
+                    0xFF => u32::from(RpWorldSector::from(object).num_triangles().read()),
+                    1 => RpAtomic::from(object).geometry().get().num_triangles().read() as u32,
                     _ => 0x5555_5555,
                 };
                 let cap = tris.wrapping_mul(3);
                 if total > cap {
                     rebuild = true;
-                    wr::<u32>(h, 0x38, cap);
+                    h.total_num_index().write(cap);
                 }
             }
-            if index_buffer_create(rd::<u32>(h, 0x38), h.addr() as u32 + 8) != 0 {
-                ib_lock(rd::<GPtr<u8>>(h, 8), 0, 0, GPtr::from_raw(&raw mut locked), 0);
+            if index_buffer_create(h.total_num_index().read(), h.index_buffer().ptr().addr() as u32) != 0 {
+                ib_lock(p8(h.index_buffer().read()), 0, 0, GPtr::from_raw(&raw mut locked), 0);
             }
             if rebuild {
-                wr::<u32>(h, 0xC, 4);
+                h.prim_type().write(4);
                 prim_set = true;
             }
         }
     }
     if !prim_set {
-        let i = prim_index(rd::<u32>(meshes, 0));
-        wr::<u32>(h, 0xC, g::<u32>(PRIM_TYPE_TABLE + 4 * usize::from(i)).read());
+        let i = prim_index(header.flags().read());
+        h.prim_type().write(PRIM_TYPE_TABLE.place::<Array<Field<u32>, 7>>().at(usize::from(i)).read());
     }
-    for k in 0..2isize {
-        let s = h.byte_add(0x10 + 0x10 * k);
-        wr::<u32>(s, 0, 0);
-        wr::<u32>(s, 4, 0);
-        wr::<u32>(s, 8, 0);
-        wr::<u16>(s, 0xC, 0);
-        wr::<u8>(s, 0xE, 0);
-        wr::<u8>(s, 0xF, 0);
+    for k in 0..2 {
+        let s = h.vertex_stream().at(k);
+        s.vertex_buffer().write(0);
+        s.offset().write(0);
+        s.stride().write(0);
+        s.geometry_flags().write(0);
+        s.managed().write(0);
+        s.dynamic_lock().write(0);
     }
     let mut vert_base = 0u32;
     let mut index_off = 0u32;
-    wr::<u32>(h, 0x34, 0);
+    h.vertex_declaration().write(0);
     for m in 0..num_meshes as isize {
-        let mesh = meshes.byte_add(0x10 + 0xC * m);
-        let inst = h.byte_add(0x40 + 0x24 * m);
-        let mut n = rd::<u32>(mesh, 4);
-        if rd::<u32>(meshes, 0) & 0x100 != 0 {
-            wr::<u32>(inst, 0x18, n);
-            wr::<u32>(inst, 4, vert_base);
+        let mesh = mesh_at(m);
+        let inst = instances(h).offset(m);
+        let mut n = mesh.num_indices().read();
+        if header.flags().read() & 0x100 != 0 {
+            inst.num_vertices().write(n as i32);
+            inst.min_vert().write(vert_base);
             vert_base = vert_base.wrapping_add(n);
         } else if n != 0 {
-            let idx = rd::<GPtr<u8>>(mesh, 0);
+            let idx = mesh.indices().read().cast::<u16>();
             let (mut lo, mut hi) = (u32::MAX, 0u32);
-            for i in 0..n as isize {
-                let v = u32::from(rd::<u16>(idx, 2 * i));
+            for i in 0..n as i32 {
+                let v = u32::from(idx.wrapping_index(i).read());
                 if v < lo {
                     lo = v;
                 }
@@ -227,55 +231,49 @@ pub fn d3d9_instance(
                     hi = v;
                 }
             }
-            wr::<u32>(inst, 0x18, hi.wrapping_sub(lo).wrapping_add(1));
-            wr::<u32>(inst, 4, lo);
+            inst.num_vertices().write(hi.wrapping_sub(lo).wrapping_add(1) as i32);
+            inst.min_vert().write(lo);
         } else {
-            wr::<u32>(inst, 0x18, 0);
-            wr::<u32>(inst, 4, 0);
+            inst.num_vertices().write(0);
+            inst.min_vert().write(0);
         }
-        wr::<u32>(inst, 0x10, 0);
-        wr::<u32>(inst, 8, rd::<u32>(mesh, 8));
-        wr::<u32>(inst, 0xC, 0);
+        inst.vertex_shader().write(0);
+        inst.material().write(mesh.material().bits().read());
+        inst.vertex_alpha().write(0);
         if locked != 0 {
-            wr::<u32>(inst, 0x1C, index_off);
+            inst.start_index().write(index_off);
             let dst = p8(locked);
-            let src = rd::<GPtr<u8>>(mesh, 0);
-            let mv = rd::<u32>(inst, 4);
+            let src = mesh.indices().read();
+            let mv = inst.min_vert().read();
             if rebuild {
                 n = strip_to_list_call(dst, src, n, mv);
             } else if mv != 0 {
-                for i in 0..n as isize {
-                    wr::<u16>(dst, 2 * i, rd::<u16>(src, 2 * i).wrapping_sub(mv as u16));
+                let (d, s) = (dst.cast::<u16>(), src.cast::<u16>());
+                for i in 0..n as i32 {
+                    d.wrapping_index(i).write(s.wrapping_index(i).read().wrapping_sub(mv as u16));
                 }
             } else {
                 for i in 0..(2 * n) as isize {
                     dst.byte_add(i).write(src.byte_add(i).read());
                 }
             }
-            wr::<u32>(inst, 0, n);
-            if rd::<u32>(entry, 0x24) == 4 {
+            inst.num_index().write(n);
+            if header_of(entry).prim_type().read() == 4 {
                 qsort(dst, n / 3, 6, TRIANGLE_COMPARE);
             }
             locked = locked.wrapping_add(2 * n);
             index_off = index_off.wrapping_add(n);
         } else {
-            wr::<u32>(inst, 0x1C, 0);
-            wr::<u32>(inst, 0, 0);
+            inst.start_index().write(0);
+            inst.num_index().write(0);
         }
-        let prims = match rd::<u32>(entry, 0x24) {
-            2 => n >> 1,
-            3 => n.wrapping_sub(1),
-            4 => n / 3,
-            5 | 6 => n.wrapping_sub(2),
-            _ => 0,
-        };
-        wr::<u32>(inst, 0x20, prims);
-        wr::<u32>(inst, 0x14, 0);
+        inst.num_primitives().write(primitive_count(header_of(entry).prim_type().read(), n));
+        inst.base_index().write(0);
     }
     if locked != 0 {
-        ib_unlock(rd::<GPtr<u8>>(h, 8));
+        ib_unlock(p8(h.index_buffer().read()));
     }
-    if callback != 0 && instance_cb(callback, object, h, 0) == 0 {
+    if callback != 0 && instance_cb(callback, object, h.ptr(), 0) == 0 {
         if allocate_native != 0 {
             rw_free(entry);
         } else {
@@ -288,3 +286,6 @@ pub fn d3d9_instance(
 
 /// Every `#[hook]` of this module.
 pub const HOOKS: &[HookReg] = &[HOOK_D3D9_TRIANGLE_COMPARE, HOOK_D3D9_STRIP_TO_LIST, HOOK_D3D9_INSTANCE];
+
+/// Globals owned by this module.
+pub const GLOBALS: &[GlobalDesc] = MESH_INSTANCE_GLOBALS;

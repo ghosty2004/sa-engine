@@ -561,7 +561,6 @@
 14	crates/sa-rwcore/src/core5.rs
 20	crates/sa-rwcore/src/d3d9_destroy_instance.rs
 21	crates/sa-rwcore/src/d3d9_im3d_render.rs
-70	crates/sa-rwcore/src/d3d9_mesh_instance.rs
 2	crates/sa-rwcore/src/d3d9_skin_vs.rs
 32	crates/sa-rwcore/src/d3d9inst.rs
 39	crates/sa-rwcore/src/d3d9misc.rs
@@ -573,13 +572,10 @@
 5	crates/sa-rwcore/src/frontier_b.rs
 37	crates/sa-rwcore/src/frontier_b2.rs
 9	crates/sa-rwcore/src/frontier_c.rs
-52	crates/sa-rwcore/src/hanim_hierarchy.rs
-125	crates/sa-rwcore/src/hanim_stream.rs
 51	crates/sa-rwcore/src/hanim_update.rs
 44	crates/sa-rwcore/src/im3d.rs
 3	crates/sa-rwcore/src/image2.rs
 1	crates/sa-rwcore/src/layout.rs
-92	crates/sa-rwcore/src/material.rs
 56	crates/sa-rwcore/src/matfx_bump.rs
 22	crates/sa-rwcore/src/matfx_dual.rs
 20	crates/sa-rwcore/src/matfx_env.rs

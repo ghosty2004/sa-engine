@@ -39,9 +39,9 @@ sa_core::globals! {
 }
 
 /// The resource entry's destroy notification.
-const DESTROY_NOTIFY: u32 = 0x4C9990;
+pub(crate) const DESTROY_NOTIFY: u32 = 0x4C9990;
 /// The triangle comparator handed to `qsort`.
-const TRIANGLE_COMPARE: u32 = 0x7567A0;
+pub(crate) const TRIANGLE_COMPARE: u32 = 0x7567A0;
 /// `D3DDECLTYPE_UNUSED`: the type of the `D3DDECL_END` element.
 pub(crate) const DECL_END_TYPE: u8 = 0x11;
 
@@ -179,7 +179,7 @@ pub fn sort_triangles(indices: GPtr<u8>, n: u32) {
 
 /// The primitive count of `n` indices by `D3DPRIMITIVETYPE` (the 0x7C90BC jump table: 2 n/2, 3 n-1, 4 n/3,
 /// 5 / 6 n-2, else 0).
-fn primitive_count(prim: u32, n: u32) -> u32 {
+pub(crate) fn primitive_count(prim: u32, n: u32) -> u32 {
     match prim {
         2 => n >> 1,
         3 => n.wrapping_sub(1),

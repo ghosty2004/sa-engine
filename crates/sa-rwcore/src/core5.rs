@@ -17,7 +17,7 @@ use crate::im3d::{self, IM3D_OPEN_COUNT};
 use crate::matfx::{
     MATFX_FREELIST, MATFX_OPEN_COUNT, atomic_effects, material_data, sector_effects,
 };
-use crate::material::MATERIAL_REGISTRY;
+use crate::material::material_registry;
 use crate::matrix::{MATRIX_OPEN_COUNT, matrix_module};
 use crate::texture::{DICT_REGISTRY, TEXTURE_REGISTRY};
 use crate::views::{RpGeometryList, RpLight, RpPlaneSector, RpTie, RpWorld, RwCamera, RwFrameList};
@@ -1160,7 +1160,7 @@ pub fn material_stream_write(m: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     let rp_material = RpMaterial::from(m);
     let tex = p8(rp_material.texture().bits().read());
     let base = if tex.is_null() { 0x28 } else { texture_stream_get_size(tex).wrapping_add(0x34) };
-    let size = plugin_get_size(p8(MATERIAL_REGISTRY), m).wrapping_add(base).wrapping_add(0xC);
+    let size = plugin_get_size(material_registry(), m).wrapping_add(base).wrapping_add(0xC);
     if write_chunk_header(s, 7, size, 0x36003, 0xFFFF).is_null() {
         return GPtr::NULL;
     }
@@ -1177,7 +1177,7 @@ pub fn material_stream_write(m: GPtr<u8>, s: GPtr<u8>) -> GPtr<u8> {
     if !tex.is_null() && texture_stream_write(tex, s).is_null() {
         return GPtr::NULL;
     }
-    if plugin_write_data_chunks(p8(MATERIAL_REGISTRY), s, m).is_null() { GPtr::NULL } else { m }
+    if plugin_write_data_chunks(material_registry(), s, m).is_null() { GPtr::NULL } else { m }
 }
 
 /// Every `#[hook]` of this module.
