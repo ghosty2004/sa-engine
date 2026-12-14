@@ -5927,3 +5927,17 @@
   writer gate GATE_FULL=1 0 failures (1276 s), verify-all int23 IDENTICAL 13/13.
 - Open: about 520 workspace-wide overlaps the per-crate test does not see (agent next); sa-rwcore's overlaps and
   hook count before it joins regtest.
+
+## 2026-12-14 — READ-1: sa-rwcore chunk 11 (regtest fixes, d3d9vsmat, matfx, rxpipeline)
+
+- fix(sa-rwcore) c852d61d: sa-rwcore's hooks::tests pass (ENGINE_REGISTRY declared once, the unused
+  D3D9_LIGHT_OFFSET duplicate of LIGHT_EXT_OFFSET removed, matfx_stream's StreamWrite 0x8111F0 and StreamGetSize
+  0x811970 added to HOOKS; both stay unverified in batch frontier2-rw2); sa-rwcore added to the gate's REG_PKGS.
+- refactor(sa-rwcore) cbd33fea: views for the vertex-shader descriptors, MatFX material data and payloads,
+  RxNodeDefinition, RxHeap and its parts, three D3DCAPS9 fields; d3d9vsmat, matfx and rxpipeline fully typed; the
+  pipe-module offset 0xC9BC60 is read only through engine::pipe_globals().
+- Raw accesses: sa-rwcore 1694 -> 1306, total 32174 -> 31786 (baseline lowered).
+- Verified: codegen_same 414 functions: 397 identical, 11 register / order only, 6 explained (block order, tail
+  duplication, load order of two reads, six dword zero stores merged into three qword stores, one shim now calling
+  instead of inlining); regtest passes with sa-rwcore; writer gate 21/21 PASS on cbd33fea (agent; fast-forward of
+  master). No verify-all (policy).
