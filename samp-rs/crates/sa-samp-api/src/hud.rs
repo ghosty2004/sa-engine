@@ -57,6 +57,21 @@ pub trait Hud {
     /// The dword at 0xBA67A4 (`m_bMenuActive` and the three bytes after it), for samp-rs sites that test
     /// it as a `u32`. Native backends return `menu_active() as u32` plus the same following fields.
     fn menu_active_dword(&self) -> u32;
+    /// `FrontEndMenuManager.m_nTargetBlipIndex` (0xBA6774): the handle of the blip the pause map's right click
+    /// placed, 0 for none.
+    fn menu_target_blip(&self) -> i32 {
+        0
+    }
+    /// The pause menu's background sprite (`CMenuManager::DrawBackground`'s static 0xBA8298), 0 on the map and
+    /// the controller-setup screens.
+    fn menu_background_sprite(&self) -> u8 {
+        0
+    }
+    /// The waypoint's x and y: of `CRadar::ms_RadarTrace` entries 1..=174, the last bright, used coordinate blip
+    /// shown as a blip only (what the pause map's right click places).
+    fn waypoint(&self) -> Option<(f32, f32)> {
+        None
+    }
     /// GameText / big message (`CMessages::AddBigMessage` 0x69F2B0).
     fn big_message(&mut self, text: &str, time_ms: u32, style: u16) -> GameResult<()>;
     /// RPC 133: the wanted level the HUD's stars show, display only (samp's `CHud::DrawWanted` patch at 0x58DB5F;

@@ -19,7 +19,8 @@
 # same steps on the samp mod.
 # CMDS=FILE (tools/e2e/samp/objects.cmds): after the spawn, the file's server commands instead of the fixed scenario
 # (`sleep|S` waits, `shot|NAME` takes a screenshot, `key|NAME` presses an xdotool key, `bot|ARGS` / `botwait` start
-# samp-bot and wait for it to leave: tools/e2e/samp/bot.sh, `click|X|Y` / `move|X|Y` the pointer through xdotool,
+# samp-bot and wait for it to leave: tools/e2e/samp/bot.sh, `click|X|Y` / `rclick|X|Y` / `move|X|Y` the pointer
+# through xdotool (left / right button),
 # `expect|server|SECS|REGEX` the server's log since the last action, in OUT/expects.txt; `expect|client|...` lines
 # are mod-join.sh's, whose client log differs), then /q. FILTERSCRIPTS adds the
 # server's filterscripts (comma-separated, e.g. npc_trains), as mod-join.sh does.
@@ -340,15 +341,28 @@ else
             shot\|*) alive; shot "${c#shot|}"; world "$OUT/world-${c#shot|}.txt" ;;
             key\|*)
                 MARK_S="$(stat -c %s "$SLOG")"
-                # mod-join.sh's names where xdotool's keysyms differ (f1..f12, tab)
+                # mod-join.sh's names where xdotool's keysyms differ (f1..f12, tab, esc, enter, the arrows)
                 k="${c#key|}"
-                case "$k" in f[0-9] | f1[0-2]) k="F${k#f}" ;; tab) k=Tab ;; esac
+                case "$k" in
+                    f[0-9] | f1[0-2]) k="F${k#f}" ;;
+                    tab) k=Tab ;;
+                    esc) k=Escape ;;
+                    enter) k=Return ;;
+                    up | down | left | right) k="${k^}" ;;
+                esac
                 e2e_key "$k" ;;
-            click\|* | move\|*)
+            click\|* | rclick\|* | move\|*)
                 MARK_S="$(stat -c %s "$SLOG")"
                 IFS='|' read -r verb px py <<< "$c"
                 DISPLAY="$E2E_DISPLAY" xdotool mousemove "$px" "$py"
-                [ "$verb" = click ] && { sleep 0.05; DISPLAY="$E2E_DISPLAY" xdotool click 1; } ;;
+                case "$verb" in
+                    click) sleep 0.05; DISPLAY="$E2E_DISPLAY" xdotool click 1 ;;
+                    rclick)
+                        sleep 0.05
+                        DISPLAY="$E2E_DISPLAY" xdotool mousedown 3
+                        sleep 0.3
+                        DISPLAY="$E2E_DISPLAY" xdotool mouseup 3 ;;
+                esac ;;
             # the server's lines are the mod host's; the client's log is this host's own (its lines differ)
             expect\|server\|*)
                 IFS='|' read -r _ _ secs re <<< "$c"

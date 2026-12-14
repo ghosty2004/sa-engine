@@ -3,7 +3,7 @@
 id = "samp"
 name = "SA:MP"
 version = "0.2.0"
-api_version = "1.23"
+api_version = "1.24"
 entry = "samp.wasm"
 
 [permissions]

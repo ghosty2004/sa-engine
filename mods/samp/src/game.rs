@@ -201,6 +201,15 @@ impl Hud for ModGame {
         state::menu_active()
     }
     fn menu_active_dword(&self) -> u32 { Default::default() }
+    fn menu_target_blip(&self) -> i32 {
+        sa_mod::collision::menu_target_blip()
+    }
+    fn menu_background_sprite(&self) -> u8 {
+        sa_mod::collision::menu_background_sprite() as u8
+    }
+    fn waypoint(&self) -> Option<(f32, f32)> {
+        sa_mod::collision::waypoint()
+    }
     fn big_message(&mut self, text: &str, time_ms: u32, style: u16) -> GameResult<()> {
         game::big_message(text, time_ms, style as u8).map_err(failed("big_message"))
     }
@@ -916,6 +925,9 @@ impl WorldState for ModGame {
             Entity::Dummy(a) => EntityRef::Dummy(a),
         });
         Some(LineHit { point: h.point, normal: h.normal, entity })
+    }
+    fn physical_flags(&self, e: EntityRef) -> GameResult<u32> {
+        sa_mod::collision::physical_flags(entity_target(e)?).map_err(|_| GameError::InvalidHandle)
     }
     fn entity_bounds(&self, e: EntityRef) -> GameResult<Option<(Vec3, f32)>> {
         match sa_mod::collision::bounds(entity_target(e)?) {

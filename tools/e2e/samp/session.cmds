@@ -1,0 +1,47 @@
+# ClientCheck type 2, "Car Jacked" and the pause map's right click on the samp mod, checked through the client's
+# log and the server's.
+# Run: SA_GAME_WALK=0:0 CMDS=tools/e2e/samp/session.cmds FRAMES=9000 tools/e2e/samp/mod-join.sh OUT
+#
+# ClientCheck type 2 (RPC 103) answers the physical flags of the player's ped on foot (result 1) and of the vehicle
+# the player drives (result 2). An NPC put in the driver's seat of the car the player drives jacks it: the player
+# is put out (state 2 -> 1 on the server) with the "Car Jacked" text. The pause map (Esc, Down Down, Enter): a right click places the waypoint, and the
+# client sends OnPlayerClickMap (RPC 119) with its x and y. On the DLL host (samp-rs-ab.sh) the same steps run
+# with xdotool.
+clearnpcs
+clearvehs
+pos|1700|-2600|13.55|0
+camback
+sleep|2
+ccheck|2|0|0|2
+expect|server|5|\[cov\] ccheck id=[0-9]+ type=2 arg=[0-9a-f]+ result=1$
+veh|411|1700|-2595|13.5|0
+sleep|1
+putin|V|0
+sleep|3
+ccheck|2|0|0|2
+expect|server|5|\[cov\] ccheck id=[0-9]+ type=2 arg=[0-9a-f]+ result=2$
+npc|Jacker|1704|-2595|13.5|0|0
+sleep|2
+npcveh|N|V|0
+expect|client|8|car jacked
+expect|server|8|\[cov\] state id=[0-9]+ 2->1
+sleep|2
+clearnpcs
+clearvehs
+key|esc
+sleep|3
+key|down
+sleep|1
+key|down
+sleep|1
+key|enter
+sleep|3
+shot|map
+rclick|400|250
+expect|client|5|RPC 119 map click
+expect|server|5|\[cov\] clickmap id=[0-9]+ pos=-?[0-9]+,-?[0-9]+
+shot|map_waypoint
+key|esc
+sleep|2
+key|esc
+sleep|2

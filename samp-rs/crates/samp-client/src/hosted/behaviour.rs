@@ -5,7 +5,7 @@
 use samp_proto::time::Instant;
 
 use sa_samp_api::camera::CameraCut;
-use sa_samp_api::{GameAdapter, Matrix, PedRef, Vec3, VehicleRef};
+use sa_samp_api::{EntityRef, GameAdapter, Matrix, PedRef, Vec3, VehicleRef};
 use samp_proto::sync::player::SpectatorSync;
 
 use super::{HostedClient, report};
@@ -206,24 +206,59 @@ impl HostedClient {
         }
     }
 
-    /// ClientCheck (RPC 103) within samp's limits: type 0x48 answers the clock (`bh::client_check_time_arg`); the
-    /// memory and model checksums (2, 5, 0x45, 0x46, 0x47) read the client's process memory, which a mod does not
-    /// see, and get no reply (as samp gives none for memory it cannot read).
-    pub(super) fn client_check(&mut self, r: &samp_proto::rpcs::session::ClientCheckRequest) {
+    /// ClientCheck (RPC 103) within samp's limits: type 0x48 answers the clock (`bh::client_check_time_arg`), type 2
+    /// the physical flags of the vehicle the player drives (result 2) or of the player's ped (result 1), as samp
+    /// does (samp.dll 0x10011A60). The memory and model checksums (5, 0x45, 0x46, 0x47) read the client's process
+    /// memory, which a mod does not see, and get no reply (as samp gives none for memory it cannot read).
+    pub(super) fn client_check(&mut self, r: &samp_proto::rpcs::session::ClientCheckRequest, game: &dyn GameAdapter) {
         use samp_proto::rpcs::session::ClientCheckResponse;
         self.note(format!(
             "ClientCheck request type {:#x} arg {:#x} offset {} count {}",
             r.check_type, r.arg, r.offset, r.count
         ));
-        if !bh::client_check_in_limits(r.offset, r.count) || r.check_type != 0x48 {
+        if !bh::client_check_in_limits(r.offset, r.count) {
             return;
         }
-        let arg = bh::client_check_time_arg(self.start.elapsed().as_millis() as u64);
-        self.note(format!("ClientCheck reply type 0x48 arg {arg:#x} result 0x00"));
+        let (arg, result) = match r.check_type {
+            0x02 => self.entity_check(r.arg, game),
+            0x48 => (bh::client_check_time_arg(self.start.elapsed().as_millis() as u64), 0),
+            _ => return,
+        };
+        self.note(format!("ClientCheck reply type {:#x} arg {arg:#x} result {result:#04x}", r.check_type));
         self.net.send_rpc(
-            &ClientCheckResponse { check_type: r.check_type, arg, result: 0 },
+            &ClientCheckResponse { check_type: r.check_type, arg, result },
             samp_proto::raknet::Reliability::ReliableOrdered,
         );
+    }
+
+    /// ClientCheck type 2's word and result: the driven vehicle's physical flags and 2, else (on foot or a
+    /// passenger, a train carriage counting as one) the ped's and 1; the request's own argument and 0 without a
+    /// ped.
+    fn entity_check(&self, arg: u32, game: &dyn GameAdapter) -> (u32, u8) {
+        let Some(me) = game.local_player() else { return (arg, 0) };
+        let (entity, result) = match super::vehicles::seat_of(game, me) {
+            Some((v, s)) if !crate::vehicle::counts_as_passenger(Some(s)) => (EntityRef::Vehicle(v), 2),
+            _ => (EntityRef::Ped(me), 1),
+        };
+        game.physical_flags(entity).map_or((arg, 0), |f| (f, result))
+    }
+
+    /// The pause map's right click (RPC 119), from the Present pass while the pause menu is up: with a target
+    /// blip placed and the map screen's background, the waypoint's x and y and z = the ground height + 2 go out
+    /// and are flushed at once (the session tick does not run under the menu). samp sends uninitialised x/y without
+    /// a waypoint; nothing is sent then. The ground is the adapter's `GET_GROUND_Z_FOR_3D_COORD` from
+    /// [`MAP_CLICK_GROUND_FROM`] (samp calls `CWorld::FindGroundZForCoord`, which starts at the same height).
+    /// Mirrors samp.dll B 0x10075B7B.
+    pub(super) fn map_click(&mut self, game: &dyn GameAdapter) {
+        if !self.netgame_created || game.menu_target_blip() == 0 || game.menu_background_sprite() != 0 {
+            return;
+        }
+        let Some((x, y)) = game.waypoint() else { return };
+        let z = game.ground_z(Vec3::new(x, y, MAP_CLICK_GROUND_FROM)) + 2.0;
+        self.note(format!("RPC 119 map click {x:.1} {y:.1} {z:.1}"));
+        let click = samp_proto::rpcs::session::OnPlayerClickMap { pos: samp_proto::types::Vec3 { x, y, z } };
+        self.net.send_rpc(&click, samp_proto::raknet::Reliability::Reliable);
+        self.net.flush(Instant::now());
     }
 
     /// RPC 81: ids ≤ 1000 of existing objects; the camera snaps there with a 100 ms move to itself.
@@ -252,3 +287,6 @@ impl HostedClient {
         self.behaviour.attached = None;
     }
 }
+
+/// Where the map click's ground test starts (`CWorld::FindGroundZForCoord`'s line starts at z 1000).
+const MAP_CLICK_GROUND_FROM: f32 = 1000.0;

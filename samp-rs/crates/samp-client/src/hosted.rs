@@ -117,6 +117,8 @@ pub struct HostedClient {
     world: ServerWorld,
     /// The server's 3D text labels.
     labels: Labels,
+    /// The right mouse button went down since the last Present pass (samp's `GetAsyncKeyState` bit 0).
+    right_pressed: bool,
     /// samp-rs's UI: chat, dialogs, textdraws, game text, scoreboard, class-selection panel.
     pub ui: UiHost,
     /// The server's objects and the buildings it removed.
@@ -183,6 +185,7 @@ impl HostedClient {
             name: config.name,
             world: ServerWorld::default(),
             labels: Labels::default(),
+            right_pressed: false,
             ui: UiHost::new(None),
             objects: HostedObjects::default(),
             life: death::LocalLife::default(),
@@ -507,7 +510,7 @@ impl HostedClient {
                 let actions = self.netgame.on_server_restart();
                 self.apply_actions(actions, game);
             }
-            S::ClientCheckRequest(r) => self.client_check(&r),
+            S::ClientCheckRequest(r) => self.client_check(&r, game),
             S::SetPlayerDrunkVisuals(v) => {
                 if game.local_player().is_some() {
                     report(self, "set_drunkenness", game.set_drunkenness(v.value as i32));
@@ -1383,11 +1386,17 @@ impl GameHooks for HostedClient {
         if phase == FramePhase::Present {
             self.ui.world.tags = self.nametags(game);
             self.ui.world.labels = self.label_draws(game);
+            if std::mem::take(&mut self.right_pressed) && game.menu_active() {
+                self.map_click(game);
+            }
         }
         self.ui.frame(phase, game);
     }
 
     fn window_event(&mut self, event: WindowEvent, game: &dyn GameAdapter) -> EventResult {
+        if let WindowEvent::MouseButton { button: 1, down: true } = event {
+            self.right_pressed = true;
+        }
         self.ui.window_event(event, game)
     }
 

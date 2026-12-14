@@ -142,6 +142,11 @@ pub trait WorldState {
     fn sphere_cast_entity(&self, _e: EntityRef, _from: Vec3, _to: Vec3, _radius: f32) -> GameResult<Option<bool>> {
         Err(GameError::Unsupported("WorldState::sphere_cast_entity"))
     }
+    /// `CPhysical::m_nPhysicalFlags` (+0x40) of a ped, vehicle or object: the word samp's ClientCheck type 2
+    /// reports.
+    fn physical_flags(&self, _e: EntityRef) -> GameResult<u32> {
+        Err(GameError::Unsupported("WorldState::physical_flags"))
+    }
     /// `CCollision::TestLineSphere` (0x417470): whether the segment touches the sphere.
     fn line_hits_sphere(&self, _from: Vec3, _to: Vec3, _centre: Vec3, _radius: f32) -> bool {
         false

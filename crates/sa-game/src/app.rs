@@ -646,22 +646,24 @@ thread_local! {
     static LIVE_KEYS: std::cell::RefCell<(u64, Vec<(Key, u32)>)> = const { std::cell::RefCell::new((0, Vec::new())) };
     /// `SA_GAME_KEY_FILE`'s pointer events still to come, with their iterations.
     static LIVE_POINTER: std::cell::RefCell<Vec<(u32, InputEvent)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Whether an `rclick` of `SA_GAME_KEY_FILE` holds the right button.
+    static LIVE_RIGHT_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// A pointer line of `SA_GAME_KEY_FILE`: `move X Y` (the pointer to client position (X, Y)) or `click X Y` (moved
-/// there, the left button down 2 iterations later and up 2 after that, as `SA_GAME_POINTER`'s `click`), as events
-/// with the iteration offsets they happen at.
+/// A pointer line of `SA_GAME_KEY_FILE`: `move X Y` (the pointer to client position (X, Y)), `click X Y` (moved
+/// there, the left button down 2 iterations later and up 2 after that, as `SA_GAME_POINTER`'s `click`) or
+/// `rclick X Y` (the same with the right button, which is also held in the DirectInput state from its down to its
+/// up event: the pause menu's map reads it there), as events with the iteration offsets they happen at.
 fn pointer_line(line: &str) -> Option<Vec<(u32, InputEvent)>> {
     let mut f = line.split_whitespace();
     let (verb, x, y) = (f.next()?, f.next()?.parse().ok()?, f.next()?.parse().ok()?);
     let moved = (0, InputEvent::MouseMove { x, y });
     match verb {
         "move" => Some(vec![moved]),
-        "click" => Some(vec![
-            moved,
-            (2, InputEvent::MouseDown(MouseButton::Left)),
-            (4, InputEvent::MouseUp(MouseButton::Left)),
-        ]),
+        "click" | "rclick" => {
+            let button = if verb == "click" { MouseButton::Left } else { MouseButton::Right };
+            Some(vec![moved, (2, InputEvent::MouseDown(button)), (4, InputEvent::MouseUp(button))])
+        }
         _ => None,
     }
 }
@@ -703,9 +705,17 @@ fn live_keys(n: u32, i: &mut InputState) {
                 return true;
             }
             i.events.push(*e);
+            match e {
+                InputEvent::MouseDown(MouseButton::Right) => LIVE_RIGHT_HELD.set(true),
+                InputEvent::MouseUp(MouseButton::Right) => LIVE_RIGHT_HELD.set(false),
+                _ => {}
+            }
             false
         });
     });
+    if LIVE_RIGHT_HELD.get() {
+        i.mouse_held.insert(MouseButton::Right);
+    }
 }
 
 /// The `Key` of a lowercase ASCII letter.

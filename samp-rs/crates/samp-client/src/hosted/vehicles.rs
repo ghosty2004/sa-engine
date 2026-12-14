@@ -4,7 +4,7 @@
 use samp_proto::rpcs::vehicle::{self as rv, Incoming as V};
 
 use sa_samp_api::vehicles::{VehicleClass, VehicleDamage, VehicleSpawn};
-use sa_samp_api::{AreaCode, GameAdapter, ModelId, Vec3, VehicleRef};
+use sa_samp_api::{AreaCode, GameAdapter, ModelId, PedRef, Vec3, VehicleRef};
 
 use super::{HostedClient, report};
 use crate::vehicle as vm;
@@ -259,9 +259,36 @@ impl HostedClient {
                 report(self, "add_component", r);
             }
             3 => report(self, "set_vehicle_colours", game.set_vehicle_colours(v, [e.arg1 as u8, e.arg2 as u8])),
+            4 => self.mod_shop_follow(e, game),
             _ => {}
         }
         self.note(format!("ScmEvent {} vehicle {} ({}, {})", e.event_type, e.vehicle_id, e.arg1, e.arg2));
+    }
+
+    /// RPC 96 type 4: the driver `player_id` entered (arg1 != 0) or left a mod shop; the local player riding along
+    /// as a passenger in the same vehicle follows into interior arg2 and is frozen, or back to interior 0 and
+    /// controllable. The packet's vehicle id only has to exist. Mirrors samp.dll's RPC 96 type 4.
+    fn mod_shop_follow(&mut self, e: &rv::ScmEvent, game: &mut dyn GameAdapter) {
+        if e.player_id > vm::MAX_REMOTE_PLAYER_ID {
+            return;
+        }
+        let (Some(&remote), Some(me)) = (self.players.get(&e.player_id), game.local_player()) else { return };
+        let (remote_seat, local_seat) = (seat_of(game, remote), seat_of(game, me));
+        if !vm::mod_shop_follow_applies(remote_seat.map(|s| s.1), local_seat.map(|s| s.1)) {
+            return;
+        }
+        let (veh_interior, interior, controllable) = vm::mod_shop_follow(e.arg1, e.arg2);
+        if let Some((v, _)) = remote_seat {
+            report(self, "set_vehicle_area", game.set_vehicle_area(v, AreaCode(veh_interior as u8)));
+        }
+        report(self, "set_area", game.set_area(AreaCode(interior)));
+        report(self, "set_ped_area", game.set_ped_area(me, AreaCode(interior)));
+        report(self, "set_player_control", game.set_player_control(controllable));
+        report(self, "freeze_ped", game.freeze_ped(me, !controllable));
+        self.note(format!(
+            "mod-shop follow (driver {}, arg1 {}): interior {interior}, controllable {controllable}",
+            e.player_id, e.arg1
+        ));
     }
 
     /// RPC 24: the engine and lights are kept for the per-frame pass; alarm and siren, the door lock, the doors of
@@ -343,4 +370,11 @@ impl HostedClient {
             }
         }
     }
+}
+
+/// `ped`'s vehicle and seat as samp's passenger test reads them (the vehicle's script handle stands for its address).
+pub(super) fn seat_of(game: &dyn GameAdapter, ped: PedRef) -> Option<(VehicleRef, vm::Seat)> {
+    let v = game.ped_snapshot(ped).ok()?.vehicle?;
+    let s = game.vehicle_snapshot(v).ok()?;
+    Some((v, vm::Seat { vehicle: v.0, is_driver: s.driver == Some(ped), model: s.model.0 as u32 }))
 }
